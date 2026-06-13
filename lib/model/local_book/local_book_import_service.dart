@@ -1,0 +1,158 @@
+import 'dart:io';
+import 'package:drift/drift.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as p;
+import '../../data/database/app_database.dart' hide Book;
+import '../../data/dao/book_dao.dart';
+import '../../data/dao/book_chapter_dao.dart';
+import '../../data/entities/book.dart';
+import '../../utils/logger.dart';
+import '../../utils/path_utils.dart';
+
+class LocalBookImportService {
+  final AppDatabase _db;
+  late final BookDao _bookDao;
+  late final BookChapterDao _chapterDao;
+
+  LocalBookImportService(this._db) {
+    _bookDao = BookDao(_db);
+    _chapterDao = BookChapterDao(_db);
+  }
+
+  /// 选择并添加本地书籍（只保存文件路径，不做解析）
+  Future<Book?> pickAndAddBook() async {
+    LogHelper.info('开始选择本地书籍文件');
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['txt', 'epub'],
+        allowMultiple: false,
+      );
+
+      if (result == null || result.files.isEmpty) {
+        LogHelper.debug('用户取消选择文件');
+        return null;
+      }
+
+      final file = File(result.files.first.path!);
+      return await addBookFromFile(file);
+    } catch (e, stackTrace) {
+      LogHelper.error('选择文件失败', error: e, stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  /// 从文件添加书籍（只保存文件路径和基本信息）
+  Future<Book?> addBookFromFile(File file) async {
+    LogHelper.info('添加书籍: ${file.path}');
+
+    // 1. 检查文件是否存在
+    if (!await file.exists()) {
+      LogHelper.error('文件不存在: ${file.path}');
+      return null;
+    }
+
+    // 2. 检查文件扩展名
+    final ext = p.extension(file.path).toLowerCase();
+    if (ext != '.txt' && ext != '.epub') {
+      LogHelper.warning('不支持的文件格式: $ext');
+      return null;
+    }
+
+    // 3. 从文件名提取书名
+    final fileName = p.basenameWithoutExtension(file.path);
+    final bookName = _extractBookNameFromFileName(fileName);
+    final author = _extractAuthorFromFileName(fileName);
+
+    // 4. 创建书籍对象
+    final bookUrl = 'local://${file.path}';
+    final book = Book(
+      bookUrl: bookUrl,
+      origin: 'local',
+      originName: '本地书籍',
+      name: bookName,
+      author: author,
+    );
+
+    // 5. 检查是否已添加
+    final existing = await _bookDao.getBookByUrl(bookUrl);
+    if (existing != null) {
+      LogHelper.warning('书籍已添加: $bookName');
+      return book;
+    }
+
+    // 6. 保存书籍信息（只保存基本信息，不解析章节）
+    final companion = _bookToCompanion(book);
+    await _bookDao.insertBook(companion);
+    LogHelper.info('书籍添加成功: $bookName');
+
+    return book;
+  }
+
+  String _extractBookNameFromFileName(String fileName) {
+    // 尝试从文件名提取书名
+    // 格式：《书名》作者：xxx
+    final match = RegExp(r'《(.+?)》').firstMatch(fileName);
+    if (match != null) return match.group(1)!;
+
+    // 格式：书名-作者
+    final parts = fileName.split(RegExp(r'[-_—]'));
+    if (parts.length >= 2) return parts[0].trim();
+
+    // 格式：书名 作者：xxx
+    final authorMatch = RegExp(r'(.+?)\s*作者').firstMatch(fileName);
+    if (authorMatch != null) return authorMatch.group(1)!;
+
+    // 直接使用文件名
+    return fileName;
+  }
+
+  String _extractAuthorFromFileName(String fileName) {
+    // 格式：《书名》作者：xxx
+    final match1 = RegExp(r'作者[：:]\s*(.+)').firstMatch(fileName);
+    if (match1 != null) return match1.group(1)!.trim();
+
+    // 格式：书名-作者
+    final parts = fileName.split(RegExp(r'[-_—]'));
+    if (parts.length >= 2) return parts[1].trim();
+
+    return '未知作者';
+  }
+
+  BooksCompanion _bookToCompanion(Book book) {
+    return BooksCompanion.insert(
+      bookUrl: Value(book.bookUrl),
+      tocUrl: Value(book.tocUrl),
+      origin: Value(book.origin),
+      originName: Value(book.originName),
+      name: Value(book.name),
+      author: Value(book.author),
+      kind: Value(book.kind),
+      customTag: Value(book.customTag),
+      coverUrl: Value(book.coverUrl),
+      customCoverUrl: Value(book.customCoverUrl),
+      intro: Value(book.intro),
+      customIntro: Value(book.customIntro),
+      charset: Value(book.charset),
+      type: Value(book.type),
+      group: Value(book.group),
+      latestChapterTitle: Value(book.latestChapterTitle),
+      latestChapterTime: Value(book.latestChapterTime),
+      lastCheckTime: Value(book.lastCheckTime),
+      lastCheckCount: Value(book.lastCheckCount),
+      totalChapterNum: Value(book.totalChapterNum),
+      durChapterTitle: Value(book.durChapterTitle),
+      durChapterIndex: Value(book.durChapterIndex),
+      durChapterPos: Value(book.durChapterPos),
+      durChapterTime: Value(book.durChapterTime),
+      wordCount: Value(book.wordCount),
+      canUpdate: Value(book.canUpdate),
+      order: Value(book.order),
+      originOrder: Value(book.originOrder),
+      variable: Value(book.variable),
+      readConfig: Value(book.readConfig),
+      syncTime: Value(book.syncTime),
+    );
+  }
+}

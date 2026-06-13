@@ -1,0 +1,5 @@
+line1: original content
+line2: MODIFIED by executor
+line3: keep this
+line4: replaced line
+line5: final line

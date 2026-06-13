@@ -1,0 +1,419 @@
+import 'dart:ui';
+import 'package:flutter/painting.dart';
+import '../page_entities/text_page.dart';
+import '../page_entities/text_line.dart';
+import '../page_entities/text_char.dart';
+import '../page_entities/text_paragraph.dart';
+import '../page_entities/read_config.dart';
+import '../../../utils/logger.dart';
+
+class StyledSegment {
+  final String text;
+  final bool isBold;
+  final bool isItalic;
+  const StyledSegment({required this.text, this.isBold = false, this.isItalic = false});
+}
+
+/// 将包含格式标记的文本解析为样式段列表
+/// 支持：**粗体** *斜体* <b></b> <i></i> <strong></strong> <em></em>
+List<StyledSegment> parseStyledContent(String content) {
+  final segments = <StyledSegment>[];
+  final buf = StringBuffer();
+  int i = 0;
+
+  void flush() {
+    if (buf.isNotEmpty) {
+      segments.add(StyledSegment(text: buf.toString()));
+      buf.clear();
+    }
+  }
+
+  while (i < content.length) {
+    // **bold**
+    if (i + 1 < content.length && content[i] == '*' && content[i + 1] == '*') {
+      final end = content.indexOf('**', i + 2);
+      if (end != -1) {
+        flush();
+        segments.add(StyledSegment(text: content.substring(i + 2, end), isBold: true));
+        i = end + 2;
+        continue;
+      }
+    }
+    // *italic* (单个星号，排除 ** 的情况)
+    if (content[i] == '*' && (i + 1 >= content.length || content[i + 1] != '*') && (i == 0 || content[i - 1] != '*')) {
+      final end = content.indexOf('*', i + 1);
+      if (end != -1) {
+        flush();
+        segments.add(StyledSegment(text: content.substring(i + 1, end), isItalic: true));
+        i = end + 1;
+        continue;
+      }
+    }
+    // <b>bold</b>
+    if (i + 2 < content.length && content.substring(i, i + 3).toLowerCase() == '<b>') {
+      final end = content.toLowerCase().indexOf('</b>', i + 3);
+      if (end != -1) {
+        flush();
+        segments.add(StyledSegment(text: content.substring(i + 3, end), isBold: true));
+        i = end + 4;
+        continue;
+      }
+    }
+    // <i>italic</i>
+    if (i + 2 < content.length && content.substring(i, i + 3).toLowerCase() == '<i>') {
+      final end = content.toLowerCase().indexOf('</i>', i + 3);
+      if (end != -1) {
+        flush();
+        segments.add(StyledSegment(text: content.substring(i + 3, end), isItalic: true));
+        i = end + 4;
+        continue;
+      }
+    }
+    // <strong>bold</strong>
+    if (i + 7 < content.length && content.substring(i, i + 8).toLowerCase() == '<strong>') {
+      final end = content.toLowerCase().indexOf('</strong>', i + 8);
+      if (end != -1) {
+        flush();
+        segments.add(StyledSegment(text: content.substring(i + 8, end), isBold: true));
+        i = end + 9;
+        continue;
+      }
+    }
+    // <em>italic</em>
+    if (i + 3 < content.length && content.substring(i, i + 4).toLowerCase() == '<em>') {
+      final end = content.toLowerCase().indexOf('</em>', i + 4);
+      if (end != -1) {
+        flush();
+        segments.add(StyledSegment(text: content.substring(i + 4, end), isItalic: true));
+        i = end + 5;
+        continue;
+      }
+    }
+
+    buf.write(content[i]);
+    i++;
+  }
+  flush();
+  return segments;
+}
+
+class PageProvider {
+  final ReadConfig config;
+  final double pageWidth;
+  final double pageHeight;
+  final bool _enableTextStyles;
+  final Map<String, List<TextPage>> _cache = {};
+  List<StyledSegment>? _currentStyledSegments;
+
+  PageProvider({
+    required this.config,
+    required this.pageWidth,
+    required this.pageHeight,
+  }) : _enableTextStyles = config.enableTextStyles;
+
+  double get contentWidth => pageWidth - config.pagePaddingHorizontal * 2;
+  double get contentHeight => pageHeight - config.pagePaddingVertical * 2;
+
+  List<TextPage> paginate({
+    required String content,
+    required int chapterIndex,
+    String chapterTitle = '',
+  }) {
+    final cacheKey = '${chapterIndex}_${content.hashCode}';
+    if (_cache.containsKey(cacheKey)) {
+      LogHelper.debug('使用分页缓存: chapter=$chapterIndex');
+      return _cache[cacheKey]!;
+    }
+
+    // 根据配置决定是否解析样式标记
+    final bool enableStyles = _enableTextStyles;
+    final List<StyledSegment> styledSegments;
+    final String plainContent;
+    if (enableStyles) {
+      styledSegments = parseStyledContent(content);
+      _currentStyledSegments = styledSegments;
+      plainContent = styledSegments.map((s) => s.text).join();
+    } else {
+      styledSegments = [StyledSegment(text: content)];
+      _currentStyledSegments = styledSegments;
+      plainContent = content;
+    }
+
+    final pages = <TextPage>[];
+    final paragraphs = _splitParagraphs(plainContent);
+    var currentLines = <TextLine>[];
+    var currentHeight = 0.0;
+    var pageIndex = 0;
+
+    // 添加标题行
+    if (chapterTitle.isNotEmpty) {
+      final titleLine = _createTitleLine(chapterTitle);
+      currentLines.add(titleLine);
+      currentHeight += titleLine.lineHeight + config.paragraphSpacing * config.fontSize;
+    }
+
+    int charOffset = 0;
+    for (final paragraph in paragraphs) {
+      final paragraphLines = _paginateParagraph(paragraph, paragraphStartOffset: charOffset);
+      charOffset += paragraph.text.length;
+
+      // 设置段落首行的 topSpacing（渲染时会加上这段间距）
+      if (paragraphLines.isNotEmpty && paragraph.paragraphSpacing > 0) {
+        final firstLine = paragraphLines[0];
+        paragraphLines[0] = firstLine.copyWith(topSpacing: paragraph.paragraphSpacing);
+      }
+
+      for (final line in paragraphLines) {
+        if (currentHeight + line.lineHeight + line.topSpacing > contentHeight && currentLines.isNotEmpty) {
+          pages.add(TextPage(
+            lines: List.from(currentLines),
+            pageIndex: pageIndex,
+            chapterIndex: chapterIndex,
+            chapterTitle: chapterTitle,
+            pageHeight: pageHeight,
+            pageWidth: pageWidth,
+          ));
+          pageIndex++;
+          currentLines.clear();
+          currentHeight = 0;
+        }
+
+        currentLines.add(line);
+        currentHeight += line.lineHeight + line.topSpacing;
+      }
+    }
+
+    // 添加最后一页
+    if (currentLines.isNotEmpty) {
+      pages.add(TextPage(
+        lines: List.from(currentLines),
+        pageIndex: pageIndex,
+        chapterIndex: chapterIndex,
+        chapterTitle: chapterTitle,
+        pageHeight: pageHeight,
+        pageWidth: pageWidth,
+      ));
+    }
+
+    _cache[cacheKey] = pages;
+    return pages;
+  }
+
+  List<TextParagraph> _splitParagraphs(String content) {
+    final paragraphs = <TextParagraph>[];
+    final lines = content.split('\n');
+    var consecutiveEmpty = 0;
+    bool isFirst = true;
+
+    for (final line in lines) {
+      final trimmed = line.trim();
+
+      if (trimmed.isEmpty) {
+        consecutiveEmpty++;
+        continue;
+      }
+
+      final isTitle = _isTitle(trimmed);
+      double spacing;
+      if (isFirst) {
+        spacing = 0;
+        isFirst = false;
+      } else if (isTitle) {
+        spacing = config.paragraphSpacing * config.fontSize * 1.5;
+      } else if (consecutiveEmpty > 0) {
+        spacing = config.paragraphSpacing * config.fontSize;
+      } else {
+        spacing = config.paragraphSpacing * config.fontSize;
+      }
+      consecutiveEmpty = 0;
+
+      paragraphs.add(TextParagraph(
+        text: trimmed,
+        lines: [],
+        isTitle: isTitle,
+        titleLevel: isTitle ? _getTitleLevel(trimmed) : 0,
+        paragraphSpacing: spacing,
+      ));
+    }
+
+    return paragraphs;
+  }
+
+  bool _isTitle(String text) {
+    if (text.startsWith('第') && text.contains('章')) return true;
+    if (text.startsWith('第') && text.contains('节')) return true;
+    if (text.startsWith('第') && text.contains('卷')) return true;
+    if (RegExp(r'^\d+[\.、]').hasMatch(text)) return true;
+    if (RegExp(r'^卷[一二三四五六七八九十\d]').hasMatch(text)) return true;
+    if (RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外').hasMatch(text)) return true;
+    return false;
+  }
+
+  int _getTitleLevel(String text) {
+    if (text.startsWith('第') && text.contains('章')) return 1;
+    if (text.startsWith('第') && text.contains('节')) return 2;
+    return 3;
+  }
+
+  TextLine _createTitleLine(String title) {
+    final chars = <TextChar>[];
+    for (final char in title.split('')) {
+      final charWidth = _measureChar(char, config.fontSize * 1.2);
+      chars.add(TextChar.fromChar(char, width: charWidth, height: config.fontSize * 1.2));
+    }
+
+    return TextLine(
+      chars: chars,
+      lineHeight: config.actualLineHeight * 1.3,
+      lineWidth: chars.fold(0.0, (sum, c) => sum + c.width),
+      isTitle: true,
+    );
+  }
+
+  List<TextLine> _paginateParagraph(TextParagraph paragraph, {int paragraphStartOffset = 0}) {
+    final lines = <TextLine>[];
+    final text = paragraph.text;
+    final fontSize = paragraph.isTitle ? config.fontSize * 1.2 : config.fontSize;
+    final indent = config.enableIndent && !paragraph.isTitle ? '　　' : '';
+    final globalOffset = paragraphStartOffset;
+
+    var currentChars = <TextChar>[];
+    var currentWidth = 0.0;
+
+    // 添加缩进
+    if (indent.isNotEmpty) {
+      for (int i = 0; i < indent.length; i++) {
+        final char = indent[i];
+        final charWidth = _measureChar(char, fontSize);
+        currentChars.add(TextChar.fromChar(char, width: charWidth, height: fontSize));
+        currentWidth += charWidth;
+      }
+    }
+
+    for (int i = 0; i < text.length; i++) {
+      final char = text[i];
+      final charWidth = _measureChar(char, fontSize);
+
+      // 检查是否需要换行
+      if (currentWidth + charWidth > contentWidth && currentChars.isNotEmpty) {
+        // 检查中文断行规则
+        if (_shouldBreakBefore(char, currentChars.last.char)) {
+          lines.add(_createLine(currentChars, fontSize, paragraph.isTitle, width: currentWidth));
+          currentChars = [];
+          currentWidth = 0;
+        }
+      }
+
+      currentChars.add(TextChar.fromChar(char,
+        width: charWidth,
+        height: fontSize,
+        isBold: _isCharBold(globalOffset + i),
+        isItalic: _isCharItalic(globalOffset + i),
+      ));
+      currentWidth += charWidth;
+    }
+
+    // 添加最后一行
+    if (currentChars.isNotEmpty) {
+      lines.add(_createLine(currentChars, fontSize, paragraph.isTitle, width: currentWidth));
+    }
+
+    return lines;
+  }
+
+  TextLine _createLine(List<TextChar> chars, double fontSize, bool isTitle, {double? width}) {
+    final double lineWidth = width ?? chars.fold<double>(0.0, (sum, c) => sum + c.width);
+    final lineHeight = isTitle ? config.actualLineHeight * 1.3 : config.actualLineHeight;
+
+    return TextLine(
+      chars: chars,
+      lineHeight: lineHeight,
+      lineWidth: lineWidth,
+      isTitle: isTitle,
+    );
+  }
+
+  static final Map<String, double> _charWidthCache = {};
+
+  double _measureChar(String char, double fontSize, {bool isBold = false, bool isItalic = false}) {
+    final code = char.codeUnitAt(0);
+    if (code >= 0x4E00 && code <= 0x9FFF) {
+      return fontSize;
+    }
+    if (code >= 0x3000 && code <= 0x303F) {
+      return fontSize;
+    }
+    if (code >= 0xFF00 && code <= 0xFFEF) {
+      return fontSize;
+    }
+    final effectiveBold = isBold || config.fontBold;
+    final effectiveItalic = isItalic || config.fontItalic;
+    final key = '${code}_${fontSize}_${config.fontFamily}_${config.letterSpacing}_${effectiveBold}_${effectiveItalic}';
+    return _charWidthCache.putIfAbsent(key, () {
+      final textPainter = TextPainter(
+        text: TextSpan(
+          text: char,
+          style: TextStyle(
+            fontSize: fontSize,
+            fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
+            letterSpacing: config.letterSpacing,
+            fontWeight: effectiveBold ? FontWeight.bold : FontWeight.normal,
+            fontStyle: effectiveItalic ? FontStyle.italic : FontStyle.normal,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      );
+      textPainter.layout();
+      return textPainter.width;
+    });
+  }
+
+  bool _isCharBold(int globalIndex) {
+    if (_currentStyledSegments == null) return false;
+    var offset = 0;
+    for (final seg in _currentStyledSegments!) {
+      if (globalIndex < offset + seg.text.length) return seg.isBold;
+      offset += seg.text.length;
+    }
+    return false;
+  }
+
+  bool _isCharItalic(int globalIndex) {
+    if (_currentStyledSegments == null) return false;
+    var offset = 0;
+    for (final seg in _currentStyledSegments!) {
+      if (globalIndex < offset + seg.text.length) return seg.isItalic;
+      offset += seg.text.length;
+    }
+    return false;
+  }
+
+  bool _shouldBreakBefore(String current, String previous) {
+    // 标点符号不能在行首
+    const punctuationAtStart = '，。！？、；：）】》…';
+    if (punctuationAtStart.contains(current)) return false;
+
+    // 标点符号不能在行尾
+    const punctuationAtEnd = '（【《';
+    if (punctuationAtEnd.contains(previous)) return false;
+
+    // 英文单词不拆分
+    if (_isEnglish(current) && _isEnglish(previous)) return false;
+
+    return true;
+  }
+
+  bool _isEnglish(String char) {
+    return RegExp(r'[a-zA-Z]').hasMatch(char);
+  }
+
+  void clearCache() {
+    _cache.clear();
+    LogHelper.debug('分页缓存已清除');
+  }
+
+  void clearChapterCache(int chapterIndex) {
+    _cache.removeWhere((key, _) => key.startsWith('${chapterIndex}_'));
+    LogHelper.debug('章节分页缓存已清除: chapter=$chapterIndex');
+  }
+}

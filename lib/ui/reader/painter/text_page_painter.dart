@@ -1,0 +1,261 @@
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import '../page_entities/text_page.dart';
+import '../page_entities/text_line.dart';
+import '../page_entities/read_config.dart';
+
+class TextPagePainter extends CustomPainter {
+  final TextPage page;
+  final ReadConfig config;
+  final int currentLineIndex;
+  final int? selectionStartLine;
+  final int? selectionStartChar;
+  final int? selectionEndLine;
+  final int? selectionEndChar;
+  final Color? selectionColor;
+  final ui.Image? backgroundImage;
+  /// 搜索关键词（持久高亮）
+  final String? searchKeyword;
+
+  TextPagePainter({
+    required this.page,
+    required this.config,
+    this.currentLineIndex = -1,
+    this.selectionStartLine,
+    this.selectionStartChar,
+    this.selectionEndLine,
+    this.selectionEndChar,
+    this.selectionColor,
+    this.backgroundImage,
+    this.searchKeyword,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _drawBackground(canvas, size);
+    _drawPageContent(canvas, size);
+  }
+
+  void _drawBackground(Canvas canvas, Size size) {
+    if (!config.showNightModeColors && backgroundImage != null) {
+      final img = backgroundImage!;
+      final scaleX = size.width / img.width;
+      final scaleY = size.height / img.height;
+      final scale = scaleX > scaleY ? scaleX : scaleY;
+      final dstWidth = img.width * scale;
+      final dstHeight = img.height * scale;
+      final dstX = (size.width - dstWidth) / 2;
+      final dstY = (size.height - dstHeight) / 2;
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        Rect.fromLTWH(dstX, dstY, dstWidth, dstHeight),
+        Paint(),
+      );
+      return;
+    }
+    final paint = Paint()..color = config.effectiveBackgroundColor;
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
+  }
+
+  void _drawPageContent(Canvas canvas, Size size) {
+    var currentY = config.pagePaddingVertical;
+
+    for (var i = 0; i < page.lines.length; i++) {
+      final line = page.lines[i];
+      currentY += line.topSpacing;
+
+      _drawLine(canvas, line, currentY, size.width, i == currentLineIndex);
+      currentY += line.lineHeight;
+    }
+  }
+
+  void _drawLine(Canvas canvas, TextLine line, double y, double pageWidth, bool isCurrentLine) {
+    if (line.isTitle) {
+      _drawTitleLine(canvas, line, y, pageWidth);
+    } else {
+      _drawTextLine(canvas, line, y, pageWidth, isCurrentLine);
+    }
+  }
+
+  void _drawTitleLine(Canvas canvas, TextLine line, double y, double pageWidth) {
+    final lineWidth = line.lineWidth;
+    final x = (pageWidth - lineWidth) / 2;
+    _drawLineText(canvas, line, x, y, config.fontSize * 1.2, true);
+  }
+
+  void _drawTextLine(Canvas canvas, TextLine line, double y, double pageWidth, bool isCurrentLine) {
+    final x = config.pagePaddingHorizontal;
+    final contentWidth = pageWidth - config.pagePaddingHorizontal * 2;
+    final lineWidth = line.lineWidth;
+
+    if (config.enableJustify && lineWidth < contentWidth) {
+      _drawJustifiedLine(canvas, line, x, y, contentWidth);
+    } else {
+      _drawLineText(canvas, line, x, y, config.fontSize, false);
+    }
+  }
+
+  void _drawLineText(Canvas canvas, TextLine line, double x, double y, double fontSize, bool isTitle) {
+    if (line.chars.isEmpty) return;
+
+    // 将连续同样式的字符分组
+    final spans = <TextSpan>[];
+    var runStart = 0;
+    while (runStart < line.chars.length) {
+      final style = line.chars[runStart];
+      var runEnd = runStart + 1;
+      while (runEnd < line.chars.length &&
+             line.chars[runEnd].isBold == style.isBold &&
+             line.chars[runEnd].isItalic == style.isItalic) {
+        runEnd++;
+      }
+      final runChars = line.chars.sublist(runStart, runEnd);
+      final runText = runChars.map((c) => c.char).join();
+      spans.add(TextSpan(
+        text: runText,
+        style: TextStyle(
+          fontSize: fontSize,
+          color: config.effectiveTextColor,
+          fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
+          letterSpacing: config.letterSpacing,
+          fontWeight: (style.isBold || config.fontBold) ? FontWeight.bold : FontWeight.normal,
+          fontStyle: (style.isItalic || config.fontItalic) ? FontStyle.italic : FontStyle.normal,
+        ),
+      ));
+      runStart = runEnd;
+    }
+
+    final tp = TextPainter(
+      text: TextSpan(children: spans),
+      textDirection: TextDirection.ltr,
+    );
+    tp.layout();
+
+    // 绘制选中高亮
+    if (selectionColor != null && page.lines.isNotEmpty) {
+      final lineIndex = page.lines.indexOf(line);
+      if (lineIndex >= 0 && _isLineInSelection(lineIndex)) {
+        final text = line.lineText;
+        final (selStart, selEnd) = _getSelectionForLine(lineIndex);
+        if (selStart < selEnd && selEnd <= text.length) {
+          final sel = TextSelection(baseOffset: selStart, extentOffset: selEnd);
+          final boxes = tp.getBoxesForSelection(sel);
+          for (final box in boxes) {
+            canvas.drawRect(
+              Rect.fromLTWH(x + box.left, y + box.top, box.right - box.left, box.bottom - box.top),
+              Paint()..color = selectionColor!,
+            );
+          }
+        }
+      }
+    }
+
+    // 绘制搜索关键词高亮（持久）
+    if (searchKeyword != null && searchKeyword!.isNotEmpty) {
+      final lineText = line.lineText;
+      final lowerLine = lineText.toLowerCase();
+      final lowerKey = searchKeyword!.toLowerCase();
+      var searchStart = 0;
+      while (true) {
+        final idx = lowerLine.indexOf(lowerKey, searchStart);
+        if (idx == -1) break;
+        final sel = TextSelection(baseOffset: idx, extentOffset: idx + searchKeyword!.length);
+        final boxes = tp.getBoxesForSelection(sel);
+        for (final box in boxes) {
+          canvas.drawRect(
+            Rect.fromLTWH(x + box.left, y + box.top, box.right - box.left, box.bottom - box.top),
+            Paint()..color = Colors.orange.withOpacity(0.4),
+          );
+        }
+        searchStart = idx + searchKeyword!.length;
+      }
+    }
+
+    tp.paint(canvas, Offset(x, y));
+  }
+
+  bool _isLineInSelection(int lineIndex) {
+    if (selectionStartLine == null || selectionEndLine == null) return false;
+    final s = selectionStartLine!;
+    final e = selectionEndLine!;
+    return (s <= lineIndex && lineIndex <= e) || (e <= lineIndex && lineIndex <= s);
+  }
+
+  (int, int) _getSelectionForLine(int lineIndex) {
+    if (selectionStartLine == null || selectionEndLine == null) return (0, 0);
+    final sLine = selectionStartLine!;
+    final eLine = selectionEndLine!;
+    final sChar = selectionStartChar ?? 0;
+    final eChar = selectionEndChar ?? 0;
+
+    if (sLine == eLine) {
+      return sChar < eChar ? (sChar, eChar) : (eChar, sChar);
+    }
+    if (lineIndex == sLine) {
+      return sChar < eChar ? (sChar, page.lines[lineIndex].charCount) : (0, sChar);
+    }
+    if (lineIndex == eLine) {
+      return sChar < eChar ? (0, eChar) : (eChar, page.lines[lineIndex].charCount);
+    }
+    // 中间行，全选
+    return (0, page.lines[lineIndex].charCount);
+  }
+
+  void _drawJustifiedLine(Canvas canvas, TextLine line, double x, double y, double contentWidth) {
+    final spaceCount = line.chars.where((c) => c.isSpace).length;
+    if (spaceCount == 0) {
+      _drawLineText(canvas, line, x, y, config.fontSize, false);
+      return;
+    }
+
+    final extraSpacePerWord = (contentWidth - line.lineWidth) / spaceCount;
+    var currentX = x;
+    var spaceIndex = 0;
+
+    for (final char in line.chars) {
+      if (char.isSpace) {
+        currentX += char.width + extraSpacePerWord;
+        spaceIndex++;
+      } else {
+        _drawSingleChar(canvas, char.char, currentX, y, config.fontSize,
+            isBold: char.isBold, isItalic: char.isItalic);
+        currentX += char.width;
+      }
+    }
+  }
+
+  void _drawSingleChar(Canvas canvas, String char, double x, double y, double fontSize,
+      {bool isBold = false, bool isItalic = false}) {
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: char,
+        style: TextStyle(
+          fontSize: fontSize,
+          color: config.effectiveTextColor,
+          fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
+          letterSpacing: config.letterSpacing,
+          fontWeight: (isBold || config.fontBold) ? FontWeight.bold : FontWeight.normal,
+          fontStyle: (isItalic || config.fontItalic) ? FontStyle.italic : FontStyle.normal,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    textPainter.layout();
+    textPainter.paint(canvas, Offset(x, y));
+  }
+
+  @override
+  bool shouldRepaint(covariant TextPagePainter oldDelegate) {
+    return oldDelegate.page != page ||
+        oldDelegate.config != config ||
+        oldDelegate.currentLineIndex != currentLineIndex ||
+        oldDelegate.selectionStartLine != selectionStartLine ||
+        oldDelegate.selectionStartChar != selectionStartChar ||
+        oldDelegate.selectionEndLine != selectionEndLine ||
+        oldDelegate.selectionEndChar != selectionEndChar ||
+        oldDelegate.selectionColor != selectionColor ||
+        oldDelegate.backgroundImage != backgroundImage;
+  }
+}

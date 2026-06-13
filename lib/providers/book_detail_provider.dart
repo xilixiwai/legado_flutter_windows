@@ -1,0 +1,209 @@
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import '../data/database/app_database.dart' hide Book, BookSource;
+import '../data/dao/book_dao.dart';
+import '../data/dao/book_source_dao.dart';
+import '../data/entities/book.dart';
+import '../data/entities/book_source.dart';
+import '../data/entities/search_book.dart';
+import '../model/book_info.dart';
+import '../utils/logger.dart';
+
+class BookDetailProvider extends ChangeNotifier {
+  final AppDatabase _database;
+  late final BookDao _bookDao;
+  late final BookSourceDao _bookSourceDao;
+
+  Book? _book;
+  BookSource? _source;
+  bool _isLoading = false;
+  bool _isInBookshelf = false;
+  String? _errorMessage;
+
+  BookDetailProvider(this._database) {
+    _bookDao = BookDao(_database);
+    _bookSourceDao = BookSourceDao(_database);
+  }
+
+  Book? get book => _book;
+  BookSource? get source => _source;
+  bool get isLoading => _isLoading;
+  bool get isInBookshelf => _isInBookshelf;
+  String? get errorMessage => _errorMessage;
+
+  Future<void> loadBookInfo({
+    required SearchBook searchBook,
+    required BookSource source,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _source = source;
+    notifyListeners();
+
+    try {
+      final book = await BookInfoService.getBookInfoFromSearchBook(
+        source: source,
+        searchBook: searchBook,
+      );
+
+      _book = book;
+      await _checkIsInBookshelf();
+    } catch (e) {
+      _errorMessage = '加载书籍信息失败: $e';
+      LogHelper.error('加载书籍信息失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadBookInfoFromUrl({
+    required String bookUrl,
+    required BookSource source,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _source = source;
+    notifyListeners();
+
+    try {
+      final book = await BookInfoService.getBookInfo(
+        source: source,
+        bookUrl: bookUrl,
+      );
+
+      _book = book;
+      await _checkIsInBookshelf();
+    } catch (e) {
+      _errorMessage = '加载书籍信息失败: $e';
+      LogHelper.error('从URL加载书籍信息失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _checkIsInBookshelf() async {
+    if (_book == null) return;
+
+    try {
+      final existing = await _bookDao.getBookByUrl(_book!.bookUrl);
+      _isInBookshelf = existing != null;
+    } catch (e) {
+      _isInBookshelf = false;
+    }
+  }
+
+  Future<bool> addToBookshelf() async {
+    if (_book == null) return false;
+
+    try {
+      await _bookDao.insertBook(_bookToCompanion(_book!));
+      _isInBookshelf = true;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      LogHelper.error('加入书架失败', error: e);
+      return false;
+    }
+  }
+
+  Future<bool> removeFromBookshelf() async {
+    if (_book == null) return false;
+
+    try {
+      await _bookDao.deleteBook(_book!.bookUrl);
+      _isInBookshelf = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      LogHelper.error('移出书架失败', error: e);
+      return false;
+    }
+  }
+
+  Future<void> refreshBookInfo() async {
+    if (_book == null || _source == null) return;
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final book = await BookInfoService.getBookInfo(
+        source: _source!,
+        bookUrl: _book!.bookUrl,
+      );
+
+      if (book != null) {
+        _book = book;
+      }
+    } catch (e) {
+      LogHelper.error('刷新书籍信息失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<List<BookSource>> findAlternativeSources() async {
+    if (_book == null) return [];
+
+    try {
+      final allSources = await _bookSourceDao.getAllBookSources();
+      final sources = allSources
+          .map((db) => BookSource(
+                bookSourceUrl: db.bookSourceUrl,
+                bookSourceName: db.bookSourceName ?? '',
+                enabled: db.enabled ?? true,
+                searchUrl: db.searchUrl,
+                header: db.header,
+              ))
+          .toList();
+
+      return await BookInfoService.findAlternativeSources(
+        bookName: _book!.name,
+        author: _book!.author,
+        allSources: sources,
+      );
+    } catch (e) {
+      LogHelper.error('查找替代源失败', error: e);
+      return [];
+    }
+  }
+
+  BooksCompanion _bookToCompanion(Book book) {
+    return BooksCompanion.insert(
+      bookUrl: Value(book.bookUrl),
+      tocUrl: Value(book.tocUrl),
+      origin: Value(book.origin),
+      originName: Value(book.originName),
+      name: Value(book.name),
+      author: Value(book.author),
+      kind: Value(book.kind),
+      customTag: Value(book.customTag),
+      coverUrl: Value(book.coverUrl),
+      customCoverUrl: Value(book.customCoverUrl),
+      intro: Value(book.intro),
+      customIntro: Value(book.customIntro),
+      charset: Value(book.charset),
+      type: Value(book.type),
+      group: Value(book.group),
+      latestChapterTitle: Value(book.latestChapterTitle),
+      latestChapterTime: Value(book.latestChapterTime),
+      lastCheckTime: Value(book.lastCheckTime),
+      lastCheckCount: Value(book.lastCheckCount),
+      totalChapterNum: Value(book.totalChapterNum),
+      durChapterTitle: Value(book.durChapterTitle),
+      durChapterIndex: Value(book.durChapterIndex),
+      durChapterPos: Value(book.durChapterPos),
+      durChapterTime: Value(book.durChapterTime),
+      wordCount: Value(book.wordCount),
+      canUpdate: Value(book.canUpdate),
+      order: Value(book.order),
+      originOrder: Value(book.originOrder),
+      variable: Value(book.variable),
+      readConfig: Value(book.readConfig),
+      syncTime: Value(book.syncTime),
+    );
+  }
+}

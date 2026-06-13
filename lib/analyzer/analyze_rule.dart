@@ -1,0 +1,675 @@
+import 'dart:convert';
+import 'analyze_by_jsoup.dart';
+import 'analyze_by_xpath.dart';
+import 'analyze_by_jsonpath.dart';
+import 'analyze_by_regex.dart';
+import 'js_runtime.dart';
+import 'rule_analyzer.dart';
+import '../utils/logger.dart';
+
+enum AnalyzeMode { css, xpath, json, regex, js, unknown }
+
+class SourceRule {
+  final String rule;
+  final AnalyzeMode mode;
+  final String? replaceRegex;
+  final String? replacement;
+  final bool replaceFirst;
+  final bool isOnlyOne; // 正则 OnlyOne 模式
+  final Map<String, String> putMap;
+
+  SourceRule({
+    required this.rule,
+    required this.mode,
+    this.replaceRegex,
+    this.replacement,
+    this.replaceFirst = false,
+    this.isOnlyOne = false,
+    this.putMap = const {},
+  });
+}
+
+class AnalyzeRule {
+  dynamic _content;
+  String? _baseUrl;
+  bool _isJson = false;
+  final Map<String, String> _variables = {};
+  final Map<String, String> _bookInfo = {};
+  final Map<String, String> _chapterInfo = {};
+  final Map<String, List<SourceRule>> _ruleCache = {};
+
+  AnalyzeRule({String? baseUrl}) : _baseUrl = baseUrl;
+
+  AnalyzeRule setContent(dynamic content, {String? baseUrl}) {
+    _content = content;
+    if (baseUrl != null) _baseUrl = baseUrl;
+    _isJson = _checkIsJson(content);
+    return this;
+  }
+
+  bool _checkIsJson(dynamic content) {
+    if (content is Map || content is List) return true;
+    if (content is String) {
+      try {
+        json.decode(content);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  String getString(String? rule, {bool isUrl = false}) {
+    if (rule == null || rule.isEmpty) return '';
+    final ruleList = _splitSourceRule(rule);
+    return _getString(ruleList, isUrl: isUrl);
+  }
+
+  String _getString(List<SourceRule> ruleList, {bool isUrl = false}) {
+    dynamic result = _content;
+    if (result == null || ruleList.isEmpty) return '';
+
+    LogHelper.debug('[ANALYZE] _getString: 规则数量=${ruleList.length}');
+
+    for (var i = 0; i < ruleList.length; i++) {
+      final sourceRule = ruleList[i];
+      _putRule(sourceRule.putMap);
+
+      // 检查是否包含模板语法 {{...}}
+      if (sourceRule.rule.contains('{{')) {
+        final templateResult = _processTemplate(sourceRule.rule, result);
+        if (templateResult.isNotEmpty) {
+          LogHelper.debug('[ANALYZE] 模板处理成功');
+          return templateResult;
+        }
+        continue;
+      }
+
+      // 正则 OnlyOne 模式
+      if (sourceRule.isOnlyOne && sourceRule.replaceRegex != null) {
+        final contentStr = result.toString();
+        final regex = RegExp(sourceRule.replaceRegex!, dotAll: true);
+        final match = regex.firstMatch(contentStr);
+        if (match != null) {
+          var replacement = sourceRule.replacement ?? '';
+          for (var i = 0; i <= match.groupCount; i++) {
+            replacement = replacement.replaceAll('\$$i', match.group(i) ?? '');
+          }
+          if (replacement.isNotEmpty) {
+            LogHelper.debug('[ANALYZE] OnlyOne 匹配成功');
+            return replacement;
+          }
+        }
+        continue;
+      }
+
+      final ruleResult = _applyRule(result, sourceRule);
+      if (ruleResult != null && ruleResult.toString().isNotEmpty) {
+        var finalResult = ruleResult;
+        if (sourceRule.replaceRegex != null) {
+          finalResult = _replaceRegex(finalResult.toString(), sourceRule);
+        }
+        final resultStr = finalResult.toString();
+        LogHelper.debug('[ANALYZE] 解析成功: ${resultStr.length} 字符');
+        if (isUrl && _baseUrl != null && resultStr.isNotEmpty) {
+          return _getAbsoluteUrl(resultStr);
+        }
+        return resultStr;
+      }
+    }
+
+    return '';
+  }
+
+  List<String> getStringList(String? rule) {
+    if (rule == null || rule.isEmpty) return [];
+    LogHelper.debug('[ANALYZE] getStringList 收到规则: "$rule"');
+    final ruleList = _splitSourceRule(rule);
+    LogHelper.debug('[ANALYZE] getStringList 分割后规则数量: ${ruleList.length}');
+    for (var i = 0; i < ruleList.length; i++) {
+      LogHelper.debug('[ANALYZE] getStringList 规则[$i]: "${ruleList[i].rule}", mode=${ruleList[i].mode}');
+    }
+    return _getStringList(ruleList);
+  }
+
+  List<String> _getStringList(List<SourceRule> ruleList) {
+    dynamic result = _content;
+    if (result == null || ruleList.isEmpty) return [];
+
+    // 处理 || 备用规则：如果第一个规则返回空列表，尝试下一个
+    for (final sourceRule in ruleList) {
+      _putRule(sourceRule.putMap);
+      LogHelper.debug('[ANALYZE] _getStringList 处理规则: "${sourceRule.rule}", mode=${sourceRule.mode}');
+      final ruleResult = _applyRuleList(result, sourceRule);
+      LogHelper.debug('[ANALYZE] _applyRuleList 结果: $ruleResult');
+      if (ruleResult != null) {
+        var finalResult = ruleResult;
+        if (sourceRule.replaceRegex != null && finalResult is List) {
+          finalResult = finalResult.map((e) => _replaceRegex(e.toString(), sourceRule)).toList();
+        }
+        if (finalResult is List && finalResult.isNotEmpty) {
+          return finalResult.map((e) => e.toString()).toList();
+        }
+      }
+    }
+
+    return [];
+  }
+
+  dynamic _applyRule(dynamic content, SourceRule rule) {
+    try {
+      // 先处理规则中的 <js></js> 标签
+      final processedRule = _processJsTags(rule.rule, content);
+
+      dynamic result;
+      switch (rule.mode) {
+        case AnalyzeMode.js:
+          result = _evalJS(processedRule, content);
+          break;
+        case AnalyzeMode.json:
+          result = _getJsonString(content, processedRule);
+          break;
+        case AnalyzeMode.xpath:
+          result = _getXPathString(content, processedRule);
+          break;
+        case AnalyzeMode.regex:
+          result = _getRegexString(content, processedRule);
+          break;
+        case AnalyzeMode.css:
+          result = _getCssString(content, processedRule);
+          break;
+        default:
+          result = _autoDetectAndGetString(content, processedRule);
+          break;
+      }
+      return result;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  dynamic _applyRuleList(dynamic content, SourceRule rule) {
+    switch (rule.mode) {
+      case AnalyzeMode.json:
+        return _getJsonStringList(content, rule.rule);
+      case AnalyzeMode.xpath:
+        return _getXPathStringList(content, rule.rule);
+      case AnalyzeMode.regex:
+        return _getRegexStringList(content, rule.rule);
+      case AnalyzeMode.css:
+        return _getCssStringList(content, rule.rule);
+      default:
+        return _autoDetectAndGetStringList(content, rule.rule);
+    }
+  }
+
+  String _autoDetectAndGetString(dynamic content, String rule) {
+    if (_isJson) return _getJsonString(content, rule);
+    if (rule.startsWith('//') || rule.startsWith('./')) return _getXPathString(content, rule);
+    return _getCssString(content, rule);
+  }
+
+  List<String> _autoDetectAndGetStringList(dynamic content, String rule) {
+    if (_isJson) return _getJsonStringList(content, rule);
+    if (rule.startsWith('//') || rule.startsWith('./')) return _getXPathStringList(content, rule);
+    return _getCssStringList(content, rule);
+  }
+
+  String _getCssString(dynamic content, String rule) {
+    try {
+      final analyzer = AnalyzeByJSoup(content.toString());
+      return analyzer.getStringFirst(rule);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  List<String> _getCssStringList(dynamic content, String rule) {
+    try {
+      final analyzer = AnalyzeByJSoup(content.toString());
+      return analyzer.getStringList(rule);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  String _getXPathString(dynamic content, String rule) {
+    try {
+      final analyzer = AnalyzeByXPath(content.toString());
+      return analyzer.getStringFirst(rule);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  List<String> _getXPathStringList(dynamic content, String rule) {
+    try {
+      final analyzer = AnalyzeByXPath(content.toString());
+      return analyzer.getStringList(rule);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  String _getJsonString(dynamic content, String rule) {
+    try {
+      final analyzer = AnalyzeByJSonPath(content);
+      final result = analyzer.getStringList(rule);
+      return result.isNotEmpty ? result.first : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  List<String> _getJsonStringList(dynamic content, String rule) {
+    try {
+      final analyzer = AnalyzeByJSonPath(content);
+      return analyzer.getStringList(rule);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  String _getRegexString(dynamic content, String rule) {
+    try {
+      final rules = rule.split('&&');
+      final result = AnalyzeByRegex.getElement(content.toString(), rules);
+      return result?.isNotEmpty == true ? result!.first : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  List<String> _getRegexStringList(dynamic content, String rule) {
+    try {
+      final rules = rule.split('&&');
+      final result = AnalyzeByRegex.getElements(content.toString(), rules);
+      return result.map((e) => e.isNotEmpty ? e.first : '').toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
+  String _evalJS(String code, dynamic content) {
+    JsRuntime? runtime;
+    try {
+      runtime = JsRuntime.acquire();
+
+      // 将当前内容注入为 JS 变量
+      final contentStr = content?.toString() ?? '';
+      runtime.setGlobal('content', contentStr);
+      if (_baseUrl != null) {
+        runtime.setGlobal('baseUrl', _baseUrl!);
+      }
+
+      // 注入用户变量
+      for (final entry in _variables.entries) {
+        runtime.setGlobal(entry.key, entry.value);
+      }
+
+      // 注入 book 对象
+      if (_bookInfo.isNotEmpty) {
+        final bookJs = _bookInfo.entries
+            .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
+            .join(', ');
+        runtime.evaluate('var book = {$bookJs};');
+      }
+
+      // 注入 chapter 对象
+      if (_chapterInfo.isNotEmpty) {
+        final chapterJs = _chapterInfo.entries
+            .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
+            .join(', ');
+        runtime.evaluate('var chapter = {$chapterJs};');
+      }
+
+      // 包装代码：如果代码没有 return，自动包装
+      String wrappedCode;
+      final trimmedCode = code.trim();
+      if (trimmedCode.contains('return ')) {
+        wrappedCode = '(function() { $trimmedCode })()';
+      } else {
+        wrappedCode = trimmedCode;
+      }
+
+      final result = runtime.evaluate(wrappedCode);
+      if (result == null) {
+        LogHelper.warning('[JS] 执行结果为 null, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
+        return '';
+      }
+      return result.toString();
+    } catch (e) {
+      LogHelper.warning('[JS] _evalJS 异常: $e, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
+      return '';
+    } finally {
+      if (runtime != null) JsRuntime.release(runtime);
+    }
+  }
+
+  /// 处理规则中的 <js></js> 标签
+  /// 例如: tag.li<js></js>//a  →  先执行 JS，再用结果继续解析
+  String _processJsTags(String rule, dynamic content) {
+    final jsPattern = RegExp(r'<js>(.*?)</js>', dotAll: true);
+    if (!jsPattern.hasMatch(rule)) return rule;
+
+    final buffer = StringBuffer();
+    var lastEnd = 0;
+
+    for (final match in jsPattern.allMatches(rule)) {
+      // 添加 JS 标签前的部分
+      buffer.write(rule.substring(lastEnd, match.start));
+
+      // 执行 JS 代码
+      final jsCode = match.group(1) ?? '';
+      final result = _evalJS(jsCode, content);
+      buffer.write(result);
+
+      lastEnd = match.end;
+    }
+
+    // 添加最后一部分
+    buffer.write(rule.substring(lastEnd));
+    return buffer.toString();
+  }
+
+  /// 处理 {{@@...}} 模板语法
+  /// 支持：
+  /// - {{@@.bk-intro-bd@textNodes}} - 简单模板
+  /// - {{@@.bk-intro-bd@textNodes##regex##replacement}} - 带正则替换
+  /// - {{@@...##...}}{{@@...##...}} - 多模板拼接
+  String _processTemplate(String rule, dynamic content) {
+    // 匹配 {{...}} 模板（支持嵌套的 ##）
+    // 使用非贪婪匹配，但要正确处理 ## 内的 } 字符
+    final templatePattern = RegExp(r'\{\{(.*?)\}\}', dotAll: true);
+    if (!templatePattern.hasMatch(rule)) return rule;
+
+    LogHelper.debug('[TEMPLATE] 处理模板语法');
+
+    final buffer = StringBuffer();
+    var lastEnd = 0;
+
+    for (final match in templatePattern.allMatches(rule)) {
+      // 添加模板前的部分
+      buffer.write(rule.substring(lastEnd, match.start));
+
+      // 提取模板内的完整内容（包括 ## 部分）
+      var innerContent = match.group(1) ?? '';
+
+      // 去掉开头的 @@ 标记
+      if (innerContent.startsWith('@@')) {
+        innerContent = innerContent.substring(2);
+      }
+
+      // 分离核心规则和正则替换部分
+      String coreRule;
+      String? replaceRegex;
+      String? replacement;
+
+      if (innerContent.contains('##')) {
+        final parts = innerContent.split('##');
+        coreRule = parts[0];
+        if (parts.length >= 2) {
+          replaceRegex = parts[1];
+        }
+        if (parts.length >= 3) {
+          replacement = parts[2];
+        }
+      } else {
+        coreRule = innerContent;
+      }
+
+      // 解析核心规则
+      try {
+        var result = getString(coreRule);
+
+        // 应用正则替换
+        if (replaceRegex != null && replaceRegex.isNotEmpty) {
+          try {
+            final patterns = replaceRegex.split('|');
+            final List<RegExp> regexList = [];
+            for (final p in patterns) {
+              final trimmed = p.trim();
+              if (trimmed.isEmpty) continue;
+              try {
+                regexList.add(RegExp(trimmed, multiLine: true));
+              } catch (_) {}
+            }
+
+            if (regexList.isNotEmpty) {
+              final lines = result.split('\n');
+              final List<String> filteredLines = [];
+              for (final line in lines) {
+                bool shouldKeep = true;
+                for (final regex in regexList) {
+                  if (regex.hasMatch(line)) {
+                    shouldKeep = false;
+                    break;
+                  }
+                }
+                if (shouldKeep) {
+                  filteredLines.add(line);
+                }
+              }
+              result = filteredLines.join('\n');
+            }
+          } catch (e) {
+            LogHelper.warning('[TEMPLATE] 正则替换失败: $e');
+          }
+        }
+
+        buffer.write(result);
+      } catch (e) {
+        LogHelper.debug('[TEMPLATE] 解析失败: $e');
+        buffer.write(match.group(0));
+      }
+
+      lastEnd = match.end;
+    }
+
+    // 添加最后一部分
+    buffer.write(rule.substring(lastEnd));
+    return buffer.toString();
+  }
+
+  void _putRule(Map<String, String> putMap) {
+    for (final entry in putMap.entries) {
+      _variables[entry.key] = getString(entry.value);
+    }
+  }
+
+  String _replaceRegex(String result, SourceRule rule) {
+    if (rule.replaceRegex == null) return result;
+    try {
+      // 按 | 分割为多个模式，逐行过滤（不使用 dotAll，避免 .* 跨行匹配）
+      final patterns = rule.replaceRegex!.split('|');
+      final List<RegExp> regexList = [];
+      for (final p in patterns) {
+        final trimmed = p.trim();
+        if (trimmed.isEmpty) continue;
+        try {
+          regexList.add(RegExp(trimmed, multiLine: true));
+        } catch (_) {}
+      }
+
+      if (regexList.isEmpty) return result;
+
+      // 逐行过滤
+      final lines = result.split('\n');
+      final List<String> filteredLines = [];
+      for (final line in lines) {
+        bool shouldKeep = true;
+        for (final regex in regexList) {
+          if (regex.hasMatch(line)) {
+            shouldKeep = false;
+            break;
+          }
+        }
+        if (shouldKeep) {
+          filteredLines.add(line);
+        }
+      }
+
+      return filteredLines.join('\n');
+    } catch (e) {
+      return result;
+    }
+  }
+
+  String _getAbsoluteUrl(String url) {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    if (_baseUrl == null) return url;
+    try {
+      final base = Uri.parse(_baseUrl!);
+      return base.resolve(url).toString();
+    } catch (e) {
+      return url;
+    }
+  }
+
+  List<SourceRule> _splitSourceRule(String ruleStr) {
+    if (_ruleCache.containsKey(ruleStr)) {
+      return _ruleCache[ruleStr]!;
+    }
+
+    final rules = <SourceRule>[];
+
+    // 处理 || 备用规则：先尝试第一个，为空则尝试第二个
+    if (ruleStr.contains('||')) {
+      final alternatives = ruleStr.split('||');
+      for (final alt in alternatives) {
+        final trimmed = alt.trim();
+        if (trimmed.isNotEmpty) {
+          final altRules = _splitSourceRule(trimmed);
+          rules.addAll(altRules);
+        }
+      }
+      _ruleCache[ruleStr] = rules;
+      return rules;
+    }
+
+    // 处理 ## 替换规则：rule##regex##replacement 或 ##regex##replacement###
+    // 注意：如果是模板语法 {{...}}，不应该在这里分割 ##
+    String? replaceRegex;
+    String? replacement;
+    String cleanRule = ruleStr;
+    bool isOnlyOne = false; // 正则 OnlyOne 模式
+
+    // 检查是否包含模板语法 {{...}}，支持规则中任意位置的模板
+    // 例如: "☁️ 更新时间：\n\n{{@@.block_txt2@tag.p.6@text##更新时间：}}"
+    if (ruleStr.contains('{{')) {
+      // 检查是否包含模板
+      final templatePattern = RegExp(r'\{\{.*?\}\}', dotAll: true);
+      final matches = templatePattern.allMatches(ruleStr).toList();
+
+      if (matches.isNotEmpty) {
+        // 包含模板，整体作为一个规则，不分割 ##
+        LogHelper.debug('[SPLIT] 检测到模板语法，不分割 ##');
+        rules.add(SourceRule(
+          rule: ruleStr,
+          mode: AnalyzeMode.css,
+        ));
+        _ruleCache[ruleStr] = rules;
+        return rules;
+      }
+    }
+
+    if (ruleStr.contains('##')) {
+      // 检查是否为 OnlyOne 模式（以 ### 结尾）
+      if (ruleStr.endsWith('###')) {
+        isOnlyOne = true;
+        // 去掉末尾的 ###
+        final withoutTrailing = ruleStr.substring(0, ruleStr.length - 3);
+        final parts = withoutTrailing.split('##');
+        if (parts.length >= 2) {
+          cleanRule = parts[0]; // 可能为空（OnlyOne 模式下通常为空）
+          replaceRegex = parts[1];
+          replacement = parts.length >= 3 ? parts[2] : '';
+        }
+      } else {
+        final parts = ruleStr.split('##');
+        if (parts.length >= 2) {
+          cleanRule = parts[0];
+          replaceRegex = parts[1];
+          replacement = parts.length >= 3 ? parts[2] : '';
+        }
+      }
+    }
+
+    final mode = _detectMode(cleanRule);
+    final finalRule = _stripModePrefix(cleanRule);
+
+    rules.add(SourceRule(
+      rule: finalRule,
+      mode: mode,
+      replaceRegex: replaceRegex,
+      replacement: replacement,
+      isOnlyOne: isOnlyOne,
+    ));
+
+    _ruleCache[ruleStr] = rules;
+    return rules;
+  }
+
+  AnalyzeMode _detectMode(String rule) {
+    // +AllInOne 模式：整个规则是 JS 表达式，返回列表
+    if (rule.startsWith('+')) return AnalyzeMode.js;
+    // :AllInOne 模式：整个规则是正则表达式
+    if (rule.startsWith(':')) return AnalyzeMode.regex;
+    if (rule.startsWith('@css:')) return AnalyzeMode.css;
+    if (rule.startsWith('css:')) return AnalyzeMode.css;
+    if (rule.startsWith('@xpath:') || rule.startsWith('xpath:')) return AnalyzeMode.xpath;
+    if (rule.startsWith('@json:') || rule.startsWith('json:')) return AnalyzeMode.json;
+    if (rule.startsWith('@regex:') || rule.startsWith('regex:')) return AnalyzeMode.regex;
+    if (rule.startsWith('@js:') || rule.startsWith('js:')) return AnalyzeMode.js;
+    if (rule.startsWith('//') || rule.startsWith('./')) return AnalyzeMode.xpath;
+    if (rule.startsWith(r'$.')) return AnalyzeMode.json;
+    return AnalyzeMode.css;
+  }
+
+  String _stripModePrefix(String rule) {
+    // 处理 +AllInOne 前缀
+    if (rule.startsWith('+')) return rule.substring(1);
+    // 处理 :AllInOne 前缀（正则）
+    if (rule.startsWith(':')) return rule.substring(1);
+    final prefixes = ['@css:', '@xpath:', '@json:', '@regex:', '@js:', 'css:', 'xpath:', 'json:', 'regex:', 'js:'];
+    for (final prefix in prefixes) {
+      if (rule.startsWith(prefix)) {
+        return rule.substring(prefix.length);
+      }
+    }
+    return rule;
+  }
+
+  void put(String key, String value) {
+    _variables[key] = value;
+  }
+
+  String get(String key) {
+    return _variables[key] ?? '';
+  }
+
+  /// 设置 book 对象属性，供 JS 中使用 book.xxx
+  void setBook(Map<String, String> bookInfo) {
+    _bookInfo.clear();
+    _bookInfo.addAll(bookInfo);
+  }
+
+  /// 设置 chapter 对象属性，供 JS 中使用 chapter.xxx
+  void setChapter(Map<String, String> chapterInfo) {
+    _chapterInfo.clear();
+    _chapterInfo.addAll(chapterInfo);
+  }
+
+  /// 转义 JS 字符串中的特殊字符
+  static String _escapeJsString(String s) {
+    return s
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', '\\"')
+        .replaceAll('\n', '\\n')
+        .replaceAll('\r', '\\r')
+        .replaceAll('\t', '\\t');
+  }
+}

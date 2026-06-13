@@ -1,0 +1,253 @@
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import '../data/database/app_database.dart' hide Book, BookSource;
+import '../data/dao/book_chapter_dao.dart';
+import '../data/dao/book_dao.dart';
+import '../data/entities/book.dart';
+import '../data/entities/book_chapter.dart';
+import '../data/entities/book_source.dart';
+import '../model/book_chapter_list.dart';
+import '../data/dao/cache_dao.dart';
+import '../utils/logger.dart';
+
+class ChapterProvider extends ChangeNotifier {
+  final AppDatabase _database;
+  late final BookChapterDao _chapterDao;
+  late final BookDao _bookDao;
+  late final CacheDao _cacheDao;
+
+  List<BookChapter> _chapters = [];
+  List<BookChapter>? _cachedReversedChapters;
+  bool _isLoading = false;
+  bool _isAscending = true;
+  int _newChapterCount = 0;
+  String? _errorMessage;
+  Book? _currentBook;
+
+  ChapterProvider(this._database) {
+    _chapterDao = BookChapterDao(_database);
+    _bookDao = BookDao(_database);
+    _cacheDao = CacheDao(_database);
+  }
+
+  List<BookChapter> get chapters {
+    if (_isAscending) return _chapters;
+    return _cachedReversedChapters ??= _chapters.reversed.toList();
+  }
+  bool get isLoading => _isLoading;
+  bool get isAscending => _isAscending;
+  int get newChapterCount => _newChapterCount;
+  String? get errorMessage => _errorMessage;
+  Book? get currentBook => _currentBook;
+  int get totalChapters => _chapters.length;
+
+  Future<void> loadChapters({
+    required Book book,
+    required BookSource source,
+    bool forceRefresh = false,
+  }) async {
+    _currentBook = book;
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      LogHelper.info('加载章节: book=${book.name}, forceRefresh=$forceRefresh');
+
+      // 先从数据库加载
+      if (!forceRefresh) {
+        final dbChapters = await _chapterDao.getChaptersByBookUrl(book.bookUrl);
+        if (dbChapters.isNotEmpty) {
+          _chapters = dbChapters.map((db) => _fromDbModel(db)).toList();
+          LogHelper.debug('从数据库加载 ${_chapters.length} 章');
+
+          // 异步检查更新
+          _checkUpdate(book, source);
+          _isLoading = false;
+          notifyListeners();
+          return;
+        }
+      }
+
+      // 从网络获取
+      await _fetchChapters(book, source);
+    } catch (e) {
+      _errorMessage = '加载章节失败: $e';
+      LogHelper.error('加载章节失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _fetchChapters(Book book, BookSource source) async {
+    LogHelper.info('获取章节: ${book.name}');
+
+    final chapters = await BookChapterListService.getChapterList(
+      source: source,
+      book: book,
+      cacheDao: _cacheDao,
+    );
+
+    if (chapters.isNotEmpty) {
+      _chapters = chapters;
+
+      // 保存到数据库
+      await _saveChapters(chapters);
+
+      // 更新书籍的最新章节信息
+      await _updateBookLatestChapter(book, chapters);
+    }
+  }
+
+  Future<void> _saveChapters(List<BookChapter> chapters) async {
+    try {
+      LogHelper.debug('保存 ${chapters.length} 章到数据库');
+      await _chapterDao.importChapters(
+        chapters.map((c) => _toCompanion(c)).toList(),
+      );
+      LogHelper.debug('章节保存成功');
+    } catch (e) {
+      LogHelper.error('保存章节失败', error: e);
+    }
+  }
+
+  Future<void> _updateBookLatestChapter(Book book, List<BookChapter> chapters) async {
+    if (chapters.isEmpty) return;
+
+    final latestChapter = chapters.last;
+    try {
+      await _bookDao.updateBookCheck(
+        book.bookUrl,
+        DateTime.now().millisecondsSinceEpoch,
+        chapters.length,
+        latestChapter.title,
+      );
+      LogHelper.debug('更新书籍最新章节: ${latestChapter.title}');
+    } catch (e) {
+      LogHelper.error('更新书籍最新章节失败', error: e);
+    }
+  }
+
+  Future<void> _checkUpdate(Book book, BookSource source) async {
+    try {
+      LogHelper.debug('检查章节更新: ${book.name}');
+
+      final remoteChapters = await BookChapterListService.getChapterList(
+        source: source,
+        book: book,
+        cacheDao: _cacheDao,
+      );
+
+      if (remoteChapters.isNotEmpty) {
+        _newChapterCount = BookChapterListService.getNewChapterCount(
+          localChapters: _chapters,
+          remoteChapters: remoteChapters,
+        );
+
+        if (_newChapterCount > 0) {
+          LogHelper.info('发现 $_newChapterCount 个新章节');
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      LogHelper.warning('检查章节更新失败', error: e);
+    }
+  }
+
+  Future<void> refreshChapters({
+    required Book book,
+    required BookSource source,
+  }) async {
+    LogHelper.info('刷新章节: ${book.name}');
+
+    _isLoading = true;
+    _newChapterCount = 0;
+    notifyListeners();
+
+    try {
+      await _fetchChapters(book, source);
+    } catch (e) {
+      _errorMessage = '刷新章节失败: $e';
+      LogHelper.error('刷新章节失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void toggleOrder() {
+    _isAscending = !_isAscending;
+    _cachedReversedChapters = null;
+    LogHelper.debug('切换章节排序: ${_isAscending ? "正序" : "倒序"}');
+    notifyListeners();
+  }
+
+  BookChapter? getChapterByIndex(int index) {
+    if (index < 0 || index >= _chapters.length) {
+      LogHelper.warning('章节索引越界: $index, 总数: ${_chapters.length}');
+      return null;
+    }
+    return _chapters[index];
+  }
+
+  int getChapterIndex(String chapterUrl) {
+    final index = _chapters.indexWhere((c) => c.url == chapterUrl);
+    LogHelper.debug('查找章节索引: url=$chapterUrl, index=$index');
+    return index;
+  }
+
+  Future<void> clearCache(String bookUrl) async {
+    try {
+      LogHelper.debug('清除章节缓存: $bookUrl');
+      await _chapterDao.deleteChaptersByBookUrl(bookUrl);
+      _chapters.clear();
+      _newChapterCount = 0;
+      notifyListeners();
+      LogHelper.debug('章节缓存已清除');
+    } catch (e) {
+      LogHelper.error('清除章节缓存失败', error: e);
+    }
+  }
+
+  BookChapter _fromDbModel(dynamic dbChapter) {
+    return BookChapter(
+      url: dbChapter.url,
+      title: dbChapter.title ?? '',
+      isVolume: dbChapter.isVolume ?? false,
+      baseUrl: dbChapter.baseUrl ?? '',
+      bookUrl: dbChapter.bookUrl ?? '',
+      index: dbChapter.index ?? 0,
+      isVip: dbChapter.isVip ?? false,
+      isPay: dbChapter.isPay ?? false,
+      resourceUrl: dbChapter.resourceUrl,
+      tag: dbChapter.tag,
+      wordCount: dbChapter.wordCount,
+      start: dbChapter.start,
+      end: dbChapter.end,
+      startFragmentId: dbChapter.startFragmentId,
+      endFragmentId: dbChapter.endFragmentId,
+      variable: dbChapter.variable,
+    );
+  }
+
+  ChaptersCompanion _toCompanion(BookChapter chapter) {
+    return ChaptersCompanion.insert(
+      url: chapter.url,
+      title: chapter.title,
+      baseUrl: chapter.baseUrl,
+      bookUrl: chapter.bookUrl,
+      index: chapter.index,
+      isVip: Value(chapter.isVip),
+      isPay: Value(chapter.isPay),
+      resourceUrl: Value(chapter.resourceUrl),
+      tag: Value(chapter.tag),
+      wordCount: Value(chapter.wordCount),
+      start: Value(chapter.start),
+      end: Value(chapter.end),
+      startFragmentId: Value(chapter.startFragmentId),
+      endFragmentId: Value(chapter.endFragmentId),
+      variable: Value(chapter.variable),
+    );
+  }
+}

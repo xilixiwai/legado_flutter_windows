@@ -1,0 +1,17 @@
+import 'package:drift/drift.dart';
+
+class RuleSubs extends Table {
+  TextColumn get sourceUrl => text()();
+  TextColumn get sourceName => text().withDefault(const Constant(''))();
+  TextColumn get sourceIcon => text().nullable()();
+  TextColumn get sourceGroup => text().nullable()();
+  IntColumn get customOrder => integer().withDefault(const Constant(0))();
+  BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+  TextColumn get concurrentRate => text().nullable()();
+  TextColumn get header => text().nullable()();
+  TextColumn get loginUrl => text().nullable()();
+  TextColumn get variable => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {sourceUrl};
+}

@@ -1,0 +1,339 @@
+import 'dart:convert';
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import '../data/database/app_database.dart' as db show AppDatabase, BookSource;
+import '../data/database/app_database.dart' hide BookSource;
+import '../data/dao/book_source_dao.dart';
+import '../utils/logger.dart';
+import '../data/entities/book_source.dart';
+
+enum BookSourceSort { name, url, group, updateTime, custom }
+
+class BookSourceProvider extends ChangeNotifier {
+  final AppDatabase _database;
+  late final BookSourceDao _dao;
+
+  List<BookSource> _sources = [];
+  List<BookSource> _filteredSources = [];
+  String _searchQuery = '';
+  String? _filterGroup;
+  bool? _filterEnabled;
+  BookSourceSort _sortBy = BookSourceSort.custom;
+  bool _isLoading = false;
+
+  BookSourceProvider(this._database) {
+    _dao = BookSourceDao(_database);
+    loadSources();
+  }
+
+  List<BookSource> get sources => _filteredSources;
+  bool get isLoading => _isLoading;
+  String get searchQuery => _searchQuery;
+  String? get filterGroup => _filterGroup;
+  bool? get filterEnabled => _filterEnabled;
+  BookSourceSort get sortBy => _sortBy;
+
+  Future<void> loadSources() async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final dbSources = await _dao.getAllBookSources();
+      _sources = dbSources.map((db) => _fromDbModel(db)).toList();
+      _applyFilters();
+    } catch (e) {
+      LogHelper.error('加载书源列表失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  BookSource _fromDbModel(db.BookSource dbSource) {
+    return BookSource(
+      bookSourceUrl: dbSource.bookSourceUrl,
+      bookSourceName: dbSource.bookSourceName,
+      bookSourceGroup: dbSource.bookSourceGroup,
+      bookSourceType: dbSource.bookSourceType,
+      bookUrlPattern: dbSource.bookUrlPattern,
+      customOrder: dbSource.customOrder,
+      enabled: dbSource.enabled,
+      enabledExplore: dbSource.enabledExplore,
+      jsLib: dbSource.jsLib,
+      enabledCookieJar: dbSource.enabledCookieJar,
+      concurrentRate: dbSource.concurrentRate,
+      header: dbSource.header,
+      loginUrl: dbSource.loginUrl,
+      loginUi: dbSource.loginUi,
+      loginCheckJs: dbSource.loginCheckJs,
+      coverDecodeJs: dbSource.coverDecodeJs,
+      bookSourceComment: dbSource.bookSourceComment,
+      variableComment: dbSource.variableComment,
+      lastUpdateTime: dbSource.lastUpdateTime,
+      respondTime: dbSource.respondTime,
+      weight: dbSource.weight,
+      exploreUrl: dbSource.exploreUrl,
+      exploreScreen: dbSource.exploreScreen,
+      searchUrl: dbSource.searchUrl,
+      ruleExplore: dbSource.ruleExplore,
+      ruleSearch: dbSource.ruleSearch,
+      ruleBookInfo: dbSource.ruleBookInfo,
+      ruleToc: dbSource.ruleToc,
+      ruleContent: dbSource.ruleContent,
+      ruleReview: dbSource.ruleReview,
+      charset: dbSource.charset,
+    );
+  }
+
+  void setSearchQuery(String query) {
+    _searchQuery = query;
+    _applyFilters();
+    notifyListeners();
+  }
+
+  void setFilterGroup(String? group) {
+    _filterGroup = group;
+    _applyFilters();
+    notifyListeners();
+  }
+
+  void setFilterEnabled(bool? enabled) {
+    _filterEnabled = enabled;
+    _applyFilters();
+    notifyListeners();
+  }
+
+  void setSortBy(BookSourceSort sort) {
+    _sortBy = sort;
+    _applyFilters();
+    notifyListeners();
+  }
+
+  void _applyFilters() {
+    _filteredSources = _sources.where((source) {
+      if (_searchQuery.isNotEmpty) {
+        final query = _searchQuery.toLowerCase();
+        if (!source.bookSourceName.toLowerCase().contains(query) &&
+            !source.bookSourceUrl.toLowerCase().contains(query) &&
+            !(source.bookSourceGroup?.toLowerCase().contains(query) ?? false)) {
+          return false;
+        }
+      }
+      if (_filterGroup != null && source.bookSourceGroup != _filterGroup) {
+        return false;
+      }
+      if (_filterEnabled != null && source.enabled != _filterEnabled) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    _filteredSources.sort((a, b) {
+      switch (_sortBy) {
+        case BookSourceSort.name:
+          return a.bookSourceName.compareTo(b.bookSourceName);
+        case BookSourceSort.url:
+          return a.bookSourceUrl.compareTo(b.bookSourceUrl);
+        case BookSourceSort.group:
+          return (a.bookSourceGroup ?? '').compareTo(b.bookSourceGroup ?? '');
+        case BookSourceSort.updateTime:
+          return b.lastUpdateTime.compareTo(a.lastUpdateTime);
+        case BookSourceSort.custom:
+          return a.customOrder.compareTo(b.customOrder);
+      }
+    });
+  }
+
+  Future<void> addSource(BookSource source) async {
+    try {
+      await _dao.insertOrReplaceBookSource(_toCompanion(source));
+      final index = _sources.indexWhere((s) => s.bookSourceUrl == source.bookSourceUrl);
+      if (index >= 0) {
+        _sources[index] = source;
+      } else {
+        _sources.add(source);
+      }
+      _applyFilters();
+      notifyListeners();
+    } catch (e) {
+      LogHelper.error('添加书源失败', error: e);
+      rethrow;
+    }
+  }
+
+  Future<void> updateSource(BookSource source, {String? oldUrl}) async {
+    try {
+      final urlToMatch = oldUrl ?? source.bookSourceUrl;
+      await _dao.updateBookSource(_toUpdateCompanion(source), urlToMatch);
+      final index = _sources.indexWhere((s) => s.bookSourceUrl == urlToMatch);
+      if (index >= 0) {
+        _sources[index] = source;
+        _applyFilters();
+        notifyListeners();
+      }
+    } catch (e) {
+      LogHelper.error('更新书源失败', error: e);
+      rethrow;
+    }
+  }
+
+  Future<void> deleteSource(String url) async {
+    try {
+      await _dao.deleteBookSource(url);
+      _sources.removeWhere((s) => s.bookSourceUrl == url);
+      _applyFilters();
+      notifyListeners();
+    } catch (e) {
+      LogHelper.error('删除书源失败', error: e);
+      rethrow;
+    }
+  }
+
+  Future<void> toggleEnabled(String url, bool enabled) async {
+    try {
+      await _dao.enableBookSource(url, enabled);
+      final index = _sources.indexWhere((s) => s.bookSourceUrl == url);
+      if (index >= 0) {
+        _sources[index] = _sources[index].copyWith(enabled: enabled);
+        _applyFilters();
+        notifyListeners();
+      }
+    } catch (e) {
+      LogHelper.error('切换书源状态失败', error: e);
+      rethrow;
+    }
+  }
+
+  Future<void> enableAll(bool enabled) async {
+    try {
+      await _dao.enableAllBookSources(enabled);
+      _sources = _sources.map((s) => s.copyWith(enabled: enabled)).toList();
+      _applyFilters();
+      notifyListeners();
+    } catch (e) {
+      LogHelper.error('批量启用书源失败', error: e);
+      rethrow;
+    }
+  }
+
+  Future<void> deleteSelected(List<String> urls) async {
+    try {
+      for (final url in urls) {
+        await _dao.deleteBookSource(url);
+      }
+      _sources.removeWhere((s) => urls.contains(s.bookSourceUrl));
+      _applyFilters();
+      notifyListeners();
+    } catch (e) {
+      LogHelper.error('批量删除书源失败', error: e);
+      rethrow;
+    }
+  }
+
+  Future<int> importFromJson(String jsonStr) async {
+    try {
+      final List<dynamic> jsonList = json.decode(jsonStr);
+      final sources = jsonList
+          .map((json) => BookSource.fromJson(json as Map<String, dynamic>))
+          .toList();
+
+      await _dao.importBookSources(sources.map((s) => _toCompanion(s)).toList());
+      await loadSources();
+      return sources.length;
+    } catch (e) {
+      LogHelper.error('导入书源失败', error: e);
+      rethrow;
+    }
+  }
+
+  String exportToJson({List<String>? urls}) {
+    final sourcesToExport = urls != null
+        ? _sources.where((s) => urls.contains(s.bookSourceUrl)).toList()
+        : _sources;
+
+    return json.encode(sourcesToExport.map((s) => s.toJson()).toList());
+  }
+
+  List<String> getGroups() {
+    final groups = _sources
+        .map((s) => s.bookSourceGroup)
+        .where((g) => g != null && g.isNotEmpty)
+        .cast<String>()
+        .toSet()
+        .toList();
+    groups.sort();
+    return groups;
+  }
+
+  BookSourcesCompanion _toCompanion(BookSource source) {
+    return BookSourcesCompanion.insert(
+      bookSourceUrl: source.bookSourceUrl,
+      bookSourceName: source.bookSourceName,
+      bookSourceGroup: Value(source.bookSourceGroup),
+      bookSourceType: Value(source.bookSourceType),
+      bookUrlPattern: Value(source.bookUrlPattern),
+      customOrder: Value(source.customOrder),
+      enabled: Value(source.enabled),
+      enabledExplore: Value(source.enabledExplore),
+      jsLib: Value(source.jsLib),
+      enabledCookieJar: Value(source.enabledCookieJar),
+      concurrentRate: Value(source.concurrentRate),
+      header: Value(source.header),
+      loginUrl: Value(source.loginUrl),
+      loginUi: Value(source.loginUi),
+      loginCheckJs: Value(source.loginCheckJs),
+      coverDecodeJs: Value(source.coverDecodeJs),
+      bookSourceComment: Value(source.bookSourceComment),
+      variableComment: Value(source.variableComment),
+      lastUpdateTime: Value(source.lastUpdateTime),
+      respondTime: Value(source.respondTime),
+      weight: Value(source.weight),
+      exploreUrl: Value(source.exploreUrl),
+      exploreScreen: Value(source.exploreScreen),
+      searchUrl: Value(source.searchUrl),
+      ruleExplore: Value(source.ruleExplore),
+      ruleSearch: Value(source.ruleSearch),
+      ruleBookInfo: Value(source.ruleBookInfo),
+      ruleToc: Value(source.ruleToc),
+      ruleContent: Value(source.ruleContent),
+      ruleReview: Value(source.ruleReview),
+      charset: Value(source.charset),
+    );
+  }
+
+  BookSourcesCompanion _toUpdateCompanion(BookSource source) {
+    return BookSourcesCompanion(
+      bookSourceUrl: Value(source.bookSourceUrl),
+      bookSourceName: Value(source.bookSourceName),
+      bookSourceGroup: Value(source.bookSourceGroup),
+      bookSourceType: Value(source.bookSourceType),
+      bookUrlPattern: Value(source.bookUrlPattern),
+      customOrder: Value(source.customOrder),
+      enabled: Value(source.enabled),
+      enabledExplore: Value(source.enabledExplore),
+      jsLib: Value(source.jsLib),
+      enabledCookieJar: Value(source.enabledCookieJar),
+      concurrentRate: Value(source.concurrentRate),
+      header: Value(source.header),
+      loginUrl: Value(source.loginUrl),
+      loginUi: Value(source.loginUi),
+      loginCheckJs: Value(source.loginCheckJs),
+      coverDecodeJs: Value(source.coverDecodeJs),
+      bookSourceComment: Value(source.bookSourceComment),
+      variableComment: Value(source.variableComment),
+      lastUpdateTime: Value(source.lastUpdateTime),
+      respondTime: Value(source.respondTime),
+      weight: Value(source.weight),
+      exploreUrl: Value(source.exploreUrl),
+      exploreScreen: Value(source.exploreScreen),
+      searchUrl: Value(source.searchUrl),
+      ruleExplore: Value(source.ruleExplore),
+      ruleSearch: Value(source.ruleSearch),
+      ruleBookInfo: Value(source.ruleBookInfo),
+      ruleToc: Value(source.ruleToc),
+      ruleContent: Value(source.ruleContent),
+      ruleReview: Value(source.ruleReview),
+      charset: Value(source.charset),
+    );
+  }
+}

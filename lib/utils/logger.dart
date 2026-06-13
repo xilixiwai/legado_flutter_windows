@@ -1,0 +1,262 @@
+import 'dart:developer' as developer;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../ui/settings/log_viewer_page.dart';
+
+enum LogLevel { debug, info, warning, error }
+
+/// 全局日志配置，支持调试模式开关
+class LogConfig {
+  static bool isDebugMode = false;
+  static const _prefKey = 'debug_mode';
+
+  /// 初始化（在 main.dart 中调用）
+  static Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    isDebugMode = prefs.getBool(_prefKey) ?? false;
+    _applyLevel();
+  }
+
+  /// 切换调试模式
+  static Future<void> setDebugMode(bool enabled) async {
+    isDebugMode = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKey, enabled);
+    _applyLevel();
+  }
+
+  static void _applyLevel() {
+    Logger.setLevel(isDebugMode ? LogLevel.debug : LogLevel.info);
+  }
+}
+
+class Logger {
+  static LogLevel _level = LogLevel.info; // 默认 Info 级别，Debug 日志不输出
+  static const String _defaultTag = 'Legado';
+
+  // 日志去重：记录最近的日志，避免重复输出
+  static final Map<String, int> _recentLogs = {};
+  static const int _dedupeWindowMs = 1000; // 1 秒内的相同日志只输出一次
+
+  static void setLevel(LogLevel level) {
+    _level = level;
+  }
+
+  static void debug(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+    if (_level.index <= LogLevel.debug.index) {
+      _log(LogLevel.debug, tag, message, error, stackTrace);
+    }
+  }
+
+  static void info(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+    if (_level.index <= LogLevel.info.index) {
+      _log(LogLevel.info, tag, message, error, stackTrace);
+    }
+  }
+
+  static void warning(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+    if (_level.index <= LogLevel.warning.index) {
+      _log(LogLevel.warning, tag, message, error, stackTrace);
+    }
+  }
+
+  static void error(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+    if (_level.index <= LogLevel.error.index) {
+      _log(LogLevel.error, tag, message, error, stackTrace);
+    }
+  }
+
+  static void _log(LogLevel level, String tag, String message, Object? error, StackTrace? stackTrace) {
+    // 日志去重：1 秒内的相同日志只输出一次
+    final dedupeKey = '$tag:$message';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (level == LogLevel.warning || level == LogLevel.error) {
+      final lastTime = _recentLogs[dedupeKey];
+      if (lastTime != null && now - lastTime < _dedupeWindowMs) {
+        return; // 跳过重复日志
+      }
+      _recentLogs[dedupeKey] = now;
+      // 定期清理旧记录（保留最近 100 条）
+      if (_recentLogs.length > 100) {
+        _recentLogs.removeWhere((_, time) => now - time > _dedupeWindowMs * 10);
+      }
+    }
+
+    final levelStr = level.name.toUpperCase();
+    final timestamp = DateTime.now().toIso8601String();
+    final stringBuffer = StringBuffer()
+      ..write('[$timestamp] [$levelStr] [$tag] $message');
+
+    if (error != null) {
+      stringBuffer.write('\nError: $error');
+    }
+    if (stackTrace != null) {
+      stringBuffer.write('\nStackTrace: $stackTrace');
+    }
+
+    final logMessage = stringBuffer.toString();
+
+    // 输出到控制台
+    print(logMessage);
+
+    // 输出到 LogBuffer（用于 UI 显示）
+    LogBuffer.add(logMessage);
+
+    // 同时输出到 developer log
+    developer.log(
+      message,
+      name: tag,
+      level: _levelToNumber(level),
+      error: error,
+      stackTrace: stackTrace,
+    );
+  }
+
+  static int _levelToNumber(LogLevel level) {
+    switch (level) {
+      case LogLevel.debug:
+        return 0;
+      case LogLevel.info:
+        return 800;
+      case LogLevel.warning:
+        return 900;
+      case LogLevel.error:
+        return 1000;
+    }
+  }
+}
+
+class LogHelper {
+  static const String _bookInfoTag = 'BookInfo';
+  static const String _webBookTag = 'WebBook';
+  static const String _analyzerTag = 'Analyzer';
+  static const String _databaseTag = 'Database';
+  static const String _networkTag = 'Network';
+  static const int _maxLogLength = 200;
+
+  static String _truncate(String text) {
+    if (text.length <= _maxLogLength) return text;
+    return '${text.substring(0, _maxLogLength)}... (共${text.length}字符)';
+  }
+
+  // 通用日志方法
+  static void debug(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+    Logger.debug(message, tag: tag, error: error, stackTrace: stackTrace);
+  }
+
+  static void info(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+    Logger.info(message, tag: tag, error: error, stackTrace: stackTrace);
+  }
+
+  static void warning(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+    Logger.warning(message, tag: tag, error: error, stackTrace: stackTrace);
+  }
+
+  static void error(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+    Logger.error(message, tag: tag, error: error, stackTrace: stackTrace);
+  }
+
+  // BookInfo 相关日志
+  static void bookInfoStart(String url, String sourceName) {
+    Logger.info('开始获取书籍详情: url=$url, source=$sourceName', tag: _bookInfoTag);
+  }
+
+  static void bookInfoFetchSuccess(int contentLength) {
+    Logger.info('获取页面内容成功: length=$contentLength', tag: _bookInfoTag);
+  }
+
+  static void bookInfoFetchFailed(String url, Object error) {
+    Logger.error('获取页面内容失败: url=$url', tag: _bookInfoTag, error: error);
+  }
+
+  static void bookInfoParseStart(String ruleName) {
+    Logger.debug('开始解析书籍信息: rule=$ruleName', tag: _bookInfoTag);
+  }
+
+  static void bookInfoFieldParsed(String fieldName, String value) {
+    Logger.debug('解析字段: $fieldName=$value', tag: _bookInfoTag);
+  }
+
+  static void bookInfoFieldEmpty(String fieldName) {
+    Logger.warning('字段为空: $fieldName', tag: _bookInfoTag);
+  }
+
+  static void bookInfoParseSuccess(String bookName) {
+    Logger.info('解析书籍信息成功: name=$bookName', tag: _bookInfoTag);
+  }
+
+  static void bookInfoParseFailed(Object error, StackTrace stackTrace) {
+    Logger.error('解析书籍信息失败', tag: _bookInfoTag, error: error, stackTrace: stackTrace);
+  }
+
+  static void bookInfoFallbackToSearchBook(String bookName) {
+    Logger.info('使用搜索结果作为书籍信息: name=$bookName', tag: _bookInfoTag);
+  }
+
+  // WebBook 相关日志
+  static void searchStart(String keyword, int sourceCount) {
+    Logger.info('开始搜索: keyword=$keyword, sources=$sourceCount', tag: _webBookTag);
+  }
+
+  static void searchSourceStart(String sourceName, String url) {
+    Logger.debug('搜索书源: source=$sourceName, url=${_truncate(url)}', tag: _webBookTag);
+  }
+
+  static void searchSourceComplete(String sourceName, int resultCount) {
+    Logger.debug('书源搜索完成: source=$sourceName, results=$resultCount', tag: _webBookTag);
+  }
+
+  static void searchSourceFailed(String sourceName, Object error) {
+    Logger.warning('书源搜索失败: source=$sourceName', tag: _webBookTag, error: error);
+  }
+
+  static void searchComplete(int totalResults) {
+    Logger.info('搜索完成: totalResults=$totalResults', tag: _webBookTag);
+  }
+
+  // Analyzer 相关日志
+  static void analyzerSetContent(String type, int length) {
+    Logger.debug('设置解析内容: type=$type, length=$length', tag: _analyzerTag);
+  }
+
+  static void analyzerParseRule(String mode, String rule) {
+    Logger.debug('解析规则: mode=$mode, rule=$rule', tag: _analyzerTag);
+  }
+
+  static void analyzerParseResult(String result) {
+    Logger.debug('解析结果: $result', tag: _analyzerTag);
+  }
+
+  static void analyzerParseError(String rule, Object error) {
+    Logger.warning('解析失败: rule=$rule', tag: _analyzerTag, error: error);
+  }
+
+  // Database 相关日志
+  static void dbQueryStart(String table, String operation) {
+    Logger.debug('数据库查询: table=$table, operation=$operation', tag: _databaseTag);
+  }
+
+  static void dbQuerySuccess(String table, int count) {
+    Logger.debug('查询成功: table=$table, count=$count', tag: _databaseTag);
+  }
+
+  static void dbInsertSuccess(String table, String id) {
+    Logger.debug('插入成功: table=$table, id=$id', tag: _databaseTag);
+  }
+
+  static void dbError(String operation, Object error) {
+    Logger.error('数据库操作失败: operation=$operation', tag: _databaseTag, error: error);
+  }
+
+  // Network 相关日志
+  static void networkRequest(String method, String url) {
+    Logger.debug('网络请求: $method ${_truncate(url)}', tag: _networkTag);
+  }
+
+  static void networkResponse(String url, int statusCode, int contentLength) {
+    Logger.debug('网络响应: url=${_truncate(url)}, status=$statusCode, length=$contentLength', tag: _networkTag);
+  }
+
+  static void networkError(String url, Object error) {
+    Logger.error('网络请求失败: url=${_truncate(url)}', tag: _networkTag, error: error);
+  }
+}

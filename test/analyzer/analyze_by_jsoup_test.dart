@@ -1,0 +1,141 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/analyzer/analyze_by_jsoup.dart';
+
+void main() {
+  final html = '''
+  <html>
+  <body>
+    <div id="content">
+      <h1 class="title">Main Title</h1>
+      <p class="text">First paragraph</p>
+      <p class="text">Second paragraph</p>
+      <ul>
+        <li>Item 1</li>
+        <li>Item 2</li>
+        <li>Item 3</li>
+      </ul>
+      <a href="https://example.com">Link</a>
+    </div>
+    <div id="footer">
+      <p>Footer text</p>
+    </div>
+  </body>
+  </html>
+  ''';
+
+  group('AnalyzeByJSoup', () {
+    group('getStringList', () {
+      test('simple selector', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('p.text');
+        expect(result.length, 2);
+        expect(result[0], 'First paragraph');
+        expect(result[1], 'Second paragraph');
+      });
+
+      test('tag selector', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li');
+        expect(result.length, 3);
+        expect(result[0], 'Item 1');
+      });
+
+      test('id selector', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('#content h1');
+        expect(result, ['Main Title']);
+      });
+
+      test('empty rule returns empty', () {
+        final analyzer = AnalyzeByJSoup(html);
+        expect(analyzer.getStringList(''), isEmpty);
+      });
+
+      test('no match returns empty', () {
+        final analyzer = AnalyzeByJSoup(html);
+        expect(analyzer.getStringList('.nonexistent'), isEmpty);
+      });
+    });
+
+    group('getString', () {
+      test('returns list of strings', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getString('li');
+        expect(result.length, 3);
+      });
+    });
+
+    group('getStringFirst', () {
+      test('returns first match', () {
+        final analyzer = AnalyzeByJSoup(html);
+        expect(analyzer.getStringFirst('li'), 'Item 1');
+      });
+
+      test('returns empty for no match', () {
+        final analyzer = AnalyzeByJSoup(html);
+        expect(analyzer.getStringFirst('.nonexistent'), '');
+      });
+    });
+
+    group('chained rules', () {
+      test('chained with @', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('#content@li');
+        expect(result.length, 3);
+        expect(result[0], 'Item 1');
+      });
+
+      test('chained multiple levels', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('div@p.text');
+        expect(result.length, 2);
+      });
+    });
+
+    group('index filtering', () {
+      test('first element', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[0]');
+        expect(result, ['Item 1']);
+      });
+
+      test('last element', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[-1]');
+        expect(result, ['Item 3']);
+      });
+
+      test('range [0:2]', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[0:2]');
+        expect(result.length, 2);
+        expect(result[0], 'Item 1');
+        expect(result[1], 'Item 2');
+      });
+    });
+
+    group('class filter', () {
+      test('filter by class', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('div@.text');
+        expect(result.length, 2);
+      });
+    });
+
+    group('combination rules', () {
+      test('&& combines results', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('h1&&p.text');
+        expect(result.length, 3);
+        expect(result.contains('Main Title'), true);
+        expect(result.contains('First paragraph'), true);
+      });
+
+      test('|| returns first non-empty', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('.nonexistent||li');
+        expect(result.length, 3);
+      });
+    });
+  });
+}

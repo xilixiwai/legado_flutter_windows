@@ -1,0 +1,65 @@
+import 'dart:ui';
+
+class TextChar {
+  final String char;
+  final double width;
+  final double height;
+  final double x;
+  final double y;
+  final bool isPunctuation;
+  final bool isSpace;
+  final bool isBold;
+  final bool isItalic;
+
+  const TextChar({
+    required this.char,
+    this.width = 0,
+    this.height = 0,
+    this.x = 0,
+    this.y = 0,
+    this.isPunctuation = false,
+    this.isSpace = false,
+    this.isBold = false,
+    this.isItalic = false,
+  });
+
+  static TextChar fromChar(String char, {double width = 0, double height = 0, bool isBold = false, bool isItalic = false}) {
+    return TextChar(
+      char: char,
+      width: width,
+      height: height,
+      isPunctuation: _isPunctuation(char),
+      isSpace: char == ' ',
+      isBold: isBold,
+      isItalic: isItalic,
+    );
+  }
+
+  static bool _isPunctuation(String char) {
+    const punctuation = '，。！？、；：""''（）【】《》…—·';
+    return punctuation.contains(char);
+  }
+
+  TextChar copyWith({
+    String? char,
+    double? width,
+    double? height,
+    double? x,
+    double? y,
+  }) {
+    return TextChar(
+      char: char ?? this.char,
+      width: width ?? this.width,
+      height: height ?? this.height,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      isPunctuation: isPunctuation,
+      isSpace: isSpace,
+      isBold: isBold,
+      isItalic: isItalic,
+    );
+  }
+
+  @override
+  String toString() => 'TextChar(char: $char, width: $width)';
+}

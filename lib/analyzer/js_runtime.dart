@@ -1,0 +1,93 @@
+import 'dart:convert';
+import 'package:flutter_js/flutter_js.dart';
+import 'js_extensions.dart';
+import '../utils/logger.dart';
+
+class JsRuntime {
+  late final JavascriptRuntime _runtime;
+  final Map<String, dynamic> _globalVars = {};
+  bool _initialized = false;
+
+  JsRuntime() {
+    _runtime = getJavascriptRuntime();
+  }
+
+  void init() {
+    if (_initialized) return;
+    _registerExtensions();
+    _initialized = true;
+  }
+
+  void _registerExtensions() {
+    JsExtensions.register(this);
+  }
+
+  dynamic evaluate(String code) {
+    try {
+      final result = _runtime.evaluate(code);
+      if (result.stringResult.contains('ReferenceError') ||
+          result.stringResult.contains('SyntaxError') ||
+          result.stringResult.contains('TypeError')) {
+        LogHelper.warning('[JS] 执行异常: ${result.stringResult}');
+      }
+      return result.stringResult;
+    } catch (e) {
+      LogHelper.warning('[JS] 执行错误: $e, 代码: ${code.length > 200 ? '${code.substring(0, 200)}...' : code}');
+      return null;
+    }
+  }
+
+  void setGlobal(String name, dynamic value) {
+    _globalVars[name] = value;
+    final jsonValue = json.encode(value);
+    evaluate('var $name = $jsonValue;');
+  }
+
+  dynamic getGlobal(String name) {
+    return _globalVars[name];
+  }
+
+  /// 清除所有用户注入的全局变量（复用时调用）
+  void clearGlobals() {
+    for (final key in _globalVars.keys) {
+      evaluate('if (typeof $key !== "undefined") { try { delete $key; } catch(e) {} }');
+    }
+    _globalVars.clear();
+  }
+
+  void dispose() {
+    _runtime.dispose();
+  }
+
+  // === 对象池 ===
+  static final List<JsRuntime> _pool = [];
+  static const int _maxPoolSize = 4;
+
+  /// 从池中获取一个已初始化的 JsRuntime
+  static JsRuntime acquire() {
+    if (_pool.isNotEmpty) {
+      final runtime = _pool.removeLast();
+      runtime.clearGlobals();
+      return runtime;
+    }
+    final runtime = JsRuntime()..init();
+    return runtime;
+  }
+
+  /// 归还 JsRuntime 到池中
+  static void release(JsRuntime runtime) {
+    if (_pool.length < _maxPoolSize) {
+      runtime.clearGlobals();
+      _pool.add(runtime);
+    } else {
+      runtime.dispose();
+    }
+  }
+
+  /// 预热对象池（应用启动时调用）
+  static void warmUp({int count = 2}) {
+    for (var i = 0; i < count && i < _maxPoolSize; i++) {
+      _pool.add(JsRuntime()..init());
+    }
+  }
+}

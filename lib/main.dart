@@ -1,0 +1,565 @@
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:window_manager/window_manager.dart';
+
+import 'data/database/app_database.dart';
+import 'data/dao/cache_dao.dart';
+import 'providers/book_source_provider.dart';
+import 'providers/search_provider.dart';
+import 'providers/chapter_provider.dart';
+import 'providers/book_detail_provider.dart';
+import 'providers/bookshelf_provider.dart';
+import 'providers/replace_rule_provider.dart';
+import 'providers/bookmark_provider.dart';
+import 'providers/reading_stats_provider.dart';
+import 'providers/tts_provider.dart';
+import 'providers/read_config_provider.dart';
+import 'providers/rule_sub_provider.dart';
+import 'providers/rss_provider.dart';
+import 'ui/bookshelf/bookshelf_page.dart';
+import 'ui/bookshelf/batch_source_change_page.dart';
+import 'ui/search/search_page.dart';
+import 'ui/source/book_source_page.dart';
+import 'ui/settings/replace_rule_page.dart';
+import 'ui/settings/txt_toc_rule_settings_page.dart';
+import 'ui/reader/reading_stats_page.dart';
+import 'ui/settings/tts_engine_page.dart';
+import 'ui/settings/log_viewer_page.dart';
+import 'ui/settings/settings_page.dart';
+import 'ui/source/rule_sub_page.dart';
+import 'ui/rss/rss_page.dart';
+import 'utils/logger.dart';
+import 'utils/window_utils.dart';
+import 'utils/path_utils.dart';
+
+void _preloadSqlite() {
+  try {
+    DynamicLibrary.open('sqlite3.dll');
+    LogHelper.info('sqlite3.dll 预加载成功');
+  } catch (e) {
+    LogHelper.warning('sqlite3.dll 预加载失败（尝试绝对路径）', error: e);
+    try {
+      DynamicLibrary.open('${Directory.current.path}\\sqlite3.dll');
+      LogHelper.info('sqlite3.dll 预加载成功（绝对路径）');
+    } catch (e2) {
+      LogHelper.warning('sqlite3.dll 绝对路径加载也失败', error: e2);
+    }
+  }
+}
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 捕获 Flutter 框架错误（防止 RenderBox was not laid out 刷屏）
+  FlutterError.onError = (FlutterErrorDetails details) {
+    final errorStr = details.exceptionAsString();
+    // 忽略布局相关错误（这些通常是无害的时序问题）
+    if (errorStr.contains('RenderBox was not laid out') ||
+        errorStr.contains('_debugDuringDeviceUpdate') ||
+        errorStr.contains('RenderObject.layout')) {
+      LogHelper.warning('忽略布局错误: ${errorStr.length > 100 ? errorStr.substring(0, 100) : errorStr}');
+      return;
+    }
+    // 其他错误正常上报
+    FlutterError.presentError(details);
+  };
+
+  // 捕获异步错误
+  PlatformDispatcher.instance.onError = (error, stack) {
+    final errorStr = error.toString();
+    if (errorStr.contains('RenderBox was not laid out') ||
+        errorStr.contains('_debugDuringDeviceUpdate')) {
+      LogHelper.warning('忽略异步布局错误');
+      return true;
+    }
+    return false;
+  };
+
+  // 预加载 SQLite 原生库
+  _preloadSqlite();
+
+  // 初始化路径
+  PathUtils.init();
+  await PathUtils.ensureDirectories();
+
+  // 初始化日志配置
+  await LogConfig.init();
+
+  if (WindowUtils.isDesktop()) {
+    await WindowUtils.initWindow();
+  }
+
+  final database = AppDatabase();
+
+  // 启动时清理过期缓存
+  CacheDao(database).deleteExpiredCaches().catchError((e) {
+    LogHelper.warning('清理过期缓存失败', error: e);
+  });
+
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider<AppDatabase>.value(value: database),
+        ChangeNotifierProvider(create: (_) => BookSourceProvider(database)),
+        ChangeNotifierProvider(create: (_) => SearchProvider(database)),
+        ChangeNotifierProvider(create: (_) => ChapterProvider(database)),
+        ChangeNotifierProvider(create: (_) => BookDetailProvider(database)),
+        ChangeNotifierProvider(create: (_) => BookshelfProvider(database)),
+        ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(database)),
+        ChangeNotifierProvider(create: (_) => BookmarkProvider(database)),
+        ChangeNotifierProvider(create: (_) => ReadingStatsProvider(database)),
+        ChangeNotifierProvider(create: (_) => TtsProvider()),
+        ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
+        ChangeNotifierProvider(create: (_) => RuleSubProvider(database)),
+        ChangeNotifierProvider(create: (_) => RssProvider(database)),
+      ],
+      child: const LegadoApp(),
+    ),
+  );
+}
+
+class LegadoApp extends StatefulWidget {
+  const LegadoApp({super.key});
+
+  @override
+  State<LegadoApp> createState() => _LegadoAppState();
+}
+
+class _LegadoAppState extends State<LegadoApp> {
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<ReadConfigProvider>(
+      builder: (context, configProvider, _) {
+        return MaterialApp(
+          title: 'Legado 阅读',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: Colors.blue,
+              brightness: Brightness.light,
+            ),
+            useMaterial3: true,
+          ),
+          darkTheme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: Colors.blue,
+              brightness: Brightness.dark,
+            ),
+            useMaterial3: true,
+          ),
+          themeMode: configProvider.isNightMode
+              ? ThemeMode.dark
+              : ThemeMode.light,
+          home: const MainPage(),
+        );
+      },
+    );
+  }
+}
+
+class MainPage extends StatefulWidget {
+  const MainPage({super.key});
+
+  @override
+  State<MainPage> createState() => _MainPageState();
+}
+
+class _MainPageState extends State<MainPage> {
+  int _currentIndex = 0;
+  final TextEditingController _searchController = TextEditingController();
+
+  final List<Widget> _pages = [
+    const BookshelfPage(),
+    const SearchPage(),
+    const BookSourcePage(),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        centerTitle: true,
+        leading: Builder(
+          builder: (context) => IconButton(
+            icon: const Icon(Icons.menu),
+            tooltip: '菜单',
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: _currentIndex == 0
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: SizedBox(
+                  height: 36,
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: '搜索书架...',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 16),
+                              onPressed: () {
+                                _searchController.clear();
+                                context.read<BookshelfProvider>().setSearchKeyword('');
+                                setState(() {});
+                              },
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                            )
+                          : null,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                      isDense: true,
+                      filled: true,
+                      fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.5),
+                    ),
+                    onChanged: (value) {
+                      context.read<BookshelfProvider>().setSearchKeyword(value.trim());
+                      setState(() {});
+                    },
+                  ),
+                ),
+              )
+            : Text(_getPageTitle()),
+        actions: _buildAppBarActions(),
+      ),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _pages,
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (index) {
+          setState(() => _currentIndex = index);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.library_books),
+            selectedIcon: Icon(Icons.library_books),
+            label: '书架',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.explore),
+            selectedIcon: Icon(Icons.explore),
+            label: '发现',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.source),
+            selectedIcon: Icon(Icons.source),
+            label: '书源',
+          ),
+        ],
+      ),
+      drawer: _buildDrawer(),
+    );
+  }
+
+  String _getPageTitle() {
+    switch (_currentIndex) {
+      case 0:
+        return '书架';
+      case 1:
+        return '发现';
+      case 2:
+        return '书源';
+      default:
+        return 'Legado 阅读';
+    }
+  }
+
+  List<Widget> _buildAppBarActions() {
+    switch (_currentIndex) {
+      case 0: // 书架
+        return [
+          IconButton(
+            icon: const Icon(Icons.add),
+            onPressed: () => _showImportDialog(),
+            tooltip: '导入书籍',
+          ),
+        ];
+      case 1: // 搜索
+        return [];
+      case 2: // 书源
+        return [];
+      default:
+        return [];
+    }
+  }
+
+  void _showImportDialog() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('导入书籍', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.file_upload),
+              title: const Text('从本地文件导入'),
+              subtitle: const Text('支持 TXT 格式'),
+              onTap: () {
+                Navigator.pop(context);
+                _importLocalBook();
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _importLocalBook() async {
+    final provider = context.read<BookshelfProvider>();
+    try {
+      final result = await provider.importLocalBook();
+
+      if (mounted && result != null) {
+        // 导入成功，刷新书架
+        await provider.loadBooks();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导入成功: ${result.book.name}, ${result.chapters.length} 章')),
+        );
+      } else if (mounted) {
+        // 可能是用户取消了选择
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('未选择文件或导入失败'), duration: Duration(seconds: 3)),
+        );
+      }
+    } catch (e) {
+      LogHelper.error('导入异常', error: e);
+      if (mounted) {
+        // 即使失败也刷新书架，看看是否有部分数据
+        await provider.loadBooks();
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('导入失败'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('错误信息:', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Text(e.toString(), style: const TextStyle(fontSize: 12)),
+                  const SizedBox(height: 16),
+                  const Text('请查看日志获取详细信息', style: TextStyle(color: Colors.grey)),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('确定'),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildDrawer() {
+    return Drawer(
+      child: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          const DrawerHeader(
+            decoration: BoxDecoration(color: Colors.blue),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Text(
+                  'Legado 阅读',
+                  style: TextStyle(color: Colors.white, fontSize: 24),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'Windows 桌面版',
+                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.library_books),
+            title: const Text('书架'),
+            onTap: () {
+              setState(() => _currentIndex = 0);
+              Navigator.pop(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.explore),
+            title: const Text('发现'),
+            onTap: () {
+              setState(() => _currentIndex = 1);
+              Navigator.pop(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.source),
+            title: const Text('书源管理'),
+            onTap: () {
+              setState(() => _currentIndex = 2);
+              Navigator.pop(context);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.swap_horiz),
+            title: const Text('批量换源'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const BatchSourceChangePage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.rss_feed),
+            title: const Text('书源订阅'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const RuleSubPage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.podcasts),
+            title: const Text('RSS 阅读'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const RssPage()),
+              );
+            },
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.find_replace),
+            title: const Text('替换规则'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ReplaceRulePage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.rule),
+            title: const Text('章节规则'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const TxtTocRuleSettingsPage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.bar_chart),
+            title: const Text('阅读统计'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ReadingStatsPage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.volume_up),
+            title: const Text('TTS 书源'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const TtsEnginePage()),
+              );
+            },
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.settings),
+            title: const Text('设置'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsPage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.bug_report),
+            title: const Text('日志查看'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LogViewerPage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.info),
+            title: const Text('关于'),
+            onTap: () {
+              Navigator.pop(context);
+              _showAboutDialog();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAboutDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('关于 Legado'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Legado 阅读 Windows 桌面版'),
+            SizedBox(height: 8),
+            Text('版本: 1.0.0'),
+            SizedBox(height: 8),
+            Text('基于 Flutter 构建'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+  }
+}

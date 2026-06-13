@@ -1,0 +1,149 @@
+import '../data/entities/replace_rule.dart';
+import '../utils/logger.dart';
+
+class ContentProcessor {
+  static String process({
+    required String content,
+    List<ReplaceRule>? replaceRules,
+    bool removeHtmlTags = true,
+    bool normalizeWhitespace = true,
+    bool removeEmptyLines = true,
+  }) {
+    var processed = content;
+
+    // 移除 HTML 标签
+    if (removeHtmlTags) {
+      processed = _removeHtmlTags(processed);
+    }
+
+    // 应用替换规则
+    if (replaceRules != null && replaceRules.isNotEmpty) {
+      processed = _applyReplaceRules(processed, replaceRules);
+    }
+
+    // 规范化空白字符
+    if (normalizeWhitespace) {
+      processed = _normalizeWhitespace(processed);
+    }
+
+    // 移除多余空行
+    if (removeEmptyLines) {
+      processed = _removeEmptyLines(processed);
+    }
+
+    return processed;
+  }
+
+  static String _removeHtmlTags(String content) {
+    return content.replaceAll(RegExp(r'<[^>]*>'), '');
+  }
+
+  static String _applyReplaceRules(String content, List<ReplaceRule> rules) {
+
+    final original = content;
+    var result = content;
+
+    for (final rule in rules) {
+      if (!rule.isEnabled) continue;
+      if (rule.pattern.isEmpty) continue;
+
+      try {
+        if (rule.isRegex) {
+          final regex = RegExp(
+            rule.pattern,
+            caseSensitive: !rule.ignoreCase,
+            multiLine: true,
+          );
+
+          if (rule.replacement.isEmpty) {
+            result = result.replaceAll(regex, '');
+          } else {
+            result = result.replaceAll(regex, rule.replacement);
+          }
+        } else {
+          if (rule.replacement.isEmpty) {
+            result = result.replaceAll(rule.pattern, '');
+          } else {
+            result = result.replaceAll(rule.pattern, rule.replacement);
+          }
+        }
+      } catch (e) {
+        LogHelper.warning('替换规则应用失败: ${rule.name}', error: e);
+      }
+    }
+
+    // 保护机制：替换后内容过短则保留原始内容
+    if (result.length < original.length * 0.1 && original.length > 100) {
+      LogHelper.warning('[替换规则] 替换后内容过短 (${result.length} vs ${original.length})，保留原始内容');
+      return original;
+    }
+
+    return result;
+  }
+
+  static String _normalizeWhitespace(String content) {
+
+    // 将连续的空白字符替换为单个空格
+    var result = content.replaceAll(RegExp(r'[ \t]+'), ' ');
+
+    // 保留换行符，但移除行首行尾空格
+    final lines = result.split('\n');
+    final normalizedLines = lines.map((line) => line.trim()).toList();
+
+    return normalizedLines.join('\n');
+  }
+
+  static String _removeEmptyLines(String content) {
+
+    final lines = content.split('\n');
+    final result = <String>[];
+    var lastWasEmpty = false;
+
+    for (final line in lines) {
+      if (line.trim().isEmpty) {
+        if (!lastWasEmpty) {
+          result.add('');
+          lastWasEmpty = true;
+        }
+      } else {
+        result.add(line);
+        lastWasEmpty = false;
+      }
+    }
+
+    // 移除首尾空行
+    while (result.isNotEmpty && result.first.trim().isEmpty) {
+      result.removeAt(0);
+    }
+    while (result.isNotEmpty && result.last.trim().isEmpty) {
+      result.removeLast();
+    }
+
+    return result.join('\n');
+  }
+
+  static String applyReplaceRules({
+    required String content,
+    required List<ReplaceRule> rules,
+    int? scopeType,
+    String? bookSourceUrl,
+  }) {
+    final filteredRules = rules.where((rule) {
+      if (!rule.isEnabled) return false;
+
+      // 检查作用域
+      if (scopeType != null && rule.scopeType != null) {
+        if (rule.scopeType != scopeType) return false;
+      }
+
+      // 检查书源
+      if (bookSourceUrl != null && rule.bookSourceUrl.isNotEmpty) {
+        if (rule.bookSourceUrl != bookSourceUrl) return false;
+      }
+
+      return true;
+    }).toList();
+
+    return _applyReplaceRules(content, filteredRules);
+  }
+}

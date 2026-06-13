@@ -1,0 +1,857 @@
+import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:provider/provider.dart';
+import 'package:file_picker/file_picker.dart';
+import '../../providers/bookshelf_provider.dart';
+import '../../providers/replace_rule_provider.dart';
+import '../../providers/read_config_provider.dart';
+import '../../data/database/app_database.dart';
+import '../../data/dao/cache_dao.dart';
+import '../../model/backup_service.dart';
+import '../../utils/path_utils.dart';
+import '../../utils/logger.dart';
+import '../reader/page_entities/read_config.dart';
+import '../reader/page_view/page_view.dart';
+import 'txt_toc_rule_settings_page.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('设置'),
+      ),
+      body: ListView(
+        children: [
+          _buildSection(
+            title: '阅读设置',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.rule),
+                title: const Text('章节识别规则'),
+                subtitle: const Text('自定义章节正则匹配规则'),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const TxtTocRuleSettingsPage(),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.font_download),
+                title: const Text('字体大小'),
+                subtitle: Text('${context.watch<ReadConfigProvider>().globalConfig.fontSize.toInt()}'),
+                onTap: () => _showFontSizeDialog(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.format_line_spacing),
+                title: const Text('行间距'),
+                subtitle: Text(context.watch<ReadConfigProvider>().globalConfig.lineHeight.toStringAsFixed(1)),
+                onTap: () => _showLineHeightDialog(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.space_bar),
+                title: const Text('段落间距'),
+                subtitle: Text(context.watch<ReadConfigProvider>().globalConfig.paragraphSpacing.toStringAsFixed(1)),
+                onTap: () => _showParagraphSpacingDialog(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.text_fields),
+                title: const Text('字间距'),
+                subtitle: Text(context.watch<ReadConfigProvider>().globalConfig.letterSpacing.toStringAsFixed(1)),
+                onTap: () => _showLetterSpacingDialog(context),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                secondary: const Icon(Icons.format_align_justify),
+                title: const Text('两端对齐'),
+                subtitle: const Text('文字左右对齐'),
+                value: context.watch<ReadConfigProvider>().globalConfig.enableJustify,
+                onChanged: (value) async {
+                  final config = context.read<ReadConfigProvider>();
+                  await config.updateGlobalConfig(
+                    config.globalConfig.copyWith(enableJustify: value),
+                  );
+                },
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.format_indent_increase),
+                title: const Text('首行缩进'),
+                subtitle: const Text('段落首行缩进两个字符'),
+                value: context.watch<ReadConfigProvider>().globalConfig.enableIndent,
+                onChanged: (value) async {
+                  final config = context.read<ReadConfigProvider>();
+                  await config.updateGlobalConfig(
+                    config.globalConfig.copyWith(enableIndent: value),
+                  );
+                },
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.bookmark),
+                title: const Text('记住阅读位置'),
+                subtitle: const Text('下次打开自动跳转到上次位置'),
+                value: context.watch<ReadConfigProvider>().globalConfig.rememberPosition,
+                onChanged: (value) async {
+                  final config = context.read<ReadConfigProvider>();
+                  await config.updateGlobalConfig(
+                    config.globalConfig.copyWith(rememberPosition: value),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.color_lens),
+                title: const Text('阅读背景'),
+                subtitle: Text(_getBackgroundColorName(context.watch<ReadConfigProvider>().globalConfig.backgroundColor)),
+                onTap: () => _showBackgroundPicker(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.image),
+                title: const Text('阅读背景图片'),
+                subtitle: Text(context.read<ReadConfigProvider>().globalConfig.backgroundImagePath != null
+                    ? '已设置'
+                    : '无'),
+                onTap: () async {
+                  final result = await FilePicker.platform.pickFiles(
+                    type: FileType.custom,
+                    allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
+                  );
+                  if (result != null && result.files.single.path != null) {
+                    context.read<ReadConfigProvider>().setBackgroundImagePath(result.files.single.path);
+                  }
+                },
+                trailing: context.read<ReadConfigProvider>().globalConfig.backgroundImagePath != null
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          context.read<ReadConfigProvider>().clearBackgroundImage();
+                        },
+                      )
+                    : null,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.animation),
+                title: const Text('翻页动画'),
+                subtitle: Text(_getFlipStyleName(context.watch<ReadConfigProvider>().globalConfig.flipStyle)),
+                onTap: () => _showFlipStylePicker(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.percent),
+                title: const Text('进度显示'),
+                subtitle: Text(_getProgressDisplayName(context.watch<ReadConfigProvider>().globalConfig.progressDisplay)),
+                onTap: () => _showProgressDisplayPicker(context),
+              ),
+            ],
+          ),
+          _buildSection(
+            title: '书架设置',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.view_module),
+                title: const Text('书架布局'),
+                subtitle: Text(context.read<BookshelfProvider>().viewMode == BookshelfView.grid ? '网格' : '列表'),
+                onTap: () => _showLayoutPicker(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.sort),
+                title: const Text('排序方式'),
+                subtitle: Text(_getSortName(context.watch<BookshelfProvider>().sortBy)),
+                onTap: () => _showSortPicker(context),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.grid_on),
+                title: const Text('网格列数'),
+                subtitle: Text('${context.watch<BookshelfProvider>().gridColumnCount} 列'),
+                onTap: () => _showGridColumnDialog(context),
+              ),
+            ],
+          ),
+          _buildSection(
+            title: '数据管理',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.backup),
+                title: const Text('备份数据'),
+                onTap: () async {
+                  try {
+                    final db = context.read<AppDatabase>();
+                    final success = await BackupService.backupData(db);
+                    if (success && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('备份成功')),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('备份失败: $e')),
+                      );
+                    }
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.restore),
+                title: const Text('恢复数据'),
+                subtitle: const Text('将覆盖当前所有数据'),
+                onTap: () async {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('恢复数据'),
+                      content: const Text('恢复数据将覆盖当前所有书籍、书签、替换规则等数据，确定继续？'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('取消'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('确定', style: TextStyle(color: Colors.red)),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm != true) return;
+
+                  try {
+                    final db = context.read<AppDatabase>();
+                    final result = await BackupService.restoreData(db);
+                    if (context.mounted) {
+                      if (result == 'ok') {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('数据恢复成功，重启应用后生效')),
+                        );
+                      } else if (result != '已取消') {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(result)),
+                        );
+                      }
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('恢复失败: $e')),
+                      );
+                    }
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_forever, color: Colors.red),
+                title: const Text('清空数据', style: TextStyle(color: Colors.red)),
+                onTap: () => _showClearDataDialog(context),
+              ),
+            ],
+          ),
+          _buildSection(
+            title: '缓存管理',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.storage),
+                title: const Text('缓存统计'),
+                subtitle: FutureBuilder<int>(
+                  future: CacheDao(context.read<AppDatabase>()).getCachesCount(),
+                  builder: (context, snapshot) {
+                    final count = snapshot.data ?? 0;
+                    return Text('$count 条缓存记录');
+                  },
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.cleaning_services),
+                title: const Text('清理过期缓存'),
+                onTap: () async {
+                  final db = context.read<AppDatabase>();
+                  await CacheDao(db).deleteExpiredCaches();
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('过期缓存已清理')),
+                    );
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_sweep, color: Colors.orange),
+                title: const Text('清除全部缓存', style: TextStyle(color: Colors.orange)),
+                onTap: () async {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('清除缓存'),
+                      content: const Text('确定清除所有缓存？包括数据库缓存和文件缓存，下次阅读需要重新下载。'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确定')),
+                      ],
+                    ),
+                  );
+                  if (confirm == true) {
+                    final db = context.read<AppDatabase>();
+                    await CacheDao(db).deleteAllCaches();
+                    // 清理文件缓存
+                    await _clearFileCache();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('全部缓存已清除')),
+                      );
+                    }
+                  }
+                },
+              ),
+            ],
+          ),
+          _buildSection(
+            title: '开发者选项',
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.bug_report),
+                title: const Text('调试模式'),
+                subtitle: const Text('开启后显示详细日志，用于调试书源规则'),
+                value: LogConfig.isDebugMode,
+                onChanged: (value) {
+                  LogConfig.setDebugMode(value);
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(value ? '调试模式已开启' : '调试模式已关闭')),
+                  );
+                },
+              ),
+            ],
+          ),
+          _buildSection(
+            title: '关于',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.info),
+                title: const Text('版本'),
+                subtitle: const Text('1.0.0'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.code),
+                title: const Text('技术栈'),
+                subtitle: const Text('Flutter + Drift'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSection({required String title, required List<Widget> children}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey[600],
+            ),
+          ),
+        ),
+        ...children,
+        const Divider(),
+      ],
+    );
+  }
+
+  // 字体大小设置对话框
+  void _showFontSizeDialog(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    double size = provider.globalConfig.fontSize;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('字体大小'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${size.toInt()}'),
+              Slider(
+                value: size,
+                min: 12,
+                max: 32,
+                divisions: 20,
+                onChanged: (v) => setDialogState(() => size = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                provider.updateGlobalConfig(
+                  provider.globalConfig.copyWith(fontSize: size),
+                );
+                Navigator.pop(ctx);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 行间距设置对话框
+  void _showLineHeightDialog(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    double height = provider.globalConfig.lineHeight;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('行间距'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(height.toStringAsFixed(1)),
+              Slider(
+                value: height,
+                min: 1.0,
+                max: 3.0,
+                divisions: 20,
+                onChanged: (v) => setDialogState(() => height = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                provider.updateGlobalConfig(
+                  provider.globalConfig.copyWith(lineHeight: height),
+                );
+                Navigator.pop(ctx);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 段落间距设置对话框
+  void _showParagraphSpacingDialog(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    double spacing = provider.globalConfig.paragraphSpacing;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('段落间距'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(spacing.toStringAsFixed(1)),
+              Slider(
+                value: spacing,
+                min: 0.0,
+                max: 2.0,
+                divisions: 20,
+                onChanged: (v) => setDialogState(() => spacing = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                provider.updateGlobalConfig(
+                  provider.globalConfig.copyWith(paragraphSpacing: spacing),
+                );
+                Navigator.pop(ctx);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 字间距设置对话框
+  void _showLetterSpacingDialog(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    double spacing = provider.globalConfig.letterSpacing;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('字间距'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(spacing.toStringAsFixed(1)),
+              Slider(
+                value: spacing,
+                min: -1.0,
+                max: 3.0,
+                divisions: 40,
+                onChanged: (v) => setDialogState(() => spacing = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                provider.updateGlobalConfig(
+                  provider.globalConfig.copyWith(letterSpacing: spacing),
+                );
+                Navigator.pop(ctx);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 阅读背景预设选择
+  void _showBackgroundPicker(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    final presets = [
+      const Color(0xFFF5F5DC), // 米黄
+      const Color(0xFFFFFFFF), // 纯白
+      const Color(0xFFE8F5E9), // 浅绿
+      const Color(0xFFE3F2FD), // 浅蓝
+      const Color(0xFFFFF3E0), // 浅橙
+      const Color(0xFFF3E5F5), // 浅紫
+    ];
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('阅读背景'),
+        content: Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: presets.map((color) {
+            final isSelected = provider.globalConfig.backgroundColor == color;
+            return GestureDetector(
+              onTap: () {
+                provider.updateGlobalConfig(
+                  provider.globalConfig.copyWith(backgroundColor: color),
+                );
+                Navigator.pop(ctx);
+              },
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(8),
+                  border: isSelected
+                      ? Border.all(color: Colors.blue, width: 3)
+                      : Border.all(color: Colors.grey.shade300),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 翻页动画选择
+  void _showFlipStylePicker(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('翻页动画'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: PageFlipStyle.values.map((style) {
+            return ListTile(
+              title: Text(_getFlipStyleName(style)),
+              onTap: () {
+                final config = context.read<ReadConfigProvider>();
+                config.updateGlobalConfig(
+                  config.globalConfig.copyWith(flipStyle: style),
+                );
+                Navigator.pop(ctx);
+              },
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  // 进度显示方式选择
+  void _showProgressDisplayPicker(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('进度显示'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: ProgressDisplay.values.map((display) {
+            return ListTile(
+              title: Text(_getProgressDisplayName(display)),
+              onTap: () {
+                final config = context.read<ReadConfigProvider>();
+                config.updateGlobalConfig(
+                  config.globalConfig.copyWith(progressDisplay: display),
+                );
+                Navigator.pop(ctx);
+              },
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  // 书架布局选择
+  void _showLayoutPicker(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('书架布局'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.view_list),
+              title: const Text('列表'),
+              onTap: () {
+                context.read<BookshelfProvider>().setViewMode(BookshelfView.list);
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.grid_view),
+              title: const Text('网格'),
+              onTap: () {
+                context.read<BookshelfProvider>().setViewMode(BookshelfView.grid);
+                Navigator.pop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 排序方式选择
+  void _showSortPicker(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('排序方式'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('最近阅读'),
+              onTap: () {
+                context.read<BookshelfProvider>().setSortBy(BookshelfSort.lastRead);
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              title: const Text('书名'),
+              onTap: () {
+                context.read<BookshelfProvider>().setSortBy(BookshelfSort.name);
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              title: const Text('添加时间'),
+              onTap: () {
+                context.read<BookshelfProvider>().setSortBy(BookshelfSort.lastAdded);
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              title: const Text('手动排序'),
+              onTap: () {
+                context.read<BookshelfProvider>().setSortBy(BookshelfSort.manual);
+                Navigator.pop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _getBackgroundColorName(Color color) {
+    if (color == const Color(0xFFF5F5DC)) return '米黄';
+    if (color == const Color(0xFFFFFFFF)) return '纯白';
+    if (color == const Color(0xFFE8F5E9)) return '浅绿';
+    if (color == const Color(0xFFE3F2FD)) return '浅蓝';
+    if (color == const Color(0xFFFFF3E0)) return '浅橙';
+    if (color == const Color(0xFFF3E5F5)) return '浅紫';
+    return '自定义';
+  }
+
+  String _getSortName(BookshelfSort sort) {
+    switch (sort) {
+      case BookshelfSort.lastRead:
+        return '最近阅读';
+      case BookshelfSort.name:
+        return '书名';
+      case BookshelfSort.lastAdded:
+        return '添加时间';
+      case BookshelfSort.manual:
+        return '手动排序';
+    }
+  }
+
+  String _getFlipStyleName(PageFlipStyle style) {
+    switch (style) {
+      case PageFlipStyle.none:
+        return '无动画';
+      case PageFlipStyle.slide:
+        return '平移';
+      case PageFlipStyle.scroll:
+        return '滚动';
+      case PageFlipStyle.cover:
+        return '覆盖';
+      case PageFlipStyle.simulation:
+        return '仿真翻页';
+    }
+  }
+
+  String _getProgressDisplayName(ProgressDisplay display) {
+    switch (display) {
+      case ProgressDisplay.pageNumber:
+        return '页码';
+      case ProgressDisplay.percentage:
+        return '百分比';
+    }
+  }
+
+  void _showGridColumnDialog(BuildContext context) {
+    final provider = context.read<BookshelfProvider>();
+    int columns = provider.gridColumnCount;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('网格列数'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('$columns 列'),
+              Slider(
+                value: columns.toDouble(),
+                min: 3,
+                max: 10,
+                divisions: 7,
+                label: '$columns',
+                onChanged: (v) => setDialogState(() => columns = v.round()),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () {
+                provider.setGridColumnCount(columns);
+                Navigator.pop(ctx);
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showClearDataDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('清空数据'),
+        content: const Text('确定要清空所有数据吗？此操作不可恢复！'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () async {
+              final db = context.read<AppDatabase>();
+              Navigator.pop(context);
+              try {
+                await BackupService.clearAllData(db);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('所有数据已清空')),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('清空失败: $e')),
+                  );
+                }
+              }
+            },
+            child: const Text('确定', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 清理文件缓存目录（book_cache/）
+  Future<void> _clearFileCache() async {
+    try {
+      final dir = Directory(PathUtils.cacheDir);
+      if (await dir.exists()) {
+        await for (final entity in dir.list()) {
+          if (entity is File) {
+            await entity.delete();
+          }
+        }
+      }
+    } catch (e) {
+      // 忽略文件删除错误
+    }
+  }
+}

@@ -1,0 +1,2892 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:file_picker/file_picker.dart';
+import '../../data/entities/book.dart';
+import '../../data/entities/book_source.dart';
+import '../../data/entities/book_chapter.dart';
+import '../../data/database/app_database.dart' hide Book, BookSource, Bookmark;
+import '../../data/dao/book_toc_rule_dao.dart';
+import '../../data/dao/book_dao.dart';
+import '../../data/dao/book_chapter_dao.dart';
+import '../../model/book_chapter_list.dart';
+import '../../model/local_book/local_book_reader_service.dart';
+import '../../model/local_book/txt_parser.dart';
+import '../../utils/logger.dart';
+import 'provider/chapter_provider.dart' as page;
+import 'page_entities/text_page.dart';
+import 'page_entities/read_config.dart';
+import 'page_view/page_view.dart';
+import 'read_view.dart';
+import 'book_toc_rule_page.dart';
+import '../../data/dao/reading_session_dao.dart';
+import '../../providers/bookmark_provider.dart';
+import '../../data/entities/bookmark.dart';
+import 'reader_drawer.dart';
+import '../settings/tts_engine_page.dart';
+import '../../providers/tts_provider.dart';
+import '../../providers/bookshelf_provider.dart';
+import '../../providers/replace_rule_provider.dart';
+import '../../providers/read_config_provider.dart';
+import '../../model/chapter_preloader.dart';
+import '../../model/book_content.dart';
+import '../../data/dao/cache_dao.dart';
+import '../../model/content_processor.dart';
+import '../../model/text_search_service.dart';
+import 'text_search_sheet.dart';
+import 'tts_control_bar.dart';
+
+// 顶层跟踪函数，供 _quickInitInIsolate（顶层函数） 使用
+// args[0] = bookUrl, args[1] = extraPatterns (List<String>), args[2] = charsetName (可选)
+Future<List<ChapterInfo>> _fullScanInIsolate(List<Object?> args) async {
+  final bookUrl = args[0] as String;
+  final extraPatterns = (args[1] as List<dynamic>).cast<String>();
+  final charsetName = args.length > 2 ? args[2] as String? : null;
+  TextEncodingType? encoding;
+  if (charsetName != null && charsetName.isNotEmpty) {
+    encoding = charsetName == 'UTF-8' ? TextEncodingType.utf8
+        : charsetName == 'GB18030' ? TextEncodingType.gb18030
+        : charsetName == 'GBK' ? TextEncodingType.gbk
+        : charsetName == 'Latin1' ? TextEncodingType.latin1
+        : null;
+  }
+  final filePath = bookUrl.replaceFirst('local://', '');
+  final offsets = await TxtParser.fullScanChapters(filePath, extraPatterns: extraPatterns, encoding: encoding);
+  return offsets.map((o) => ChapterInfo(
+    title: o.title,
+    startByte: o.startByte,
+    endByte: o.endByte,
+  )).toList();
+}
+
+class _QuickInitResult {
+  final List<ChapterInfo> chapters;
+  final String content;
+  final TextEncodingType encoding;
+  const _QuickInitResult(this.chapters, this.content, this.encoding);
+}
+
+// args[0] = bookUrl, args[1] = extraPatterns (List<String>)
+Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
+  final bookUrl = args[0] as String;
+  final extraPatterns = (args[1] as List<dynamic>).cast<String>();
+  final filePath = bookUrl.replaceFirst('local://', '');
+  final file = File(filePath);
+  final fileSize = await file.length();
+
+  final sampleRaf = await file.open(mode: FileMode.read);
+  List<int> sampleBytes;
+  try {
+    sampleBytes = await sampleRaf.read(fileSize < 4096 ? fileSize : 4096);
+  } finally {
+    await sampleRaf.close();
+  }
+  final encoding = TxtParser.detectEncoding(sampleBytes);
+
+  final firstChapter = await TxtParser.quickScanFirstChapter(filePath, extraPatterns: extraPatterns);
+  final ChapterOffset offset;
+  if (firstChapter != null) {
+    offset = firstChapter;
+  } else {
+    offset = ChapterOffset(title: '全文', startByte: 0, endByte: fileSize);
+  }
+
+  // 只读取 100KB，防止大文件导致 isolate 内存崩溃
+  const maxBytes = 102400; // 100KB
+  final content = await TxtParser.readChapterContent(filePath, ChapterOffset(
+    title: offset.title,
+    startByte: offset.startByte,
+    endByte: offset.startByte + maxBytes < offset.endByte
+        ? offset.startByte + maxBytes
+        : offset.endByte,
+  ), encoding: encoding);
+
+  return _QuickInitResult(
+    [ChapterInfo(title: offset.title, startByte: offset.startByte, endByte: offset.endByte)],
+    content,
+    encoding,
+  );
+}
+
+class ReadPage extends StatefulWidget {
+  final Book book;
+  final BookSource? source;
+  final int initialChapterIndex;
+  final bool useIsolate;
+
+  const ReadPage({
+    super.key,
+    required this.book,
+    this.source,
+    this.initialChapterIndex = 0,
+    this.useIsolate = true,
+  });
+
+  @override
+  State<ReadPage> createState() => _ReadPageState();
+}
+
+class _ReadPageState extends State<ReadPage> {
+  late ReadConfig _config;
+  late page.PageProvider _pageProvider;
+  late LocalBookReaderService _readerService;
+  final FocusNode _focusNode = FocusNode();
+  bool _isNightMode = false;
+  final ChapterPreloader _preloader = ChapterPreloader();
+  CacheDao? _cacheDao;
+  int _lastPreloadIndex = -1;  // 上次触发预加载的章节索引，避免重复触发
+
+  // ═══════════════════════════════════════════════════════════
+  // 核心状态变量 (Core States)
+  // ═══════════════════════════════════════════════════════════
+  //
+  // 章节数据:
+  //   _chapters        - 本地书籍章节列表 (ChapterInfo)
+  //   _onlineChapters  - 在线书源章节列表 (BookChapter)，为 null 表示非在线书源
+  //   _chapterCount    - 有效章节数量（在线优先）只读 getter
+  //
+  // 页面数据:
+  //   _pages           - 当前章节的分页数据 (TextPage)
+  //   _currentPageIndex    - 当前页码索引
+  //   _currentChapterIndex - 当前章节索引
+  //   _currentContent      - 当前章节已清洗的纯文本
+  //
+  // 加载状态:
+  //   _isLoading       - 是否正在加载（控制 Loading 圈显示）
+  //   _loadingMessage  - 加载提示文字
+  //
+  // UI 状态:
+  //   _showMenu        - 是否显示底部菜单
+  //   _showNavigationPanel - 是否显示侧边目录面板
+  //
+  // 搜索状态:
+  //   _currentSearchKeyword - 当前搜索关键词
+  //   _searchHighlightVersion - 高亮版本号（用于触发重建）
+  //   _persistedSearchResults - 持久化的搜索结果
+  //   _persistedSearchDone    - 搜索是否完成
+  //
+  // 其他:
+  //   _needsBackgroundScan   - 是否需要后台章节扫描
+  //   _backgroundScanCompleted - 后台扫描是否完成
+  //   _chapterPagePositions  - 章节页码记忆（退出后恢复）
+  // ═══════════════════════════════════════════════════════════
+
+  List<ChapterInfo> _chapters = [];
+  List<BookChapter>? _onlineChapters;
+  List<TextPage> _pages = [];
+
+  /// 获取有效章节数量（在线书源优先）
+  int get _chapterCount => _onlineChapters?.length ?? _chapters.length;
+  /// 获取有效章节标题
+  String _chapterTitle(int index) {
+    if (_onlineChapters != null && index < _onlineChapters!.length) {
+      return _onlineChapters![index].title;
+    }
+    if (index < _chapters.length) return _chapters[index].title;
+    return '';
+  }
+  int _currentPageIndex = 0;
+  int _currentChapterIndex = 0;
+  String? _currentCharset;
+  bool _isLoading = true;
+  bool _showMenu = false;
+  bool _needsBackgroundScan = false;
+  bool _backgroundScanCompleted = false;
+  int _quickScanStartByte = 0;
+  String _loadingMessage = '正在加载章节...';
+  String _currentContent = '';          // 当前章节已清洗的文本（用于窗口缩放重排）
+  double _lastPageWidth = 0;            // 上次分页时的窗口宽度
+  double _lastPageHeight = 0;           // 上次分页时的窗口高度
+  bool _pendingReflow = false;          // 防止重复排版的标记
+  final Map<int, int> _chapterPagePositions = {};
+  Timer? _hideMenuTimer;
+  List<Bookmark> _bookmarks = [];
+  bool _isCurrentPageBookmarked = false;
+  bool _hasLoadedBookmarks = false;
+  int? _pendingBookmarkChapterIndex;
+  double? _pendingBookmarkPercentage;
+  bool _showNavigationPanel = false;
+  int _navInitialTab = 0;
+  String _navSearchKeyword = '';
+  String _currentSearchKeyword = '';
+  int _searchHighlightVersion = 0;
+  OverlayEntry? _activeHighlightOverlay;
+  // 搜索结果持久状态（跨 drawer 重建保留）
+  final List<SearchHit> _persistedSearchResults = [];
+  bool _persistedSearchDone = true;
+  bool _startTtsAfterChapterLoad = false;
+  ui.Image? _bgImage;
+
+  // 阅读会话追踪
+  DateTime? _sessionStart;
+  int _sessionWords = 0;
+  Timer? _sessionTimer;
+  bool _sessionActive = false;
+  bool _showProgressTooltip = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _config = const ReadConfig();
+    _currentChapterIndex = widget.initialChapterIndex;
+    _currentCharset = widget.book.charset;
+    print('[ReadPage] 初始化: initialChapterIndex=${widget.initialChapterIndex}, book=${widget.book.name}');
+    _pageProvider = page.PageProvider(
+      config: _config,
+      pageWidth: 0,
+      pageHeight: 0,
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // 从全局配置读取
+      final configProvider = context.read<ReadConfigProvider>();
+      if (configProvider.useGlobalConfig) {
+        setState(() {
+          _config = configProvider.globalConfig;
+        });
+      } else {
+        // 全局关闭时加载单书配置
+        final bookConfig = await configProvider.getBookConfig(widget.book.bookUrl);
+        if (mounted) {
+          setState(() {
+            _config = bookConfig.copyWith(showNightModeColors: configProvider.isNightMode);
+          });
+        }
+      }
+      _focusNode.requestFocus();
+      _initReader();
+      // 监听 TTS 状态变化以实现连续朗读
+      context.read<TtsProvider>().addListener(_onTtsStateChanged);
+      // 监听全局配置变化
+      context.read<ReadConfigProvider>().addListener(_onGlobalConfigChanged);
+    });
+  }
+
+  @override
+  void dispose() {
+    _endReadingSession();
+    _saveCurrentPosition();
+    _preloader.clearCache();
+    try { context.read<TtsProvider>().removeListener(_onTtsStateChanged); } catch (_) {}
+    try { context.read<TtsProvider>().stop(); } catch (_) {}
+    try { context.read<ReadConfigProvider>().removeListener(_onGlobalConfigChanged); } catch (_) {}
+    _hideMenuTimer?.cancel();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initReader() async {
+    setState(() {
+      _isLoading = true;
+      _loadingMessage = '正在打开书籍...';
+    });
+
+    try {
+      final db = context.read<AppDatabase>();
+      _readerService = LocalBookReaderService(db);
+
+      // 配置章节预加载器（仅在线书源生效）
+      if (widget.source != null) {
+        _cacheDao = CacheDao(db);
+        _preloader.configure(
+          source: widget.source!,
+          book: widget.book,
+          cacheDao: _cacheDao,
+          preloadCount: _config.preloadCount,
+        );
+      }
+
+      // 在线书源：加载 BookChapter 列表
+      if (widget.source != null) {
+        try {
+          _onlineChapters = await BookChapterListService.getChapterList(
+            source: widget.source!,
+            book: widget.book,
+            cacheDao: _cacheDao,
+          );
+        } catch (e) {
+          LogHelper.error('获取目录失败', error: e);
+          _onlineChapters = [];
+        }
+
+        if (_onlineChapters == null || _onlineChapters!.isEmpty) {
+          if (mounted) setState(() {
+            _isLoading = false;
+            _loadingMessage = '获取目录失败，请检查书源配置或网络连接';
+          });
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('目录为空，请检查书源配置'), backgroundColor: Colors.orange),
+            );
+          }
+          return;
+        }
+      }
+
+      // 在线书源已有章节，跳过本地章节加载
+      if (_onlineChapters != null && _onlineChapters!.isNotEmpty) {
+        // 恢复上次阅读进度（在线书源）
+        if (_config.rememberPosition) {
+          final savedIndex = widget.book.durChapterIndex;
+          if (savedIndex >= 0 && savedIndex < _chapterCount) {
+            _currentChapterIndex = savedIndex;
+            LogHelper.debug('[阅读器] 恢复在线书籍进度: 章节$_currentChapterIndex');
+          }
+        }
+        if (mounted) setState(() {
+          _isLoading = false;
+        });
+        await _loadChapterContent();
+        return;
+      }
+
+      _chapters = await _readerService.getChaptersFromDb(widget.book);
+
+      if (_chapters.isEmpty) {
+        // 加载按书章节正则规则
+        final ruleDao = BookTocRuleDao(db);
+        final bookRules = await ruleDao.getEnabledRulesForBook(widget.book.bookUrl);
+        final extraPatterns = bookRules
+            .map((r) => r.rule ?? '')
+            .where((s) => s.isNotEmpty)
+            .toList();
+
+        final _QuickInitResult result;
+        final args = [widget.book.bookUrl, extraPatterns];
+        if (widget.useIsolate) {
+          result = await compute(_quickInitInIsolate, args);
+        } else {
+          result = await _quickInitInIsolate(args);
+        }
+
+        _chapters = result.chapters;
+        _readerService.detectedEncoding = result.encoding;
+        if (widget.book.charset == null || widget.book.charset!.isEmpty) {
+          final bookDao = BookDao(db);
+          final charsetName = result.encoding == TextEncodingType.utf8 ? 'UTF-8'
+              : result.encoding == TextEncodingType.gb18030 ? 'GB18030'
+              : result.encoding == TextEncodingType.gbk ? 'GBK'
+              : 'Latin1';
+          await bookDao.updateBookCharset(widget.book.bookUrl, charsetName);
+          _currentCharset = charsetName;
+        }
+        _needsBackgroundScan = _chapters.isNotEmpty;
+
+        // 记录快速扫描内容的起始偏移，用于后续匹配
+        _quickScanStartByte = _chapters.isNotEmpty ? _chapters[0].startByte : 0;
+
+        final size = MediaQuery.of(context).size;
+        _lastPageWidth = size.width;
+        _lastPageHeight = size.height;
+        _pageProvider = page.PageProvider(
+          config: _config,
+          pageWidth: size.width,
+          pageHeight: size.height,
+        );
+        final pages = _pageProvider.paginate(
+          content: result.content,
+          chapterIndex: 0,
+          chapterTitle: _chapters[0].title,
+        );
+        if (mounted) setState(() {
+          _pages = pages;
+          _isLoading = false;
+        });
+
+        if (_needsBackgroundScan) {
+          _backgroundScanChapters();
+        }
+      } else {
+        // 恢复上次阅读章节
+        if (_config.rememberPosition) {
+          final savedIndex = widget.book.durChapterIndex;
+          if (savedIndex >= 0 && savedIndex < _chapterCount) {
+            _currentChapterIndex = savedIndex;
+          }
+        }
+        await _loadChapterContent();
+      }
+    } catch (e, stackTrace) {
+      LogHelper.error('初始化阅读器失败', error: e, stackTrace: stackTrace);
+      if (mounted) setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _backgroundScanChapters() async {
+    try {
+      // 加载按书章节正则规则
+      final db = context.read<AppDatabase>();
+      final ruleDao = BookTocRuleDao(db);
+      final bookRules = await ruleDao.getEnabledRulesForBook(widget.book.bookUrl);
+      final extraPatterns = bookRules
+          .map((r) => r.rule ?? '')
+          .where((s) => s.isNotEmpty)
+          .toList();
+
+      final List<ChapterInfo> chapters;
+      final args = [widget.book.bookUrl, extraPatterns, _currentCharset];
+      if (widget.useIsolate) {
+        chapters = await compute(_fullScanInIsolate, args);
+      } else {
+        chapters = await _fullScanInIsolate(args);
+      }
+
+      if (!mounted) return;
+      if (chapters.isEmpty) {
+        setState(() {
+          _needsBackgroundScan = false;
+          _backgroundScanCompleted = true;
+          _quickScanStartByte = 0;
+        });
+        LogHelper.warning('后台章节扫描结果为空（规则可能无匹配）');
+        return;
+      }
+
+      // 替换前先保存旧章节列表用于索引定位
+      final oldChapters = _chapters;
+
+      setState(() {
+        // 根据旧章节的 startByte 在新列表中重新定位
+        final oldChapter = _currentChapterIndex < oldChapters.length
+            ? oldChapters[_currentChapterIndex]
+            : null;
+        _currentChapterIndex = oldChapter != null
+            ? chapters.indexWhere((c) => c.startByte == oldChapter.startByte)
+            : -1;
+        if (_currentChapterIndex < 0) {
+          _currentChapterIndex = 0;
+        }
+        _chapters = chapters;
+        _needsBackgroundScan = false;
+        _backgroundScanCompleted = true;
+        _quickScanStartByte = 0;
+      });
+
+      if (!mounted) return;
+
+      await _readerService.saveChaptersToDb(widget.book.bookUrl, chapters);
+      LogHelper.debug('后台章节扫描完成并保存: ${chapters.length} 章');
+    } catch (e) {
+      LogHelper.error('后台章节扫描失败', error: e);
+    }
+  }
+
+  Future<void> _loadChapterContent() async {
+    // 确保在下一帧执行，避免布局冲突
+    await Future.delayed(Duration.zero);
+    if (!mounted) return;
+
+    LogHelper.debug('[阅读器] 加载章节: index=$_currentChapterIndex, 总章节数=$_chapterCount');
+
+    if (_currentChapterIndex < 0 || _currentChapterIndex >= _chapterCount) {
+      LogHelper.warning('[阅读器] 章节索引越界: $_currentChapterIndex');
+      setState(() {
+        _isLoading = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _loadingMessage = '正在加载第 ${_currentChapterIndex + 1} 章...';
+    });
+
+    try {
+      _pendingReflow = false;
+      _currentContent = '';
+      final chapterTitle = _chapterTitle(_currentChapterIndex);
+      final charset = _currentCharset;
+      TextEncodingType? encoding;
+      if (charset != null && charset.isNotEmpty) {
+        encoding = charset == 'UTF-8' ? TextEncodingType.utf8
+            : charset == 'GB18030' ? TextEncodingType.gb18030
+            : charset == 'GBK' ? TextEncodingType.gbk
+            : charset == 'Latin1' ? TextEncodingType.latin1
+            : null;
+      }
+
+      final size = MediaQuery.of(context).size;
+      _lastPageWidth = size.width;
+      _lastPageHeight = size.height;
+
+      // 同步配置
+      final configProvider = context.read<ReadConfigProvider>();
+      if (configProvider.useGlobalConfig) {
+        _config = configProvider.globalConfig;
+      }
+      // 单书配置在 initState 已加载，此处无需重复加载
+
+      _pageProvider = page.PageProvider(
+        config: _config,
+        pageWidth: size.width,
+        pageHeight: size.height,
+      );
+
+      // 当前章
+      String content;
+      if (_onlineChapters != null && _currentChapterIndex < _onlineChapters!.length) {
+        // 在线书源：优先使用预加载缓存
+        final onlineChapter = _onlineChapters![_currentChapterIndex];
+        LogHelper.debug('[阅读器] 加载章节: index=$_currentChapterIndex, title=${onlineChapter.title}');
+        final cached = _preloader.getCachedContent(onlineChapter);
+        if (cached != null && cached.isNotEmpty) {
+          LogHelper.debug('[阅读器] 使用预加载缓存: ${onlineChapter.title} (${cached.length} 字符)');
+          content = cached;
+        } else {
+          try {
+            LogHelper.debug('[阅读器] 缓存未命中，请求网络: ${onlineChapter.title}');
+            content = await BookContentService.getContent(
+              source: widget.source!,
+              book: widget.book,
+              chapter: onlineChapter,
+              cacheDao: _cacheDao,
+            ) ?? '';
+          } catch (e) {
+            LogHelper.error('加载章节失败: ${onlineChapter.title}', error: e);
+            content = '';
+          }
+        }
+      } else {
+        // 本地书籍：使用 LocalBookReaderService
+        if (_currentChapterIndex < _chapters.length) {
+          content = await _readerService.readChapterContent(widget.book, _chapters[_currentChapterIndex], encoding: encoding);
+        } else {
+          content = '';
+        }
+      }
+      var cleanedContent = _sanitizeText(_stripDuplicateTitle(content, chapterTitle));
+
+      // 应用替换规则
+      final replaceProvider = context.read<ReplaceRuleProvider>();
+      final bodyRules = replaceProvider.allEnabledRules.where((r) =>
+          r.scopeType == null || r.scopeType == 0 || r.scopeType == 1
+      ).toList();
+      if (bodyRules.isNotEmpty) {
+        cleanedContent = ContentProcessor.process(
+          content: cleanedContent,
+          replaceRules: bodyRules,
+          removeHtmlTags: false,
+          normalizeWhitespace: false,
+          removeEmptyLines: false,
+        );
+      }
+
+      _currentContent = cleanedContent;
+
+      // 加载背景图片
+      _loadBackgroundImage();
+
+      // 首次加载时获取书签
+      if (!_hasLoadedBookmarks) {
+        _hasLoadedBookmarks = true;
+        final provider = context.read<BookmarkProvider>();
+        await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
+        _bookmarks = provider.bookmarks;
+      }
+
+      // 空内容章节：不自动跳转，直接显示（用户可手动翻页）
+      if (cleanedContent.trim().isEmpty && _chapterCount > 1) {
+        LogHelper.warning('[阅读器] 章节内容为空: index=$_currentChapterIndex, title=$chapterTitle');
+        // 不修改 _currentChapterIndex，不递归调用，直接显示空内容
+      }
+
+      final pages = _pageProvider.paginate(
+        content: cleanedContent,
+        chapterIndex: _currentChapterIndex,
+        chapterTitle: chapterTitle,
+      );
+
+      if (mounted) setState(() {
+        _pages = pages;
+        // 优先处理书签跳转
+        if (_pendingBookmarkChapterIndex != null) {
+          if (_currentChapterIndex == _pendingBookmarkChapterIndex &&
+              _pendingBookmarkPercentage != null) {
+            _currentPageIndex = (_pendingBookmarkPercentage! * _pages.length)
+                .round()
+                .clamp(0, _pages.length - 1);
+          }
+          _pendingBookmarkChapterIndex = null;
+          _pendingBookmarkPercentage = null;
+        } else {
+          _currentPageIndex = _getRestoredPageIndex().clamp(0, _pages.length - 1);
+        }
+        _isLoading = false;
+        _updateBookmarkState();
+      });
+
+      _startReadingSession();
+
+      // 预加载后续章节（仅在线书源生效）
+      _triggerPreload();
+
+      // TTS 自动切章：当前章朗读完成后自动启动下一章
+      if (_startTtsAfterChapterLoad && _currentContent.isNotEmpty) {
+        _startTtsAfterChapterLoad = false;
+        // 简短延迟让 UI 完成渲染再启动 TTS
+        Future.delayed(const Duration(milliseconds: 100), () {
+          if (mounted) _startTts();
+        });
+      }
+    } catch (e) {
+      LogHelper.error('加载章节内容失败', error: e);
+      if (mounted) setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  /// 去掉内容开头与章节标题重复的部分
+  String _stripDuplicateTitle(String content, String chapterTitle) {
+    if (content.isEmpty || chapterTitle.isEmpty) return content;
+    final trimmed = content.trimLeft();
+    if (trimmed.startsWith(chapterTitle)) {
+      return trimmed.substring(chapterTitle.length).trimLeft();
+    }
+    return content;
+  }
+
+  /// 清除文本中会导致 Flutter 渲染崩溃的无效 UTF-16 代理字符
+  /// 清除文本中会导致 Flutter 崩溃或显示乱码的无效字符
+  /// - U+D800-DFFF: 无效 UTF-16 代理对（Flutter 渲染崩溃原因）
+  /// - U+E000-F8FF: 私用区字符（GBK 解码边界错位产生）
+  /// - U+FFFD: Unicode 替换字符（解码失败的标记）
+  static final RegExp _sanitizeRegex = RegExp(r'[\uD800-\uDFFF\uE000-\uF8FF\uFFFD]');
+
+  String _sanitizeText(String text) {
+    return text.replaceAll(_sanitizeRegex, '');
+  }
+
+  /// 触发后续章节预加载（仅在线书源生效，内容写入持久化缓存）
+  void _triggerPreload() {
+    if (widget.source == null) return;
+    if (_onlineChapters == null || _onlineChapters!.isEmpty) return;
+
+    // 同一章节不重复触发预加载
+    if (_currentChapterIndex == _lastPreloadIndex) {
+      LogHelper.debug('[预加载] 跳过重复触发: 章节 $_currentChapterIndex');
+      return;
+    }
+    _lastPreloadIndex = _currentChapterIndex;
+
+    // 预加载在后台执行，不阻塞 UI
+    Future.microtask(() {
+      _preloader.configure(
+        source: widget.source!,
+        book: widget.book,
+        cacheDao: _cacheDao,
+      );
+      _preloader.preloadNextChapters(_onlineChapters!, _currentChapterIndex);
+    });
+  }
+
+  /// 轻量分页：仅用当前内容重新排版（不读磁盘），用于设置预览
+  void _repaginateForPreview() {
+    if (_currentContent.isEmpty || _chapterCount == 0) return;
+    if (_currentChapterIndex >= _chapterCount) return;
+
+    final size = MediaQuery.of(context).size;
+    final oldPageCount = _pages.length;
+    final oldPageIndex = _currentPageIndex;
+    final chapter = _chapters[_currentChapterIndex];
+
+    // 创建新的 PageProvider（空缓存），确保使用最新 config
+    _pageProvider = page.PageProvider(
+      config: _config,
+      pageWidth: size.width,
+      pageHeight: size.height,
+    );
+
+    final pages = _pageProvider.paginate(
+      content: _currentContent,
+      chapterIndex: _currentChapterIndex,
+      chapterTitle: chapter.title,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      _pages = pages;
+      // 按比例保持阅读位置
+      if (oldPageCount > 0 && pages.length > 1) {
+        final progress = oldPageIndex / oldPageCount;
+        _currentPageIndex = (progress * pages.length).round().clamp(0, pages.length - 1);
+      } else {
+        _currentPageIndex = _currentPageIndex.clamp(0, pages.length - 1);
+      }
+    });
+  }
+
+  /// 窗口缩放时重新排版当前章节，保持阅读进度
+  void _reflowPages() {
+    if (_currentContent.isEmpty || _currentChapterIndex >= _chapterCount) {
+      _pendingReflow = false;
+      return;
+    }
+    if (_chapterCount == 0) {
+      _pendingReflow = false;
+      return;
+    }
+
+    final size = MediaQuery.of(context).size;
+    if (size.width == _lastPageWidth && size.height == _lastPageHeight) {
+      _pendingReflow = false;
+      return;
+    }
+
+    final oldPageCount = _pages.length;
+    final oldPageIndex = _currentPageIndex;
+    final chapterTitle = _chapterTitle(_currentChapterIndex);
+
+    _pageProvider = page.PageProvider(
+      config: _config,
+      pageWidth: size.width,
+      pageHeight: size.height,
+    );
+
+    final pages = _pageProvider.paginate(
+      content: _currentContent,
+      chapterIndex: _currentChapterIndex,
+      chapterTitle: chapterTitle,
+    );
+
+    if (!mounted) {
+      _pendingReflow = false;
+      return;
+    }
+
+    setState(() {
+      _lastPageWidth = size.width;
+      _lastPageHeight = size.height;
+      _pages = pages;
+
+      // 按比例保持阅读位置
+      if (oldPageCount > 0 && pages.length > 1) {
+        final progress = oldPageIndex / oldPageCount;
+        _currentPageIndex = (progress * pages.length).round().clamp(0, pages.length - 1);
+      } else {
+        _currentPageIndex = _currentPageIndex.clamp(0, pages.length - 1);
+      }
+
+      _pendingReflow = false;
+    });
+  }
+
+  /// 保存当前页码到会话记录和数据库
+  Future<void> _saveCurrentPosition() async {
+    if (_pages.isEmpty) return;
+    _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
+    try {
+      final db = context.read<AppDatabase>();
+      final bookDao = BookDao(db);
+      // 优先使用在线书源章节标题
+      String? title;
+      if (_onlineChapters != null && _currentChapterIndex < _onlineChapters!.length) {
+        title = _onlineChapters![_currentChapterIndex].title;
+      } else if (_chapters.isNotEmpty && _currentChapterIndex < _chapters.length) {
+        title = _chapters[_currentChapterIndex].title;
+      }
+      await bookDao.updateBookProgress(
+        widget.book.bookUrl,
+        _currentChapterIndex,
+        _currentPageIndex,
+        title,
+      );
+      // 同步更新书架 Provider 中的内存 Book 对象，确保返回时位置正确
+      try {
+        context.read<BookshelfProvider>().updateBookProgress(
+          widget.book.bookUrl,
+          _currentChapterIndex,
+          _currentPageIndex,
+          title,
+        );
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  /// 更新当前页的书签状态（控制工具栏图标 filled/outline）
+  void _updateBookmarkState() {
+    if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) {
+      _isCurrentPageBookmarked = false;
+      return;
+    }
+    final chapterName = _chapterTitle(_currentChapterIndex);
+    _isCurrentPageBookmarked = _bookmarks.any((b) =>
+        b.chapterName == chapterName && b.pageIndex == _currentPageIndex);
+  }
+
+  /// 获取要恢复的页码
+  int _getRestoredPageIndex() {
+    if (!_config.rememberPosition || _pages.isEmpty) return 0;
+    // 优先使用本会话中记录的页码
+    if (_chapterPagePositions.containsKey(_currentChapterIndex)) {
+      return _chapterPagePositions[_currentChapterIndex]!.clamp(0, _pages.length - 1);
+    }
+    // 从数据库恢复当前章的位置
+    if (_currentChapterIndex == widget.book.durChapterIndex) {
+      return widget.book.durChapterPos.clamp(0, _pages.length - 1);
+    }
+    return 0;
+  }
+
+  void _nextPage() {
+    if (_showMenu) {
+      _hideMenu();
+      return;
+    }
+
+    if (_currentPageIndex < _pages.length - 1) {
+      setState(() {
+        _currentPageIndex++;
+        _updateBookmarkState();
+      });
+      _countPageWords();
+      // 先 setState 确保 _currentPageIndex 已递增，再持久化
+      _saveCurrentPosition();
+    } else {
+      _nextChapter();
+    }
+  }
+
+  void _previousPage() {
+    if (_showMenu) {
+      _hideMenu();
+      return;
+    }
+
+    if (_currentPageIndex > 0) {
+      setState(() {
+        _currentPageIndex--;
+        _updateBookmarkState();
+      });
+      _countPageWords();
+      // 先 setState 确保 _currentPageIndex 已递减，再持久化
+      _saveCurrentPosition();
+    } else {
+      _previousChapter();
+    }
+  }
+
+  void _nextChapter() {
+    LogHelper.debug('[阅读器] 下一章: 当前=$_currentChapterIndex, 总数=$_chapterCount');
+    if (_currentChapterIndex < _chapterCount - 1) {
+      _saveCurrentPosition();
+      int targetIndex = _currentChapterIndex + 1;
+
+      // 如果后台扫描已完成且还在旧内容上，跳到正确的新章节
+      if (_backgroundScanCompleted && _quickScanStartByte > 0 && _pages.isNotEmpty) {
+        // 估算用户当前读到了旧内容的哪个字节偏移
+        final progress = _pages.length > 1
+            ? _currentPageIndex / (_pages.length - 1)
+            : 1.0;
+        const quickScanSize = 102400;
+        final estimatedByte = _quickScanStartByte + (progress * quickScanSize).toInt();
+
+        // 在新章节列表中找到 estimatedByte 所在的章节
+        // 找到旧内容覆盖的最后一章，跳到其下一章
+        int lastCovered = 0;
+        for (int i = 0; i < _chapters.length; i++) {
+          if (_chapters[i].startByte < estimatedByte) {
+            lastCovered = i;
+          } else {
+            break;
+          }
+        }
+        targetIndex = (lastCovered + 1).clamp(0, _chapters.length - 1);
+        // 防止一次跳过多章（最多跳 3 章），保留阅读连贯性
+        if (targetIndex - _currentChapterIndex > 3) {
+          targetIndex = _currentChapterIndex + 3;
+        }
+        // 清除标记，下次翻章直接用新列表
+        _backgroundScanCompleted = false;
+        _quickScanStartByte = 0;
+      }
+
+      setState(() {
+        _currentChapterIndex = targetIndex;
+      });
+      _loadChapterContent();
+    }
+  }
+
+  void _previousChapter() {
+    if (_currentChapterIndex > 0) {
+      _saveCurrentPosition();
+      setState(() {
+        _currentChapterIndex--;
+      });
+      _loadChapterContent();
+    }
+  }
+
+  void _toggleMenu() {
+    setState(() {
+      _showMenu = !_showMenu;
+    });
+    
+    if (_showMenu) {
+      _startHideMenuTimer();
+    }
+  }
+
+  void _hideMenu() {
+    setState(() {
+      _showMenu = false;
+    });
+    _hideMenuTimer?.cancel();
+  }
+
+  void _startHideMenuTimer() {
+    _hideMenuTimer?.cancel();
+    _hideMenuTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _showMenu) {
+        _hideMenu();
+      }
+    });
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowRight:
+      case LogicalKeyboardKey.pageDown:
+        _nextPage();
+        return KeyEventResult.handled;
+
+      case LogicalKeyboardKey.arrowLeft:
+      case LogicalKeyboardKey.pageUp:
+        _previousPage();
+        return KeyEventResult.handled;
+
+      case LogicalKeyboardKey.space:
+        _nextPage();
+        return KeyEventResult.handled;
+
+      case LogicalKeyboardKey.escape:
+        if (_showMenu) {
+          _hideMenu();
+          return KeyEventResult.handled;
+        } else {
+          Navigator.pop(context);
+          return KeyEventResult.handled;
+        }
+
+      default:
+        break;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 窗口尺寸变化时触发重新排版
+    if (!_isLoading && _currentContent.isNotEmpty && _pages.isNotEmpty && !_pendingReflow) {
+      final size = MediaQuery.of(context).size;
+      if (size.width != _lastPageWidth || size.height != _lastPageHeight) {
+        _pendingReflow = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _reflowPages();
+        });
+      }
+    }
+
+    return Focus(
+      focusNode: _focusNode,
+      onKeyEvent: _handleKeyEvent,
+      autofocus: true,
+      child: Scaffold(
+        backgroundColor: _config.effectiveBackgroundColor,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            // 确保布局完成后再渲染内容
+            if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
+              return const SizedBox.shrink();
+            }
+            return GestureDetector(
+              onTap: _toggleMenu,
+              behavior: HitTestBehavior.translucent,
+              child: Stack(
+                children: [
+                  _buildReadView(),
+                  if (_showMenu) _buildTopBar(),
+                  if (_showMenu) _buildBottomBar(),
+                  // 左侧 → 按钮（菜单显示且面板未打开时）
+                  if (_showMenu && !_showNavigationPanel)
+                    _buildLeftNavButton(),
+                  // TTS 控制条（始终存在，Consumer 内部控制显隐）
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: TtsControlBar(),
+                  ),
+                  // 右下角进度文字（始终显示）
+                  if (_pages.isNotEmpty && !_isLoading)
+                    _buildProgressText(),
+                  // 导航面板覆盖层（从左侧滑出）
+                  if (_showNavigationPanel)
+                    _buildNavigationOverlay(),
+                  // 搜索模式浮层
+                  if (_currentSearchKeyword.isNotEmpty)
+                    _buildSearchModeBar(),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReadView() {
+    if (_isLoading) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text(_loadingMessage),
+          ],
+        ),
+      );
+    }
+
+    if (_chapterCount == 0) {
+      final isOnline = widget.book.origin != 'local' && widget.book.origin != 'loc_book';
+      final sourceMissing = isOnline && widget.source == null;
+
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              sourceMissing ? Icons.link_off : Icons.error_outline,
+              size: 64,
+              color: Colors.grey,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              sourceMissing ? '书源已失效' : '没有找到章节',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              sourceMissing
+                  ? '该书籍的书源已删除或未启用\n请重新搜索添加或启用对应书源'
+                  : '无法加载章节内容',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey[500], fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('返回书架'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_pages.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.article, size: 64, color: Colors.grey),
+            const SizedBox(height: 16),
+            Text(_chapterTitle(_currentChapterIndex)),
+            const SizedBox(height: 8),
+            const Text('章节内容为空', style: TextStyle(color: Colors.grey)),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (_currentChapterIndex > 0)
+                  ElevatedButton(
+                    onPressed: _previousChapter,
+                    child: const Text('上一章'),
+                  ),
+                const SizedBox(width: 16),
+                if (_currentChapterIndex < _chapterCount - 1)
+                  ElevatedButton(
+                    onPressed: _nextChapter,
+                    child: const Text('下一章'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ReadView(
+      key: ValueKey('${_currentChapterIndex}_$_currentPageIndex'),
+      page: _pages[_currentPageIndex],
+      nextPage: _currentPageIndex < _pages.length - 1
+          ? _pages[_currentPageIndex + 1]
+          : null,
+      previousPage: _currentPageIndex > 0
+          ? _pages[_currentPageIndex - 1]
+          : null,
+      flipStyle: _config.flipStyle,
+      config: _config,
+      backgroundImage: _bgImage,
+      onNextPage: _nextPage,
+      onPreviousPage: _previousPage,
+      onToggleMenu: _toggleMenu,
+      searchKeyword: _currentSearchKeyword.isNotEmpty ? _currentSearchKeyword : null,
+      onSearch: (text) {
+        setState(() {
+          _showNavigationPanel = true;
+          _navInitialTab = 2;
+          _navSearchKeyword = text;
+        });
+      },
+    );
+  }
+
+  Widget _buildTopBar() {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        padding: EdgeInsets.only(
+          top: MediaQuery.of(context).padding.top + 8,
+          left: 8,
+          right: 8,
+          bottom: 8,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.black87,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.3),
+              blurRadius: 4,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              tooltip: '返回书架',
+              onPressed: () => Navigator.pop(context),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                widget.book.name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            IconButton(
+              icon: Icon(
+                _isCurrentPageBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                color: Colors.white,
+              ),
+              tooltip: _isCurrentPageBookmarked ? '取消书签' : '添加书签',
+              onPressed: _addBookmark,
+            ),
+            // TTS 朗读按钮 — 使用 Consumer 响应 TTS 状态变化
+            Consumer<TtsProvider>(
+              builder: (context, tts, _) {
+                final isPlaying = tts.state == TtsState.playing || tts.state == TtsState.paused;
+                return IconButton(
+                  icon: Icon(
+                    isPlaying ? Icons.volume_up : Icons.volume_up_outlined,
+                    color: isPlaying ? Colors.lightBlue : Colors.white,
+                  ),
+                  tooltip: isPlaying ? '停止朗读' : '朗读',
+                  onPressed: isPlaying ? _stopTts : _startTts,
+                );
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.more_vert, color: Colors.white),
+              tooltip: '更多',
+              onPressed: _showMoreMenu,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomBar() {
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.black87,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.3),
+              blurRadius: 4,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 进度条
+            Row(
+              children: [
+                Text(
+                  '${_currentPageIndex + 1}',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+                Expanded(
+                  child: Slider(
+                    value: _pages.isEmpty ? 0 : (_currentPageIndex + 1) / _pages.length,
+                    activeColor: Colors.white,
+                    inactiveColor: Colors.white30,
+                    onChanged: (value) {
+                      setState(() {
+                        _currentPageIndex = (value * _pages.length).round().clamp(0, _pages.length - 1);
+                      });
+                    },
+                  ),
+                ),
+                Text(
+                  '${_pages.length}',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // 章节信息
+            Text(
+              _chapterCount > 0 ? _chapterTitle(_currentChapterIndex) : '',
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 16),
+            // 操作按钮
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildBottomButton(
+                  icon: Icons.arrow_back_ios,
+                  label: '上一章',
+                  onPressed: _previousChapter,
+                ),
+                _buildBottomButton(
+                  icon: Icons.list,
+                  label: '目录',
+                  onPressed: _openNavigationPanel,
+                ),
+                _buildBottomButton(
+                  icon: Icons.search,
+                  label: '搜索',
+                  onPressed: () {
+                    _navSearchKeyword = ''; // 不自动搜索，让用户手动输入
+                    setState(() { _showNavigationPanel = true; _navInitialTab = 2; });
+                  },
+                ),
+                _buildBottomButton(
+                  icon: Icons.text_fields,
+                  label: '设置',
+                  onPressed: _showSettingsPanel,
+                ),
+                _buildBottomButton(
+                  icon: Icons.arrow_forward_ios,
+                  label: '下一章',
+                  onPressed: _nextChapter,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 左侧中间"☰" 按钮，菜单显示时出现
+  Widget _buildLeftNavButton() {
+    return Positioned(
+      left: 0,
+      top: 0,
+      bottom: 0,
+      child: Center(
+        child: GestureDetector(
+          onTap: _openNavigationPanel,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 6),
+            decoration: const BoxDecoration(
+              color: Colors.black54,
+              borderRadius: BorderRadius.only(
+                topRight: Radius.circular(8),
+                bottomRight: Radius.circular(8),
+              ),
+            ),
+            child: const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 18),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 左侧导航面板覆盖层（半透明背景 + ReaderDrawer）
+  Widget _buildNavigationOverlay() {
+    return GestureDetector(
+      onTap: () => setState(() { _showNavigationPanel = false; }),
+      child: Container(
+        color: Colors.black26,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 320,
+              child: ReaderDrawer(
+              chapters: _onlineChapters ?? _chapters,
+              currentChapterIndex: _currentChapterIndex,
+              bookmarks: _bookmarks,
+              initialTab: _navInitialTab,
+              initialSearchKeyword: _navSearchKeyword,
+              initialSearchResults: _persistedSearchResults,
+              initialSearchDone: _persistedSearchDone,
+              onSearchResultsChanged: (results, isDone, keyword) {
+                _persistedSearchResults
+                  ..clear()
+                  ..addAll(results);
+                _persistedSearchDone = isDone;
+                _navSearchKeyword = keyword;
+              },
+              onClose: () => setState(() { _showNavigationPanel = false; }),
+              onChapterTap: (index) {
+                _saveCurrentPosition();
+                // 延迟到下一帧执行，确保布局完成
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) return;
+                  setState(() {
+                    _showNavigationPanel = false;
+                    _currentChapterIndex = index;
+                    _currentPageIndex = 0;
+                  });
+                  _loadChapterContent();
+                });
+              },
+              onBookmarkTap: _jumpToBookmark,
+              onBookmarkDelete: (int id) async {
+                final provider = context.read<BookmarkProvider>();
+                await provider.deleteBookmark(id);
+                await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
+                setState(() {
+                  _bookmarks = provider.bookmarks;
+                  _updateBookmarkState();
+                });
+              },
+              onSearchIncremental: (keyword, onBatch, onDone, isCancelled) async {
+                await _searchAllChaptersIncremental(keyword, onBatch, onDone, isCancelled);
+              },
+              onSearchHitTap: (hit, keyword) {
+                if (keyword.isNotEmpty) {
+                  _currentSearchKeyword = keyword;
+                }
+                _jumpToSearchHit(hit);
+              },
+            ),
+            ),
+            // 右侧剩余空间用于点击关闭
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() { _showNavigationPanel = false; }),
+                child: Container(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProgressText() {
+    if (_pages.isEmpty || _chapters.isEmpty) return const SizedBox.shrink();
+
+    final pageText = '${_currentPageIndex + 1}/${_pages.length}';
+
+    // 整书进度 = (当前章索引 + 本章内进度) / 总章数
+    final chapterProgress = _pages.length > 1
+        ? (_currentPageIndex + 1) / _pages.length
+        : 1.0;
+    final bookProgress = (_currentChapterIndex + chapterProgress) / _chapterCount;
+    final pct = (bookProgress * 100).round().clamp(0, 100);
+    final pctText = '$pct%';
+
+    String displayText;
+    switch (_config.progressDisplay) {
+      case ProgressDisplay.pageNumber:
+        displayText = '$pageText  $pctText';
+      case ProgressDisplay.percentage:
+        displayText = pctText;
+    }
+
+    return Positioned(
+      right: 12,
+      bottom: 12,
+      child: Text(
+        displayText,
+        style: TextStyle(
+          color: _config.effectiveTextColor.withOpacity(0.5),
+          fontSize: _config.fontSize * 0.55,
+          fontFamily: _config.fontFamily.isNotEmpty ? _config.fontFamily : null,
+        ),
+      ),
+    );
+  }
+
+  // === 阅读会话追踪 ===
+  void _startReadingSession() {
+    if (_sessionActive) return;
+    _sessionActive = true;
+    _sessionStart = DateTime.now();
+    _sessionWords = 0;
+    _sessionTimer = Timer.periodic(const Duration(seconds: 30), (_) => _saveSession());
+  }
+
+  void _saveSession() {
+    if (!_sessionActive || _sessionStart == null) return;
+    final elapsed = DateTime.now().difference(_sessionStart!).inMilliseconds;
+    if (elapsed < 1000) return;
+    try {
+      ReadingSessionDao(context.read<AppDatabase>()).insertSession(
+        bookUrl: widget.book.bookUrl,
+        durationMs: elapsed,
+        wordsRead: _sessionWords,
+      );
+    } catch (_) {}
+    _sessionStart = DateTime.now();
+    _sessionWords = 0;
+  }
+
+  void _endReadingSession() {
+    _saveSession();
+    _sessionActive = false;
+    _sessionTimer?.cancel();
+    _sessionTimer = null;
+    _sessionStart = null;
+  }
+
+  int _countChineseChars(String text) {
+    if (text.isEmpty) return 0;
+    int c = 0;
+    for (final r in text.runes) {
+      if ((r >= 0x4E00 && r <= 0x9FFF) ||
+          (r >= 0x3400 && r <= 0x4DBF) ||
+          (r >= 0x3000 && r <= 0x303F) ||
+          (r >= 0xFF00 && r <= 0xFFEF)) c++;
+    }
+    return c;
+  }
+
+  void _countPageWords() {
+    if (!_sessionActive || _currentPageIndex >= _pages.length) return;
+    final p = _pages[_currentPageIndex];
+    if (p is TextPage) {
+      _sessionWords += _countChineseChars(p.lines.map((l) => l.lineText).join(''));
+    }
+  }
+
+  Widget _buildBottomButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return InkWell(
+      onTap: () {
+        _hideMenuTimer?.cancel();
+        onPressed();
+        _startHideMenuTimer();
+      },
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: Colors.white, size: 24),
+            const SizedBox(height: 4),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _addBookmark() async {
+    if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) return;
+
+    final provider = context.read<BookmarkProvider>();
+    final chapterName = _chapterTitle(_currentChapterIndex);
+
+    // 查找当前页是否已有书签
+    final existing = _bookmarks.where((b) =>
+        b.chapterName == chapterName && b.pageIndex == _currentPageIndex);
+
+    if (existing.isNotEmpty) {
+      // 已有 → 删除
+      await provider.deleteBookmark(existing.first.id);
+      await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
+      if (mounted) setState(() {
+        _bookmarks = provider.bookmarks;
+        _isCurrentPageBookmarked = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('已取消书签'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+    } else {
+      // 没有 → 添加
+      final totalPages = _pages.length;
+      final pos = totalPages > 0 ? _currentPageIndex / totalPages : 0.0;
+      final content = _pages.isNotEmpty ? _pages[_currentPageIndex].pageText : '';
+      final preview = content.length > 100 ? content.substring(0, 100) : content;
+
+      await provider.addBookmark(Bookmark(
+        bookUrl: widget.book.bookUrl,
+        bookName: widget.book.name,
+        chapterName: chapterName,
+        chapterUrl: chapterName,
+        pageIndex: _currentPageIndex,
+        pagePos: pos.toStringAsFixed(4),
+        content: preview,
+      ));
+      await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
+      if (mounted) setState(() {
+        _bookmarks = provider.bookmarks;
+        _isCurrentPageBookmarked = true;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('已添加书签'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+    }
+  }
+
+  /// 从书签跳转到对应章节和位置
+  void _jumpToBookmark(Bookmark bookmark) {
+    // 优先在在线章节中查找
+    int chapterIndex;
+    if (_onlineChapters != null) {
+      chapterIndex = _onlineChapters!.indexWhere((c) => c.title == bookmark.chapterName);
+    } else {
+      chapterIndex = _chapters.indexWhere((c) => c.title == bookmark.chapterName);
+    }
+    if (chapterIndex < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('未找到对应章节')),
+      );
+      return;
+    }
+
+    // 关闭导航面板
+    setState(() { _showNavigationPanel = false; });
+
+    _saveCurrentPosition();
+    setState(() {
+      _currentChapterIndex = chapterIndex;
+      if (bookmark.pagePos != null && bookmark.pagePos!.isNotEmpty) {
+        _pendingBookmarkChapterIndex = chapterIndex;
+        _pendingBookmarkPercentage = double.tryParse(bookmark.pagePos!);
+      } else {
+        _pendingBookmarkChapterIndex = chapterIndex;
+        _pendingBookmarkPercentage = null;
+      }
+    });
+    _loadChapterContent();
+  }
+
+  /// 打开包含目录和书签的侧边抽屉
+  /// 切换左侧导航面板的显示/隐藏
+  void _toggleNavigationPanel() {
+    setState(() {
+      _showNavigationPanel = !_showNavigationPanel;
+      if (_showNavigationPanel) {
+        _showMenu = false;
+        _navInitialTab = 0;
+      }
+    });
+  }
+
+  /// 显示导航面板（同时隐藏菜单）
+  void _openNavigationPanel() {
+    _hideMenu();
+    _navInitialTab = 0; // 默认打开目录 Tab
+    setState(() { _showNavigationPanel = true; });
+  }
+
+  /// 朗读从当前页到本章末尾
+  void _startTts() async {
+    if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) return;
+    if (_pages.isEmpty || _currentPageIndex >= _pages.length) return;
+
+    // 只从当前页到本章结束，不从头开始
+    final text = _pages
+        .sublist(_currentPageIndex)
+        .map((p) => p.pageText)
+        .join('\n');
+    if (text.trim().isEmpty) return;
+
+    _hideMenu();
+    final tts = context.read<TtsProvider>();
+    if (tts.availableVoices.isEmpty) {
+      await tts.loadVoices();
+    }
+    await tts.speakText(text);
+  }
+
+  /// 停止 TTS（先保存当前阅读进度）
+  void _stopTts() {
+    _saveCurrentPosition();
+    context.read<TtsProvider>().stop();
+  }
+
+  /// TTS 状态变化回调：自然完成时自动切换到下一章
+  void _onTtsStateChanged() {
+    if (!mounted) return;
+    final tts = context.read<TtsProvider>();
+    if (tts.state == TtsState.stopped && tts.ttsCompletedNaturally) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_currentChapterIndex < _chapters.length - 1) {
+          _startTtsAfterChapterLoad = true;
+          _nextChapter();
+        }
+      });
+    }
+  }
+
+  /// 全局配置变化回调
+  void _onGlobalConfigChanged() {
+    final provider = context.read<ReadConfigProvider>();
+    if (!mounted) return;
+    if (provider.useGlobalConfig) {
+      setState(() {
+        _config = provider.globalConfig;
+      });
+      _loadBackgroundImage();
+    } else {
+      // 切换到单书模式时加载单书配置
+      provider.getBookConfig(widget.book.bookUrl).then((bookConfig) {
+        if (mounted) {
+          setState(() {
+            _config = bookConfig.copyWith(showNightModeColors: provider.isNightMode);
+          });
+          _loadBackgroundImage();
+        }
+      });
+    }
+  }
+
+  /// 加载背景图片
+  Future<void> _loadBackgroundImage() async {
+    final path = _config.backgroundImagePath;
+    if (path == null || path.isEmpty) {
+      if (_bgImage != null) {
+        setState(() => _bgImage = null);
+      }
+      return;
+    }
+    try {
+      final file = File(path);
+      if (!await file.exists()) {
+        if (_bgImage != null && mounted) {
+          setState(() => _bgImage = null);
+        }
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      final completer = Completer<ui.Image>();
+      ui.decodeImageFromList(bytes, (img) => completer.complete(img));
+      final image = await completer.future;
+      if (mounted) {
+        setState(() => _bgImage = image);
+      }
+    } catch (e) {
+      LogHelper.warning('加载背景图片失败', error: e);
+      if (mounted) {
+        setState(() => _bgImage = null);
+      }
+    }
+  }
+
+  void _showEncodingSelector() {
+    const encodings = ['UTF-8', 'GBK', 'GB18030', 'Latin1', '自动检测'];
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('选择编码', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            ...encodings.map((enc) => ListTile(
+              title: Text(enc),
+              trailing: _currentCharset == enc || (enc == '自动检测' && _currentCharset == null)
+                  ? const Icon(Icons.check)
+                  : null,
+              onTap: () async {
+                Navigator.pop(ctx);
+                final db = context.read<AppDatabase>();
+                final bookDao = BookDao(db);
+                final chapterDao = BookChapterDao(db);
+                final newCharset = enc == '自动检测' ? '' : enc;
+                await bookDao.updateBookCharset(widget.book.bookUrl, newCharset);
+                if (mounted) setState(() {
+                  _currentCharset = newCharset.isEmpty ? null : newCharset;
+                  _isLoading = true;
+                  _loadingMessage = '正在重新扫描章节...';
+                });
+                await chapterDao.deleteChaptersByBookUrl(widget.book.bookUrl);
+                _readerService.detectedEncoding = null;
+                final ruleDao = BookTocRuleDao(db);
+                final bookRules = await ruleDao.getEnabledRulesForBook(widget.book.bookUrl);
+                final extraPatterns = bookRules
+                    .map((r) => r.rule ?? '')
+                    .where((s) => s.isNotEmpty)
+                    .toList();
+                final freshArgs = [widget.book.bookUrl, extraPatterns, newCharset];
+                List<ChapterInfo> freshChapters;
+                if (widget.useIsolate) {
+                  freshChapters = await compute(_fullScanInIsolate, freshArgs);
+                } else {
+                  freshChapters = await _fullScanInIsolate(freshArgs);
+                }
+                if (freshChapters.isNotEmpty && mounted) {
+                  await _readerService.saveChaptersToDb(widget.book.bookUrl, freshChapters);
+                  setState(() {
+                    _chapters = freshChapters;
+                    _currentChapterIndex = 0;
+                  });
+                  await _loadChapterContent();
+                }
+              },
+            )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showMoreMenu() {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.text_fields),
+              title: const Text('编码选择'),
+              subtitle: Text(_currentCharset ?? '自动检测'),
+              onTap: () {
+                Navigator.pop(context);
+                _showEncodingSelector();
+              },
+            ),
+            const Divider(),
+            ListTile(
+              leading: Icon(context.read<ReadConfigProvider>().isNightMode ? Icons.brightness_7 : Icons.brightness_6),
+              title: Text(context.read<ReadConfigProvider>().isNightMode ? '日间模式' : '夜间模式'),
+              onTap: () {
+                Navigator.pop(context);
+                final provider = context.read<ReadConfigProvider>();
+                final newValue = !provider.isNightMode;
+                provider.setNightMode(newValue);
+                setState(() {
+                  _isNightMode = newValue;
+                  _config = _config.copyWith(
+                    showNightModeColors: newValue,
+                  );
+                });
+                _loadChapterContent();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.bookmark),
+              title: Text(
+                '书签列表',
+                style: TextStyle(
+                  color: _bookmarks.isNotEmpty
+                      ? Theme.of(context).primaryColor
+                      : null,
+                ),
+              ),
+              trailing: _bookmarks.isNotEmpty
+                  ? Text(
+                      '${_bookmarks.length}',
+                      style: TextStyle(
+                        color: Theme.of(context).primaryColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    )
+                  : null,
+              onTap: () {
+                Navigator.pop(context);
+                _openNavigationPanel();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.volume_up),
+              title: const Text('朗读设置'),
+              subtitle: const Text('TTS 引擎管理'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  this.context,
+                  MaterialPageRoute(
+                    builder: (context) => const TtsEnginePage(),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.rule),
+              title: const Text('章节规则'),
+              subtitle: const Text('自定义本章节识别规则'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  this.context,
+                  MaterialPageRoute(
+                    builder: (context) => BookTocRuleSettingsPage(
+                      bookUrl: widget.book.bookUrl,
+                      bookName: widget.book.name,
+                    ),
+                  ),
+                ).then((_) async {
+                  if (!mounted) return;
+                  await _backgroundScanChapters();
+                  if (mounted) {
+                    _loadChapterContent();
+                  }
+                });
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share),
+              title: const Text('分享'),
+              onTap: () {
+                Navigator.pop(context);
+                // TODO: 分享功能
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showChapterList() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.3,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '目录 ($_chapterCount 章)',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                controller: scrollController,
+                itemCount: _chapterCount,
+                itemBuilder: (context, index) {
+                  final title = _chapterTitle(index);
+                  final isCurrent = index == _currentChapterIndex;
+                  return ListTile(
+                    title: Text(
+                      title,
+                      style: TextStyle(
+                        color: isCurrent ? Theme.of(context).primaryColor : null,
+                        fontWeight: isCurrent ? FontWeight.bold : null,
+                      ),
+                    ),
+                    trailing: isCurrent
+                        ? Icon(Icons.check, color: Theme.of(context).primaryColor)
+                        : null,
+                    onTap: () {
+                      Navigator.pop(context);
+                      _saveCurrentPosition();
+                      setState(() {
+                        _currentChapterIndex = index;
+                      });
+                      _loadChapterContent();
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _searchAllChaptersIncremental(
+    String keyword,
+    Function(List<SearchHit> batch) onBatch,
+    VoidCallback onDone,
+    bool Function() isCancelled,
+  ) async {
+    if (_chapters.isEmpty || keyword.isEmpty) {
+      onDone();
+      return;
+    }
+
+    var totalHits = 0;
+    var skippedChapters = 0;
+
+    const batchSize = 5; // 每批搜索 5 个章节
+    for (var start = 0; start < _chapters.length; start += batchSize) {
+      if (isCancelled()) { onDone(); return; }
+
+      final end = (start + batchSize).clamp(0, _chapters.length);
+      final batchHits = <SearchHit>[];
+
+      for (var i = start; i < end; i++) {
+        if (isCancelled()) { onDone(); return; }
+        try {
+          final chapter = _chapters[i];
+
+          // 跳过分隔符/空章节
+          if (chapter.title.startsWith('(本章完)') ||
+              chapter.title.trim().isEmpty) {
+            skippedChapters++;
+            continue;
+          }
+
+          String content;
+          if (_onlineChapters != null && i < _onlineChapters!.length) {
+            content = await BookContentService.getContent(source: widget.source!, book: widget.book, chapter: _onlineChapters![i]) ?? '';
+          } else {
+            content = await _readerService.readChapterContent(widget.book, chapter, silent: true);
+          }
+
+          // 跳过无效内容
+          if (content.isEmpty ||
+              content.startsWith('file not found') ||
+              content.startsWith('read failed')) {
+            skippedChapters++;
+            continue;
+          }
+
+          final cleaned = _sanitizeText(_stripDuplicateTitle(content, chapter.title));
+          if (cleaned.trim().length < 10) {
+            skippedChapters++;
+            continue;
+          }
+
+          final hits = TextSearchService.searchInSingleChapter(
+            content: cleaned,
+            chapterTitle: chapter.title,
+            chapterIndex: i,
+            keyword: keyword,
+          );
+          batchHits.addAll(hits);
+        } catch (_) {
+          skippedChapters++;
+        }
+      }
+
+      // 每批搜完立即通知 UI 更新
+      if (batchHits.isNotEmpty && !isCancelled()) {
+        totalHits += batchHits.length;
+        onBatch(batchHits);
+      }
+    }
+
+    LogHelper.info('[搜索完成] 关键词="$keyword", 共 $totalHits 个结果, 跳过 $skippedChapters 个无效章节');
+    if (!isCancelled()) onDone();
+  }
+
+  void _showTextSearch({String initialKeyword = ''}) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => TextSearchSheet(
+        initialKeyword: initialKeyword,
+        onSearchIncremental: (keyword, onBatch, onDone, isCancelled) async {
+          await _searchAllChaptersIncremental(keyword, onBatch, onDone, isCancelled);
+        },
+        onJumpToHit: (hit) {
+          // 关闭弹窗，跳转到匹配位置
+          Navigator.pop(ctx);
+          _jumpToSearchHit(hit, closePanel: true);
+        },
+        onClose: () {},
+      ),
+    );
+  }
+
+  void _jumpToSearchHit(SearchHit hit, {bool closePanel = false}) {
+    final keyword = _currentSearchKeyword;
+    LogHelper.info('[搜索跳转] keyword="$keyword" chapterIndex=${hit.chapterIndex} current=$_currentChapterIndex');
+
+    if (hit.chapterIndex != _currentChapterIndex) {
+      // 不同章节：切换章节后从头查找
+      _saveCurrentPosition();
+      setState(() {
+        _currentChapterIndex = hit.chapterIndex;
+      });
+      _loadChapterContent().then((_) {
+        if (mounted) _navigateToKeyword(keyword, startPage: 0);
+      });
+    } else {
+      // 同章节：从下一页开始查找（避免总是命中标题页）
+      _navigateToKeyword(keyword, startPage: _currentPageIndex + 1);
+    }
+  }
+
+  /// 通过关键词在页面文本中定位，startPage 指定起始搜索页
+  void _navigateToKeyword(String keyword, {int startPage = 0, bool backward = false}) {
+    if (_pages.isEmpty || keyword.isEmpty) return;
+
+    final lowerKey = keyword.toLowerCase();
+    final total = _pages.length;
+
+    if (backward) {
+      // 从 startPage 往前找
+      final start = startPage.clamp(0, total - 1);
+      for (var i = start; i >= 0; i--) {
+        if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
+          WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _showSearchHighlight(); });
+          return;
+        }
+      }
+      // 往前没找到，从末尾到 start 循环找
+      for (var i = total - 1; i > start; i--) {
+        if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
+          WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchHighlight());
+          return;
+        }
+      }
+    } else {
+      // 从 startPage 往后找
+      final start = startPage.clamp(0, total);
+      for (var i = start; i < total; i++) {
+        if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
+          WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchHighlight());
+          return;
+        }
+      }
+      // 往后没找到，从第一页到 start 循环找
+      for (var i = 0; i < start; i++) {
+        if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
+          WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchHighlight());
+          return;
+        }
+      }
+    }
+
+    // 完全没找到
+    setState(() { _currentPageIndex = 0; _searchHighlightVersion++; });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchHighlight());
+  }
+
+  void _navigateToOffset(int charOffset) {
+    if (_pages.isEmpty) return;
+
+    // 计算该字符偏移在哪一页
+    var currentOffset = 0;
+    for (var i = 0; i < _pages.length; i++) {
+      final pageText = _pages[i].pageText;
+      currentOffset += pageText.length;
+      if (currentOffset > charOffset) {
+        setState(() {
+          _currentPageIndex = i;
+        });
+        // 延迟一帧后显示高亮闪烁效果
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _showSearchHighlight();
+        });
+        return;
+      }
+    }
+
+    // 如果没找到，跳到最后一页
+    setState(() {
+      _currentPageIndex = _pages.length - 1;
+    });
+  }
+
+  /// 搜索模式浮层：显示关键词 + 上一个/下一个/退出
+  Widget _buildSearchModeBar() {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 60,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.black87,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(color: Colors.black26, blurRadius: 8, offset: const Offset(0, 2)),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 上一个
+              GestureDetector(
+                onTap: _searchGoPrevious,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  child: const Icon(Icons.keyboard_arrow_up, color: Colors.white70, size: 18),
+                ),
+              ),
+              Icon(Icons.search, color: Colors.orange[300], size: 16),
+              const SizedBox(width: 4),
+              Text(
+                '"${_currentSearchKeyword}"',
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+              ),
+              // 下一个
+              GestureDetector(
+                onTap: _searchGoNext,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  child: const Icon(Icons.keyboard_arrow_down, color: Colors.white70, size: 18),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // 退出搜索模式
+              GestureDetector(
+                onTap: () {
+                  _activeHighlightOverlay?.remove();
+                  _activeHighlightOverlay = null;
+                  setState(() {
+                    _currentSearchKeyword = '';
+                    _searchHighlightVersion++;
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.close, color: Colors.white70, size: 14),
+                      SizedBox(width: 2),
+                      Text('退出', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _searchGoNext() {
+    if (_pages.isEmpty || _currentSearchKeyword.isEmpty) return;
+    final lowerKey = _currentSearchKeyword.toLowerCase();
+    LogHelper.info('[搜索导航] 下一个: keyword="$_currentSearchKeyword" currentPage=$_currentPageIndex/${_pages.length}');
+
+    // 当前章节内往后找
+    for (var i = _currentPageIndex + 1; i < _pages.length; i++) {
+      if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+        LogHelper.info('[搜索导航] 找到: page=$i');
+        setState(() => _currentPageIndex = i);
+        _showSearchHighlight();
+        return;
+      }
+    }
+
+    // 当前章节没找到，从持久化结果中找下一个章节
+    for (final hit in _persistedSearchResults) {
+      if (hit.chapterIndex > _currentChapterIndex) {
+        LogHelper.info('[搜索导航] 跳转到下一章: ${hit.chapterTitle} (index=${hit.chapterIndex})');
+        _currentSearchKeyword = _currentSearchKeyword; // 保持关键词
+        _saveCurrentPosition();
+        setState(() => _currentChapterIndex = hit.chapterIndex);
+        _loadChapterContent().then((_) {
+          if (mounted) _navigateToKeyword(_currentSearchKeyword, startPage: 0);
+        });
+        return;
+      }
+    }
+
+    LogHelper.info('[搜索导航] 已到最后一个搜索结果');
+    _showSearchHighlight();
+  }
+
+  void _searchGoPrevious() {
+    if (_pages.isEmpty || _currentSearchKeyword.isEmpty) return;
+    final lowerKey = _currentSearchKeyword.toLowerCase();
+    LogHelper.info('[搜索导航] 上一个: keyword="$_currentSearchKeyword" currentPage=$_currentPageIndex/${_pages.length}');
+
+    // 当前章节内往前找
+    for (var i = _currentPageIndex - 1; i >= 0; i--) {
+      if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+        LogHelper.info('[搜索导航] 找到: page=$i');
+        setState(() => _currentPageIndex = i);
+        _showSearchHighlight();
+        return;
+      }
+    }
+
+    // 当前章节没找到，从持久化结果中找上一个章节（从后往前遍历）
+    for (var j = _persistedSearchResults.length - 1; j >= 0; j--) {
+      final hit = _persistedSearchResults[j];
+      if (hit.chapterIndex < _currentChapterIndex) {
+        LogHelper.info('[搜索导航] 跳转到上一章: ${hit.chapterTitle} (index=${hit.chapterIndex})');
+        _saveCurrentPosition();
+        setState(() => _currentChapterIndex = hit.chapterIndex);
+        _loadChapterContent().then((_) {
+          if (mounted) _navigateToKeyword(_currentSearchKeyword, startPage: _pages.length - 1, backward: true);
+        });
+        return;
+      }
+    }
+
+    LogHelper.info('[搜索导航] 已到第一个搜索结果');
+    _showSearchHighlight();
+  }
+
+  void _showSearchHighlight() {
+    // 移除之前的高亮提示
+    _activeHighlightOverlay?.remove();
+    _activeHighlightOverlay = null;
+
+    if (_currentSearchKeyword.isEmpty) return;
+
+    final keyword = _currentSearchKeyword;
+    final overlay = Overlay.of(context);
+    late OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        bottom: 120,
+        left: 40,
+        right: 40,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 1.0, end: 0.0),
+          duration: const Duration(milliseconds: 2000),
+          onEnd: () {
+            entry.remove();
+            if (_activeHighlightOverlay == entry) _activeHighlightOverlay = null;
+          },
+          builder: (ctx, opacity, child) {
+            return IgnorePointer(
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(opacity * 0.9),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.search, color: Colors.white.withOpacity(opacity), size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        '已定位: $keyword',
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(opacity),
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    _activeHighlightOverlay = entry;
+    overlay.insert(entry);
+  }
+
+  void _showSettingsPanel() {
+    _saveCurrentPosition();
+    // 保存面板打开时的原始配置，用于判断是否需要重新分页
+    final originalConfig = _config;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => _SettingsPanel(
+        config: _config,
+        onConfigPreview: (newConfig) {
+          // 实时预览：滑块变化时立即更新配置并重新分页
+          setState(() {
+            _config = newConfig;
+          });
+          _repaginateForPreview();
+        },
+        onConfigSaved: (newConfig) {
+          // 关闭面板时保存配置
+          final configProvider = context.read<ReadConfigProvider>();
+          if (configProvider.useGlobalConfig) {
+            configProvider.updateGlobalConfig(newConfig);
+          } else {
+            // 全局关闭时保存单书配置
+            configProvider.updateBookConfig(widget.book.bookUrl, newConfig);
+          }
+
+          // 用原始配置判断是否需要重新分页
+          final needsRepaginate = originalConfig.fontSize != newConfig.fontSize ||
+              originalConfig.lineHeight != newConfig.lineHeight ||
+              originalConfig.paragraphSpacing != newConfig.paragraphSpacing ||
+              originalConfig.letterSpacing != newConfig.letterSpacing ||
+              originalConfig.pagePaddingHorizontal != newConfig.pagePaddingHorizontal ||
+              originalConfig.pagePaddingVertical != newConfig.pagePaddingVertical ||
+              originalConfig.enableJustify != newConfig.enableJustify ||
+              originalConfig.enableIndent != newConfig.enableIndent ||
+              originalConfig.enableTextStyles != newConfig.enableTextStyles ||
+              originalConfig.fontBold != newConfig.fontBold ||
+              originalConfig.fontItalic != newConfig.fontItalic;
+
+          setState(() {
+            _config = newConfig;
+          });
+
+          if (needsRepaginate) {
+            _loadChapterContent();
+          }
+
+          // 背景图片变化需要重新加载
+          if (originalConfig.backgroundImagePath != newConfig.backgroundImagePath) {
+            _loadBackgroundImage();
+          }
+
+          // 预加载数量变化时重新配置预加载器
+          if (originalConfig.preloadCount != newConfig.preloadCount && widget.source != null) {
+            final db = context.read<AppDatabase>();
+            _preloader.configure(
+              source: widget.source!,
+              book: widget.book,
+              cacheDao: _cacheDao,
+              preloadCount: newConfig.preloadCount,
+            );
+          }
+        },
+      ),
+    );
+  }
+}
+
+class _SettingsPanel extends StatefulWidget {
+  final ReadConfig config;
+  final Function(ReadConfig) onConfigPreview;
+  final Function(ReadConfig)? onConfigSaved;
+
+  const _SettingsPanel({
+    required this.config,
+    required this.onConfigPreview,
+    this.onConfigSaved,
+  });
+
+  @override
+  State<_SettingsPanel> createState() => _SettingsPanelState();
+}
+
+class _SettingsPanelState extends State<_SettingsPanel> {
+  late double _fontSize;
+  late double _lineHeight;
+  late bool _rememberPosition;
+  late double _paragraphSpacing;
+  late double _letterSpacing;
+  late bool _enableJustify;
+  late bool _enableIndent;
+  late double _pagePaddingHorizontal;
+  late double _pagePaddingVertical;
+  late PageFlipStyle _flipStyle;
+  late bool _enableTextStyles;
+  late bool _fontBold;
+  late bool _fontItalic;
+  late int _preloadCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _fontSize = widget.config.fontSize;
+    _lineHeight = widget.config.lineHeight;
+    _rememberPosition = widget.config.rememberPosition;
+    _paragraphSpacing = widget.config.paragraphSpacing;
+    _letterSpacing = widget.config.letterSpacing;
+    _enableJustify = widget.config.enableJustify;
+    _enableIndent = widget.config.enableIndent;
+    _pagePaddingHorizontal = widget.config.pagePaddingHorizontal;
+    _pagePaddingVertical = widget.config.pagePaddingVertical;
+    _flipStyle = widget.config.flipStyle;
+    _enableTextStyles = widget.config.enableTextStyles;
+    _fontBold = widget.config.fontBold;
+    _fontItalic = widget.config.fontItalic;
+    _preloadCount = widget.config.preloadCount;
+  }
+
+  @override
+  void dispose() {
+    // 关闭面板时保存配置
+    widget.onConfigSaved?.call(_buildConfig());
+    super.dispose();
+  }
+
+  ReadConfig _buildConfig() {
+    return widget.config.copyWith(
+      fontSize: _fontSize,
+      lineHeight: _lineHeight,
+      paragraphSpacing: _paragraphSpacing,
+      letterSpacing: _letterSpacing,
+      enableJustify: _enableJustify,
+      enableIndent: _enableIndent,
+      pagePaddingHorizontal: _pagePaddingHorizontal,
+      pagePaddingVertical: _pagePaddingVertical,
+      rememberPosition: _rememberPosition,
+      flipStyle: _flipStyle,
+      enableTextStyles: _enableTextStyles,
+      fontBold: _fontBold,
+      fontItalic: _fontItalic,
+      preloadCount: _preloadCount,
+    );
+  }
+
+  void _notifyPreview() {
+    widget.onConfigPreview(_buildConfig());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      child: SingleChildScrollView(
+        child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '阅读设置',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 16),
+          // 字号调节
+          Row(
+            children: [
+              const Text('字号: '),
+              IconButton(
+                icon: const Icon(Icons.remove),
+                tooltip: '减小字号',
+                onPressed: () {
+                  setState(() {
+                    _fontSize = (_fontSize - 1).clamp(12, 32);
+                  });
+                  _notifyPreview();
+                },
+              ),
+              Text('${_fontSize.toInt()}'),
+              IconButton(
+                icon: const Icon(Icons.add),
+                tooltip: '增大字号',
+                onPressed: () {
+                  setState(() {
+                    _fontSize = (_fontSize + 1).clamp(12, 32);
+                  });
+                  _notifyPreview();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // 行距调节
+          Row(
+            children: [
+              const Text('行距: '),
+              Expanded(
+                child: Slider(
+                  value: _lineHeight,
+                  min: 1.0,
+                  max: 3.0,
+                  divisions: 20,
+                  label: _lineHeight.toStringAsFixed(1),
+                  onChanged: (value) {
+                    setState(() {
+                      _lineHeight = value;
+                    });
+                    _notifyPreview();
+                  },
+                ),
+              ),
+              Text(_lineHeight.toStringAsFixed(1)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Text('记住阅读位置'),
+              const Spacer(),
+              Switch(
+                value: _rememberPosition,
+                onChanged: (v) {
+                  setState(() => _rememberPosition = v);
+                  _notifyPreview();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // 设为全局默认
+          Row(
+            children: [
+              const Text('设为全局默认'),
+              const Spacer(),
+              Switch(
+                value: context.watch<ReadConfigProvider>().useGlobalConfig,
+                onChanged: (v) {
+                  context.read<ReadConfigProvider>().toggleUseGlobalConfig();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // 两端对齐 + 首行缩进
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('两端对齐'),
+              const Spacer(),
+              Switch(
+                value: _enableJustify,
+                onChanged: (v) {
+                  setState(() => _enableJustify = v);
+                  _notifyPreview();
+                },
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const Text('首行缩进'),
+              const Spacer(),
+              Switch(
+                value: _enableIndent,
+                onChanged: (v) {
+                  setState(() => _enableIndent = v);
+                  _notifyPreview();
+                },
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const Text('启用字体样式'),
+              const Spacer(),
+              Switch(
+                value: _enableTextStyles,
+                onChanged: (v) {
+                  setState(() => _enableTextStyles = v);
+                  _notifyPreview();
+                },
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const Text('全局粗体'),
+              const Spacer(),
+              Switch(
+                value: _fontBold,
+                onChanged: (v) {
+                  setState(() => _fontBold = v);
+                  _notifyPreview();
+                },
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              const Text('全局斜体'),
+              const Spacer(),
+              Switch(
+                value: _fontItalic,
+                onChanged: (v) {
+                  setState(() => _fontItalic = v);
+                  _notifyPreview();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 预加载章节数
+          Row(
+            children: [
+              const SizedBox(width: 8),
+              const Text('预加载'),
+              Expanded(
+                child: Slider(
+                  value: _preloadCount.toDouble(),
+                  min: 0,
+                  max: 10,
+                  divisions: 10,
+                  label: '$_preloadCount 章',
+                  onChanged: (v) {
+                    setState(() => _preloadCount = v.round());
+                    _notifyPreview();
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 40,
+                child: Text(
+                  '$_preloadCount 章',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 段落间距
+          Row(
+            children: [
+              const SizedBox(width: 8),
+              const Text('段落间距'),
+              Expanded(
+                child: Slider(
+                  value: _paragraphSpacing,
+                  min: 0,
+                  max: 2.0,
+                  divisions: 20,
+                  label: _paragraphSpacing.toStringAsFixed(1),
+                  onChanged: (v) {
+                    setState(() => _paragraphSpacing = v);
+                    _notifyPreview();
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 36,
+                child: Text(_paragraphSpacing.toStringAsFixed(1)),
+              ),
+            ],
+          ),
+          // 字间距
+          Row(
+            children: [
+              const SizedBox(width: 8),
+              const Text('字间距'),
+              Expanded(
+                child: Slider(
+                  value: _letterSpacing,
+                  min: -0.5,
+                  max: 2.0,
+                  divisions: 25,
+                  label: _letterSpacing.toStringAsFixed(1),
+                  onChanged: (v) {
+                    setState(() => _letterSpacing = v);
+                    _notifyPreview();
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 36,
+                child: Text(_letterSpacing.toStringAsFixed(1)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 页面边距（水平）
+          Row(
+            children: [
+              const SizedBox(width: 8),
+              const Text('水平边距'),
+              Expanded(
+                child: Slider(
+                  value: _pagePaddingHorizontal,
+                  min: 5,
+                  max: 60,
+                  divisions: 11,
+                  label: _pagePaddingHorizontal.toInt().toString(),
+                  onChanged: (v) {
+                    setState(() => _pagePaddingHorizontal = v);
+                    _notifyPreview();
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 36,
+                child: Text('${_pagePaddingHorizontal.toInt()}'),
+              ),
+            ],
+          ),
+          // 页面边距（垂直）
+          Row(
+            children: [
+              const SizedBox(width: 8),
+              const Text('垂直边距'),
+              Expanded(
+                child: Slider(
+                  value: _pagePaddingVertical,
+                  min: 10,
+                  max: 100,
+                  divisions: 9,
+                  label: _pagePaddingVertical.toInt().toString(),
+                  onChanged: (v) {
+                    setState(() => _pagePaddingVertical = v);
+                    _notifyPreview();
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 36,
+                child: Text('${_pagePaddingVertical.toInt()}'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 背景图片
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('背景图片'),
+              const Spacer(),
+              if (widget.config.backgroundImagePath != null)
+                IconButton(
+                  icon: const Icon(Icons.clear, size: 18),
+                  tooltip: '清除背景图片',
+                  onPressed: () async {
+                    final provider = context.read<ReadConfigProvider>();
+                    await provider.clearBackgroundImage();
+                  },
+                ),
+              TextButton.icon(
+                icon: const Icon(Icons.image, size: 18),
+                label: const Text('选择'),
+                onPressed: () async {
+                  final result = await FilePicker.platform.pickFiles(
+                    type: FileType.custom,
+                    allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
+                  );
+                  if (result != null && result.files.single.path != null) {
+                    final provider = context.read<ReadConfigProvider>();
+                    await provider.setBackgroundImagePath(result.files.single.path);
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 进度条显示模式
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('进度条显示'),
+              const Spacer(),
+              DropdownButton<ProgressDisplay>(
+                value: widget.config.progressDisplay,
+                items: const [
+                  DropdownMenuItem(value: ProgressDisplay.pageNumber, child: Text('页码')),
+                  DropdownMenuItem(value: ProgressDisplay.percentage, child: Text('百分比')),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    final newConfig = widget.config.copyWith(progressDisplay: v);
+                    final configProvider = context.read<ReadConfigProvider>();
+                    if (configProvider.useGlobalConfig) {
+                      configProvider.updateGlobalConfig(newConfig);
+                    }
+                    widget.onConfigPreview(newConfig);
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // 翻页动画
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('翻页动画'),
+              const Spacer(),
+              DropdownButton<PageFlipStyle>(
+                value: _flipStyle,
+                items: const [
+                  DropdownMenuItem(value: PageFlipStyle.none, child: Text('无')),
+                  DropdownMenuItem(value: PageFlipStyle.slide, child: Text('滑动')),
+                  DropdownMenuItem(value: PageFlipStyle.cover, child: Text('覆盖')),
+                  DropdownMenuItem(value: PageFlipStyle.scroll, child: Text('滚动')),
+                  DropdownMenuItem(value: PageFlipStyle.simulation, child: Text('仿真')),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _flipStyle = v);
+                    _notifyPreview();
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+      ),
+    );
+  }
+}

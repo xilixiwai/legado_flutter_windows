@@ -1,0 +1,656 @@
+import 'dart:collection';
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:crypto/crypto.dart';
+import '../data/entities/book.dart';
+import '../data/entities/book_chapter.dart';
+import '../utils/url_utils.dart';
+import '../data/entities/book_source.dart';
+import '../data/entities/rule/toc_rule.dart';
+import '../data/dao/cache_dao.dart';
+import '../analyzer/analyze_rule.dart';
+import '../analyzer/analyze_url.dart';
+import '../utils/logger.dart';
+import 'dio_helper.dart';
+
+class BookChapterListService {
+  static final Dio _dio = DioHelper.create();
+  static const int _maxPages = 50;
+
+  /// 内存缓存（LRU 淘汰，最多缓存 20 本书的目录）
+  static final LinkedHashMap<String, _MemoryCache> _memoryCache = LinkedHashMap();
+  static const int _maxMemoryCacheSize = 20;
+
+  /// 生成目录缓存 key
+  static String _cacheKey(String bookUrl) {
+    final hash = md5.convert(utf8.encode(bookUrl)).toString().substring(0, 12);
+    return 'toc_$hash';
+  }
+
+  /// 清除指定书籍的缓存
+  static void clearCache(String bookUrl) {
+    final key = _cacheKey(bookUrl);
+    _memoryCache.remove(key);
+    LogHelper.debug('[目录] 清除内存缓存: $bookUrl');
+  }
+
+  /// 缓存淘汰：超过上限时移除最久未访问的条目（LRU）
+  static void _evictIfNeeded() {
+    while (_memoryCache.length >= _maxMemoryCacheSize) {
+      _memoryCache.remove(_memoryCache.keys.first);
+    }
+  }
+
+  /// 获取章节目录（支持内存缓存和持久化缓存）
+  static Future<List<BookChapter>> getChapterList({
+    required BookSource source,
+    required Book book,
+    CacheDao? cacheDao,
+    bool forceRefresh = false,
+  }) async {
+    final cacheKey = _cacheKey(book.bookUrl);
+
+    // 检查内存缓存（命中时移到末尾，维护 LRU 顺序）
+    if (!forceRefresh && _memoryCache.containsKey(cacheKey)) {
+      final memCache = _memoryCache.remove(cacheKey)!;
+      _memoryCache[cacheKey] = memCache;
+      LogHelper.info('[目录缓存] 命中内存缓存: ${book.name} (${memCache.chapters.length} 章), 跳过网络请求');
+      return memCache.chapters;
+    }
+
+    // 检查持久化缓存
+    if (cacheDao != null && !forceRefresh) {
+      final cached = await cacheDao.getCacheValue(cacheKey);
+      if (cached != null) {
+        try {
+          final List<dynamic> jsonList = json.decode(cached);
+          final chapters = jsonList
+              .map((j) => BookChapter.fromJson(j as Map<String, dynamic>))
+              .toList();
+          // 回填内存缓存
+          _evictIfNeeded();
+          _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
+          LogHelper.info('[目录缓存] 命中持久化缓存: ${book.name} (${chapters.length} 章), 跳过网络请求');
+          return chapters;
+        } catch (e) {
+          LogHelper.warning('目录缓存解析失败，重新获取', error: e);
+        }
+      } else {
+        LogHelper.debug('[目录缓存] 持久化缓存未命中，需要网络请求');
+      }
+    }
+
+    // 缓存均未命中，开始网络请求
+    LogHelper.info('开始获取章节目录(缓存未命中): book=${book.name}, url=${book.tocUrl}');
+
+    final tocRule = source.tocRule;
+    LogHelper.debug('[目录] source.ruleToc 原始值: "${source.ruleToc}"');
+    LogHelper.debug('[目录] tocRule 解析结果: $tocRule');
+
+    if (tocRule == null) {
+      LogHelper.warning('书源未配置 TocRule，尝试使用默认规则: ${source.bookSourceUrl}');
+      // 回退：使用默认规则从 bookUrl 解析目录
+      final defaultTocRule = TocRule(
+        chapterList: 'dd a',
+        chapterName: '@text',
+        chapterUrl: '@href',
+      );
+      return await _fetchAndParseChapters(
+        source: source,
+        book: book,
+        tocRule: defaultTocRule,
+        cacheDao: cacheDao,
+      );
+    }
+
+    LogHelper.debug('[目录] TocRule 详细: chapterList="${tocRule.chapterList}", chapterName="${tocRule.chapterName}", chapterUrl="${tocRule.chapterUrl}"');
+
+    return await _fetchAndParseChapters(
+      source: source,
+      book: book,
+      tocRule: tocRule,
+      cacheDao: cacheDao,
+    );
+  }
+
+  static Future<List<BookChapter>> _fetchAndParseChapters({
+    required BookSource source,
+    required Book book,
+    required TocRule tocRule,
+    CacheDao? cacheDao,
+  }) async {
+    final chapters = <BookChapter>[];
+    var currentUrl = book.tocUrl;
+    if (currentUrl.isEmpty) currentUrl = book.bookUrl;
+    var pageCount = 0;
+
+    while (currentUrl.isNotEmpty && pageCount < _maxPages) {
+      pageCount++;
+      LogHelper.debug('获取目录第 $pageCount 页: $currentUrl');
+
+      try {
+        final response = await _fetchUrl(
+          url: currentUrl,
+          header: source.header,
+          referer: book.bookUrl,  // 添加 Referer 头
+        );
+
+        if (response == null) {
+          LogHelper.warning('目录页面响应为空: $currentUrl');
+          break;
+        }
+
+        LogHelper.networkResponse(currentUrl, 200, response.length);
+
+        final pageChapters = _parseChapterList(
+          content: response,
+          source: source,
+          book: book,
+          tocRule: tocRule,
+        );
+
+        LogHelper.debug('解析到 ${pageChapters.length} 个章节');
+
+        // 解析完成后，输出 HTML 源代码（用于调试）
+        final previewLength = response.length > 3000 ? 3000 : response.length;
+        LogHelper.debug('[目录] ========== 原始 HTML 代码开始 ==========');
+        LogHelper.debug(response.substring(0, previewLength));
+        LogHelper.debug('[目录] ========== 原始 HTML 代码结束 ==========');
+        LogHelper.debug('[目录] 是否包含 id="chapterList": ${response.contains('id="chapterList"')}');
+        LogHelper.debug('[目录] 是否包含章节链接: ${response.contains('<a href="/read/')}');
+
+        if (pageChapters.isEmpty) {
+          LogHelper.warning('未解析到章节，停止获取');
+          break;
+        }
+
+        chapters.addAll(pageChapters);
+
+        // 检查是否有下一页
+        final nextUrl = _getNextTocUrl(
+          content: response,
+          tocRule: tocRule,
+          baseUrl: currentUrl,
+        );
+
+        if (nextUrl.isNotEmpty && nextUrl != currentUrl) {
+          LogHelper.debug('存在下一页目录: $nextUrl');
+          currentUrl = nextUrl;
+        } else {
+          LogHelper.debug('没有更多目录页');
+          break;
+        }
+      } catch (e, stackTrace) {
+        LogHelper.error('获取目录页失败: $currentUrl', error: e, stackTrace: stackTrace);
+        break;
+      }
+    }
+
+    // 设置章节索引
+    for (var i = 0; i < chapters.length; i++) {
+      chapters[i] = chapters[i].copyWith(index: i);
+    }
+
+    LogHelper.info('章节目录获取完成: 共 ${pageCount} 页, ${chapters.length} 章');
+
+    // 写入内存缓存
+    if (chapters.isNotEmpty) {
+      final cacheKey = _cacheKey(book.bookUrl);
+      _evictIfNeeded();
+      _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
+      LogHelper.debug('[目录] 已写入内存缓存: ${book.name} (${chapters.length} 章)');
+    }
+
+    // 写入持久化缓存（永不过期，仅用户手动刷新时更新）
+    if (cacheDao != null && chapters.isNotEmpty) {
+      final key = _cacheKey(book.bookUrl);
+      final jsonStr = json.encode(chapters.map((c) => c.toJson()).toList());
+      await cacheDao.saveCache(key, jsonStr, 0);  // deadline=0 表示永不过期
+      LogHelper.debug('[目录缓存] 已写入持久化缓存: ${book.name} (${chapters.length} 章, 永不过期)');
+    }
+
+    return chapters;
+  }
+
+  static const _defaultUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+
+  static final Map<String, dynamic> _defaultHeaders = {
+    'User-Agent': _defaultUA,
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    'Accept-Encoding': 'gzip, deflate',
+    'Connection': 'keep-alive',
+  };
+
+  static Future<String?> _fetchUrl({
+    required String url,
+    String? header,
+    String? referer,
+  }) async {
+    try {
+      final headers = Map<String, dynamic>.from(_defaultHeaders);
+      // 合并书源自定义 headers
+      final customHeaders = _parseHeaders(header);
+      headers.addAll(customHeaders);
+
+      // 添加 Referer 头（如果提供）
+      if (referer != null && referer.isNotEmpty) {
+        headers['Referer'] = referer;
+      }
+
+      LogHelper.debug('请求头: $headers');
+
+      final options = Options(
+        headers: headers,
+        receiveTimeout: const Duration(seconds: 30),
+      );
+
+      LogHelper.networkRequest('GET', url);
+      final response = await _dio.get(url, options: options);
+
+      LogHelper.debug('HTTP响应状态码: ${response.statusCode}');
+
+      return response.data?.toString();
+    } catch (e, stackTrace) {
+      LogHelper.networkError(url, e);
+      LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  static Map<String, dynamic> _parseHeaders(String? header) {
+    if (header == null || header.isEmpty) {
+      LogHelper.debug('请求头为空');
+      return {};
+    }
+
+    try {
+      final headers = <String, dynamic>{};
+      for (final line in header.split('\n')) {
+        final parts = line.split(':');
+        if (parts.length >= 2) {
+          headers[parts[0].trim()] = parts.sublist(1).join(':').trim();
+        }
+      }
+      LogHelper.debug('解析请求头成功: $headers');
+      return headers;
+    } catch (e) {
+      LogHelper.warning('解析请求头失败: $header', error: e);
+      return {};
+    }
+  }
+
+  static List<BookChapter> _parseChapterList({
+    required String content,
+    required BookSource source,
+    required Book book,
+    required TocRule tocRule,
+  }) {
+    var chapters = <BookChapter>[];
+    bool shouldReverse = false;
+
+    try {
+      LogHelper.debug('开始解析章节目录，内容长度: ${content.length}');
+
+      // 详细输出 tocRule 信息
+      LogHelper.debug('[目录] tocRule 对象: $tocRule');
+      LogHelper.debug('[目录] tocRule.chapterList: "${tocRule.chapterList}"');
+      LogHelper.debug('[目录] tocRule.chapterName: "${tocRule.chapterName}"');
+      LogHelper.debug('[目录] tocRule.chapterUrl: "${tocRule.chapterUrl}"');
+
+      final rule = AnalyzeRule(baseUrl: book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl);
+      rule.setContent(content);
+
+      // 注入 book 对象供 JS 规则使用
+      rule.setBook(_bookToJsMap(book));
+
+      LogHelper.debug('设置解析内容完成');
+
+      var chapterListRule = tocRule.chapterList;
+      LogHelper.debug('chapterList 规则: "$chapterListRule"');
+
+      if (chapterListRule == null || chapterListRule.isEmpty) {
+        LogHelper.warning('章节列表规则为空，无法解析');
+        return [];
+      }
+
+      // 首字符为 - 时，解析完成后反序章节列表
+      if (chapterListRule.startsWith('-')) {
+        shouldReverse = true;
+        chapterListRule = chapterListRule.substring(1);
+        LogHelper.debug('[目录] 检测到反序标记，实际规则: "$chapterListRule"');
+      }
+
+      LogHelper.debug('解析章节列表，规则: $chapterListRule');
+      final chapterElements = rule.getStringList(chapterListRule);
+      LogHelper.debug('解析到 ${chapterElements.length} 个章节元素');
+      if (chapterElements.isEmpty) {
+        LogHelper.warning('章节列表规则未匹配: $chapterListRule');
+      }
+
+      // 检测是否为正则 AllInOne 模式（以 : 开头）
+      final isRegexAllInOne = chapterListRule.startsWith(':');
+
+      for (var i = 0; i < chapterElements.length; i++) {
+        final chapterElement = chapterElements[i];
+        final isFirst = i == 0;
+
+        try {
+          if (isFirst) {
+            LogHelper.debug('[目录] ========== 解析第一个章节 ==========');
+            LogHelper.debug('[目录] 元素内容: ${chapterElement.length > 200 ? chapterElement.substring(0, 200) : chapterElement}');
+          }
+
+          String chapterName = '';
+          String chapterUrl = '';
+          String isVip = '';
+          String isPay = '';
+          String updateTime = '';
+          String tag = '';
+          String wordCount = '';
+
+          if (isRegexAllInOne) {
+            // 正则 AllInOne 模式：chapterElement 是匹配的字符串
+            // chapterName 和 chapterUrl 使用 $1, $2 语法提取捕获组
+            final regexPattern = RegExp(chapterListRule.substring(1), dotAll: true);
+            final match = regexPattern.firstMatch(content);
+
+            if (match != null) {
+              // 提取捕获组
+              final groups = <String>[];
+              for (var g = 0; g <= match.groupCount; g++) {
+                groups.add(match.group(g) ?? '');
+              }
+
+              // 解析 chapterName（可能是 $2 格式）
+              chapterName = _replaceRegexGroups(tocRule.chapterName ?? '', groups);
+              // 解析 chapterUrl（可能是 $1 格式）
+              chapterUrl = _replaceRegexGroups(tocRule.chapterUrl ?? '', groups);
+            }
+          } else {
+            // 标准模式：解析 HTML 元素
+            final chapterRule = AnalyzeRule(baseUrl: book.tocUrl);
+            chapterRule.setContent(chapterElement);
+
+            if (isFirst) {
+              LogHelper.debug('[目录] tocRule.chapterName: "${tocRule.chapterName}"');
+              LogHelper.debug('[目录] tocRule.chapterUrl: "${tocRule.chapterUrl}"');
+            }
+
+            chapterName = _extractField(chapterRule, tocRule.chapterName, 'chapterName', verbose: isFirst);
+            chapterUrl = _extractField(chapterRule, tocRule.chapterUrl, 'chapterUrl', verbose: isFirst);
+            isVip = _extractField(chapterRule, tocRule.isVip, 'isVip');
+            isPay = _extractField(chapterRule, tocRule.isPay, 'isPay');
+            updateTime = _extractField(chapterRule, tocRule.updateTime, 'updateTime');
+            tag = _extractField(chapterRule, tocRule.tag, 'tag');
+            wordCount = _extractField(chapterRule, tocRule.wordCount, 'wordCount');
+
+            if (isFirst) {
+              LogHelper.debug('[目录] 第一个章节名称: "$chapterName"');
+              LogHelper.debug('[目录] 第一个章节链接: "$chapterUrl"');
+              LogHelper.debug('[目录] ========== 第一个章节解析结束 ==========');
+            }
+          }
+
+          if (chapterUrl.isNotEmpty) {
+            final absoluteUrl = _getAbsoluteUrl(chapterUrl, book.tocUrl);
+            LogHelper.debug('解析成功: name=$chapterName, url=$absoluteUrl');
+
+            chapters.add(BookChapter(
+              url: absoluteUrl,
+              title: chapterName.isNotEmpty ? chapterName : '第${i + 1}章',
+              baseUrl: book.tocUrl,
+              bookUrl: book.bookUrl,
+              index: chapters.length,
+              isVip: isVip == 'true' || isVip == '1',
+              isPay: isPay == 'true' || isPay == '1',
+              tag: tag.isNotEmpty ? tag : null,
+              wordCount: wordCount.isNotEmpty ? wordCount : null,
+            ));
+          } else {
+            LogHelper.warning('章节URL为空，跳过: name=$chapterName');
+          }
+        } catch (e, stackTrace) {
+          LogHelper.error('解析第 $i 个章节元素失败', error: e, stackTrace: stackTrace);
+        }
+      }
+    } catch (e, stackTrace) {
+      LogHelper.error('解析章节目录失败', error: e, stackTrace: stackTrace);
+    }
+
+    // 反序处理
+    if (shouldReverse) {
+      chapters = chapters.reversed.toList();
+      LogHelper.debug('[目录] 已反序章节列表');
+    }
+
+    LogHelper.debug('解析完成，共 ${chapters.length} 个章节');
+    return chapters;
+  }
+
+  static String _extractField(AnalyzeRule rule, String? ruleStr, String fieldName, {bool verbose = false}) {
+    if (ruleStr == null || ruleStr.isEmpty) {
+      if (verbose) LogHelper.debug('字段 $fieldName 规则为空');
+      return '';
+    }
+
+    if (verbose) LogHelper.debug('提取字段 $fieldName, 规则: $ruleStr');
+
+    try {
+      final result = rule.getString(ruleStr);
+
+      if (result.isEmpty) {
+        if (verbose) LogHelper.warning('字段 $fieldName 解析结果为空, 规则: $ruleStr');
+      } else {
+        if (verbose) LogHelper.debug('字段 $fieldName 解析成功: ${result.length > 100 ? result.substring(0, 100) + '...' : result}');
+      }
+
+      return result;
+    } catch (e, stackTrace) {
+      LogHelper.error('字段 $fieldName 解析失败', error: e, stackTrace: stackTrace);
+      return '';
+    }
+  }
+
+  static String _getNextTocUrl({
+    required String content,
+    required TocRule tocRule,
+    required String baseUrl,
+  }) {
+    if (tocRule.nextTocUrl == null || tocRule.nextTocUrl!.isEmpty) {
+      LogHelper.debug('未配置 nextTocUrl 规则');
+      return '';
+    }
+
+    final nextTocUrlRule = tocRule.nextTocUrl!;
+
+    try {
+      LogHelper.debug('解析下一页目录URL，规则: $nextTocUrlRule');
+
+      // 检查是否为 JS 表达式
+      if (nextTocUrlRule.startsWith('@js:') || nextTocUrlRule.startsWith('js:')) {
+        return _getNextTocUrlByJs(
+          content: content,
+          jsRule: nextTocUrlRule,
+          baseUrl: baseUrl,
+        );
+      }
+
+      // 检查是否为 JSON 数组格式
+      if (nextTocUrlRule.startsWith('[') && nextTocUrlRule.endsWith(']')) {
+        return _getNextTocUrlFromArray(
+          content: content,
+          arrayRule: nextTocUrlRule,
+          baseUrl: baseUrl,
+        );
+      }
+
+      // 单 URL 规则
+      final rule = AnalyzeRule(baseUrl: baseUrl);
+      rule.setContent(content);
+
+      final nextUrl = rule.getString(nextTocUrlRule, isUrl: true);
+
+      if (nextUrl.isEmpty) {
+        LogHelper.debug('下一页目录URL为空');
+        return '';
+      }
+
+      final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
+      LogHelper.debug('下一页目录URL: $absoluteUrl');
+
+      return absoluteUrl;
+    } catch (e, stackTrace) {
+      LogHelper.error('解析下一页目录URL失败', error: e, stackTrace: stackTrace);
+      return '';
+    }
+  }
+
+  /// 通过 JS 获取下一页 URL
+  static String _getNextTocUrlByJs({
+    required String content,
+    required String jsRule,
+    required String baseUrl,
+  }) {
+    try {
+      final rule = AnalyzeRule(baseUrl: baseUrl);
+      rule.setContent(content);
+
+      final result = rule.getString(jsRule);
+
+      // JS 返回空或 null 时停止
+      if (result.isEmpty || result == 'null' || result == '[]') {
+        LogHelper.debug('JS 返回空或 null，停止获取下一页');
+        return '';
+      }
+
+      LogHelper.debug('JS 返回下一页URL: $result');
+      return _getAbsoluteUrl(result, baseUrl);
+    } catch (e) {
+      LogHelper.error('JS 解析下一页URL失败', error: e);
+      return '';
+    }
+  }
+
+  /// 从 URL 数组获取下一页 URL
+  static String _getNextTocUrlFromArray({
+    required String content,
+    required String arrayRule,
+    required String baseUrl,
+  }) {
+    try {
+      final urls = json.decode(arrayRule) as List<dynamic>;
+      if (urls.isEmpty) {
+        LogHelper.debug('URL 数组为空');
+        return '';
+      }
+
+      // 返回第一个 URL（后续可以通过状态管理跟踪进度）
+      final firstUrl = urls.first.toString();
+      LogHelper.debug('从数组获取下一页URL: $firstUrl');
+      return _getAbsoluteUrl(firstUrl, baseUrl);
+    } catch (e) {
+      LogHelper.error('解析 URL 数组失败', error: e);
+      return '';
+    }
+  }
+
+  /// 替换正则捕获组引用（$1, $2, ...）
+  static String _replaceRegexGroups(String template, List<String> groups) {
+    if (template.isEmpty) return '';
+    var result = template;
+    for (var i = 0; i < groups.length; i++) {
+      result = result.replaceAll('\$$i', groups[i]);
+    }
+    return result;
+  }
+
+  static String _getAbsoluteUrl(String url, String baseUrl) {
+    return UrlUtils.absolute(url, baseUrl);
+  }
+
+  static Future<List<BookChapter>> refreshChapterList({
+    required BookSource source,
+    required Book book,
+    CacheDao? cacheDao,
+  }) async {
+    LogHelper.info('刷新章节目录: book=${book.name}');
+
+    final chapters = await getChapterList(
+      source: source,
+      book: book,
+      cacheDao: cacheDao,
+      forceRefresh: true,
+    );
+
+    if (chapters.isNotEmpty) {
+      LogHelper.info('刷新成功，获取到 ${chapters.length} 章');
+    } else {
+      LogHelper.warning('刷新失败，未获取到章节');
+    }
+
+    return chapters;
+  }
+
+  static int getNewChapterCount({
+    required List<BookChapter> localChapters,
+    required List<BookChapter> remoteChapters,
+  }) {
+    if (remoteChapters.isEmpty) return 0;
+    if (localChapters.isEmpty) return remoteChapters.length;
+
+    final localUrls = localChapters.map((c) => c.url).toSet();
+    var newCount = 0;
+
+    for (final chapter in remoteChapters) {
+      if (!localUrls.contains(chapter.url)) {
+        newCount++;
+      }
+    }
+
+    LogHelper.debug('新章节数量: $newCount');
+    return newCount;
+  }
+
+  /// 将 Book 对象转为 Map，供 JS 中 book.xxx 访问
+  static Map<String, String> _bookToJsMap(Book book) {
+    return {
+      'bookUrl': book.bookUrl,
+      'tocUrl': book.tocUrl,
+      'origin': book.origin,
+      'originName': book.originName,
+      'name': book.name,
+      'author': book.author,
+      'kind': book.kind ?? '',
+      'customTag': book.customTag ?? '',
+      'coverUrl': book.coverUrl ?? '',
+      'customCoverUrl': book.customCoverUrl ?? '',
+      'intro': book.intro ?? '',
+      'customIntro': book.customIntro ?? '',
+      'charset': book.charset ?? '',
+      'type': '${book.type}',
+      'group': '${book.group}',
+      'latestChapterTitle': book.latestChapterTitle ?? '',
+      'latestChapterTime': '${book.latestChapterTime}',
+      'lastCheckTime': '${book.lastCheckTime}',
+      'lastCheckCount': '${book.lastCheckCount}',
+      'totalChapterNum': '${book.totalChapterNum}',
+      'durChapterTitle': book.durChapterTitle ?? '',
+      'durChapterIndex': '${book.durChapterIndex}',
+      'durChapterPos': '${book.durChapterPos}',
+      'durChapterTime': '${book.durChapterTime}',
+      'canUpdate': '${book.canUpdate}',
+      'order': '${book.order}',
+      'originOrder': '${book.originOrder}',
+      'variable': book.variable ?? '',
+    };
+  }
+}
+
+/// 内存缓存类
+class _MemoryCache {
+  final List<BookChapter> chapters;
+  final DateTime cachedTime;
+
+  _MemoryCache(this.chapters, this.cachedTime);
+}

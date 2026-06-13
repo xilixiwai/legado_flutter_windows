@@ -1,0 +1,295 @@
+import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:provider/provider.dart';
+import '../../data/entities/search_book.dart';
+import '../../model/search_result_aggregator.dart';
+import '../../providers/book_source_provider.dart';
+import '../book_info/book_info_page.dart';
+
+class SearchResultPage extends StatefulWidget {
+  final List<SearchBook> results;
+  final bool isLoading;
+  final VoidCallback? onLoadMore;
+
+  const SearchResultPage({
+    super.key,
+    required this.results,
+    this.isLoading = false,
+    this.onLoadMore,
+  });
+
+  @override
+  State<SearchResultPage> createState() => _SearchResultPageState();
+}
+
+class _SearchResultPageState extends State<SearchResultPage> {
+  final _scrollController = ScrollController();
+  bool _isGridView = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    if (maxExtent <= 0) return; // 内容不足一屏，无需加载更多
+    if (_scrollController.position.pixels >= maxExtent - 200) {
+      widget.onLoadMore?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _buildToolbar(),
+        Expanded(
+          child: _isGridView ? _buildGridView() : _buildListView(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildToolbar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.grey[100],
+        border: Border(bottom: BorderSide(color: Colors.grey[300]!)),
+      ),
+      child: Row(
+        children: [
+          Text(
+            '共 ${widget.results.length} 个结果',
+            style: const TextStyle(fontSize: 14),
+          ),
+          const Spacer(),
+          IconButton(
+            icon: Icon(
+              _isGridView ? Icons.view_list : Icons.grid_view,
+              size: 20,
+            ),
+            onPressed: () => setState(() => _isGridView = !_isGridView),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListView() {
+    return ListView.builder(
+      controller: _scrollController,
+      itemCount: widget.results.length + (widget.isLoading ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == widget.results.length) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        return _buildListItem(widget.results[index]);
+      },
+    );
+  }
+
+  Widget _buildGridView() {
+    return GridView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.all(8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        childAspectRatio: 0.7,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+      ),
+      itemCount: widget.results.length + (widget.isLoading ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == widget.results.length) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        return _buildGridItem(widget.results[index]);
+      },
+    );
+  }
+
+  Widget _buildListItem(SearchBook book) {
+    final srcCount = SearchResultAggregator.getSourceCount(book);
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: ListTile(
+        leading: _buildCover(book, width: 50, height: 70),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                book.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            if (srcCount > 1)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.blue[50],
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.blue[200]!),
+                ),
+                child: Text(
+                  '$srcCount 源',
+                  style: TextStyle(color: Colors.blue[700], fontSize: 10),
+                ),
+              ),
+          ],
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (book.author.isNotEmpty)
+              Text(
+                book.author,
+                style: TextStyle(color: Colors.grey[600], fontSize: 12),
+              ),
+            if (book.kind != null && book.kind!.isNotEmpty)
+              Text(
+                book.kind!,
+                style: TextStyle(color: Colors.blue[600], fontSize: 11),
+              ),
+            if (book.latestChapterTitle != null &&
+                book.latestChapterTitle!.isNotEmpty)
+              Text(
+                '最新: ${book.latestChapterTitle}',
+                style: TextStyle(color: Colors.grey[500], fontSize: 11),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            Text(
+              '来源: ${book.originName}${srcCount > 1 ? ' 等$srcCount个源' : ''}',
+              style: TextStyle(color: Colors.grey[400], fontSize: 10),
+            ),
+          ],
+        ),
+        onTap: () => _onBookTap(book),
+      ),
+    );
+  }
+
+  Widget _buildGridItem(SearchBook book) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _onBookTap(book),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _buildCover(book, fit: BoxFit.cover),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    book.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    book.author.isNotEmpty ? book.author : '未知作者',
+                    style: TextStyle(
+                      color: Colors.grey[600],
+                      fontSize: 11,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    book.originName,
+                    style: TextStyle(
+                      color: Colors.grey[400],
+                      fontSize: 10,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCover(SearchBook book, {
+    double? width,
+    double? height,
+    BoxFit? fit,
+  }) {
+    if (book.coverUrl != null && book.coverUrl!.isNotEmpty) {
+      return CachedNetworkImage(
+        imageUrl: book.coverUrl!,
+        width: width,
+        height: height,
+        fit: fit ?? BoxFit.cover,
+        errorWidget: (context, url, error) =>
+            _buildPlaceholder(width: width, height: height),
+      );
+    }
+
+    return _buildPlaceholder(width: width, height: height);
+  }
+
+  Widget _buildPlaceholder({double? width, double? height}) {
+    return Container(
+      width: width,
+      height: height,
+      color: Colors.grey[200],
+      child: Icon(
+        Icons.book,
+        size: width != null ? width * 0.5 : 24,
+        color: Colors.grey[400],
+      ),
+    );
+  }
+
+  void _onBookTap(SearchBook book) {
+    final sourceProvider = context.read<BookSourceProvider>();
+    final source = sourceProvider.sources
+        .where((s) => s.bookSourceUrl == book.origin)
+        .firstOrNull;
+    if (source == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('未找到对应书源')),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BookInfoPage(searchBook: book, source: source),
+      ),
+    );
+  }
+}

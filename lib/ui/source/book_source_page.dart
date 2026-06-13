@@ -1,0 +1,596 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:drift/drift.dart' hide Column;
+import 'package:dio/dio.dart';
+import '../../providers/book_source_provider.dart';
+import '../../data/entities/book_source.dart';
+import '../../data/dao/cookie_dao.dart';
+import '../../data/database/app_database.dart' hide BookSource;
+import 'book_source_edit_page.dart';
+import 'book_source_login_page.dart';
+
+class BookSourcePage extends StatefulWidget {
+  const BookSourcePage({super.key});
+
+  @override
+  State<BookSourcePage> createState() => _BookSourcePageState();
+}
+
+class _BookSourcePageState extends State<BookSourcePage> {
+  final _searchController = TextEditingController();
+  final Set<String> _selectedUrls = {};
+  bool _isMultiSelectMode = false;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: _isMultiSelectMode
+            ? Text('已选择 ${_selectedUrls.length} 项')
+            : const Text('书源管理'),
+        actions: [
+          if (_isMultiSelectMode) ...[
+            IconButton(
+              icon: const Icon(Icons.select_all),
+              onPressed: _selectAll,
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete),
+              onPressed: _deleteSelected,
+            ),
+            IconButton(
+              icon: const Icon(Icons.check_box),
+              onPressed: _enableSelected,
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => setState(() {
+                _isMultiSelectMode = false;
+                _selectedUrls.clear();
+              }),
+            ),
+          ] else ...[
+            PopupMenuButton<String>(
+              tooltip: '更多操作',
+              onSelected: _handleMenuAction,
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: 'add', child: Text('添加书源')),
+                const PopupMenuItem(value: 'import', child: Text('导入书源')),
+                const PopupMenuItem(value: 'export_all', child: Text('导出全部')),
+                const PopupMenuItem(value: 'enable_all', child: Text('全部启用')),
+                const PopupMenuItem(value: 'disable_all', child: Text('全部禁用')),
+                const PopupMenuItem(value: 'multi_select', child: Text('多选模式')),
+              ],
+            ),
+          ],
+        ],
+      ),
+      body: Column(
+        children: [
+          _buildSearchBar(),
+          _buildFilterBar(),
+          Expanded(child: _buildSourceList()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.all(8.0),
+      child: TextField(
+        controller: _searchController,
+        decoration: InputDecoration(
+          hintText: '搜索书源...',
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _searchController.clear();
+                    context.read<BookSourceProvider>().setSearchQuery('');
+                  },
+                )
+              : null,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        onChanged: (value) {
+          context.read<BookSourceProvider>().setSearchQuery(value);
+          setState(() {});
+        },
+      ),
+    );
+  }
+
+  Widget _buildFilterBar() {
+    return Consumer<BookSourceProvider>(
+      builder: (context, provider, child) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              FilterChip(
+                label: const Text('全部'),
+                selected: provider.filterEnabled == null,
+                onSelected: (_) => provider.setFilterEnabled(null),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('已启用'),
+                selected: provider.filterEnabled == true,
+                onSelected: (_) => provider.setFilterEnabled(true),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('已禁用'),
+                selected: provider.filterEnabled == false,
+                onSelected: (_) => provider.setFilterEnabled(false),
+              ),
+              const SizedBox(width: 16),
+              ...provider.getGroups().map((group) => Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(group),
+                      selected: provider.filterGroup == group,
+                      onSelected: (_) => provider.setFilterGroup(
+                        provider.filterGroup == group ? null : group,
+                      ),
+                    ),
+                  )),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSourceList() {
+    return Consumer<BookSourceProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (provider.sources.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.library_books, size: 64, color: Colors.grey),
+                const SizedBox(height: 16),
+                const Text('暂无书源', style: TextStyle(color: Colors.grey)),
+                const SizedBox(height: 8),
+                ElevatedButton(
+                  onPressed: () => _handleMenuAction('import'),
+                  child: const Text('导入书源'),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return ListView.builder(
+          itemCount: provider.sources.length,
+          itemBuilder: (context, index) {
+            final source = provider.sources[index];
+            return _buildSourceItem(source);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSourceItem(BookSource source) {
+    final isSelected = _selectedUrls.contains(source.bookSourceUrl);
+
+    return ListTile(
+      leading: _isMultiSelectMode
+          ? Checkbox(
+              value: isSelected,
+              onChanged: (value) => _toggleSelection(source.bookSourceUrl),
+            )
+          : CircleAvatar(
+              backgroundColor: source.enabled ? Colors.green : Colors.grey,
+              child: Text(
+                source.bookSourceName.isNotEmpty
+                    ? source.bookSourceName[0]
+                    : '?',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+      title: Text(
+        source.bookSourceName,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            source.bookSourceUrl,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12),
+          ),
+          if (source.bookSourceGroup != null && source.bookSourceGroup!.isNotEmpty)
+            Text(
+              source.bookSourceGroup!,
+              style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+            ),
+        ],
+      ),
+      trailing: _isMultiSelectMode
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: source.enabled,
+                  onChanged: (value) => _toggleEnabled(source, value),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: '更多操作',
+                  onSelected: (action) => _handleSourceAction(action, source),
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(value: 'edit', child: Text('编辑')),
+                    if (source.loginUrl != null && source.loginUrl!.isNotEmpty)
+                      const PopupMenuItem(value: 'login', child: Text('登录')),
+                    const PopupMenuItem(value: 'export', child: Text('导出')),
+                    const PopupMenuItem(value: 'delete', child: Text('删除')),
+                  ],
+                ),
+              ],
+            ),
+      onTap: _isMultiSelectMode
+          ? () => _toggleSelection(source.bookSourceUrl)
+          : () => _editSource(source),
+      onLongPress: () {
+        if (!_isMultiSelectMode) {
+          setState(() {
+            _isMultiSelectMode = true;
+            _selectedUrls.add(source.bookSourceUrl);
+          });
+        }
+      },
+    );
+  }
+
+  void _toggleSelection(String url) {
+    setState(() {
+      if (_selectedUrls.contains(url)) {
+        _selectedUrls.remove(url);
+        if (_selectedUrls.isEmpty) {
+          _isMultiSelectMode = false;
+        }
+      } else {
+        _selectedUrls.add(url);
+      }
+    });
+  }
+
+  void _selectAll() {
+    final provider = context.read<BookSourceProvider>();
+    setState(() {
+      if (_selectedUrls.length == provider.sources.length) {
+        _selectedUrls.clear();
+      } else {
+        _selectedUrls.addAll(provider.sources.map((s) => s.bookSourceUrl));
+      }
+    });
+  }
+
+  void _toggleEnabled(BookSource source, bool enabled) {
+    context.read<BookSourceProvider>().toggleEnabled(
+          source.bookSourceUrl,
+          enabled,
+        );
+  }
+
+  void _editSource(BookSource source) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookSourceEditPage(source: source),
+      ),
+    ).then((_) {
+      context.read<BookSourceProvider>().loadSources();
+    });
+  }
+
+  void _loginSource(BookSource source) {
+    final db = context.read<AppDatabase>();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookSourceLoginPage(
+          source: source,
+          cookieDao: CookieDao(db),
+        ),
+      ),
+    );
+  }
+
+  void _handleMenuAction(String action) {
+    switch (action) {
+      case 'add':
+        _addSource();
+        break;
+      case 'import':
+        _importSources();
+        break;
+      case 'export_all':
+        _exportSources();
+        break;
+      case 'enable_all':
+        context.read<BookSourceProvider>().enableAll(true);
+        break;
+      case 'disable_all':
+        context.read<BookSourceProvider>().enableAll(false);
+        break;
+      case 'multi_select':
+        setState(() => _isMultiSelectMode = true);
+        break;
+    }
+  }
+
+  void _handleSourceAction(String action, BookSource source) {
+    switch (action) {
+      case 'edit':
+        _editSource(source);
+        break;
+      case 'login':
+        _loginSource(source);
+        break;
+      case 'export':
+        _exportSingleSource(source);
+        break;
+      case 'delete':
+        _deleteSource(source);
+        break;
+    }
+  }
+
+  void _addSource() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const BookSourceEditPage(),
+      ),
+    ).then((_) {
+      context.read<BookSourceProvider>().loadSources();
+    });
+  }
+
+  void _importSources() {
+    final controller = TextEditingController();
+    var isUrlMode = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('导入书源'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 模式切换
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('粘贴 JSON', style: TextStyle(fontSize: 12)),
+                    selected: !isUrlMode,
+                    onSelected: (_) => setDialogState(() => isUrlMode = false),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('网络导入', style: TextStyle(fontSize: 12)),
+                    selected: isUrlMode,
+                    onSelected: (_) => setDialogState(() => isUrlMode = true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                maxLines: isUrlMode ? 2 : 10,
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  hintText: isUrlMode
+                      ? 'https://example.com/booksource.json'
+                      : '{"bookSourceUrl": "...", "bookSourceName": "...", ...}',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            ElevatedButton(
+              onPressed: () async {
+                final input = controller.text.trim();
+                if (input.isEmpty) return;
+
+                String jsonStr;
+                if (isUrlMode) {
+                  // 网络导入：先下载 JSON
+                  jsonStr = await _fetchJsonFromUrl(ctx, input);
+                  if (jsonStr.isEmpty) return;
+                } else {
+                  jsonStr = input;
+                }
+
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => BookSourceEditPage(importJson: jsonStr),
+                  ),
+                ).then((_) {
+                  context.read<BookSourceProvider>().loadSources();
+                });
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<String> _fetchJsonFromUrl(BuildContext context, String url) async {
+    try {
+      final dio = Dio();
+      final response = await dio.get(url);
+      if (response.statusCode == 200) {
+        final data = response.data;
+        if (data is String) return data;
+        return jsonEncode(data);
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('下载失败: HTTP ${response.statusCode}')),
+        );
+      }
+      return '';
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('下载失败: $e')),
+        );
+      }
+      return '';
+    }
+  }
+
+  void _exportSources() async {
+    final provider = context.read<BookSourceProvider>();
+    final json = provider.exportToJson();
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('导出书源'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('共 ${provider.sources.length} 个书源'),
+            const SizedBox(height: 8),
+            const Text('JSON 已复制到剪贴板'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _exportSingleSource(BookSource source) async {
+    final json = context.read<BookSourceProvider>().exportToJson(
+          urls: [source.bookSourceUrl],
+        );
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('导出书源'),
+        content: Text('已复制 "${source.bookSourceName}" 的 JSON'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _deleteSource(BookSource source) async {
+    // 查询受影响的书籍数量
+    final db = context.read<AppDatabase>();
+    final rows = await db.customSelect(
+      'SELECT COUNT(*) as cnt FROM books WHERE origin = ?',
+      variables: [Variable.withString(source.bookSourceUrl)],
+    ).get();
+    final bookCount = rows.first.read<int>('cnt');
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除书源'),
+        content: Text(
+          bookCount > 0
+              ? '确定删除 "${source.bookSourceName}"？\n\n该书源下有 $bookCount 本书籍，删除后这些书将无法获取在线内容。'
+              : '确定删除 "${source.bookSourceName}"？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              context.read<BookSourceProvider>().deleteSource(source.bookSourceUrl);
+            },
+            child: const Text('删除', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _deleteSelected() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除书源'),
+        content: Text('确定删除选中的 ${_selectedUrls.length} 个书源？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await context.read<BookSourceProvider>().deleteSelected(_selectedUrls.toList());
+              if (!mounted) return;
+              setState(() {
+                _selectedUrls.clear();
+                _isMultiSelectMode = false;
+              });
+            },
+            child: const Text('删除', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _enableSelected() async {
+    final provider = context.read<BookSourceProvider>();
+    await Future.wait(_selectedUrls.map((url) => provider.toggleEnabled(url, true)));
+    if (!mounted) return;
+    setState(() {
+      _selectedUrls.clear();
+      _isMultiSelectMode = false;
+    });
+  }
+}

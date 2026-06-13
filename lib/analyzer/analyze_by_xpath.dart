@@ -1,0 +1,123 @@
+import 'package:html/dom.dart';
+import 'package:html/parser.dart' as html_parser;
+import 'package:xpath_selector/xpath_selector.dart';
+import 'package:xpath_selector_html_parser/xpath_selector_html_parser.dart';
+import 'rule_analyzer.dart';
+
+class AnalyzeByXPath {
+  final Element _root;
+  late final HtmlXPath _xpath;
+
+  AnalyzeByXPath(String html) : _root = html_parser.parse(html).documentElement! {
+    _xpath = HtmlXPath.node(_root);
+  }
+
+  List<String> getStringList(String rule) {
+    if (rule.isEmpty) return [];
+
+    final ruleAnalyzes = RuleAnalyzer(rule, code: true);
+    final rules = ruleAnalyzes.splitRule(['&&', '||', '%%']);
+
+    if (rules.length == 1) {
+      return _getStringListSingle(rule);
+    }
+
+    final results = <List<String>>[];
+    for (final rl in rules) {
+      final temp = getStringList(rl);
+      if (temp.isNotEmpty) {
+        results.add(temp);
+        if (ruleAnalyzes.elementsType == '||') break;
+      }
+    }
+
+    if (results.isEmpty) return [];
+
+    if (ruleAnalyzes.elementsType == '%%') {
+      final result = <String>[];
+      final maxLength = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+      for (var i = 0; i < maxLength; i++) {
+        for (final temp in results) {
+          if (i < temp.length) result.add(temp[i]);
+        }
+      }
+      return result;
+    }
+
+    final result = <String>[];
+    for (final temp in results) {
+      result.addAll(temp);
+    }
+    return result;
+  }
+
+  List<String> _getStringListSingle(String rule) {
+    try {
+      final result = _xpath.query(rule);
+      // 返回每个节点的 outerHTML，保留 HTML 结构供子规则解析
+      return result.nodes
+          .map((n) {
+            final node = n.node;
+            if (node is Element) return node.outerHtml;
+            return node.text ?? '';
+          })
+          .where((s) => s.isNotEmpty)
+          .toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
+  String getStringFirst(String rule) {
+    final list = getStringList(rule);
+    return list.isNotEmpty ? list.first : '';
+  }
+
+  List<String> getString(String rule) {
+    return getStringList(rule);
+  }
+
+  List<XPathNode> getElements(String rule) {
+    if (rule.isEmpty) return [];
+
+    try {
+      final result = _xpath.query(rule);
+      return result.nodes;
+    } catch (e) {
+      return [];
+    }
+  }
+
+  XPathNode? getElement(String rule) {
+    final elements = getElements(rule);
+    return elements.isNotEmpty ? elements.first : null;
+  }
+
+  String getAttr(String rule, String attrName) {
+    try {
+      final result = _xpath.query(rule);
+      if (result.nodes.isNotEmpty) {
+        final node = result.nodes.first.node;
+        if (node is Element) {
+          return node.attributes[attrName] ?? '';
+        }
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  List<String> getAttrList(String rule, String attrName) {
+    try {
+      final result = _xpath.query(rule);
+      return result.nodes.map((e) {
+        final node = e.node;
+        if (node is Element) {
+          return node.attributes[attrName] ?? '';
+        }
+        return '';
+      }).where((a) => a.isNotEmpty).toList();
+    } catch (e) {
+      return [];
+    }
+  }
+}

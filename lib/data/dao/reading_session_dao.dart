@@ -1,0 +1,130 @@
+import 'package:drift/drift.dart';
+import '../../utils/logger.dart';
+import '../database/app_database.dart';
+
+class ReadingSessionDao {
+  final AppDatabase _db;
+  bool _tableEnsured = false;
+
+  ReadingSessionDao(this._db);
+
+  Future<void> _ensureTable() async {
+    if (_tableEnsured) return;
+    await _db.customStatement('''
+      CREATE TABLE IF NOT EXISTS reading_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        book_url TEXT NOT NULL,
+        session_date TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        words_read INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    _tableEnsured = true;
+  }
+
+  Future<void> insertSession({
+    required String bookUrl,
+    required int durationMs,
+    required int wordsRead,
+  }) async {
+    await _ensureTable();
+    if (durationMs <= 0 && wordsRead <= 0) return;
+    final today = _todayStr();
+    await _db.customStatement(
+      'INSERT INTO reading_sessions (book_url, session_date, duration_ms, words_read) VALUES (?, ?, ?, ?)',
+      [bookUrl, today, durationMs, wordsRead],
+    );
+  }
+
+  Future<Map<String, int>> getTodayStats() async {
+    await _ensureTable();
+    final today = _todayStr();
+    final rows = await _db.customSelect(
+      'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date = ?',
+      variables: [Variable.withString(today)],
+    ).get();
+    return {'durationMs': rows.first.read<int>('d'), 'wordsRead': rows.first.read<int>('w')};
+  }
+
+  Future<Map<String, int>> getWeeklyStats() async {
+    await _ensureTable();
+    final rows = await _db.customSelect(
+      'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ?',
+      variables: [Variable.withString(_weekStartStr())],
+    ).get();
+    return {'durationMs': rows.first.read<int>('d'), 'wordsRead': rows.first.read<int>('w')};
+  }
+
+  Future<Map<String, int>> getTotalStats() async {
+    await _ensureTable();
+    final rows = await _db.customSelect(
+      'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions',
+    ).get();
+    return {'durationMs': rows.first.read<int>('d'), 'wordsRead': rows.first.read<int>('w')};
+  }
+
+  Future<List<Map<String, dynamic>>> getStatsPerBook() async {
+    await _ensureTable();
+    final rows = await _db.customSelect(
+      'SELECT book_url, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions GROUP BY book_url ORDER BY d DESC',
+    ).get();
+    return rows.map((r) => {
+      'bookUrl': r.read<String>('book_url'),
+      'durationMs': r.read<int>('d'),
+      'wordsRead': r.read<int>('w'),
+    }).toList();
+  }
+
+  /// 获取最近 N 天的每日统计
+  Future<List<Map<String, dynamic>>> getDailyStats(int days) async {
+    await _ensureTable();
+    final startDate = DateTime.now().subtract(Duration(days: days - 1));
+    final startStr = '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}';
+    final rows = await _db.customSelect(
+      'SELECT session_date, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ? GROUP BY session_date ORDER BY session_date',
+      variables: [Variable.withString(startStr)],
+    ).get();
+    return rows.map((r) => {
+      'date': r.read<String>('session_date'),
+      'durationMs': r.read<int>('d'),
+      'wordsRead': r.read<int>('w'),
+    }).toList();
+  }
+
+  /// 获取连续阅读天数
+  Future<int> getContinuousDays() async {
+    await _ensureTable();
+    final rows = await _db.customSelect(
+      'SELECT DISTINCT session_date FROM reading_sessions ORDER BY session_date DESC',
+    ).get();
+
+    if (rows.isEmpty) return 0;
+
+    final dates = rows.map((r) => r.read<String>('session_date')).toList();
+    var streak = 0;
+    var checkDate = DateTime.now();
+
+    for (final dateStr in dates) {
+      final expected = '${checkDate.year}-${checkDate.month.toString().padLeft(2, '0')}-${checkDate.day.toString().padLeft(2, '0')}';
+      if (dateStr == expected) {
+        streak++;
+        checkDate = checkDate.subtract(const Duration(days: 1));
+      } else {
+        break;
+      }
+    }
+
+    return streak;
+  }
+
+  String _todayStr() {
+    final n = DateTime.now();
+    return '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+  }
+
+  String _weekStartStr() {
+    final n = DateTime.now();
+    final m = n.subtract(Duration(days: n.weekday - 1));
+    return '${m.year}-${m.month.toString().padLeft(2, '0')}-${m.day.toString().padLeft(2, '0')}';
+  }
+}

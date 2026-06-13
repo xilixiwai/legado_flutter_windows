@@ -1,0 +1,206 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../ui/reader/page_entities/read_config.dart';
+import '../ui/reader/page_view/page_view.dart';
+import '../utils/logger.dart';
+
+class ReadConfigProvider extends ChangeNotifier {
+  static const _keyNightMode = 'night_mode';
+  static const _keyUseGlobalConfig = 'use_global_config';
+  static const _keyFontSize = 'config_font_size';
+  static const _keyLineHeight = 'config_line_height';
+  static const _keyParagraphSpacing = 'config_paragraph_spacing';
+  static const _keyLetterSpacing = 'config_letter_spacing';
+  static const _keyJustify = 'config_enable_justify';
+  static const _keyIndent = 'config_enable_indent';
+  static const _keyPaddingH = 'config_padding_h';
+  static const _keyPaddingV = 'config_padding_v';
+  static const _keyBackgroundImagePath = 'config_bg_image_path';
+  static const _keyFlipStyle = 'config_flip_style';
+  static const _keyProgressDisplay = 'config_progress_display';
+  static const _keyEnableTextStyles = 'config_enable_text_styles';
+  static const _keyFontBold = 'config_font_bold';
+  static const _keyFontItalic = 'config_font_italic';
+  static const _keyPreloadCount = 'config_preload_count';
+
+  bool _isNightMode = false;
+  bool _useGlobalConfig = true;
+  ReadConfig _globalConfig = const ReadConfig();
+
+  bool get isNightMode => _isNightMode;
+  bool get useGlobalConfig => _useGlobalConfig;
+  ReadConfig get globalConfig => _globalConfig;
+
+  /// 加载持久化的设置
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _isNightMode = prefs.getBool(_keyNightMode) ?? false;
+      _useGlobalConfig = prefs.getBool(_keyUseGlobalConfig) ?? true;
+      _globalConfig = ReadConfig(
+        fontSize: prefs.getDouble(_keyFontSize) ?? 18.0,
+        lineHeight: prefs.getDouble(_keyLineHeight) ?? 1.8,
+        paragraphSpacing: prefs.getDouble(_keyParagraphSpacing) ?? 0.5,
+        letterSpacing: prefs.getDouble(_keyLetterSpacing) ?? 0.0,
+        enableJustify: prefs.getBool(_keyJustify) ?? true,
+        enableIndent: prefs.getBool(_keyIndent) ?? true,
+        pagePaddingHorizontal: prefs.getDouble(_keyPaddingH) ?? 20.0,
+        pagePaddingVertical: prefs.getDouble(_keyPaddingV) ?? 40.0,
+        showNightModeColors: _isNightMode,
+        backgroundImagePath: prefs.getString(_keyBackgroundImagePath),
+        flipStyle: PageFlipStyle.values[
+          (prefs.getInt(_keyFlipStyle) ?? 0)
+              .clamp(0, PageFlipStyle.values.length - 1)
+        ],
+        progressDisplay: ProgressDisplay.values[
+          (prefs.getInt(_keyProgressDisplay) ?? 0)
+              .clamp(0, ProgressDisplay.values.length - 1)
+        ],
+        enableTextStyles: prefs.getBool(_keyEnableTextStyles) ?? true,
+        fontBold: prefs.getBool(_keyFontBold) ?? false,
+        fontItalic: prefs.getBool(_keyFontItalic) ?? false,
+        preloadCount: prefs.getInt(_keyPreloadCount) ?? 3,
+      );
+      LogHelper.info('[配置] 加载全局设置完成，夜间模式: $_isNightMode');
+    } catch (e) {
+      LogHelper.error('[配置] 加载设置失败', error: e);
+    }
+  }
+
+  Future<void> _save() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_keyNightMode, _isNightMode);
+      await prefs.setBool(_keyUseGlobalConfig, _useGlobalConfig);
+      await prefs.setDouble(_keyFontSize, _globalConfig.fontSize);
+      await prefs.setDouble(_keyLineHeight, _globalConfig.lineHeight);
+      await prefs.setDouble(_keyParagraphSpacing, _globalConfig.paragraphSpacing);
+      await prefs.setDouble(_keyLetterSpacing, _globalConfig.letterSpacing);
+      await prefs.setBool(_keyJustify, _globalConfig.enableJustify);
+      await prefs.setBool(_keyIndent, _globalConfig.enableIndent);
+      await prefs.setDouble(_keyPaddingH, _globalConfig.pagePaddingHorizontal);
+      await prefs.setDouble(_keyPaddingV, _globalConfig.pagePaddingVertical);
+      await prefs.setString(_keyBackgroundImagePath, _globalConfig.backgroundImagePath ?? '');
+      await prefs.setInt(_keyFlipStyle, _globalConfig.flipStyle.index);
+      await prefs.setInt(_keyProgressDisplay, _globalConfig.progressDisplay.index);
+      await prefs.setBool(_keyEnableTextStyles, _globalConfig.enableTextStyles);
+      await prefs.setBool(_keyFontBold, _globalConfig.fontBold);
+      await prefs.setBool(_keyFontItalic, _globalConfig.fontItalic);
+      await prefs.setInt(_keyPreloadCount, _globalConfig.preloadCount);
+    } catch (e) {
+      LogHelper.error('[配置] 保存设置失败', error: e);
+    }
+  }
+
+  /// 切换夜间模式
+  Future<void> toggleNightMode() async {
+    _isNightMode = !_isNightMode;
+    _globalConfig = _globalConfig.copyWith(showNightModeColors: _isNightMode);
+    await _save();
+    notifyListeners();
+  }
+
+  /// 设置夜间模式（供阅读器内部调用，保持一致）
+  Future<void> setNightMode(bool value) async {
+    if (_isNightMode == value) return;
+    _isNightMode = value;
+    _globalConfig = _globalConfig.copyWith(showNightModeColors: value);
+    await _save();
+    notifyListeners();
+  }
+
+  /// 更新全局默认配置
+  Future<void> updateGlobalConfig(ReadConfig config) async {
+    _globalConfig = config.copyWith(showNightModeColors: _isNightMode);
+    await _save();
+    notifyListeners();
+  }
+
+  /// 切换是否使用全局配置
+  Future<void> toggleUseGlobalConfig() async {
+    _useGlobalConfig = !_useGlobalConfig;
+    await _save();
+    notifyListeners();
+  }
+
+  /// 设置背景图片路径
+  Future<void> setBackgroundImagePath(String? path) async {
+    _globalConfig = _globalConfig.copyWith(backgroundImagePath: path);
+    await _save();
+    notifyListeners();
+  }
+
+  /// 清除背景图片
+  Future<void> clearBackgroundImage() async {
+    await setBackgroundImagePath(null);
+  }
+
+  // === 单书配置（全局设置关闭时使用） ===
+
+  /// 获取单书配置的 key 前缀
+  String _bookConfigPrefix(String bookUrl) {
+    // 将 bookUrl 转为安全的 key 前缀
+    final hash = bookUrl.hashCode.toRadixString(36);
+    return 'book_cfg_${hash}_';
+  }
+
+  /// 加载单书配置，若无则返回默认配置
+  Future<ReadConfig> getBookConfig(String bookUrl) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final p = _bookConfigPrefix(bookUrl);
+      return ReadConfig(
+        fontSize: prefs.getDouble('${p}fontSize') ?? 18.0,
+        lineHeight: prefs.getDouble('${p}lineHeight') ?? 1.8,
+        paragraphSpacing: prefs.getDouble('${p}paraSpacing') ?? 0.5,
+        letterSpacing: prefs.getDouble('${p}letterSpacing') ?? 0.0,
+        enableJustify: prefs.getBool('${p}justify') ?? true,
+        enableIndent: prefs.getBool('${p}indent') ?? true,
+        pagePaddingHorizontal: prefs.getDouble('${p}padH') ?? 20.0,
+        pagePaddingVertical: prefs.getDouble('${p}padV') ?? 40.0,
+        showNightModeColors: _isNightMode,
+        backgroundImagePath: prefs.getString('${p}bgImage'),
+        flipStyle: PageFlipStyle.values[
+          (prefs.getInt('${p}flipStyle') ?? 0)
+              .clamp(0, PageFlipStyle.values.length - 1)
+        ],
+        progressDisplay: ProgressDisplay.values[
+          (prefs.getInt('${p}progressDisplay') ?? 0)
+              .clamp(0, ProgressDisplay.values.length - 1)
+        ],
+        enableTextStyles: prefs.getBool('${p}enableTextStyles') ?? true,
+        fontBold: prefs.getBool('${p}fontBold') ?? false,
+        fontItalic: prefs.getBool('${p}fontItalic') ?? false,
+        preloadCount: prefs.getInt('${p}preloadCount') ?? 3,
+      );
+    } catch (e) {
+      LogHelper.error('[配置] 加载单书配置失败', error: e);
+      return const ReadConfig();
+    }
+  }
+
+  /// 保存单书配置
+  Future<void> updateBookConfig(String bookUrl, ReadConfig config) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final p = _bookConfigPrefix(bookUrl);
+      await prefs.setDouble('${p}fontSize', config.fontSize);
+      await prefs.setDouble('${p}lineHeight', config.lineHeight);
+      await prefs.setDouble('${p}paraSpacing', config.paragraphSpacing);
+      await prefs.setDouble('${p}letterSpacing', config.letterSpacing);
+      await prefs.setBool('${p}justify', config.enableJustify);
+      await prefs.setBool('${p}indent', config.enableIndent);
+      await prefs.setDouble('${p}padH', config.pagePaddingHorizontal);
+      await prefs.setDouble('${p}padV', config.pagePaddingVertical);
+      await prefs.setString('${p}bgImage', config.backgroundImagePath ?? '');
+      await prefs.setInt('${p}flipStyle', config.flipStyle.index);
+      await prefs.setInt('${p}progressDisplay', config.progressDisplay.index);
+      await prefs.setBool('${p}enableTextStyles', config.enableTextStyles);
+      await prefs.setBool('${p}fontBold', config.fontBold);
+      await prefs.setBool('${p}fontItalic', config.fontItalic);
+      await prefs.setInt('${p}preloadCount', config.preloadCount);
+    } catch (e) {
+      LogHelper.error('[配置] 保存单书配置失败', error: e);
+    }
+  }
+}

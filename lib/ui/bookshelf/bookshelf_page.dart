@@ -31,6 +31,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
 
         return Column(
           children: [
+            _buildGroupBar(provider),
             Expanded(
               child: provider.books.isEmpty
                   ? _buildEmptyView()
@@ -41,6 +42,56 @@ class _BookshelfPageState extends State<BookshelfPage> {
         );
       },
     );
+  }
+
+  // ═══════════════════════════════════════════════════
+  // 顶部分组标签栏
+  // ═══════════════════════════════════════════════════
+
+  Widget _buildGroupBar(BookshelfProvider provider) {
+    final groups = provider.topGroups;
+    final selectedId = provider.selectedGroupId;
+    print('[分组栏] 渲染: ${groups.length} 个分组, 当前选中=$selectedId, 分组列表=${groups.map((g) => "${g.groupName}(${g.groupId})").toList()}');
+
+    return Container(
+      height: 44,
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        itemCount: groups.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final group = groups[index];
+          final isSelected = selectedId == group.groupId;
+          return ChoiceChip(
+            label: Text(group.groupName, style: const TextStyle(fontSize: 13)),
+            selected: isSelected,
+            onSelected: (selected) {
+              print('[分组栏] 点击: ${group.groupName}(${group.groupId}), selected=$selected, 当前选中=$selectedId, isAlreadySelected=$isSelected');
+              if (!isSelected) {
+                provider.selectGroup(group.groupId);
+              }
+            },
+            avatar: Icon(_getGroupIcon(group), size: 16),
+            visualDensity: VisualDensity.compact,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+          );
+        },
+      ),
+    );
+  }
+
+  IconData _getGroupIcon(BookGroup group) {
+    if (group.groupId == BookGroup.idAll) return Icons.library_books;
+    if (group.groupId == BookGroup.idLocal) return Icons.computer;
+    if (group.groupId == BookGroup.idAudio) return Icons.headphones;
+    if (group.groupId == BookGroup.idOnlineUngrouped) return Icons.cloud_outlined;
+    if (group.groupId == BookGroup.idLocalUngrouped) return Icons.folder_off;
+    if (group.groupId == BookGroup.idUpdateFailed) return Icons.error_outline;
+    return Icons.folder;
   }
 
   // ═══════════════════════════════════════════════════

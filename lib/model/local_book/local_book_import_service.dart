@@ -43,6 +43,53 @@ class LocalBookImportService {
     }
   }
 
+  /// 选择多个本地书籍文件
+  Future<List<File>> pickMultipleFiles() async {
+    LogHelper.info('开始多选本地书籍文件');
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['txt', 'epub'],
+        allowMultiple: true,
+      );
+      if (result == null || result.files.isEmpty) {
+        LogHelper.debug('用户取消选择文件');
+        return [];
+      }
+      return result.files
+          .where((f) => f.path != null)
+          .map((f) => File(f.path!))
+          .toList();
+    } catch (e, stackTrace) {
+      LogHelper.error('多选文件失败', error: e, stackTrace: stackTrace);
+      return [];
+    }
+  }
+
+  /// 扫描文件夹内的所有支持的书籍文件
+  Future<List<File>> scanDirectoryForBooks(String directoryPath) async {
+    LogHelper.info('扫描文件夹: $directoryPath');
+    final directory = Directory(directoryPath);
+    final List<File> bookFiles = [];
+    const supportedExtensions = {'.txt', '.epub'};
+
+    try {
+      await for (final entity in directory.list(recursive: true)) {
+        if (entity is File) {
+          final ext = p.extension(entity.path).toLowerCase();
+          if (supportedExtensions.contains(ext)) {
+            bookFiles.add(entity);
+          }
+        }
+      }
+    } catch (e, stackTrace) {
+      LogHelper.error('扫描文件夹失败', error: e, stackTrace: stackTrace);
+    }
+
+    LogHelper.info('扫描完成，找到 ${bookFiles.length} 个书籍文件');
+    return bookFiles;
+  }
+
   /// 从文件添加书籍（只保存文件路径和基本信息）
   Future<Book?> addBookFromFile(File file) async {
     LogHelper.info('添加书籍: ${file.path}');

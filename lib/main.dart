@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:file_picker/file_picker.dart';
 
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
@@ -314,12 +315,21 @@ class _MainPageState extends State<MainPage> {
               child: Text('导入书籍', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ),
             ListTile(
-              leading: const Icon(Icons.file_upload),
-              title: const Text('从本地文件导入'),
-              subtitle: const Text('支持 TXT 格式'),
+              leading: const Icon(Icons.insert_drive_file),
+              title: const Text('导入文件（多选）'),
+              subtitle: const Text('支持 TXT、EPUB 格式'),
               onTap: () {
                 Navigator.pop(context);
-                _importLocalBook();
+                _importFiles();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder),
+              title: const Text('导入文件夹'),
+              subtitle: const Text('扫描文件夹内所有书籍文件'),
+              onTap: () {
+                Navigator.pop(context);
+                _importFolder();
               },
             ),
             const SizedBox(height: 16),
@@ -329,54 +339,121 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
-  Future<void> _importLocalBook() async {
+  /// 多选文件导入
+  Future<void> _importFiles() async {
     final provider = context.read<BookshelfProvider>();
     try {
-      final result = await provider.importLocalBook();
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['txt', 'epub'],
+        allowMultiple: true,
+        dialogTitle: '选择书籍文件（可多选）',
+      );
 
-      if (mounted && result != null) {
-        // 导入成功，刷新书架
-        await provider.loadBooks();
+      if (result == null || result.files.isEmpty) return;
+
+      final files = result.files
+          .where((f) => f.path != null)
+          .map((f) => File(f.path!))
+          .toList();
+
+      await _batchImport(provider, files);
+    } catch (e) {
+      LogHelper.error('多选导入异常', error: e);
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('导入成功: ${result.book.name}, ${result.chapters.length} 章')),
-        );
-      } else if (mounted) {
-        // 可能是用户取消了选择
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('未选择文件或导入失败'), duration: Duration(seconds: 3)),
+          SnackBar(content: Text('导入异常: $e'), backgroundColor: Colors.red),
         );
       }
-    } catch (e) {
-      LogHelper.error('导入异常', error: e);
+    }
+  }
+
+  /// 导入文件夹
+  Future<void> _importFolder() async {
+    final provider = context.read<BookshelfProvider>();
+    try {
+      final directoryPath = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: '选择书籍文件夹',
+      );
+
+      if (directoryPath == null) return;
+
+      // 扫描文件夹
       if (mounted) {
-        // 即使失败也刷新书架，看看是否有部分数据
-        await provider.loadBooks();
-        showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('导入失败'),
-            content: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('错误信息:', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text(e.toString(), style: const TextStyle(fontSize: 12)),
-                  const SizedBox(height: 16),
-                  const Text('请查看日志获取详细信息', style: TextStyle(color: Colors.grey)),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('确定'),
-              ),
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('正在扫描文件夹...'), duration: Duration(seconds: 1)),
+        );
+      }
+
+      final directory = Directory(directoryPath);
+      final List<File> bookFiles = [];
+      const supportedExtensions = {'.txt', '.epub'};
+
+      await for (final entity in directory.list(recursive: true)) {
+        if (entity is File) {
+          final ext = entity.path.split('.').last.toLowerCase();
+          if (supportedExtensions.contains('.$ext')) {
+            bookFiles.add(entity);
+          }
+        }
+      }
+
+      if (bookFiles.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('文件夹中没有找到支持的书籍文件')),
+          );
+        }
+        return;
+      }
+
+      await _batchImport(provider, bookFiles);
+    } catch (e) {
+      LogHelper.error('文件夹导入异常', error: e);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导入异常: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  /// 批量导入（带进度提示）
+  Future<void> _batchImport(BookshelfProvider provider, List<File> files) async {
+    final total = files.length;
+
+    // 显示进度对话框
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text('正在导入'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LinearProgressIndicator(),
+              const SizedBox(height: 16),
+              Text('共 $total 个文件，请稍候...'),
             ],
           ),
-        );
-      }
+        ),
+      );
+    }
+
+    final (success, fail) = await provider.batchImportFiles(files);
+
+    // 关闭进度对话框
+    if (mounted && Navigator.canPop(context)) {
+      Navigator.pop(context);
+    }
+
+    // 显示结果
+    if (mounted) {
+      final msg = fail > 0
+          ? '导入完成: 成功 $success 本, 失败 $fail 本'
+          : '导入完成: 成功 $success 本';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 

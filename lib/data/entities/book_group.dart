@@ -12,6 +12,21 @@ class BookGroup {
   final String? variable;
   final int? bookSort;
   final int? bookOrder;
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final bool isSystem;
+
+  // 系统分组 ID 常量（与数据库默认值一致）
+  static const int idAll = -1;
+  static const int idLocal = -2;
+  static const int idAudio = -3;
+  static const int idOnlineUngrouped = -4;
+  static const int idLocalUngrouped = -5;
+  static const int idUpdateFailed = -11;
+
+  /// 所有系统分组 ID
+  static const Set<int> systemGroupIds = {
+    idAll, idLocal, idAudio, idOnlineUngrouped, idLocalUngrouped, idUpdateFailed,
+  };
 
   const BookGroup({
     required this.groupId,
@@ -22,9 +37,24 @@ class BookGroup {
     this.variable,
     this.bookSort,
     this.bookOrder,
+    this.isSystem = false,
   });
 
-  factory BookGroup.fromJson(Map<String, dynamic> json) => _$BookGroupFromJson(json);
+  factory BookGroup.fromJson(Map<String, dynamic> json) {
+    final group = _$BookGroupFromJson(json);
+    // 系统分组通过 groupId 判断
+    return BookGroup(
+      groupId: group.groupId,
+      groupName: group.groupName,
+      show: group.show,
+      order: group.order,
+      cover: group.cover,
+      variable: group.variable,
+      bookSort: group.bookSort,
+      bookOrder: group.bookOrder,
+      isSystem: systemGroupIds.contains(group.groupId),
+    );
+  }
 
   Map<String, dynamic> toJson() => _$BookGroupToJson(this);
 
@@ -37,6 +67,7 @@ class BookGroup {
     String? variable,
     int? bookSort,
     int? bookOrder,
+    bool? isSystem,
   }) {
     return BookGroup(
       groupId: groupId ?? this.groupId,
@@ -47,6 +78,7 @@ class BookGroup {
       variable: variable ?? this.variable,
       bookSort: bookSort ?? this.bookSort,
       bookOrder: bookOrder ?? this.bookOrder,
+      isSystem: isSystem ?? this.isSystem,
     );
   }
 
@@ -61,5 +93,5 @@ class BookGroup {
   int get hashCode => groupId.hashCode;
 
   @override
-  String toString() => 'BookGroup(groupId: $groupId, groupName: $groupName)';
+  String toString() => 'BookGroup(groupId: $groupId, groupName: $groupName, isSystem: $isSystem)';
 }

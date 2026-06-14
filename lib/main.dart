@@ -21,6 +21,7 @@ import 'providers/rule_sub_provider.dart';
 import 'providers/rss_provider.dart';
 import 'ui/bookshelf/bookshelf_page.dart';
 import 'ui/bookshelf/batch_source_change_page.dart';
+import 'ui/bookshelf/group_management_page.dart';
 import 'ui/search/search_page.dart';
 import 'ui/source/book_source_page.dart';
 import 'ui/settings/replace_rule_page.dart';
@@ -185,8 +186,11 @@ class _MainPageState extends State<MainPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 书源页有自己的 Scaffold+AppBar，需要隐藏 MainPage 的 AppBar
+    final bool showMainAppBar = _currentIndex != 2;
+
     return Scaffold(
-      appBar: AppBar(
+      appBar: showMainAppBar ? AppBar(
         centerTitle: true,
         leading: Builder(
           builder: (context) => IconButton(
@@ -234,7 +238,7 @@ class _MainPageState extends State<MainPage> {
               )
             : Text(_getPageTitle()),
         actions: _buildAppBarActions(),
-      ),
+      ) : null,
       body: IndexedStack(
         index: _currentIndex,
         children: _pages,
@@ -431,6 +435,17 @@ class _MainPageState extends State<MainPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const BatchSourceChangePage()),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_special),
+            title: const Text('分组管理'),
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const GroupManagementPage()),
               );
             },
           ),

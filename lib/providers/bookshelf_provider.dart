@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../data/database/app_database.dart' hide Book;
+import '../data/database/app_database.dart' hide Book, BookGroup;
 import '../data/dao/book_dao.dart';
 import '../data/dao/book_chapter_dao.dart';
+import '../data/dao/book_group_dao.dart';
 import '../data/entities/book.dart';
+import '../data/entities/book_group.dart';
 import '../model/local_book/local_book_import_service.dart';
 import '../model/local_book/local_book_result.dart';
 import '../utils/logger.dart';
@@ -18,11 +20,13 @@ class BookshelfProvider extends ChangeNotifier {
   final AppDatabase _database;
   late final BookDao _bookDao;
   late final BookChapterDao _chapterDao;
+  late final BookGroupDao _groupDao;
   late final LocalBookImportService _importService;
 
   List<Book> _books = [];
-  List<Book> _filteredBooks = [];
-  String? _filterGroup;
+  List<Book> _allBooks = [];  // 全量书籍缓存
+  List<BookGroup> _groups = [];
+  int _selectedGroupId = BookGroup.idAll;
   BookshelfSort _sortBy = BookshelfSort.lastRead;
   BookshelfView _viewMode = BookshelfView.grid;
   bool _isLoading = false;
@@ -33,33 +37,102 @@ class BookshelfProvider extends ChangeNotifier {
   BookshelfProvider(this._database) {
     _bookDao = BookDao(_database);
     _chapterDao = BookChapterDao(_database);
+    _groupDao = BookGroupDao(_database);
     _importService = LocalBookImportService(_database);
     loadBooks();
+    loadGroups();
     _loadSettings();
   }
 
-  List<Book> get books => _filteredBooks;
+  List<Book> get books => _books;
   bool get isLoading => _isLoading;
   bool get isImporting => _isImporting;
   BookshelfSort get sortBy => _sortBy;
   BookshelfView get viewMode => _viewMode;
   int get gridColumnCount => _gridColumnCount;
-  String? get filterGroup => _filterGroup;
+  List<BookGroup> get groups => _groups;
+  int get selectedGroupId => _selectedGroupId;
 
+  /// 加载所有书籍
   Future<void> loadBooks() async {
     _isLoading = true;
     notifyListeners();
 
     try {
       final dbBooks = await _bookDao.getAllBooks();
-      _books = dbBooks.map((db) => _fromDbModel(db)).toList();
-      _applyFilters();
-      LogHelper.info('加载书架: ${_books.length} 本书');
+      _allBooks = dbBooks.map((db) => _fromDbModel(db)).toList();
+      await _applyGroupFilter();
+      LogHelper.info('加载书架: ${_allBooks.length} 本书');
     } catch (e) {
       LogHelper.error('加载书架失败', error: e);
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// 加载分组列表
+  Future<void> loadGroups() async {
+    try {
+      _groups = await _groupDao.getAllGroupsSorted();
+      notifyListeners();
+    } catch (e) {
+      LogHelper.error('加载分组失败', error: e);
+    }
+  }
+
+  /// 切换选中分组
+  Future<void> selectGroup(int groupId) async {
+    _selectedGroupId = groupId;
+    await _applyGroupFilter();
+    notifyListeners();
+  }
+
+  /// 刷新书籍列表（分组变更后调用）
+  Future<void> refreshBooks() async {
+    await loadBooks();
+    await loadGroups();
+  }
+
+  /// 根据选中分组筛选书籍
+  Future<void> _applyGroupFilter() async {
+    if (_selectedGroupId == BookGroup.idAll) {
+      _books = List.from(_allBooks);
+    } else {
+      final bookUrls = await _groupDao.getBookUrlsInGroup(_selectedGroupId);
+      final urlSet = bookUrls.toSet();
+      _books = _allBooks.where((b) => urlSet.contains(b.bookUrl)).toList();
+    }
+    _applySorting();
+  }
+
+  void _applySorting() {
+    _books.sort((a, b) {
+      switch (_sortBy) {
+        case BookshelfSort.manual:
+          return a.order.compareTo(b.order);
+        case BookshelfSort.lastRead:
+          return b.durChapterTime.compareTo(a.durChapterTime);
+        case BookshelfSort.lastAdded:
+          return b.lastCheckTime.compareTo(a.lastCheckTime);
+        case BookshelfSort.name:
+          return a.name.compareTo(b.name);
+      }
+    });
+  }
+
+  /// 搜索过滤
+  void setSearchKeyword(String keyword) {
+    _searchKeyword = keyword;
+    _applySearchFilter();
+    notifyListeners();
+  }
+
+  void _applySearchFilter() {
+    if (_searchKeyword.isNotEmpty) {
+      _books = _books.where((book) =>
+        book.name.toLowerCase().contains(_searchKeyword.toLowerCase())
+      ).toList();
     }
   }
 
@@ -122,36 +195,9 @@ class BookshelfProvider extends ChangeNotifier {
     );
   }
 
-  void _applyFilters() {
-    _filteredBooks = _books.where((book) {
-      if (_filterGroup != null) {
-        if (_filterGroup == 'local' && book.origin != 'local') return false;
-        if (_filterGroup == 'online' && book.origin == 'local') return false;
-      }
-      // 关键词过滤
-      if (_searchKeyword.isNotEmpty) {
-        if (!book.name.toLowerCase().contains(_searchKeyword.toLowerCase())) return false;
-      }
-      return true;
-    }).toList();
-
-    _filteredBooks.sort((a, b) {
-      switch (_sortBy) {
-        case BookshelfSort.manual:
-          return a.order.compareTo(b.order);
-        case BookshelfSort.lastRead:
-          return b.durChapterTime.compareTo(a.durChapterTime);
-        case BookshelfSort.lastAdded:
-          return b.lastCheckTime.compareTo(a.lastCheckTime);
-        case BookshelfSort.name:
-          return a.name.compareTo(b.name);
-      }
-    });
-  }
-
   void setSortBy(BookshelfSort sort) {
     _sortBy = sort;
-    _applyFilters();
+    _applySorting();
     notifyListeners();
   }
 
@@ -164,18 +210,6 @@ class BookshelfProvider extends ChangeNotifier {
   void setGridColumnCount(int count) {
     _gridColumnCount = count.clamp(3, 10);
     _saveSettings();
-    notifyListeners();
-  }
-
-  void setFilterGroup(String? group) {
-    _filterGroup = group;
-    _applyFilters();
-    notifyListeners();
-  }
-
-  void setSearchKeyword(String keyword) {
-    _searchKeyword = keyword;
-    _applyFilters();
     notifyListeners();
   }
 
@@ -220,29 +254,43 @@ class BookshelfProvider extends ChangeNotifier {
   }
 
   void updateBookProgress(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
-    final index = _books.indexWhere((b) => b.bookUrl == bookUrl);
+    final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
     if (index >= 0) {
-      _books[index] = _books[index].copyWith(
+      _allBooks[index] = _allBooks[index].copyWith(
         durChapterIndex: chapterIndex,
         durChapterPos: chapterPos,
         durChapterTitle: chapterTitle,
         durChapterTime: DateTime.now().millisecondsSinceEpoch,
       );
-      _applyFilters();
+      // 同步更新筛选列表
+      final filteredIndex = _books.indexWhere((b) => b.bookUrl == bookUrl);
+      if (filteredIndex >= 0) {
+        _books[filteredIndex] = _allBooks[index];
+      }
       notifyListeners();
     }
   }
 
   Future<void> deleteBook(String bookUrl) async {
     try {
-      await _bookDao.deleteBook(bookUrl);
-      await _chapterDao.deleteChaptersByBookUrl(bookUrl);
+      // 事务内完成所有数据库清理
+      await _database.transaction(() async {
+        await _bookDao.deleteBook(bookUrl);
+        await _chapterDao.deleteChaptersByBookUrl(bookUrl);
+        await _database.customStatement(
+          'DELETE FROM book_group_relations WHERE book_url = ?', [bookUrl],
+        );
+        await _database.customStatement(
+          'DELETE FROM bookmarks WHERE book_url = ?', [bookUrl],
+        );
+        await _database.customStatement(
+          'DELETE FROM read_records WHERE book_url = ?', [bookUrl],
+        );
+      });
+      _allBooks.removeWhere((b) => b.bookUrl == bookUrl);
       _books.removeWhere((b) => b.bookUrl == bookUrl);
-      _applyFilters();
       notifyListeners();
       LogHelper.info('删除书籍: $bookUrl');
-
-      // 清理缓存文件
       _deleteCacheFile(bookUrl);
     } catch (e) {
       LogHelper.error('删除书籍失败', error: e);
@@ -269,27 +317,14 @@ class BookshelfProvider extends ChangeNotifier {
   Future<void> updateBookGroup(String bookUrl, int group) async {
     try {
       await _bookDao.updateBookGroup(bookUrl, group);
-      final index = _books.indexWhere((b) => b.bookUrl == bookUrl);
+      final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
       if (index >= 0) {
-        _books[index] = _books[index].copyWith(group: group);
-        _applyFilters();
+        _allBooks[index] = _allBooks[index].copyWith(group: group);
         notifyListeners();
       }
     } catch (e) {
       LogHelper.error('更新书籍分组失败', error: e);
     }
-  }
-
-  List<String> getGroups() {
-    final groups = <String>{};
-    for (final book in _books) {
-      if (book.origin == 'local') {
-        groups.add('local');
-      } else {
-        groups.add('online');
-      }
-    }
-    return groups.toList();
   }
 
   List<String> get supportedExtensions => ['txt'];

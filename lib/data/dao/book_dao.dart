@@ -81,4 +81,10 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
       (select(books)..where((t) => t.name.like('%$keyword%') | t.author.like('%$keyword%'))).get();
 
   Future<void> clearAllBooks() => delete(books).go();
+
+  /// 根据 URL 列表批量获取书籍
+  Future<List<Book>> getBooksByUrls(List<String> bookUrls) async {
+    if (bookUrls.isEmpty) return [];
+    return (select(books)..where((t) => t.bookUrl.isIn(bookUrls))).get();
+  }
 }

@@ -33,35 +33,33 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Consumer<SearchProvider>(
-        builder: (context, provider, child) {
-          // 有搜索结果时显示结果页
-          if (provider.searchResults.isNotEmpty || provider.isSearching) {
-            if (provider.isSearching && provider.searchResults.isEmpty) {
-              return const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 16),
-                    Text('搜索中...'),
-                  ],
-                ),
-              );
-            }
-
-            return SearchResultPage(
-              results: provider.searchResults,
-              isLoading: provider.isSearching,
-              onLoadMore: () => _loadMore(),
+    return Consumer<SearchProvider>(
+      builder: (context, provider, child) {
+        // 有搜索结果时显示结果页
+        if (provider.searchResults.isNotEmpty || provider.isSearching) {
+          if (provider.isSearching && provider.searchResults.isEmpty) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16),
+                  Text('搜索中...'),
+                ],
+              ),
             );
           }
 
-          // 搜索空闲时显示发现内容
-          return _buildDiscoveryView(provider);
-        },
-      ),
+          return SearchResultPage(
+            results: provider.searchResults,
+            isLoading: provider.isSearching,
+            onLoadMore: () => _loadMore(),
+          );
+        }
+
+        // 搜索空闲时显示发现内容
+        return _buildDiscoveryView(provider);
+      },
     );
   }
 

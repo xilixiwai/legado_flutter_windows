@@ -1,6 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:drift/drift.dart' hide Column;
+import 'package:file_picker/file_picker.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/txt_toc_rule_dao.dart';
 import '../../utils/logger.dart';
@@ -123,6 +126,198 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
     );
   }
 
+  /// 批量导入章节规则（支持原项目 JSON 格式）
+  Future<void> _batchImportRules() async {
+    final controller = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('批量导入章节规则'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('粘贴 JSON 数组格式的规则数据，或从文件导入：'),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.file_open, size: 18),
+                    label: const Text('从文件导入'),
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await _importRulesFromFile();
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text('或直接粘贴 JSON：', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 500,
+              height: 300,
+              child: TextField(
+                controller: controller,
+                maxLines: null,
+                expands: true,
+                decoration: const InputDecoration(
+                  hintText: '[\n  {\n    "name": "目录(去空白)",\n    "rule": "(?<=[　\\\\s])(?:序章|楔子|正文...",\n    "enable": true\n  }\n]',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.all(12),
+                ),
+                style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final jsonText = controller.text.trim();
+              if (jsonText.isEmpty) return;
+              Navigator.pop(ctx);
+              await _processImportJson(jsonText);
+            },
+            child: const Text('导入'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 从文件导入规则
+  Future<void> _importRulesFromFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        dialogTitle: '选择规则 JSON 文件',
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final file = File(result.files.first.path!);
+      final jsonText = await file.readAsString();
+      await _processImportJson(jsonText);
+    } catch (e) {
+      LogHelper.error('读取规则文件失败', error: e);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('读取文件失败: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  /// 解析并导入 JSON 规则数据
+  Future<void> _processImportJson(String jsonText) async {
+    try {
+      final List<dynamic> jsonList = jsonDecode(jsonText);
+      final db = context.read<AppDatabase>();
+      final dao = TxtTocRuleDao(db);
+
+      int successCount = 0;
+      int skipCount = 0;
+
+      final List<TxtTocRulesCompanion> rulesToImport = [];
+      for (final json in jsonList) {
+        try {
+          final map = json as Map<String, dynamic>;
+          final name = map['name'] as String? ?? '';
+          final rule = map['rule'] as String? ?? '';
+          if (name.isEmpty) {
+            skipCount++;
+            continue;
+          }
+          // 兼容原项目格式：字段名 enable -> isEnabled
+          final enable = (map['enable'] as bool?) ?? (map['isEnabled'] as bool?) ?? true;
+
+          rulesToImport.add(TxtTocRulesCompanion(
+            name: Value(name),
+            rule: Value(rule),
+            isEnabled: Value(enable),
+          ));
+          successCount++;
+        } catch (e) {
+          skipCount++;
+          LogHelper.error('解析规则条目失败', error: e);
+        }
+      }
+
+      if (rulesToImport.isNotEmpty) {
+        await dao.importTxtTocRules(rulesToImport);
+      }
+
+      await _loadRules();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导入完成: 成功 $successCount 条, 跳过 $skipCount 条')),
+        );
+      }
+    } catch (e) {
+      LogHelper.error('导入规则失败', error: e);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('JSON 格式错误: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  /// 导出规则为 JSON 文件
+  Future<void> _exportRules() async {
+    try {
+      final db = context.read<AppDatabase>();
+      final dao = TxtTocRuleDao(db);
+      final rules = await dao.getAllTxtTocRules();
+
+      // 兼容原项目格式
+      final jsonList = rules.map((rule) => {
+        'name': rule.name,
+        'rule': rule.rule ?? '',
+        'enable': rule.isEnabled,
+        'example': '',
+        'serialNumber': 0,
+        'id': -1,
+      }).toList();
+
+      final jsonString = const JsonEncoder.withIndent('  ').convert(jsonList);
+
+      // 选择保存位置
+      final outputPath = await FilePicker.platform.saveFile(
+        dialogTitle: '导出章节规则',
+        fileName: 'chapter_rules_${DateTime.now().millisecondsSinceEpoch}.json',
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+
+      if (outputPath == null) return;
+
+      final file = File(outputPath);
+      await file.writeAsString(jsonString);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已导出 ${rules.length} 条规则到: $outputPath')),
+        );
+      }
+    } catch (e) {
+      LogHelper.error('导出规则失败', error: e);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导出失败: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
   void _confirmDelete(String name) {
     showDialog(
       context: context,
@@ -152,6 +347,16 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
       appBar: AppBar(
         title: const Text('章节识别规则'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.upload_file),
+            tooltip: '批量导入',
+            onPressed: _batchImportRules,
+          ),
+          IconButton(
+            icon: const Icon(Icons.download),
+            tooltip: '导出规则',
+            onPressed: _exportRules,
+          ),
           IconButton(
             icon: const Icon(Icons.add),
             tooltip: '添加规则',

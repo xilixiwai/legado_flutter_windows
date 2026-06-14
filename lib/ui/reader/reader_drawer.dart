@@ -48,6 +48,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
   late TabController _tabController;
   final _searchController = TextEditingController();
   final _searchScrollController = ScrollController();
+  final _chapterScrollController = ScrollController();
   final List<SearchHit> _searchResults = [];
   bool _isSearching = false;
   bool _searchCancelled = false;
@@ -79,6 +80,29 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
       _searchController.text = widget.initialSearchKeyword;
       WidgetsBinding.instance.addPostFrameCallback((_) => _doSearch());
     }
+
+    // 自动滚动到当前章节
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      print('[目录滚动] postFrameCallback 触发, currentChapterIndex=${widget.currentChapterIndex}, chapters=${widget.chapters.length}');
+      _scrollToCurrentChapter();
+    });
+  }
+
+  void _scrollToCurrentChapter() {
+    final index = widget.currentChapterIndex;
+    final hasClients = _chapterScrollController.hasClients;
+    print('[目录滚动] _scrollToCurrentChapter: index=$index, hasClients=$hasClients, chapters=${widget.chapters.length}');
+    if (index >= 0 && index < widget.chapters.length && hasClients) {
+      final itemOffset = index * 44.0; // itemExtent = 44
+      final viewportHeight = _chapterScrollController.position.viewportDimension;
+      final maxScroll = _chapterScrollController.position.maxScrollExtent;
+      final targetOffset = (itemOffset - viewportHeight / 2 + 22).clamp(0.0, maxScroll);
+      print('[目录滚动] 计算偏移: itemOffset=$itemOffset, viewportHeight=$viewportHeight, maxScroll=$maxScroll, targetOffset=$targetOffset');
+      _chapterScrollController.jumpTo(targetOffset);
+      print('[目录滚动] jumpTo 完成');
+    } else {
+      print('[目录滚动] 跳过: index=$index 无效或无 clients');
+    }
   }
 
   @override
@@ -86,6 +110,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     _searchThrottle?.cancel();
     _searchController.dispose();
     _searchScrollController.dispose();
+    _chapterScrollController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -233,28 +258,49 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     if (widget.chapters.isEmpty) {
       return const Center(child: Text('暂无章节', style: TextStyle(color: Colors.grey)));
     }
-    return ListView.builder(
-      itemCount: widget.chapters.length,
-      itemExtent: 44.0,
-      itemBuilder: (context, index) {
-        final chapter = widget.chapters[index];
-        final isCurrent = index == widget.currentChapterIndex;
-        return ListTile(
-          dense: true,
-          selected: isCurrent,
-          selectedTileColor: Colors.blue[50],
-          title: Text(
-            chapter.title,
-            style: isCurrent ? _chapterCurrentStyle : _chapterNormalStyle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onTap: () {
-            widget.onChapterTap(index);
-            widget.onClose();
+    return Stack(
+      children: [
+        ListView.builder(
+          controller: _chapterScrollController,
+          itemCount: widget.chapters.length,
+          itemExtent: 44.0,
+          itemBuilder: (context, index) {
+            final chapter = widget.chapters[index];
+            final isCurrent = index == widget.currentChapterIndex;
+            return ListTile(
+              dense: true,
+              selected: isCurrent,
+              selectedTileColor: Colors.blue[50],
+              title: Text(
+                chapter.title,
+                style: isCurrent ? _chapterCurrentStyle : _chapterNormalStyle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: isCurrent
+                  ? const Icon(Icons.check_circle, size: 16, color: Colors.blue)
+                  : null,
+              onTap: () {
+                widget.onChapterTap(index);
+                widget.onClose();
+              },
+            );
           },
-        );
-      },
+        ),
+        // 回到当前章节的浮动按钮
+        Positioned(
+          bottom: 16,
+          right: 16,
+          child: FloatingActionButton.small(
+            onPressed: () {
+              print('[目录滚动] 用户点击「回到当前章节」按钮');
+              _scrollToCurrentChapter();
+            },
+            tooltip: '回到当前章节',
+            child: const Icon(Icons.my_location, size: 18),
+          ),
+        ),
+      ],
     );
   }
 

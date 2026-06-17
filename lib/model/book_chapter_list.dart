@@ -151,14 +151,6 @@ class BookChapterListService {
 
         LogHelper.debug('解析到 ${pageChapters.length} 个章节');
 
-        // 解析完成后，输出 HTML 源代码（用于调试）
-        final previewLength = response.length > 3000 ? 3000 : response.length;
-        LogHelper.debug('[目录] ========== 原始 HTML 代码开始 ==========');
-        LogHelper.debug(response.substring(0, previewLength));
-        LogHelper.debug('[目录] ========== 原始 HTML 代码结束 ==========');
-        LogHelper.debug('[目录] 是否包含 id="chapterList": ${response.contains('id="chapterList"')}');
-        LogHelper.debug('[目录] 是否包含章节链接: ${response.contains('<a href="/read/')}');
-
         if (pageChapters.isEmpty) {
           LogHelper.warning('未解析到章节，停止获取');
           break;
@@ -330,6 +322,7 @@ class BookChapterListService {
 
       // 检测是否为正则 AllInOne 模式（以 : 开头）
       final isRegexAllInOne = chapterListRule.startsWith(':');
+      final chapterBatch = BatchLogger('目录');
 
       for (var i = 0; i < chapterElements.length; i++) {
         final chapterElement = chapterElements[i];
@@ -394,7 +387,7 @@ class BookChapterListService {
 
           if (chapterUrl.isNotEmpty) {
             final absoluteUrl = _getAbsoluteUrl(chapterUrl, book.tocUrl);
-            LogHelper.debug('解析成功: name=$chapterName, url=$absoluteUrl');
+            chapterBatch.add('解析成功: name=$chapterName');
 
             chapters.add(BookChapter(
               url: absoluteUrl,
@@ -414,6 +407,7 @@ class BookChapterListService {
           LogHelper.error('解析第 $i 个章节元素失败', error: e, stackTrace: stackTrace);
         }
       }
+      chapterBatch.finish('共 ${chapters.length} 个章节');
     } catch (e, stackTrace) {
       LogHelper.error('解析章节目录失败', error: e, stackTrace: stackTrace);
     }

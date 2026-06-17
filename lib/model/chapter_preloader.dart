@@ -48,7 +48,6 @@ class ChapterPreloader {
     _loadingUrls.add(cacheKey);
 
     try {
-      LogHelper.debug('[预加载] 开始加载: ${chapter.title}');
       final content = await BookContentService.getContent(
         source: _source!,
         book: _book!,
@@ -58,7 +57,6 @@ class ChapterPreloader {
 
       if (content != null && content.isNotEmpty) {
         _addToCache(cacheKey, content);
-        LogHelper.debug('[预加载] 加载完成: ${chapter.title}, ${content.length} 字符');
       }
 
       return content;
@@ -74,7 +72,6 @@ class ChapterPreloader {
     _cleanupCache();
     _contentCache[key] = content;
     _cacheTimestamps[key] = DateTime.now();
-    LogHelper.debug('[预加载] 已存入缓存: key=$key, 长度=${content.length}, 总缓存数=${_contentCache.length}');
   }
 
   void _cleanupCache() {

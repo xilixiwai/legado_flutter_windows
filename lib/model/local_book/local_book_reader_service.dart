@@ -108,7 +108,7 @@ class LocalBookReaderService {
 
     // EPUB 文件从缓存文件读取已转换的纯文本
     if (_isEpub(filePath)) {
-      return _readEpubChapter(book, chapter);
+      return _readEpubChapter(book, chapter, silent: silent);
     }
 
     try {
@@ -148,7 +148,7 @@ class LocalBookReaderService {
   }
 
   /// 从 EPUB 缓存文件读取章节内容
-  Future<String> _readEpubChapter(Book book, ChapterInfo chapter) async {
+  Future<String> _readEpubChapter(Book book, ChapterInfo chapter, {bool silent = false}) async {
     try {
       final cachePath = PathUtils.getEpubCachePath(book.bookUrl);
       final cacheFile = File(cachePath);
@@ -165,7 +165,9 @@ class LocalBookReaderService {
       final safeEnd = end > content.length ? content.length : end;
       final result = content.substring(start, safeEnd);
 
-      LogHelper.debug('[EPUB] 读取章节: ${chapter.title}, ${result.length} 字符');
+      if (!silent) {
+        LogHelper.debug('[EPUB] 读取章节: ${chapter.title}, ${result.length} 字符');
+      }
       return result;
     } catch (e) {
       LogHelper.error('[EPUB] 读取章节失败: ${chapter.title}', error: e);

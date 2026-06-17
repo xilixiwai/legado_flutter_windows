@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
@@ -39,16 +40,20 @@ import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
 import 'text_search_sheet.dart';
 import 'tts_control_bar.dart';
+import 'lyrics_overlay.dart';
 
 // 顶层跟踪函数，供 _quickInitInIsolate（顶层函数） 使用
 // args[0] = bookUrl, args[1] = extraPatterns (List<String>), args[2] = charsetName (可选)
 Future<List<ChapterInfo>> _fullScanInIsolate(List<Object?> args) async {
+  TextEncodingDecode.resetErrorFlags();
   final bookUrl = args[0] as String;
   final extraPatterns = (args[1] as List<dynamic>).cast<String>();
   final charsetName = args.length > 2 ? args[2] as String? : null;
   TextEncodingType? encoding;
   if (charsetName != null && charsetName.isNotEmpty) {
     encoding = charsetName == 'UTF-8' ? TextEncodingType.utf8
+        : charsetName == 'UTF-16LE' ? TextEncodingType.utf16le
+        : charsetName == 'UTF-16BE' ? TextEncodingType.utf16be
         : charsetName == 'GB18030' ? TextEncodingType.gb18030
         : charsetName == 'GBK' ? TextEncodingType.gbk
         : charsetName == 'Latin1' ? TextEncodingType.latin1
@@ -72,6 +77,7 @@ class _QuickInitResult {
 
 // args[0] = bookUrl, args[1] = extraPatterns (List<String>)
 Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
+  TextEncodingDecode.resetErrorFlags();
   final bookUrl = args[0] as String;
   final extraPatterns = (args[1] as List<dynamic>).cast<String>();
   final filePath = bookUrl.replaceFirst('local://', '');
@@ -134,6 +140,8 @@ class _ReadPageState extends State<ReadPage> {
   late ReadConfig _config;
   late page.PageProvider _pageProvider;
   late LocalBookReaderService _readerService;
+  late AppDatabase _db; // 保存引用，dispose 中不能用 context.read
+  late BookshelfProvider _bookshelfProvider; // 同上
   final FocusNode _focusNode = FocusNode();
   bool _isNightMode = false;
   final ChapterPreloader _preloader = ChapterPreloader();
@@ -178,6 +186,9 @@ class _ReadPageState extends State<ReadPage> {
   List<ChapterInfo> _chapters = [];
   List<BookChapter>? _onlineChapters;
   List<TextPage> _pages = [];
+  final Map<int, int> _chapterWordCounts = {};
+  bool _isBatchLoadingCancelled = false; // 字数预加载取消标志
+  Completer<void>? _batchLoadCanceller; // 用于强制取消预加载
 
   /// 获取有效章节数量（在线书源优先）
   int get _chapterCount => _onlineChapters?.length ?? _chapters.length;
@@ -234,7 +245,9 @@ class _ReadPageState extends State<ReadPage> {
     _config = const ReadConfig();
     _currentChapterIndex = widget.initialChapterIndex;
     _currentCharset = widget.book.charset;
-    print('[ReadPage] 初始化: initialChapterIndex=${widget.initialChapterIndex}, book=${widget.book.name}');
+    // 保存 Provider 引用，dispose 中不能使用 context.read
+    _db = context.read<AppDatabase>();
+    _bookshelfProvider = context.read<BookshelfProvider>();
     _pageProvider = page.PageProvider(
       config: _config,
       pageWidth: 0,
@@ -263,20 +276,87 @@ class _ReadPageState extends State<ReadPage> {
       context.read<TtsProvider>().addListener(_onTtsStateChanged);
       // 监听全局配置变化
       context.read<ReadConfigProvider>().addListener(_onGlobalConfigChanged);
+      // 注册悬浮窗控制命令处理器
+      DesktopMultiWindow.setMethodHandler(_onLyricsWindowCommand);
     });
+  }
+
+  /// 处理悬浮窗子窗口发来的控制命令
+  Future<dynamic> _onLyricsWindowCommand(MethodCall call, int fromWindowId) async {
+    if (kDebugMode) print('[主窗口] 收到悬浮窗命令: ${call.method}, from=$fromWindowId');
+    if (!mounted) return null;
+    final tts = context.read<TtsProvider>();
+    switch (call.method) {
+      case 'tts_play':
+        if (tts.isPaused) {
+          await tts.resume();
+        } else if (!tts.isPlaying) {
+          _startTts();
+        }
+        break;
+      case 'tts_pause':
+        if (tts.isPlaying) {
+          await tts.pause();
+        }
+        break;
+      case 'tts_stop':
+        _stopTts();
+        break;
+      case 'overlay_closed':
+        LyricsOverlayService.hide(); // 更新服务状态
+        setState(() {}); // 更新按钮状态
+        break;
+    }
+    return null;
   }
 
   @override
   void dispose() {
+    print('🚨 [dispose] 开始销毁: 章节=$_currentChapterIndex, 页=$_currentPageIndex');
+    _isBatchLoadingCancelled = true; // 取消字数预加载
+    _batchLoadCanceller?.complete(); // 强制取消正在进行的异步操作
     _endReadingSession();
-    _saveCurrentPosition();
+    // 保存进度并刷新书架（异步串联：先写DB，再读DB刷新）
+    _saveAndRefresh();
     _preloader.clearCache();
     try { context.read<TtsProvider>().removeListener(_onTtsStateChanged); } catch (_) {}
     try { context.read<TtsProvider>().stop(); } catch (_) {}
     try { context.read<ReadConfigProvider>().removeListener(_onGlobalConfigChanged); } catch (_) {}
+    try { DesktopMultiWindow.setMethodHandler(null); } catch (_) {}
+    if (LyricsOverlayService.isVisible) LyricsOverlayService.hide();
     _hideMenuTimer?.cancel();
     _focusNode.dispose();
     super.dispose();
+    print('🚨 [dispose] 销毁完成');
+  }
+
+  /// 保存进度到数据库，然后刷新书架（确保顺序执行）
+  Future<void> _saveAndRefresh() async {
+    try {
+      if (_pages.isEmpty) {
+        print('💾 [_saveAndRefresh] 跳过: _pages 为空');
+        return;
+      }
+      _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
+      String? title;
+      if (_chapters.isNotEmpty && _currentChapterIndex < _chapters.length) {
+        title = _chapters[_currentChapterIndex].title;
+      }
+      print('💾 [_saveAndRefresh] 写入DB: 章节=$_currentChapterIndex, 页=$_currentPageIndex');
+      // 先写入数据库
+      await BookDao(_db).updateBookProgress(
+        widget.book.bookUrl,
+        _currentChapterIndex,
+        _currentPageIndex,
+        title,
+      );
+      print('💾 [_saveAndRefresh] DB写入完成，刷新书架');
+      // 再刷新书架（从数据库读取最新数据）
+      await _bookshelfProvider.refreshBooks();
+      print('💾 [_saveAndRefresh] 书架刷新完成');
+    } catch (e) {
+      print('💾 [_saveAndRefresh] 异常: $e');
+    }
   }
 
   Future<void> _initReader() async {
@@ -289,9 +369,11 @@ class _ReadPageState extends State<ReadPage> {
       final db = context.read<AppDatabase>();
       _readerService = LocalBookReaderService(db);
 
+      // 初始化 CacheDao（在线和本地书籍都需要，用于字数缓存）
+      _cacheDao = CacheDao(db);
+
       // 配置章节预加载器（仅在线书源生效）
       if (widget.source != null) {
-        _cacheDao = CacheDao(db);
         _preloader.configure(
           source: widget.source!,
           book: widget.book,
@@ -332,10 +414,15 @@ class _ReadPageState extends State<ReadPage> {
         // 恢复上次阅读进度（在线书源）
         if (_config.rememberPosition) {
           final savedIndex = widget.book.durChapterIndex;
+          print('📖 恢复在线进度: savedIndex=$savedIndex, 当前chapter=$_currentChapterIndex, 总章节=$_chapterCount, rememberPosition=${_config.rememberPosition}');
           if (savedIndex >= 0 && savedIndex < _chapterCount) {
             _currentChapterIndex = savedIndex;
-            LogHelper.debug('[阅读器] 恢复在线书籍进度: 章节$_currentChapterIndex');
+            print('📖 恢复在线进度: 已恢复到章节 $_currentChapterIndex');
+          } else {
+            print('📖 恢复在线进度: savedIndex 无效，保持当前章节 $_currentChapterIndex');
           }
+        } else {
+          print('📖 恢复在线进度: rememberPosition=false，跳过恢复');
         }
         if (mounted) setState(() {
           _isLoading = false;
@@ -364,10 +451,19 @@ class _ReadPageState extends State<ReadPage> {
         }
 
         _chapters = result.chapters;
+        // 诊断日志：记录章节解析结果
+        print('📚 [章节解析] 解析出的章节数: ${_chapters.length}');
+        if (_chapters.isNotEmpty) {
+          print('📚 [章节解析] 前3章标题: ${_chapters.take(3).map((c) => c.title).toList()}');
+          print('📚 [章节解析] 后3章标题: ${_chapters.reversed.take(3).map((c) => c.title).toList()}');
+          print('📚 [章节解析] 首章 startByte: ${_chapters[0].startByte}');
+        }
         _readerService.detectedEncoding = result.encoding;
         if (widget.book.charset == null || widget.book.charset!.isEmpty) {
           final bookDao = BookDao(db);
           final charsetName = result.encoding == TextEncodingType.utf8 ? 'UTF-8'
+              : result.encoding == TextEncodingType.utf16le ? 'UTF-16LE'
+              : result.encoding == TextEncodingType.utf16be ? 'UTF-16BE'
               : result.encoding == TextEncodingType.gb18030 ? 'GB18030'
               : result.encoding == TextEncodingType.gbk ? 'GBK'
               : 'Latin1';
@@ -404,11 +500,47 @@ class _ReadPageState extends State<ReadPage> {
         // 恢复上次阅读章节
         if (_config.rememberPosition) {
           final savedIndex = widget.book.durChapterIndex;
+          final savedTitle = widget.book.durChapterTitle;
+          final savedChapterNum = savedTitle != null ? _extractChapterNumber(savedTitle) : null;
+          // 诊断日志：记录恢复的详细信息
+          print('📖 [恢复进度] 从数据库读取:');
+          print('📖 [恢复进度] 保存的索引: $savedIndex');
+          print('📖 [恢复进度] 保存的标题: $savedTitle');
+          print('📖 [恢复进度] 保存的章节号: $savedChapterNum');
+          print('📖 [恢复进度] 当前章节列表长度: ${_chapters.length}');
+          if (savedIndex >= 0 && savedIndex < _chapters.length) {
+            print('📖 [恢复进度] 当前索引对应的标题: ${_chapters[savedIndex].title}');
+          }
+
           if (savedIndex >= 0 && savedIndex < _chapterCount) {
             _currentChapterIndex = savedIndex;
+
+            // 校验章节标题是否匹配
+            if (savedTitle != null && savedTitle.isNotEmpty && _chapters.isNotEmpty) {
+              final currentTitle = _chapters[_currentChapterIndex].title;
+              if (savedTitle != currentTitle) {
+                print('📖 恢复本地进度: ⚠️ 章节标题不匹配: "$savedTitle" vs "$currentTitle"');
+
+                // 使用智能匹配查找正确的章节
+                final correctedIndex = _findChapterByTitle(savedTitle);
+                if (correctedIndex != -1) {
+                  _currentChapterIndex = correctedIndex;
+                  print('📖 恢复本地进度: 已修正到章节 $_currentChapterIndex');
+                } else {
+                  print('📖 恢复本地进度: 未找到匹配章节，使用原索引 $_currentChapterIndex');
+                }
+              }
+            }
+            print('📖 恢复本地进度: 已恢复到章节 $_currentChapterIndex');
+          } else {
+            print('📖 恢复本地进度: savedIndex 无效，保持当前章节 $_currentChapterIndex');
           }
+        } else {
+          print('📖 恢复本地进度: rememberPosition=false，跳过恢复');
         }
         await _loadChapterContent();
+        // 启动分批预加载字数
+        _batchLoadWordCounts();
       }
     } catch (e, stackTrace) {
       LogHelper.error('初始化阅读器失败', error: e, stackTrace: stackTrace);
@@ -472,6 +604,16 @@ class _ReadPageState extends State<ReadPage> {
 
       await _readerService.saveChaptersToDb(widget.book.bookUrl, chapters);
       LogHelper.debug('后台章节扫描完成并保存: ${chapters.length} 章');
+
+      // 章节数变化时清空字数缓存（编码切换/规则切换导致章节重编）
+      if (oldChapters.length != chapters.length) {
+        _chapterWordCounts.clear();
+        _clearWordCountCache(widget.book.bookUrl);
+        LogHelper.debug('章节数变化: ${oldChapters.length} → ${chapters.length}，已清空字数缓存');
+      }
+
+      // 后台扫描完成后启动字数预加载
+      _batchLoadWordCounts();
     } catch (e) {
       LogHelper.error('后台章节扫描失败', error: e);
     }
@@ -505,6 +647,8 @@ class _ReadPageState extends State<ReadPage> {
       TextEncodingType? encoding;
       if (charset != null && charset.isNotEmpty) {
         encoding = charset == 'UTF-8' ? TextEncodingType.utf8
+            : charset == 'UTF-16LE' ? TextEncodingType.utf16le
+            : charset == 'UTF-16BE' ? TextEncodingType.utf16be
             : charset == 'GB18030' ? TextEncodingType.gb18030
             : charset == 'GBK' ? TextEncodingType.gbk
             : charset == 'Latin1' ? TextEncodingType.latin1
@@ -579,6 +723,10 @@ class _ReadPageState extends State<ReadPage> {
 
       _currentContent = cleanedContent;
 
+      // 计算并缓存章节字数
+      final wordCount = _calculateWordCount(cleanedContent);
+      _chapterWordCounts[_currentChapterIndex] = wordCount;
+
       // 加载背景图片
       _loadBackgroundImage();
 
@@ -639,6 +787,211 @@ class _ReadPageState extends State<ReadPage> {
       if (mounted) setState(() {
         _isLoading = false;
       });
+    }
+  }
+
+  /// 从标题中提取章节号（如 "===第1013章 封星诀！===" -> 1013）
+  int? _extractChapterNumber(String title) {
+    final match = RegExp(r'第(\d+)章').firstMatch(title);
+    return match != null ? int.parse(match.group(1)!) : null;
+  }
+
+  /// 根据章节号查找章节索引
+  int _findChapterByNumber(int chapterNumber) {
+    for (int i = 0; i < _chapters.length; i++) {
+      final num = _extractChapterNumber(_chapters[i].title);
+      if (num == chapterNumber) {
+        return i;
+      }
+    }
+    return -1; // 未找到
+  }
+
+  /// 根据标题查找章节索引（支持精确和模糊匹配）
+  int _findChapterByTitle(String targetTitle) {
+    // 1. 精确匹配
+    final exactIndex = _chapters.indexWhere((c) => c.title == targetTitle);
+    if (exactIndex != -1) return exactIndex;
+
+    // 2. 按章节号匹配
+    final chapterNum = _extractChapterNumber(targetTitle);
+    if (chapterNum != null) {
+      final numIndex = _findChapterByNumber(chapterNum);
+      if (numIndex != -1) {
+        print('📖 按章节号匹配成功: $chapterNum -> 索引 $numIndex');
+        return numIndex;
+      }
+    }
+
+    // 3. 包含匹配（标题包含目标或目标包含标题）
+    final containsIndex = _chapters.indexWhere(
+      (c) => c.title.contains(targetTitle) || targetTitle.contains(c.title),
+    );
+    if (containsIndex != -1) {
+      print('📖 包含匹配成功: "$targetTitle" -> 索引 $containsIndex');
+      return containsIndex;
+    }
+
+    return -1; // 未找到
+  }
+
+  /// 计算文本字数（去除 HTML 标签后统计）
+  int _calculateWordCount(String content) {
+    if (content.isEmpty) return 0;
+    // 移除 HTML 标签
+    final plainText = content.replaceAll(RegExp(r'<[^>]*>'), '');
+    // 移除空白字符后统计长度
+    return plainText.replaceAll(RegExp(r'\s+'), '').length;
+  }
+
+  /// 分批预加载所有章节字数（仅本地书籍，支持持久化缓存）
+  Future<void> _batchLoadWordCounts() async {
+    if (_chapters.isEmpty || _cacheDao == null) return;
+
+    _isBatchLoadingCancelled = false;
+    _batchLoadCanceller = Completer<void>(); // 创建取消信号
+    final cancelFuture = _batchLoadCanceller!.future; // 取消 Future
+
+    final totalChapters = _chapters.length;
+    const batchSize = 20; // 每批 20 章
+    const batchDelay = Duration(milliseconds: 50); // 批间隔 50ms
+    final startTime = DateTime.now().millisecondsSinceEpoch;
+
+    print('[字数预加载] 开始: 总章节=$totalChapters');
+
+    // 先从数据库读取已缓存的字数
+    await _loadCachedWordCounts();
+    final cachedCount = _chapterWordCounts.length;
+    if (cachedCount > 0) {
+      print('[字数预加载] 从缓存加载了 $cachedCount 章');
+    }
+
+    // 检查是否已取消
+    if (_isBatchLoadingCancelled) return;
+
+    // 更新 UI
+    if (mounted) setState(() {});
+
+    // 只加载未缓存的章节
+    int loadedCount = 0;
+    const showCount = 3; // 首尾各显示 3 条
+    bool middleLogged = false;
+    final totalUncached = totalChapters - _chapterWordCounts.length;
+    final enableCompression = totalUncached > showCount * 2; // 超过 6 条才压缩
+    for (int start = 0; start < totalChapters; start += batchSize) {
+      if (_isBatchLoadingCancelled) return;
+
+      final end = (start + batchSize).clamp(0, totalChapters);
+      bool hasNewData = false;
+
+      for (int i = start; i < end; i++) {
+        if (_chapterWordCounts.containsKey(i)) continue; // 已缓存，跳过
+        if (_isBatchLoadingCancelled) return;
+
+        try {
+          final chapter = _chapters[i];
+
+          // 智能首尾日志：超过 6 条时只显示前 3、后 3，中间用统计替代
+          final uncachedIndex = loadedCount;
+          if (!enableCompression) {
+            // 少于等于 6 条，全部输出
+            print('[字数预加载]   第${i + 1}章: ${chapter.title}');
+          } else if (uncachedIndex < showCount) {
+            print('[字数预加载]   第${i + 1}章: ${chapter.title}');
+          } else if (uncachedIndex == showCount && !middleLogged) {
+            print('[字数预加载]   中间已处理 ${totalUncached - showCount * 2} 章...');
+            middleLogged = true;
+          }
+
+          // 使用 Future.any 同时等待读取和取消信号
+          String? content;
+          try {
+            content = await Future.any([
+              _readerService.readChapterContent(widget.book, chapter, silent: true),
+              cancelFuture.then((_) => null), // 取消时返回 null
+            ]);
+          } catch (e) {
+            // Future.any 可能抛出异常，忽略
+          }
+
+          // 检查是否被取消
+          if (_isBatchLoadingCancelled || content == null) return;
+
+          final wordCount = _calculateWordCount(content);
+
+          // 只有字数大于 0 才保存，0 表示加载失败，下次会重试
+          if (wordCount > 0) {
+            _chapterWordCounts[i] = wordCount;
+            hasNewData = true;
+            loadedCount++;
+
+            // 后 3 条日志（仅压缩模式下）
+            if (enableCompression && uncachedIndex >= totalUncached - showCount) {
+              print('[字数预加载]   第${i + 1}章: ${chapter.title}');
+            }
+
+            // 保存到数据库
+            final cacheKey = 'wordcount_${widget.book.bookUrl}_$i';
+            await _cacheDao!.saveCache(cacheKey, wordCount.toString(), 0);
+          }
+        } catch (e) {
+          // 不设置字数，保持未加载状态，下次打开时会重试
+        }
+      }
+
+      // 每批次输出进度
+      if (hasNewData && end % 100 == 0) {
+        print('[字数预加载] 进度: $end/$totalChapters');
+      }
+
+      // 更新 UI
+      if (hasNewData && mounted) setState(() {});
+
+      // 等待一段时间，避免卡顿
+      if (end < totalChapters) {
+        await Future.delayed(batchDelay);
+      }
+    }
+
+    final endTime = DateTime.now().millisecondsSinceEpoch;
+    final elapsed = endTime - startTime;
+    print('[字数预加载] 完成: 新增加载 $loadedCount 章, 总计 ${_chapterWordCounts.length} 章, 耗时 ${elapsed}ms');
+  }
+
+  /// 从数据库加载已缓存的字数
+  Future<void> _loadCachedWordCounts() async {
+    if (_cacheDao == null) return;
+    try {
+      final bookUrl = widget.book.bookUrl;
+      // 查询所有以 wordcount_${bookUrl}_ 开头的缓存
+      final allCaches = await _cacheDao!.getAllCaches();
+      for (final cache in allCaches) {
+        if (cache.key.startsWith('wordcount_${bookUrl}_')) {
+          final indexStr = cache.key.replaceFirst('wordcount_${bookUrl}_', '');
+          final index = int.tryParse(indexStr);
+          final wordCount = int.tryParse(cache.value ?? '0');
+          if (index != null && wordCount != null) {
+            _chapterWordCounts[index] = wordCount;
+          }
+        }
+      }
+    } catch (e) {
+      print('[字数预加载] 读取缓存失败: $e');
+    }
+  }
+
+  /// 清除指定书籍的字数缓存（编码切换/规则切换后调用）
+  Future<void> _clearWordCountCache(String bookUrl) async {
+    if (_cacheDao == null) return;
+    try {
+      final allCaches = await _cacheDao!.getAllCaches();
+      for (final cache in allCaches) {
+        if (cache.key.startsWith('wordcount_${bookUrl}_')) {
+          await _cacheDao!.deleteCache(cache.key);
+        }
+      }
+    } catch (e) {
+      print('[字数预加载] 清除缓存失败: $e');
     }
   }
 
@@ -778,10 +1131,25 @@ class _ReadPageState extends State<ReadPage> {
     });
   }
 
-  /// 保存当前页码到会话记录和数据库
+  Future<void>? _pendingSave; // 用于串行化进度保存
+
+  /// 保存当前页码到会话记录和数据库（串行化，避免并发写入竞态）
   Future<void> _saveCurrentPosition() async {
     if (_pages.isEmpty) return;
     _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
+
+    // 等待上一次保存完成后再执行，确保写入顺序与调用顺序一致
+    final previous = _pendingSave;
+    final completer = Completer<void>();
+    _pendingSave = completer.future;
+    if (previous != null) await previous;
+
+    // 在 dispose 中调用时 context 可能已失效
+    if (!mounted) {
+      completer.complete();
+      return;
+    }
+
     try {
       final db = context.read<AppDatabase>();
       final bookDao = BookDao(db);
@@ -806,8 +1174,14 @@ class _ReadPageState extends State<ReadPage> {
           _currentPageIndex,
           title,
         );
-      } catch (_) {}
-    } catch (_) {}
+      } catch (e) {
+        // ignore
+      }
+    } catch (e) {
+      if (kDebugMode) print('💾 保存进度失败: $e');
+    } finally {
+      completer.complete();
+    }
   }
 
   /// 更新当前页的书签状态（控制工具栏图标 filled/outline）
@@ -869,7 +1243,7 @@ class _ReadPageState extends State<ReadPage> {
       // 先 setState 确保 _currentPageIndex 已递减，再持久化
       _saveCurrentPosition();
     } else {
-      _previousChapter();
+      _previousChapter(goToLastPage: true);
     }
   }
 
@@ -915,13 +1289,20 @@ class _ReadPageState extends State<ReadPage> {
     }
   }
 
-  void _previousChapter() {
+  void _previousChapter({bool goToLastPage = false}) {
     if (_currentChapterIndex > 0) {
       _saveCurrentPosition();
       setState(() {
         _currentChapterIndex--;
       });
-      _loadChapterContent();
+      _loadChapterContent().then((_) {
+        // 从翻页触发时，跳到上一章最后一页
+        if (goToLastPage && mounted && _pages.isNotEmpty) {
+          setState(() {
+            _currentPageIndex = _pages.length - 1;
+          });
+        }
+      });
     }
   }
 
@@ -1218,6 +1599,18 @@ class _ReadPageState extends State<ReadPage> {
                 );
               },
             ),
+            // 听书悬浮窗按钮
+            IconButton(
+              icon: Icon(
+                LyricsOverlayService.isVisible ? Icons.lyrics : Icons.lyrics_outlined,
+                color: LyricsOverlayService.isVisible ? Colors.lightBlue : Colors.white,
+              ),
+              tooltip: LyricsOverlayService.isVisible ? '关闭听书悬浮窗' : '听书悬浮窗',
+              onPressed: () async {
+                await _toggleLyricsOverlay();
+                setState(() {});
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.more_vert, color: Colors.white),
               tooltip: '更多',
@@ -1362,6 +1755,9 @@ class _ReadPageState extends State<ReadPage> {
               chapters: _onlineChapters ?? _chapters,
               currentChapterIndex: _currentChapterIndex,
               bookmarks: _bookmarks,
+              book: widget.book,
+              chapterWordCounts: _chapterWordCounts,
+              cacheDao: _cacheDao,
               initialTab: _navInitialTab,
               initialSearchKeyword: _navSearchKeyword,
               initialSearchResults: _persistedSearchResults,
@@ -1457,27 +1853,32 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   // === 阅读会话追踪 ===
+  AppDatabase? _sessionDb; // 持有 DB 引用，避免 dispose 后 context 失效
+
   void _startReadingSession() {
     if (_sessionActive) return;
     _sessionActive = true;
     _sessionStart = DateTime.now();
     _sessionWords = 0;
+    _sessionDb = _db;
     _sessionTimer = Timer.periodic(const Duration(seconds: 30), (_) => _saveSession());
   }
 
   void _saveSession() {
-    if (!_sessionActive || _sessionStart == null) return;
+    if (!_sessionActive || _sessionStart == null || _sessionDb == null) return;
     final elapsed = DateTime.now().difference(_sessionStart!).inMilliseconds;
     if (elapsed < 1000) return;
-    try {
-      ReadingSessionDao(context.read<AppDatabase>()).insertSession(
-        bookUrl: widget.book.bookUrl,
-        durationMs: elapsed,
-        wordsRead: _sessionWords,
-      );
-    } catch (_) {}
+    // 先重置状态，防止重复保存
+    final db = _sessionDb!;
+    final words = _sessionWords;
     _sessionStart = DateTime.now();
     _sessionWords = 0;
+    // 异步写入 DB（fire-and-forget，不阻塞 UI）
+    ReadingSessionDao(db).insertSession(
+      bookUrl: widget.book.bookUrl,
+      durationMs: elapsed,
+      wordsRead: words,
+    ).catchError((_) {});
   }
 
   void _endReadingSession() {
@@ -1486,6 +1887,7 @@ class _ReadPageState extends State<ReadPage> {
     _sessionTimer?.cancel();
     _sessionTimer = null;
     _sessionStart = null;
+    _sessionDb = null;
   }
 
   int _countChineseChars(String text) {
@@ -1670,10 +2072,28 @@ class _ReadPageState extends State<ReadPage> {
     context.read<TtsProvider>().stop();
   }
 
-  /// TTS 状态变化回调：自然完成时自动切换到下一章
+  /// TTS 状态变化回调：自然完成时自动切换到下一章 + 同步悬浮窗
   void _onTtsStateChanged() {
     if (!mounted) return;
     final tts = context.read<TtsProvider>();
+    final overlayVisible = LyricsOverlayService.isVisible;
+
+    // 同步当前朗读句子到悬浮窗
+    if (overlayVisible && tts.isPlaying) {
+      final idx = tts.currentSentenceIndex;
+      final sentencesLen = tts.sentences.length;
+      print('[悬浮窗] TTS播放中: idx=$idx, sentences=$sentencesLen');
+      if (idx >= 0 && idx < sentencesLen) {
+        final text = tts.sentences[idx];
+        print('[悬浮窗] 更新文本: "${text.length > 30 ? text.substring(0, 30) : text}..."');
+        LyricsOverlayService.updateText(text);
+      }
+      LyricsOverlayService.setPlaying(true);
+    } else if (overlayVisible) {
+      // 暂停或停止时，_isPlaying = false（显示播放图标）
+      LyricsOverlayService.setPlaying(false);
+    }
+
     if (tts.state == TtsState.stopped && tts.ttsCompletedNaturally) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -1682,6 +2102,26 @@ class _ReadPageState extends State<ReadPage> {
           _nextChapter();
         }
       });
+    }
+  }
+
+  /// 切换听书悬浮窗
+  Future<void> _toggleLyricsOverlay() async {
+    if (LyricsOverlayService.isVisible) {
+      await LyricsOverlayService.hide();
+    } else {
+      await LyricsOverlayService.show();
+      // 立即同步当前 TTS 状态
+      final tts = context.read<TtsProvider>();
+      final idx = tts.currentSentenceIndex;
+      final sentencesLen = tts.sentences.length;
+      await LyricsOverlayService.setPlaying(tts.isPlaying);
+      if (tts.isPlaying || tts.isPaused) {
+        if (idx >= 0 && idx < sentencesLen) {
+          final text = tts.sentences[idx];
+          await LyricsOverlayService.updateText(text);
+        }
+      }
     }
   }
 
@@ -1869,6 +2309,15 @@ class _ReadPageState extends State<ReadPage> {
                     builder: (context) => const TtsEnginePage(),
                   ),
                 );
+              },
+            ),
+            ListTile(
+              leading: Icon(LyricsOverlayService.isVisible ? Icons.lyrics : Icons.lyrics_outlined),
+              title: Text(LyricsOverlayService.isVisible ? '关闭听书悬浮窗' : '听书悬浮窗'),
+              subtitle: const Text('在悬浮窗中显示当前朗读内容'),
+              onTap: () {
+                Navigator.pop(context);
+                _toggleLyricsOverlay();
               },
             ),
             ListTile(
@@ -2406,6 +2855,7 @@ class _ReadPageState extends State<ReadPage> {
           });
 
           if (needsRepaginate) {
+            _saveCurrentPosition(); // 重新分页前保存当前位置
             _loadChapterContent();
           }
 

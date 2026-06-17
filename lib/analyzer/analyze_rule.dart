@@ -127,9 +127,6 @@ class AnalyzeRule {
     LogHelper.debug('[ANALYZE] getStringList 收到规则: "$rule"');
     final ruleList = _splitSourceRule(rule);
     LogHelper.debug('[ANALYZE] getStringList 分割后规则数量: ${ruleList.length}');
-    for (var i = 0; i < ruleList.length; i++) {
-      LogHelper.debug('[ANALYZE] getStringList 规则[$i]: "${ruleList[i].rule}", mode=${ruleList[i].mode}');
-    }
     return _getStringList(ruleList);
   }
 
@@ -140,9 +137,7 @@ class AnalyzeRule {
     // 处理 || 备用规则：如果第一个规则返回空列表，尝试下一个
     for (final sourceRule in ruleList) {
       _putRule(sourceRule.putMap);
-      LogHelper.debug('[ANALYZE] _getStringList 处理规则: "${sourceRule.rule}", mode=${sourceRule.mode}');
       final ruleResult = _applyRuleList(result, sourceRule);
-      LogHelper.debug('[ANALYZE] _applyRuleList 结果: $ruleResult');
       if (ruleResult != null) {
         var finalResult = ruleResult;
         if (sourceRule.replaceRegex != null && finalResult is List) {

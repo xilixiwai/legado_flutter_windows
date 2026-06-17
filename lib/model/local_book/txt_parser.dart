@@ -23,20 +23,62 @@ class ChapterOffset {
   int get length => endByte - startByte;
 }
 
-enum TextEncodingType { utf8, gbk, gb18030, latin1 }
+enum TextEncodingType { utf8, utf16le, utf16be, gbk, gb18030, latin1 }
 
 extension TextEncodingDecode on TextEncodingType {
+  static bool _hasReportedDecodeError = false;
+
+  /// 重置错误标记（在新的扫描任务开始时调用）
+  static void resetErrorFlags() {
+    _hasReportedDecodeError = false;
+  }
+
   String decode(List<int> bytes) {
-    switch (this) {
-      case TextEncodingType.utf8:
-        return utf8.decode(bytes, allowMalformed: true);
-      case TextEncodingType.gbk:
-        return GbkCodec(allowMalformed: true).decode(bytes);
-      case TextEncodingType.gb18030:
-        return GbkCodec(allowMalformed: true).decode(bytes);
-      case TextEncodingType.latin1:
-        return latin1.decode(bytes);
+    try {
+      switch (this) {
+        case TextEncodingType.utf8:
+          return utf8.decode(bytes, allowMalformed: true);
+        case TextEncodingType.utf16le:
+          return _decodeUtf16(bytes, true);
+        case TextEncodingType.utf16be:
+          return _decodeUtf16(bytes, false);
+        case TextEncodingType.gbk:
+          return GbkCodec(allowMalformed: true).decode(bytes);
+        case TextEncodingType.gb18030:
+          return GbkCodec(allowMalformed: true).decode(bytes);
+        case TextEncodingType.latin1:
+          return latin1.decode(bytes, allowInvalid: true);
+      }
+    } catch (e) {
+      if (!_hasReportedDecodeError) {
+        _hasReportedDecodeError = true;
+        print('⚠️ [解码错误] $name 解码失败，回退到 UTF-8 容错模式: $e');
+      }
+      return utf8.decode(bytes, allowMalformed: true);
     }
+  }
+
+  /// 解码 UTF-16 字节
+  static String _decodeUtf16(List<int> bytes, bool littleEndian) {
+    // 移除 BOM（如果存在）
+    int start = 0;
+    if (bytes.length >= 2) {
+      if (littleEndian && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+        start = 2; // UTF-16 LE BOM
+      } else if (!littleEndian && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+        start = 2; // UTF-16 BE BOM
+      }
+    }
+
+    final codeUnits = <int>[];
+    for (int i = start; i < bytes.length - 1; i += 2) {
+      final codeUnit = littleEndian
+          ? (bytes[i] | (bytes[i + 1] << 8))
+          : ((bytes[i] << 8) | bytes[i + 1]);
+      codeUnits.add(codeUnit);
+    }
+
+    return String.fromCharCodes(codeUnits);
   }
 }
 
@@ -55,13 +97,17 @@ class TxtParser extends BookFileParser {
   ];
 
   static TextEncodingType detectEncoding(List<int> sampleBytes) {
-    try {
-      final result = utf8.decode(sampleBytes, allowMalformed: false);
-      if (_isValidChineseText(result)) {
-        return TextEncodingType.utf8;
+    // 检测 UTF-16 BOM
+    if (sampleBytes.length >= 2) {
+      if (sampleBytes[0] == 0xFF && sampleBytes[1] == 0xFE) {
+        return TextEncodingType.utf16le; // UTF-16 LE BOM
       }
-    } catch (_) {}
+      if (sampleBytes[0] == 0xFE && sampleBytes[1] == 0xFF) {
+        return TextEncodingType.utf16be; // UTF-16 BE BOM
+      }
+    }
 
+    // 检测 UTF-8 BOM
     if (sampleBytes.length >= 3 &&
         sampleBytes[0] == 0xEF &&
         sampleBytes[1] == 0xBB &&
@@ -69,10 +115,29 @@ class TxtParser extends BookFileParser {
       return TextEncodingType.utf8;
     }
 
+    // 尝试 UTF-8 解码
+    try {
+      final result = utf8.decode(sampleBytes, allowMalformed: false);
+      if (_isValidChineseText(result)) {
+        return TextEncodingType.utf8;
+      }
+    } catch (_) {}
+
+    // 尝试 GBK/GB18030 解码
     try {
       gbk.decode(sampleBytes);
       return TextEncodingType.gb18030;
     } catch (_) {}
+
+    // 尝试 UTF-16 LE（无 BOM）
+    if (sampleBytes.length >= 2) {
+      try {
+        final result = TextEncodingDecode._decodeUtf16(sampleBytes, true);
+        if (_isValidChineseText(result)) {
+          return TextEncodingType.utf16le;
+        }
+      } catch (_) {}
+    }
 
     return TextEncodingType.utf8;
   }
@@ -90,13 +155,16 @@ class TxtParser extends BookFileParser {
     // 保底规则排除：包含以下关键词的行不是章节标题
     if (RegExp(r'参考|参见|请见|如图|如表|所示|如下|以下|以上|说明|注意|提示|备注|标签|描述|搜索|问题|回答|分享|推荐|关注|收藏').hasMatch(line)) return false;
 
-    if (_chapterPatterns.any((p) => p.hasMatch(line))) return true;
-    for (final patternStr in extraPatterns) {
-      try {
-        if (RegExp(patternStr, multiLine: true).hasMatch(line)) return true;
-      } catch (_) {}
+    // 用户明确选择了规则时，只用用户规则；否则用内置规则
+    if (extraPatterns.isNotEmpty) {
+      for (final patternStr in extraPatterns) {
+        try {
+          if (RegExp(patternStr, multiLine: true).hasMatch(line)) return true;
+        } catch (_) {}
+      }
+      return false;
     }
-    return false;
+    return _chapterPatterns.any((p) => p.hasMatch(line));
   }
 
   /// 快速扫描：只读前 [scanBytes] 字节，找第一个章节标记

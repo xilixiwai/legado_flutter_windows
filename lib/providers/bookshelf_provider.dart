@@ -365,12 +365,7 @@ class BookshelfProvider extends ChangeNotifier {
         durChapterTitle: chapterTitle,
         durChapterTime: DateTime.now().millisecondsSinceEpoch,
       );
-      // 同步更新筛选列表
-      final filteredIndex = _books.indexWhere((b) => b.bookUrl == bookUrl);
-      if (filteredIndex >= 0) {
-        _books[filteredIndex] = _allBooks[index];
-      }
-      notifyListeners();
+      // 阅读过程中只更新内存，不重建书架（退出阅读器时由 dispose 刷新）
     }
   }
 

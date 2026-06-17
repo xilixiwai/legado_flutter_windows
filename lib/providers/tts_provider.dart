@@ -1078,9 +1078,11 @@ class TtsProvider extends ChangeNotifier {
           return <String, dynamic>{};
         }).where((v) => v.isNotEmpty).toList();
         LogHelper.info('[TTS] 可用语音: ${_availableVoices.length} 个');
+        final voiceBatch = BatchLogger('TTS');
         for (final v in _availableVoices) {
-          LogHelper.debug('[TTS]   语音: ${v['name']} / ${v['locale']}');
+          voiceBatch.add('语音: ${v['name']} / ${v['locale']}');
         }
+        voiceBatch.finish('共 ${_availableVoices.length} 个语音');
       }
       _voicesLoaded = true;
       notifyListeners();
@@ -1156,8 +1158,8 @@ class TtsProvider extends ChangeNotifier {
     // 停掉 AudioPlayer（释放 native 资源）
     if (_audioPlayer != null) {
       try {
-        _audioPlayer!.stop();
-        _audioPlayer!.dispose();
+        // 确保 stop 完成后再 dispose，避免原生资源冲突
+        _audioPlayer!.stop().then((_) => _audioPlayer!.dispose());
       } catch (_) {}
       _audioPlayer = null;
     }

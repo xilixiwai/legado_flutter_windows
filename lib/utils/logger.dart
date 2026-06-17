@@ -125,6 +125,71 @@ class Logger {
   }
 }
 
+/// 批量日志压缩器：循环日志只保留首尾，中间用统计替代
+///
+/// 用法：
+/// ```dart
+/// final batch = BatchLogger('章节读取');
+/// for (var i = 0; i < total; i++) {
+///   batch.add('第 ${i+1} 章: ${titles[i]}');
+/// }
+/// batch.finish('共 $total 章');
+/// ```
+class BatchLogger {
+  final String _tag;
+  final int _headCount;
+  final int _tailCount;
+  final List<String> _messages = [];
+  int _errorCount = 0;
+  String? _firstError;
+
+  BatchLogger(this._tag, {int headCount = 3, int tailCount = 3})
+      : _headCount = headCount,
+        _tailCount = tailCount;
+
+  /// 添加一条日志。如果 message 包含 error 相关关键词，会记录错误信息。
+  void add(String message, {bool isError = false}) {
+    if (isError) {
+      _errorCount++;
+      _firstError ??= message;
+    }
+    _messages.add(message);
+  }
+
+  /// 完成并输出压缩后的日志。
+  void finish(String summary) {
+    final total = _messages.length;
+    if (total <= _headCount + _tailCount) {
+      // 数量少，直接全部输出
+      for (final msg in _messages) {
+        Logger.debug('[$_tag] $msg');
+      }
+      Logger.debug('[$_tag] $summary');
+      return;
+    }
+
+    // 输出前 N 条
+    for (var i = 0; i < _headCount; i++) {
+      Logger.debug('[$_tag] ${_messages[i]}');
+    }
+
+    // 输出中间统计
+    final skipped = total - _headCount - _tailCount;
+    var middleLine = '[$_tag] ... 中间已处理 $skipped 条 ...';
+    if (_errorCount > 0) {
+      middleLine += ' (其中 $_errorCount 条异常, 首次: $_firstError)';
+    }
+    Logger.debug(middleLine);
+
+    // 输出后 N 条
+    for (var i = total - _tailCount; i < total; i++) {
+      Logger.debug('[$_tag] ${_messages[i]}');
+    }
+
+    Logger.debug('[$_tag] $summary');
+  }
+}
+
 class LogHelper {
   static const String _bookInfoTag = 'BookInfo';
   static const String _webBookTag = 'WebBook';

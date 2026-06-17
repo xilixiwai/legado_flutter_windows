@@ -3,6 +3,10 @@ checklist.md
 spec.md
 tasks.md
 
+# 缓存与数据
+book_cache/
+data/
+
 
 # Miscellaneous
 *.class

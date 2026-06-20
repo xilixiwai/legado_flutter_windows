@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
+import '../config/app_constants.dart';
 import '../data/database/app_database.dart' hide Book, BookSource;
 import '../data/dao/book_chapter_dao.dart';
 import '../data/dao/book_dao.dart';
@@ -23,6 +26,10 @@ class ChapterProvider extends ChangeNotifier {
   int _newChapterCount = 0;
   String? _errorMessage;
   Book? _currentBook;
+
+  /// 章节缓存状态：true=已缓存，false=未缓存
+  final Map<int, bool> _cacheStatus = {};
+  Map<int, bool> get cacheStatus => _cacheStatus;
 
   ChapterProvider(this._database) {
     _chapterDao = BookChapterDao(_database);
@@ -203,6 +210,31 @@ class ChapterProvider extends ChangeNotifier {
     _isAscending = !_isAscending;
     _cachedReversedChapters = null;
     LogHelper.debug('切换章节排序: ${_isAscending ? "正序" : "倒序"}');
+    notifyListeners();
+  }
+
+  /// 批量查询所有章节的缓存状态
+  Future<void> checkCacheStatus() async {
+    if (_currentBook == null || _chapters.isEmpty) return;
+
+    // 本地书籍默认全部已缓存
+    if (_currentBook!.origin == AppConstants.localOrigin ||
+        _currentBook!.origin == AppConstants.localBookOrigin) {
+      for (int i = 0; i < _chapters.length; i++) {
+        _cacheStatus[i] = true;
+      }
+      notifyListeners();
+      return;
+    }
+
+    // 在线书籍：批量查询
+    for (int i = 0; i < _chapters.length; i++) {
+      final chapter = _chapters[i];
+      final hash = md5.convert(utf8.encode('${_currentBook!.bookUrl}|${chapter.url}')).toString().substring(0, 12);
+      final cacheKey = 'content_$hash';
+      final cached = await _cacheDao.getCacheValue(cacheKey);
+      _cacheStatus[i] = cached != null;
+    }
     notifyListeners();
   }
 

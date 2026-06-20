@@ -102,6 +102,8 @@ class _ChapterListPageState extends State<ChapterListPage> {
       _lastChapterCount = provider.totalChapters;
       _autoScrolled = true;
       _scrollToCurrentChapter();
+      // 异步查询缓存状态
+      provider.checkCacheStatus();
     }
   }
 
@@ -235,6 +237,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
                 chapter: chapter,
                 index: originalIndex,
                 isCurrent: isCurrent,
+                isCached: provider.cacheStatus[originalIndex],
               );
             },
           ),
@@ -275,6 +278,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
     required BookChapter chapter,
     required int index,
     required bool isCurrent,
+    bool? isCached,
   }) {
     // 卷标题：加粗，灰色背景，无缩进
     if (chapter.isVolume) {
@@ -329,7 +333,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: _buildChapterTrailing(chapter, isCurrent),
+          trailing: _buildChapterTrailing(chapter, isCurrent, isCached),
           onTap: () => _onChapterTap(index),
         ),
       ),
@@ -342,7 +346,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
   static const _payTextStyle = TextStyle(fontSize: 10, color: Color(0xFFD32F2F), fontWeight: FontWeight.bold);
   static final _payDecoration = BoxDecoration(color: Colors.red[100], borderRadius: BorderRadius.circular(4));
 
-  Widget _buildChapterTrailing(BookChapter chapter, bool isCurrent) {
+  Widget _buildChapterTrailing(BookChapter chapter, bool isCurrent, bool? isCached) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -358,6 +362,11 @@ class _ChapterListPageState extends State<ChapterListPage> {
             decoration: _payDecoration,
             margin: const EdgeInsets.only(left: 4),
             child: const Text('付费', style: _payTextStyle),
+          ),
+        if (isCached == false)
+          const Padding(
+            padding: EdgeInsets.only(left: 4),
+            child: Icon(Icons.cloud_outlined, size: 16, color: Colors.grey),
           ),
         if (isCurrent)
           Icon(

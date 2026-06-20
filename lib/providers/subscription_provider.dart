@@ -1,0 +1,233 @@
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import '../data/database/app_database.dart';
+import '../data/dao/subscription_source_dao.dart';
+import '../data/dao/subscription_article_dao.dart';
+import '../model/subscription/subscription_parser.dart';
+import '../utils/logger.dart';
+
+class SubscriptionProvider extends ChangeNotifier {
+  final AppDatabase _database;
+  late final SubscriptionSourceDao _sourceDao;
+  late final SubscriptionArticleDao _articleDao;
+
+  List<SubscriptionSource> _sources = [];
+  List<SubscriptionArticle> _articles = [];
+  bool _isLoading = false;
+  bool _isRefreshing = false;
+  String? _errorMessage;
+  String? _currentSourceUrl;
+
+  SubscriptionProvider(this._database) {
+    _sourceDao = SubscriptionSourceDao(_database);
+    _articleDao = SubscriptionArticleDao(_database);
+    loadSources();
+  }
+
+  // ========== Getters ==========
+
+  List<SubscriptionSource> get sources => _sources;
+  List<SubscriptionArticle> get articles => _articles;
+  bool get isLoading => _isLoading;
+  bool get isRefreshing => _isRefreshing;
+  String? get errorMessage => _errorMessage;
+  String? get currentSourceUrl => _currentSourceUrl;
+
+  // ========== 订阅源管理 ==========
+
+  /// 加载所有订阅源
+  Future<void> loadSources() async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _sources = await _sourceDao.getAllSources();
+      LogHelper.info('[订阅源] 加载完成: ${_sources.length} 个');
+    } catch (e) {
+      _errorMessage = '加载订阅源失败: $e';
+      LogHelper.error('[订阅源] 加载失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 添加订阅源
+  Future<bool> addSource({
+    required String name,
+    required String url,
+    String? group,
+    String? header,
+  }) async {
+    LogHelper.info('[订阅源] 添加: $name ($url)');
+
+    try {
+      // 检查是否已存在
+      final existing = await _sourceDao.getSourceByUrl(url);
+      if (existing != null) {
+        _errorMessage = '该订阅源已存在';
+        notifyListeners();
+        return false;
+      }
+
+      final companion = SubscriptionSourcesCompanion.insert(
+        sourceUrl: url,
+        sourceName: Value(name),
+        sourceGroup: Value(group),
+        header: Value(header),
+        lastUpdateTime: Value(DateTime.now().millisecondsSinceEpoch),
+      );
+
+      await _sourceDao.insertSource(companion);
+      await loadSources();
+      LogHelper.info('[订阅源] 添加成功: $name');
+      return true;
+    } catch (e) {
+      _errorMessage = '添加订阅源失败: $e';
+      LogHelper.error('[订阅源] 添加失败', error: e);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// 删除订阅源
+  Future<bool> deleteSource(String sourceUrl) async {
+    LogHelper.info('[订阅源] 删除: $sourceUrl');
+
+    try {
+      // 同时删除关联的文章
+      await _articleDao.deleteArticlesBySource(sourceUrl);
+      await _sourceDao.deleteSource(sourceUrl);
+      await loadSources();
+
+      // 如果删除的是当前查看的源，清空文章列表
+      if (_currentSourceUrl == sourceUrl) {
+        _articles.clear();
+        _currentSourceUrl = null;
+      }
+
+      LogHelper.info('[订阅源] 删除成功');
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = '删除订阅源失败: $e';
+      LogHelper.error('[订阅源] 删除失败', error: e);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// 启用/禁用订阅源
+  Future<void> toggleSource(String sourceUrl, bool enabled) async {
+    await _sourceDao.enableSource(sourceUrl, enabled);
+    await loadSources();
+  }
+
+  // ========== 文章管理 ==========
+
+  /// 加载指定订阅源的文章
+  Future<void> loadArticles(String sourceUrl) async {
+    _currentSourceUrl = sourceUrl;
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _articles = await _articleDao.getArticlesBySource(sourceUrl);
+      LogHelper.info('[订阅源] 加载文章: ${_articles.length} 篇');
+    } catch (e) {
+      _errorMessage = '加载文章失败: $e';
+      LogHelper.error('[订阅源] 加载文章失败', error: e);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 刷新订阅源（抓取新文章）
+  Future<void> refreshSource(String sourceUrl) async {
+    _isRefreshing = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      // 获取订阅源信息
+      final source = await _sourceDao.getSourceByUrl(sourceUrl);
+      if (source == null) {
+        _errorMessage = '订阅源不存在';
+        _isRefreshing = false;
+        notifyListeners();
+        return;
+      }
+
+      // 抓取新文章
+      final articles = await SubscriptionParser.fetchArticles(
+        sourceUrl: sourceUrl,
+        header: source.header,
+      );
+
+      if (articles.isEmpty) {
+        LogHelper.info('[订阅源] 未发现新文章');
+        _isRefreshing = false;
+        notifyListeners();
+        return;
+      }
+
+      // 保存到数据库
+      final companions = articles.map((a) => SubscriptionArticlesCompanion.insert(
+        sourceUrl: a.sourceUrl,
+        title: a.title,
+        articleUrl: a.articleUrl,
+        description: Value(a.description),
+        content: Value(a.content),
+        imageUrl: Value(a.imageUrl),
+        publishTime: Value(a.publishTime),
+      )).toList();
+
+      await _articleDao.importArticles(companions);
+
+      // 更新最后刷新时间
+      await _sourceDao.updateLastUpdateTime(sourceUrl);
+
+      // 重新加载文章列表
+      await loadArticles(sourceUrl);
+
+      LogHelper.info('[订阅源] 刷新完成: ${articles.length} 篇文章');
+    } catch (e) {
+      _errorMessage = '刷新订阅源失败: $e';
+      LogHelper.error('[订阅源] 刷新失败', error: e);
+    } finally {
+      _isRefreshing = false;
+      notifyListeners();
+    }
+  }
+
+  /// 标记文章已读
+  Future<void> markAsRead(String sourceUrl, String articleUrl, bool isRead) async {
+    await _articleDao.markAsRead(sourceUrl, articleUrl, isRead);
+    // 更新本地列表
+    final index = _articles.indexWhere((a) => a.articleUrl == articleUrl);
+    if (index >= 0) {
+      // drift 对象是不可变的，需要重新加载
+      await loadArticles(sourceUrl);
+    }
+  }
+
+  /// 切换收藏状态
+  Future<void> toggleStar(String sourceUrl, String articleUrl, bool isStarred) async {
+    await _articleDao.toggleStar(sourceUrl, articleUrl, isStarred);
+    await loadArticles(sourceUrl);
+  }
+
+  /// 获取未读文章数
+  Future<int> getUnreadCount(String sourceUrl) async {
+    return await _articleDao.getUnreadCount(sourceUrl);
+  }
+
+  /// 清除错误信息
+  void clearError() {
+    _errorMessage = null;
+    notifyListeners();
+  }
+}

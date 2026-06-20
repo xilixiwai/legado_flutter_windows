@@ -346,6 +346,11 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('章节识别规则'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.upload_file),
@@ -499,6 +504,7 @@ class _RuleListTile extends StatelessWidget {
               onChanged: onToggle,
             ),
             PopupMenuButton<String>(
+              tooltip: '更多操作',
               onSelected: (value) {
                 switch (value) {
                   case 'edit':

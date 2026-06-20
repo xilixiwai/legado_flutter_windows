@@ -129,6 +129,7 @@ class _RssPageState extends State<RssPage> {
         AppBar(
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
+            tooltip: '返回',
             onPressed: () {
               provider.loadSources(); // 返回时刷新源列表
               setState(() {}); // 触发 rebuild 回到源列表

@@ -36,8 +36,7 @@ class Books extends Table {
   @override
   Set<Column> get primaryKey => {bookUrl};
 
-  @override
-  List<Set<Column>> get uniqueKeys => [
-    {name, author},
-  ];
+  // 移除 (name, author) 的唯一约束
+  // 同名同作者的书籍可以从不同来源添加（在线书源、本地文件等）
+  // 使用 bookUrl 作为唯一标识
 }

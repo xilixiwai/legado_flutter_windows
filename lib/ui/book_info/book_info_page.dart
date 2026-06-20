@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../config/app_constants.dart';
 import '../../providers/book_detail_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../providers/bookshelf_provider.dart';
+import '../../data/database/app_database.dart' hide Book, BookSource;
+import '../../data/dao/book_dao.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
+import '../../utils/logger.dart';
 import '../reader/read_page.dart';
 import 'chapter_list_page.dart';
 
 class BookInfoPage extends StatefulWidget {
-  final SearchBook searchBook;
-  final BookSource source;
+  final SearchBook? searchBook;
+  final BookSource? source;
+  final String? bookUrl;
 
   const BookInfoPage({
     super.key,
-    required this.searchBook,
-    required this.source,
+    this.searchBook,
+    this.source,
+    this.bookUrl,
   });
 
   @override
@@ -25,19 +31,99 @@ class BookInfoPage extends StatefulWidget {
 }
 
 class _BookInfoPageState extends State<BookInfoPage> {
+  Book? _dbBook; // 从数据库读取的书籍（包含阅读进度）
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadBookInfo();
+      _loadBookData();
     });
   }
 
+  /// 优先从数据库读取书籍信息（包含阅读进度）
+  /// 如果数据库中没有（如从发现页刚搜索到的书），则使用传递的数据
+  Future<void> _loadBookData() async {
+    // 1. 获取 bookUrl
+    final url = widget.bookUrl ?? widget.searchBook?.bookUrl;
+    if (url == null) {
+      LogHelper.warning('[BookInfoPage] 无法获取 bookUrl');
+      return;
+    }
+
+    // 2. 尝试从数据库读取
+    try {
+      final db = context.read<AppDatabase>();
+      final bookDao = BookDao(db);
+      final dbBook = await bookDao.getBookByUrl(url);
+
+      if (dbBook != null && mounted) {
+        // 数据库中有 → 使用数据库数据（包含阅读进度）
+        // 将数据库 Book 转换为实体 Book
+        final book = _fromDbModel(dbBook);
+        LogHelper.info('[BookInfoPage] 从数据库读取书籍: ${book.name}, durChapterIndex=${book.durChapterIndex}');
+        setState(() => _dbBook = book);
+
+        // 同时更新 BookDetailProvider 的数据
+        final provider = context.read<BookDetailProvider>();
+        provider.setBook(book);
+      } else {
+        LogHelper.info('[BookInfoPage] 数据库中无此书，使用传递的数据');
+      }
+    } catch (e) {
+      LogHelper.error('[BookInfoPage] 从数据库读取书籍失败', error: e);
+    }
+
+    // 3. 继续加载详情页规则（获取最新简介、最新章节等信息）
+    // 注意：这里只加载详情页规则，不覆盖阅读进度
+    _loadBookInfo();
+  }
+
+  /// 将数据库 Book 转换为实体 Book
+  Book _fromDbModel(dynamic dbBook) {
+    return Book(
+      bookUrl: dbBook.bookUrl ?? '',
+      tocUrl: dbBook.tocUrl ?? '',
+      origin: dbBook.origin ?? AppConstants.localBookOrigin,
+      originName: dbBook.originName ?? '',
+      name: dbBook.name ?? '',
+      author: dbBook.author ?? '',
+      kind: dbBook.kind,
+      customTag: dbBook.customTag,
+      coverUrl: dbBook.coverUrl,
+      customCoverUrl: dbBook.customCoverUrl,
+      intro: dbBook.intro,
+      customIntro: dbBook.customIntro,
+      charset: dbBook.charset,
+      type: dbBook.type ?? 0,
+      group: dbBook.group ?? 0,
+      latestChapterTitle: dbBook.latestChapterTitle,
+      latestChapterTime: dbBook.latestChapterTime ?? 0,
+      lastCheckTime: dbBook.lastCheckTime ?? 0,
+      lastCheckCount: dbBook.lastCheckCount ?? 0,
+      totalChapterNum: dbBook.totalChapterNum ?? 0,
+      durChapterTitle: dbBook.durChapterTitle,
+      durChapterIndex: dbBook.durChapterIndex ?? 0,
+      durChapterPos: dbBook.durChapterPos ?? 0,
+      durChapterTime: dbBook.durChapterTime ?? 0,
+      wordCount: dbBook.wordCount,
+      canUpdate: dbBook.canUpdate ?? true,
+      order: dbBook.order ?? 0,
+      originOrder: dbBook.originOrder ?? 0,
+      variable: dbBook.variable,
+      readConfig: dbBook.readConfig,
+      syncTime: dbBook.syncTime ?? 0,
+    );
+  }
+
   void _loadBookInfo() {
-    context.read<BookDetailProvider>().loadBookInfo(
-          searchBook: widget.searchBook,
-          source: widget.source,
-        );
+    final searchBook = widget.searchBook;
+    if (searchBook != null) {
+      context.read<BookDetailProvider>().loadBookInfo(
+            searchBook: searchBook,
+            source: widget.source,
+          );
+    }
   }
 
   @override
@@ -102,6 +188,11 @@ class _BookInfoPageState extends State<BookInfoPage> {
     return SliverAppBar(
       expandedHeight: 300,
       pinned: true,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back, color: Colors.white),
+        tooltip: '返回',
+        onPressed: () => Navigator.pop(context),
+      ),
       flexibleSpace: FlexibleSpaceBar(
         background: Stack(
           fit: StackFit.expand,
@@ -171,7 +262,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
   Widget _buildBookDetails(Book book) {
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -267,7 +358,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -290,10 +381,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
   Widget _buildSourceInfo(Book book, BookDetailProvider provider) {
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -327,15 +418,38 @@ class _BookInfoPageState extends State<BookInfoPage> {
     );
   }
 
-  void _startReading(BookDetailProvider provider) {
-    final book = provider.book;
-    if (book == null) return;
+  Future<void> _startReading(BookDetailProvider provider) async {
+    // 从数据库重新读取最新数据（包含最新的阅读进度）
+    Book? bookToUse;
+
+    final url = widget.bookUrl ?? widget.searchBook?.bookUrl;
+    if (url != null) {
+      try {
+        final db = context.read<AppDatabase>();
+        final bookDao = BookDao(db);
+        final dbBook = await bookDao.getBookByUrl(url);
+        if (dbBook != null) {
+          bookToUse = _fromDbModel(dbBook);
+          LogHelper.info('[BookInfoPage] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}');
+        }
+      } catch (e) {
+        LogHelper.error('[BookInfoPage] 从数据库读取最新数据失败', error: e);
+      }
+    }
+
+    // 如果数据库中没有，使用 provider 中的数据
+    bookToUse ??= _dbBook ?? provider.book;
+    if (bookToUse == null) return;
+
+    LogHelper.info('[BookInfoPage] 进入阅读器: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}');
+
+    if (!mounted) return;
 
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ReadPage(
-          book: book,
+          book: bookToUse!,
           source: widget.source,
         ),
       ),
@@ -350,12 +464,16 @@ class _BookInfoPageState extends State<BookInfoPage> {
       return;
     }
 
+    // 优先使用数据库中的 Book（包含阅读进度）
+    final bookToUse = _dbBook ?? book;
+
     Navigator.push<int>(
       context,
       MaterialPageRoute(
         builder: (_) => ChapterListPage(
-          book: book,
+          book: bookToUse,
           source: widget.source,
+          currentChapterIndex: bookToUse.durChapterIndex,
         ),
       ),
     ).then((chapterIndex) {
@@ -365,7 +483,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
           context,
           MaterialPageRoute(
             builder: (_) => ReadPage(
-              book: book,
+              book: bookToUse,
               source: widget.source,
               initialChapterIndex: chapterIndex,
             ),
@@ -379,15 +497,21 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (provider.isInBookshelf) {
       final removed = await provider.removeFromBookshelf();
       if (removed && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已从书架移除')),
-        );
+        // 同步刷新书架
+        await context.read<BookshelfProvider>().refreshBooks();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('已从书架移除')),
+          );
+        }
       }
     } else {
       final added = await provider.addToBookshelf();
       if (added && mounted) {
-        // 刷新书架
-        context.read<BookshelfProvider>().loadBooks();
+        // 同步添加到书架内存列表并刷新 UI
+        if (provider.book != null) {
+          context.read<BookshelfProvider>().addBookToList(provider.book!);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('已加入书架')),
         );
@@ -399,6 +523,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
     final sources = await provider.findAlternativeSources();
 
     if (!mounted) return;
+
+    // 获取当前书籍信息（优先使用数据库中的数据）
+    final currentBook = _dbBook ?? provider.book;
+    if (currentBook == null) return;
 
     showDialog(
       context: context,
@@ -420,14 +548,14 @@ class _BookInfoPageState extends State<BookInfoPage> {
                         Navigator.pop(context);
                         // 创建新的 SearchBook 用于新书源
                         final newSearchBook = SearchBook(
-                          bookUrl: widget.searchBook.bookUrl,
+                          bookUrl: currentBook.bookUrl,
                           origin: source.bookSourceUrl,
                           originName: source.bookSourceName,
-                          name: widget.searchBook.name,
-                          author: widget.searchBook.author,
-                          coverUrl: widget.searchBook.coverUrl,
-                          intro: widget.searchBook.intro,
-                          kind: widget.searchBook.kind,
+                          name: currentBook.name,
+                          author: currentBook.author,
+                          coverUrl: currentBook.coverUrl,
+                          intro: currentBook.intro,
+                          kind: currentBook.kind,
                         );
                         // 替换当前页面为新书源的详情页
                         Navigator.pushReplacement(

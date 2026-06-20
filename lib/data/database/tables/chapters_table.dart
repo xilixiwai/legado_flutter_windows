@@ -17,6 +17,8 @@ class Chapters extends Table {
   IntColumn get end => integer().nullable()();
   TextColumn get startFragmentId => text().nullable()();
   TextColumn get endFragmentId => text().nullable()();
+  IntColumn get level => integer().withDefault(const Constant(1))();
+  TextColumn get parentId => text().nullable()();
   TextColumn get variable => text().nullable()();
 
   @override

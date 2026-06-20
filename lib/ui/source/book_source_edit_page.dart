@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../analyzer/analyze_rule.dart';
 import '../../analyzer/analyze_by_jsoup.dart';
 import '../../analyzer/analyze_by_xpath.dart';
@@ -206,6 +207,11 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? '编辑书源' : '添加书源'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -251,7 +257,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildBasicInfoTab() {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
         TextFormField(
           controller: _urlController,
@@ -371,7 +377,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         // 规则测试
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -440,7 +446,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildSearchTab() {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
         TextFormField(
           controller: _searchUrlController,
@@ -464,7 +470,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildBookInfoTab() {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
         RuleFormEditor(
           title: '详情规则',
@@ -495,7 +501,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildTocContentTab() {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
         RuleFormEditor(
           title: '目录规则',
@@ -528,12 +534,12 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
     ];
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
         // 状态总览
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -548,7 +554,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         // 快速测试
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

@@ -6,13 +6,6 @@ part of 'book_source.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-/// 将 JSON 值转为 String：Map/List → json.encode，String → 直接返回，null → null
-String? _stringify(dynamic value) {
-  if (value == null) return null;
-  if (value is String) return value;
-  return json.encode(value);
-}
-
 BookSource _$BookSourceFromJson(Map<String, dynamic> json) => BookSource(
   bookSourceUrl: json['bookSourceUrl'] as String,
   bookSourceName: json['bookSourceName'] as String? ?? '',
@@ -38,12 +31,12 @@ BookSource _$BookSourceFromJson(Map<String, dynamic> json) => BookSource(
   exploreUrl: json['exploreUrl'] as String?,
   exploreScreen: json['exploreScreen'] as String?,
   searchUrl: json['searchUrl'] as String?,
-  ruleExplore: _stringify(json['ruleExplore']),
-  ruleSearch: _stringify(json['ruleSearch']),
-  ruleBookInfo: _stringify(json['ruleBookInfo']),
-  ruleToc: _stringify(json['ruleToc']),
-  ruleContent: _stringify(json['ruleContent']),
-  ruleReview: _stringify(json['ruleReview']),
+  ruleExplore: json['ruleExplore'] as String?,
+  ruleSearch: json['ruleSearch'] as String?,
+  ruleBookInfo: json['ruleBookInfo'] as String?,
+  ruleToc: json['ruleToc'] as String?,
+  ruleContent: json['ruleContent'] as String?,
+  ruleReview: json['ruleReview'] as String?,
   charset: json['charset'] as String?,
   variable: json['variable'] as String?,
 );

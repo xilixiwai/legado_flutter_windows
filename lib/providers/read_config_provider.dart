@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_constants.dart';
 import '../ui/reader/page_entities/read_config.dart';
 import '../ui/reader/page_view/page_view.dart';
 import '../utils/logger.dart';
@@ -38,14 +39,14 @@ class ReadConfigProvider extends ChangeNotifier {
       _isNightMode = prefs.getBool(_keyNightMode) ?? false;
       _useGlobalConfig = prefs.getBool(_keyUseGlobalConfig) ?? true;
       _globalConfig = ReadConfig(
-        fontSize: prefs.getDouble(_keyFontSize) ?? 18.0,
-        lineHeight: prefs.getDouble(_keyLineHeight) ?? 1.8,
-        paragraphSpacing: prefs.getDouble(_keyParagraphSpacing) ?? 0.5,
-        letterSpacing: prefs.getDouble(_keyLetterSpacing) ?? 0.0,
+        fontSize: prefs.getDouble(_keyFontSize) ?? ReaderDefaults.fontSize,
+        lineHeight: prefs.getDouble(_keyLineHeight) ?? ReaderDefaults.lineHeight,
+        paragraphSpacing: prefs.getDouble(_keyParagraphSpacing) ?? ReaderDefaults.paragraphSpacing,
+        letterSpacing: prefs.getDouble(_keyLetterSpacing) ?? ReaderDefaults.letterSpacing,
         enableJustify: prefs.getBool(_keyJustify) ?? true,
         enableIndent: prefs.getBool(_keyIndent) ?? true,
-        pagePaddingHorizontal: prefs.getDouble(_keyPaddingH) ?? 20.0,
-        pagePaddingVertical: prefs.getDouble(_keyPaddingV) ?? 40.0,
+        pagePaddingHorizontal: prefs.getDouble(_keyPaddingH) ?? ReaderDefaults.pagePaddingH,
+        pagePaddingVertical: prefs.getDouble(_keyPaddingV) ?? ReaderDefaults.pagePaddingV,
         showNightModeColors: _isNightMode,
         backgroundImagePath: prefs.getString(_keyBackgroundImagePath),
         flipStyle: PageFlipStyle.values[
@@ -59,7 +60,7 @@ class ReadConfigProvider extends ChangeNotifier {
         enableTextStyles: prefs.getBool(_keyEnableTextStyles) ?? true,
         fontBold: prefs.getBool(_keyFontBold) ?? false,
         fontItalic: prefs.getBool(_keyFontItalic) ?? false,
-        preloadCount: prefs.getInt(_keyPreloadCount) ?? 3,
+        preloadCount: prefs.getInt(_keyPreloadCount) ?? ReaderDefaults.preloadCount,
       );
       LogHelper.info('[配置] 加载全局设置完成，夜间模式: $_isNightMode');
     } catch (e) {
@@ -150,14 +151,14 @@ class ReadConfigProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final p = _bookConfigPrefix(bookUrl);
       return ReadConfig(
-        fontSize: prefs.getDouble('${p}fontSize') ?? 18.0,
-        lineHeight: prefs.getDouble('${p}lineHeight') ?? 1.8,
-        paragraphSpacing: prefs.getDouble('${p}paraSpacing') ?? 0.5,
-        letterSpacing: prefs.getDouble('${p}letterSpacing') ?? 0.0,
+        fontSize: prefs.getDouble('${p}fontSize') ?? ReaderDefaults.fontSize,
+        lineHeight: prefs.getDouble('${p}lineHeight') ?? ReaderDefaults.lineHeight,
+        paragraphSpacing: prefs.getDouble('${p}paraSpacing') ?? ReaderDefaults.paragraphSpacing,
+        letterSpacing: prefs.getDouble('${p}letterSpacing') ?? ReaderDefaults.letterSpacing,
         enableJustify: prefs.getBool('${p}justify') ?? true,
         enableIndent: prefs.getBool('${p}indent') ?? true,
-        pagePaddingHorizontal: prefs.getDouble('${p}padH') ?? 20.0,
-        pagePaddingVertical: prefs.getDouble('${p}padV') ?? 40.0,
+        pagePaddingHorizontal: prefs.getDouble('${p}padH') ?? ReaderDefaults.pagePaddingH,
+        pagePaddingVertical: prefs.getDouble('${p}padV') ?? ReaderDefaults.pagePaddingV,
         showNightModeColors: _isNightMode,
         backgroundImagePath: prefs.getString('${p}bgImage'),
         flipStyle: PageFlipStyle.values[
@@ -171,7 +172,7 @@ class ReadConfigProvider extends ChangeNotifier {
         enableTextStyles: prefs.getBool('${p}enableTextStyles') ?? true,
         fontBold: prefs.getBool('${p}fontBold') ?? false,
         fontItalic: prefs.getBool('${p}fontItalic') ?? false,
-        preloadCount: prefs.getInt('${p}preloadCount') ?? 3,
+        preloadCount: prefs.getInt('${p}preloadCount') ?? ReaderDefaults.preloadCount,
       );
     } catch (e) {
       LogHelper.error('[配置] 加载单书配置失败', error: e);

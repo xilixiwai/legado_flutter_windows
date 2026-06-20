@@ -25,8 +25,14 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('替换规则'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           PopupMenuButton<String>(
+            tooltip: '更多操作',
             onSelected: _handleMenuAction,
             itemBuilder: (context) => [
               const PopupMenuItem(value: 'import', child: Text('导入')),
@@ -195,6 +201,7 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
           ],
         ),
         trailing: PopupMenuButton<String>(
+          tooltip: '更多操作',
           onSelected: (action) => _handleRuleAction(action, rule),
           itemBuilder: (context) => [
             const PopupMenuItem(value: 'edit', child: Text('编辑')),

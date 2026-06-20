@@ -17,6 +17,13 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
 
   Future<int> insertBook(BooksCompanion book) => into(books).insert(book);
 
+  /// 插入或更新书籍（根据 bookUrl 判断）
+  /// 如果 bookUrl 已存在，则更新书籍信息
+  /// 如果 bookUrl 不存在，则插入新记录
+  Future<void> insertOrUpdateBook(BooksCompanion book) async {
+    await into(books).insertOnConflictUpdate(book);
+  }
+
   Future<bool> updateBook(BooksCompanion book) => update(books).replace(book);
 
   Future<int> deleteBook(String bookUrl) =>

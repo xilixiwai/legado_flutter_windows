@@ -23,6 +23,11 @@ class _RuleSubPageState extends State<RuleSubPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('书源订阅'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           Consumer<RuleSubProvider>(
             builder: (context, provider, _) {

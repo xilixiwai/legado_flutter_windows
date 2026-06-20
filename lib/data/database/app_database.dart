@@ -57,7 +57,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -73,6 +73,13 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 3) {
             await _migrateToV3();
+          }
+          if (from < 4) {
+            await m.addColumn(chapters, chapters.level);
+            await m.addColumn(chapters, chapters.parentId);
+          }
+          if (from < 5) {
+            await _migrateToV5();
           }
         },
         beforeOpen: (details) async {
@@ -144,6 +151,76 @@ class AppDatabase extends _$AppDatabase {
       SELECT book_url, "group", strftime('%s','now')*1000
       FROM books WHERE "group" IS NOT NULL AND "group" != 0 AND "group" > -1
     ''');
+  }
+
+  /// v4 → v5 迁移：移除 books 表的 (name, author) 唯一约束
+  /// 同名同作者的书籍可以从不同来源添加（在线书源、本地文件等）
+  Future<void> _migrateToV5() async {
+    // SQLite 不支持直接删除唯一约束，需要重建表
+
+    // 1. 创建新表（没有 (name, author) 唯一约束）
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS books_new (
+        book_url TEXT NOT NULL DEFAULT '',
+        toc_url TEXT NOT NULL DEFAULT '',
+        origin TEXT NOT NULL DEFAULT 'loc_book',
+        origin_name TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT '',
+        kind TEXT,
+        custom_tag TEXT,
+        cover_url TEXT,
+        custom_cover_url TEXT,
+        intro TEXT,
+        custom_intro TEXT,
+        charset TEXT,
+        type INTEGER NOT NULL DEFAULT 0,
+        "group" INTEGER NOT NULL DEFAULT 0,
+        latest_chapter_title TEXT,
+        latest_chapter_time INTEGER NOT NULL DEFAULT 0,
+        last_check_time INTEGER NOT NULL DEFAULT 0,
+        last_check_count INTEGER NOT NULL DEFAULT 0,
+        total_chapter_num INTEGER NOT NULL DEFAULT 0,
+        dur_chapter_title TEXT,
+        dur_chapter_index INTEGER NOT NULL DEFAULT 0,
+        dur_chapter_pos INTEGER NOT NULL DEFAULT 0,
+        dur_chapter_time INTEGER NOT NULL DEFAULT 0,
+        word_count TEXT,
+        can_update INTEGER NOT NULL DEFAULT 1,
+        "order" INTEGER NOT NULL DEFAULT 0,
+        origin_order INTEGER NOT NULL DEFAULT 0,
+        variable TEXT,
+        read_config TEXT,
+        sync_time INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (book_url)
+      )
+    ''');
+
+    // 2. 迁移数据
+    await customStatement('''
+      INSERT INTO books_new (
+        book_url, toc_url, origin, origin_name, name, author, kind,
+        custom_tag, cover_url, custom_cover_url, intro, custom_intro,
+        charset, type, "group", latest_chapter_title, latest_chapter_time,
+        last_check_time, last_check_count, total_chapter_num,
+        dur_chapter_title, dur_chapter_index, dur_chapter_pos, dur_chapter_time,
+        word_count, can_update, "order", origin_order, variable, read_config, sync_time
+      )
+      SELECT
+        book_url, toc_url, origin, origin_name, name, author, kind,
+        custom_tag, cover_url, custom_cover_url, intro, custom_intro,
+        charset, type, "group", latest_chapter_title, latest_chapter_time,
+        last_check_time, last_check_count, total_chapter_num,
+        dur_chapter_title, dur_chapter_index, dur_chapter_pos, dur_chapter_time,
+        word_count, can_update, "order", origin_order, variable, read_config, sync_time
+      FROM books
+    ''');
+
+    // 3. 删除旧表
+    await customStatement('DROP TABLE IF EXISTS books');
+
+    // 4. 重命名新表
+    await customStatement('ALTER TABLE books_new RENAME TO books');
   }
 
   Future<void> _insertDefaultGroups() async {

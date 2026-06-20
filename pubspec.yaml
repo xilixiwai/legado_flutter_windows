@@ -55,6 +55,7 @@ dependencies:
   audioplayers: ^6.1.0
   sherpa_onnx: ^1.12.32
   window_manager: ^0.4.3
+  desktop_multi_window: ^0.2.0
   charset: ^2.0.1
 
 dev_dependencies:

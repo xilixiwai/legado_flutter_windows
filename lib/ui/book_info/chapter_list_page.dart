@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../providers/chapter_provider.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
@@ -7,13 +8,13 @@ import '../../data/entities/book_chapter.dart';
 
 class ChapterListPage extends StatefulWidget {
   final Book book;
-  final BookSource source;
+  final BookSource? source;
   final int currentChapterIndex;
 
   const ChapterListPage({
     super.key,
     required this.book,
-    required this.source,
+    this.source,
     this.currentChapterIndex = -1,
   });
 
@@ -22,8 +23,15 @@ class ChapterListPage extends StatefulWidget {
 }
 
 class _ChapterListPageState extends State<ChapterListPage> {
+  /// 章节列表项固定高度（用于滚动定位计算）
+  static const double _chapterTileHeight = ListItemHeight.chapter;
+
   final _scrollController = ScrollController();
   int _currentChapterIndex = -1;
+  /// 是否已执行过自动滚动（避免重复滚动）
+  bool _autoScrolled = false;
+  /// 上次章节总数（用于检测章节加载完成）
+  int _lastChapterCount = 0;
 
   @override
   void initState() {
@@ -48,21 +56,52 @@ class _ChapterListPageState extends State<ChapterListPage> {
         );
   }
 
-  void _scrollToCurrentChapter() {
-    if (_currentChapterIndex < 0 || !_scrollController.hasClients) return;
+  /// 尝试滚动到当前章节（带重试机制）
+  void _scrollToCurrentChapter({int retryCount = 0}) {
+    if (_currentChapterIndex < 0) return;
 
-    final provider = context.read<ChapterProvider>();
-    if (provider.totalChapters == 0) return;
-    final index = provider.isAscending
-        ? _currentChapterIndex
-        : provider.totalChapters - 1 - _currentChapterIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
 
-    if (index >= 0 && index < provider.totalChapters) {
-      _scrollController.animateTo(
-        index * 56.0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
+      if (!_scrollController.hasClients) {
+        // ListView 尚未就绪，重试
+        if (retryCount < 5) {
+          _scrollToCurrentChapter(retryCount: retryCount + 1);
+        }
+        return;
+      }
+
+      final provider = context.read<ChapterProvider>();
+      if (provider.totalChapters == 0) return;
+      final index = provider.isAscending
+          ? _currentChapterIndex
+          : provider.totalChapters - 1 - _currentChapterIndex;
+
+      if (index >= 0 && index < provider.totalChapters) {
+        final targetOffset = (index * _chapterTileHeight).clamp(
+          0.0,
+          _scrollController.position.maxScrollExtent,
+        );
+        _scrollController.animateTo(
+          targetOffset,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+        );
+      }
+    });
+  }
+
+  /// 检测章节加载完成并自动滚动到当前章节
+  void _checkAndAutoScroll(ChapterProvider provider) {
+    if (_autoScrolled) return;
+    if (provider.isLoading) return;
+    if (provider.chapters.isEmpty) return;
+
+    // 章节列表已加载完成
+    if (provider.totalChapters != _lastChapterCount) {
+      _lastChapterCount = provider.totalChapters;
+      _autoScrolled = true;
+      _scrollToCurrentChapter();
     }
   }
 
@@ -71,6 +110,11 @@ class _ChapterListPageState extends State<ChapterListPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text('目录 - ${widget.book.name}'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           Consumer<ChapterProvider>(
             builder: (context, provider, child) {
@@ -108,6 +152,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
       ),
       body: Consumer<ChapterProvider>(
         builder: (context, provider, child) {
+          // 检测章节加载完成并自动滚动
+          _checkAndAutoScroll(provider);
+
           if (provider.isLoading && provider.chapters.isEmpty) {
             return const Center(
               child: Column(
@@ -176,7 +223,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
           child: ListView.builder(
             controller: _scrollController,
             itemCount: provider.chapters.length,
-            itemExtent: 56.0,
+            itemExtent: _chapterTileHeight,
             itemBuilder: (context, index) {
               final chapter = provider.chapters[index];
               final originalIndex = provider.isAscending
@@ -229,32 +276,66 @@ class _ChapterListPageState extends State<ChapterListPage> {
     required int index,
     required bool isCurrent,
   }) {
-    return ListTile(
-      leading: SizedBox(
-        width: 40,
-        child: Text(
-          '${index + 1}',
-          style: _indexStyle,
-          textAlign: TextAlign.center,
+    // 卷标题：加粗，灰色背景，无缩进
+    if (chapter.isVolume) {
+      return Container(
+        color: Colors.grey[100],
+        child: Material(
+          color: Colors.transparent,
+          child: ListTile(
+            dense: true,
+            title: Text(
+              chapter.title,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => _onChapterTap(index),
+          ),
+        ),
+      );
+    }
+
+    // 章标题：缩进显示
+    return Container(
+      color: isCurrent ? Theme.of(context).primaryColor.withOpacity(0.08) : null,
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          contentPadding: const EdgeInsets.only(left: 28, right: 16),
+          leading: SizedBox(
+            width: 40,
+            child: Text(
+              '${index + 1}',
+              style: TextStyle(
+                fontSize: 12,
+                color: isCurrent ? Theme.of(context).primaryColor : Colors.grey,
+                fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          title: Text(
+            chapter.title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+              color: isCurrent ? Theme.of(context).primaryColor : null,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: _buildChapterTrailing(chapter, isCurrent),
+          onTap: () => _onChapterTap(index),
         ),
       ),
-      title: Text(
-        chapter.title,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-          color: isCurrent ? Theme.of(context).primaryColor : null,
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: _buildChapterTrailing(chapter, isCurrent),
-      selected: isCurrent,
-      onTap: () => _onChapterTap(index),
     );
   }
 
-  static const _indexStyle = TextStyle(fontSize: 12, color: Colors.grey);
   static const _vipTextStyle = TextStyle(fontSize: 10, color: Color(0xFFE65100), fontWeight: FontWeight.bold);
   static const _vipPadding = EdgeInsets.symmetric(horizontal: 6, vertical: 2);
   static final _vipDecoration = BoxDecoration(color: Colors.orange[100], borderRadius: BorderRadius.circular(4));

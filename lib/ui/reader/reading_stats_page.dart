@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/reading_session_dao.dart';
 import 'package:drift/drift.dart' hide Column;
@@ -70,13 +71,20 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('阅读统计')),
+      appBar: AppBar(
+        title: const Text('阅读统计'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 children: [
                   // 核心指标卡片
                   Row(children: [
@@ -163,7 +171,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           children: [
             // 柱状图
@@ -240,7 +248,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
 
   Widget _metricCard(String label, String value, IconData icon, Color color) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         children: [
           Icon(icon, size: 28, color: color),
@@ -254,7 +262,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
   );
 
   Widget _bigCard(String l, String v, IconData ic, Color c) => Card(child: Padding(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(AppSpacing.lg),
     child: Row(children: [
       Icon(ic, size: 40, color: c),
       const SizedBox(width: 16),

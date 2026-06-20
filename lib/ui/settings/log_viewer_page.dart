@@ -46,6 +46,11 @@ class _LogViewerPageState extends State<LogViewerPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('日志查看'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),

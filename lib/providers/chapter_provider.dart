@@ -43,7 +43,7 @@ class ChapterProvider extends ChangeNotifier {
 
   Future<void> loadChapters({
     required Book book,
-    required BookSource source,
+    BookSource? source,
     bool forceRefresh = false,
   }) async {
     _currentBook = book;
@@ -62,7 +62,9 @@ class ChapterProvider extends ChangeNotifier {
           LogHelper.debug('从数据库加载 ${_chapters.length} 章');
 
           // 异步检查更新
-          _checkUpdate(book, source);
+          if (source != null) {
+            _checkUpdate(book, source);
+          }
           _isLoading = false;
           notifyListeners();
           return;
@@ -70,7 +72,12 @@ class ChapterProvider extends ChangeNotifier {
       }
 
       // 从网络获取
-      await _fetchChapters(book, source);
+      if (source != null) {
+        await _fetchChapters(book, source);
+      } else {
+        LogHelper.warning('未提供书源，无法从网络获取章节');
+        _errorMessage = '未提供书源';
+      }
     } catch (e) {
       _errorMessage = '加载章节失败: $e';
       LogHelper.error('加载章节失败', error: e);
@@ -115,7 +122,15 @@ class ChapterProvider extends ChangeNotifier {
   Future<void> _updateBookLatestChapter(Book book, List<BookChapter> chapters) async {
     if (chapters.isEmpty) return;
 
-    final latestChapter = chapters.last;
+    // 找到最后一个非卷章节
+    BookChapter? latestChapter;
+    for (var i = chapters.length - 1; i >= 0; i--) {
+      if (!chapters[i].isVolume) {
+        latestChapter = chapters[i];
+        break;
+      }
+    }
+    if (latestChapter == null) return;
     try {
       await _bookDao.updateBookCheck(
         book.bookUrl,
@@ -157,9 +172,17 @@ class ChapterProvider extends ChangeNotifier {
 
   Future<void> refreshChapters({
     required Book book,
-    required BookSource source,
+    BookSource? source,
   }) async {
     LogHelper.info('刷新章节: ${book.name}');
+
+    if (source == null) {
+      LogHelper.warning('未提供书源，无法刷新章节');
+      _errorMessage = '未提供书源';
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
 
     _isLoading = true;
     _newChapterCount = 0;
@@ -227,6 +250,8 @@ class ChapterProvider extends ChangeNotifier {
       end: dbChapter.end,
       startFragmentId: dbChapter.startFragmentId,
       endFragmentId: dbChapter.endFragmentId,
+      level: dbChapter.level ?? 1,
+      parentId: dbChapter.parentId,
       variable: dbChapter.variable,
     );
   }
@@ -247,6 +272,9 @@ class ChapterProvider extends ChangeNotifier {
       end: Value(chapter.end),
       startFragmentId: Value(chapter.startFragmentId),
       endFragmentId: Value(chapter.endFragmentId),
+      isVolume: Value(chapter.isVolume),
+      level: Value(chapter.level),
+      parentId: Value(chapter.parentId),
       variable: Value(chapter.variable),
     );
   }

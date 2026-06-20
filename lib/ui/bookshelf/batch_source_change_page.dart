@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:drift/drift.dart' hide Column;
+import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
@@ -46,8 +47,8 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
     final rows = await db.customSelect(
       'SELECT book_url, origin, origin_name, name, author FROM books WHERE origin != ? AND origin != ? ORDER BY origin, name',
       variables: [
-        Variable.withString('local'),
-        Variable.withString('loc_book'),
+        Variable.withString(AppConstants.localOrigin),
+        Variable.withString(AppConstants.localBookOrigin),
       ],
     ).get();
 
@@ -75,6 +76,11 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('批量换源'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           if (_selectedBookUrls.isNotEmpty)
             Center(

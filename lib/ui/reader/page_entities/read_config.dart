@@ -1,4 +1,5 @@
 import 'dart:ui';
+import '../../../config/app_constants.dart';
 import '../page_view/page_view.dart';
 
 enum ProgressDisplay { pageNumber, percentage }
@@ -26,15 +27,15 @@ class ReadConfig {
   final int preloadCount;
 
   const ReadConfig({
-    this.fontSize = 18.0,
-    this.lineHeight = 1.8,
-    this.paragraphSpacing = 0.5,
-    this.letterSpacing = 0.0,
+    this.fontSize = ReaderDefaults.fontSize,
+    this.lineHeight = ReaderDefaults.lineHeight,
+    this.paragraphSpacing = ReaderDefaults.paragraphSpacing,
+    this.letterSpacing = ReaderDefaults.letterSpacing,
     this.fontFamily = '',
-    this.textColor = const Color(0xFF333333),
-    this.backgroundColor = const Color(0xFFF5F5DC),
-    this.pagePaddingHorizontal = 20.0,
-    this.pagePaddingVertical = 40.0,
+    this.textColor = ReaderColors.defaultText,
+    this.backgroundColor = ReaderColors.beige,
+    this.pagePaddingHorizontal = ReaderDefaults.pagePaddingH,
+    this.pagePaddingVertical = ReaderDefaults.pagePaddingV,
     this.enableJustify = true,
     this.enableIndent = true,
     this.rememberPosition = true,
@@ -45,13 +46,13 @@ class ReadConfig {
     this.enableTextStyles = true,
     this.fontBold = false,
     this.fontItalic = false,
-    this.preloadCount = 3,
+    this.preloadCount = ReaderDefaults.preloadCount,
   });
 
   Color get effectiveBackgroundColor =>
-      showNightModeColors ? const Color(0xFF1E1E1E) : backgroundColor;
+      showNightModeColors ? ReaderColors.nightBg : backgroundColor;
   Color get effectiveTextColor =>
-      showNightModeColors ? const Color(0xFFE0E0E0) : textColor;
+      showNightModeColors ? ReaderColors.nightText : textColor;
 
   double get actualLineHeight => fontSize * lineHeight;
 

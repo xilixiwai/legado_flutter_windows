@@ -5,6 +5,7 @@ import 'package:xml/xml.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:html/dom.dart' as dom;
 import 'package:html_unescape/html_unescape.dart';
+import '../../config/app_constants.dart';
 import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
 import '../../utils/path_utils.dart';
@@ -96,7 +97,7 @@ class EpubParser extends BookFileParser {
       author: metadata.author ?? '',
       coverUrl: null,
       intro: metadata.description,
-      origin: 'local',
+      origin: AppConstants.localOrigin,
       charset: 'utf-8',
     );
 

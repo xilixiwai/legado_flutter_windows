@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../providers/tts_provider.dart' show TtsProvider, TtsState, TtsEngineMode;
 import '../../ui/settings/tts_engine_page.dart';
 
@@ -153,7 +154,7 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

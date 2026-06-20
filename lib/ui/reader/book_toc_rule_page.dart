@@ -59,8 +59,11 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
 
   Future<void> _selectRule(TxtTocRule rule) async {
     final db = context.read<AppDatabase>();
-    await BookTocRuleDao(db).setActiveRule(widget.bookUrl, rule.name);
-    if (mounted) setState(() => _activeRuleName = rule.name);
+    await BookTocRuleDao(db).setActiveRule(widget.bookUrl, rule.name, rule: rule.rule);
+    if (mounted) {
+      setState(() => _activeRuleName = rule.name);
+      Navigator.pop(context, true); // 返回 true 通知阅读器刷新
+    }
   }
 
   @override
@@ -68,6 +71,11 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text('章节规则 - ${widget.bookName}'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.settings),
@@ -134,7 +142,10 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
                   onPressed: _activeRuleName == null ? null : () async {
                     final db = context.read<AppDatabase>();
                     await BookTocRuleDao(db).enableRule(widget.bookUrl, _activeRuleName!, false);
-                    if (mounted) setState(() => _activeRuleName = null);
+                    if (mounted) {
+                      setState(() => _activeRuleName = null);
+                      Navigator.pop(context, true); // 返回 true 通知阅读器刷新
+                    }
                   },
                 ),
               ),

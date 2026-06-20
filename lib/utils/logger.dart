@@ -36,6 +36,7 @@ class Logger {
   // 日志去重：记录最近的日志，避免重复输出
   static final Map<String, int> _recentLogs = {};
   static const int _dedupeWindowMs = 1000; // 1 秒内的相同日志只输出一次
+  static const int _debugDedupeWindowMs = 2000; // Debug 日志 2 秒内去重
 
   static void setLevel(LogLevel level) {
     _level = level;
@@ -66,19 +67,18 @@ class Logger {
   }
 
   static void _log(LogLevel level, String tag, String message, Object? error, StackTrace? stackTrace) {
-    // 日志去重：1 秒内的相同日志只输出一次
+    // 日志去重：相同日志在时间窗口内只输出一次
     final dedupeKey = '$tag:$message';
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (level == LogLevel.warning || level == LogLevel.error) {
-      final lastTime = _recentLogs[dedupeKey];
-      if (lastTime != null && now - lastTime < _dedupeWindowMs) {
-        return; // 跳过重复日志
-      }
-      _recentLogs[dedupeKey] = now;
-      // 定期清理旧记录（保留最近 100 条）
-      if (_recentLogs.length > 100) {
-        _recentLogs.removeWhere((_, time) => now - time > _dedupeWindowMs * 10);
-      }
+    final windowMs = level == LogLevel.debug ? _debugDedupeWindowMs : _dedupeWindowMs;
+    final lastTime = _recentLogs[dedupeKey];
+    if (lastTime != null && now - lastTime < windowMs) {
+      return; // 跳过重复日志
+    }
+    _recentLogs[dedupeKey] = now;
+    // 定期清理旧记录（保留最近 100 条）
+    if (_recentLogs.length > 100) {
+      _recentLogs.removeWhere((_, time) => now - time > _dedupeWindowMs * 10);
     }
 
     final levelStr = level.name.toUpperCase();
@@ -198,6 +198,10 @@ class LogHelper {
   static const String _networkTag = 'Network';
   static const int _maxLogLength = 200;
 
+  // 日志去重：相同日志在时间窗口内只输出一次
+  static final Map<String, int> _lastLogTime = {};
+  static const int _minIntervalMs = 2000;
+
   static String _truncate(String text) {
     if (text.length <= _maxLogLength) return text;
     return '${text.substring(0, _maxLogLength)}... (共${text.length}字符)';
@@ -206,6 +210,21 @@ class LogHelper {
   // 通用日志方法
   static void debug(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
     Logger.debug(message, tag: tag, error: error, stackTrace: stackTrace);
+  }
+
+  /// 带去重的 debug 日志，相同日志在 intervalMs 毫秒内只输出一次
+  static void debugOnce(String message, {String tag = 'Legado', int intervalMs = 2000}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final key = '$tag:$message';
+    if (_lastLogTime.containsKey(key) && now - _lastLogTime[key]! < intervalMs) {
+      return;
+    }
+    _lastLogTime[key] = now;
+    debug(message, tag: tag);
+    // 定期清理旧记录
+    if (_lastLogTime.length > 50) {
+      _lastLogTime.removeWhere((_, time) => now - time > intervalMs * 10);
+    }
   }
 
   static void info(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {

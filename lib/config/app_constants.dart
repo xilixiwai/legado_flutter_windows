@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+
+/// 应用常量集中管理
+///
+/// 所有硬编码值统一在此定义，避免重复和不一致。
+/// 使用方式：`AppSpacing.lg`、`ReaderDefaults.fontSize` 等。
+
+// ═══════════════════════════════════════════
+//  业务标识
+// ═══════════════════════════════════════════
+
+class AppConstants {
+  AppConstants._();
+
+  /// 本地书籍来源标识（数据库 origin 字段）
+  static const String localBookOrigin = 'loc_book';
+  static const String localOrigin = 'local';
+  static const String localScheme = 'local://';
+}
+
+// ═══════════════════════════════════════════
+//  UI 设计令牌
+// ═══════════════════════════════════════════
+
+/// 间距 / 内边距
+class AppSpacing {
+  AppSpacing._();
+
+  static const double xs = 4.0;
+  static const double sm = 8.0;
+  static const double md = 12.0;
+  static const double lg = 16.0;
+  static const double xl = 24.0;
+  static const double xxl = 32.0;
+}
+
+/// 字号
+class AppFontSize {
+  AppFontSize._();
+
+  static const double micro = 10.0;
+  static const double tiny = 11.0;
+  static const double small = 12.0;
+  static const double bodySmall = 13.0;
+  static const double body = 14.0;
+  static const double bodyLarge = 15.0;
+  static const double title = 16.0;
+  static const double titleLarge = 18.0;
+  static const double headline = 24.0;
+
+  /// 阅读器字号滑块范围
+  static const double readerMin = 12.0;
+  static const double readerMax = 32.0;
+}
+
+/// 圆角半径
+class AppRadius {
+  AppRadius._();
+
+  static const double sm = 4.0;
+  static const double md = 8.0;
+  static const double lg = 12.0;
+  static const double pill = 20.0;
+  static const double circle = 24.0;
+}
+
+/// 图标尺寸
+class AppIconSize {
+  AppIconSize._();
+
+  static const double small = 16.0;
+  static const double standard = 18.0;
+  static const double medium = 20.0;
+  static const double large = 64.0;
+}
+
+/// 动画时长
+class AppDuration {
+  AppDuration._();
+
+  static const pageFlip = Duration(milliseconds: 300);
+  static const drawer = Duration(milliseconds: 200);
+  static const holdSelect = Duration(milliseconds: 150);
+  static const uiDelay = Duration(milliseconds: 100);
+  static const batchDelay = Duration(milliseconds: 50);
+  static const pollInterval = Duration(milliseconds: 30);
+  static const searchHighlight = Duration(seconds: 2);
+  static const sessionSave = Duration(seconds: 30);
+}
+
+// ═══════════════════════════════════════════
+//  阅读器配置
+// ═══════════════════════════════════════════
+
+/// 阅读器默认值（单一来源，消除 read_config.dart 与 provider 的重复）
+class ReaderDefaults {
+  ReaderDefaults._();
+
+  static const double fontSize = 18.0;
+  static const double lineHeight = 1.8;
+  static const double paragraphSpacing = 0.5;
+  static const double letterSpacing = 0.0;
+  static const double pagePaddingH = 20.0;
+  static const double pagePaddingV = 40.0;
+  static const int preloadCount = 3;
+}
+
+/// 阅读器背景色预设
+class ReaderColors {
+  ReaderColors._();
+
+  static const beige = Color(0xFFF5F5DC);
+  static const white = Color(0xFFFFFFFF);
+  static const lightGreen = Color(0xFFE8F5E9);
+  static const lightBlue = Color(0xFFE3F2FD);
+  static const lightOrange = Color(0xFFFFF3E0);
+  static const lightPurple = Color(0xFFF3E5F5);
+  static const nightBg = Color(0xFF1E1E1E);
+  static const nightText = Color(0xFFE0E0E0);
+  static const defaultText = Color(0xFF333333);
+
+  /// 预设色 → 中文名映射
+  static final Map<Color, String> names = {
+    beige: '米黄',
+    white: '纯白',
+    lightGreen: '浅绿',
+    lightBlue: '浅蓝',
+    lightOrange: '浅橙',
+    lightPurple: '浅紫',
+  };
+
+  /// 根据颜色获取中文名，未知颜色返回 null
+  static String? getName(Color color) => names[color];
+}
+
+// ═══════════════════════════════════════════
+//  列表 / 网格
+// ═══════════════════════════════════════════
+
+/// 列表项固定高度
+class ListItemHeight {
+  ListItemHeight._();
+
+  static const double chapter = 56.0;
+  static const double searchResult = 64.0;
+}
+
+/// 书架/搜索网格配置
+class BookshelfGrid {
+  BookshelfGrid._();
+
+  static const double aspectRatio = 0.7;
+  static const double spacing = 8.0;
+  static const int minColumns = 3;
+  static const int maxColumns = 10;
+}

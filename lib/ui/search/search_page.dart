@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
+import '../../data/dao/cookie_dao.dart';
+import '../../data/database/app_database.dart' hide Book;
 import '../../providers/search_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../model/explore_url_item.dart';
+import '../source/book_source_login_page.dart';
 import 'search_result_page.dart';
 import 'explore_page.dart';
 
@@ -86,7 +90,7 @@ class _SearchPageState extends State<SearchPage> {
       children: [
         if (provider.searchHistory.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -132,6 +136,19 @@ class _SearchPageState extends State<SearchPage> {
           ),
         ),
       ],
+    );
+  }
+
+  void _loginSource(dynamic source) {
+    final db = context.read<AppDatabase>();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BookSourceLoginPage(
+          source: source,
+          cookieDao: CookieDao(db),
+        ),
+      ),
     );
   }
 
@@ -346,9 +363,26 @@ class _SearchPageState extends State<SearchPage> {
                           subtitle: source.bookSourceGroup != null
                               ? Text(source.bookSourceGroup!, style: const TextStyle(fontSize: 12))
                               : null,
-                          trailing: hasCategories
-                              ? Icon(isExpanded ? Icons.expand_less : Icons.chevron_right)
-                              : const Icon(Icons.chevron_right),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // 登录按钮（有 loginUrl 时显示）
+                              if (source.loginUrl != null && source.loginUrl!.isNotEmpty)
+                                IconButton(
+                                  icon: Icon(
+                                    Icons.login,
+                                    size: 18,
+                                    color: Colors.grey[600],
+                                  ),
+                                  tooltip: '登录',
+                                  onPressed: () => _loginSource(source),
+                                ),
+                              Icon(
+                                isExpanded ? Icons.expand_less : Icons.chevron_right,
+                                color: Colors.grey,
+                              ),
+                            ],
+                          ),
                           onTap: () {
                             if (hasCategories) {
                               setState(() {

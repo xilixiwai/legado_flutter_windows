@@ -40,18 +40,22 @@ class _BookSourcePageState extends State<BookSourcePage> {
           if (_isMultiSelectMode) ...[
             IconButton(
               icon: const Icon(Icons.select_all),
+              tooltip: '全选',
               onPressed: _selectAll,
             ),
             IconButton(
               icon: const Icon(Icons.delete),
+              tooltip: '删除选中',
               onPressed: _deleteSelected,
             ),
             IconButton(
               icon: const Icon(Icons.check_box),
+              tooltip: '启用选中',
               onPressed: _enableSelected,
             ),
             IconButton(
               icon: const Icon(Icons.close),
+              tooltip: '取消多选',
               onPressed: () => setState(() {
                 _isMultiSelectMode = false;
                 _selectedUrls.clear();

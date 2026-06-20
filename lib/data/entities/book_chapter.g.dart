@@ -22,6 +22,8 @@ BookChapter _$BookChapterFromJson(Map<String, dynamic> json) => BookChapter(
   end: (json['end'] as num?)?.toInt(),
   startFragmentId: json['startFragmentId'] as String?,
   endFragmentId: json['endFragmentId'] as String?,
+  level: (json['level'] as num?)?.toInt() ?? 1,
+  parentId: json['parentId'] as String?,
   variable: json['variable'] as String?,
 );
 
@@ -42,5 +44,7 @@ Map<String, dynamic> _$BookChapterToJson(BookChapter instance) =>
       'end': instance.end,
       'startFragmentId': instance.startFragmentId,
       'endFragmentId': instance.endFragmentId,
+      'level': instance.level,
+      'parentId': instance.parentId,
       'variable': instance.variable,
     };

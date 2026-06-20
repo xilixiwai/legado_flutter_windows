@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../model/online_tts_service.dart';
 import '../../providers/tts_provider.dart';
 
@@ -16,6 +17,11 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('朗读设置'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
@@ -204,7 +210,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
       return Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               children: [
                 const Text('暂无在线 TTS 引擎', style: TextStyle(color: Colors.grey)),
@@ -330,6 +336,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
           ],
         ),
         trailing: PopupMenuButton<String>(
+          tooltip: '更多操作',
           onSelected: (action) => _handleAction(action, engine),
           itemBuilder: (context) => [
             const PopupMenuItem(value: 'edit', child: Text('编辑')),
@@ -446,6 +453,11 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? '编辑引擎' : '添加引擎'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           TextButton(
             onPressed: _save,
@@ -456,7 +468,7 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
             TextFormField(
               controller: _nameController,

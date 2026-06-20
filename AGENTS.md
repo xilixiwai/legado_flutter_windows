@@ -1,0 +1,189 @@
+# AGENTS.md — AI 开发指南
+
+本文件帮助 AI 编程工具快速理解项目结构和开发规范。
+
+## 项目简介
+
+Legado 阅读 Windows 桌面版，基于 Flutter 的多源网络小说阅读器。
+
+- **技术栈**: Flutter 3.12+ / Dart 3.x
+- **平台**: Windows Desktop
+- **状态管理**: Provider + ChangeNotifier
+- **数据库**: Drift (SQLite)，schemaVersion = 4
+- **网络**: Dio
+- **解析引擎**: XPath / JsonPath / Jsoup / 正则 / JavaScript
+
+## 目录结构
+
+```
+lib/
+├── main.dart                 # 入口，Provider 注册，路由
+├── analyzer/                 # 书源规则解析引擎
+├── data/
+│   ├── database/             # Drift 数据库（表定义 + 迁移）
+│   │   ├── tables/           # 表定义文件
+│   │   └── app_database.dart # 数据库主类，schemaVersion，迁移策略
+│   ├── entities/             # 数据实体（Book, BookChapter, BookSource...）
+│   └── dao/                  # 数据访问对象
+├── model/                    # 业务逻辑层
+│   ├── local_book/           # 本地书籍（TXT/EPUB 解析）
+│   ├── book_chapter_list.dart
+│   ├── book_content.dart
+│   ├── chapter_preloader.dart
+│   └── content_processor.dart
+├── providers/                # 状态管理（12 个 Provider）
+├── ui/                       # 界面层
+│   ├── bookshelf/            # 书架
+│   ├── reader/               # 阅读器（最复杂的模块）
+│   ├── search/               # 搜索
+│   ├── source/               # 书源管理
+│   ├── settings/             # 设置
+│   ├── book_info/            # 书籍详情
+│   └── rss/                  # RSS
+└── utils/                    # 工具类
+```
+
+## 常用命令
+
+```bash
+# 运行应用
+flutter run
+
+# 静态分析
+dart analyze lib/
+
+# 运行测试
+flutter test
+
+# 生成 Drift / JSON 序列化代码
+dart run build_runner build --delete-conflicting-outputs
+
+# 仅分析单个文件
+dart analyze lib/path/to/file.dart
+```
+
+## 开发规范
+
+### 数据流架构
+
+```
+UI (Consumer<Provider>)
+  ↓ 调用方法
+Provider (ChangeNotifier)
+  ↓ 调用 DAO / Service
+DAO (DriftAccessor) → Database
+Service (Model 层) → 网络 / 文件
+```
+
+### 修改数据库表的流程
+
+1. 修改 `lib/data/database/tables/xxx_table.dart` 添加列
+2. 修改 `lib/data/database/app_database.dart`：
+   - 递增 `schemaVersion`
+   - 在 `onUpgrade` 中添加 `m.addColumn()` 迁移代码
+3. 修改对应的 `lib/data/entities/xxx.dart` 实体类
+4. 运行 `dart run build_runner build` 重新生成代码
+5. 更新 `lib/providers/xxx_provider.dart` 中的 `_fromDbModel` 和 `_toCompanion`
+
+### Provider 规范
+
+- 每个 Provider 继承 `ChangeNotifier`
+- 状态变更后必须调用 `notifyListeners()`
+- 异步操作用 `_isLoading` 标记加载状态
+- UI 层通过 `Consumer<XxxProvider>` 或 `context.read<XxxProvider>()` 访问
+- 跨 Provider 依赖：在 UI 层协调，不在 Provider 构造函数中注入
+
+### 阅读器模块注意事项
+
+`lib/ui/reader/read_page.dart` 是最复杂的文件（3000+ 行），包含：
+- 章节加载与分页
+- 翻页逻辑（上下章、跳过卷标题）
+- TTS 朗读控制
+- 搜索功能
+- 书签管理
+- 阅读会话追踪
+
+修改阅读器时需注意：
+- `_chapters` 是本地书籍章节列表（`ChapterInfo`）
+- `_onlineChapters` 是在线书源章节列表（`BookChapter`）
+- 卷标题（`isVolume = true`）在翻页、搜索、字数预加载中应被跳过
+- 使用 `_findNextChapterIndex()` / `_findPreviousChapterIndex()` 进行章节导航
+
+### 本地书籍章节解析
+
+`lib/model/local_book/txt_parser.dart`：
+- `_chapterPatterns`：章节标题正则列表
+- `_volumePatterns`：卷标题正则列表
+- `_isChapterTitle()`：检测章标题
+- `_isVolumeTitle()`：检测卷标题
+- `_extractTitle()`：去除标题末尾标点
+- `fullScanChapters()`：全文章节扫描，返回 `ChapterOffset` 列表
+
+修改解析逻辑后，需要在测试样本 `test/fixtures/sample_chapters.txt` 中验证。
+
+### 调试日志
+
+使用 `lib/utils/logger.dart` 中的 `LogHelper`：
+```dart
+LogHelper.debug('调试信息');
+LogHelper.info('运行信息');
+LogHelper.warning('警告', error: e);
+LogHelper.error('错误', error: e, stackTrace: st);
+```
+
+避免在 build 路径中使用 `print()`，会导致日志泛滥。
+
+### 代码生成
+
+以下文件由 `build_runner` 自动生成，**不要手动编辑**：
+- `*.g.dart`（Drift 数据库代码、JSON 序列化）
+- `*.freezed.dart`（不可变数据类）
+
+修改源文件后运行：
+```bash
+dart run build_runner build --delete-conflicting-outputs
+```
+
+## 关键数据流
+
+### 在线书籍阅读
+```
+SearchProvider → BookInfoPage → ChapterProvider
+  → BookChapterListService (获取目录)
+  → ReadPage → BookContentService (获取内容)
+  → ChapterPreloader (预加载)
+```
+
+### 本地书籍阅读
+```
+BookshelfProvider.importLocalBook()
+  → LocalBookImportService (保存到 DB)
+  → ReadPage → TxtParser.fullScanChapters() (扫描章节)
+  → LocalBookReaderService (读取内容)
+```
+
+### 数据备份/恢复
+```
+SettingsPage → BackupService.backupData() / restoreData()
+  → 直接操作 DB (raw SQL)
+  → 完成后调用 BookshelfProvider.refreshBooks() 刷新 UI
+```
+
+## 测试
+
+```bash
+# 运行所有测试
+flutter test
+
+# 运行单个测试文件
+flutter test test/local_book/txt_parser_test.dart
+
+# 运行指定测试用例
+flutter test --plain-name "测试名称"
+```
+
+测试文件位于 `test/` 目录，按模块组织。
+
+## 详细文档
+
+完整的项目结构和文件表见 `PROJECT_MAP.md`。

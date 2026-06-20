@@ -1,13 +1,23 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import '../../data/entities/book.dart';
+import '../../data/entities/book_chapter.dart';
 import '../../data/entities/bookmark.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../model/local_book/local_book_reader_service.dart';
+import '../../config/app_constants.dart';
 import '../../model/text_search_service.dart';
+import '../../utils/logger.dart';
 
 class ReaderDrawer extends StatefulWidget {
   final List<dynamic> chapters;
   final int currentChapterIndex;
   final List<Bookmark> bookmarks;
+  final Book? book;
+  final CacheDao? cacheDao;
+  final Map<int, int> chapterWordCounts;
   final VoidCallback onClose;
   final void Function(int index) onChapterTap;
   final void Function(Bookmark bookmark) onBookmarkTap;
@@ -27,6 +37,9 @@ class ReaderDrawer extends StatefulWidget {
     required this.chapters,
     required this.currentChapterIndex,
     required this.bookmarks,
+    this.book,
+    this.cacheDao,
+    this.chapterWordCounts = const {},
     required this.onClose,
     required this.onChapterTap,
     required this.onBookmarkTap,
@@ -45,6 +58,24 @@ class ReaderDrawer extends StatefulWidget {
 }
 
 class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderStateMixin {
+  /// 章节列表项固定高度（用于滚动定位计算）
+  static const double _chapterTileHeight = ListItemHeight.chapter;
+  /// 搜索结果列表项固定高度
+  static const double _searchResultTileHeight = ListItemHeight.searchResult;
+
+  /// 日志去重：记录上次输出时间
+  static final Map<String, int> _lastLogTime = {};
+
+  /// 输出日志（带去重，避免短时间内重复输出）
+  static void _logOnce(String key, String message, {int intervalMs = 2000}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (_lastLogTime.containsKey(key) && now - _lastLogTime[key]! < intervalMs) {
+      return;
+    }
+    _lastLogTime[key] = now;
+    LogHelper.debug(message);
+  }
+
   late TabController _tabController;
   final _searchController = TextEditingController();
   final _searchScrollController = ScrollController();
@@ -56,11 +87,16 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
   String _lastSearchKeyword = '';
   Timer? _searchThrottle;
   final List<SearchHit> _pendingBatch = [];
+  /// 缓存状态：true=已缓存，false=未缓存
+  final Map<int, bool> _cacheStatus = {};
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this, initialIndex: widget.initialTab.clamp(0, 2));
+
+    // 批量查询缓存状态
+    _batchCheckCacheStatus();
 
     // 恢复持久化的搜索结果
     if (widget.initialSearchResults.isNotEmpty) {
@@ -82,26 +118,71 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     }
 
     // 自动滚动到当前章节
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      print('[目录滚动] postFrameCallback 触发, currentChapterIndex=${widget.currentChapterIndex}, chapters=${widget.chapters.length}');
-      _scrollToCurrentChapter();
-    });
+    _scrollToCurrentChapter();
   }
 
   void _scrollToCurrentChapter() {
     final index = widget.currentChapterIndex;
-    final hasClients = _chapterScrollController.hasClients;
-    print('[目录滚动] _scrollToCurrentChapter: index=$index, hasClients=$hasClients, chapters=${widget.chapters.length}');
-    if (index >= 0 && index < widget.chapters.length && hasClients) {
-      final itemOffset = index * 44.0; // itemExtent = 44
+    _logOnce('scroll_start', '[目录滚动] _scrollToCurrentChapter: index=$index, chapters=${widget.chapters.length}');
+    if (index < 0 || index >= widget.chapters.length) {
+      _logOnce('scroll_invalid', '[目录滚动] 跳过: index=$index 无效');
+      return;
+    }
+
+    _doScrollToChapter(index, retryCount: 0);
+  }
+
+  /// 公开方法：滚动到当前章节（供父级调用）
+  void scrollToCurrentChapter() {
+    _scrollToCurrentChapter();
+  }
+
+  /// 执行滚动到指定章节（带重试机制，确保 ListView 已完成布局）
+  void _doScrollToChapter(int index, {int retryCount = 0}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      if (!_chapterScrollController.hasClients) {
+        // ListView 尚未完成布局，最多重试 3 次
+        if (retryCount < 3) {
+          _logOnce('scroll_retry_$retryCount', '[目录滚动] ScrollController 未就绪，重试 ${retryCount + 1}/3');
+          _doScrollToChapter(index, retryCount: retryCount + 1);
+        } else {
+          _logOnce('scroll_give_up', '[目录滚动] ScrollController 始终未就绪，放弃滚动');
+        }
+        return;
+      }
+
+      final itemOffset = index * _chapterTileHeight;
       final viewportHeight = _chapterScrollController.position.viewportDimension;
       final maxScroll = _chapterScrollController.position.maxScrollExtent;
-      final targetOffset = (itemOffset - viewportHeight / 2 + 22).clamp(0.0, maxScroll);
-      print('[目录滚动] 计算偏移: itemOffset=$itemOffset, viewportHeight=$viewportHeight, maxScroll=$maxScroll, targetOffset=$targetOffset');
-      _chapterScrollController.jumpTo(targetOffset);
-      print('[目录滚动] jumpTo 完成');
-    } else {
-      print('[目录滚动] 跳过: index=$index 无效或无 clients');
+      final currentOffset = _chapterScrollController.offset;
+
+      // 只有当章节不在可视区域内时才滚动
+      final isVisible = itemOffset >= currentOffset &&
+          itemOffset <= currentOffset + viewportHeight - _chapterTileHeight;
+      if (!isVisible) {
+        final targetOffset = (itemOffset - viewportHeight / 3).clamp(0.0, maxScroll);
+        _logOnce('scroll_target', '[目录滚动] 滚动到 targetOffset=$targetOffset');
+        _chapterScrollController.animateTo(
+          targetOffset,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+        );
+      } else {
+        _logOnce('scroll_visible', '[目录滚动] 章节已在可视区域内，跳过滚动');
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(ReaderDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 章节列表加载完成或当前章节变化时，重新滚动
+    if (widget.chapters.length != oldWidget.chapters.length ||
+        widget.currentChapterIndex != oldWidget.currentChapterIndex) {
+      _logOnce('scroll_update', '[目录滚动] didUpdateWidget: chapters ${oldWidget.chapters.length} -> ${widget.chapters.length}, index ${oldWidget.currentChapterIndex} -> ${widget.currentChapterIndex}');
+      _scrollToCurrentChapter();
     }
   }
 
@@ -184,14 +265,14 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
 
   void _scrollToCurrentHit() {
     if (_searchHitIndex < 0 || !_searchScrollController.hasClients) return;
-    final target = (_searchHitIndex * 64.0).clamp(
+    final target = (_searchHitIndex * _searchResultTileHeight).clamp(
       0.0,
       _searchScrollController.position.maxScrollExtent,
     );
     // 如果已在可见区域则不滚动
     final viewport = _searchScrollController.position.viewportDimension;
     final offset = _searchScrollController.offset;
-    if (target >= offset && target <= offset + viewport - 64) return;
+    if (target >= offset && target <= offset + viewport - _searchResultTileHeight) return;
 
     _searchScrollController.animateTo(
       target,
@@ -253,6 +334,52 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
 
   static const _chapterNormalStyle = TextStyle(fontSize: 13, color: Colors.black87);
   static const _chapterCurrentStyle = TextStyle(fontSize: 13, color: Colors.blue, fontWeight: FontWeight.bold);
+  static const _wordCountStyle = TextStyle(fontSize: 11, color: Colors.grey);
+
+  /// 检查章节是否已缓存
+  Future<bool> _isChapterCached(dynamic chapter) async {
+    if (widget.book == null || widget.cacheDao == null) return true;
+    // 本地书籍默认已缓存
+    if (widget.book!.origin == AppConstants.localOrigin || widget.book!.origin == AppConstants.localBookOrigin) return true;
+    // 在线书籍检查缓存（使用与 BookContentService 相同的 key 生成逻辑）
+    final hash = md5.convert(utf8.encode('${widget.book!.bookUrl}|${chapter.url}')).toString().substring(0, 12);
+    final cacheKey = 'content_$hash';
+    final cached = await widget.cacheDao!.getCacheValue(cacheKey);
+    return cached != null;
+  }
+
+  /// 批量查询所有章节的缓存状态
+  Future<void> _batchCheckCacheStatus() async {
+    if (widget.book == null || widget.cacheDao == null) return;
+    // 本地书籍默认全部已缓存
+    if (widget.book!.origin == AppConstants.localOrigin || widget.book!.origin == AppConstants.localBookOrigin) {
+      for (int i = 0; i < widget.chapters.length; i++) {
+        _cacheStatus[i] = true;
+      }
+      return;
+    }
+
+    // 在线书籍：批量查询
+    for (int i = 0; i < widget.chapters.length; i++) {
+      final chapter = widget.chapters[i];
+      _cacheStatus[i] = await _isChapterCached(chapter);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// 获取章节字数
+  String _getWordCount(dynamic chapter, int index) {
+    // 优先从缓存中获取
+    final cachedCount = widget.chapterWordCounts[index];
+    if (cachedCount != null && cachedCount > 0) {
+      return '$cachedCount';
+    }
+    // 否则从 chapter 对象获取
+    if (chapter is BookChapter && chapter.wordCount != null && chapter.wordCount!.isNotEmpty) {
+      return chapter.wordCount!;
+    }
+    return '';
+  }
 
   Widget _buildChapterList() {
     if (widget.chapters.isEmpty) {
@@ -263,23 +390,75 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
         ListView.builder(
           controller: _chapterScrollController,
           itemCount: widget.chapters.length,
-          itemExtent: 44.0,
+          itemExtent: _chapterTileHeight,
           itemBuilder: (context, index) {
             final chapter = widget.chapters[index];
             final isCurrent = index == widget.currentChapterIndex;
+            final isVolume = chapter.isVolume == true;
+            final wordCount = _getWordCount(chapter, index);
+
+            // 卷标题：加粗，无缩进，不同背景
+            if (isVolume) {
+              return Container(
+                color: Colors.grey[100],
+                child: Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    title: Text(
+                      chapter.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: Colors.black87,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () {
+                      // 点击卷标题：跳到该卷下第一章
+                      widget.onChapterTap(index);
+                      widget.onClose();
+                    },
+                  ),
+                ),
+              );
+            }
+
+            // 章标题：缩进
+            final isCached = _cacheStatus[index] ?? true;
             return ListTile(
               dense: true,
+              contentPadding: const EdgeInsets.only(left: 32, right: 16),
               selected: isCurrent,
               selectedTileColor: Colors.blue[50],
-              title: Text(
-                chapter.title,
-                style: isCurrent ? _chapterCurrentStyle : _chapterNormalStyle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    chapter.title,
+                    style: isCurrent ? _chapterCurrentStyle : _chapterNormalStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (wordCount.isNotEmpty)
+                    Text(
+                      '字数：$wordCount',
+                      style: _wordCountStyle,
+                    ),
+                ],
               ),
-              trailing: isCurrent
-                  ? const Icon(Icons.check_circle, size: 16, color: Colors.blue)
-                  : null,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!isCached)
+                    const Icon(Icons.cloud_outlined, size: 16, color: Colors.grey),
+                  if (isCurrent)
+                    const Icon(Icons.check_circle, size: 16, color: Colors.blue),
+                ],
+              ),
               onTap: () {
                 widget.onChapterTap(index);
                 widget.onClose();
@@ -293,7 +472,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
           right: 16,
           child: FloatingActionButton.small(
             onPressed: () {
-              print('[目录滚动] 用户点击「回到当前章节」按钮');
+              LogHelper.debug('[目录滚动] 用户点击「回到当前章节」按钮');
               _scrollToCurrentChapter();
             },
             tooltip: '回到当前章节',
@@ -319,7 +498,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     }
     return ListView.builder(
       itemCount: widget.bookmarks.length,
-      itemExtent: 56.0,
+      itemExtent: _chapterTileHeight,
       itemBuilder: (context, index) {
         final bookmark = widget.bookmarks[index];
         return ListTile(
@@ -430,7 +609,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                   child: ListView.builder(
                     controller: _searchScrollController,
                     itemCount: _searchResults.length,
-                    itemExtent: 64.0,
+                    itemExtent: _searchResultTileHeight,
                     addAutomaticKeepAlives: false,
                     addRepaintBoundaries: true,
                     itemBuilder: (context, index) {

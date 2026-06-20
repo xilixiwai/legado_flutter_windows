@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import '../../config/app_constants.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/replace_rule_provider.dart';
 import '../../providers/read_config_provider.dart';
@@ -27,6 +28,11 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('设置'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: ListView(
         children: [
@@ -231,9 +237,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     final result = await BackupService.restoreData(db);
                     if (context.mounted) {
                       if (result == 'ok') {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('数据恢复成功，重启应用后生效')),
-                        );
+                        // 刷新书架和分组
+                        await context.read<BookshelfProvider>().refreshBooks();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('数据恢复成功')),
+                          );
+                        }
                       } else if (result != '已取消') {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(result)),
@@ -387,8 +397,8 @@ class _SettingsPageState extends State<SettingsPage> {
               Text('${size.toInt()}'),
               Slider(
                 value: size,
-                min: 12,
-                max: 32,
+                min: AppFontSize.readerMin,
+                max: AppFontSize.readerMax,
                 divisions: 20,
                 onChanged: (v) => setDialogState(() => size = v),
               ),
@@ -544,12 +554,12 @@ class _SettingsPageState extends State<SettingsPage> {
   void _showBackgroundPicker(BuildContext context) {
     final provider = context.read<ReadConfigProvider>();
     final presets = [
-      const Color(0xFFF5F5DC), // 米黄
-      const Color(0xFFFFFFFF), // 纯白
-      const Color(0xFFE8F5E9), // 浅绿
-      const Color(0xFFE3F2FD), // 浅蓝
-      const Color(0xFFFFF3E0), // 浅橙
-      const Color(0xFFF3E5F5), // 浅紫
+      ReaderColors.beige,
+      ReaderColors.white,
+      ReaderColors.lightGreen,
+      ReaderColors.lightBlue,
+      ReaderColors.lightOrange,
+      ReaderColors.lightPurple,
     ];
     showDialog(
       context: context,
@@ -716,13 +726,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   String _getBackgroundColorName(Color color) {
-    if (color == const Color(0xFFF5F5DC)) return '米黄';
-    if (color == const Color(0xFFFFFFFF)) return '纯白';
-    if (color == const Color(0xFFE8F5E9)) return '浅绿';
-    if (color == const Color(0xFFE3F2FD)) return '浅蓝';
-    if (color == const Color(0xFFFFF3E0)) return '浅橙';
-    if (color == const Color(0xFFF3E5F5)) return '浅紫';
-    return '自定义';
+    return ReaderColors.getName(color) ?? '自定义';
   }
 
   String _getSortName(BookshelfSort sort) {
@@ -819,6 +823,10 @@ class _SettingsPageState extends State<SettingsPage> {
               Navigator.pop(context);
               try {
                 await BackupService.clearAllData(db);
+                // 刷新书架和分组
+                if (context.mounted) {
+                  await context.read<BookshelfProvider>().refreshBooks();
+                }
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('所有数据已清空')),

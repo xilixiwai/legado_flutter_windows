@@ -78,6 +78,11 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text('登录 - ${widget.source.bookSourceName}'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           if (_isInitialized)
             IconButton(
@@ -85,6 +90,11 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
               tooltip: '刷新',
               onPressed: () => _controller.reload(),
             ),
+          IconButton(
+            icon: const Icon(Icons.paste),
+            tooltip: '手动输入 Cookie',
+            onPressed: _showManualCookieDialog,
+          ),
           if (_isInitialized)
             IconButton(
               icon: _isSaving
@@ -118,6 +128,12 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                   launchUrl(Uri.parse(url));
                 }
               },
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.paste),
+              label: const Text('手动输入 Cookie'),
+              onPressed: _showManualCookieDialog,
             ),
           ],
         ),
@@ -180,6 +196,76 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showManualCookieDialog() {
+    final controller = TextEditingController();
+    final hostController = TextEditingController();
+    // 预填当前 URL 的 host
+    final uri = Uri.tryParse(_currentUrl);
+    if (uri != null && uri.host.isNotEmpty) {
+      hostController.text = uri.host;
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('手动输入 Cookie'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: hostController,
+              decoration: const InputDecoration(
+                labelText: '域名 (host)',
+                hintText: 'example.com',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(
+                labelText: 'Cookie 字符串',
+                hintText: 'key1=value1; key2=value2; ...',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 5,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final host = hostController.text.trim();
+              final cookie = controller.text.trim();
+              if (host.isEmpty || cookie.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('域名和 Cookie 不能为空')),
+                );
+                return;
+              }
+              await widget.cookieDao.saveCookie(host, cookie);
+              LogHelper.info('[登录] 手动保存 Cookie: $host');
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Cookie 已保存 ($host)')),
+                );
+                Future.delayed(const Duration(seconds: 1), () {
+                  if (mounted) Navigator.pop(context, true);
+                });
+              }
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
     );
   }
 

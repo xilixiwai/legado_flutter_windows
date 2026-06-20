@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:drift/drift.dart';
+import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../data/dao/book_chapter_dao.dart';
 import '../../data/entities/book.dart';
@@ -12,11 +13,17 @@ class ChapterInfo {
   final String title;
   final int startByte;
   final int endByte;
+  final bool isVolume;
+  final int level;
+  final String? parentId;
 
   const ChapterInfo({
     required this.title,
     required this.startByte,
     required this.endByte,
+    this.isVolume = false,
+    this.level = 1,
+    this.parentId,
   });
 }
 
@@ -38,6 +45,9 @@ class LocalBookReaderService {
         title: c.title,
         startByte: c.start ?? 0,
         endByte: c.end ?? 0,
+        isVolume: c.isVolume,
+        level: c.level,
+        parentId: c.parentId,
       )).toList();
     }
     return [];
@@ -95,6 +105,9 @@ class LocalBookReaderService {
       title: o.title,
       startByte: o.startByte,
       endByte: o.endByte,
+      isVolume: o.isVolume,
+      level: o.level,
+      parentId: o.parentId,
     )).toList();
     await _saveChapters(book.bookUrl, chapters);
     return chapters;
@@ -187,7 +200,7 @@ class LocalBookReaderService {
   }
 
   String _getFilePath(String bookUrl) {
-    return bookUrl.replaceFirst('local://', '');
+    return bookUrl.replaceFirst(AppConstants.localScheme, '');
   }
 
   Future<void> _saveChapters(String bookUrl, List<ChapterInfo> chapters) async {
@@ -204,6 +217,9 @@ class LocalBookReaderService {
         baseUrl: bookUrl,
         bookUrl: bookUrl,
         index: i,
+        isVolume: Value(chapter.isVolume),
+        level: Value(chapter.level),
+        parentId: Value(chapter.parentId),
         start: Value(chapter.startByte),
         end: Value(chapter.endByte),
       );

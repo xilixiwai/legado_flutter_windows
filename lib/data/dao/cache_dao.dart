@@ -24,7 +24,6 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
       (delete(caches)..where((t) => t.key.equals(key))).go();
 
   Future<void> saveCache(String key, String value, int deadline) async {
-    LogHelper.debug('[缓存DAO] 保存: key=$key, 长度=${value.length}, deadline=$deadline');
     await into(caches).insert(
       CachesCompanion.insert(
         key: key,
@@ -33,22 +32,17 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
       ),
       mode: InsertMode.insertOrReplace,
     );
-    LogHelper.debug('[缓存DAO] 保存成功: $key');
   }
 
   Future<String?> getCacheValue(String key) async {
-    LogHelper.debug('[缓存DAO] 查询: key=$key');
     final cache = await getCacheByKey(key);
     if (cache != null) {
       if (cache.deadline > 0 && cache.deadline < DateTime.now().millisecondsSinceEpoch) {
-        LogHelper.debug('[缓存DAO] 缓存已过期，删除: $key');
         await deleteCache(key);
         return null;
       }
-      LogHelper.debug('[缓存DAO] 命中: key=$key, 长度=${cache.value?.length ?? 0}');
       return cache.value;
     }
-    LogHelper.debug('[缓存DAO] 未命中: $key');
     return null;
   }
 

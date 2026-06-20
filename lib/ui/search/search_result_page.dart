@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/search_result_aggregator.dart';
 import '../../providers/book_source_provider.dart';
@@ -93,7 +94,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
         if (index == widget.results.length) {
           return const Center(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: EdgeInsets.all(AppSpacing.lg),
               child: CircularProgressIndicator(),
             ),
           );
@@ -110,9 +111,9 @@ class _SearchResultPageState extends State<SearchResultPage> {
       padding: const EdgeInsets.all(8),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
-        childAspectRatio: 0.7,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
+        childAspectRatio: BookshelfGrid.aspectRatio,
+        crossAxisSpacing: BookshelfGrid.spacing,
+        mainAxisSpacing: BookshelfGrid.spacing,
       ),
       itemCount: widget.results.length + (widget.isLoading ? 1 : 0),
       itemBuilder: (context, index) {

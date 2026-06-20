@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_constants.dart';
 import '../data/database/app_database.dart' hide Book, BookGroup;
 import '../data/dao/book_dao.dart';
 import '../data/dao/book_chapter_dao.dart';
@@ -33,7 +34,9 @@ class BookshelfProvider extends ChangeNotifier {
   bool _isImporting = false;
   int _gridColumnCount = 4;
   String _searchKeyword = '';
-  int _rebuildGeneration = 0; // 用于异步重建的版本号，防止过时回调覆盖新数据
+  int _rebuildGeneration = 0;
+  bool _needsRefresh = false; // 阅读中标记需要刷新
+  bool _isBookshelfVisible = false; // 书架页面是否可见
 
   BookshelfProvider(this._database) {
     _bookDao = BookDao(_database);
@@ -71,9 +74,8 @@ class BookshelfProvider extends ChangeNotifier {
       final dbBooks = await _bookDao.getAllBooks();
       _allBooks = dbBooks.map((db) => _fromDbModel(db)).toList();
       await _applyGroupFilter();
-      LogHelper.info('加载书架: ${_allBooks.length} 本书');
     } catch (e) {
-      LogHelper.error('加载书架失败', error: e);
+      LogHelper.error('[Bookshelf] 加载书架失败', error: e);
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -86,7 +88,7 @@ class BookshelfProvider extends ChangeNotifier {
       _groups = await _groupDao.getAllGroupsSorted();
       notifyListeners();
     } catch (e) {
-      LogHelper.error('加载分组失败', error: e);
+      LogHelper.error('[Bookshelf] 加载分组失败', error: e);
     }
   }
 
@@ -94,13 +96,13 @@ class BookshelfProvider extends ChangeNotifier {
   Future<void> selectGroup(int groupId) async {
     _rebuildGeneration++;
     final gen = _rebuildGeneration;
-    LogHelper.info('[书架] 切换分组(#$gen): $_selectedGroupId -> $groupId, 当前搜索: "$_searchKeyword"');
+    LogHelper.info('[Bookshelf] 切换分组(#$gen): $_selectedGroupId -> $groupId, 当前搜索: "$_searchKeyword"');
     _selectedGroupId = groupId;
     await _applyGroupFilter(gen);
     if (gen == _rebuildGeneration) {
       notifyListeners();
     } else {
-      LogHelper.info('[书架] 切换分组(#$gen) notifyListeners 跳过: 已被 #$_rebuildGeneration 取代');
+      LogHelper.info('[Bookshelf] 切换分组(#$gen) notifyListeners 跳过: 已被 #$_rebuildGeneration 取代');
     }
   }
 
@@ -108,6 +110,105 @@ class BookshelfProvider extends ChangeNotifier {
   Future<void> refreshBooks() async {
     await loadBooks();
     await loadGroups();
+  }
+
+  /// 将书籍添加到内存列表并刷新 UI（供外部插入数据库后调用）
+  void addBookToList(Book book) {
+    if (!_allBooks.any((b) => b.bookUrl == book.bookUrl)) {
+      _allBooks.add(book);
+    }
+    _rebuildBooksList();
+    // 同步刷新分组计数
+    loadGroups();
+  }
+
+  /// 阅读中更新进度（只更新内存，不重建列表）
+  void updateBookProgress(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
+    final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
+    if (index >= 0) {
+      _allBooks[index] = _allBooks[index].copyWith(
+        durChapterIndex: chapterIndex,
+        durChapterPos: chapterPos,
+        durChapterTitle: chapterTitle,
+        durChapterTime: DateTime.now().millisecondsSinceEpoch,
+      );
+      _needsRefresh = true;
+    }
+  }
+
+  /// 退出阅读器：保存进度到数据库，标记需要刷新
+  Future<void> exitReader(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) async {
+    try {
+      await _bookDao.updateBookProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+      // 同步更新内存
+      final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
+      if (index >= 0) {
+        _allBooks[index] = _allBooks[index].copyWith(
+          durChapterIndex: chapterIndex,
+          durChapterPos: chapterPos,
+          durChapterTitle: chapterTitle,
+          durChapterTime: DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+      _needsRefresh = true;
+      // 如果书架可见，立即刷新
+      if (_isBookshelfVisible) {
+        await loadBooks();
+      }
+    } catch (e) {
+      LogHelper.error('[Bookshelf] exitReader 失败', error: e);
+    }
+  }
+
+  /// 同步更新书籍进度（用于 dispose 中，确保保存完成）
+  void updateBookProgressSync(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
+    try {
+      // 使用 microtask 确保在当前同步代码块后执行
+      Future.microtask(() async {
+        try {
+          await _bookDao.updateBookProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+          LogHelper.info('[Bookshelf] 同步保存进度成功: $bookUrl, 章节=$chapterIndex');
+        } catch (e) {
+          LogHelper.error('[Bookshelf] 同步保存进度失败', error: e);
+        }
+      });
+
+      // 同步更新内存（立即生效）
+      final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
+      if (index >= 0) {
+        _allBooks[index] = _allBooks[index].copyWith(
+          durChapterIndex: chapterIndex,
+          durChapterPos: chapterPos,
+          durChapterTitle: chapterTitle,
+          durChapterTime: DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+      _needsRefresh = true;
+    } catch (e) {
+      LogHelper.error('[Bookshelf] updateBookProgressSync 失败', error: e);
+    }
+  }
+
+  /// 标记需要刷新（用于阅读器退出时）
+  void markNeedsRefresh() {
+    _needsRefresh = true;
+    // 如果书架可见，立即刷新
+    if (_isBookshelfVisible) {
+      loadBooks();
+    }
+  }
+
+  /// 书架页面变为可见时调用
+  void onBookshelfVisible() {
+    _isBookshelfVisible = true;
+    if (_needsRefresh) {
+      loadBooks();
+    }
+  }
+
+  /// 书架页面变为不可见时调用
+  void onBookshelfHidden() {
+    _isBookshelfVisible = false;
   }
 
   /// 根据选中分组筛选书籍
@@ -120,17 +221,15 @@ class BookshelfProvider extends ChangeNotifier {
 
       // 检查是否已过时
       if (gen != null && gen != _rebuildGeneration) {
-        LogHelper.info('[书架] 分组筛选取消(#$gen): 已被 #$_rebuildGeneration 取代');
+        LogHelper.info('[Bookshelf] 分组筛选取消(#$gen): 已被 #$_rebuildGeneration 取代');
         return;
       }
 
       final urlSet = bookUrls.toSet();
       _books = _allBooks.where((b) => urlSet.contains(b.bookUrl)).toList();
     }
-    LogHelper.info('[书架] 分组筛选${gen != null ? "(#$gen)" : ""}: groupId=$_selectedGroupId, 全量=${_allBooks.length}, 分组后=${_books.length}');
     _applySearchFilter();
     _applySorting();
-    LogHelper.info('[书架] 最终列表${gen != null ? "(#$gen)" : ""}: ${_books.length} 本 (搜索词: "$_searchKeyword", 筛选前: $beforeCount)');
   }
 
   void _applySorting() {
@@ -150,14 +249,12 @@ class BookshelfProvider extends ChangeNotifier {
 
   /// 搜索过滤
   void setSearchKeyword(String keyword) {
-    LogHelper.info('[书架] 设置搜索词: "$_searchKeyword" -> "$keyword", 分组=$_selectedGroupId, 全量=${_allBooks.length}');
     _searchKeyword = keyword;
     _rebuildBooksList();
   }
 
   /// 清除搜索
   void clearSearch() {
-    LogHelper.info('[书架] 清除搜索: "$_searchKeyword" -> "", 分组=$_selectedGroupId');
     _searchKeyword = '';
     _rebuildBooksList();
   }
@@ -166,13 +263,11 @@ class BookshelfProvider extends ChangeNotifier {
   void _rebuildBooksList() {
     _rebuildGeneration++;
     final gen = _rebuildGeneration;
-    LogHelper.info('[书架] 重建列表(#$gen): 分组=$_selectedGroupId, 搜索="$_searchKeyword", 全量=${_allBooks.length}');
     // 从全量列表重新分组筛选
     if (_selectedGroupId == BookGroup.idAll) {
       _books = List.from(_allBooks);
       _applySearchFilter();
       _applySorting();
-      LogHelper.info('[书架] 重建完成(#$gen): ${_books.length} 本');
       notifyListeners();
     } else {
       // 分组筛选需要异步查询，使用 generation 防止过时回调
@@ -181,32 +276,28 @@ class BookshelfProvider extends ChangeNotifier {
   }
 
   Future<void> _rebuildBooksListAsync(int gen) async {
-    LogHelper.info('[书架] 异步重建开始(#$gen): 分组=$_selectedGroupId, 搜索="$_searchKeyword"');
     final bookUrls = await _groupDao.getBookUrlsInGroup(_selectedGroupId);
     final urlSet = bookUrls.toSet();
 
     // 检查是否已过时（期间有新的重建请求）
     if (gen != _rebuildGeneration) {
-      LogHelper.info('[书架] 异步重建取消(#$gen): 已被 #$_rebuildGeneration 取代');
+      LogHelper.info('[Bookshelf] 异步重建取消(#$gen): 已被 #$_rebuildGeneration 取代');
       return;
     }
 
     _books = _allBooks.where((b) => urlSet.contains(b.bookUrl)).toList();
     _applySearchFilter();
     _applySorting();
-    LogHelper.info('[书架] 异步重建完成(#$gen): ${_books.length} 本');
     notifyListeners();
   }
 
   void _applySearchFilter() {
     if (_searchKeyword.isNotEmpty) {
-      final beforeCount = _books.length;
       final query = _searchKeyword.toLowerCase();
       _books = _books.where((book) =>
         book.name.toLowerCase().contains(query) ||
         book.author.toLowerCase().contains(query)
       ).toList();
-      LogHelper.info('[书架] 搜索过滤: "$_searchKeyword", $beforeCount -> ${_books.length} 本');
     }
   }
 
@@ -237,7 +328,7 @@ class BookshelfProvider extends ChangeNotifier {
     return Book(
       bookUrl: dbBook.bookUrl ?? '',
       tocUrl: dbBook.tocUrl ?? '',
-      origin: dbBook.origin ?? 'loc_book',
+      origin: dbBook.origin ?? AppConstants.localBookOrigin,
       originName: dbBook.originName ?? '',
       name: dbBook.name ?? '',
       author: dbBook.author ?? '',
@@ -299,7 +390,7 @@ class BookshelfProvider extends ChangeNotifier {
       }
       return null;
     } catch (e) {
-      LogHelper.error('导入本地书籍失败', error: e);
+      LogHelper.error('[Bookshelf] 导入本地书籍失败', error: e);
       return null;
     } finally {
       _isImporting = false;
@@ -319,7 +410,7 @@ class BookshelfProvider extends ChangeNotifier {
       }
       return null;
     } catch (e) {
-      LogHelper.error('导入文件失败', error: e);
+      LogHelper.error('[Bookshelf] 导入文件失败', error: e);
       return null;
     } finally {
       _isImporting = false;
@@ -344,7 +435,7 @@ class BookshelfProvider extends ChangeNotifier {
             fail++;
           }
         } catch (e) {
-          LogHelper.error('导入文件失败: ${file.path}', error: e);
+          LogHelper.error('[Bookshelf] 导入文件失败: ${file.path}', error: e);
           fail++;
         }
       }
@@ -354,19 +445,6 @@ class BookshelfProvider extends ChangeNotifier {
       notifyListeners();
     }
     return (success, fail);
-  }
-
-  void updateBookProgress(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
-    final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
-    if (index >= 0) {
-      _allBooks[index] = _allBooks[index].copyWith(
-        durChapterIndex: chapterIndex,
-        durChapterPos: chapterPos,
-        durChapterTitle: chapterTitle,
-        durChapterTime: DateTime.now().millisecondsSinceEpoch,
-      );
-      // 阅读过程中只更新内存，不重建书架（退出阅读器时由 dispose 刷新）
-    }
   }
 
   Future<void> deleteBook(String bookUrl) async {
@@ -388,10 +466,10 @@ class BookshelfProvider extends ChangeNotifier {
       _allBooks.removeWhere((b) => b.bookUrl == bookUrl);
       _books.removeWhere((b) => b.bookUrl == bookUrl);
       notifyListeners();
-      LogHelper.info('删除书籍: $bookUrl');
+      await loadGroups(); // 刷新分组计数
       _deleteCacheFile(bookUrl);
     } catch (e) {
-      LogHelper.error('删除书籍失败', error: e);
+      LogHelper.error('[Bookshelf] 删除书籍失败', error: e);
     }
   }
 
@@ -408,7 +486,7 @@ class BookshelfProvider extends ChangeNotifier {
         epubCache.deleteSync();
       }
     } catch (e) {
-      LogHelper.warning('清理缓存文件失败', error: e);
+      LogHelper.warning('[Bookshelf] 清理缓存文件失败', error: e);
     }
   }
 
@@ -421,7 +499,7 @@ class BookshelfProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      LogHelper.error('更新书籍分组失败', error: e);
+      LogHelper.error('[Bookshelf] 更新书籍分组失败', error: e);
     }
   }
 

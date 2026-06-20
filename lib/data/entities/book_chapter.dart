@@ -19,6 +19,8 @@ class BookChapter {
   final int? end;
   final String? startFragmentId;
   final String? endFragmentId;
+  final int level;
+  final String? parentId;
   final String? variable;
 
   const BookChapter({
@@ -37,6 +39,8 @@ class BookChapter {
     this.end,
     this.startFragmentId,
     this.endFragmentId,
+    this.level = 1,
+    this.parentId,
     this.variable,
   });
 
@@ -60,6 +64,8 @@ class BookChapter {
     int? end,
     String? startFragmentId,
     String? endFragmentId,
+    int? level,
+    String? parentId,
     String? variable,
   }) {
     return BookChapter(
@@ -78,6 +84,8 @@ class BookChapter {
       end: end ?? this.end,
       startFragmentId: startFragmentId ?? this.startFragmentId,
       endFragmentId: endFragmentId ?? this.endFragmentId,
+      level: level ?? this.level,
+      parentId: parentId ?? this.parentId,
       variable: variable ?? this.variable,
     );
   }

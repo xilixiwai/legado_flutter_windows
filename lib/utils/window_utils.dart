@@ -9,23 +9,28 @@ class WindowUtils {
   static const double _defaultHeight = 800;
 
   static Future<void> initWindow() async {
-    await windowManager.ensureInitialized();
+    try {
+      await windowManager.ensureInitialized();
 
-    const windowOptions = WindowOptions(
-      size: Size(_defaultWidth, _defaultHeight),
-      minimumSize: Size(_minWidth, _minHeight),
-      center: true,
-      title: 'Legado 阅读',
-      titleBarStyle: TitleBarStyle.normal,
-    );
+      const windowOptions = WindowOptions(
+        size: Size(_defaultWidth, _defaultHeight),
+        minimumSize: Size(_minWidth, _minHeight),
+        center: true,
+        title: 'Legado 阅读',
+        titleBarStyle: TitleBarStyle.normal,
+      );
 
-    await windowManager.waitUntilReadyToShow(windowOptions, () async {
-      await windowManager.show();
-      await windowManager.focus();
-    });
+      await windowManager.waitUntilReadyToShow(windowOptions, () async {
+        await windowManager.show();
+        await windowManager.focus();
+      });
 
-    // 确保最小尺寸被系统强制执行（部分 Windows 环境首次设置可能不生效）
-    await windowManager.setMinimumSize(const Size(_minWidth, _minHeight));
+      // 确保最小尺寸被系统强制执行（部分 Windows 环境首次设置可能不生效）
+      await windowManager.setMinimumSize(const Size(_minWidth, _minHeight));
+    } catch (e) {
+      // 子窗口中 window_manager 未注册，跳过初始化
+      print('[WindowUtils] initWindow 跳过（可能是子窗口）: $e');
+    }
   }
 
   static Future<void> setWindowSize(Size size) async {

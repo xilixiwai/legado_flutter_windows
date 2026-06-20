@@ -70,8 +70,6 @@ class AnalyzeRule {
     dynamic result = _content;
     if (result == null || ruleList.isEmpty) return '';
 
-    LogHelper.debug('[ANALYZE] _getString: 规则数量=${ruleList.length}');
-
     for (var i = 0; i < ruleList.length; i++) {
       final sourceRule = ruleList[i];
       _putRule(sourceRule.putMap);
@@ -80,7 +78,6 @@ class AnalyzeRule {
       if (sourceRule.rule.contains('{{')) {
         final templateResult = _processTemplate(sourceRule.rule, result);
         if (templateResult.isNotEmpty) {
-          LogHelper.debug('[ANALYZE] 模板处理成功');
           return templateResult;
         }
         continue;
@@ -97,7 +94,6 @@ class AnalyzeRule {
             replacement = replacement.replaceAll('\$$i', match.group(i) ?? '');
           }
           if (replacement.isNotEmpty) {
-            LogHelper.debug('[ANALYZE] OnlyOne 匹配成功');
             return replacement;
           }
         }
@@ -111,7 +107,6 @@ class AnalyzeRule {
           finalResult = _replaceRegex(finalResult.toString(), sourceRule);
         }
         final resultStr = finalResult.toString();
-        LogHelper.debug('[ANALYZE] 解析成功: ${resultStr.length} 字符');
         if (isUrl && _baseUrl != null && resultStr.isNotEmpty) {
           return _getAbsoluteUrl(resultStr);
         }
@@ -119,14 +114,15 @@ class AnalyzeRule {
       }
     }
 
+    LogHelper.debugOnce('[ANALYZE] _getString 所有规则均未匹配: ${ruleList.length} 条');
     return '';
   }
 
   List<String> getStringList(String? rule) {
     if (rule == null || rule.isEmpty) return [];
-    LogHelper.debug('[ANALYZE] getStringList 收到规则: "$rule"');
+    LogHelper.debugOnce('[ANALYZE] getStringList 收到规则: "$rule"');
     final ruleList = _splitSourceRule(rule);
-    LogHelper.debug('[ANALYZE] getStringList 分割后规则数量: ${ruleList.length}');
+    LogHelper.debugOnce('[ANALYZE] getStringList 分割后规则数量: ${ruleList.length}');
     return _getStringList(ruleList);
   }
 
@@ -379,7 +375,7 @@ class AnalyzeRule {
     final templatePattern = RegExp(r'\{\{(.*?)\}\}', dotAll: true);
     if (!templatePattern.hasMatch(rule)) return rule;
 
-    LogHelper.debug('[TEMPLATE] 处理模板语法');
+    LogHelper.debugOnce('[TEMPLATE] 处理模板语法');
 
     final buffer = StringBuffer();
     var lastEnd = 0;
@@ -561,7 +557,7 @@ class AnalyzeRule {
 
       if (matches.isNotEmpty) {
         // 包含模板，整体作为一个规则，不分割 ##
-        LogHelper.debug('[SPLIT] 检测到模板语法，不分割 ##');
+        LogHelper.debugOnce('[SPLIT] 检测到模板语法，不分割 ##');
         rules.add(SourceRule(
           rule: ruleStr,
           mode: AnalyzeMode.css,

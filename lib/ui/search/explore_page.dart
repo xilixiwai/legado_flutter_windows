@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../config/app_constants.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/web_book.dart';
@@ -171,7 +172,7 @@ class _ExplorePageState extends State<ExplorePage> {
           if (!_isLoading) _loadMore();
           return const Center(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: EdgeInsets.all(AppSpacing.lg),
               child: CircularProgressIndicator(),
             ),
           );

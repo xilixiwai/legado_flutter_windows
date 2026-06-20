@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart';
 import '../../data/database/book_source_migration.dart';
 import '../../providers/book_source_provider.dart';
@@ -30,9 +31,14 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('书源 URL 迁移'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -53,7 +59,7 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
     return Card(
       color: Colors.blue.shade50,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -96,7 +102,7 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
   Widget _buildMigrationForm() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -164,7 +170,7 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
     return Card(
       color: _isSuccess ? Colors.green.shade50 : Colors.red.shade50,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Row(
           children: [
             Icon(
@@ -189,7 +195,7 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
   Widget _buildToolsSection() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

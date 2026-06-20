@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 
+import 'config/app_constants.dart';
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
+import 'ui/reader/lyrics_overlay.dart';
 import 'providers/book_source_provider.dart';
 import 'providers/search_provider.dart';
 import 'providers/chapter_provider.dart';
@@ -52,8 +55,18 @@ void _preloadSqlite() {
   }
 }
 
-void main() async {
+void main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 检查是否为子窗口（听书悬浮窗）
+  // desktop_multi_window 启动子窗口时传入: ["multi_window", windowId, arguments]
+  if (arguments.length >= 3 && arguments[0] == 'multi_window' && arguments[2].contains('lyrics_overlay')) {
+    final windowId = int.tryParse(arguments[1]) ?? -1;
+    print('[悬浮窗] 子窗口启动: windowId=$windowId, args=$arguments');
+    final windowController = WindowController.fromWindowId(windowId);
+    runApp(LyricsOverlayApp(windowController: windowController));
+    return;
+  }
 
   // 捕获 Flutter 框架错误（防止 RenderBox was not laid out 刷屏）
   FlutterError.onError = (FlutterErrorDetails details) {
@@ -311,7 +324,7 @@ class _MainPageState extends State<MainPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Padding(
-              padding: EdgeInsets.all(16),
+              padding: EdgeInsets.all(AppSpacing.lg),
               child: Text('导入书籍', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             ),
             ListTile(

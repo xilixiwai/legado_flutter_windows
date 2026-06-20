@@ -54,10 +54,28 @@ class BookInfoService {
   }
 
   static Future<Book?> getBookInfoFromSearchBook({
-    required BookSource source,
+    BookSource? source,
     required SearchBook searchBook,
   }) async {
     LogHelper.info('从搜索结果获取书籍详情: name=${searchBook.name}, url=${searchBook.bookUrl}');
+
+    // 如果没有提供 source，直接使用搜索结果构造 Book
+    if (source == null) {
+      LogHelper.info('未提供书源，使用搜索结果构造 Book');
+      return Book(
+        bookUrl: searchBook.bookUrl,
+        tocUrl: searchBook.bookUrl,
+        origin: searchBook.origin,
+        originName: searchBook.originName,
+        name: searchBook.name,
+        author: searchBook.author,
+        kind: searchBook.kind,
+        coverUrl: searchBook.coverUrl,
+        intro: searchBook.intro,
+        type: searchBook.type,
+        latestChapterTitle: searchBook.latestChapterTitle,
+      );
+    }
 
     final book = await getBookInfo(
       source: source,
@@ -65,8 +83,10 @@ class BookInfoService {
     );
 
     if (book != null) {
-      LogHelper.bookInfoParseSuccess(book.name);
-      return book;
+      // 智能合并：详情页数据优先，但如果字段无效则使用搜索结果数据
+      final mergedBook = _mergeBookData(book, searchBook);
+      LogHelper.bookInfoParseSuccess(mergedBook.name);
+      return mergedBook;
     }
 
     // 如果获取详情失败，使用搜索结果构造 Book
@@ -84,6 +104,141 @@ class BookInfoService {
       type: searchBook.type,
       latestChapterTitle: searchBook.latestChapterTitle,
     );
+  }
+
+  /// 智能合并详情页和搜索结果的数据
+  /// 详情页数据优先，但如果字段无效则使用搜索结果数据
+  static Book _mergeBookData(Book detailBook, SearchBook searchBook) {
+    // 验证并合并各个字段
+    final name = _getValidValue(detailBook.name, searchBook.name, _isValidBookName) ?? '';
+    final author = _getValidValue(detailBook.author, searchBook.author, _isValidAuthor) ?? '';
+    final kind = _getValidValue(detailBook.kind, searchBook.kind, _isValidKind);
+    final intro = _getValidValue(detailBook.intro, searchBook.intro, _isValidIntro);
+    final coverUrl = _getValidValue(detailBook.coverUrl, searchBook.coverUrl, _isValidUrl);
+    final latestChapterTitle = _getValidValue(
+      detailBook.latestChapterTitle, searchBook.latestChapterTitle, _isValidChapterTitle);
+
+    // 记录合并情况
+    if (detailBook.author != author && author.isNotEmpty) {
+      LogHelper.info('[BookInfo] author 字段修正: "${detailBook.author}" -> "$author"');
+    }
+    if (detailBook.name != name && name.isNotEmpty) {
+      LogHelper.info('[BookInfo] name 字段修正: "${detailBook.name}" -> "$name"');
+    }
+
+    return Book(
+      bookUrl: detailBook.bookUrl,
+      tocUrl: detailBook.tocUrl,
+      origin: detailBook.origin,
+      originName: detailBook.originName,
+      name: name,
+      author: author,
+      kind: kind,
+      coverUrl: coverUrl,
+      intro: intro,
+      wordCount: detailBook.wordCount,
+      latestChapterTitle: latestChapterTitle,
+      latestChapterTime: detailBook.latestChapterTime,
+      lastCheckTime: detailBook.lastCheckTime,
+      lastCheckCount: detailBook.lastCheckCount,
+      totalChapterNum: detailBook.totalChapterNum,
+      durChapterTitle: detailBook.durChapterTitle,
+      durChapterIndex: detailBook.durChapterIndex,
+      durChapterPos: detailBook.durChapterPos,
+      durChapterTime: detailBook.durChapterTime,
+      canUpdate: detailBook.canUpdate,
+      order: detailBook.order,
+      originOrder: detailBook.originOrder,
+      variable: detailBook.variable,
+      readConfig: detailBook.readConfig,
+      syncTime: detailBook.syncTime,
+    );
+  }
+
+  /// 获取有效的值：如果主值有效则使用主值，否则使用备用值
+  static String? _getValidValue(String? primary, String? fallback, bool Function(String?) validator) {
+    if (validator(primary)) return primary;
+    if (validator(fallback)) return fallback;
+    return primary ?? fallback; // 都无效时返回主值（可能是 null）
+  }
+
+  /// 验证作者名是否有效
+  static bool _isValidAuthor(String? author) {
+    if (author == null || author.isEmpty) return false;
+    if (author.length < 2 || author.length > 20) return false;
+
+    // 排除常见的错误匹配
+    final invalidPatterns = [
+      '首页', '返回', '上一页', '下一页', '网站首页',
+      '小说网', 'wap.', '.com', '.cn', '.org', 'www.',
+      '首页', '目录', '书架', '搜索', '登录', '注册',
+    ];
+    for (final pattern in invalidPatterns) {
+      if (author.contains(pattern)) return false;
+    }
+
+    return true;
+  }
+
+  /// 验证书名是否有效
+  static bool _isValidBookName(String? name) {
+    if (name == null || name.isEmpty) return false;
+    if (name.length < 2 || name.length > 50) return false;
+
+    // 排除常见的错误匹配
+    final invalidPatterns = [
+      '首页', '网站首页', '小说网', '最新章节',
+      'wap.', '.com', '.cn', '.org', 'www.',
+    ];
+    for (final pattern in invalidPatterns) {
+      if (name.contains(pattern)) return false;
+    }
+
+    return true;
+  }
+
+  /// 验证分类是否有效
+  static bool _isValidKind(String? kind) {
+    if (kind == null || kind.isEmpty) return false;
+    if (kind.length > 20) return false;
+
+    // 排除包含网址的
+    if (kind.contains('http') || kind.contains('www.')) return false;
+
+    return true;
+  }
+
+  /// 验证简介是否有效
+  static bool _isValidIntro(String? intro) {
+    if (intro == null || intro.isEmpty) return false;
+    if (intro.length < 10) return false; // 简介太短可能是错误匹配
+
+    // 排除包含网址的
+    if (intro.contains('http') && intro.length < 50) return false;
+
+    return true;
+  }
+
+  /// 验证 URL 是否有效
+  static bool _isValidUrl(String? url) {
+    if (url == null || url.isEmpty) return false;
+    if (!url.startsWith('http')) return false;
+
+    // 排除明显的错误 URL
+    if (url.length < 10) return false;
+
+    return true;
+  }
+
+  /// 验证章节标题是否有效
+  static bool _isValidChapterTitle(String? title) {
+    if (title == null || title.isEmpty) return false;
+    if (title.length < 2 || title.length > 100) return false;
+
+    // 排除网站名称等错误匹配
+    if (title.contains('小说网') || title.contains('wap.')) return false;
+
+    return true;
   }
 
   static const _defaultUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
@@ -168,15 +323,12 @@ class BookInfoService {
       final lastChapter = _extractField(rule, bookInfoRule.lastChapter, 'lastChapter');
       final tocUrl = _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
 
-      LogHelper.debug('字段提取完成:');
-      LogHelper.debug('  name=$name');
-      LogHelper.debug('  author=$author');
-      LogHelper.debug('  coverUrl=$coverUrl');
-      LogHelper.debug('  intro=${intro.length > 100 ? intro.substring(0, 100) + '...' : intro}');
-      LogHelper.debug('  kind=$kind');
-      LogHelper.debug('  wordCount=$wordCount');
-      LogHelper.debug('  lastChapter=$lastChapter');
-      LogHelper.debug('  tocUrl=$tocUrl');
+      // 汇总日志
+      LogHelper.info('[BookInfo] 解析完成: name=$name, author=$author, lastChapter=$lastChapter');
+      if (LogConfig.isDebugMode) {
+        LogHelper.debug('  coverUrl=$coverUrl, kind=$kind, wordCount=$wordCount, tocUrl=$tocUrl');
+        LogHelper.debug('  intro=${intro.length > 100 ? intro.substring(0, 100) + '...' : intro}');
+      }
 
       // 补全相对 URL
       final absoluteTocUrl = UrlUtils.absolute(tocUrl, bookUrl);
@@ -206,11 +358,8 @@ class BookInfoService {
 
   static String _extractField(AnalyzeRule rule, String? ruleStr, String fieldName) {
     if (ruleStr == null || ruleStr.isEmpty) {
-      LogHelper.bookInfoFieldEmpty(fieldName);
       return '';
     }
-
-    LogHelper.debug('提取字段 $fieldName, 原始规则: $ruleStr');
 
     // 处理 Legado 模板语法 {{@@selector@attr##regex##replacement}}
     String cleanRule = ruleStr;
@@ -220,14 +369,13 @@ class BookInfoService {
       if (cleanRule.startsWith('@@')) {
         cleanRule = cleanRule.substring(2);
       }
-      LogHelper.debug('模板语法解析后: $cleanRule');
     }
 
     try {
       final result = rule.getString(cleanRule);
 
       if (result.isEmpty) {
-        LogHelper.warning('字段 $fieldName 解析结果为空, 规则: $cleanRule');
+        LogHelper.debugOnce('字段 $fieldName 解析结果为空, 规则: $cleanRule');
       } else {
         LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
       }

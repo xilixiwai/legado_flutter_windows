@@ -31,9 +31,15 @@ class BookDetailProvider extends ChangeNotifier {
   bool get isInBookshelf => _isInBookshelf;
   String? get errorMessage => _errorMessage;
 
+  /// 设置书籍数据（用于从数据库读取的书籍，包含阅读进度）
+  void setBook(Book book) {
+    _book = book;
+    notifyListeners();
+  }
+
   Future<void> loadBookInfo({
     required SearchBook searchBook,
-    required BookSource source,
+    BookSource? source,
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -46,8 +52,21 @@ class BookDetailProvider extends ChangeNotifier {
         searchBook: searchBook,
       );
 
-      _book = book;
-      await _checkIsInBookshelf();
+      if (book != null) {
+        // 如果当前已有从数据库读取的书籍（包含阅读进度），则保留阅读进度
+        if (_book != null && _book!.bookUrl == book.bookUrl) {
+          // 保留阅读进度信息
+          _book = book.copyWith(
+            durChapterIndex: _book!.durChapterIndex,
+            durChapterPos: _book!.durChapterPos,
+            durChapterTitle: _book!.durChapterTitle,
+            durChapterTime: _book!.durChapterTime,
+          );
+        } else {
+          _book = book;
+        }
+        await _checkIsInBookshelf();
+      }
     } catch (e) {
       _errorMessage = '加载书籍信息失败: $e';
       LogHelper.error('加载书籍信息失败', error: e);
@@ -98,7 +117,9 @@ class BookDetailProvider extends ChangeNotifier {
     if (_book == null) return false;
 
     try {
-      await _bookDao.insertBook(_bookToCompanion(_book!));
+      // 使用 insertOnConflictUpdate 处理重复的 bookUrl
+      // 如果 bookUrl 已存在，则更新书籍信息
+      await _bookDao.insertOrUpdateBook(_bookToCompanion(_book!));
       _isInBookshelf = true;
       notifyListeners();
       return true;

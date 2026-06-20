@@ -99,6 +99,8 @@ class ChapterPreloader {
 
     for (var i = startIndex; i < endIndex; i++) {
       final chapter = chapters[i];
+      if (chapter.isVolume) continue; // 跳过卷标题
+
       final cacheKey = chapter.url;
 
       if (_contentCache.containsKey(cacheKey)) {

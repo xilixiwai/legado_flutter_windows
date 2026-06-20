@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../data/dao/book_group_dao.dart';
 import '../../data/database/app_database.dart' hide Book, BookGroup;
 import '../../data/entities/book_group.dart';
@@ -72,7 +73,7 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
         for (final row in result) {
           books.add(Book(
             bookUrl: row.read<String>('book_url'),
-            origin: row.read<String>('origin') ?? 'loc_book',
+            origin: row.read<String>('origin') ?? AppConstants.localBookOrigin,
             originName: row.read<String>('origin_name') ?? '',
             name: row.read<String>('name') ?? '',
             author: row.read<String>('author') ?? '',
@@ -95,6 +96,11 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('分组管理'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.create_new_folder),
@@ -296,7 +302,7 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
 
   void _openBook(Book book) {
     dynamic source;
-    if (book.origin != 'local' && book.origin != 'loc_book') {
+    if (book.origin != AppConstants.localOrigin && book.origin != AppConstants.localBookOrigin) {
       final sourceProvider = context.read<BookSourceProvider>();
       source = sourceProvider.sources.where((s) => s.bookSourceUrl == book.origin).firstOrNull;
     }

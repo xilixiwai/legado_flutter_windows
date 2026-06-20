@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_constants.dart';
 import '../../providers/replace_rule_provider.dart';
 import '../../data/entities/replace_rule.dart';
 
@@ -58,6 +59,11 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? '编辑规则' : '添加规则'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回',
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -79,7 +85,7 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
             SwitchListTile(
               title: const Text('启用规则'),
@@ -183,7 +189,7 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
   Widget _buildPreview() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../../config/app_constants.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/book_source_provider.dart';
+import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_group_dao.dart';
 import '../../data/database/app_database.dart' hide Book, BookGroup;
 import '../../data/entities/book.dart';
 import '../../data/entities/book_group.dart';
+import '../../utils/logger.dart';
+import '../book_info/book_info_page.dart';
 import '../book_info/chapter_list_page.dart';
 import '../reader/read_page.dart';
 
@@ -20,6 +25,18 @@ class _BookshelfPageState extends State<BookshelfPage> {
   // 多选模式状态
   bool _isSelectionMode = false;
   final Set<String> _selectedUrls = {};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    context.read<BookshelfProvider>().onBookshelfVisible();
+  }
+
+  @override
+  void dispose() {
+    context.read<BookshelfProvider>().onBookshelfHidden();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +68,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
   Widget _buildGroupBar(BookshelfProvider provider) {
     final groups = provider.topGroups;
     final selectedId = provider.selectedGroupId;
-    print('[分组栏] 渲染: ${groups.length} 个分组, 当前选中=$selectedId, 分组列表=${groups.map((g) => "${g.groupName}(${g.groupId})").toList()}');
 
     return Container(
       height: 44,
@@ -70,7 +86,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
             label: Text(group.groupName, style: const TextStyle(fontSize: 13)),
             selected: isSelected,
             onSelected: (selected) {
-              print('[分组栏] 点击: ${group.groupName}(${group.groupId}), selected=$selected, 当前选中=$selectedId, isAlreadySelected=$isSelected');
               if (!isSelected) {
                 provider.selectGroup(group.groupId);
               }
@@ -119,9 +134,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
         padding: const EdgeInsets.all(8),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: provider.gridColumnCount,
-          childAspectRatio: 0.7,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
+          childAspectRatio: BookshelfGrid.aspectRatio,
+          crossAxisSpacing: BookshelfGrid.spacing,
+          mainAxisSpacing: BookshelfGrid.spacing,
         ),
         itemCount: provider.books.length,
         itemBuilder: (context, index) {
@@ -141,85 +156,170 @@ class _BookshelfPageState extends State<BookshelfPage> {
 
   Widget _buildBookListItem(Book book) {
     final isSelected = _selectedUrls.contains(book.bookUrl);
+    final isOnline = _isOnlineBook(book);
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 0),
       color: isSelected ? Colors.blue[50] : null,
-      child: ListTile(
-        leading: Stack(
-          children: [
-            _buildBookCover(book),
-            if (_isSelectionMode)
-              Positioned(
-                top: 0, right: 0,
-                child: Icon(
-                  isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
-                  size: 18,
-                  color: isSelected ? Colors.blue : Colors.grey,
-                ),
-              ),
-          ],
-        ),
-        title: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(book.author.isNotEmpty ? book.author : '未知作者',
-                style: TextStyle(color: Colors.grey[600])),
-            if (book.latestChapterTitle != null)
-              Text('最新: ${book.latestChapterTitle}',
-                  style: TextStyle(color: Colors.blue[600], fontSize: 12),
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (book.durChapterTitle != null)
-              Text('读到: ${book.durChapterTitle}',
-                  style: TextStyle(color: Colors.green[600], fontSize: 12),
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-          ],
-        ),
-        trailing: PopupMenuButton<String>(
-          tooltip: '更多选项',
-          onSelected: (action) => _handleBookAction(action, book),
-          itemBuilder: (context) => [
-            const PopupMenuItem(value: 'info', child: Text('详情')),
-            const PopupMenuItem(value: 'chapters', child: Text('目录')),
-            const PopupMenuItem(value: 'group', child: Text('管理分组')),
-            const PopupMenuItem(value: 'delete', child: Text('删除')),
-          ],
-        ),
-        onTap: () {
-          if (_isSelectionMode) {
-            _toggleSelect(book.bookUrl);
-          } else {
-            _openBook(book);
-          }
-        },
-        onLongPress: () {
+      child: GestureDetector(
+        onSecondaryTap: () {
           if (!_isSelectionMode) {
             _showBookContextMenu(book);
           }
         },
+        child: ListTile(
+          leading: Stack(
+            children: [
+              _buildBookCover(book),
+              if (_isSelectionMode)
+                Positioned(
+                  top: 0, right: 0,
+                  child: Icon(
+                    isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 18,
+                    color: isSelected ? Colors.blue : Colors.grey,
+                  ),
+                ),
+            ],
+          ),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
+              if (isOnline)
+                Container(
+                  margin: const EdgeInsets.only(left: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.blue[50],
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.blue[200]!, width: 0.5),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.cloud, size: 12, color: Colors.blue[400]),
+                      const SizedBox(width: 2),
+                      Text('在线', style: TextStyle(fontSize: 10, color: Colors.blue[600])),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(book.author.isNotEmpty ? book.author : '未知作者',
+                  style: TextStyle(color: Colors.grey[600])),
+              if (book.latestChapterTitle != null)
+                Text('最新: ${book.latestChapterTitle}',
+                    style: TextStyle(color: Colors.blue[600], fontSize: 12),
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (book.durChapterTitle != null)
+                Text('读到: ${book.durChapterTitle}',
+                    style: TextStyle(color: Colors.green[600], fontSize: 12),
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
+          ),
+          trailing: PopupMenuButton<String>(
+            tooltip: '更多选项',
+            onSelected: (action) => _handleBookAction(action, book),
+            itemBuilder: (context) => [
+              const PopupMenuItem(value: 'detail', child: Text('书籍详情')),
+              const PopupMenuItem(value: 'chapters', child: Text('目录')),
+              const PopupMenuItem(value: 'group', child: Text('管理分组')),
+              const PopupMenuItem(value: 'delete', child: Text('删除')),
+            ],
+          ),
+          onTap: () {
+            if (_isSelectionMode) {
+              _toggleSelect(book.bookUrl);
+            } else {
+              _openBook(book);
+            }
+          },
+          onLongPress: () {
+            if (!_isSelectionMode) {
+              _showBookContextMenu(book);
+            }
+          },
+        ),
       ),
     );
   }
 
   Widget _buildBookCover(Book book) {
+    final hasCover = book.coverUrl != null && book.coverUrl!.isNotEmpty;
+
     return Container(
       width: 45, height: 65,
       decoration: BoxDecoration(
-        color: Colors.blue[100],
+        color: Colors.grey[200],
         borderRadius: BorderRadius.circular(4),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: hasCover
+          ? CachedNetworkImage(
+              imageUrl: book.coverUrl!,
+              fit: BoxFit.cover,
+              placeholder: (context, url) => _buildCoverPlaceholder(book),
+              errorWidget: (context, url, error) => _buildCoverPlaceholder(book),
+            )
+          : _buildCoverPlaceholder(book),
+    );
+  }
+
+  Widget _buildCoverPlaceholder(Book book) {
+    return Container(
+      color: Colors.grey[200],
       child: Center(
         child: Text(
           book.name.isNotEmpty ? book.name[0] : '?',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.blue[700]),
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey[600]),
         ),
       ),
     );
   }
 
+  /// 网格卡片底部状态信息
+  Widget _buildGridStatusInfo(Book book, bool isOnline) {
+    String? text;
+    if (isOnline) {
+      // 在线书籍：显示最新章节
+      if (book.latestChapterTitle != null && book.latestChapterTitle!.isNotEmpty) {
+        text = book.latestChapterTitle!;
+      }
+    } else {
+      // 本地书籍：显示阅读进度
+      if (book.totalChapterNum > 0) {
+        final progress = (book.durChapterIndex / book.totalChapterNum * 100).round();
+        text = '已读 $progress%';
+      }
+    }
+
+    if (text == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 10, color: Colors.grey[500]),
+      ),
+    );
+  }
+
+  /// 判断是否为在线书籍（bookUrl 以 http:// 或 https:// 开头）
+  bool _isOnlineBook(Book book) {
+    return book.bookUrl.startsWith('http://') ||
+        book.bookUrl.startsWith('https://');
+  }
+
   Widget _buildBookGridItem(Book book) {
     final isSelected = _selectedUrls.contains(book.bookUrl);
+    final isOnline = _isOnlineBook(book);
     return Card(
       color: isSelected ? Colors.blue[50] : null,
       child: InkWell(
@@ -234,6 +334,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
           if (_isSelectionMode) {
             _toggleSelect(book.bookUrl);
           } else {
+            _showBookContextMenu(book);
+          }
+        },
+        onSecondaryTap: () {
+          if (!_isSelectionMode) {
             _showBookContextMenu(book);
           }
         },
@@ -263,11 +368,29 @@ class _BookshelfPageState extends State<BookshelfPage> {
                       if (book.author.isNotEmpty)
                         Text(book.author, maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: Colors.grey[600], fontSize: 11)),
+                      _buildGridStatusInfo(book, isOnline),
                     ],
                   ),
                 ),
               ],
             ),
+            // 在线书籍显示云图标标识
+            if (isOnline && !_isSelectionMode)
+              Positioned(
+                top: 4, right: 4,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.5),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.cloud,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
             if (_isSelectionMode)
               Positioned(
                 top: 4, right: 4,
@@ -485,18 +608,93 @@ class _BookshelfPageState extends State<BookshelfPage> {
   // 书籍操作
   // ═══════════════════════════════════════════════════
 
-  void _openBook(Book book) {
+  void _openBook(Book book) async {
+    // 从数据库重新读取最新数据（不直接使用传递的 book 对象）
+    Book bookToUse = book;
+    try {
+      final db = context.read<AppDatabase>();
+      final bookDao = BookDao(db);
+      final latestBook = await bookDao.getBookByUrl(book.bookUrl);
+      if (latestBook != null) {
+        // 将数据库 Book 转换为实体 Book
+        bookToUse = _fromDbModel(latestBook);
+        LogHelper.info('[Bookshelf] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}');
+      }
+    } catch (e) {
+      LogHelper.error('[Bookshelf] 从数据库读取最新数据失败', error: e);
+    }
+
     dynamic source;
-    if (book.origin != 'local' && book.origin != 'loc_book') {
+    if (bookToUse.origin != AppConstants.localOrigin && bookToUse.origin != AppConstants.localBookOrigin) {
+      final sourceProvider = context.read<BookSourceProvider>();
+      source = sourceProvider.sources
+          .where((s) => s.bookSourceUrl == bookToUse.origin)
+          .firstOrNull;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ReadPage(book: bookToUse, source: source)),
+    );
+  }
+
+  /// 将数据库 Book 转换为实体 Book
+  Book _fromDbModel(dynamic dbBook) {
+    return Book(
+      bookUrl: dbBook.bookUrl ?? '',
+      tocUrl: dbBook.tocUrl ?? '',
+      origin: dbBook.origin ?? AppConstants.localBookOrigin,
+      originName: dbBook.originName ?? '',
+      name: dbBook.name ?? '',
+      author: dbBook.author ?? '',
+      kind: dbBook.kind,
+      customTag: dbBook.customTag,
+      coverUrl: dbBook.coverUrl,
+      customCoverUrl: dbBook.customCoverUrl,
+      intro: dbBook.intro,
+      customIntro: dbBook.customIntro,
+      charset: dbBook.charset,
+      type: dbBook.type ?? 0,
+      group: dbBook.group ?? 0,
+      latestChapterTitle: dbBook.latestChapterTitle,
+      latestChapterTime: dbBook.latestChapterTime ?? 0,
+      lastCheckTime: dbBook.lastCheckTime ?? 0,
+      lastCheckCount: dbBook.lastCheckCount ?? 0,
+      totalChapterNum: dbBook.totalChapterNum ?? 0,
+      durChapterTitle: dbBook.durChapterTitle,
+      durChapterIndex: dbBook.durChapterIndex ?? 0,
+      durChapterPos: dbBook.durChapterPos ?? 0,
+      durChapterTime: dbBook.durChapterTime ?? 0,
+      wordCount: dbBook.wordCount,
+      canUpdate: dbBook.canUpdate ?? true,
+      order: dbBook.order ?? 0,
+      originOrder: dbBook.originOrder ?? 0,
+      variable: dbBook.variable,
+      readConfig: dbBook.readConfig,
+      syncTime: dbBook.syncTime ?? 0,
+    );
+  }
+
+  /// 跳转到书籍详情页
+  void _goToBookInfo(Book book) {
+    // 获取书源
+    dynamic source;
+    if (book.origin != AppConstants.localOrigin && book.origin != AppConstants.localBookOrigin) {
       final sourceProvider = context.read<BookSourceProvider>();
       source = sourceProvider.sources
           .where((s) => s.bookSourceUrl == book.origin)
           .firstOrNull;
     }
 
+    // 传递 bookUrl，让详情页从数据库读取包含阅读进度的完整数据
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ReadPage(book: book, source: source)),
+      MaterialPageRoute(
+        builder: (context) => BookInfoPage(
+          bookUrl: book.bookUrl,
+          source: source,
+        ),
+      ),
     );
   }
 
@@ -507,6 +705,16 @@ class _BookshelfPageState extends State<BookshelfPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.menu_book),
+              title: const Text('阅读'),
+              onTap: () { Navigator.pop(ctx); _openBook(book); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline, color: Colors.blue),
+              title: const Text('书籍详情'),
+              onTap: () { Navigator.pop(ctx); _goToBookInfo(book); },
+            ),
             ListTile(
               leading: const Icon(Icons.checklist),
               title: const Text('多选'),
@@ -531,7 +739,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
   void _handleBookAction(String action, Book book) {
     switch (action) {
       case 'info':
-        _showBookInfo(book);
+      case 'detail':
+        _goToBookInfo(book);
         break;
       case 'chapters':
         _showChapters(book);
@@ -601,35 +810,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
   }
 
   void _showBookInfo(Book book) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(book.name),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildInfoRow('作者', book.author.isNotEmpty ? book.author : '未知'),
-              _buildInfoRow('来源', book.originName),
-              if (book.kind != null) _buildInfoRow('类型', book.kind!),
-              if (book.wordCount != null) _buildInfoRow('字数', book.wordCount!),
-              if (book.latestChapterTitle != null)
-                _buildInfoRow('最新章节', book.latestChapterTitle!),
-              if (book.intro != null) ...[
-                const SizedBox(height: 8),
-                const Text('简介:', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(book.intro!, style: const TextStyle(fontSize: 12)),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
-        ],
-      ),
-    );
+    // 跳转到书籍详情页
+    _goToBookInfo(book);
   }
 
   Widget _buildInfoRow(String label, String value) {
@@ -646,7 +828,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
   }
 
   void _showChapters(Book book) {
-    if (book.origin == 'local' || book.origin == 'loc_book') {
+    if (book.origin == AppConstants.localOrigin || book.origin == AppConstants.localBookOrigin) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('本地书籍暂不支持目录查看')),
       );

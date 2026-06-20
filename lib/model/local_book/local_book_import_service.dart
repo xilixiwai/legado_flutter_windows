@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
+import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_chapter_dao.dart';
@@ -113,10 +114,10 @@ class LocalBookImportService {
     final author = _extractAuthorFromFileName(fileName);
 
     // 4. 创建书籍对象
-    final bookUrl = 'local://${file.path}';
+    final bookUrl = '${AppConstants.localScheme}${file.path}';
     final book = Book(
       bookUrl: bookUrl,
-      origin: 'local',
+      origin: AppConstants.localOrigin,
       originName: '本地书籍',
       name: bookName,
       author: author,

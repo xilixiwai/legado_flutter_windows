@@ -91,6 +91,33 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
+  /// 从 JSON 配置批量导入订阅源
+  Future<int> importFromJson(List<SubscriptionSourceConfig> configs) async {
+    LogHelper.info('[订阅源] 批量导入: ${configs.length} 个');
+
+    int imported = 0;
+    for (final config in configs) {
+      try {
+        // 检查是否已存在
+        final existing = await _sourceDao.getSourceByUrl(config.sourceUrl);
+        if (existing != null) {
+          LogHelper.debug('[订阅源] 已存在，跳过: ${config.sourceName}');
+          continue;
+        }
+
+        final companion = SubscriptionParser.configToCompanion(config);
+        await _sourceDao.insertSource(companion);
+        imported++;
+      } catch (e) {
+        LogHelper.error('[订阅源] 导入失败: ${config.sourceName}', error: e);
+      }
+    }
+
+    await loadSources();
+    LogHelper.info('[订阅源] 导入完成: $imported/${configs.length}');
+    return imported;
+  }
+
   /// 删除订阅源
   Future<bool> deleteSource(String sourceUrl) async {
     LogHelper.info('[订阅源] 删除: $sourceUrl');

@@ -12977,6 +12977,121 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _singleUrlMeta = const VerificationMeta(
+    'singleUrl',
+  );
+  @override
+  late final GeneratedColumn<bool> singleUrl = GeneratedColumn<bool>(
+    'single_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("single_url" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _enableJsMeta = const VerificationMeta(
+    'enableJs',
+  );
+  @override
+  late final GeneratedColumn<bool> enableJs = GeneratedColumn<bool>(
+    'enable_js',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enable_js" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _enabledCookieJarMeta = const VerificationMeta(
+    'enabledCookieJar',
+  );
+  @override
+  late final GeneratedColumn<bool> enabledCookieJar = GeneratedColumn<bool>(
+    'enabled_cookie_jar',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled_cookie_jar" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _loadWithBaseUrlMeta = const VerificationMeta(
+    'loadWithBaseUrl',
+  );
+  @override
+  late final GeneratedColumn<bool> loadWithBaseUrl = GeneratedColumn<bool>(
+    'load_with_base_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("load_with_base_url" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _articleListRuleMeta = const VerificationMeta(
+    'articleListRule',
+  );
+  @override
+  late final GeneratedColumn<String> articleListRule = GeneratedColumn<String>(
+    'article_list_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _articleTitleRuleMeta = const VerificationMeta(
+    'articleTitleRule',
+  );
+  @override
+  late final GeneratedColumn<String> articleTitleRule = GeneratedColumn<String>(
+    'article_title_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _articleContentRuleMeta =
+      const VerificationMeta('articleContentRule');
+  @override
+  late final GeneratedColumn<String> articleContentRule =
+      GeneratedColumn<String>(
+        'article_content_rule',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _articleUrlRuleMeta = const VerificationMeta(
+    'articleUrlRule',
+  );
+  @override
+  late final GeneratedColumn<String> articleUrlRule = GeneratedColumn<String>(
+    'article_url_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _articleTimeRuleMeta = const VerificationMeta(
+    'articleTimeRule',
+  );
+  @override
+  late final GeneratedColumn<String> articleTimeRule = GeneratedColumn<String>(
+    'article_time_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     sourceUrl,
@@ -12988,6 +13103,15 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     customOrder,
     header,
     variable,
+    singleUrl,
+    enableJs,
+    enabledCookieJar,
+    loadWithBaseUrl,
+    articleListRule,
+    articleTitleRule,
+    articleContentRule,
+    articleUrlRule,
+    articleTimeRule,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -13066,6 +13190,81 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         variable.isAcceptableOrUnknown(data['variable']!, _variableMeta),
       );
     }
+    if (data.containsKey('single_url')) {
+      context.handle(
+        _singleUrlMeta,
+        singleUrl.isAcceptableOrUnknown(data['single_url']!, _singleUrlMeta),
+      );
+    }
+    if (data.containsKey('enable_js')) {
+      context.handle(
+        _enableJsMeta,
+        enableJs.isAcceptableOrUnknown(data['enable_js']!, _enableJsMeta),
+      );
+    }
+    if (data.containsKey('enabled_cookie_jar')) {
+      context.handle(
+        _enabledCookieJarMeta,
+        enabledCookieJar.isAcceptableOrUnknown(
+          data['enabled_cookie_jar']!,
+          _enabledCookieJarMeta,
+        ),
+      );
+    }
+    if (data.containsKey('load_with_base_url')) {
+      context.handle(
+        _loadWithBaseUrlMeta,
+        loadWithBaseUrl.isAcceptableOrUnknown(
+          data['load_with_base_url']!,
+          _loadWithBaseUrlMeta,
+        ),
+      );
+    }
+    if (data.containsKey('article_list_rule')) {
+      context.handle(
+        _articleListRuleMeta,
+        articleListRule.isAcceptableOrUnknown(
+          data['article_list_rule']!,
+          _articleListRuleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('article_title_rule')) {
+      context.handle(
+        _articleTitleRuleMeta,
+        articleTitleRule.isAcceptableOrUnknown(
+          data['article_title_rule']!,
+          _articleTitleRuleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('article_content_rule')) {
+      context.handle(
+        _articleContentRuleMeta,
+        articleContentRule.isAcceptableOrUnknown(
+          data['article_content_rule']!,
+          _articleContentRuleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('article_url_rule')) {
+      context.handle(
+        _articleUrlRuleMeta,
+        articleUrlRule.isAcceptableOrUnknown(
+          data['article_url_rule']!,
+          _articleUrlRuleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('article_time_rule')) {
+      context.handle(
+        _articleTimeRuleMeta,
+        articleTimeRule.isAcceptableOrUnknown(
+          data['article_time_rule']!,
+          _articleTimeRuleMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -13111,6 +13310,42 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         DriftSqlType.string,
         data['${effectivePrefix}variable'],
       ),
+      singleUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}single_url'],
+      )!,
+      enableJs: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enable_js'],
+      )!,
+      enabledCookieJar: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled_cookie_jar'],
+      )!,
+      loadWithBaseUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}load_with_base_url'],
+      )!,
+      articleListRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_list_rule'],
+      ),
+      articleTitleRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_title_rule'],
+      ),
+      articleContentRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_content_rule'],
+      ),
+      articleUrlRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_url_rule'],
+      ),
+      articleTimeRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_time_rule'],
+      ),
     );
   }
 
@@ -13131,6 +13366,15 @@ class SubscriptionSource extends DataClass
   final int customOrder;
   final String? header;
   final String? variable;
+  final bool singleUrl;
+  final bool enableJs;
+  final bool enabledCookieJar;
+  final bool loadWithBaseUrl;
+  final String? articleListRule;
+  final String? articleTitleRule;
+  final String? articleContentRule;
+  final String? articleUrlRule;
+  final String? articleTimeRule;
   const SubscriptionSource({
     required this.sourceUrl,
     required this.sourceName,
@@ -13141,6 +13385,15 @@ class SubscriptionSource extends DataClass
     required this.customOrder,
     this.header,
     this.variable,
+    required this.singleUrl,
+    required this.enableJs,
+    required this.enabledCookieJar,
+    required this.loadWithBaseUrl,
+    this.articleListRule,
+    this.articleTitleRule,
+    this.articleContentRule,
+    this.articleUrlRule,
+    this.articleTimeRule,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -13161,6 +13414,25 @@ class SubscriptionSource extends DataClass
     }
     if (!nullToAbsent || variable != null) {
       map['variable'] = Variable<String>(variable);
+    }
+    map['single_url'] = Variable<bool>(singleUrl);
+    map['enable_js'] = Variable<bool>(enableJs);
+    map['enabled_cookie_jar'] = Variable<bool>(enabledCookieJar);
+    map['load_with_base_url'] = Variable<bool>(loadWithBaseUrl);
+    if (!nullToAbsent || articleListRule != null) {
+      map['article_list_rule'] = Variable<String>(articleListRule);
+    }
+    if (!nullToAbsent || articleTitleRule != null) {
+      map['article_title_rule'] = Variable<String>(articleTitleRule);
+    }
+    if (!nullToAbsent || articleContentRule != null) {
+      map['article_content_rule'] = Variable<String>(articleContentRule);
+    }
+    if (!nullToAbsent || articleUrlRule != null) {
+      map['article_url_rule'] = Variable<String>(articleUrlRule);
+    }
+    if (!nullToAbsent || articleTimeRule != null) {
+      map['article_time_rule'] = Variable<String>(articleTimeRule);
     }
     return map;
   }
@@ -13184,6 +13456,25 @@ class SubscriptionSource extends DataClass
       variable: variable == null && nullToAbsent
           ? const Value.absent()
           : Value(variable),
+      singleUrl: Value(singleUrl),
+      enableJs: Value(enableJs),
+      enabledCookieJar: Value(enabledCookieJar),
+      loadWithBaseUrl: Value(loadWithBaseUrl),
+      articleListRule: articleListRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleListRule),
+      articleTitleRule: articleTitleRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleTitleRule),
+      articleContentRule: articleContentRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleContentRule),
+      articleUrlRule: articleUrlRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleUrlRule),
+      articleTimeRule: articleTimeRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleTimeRule),
     );
   }
 
@@ -13202,6 +13493,17 @@ class SubscriptionSource extends DataClass
       customOrder: serializer.fromJson<int>(json['customOrder']),
       header: serializer.fromJson<String?>(json['header']),
       variable: serializer.fromJson<String?>(json['variable']),
+      singleUrl: serializer.fromJson<bool>(json['singleUrl']),
+      enableJs: serializer.fromJson<bool>(json['enableJs']),
+      enabledCookieJar: serializer.fromJson<bool>(json['enabledCookieJar']),
+      loadWithBaseUrl: serializer.fromJson<bool>(json['loadWithBaseUrl']),
+      articleListRule: serializer.fromJson<String?>(json['articleListRule']),
+      articleTitleRule: serializer.fromJson<String?>(json['articleTitleRule']),
+      articleContentRule: serializer.fromJson<String?>(
+        json['articleContentRule'],
+      ),
+      articleUrlRule: serializer.fromJson<String?>(json['articleUrlRule']),
+      articleTimeRule: serializer.fromJson<String?>(json['articleTimeRule']),
     );
   }
   @override
@@ -13217,6 +13519,15 @@ class SubscriptionSource extends DataClass
       'customOrder': serializer.toJson<int>(customOrder),
       'header': serializer.toJson<String?>(header),
       'variable': serializer.toJson<String?>(variable),
+      'singleUrl': serializer.toJson<bool>(singleUrl),
+      'enableJs': serializer.toJson<bool>(enableJs),
+      'enabledCookieJar': serializer.toJson<bool>(enabledCookieJar),
+      'loadWithBaseUrl': serializer.toJson<bool>(loadWithBaseUrl),
+      'articleListRule': serializer.toJson<String?>(articleListRule),
+      'articleTitleRule': serializer.toJson<String?>(articleTitleRule),
+      'articleContentRule': serializer.toJson<String?>(articleContentRule),
+      'articleUrlRule': serializer.toJson<String?>(articleUrlRule),
+      'articleTimeRule': serializer.toJson<String?>(articleTimeRule),
     };
   }
 
@@ -13230,6 +13541,15 @@ class SubscriptionSource extends DataClass
     int? customOrder,
     Value<String?> header = const Value.absent(),
     Value<String?> variable = const Value.absent(),
+    bool? singleUrl,
+    bool? enableJs,
+    bool? enabledCookieJar,
+    bool? loadWithBaseUrl,
+    Value<String?> articleListRule = const Value.absent(),
+    Value<String?> articleTitleRule = const Value.absent(),
+    Value<String?> articleContentRule = const Value.absent(),
+    Value<String?> articleUrlRule = const Value.absent(),
+    Value<String?> articleTimeRule = const Value.absent(),
   }) => SubscriptionSource(
     sourceUrl: sourceUrl ?? this.sourceUrl,
     sourceName: sourceName ?? this.sourceName,
@@ -13240,6 +13560,25 @@ class SubscriptionSource extends DataClass
     customOrder: customOrder ?? this.customOrder,
     header: header.present ? header.value : this.header,
     variable: variable.present ? variable.value : this.variable,
+    singleUrl: singleUrl ?? this.singleUrl,
+    enableJs: enableJs ?? this.enableJs,
+    enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
+    loadWithBaseUrl: loadWithBaseUrl ?? this.loadWithBaseUrl,
+    articleListRule: articleListRule.present
+        ? articleListRule.value
+        : this.articleListRule,
+    articleTitleRule: articleTitleRule.present
+        ? articleTitleRule.value
+        : this.articleTitleRule,
+    articleContentRule: articleContentRule.present
+        ? articleContentRule.value
+        : this.articleContentRule,
+    articleUrlRule: articleUrlRule.present
+        ? articleUrlRule.value
+        : this.articleUrlRule,
+    articleTimeRule: articleTimeRule.present
+        ? articleTimeRule.value
+        : this.articleTimeRule,
   );
   SubscriptionSource copyWithCompanion(SubscriptionSourcesCompanion data) {
     return SubscriptionSource(
@@ -13262,6 +13601,29 @@ class SubscriptionSource extends DataClass
           : this.customOrder,
       header: data.header.present ? data.header.value : this.header,
       variable: data.variable.present ? data.variable.value : this.variable,
+      singleUrl: data.singleUrl.present ? data.singleUrl.value : this.singleUrl,
+      enableJs: data.enableJs.present ? data.enableJs.value : this.enableJs,
+      enabledCookieJar: data.enabledCookieJar.present
+          ? data.enabledCookieJar.value
+          : this.enabledCookieJar,
+      loadWithBaseUrl: data.loadWithBaseUrl.present
+          ? data.loadWithBaseUrl.value
+          : this.loadWithBaseUrl,
+      articleListRule: data.articleListRule.present
+          ? data.articleListRule.value
+          : this.articleListRule,
+      articleTitleRule: data.articleTitleRule.present
+          ? data.articleTitleRule.value
+          : this.articleTitleRule,
+      articleContentRule: data.articleContentRule.present
+          ? data.articleContentRule.value
+          : this.articleContentRule,
+      articleUrlRule: data.articleUrlRule.present
+          ? data.articleUrlRule.value
+          : this.articleUrlRule,
+      articleTimeRule: data.articleTimeRule.present
+          ? data.articleTimeRule.value
+          : this.articleTimeRule,
     );
   }
 
@@ -13276,7 +13638,16 @@ class SubscriptionSource extends DataClass
           ..write('lastUpdateTime: $lastUpdateTime, ')
           ..write('customOrder: $customOrder, ')
           ..write('header: $header, ')
-          ..write('variable: $variable')
+          ..write('variable: $variable, ')
+          ..write('singleUrl: $singleUrl, ')
+          ..write('enableJs: $enableJs, ')
+          ..write('enabledCookieJar: $enabledCookieJar, ')
+          ..write('loadWithBaseUrl: $loadWithBaseUrl, ')
+          ..write('articleListRule: $articleListRule, ')
+          ..write('articleTitleRule: $articleTitleRule, ')
+          ..write('articleContentRule: $articleContentRule, ')
+          ..write('articleUrlRule: $articleUrlRule, ')
+          ..write('articleTimeRule: $articleTimeRule')
           ..write(')'))
         .toString();
   }
@@ -13292,6 +13663,15 @@ class SubscriptionSource extends DataClass
     customOrder,
     header,
     variable,
+    singleUrl,
+    enableJs,
+    enabledCookieJar,
+    loadWithBaseUrl,
+    articleListRule,
+    articleTitleRule,
+    articleContentRule,
+    articleUrlRule,
+    articleTimeRule,
   );
   @override
   bool operator ==(Object other) =>
@@ -13305,7 +13685,16 @@ class SubscriptionSource extends DataClass
           other.lastUpdateTime == this.lastUpdateTime &&
           other.customOrder == this.customOrder &&
           other.header == this.header &&
-          other.variable == this.variable);
+          other.variable == this.variable &&
+          other.singleUrl == this.singleUrl &&
+          other.enableJs == this.enableJs &&
+          other.enabledCookieJar == this.enabledCookieJar &&
+          other.loadWithBaseUrl == this.loadWithBaseUrl &&
+          other.articleListRule == this.articleListRule &&
+          other.articleTitleRule == this.articleTitleRule &&
+          other.articleContentRule == this.articleContentRule &&
+          other.articleUrlRule == this.articleUrlRule &&
+          other.articleTimeRule == this.articleTimeRule);
 }
 
 class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
@@ -13318,6 +13707,15 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
   final Value<int> customOrder;
   final Value<String?> header;
   final Value<String?> variable;
+  final Value<bool> singleUrl;
+  final Value<bool> enableJs;
+  final Value<bool> enabledCookieJar;
+  final Value<bool> loadWithBaseUrl;
+  final Value<String?> articleListRule;
+  final Value<String?> articleTitleRule;
+  final Value<String?> articleContentRule;
+  final Value<String?> articleUrlRule;
+  final Value<String?> articleTimeRule;
   final Value<int> rowid;
   const SubscriptionSourcesCompanion({
     this.sourceUrl = const Value.absent(),
@@ -13329,6 +13727,15 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     this.customOrder = const Value.absent(),
     this.header = const Value.absent(),
     this.variable = const Value.absent(),
+    this.singleUrl = const Value.absent(),
+    this.enableJs = const Value.absent(),
+    this.enabledCookieJar = const Value.absent(),
+    this.loadWithBaseUrl = const Value.absent(),
+    this.articleListRule = const Value.absent(),
+    this.articleTitleRule = const Value.absent(),
+    this.articleContentRule = const Value.absent(),
+    this.articleUrlRule = const Value.absent(),
+    this.articleTimeRule = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SubscriptionSourcesCompanion.insert({
@@ -13341,6 +13748,15 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     this.customOrder = const Value.absent(),
     this.header = const Value.absent(),
     this.variable = const Value.absent(),
+    this.singleUrl = const Value.absent(),
+    this.enableJs = const Value.absent(),
+    this.enabledCookieJar = const Value.absent(),
+    this.loadWithBaseUrl = const Value.absent(),
+    this.articleListRule = const Value.absent(),
+    this.articleTitleRule = const Value.absent(),
+    this.articleContentRule = const Value.absent(),
+    this.articleUrlRule = const Value.absent(),
+    this.articleTimeRule = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : sourceUrl = Value(sourceUrl);
   static Insertable<SubscriptionSource> custom({
@@ -13353,6 +13769,15 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Expression<int>? customOrder,
     Expression<String>? header,
     Expression<String>? variable,
+    Expression<bool>? singleUrl,
+    Expression<bool>? enableJs,
+    Expression<bool>? enabledCookieJar,
+    Expression<bool>? loadWithBaseUrl,
+    Expression<String>? articleListRule,
+    Expression<String>? articleTitleRule,
+    Expression<String>? articleContentRule,
+    Expression<String>? articleUrlRule,
+    Expression<String>? articleTimeRule,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -13365,6 +13790,16 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       if (customOrder != null) 'custom_order': customOrder,
       if (header != null) 'header': header,
       if (variable != null) 'variable': variable,
+      if (singleUrl != null) 'single_url': singleUrl,
+      if (enableJs != null) 'enable_js': enableJs,
+      if (enabledCookieJar != null) 'enabled_cookie_jar': enabledCookieJar,
+      if (loadWithBaseUrl != null) 'load_with_base_url': loadWithBaseUrl,
+      if (articleListRule != null) 'article_list_rule': articleListRule,
+      if (articleTitleRule != null) 'article_title_rule': articleTitleRule,
+      if (articleContentRule != null)
+        'article_content_rule': articleContentRule,
+      if (articleUrlRule != null) 'article_url_rule': articleUrlRule,
+      if (articleTimeRule != null) 'article_time_rule': articleTimeRule,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -13379,6 +13814,15 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Value<int>? customOrder,
     Value<String?>? header,
     Value<String?>? variable,
+    Value<bool>? singleUrl,
+    Value<bool>? enableJs,
+    Value<bool>? enabledCookieJar,
+    Value<bool>? loadWithBaseUrl,
+    Value<String?>? articleListRule,
+    Value<String?>? articleTitleRule,
+    Value<String?>? articleContentRule,
+    Value<String?>? articleUrlRule,
+    Value<String?>? articleTimeRule,
     Value<int>? rowid,
   }) {
     return SubscriptionSourcesCompanion(
@@ -13391,6 +13835,15 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       customOrder: customOrder ?? this.customOrder,
       header: header ?? this.header,
       variable: variable ?? this.variable,
+      singleUrl: singleUrl ?? this.singleUrl,
+      enableJs: enableJs ?? this.enableJs,
+      enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
+      loadWithBaseUrl: loadWithBaseUrl ?? this.loadWithBaseUrl,
+      articleListRule: articleListRule ?? this.articleListRule,
+      articleTitleRule: articleTitleRule ?? this.articleTitleRule,
+      articleContentRule: articleContentRule ?? this.articleContentRule,
+      articleUrlRule: articleUrlRule ?? this.articleUrlRule,
+      articleTimeRule: articleTimeRule ?? this.articleTimeRule,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -13425,6 +13878,33 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     if (variable.present) {
       map['variable'] = Variable<String>(variable.value);
     }
+    if (singleUrl.present) {
+      map['single_url'] = Variable<bool>(singleUrl.value);
+    }
+    if (enableJs.present) {
+      map['enable_js'] = Variable<bool>(enableJs.value);
+    }
+    if (enabledCookieJar.present) {
+      map['enabled_cookie_jar'] = Variable<bool>(enabledCookieJar.value);
+    }
+    if (loadWithBaseUrl.present) {
+      map['load_with_base_url'] = Variable<bool>(loadWithBaseUrl.value);
+    }
+    if (articleListRule.present) {
+      map['article_list_rule'] = Variable<String>(articleListRule.value);
+    }
+    if (articleTitleRule.present) {
+      map['article_title_rule'] = Variable<String>(articleTitleRule.value);
+    }
+    if (articleContentRule.present) {
+      map['article_content_rule'] = Variable<String>(articleContentRule.value);
+    }
+    if (articleUrlRule.present) {
+      map['article_url_rule'] = Variable<String>(articleUrlRule.value);
+    }
+    if (articleTimeRule.present) {
+      map['article_time_rule'] = Variable<String>(articleTimeRule.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -13443,6 +13923,15 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
           ..write('customOrder: $customOrder, ')
           ..write('header: $header, ')
           ..write('variable: $variable, ')
+          ..write('singleUrl: $singleUrl, ')
+          ..write('enableJs: $enableJs, ')
+          ..write('enabledCookieJar: $enabledCookieJar, ')
+          ..write('loadWithBaseUrl: $loadWithBaseUrl, ')
+          ..write('articleListRule: $articleListRule, ')
+          ..write('articleTitleRule: $articleTitleRule, ')
+          ..write('articleContentRule: $articleContentRule, ')
+          ..write('articleUrlRule: $articleUrlRule, ')
+          ..write('articleTimeRule: $articleTimeRule, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -20398,6 +20887,15 @@ typedef $$SubscriptionSourcesTableCreateCompanionBuilder =
       Value<int> customOrder,
       Value<String?> header,
       Value<String?> variable,
+      Value<bool> singleUrl,
+      Value<bool> enableJs,
+      Value<bool> enabledCookieJar,
+      Value<bool> loadWithBaseUrl,
+      Value<String?> articleListRule,
+      Value<String?> articleTitleRule,
+      Value<String?> articleContentRule,
+      Value<String?> articleUrlRule,
+      Value<String?> articleTimeRule,
       Value<int> rowid,
     });
 typedef $$SubscriptionSourcesTableUpdateCompanionBuilder =
@@ -20411,6 +20909,15 @@ typedef $$SubscriptionSourcesTableUpdateCompanionBuilder =
       Value<int> customOrder,
       Value<String?> header,
       Value<String?> variable,
+      Value<bool> singleUrl,
+      Value<bool> enableJs,
+      Value<bool> enabledCookieJar,
+      Value<bool> loadWithBaseUrl,
+      Value<String?> articleListRule,
+      Value<String?> articleTitleRule,
+      Value<String?> articleContentRule,
+      Value<String?> articleUrlRule,
+      Value<String?> articleTimeRule,
       Value<int> rowid,
     });
 
@@ -20465,6 +20972,51 @@ class $$SubscriptionSourcesTableFilterComposer
 
   ColumnFilters<String> get variable => $composableBuilder(
     column: $table.variable,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get singleUrl => $composableBuilder(
+    column: $table.singleUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enableJs => $composableBuilder(
+    column: $table.enableJs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabledCookieJar => $composableBuilder(
+    column: $table.enabledCookieJar,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get loadWithBaseUrl => $composableBuilder(
+    column: $table.loadWithBaseUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleListRule => $composableBuilder(
+    column: $table.articleListRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleTitleRule => $composableBuilder(
+    column: $table.articleTitleRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleContentRule => $composableBuilder(
+    column: $table.articleContentRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleUrlRule => $composableBuilder(
+    column: $table.articleUrlRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleTimeRule => $composableBuilder(
+    column: $table.articleTimeRule,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -20522,6 +21074,51 @@ class $$SubscriptionSourcesTableOrderingComposer
     column: $table.variable,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get singleUrl => $composableBuilder(
+    column: $table.singleUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enableJs => $composableBuilder(
+    column: $table.enableJs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabledCookieJar => $composableBuilder(
+    column: $table.enabledCookieJar,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get loadWithBaseUrl => $composableBuilder(
+    column: $table.loadWithBaseUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleListRule => $composableBuilder(
+    column: $table.articleListRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleTitleRule => $composableBuilder(
+    column: $table.articleTitleRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleContentRule => $composableBuilder(
+    column: $table.articleContentRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleUrlRule => $composableBuilder(
+    column: $table.articleUrlRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleTimeRule => $composableBuilder(
+    column: $table.articleTimeRule,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SubscriptionSourcesTableAnnotationComposer
@@ -20569,6 +21166,47 @@ class $$SubscriptionSourcesTableAnnotationComposer
 
   GeneratedColumn<String> get variable =>
       $composableBuilder(column: $table.variable, builder: (column) => column);
+
+  GeneratedColumn<bool> get singleUrl =>
+      $composableBuilder(column: $table.singleUrl, builder: (column) => column);
+
+  GeneratedColumn<bool> get enableJs =>
+      $composableBuilder(column: $table.enableJs, builder: (column) => column);
+
+  GeneratedColumn<bool> get enabledCookieJar => $composableBuilder(
+    column: $table.enabledCookieJar,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get loadWithBaseUrl => $composableBuilder(
+    column: $table.loadWithBaseUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get articleListRule => $composableBuilder(
+    column: $table.articleListRule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get articleTitleRule => $composableBuilder(
+    column: $table.articleTitleRule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get articleContentRule => $composableBuilder(
+    column: $table.articleContentRule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get articleUrlRule => $composableBuilder(
+    column: $table.articleUrlRule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get articleTimeRule => $composableBuilder(
+    column: $table.articleTimeRule,
+    builder: (column) => column,
+  );
 }
 
 class $$SubscriptionSourcesTableTableManager
@@ -20623,6 +21261,15 @@ class $$SubscriptionSourcesTableTableManager
                 Value<int> customOrder = const Value.absent(),
                 Value<String?> header = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<bool> singleUrl = const Value.absent(),
+                Value<bool> enableJs = const Value.absent(),
+                Value<bool> enabledCookieJar = const Value.absent(),
+                Value<bool> loadWithBaseUrl = const Value.absent(),
+                Value<String?> articleListRule = const Value.absent(),
+                Value<String?> articleTitleRule = const Value.absent(),
+                Value<String?> articleContentRule = const Value.absent(),
+                Value<String?> articleUrlRule = const Value.absent(),
+                Value<String?> articleTimeRule = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SubscriptionSourcesCompanion(
                 sourceUrl: sourceUrl,
@@ -20634,6 +21281,15 @@ class $$SubscriptionSourcesTableTableManager
                 customOrder: customOrder,
                 header: header,
                 variable: variable,
+                singleUrl: singleUrl,
+                enableJs: enableJs,
+                enabledCookieJar: enabledCookieJar,
+                loadWithBaseUrl: loadWithBaseUrl,
+                articleListRule: articleListRule,
+                articleTitleRule: articleTitleRule,
+                articleContentRule: articleContentRule,
+                articleUrlRule: articleUrlRule,
+                articleTimeRule: articleTimeRule,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -20647,6 +21303,15 @@ class $$SubscriptionSourcesTableTableManager
                 Value<int> customOrder = const Value.absent(),
                 Value<String?> header = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<bool> singleUrl = const Value.absent(),
+                Value<bool> enableJs = const Value.absent(),
+                Value<bool> enabledCookieJar = const Value.absent(),
+                Value<bool> loadWithBaseUrl = const Value.absent(),
+                Value<String?> articleListRule = const Value.absent(),
+                Value<String?> articleTitleRule = const Value.absent(),
+                Value<String?> articleContentRule = const Value.absent(),
+                Value<String?> articleUrlRule = const Value.absent(),
+                Value<String?> articleTimeRule = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SubscriptionSourcesCompanion.insert(
                 sourceUrl: sourceUrl,
@@ -20658,6 +21323,15 @@ class $$SubscriptionSourcesTableTableManager
                 customOrder: customOrder,
                 header: header,
                 variable: variable,
+                singleUrl: singleUrl,
+                enableJs: enableJs,
+                enabledCookieJar: enabledCookieJar,
+                loadWithBaseUrl: loadWithBaseUrl,
+                articleListRule: articleListRule,
+                articleTitleRule: articleTitleRule,
+                articleContentRule: articleContentRule,
+                articleUrlRule: articleUrlRule,
+                articleTimeRule: articleTimeRule,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

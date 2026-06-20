@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -88,6 +88,18 @@ class AppDatabase extends _$AppDatabase {
           if (from < 6) {
             await m.createTable(subscriptionSources);
             await m.createTable(subscriptionArticles);
+          }
+          if (from < 7) {
+            // v7: 订阅源表增加规则字段
+            await m.addColumn(subscriptionSources, subscriptionSources.singleUrl);
+            await m.addColumn(subscriptionSources, subscriptionSources.enableJs);
+            await m.addColumn(subscriptionSources, subscriptionSources.enabledCookieJar);
+            await m.addColumn(subscriptionSources, subscriptionSources.loadWithBaseUrl);
+            await m.addColumn(subscriptionSources, subscriptionSources.articleListRule);
+            await m.addColumn(subscriptionSources, subscriptionSources.articleTitleRule);
+            await m.addColumn(subscriptionSources, subscriptionSources.articleContentRule);
+            await m.addColumn(subscriptionSources, subscriptionSources.articleUrlRule);
+            await m.addColumn(subscriptionSources, subscriptionSources.articleTimeRule);
           }
         },
         beforeOpen: (details) async {

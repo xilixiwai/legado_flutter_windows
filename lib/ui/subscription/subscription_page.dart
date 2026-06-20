@@ -214,6 +214,14 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
             );
           }
         },
+        onImportJson: (configs) async {
+          final count = await provider.importFromJson(configs);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('成功导入 $count 个订阅源')),
+            );
+          }
+        },
       ),
     );
   }

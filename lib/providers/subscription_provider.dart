@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import '../data/database/app_database.dart';
@@ -18,6 +20,14 @@ class SubscriptionProvider extends ChangeNotifier {
   String? _errorMessage;
   String? _currentSourceUrl;
 
+  // 分页相关
+  String? _nextPageUrl;
+  bool _isLoadingMore = false;
+  bool _hasMore = true;
+
+  // 请求取消
+  CancelToken? _refreshCancelToken;
+
   SubscriptionProvider(this._database) {
     _sourceDao = SubscriptionSourceDao(_database);
     _articleDao = SubscriptionArticleDao(_database);
@@ -32,6 +42,8 @@ class SubscriptionProvider extends ChangeNotifier {
   bool get isRefreshing => _isRefreshing;
   String? get errorMessage => _errorMessage;
   String? get currentSourceUrl => _currentSourceUrl;
+  bool get isLoadingMore => _isLoadingMore;
+  bool get hasMore => _hasMore;
 
   // ========== 订阅源管理 ==========
 
@@ -59,6 +71,10 @@ class SubscriptionProvider extends ChangeNotifier {
     required String url,
     String? group,
     String? header,
+    bool enableJs = false,
+    bool enabledCookieJar = false,
+    bool loadWithBaseUrl = false,
+    bool singleUrl = false,
   }) async {
     LogHelper.info('[订阅源] 添加: $name ($url)');
 
@@ -76,12 +92,40 @@ class SubscriptionProvider extends ChangeNotifier {
         sourceName: Value(name),
         sourceGroup: Value(group),
         header: Value(header),
+        enableJs: Value(enableJs),
+        enabledCookieJar: Value(enabledCookieJar),
+        loadWithBaseUrl: Value(loadWithBaseUrl),
+        singleUrl: Value(singleUrl),
         lastUpdateTime: Value(DateTime.now().millisecondsSinceEpoch),
       );
 
       await _sourceDao.insertSource(companion);
       await loadSources();
       LogHelper.info('[订阅源] 添加成功: $name');
+      return true;
+    } catch (e) {
+      _errorMessage = '添加订阅源失败: $e';
+      LogHelper.error('[订阅源] 添加失败', error: e);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// 从 Companion 直接添加订阅源（用于完整表单）
+  Future<bool> addSourceFromCompanion(SubscriptionSourcesCompanion companion) async {
+    LogHelper.info('[订阅源] 添加: ${companion.sourceName.value} (${companion.sourceUrl.value})');
+
+    try {
+      final existing = await _sourceDao.getSourceByUrl(companion.sourceUrl.value);
+      if (existing != null) {
+        _errorMessage = '该订阅源已存在';
+        notifyListeners();
+        return false;
+      }
+
+      await _sourceDao.insertSource(companion);
+      await loadSources();
+      LogHelper.info('[订阅源] 添加成功: ${companion.sourceName.value}');
       return true;
     } catch (e) {
       _errorMessage = '添加订阅源失败: $e';
@@ -191,6 +235,10 @@ class SubscriptionProvider extends ChangeNotifier {
 
   /// 刷新订阅源（抓取新文章）
   Future<void> refreshSource(String sourceUrl) async {
+    // 取消之前的请求
+    _refreshCancelToken?.cancel('用户取消');
+    _refreshCancelToken = CancelToken();
+
     _isRefreshing = true;
     _errorMessage = null;
     notifyListeners();
@@ -210,6 +258,12 @@ class SubscriptionProvider extends ChangeNotifier {
         sourceUrl: sourceUrl,
         header: source.header,
       );
+
+      // 检查是否被取消
+      if (_refreshCancelToken?.isCancelled ?? false) {
+        LogHelper.debug('[订阅源] 请求已取消');
+        return;
+      }
 
       if (articles.isEmpty) {
         LogHelper.info('[订阅源] 未发现新文章');
@@ -245,6 +299,66 @@ class SubscriptionProvider extends ChangeNotifier {
       _isRefreshing = false;
       notifyListeners();
     }
+  }
+
+  /// 加载更多文章（分页）
+  Future<void> loadMore(String sourceUrl) async {
+    if (_nextPageUrl == null || _isLoadingMore) return;
+
+    _isLoadingMore = true;
+    notifyListeners();
+
+    try {
+      // 获取订阅源信息
+      final source = await _sourceDao.getSourceByUrl(sourceUrl);
+      if (source == null) {
+        _isLoadingMore = false;
+        notifyListeners();
+        return;
+      }
+
+      // 抓取下一页
+      final articles = await SubscriptionParser.fetchArticles(
+        sourceUrl: _nextPageUrl!,
+        header: source.header,
+      );
+
+      if (articles.isEmpty) {
+        _hasMore = false;
+        _isLoadingMore = false;
+        notifyListeners();
+        return;
+      }
+
+      // 保存到数据库
+      final companions = articles.map((a) => SubscriptionArticlesCompanion.insert(
+        sourceUrl: a.sourceUrl,
+        title: a.title,
+        articleUrl: a.articleUrl,
+        description: Value(a.description),
+        content: Value(a.content),
+        imageUrl: Value(a.imageUrl),
+        publishTime: Value(a.publishTime),
+      )).toList();
+
+      await _articleDao.importArticles(companions);
+
+      // 重新加载文章列表
+      await loadArticles(sourceUrl);
+
+      LogHelper.info('[订阅源] 加载更多: ${articles.length} 篇文章');
+    } catch (e) {
+      LogHelper.error('[订阅源] 加载更多失败', error: e);
+    } finally {
+      _isLoadingMore = false;
+      notifyListeners();
+    }
+  }
+
+  /// 设置下一页 URL
+  void setNextPageUrl(String? url) {
+    _nextPageUrl = url;
+    _hasMore = url != null && url.isNotEmpty;
   }
 
   /// 标记文章已读

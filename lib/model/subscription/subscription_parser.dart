@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
+import 'package:encrypt/encrypt.dart' as encrypt;
+import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../utils/logger.dart';
 import '../dio_helper.dart';
@@ -41,28 +43,55 @@ class SubscriptionParser {
 
   /// 解析单个订阅源配置
   static SubscriptionSourceConfig? _parseSourceConfig(Map<String, dynamic> json) {
-    final sourceUrl = json['sourceUrl']?.toString();
-    if (sourceUrl == null || sourceUrl.isEmpty) return null;
+    final rawUrl = json['sourceUrl']?.toString();
+    if (rawUrl == null || rawUrl.isEmpty) return null;
+
+    // 清理 URL：移除末尾的 JSON 参数（如 {"webView": true}）
+    final sourceUrl = _cleanUrl(rawUrl);
+
+    // 辅助：优先取 articleXxx，其次取 ruleXxx（兼容原项目两种命名）
+    String? rule(String articleKey, String ruleKey) =>
+        json[articleKey]?.toString() ?? json[ruleKey]?.toString();
 
     return SubscriptionSourceConfig(
       sourceUrl: sourceUrl,
       sourceName: json['sourceName']?.toString() ?? '未命名',
       sourceIcon: json['sourceIcon']?.toString(),
       sourceGroup: json['sourceGroup']?.toString(),
+      sourceComment: json['sourceComment']?.toString(),
       enabled: json['enabled'] as bool? ?? true,
       customOrder: json['customOrder'] as int? ?? 0,
       singleUrl: json['singleUrl'] as bool? ?? false,
       enableJs: json['enableJs'] as bool? ?? false,
       enabledCookieJar: json['enabledCookieJar'] as bool? ?? false,
       loadWithBaseUrl: json['loadWithBaseUrl'] as bool? ?? false,
+      cacheFirst: json['cacheFirst'] as bool? ?? false,
+      preload: json['preload'] as bool? ?? false,
+      showWebLog: json['showWebLog'] as bool? ?? false,
       lastUpdateTime: json['lastUpdateTime'] as int? ?? 0,
+      articleStyle: json['articleStyle'] as int? ?? 0,
       header: json['header']?.toString(),
-      // 解析规则
-      articleListRule: json['articleListRule']?.toString(),
-      articleTitleRule: json['articleTitleRule']?.toString(),
-      articleContentRule: json['articleContentRule']?.toString(),
-      articleUrlRule: json['articleUrlRule']?.toString(),
-      articleTimeRule: json['articleTimeRule']?.toString(),
+      variable: json['variable']?.toString(),
+      variableComment: json['variableComment']?.toString(),
+      sortUrl: json['sortUrl']?.toString(),
+      loginUrl: json['loginUrl']?.toString(),
+      loginUi: json['loginUi']?.toString(),
+      injectJs: json['injectJs']?.toString(),
+      jsUrlInterceptor: json['jsUrlInterceptor']?.toString(),
+      style: json['style']?.toString(),
+      // 解析规则（兼容两种命名）
+      articleListRule: rule('articleListRule', 'ruleArticles'),
+      articleTitleRule: rule('articleTitleRule', 'ruleTitle'),
+      articleDescriptionRule: rule('articleDescriptionRule', 'ruleDescription'),
+      articleContentRule: rule('articleContentRule', 'ruleContent'),
+      articleUrlRule: rule('articleUrlRule', 'ruleLink'),
+      articleImageRule: rule('articleImageRule', 'ruleImage'),
+      articleTimeRule: rule('articleTimeRule', 'rulePubDate'),
+      articleNextPageRule: rule('articleNextPageRule', 'ruleNextArticles'),
+      // 内容处理
+      coverDecodeJs: json['coverDecodeJs']?.toString(),
+      contentWhitelist: json['contentWhitelist']?.toString(),
+      contentBlacklist: json['contentBlacklist']?.toString(),
     );
   }
 
@@ -73,19 +102,38 @@ class SubscriptionParser {
       sourceName: Value(config.sourceName),
       sourceIcon: Value(config.sourceIcon),
       sourceGroup: Value(config.sourceGroup),
+      sourceComment: Value(config.sourceComment),
       enabled: Value(config.enabled),
       customOrder: Value(config.customOrder),
       singleUrl: Value(config.singleUrl),
       enableJs: Value(config.enableJs),
       enabledCookieJar: Value(config.enabledCookieJar),
       loadWithBaseUrl: Value(config.loadWithBaseUrl),
+      cacheFirst: Value(config.cacheFirst),
+      preload: Value(config.preload),
+      showWebLog: Value(config.showWebLog),
       lastUpdateTime: Value(config.lastUpdateTime),
+      articleStyle: Value(config.articleStyle),
       header: Value(config.header),
+      variable: Value(config.variable),
+      variableComment: Value(config.variableComment),
+      sortUrl: Value(config.sortUrl),
+      loginUrl: Value(config.loginUrl),
+      loginUi: Value(config.loginUi),
+      injectJs: Value(config.injectJs),
+      jsUrlInterceptor: Value(config.jsUrlInterceptor),
+      style: Value(config.style),
       articleListRule: Value(config.articleListRule),
       articleTitleRule: Value(config.articleTitleRule),
+      articleDescriptionRule: Value(config.articleDescriptionRule),
       articleContentRule: Value(config.articleContentRule),
       articleUrlRule: Value(config.articleUrlRule),
+      articleImageRule: Value(config.articleImageRule),
       articleTimeRule: Value(config.articleTimeRule),
+      articleNextPageRule: Value(config.articleNextPageRule),
+      coverDecodeJs: Value(config.coverDecodeJs),
+      contentWhitelist: Value(config.contentWhitelist),
+      contentBlacklist: Value(config.contentBlacklist),
     );
   }
 
@@ -110,9 +158,26 @@ class SubscriptionParser {
         ),
       );
 
-      final content = response.data?.toString();
+      var content = response.data?.toString();
       if (content == null || content.isEmpty) {
         LogHelper.warning('[订阅源] 内容为空: $sourceUrl');
+        return [];
+      }
+
+      // 检测并处理加密内容
+      if (_isEncryptedPage(content)) {
+        LogHelper.info('[订阅源] 检测到加密页面，尝试解密...');
+        final decrypted = await _decryptPage(content, sourceUrl);
+        if (decrypted != null && decrypted.isNotEmpty) {
+          content = decrypted;
+          LogHelper.info('[订阅源] 解密成功');
+        } else {
+          LogHelper.warning('[订阅源] 解密失败，尝试直接解析');
+        }
+      } else if (_isJsRedirectPage(content)) {
+        // JS 重定向页面需要 WebView 执行
+        LogHelper.warning('[订阅源] 检测到 JS 重定向页面，需要使用 WebView 模式');
+        LogHelper.info('[订阅源] 建议：在订阅源配置中启用 WebView 模式（添加 {"webView": true}）');
         return [];
       }
 
@@ -178,28 +243,110 @@ class SubscriptionParser {
     return match.group(0);
   }
 
+  // ========== 加密页面处理 ==========
+
+  /// 检测是否为加密页面（需要解密才能获取内容）
+  static bool _isEncryptedPage(String html) {
+    // 只有同时包含加密库和加密参数才认为是加密页面
+    final hasCryptoLib = html.contains('CryptoJS') || html.contains('aes.js');
+    final hasEncryptedData = RegExp(r'c\s*=\s*"[0-9a-fA-F]+"').hasMatch(html) &&
+                             RegExp(r'iv\s*=\s*"[0-9a-fA-F]+"').hasMatch(html) &&
+                             RegExp(r'd\s*=\s*"[0-9a-fA-F]+"').hasMatch(html);
+    return hasCryptoLib && hasEncryptedData;
+  }
+
+  /// 检测是否为 JavaScript 重定向页面（反爬虫机制）
+  static bool _isJsRedirectPage(String html) {
+    // 检测常见的 JS 重定向模式
+    return (html.contains('function toNumbers') && html.contains('document.cookie')) ||
+           html.contains('window.location') ||
+           html.contains('location.href') ||
+           html.contains('location.replace');
+  }
+
+  /// 解密页面内容
+  static Future<String?> _decryptPage(String html, String sourceUrl) async {
+    try {
+      // 提取加密参数
+      final keyMatch = RegExp(r'c\s*=\s*"([^"]+)"').firstMatch(html);
+      final ivMatch = RegExp(r'iv\s*=\s*"([^"]+)"').firstMatch(html);
+      final dataMatch = RegExp(r'd\s*=\s*"([^"]+)"').firstMatch(html);
+
+      if (keyMatch == null || ivMatch == null || dataMatch == null) {
+        LogHelper.debug('[订阅源] 未找到加密参数');
+        return null;
+      }
+
+      final keyHex = keyMatch.group(1)!;
+      final ivHex = ivMatch.group(1)!;
+      final dataHex = dataMatch.group(1)!;
+
+      LogHelper.debug('[订阅源] 加密参数: key=$keyHex, iv=$ivHex');
+
+      // 使用 encrypt 包进行 AES-CBC 解密
+      final keyBytes = _hexToBytes(keyHex);
+      final ivBytes = _hexToBytes(ivHex);
+      final dataBytes = _hexToBytes(dataHex);
+
+      final key = encrypt.Key(keyBytes);
+      final iv = encrypt.IV(ivBytes);
+      final encrypter = encrypt.Encrypter(encrypt.AES(key, mode: encrypt.AESMode.cbc));
+
+      final decrypted = encrypter.decryptBytes(encrypt.Encrypted(dataBytes), iv: iv);
+      return utf8.decode(decrypted, allowMalformed: true);
+    } catch (e) {
+      LogHelper.error('[订阅源] 解密失败', error: e);
+      return null;
+    }
+  }
+
+  /// 十六进制字符串转字节数组
+  static Uint8List _hexToBytes(String hex) {
+    final bytes = Uint8List(hex.length ~/ 2);
+    for (var i = 0; i < hex.length; i += 2) {
+      bytes[i ~/ 2] = int.parse(hex.substring(i, i + 2), radix: 16);
+    }
+    return bytes;
+  }
+
   /// 解析内容（自动检测格式）
   static List<SubscriptionArticleData> _parseContent(String content, String sourceUrl) {
-    // 1. 尝试 JSON 格式（源仓库 JSON 列表）
-    final jsonArticles = _tryParseJson(content, sourceUrl);
-    if (jsonArticles.isNotEmpty) return jsonArticles;
+    final trimmed = content.trim();
+
+    // 1. 优先尝试 JSON 格式（源仓库 JSON 列表）
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      LogHelper.debug('[订阅源] 检测到 JSON 格式');
+      final jsonArticles = _tryParseJson(content, sourceUrl);
+      if (jsonArticles.isNotEmpty) return jsonArticles;
+    }
 
     // 2. 尝试 HTML 格式（网页链接列表）
-    final htmlArticles = _tryParseHtml(content, sourceUrl);
-    if (htmlArticles.isNotEmpty) return htmlArticles;
+    if (trimmed.contains('<html') || trimmed.contains('<body') || trimmed.contains('<a ')) {
+      LogHelper.debug('[订阅源] 检测到 HTML 格式');
+      final htmlArticles = _tryParseHtml(content, sourceUrl);
+      if (htmlArticles.isNotEmpty) return htmlArticles;
+    }
 
     // 3. 尝试纯文本格式（每行一个 URL）
+    LogHelper.debug('[订阅源] 尝试纯文本格式解析');
     final textArticles = _tryParsePlainText(content, sourceUrl);
     if (textArticles.isNotEmpty) return textArticles;
 
     LogHelper.warning('[订阅源] 无法解析内容格式: $sourceUrl');
+    LogHelper.debug('[订阅源] 内容前 200 字符: ${trimmed.substring(0, trimmed.length > 200 ? 200 : trimmed.length)}');
     return [];
   }
 
   /// 尝试 JSON 格式解析
   static List<SubscriptionArticleData> _tryParseJson(String content, String sourceUrl) {
+    final trimmed = content.trim();
+    // 快速检测：不是 JSON 格式直接返回
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+      return [];
+    }
+
     try {
-      final dynamic data = json.decode(content);
+      final dynamic data = json.decode(trimmed);
       final articles = <SubscriptionArticleData>[];
 
       if (data is List) {
@@ -211,8 +358,9 @@ class SubscriptionParser {
           }
         }
       } else if (data is Map<String, dynamic>) {
-        // 对象格式，可能有 data/sources/items 字段
-        final list = data['data'] ?? data['sources'] ?? data['items'] ?? data['list'];
+        // 对象格式，尝试多种可能的字段名
+        final list = data['data'] ?? data['sources'] ?? data['items'] ??
+                     data['list'] ?? data['books'] ?? data['rssSources'];
         if (list is List) {
           for (final item in list) {
             if (item is Map<String, dynamic>) {
@@ -220,29 +368,55 @@ class SubscriptionParser {
               if (article != null) articles.add(article);
             }
           }
+        } else {
+          // 单个对象，尝试解析为单篇文章
+          final article = _parseJsonItem(data, sourceUrl);
+          if (article != null) articles.add(article);
         }
       }
 
+      if (articles.isNotEmpty) {
+        LogHelper.info('[订阅源] JSON 解析成功: ${articles.length} 篇');
+      }
       return articles;
     } catch (e) {
+      LogHelper.debug('[订阅源] JSON 解析失败: $e');
       return [];
     }
   }
 
   /// 解析 JSON 数组中的单个项目
+  /// 支持多种格式：书源、订阅源、RSS源等
   static SubscriptionArticleData? _parseJsonItem(Map<String, dynamic> item, String sourceUrl) {
-    final title = item['name']?.toString() ?? item['title']?.toString() ?? item['bookSourceName']?.toString();
-    final url = item['url']?.toString() ?? item['link']?.toString() ?? item['bookSourceUrl']?.toString();
-    if (title == null || url == null) return null;
+    // 尝试多种字段名获取标题
+    final title = item['name']?.toString() ??
+                  item['title']?.toString() ??
+                  item['bookSourceName']?.toString() ??
+                  item['sourceName']?.toString() ??
+                  item['rssSourceName']?.toString();
+
+    // 尝试多种字段名获取 URL
+    final url = item['url']?.toString() ??
+                item['link']?.toString() ??
+                item['bookSourceUrl']?.toString() ??
+                item['sourceUrl']?.toString() ??
+                item['rssSourceUrl']?.toString();
+
+    if (title == null || title.isEmpty) return null;
+    if (url == null || url.isEmpty) return null;
 
     return SubscriptionArticleData(
       sourceUrl: sourceUrl,
       title: title,
       articleUrl: url,
-      description: item['description']?.toString() ?? item['summary']?.toString(),
+      description: item['description']?.toString() ??
+                   item['summary']?.toString() ??
+                   item['sourceComment']?.toString(),
       content: json.encode(item), // 保存原始 JSON 作为内容
-      imageUrl: item['image']?.toString() ?? item['icon']?.toString(),
-      publishTime: _parseTimestamp(item['time'] ?? item['updateTime']),
+      imageUrl: item['image']?.toString() ??
+                item['icon']?.toString() ??
+                item['sourceIcon']?.toString(),
+      publishTime: _parseTimestamp(item['time'] ?? item['updateTime'] ?? item['lastUpdateTime']),
     );
   }
 
@@ -250,24 +424,77 @@ class SubscriptionParser {
   static List<SubscriptionArticleData> _tryParseHtml(String content, String sourceUrl) {
     final articles = <SubscriptionArticleData>[];
 
-    // 匹配 <a href="...">title</a> 模式
-    final linkRegex = RegExp('<a[^>]+href=["\']([^"\']+)["\'][^>]*>([^<]+)</a>', caseSensitive: false);
-    for (final match in linkRegex.allMatches(content)) {
-      final url = match.group(1);
-      final title = match.group(2)?.trim();
-      if (url == null || title == null || title.isEmpty) continue;
-      if (url.startsWith('javascript:') || url.startsWith('#')) continue;
+    try {
+      final document = html_parser.parse(content);
 
-      // 构建完整 URL
-      final fullUrl = _resolveUrl(url, sourceUrl);
-      articles.add(SubscriptionArticleData(
-        sourceUrl: sourceUrl,
-        title: title,
-        articleUrl: fullUrl,
-      ));
+      // 1. 尝试查找资源卡片（适配特定网站结构）
+      final resourceItems = document.querySelectorAll('.resource-item, .resource-card-wrapper, [class*="item"], [class*="card"]');
+      if (resourceItems.isNotEmpty) {
+        LogHelper.debug('[订阅源] 找到 ${resourceItems.length} 个资源项');
+        for (final item in resourceItems) {
+          final linkEl = item.querySelector('a[href]');
+          if (linkEl == null) continue;
+
+          final href = linkEl.attributes['href'];
+          if (href == null || href.isEmpty || href.startsWith('javascript:') || href.startsWith('#')) continue;
+
+          // 提取标题
+          final titleEl = item.querySelector('h5 span:last-child, h4 span:last-child, h3 span:last-child, .title, h5, h4, h3');
+          final title = titleEl?.text.trim();
+          if (title == null || title.isEmpty) continue;
+
+          // 提取描述
+          final descEl = item.querySelector('.resource-description, .description, .summary, p');
+          final description = descEl?.text.trim();
+
+          final fullUrl = _resolveUrl(href, sourceUrl);
+          articles.add(SubscriptionArticleData(
+            sourceUrl: sourceUrl,
+            title: title,
+            articleUrl: fullUrl,
+            description: description,
+          ));
+        }
+
+        if (articles.isNotEmpty) {
+          LogHelper.info('[订阅源] HTML 解析成功（资源卡片）: ${articles.length} 篇');
+          return articles;
+        }
+      }
+
+      // 2. 通用 HTML 解析：查找所有带 href 的 <a> 标签
+      final links = document.querySelectorAll('a[href]');
+      LogHelper.debug('[订阅源] 找到 ${links.length} 个链接');
+      for (final link in links) {
+        final href = link.attributes['href'];
+        if (href == null || href.isEmpty || href.startsWith('javascript:') || href.startsWith('#')) continue;
+
+        // 提取标题（优先使用链接文本，其次使用 title 属性）
+        var title = link.text.trim();
+        if (title.isEmpty) {
+          title = link.attributes['title']?.trim() ?? '';
+        }
+        if (title.isEmpty) continue;
+
+        // 过滤掉太短的标题（可能是导航链接）
+        if (title.length < 2) continue;
+
+        final fullUrl = _resolveUrl(href, sourceUrl);
+        articles.add(SubscriptionArticleData(
+          sourceUrl: sourceUrl,
+          title: title,
+          articleUrl: fullUrl,
+        ));
+      }
+
+      if (articles.isNotEmpty) {
+        LogHelper.info('[订阅源] HTML 解析成功（通用）: ${articles.length} 篇');
+      }
+      return articles;
+    } catch (e) {
+      LogHelper.error('[订阅源] HTML 解析失败', error: e);
+      return [];
     }
-
-    return articles;
   }
 
   /// 尝试纯文本格式解析（每行一个 URL）
@@ -307,6 +534,134 @@ class SubscriptionParser {
     } catch (e) {
       return url;
     }
+  }
+
+  /// 清理 URL：移除末尾的 JSON 参数
+  static String _cleanUrl(String url) {
+    final result = parseUrlWithConfig(url);
+    return result.url;
+  }
+
+  /// 解析 URL 中的配置参数
+  /// 格式: http://example.com/?i=1,{"webView": true}
+  static UrlParseResult parseUrlWithConfig(String rawUrl) {
+    String url = rawUrl;
+    Map<String, dynamic> config = {};
+
+    // 处理类似 http://example.com/?i=1,{"webView": true} 的 URL
+    final jsonMatch = RegExp(r',(\{[^}]*\})\s*$').firstMatch(url);
+    if (jsonMatch != null) {
+      try {
+        config = json.decode(jsonMatch.group(1)!);
+        url = url.substring(0, jsonMatch.start);
+      } catch (e) {
+        // JSON 解析失败，保持原 URL
+      }
+    }
+
+    return UrlParseResult(url: url, config: config);
+  }
+
+  /// 解析 sortUrl 中的多源地址
+  /// 支持格式：
+  /// - 名称::地址,{"webView": true}
+  /// - 名称1::地址1 && 名称2::地址2
+  /// - 换行分隔
+  static List<SourceEntry> parseSortUrl(String? sortUrl) {
+    if (sortUrl == null || sortUrl.isEmpty) return [];
+
+    try {
+      final entries = <SourceEntry>[];
+
+      // 按 && 或换行分隔
+      final lines = sortUrl.split(RegExp(r'(?<=\})\s*&&\s*|\n')).where((l) => l.trim().isNotEmpty);
+
+      for (final line in lines) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty) continue;
+
+        // 按 :: 分隔名称和地址
+        final parts = trimmed.split('::');
+        if (parts.length < 2) continue;
+
+        final name = parts[0].trim();
+        final fullUrl = parts.sublist(1).join('::').trim(); // 处理 URL 中可能包含 :: 的情况
+
+        final result = parseUrlWithConfig(fullUrl);
+        entries.add(SourceEntry(
+          name: name,
+          url: result.url,
+          config: result.config,
+        ));
+      }
+
+      if (entries.isEmpty) {
+        LogHelper.warning('[订阅源] sortUrl 解析结果为空');
+      }
+
+      return entries;
+    } catch (e) {
+      LogHelper.error('[订阅源] sortUrl 解析异常', error: e);
+      return [];
+    }
+  }
+
+  /// 解析模板语法 {{@.选择器@属性}}
+  static String parseTemplate(String template, dynamic document) {
+    if (template.isEmpty || !template.contains('{{@.')) return template;
+
+    final pattern = RegExp(r'\{\{@\.([^@]+)@(text|href|src|html)\}\}');
+    return template.replaceAllMapped(pattern, (match) {
+      final selector = match.group(1)!;
+      final attr = match.group(2)!;
+
+      try {
+        final element = document.querySelector(selector);
+        if (element == null) return '';
+
+        switch (attr) {
+          case 'text':
+            return element.text?.trim() ?? '';
+          case 'href':
+            return element.attributes['href'] ?? '';
+          case 'src':
+            return element.attributes['src'] ?? '';
+          case 'html':
+            return element.innerHtml ?? '';
+          default:
+            return '';
+        }
+      } catch (e) {
+        return '';
+      }
+    });
+  }
+
+  /// 规范化规则选择器
+  /// 支持 - 前缀表示反转顺序
+  /// 支持 class.xxx → .xxx 转换
+  static String? normalizeRule(String? rule) {
+    if (rule == null || rule.isEmpty) return null;
+
+    String selector = rule;
+
+    // 移除 - 前缀（反转标记）
+    if (selector.startsWith('-')) {
+      selector = selector.substring(1);
+    }
+
+    // 转换 class.xxx → .xxx
+    selector = selector.replaceAll('class.', '.');
+
+    // 移除多余空格
+    selector = selector.trim();
+
+    return selector.isEmpty ? null : selector;
+  }
+
+  /// 检查规则是否需要反转
+  static bool shouldReverseRule(String? rule) {
+    return rule != null && rule.startsWith('-');
   }
 
   /// 解析相对 URL
@@ -352,38 +707,78 @@ class SubscriptionSourceConfig {
   final String sourceName;
   final String? sourceIcon;
   final String? sourceGroup;
+  final String? sourceComment;
   final bool enabled;
   final int customOrder;
   final bool singleUrl;
   final bool enableJs;
   final bool enabledCookieJar;
   final bool loadWithBaseUrl;
+  final bool cacheFirst;
+  final bool preload;
+  final bool showWebLog;
   final int lastUpdateTime;
+  final int articleStyle;
   final String? header;
+  final String? variable;
+  final String? variableComment;
+  final String? sortUrl;
+  final String? loginUrl;
+  final String? loginUi;
+  final String? injectJs;
+  final String? jsUrlInterceptor;
+  final String? style;
+  // 解析规则
   final String? articleListRule;
   final String? articleTitleRule;
+  final String? articleDescriptionRule;
   final String? articleContentRule;
   final String? articleUrlRule;
+  final String? articleImageRule;
   final String? articleTimeRule;
+  final String? articleNextPageRule;
+  // 内容处理
+  final String? coverDecodeJs;
+  final String? contentWhitelist;
+  final String? contentBlacklist;
 
   const SubscriptionSourceConfig({
     required this.sourceUrl,
     required this.sourceName,
     this.sourceIcon,
     this.sourceGroup,
+    this.sourceComment,
     this.enabled = true,
     this.customOrder = 0,
     this.singleUrl = false,
     this.enableJs = false,
     this.enabledCookieJar = false,
     this.loadWithBaseUrl = false,
+    this.cacheFirst = false,
+    this.preload = false,
+    this.showWebLog = false,
     this.lastUpdateTime = 0,
+    this.articleStyle = 0,
     this.header,
+    this.variable,
+    this.variableComment,
+    this.sortUrl,
+    this.loginUrl,
+    this.loginUi,
+    this.injectJs,
+    this.jsUrlInterceptor,
+    this.style,
     this.articleListRule,
     this.articleTitleRule,
+    this.articleDescriptionRule,
     this.articleContentRule,
     this.articleUrlRule,
+    this.articleImageRule,
     this.articleTimeRule,
+    this.articleNextPageRule,
+    this.coverDecodeJs,
+    this.contentWhitelist,
+    this.contentBlacklist,
   });
 }
 
@@ -406,4 +801,34 @@ class SubscriptionArticleData {
     this.imageUrl,
     this.publishTime = 0,
   });
+}
+
+/// URL 解析结果
+class UrlParseResult {
+  final String url;
+  final Map<String, dynamic> config;
+
+  const UrlParseResult({
+    required this.url,
+    this.config = const {},
+  });
+
+  /// 是否使用 WebView 模式
+  bool get useWebView => config['webView'] == true;
+}
+
+/// 多源地址条目
+class SourceEntry {
+  final String name;
+  final String url;
+  final Map<String, dynamic> config;
+
+  const SourceEntry({
+    required this.name,
+    required this.url,
+    this.config = const {},
+  });
+
+  /// 是否使用 WebView 模式
+  bool get useWebView => config['webView'] == true;
 }

@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -102,6 +102,48 @@ class AppDatabase extends _$AppDatabase {
               subscriptionSources.articleContentRule,
               subscriptionSources.articleUrlRule,
               subscriptionSources.articleTimeRule,
+            ];
+            for (final column in columnsToAdd) {
+              try {
+                await m.addColumn(subscriptionSources, column);
+              } catch (e) {
+                if (!e.toString().contains('duplicate column')) rethrow;
+              }
+            }
+          }
+          if (from < 8) {
+            // v8: 订阅源表增加高级配置字段
+            final columnsToAdd = [
+              subscriptionSources.sourceComment,
+              subscriptionSources.variableComment,
+              subscriptionSources.sortUrl,
+              subscriptionSources.loginUrl,
+              subscriptionSources.loginUi,
+              subscriptionSources.injectJs,
+              subscriptionSources.jsUrlInterceptor,
+              subscriptionSources.articleDescriptionRule,
+              subscriptionSources.articleNextPageRule,
+              subscriptionSources.coverDecodeJs,
+              subscriptionSources.contentWhitelist,
+              subscriptionSources.contentBlacklist,
+            ];
+            for (final column in columnsToAdd) {
+              try {
+                await m.addColumn(subscriptionSources, column);
+              } catch (e) {
+                if (!e.toString().contains('duplicate column')) rethrow;
+              }
+            }
+          }
+          if (from < 9) {
+            // v9: 订阅源表补全剩余字段
+            final columnsToAdd = [
+              subscriptionSources.cacheFirst,
+              subscriptionSources.preload,
+              subscriptionSources.showWebLog,
+              subscriptionSources.style,
+              subscriptionSources.articleStyle,
+              subscriptionSources.articleImageRule,
             ];
             for (final column in columnsToAdd) {
               try {

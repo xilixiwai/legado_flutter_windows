@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_windows/webview_windows.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
+import '../../model/subscription/subscription_parser.dart';
 import '../../utils/logger.dart';
 
 /// 订阅源内容展示模式
@@ -31,8 +33,15 @@ class _ArticleListPageState extends State<ArticleListPage> {
   SourceMode _mode = SourceMode.articles;
   SubscriptionSource? _source;
 
-  // WebView 相关
-  final WebviewController _webController = WebviewController();
+  // sortUrl 多源支持
+  List<SourceEntry> _entries = [];
+  int _currentIndex = 0;
+  SourceEntry get _currentEntry => _entries.isNotEmpty
+      ? _entries[_currentIndex]
+      : SourceEntry(name: widget.sourceName, url: widget.sourceUrl);
+
+  // WebView 相关（使用延迟初始化，避免 Stream 重复监听）
+  WebviewController? _webController;
   StreamSubscription<String>? _urlSubscription;
   bool _isWebInitialized = false;
   bool _hasWebError = false;
@@ -44,15 +53,13 @@ class _ArticleListPageState extends State<ArticleListPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkSourceMode();
+      _initSource();
     });
   }
 
-  /// 检查订阅源模式
-  Future<void> _checkSourceMode() async {
-    final provider = context.read<SubscriptionProvider>();
-
-    // 从 Provider 获取订阅源信息
+  /// 初始化订阅源
+  Future<void> _initSource() async {
+    // 从数据库获取订阅源信息
     try {
       final db = context.read<AppDatabase>();
       final dao = SubscriptionSourceDao(db);
@@ -61,41 +68,81 @@ class _ArticleListPageState extends State<ArticleListPage> {
       LogHelper.error('[订阅源] 获取源信息失败', error: e);
     }
 
-    if (_source == null) {
-      // 源不存在，尝试加载文章
-      setState(() => _mode = SourceMode.articles);
-      provider.loadArticles(widget.sourceUrl);
-      return;
+    // 解析 sortUrl 生成地址列表
+    if (_source?.sortUrl != null && _source!.sortUrl!.isNotEmpty) {
+      _entries = SubscriptionParser.parseSortUrl(_source!.sortUrl);
     }
 
-    // 判断是否有解析规则
-    final hasRules = _source!.articleListRule != null &&
-                     _source!.articleListRule!.isNotEmpty;
+    // 如果没有 sortUrl，使用 sourceUrl 作为唯一地址
+    if (_entries.isEmpty) {
+      final urlConfig = SubscriptionParser.parseUrlWithConfig(widget.sourceUrl);
+      _entries = [
+        SourceEntry(
+          name: widget.sourceName,
+          url: urlConfig.url,
+          config: urlConfig.config,
+        ),
+      ];
+    }
 
-    if (hasRules) {
-      // 模式一：RSS/文章阅读模式
-      setState(() => _mode = SourceMode.articles);
-      provider.loadArticles(widget.sourceUrl);
-    } else {
-      // 模式二：网页浏览模式
+    // 加载第一个地址的内容
+    _loadContent(0);
+  }
+
+  /// 加载指定索引的内容
+  Future<void> _loadContent(int index) async {
+    if (index < 0 || index >= _entries.length) return;
+
+    // 切换地址时释放旧的 WebView
+    _disposeWebView();
+
+    setState(() {
+      _currentIndex = index;
+      _hasWebError = false;
+      _isLoadingPage = true;
+    });
+
+    final entry = _entries[index];
+
+    // 判断是否使用 WebView 模式
+    final useWebView = entry.useWebView ||
+                       (_source?.enableJs ?? false) ||
+                       (_source?.articleListRule?.isEmpty ?? true);
+
+    LogHelper.info('[订阅源] 加载地址: ${entry.name}, url=${entry.url}, webView=$useWebView');
+
+    if (useWebView) {
       setState(() => _mode = SourceMode.webView);
-      _initWebView();
+      _initWebView(entry.url);
+    } else {
+      setState(() => _mode = SourceMode.articles);
+      final provider = context.read<SubscriptionProvider>();
+      provider.loadArticles(entry.url);
     }
   }
 
   /// 初始化 WebView
-  Future<void> _initWebView() async {
+  Future<void> _initWebView(String url) async {
     try {
-      await _webController.initialize();
-      _urlSubscription = _webController.url.listen((url) {
-        if (mounted) setState(() => _currentUrl = url);
-      });
+      // 如果 WebView 未初始化，创建新实例
+      if (_webController == null) {
+        _webController = WebviewController();
+        await _webController!.initialize();
 
-      await _webController.loadUrl(widget.sourceUrl);
+        // 监听 URL 变化
+        _urlSubscription = _webController!.url.listen((url) {
+          if (mounted) setState(() => _currentUrl = url);
+        });
+
+        _isWebInitialized = true;
+      }
+
+      // 加载 URL
+      await _webController!.loadUrl(url);
       if (mounted) {
         setState(() {
-          _isWebInitialized = true;
           _isLoadingPage = false;
+          _hasWebError = false;
         });
       }
     } catch (e) {
@@ -110,10 +157,22 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
   }
 
+  /// 释放 WebView 资源
+  void _disposeWebView() {
+    _urlSubscription?.cancel();
+    _urlSubscription = null;
+
+    if (_webController != null) {
+      _webController!.dispose();
+      _webController = null;
+    }
+
+    _isWebInitialized = false;
+  }
+
   @override
   void dispose() {
-    _urlSubscription?.cancel();
-    _webController.dispose();
+    _disposeWebView();
     super.dispose();
   }
 
@@ -121,54 +180,141 @@ class _ArticleListPageState extends State<ArticleListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: _buildAppBar(),
-      body: _mode == SourceMode.articles ? _buildArticleView() : _buildWebView(),
+      body: Column(
+        children: [
+          // 地址切换标签
+          if (_entries.length > 1) _buildSourceTabs(),
+          // 内容区域
+          Expanded(
+            child: _mode == SourceMode.articles ? _buildArticleView() : _buildWebView(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 切换加载模式
+  void _toggleMode() {
+    // 切换模式时释放旧的 WebView
+    _disposeWebView();
+
+    setState(() {
+      if (_mode == SourceMode.webView) {
+        _mode = SourceMode.articles;
+        final provider = context.read<SubscriptionProvider>();
+        provider.loadArticles(_currentEntry.url);
+      } else {
+        _mode = SourceMode.webView;
+        _isLoadingPage = true;
+      }
+    });
+
+    // 如果切换到 WebView 模式，初始化 WebView
+    if (_mode == SourceMode.webView) {
+      _initWebView(_currentEntry.url);
+    }
+  }
+
+  /// 构建地址切换标签
+  Widget _buildSourceTabs() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.grey[100],
+        border: Border(bottom: BorderSide(color: Colors.grey[300]!)),
+      ),
+      child: Row(
+        children: _entries.asMap().entries.map((entry) {
+          final index = entry.key;
+          final source = entry.value;
+          final isSelected = _currentIndex == index;
+
+          return Expanded(
+            child: GestureDetector(
+              onTap: () => _loadContent(index),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  color: isSelected ? Colors.blue : Colors.transparent,
+                  border: Border(
+                    bottom: BorderSide(
+                      color: isSelected ? Colors.blue : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (source.useWebView)
+                      Icon(Icons.language, size: 14, color: isSelected ? Colors.white : Colors.grey),
+                    if (source.useWebView) const SizedBox(width: 4),
+                    Text(
+                      source.name,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.grey[700],
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
   PreferredSizeWidget _buildAppBar() {
-    if (_mode == SourceMode.webView) {
-      return AppBar(
-        title: Text(widget.sourceName),
-        actions: [
-          // 刷新按钮
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: '刷新',
-            onPressed: () {
-              if (_isWebInitialized) {
-                _webController.reload();
-              }
-            },
-          ),
-          // 在浏览器中打开
-          IconButton(
-            icon: const Icon(Icons.open_in_browser),
-            tooltip: '在浏览器中打开',
-            onPressed: () {
-              // TODO: 使用 url_launcher 打开
-            },
-          ),
-        ],
-      );
-    }
-
-    // 文章模式的 AppBar
     return AppBar(
       title: Text(widget.sourceName),
       actions: [
-        Consumer<SubscriptionProvider>(
-          builder: (context, provider, child) {
-            return IconButton(
-              icon: provider.isRefreshing
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh),
-              tooltip: '刷新',
-              onPressed: provider.isRefreshing ? null : () => provider.refreshSource(widget.sourceUrl),
-            );
+        // 模式切换按钮
+        IconButton(
+          icon: Icon(_mode == SourceMode.webView ? Icons.article : Icons.language),
+          tooltip: _mode == SourceMode.webView ? '切换到解析模式' : '切换到 WebView',
+          onPressed: () => _toggleMode(),
+        ),
+        // 刷新按钮
+        IconButton(
+          icon: _mode == SourceMode.webView && _isLoadingPage
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.refresh),
+          tooltip: '刷新',
+          onPressed: () {
+            if (_mode == SourceMode.webView && _isWebInitialized) {
+              _webController?.reload();
+            } else if (_mode == SourceMode.articles) {
+              final provider = context.read<SubscriptionProvider>();
+              provider.refreshSource(_currentEntry.url);
+            }
           },
+        ),
+        // 在浏览器中打开
+        IconButton(
+          icon: const Icon(Icons.open_in_browser),
+          tooltip: '在浏览器中打开',
+          onPressed: () => _openInBrowser(),
         ),
       ],
     );
+  }
+
+  /// 在系统浏览器中打开
+  void _openInBrowser() async {
+    final url = _currentUrl.isNotEmpty ? _currentUrl : _currentEntry.url;
+    final uri = Uri.parse(url);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('无法打开: $url')),
+        );
+      }
+    }
   }
 
   // ========== 文章模式 ==========
@@ -176,49 +322,35 @@ class _ArticleListPageState extends State<ArticleListPage> {
   Widget _buildArticleView() {
     return Consumer<SubscriptionProvider>(
       builder: (context, provider, child) {
+        // 加载中状态
         if (provider.isLoading && provider.articles.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return _buildLoadingState();
         }
 
+        // 错误状态
         if (provider.errorMessage != null && provider.articles.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 64, color: Colors.red),
-                const SizedBox(height: 16),
-                Text(provider.errorMessage!),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () => provider.loadArticles(widget.sourceUrl),
-                  child: const Text('重试'),
-                ),
-              ],
-            ),
-          );
+          return _buildErrorState(provider.errorMessage!, () {
+            provider.loadArticles(_currentEntry.url);
+          });
         }
 
+        // 空状态
         if (provider.articles.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.article_outlined, size: 80, color: Colors.grey[300]),
-                const SizedBox(height: 16),
-                const Text('暂无文章', style: TextStyle(fontSize: 18, color: Colors.grey)),
-                const SizedBox(height: 8),
-                const Text('点击右上角刷新按钮获取内容', style: TextStyle(color: Colors.grey)),
-              ],
-            ),
-          );
+          return _buildEmptyState(() {
+            provider.refreshSource(_currentEntry.url);
+          });
         }
 
+        // 文章列表
         return RefreshIndicator(
-          onRefresh: () => provider.refreshSource(widget.sourceUrl),
+          onRefresh: () => provider.refreshSource(_currentEntry.url),
           child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 16),
-            itemCount: provider.articles.length,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: provider.articles.length + 1,
             itemBuilder: (context, index) {
+              if (index == provider.articles.length) {
+                return _buildListFooter(provider);
+              }
               final article = provider.articles[index];
               return _buildArticleCard(article, provider);
             },
@@ -228,71 +360,245 @@ class _ArticleListPageState extends State<ArticleListPage> {
     );
   }
 
+  /// 加载中状态
+  Widget _buildLoadingState() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(),
+          SizedBox(height: 16),
+          Text(
+            '加载中...',
+            style: TextStyle(color: Colors.grey, fontSize: 14),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 错误状态
+  Widget _buildErrorState(String error, VoidCallback onRetry) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
+            const SizedBox(height: 16),
+            const Text(
+              '加载失败',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              error,
+              style: const TextStyle(color: Colors.grey, fontSize: 14),
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('重试'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 空状态
+  Widget _buildEmptyState(VoidCallback onRefresh) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.inbox_outlined, size: 64, color: Colors.grey[300]),
+            const SizedBox(height: 16),
+            const Text(
+              '暂无内容',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '该订阅源暂无文章，请稍后再试',
+              style: TextStyle(color: Colors.grey, fontSize: 14),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('刷新'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建列表底部（加载更多/已加载全部）
+  Widget _buildListFooter(SubscriptionProvider provider) {
+    if (provider.isLoadingMore) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: Column(
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(height: 8),
+              Text('加载更多...', style: TextStyle(color: Colors.grey, fontSize: 13)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (provider.hasMore) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: () => provider.loadMore(_currentEntry.url),
+            icon: const Icon(Icons.expand_more, size: 20),
+            label: const Text('加载更多'),
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.blue,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (provider.articles.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 1,
+              color: Colors.grey[300],
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                '已加载全部内容',
+                style: TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+            ),
+            Container(
+              width: 40,
+              height: 1,
+              color: Colors.grey[300],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  /// 构建文章卡片
   Widget _buildArticleCard(SubscriptionArticle article, SubscriptionProvider provider) {
     final isRead = article.isRead;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      elevation: 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: InkWell(
         onTap: () => _openArticle(article, provider),
         onLongPress: () => _showArticleActions(article, provider),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 未读标记
-              if (!isRead)
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(top: 6, right: 8),
-                  decoration: const BoxDecoration(
-                    color: Colors.blue,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              // 内容
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+              // 标题行
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 未读标记
+                  if (!isRead)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(top: 6, right: 8),
+                      decoration: const BoxDecoration(
+                        color: Colors.blue,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  // 标题
+                  Expanded(
+                    child: Text(
                       article.title,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: isRead ? FontWeight.normal : FontWeight.bold,
+                        fontWeight: isRead ? FontWeight.normal : FontWeight.w600,
                         color: isRead ? Colors.grey[600] : null,
+                        height: 1.3,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (article.description != null && article.description!.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          article.description!,
-                          style: TextStyle(fontSize: 13, color: Colors.grey[500]),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                  ),
+                  // 收藏图标
+                  if (article.isStarred)
                     Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Row(
-                        children: [
-                          if (article.publishTime > 0)
-                            Text(
-                              _formatTime(article.publishTime),
-                              style: TextStyle(fontSize: 11, color: Colors.grey[400]),
-                            ),
-                          const Spacer(),
-                          if (article.isStarred)
-                            Icon(Icons.star, size: 16, color: Colors.amber[600]),
-                        ],
-                      ),
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Icon(Icons.star, size: 18, color: Colors.amber[600]),
                     ),
+                ],
+              ),
+              // 描述
+              if (article.description != null && article.description!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, left: 0),
+                  child: Text(
+                    article.description!,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey[500],
+                      height: 1.4,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              // 底部信息
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  children: [
+                    // 时间
+                    if (article.publishTime > 0) ...[
+                      Icon(Icons.access_time, size: 14, color: Colors.grey[400]),
+                      const SizedBox(width: 4),
+                      Text(
+                        _formatTime(article.publishTime),
+                        style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+                      ),
+                    ],
+                    const Spacer(),
+                    // 箭头图标
+                    Icon(Icons.chevron_right, size: 18, color: Colors.grey[300]),
                   ],
                 ),
               ),
@@ -304,12 +610,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   void _openArticle(SubscriptionArticle article, SubscriptionProvider provider) {
-    // 标记已读
     if (!article.isRead) {
       provider.markAsRead(article.sourceUrl, article.articleUrl, true);
     }
-
-    // 显示文章内容
     _showArticleContent(article);
   }
 
@@ -324,7 +627,6 @@ class _ArticleListPageState extends State<ArticleListPage> {
         expand: false,
         builder: (ctx, scrollController) => Column(
           children: [
-            // 标题栏
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
@@ -345,7 +647,6 @@ class _ArticleListPageState extends State<ArticleListPage> {
                 ],
               ),
             ),
-            // 内容
             Expanded(
               child: SingleChildScrollView(
                 controller: scrollController,
@@ -393,21 +694,27 @@ class _ArticleListPageState extends State<ArticleListPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: Icon(article.isRead ? Icons.visibility_off : Icons.visibility),
-              title: Text(article.isRead ? '标记未读' : '标记已读'),
-              onTap: () {
-                Navigator.pop(ctx);
-                provider.markAsRead(article.sourceUrl, article.articleUrl, !article.isRead);
-              },
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: Icon(article.isRead ? Icons.visibility_off : Icons.visibility),
+                title: Text(article.isRead ? '标记未读' : '标记已读'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  provider.markAsRead(article.sourceUrl, article.articleUrl, !article.isRead);
+                },
+              ),
             ),
-            ListTile(
-              leading: Icon(article.isStarred ? Icons.star_border : Icons.star),
-              title: Text(article.isStarred ? '取消收藏' : '收藏'),
-              onTap: () {
-                Navigator.pop(ctx);
-                provider.toggleStar(article.sourceUrl, article.articleUrl, !article.isStarred);
-              },
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: Icon(article.isStarred ? Icons.star_border : Icons.star),
+                title: Text(article.isStarred ? '取消收藏' : '收藏'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  provider.toggleStar(article.sourceUrl, article.articleUrl, !article.isStarred);
+                },
+              ),
             ),
           ],
         ),
@@ -429,11 +736,12 @@ class _ArticleListPageState extends State<ArticleListPage> {
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () {
+                _disposeWebView();
                 setState(() {
                   _hasWebError = false;
                   _isLoadingPage = true;
                 });
-                _initWebView();
+                _initWebView(_currentEntry.url);
               },
               child: const Text('重试'),
             ),
@@ -470,7 +778,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _currentUrl.isNotEmpty ? _currentUrl : widget.sourceUrl,
+                  _currentUrl.isNotEmpty ? _currentUrl : _currentEntry.url,
                   style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -481,14 +789,15 @@ class _ArticleListPageState extends State<ArticleListPage> {
         ),
         // WebView
         Expanded(
-          child: Stack(
-            children: [
-              Webview(_webController),
-              // 加载指示器
-              if (_isLoadingPage)
-                const Center(child: CircularProgressIndicator()),
-            ],
-          ),
+          child: _webController != null
+              ? Stack(
+                  children: [
+                    Webview(_webController!),
+                    if (_isLoadingPage)
+                      const Center(child: CircularProgressIndicator()),
+                  ],
+                )
+              : const Center(child: CircularProgressIndicator()),
         ),
       ],
     );

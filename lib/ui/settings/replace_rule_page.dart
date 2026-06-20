@@ -49,6 +49,7 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'replace_rule_fab',
         onPressed: () => _addRule(),
         child: const Icon(Icons.add),
         tooltip: '添加规则',

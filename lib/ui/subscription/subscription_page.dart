@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:drift/drift.dart' hide Column;
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import 'article_list_page.dart';
 import 'add_subscription_dialog.dart';
+import 'subscription_source_form.dart';
 
 class SubscriptionPage extends StatefulWidget {
   const SubscriptionPage({super.key});
@@ -42,10 +42,23 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
             ],
           ),
           body: _buildBody(provider),
-          floatingActionButton: FloatingActionButton(
-            onPressed: () => _showAddDialog(provider),
-            tooltip: '添加订阅源',
-            child: const Icon(Icons.add),
+          floatingActionButton: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FloatingActionButton.small(
+                heroTag: 'subscription_import_fab',
+                onPressed: () => _showImportJsonDialog(provider),
+                tooltip: 'JSON 导入',
+                child: const Icon(Icons.code),
+              ),
+              const SizedBox(height: 8),
+              FloatingActionButton(
+                heroTag: 'subscription_add_fab',
+                onPressed: () => _showAddDialog(provider),
+                tooltip: '添加订阅源',
+                child: const Icon(Icons.add),
+              ),
+            ],
           ),
         );
       },
@@ -202,20 +215,35 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   void _showAddDialog(SubscriptionProvider provider) {
     showDialog(
       context: context,
-      builder: (_) => AddSubscriptionDialog(
-        onAdd: (name, url, group, header) async {
-          final success = await provider.addSource(
-            name: name,
-            url: url,
-            group: group,
-            header: header,
-          );
-          if (success && mounted) {
+      builder: (_) => SubscriptionSourceForm(
+        onSave: (companion) async {
+          // 检查是否已存在
+          final existing = provider.sources.where((s) => s.sourceUrl == companion.sourceUrl.value).isNotEmpty;
+          if (existing) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('该订阅源已存在'), backgroundColor: Colors.orange),
+              );
+            }
+            return;
+          }
+
+          await provider.addSourceFromCompanion(companion);
+          if (mounted) {
+            Navigator.pop(context);
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('订阅源添加成功')),
             );
           }
         },
+      ),
+    );
+  }
+
+  void _showImportJsonDialog(SubscriptionProvider provider) {
+    showDialog(
+      context: context,
+      builder: (_) => AddSubscriptionDialog(
         onImportJson: (configs) async {
           final count = await provider.importFromJson(configs);
           if (mounted) {
@@ -235,29 +263,38 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.refresh),
-              title: const Text('刷新'),
-              onTap: () {
-                Navigator.pop(ctx);
-                provider.refreshSource(source.sourceUrl);
-              },
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: const Icon(Icons.refresh),
+                title: const Text('刷新'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  provider.refreshSource(source.sourceUrl);
+                },
+              ),
             ),
-            ListTile(
-              leading: Icon(source.enabled ? Icons.block : Icons.check_circle),
-              title: Text(source.enabled ? '禁用' : '启用'),
-              onTap: () {
-                Navigator.pop(ctx);
-                provider.toggleSource(source.sourceUrl, !source.enabled);
-              },
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: Icon(source.enabled ? Icons.block : Icons.check_circle),
+                title: Text(source.enabled ? '禁用' : '启用'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  provider.toggleSource(source.sourceUrl, !source.enabled);
+                },
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.delete, color: Colors.red),
-              title: const Text('删除', style: TextStyle(color: Colors.red)),
-              onTap: () {
-                Navigator.pop(ctx);
-                _confirmDelete(source, provider);
-              },
+            Material(
+              color: Colors.transparent,
+              child: ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: const Text('删除', style: TextStyle(color: Colors.red)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmDelete(source, provider);
+                },
+              ),
             ),
           ],
         ),
@@ -283,91 +320,19 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   }
 
   void _showEditDialog(SubscriptionSource source, SubscriptionProvider provider) {
-    final nameController = TextEditingController(text: source.sourceName);
-    final groupController = TextEditingController(text: source.sourceGroup ?? '');
-    final headerController = TextEditingController(text: source.header ?? '');
-    final formKey = GlobalKey<FormState>();
-
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('编辑订阅源'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: '名称',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) return '请输入名称';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: source.sourceUrl,
-                  decoration: const InputDecoration(
-                    labelText: 'URL',
-                    border: OutlineInputBorder(),
-                    filled: true,
-                  ),
-                  readOnly: true, // URL 不可修改
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: groupController,
-                  decoration: const InputDecoration(
-                    labelText: '分组（可选）',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: headerController,
-                  decoration: const InputDecoration(
-                    labelText: '自定义请求头（可选）',
-                    border: OutlineInputBorder(),
-                  ),
-                  maxLines: 3,
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
-
-              // 更新订阅源
-              final updated = SubscriptionSourcesCompanion(
-                sourceUrl: Value(source.sourceUrl),
-                sourceName: Value(nameController.text.trim()),
-                sourceGroup: Value(groupController.text.trim().isEmpty ? null : groupController.text.trim()),
-                header: Value(headerController.text.trim().isEmpty ? null : headerController.text.trim()),
-              );
-
-              await provider.updateSource(updated);
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('订阅源已更新')),
-                );
-              }
-            },
-            child: const Text('保存'),
-          ),
-        ],
+      builder: (_) => SubscriptionSourceForm(
+        source: source,
+        onSave: (companion) async {
+          await provider.updateSource(companion);
+          if (mounted) {
+            Navigator.pop(context);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('订阅源已更新')),
+            );
+          }
+        },
       ),
     );
   }

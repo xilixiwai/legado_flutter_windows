@@ -210,6 +210,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
         },
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'chapter_list_fab',
         onPressed: _scrollToCurrentChapter,
         child: const Icon(Icons.my_location),
         tooltip: '跳转到当前章节',

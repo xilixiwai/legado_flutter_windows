@@ -471,6 +471,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
           bottom: 16,
           right: 16,
           child: FloatingActionButton.small(
+            heroTag: 'reader_drawer_fab',
             onPressed: () {
               LogHelper.debug('[目录滚动] 用户点击「回到当前章节」按钮');
               _scrollToCurrentChapter();

@@ -12918,6 +12918,17 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _sourceCommentMeta = const VerificationMeta(
+    'sourceComment',
+  );
+  @override
+  late final GeneratedColumn<String> sourceComment = GeneratedColumn<String>(
+    'source_comment',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _enabledMeta = const VerificationMeta(
     'enabled',
   );
@@ -12972,6 +12983,50 @@ class $SubscriptionSourcesTable extends SubscriptionSources
   @override
   late final GeneratedColumn<String> variable = GeneratedColumn<String>(
     'variable',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _variableCommentMeta = const VerificationMeta(
+    'variableComment',
+  );
+  @override
+  late final GeneratedColumn<String> variableComment = GeneratedColumn<String>(
+    'variable_comment',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortUrlMeta = const VerificationMeta(
+    'sortUrl',
+  );
+  @override
+  late final GeneratedColumn<String> sortUrl = GeneratedColumn<String>(
+    'sort_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _loginUrlMeta = const VerificationMeta(
+    'loginUrl',
+  );
+  @override
+  late final GeneratedColumn<String> loginUrl = GeneratedColumn<String>(
+    'login_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _loginUiMeta = const VerificationMeta(
+    'loginUi',
+  );
+  @override
+  late final GeneratedColumn<String> loginUi = GeneratedColumn<String>(
+    'login_ui',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -13037,6 +13092,94 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _cacheFirstMeta = const VerificationMeta(
+    'cacheFirst',
+  );
+  @override
+  late final GeneratedColumn<bool> cacheFirst = GeneratedColumn<bool>(
+    'cache_first',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("cache_first" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _preloadMeta = const VerificationMeta(
+    'preload',
+  );
+  @override
+  late final GeneratedColumn<bool> preload = GeneratedColumn<bool>(
+    'preload',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("preload" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _showWebLogMeta = const VerificationMeta(
+    'showWebLog',
+  );
+  @override
+  late final GeneratedColumn<bool> showWebLog = GeneratedColumn<bool>(
+    'show_web_log',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("show_web_log" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _injectJsMeta = const VerificationMeta(
+    'injectJs',
+  );
+  @override
+  late final GeneratedColumn<String> injectJs = GeneratedColumn<String>(
+    'inject_js',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _jsUrlInterceptorMeta = const VerificationMeta(
+    'jsUrlInterceptor',
+  );
+  @override
+  late final GeneratedColumn<String> jsUrlInterceptor = GeneratedColumn<String>(
+    'js_url_interceptor',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _styleMeta = const VerificationMeta('style');
+  @override
+  late final GeneratedColumn<String> style = GeneratedColumn<String>(
+    'style',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _articleStyleMeta = const VerificationMeta(
+    'articleStyle',
+  );
+  @override
+  late final GeneratedColumn<int> articleStyle = GeneratedColumn<int>(
+    'article_style',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _articleListRuleMeta = const VerificationMeta(
     'articleListRule',
   );
@@ -13059,6 +13202,17 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _articleDescriptionRuleMeta =
+      const VerificationMeta('articleDescriptionRule');
+  @override
+  late final GeneratedColumn<String> articleDescriptionRule =
+      GeneratedColumn<String>(
+        'article_description_rule',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _articleContentRuleMeta =
       const VerificationMeta('articleContentRule');
   @override
@@ -13081,6 +13235,17 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _articleImageRuleMeta = const VerificationMeta(
+    'articleImageRule',
+  );
+  @override
+  late final GeneratedColumn<String> articleImageRule = GeneratedColumn<String>(
+    'article_image_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _articleTimeRuleMeta = const VerificationMeta(
     'articleTimeRule',
   );
@@ -13092,26 +13257,88 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _articleNextPageRuleMeta =
+      const VerificationMeta('articleNextPageRule');
+  @override
+  late final GeneratedColumn<String> articleNextPageRule =
+      GeneratedColumn<String>(
+        'article_next_page_rule',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _coverDecodeJsMeta = const VerificationMeta(
+    'coverDecodeJs',
+  );
+  @override
+  late final GeneratedColumn<String> coverDecodeJs = GeneratedColumn<String>(
+    'cover_decode_js',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _contentWhitelistMeta = const VerificationMeta(
+    'contentWhitelist',
+  );
+  @override
+  late final GeneratedColumn<String> contentWhitelist = GeneratedColumn<String>(
+    'content_whitelist',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _contentBlacklistMeta = const VerificationMeta(
+    'contentBlacklist',
+  );
+  @override
+  late final GeneratedColumn<String> contentBlacklist = GeneratedColumn<String>(
+    'content_blacklist',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     sourceUrl,
     sourceName,
     sourceIcon,
     sourceGroup,
+    sourceComment,
     enabled,
     lastUpdateTime,
     customOrder,
     header,
     variable,
+    variableComment,
+    sortUrl,
+    loginUrl,
+    loginUi,
     singleUrl,
     enableJs,
     enabledCookieJar,
     loadWithBaseUrl,
+    cacheFirst,
+    preload,
+    showWebLog,
+    injectJs,
+    jsUrlInterceptor,
+    style,
+    articleStyle,
     articleListRule,
     articleTitleRule,
+    articleDescriptionRule,
     articleContentRule,
     articleUrlRule,
+    articleImageRule,
     articleTimeRule,
+    articleNextPageRule,
+    coverDecodeJs,
+    contentWhitelist,
+    contentBlacklist,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -13154,6 +13381,15 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         ),
       );
     }
+    if (data.containsKey('source_comment')) {
+      context.handle(
+        _sourceCommentMeta,
+        sourceComment.isAcceptableOrUnknown(
+          data['source_comment']!,
+          _sourceCommentMeta,
+        ),
+      );
+    }
     if (data.containsKey('enabled')) {
       context.handle(
         _enabledMeta,
@@ -13190,6 +13426,33 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         variable.isAcceptableOrUnknown(data['variable']!, _variableMeta),
       );
     }
+    if (data.containsKey('variable_comment')) {
+      context.handle(
+        _variableCommentMeta,
+        variableComment.isAcceptableOrUnknown(
+          data['variable_comment']!,
+          _variableCommentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sort_url')) {
+      context.handle(
+        _sortUrlMeta,
+        sortUrl.isAcceptableOrUnknown(data['sort_url']!, _sortUrlMeta),
+      );
+    }
+    if (data.containsKey('login_url')) {
+      context.handle(
+        _loginUrlMeta,
+        loginUrl.isAcceptableOrUnknown(data['login_url']!, _loginUrlMeta),
+      );
+    }
+    if (data.containsKey('login_ui')) {
+      context.handle(
+        _loginUiMeta,
+        loginUi.isAcceptableOrUnknown(data['login_ui']!, _loginUiMeta),
+      );
+    }
     if (data.containsKey('single_url')) {
       context.handle(
         _singleUrlMeta,
@@ -13220,6 +13483,57 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         ),
       );
     }
+    if (data.containsKey('cache_first')) {
+      context.handle(
+        _cacheFirstMeta,
+        cacheFirst.isAcceptableOrUnknown(data['cache_first']!, _cacheFirstMeta),
+      );
+    }
+    if (data.containsKey('preload')) {
+      context.handle(
+        _preloadMeta,
+        preload.isAcceptableOrUnknown(data['preload']!, _preloadMeta),
+      );
+    }
+    if (data.containsKey('show_web_log')) {
+      context.handle(
+        _showWebLogMeta,
+        showWebLog.isAcceptableOrUnknown(
+          data['show_web_log']!,
+          _showWebLogMeta,
+        ),
+      );
+    }
+    if (data.containsKey('inject_js')) {
+      context.handle(
+        _injectJsMeta,
+        injectJs.isAcceptableOrUnknown(data['inject_js']!, _injectJsMeta),
+      );
+    }
+    if (data.containsKey('js_url_interceptor')) {
+      context.handle(
+        _jsUrlInterceptorMeta,
+        jsUrlInterceptor.isAcceptableOrUnknown(
+          data['js_url_interceptor']!,
+          _jsUrlInterceptorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('style')) {
+      context.handle(
+        _styleMeta,
+        style.isAcceptableOrUnknown(data['style']!, _styleMeta),
+      );
+    }
+    if (data.containsKey('article_style')) {
+      context.handle(
+        _articleStyleMeta,
+        articleStyle.isAcceptableOrUnknown(
+          data['article_style']!,
+          _articleStyleMeta,
+        ),
+      );
+    }
     if (data.containsKey('article_list_rule')) {
       context.handle(
         _articleListRuleMeta,
@@ -13235,6 +13549,15 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         articleTitleRule.isAcceptableOrUnknown(
           data['article_title_rule']!,
           _articleTitleRuleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('article_description_rule')) {
+      context.handle(
+        _articleDescriptionRuleMeta,
+        articleDescriptionRule.isAcceptableOrUnknown(
+          data['article_description_rule']!,
+          _articleDescriptionRuleMeta,
         ),
       );
     }
@@ -13256,12 +13579,57 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         ),
       );
     }
+    if (data.containsKey('article_image_rule')) {
+      context.handle(
+        _articleImageRuleMeta,
+        articleImageRule.isAcceptableOrUnknown(
+          data['article_image_rule']!,
+          _articleImageRuleMeta,
+        ),
+      );
+    }
     if (data.containsKey('article_time_rule')) {
       context.handle(
         _articleTimeRuleMeta,
         articleTimeRule.isAcceptableOrUnknown(
           data['article_time_rule']!,
           _articleTimeRuleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('article_next_page_rule')) {
+      context.handle(
+        _articleNextPageRuleMeta,
+        articleNextPageRule.isAcceptableOrUnknown(
+          data['article_next_page_rule']!,
+          _articleNextPageRuleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cover_decode_js')) {
+      context.handle(
+        _coverDecodeJsMeta,
+        coverDecodeJs.isAcceptableOrUnknown(
+          data['cover_decode_js']!,
+          _coverDecodeJsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('content_whitelist')) {
+      context.handle(
+        _contentWhitelistMeta,
+        contentWhitelist.isAcceptableOrUnknown(
+          data['content_whitelist']!,
+          _contentWhitelistMeta,
+        ),
+      );
+    }
+    if (data.containsKey('content_blacklist')) {
+      context.handle(
+        _contentBlacklistMeta,
+        contentBlacklist.isAcceptableOrUnknown(
+          data['content_blacklist']!,
+          _contentBlacklistMeta,
         ),
       );
     }
@@ -13290,6 +13658,10 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         DriftSqlType.string,
         data['${effectivePrefix}source_group'],
       ),
+      sourceComment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_comment'],
+      ),
       enabled: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}enabled'],
@@ -13310,6 +13682,22 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         DriftSqlType.string,
         data['${effectivePrefix}variable'],
       ),
+      variableComment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}variable_comment'],
+      ),
+      sortUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sort_url'],
+      ),
+      loginUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}login_url'],
+      ),
+      loginUi: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}login_ui'],
+      ),
       singleUrl: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}single_url'],
@@ -13326,6 +13714,34 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         DriftSqlType.bool,
         data['${effectivePrefix}load_with_base_url'],
       )!,
+      cacheFirst: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}cache_first'],
+      )!,
+      preload: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}preload'],
+      )!,
+      showWebLog: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}show_web_log'],
+      )!,
+      injectJs: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inject_js'],
+      ),
+      jsUrlInterceptor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}js_url_interceptor'],
+      ),
+      style: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}style'],
+      ),
+      articleStyle: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}article_style'],
+      )!,
       articleListRule: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}article_list_rule'],
@@ -13333,6 +13749,10 @@ class $SubscriptionSourcesTable extends SubscriptionSources
       articleTitleRule: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}article_title_rule'],
+      ),
+      articleDescriptionRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_description_rule'],
       ),
       articleContentRule: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -13342,9 +13762,29 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         DriftSqlType.string,
         data['${effectivePrefix}article_url_rule'],
       ),
+      articleImageRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_image_rule'],
+      ),
       articleTimeRule: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}article_time_rule'],
+      ),
+      articleNextPageRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_next_page_rule'],
+      ),
+      coverDecodeJs: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_decode_js'],
+      ),
+      contentWhitelist: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_whitelist'],
+      ),
+      contentBlacklist: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_blacklist'],
       ),
     );
   }
@@ -13361,39 +13801,75 @@ class SubscriptionSource extends DataClass
   final String sourceName;
   final String? sourceIcon;
   final String? sourceGroup;
+  final String? sourceComment;
   final bool enabled;
   final int lastUpdateTime;
   final int customOrder;
   final String? header;
   final String? variable;
+  final String? variableComment;
+  final String? sortUrl;
+  final String? loginUrl;
+  final String? loginUi;
   final bool singleUrl;
   final bool enableJs;
   final bool enabledCookieJar;
   final bool loadWithBaseUrl;
+  final bool cacheFirst;
+  final bool preload;
+  final bool showWebLog;
+  final String? injectJs;
+  final String? jsUrlInterceptor;
+  final String? style;
+  final int articleStyle;
   final String? articleListRule;
   final String? articleTitleRule;
+  final String? articleDescriptionRule;
   final String? articleContentRule;
   final String? articleUrlRule;
+  final String? articleImageRule;
   final String? articleTimeRule;
+  final String? articleNextPageRule;
+  final String? coverDecodeJs;
+  final String? contentWhitelist;
+  final String? contentBlacklist;
   const SubscriptionSource({
     required this.sourceUrl,
     required this.sourceName,
     this.sourceIcon,
     this.sourceGroup,
+    this.sourceComment,
     required this.enabled,
     required this.lastUpdateTime,
     required this.customOrder,
     this.header,
     this.variable,
+    this.variableComment,
+    this.sortUrl,
+    this.loginUrl,
+    this.loginUi,
     required this.singleUrl,
     required this.enableJs,
     required this.enabledCookieJar,
     required this.loadWithBaseUrl,
+    required this.cacheFirst,
+    required this.preload,
+    required this.showWebLog,
+    this.injectJs,
+    this.jsUrlInterceptor,
+    this.style,
+    required this.articleStyle,
     this.articleListRule,
     this.articleTitleRule,
+    this.articleDescriptionRule,
     this.articleContentRule,
     this.articleUrlRule,
+    this.articleImageRule,
     this.articleTimeRule,
+    this.articleNextPageRule,
+    this.coverDecodeJs,
+    this.contentWhitelist,
+    this.contentBlacklist,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -13406,6 +13882,9 @@ class SubscriptionSource extends DataClass
     if (!nullToAbsent || sourceGroup != null) {
       map['source_group'] = Variable<String>(sourceGroup);
     }
+    if (!nullToAbsent || sourceComment != null) {
+      map['source_comment'] = Variable<String>(sourceComment);
+    }
     map['enabled'] = Variable<bool>(enabled);
     map['last_update_time'] = Variable<int>(lastUpdateTime);
     map['custom_order'] = Variable<int>(customOrder);
@@ -13415,15 +13894,45 @@ class SubscriptionSource extends DataClass
     if (!nullToAbsent || variable != null) {
       map['variable'] = Variable<String>(variable);
     }
+    if (!nullToAbsent || variableComment != null) {
+      map['variable_comment'] = Variable<String>(variableComment);
+    }
+    if (!nullToAbsent || sortUrl != null) {
+      map['sort_url'] = Variable<String>(sortUrl);
+    }
+    if (!nullToAbsent || loginUrl != null) {
+      map['login_url'] = Variable<String>(loginUrl);
+    }
+    if (!nullToAbsent || loginUi != null) {
+      map['login_ui'] = Variable<String>(loginUi);
+    }
     map['single_url'] = Variable<bool>(singleUrl);
     map['enable_js'] = Variable<bool>(enableJs);
     map['enabled_cookie_jar'] = Variable<bool>(enabledCookieJar);
     map['load_with_base_url'] = Variable<bool>(loadWithBaseUrl);
+    map['cache_first'] = Variable<bool>(cacheFirst);
+    map['preload'] = Variable<bool>(preload);
+    map['show_web_log'] = Variable<bool>(showWebLog);
+    if (!nullToAbsent || injectJs != null) {
+      map['inject_js'] = Variable<String>(injectJs);
+    }
+    if (!nullToAbsent || jsUrlInterceptor != null) {
+      map['js_url_interceptor'] = Variable<String>(jsUrlInterceptor);
+    }
+    if (!nullToAbsent || style != null) {
+      map['style'] = Variable<String>(style);
+    }
+    map['article_style'] = Variable<int>(articleStyle);
     if (!nullToAbsent || articleListRule != null) {
       map['article_list_rule'] = Variable<String>(articleListRule);
     }
     if (!nullToAbsent || articleTitleRule != null) {
       map['article_title_rule'] = Variable<String>(articleTitleRule);
+    }
+    if (!nullToAbsent || articleDescriptionRule != null) {
+      map['article_description_rule'] = Variable<String>(
+        articleDescriptionRule,
+      );
     }
     if (!nullToAbsent || articleContentRule != null) {
       map['article_content_rule'] = Variable<String>(articleContentRule);
@@ -13431,8 +13940,23 @@ class SubscriptionSource extends DataClass
     if (!nullToAbsent || articleUrlRule != null) {
       map['article_url_rule'] = Variable<String>(articleUrlRule);
     }
+    if (!nullToAbsent || articleImageRule != null) {
+      map['article_image_rule'] = Variable<String>(articleImageRule);
+    }
     if (!nullToAbsent || articleTimeRule != null) {
       map['article_time_rule'] = Variable<String>(articleTimeRule);
+    }
+    if (!nullToAbsent || articleNextPageRule != null) {
+      map['article_next_page_rule'] = Variable<String>(articleNextPageRule);
+    }
+    if (!nullToAbsent || coverDecodeJs != null) {
+      map['cover_decode_js'] = Variable<String>(coverDecodeJs);
+    }
+    if (!nullToAbsent || contentWhitelist != null) {
+      map['content_whitelist'] = Variable<String>(contentWhitelist);
+    }
+    if (!nullToAbsent || contentBlacklist != null) {
+      map['content_blacklist'] = Variable<String>(contentBlacklist);
     }
     return map;
   }
@@ -13447,6 +13971,9 @@ class SubscriptionSource extends DataClass
       sourceGroup: sourceGroup == null && nullToAbsent
           ? const Value.absent()
           : Value(sourceGroup),
+      sourceComment: sourceComment == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceComment),
       enabled: Value(enabled),
       lastUpdateTime: Value(lastUpdateTime),
       customOrder: Value(customOrder),
@@ -13456,25 +13983,68 @@ class SubscriptionSource extends DataClass
       variable: variable == null && nullToAbsent
           ? const Value.absent()
           : Value(variable),
+      variableComment: variableComment == null && nullToAbsent
+          ? const Value.absent()
+          : Value(variableComment),
+      sortUrl: sortUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sortUrl),
+      loginUrl: loginUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(loginUrl),
+      loginUi: loginUi == null && nullToAbsent
+          ? const Value.absent()
+          : Value(loginUi),
       singleUrl: Value(singleUrl),
       enableJs: Value(enableJs),
       enabledCookieJar: Value(enabledCookieJar),
       loadWithBaseUrl: Value(loadWithBaseUrl),
+      cacheFirst: Value(cacheFirst),
+      preload: Value(preload),
+      showWebLog: Value(showWebLog),
+      injectJs: injectJs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(injectJs),
+      jsUrlInterceptor: jsUrlInterceptor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(jsUrlInterceptor),
+      style: style == null && nullToAbsent
+          ? const Value.absent()
+          : Value(style),
+      articleStyle: Value(articleStyle),
       articleListRule: articleListRule == null && nullToAbsent
           ? const Value.absent()
           : Value(articleListRule),
       articleTitleRule: articleTitleRule == null && nullToAbsent
           ? const Value.absent()
           : Value(articleTitleRule),
+      articleDescriptionRule: articleDescriptionRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleDescriptionRule),
       articleContentRule: articleContentRule == null && nullToAbsent
           ? const Value.absent()
           : Value(articleContentRule),
       articleUrlRule: articleUrlRule == null && nullToAbsent
           ? const Value.absent()
           : Value(articleUrlRule),
+      articleImageRule: articleImageRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleImageRule),
       articleTimeRule: articleTimeRule == null && nullToAbsent
           ? const Value.absent()
           : Value(articleTimeRule),
+      articleNextPageRule: articleNextPageRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(articleNextPageRule),
+      coverDecodeJs: coverDecodeJs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverDecodeJs),
+      contentWhitelist: contentWhitelist == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentWhitelist),
+      contentBlacklist: contentBlacklist == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentBlacklist),
     );
   }
 
@@ -13488,22 +14058,44 @@ class SubscriptionSource extends DataClass
       sourceName: serializer.fromJson<String>(json['sourceName']),
       sourceIcon: serializer.fromJson<String?>(json['sourceIcon']),
       sourceGroup: serializer.fromJson<String?>(json['sourceGroup']),
+      sourceComment: serializer.fromJson<String?>(json['sourceComment']),
       enabled: serializer.fromJson<bool>(json['enabled']),
       lastUpdateTime: serializer.fromJson<int>(json['lastUpdateTime']),
       customOrder: serializer.fromJson<int>(json['customOrder']),
       header: serializer.fromJson<String?>(json['header']),
       variable: serializer.fromJson<String?>(json['variable']),
+      variableComment: serializer.fromJson<String?>(json['variableComment']),
+      sortUrl: serializer.fromJson<String?>(json['sortUrl']),
+      loginUrl: serializer.fromJson<String?>(json['loginUrl']),
+      loginUi: serializer.fromJson<String?>(json['loginUi']),
       singleUrl: serializer.fromJson<bool>(json['singleUrl']),
       enableJs: serializer.fromJson<bool>(json['enableJs']),
       enabledCookieJar: serializer.fromJson<bool>(json['enabledCookieJar']),
       loadWithBaseUrl: serializer.fromJson<bool>(json['loadWithBaseUrl']),
+      cacheFirst: serializer.fromJson<bool>(json['cacheFirst']),
+      preload: serializer.fromJson<bool>(json['preload']),
+      showWebLog: serializer.fromJson<bool>(json['showWebLog']),
+      injectJs: serializer.fromJson<String?>(json['injectJs']),
+      jsUrlInterceptor: serializer.fromJson<String?>(json['jsUrlInterceptor']),
+      style: serializer.fromJson<String?>(json['style']),
+      articleStyle: serializer.fromJson<int>(json['articleStyle']),
       articleListRule: serializer.fromJson<String?>(json['articleListRule']),
       articleTitleRule: serializer.fromJson<String?>(json['articleTitleRule']),
+      articleDescriptionRule: serializer.fromJson<String?>(
+        json['articleDescriptionRule'],
+      ),
       articleContentRule: serializer.fromJson<String?>(
         json['articleContentRule'],
       ),
       articleUrlRule: serializer.fromJson<String?>(json['articleUrlRule']),
+      articleImageRule: serializer.fromJson<String?>(json['articleImageRule']),
       articleTimeRule: serializer.fromJson<String?>(json['articleTimeRule']),
+      articleNextPageRule: serializer.fromJson<String?>(
+        json['articleNextPageRule'],
+      ),
+      coverDecodeJs: serializer.fromJson<String?>(json['coverDecodeJs']),
+      contentWhitelist: serializer.fromJson<String?>(json['contentWhitelist']),
+      contentBlacklist: serializer.fromJson<String?>(json['contentBlacklist']),
     );
   }
   @override
@@ -13514,20 +14106,40 @@ class SubscriptionSource extends DataClass
       'sourceName': serializer.toJson<String>(sourceName),
       'sourceIcon': serializer.toJson<String?>(sourceIcon),
       'sourceGroup': serializer.toJson<String?>(sourceGroup),
+      'sourceComment': serializer.toJson<String?>(sourceComment),
       'enabled': serializer.toJson<bool>(enabled),
       'lastUpdateTime': serializer.toJson<int>(lastUpdateTime),
       'customOrder': serializer.toJson<int>(customOrder),
       'header': serializer.toJson<String?>(header),
       'variable': serializer.toJson<String?>(variable),
+      'variableComment': serializer.toJson<String?>(variableComment),
+      'sortUrl': serializer.toJson<String?>(sortUrl),
+      'loginUrl': serializer.toJson<String?>(loginUrl),
+      'loginUi': serializer.toJson<String?>(loginUi),
       'singleUrl': serializer.toJson<bool>(singleUrl),
       'enableJs': serializer.toJson<bool>(enableJs),
       'enabledCookieJar': serializer.toJson<bool>(enabledCookieJar),
       'loadWithBaseUrl': serializer.toJson<bool>(loadWithBaseUrl),
+      'cacheFirst': serializer.toJson<bool>(cacheFirst),
+      'preload': serializer.toJson<bool>(preload),
+      'showWebLog': serializer.toJson<bool>(showWebLog),
+      'injectJs': serializer.toJson<String?>(injectJs),
+      'jsUrlInterceptor': serializer.toJson<String?>(jsUrlInterceptor),
+      'style': serializer.toJson<String?>(style),
+      'articleStyle': serializer.toJson<int>(articleStyle),
       'articleListRule': serializer.toJson<String?>(articleListRule),
       'articleTitleRule': serializer.toJson<String?>(articleTitleRule),
+      'articleDescriptionRule': serializer.toJson<String?>(
+        articleDescriptionRule,
+      ),
       'articleContentRule': serializer.toJson<String?>(articleContentRule),
       'articleUrlRule': serializer.toJson<String?>(articleUrlRule),
+      'articleImageRule': serializer.toJson<String?>(articleImageRule),
       'articleTimeRule': serializer.toJson<String?>(articleTimeRule),
+      'articleNextPageRule': serializer.toJson<String?>(articleNextPageRule),
+      'coverDecodeJs': serializer.toJson<String?>(coverDecodeJs),
+      'contentWhitelist': serializer.toJson<String?>(contentWhitelist),
+      'contentBlacklist': serializer.toJson<String?>(contentBlacklist),
     };
   }
 
@@ -13536,49 +14148,103 @@ class SubscriptionSource extends DataClass
     String? sourceName,
     Value<String?> sourceIcon = const Value.absent(),
     Value<String?> sourceGroup = const Value.absent(),
+    Value<String?> sourceComment = const Value.absent(),
     bool? enabled,
     int? lastUpdateTime,
     int? customOrder,
     Value<String?> header = const Value.absent(),
     Value<String?> variable = const Value.absent(),
+    Value<String?> variableComment = const Value.absent(),
+    Value<String?> sortUrl = const Value.absent(),
+    Value<String?> loginUrl = const Value.absent(),
+    Value<String?> loginUi = const Value.absent(),
     bool? singleUrl,
     bool? enableJs,
     bool? enabledCookieJar,
     bool? loadWithBaseUrl,
+    bool? cacheFirst,
+    bool? preload,
+    bool? showWebLog,
+    Value<String?> injectJs = const Value.absent(),
+    Value<String?> jsUrlInterceptor = const Value.absent(),
+    Value<String?> style = const Value.absent(),
+    int? articleStyle,
     Value<String?> articleListRule = const Value.absent(),
     Value<String?> articleTitleRule = const Value.absent(),
+    Value<String?> articleDescriptionRule = const Value.absent(),
     Value<String?> articleContentRule = const Value.absent(),
     Value<String?> articleUrlRule = const Value.absent(),
+    Value<String?> articleImageRule = const Value.absent(),
     Value<String?> articleTimeRule = const Value.absent(),
+    Value<String?> articleNextPageRule = const Value.absent(),
+    Value<String?> coverDecodeJs = const Value.absent(),
+    Value<String?> contentWhitelist = const Value.absent(),
+    Value<String?> contentBlacklist = const Value.absent(),
   }) => SubscriptionSource(
     sourceUrl: sourceUrl ?? this.sourceUrl,
     sourceName: sourceName ?? this.sourceName,
     sourceIcon: sourceIcon.present ? sourceIcon.value : this.sourceIcon,
     sourceGroup: sourceGroup.present ? sourceGroup.value : this.sourceGroup,
+    sourceComment: sourceComment.present
+        ? sourceComment.value
+        : this.sourceComment,
     enabled: enabled ?? this.enabled,
     lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
     customOrder: customOrder ?? this.customOrder,
     header: header.present ? header.value : this.header,
     variable: variable.present ? variable.value : this.variable,
+    variableComment: variableComment.present
+        ? variableComment.value
+        : this.variableComment,
+    sortUrl: sortUrl.present ? sortUrl.value : this.sortUrl,
+    loginUrl: loginUrl.present ? loginUrl.value : this.loginUrl,
+    loginUi: loginUi.present ? loginUi.value : this.loginUi,
     singleUrl: singleUrl ?? this.singleUrl,
     enableJs: enableJs ?? this.enableJs,
     enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
     loadWithBaseUrl: loadWithBaseUrl ?? this.loadWithBaseUrl,
+    cacheFirst: cacheFirst ?? this.cacheFirst,
+    preload: preload ?? this.preload,
+    showWebLog: showWebLog ?? this.showWebLog,
+    injectJs: injectJs.present ? injectJs.value : this.injectJs,
+    jsUrlInterceptor: jsUrlInterceptor.present
+        ? jsUrlInterceptor.value
+        : this.jsUrlInterceptor,
+    style: style.present ? style.value : this.style,
+    articleStyle: articleStyle ?? this.articleStyle,
     articleListRule: articleListRule.present
         ? articleListRule.value
         : this.articleListRule,
     articleTitleRule: articleTitleRule.present
         ? articleTitleRule.value
         : this.articleTitleRule,
+    articleDescriptionRule: articleDescriptionRule.present
+        ? articleDescriptionRule.value
+        : this.articleDescriptionRule,
     articleContentRule: articleContentRule.present
         ? articleContentRule.value
         : this.articleContentRule,
     articleUrlRule: articleUrlRule.present
         ? articleUrlRule.value
         : this.articleUrlRule,
+    articleImageRule: articleImageRule.present
+        ? articleImageRule.value
+        : this.articleImageRule,
     articleTimeRule: articleTimeRule.present
         ? articleTimeRule.value
         : this.articleTimeRule,
+    articleNextPageRule: articleNextPageRule.present
+        ? articleNextPageRule.value
+        : this.articleNextPageRule,
+    coverDecodeJs: coverDecodeJs.present
+        ? coverDecodeJs.value
+        : this.coverDecodeJs,
+    contentWhitelist: contentWhitelist.present
+        ? contentWhitelist.value
+        : this.contentWhitelist,
+    contentBlacklist: contentBlacklist.present
+        ? contentBlacklist.value
+        : this.contentBlacklist,
   );
   SubscriptionSource copyWithCompanion(SubscriptionSourcesCompanion data) {
     return SubscriptionSource(
@@ -13592,6 +14258,9 @@ class SubscriptionSource extends DataClass
       sourceGroup: data.sourceGroup.present
           ? data.sourceGroup.value
           : this.sourceGroup,
+      sourceComment: data.sourceComment.present
+          ? data.sourceComment.value
+          : this.sourceComment,
       enabled: data.enabled.present ? data.enabled.value : this.enabled,
       lastUpdateTime: data.lastUpdateTime.present
           ? data.lastUpdateTime.value
@@ -13601,6 +14270,12 @@ class SubscriptionSource extends DataClass
           : this.customOrder,
       header: data.header.present ? data.header.value : this.header,
       variable: data.variable.present ? data.variable.value : this.variable,
+      variableComment: data.variableComment.present
+          ? data.variableComment.value
+          : this.variableComment,
+      sortUrl: data.sortUrl.present ? data.sortUrl.value : this.sortUrl,
+      loginUrl: data.loginUrl.present ? data.loginUrl.value : this.loginUrl,
+      loginUi: data.loginUi.present ? data.loginUi.value : this.loginUi,
       singleUrl: data.singleUrl.present ? data.singleUrl.value : this.singleUrl,
       enableJs: data.enableJs.present ? data.enableJs.value : this.enableJs,
       enabledCookieJar: data.enabledCookieJar.present
@@ -13609,21 +14284,54 @@ class SubscriptionSource extends DataClass
       loadWithBaseUrl: data.loadWithBaseUrl.present
           ? data.loadWithBaseUrl.value
           : this.loadWithBaseUrl,
+      cacheFirst: data.cacheFirst.present
+          ? data.cacheFirst.value
+          : this.cacheFirst,
+      preload: data.preload.present ? data.preload.value : this.preload,
+      showWebLog: data.showWebLog.present
+          ? data.showWebLog.value
+          : this.showWebLog,
+      injectJs: data.injectJs.present ? data.injectJs.value : this.injectJs,
+      jsUrlInterceptor: data.jsUrlInterceptor.present
+          ? data.jsUrlInterceptor.value
+          : this.jsUrlInterceptor,
+      style: data.style.present ? data.style.value : this.style,
+      articleStyle: data.articleStyle.present
+          ? data.articleStyle.value
+          : this.articleStyle,
       articleListRule: data.articleListRule.present
           ? data.articleListRule.value
           : this.articleListRule,
       articleTitleRule: data.articleTitleRule.present
           ? data.articleTitleRule.value
           : this.articleTitleRule,
+      articleDescriptionRule: data.articleDescriptionRule.present
+          ? data.articleDescriptionRule.value
+          : this.articleDescriptionRule,
       articleContentRule: data.articleContentRule.present
           ? data.articleContentRule.value
           : this.articleContentRule,
       articleUrlRule: data.articleUrlRule.present
           ? data.articleUrlRule.value
           : this.articleUrlRule,
+      articleImageRule: data.articleImageRule.present
+          ? data.articleImageRule.value
+          : this.articleImageRule,
       articleTimeRule: data.articleTimeRule.present
           ? data.articleTimeRule.value
           : this.articleTimeRule,
+      articleNextPageRule: data.articleNextPageRule.present
+          ? data.articleNextPageRule.value
+          : this.articleNextPageRule,
+      coverDecodeJs: data.coverDecodeJs.present
+          ? data.coverDecodeJs.value
+          : this.coverDecodeJs,
+      contentWhitelist: data.contentWhitelist.present
+          ? data.contentWhitelist.value
+          : this.contentWhitelist,
+      contentBlacklist: data.contentBlacklist.present
+          ? data.contentBlacklist.value
+          : this.contentBlacklist,
     );
   }
 
@@ -13634,45 +14342,81 @@ class SubscriptionSource extends DataClass
           ..write('sourceName: $sourceName, ')
           ..write('sourceIcon: $sourceIcon, ')
           ..write('sourceGroup: $sourceGroup, ')
+          ..write('sourceComment: $sourceComment, ')
           ..write('enabled: $enabled, ')
           ..write('lastUpdateTime: $lastUpdateTime, ')
           ..write('customOrder: $customOrder, ')
           ..write('header: $header, ')
           ..write('variable: $variable, ')
+          ..write('variableComment: $variableComment, ')
+          ..write('sortUrl: $sortUrl, ')
+          ..write('loginUrl: $loginUrl, ')
+          ..write('loginUi: $loginUi, ')
           ..write('singleUrl: $singleUrl, ')
           ..write('enableJs: $enableJs, ')
           ..write('enabledCookieJar: $enabledCookieJar, ')
           ..write('loadWithBaseUrl: $loadWithBaseUrl, ')
+          ..write('cacheFirst: $cacheFirst, ')
+          ..write('preload: $preload, ')
+          ..write('showWebLog: $showWebLog, ')
+          ..write('injectJs: $injectJs, ')
+          ..write('jsUrlInterceptor: $jsUrlInterceptor, ')
+          ..write('style: $style, ')
+          ..write('articleStyle: $articleStyle, ')
           ..write('articleListRule: $articleListRule, ')
           ..write('articleTitleRule: $articleTitleRule, ')
+          ..write('articleDescriptionRule: $articleDescriptionRule, ')
           ..write('articleContentRule: $articleContentRule, ')
           ..write('articleUrlRule: $articleUrlRule, ')
-          ..write('articleTimeRule: $articleTimeRule')
+          ..write('articleImageRule: $articleImageRule, ')
+          ..write('articleTimeRule: $articleTimeRule, ')
+          ..write('articleNextPageRule: $articleNextPageRule, ')
+          ..write('coverDecodeJs: $coverDecodeJs, ')
+          ..write('contentWhitelist: $contentWhitelist, ')
+          ..write('contentBlacklist: $contentBlacklist')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     sourceUrl,
     sourceName,
     sourceIcon,
     sourceGroup,
+    sourceComment,
     enabled,
     lastUpdateTime,
     customOrder,
     header,
     variable,
+    variableComment,
+    sortUrl,
+    loginUrl,
+    loginUi,
     singleUrl,
     enableJs,
     enabledCookieJar,
     loadWithBaseUrl,
+    cacheFirst,
+    preload,
+    showWebLog,
+    injectJs,
+    jsUrlInterceptor,
+    style,
+    articleStyle,
     articleListRule,
     articleTitleRule,
+    articleDescriptionRule,
     articleContentRule,
     articleUrlRule,
+    articleImageRule,
     articleTimeRule,
-  );
+    articleNextPageRule,
+    coverDecodeJs,
+    contentWhitelist,
+    contentBlacklist,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -13681,20 +14425,38 @@ class SubscriptionSource extends DataClass
           other.sourceName == this.sourceName &&
           other.sourceIcon == this.sourceIcon &&
           other.sourceGroup == this.sourceGroup &&
+          other.sourceComment == this.sourceComment &&
           other.enabled == this.enabled &&
           other.lastUpdateTime == this.lastUpdateTime &&
           other.customOrder == this.customOrder &&
           other.header == this.header &&
           other.variable == this.variable &&
+          other.variableComment == this.variableComment &&
+          other.sortUrl == this.sortUrl &&
+          other.loginUrl == this.loginUrl &&
+          other.loginUi == this.loginUi &&
           other.singleUrl == this.singleUrl &&
           other.enableJs == this.enableJs &&
           other.enabledCookieJar == this.enabledCookieJar &&
           other.loadWithBaseUrl == this.loadWithBaseUrl &&
+          other.cacheFirst == this.cacheFirst &&
+          other.preload == this.preload &&
+          other.showWebLog == this.showWebLog &&
+          other.injectJs == this.injectJs &&
+          other.jsUrlInterceptor == this.jsUrlInterceptor &&
+          other.style == this.style &&
+          other.articleStyle == this.articleStyle &&
           other.articleListRule == this.articleListRule &&
           other.articleTitleRule == this.articleTitleRule &&
+          other.articleDescriptionRule == this.articleDescriptionRule &&
           other.articleContentRule == this.articleContentRule &&
           other.articleUrlRule == this.articleUrlRule &&
-          other.articleTimeRule == this.articleTimeRule);
+          other.articleImageRule == this.articleImageRule &&
+          other.articleTimeRule == this.articleTimeRule &&
+          other.articleNextPageRule == this.articleNextPageRule &&
+          other.coverDecodeJs == this.coverDecodeJs &&
+          other.contentWhitelist == this.contentWhitelist &&
+          other.contentBlacklist == this.contentBlacklist);
 }
 
 class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
@@ -13702,40 +14464,76 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
   final Value<String> sourceName;
   final Value<String?> sourceIcon;
   final Value<String?> sourceGroup;
+  final Value<String?> sourceComment;
   final Value<bool> enabled;
   final Value<int> lastUpdateTime;
   final Value<int> customOrder;
   final Value<String?> header;
   final Value<String?> variable;
+  final Value<String?> variableComment;
+  final Value<String?> sortUrl;
+  final Value<String?> loginUrl;
+  final Value<String?> loginUi;
   final Value<bool> singleUrl;
   final Value<bool> enableJs;
   final Value<bool> enabledCookieJar;
   final Value<bool> loadWithBaseUrl;
+  final Value<bool> cacheFirst;
+  final Value<bool> preload;
+  final Value<bool> showWebLog;
+  final Value<String?> injectJs;
+  final Value<String?> jsUrlInterceptor;
+  final Value<String?> style;
+  final Value<int> articleStyle;
   final Value<String?> articleListRule;
   final Value<String?> articleTitleRule;
+  final Value<String?> articleDescriptionRule;
   final Value<String?> articleContentRule;
   final Value<String?> articleUrlRule;
+  final Value<String?> articleImageRule;
   final Value<String?> articleTimeRule;
+  final Value<String?> articleNextPageRule;
+  final Value<String?> coverDecodeJs;
+  final Value<String?> contentWhitelist;
+  final Value<String?> contentBlacklist;
   final Value<int> rowid;
   const SubscriptionSourcesCompanion({
     this.sourceUrl = const Value.absent(),
     this.sourceName = const Value.absent(),
     this.sourceIcon = const Value.absent(),
     this.sourceGroup = const Value.absent(),
+    this.sourceComment = const Value.absent(),
     this.enabled = const Value.absent(),
     this.lastUpdateTime = const Value.absent(),
     this.customOrder = const Value.absent(),
     this.header = const Value.absent(),
     this.variable = const Value.absent(),
+    this.variableComment = const Value.absent(),
+    this.sortUrl = const Value.absent(),
+    this.loginUrl = const Value.absent(),
+    this.loginUi = const Value.absent(),
     this.singleUrl = const Value.absent(),
     this.enableJs = const Value.absent(),
     this.enabledCookieJar = const Value.absent(),
     this.loadWithBaseUrl = const Value.absent(),
+    this.cacheFirst = const Value.absent(),
+    this.preload = const Value.absent(),
+    this.showWebLog = const Value.absent(),
+    this.injectJs = const Value.absent(),
+    this.jsUrlInterceptor = const Value.absent(),
+    this.style = const Value.absent(),
+    this.articleStyle = const Value.absent(),
     this.articleListRule = const Value.absent(),
     this.articleTitleRule = const Value.absent(),
+    this.articleDescriptionRule = const Value.absent(),
     this.articleContentRule = const Value.absent(),
     this.articleUrlRule = const Value.absent(),
+    this.articleImageRule = const Value.absent(),
     this.articleTimeRule = const Value.absent(),
+    this.articleNextPageRule = const Value.absent(),
+    this.coverDecodeJs = const Value.absent(),
+    this.contentWhitelist = const Value.absent(),
+    this.contentBlacklist = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SubscriptionSourcesCompanion.insert({
@@ -13743,20 +14541,38 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     this.sourceName = const Value.absent(),
     this.sourceIcon = const Value.absent(),
     this.sourceGroup = const Value.absent(),
+    this.sourceComment = const Value.absent(),
     this.enabled = const Value.absent(),
     this.lastUpdateTime = const Value.absent(),
     this.customOrder = const Value.absent(),
     this.header = const Value.absent(),
     this.variable = const Value.absent(),
+    this.variableComment = const Value.absent(),
+    this.sortUrl = const Value.absent(),
+    this.loginUrl = const Value.absent(),
+    this.loginUi = const Value.absent(),
     this.singleUrl = const Value.absent(),
     this.enableJs = const Value.absent(),
     this.enabledCookieJar = const Value.absent(),
     this.loadWithBaseUrl = const Value.absent(),
+    this.cacheFirst = const Value.absent(),
+    this.preload = const Value.absent(),
+    this.showWebLog = const Value.absent(),
+    this.injectJs = const Value.absent(),
+    this.jsUrlInterceptor = const Value.absent(),
+    this.style = const Value.absent(),
+    this.articleStyle = const Value.absent(),
     this.articleListRule = const Value.absent(),
     this.articleTitleRule = const Value.absent(),
+    this.articleDescriptionRule = const Value.absent(),
     this.articleContentRule = const Value.absent(),
     this.articleUrlRule = const Value.absent(),
+    this.articleImageRule = const Value.absent(),
     this.articleTimeRule = const Value.absent(),
+    this.articleNextPageRule = const Value.absent(),
+    this.coverDecodeJs = const Value.absent(),
+    this.contentWhitelist = const Value.absent(),
+    this.contentBlacklist = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : sourceUrl = Value(sourceUrl);
   static Insertable<SubscriptionSource> custom({
@@ -13764,20 +14580,38 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Expression<String>? sourceName,
     Expression<String>? sourceIcon,
     Expression<String>? sourceGroup,
+    Expression<String>? sourceComment,
     Expression<bool>? enabled,
     Expression<int>? lastUpdateTime,
     Expression<int>? customOrder,
     Expression<String>? header,
     Expression<String>? variable,
+    Expression<String>? variableComment,
+    Expression<String>? sortUrl,
+    Expression<String>? loginUrl,
+    Expression<String>? loginUi,
     Expression<bool>? singleUrl,
     Expression<bool>? enableJs,
     Expression<bool>? enabledCookieJar,
     Expression<bool>? loadWithBaseUrl,
+    Expression<bool>? cacheFirst,
+    Expression<bool>? preload,
+    Expression<bool>? showWebLog,
+    Expression<String>? injectJs,
+    Expression<String>? jsUrlInterceptor,
+    Expression<String>? style,
+    Expression<int>? articleStyle,
     Expression<String>? articleListRule,
     Expression<String>? articleTitleRule,
+    Expression<String>? articleDescriptionRule,
     Expression<String>? articleContentRule,
     Expression<String>? articleUrlRule,
+    Expression<String>? articleImageRule,
     Expression<String>? articleTimeRule,
+    Expression<String>? articleNextPageRule,
+    Expression<String>? coverDecodeJs,
+    Expression<String>? contentWhitelist,
+    Expression<String>? contentBlacklist,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -13785,21 +14619,41 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       if (sourceName != null) 'source_name': sourceName,
       if (sourceIcon != null) 'source_icon': sourceIcon,
       if (sourceGroup != null) 'source_group': sourceGroup,
+      if (sourceComment != null) 'source_comment': sourceComment,
       if (enabled != null) 'enabled': enabled,
       if (lastUpdateTime != null) 'last_update_time': lastUpdateTime,
       if (customOrder != null) 'custom_order': customOrder,
       if (header != null) 'header': header,
       if (variable != null) 'variable': variable,
+      if (variableComment != null) 'variable_comment': variableComment,
+      if (sortUrl != null) 'sort_url': sortUrl,
+      if (loginUrl != null) 'login_url': loginUrl,
+      if (loginUi != null) 'login_ui': loginUi,
       if (singleUrl != null) 'single_url': singleUrl,
       if (enableJs != null) 'enable_js': enableJs,
       if (enabledCookieJar != null) 'enabled_cookie_jar': enabledCookieJar,
       if (loadWithBaseUrl != null) 'load_with_base_url': loadWithBaseUrl,
+      if (cacheFirst != null) 'cache_first': cacheFirst,
+      if (preload != null) 'preload': preload,
+      if (showWebLog != null) 'show_web_log': showWebLog,
+      if (injectJs != null) 'inject_js': injectJs,
+      if (jsUrlInterceptor != null) 'js_url_interceptor': jsUrlInterceptor,
+      if (style != null) 'style': style,
+      if (articleStyle != null) 'article_style': articleStyle,
       if (articleListRule != null) 'article_list_rule': articleListRule,
       if (articleTitleRule != null) 'article_title_rule': articleTitleRule,
+      if (articleDescriptionRule != null)
+        'article_description_rule': articleDescriptionRule,
       if (articleContentRule != null)
         'article_content_rule': articleContentRule,
       if (articleUrlRule != null) 'article_url_rule': articleUrlRule,
+      if (articleImageRule != null) 'article_image_rule': articleImageRule,
       if (articleTimeRule != null) 'article_time_rule': articleTimeRule,
+      if (articleNextPageRule != null)
+        'article_next_page_rule': articleNextPageRule,
+      if (coverDecodeJs != null) 'cover_decode_js': coverDecodeJs,
+      if (contentWhitelist != null) 'content_whitelist': contentWhitelist,
+      if (contentBlacklist != null) 'content_blacklist': contentBlacklist,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -13809,20 +14663,38 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Value<String>? sourceName,
     Value<String?>? sourceIcon,
     Value<String?>? sourceGroup,
+    Value<String?>? sourceComment,
     Value<bool>? enabled,
     Value<int>? lastUpdateTime,
     Value<int>? customOrder,
     Value<String?>? header,
     Value<String?>? variable,
+    Value<String?>? variableComment,
+    Value<String?>? sortUrl,
+    Value<String?>? loginUrl,
+    Value<String?>? loginUi,
     Value<bool>? singleUrl,
     Value<bool>? enableJs,
     Value<bool>? enabledCookieJar,
     Value<bool>? loadWithBaseUrl,
+    Value<bool>? cacheFirst,
+    Value<bool>? preload,
+    Value<bool>? showWebLog,
+    Value<String?>? injectJs,
+    Value<String?>? jsUrlInterceptor,
+    Value<String?>? style,
+    Value<int>? articleStyle,
     Value<String?>? articleListRule,
     Value<String?>? articleTitleRule,
+    Value<String?>? articleDescriptionRule,
     Value<String?>? articleContentRule,
     Value<String?>? articleUrlRule,
+    Value<String?>? articleImageRule,
     Value<String?>? articleTimeRule,
+    Value<String?>? articleNextPageRule,
+    Value<String?>? coverDecodeJs,
+    Value<String?>? contentWhitelist,
+    Value<String?>? contentBlacklist,
     Value<int>? rowid,
   }) {
     return SubscriptionSourcesCompanion(
@@ -13830,20 +14702,39 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       sourceName: sourceName ?? this.sourceName,
       sourceIcon: sourceIcon ?? this.sourceIcon,
       sourceGroup: sourceGroup ?? this.sourceGroup,
+      sourceComment: sourceComment ?? this.sourceComment,
       enabled: enabled ?? this.enabled,
       lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
       customOrder: customOrder ?? this.customOrder,
       header: header ?? this.header,
       variable: variable ?? this.variable,
+      variableComment: variableComment ?? this.variableComment,
+      sortUrl: sortUrl ?? this.sortUrl,
+      loginUrl: loginUrl ?? this.loginUrl,
+      loginUi: loginUi ?? this.loginUi,
       singleUrl: singleUrl ?? this.singleUrl,
       enableJs: enableJs ?? this.enableJs,
       enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
       loadWithBaseUrl: loadWithBaseUrl ?? this.loadWithBaseUrl,
+      cacheFirst: cacheFirst ?? this.cacheFirst,
+      preload: preload ?? this.preload,
+      showWebLog: showWebLog ?? this.showWebLog,
+      injectJs: injectJs ?? this.injectJs,
+      jsUrlInterceptor: jsUrlInterceptor ?? this.jsUrlInterceptor,
+      style: style ?? this.style,
+      articleStyle: articleStyle ?? this.articleStyle,
       articleListRule: articleListRule ?? this.articleListRule,
       articleTitleRule: articleTitleRule ?? this.articleTitleRule,
+      articleDescriptionRule:
+          articleDescriptionRule ?? this.articleDescriptionRule,
       articleContentRule: articleContentRule ?? this.articleContentRule,
       articleUrlRule: articleUrlRule ?? this.articleUrlRule,
+      articleImageRule: articleImageRule ?? this.articleImageRule,
       articleTimeRule: articleTimeRule ?? this.articleTimeRule,
+      articleNextPageRule: articleNextPageRule ?? this.articleNextPageRule,
+      coverDecodeJs: coverDecodeJs ?? this.coverDecodeJs,
+      contentWhitelist: contentWhitelist ?? this.contentWhitelist,
+      contentBlacklist: contentBlacklist ?? this.contentBlacklist,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -13863,6 +14754,9 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     if (sourceGroup.present) {
       map['source_group'] = Variable<String>(sourceGroup.value);
     }
+    if (sourceComment.present) {
+      map['source_comment'] = Variable<String>(sourceComment.value);
+    }
     if (enabled.present) {
       map['enabled'] = Variable<bool>(enabled.value);
     }
@@ -13878,6 +14772,18 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     if (variable.present) {
       map['variable'] = Variable<String>(variable.value);
     }
+    if (variableComment.present) {
+      map['variable_comment'] = Variable<String>(variableComment.value);
+    }
+    if (sortUrl.present) {
+      map['sort_url'] = Variable<String>(sortUrl.value);
+    }
+    if (loginUrl.present) {
+      map['login_url'] = Variable<String>(loginUrl.value);
+    }
+    if (loginUi.present) {
+      map['login_ui'] = Variable<String>(loginUi.value);
+    }
     if (singleUrl.present) {
       map['single_url'] = Variable<bool>(singleUrl.value);
     }
@@ -13890,11 +14796,37 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     if (loadWithBaseUrl.present) {
       map['load_with_base_url'] = Variable<bool>(loadWithBaseUrl.value);
     }
+    if (cacheFirst.present) {
+      map['cache_first'] = Variable<bool>(cacheFirst.value);
+    }
+    if (preload.present) {
+      map['preload'] = Variable<bool>(preload.value);
+    }
+    if (showWebLog.present) {
+      map['show_web_log'] = Variable<bool>(showWebLog.value);
+    }
+    if (injectJs.present) {
+      map['inject_js'] = Variable<String>(injectJs.value);
+    }
+    if (jsUrlInterceptor.present) {
+      map['js_url_interceptor'] = Variable<String>(jsUrlInterceptor.value);
+    }
+    if (style.present) {
+      map['style'] = Variable<String>(style.value);
+    }
+    if (articleStyle.present) {
+      map['article_style'] = Variable<int>(articleStyle.value);
+    }
     if (articleListRule.present) {
       map['article_list_rule'] = Variable<String>(articleListRule.value);
     }
     if (articleTitleRule.present) {
       map['article_title_rule'] = Variable<String>(articleTitleRule.value);
+    }
+    if (articleDescriptionRule.present) {
+      map['article_description_rule'] = Variable<String>(
+        articleDescriptionRule.value,
+      );
     }
     if (articleContentRule.present) {
       map['article_content_rule'] = Variable<String>(articleContentRule.value);
@@ -13902,8 +14834,25 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     if (articleUrlRule.present) {
       map['article_url_rule'] = Variable<String>(articleUrlRule.value);
     }
+    if (articleImageRule.present) {
+      map['article_image_rule'] = Variable<String>(articleImageRule.value);
+    }
     if (articleTimeRule.present) {
       map['article_time_rule'] = Variable<String>(articleTimeRule.value);
+    }
+    if (articleNextPageRule.present) {
+      map['article_next_page_rule'] = Variable<String>(
+        articleNextPageRule.value,
+      );
+    }
+    if (coverDecodeJs.present) {
+      map['cover_decode_js'] = Variable<String>(coverDecodeJs.value);
+    }
+    if (contentWhitelist.present) {
+      map['content_whitelist'] = Variable<String>(contentWhitelist.value);
+    }
+    if (contentBlacklist.present) {
+      map['content_blacklist'] = Variable<String>(contentBlacklist.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -13918,20 +14867,38 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
           ..write('sourceName: $sourceName, ')
           ..write('sourceIcon: $sourceIcon, ')
           ..write('sourceGroup: $sourceGroup, ')
+          ..write('sourceComment: $sourceComment, ')
           ..write('enabled: $enabled, ')
           ..write('lastUpdateTime: $lastUpdateTime, ')
           ..write('customOrder: $customOrder, ')
           ..write('header: $header, ')
           ..write('variable: $variable, ')
+          ..write('variableComment: $variableComment, ')
+          ..write('sortUrl: $sortUrl, ')
+          ..write('loginUrl: $loginUrl, ')
+          ..write('loginUi: $loginUi, ')
           ..write('singleUrl: $singleUrl, ')
           ..write('enableJs: $enableJs, ')
           ..write('enabledCookieJar: $enabledCookieJar, ')
           ..write('loadWithBaseUrl: $loadWithBaseUrl, ')
+          ..write('cacheFirst: $cacheFirst, ')
+          ..write('preload: $preload, ')
+          ..write('showWebLog: $showWebLog, ')
+          ..write('injectJs: $injectJs, ')
+          ..write('jsUrlInterceptor: $jsUrlInterceptor, ')
+          ..write('style: $style, ')
+          ..write('articleStyle: $articleStyle, ')
           ..write('articleListRule: $articleListRule, ')
           ..write('articleTitleRule: $articleTitleRule, ')
+          ..write('articleDescriptionRule: $articleDescriptionRule, ')
           ..write('articleContentRule: $articleContentRule, ')
           ..write('articleUrlRule: $articleUrlRule, ')
+          ..write('articleImageRule: $articleImageRule, ')
           ..write('articleTimeRule: $articleTimeRule, ')
+          ..write('articleNextPageRule: $articleNextPageRule, ')
+          ..write('coverDecodeJs: $coverDecodeJs, ')
+          ..write('contentWhitelist: $contentWhitelist, ')
+          ..write('contentBlacklist: $contentBlacklist, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -20882,20 +21849,38 @@ typedef $$SubscriptionSourcesTableCreateCompanionBuilder =
       Value<String> sourceName,
       Value<String?> sourceIcon,
       Value<String?> sourceGroup,
+      Value<String?> sourceComment,
       Value<bool> enabled,
       Value<int> lastUpdateTime,
       Value<int> customOrder,
       Value<String?> header,
       Value<String?> variable,
+      Value<String?> variableComment,
+      Value<String?> sortUrl,
+      Value<String?> loginUrl,
+      Value<String?> loginUi,
       Value<bool> singleUrl,
       Value<bool> enableJs,
       Value<bool> enabledCookieJar,
       Value<bool> loadWithBaseUrl,
+      Value<bool> cacheFirst,
+      Value<bool> preload,
+      Value<bool> showWebLog,
+      Value<String?> injectJs,
+      Value<String?> jsUrlInterceptor,
+      Value<String?> style,
+      Value<int> articleStyle,
       Value<String?> articleListRule,
       Value<String?> articleTitleRule,
+      Value<String?> articleDescriptionRule,
       Value<String?> articleContentRule,
       Value<String?> articleUrlRule,
+      Value<String?> articleImageRule,
       Value<String?> articleTimeRule,
+      Value<String?> articleNextPageRule,
+      Value<String?> coverDecodeJs,
+      Value<String?> contentWhitelist,
+      Value<String?> contentBlacklist,
       Value<int> rowid,
     });
 typedef $$SubscriptionSourcesTableUpdateCompanionBuilder =
@@ -20904,20 +21889,38 @@ typedef $$SubscriptionSourcesTableUpdateCompanionBuilder =
       Value<String> sourceName,
       Value<String?> sourceIcon,
       Value<String?> sourceGroup,
+      Value<String?> sourceComment,
       Value<bool> enabled,
       Value<int> lastUpdateTime,
       Value<int> customOrder,
       Value<String?> header,
       Value<String?> variable,
+      Value<String?> variableComment,
+      Value<String?> sortUrl,
+      Value<String?> loginUrl,
+      Value<String?> loginUi,
       Value<bool> singleUrl,
       Value<bool> enableJs,
       Value<bool> enabledCookieJar,
       Value<bool> loadWithBaseUrl,
+      Value<bool> cacheFirst,
+      Value<bool> preload,
+      Value<bool> showWebLog,
+      Value<String?> injectJs,
+      Value<String?> jsUrlInterceptor,
+      Value<String?> style,
+      Value<int> articleStyle,
       Value<String?> articleListRule,
       Value<String?> articleTitleRule,
+      Value<String?> articleDescriptionRule,
       Value<String?> articleContentRule,
       Value<String?> articleUrlRule,
+      Value<String?> articleImageRule,
       Value<String?> articleTimeRule,
+      Value<String?> articleNextPageRule,
+      Value<String?> coverDecodeJs,
+      Value<String?> contentWhitelist,
+      Value<String?> contentBlacklist,
       Value<int> rowid,
     });
 
@@ -20950,6 +21953,11 @@ class $$SubscriptionSourcesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get sourceComment => $composableBuilder(
+    column: $table.sourceComment,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get enabled => $composableBuilder(
     column: $table.enabled,
     builder: (column) => ColumnFilters(column),
@@ -20975,6 +21983,26 @@ class $$SubscriptionSourcesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get variableComment => $composableBuilder(
+    column: $table.variableComment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sortUrl => $composableBuilder(
+    column: $table.sortUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get loginUrl => $composableBuilder(
+    column: $table.loginUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get loginUi => $composableBuilder(
+    column: $table.loginUi,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get singleUrl => $composableBuilder(
     column: $table.singleUrl,
     builder: (column) => ColumnFilters(column),
@@ -20995,6 +22023,41 @@ class $$SubscriptionSourcesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get cacheFirst => $composableBuilder(
+    column: $table.cacheFirst,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get preload => $composableBuilder(
+    column: $table.preload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get showWebLog => $composableBuilder(
+    column: $table.showWebLog,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get injectJs => $composableBuilder(
+    column: $table.injectJs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get jsUrlInterceptor => $composableBuilder(
+    column: $table.jsUrlInterceptor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get style => $composableBuilder(
+    column: $table.style,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get articleStyle => $composableBuilder(
+    column: $table.articleStyle,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get articleListRule => $composableBuilder(
     column: $table.articleListRule,
     builder: (column) => ColumnFilters(column),
@@ -21002,6 +22065,11 @@ class $$SubscriptionSourcesTableFilterComposer
 
   ColumnFilters<String> get articleTitleRule => $composableBuilder(
     column: $table.articleTitleRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleDescriptionRule => $composableBuilder(
+    column: $table.articleDescriptionRule,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21015,8 +22083,33 @@ class $$SubscriptionSourcesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get articleImageRule => $composableBuilder(
+    column: $table.articleImageRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get articleTimeRule => $composableBuilder(
     column: $table.articleTimeRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleNextPageRule => $composableBuilder(
+    column: $table.articleNextPageRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverDecodeJs => $composableBuilder(
+    column: $table.coverDecodeJs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentWhitelist => $composableBuilder(
+    column: $table.contentWhitelist,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentBlacklist => $composableBuilder(
+    column: $table.contentBlacklist,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -21050,6 +22143,11 @@ class $$SubscriptionSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get sourceComment => $composableBuilder(
+    column: $table.sourceComment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get enabled => $composableBuilder(
     column: $table.enabled,
     builder: (column) => ColumnOrderings(column),
@@ -21075,6 +22173,26 @@ class $$SubscriptionSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get variableComment => $composableBuilder(
+    column: $table.variableComment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sortUrl => $composableBuilder(
+    column: $table.sortUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get loginUrl => $composableBuilder(
+    column: $table.loginUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get loginUi => $composableBuilder(
+    column: $table.loginUi,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get singleUrl => $composableBuilder(
     column: $table.singleUrl,
     builder: (column) => ColumnOrderings(column),
@@ -21095,6 +22213,41 @@ class $$SubscriptionSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get cacheFirst => $composableBuilder(
+    column: $table.cacheFirst,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get preload => $composableBuilder(
+    column: $table.preload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get showWebLog => $composableBuilder(
+    column: $table.showWebLog,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get injectJs => $composableBuilder(
+    column: $table.injectJs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get jsUrlInterceptor => $composableBuilder(
+    column: $table.jsUrlInterceptor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get style => $composableBuilder(
+    column: $table.style,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get articleStyle => $composableBuilder(
+    column: $table.articleStyle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get articleListRule => $composableBuilder(
     column: $table.articleListRule,
     builder: (column) => ColumnOrderings(column),
@@ -21102,6 +22255,11 @@ class $$SubscriptionSourcesTableOrderingComposer
 
   ColumnOrderings<String> get articleTitleRule => $composableBuilder(
     column: $table.articleTitleRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleDescriptionRule => $composableBuilder(
+    column: $table.articleDescriptionRule,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -21115,8 +22273,33 @@ class $$SubscriptionSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get articleImageRule => $composableBuilder(
+    column: $table.articleImageRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get articleTimeRule => $composableBuilder(
     column: $table.articleTimeRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleNextPageRule => $composableBuilder(
+    column: $table.articleNextPageRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get coverDecodeJs => $composableBuilder(
+    column: $table.coverDecodeJs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentWhitelist => $composableBuilder(
+    column: $table.contentWhitelist,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get contentBlacklist => $composableBuilder(
+    column: $table.contentBlacklist,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -21148,6 +22331,11 @@ class $$SubscriptionSourcesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get sourceComment => $composableBuilder(
+    column: $table.sourceComment,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get enabled =>
       $composableBuilder(column: $table.enabled, builder: (column) => column);
 
@@ -21167,6 +22355,20 @@ class $$SubscriptionSourcesTableAnnotationComposer
   GeneratedColumn<String> get variable =>
       $composableBuilder(column: $table.variable, builder: (column) => column);
 
+  GeneratedColumn<String> get variableComment => $composableBuilder(
+    column: $table.variableComment,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sortUrl =>
+      $composableBuilder(column: $table.sortUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get loginUrl =>
+      $composableBuilder(column: $table.loginUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get loginUi =>
+      $composableBuilder(column: $table.loginUi, builder: (column) => column);
+
   GeneratedColumn<bool> get singleUrl =>
       $composableBuilder(column: $table.singleUrl, builder: (column) => column);
 
@@ -21183,6 +22385,35 @@ class $$SubscriptionSourcesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get cacheFirst => $composableBuilder(
+    column: $table.cacheFirst,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get preload =>
+      $composableBuilder(column: $table.preload, builder: (column) => column);
+
+  GeneratedColumn<bool> get showWebLog => $composableBuilder(
+    column: $table.showWebLog,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get injectJs =>
+      $composableBuilder(column: $table.injectJs, builder: (column) => column);
+
+  GeneratedColumn<String> get jsUrlInterceptor => $composableBuilder(
+    column: $table.jsUrlInterceptor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get style =>
+      $composableBuilder(column: $table.style, builder: (column) => column);
+
+  GeneratedColumn<int> get articleStyle => $composableBuilder(
+    column: $table.articleStyle,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get articleListRule => $composableBuilder(
     column: $table.articleListRule,
     builder: (column) => column,
@@ -21190,6 +22421,11 @@ class $$SubscriptionSourcesTableAnnotationComposer
 
   GeneratedColumn<String> get articleTitleRule => $composableBuilder(
     column: $table.articleTitleRule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get articleDescriptionRule => $composableBuilder(
+    column: $table.articleDescriptionRule,
     builder: (column) => column,
   );
 
@@ -21203,8 +22439,33 @@ class $$SubscriptionSourcesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get articleImageRule => $composableBuilder(
+    column: $table.articleImageRule,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get articleTimeRule => $composableBuilder(
     column: $table.articleTimeRule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get articleNextPageRule => $composableBuilder(
+    column: $table.articleNextPageRule,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get coverDecodeJs => $composableBuilder(
+    column: $table.coverDecodeJs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contentWhitelist => $composableBuilder(
+    column: $table.contentWhitelist,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contentBlacklist => $composableBuilder(
+    column: $table.contentBlacklist,
     builder: (column) => column,
   );
 }
@@ -21256,40 +22517,76 @@ class $$SubscriptionSourcesTableTableManager
                 Value<String> sourceName = const Value.absent(),
                 Value<String?> sourceIcon = const Value.absent(),
                 Value<String?> sourceGroup = const Value.absent(),
+                Value<String?> sourceComment = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
                 Value<int> lastUpdateTime = const Value.absent(),
                 Value<int> customOrder = const Value.absent(),
                 Value<String?> header = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<String?> variableComment = const Value.absent(),
+                Value<String?> sortUrl = const Value.absent(),
+                Value<String?> loginUrl = const Value.absent(),
+                Value<String?> loginUi = const Value.absent(),
                 Value<bool> singleUrl = const Value.absent(),
                 Value<bool> enableJs = const Value.absent(),
                 Value<bool> enabledCookieJar = const Value.absent(),
                 Value<bool> loadWithBaseUrl = const Value.absent(),
+                Value<bool> cacheFirst = const Value.absent(),
+                Value<bool> preload = const Value.absent(),
+                Value<bool> showWebLog = const Value.absent(),
+                Value<String?> injectJs = const Value.absent(),
+                Value<String?> jsUrlInterceptor = const Value.absent(),
+                Value<String?> style = const Value.absent(),
+                Value<int> articleStyle = const Value.absent(),
                 Value<String?> articleListRule = const Value.absent(),
                 Value<String?> articleTitleRule = const Value.absent(),
+                Value<String?> articleDescriptionRule = const Value.absent(),
                 Value<String?> articleContentRule = const Value.absent(),
                 Value<String?> articleUrlRule = const Value.absent(),
+                Value<String?> articleImageRule = const Value.absent(),
                 Value<String?> articleTimeRule = const Value.absent(),
+                Value<String?> articleNextPageRule = const Value.absent(),
+                Value<String?> coverDecodeJs = const Value.absent(),
+                Value<String?> contentWhitelist = const Value.absent(),
+                Value<String?> contentBlacklist = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SubscriptionSourcesCompanion(
                 sourceUrl: sourceUrl,
                 sourceName: sourceName,
                 sourceIcon: sourceIcon,
                 sourceGroup: sourceGroup,
+                sourceComment: sourceComment,
                 enabled: enabled,
                 lastUpdateTime: lastUpdateTime,
                 customOrder: customOrder,
                 header: header,
                 variable: variable,
+                variableComment: variableComment,
+                sortUrl: sortUrl,
+                loginUrl: loginUrl,
+                loginUi: loginUi,
                 singleUrl: singleUrl,
                 enableJs: enableJs,
                 enabledCookieJar: enabledCookieJar,
                 loadWithBaseUrl: loadWithBaseUrl,
+                cacheFirst: cacheFirst,
+                preload: preload,
+                showWebLog: showWebLog,
+                injectJs: injectJs,
+                jsUrlInterceptor: jsUrlInterceptor,
+                style: style,
+                articleStyle: articleStyle,
                 articleListRule: articleListRule,
                 articleTitleRule: articleTitleRule,
+                articleDescriptionRule: articleDescriptionRule,
                 articleContentRule: articleContentRule,
                 articleUrlRule: articleUrlRule,
+                articleImageRule: articleImageRule,
                 articleTimeRule: articleTimeRule,
+                articleNextPageRule: articleNextPageRule,
+                coverDecodeJs: coverDecodeJs,
+                contentWhitelist: contentWhitelist,
+                contentBlacklist: contentBlacklist,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -21298,40 +22595,76 @@ class $$SubscriptionSourcesTableTableManager
                 Value<String> sourceName = const Value.absent(),
                 Value<String?> sourceIcon = const Value.absent(),
                 Value<String?> sourceGroup = const Value.absent(),
+                Value<String?> sourceComment = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
                 Value<int> lastUpdateTime = const Value.absent(),
                 Value<int> customOrder = const Value.absent(),
                 Value<String?> header = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<String?> variableComment = const Value.absent(),
+                Value<String?> sortUrl = const Value.absent(),
+                Value<String?> loginUrl = const Value.absent(),
+                Value<String?> loginUi = const Value.absent(),
                 Value<bool> singleUrl = const Value.absent(),
                 Value<bool> enableJs = const Value.absent(),
                 Value<bool> enabledCookieJar = const Value.absent(),
                 Value<bool> loadWithBaseUrl = const Value.absent(),
+                Value<bool> cacheFirst = const Value.absent(),
+                Value<bool> preload = const Value.absent(),
+                Value<bool> showWebLog = const Value.absent(),
+                Value<String?> injectJs = const Value.absent(),
+                Value<String?> jsUrlInterceptor = const Value.absent(),
+                Value<String?> style = const Value.absent(),
+                Value<int> articleStyle = const Value.absent(),
                 Value<String?> articleListRule = const Value.absent(),
                 Value<String?> articleTitleRule = const Value.absent(),
+                Value<String?> articleDescriptionRule = const Value.absent(),
                 Value<String?> articleContentRule = const Value.absent(),
                 Value<String?> articleUrlRule = const Value.absent(),
+                Value<String?> articleImageRule = const Value.absent(),
                 Value<String?> articleTimeRule = const Value.absent(),
+                Value<String?> articleNextPageRule = const Value.absent(),
+                Value<String?> coverDecodeJs = const Value.absent(),
+                Value<String?> contentWhitelist = const Value.absent(),
+                Value<String?> contentBlacklist = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SubscriptionSourcesCompanion.insert(
                 sourceUrl: sourceUrl,
                 sourceName: sourceName,
                 sourceIcon: sourceIcon,
                 sourceGroup: sourceGroup,
+                sourceComment: sourceComment,
                 enabled: enabled,
                 lastUpdateTime: lastUpdateTime,
                 customOrder: customOrder,
                 header: header,
                 variable: variable,
+                variableComment: variableComment,
+                sortUrl: sortUrl,
+                loginUrl: loginUrl,
+                loginUi: loginUi,
                 singleUrl: singleUrl,
                 enableJs: enableJs,
                 enabledCookieJar: enabledCookieJar,
                 loadWithBaseUrl: loadWithBaseUrl,
+                cacheFirst: cacheFirst,
+                preload: preload,
+                showWebLog: showWebLog,
+                injectJs: injectJs,
+                jsUrlInterceptor: jsUrlInterceptor,
+                style: style,
+                articleStyle: articleStyle,
                 articleListRule: articleListRule,
                 articleTitleRule: articleTitleRule,
+                articleDescriptionRule: articleDescriptionRule,
                 articleContentRule: articleContentRule,
                 articleUrlRule: articleUrlRule,
+                articleImageRule: articleImageRule,
                 articleTimeRule: articleTimeRule,
+                articleNextPageRule: articleNextPageRule,
+                coverDecodeJs: coverDecodeJs,
+                contentWhitelist: contentWhitelist,
+                contentBlacklist: contentBlacklist,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

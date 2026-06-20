@@ -23,6 +23,7 @@ import 'providers/tts_provider.dart';
 import 'providers/read_config_provider.dart';
 import 'providers/rule_sub_provider.dart';
 import 'providers/rss_provider.dart';
+import 'providers/subscription_provider.dart';
 import 'ui/bookshelf/bookshelf_page.dart';
 import 'ui/bookshelf/batch_source_change_page.dart';
 import 'ui/bookshelf/group_management_page.dart';
@@ -36,6 +37,7 @@ import 'ui/settings/log_viewer_page.dart';
 import 'ui/settings/settings_page.dart';
 import 'ui/source/rule_sub_page.dart';
 import 'ui/rss/rss_page.dart';
+import 'ui/subscription/subscription_page.dart';
 import 'utils/logger.dart';
 import 'utils/window_utils.dart';
 import 'utils/path_utils.dart';
@@ -130,6 +132,7 @@ void main(List<String> arguments) async {
         ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
         ChangeNotifierProvider(create: (_) => RuleSubProvider(database)),
         ChangeNotifierProvider(create: (_) => RssProvider(database)),
+        ChangeNotifierProvider(create: (_) => SubscriptionProvider(database)),
       ],
       child: const LegadoApp(),
     ),
@@ -190,6 +193,7 @@ class _MainPageState extends State<MainPage> {
     const BookshelfPage(),
     const SearchPage(),
     const BookSourcePage(),
+    const SubscriptionPage(),
   ];
 
   @override
@@ -278,6 +282,11 @@ class _MainPageState extends State<MainPage> {
             selectedIcon: Icon(Icons.source),
             label: '书源',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.rss_feed),
+            selectedIcon: Icon(Icons.rss_feed),
+            label: '订阅',
+          ),
         ],
       ),
       drawer: _buildDrawer(),
@@ -292,6 +301,8 @@ class _MainPageState extends State<MainPage> {
         return '发现';
       case 2:
         return '书源';
+      case 3:
+        return '订阅';
       default:
         return 'Legado 阅读';
     }

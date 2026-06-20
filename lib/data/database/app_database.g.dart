@@ -12867,6 +12867,1215 @@ class ServersCompanion extends UpdateCompanion<Server> {
   }
 }
 
+class $SubscriptionSourcesTable extends SubscriptionSources
+    with TableInfo<$SubscriptionSourcesTable, SubscriptionSource> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SubscriptionSourcesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceUrlMeta = const VerificationMeta(
+    'sourceUrl',
+  );
+  @override
+  late final GeneratedColumn<String> sourceUrl = GeneratedColumn<String>(
+    'source_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceNameMeta = const VerificationMeta(
+    'sourceName',
+  );
+  @override
+  late final GeneratedColumn<String> sourceName = GeneratedColumn<String>(
+    'source_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _sourceIconMeta = const VerificationMeta(
+    'sourceIcon',
+  );
+  @override
+  late final GeneratedColumn<String> sourceIcon = GeneratedColumn<String>(
+    'source_icon',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceGroupMeta = const VerificationMeta(
+    'sourceGroup',
+  );
+  @override
+  late final GeneratedColumn<String> sourceGroup = GeneratedColumn<String>(
+    'source_group',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _lastUpdateTimeMeta = const VerificationMeta(
+    'lastUpdateTime',
+  );
+  @override
+  late final GeneratedColumn<int> lastUpdateTime = GeneratedColumn<int>(
+    'last_update_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _customOrderMeta = const VerificationMeta(
+    'customOrder',
+  );
+  @override
+  late final GeneratedColumn<int> customOrder = GeneratedColumn<int>(
+    'custom_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _headerMeta = const VerificationMeta('header');
+  @override
+  late final GeneratedColumn<String> header = GeneratedColumn<String>(
+    'header',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _variableMeta = const VerificationMeta(
+    'variable',
+  );
+  @override
+  late final GeneratedColumn<String> variable = GeneratedColumn<String>(
+    'variable',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    sourceUrl,
+    sourceName,
+    sourceIcon,
+    sourceGroup,
+    enabled,
+    lastUpdateTime,
+    customOrder,
+    header,
+    variable,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'subscription_sources';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SubscriptionSource> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source_url')) {
+      context.handle(
+        _sourceUrlMeta,
+        sourceUrl.isAcceptableOrUnknown(data['source_url']!, _sourceUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceUrlMeta);
+    }
+    if (data.containsKey('source_name')) {
+      context.handle(
+        _sourceNameMeta,
+        sourceName.isAcceptableOrUnknown(data['source_name']!, _sourceNameMeta),
+      );
+    }
+    if (data.containsKey('source_icon')) {
+      context.handle(
+        _sourceIconMeta,
+        sourceIcon.isAcceptableOrUnknown(data['source_icon']!, _sourceIconMeta),
+      );
+    }
+    if (data.containsKey('source_group')) {
+      context.handle(
+        _sourceGroupMeta,
+        sourceGroup.isAcceptableOrUnknown(
+          data['source_group']!,
+          _sourceGroupMeta,
+        ),
+      );
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('last_update_time')) {
+      context.handle(
+        _lastUpdateTimeMeta,
+        lastUpdateTime.isAcceptableOrUnknown(
+          data['last_update_time']!,
+          _lastUpdateTimeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('custom_order')) {
+      context.handle(
+        _customOrderMeta,
+        customOrder.isAcceptableOrUnknown(
+          data['custom_order']!,
+          _customOrderMeta,
+        ),
+      );
+    }
+    if (data.containsKey('header')) {
+      context.handle(
+        _headerMeta,
+        header.isAcceptableOrUnknown(data['header']!, _headerMeta),
+      );
+    }
+    if (data.containsKey('variable')) {
+      context.handle(
+        _variableMeta,
+        variable.isAcceptableOrUnknown(data['variable']!, _variableMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sourceUrl};
+  @override
+  SubscriptionSource map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SubscriptionSource(
+      sourceUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_url'],
+      )!,
+      sourceName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_name'],
+      )!,
+      sourceIcon: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_icon'],
+      ),
+      sourceGroup: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_group'],
+      ),
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+      lastUpdateTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_update_time'],
+      )!,
+      customOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}custom_order'],
+      )!,
+      header: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}header'],
+      ),
+      variable: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}variable'],
+      ),
+    );
+  }
+
+  @override
+  $SubscriptionSourcesTable createAlias(String alias) {
+    return $SubscriptionSourcesTable(attachedDatabase, alias);
+  }
+}
+
+class SubscriptionSource extends DataClass
+    implements Insertable<SubscriptionSource> {
+  final String sourceUrl;
+  final String sourceName;
+  final String? sourceIcon;
+  final String? sourceGroup;
+  final bool enabled;
+  final int lastUpdateTime;
+  final int customOrder;
+  final String? header;
+  final String? variable;
+  const SubscriptionSource({
+    required this.sourceUrl,
+    required this.sourceName,
+    this.sourceIcon,
+    this.sourceGroup,
+    required this.enabled,
+    required this.lastUpdateTime,
+    required this.customOrder,
+    this.header,
+    this.variable,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source_url'] = Variable<String>(sourceUrl);
+    map['source_name'] = Variable<String>(sourceName);
+    if (!nullToAbsent || sourceIcon != null) {
+      map['source_icon'] = Variable<String>(sourceIcon);
+    }
+    if (!nullToAbsent || sourceGroup != null) {
+      map['source_group'] = Variable<String>(sourceGroup);
+    }
+    map['enabled'] = Variable<bool>(enabled);
+    map['last_update_time'] = Variable<int>(lastUpdateTime);
+    map['custom_order'] = Variable<int>(customOrder);
+    if (!nullToAbsent || header != null) {
+      map['header'] = Variable<String>(header);
+    }
+    if (!nullToAbsent || variable != null) {
+      map['variable'] = Variable<String>(variable);
+    }
+    return map;
+  }
+
+  SubscriptionSourcesCompanion toCompanion(bool nullToAbsent) {
+    return SubscriptionSourcesCompanion(
+      sourceUrl: Value(sourceUrl),
+      sourceName: Value(sourceName),
+      sourceIcon: sourceIcon == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceIcon),
+      sourceGroup: sourceGroup == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceGroup),
+      enabled: Value(enabled),
+      lastUpdateTime: Value(lastUpdateTime),
+      customOrder: Value(customOrder),
+      header: header == null && nullToAbsent
+          ? const Value.absent()
+          : Value(header),
+      variable: variable == null && nullToAbsent
+          ? const Value.absent()
+          : Value(variable),
+    );
+  }
+
+  factory SubscriptionSource.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SubscriptionSource(
+      sourceUrl: serializer.fromJson<String>(json['sourceUrl']),
+      sourceName: serializer.fromJson<String>(json['sourceName']),
+      sourceIcon: serializer.fromJson<String?>(json['sourceIcon']),
+      sourceGroup: serializer.fromJson<String?>(json['sourceGroup']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+      lastUpdateTime: serializer.fromJson<int>(json['lastUpdateTime']),
+      customOrder: serializer.fromJson<int>(json['customOrder']),
+      header: serializer.fromJson<String?>(json['header']),
+      variable: serializer.fromJson<String?>(json['variable']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sourceUrl': serializer.toJson<String>(sourceUrl),
+      'sourceName': serializer.toJson<String>(sourceName),
+      'sourceIcon': serializer.toJson<String?>(sourceIcon),
+      'sourceGroup': serializer.toJson<String?>(sourceGroup),
+      'enabled': serializer.toJson<bool>(enabled),
+      'lastUpdateTime': serializer.toJson<int>(lastUpdateTime),
+      'customOrder': serializer.toJson<int>(customOrder),
+      'header': serializer.toJson<String?>(header),
+      'variable': serializer.toJson<String?>(variable),
+    };
+  }
+
+  SubscriptionSource copyWith({
+    String? sourceUrl,
+    String? sourceName,
+    Value<String?> sourceIcon = const Value.absent(),
+    Value<String?> sourceGroup = const Value.absent(),
+    bool? enabled,
+    int? lastUpdateTime,
+    int? customOrder,
+    Value<String?> header = const Value.absent(),
+    Value<String?> variable = const Value.absent(),
+  }) => SubscriptionSource(
+    sourceUrl: sourceUrl ?? this.sourceUrl,
+    sourceName: sourceName ?? this.sourceName,
+    sourceIcon: sourceIcon.present ? sourceIcon.value : this.sourceIcon,
+    sourceGroup: sourceGroup.present ? sourceGroup.value : this.sourceGroup,
+    enabled: enabled ?? this.enabled,
+    lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
+    customOrder: customOrder ?? this.customOrder,
+    header: header.present ? header.value : this.header,
+    variable: variable.present ? variable.value : this.variable,
+  );
+  SubscriptionSource copyWithCompanion(SubscriptionSourcesCompanion data) {
+    return SubscriptionSource(
+      sourceUrl: data.sourceUrl.present ? data.sourceUrl.value : this.sourceUrl,
+      sourceName: data.sourceName.present
+          ? data.sourceName.value
+          : this.sourceName,
+      sourceIcon: data.sourceIcon.present
+          ? data.sourceIcon.value
+          : this.sourceIcon,
+      sourceGroup: data.sourceGroup.present
+          ? data.sourceGroup.value
+          : this.sourceGroup,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      lastUpdateTime: data.lastUpdateTime.present
+          ? data.lastUpdateTime.value
+          : this.lastUpdateTime,
+      customOrder: data.customOrder.present
+          ? data.customOrder.value
+          : this.customOrder,
+      header: data.header.present ? data.header.value : this.header,
+      variable: data.variable.present ? data.variable.value : this.variable,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionSource(')
+          ..write('sourceUrl: $sourceUrl, ')
+          ..write('sourceName: $sourceName, ')
+          ..write('sourceIcon: $sourceIcon, ')
+          ..write('sourceGroup: $sourceGroup, ')
+          ..write('enabled: $enabled, ')
+          ..write('lastUpdateTime: $lastUpdateTime, ')
+          ..write('customOrder: $customOrder, ')
+          ..write('header: $header, ')
+          ..write('variable: $variable')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    sourceUrl,
+    sourceName,
+    sourceIcon,
+    sourceGroup,
+    enabled,
+    lastUpdateTime,
+    customOrder,
+    header,
+    variable,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SubscriptionSource &&
+          other.sourceUrl == this.sourceUrl &&
+          other.sourceName == this.sourceName &&
+          other.sourceIcon == this.sourceIcon &&
+          other.sourceGroup == this.sourceGroup &&
+          other.enabled == this.enabled &&
+          other.lastUpdateTime == this.lastUpdateTime &&
+          other.customOrder == this.customOrder &&
+          other.header == this.header &&
+          other.variable == this.variable);
+}
+
+class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
+  final Value<String> sourceUrl;
+  final Value<String> sourceName;
+  final Value<String?> sourceIcon;
+  final Value<String?> sourceGroup;
+  final Value<bool> enabled;
+  final Value<int> lastUpdateTime;
+  final Value<int> customOrder;
+  final Value<String?> header;
+  final Value<String?> variable;
+  final Value<int> rowid;
+  const SubscriptionSourcesCompanion({
+    this.sourceUrl = const Value.absent(),
+    this.sourceName = const Value.absent(),
+    this.sourceIcon = const Value.absent(),
+    this.sourceGroup = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.lastUpdateTime = const Value.absent(),
+    this.customOrder = const Value.absent(),
+    this.header = const Value.absent(),
+    this.variable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SubscriptionSourcesCompanion.insert({
+    required String sourceUrl,
+    this.sourceName = const Value.absent(),
+    this.sourceIcon = const Value.absent(),
+    this.sourceGroup = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.lastUpdateTime = const Value.absent(),
+    this.customOrder = const Value.absent(),
+    this.header = const Value.absent(),
+    this.variable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : sourceUrl = Value(sourceUrl);
+  static Insertable<SubscriptionSource> custom({
+    Expression<String>? sourceUrl,
+    Expression<String>? sourceName,
+    Expression<String>? sourceIcon,
+    Expression<String>? sourceGroup,
+    Expression<bool>? enabled,
+    Expression<int>? lastUpdateTime,
+    Expression<int>? customOrder,
+    Expression<String>? header,
+    Expression<String>? variable,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sourceUrl != null) 'source_url': sourceUrl,
+      if (sourceName != null) 'source_name': sourceName,
+      if (sourceIcon != null) 'source_icon': sourceIcon,
+      if (sourceGroup != null) 'source_group': sourceGroup,
+      if (enabled != null) 'enabled': enabled,
+      if (lastUpdateTime != null) 'last_update_time': lastUpdateTime,
+      if (customOrder != null) 'custom_order': customOrder,
+      if (header != null) 'header': header,
+      if (variable != null) 'variable': variable,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SubscriptionSourcesCompanion copyWith({
+    Value<String>? sourceUrl,
+    Value<String>? sourceName,
+    Value<String?>? sourceIcon,
+    Value<String?>? sourceGroup,
+    Value<bool>? enabled,
+    Value<int>? lastUpdateTime,
+    Value<int>? customOrder,
+    Value<String?>? header,
+    Value<String?>? variable,
+    Value<int>? rowid,
+  }) {
+    return SubscriptionSourcesCompanion(
+      sourceUrl: sourceUrl ?? this.sourceUrl,
+      sourceName: sourceName ?? this.sourceName,
+      sourceIcon: sourceIcon ?? this.sourceIcon,
+      sourceGroup: sourceGroup ?? this.sourceGroup,
+      enabled: enabled ?? this.enabled,
+      lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
+      customOrder: customOrder ?? this.customOrder,
+      header: header ?? this.header,
+      variable: variable ?? this.variable,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sourceUrl.present) {
+      map['source_url'] = Variable<String>(sourceUrl.value);
+    }
+    if (sourceName.present) {
+      map['source_name'] = Variable<String>(sourceName.value);
+    }
+    if (sourceIcon.present) {
+      map['source_icon'] = Variable<String>(sourceIcon.value);
+    }
+    if (sourceGroup.present) {
+      map['source_group'] = Variable<String>(sourceGroup.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (lastUpdateTime.present) {
+      map['last_update_time'] = Variable<int>(lastUpdateTime.value);
+    }
+    if (customOrder.present) {
+      map['custom_order'] = Variable<int>(customOrder.value);
+    }
+    if (header.present) {
+      map['header'] = Variable<String>(header.value);
+    }
+    if (variable.present) {
+      map['variable'] = Variable<String>(variable.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionSourcesCompanion(')
+          ..write('sourceUrl: $sourceUrl, ')
+          ..write('sourceName: $sourceName, ')
+          ..write('sourceIcon: $sourceIcon, ')
+          ..write('sourceGroup: $sourceGroup, ')
+          ..write('enabled: $enabled, ')
+          ..write('lastUpdateTime: $lastUpdateTime, ')
+          ..write('customOrder: $customOrder, ')
+          ..write('header: $header, ')
+          ..write('variable: $variable, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SubscriptionArticlesTable extends SubscriptionArticles
+    with TableInfo<$SubscriptionArticlesTable, SubscriptionArticle> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SubscriptionArticlesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceUrlMeta = const VerificationMeta(
+    'sourceUrl',
+  );
+  @override
+  late final GeneratedColumn<String> sourceUrl = GeneratedColumn<String>(
+    'source_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _articleUrlMeta = const VerificationMeta(
+    'articleUrl',
+  );
+  @override
+  late final GeneratedColumn<String> articleUrl = GeneratedColumn<String>(
+    'article_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _imageUrlMeta = const VerificationMeta(
+    'imageUrl',
+  );
+  @override
+  late final GeneratedColumn<String> imageUrl = GeneratedColumn<String>(
+    'image_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _publishTimeMeta = const VerificationMeta(
+    'publishTime',
+  );
+  @override
+  late final GeneratedColumn<int> publishTime = GeneratedColumn<int>(
+    'publish_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _isReadMeta = const VerificationMeta('isRead');
+  @override
+  late final GeneratedColumn<bool> isRead = GeneratedColumn<bool>(
+    'is_read',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_read" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isStarredMeta = const VerificationMeta(
+    'isStarred',
+  );
+  @override
+  late final GeneratedColumn<bool> isStarred = GeneratedColumn<bool>(
+    'is_starred',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_starred" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _variableMeta = const VerificationMeta(
+    'variable',
+  );
+  @override
+  late final GeneratedColumn<String> variable = GeneratedColumn<String>(
+    'variable',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    sourceUrl,
+    title,
+    articleUrl,
+    description,
+    content,
+    imageUrl,
+    publishTime,
+    isRead,
+    isStarred,
+    variable,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'subscription_articles';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SubscriptionArticle> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source_url')) {
+      context.handle(
+        _sourceUrlMeta,
+        sourceUrl.isAcceptableOrUnknown(data['source_url']!, _sourceUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceUrlMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('article_url')) {
+      context.handle(
+        _articleUrlMeta,
+        articleUrl.isAcceptableOrUnknown(data['article_url']!, _articleUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_articleUrlMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    }
+    if (data.containsKey('image_url')) {
+      context.handle(
+        _imageUrlMeta,
+        imageUrl.isAcceptableOrUnknown(data['image_url']!, _imageUrlMeta),
+      );
+    }
+    if (data.containsKey('publish_time')) {
+      context.handle(
+        _publishTimeMeta,
+        publishTime.isAcceptableOrUnknown(
+          data['publish_time']!,
+          _publishTimeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_read')) {
+      context.handle(
+        _isReadMeta,
+        isRead.isAcceptableOrUnknown(data['is_read']!, _isReadMeta),
+      );
+    }
+    if (data.containsKey('is_starred')) {
+      context.handle(
+        _isStarredMeta,
+        isStarred.isAcceptableOrUnknown(data['is_starred']!, _isStarredMeta),
+      );
+    }
+    if (data.containsKey('variable')) {
+      context.handle(
+        _variableMeta,
+        variable.isAcceptableOrUnknown(data['variable']!, _variableMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sourceUrl, articleUrl};
+  @override
+  SubscriptionArticle map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SubscriptionArticle(
+      sourceUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_url'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      articleUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}article_url'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      ),
+      imageUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_url'],
+      ),
+      publishTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}publish_time'],
+      )!,
+      isRead: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_read'],
+      )!,
+      isStarred: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_starred'],
+      )!,
+      variable: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}variable'],
+      ),
+    );
+  }
+
+  @override
+  $SubscriptionArticlesTable createAlias(String alias) {
+    return $SubscriptionArticlesTable(attachedDatabase, alias);
+  }
+}
+
+class SubscriptionArticle extends DataClass
+    implements Insertable<SubscriptionArticle> {
+  final String sourceUrl;
+  final String title;
+  final String articleUrl;
+  final String? description;
+  final String? content;
+  final String? imageUrl;
+  final int publishTime;
+  final bool isRead;
+  final bool isStarred;
+  final String? variable;
+  const SubscriptionArticle({
+    required this.sourceUrl,
+    required this.title,
+    required this.articleUrl,
+    this.description,
+    this.content,
+    this.imageUrl,
+    required this.publishTime,
+    required this.isRead,
+    required this.isStarred,
+    this.variable,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source_url'] = Variable<String>(sourceUrl);
+    map['title'] = Variable<String>(title);
+    map['article_url'] = Variable<String>(articleUrl);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || content != null) {
+      map['content'] = Variable<String>(content);
+    }
+    if (!nullToAbsent || imageUrl != null) {
+      map['image_url'] = Variable<String>(imageUrl);
+    }
+    map['publish_time'] = Variable<int>(publishTime);
+    map['is_read'] = Variable<bool>(isRead);
+    map['is_starred'] = Variable<bool>(isStarred);
+    if (!nullToAbsent || variable != null) {
+      map['variable'] = Variable<String>(variable);
+    }
+    return map;
+  }
+
+  SubscriptionArticlesCompanion toCompanion(bool nullToAbsent) {
+    return SubscriptionArticlesCompanion(
+      sourceUrl: Value(sourceUrl),
+      title: Value(title),
+      articleUrl: Value(articleUrl),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      content: content == null && nullToAbsent
+          ? const Value.absent()
+          : Value(content),
+      imageUrl: imageUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrl),
+      publishTime: Value(publishTime),
+      isRead: Value(isRead),
+      isStarred: Value(isStarred),
+      variable: variable == null && nullToAbsent
+          ? const Value.absent()
+          : Value(variable),
+    );
+  }
+
+  factory SubscriptionArticle.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SubscriptionArticle(
+      sourceUrl: serializer.fromJson<String>(json['sourceUrl']),
+      title: serializer.fromJson<String>(json['title']),
+      articleUrl: serializer.fromJson<String>(json['articleUrl']),
+      description: serializer.fromJson<String?>(json['description']),
+      content: serializer.fromJson<String?>(json['content']),
+      imageUrl: serializer.fromJson<String?>(json['imageUrl']),
+      publishTime: serializer.fromJson<int>(json['publishTime']),
+      isRead: serializer.fromJson<bool>(json['isRead']),
+      isStarred: serializer.fromJson<bool>(json['isStarred']),
+      variable: serializer.fromJson<String?>(json['variable']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sourceUrl': serializer.toJson<String>(sourceUrl),
+      'title': serializer.toJson<String>(title),
+      'articleUrl': serializer.toJson<String>(articleUrl),
+      'description': serializer.toJson<String?>(description),
+      'content': serializer.toJson<String?>(content),
+      'imageUrl': serializer.toJson<String?>(imageUrl),
+      'publishTime': serializer.toJson<int>(publishTime),
+      'isRead': serializer.toJson<bool>(isRead),
+      'isStarred': serializer.toJson<bool>(isStarred),
+      'variable': serializer.toJson<String?>(variable),
+    };
+  }
+
+  SubscriptionArticle copyWith({
+    String? sourceUrl,
+    String? title,
+    String? articleUrl,
+    Value<String?> description = const Value.absent(),
+    Value<String?> content = const Value.absent(),
+    Value<String?> imageUrl = const Value.absent(),
+    int? publishTime,
+    bool? isRead,
+    bool? isStarred,
+    Value<String?> variable = const Value.absent(),
+  }) => SubscriptionArticle(
+    sourceUrl: sourceUrl ?? this.sourceUrl,
+    title: title ?? this.title,
+    articleUrl: articleUrl ?? this.articleUrl,
+    description: description.present ? description.value : this.description,
+    content: content.present ? content.value : this.content,
+    imageUrl: imageUrl.present ? imageUrl.value : this.imageUrl,
+    publishTime: publishTime ?? this.publishTime,
+    isRead: isRead ?? this.isRead,
+    isStarred: isStarred ?? this.isStarred,
+    variable: variable.present ? variable.value : this.variable,
+  );
+  SubscriptionArticle copyWithCompanion(SubscriptionArticlesCompanion data) {
+    return SubscriptionArticle(
+      sourceUrl: data.sourceUrl.present ? data.sourceUrl.value : this.sourceUrl,
+      title: data.title.present ? data.title.value : this.title,
+      articleUrl: data.articleUrl.present
+          ? data.articleUrl.value
+          : this.articleUrl,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      content: data.content.present ? data.content.value : this.content,
+      imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
+      publishTime: data.publishTime.present
+          ? data.publishTime.value
+          : this.publishTime,
+      isRead: data.isRead.present ? data.isRead.value : this.isRead,
+      isStarred: data.isStarred.present ? data.isStarred.value : this.isStarred,
+      variable: data.variable.present ? data.variable.value : this.variable,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionArticle(')
+          ..write('sourceUrl: $sourceUrl, ')
+          ..write('title: $title, ')
+          ..write('articleUrl: $articleUrl, ')
+          ..write('description: $description, ')
+          ..write('content: $content, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('publishTime: $publishTime, ')
+          ..write('isRead: $isRead, ')
+          ..write('isStarred: $isStarred, ')
+          ..write('variable: $variable')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    sourceUrl,
+    title,
+    articleUrl,
+    description,
+    content,
+    imageUrl,
+    publishTime,
+    isRead,
+    isStarred,
+    variable,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SubscriptionArticle &&
+          other.sourceUrl == this.sourceUrl &&
+          other.title == this.title &&
+          other.articleUrl == this.articleUrl &&
+          other.description == this.description &&
+          other.content == this.content &&
+          other.imageUrl == this.imageUrl &&
+          other.publishTime == this.publishTime &&
+          other.isRead == this.isRead &&
+          other.isStarred == this.isStarred &&
+          other.variable == this.variable);
+}
+
+class SubscriptionArticlesCompanion
+    extends UpdateCompanion<SubscriptionArticle> {
+  final Value<String> sourceUrl;
+  final Value<String> title;
+  final Value<String> articleUrl;
+  final Value<String?> description;
+  final Value<String?> content;
+  final Value<String?> imageUrl;
+  final Value<int> publishTime;
+  final Value<bool> isRead;
+  final Value<bool> isStarred;
+  final Value<String?> variable;
+  final Value<int> rowid;
+  const SubscriptionArticlesCompanion({
+    this.sourceUrl = const Value.absent(),
+    this.title = const Value.absent(),
+    this.articleUrl = const Value.absent(),
+    this.description = const Value.absent(),
+    this.content = const Value.absent(),
+    this.imageUrl = const Value.absent(),
+    this.publishTime = const Value.absent(),
+    this.isRead = const Value.absent(),
+    this.isStarred = const Value.absent(),
+    this.variable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SubscriptionArticlesCompanion.insert({
+    required String sourceUrl,
+    required String title,
+    required String articleUrl,
+    this.description = const Value.absent(),
+    this.content = const Value.absent(),
+    this.imageUrl = const Value.absent(),
+    this.publishTime = const Value.absent(),
+    this.isRead = const Value.absent(),
+    this.isStarred = const Value.absent(),
+    this.variable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : sourceUrl = Value(sourceUrl),
+       title = Value(title),
+       articleUrl = Value(articleUrl);
+  static Insertable<SubscriptionArticle> custom({
+    Expression<String>? sourceUrl,
+    Expression<String>? title,
+    Expression<String>? articleUrl,
+    Expression<String>? description,
+    Expression<String>? content,
+    Expression<String>? imageUrl,
+    Expression<int>? publishTime,
+    Expression<bool>? isRead,
+    Expression<bool>? isStarred,
+    Expression<String>? variable,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sourceUrl != null) 'source_url': sourceUrl,
+      if (title != null) 'title': title,
+      if (articleUrl != null) 'article_url': articleUrl,
+      if (description != null) 'description': description,
+      if (content != null) 'content': content,
+      if (imageUrl != null) 'image_url': imageUrl,
+      if (publishTime != null) 'publish_time': publishTime,
+      if (isRead != null) 'is_read': isRead,
+      if (isStarred != null) 'is_starred': isStarred,
+      if (variable != null) 'variable': variable,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SubscriptionArticlesCompanion copyWith({
+    Value<String>? sourceUrl,
+    Value<String>? title,
+    Value<String>? articleUrl,
+    Value<String?>? description,
+    Value<String?>? content,
+    Value<String?>? imageUrl,
+    Value<int>? publishTime,
+    Value<bool>? isRead,
+    Value<bool>? isStarred,
+    Value<String?>? variable,
+    Value<int>? rowid,
+  }) {
+    return SubscriptionArticlesCompanion(
+      sourceUrl: sourceUrl ?? this.sourceUrl,
+      title: title ?? this.title,
+      articleUrl: articleUrl ?? this.articleUrl,
+      description: description ?? this.description,
+      content: content ?? this.content,
+      imageUrl: imageUrl ?? this.imageUrl,
+      publishTime: publishTime ?? this.publishTime,
+      isRead: isRead ?? this.isRead,
+      isStarred: isStarred ?? this.isStarred,
+      variable: variable ?? this.variable,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sourceUrl.present) {
+      map['source_url'] = Variable<String>(sourceUrl.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (articleUrl.present) {
+      map['article_url'] = Variable<String>(articleUrl.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (imageUrl.present) {
+      map['image_url'] = Variable<String>(imageUrl.value);
+    }
+    if (publishTime.present) {
+      map['publish_time'] = Variable<int>(publishTime.value);
+    }
+    if (isRead.present) {
+      map['is_read'] = Variable<bool>(isRead.value);
+    }
+    if (isStarred.present) {
+      map['is_starred'] = Variable<bool>(isStarred.value);
+    }
+    if (variable.present) {
+      map['variable'] = Variable<String>(variable.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionArticlesCompanion(')
+          ..write('sourceUrl: $sourceUrl, ')
+          ..write('title: $title, ')
+          ..write('articleUrl: $articleUrl, ')
+          ..write('description: $description, ')
+          ..write('content: $content, ')
+          ..write('imageUrl: $imageUrl, ')
+          ..write('publishTime: $publishTime, ')
+          ..write('isRead: $isRead, ')
+          ..write('isStarred: $isStarred, ')
+          ..write('variable: $variable, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -12893,6 +14102,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $ServersTable servers = $ServersTable(this);
+  late final $SubscriptionSourcesTable subscriptionSources =
+      $SubscriptionSourcesTable(this);
+  late final $SubscriptionArticlesTable subscriptionArticles =
+      $SubscriptionArticlesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -12919,6 +14132,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     dictRules,
     keyboardAssists,
     servers,
+    subscriptionSources,
+    subscriptionArticles,
   ];
 }
 
@@ -19172,6 +20387,625 @@ typedef $$ServersTableProcessedTableManager =
       Server,
       PrefetchHooks Function()
     >;
+typedef $$SubscriptionSourcesTableCreateCompanionBuilder =
+    SubscriptionSourcesCompanion Function({
+      required String sourceUrl,
+      Value<String> sourceName,
+      Value<String?> sourceIcon,
+      Value<String?> sourceGroup,
+      Value<bool> enabled,
+      Value<int> lastUpdateTime,
+      Value<int> customOrder,
+      Value<String?> header,
+      Value<String?> variable,
+      Value<int> rowid,
+    });
+typedef $$SubscriptionSourcesTableUpdateCompanionBuilder =
+    SubscriptionSourcesCompanion Function({
+      Value<String> sourceUrl,
+      Value<String> sourceName,
+      Value<String?> sourceIcon,
+      Value<String?> sourceGroup,
+      Value<bool> enabled,
+      Value<int> lastUpdateTime,
+      Value<int> customOrder,
+      Value<String?> header,
+      Value<String?> variable,
+      Value<int> rowid,
+    });
+
+class $$SubscriptionSourcesTableFilterComposer
+    extends Composer<_$AppDatabase, $SubscriptionSourcesTable> {
+  $$SubscriptionSourcesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get sourceUrl => $composableBuilder(
+    column: $table.sourceUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceName => $composableBuilder(
+    column: $table.sourceName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceIcon => $composableBuilder(
+    column: $table.sourceIcon,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceGroup => $composableBuilder(
+    column: $table.sourceGroup,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastUpdateTime => $composableBuilder(
+    column: $table.lastUpdateTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get customOrder => $composableBuilder(
+    column: $table.customOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get header => $composableBuilder(
+    column: $table.header,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get variable => $composableBuilder(
+    column: $table.variable,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SubscriptionSourcesTableOrderingComposer
+    extends Composer<_$AppDatabase, $SubscriptionSourcesTable> {
+  $$SubscriptionSourcesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get sourceUrl => $composableBuilder(
+    column: $table.sourceUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceName => $composableBuilder(
+    column: $table.sourceName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceIcon => $composableBuilder(
+    column: $table.sourceIcon,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceGroup => $composableBuilder(
+    column: $table.sourceGroup,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get enabled => $composableBuilder(
+    column: $table.enabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastUpdateTime => $composableBuilder(
+    column: $table.lastUpdateTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get customOrder => $composableBuilder(
+    column: $table.customOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get header => $composableBuilder(
+    column: $table.header,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get variable => $composableBuilder(
+    column: $table.variable,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SubscriptionSourcesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SubscriptionSourcesTable> {
+  $$SubscriptionSourcesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get sourceUrl =>
+      $composableBuilder(column: $table.sourceUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceName => $composableBuilder(
+    column: $table.sourceName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceIcon => $composableBuilder(
+    column: $table.sourceIcon,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceGroup => $composableBuilder(
+    column: $table.sourceGroup,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabled =>
+      $composableBuilder(column: $table.enabled, builder: (column) => column);
+
+  GeneratedColumn<int> get lastUpdateTime => $composableBuilder(
+    column: $table.lastUpdateTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get customOrder => $composableBuilder(
+    column: $table.customOrder,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get header =>
+      $composableBuilder(column: $table.header, builder: (column) => column);
+
+  GeneratedColumn<String> get variable =>
+      $composableBuilder(column: $table.variable, builder: (column) => column);
+}
+
+class $$SubscriptionSourcesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SubscriptionSourcesTable,
+          SubscriptionSource,
+          $$SubscriptionSourcesTableFilterComposer,
+          $$SubscriptionSourcesTableOrderingComposer,
+          $$SubscriptionSourcesTableAnnotationComposer,
+          $$SubscriptionSourcesTableCreateCompanionBuilder,
+          $$SubscriptionSourcesTableUpdateCompanionBuilder,
+          (
+            SubscriptionSource,
+            BaseReferences<
+              _$AppDatabase,
+              $SubscriptionSourcesTable,
+              SubscriptionSource
+            >,
+          ),
+          SubscriptionSource,
+          PrefetchHooks Function()
+        > {
+  $$SubscriptionSourcesTableTableManager(
+    _$AppDatabase db,
+    $SubscriptionSourcesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SubscriptionSourcesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SubscriptionSourcesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$SubscriptionSourcesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> sourceUrl = const Value.absent(),
+                Value<String> sourceName = const Value.absent(),
+                Value<String?> sourceIcon = const Value.absent(),
+                Value<String?> sourceGroup = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int> lastUpdateTime = const Value.absent(),
+                Value<int> customOrder = const Value.absent(),
+                Value<String?> header = const Value.absent(),
+                Value<String?> variable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SubscriptionSourcesCompanion(
+                sourceUrl: sourceUrl,
+                sourceName: sourceName,
+                sourceIcon: sourceIcon,
+                sourceGroup: sourceGroup,
+                enabled: enabled,
+                lastUpdateTime: lastUpdateTime,
+                customOrder: customOrder,
+                header: header,
+                variable: variable,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String sourceUrl,
+                Value<String> sourceName = const Value.absent(),
+                Value<String?> sourceIcon = const Value.absent(),
+                Value<String?> sourceGroup = const Value.absent(),
+                Value<bool> enabled = const Value.absent(),
+                Value<int> lastUpdateTime = const Value.absent(),
+                Value<int> customOrder = const Value.absent(),
+                Value<String?> header = const Value.absent(),
+                Value<String?> variable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SubscriptionSourcesCompanion.insert(
+                sourceUrl: sourceUrl,
+                sourceName: sourceName,
+                sourceIcon: sourceIcon,
+                sourceGroup: sourceGroup,
+                enabled: enabled,
+                lastUpdateTime: lastUpdateTime,
+                customOrder: customOrder,
+                header: header,
+                variable: variable,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SubscriptionSourcesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SubscriptionSourcesTable,
+      SubscriptionSource,
+      $$SubscriptionSourcesTableFilterComposer,
+      $$SubscriptionSourcesTableOrderingComposer,
+      $$SubscriptionSourcesTableAnnotationComposer,
+      $$SubscriptionSourcesTableCreateCompanionBuilder,
+      $$SubscriptionSourcesTableUpdateCompanionBuilder,
+      (
+        SubscriptionSource,
+        BaseReferences<
+          _$AppDatabase,
+          $SubscriptionSourcesTable,
+          SubscriptionSource
+        >,
+      ),
+      SubscriptionSource,
+      PrefetchHooks Function()
+    >;
+typedef $$SubscriptionArticlesTableCreateCompanionBuilder =
+    SubscriptionArticlesCompanion Function({
+      required String sourceUrl,
+      required String title,
+      required String articleUrl,
+      Value<String?> description,
+      Value<String?> content,
+      Value<String?> imageUrl,
+      Value<int> publishTime,
+      Value<bool> isRead,
+      Value<bool> isStarred,
+      Value<String?> variable,
+      Value<int> rowid,
+    });
+typedef $$SubscriptionArticlesTableUpdateCompanionBuilder =
+    SubscriptionArticlesCompanion Function({
+      Value<String> sourceUrl,
+      Value<String> title,
+      Value<String> articleUrl,
+      Value<String?> description,
+      Value<String?> content,
+      Value<String?> imageUrl,
+      Value<int> publishTime,
+      Value<bool> isRead,
+      Value<bool> isStarred,
+      Value<String?> variable,
+      Value<int> rowid,
+    });
+
+class $$SubscriptionArticlesTableFilterComposer
+    extends Composer<_$AppDatabase, $SubscriptionArticlesTable> {
+  $$SubscriptionArticlesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get sourceUrl => $composableBuilder(
+    column: $table.sourceUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get articleUrl => $composableBuilder(
+    column: $table.articleUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get publishTime => $composableBuilder(
+    column: $table.publishTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isRead => $composableBuilder(
+    column: $table.isRead,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isStarred => $composableBuilder(
+    column: $table.isStarred,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get variable => $composableBuilder(
+    column: $table.variable,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SubscriptionArticlesTableOrderingComposer
+    extends Composer<_$AppDatabase, $SubscriptionArticlesTable> {
+  $$SubscriptionArticlesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get sourceUrl => $composableBuilder(
+    column: $table.sourceUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get articleUrl => $composableBuilder(
+    column: $table.articleUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get publishTime => $composableBuilder(
+    column: $table.publishTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isRead => $composableBuilder(
+    column: $table.isRead,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isStarred => $composableBuilder(
+    column: $table.isStarred,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get variable => $composableBuilder(
+    column: $table.variable,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SubscriptionArticlesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SubscriptionArticlesTable> {
+  $$SubscriptionArticlesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get sourceUrl =>
+      $composableBuilder(column: $table.sourceUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get articleUrl => $composableBuilder(
+    column: $table.articleUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get imageUrl =>
+      $composableBuilder(column: $table.imageUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get publishTime => $composableBuilder(
+    column: $table.publishTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isRead =>
+      $composableBuilder(column: $table.isRead, builder: (column) => column);
+
+  GeneratedColumn<bool> get isStarred =>
+      $composableBuilder(column: $table.isStarred, builder: (column) => column);
+
+  GeneratedColumn<String> get variable =>
+      $composableBuilder(column: $table.variable, builder: (column) => column);
+}
+
+class $$SubscriptionArticlesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SubscriptionArticlesTable,
+          SubscriptionArticle,
+          $$SubscriptionArticlesTableFilterComposer,
+          $$SubscriptionArticlesTableOrderingComposer,
+          $$SubscriptionArticlesTableAnnotationComposer,
+          $$SubscriptionArticlesTableCreateCompanionBuilder,
+          $$SubscriptionArticlesTableUpdateCompanionBuilder,
+          (
+            SubscriptionArticle,
+            BaseReferences<
+              _$AppDatabase,
+              $SubscriptionArticlesTable,
+              SubscriptionArticle
+            >,
+          ),
+          SubscriptionArticle,
+          PrefetchHooks Function()
+        > {
+  $$SubscriptionArticlesTableTableManager(
+    _$AppDatabase db,
+    $SubscriptionArticlesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SubscriptionArticlesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SubscriptionArticlesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$SubscriptionArticlesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> sourceUrl = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> articleUrl = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> content = const Value.absent(),
+                Value<String?> imageUrl = const Value.absent(),
+                Value<int> publishTime = const Value.absent(),
+                Value<bool> isRead = const Value.absent(),
+                Value<bool> isStarred = const Value.absent(),
+                Value<String?> variable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SubscriptionArticlesCompanion(
+                sourceUrl: sourceUrl,
+                title: title,
+                articleUrl: articleUrl,
+                description: description,
+                content: content,
+                imageUrl: imageUrl,
+                publishTime: publishTime,
+                isRead: isRead,
+                isStarred: isStarred,
+                variable: variable,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String sourceUrl,
+                required String title,
+                required String articleUrl,
+                Value<String?> description = const Value.absent(),
+                Value<String?> content = const Value.absent(),
+                Value<String?> imageUrl = const Value.absent(),
+                Value<int> publishTime = const Value.absent(),
+                Value<bool> isRead = const Value.absent(),
+                Value<bool> isStarred = const Value.absent(),
+                Value<String?> variable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SubscriptionArticlesCompanion.insert(
+                sourceUrl: sourceUrl,
+                title: title,
+                articleUrl: articleUrl,
+                description: description,
+                content: content,
+                imageUrl: imageUrl,
+                publishTime: publishTime,
+                isRead: isRead,
+                isStarred: isStarred,
+                variable: variable,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SubscriptionArticlesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SubscriptionArticlesTable,
+      SubscriptionArticle,
+      $$SubscriptionArticlesTableFilterComposer,
+      $$SubscriptionArticlesTableOrderingComposer,
+      $$SubscriptionArticlesTableAnnotationComposer,
+      $$SubscriptionArticlesTableCreateCompanionBuilder,
+      $$SubscriptionArticlesTableUpdateCompanionBuilder,
+      (
+        SubscriptionArticle,
+        BaseReferences<
+          _$AppDatabase,
+          $SubscriptionArticlesTable,
+          SubscriptionArticle
+        >,
+      ),
+      SubscriptionArticle,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -19218,4 +21052,8 @@ class $AppDatabaseManager {
       $$KeyboardAssistsTableTableManager(_db, _db.keyboardAssists);
   $$ServersTableTableManager get servers =>
       $$ServersTableTableManager(_db, _db.servers);
+  $$SubscriptionSourcesTableTableManager get subscriptionSources =>
+      $$SubscriptionSourcesTableTableManager(_db, _db.subscriptionSources);
+  $$SubscriptionArticlesTableTableManager get subscriptionArticles =>
+      $$SubscriptionArticlesTableTableManager(_db, _db.subscriptionArticles);
 }

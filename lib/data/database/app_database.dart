@@ -25,6 +25,8 @@ import 'tables/rule_subs_table.dart';
 import 'tables/dict_rules_table.dart';
 import 'tables/keyboard_assists_table.dart';
 import 'tables/servers_table.dart';
+import 'tables/subscription_sources_table.dart';
+import 'tables/subscription_articles_table.dart';
 
 part 'app_database.g.dart';
 
@@ -50,6 +52,8 @@ part 'app_database.g.dart';
   DictRules,
   KeyboardAssists,
   Servers,
+  SubscriptionSources,
+  SubscriptionArticles,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
@@ -57,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -80,6 +84,10 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 5) {
             await _migrateToV5();
+          }
+          if (from < 6) {
+            await m.createTable(subscriptionSources);
+            await m.createTable(subscriptionArticles);
           }
         },
         beforeOpen: (details) async {

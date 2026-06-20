@@ -344,8 +344,25 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
     try {
       final configs = SubscriptionParser.parseSourceJson(jsonStr);
       setState(() => _parsedConfigs = configs.isEmpty ? null : configs);
+
+      if (configs.isEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('未解析到订阅源，请检查 JSON 格式'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
     } catch (e) {
       setState(() => _parsedConfigs = null);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('JSON 解析失败: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 

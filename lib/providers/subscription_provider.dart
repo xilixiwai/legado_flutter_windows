@@ -118,6 +118,23 @@ class SubscriptionProvider extends ChangeNotifier {
     return imported;
   }
 
+  /// 更新订阅源
+  Future<bool> updateSource(SubscriptionSourcesCompanion source) async {
+    LogHelper.info('[订阅源] 更新: ${source.sourceUrl.value}');
+
+    try {
+      await _sourceDao.updateSource(source);
+      await loadSources();
+      LogHelper.info('[订阅源] 更新成功');
+      return true;
+    } catch (e) {
+      _errorMessage = '更新订阅源失败: $e';
+      LogHelper.error('[订阅源] 更新失败', error: e);
+      notifyListeners();
+      return false;
+    }
+  }
+
   /// 删除订阅源
   Future<bool> deleteSource(String sourceUrl) async {
     LogHelper.info('[订阅源] 删除: $sourceUrl');

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:drift/drift.dart' hide Column;
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import 'article_list_page.dart';
@@ -166,6 +167,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                 tooltip: '更多操作',
                 onSelected: (action) => _handleSourceAction(action, source, provider),
                 itemBuilder: (context) => [
+                  const PopupMenuItem(value: 'edit', child: Text('编辑')),
                   const PopupMenuItem(value: 'refresh', child: Text('刷新')),
                   PopupMenuItem(
                     value: 'toggle',
@@ -265,6 +267,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
   void _handleSourceAction(String action, SubscriptionSource source, SubscriptionProvider provider) {
     switch (action) {
+      case 'edit':
+        _showEditDialog(source, provider);
+        break;
       case 'refresh':
         provider.refreshSource(source.sourceUrl);
         break;
@@ -275,6 +280,96 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         _confirmDelete(source, provider);
         break;
     }
+  }
+
+  void _showEditDialog(SubscriptionSource source, SubscriptionProvider provider) {
+    final nameController = TextEditingController(text: source.sourceName);
+    final groupController = TextEditingController(text: source.sourceGroup ?? '');
+    final headerController = TextEditingController(text: source.header ?? '');
+    final formKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('编辑订阅源'),
+        content: Form(
+          key: formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: '名称',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) return '请输入名称';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  initialValue: source.sourceUrl,
+                  decoration: const InputDecoration(
+                    labelText: 'URL',
+                    border: OutlineInputBorder(),
+                    filled: true,
+                  ),
+                  readOnly: true, // URL 不可修改
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: groupController,
+                  decoration: const InputDecoration(
+                    labelText: '分组（可选）',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: headerController,
+                  decoration: const InputDecoration(
+                    labelText: '自定义请求头（可选）',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+
+              // 更新订阅源
+              final updated = SubscriptionSourcesCompanion(
+                sourceUrl: Value(source.sourceUrl),
+                sourceName: Value(nameController.text.trim()),
+                sourceGroup: Value(groupController.text.trim().isEmpty ? null : groupController.text.trim()),
+                header: Value(headerController.text.trim().isEmpty ? null : headerController.text.trim()),
+              );
+
+              await provider.updateSource(updated);
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('订阅源已更新')),
+                );
+              }
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _handleMenuAction(String action, SubscriptionProvider provider) {

@@ -846,14 +846,27 @@ class _BookshelfPageState extends State<BookshelfPage> {
       return;
     }
 
-    Navigator.push(
+    Navigator.push<int>(
       context,
       MaterialPageRoute(
         builder: (_) => ChapterListPage(
           book: book, source: source, currentChapterIndex: book.durChapterIndex,
         ),
       ),
-    );
+    ).then((chapterIndex) {
+      if (chapterIndex != null && mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReadPage(
+              book: book,
+              source: source,
+              initialChapterIndex: chapterIndex,
+            ),
+          ),
+        );
+      }
+    });
   }
 
   void _confirmDelete(Book book) {

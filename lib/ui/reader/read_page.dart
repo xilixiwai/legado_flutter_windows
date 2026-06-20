@@ -470,7 +470,10 @@ class _ReadPageState extends State<ReadPage> {
       // 在线书源已有章节，跳过本地章节加载
       if (_onlineChapters != null && _onlineChapters!.isNotEmpty) {
         // 恢复上次阅读进度（在线书源）
-        if (_config.rememberPosition) {
+        // 如果指定了 initialChapterIndex（从目录点击跳转），跳过进度恢复
+        if (widget.initialChapterIndex > 0) {
+          LogHelper.debug('[Reader] 跳过进度恢复: 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
+        } else if (_config.rememberPosition) {
           final savedIndex = widget.book.durChapterIndex;
           LogHelper.debug('[Reader] 恢复在线进度: savedIndex=$savedIndex, 当前chapter=$_currentChapterIndex, 总章节=$_chapterCount');
           if (savedIndex >= 0 && savedIndex < _chapterCount) {
@@ -563,7 +566,10 @@ class _ReadPageState extends State<ReadPage> {
         }
       } else {
         // 恢复上次阅读章节
-        if (_config.rememberPosition) {
+        // 如果指定了 initialChapterIndex（从目录点击跳转），跳过进度恢复
+        if (widget.initialChapterIndex > 0) {
+          LogHelper.debug('[Reader] 跳过进度恢复: 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
+        } else if (_config.rememberPosition) {
           final savedIndex = widget.book.durChapterIndex;
           final savedTitle = widget.book.durChapterTitle;
           final savedChapterNum = savedTitle != null ? _extractChapterNumber(savedTitle) : null;

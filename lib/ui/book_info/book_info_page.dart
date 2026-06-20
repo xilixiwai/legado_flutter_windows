@@ -456,7 +456,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
     );
   }
 
-  void _showChapterList(Book book) {
+  void _showChapterList(Book book) async {
     if (book.tocUrl == null || book.tocUrl!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('没有找到目录链接')),
@@ -464,8 +464,21 @@ class _BookInfoPageState extends State<BookInfoPage> {
       return;
     }
 
-    // 优先使用数据库中的 Book（包含阅读进度）
-    final bookToUse = _dbBook ?? book;
+    // 重新从数据库读取最新进度（阅读器返回后 durChapterIndex 可能已变化）
+    Book bookToUse = _dbBook ?? book;
+    try {
+      final db = context.read<AppDatabase>();
+      final bookDao = BookDao(db);
+      final dbBook = await bookDao.getBookByUrl(book.bookUrl);
+      if (dbBook != null && mounted) {
+        bookToUse = _fromDbModel(dbBook);
+        _dbBook = bookToUse;
+      }
+    } catch (e) {
+      LogHelper.error('[BookInfoPage] 重新读取书籍进度失败', error: e);
+    }
+
+    if (!mounted) return;
 
     Navigator.push<int>(
       context,

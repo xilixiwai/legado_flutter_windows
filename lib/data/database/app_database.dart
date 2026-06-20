@@ -91,15 +91,25 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 7) {
             // v7: 订阅源表增加规则字段
-            await m.addColumn(subscriptionSources, subscriptionSources.singleUrl);
-            await m.addColumn(subscriptionSources, subscriptionSources.enableJs);
-            await m.addColumn(subscriptionSources, subscriptionSources.enabledCookieJar);
-            await m.addColumn(subscriptionSources, subscriptionSources.loadWithBaseUrl);
-            await m.addColumn(subscriptionSources, subscriptionSources.articleListRule);
-            await m.addColumn(subscriptionSources, subscriptionSources.articleTitleRule);
-            await m.addColumn(subscriptionSources, subscriptionSources.articleContentRule);
-            await m.addColumn(subscriptionSources, subscriptionSources.articleUrlRule);
-            await m.addColumn(subscriptionSources, subscriptionSources.articleTimeRule);
+            // 使用 try-catch 处理列已存在的情况（避免 duplicate column 错误）
+            final columnsToAdd = [
+              subscriptionSources.singleUrl,
+              subscriptionSources.enableJs,
+              subscriptionSources.enabledCookieJar,
+              subscriptionSources.loadWithBaseUrl,
+              subscriptionSources.articleListRule,
+              subscriptionSources.articleTitleRule,
+              subscriptionSources.articleContentRule,
+              subscriptionSources.articleUrlRule,
+              subscriptionSources.articleTimeRule,
+            ];
+            for (final column in columnsToAdd) {
+              try {
+                await m.addColumn(subscriptionSources, column);
+              } catch (e) {
+                if (!e.toString().contains('duplicate column')) rethrow;
+              }
+            }
           }
         },
         beforeOpen: (details) async {

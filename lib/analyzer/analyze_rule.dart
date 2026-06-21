@@ -70,6 +70,11 @@ class AnalyzeRule {
     dynamic result = _content;
     if (result == null || ruleList.isEmpty) return '';
 
+    // 检查是否是链式规则（JSONPath + JS）
+    final isChain = ruleList.length > 1 &&
+        ruleList.any((r) => r.mode == AnalyzeMode.js) &&
+        ruleList.any((r) => r.mode != AnalyzeMode.js);
+
     for (var i = 0; i < ruleList.length; i++) {
       final sourceRule = ruleList[i];
       _putRule(sourceRule.putMap);
@@ -100,6 +105,16 @@ class AnalyzeRule {
         continue;
       }
 
+      // 如果当前规则是 JS 模式，且有前一个规则的结果，注入为 result 变量
+      if (sourceRule.mode == AnalyzeMode.js && i > 0) {
+        // 获取前一个规则的结果
+        final prevResult = result?.toString() ?? '';
+        if (prevResult.isNotEmpty) {
+          _variables['result'] = prevResult;
+          LogHelper.debug('[链式规则] 注入 result: $prevResult');
+        }
+      }
+
       final ruleResult = _applyRule(result, sourceRule);
       if (ruleResult != null && ruleResult.toString().isNotEmpty) {
         var finalResult = ruleResult;
@@ -107,6 +122,13 @@ class AnalyzeRule {
           finalResult = _replaceRegex(finalResult.toString(), sourceRule);
         }
         final resultStr = finalResult.toString();
+
+        // 如果是链式规则，将结果传递给下一个规则
+        if (isChain && i < ruleList.length - 1) {
+          result = resultStr;
+          continue;
+        }
+
         if (isUrl && _baseUrl != null && resultStr.isNotEmpty) {
           return _getAbsoluteUrl(resultStr);
         }
@@ -537,6 +559,35 @@ class AnalyzeRule {
           rules.addAll(altRules);
         }
       }
+      _ruleCache[ruleStr] = rules;
+      return rules;
+    }
+
+    // 处理多行规则：JSONPath + @js: 代码
+    // 例如: $.serialID\n@js:...
+    // 需要分割成两个规则：JSONPath 提取值，JS 处理值
+    if (ruleStr.contains('\n@js:') || ruleStr.contains('\njs:')) {
+      final lines = ruleStr.split('\n');
+      final jsonPathPart = lines[0].trim();
+      final jsPart = lines.sublist(1).join('\n').trim();
+
+      if (jsonPathPart.isNotEmpty) {
+        // 添加 JSONPath 规则
+        final jsonMode = _detectMode(jsonPathPart);
+        rules.add(SourceRule(
+          rule: _stripModePrefix(jsonPathPart),
+          mode: jsonMode,
+        ));
+      }
+
+      if (jsPart.isNotEmpty) {
+        // 添加 JS 规则
+        rules.add(SourceRule(
+          rule: _stripModePrefix(jsPart),
+          mode: AnalyzeMode.js,
+        ));
+      }
+
       _ruleCache[ruleStr] = rules;
       return rules;
     }

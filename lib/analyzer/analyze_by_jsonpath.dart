@@ -51,30 +51,33 @@ class AnalyzeByJSonPath {
 
   /// 修复 JavaScript 对象字面量为标准 JSON
   static String _fixJsObjectLiteral(String input) {
-    // 1. 转义字符串值中的控制字符（换行、回车、制表符）
-    var result = input.replaceAllMapped(
-      RegExp(r'"([^"]*)"'),
+    // 1. 处理空值：: , → : null,
+    var result = input.replaceAll(RegExp(r':\s*,'), ': null,');
+
+    // 2. 处理末尾空值：: } → : null}
+    result = result.replaceAll(RegExp(r':\s*\}'), ': null}');
+
+    // 3. 给未加引号的键名添加双引号
+    result = result.replaceAllMapped(
+      RegExp(r'(?<=[{,]\s*)(\w+)\s*(?=:)'),
+      (match) => '"${match.group(1)}"',
+    );
+
+    // 4. 处理带引号的字符串值（可能包含未转义的引号）
+    // 匹配模式：冒号后跟着引号开头的值，直到遇到逗号或结尾
+    result = result.replaceAllMapped(
+      RegExp(r':\s*"([^"]*(?:"[^,}][^"]*)*)"'),
       (match) {
-        var value = match.group(1)!;
+        var value = match.group(1) ?? '';
+        // 转义控制字符
         value = value
             .replaceAll('\\', '\\\\')
             .replaceAll('\n', '\\n')
             .replaceAll('\r', '\\r')
-            .replaceAll('\t', '\\t');
-        return '"$value"';
+            .replaceAll('\t', '\\t')
+            .replaceAll('"', '\\"');
+        return ': "$value"';
       },
-    );
-
-    // 2. 处理空值：: , → : null,
-    result = result.replaceAll(RegExp(r':\s*,'), ': null,');
-
-    // 3. 处理末尾空值：: } → : null }
-    result = result.replaceAll(RegExp(r':\s*\}'), ': null}');
-
-    // 4. 给未加引号的键名添加双引号
-    result = result.replaceAllMapped(
-      RegExp(r'(?<=[{,]\s*)(\w+)\s*(?=:)'),
-      (match) => '"${match.group(1)}"',
     );
 
     // 5. 给未加引号的字符串值添加双引号
@@ -96,7 +99,8 @@ class AnalyzeByJSonPath {
             .replaceAll('\\', '\\\\')
             .replaceAll('\n', '\\n')
             .replaceAll('\r', '\\r')
-            .replaceAll('\t', '\\t');
+            .replaceAll('\t', '\\t')
+            .replaceAll('"', '\\"');
         return ': "$value"';
       },
     );

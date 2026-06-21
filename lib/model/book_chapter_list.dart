@@ -10,6 +10,7 @@ import '../data/entities/rule/toc_rule.dart';
 import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/analyze_url.dart';
+import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
 import 'dio_helper.dart';
 
@@ -257,6 +258,17 @@ class BookChapterListService {
     }
 
     try {
+      // 尝试 JSON 解析（支持 JS 对象字面量）
+      if (header.trimLeft().startsWith('{')) {
+        final parsed = JsObjectParser.parse(header);
+        if (parsed is Map) {
+          final headers = Map<String, dynamic>.from(parsed);
+          LogHelper.debug('解析请求头成功(JSON): $headers');
+          return headers;
+        }
+      }
+
+      // 回退到正则解析（纯文本格式）
       final headers = <String, dynamic>{};
       for (final line in header.split('\n')) {
         final parts = line.split(':');
@@ -264,7 +276,7 @@ class BookChapterListService {
           headers[parts[0].trim()] = parts.sublist(1).join(':').trim();
         }
       }
-      LogHelper.debug('解析请求头成功: $headers');
+      LogHelper.debug('解析请求头成功(文本): $headers');
       return headers;
     } catch (e) {
       LogHelper.warning('解析请求头失败: $header', error: e);

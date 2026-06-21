@@ -5,6 +5,7 @@ import '../data/entities/search_book.dart';
 import '../data/entities/rule/book_info_rule.dart';
 import '../utils/url_utils.dart';
 import '../analyzer/analyze_rule.dart';
+import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
 
 class BookInfoService {
@@ -286,12 +287,23 @@ class BookInfoService {
     }
 
     try {
+      // 尝试 JSON 解析（支持 JS 对象字面量）
+      if (header.trimLeft().startsWith('{')) {
+        final parsed = JsObjectParser.parse(header);
+        if (parsed is Map) {
+          final headers = Map<String, dynamic>.from(parsed);
+          LogHelper.debug('解析请求头成功(JSON): $headers');
+          return headers;
+        }
+      }
+
+      // 回退到正则解析（纯文本格式）
       final headers = Map<String, dynamic>.fromEntries(
-        RegExp(r'(\w+):\s*(.+)')
+        RegExp(r'(\w[\w-]*):\s*(.+?)(?=\s*\w[\w-]*:|$)')
             .allMatches(header)
-            .map((m) => MapEntry(m.group(1)!, m.group(2)!)),
+            .map((m) => MapEntry(m.group(1)!, m.group(2)!.trim())),
       );
-      LogHelper.debug('解析请求头成功: $headers');
+      LogHelper.debug('解析请求头成功(正则): $headers');
       return headers;
     } catch (e) {
       LogHelper.warning('解析请求头失败: $header', error: e);

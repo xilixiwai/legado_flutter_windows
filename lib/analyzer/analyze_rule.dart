@@ -36,6 +36,7 @@ class AnalyzeRule {
   final Map<String, String> _variables = {};
   final Map<String, String> _bookInfo = {};
   final Map<String, String> _chapterInfo = {};
+  final Map<String, String> _sourceInfo = {};
   final Map<String, List<SourceRule>> _ruleCache = {};
 
   AnalyzeRule({String? baseUrl}) : _baseUrl = baseUrl;
@@ -410,6 +411,14 @@ class AnalyzeRule {
         runtime.evaluate('var chapter = {$chapterJs};');
       }
 
+      // 注入 source 对象
+      if (_sourceInfo.isNotEmpty) {
+        final sourceJs = _sourceInfo.entries
+            .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
+            .join(', ');
+        runtime.evaluate('var source = {$sourceJs};');
+      }
+
       // 包装代码：如果代码没有 return，自动包装
       String wrappedCode;
       final trimmedCode = code.trim();
@@ -776,6 +785,12 @@ class AnalyzeRule {
   void setChapter(Map<String, String> chapterInfo) {
     _chapterInfo.clear();
     _chapterInfo.addAll(chapterInfo);
+  }
+
+  /// 设置 source 对象属性，供 JS 中使用 source.xxx
+  void setSource(Map<String, String> sourceInfo) {
+    _sourceInfo.clear();
+    _sourceInfo.addAll(sourceInfo);
   }
 
   /// 转义 JS 字符串中的特殊字符

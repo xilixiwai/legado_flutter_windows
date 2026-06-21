@@ -222,6 +222,29 @@ class AnalyzeRule {
 
   dynamic _applyRule(dynamic content, SourceRule rule) {
     try {
+      // 处理 @put: 变量存储
+      if (rule.rule.startsWith('@put:')) {
+        final jsonStr = rule.rule.substring(5);
+        try {
+          final Map<String, dynamic> vars = json.decode(jsonStr);
+          vars.forEach((key, value) {
+            _variables[key] = value.toString();
+            LogHelper.debug('[规则引擎] @put: $key = $value');
+          });
+        } catch (e) {
+          LogHelper.warning('[规则引擎] @put 解析失败: $jsonStr');
+        }
+        return content; // 返回原内容，继续处理下一个规则
+      }
+
+      // 处理 @get: 变量获取
+      if (rule.rule.startsWith('@get:')) {
+        final key = rule.rule.substring(5);
+        final value = _variables[key] ?? '';
+        LogHelper.debug('[规则引擎] @get: $key = $value');
+        return value;
+      }
+
       // 先处理规则中的 <js></js> 标签
       final processedRule = _processJsTags(rule.rule, content);
 

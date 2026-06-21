@@ -52,12 +52,10 @@ class AnalyzeByJSonPath {
   /// 修复 JavaScript 对象字面量为标准 JSON
   static String _fixJsObjectLiteral(String input) {
     // 1. 转义字符串值中的控制字符（换行、回车、制表符）
-    // 先处理带引号的字符串值中的控制字符
     var result = input.replaceAllMapped(
       RegExp(r'"([^"]*)"'),
       (match) {
         var value = match.group(1)!;
-        // 转义控制字符
         value = value
             .replaceAll('\\', '\\\\')
             .replaceAll('\n', '\\n')
@@ -67,18 +65,23 @@ class AnalyzeByJSonPath {
       },
     );
 
-    // 2. 给未加引号的键名添加双引号
+    // 2. 处理空值：: , → : null,
+    result = result.replaceAll(RegExp(r':\s*,'), ': null,');
+
+    // 3. 处理末尾空值：: } → : null }
+    result = result.replaceAll(RegExp(r':\s*\}'), ': null}');
+
+    // 4. 给未加引号的键名添加双引号
     result = result.replaceAllMapped(
       RegExp(r'(?<=[{,]\s*)(\w+)\s*(?=:)'),
       (match) => '"${match.group(1)}"',
     );
 
-    // 3. 给未加引号的字符串值添加双引号
+    // 5. 给未加引号的字符串值添加双引号
     result = result.replaceAllMapped(
       RegExp(r':\s*([^,}\]\n"][^,}\]\n]*)\s*(?=[,}\]])'),
       (match) {
         var value = match.group(1)!.trim();
-        // 跳过已经是引号、数字、布尔值、null、嵌套对象/数组
         if (value.isEmpty ||
             value.startsWith('"') ||
             value.startsWith('[') ||
@@ -89,7 +92,6 @@ class AnalyzeByJSonPath {
             value == 'null') {
           return ': $value';
         }
-        // 转义控制字符
         value = value
             .replaceAll('\\', '\\\\')
             .replaceAll('\n', '\\n')

@@ -224,15 +224,13 @@ class AnalyzeByJSonPath {
       var matches = jsonPath.read(_data);
       LogHelper.debug('[JSONPath] _readValues 匹配数量: ${matches.length}');
 
-      // 如果没有匹配，尝试自动检测常见字段名
+      // 如果没有匹配，尝试自动检测嵌套路径
       if (matches.isEmpty) {
-        final autoField = _autoDetectField(path, _data);
-        if (autoField != null) {
-          LogHelper.debug('[JSONPath] 自动检测到字段: $autoField');
-          final newPath = path.replaceFirst(RegExp(r'\$\.\w+'), '\$.$autoField');
-          LogHelper.debug('[JSONPath] 使用新路径: $newPath');
+        final detectedPath = _autoDetectPath(path, _data);
+        if (detectedPath != null && detectedPath != path) {
+          LogHelper.debug('[JSONPath] 自动检测路径: $path -> $detectedPath');
           try {
-            final newJsonPath = JsonPath(newPath);
+            final newJsonPath = JsonPath(detectedPath);
             matches = newJsonPath.read(_data);
             LogHelper.debug('[JSONPath] 自动检测匹配数量: ${matches.length}');
           } catch (e) {
@@ -259,23 +257,57 @@ class AnalyzeByJSonPath {
     }
   }
 
-  /// 自动检测常见字段名（当配置的字段不存在时）
-  String? _autoDetectField(String path, Map<String, dynamic> data) {
-    // 从路径中提取字段名，例如 $.rows[*] -> rows
+  /// 自动检测路径（当配置的路径不存在时）
+  /// 支持嵌套对象和数组字段
+  String? _autoDetectPath(String path, Map<String, dynamic> data) {
+    // 从路径中提取第一个字段名，例如 $.resourceName -> resourceName
     final match = RegExp(r'\$\.\s*(\w+)').firstMatch(path);
     if (match == null) return null;
 
-    final configuredField = match.group(1);
+    final configuredField = match.group(1)!;
 
     // 如果配置的字段已存在，不需要自动检测
     if (data.containsKey(configuredField)) return null;
 
-    // 常见的列表字段名
-    const commonFields = ['data', 'rows', 'list', 'items', 'result', 'content', 'records'];
+    // 常见的容器字段名（可能是嵌套的数据结构）
+    const containerFields = ['data', 'result', 'content', 'response', 'body'];
 
-    for (final field in commonFields) {
-      if (data.containsKey(field) && data[field] is List) {
-        return field;
+    for (final container in containerFields) {
+      if (!data.containsKey(container)) continue;
+
+      final containerValue = data[container];
+
+      // 情况1: 容器是 Map，检查字段是否在其中
+      if (containerValue is Map) {
+        if (containerValue.containsKey(configuredField)) {
+          // $.resourceName -> $.data.resourceName
+          return path.replaceFirst('\$', '\$.$container');
+        }
+
+        // 检查是否有嵌套的容器（如 data.bookInfo.resourceName）
+        for (final nested in ['bookInfo', 'book', 'info', 'detail']) {
+          if (containerValue.containsKey(nested) && containerValue[nested] is Map) {
+            final nestedMap = containerValue[nested] as Map;
+            if (nestedMap.containsKey(configuredField)) {
+              // $.resourceName -> $.data.bookInfo.resourceName
+              return path.replaceFirst('\$', '\$.$container.$nested');
+            }
+          }
+        }
+      }
+
+      // 情况2: 容器是 List，检查是否是数组路径
+      if (containerValue is List && path.contains('[*]')) {
+        // $.rows[*] -> $.data[*]
+        return path.replaceFirst(RegExp(r'\$\.\w+'), '\$.$container');
+      }
+    }
+
+    // 检查常见的数组字段
+    const arrayFields = ['rows', 'list', 'items', 'records'];
+    for (final field in arrayFields) {
+      if (data.containsKey(field) && data[field] is List && path.contains('[*]')) {
+        return path.replaceFirst(RegExp(r'\$\.\w+'), '\$.$field');
       }
     }
 

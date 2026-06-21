@@ -143,9 +143,59 @@ class AnalyzeRule {
   List<String> getStringList(String? rule) {
     if (rule == null || rule.isEmpty) return [];
     LogHelper.debugOnce('[ANALYZE] getStringList 收到规则: "$rule"');
+
+    // 处理 %% 交错规则（优先级最高）
+    if (rule.contains('%%')) {
+      final parts = rule.split('%%');
+      final results = parts.map((p) => getStringList(p.trim())).toList();
+      return _interleaveResults(results);
+    }
+
+    // 处理 && 连接规则
+    if (rule.contains('&&')) {
+      final parts = rule.split('&&');
+      final allResults = <String>[];
+      for (final part in parts) {
+        final result = getStringList(part.trim());
+        allResults.addAll(result);
+      }
+      return allResults;
+    }
+
+    // 处理 || 备选规则
+    if (rule.contains('||')) {
+      final parts = rule.split('||');
+      for (final part in parts) {
+        final result = getStringList(part.trim());
+        if (result.isNotEmpty) {
+          return result;
+        }
+      }
+      return [];
+    }
+
+    // 普通规则处理
     final ruleList = _splitSourceRule(rule);
     LogHelper.debugOnce('[ANALYZE] getStringList 分割后规则数量: ${ruleList.length}');
     return _getStringList(ruleList);
+  }
+
+  /// 交错合并多个结果列表
+  /// 例如：[title1, title2] %% [author1, author2] → [title1, author1, title2, author2]
+  List<String> _interleaveResults(List<List<String>> results) {
+    if (results.isEmpty) return [];
+    if (results.length == 1) return results[0];
+
+    final maxLen = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+    final interleaved = <String>[];
+    for (var i = 0; i < maxLen; i++) {
+      for (final result in results) {
+        if (i < result.length) {
+          interleaved.add(result[i]);
+        }
+      }
+    }
+    return interleaved;
   }
 
   List<String> _getStringList(List<SourceRule> ruleList) {

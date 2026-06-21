@@ -41,9 +41,16 @@ class AnalyzeByJSonPath {
         // 标准 JSON 解析失败，使用 JS 引擎解析
         LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试 JS 引擎解析');
         try {
+          // 预处理：转义控制字符（换行、回车、制表符等）
+          var processed = json
+              .replaceAll('\\', '\\\\')  // 反斜杠
+              .replaceAll('\n', '\\n')   // 换行
+              .replaceAll('\r', '\\r')   // 回车
+              .replaceAll('\t', '\\t')   // 制表符
+              .replaceAll("'", "\\'");   // 单引号
+
           // JS 引擎可以直接解析 JS 对象字面量
-          // 用括号包裹使其成为表达式，然后 JSON.stringify 转为标准 JSON
-          final jsCode = 'JSON.stringify($json)';
+          final jsCode = "JSON.stringify($processed)";
           LogHelper.debug('[JSONPath] JS 代码长度: ${jsCode.length}');
           final result = _JsEngine.instance.evaluate(jsCode);
           if (!result.isError) {

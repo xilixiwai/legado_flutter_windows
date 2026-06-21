@@ -117,6 +117,30 @@ class MangaDefaults {
 
   /// 图片宽高比（宽/高），用于垂直滚动模式
   static const double imageAspectRatio = 3.0 / 4.0;
+
+  /// 点击区域：左侧比例（点击上一页）
+  static const double leftTapArea = 0.3;
+
+  /// 点击区域：右侧比例（点击下一页）
+  static const double rightTapArea = 0.7;
+
+  /// 翻页动画时长（毫秒）
+  static const int pageAnimationDuration = 300;
+
+  /// 防抖延迟（毫秒）
+  static const int debounceDuration = 300;
+
+  /// 图片加载超时（秒）
+  static const int imageLoadTimeout = 30;
+
+  /// 预加载超时（秒）
+  static const int preloadTimeout = 20;
+
+  /// 垂直滚动微调步长（像素）
+  static const double verticalScrollStep = 100.0;
+
+  /// 垂直滚动动画时长（毫秒）
+  static const int verticalScrollDuration = 200;
 }
 
 /// 阅读器背景色预设

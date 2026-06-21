@@ -81,6 +81,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   // 读取配置
   late ReadConfigProvider _readConfig;
 
+  // 章节加载代数（用于取消过期的预加载请求）
+  int _chapterLoadGeneration = 0;
+
   @override
   void initState() {
     super.initState();
@@ -97,11 +100,19 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   void _loadConfigFromProvider() {
-    _pageMode = _readConfig.mangaPageMode == 0
-        ? MangaPageMode.verticalScroll
-        : MangaPageMode.horizontalPage;
-    _preloadCount = _readConfig.mangaPreloadCount;
-    _autoPageInterval = _readConfig.mangaAutoPageInterval;
+    try {
+      _pageMode = _readConfig.mangaPageMode == 0
+          ? MangaPageMode.verticalScroll
+          : MangaPageMode.horizontalPage;
+      _preloadCount = _readConfig.mangaPreloadCount;
+      _autoPageInterval = _readConfig.mangaAutoPageInterval;
+    } catch (e) {
+      LogHelper.warning('[漫画阅读器] 读取配置失败，使用默认值: $e');
+      // 使用默认值
+      _pageMode = MangaPageMode.verticalScroll;
+      _preloadCount = MangaDefaults.preloadCount;
+      _autoPageInterval = MangaDefaults.autoPageInterval;
+    }
 
     // 初始化对应的控制器
     _initControllers();
@@ -176,6 +187,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     if (_isDisposed) return;
     if (chapterIndex < 0 || chapterIndex >= _chapters.length) return;
 
+    // 递增代数，取消之前的预加载请求
+    final generation = ++_chapterLoadGeneration;
+
     // 检查缓存
     if (_chapterImageCache.containsKey(chapterIndex)) {
       _updateState(chapterIndex, _chapterImageCache[chapterIndex]!);
@@ -203,14 +217,15 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           book: widget.book,
           chapter: chapter,
         ).timeout(
-          const Duration(seconds: 30),
+          Duration(seconds: MangaDefaults.imageLoadTimeout),
           onTimeout: () {
             LogHelper.warning('[漫画阅读器] 获取图片超时');
             return <String>[];
           },
         );
 
-        if (_isDisposed) return;
+        // 检查是否已切换章节
+        if (_isDisposed || generation != _chapterLoadGeneration) return;
 
         if (imageUrls.isEmpty) {
           setState(() {
@@ -225,7 +240,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       }
     } catch (e) {
       LogHelper.error('[漫画阅读器] 加载章节图片失败', error: e);
-      if (!_isDisposed) {
+      if (!_isDisposed && generation == _chapterLoadGeneration) {
         setState(() {
           _isLoading = false;
           _errorMessage = '加载图片失败: $e';
@@ -271,7 +286,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
     // 防抖处理：延迟预加载
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
+    _debounceTimer = Timer(Duration(milliseconds: MangaDefaults.debounceDuration), () {
       if (!_isDisposed) {
         _preloadImagesAroundCurrentPage(index);
       }
@@ -282,7 +297,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     if (_pageMode == MangaPageMode.horizontalPage) {
       if (_currentPageIndex < _imageUrls.length - 1) {
         _horizontalPageController?.nextPage(
-          duration: const Duration(milliseconds: 300),
+          duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
           curve: Curves.easeInOut,
         );
       } else {
@@ -301,7 +316,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         } else {
           _verticalScrollController!.animateTo(
             target,
-            duration: const Duration(milliseconds: 300),
+            duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
             curve: Curves.easeInOut,
           );
         }
@@ -313,7 +328,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     if (_pageMode == MangaPageMode.horizontalPage) {
       if (_currentPageIndex > 0) {
         _horizontalPageController?.previousPage(
-          duration: const Duration(milliseconds: 300),
+          duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
           curve: Curves.easeInOut,
         );
       } else {
@@ -334,7 +349,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         } else {
           _verticalScrollController!.animateTo(
             target,
-            duration: const Duration(milliseconds: 300),
+            duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
             curve: Curves.easeInOut,
           );
         }
@@ -396,52 +411,55 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowRight:
-      case LogicalKeyboardKey.pageDown:
-        _goToNextPage();
-        return KeyEventResult.handled;
-
-      case LogicalKeyboardKey.arrowLeft:
-      case LogicalKeyboardKey.pageUp:
-        _goToPreviousPage();
-        return KeyEventResult.handled;
-
-      case LogicalKeyboardKey.arrowDown:
-        if (_pageMode == MangaPageMode.verticalScroll) {
-          // 垂直模式下↓键滚动一小段
-          _scrollVertical(100);
-        } else {
+    try {
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.arrowRight:
+        case LogicalKeyboardKey.pageDown:
           _goToNextPage();
-        }
-        return KeyEventResult.handled;
+          return KeyEventResult.handled;
 
-      case LogicalKeyboardKey.arrowUp:
-        if (_pageMode == MangaPageMode.verticalScroll) {
-          _scrollVertical(-100);
-        } else {
+        case LogicalKeyboardKey.arrowLeft:
+        case LogicalKeyboardKey.pageUp:
           _goToPreviousPage();
-        }
-        return KeyEventResult.handled;
+          return KeyEventResult.handled;
 
-      case LogicalKeyboardKey.space:
-        _goToNextPage();
-        return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowDown:
+          if (_pageMode == MangaPageMode.verticalScroll) {
+            _scrollVertical(MangaDefaults.verticalScrollStep);
+          } else {
+            _goToNextPage();
+          }
+          return KeyEventResult.handled;
 
-      case LogicalKeyboardKey.escape:
-        if (_showMenu) {
-          _toggleMenu();
-        } else {
-          Navigator.pop(context);
-        }
-        return KeyEventResult.handled;
+        case LogicalKeyboardKey.arrowUp:
+          if (_pageMode == MangaPageMode.verticalScroll) {
+            _scrollVertical(-MangaDefaults.verticalScrollStep);
+          } else {
+            _goToPreviousPage();
+          }
+          return KeyEventResult.handled;
 
-      case LogicalKeyboardKey.f11:
-        _toggleFullscreen();
-        return KeyEventResult.handled;
+        case LogicalKeyboardKey.space:
+          _goToNextPage();
+          return KeyEventResult.handled;
 
-      default:
-        break;
+        case LogicalKeyboardKey.escape:
+          if (_showMenu) {
+            _toggleMenu();
+          } else {
+            Navigator.pop(context);
+          }
+          return KeyEventResult.handled;
+
+        case LogicalKeyboardKey.f11:
+          _toggleFullscreen();
+          return KeyEventResult.handled;
+
+        default:
+          break;
+      }
+    } catch (e) {
+      LogHelper.warning('[漫画阅读器] 键盘事件处理异常: $e');
     }
 
     return KeyEventResult.ignored;
@@ -455,7 +473,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       );
       _verticalScrollController!.animateTo(
         target,
-        duration: const Duration(milliseconds: 200),
+        duration: Duration(milliseconds: MangaDefaults.verticalScrollDuration),
         curve: Curves.easeOut,
       );
     }
@@ -534,6 +552,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     if (nextIndex >= _chapters.length) return;
     if (_chapterImageCache.containsKey(nextIndex)) return;
 
+    final generation = _chapterLoadGeneration;
     final nextChapter = _chapters[nextIndex];
     if (nextChapter.imageUrls.isNotEmpty) {
       _chapterImageCache[nextIndex] = nextChapter.imageUrls;
@@ -546,9 +565,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           source: widget.source!,
           book: widget.book,
           chapter: nextChapter,
-        ).timeout(const Duration(seconds: 20));
+        ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
 
-        if (imageUrls.isNotEmpty && !_isDisposed) {
+        // 检查是否已切换章节
+        if (imageUrls.isNotEmpty && !_isDisposed && generation == _chapterLoadGeneration) {
           _chapterImageCache[nextIndex] = imageUrls;
           setState(() {
             _chapters[nextIndex] = nextChapter.copyWith(imageUrls: imageUrls);
@@ -565,6 +585,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     if (prevIndex < 0) return;
     if (_chapterImageCache.containsKey(prevIndex)) return;
 
+    final generation = _chapterLoadGeneration;
     final prevChapter = _chapters[prevIndex];
     if (prevChapter.imageUrls.isNotEmpty) {
       _chapterImageCache[prevIndex] = prevChapter.imageUrls;
@@ -577,9 +598,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           source: widget.source!,
           book: widget.book,
           chapter: prevChapter,
-        ).timeout(const Duration(seconds: 20));
+        ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
 
-        if (imageUrls.isNotEmpty && !_isDisposed) {
+        // 检查是否已切换章节
+        if (imageUrls.isNotEmpty && !_isDisposed && generation == _chapterLoadGeneration) {
           _chapterImageCache[prevIndex] = imageUrls;
           setState(() {
             _chapters[prevIndex] = prevChapter.copyWith(imageUrls: imageUrls);
@@ -911,14 +933,15 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final tapX = details.globalPosition.dx;
 
     // 点击中间区域显示/隐藏菜单
-    if (tapX > screenWidth * 0.3 && tapX < screenWidth * 0.7) {
+    if (tapX > screenWidth * MangaDefaults.leftTapArea &&
+        tapX < screenWidth * MangaDefaults.rightTapArea) {
       _toggleMenu();
     }
-    // 点击左侧30% -> 上一页
-    else if (tapX < screenWidth * 0.3) {
+    // 点击左侧区域 -> 上一页
+    else if (tapX < screenWidth * MangaDefaults.leftTapArea) {
       _goToPreviousPage();
     }
-    // 点击右侧30% -> 下一页
+    // 点击右侧区域 -> 下一页
     else {
       _goToNextPage();
     }

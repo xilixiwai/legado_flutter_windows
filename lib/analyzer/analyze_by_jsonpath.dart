@@ -1,18 +1,7 @@
 import 'dart:convert';
 import 'package:json_path/json_path.dart';
-import 'package:flutter_js/flutter_js.dart';
 import 'rule_analyzer.dart';
 import '../utils/logger.dart';
-
-/// JS 引擎单例，用于解析非标准 JSON
-class _JsEngine {
-  static JavascriptRuntime? _instance;
-
-  static JavascriptRuntime get instance {
-    _instance ??= getJavascriptRuntime();
-    return _instance!;
-  }
-}
 
 class AnalyzeByJSonPath {
   late final Map<String, dynamic> _data;
@@ -38,43 +27,85 @@ class AnalyzeByJSonPath {
         }
         return {'_root': decoded};
       } catch (e) {
-        // 标准 JSON 解析失败，使用 JS 引擎解析
-        LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试 JS 引擎解析');
+        // 标准 JSON 解析失败，尝试 Dart 修复
+        LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试修复 JS 对象格式');
         try {
-          // 预处理：转义控制字符（换行、回车、制表符等）
-          var processed = json
-              .replaceAll('\\', '\\\\')  // 反斜杠
-              .replaceAll('\n', '\\n')   // 换行
-              .replaceAll('\r', '\\r')   // 回车
-              .replaceAll('\t', '\\t')   // 制表符
-              .replaceAll("'", "\\'");   // 单引号
-
-          // JS 引擎可以直接解析 JS 对象字面量
-          final jsCode = "JSON.stringify($processed)";
-          LogHelper.debug('[JSONPath] JS 代码长度: ${jsCode.length}');
-          final result = _JsEngine.instance.evaluate(jsCode);
-          if (!result.isError) {
-            final jsonStr = result.stringResult;
-            LogHelper.debug('[JSONPath] JS 引擎返回: ${jsonStr.substring(0, jsonStr.length > 200 ? 200 : jsonStr.length)}');
-            final decoded = jsonDecode(jsonStr);
-            if (decoded is Map<String, dynamic>) {
-              LogHelper.debug('[JSONPath] JS 引擎解析成功, keys: ${decoded.keys.take(5).toList()}');
-              return decoded;
-            }
-            if (decoded is List) {
-              return {'_root': decoded};
-            }
-            return {'_root': decoded};
-          } else {
-            LogHelper.debug('[JSONPath] JS 引擎返回错误: ${result.stringResult}');
+          final fixed = _fixJsObjectLiteral(json);
+          final decoded = jsonDecode(fixed);
+          if (decoded is Map<String, dynamic>) {
+            LogHelper.debug('[JSONPath] JS 对象格式修复成功');
+            return decoded;
           }
+          if (decoded is List) {
+            return {'_root': decoded};
+          }
+          return {'_root': decoded};
         } catch (e2) {
-          LogHelper.debug('[JSONPath] JS 引擎解析异常: $e2');
+          LogHelper.debug('[JSONPath] JS 对象格式修复失败: $e2');
         }
         return {};
       }
     }
     return {'_root': json};
+  }
+
+  /// 修复 JavaScript 对象字面量为标准 JSON
+  static String _fixJsObjectLiteral(String input) {
+    // 1. 转义字符串值中的控制字符（换行、回车、制表符）
+    // 先处理带引号的字符串值中的控制字符
+    var result = input.replaceAllMapped(
+      RegExp(r'"([^"]*)"'),
+      (match) {
+        var value = match.group(1)!;
+        // 转义控制字符
+        value = value
+            .replaceAll('\\', '\\\\')
+            .replaceAll('\n', '\\n')
+            .replaceAll('\r', '\\r')
+            .replaceAll('\t', '\\t');
+        return '"$value"';
+      },
+    );
+
+    // 2. 给未加引号的键名添加双引号
+    result = result.replaceAllMapped(
+      RegExp(r'(?<=[{,]\s*)(\w+)\s*(?=:)'),
+      (match) => '"${match.group(1)}"',
+    );
+
+    // 3. 给未加引号的字符串值添加双引号
+    result = result.replaceAllMapped(
+      RegExp(r':\s*([^,}\]\n"][^,}\]\n]*)\s*(?=[,}\]])'),
+      (match) {
+        var value = match.group(1)!.trim();
+        // 跳过已经是引号、数字、布尔值、null、嵌套对象/数组
+        if (value.isEmpty ||
+            value.startsWith('"') ||
+            value.startsWith('[') ||
+            value.startsWith('{') ||
+            _isNumeric(value) ||
+            value == 'true' ||
+            value == 'false' ||
+            value == 'null') {
+          return ': $value';
+        }
+        // 转义控制字符
+        value = value
+            .replaceAll('\\', '\\\\')
+            .replaceAll('\n', '\\n')
+            .replaceAll('\r', '\\r')
+            .replaceAll('\t', '\\t');
+        return ': "$value"';
+      },
+    );
+
+    return result;
+  }
+
+  /// 检查字符串是否为数字
+  static bool _isNumeric(String s) {
+    if (s.isEmpty) return false;
+    return double.tryParse(s) != null || int.tryParse(s) != null;
   }
 
   String? getString(String rule) {

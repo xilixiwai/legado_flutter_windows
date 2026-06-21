@@ -41,21 +41,28 @@ class AnalyzeByJSonPath {
         // 标准 JSON 解析失败，使用 JS 引擎解析
         LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试 JS 引擎解析');
         try {
-          final result = _JsEngine.instance.evaluate('JSON.stringify($json)');
+          // JS 引擎可以直接解析 JS 对象字面量
+          // 用括号包裹使其成为表达式，然后 JSON.stringify 转为标准 JSON
+          final jsCode = 'JSON.stringify($json)';
+          LogHelper.debug('[JSONPath] JS 代码长度: ${jsCode.length}');
+          final result = _JsEngine.instance.evaluate(jsCode);
           if (!result.isError) {
             final jsonStr = result.stringResult;
+            LogHelper.debug('[JSONPath] JS 引擎返回: ${jsonStr.substring(0, jsonStr.length > 200 ? 200 : jsonStr.length)}');
             final decoded = jsonDecode(jsonStr);
             if (decoded is Map<String, dynamic>) {
-              LogHelper.debug('[JSONPath] JS 引擎解析成功');
+              LogHelper.debug('[JSONPath] JS 引擎解析成功, keys: ${decoded.keys.take(5).toList()}');
               return decoded;
             }
             if (decoded is List) {
               return {'_root': decoded};
             }
             return {'_root': decoded};
+          } else {
+            LogHelper.debug('[JSONPath] JS 引擎返回错误: ${result.stringResult}');
           }
         } catch (e2) {
-          LogHelper.debug('[JSONPath] JS 引擎解析也失败: $e2');
+          LogHelper.debug('[JSONPath] JS 引擎解析异常: $e2');
         }
         return {};
       }

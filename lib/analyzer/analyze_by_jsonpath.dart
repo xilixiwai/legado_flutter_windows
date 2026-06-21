@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:json_path/json_path.dart';
+import 'package:json5/json5.dart';
 import 'rule_analyzer.dart';
 import '../utils/logger.dart';
 
@@ -27,62 +28,25 @@ class AnalyzeByJSonPath {
         }
         return {'_root': decoded};
       } catch (e) {
-        // 标准 JSON 解析失败，尝试修复 JavaScript 对象字面量
-        LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试修复 JS 对象格式');
+        // 标准 JSON 解析失败，尝试 json5 解析（支持 JS 对象字面量）
+        LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试 json5 解析');
         try {
-          final fixed = _fixJsObjectLiteral(json);
-          final decoded = jsonDecode(fixed);
+          final decoded = JSON5.parse(json);
           if (decoded is Map<String, dynamic>) {
-            LogHelper.debug('[JSONPath] JS 对象格式修复成功');
+            LogHelper.debug('[JSONPath] json5 解析成功');
             return decoded;
           }
+          if (decoded is List) {
+            return {'_root': decoded};
+          }
+          return {'_root': decoded};
         } catch (e2) {
-          LogHelper.debug('[JSONPath] JS 对象格式修复也失败: $e2');
+          LogHelper.debug('[JSONPath] json5 解析也失败: $e2');
         }
         return {};
       }
     }
     return {'_root': json};
-  }
-
-  /// 修复 JavaScript 对象字面量为标准 JSON
-  /// 将 {ret: 0, msg: OK} 转换为 {"ret": 0, "msg": "OK"}
-  static String _fixJsObjectLiteral(String input) {
-    // 1. 给未加引号的键名添加双引号
-    // 匹配模式：在 { 或 , 后面的单词字符，后跟冒号
-    var result = input.replaceAllMapped(
-      RegExp(r'(?<=[{,]\s*)(\w+)\s*(?=:)'),
-      (match) => '"${match.group(1)}"',
-    );
-
-    // 2. 给未加引号的字符串值添加双引号
-    // 匹配模式：冒号后跟非数字、非引号、非大括号、非方括号、非布尔值的字符
-    result = result.replaceAllMapped(
-      RegExp(r':\s*([^,}\]\n"][^,}\]\n]*)\s*(?=[,}\]])'),
-      (match) {
-        var value = match.group(1)!.trim();
-        // 跳过已经是引号、数字、布尔值、null、嵌套对象/数组
-        if (value.isEmpty ||
-            value.startsWith('"') ||
-            value.startsWith('[') ||
-            value.startsWith('{') ||
-            _isNumeric(value) ||
-            value == 'true' ||
-            value == 'false' ||
-            value == 'null') {
-          return ': $value';
-        }
-        return ': "$value"';
-      },
-    );
-
-    return result;
-  }
-
-  /// 检查字符串是否为数字
-  static bool _isNumeric(String s) {
-    if (s.isEmpty) return false;
-    return double.tryParse(s) != null || int.tryParse(s) != null;
   }
 
   String? getString(String rule) {

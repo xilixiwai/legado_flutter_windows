@@ -23,14 +23,29 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyFontBold = 'config_font_bold';
   static const _keyFontItalic = 'config_font_italic';
   static const _keyPreloadCount = 'config_preload_count';
+  static const _keyMangaPageMode = 'config_manga_page_mode';
+  static const _keyMangaPreloadCount = 'config_manga_preload_count';
+  static const _keyMangaAutoPageInterval = 'config_manga_auto_page_interval';
 
   bool _isNightMode = false;
   bool _useGlobalConfig = true;
   ReadConfig _globalConfig = const ReadConfig();
 
+  // 漫画阅读器配置
+  int _mangaPageMode = 0; // 0=垂直滚动, 1=水平翻页
+  int _mangaPreloadCount = MangaDefaults.preloadCount;
+  int _mangaAutoPageInterval = MangaDefaults.autoPageInterval;
+
   bool get isNightMode => _isNightMode;
   bool get useGlobalConfig => _useGlobalConfig;
   ReadConfig get globalConfig => _globalConfig;
+
+  /// 漫画翻页模式：0=垂直滚动, 1=水平翻页
+  int get mangaPageMode => _mangaPageMode;
+  /// 漫画预加载图片数量
+  int get mangaPreloadCount => _mangaPreloadCount;
+  /// 漫画自动翻页间隔（秒）
+  int get mangaAutoPageInterval => _mangaAutoPageInterval;
 
   /// 加载持久化的设置
   Future<void> load() async {
@@ -62,6 +77,9 @@ class ReadConfigProvider extends ChangeNotifier {
         fontItalic: prefs.getBool(_keyFontItalic) ?? false,
         preloadCount: prefs.getInt(_keyPreloadCount) ?? ReaderDefaults.preloadCount,
       );
+      _mangaPageMode = prefs.getInt(_keyMangaPageMode) ?? 0;
+      _mangaPreloadCount = prefs.getInt(_keyMangaPreloadCount) ?? MangaDefaults.preloadCount;
+      _mangaAutoPageInterval = prefs.getInt(_keyMangaAutoPageInterval) ?? MangaDefaults.autoPageInterval;
       LogHelper.info('[配置] 加载全局设置完成，夜间模式: $_isNightMode');
     } catch (e) {
       LogHelper.error('[配置] 加载设置失败', error: e);
@@ -88,6 +106,9 @@ class ReadConfigProvider extends ChangeNotifier {
       await prefs.setBool(_keyFontBold, _globalConfig.fontBold);
       await prefs.setBool(_keyFontItalic, _globalConfig.fontItalic);
       await prefs.setInt(_keyPreloadCount, _globalConfig.preloadCount);
+      await prefs.setInt(_keyMangaPageMode, _mangaPageMode);
+      await prefs.setInt(_keyMangaPreloadCount, _mangaPreloadCount);
+      await prefs.setInt(_keyMangaAutoPageInterval, _mangaAutoPageInterval);
     } catch (e) {
       LogHelper.error('[配置] 保存设置失败', error: e);
     }
@@ -134,6 +155,32 @@ class ReadConfigProvider extends ChangeNotifier {
   /// 清除背景图片
   Future<void> clearBackgroundImage() async {
     await setBackgroundImagePath(null);
+  }
+
+  // === 漫画阅读器配置 ===
+
+  /// 设置漫画翻页模式：0=垂直滚动, 1=水平翻页
+  Future<void> setMangaPageMode(int mode) async {
+    if (_mangaPageMode == mode) return;
+    _mangaPageMode = mode;
+    await _save();
+    notifyListeners();
+  }
+
+  /// 设置漫画预加载图片数量
+  Future<void> setMangaPreloadCount(int count) async {
+    if (_mangaPreloadCount == count) return;
+    _mangaPreloadCount = count;
+    await _save();
+    notifyListeners();
+  }
+
+  /// 设置漫画自动翻页间隔（秒）
+  Future<void> setMangaAutoPageInterval(int seconds) async {
+    if (_mangaAutoPageInterval == seconds) return;
+    _mangaAutoPageInterval = seconds;
+    await _save();
+    notifyListeners();
   }
 
   // === 单书配置（全局设置关闭时使用） ===

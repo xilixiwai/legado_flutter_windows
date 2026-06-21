@@ -105,6 +105,20 @@ class ReaderDefaults {
   static const int preloadCount = 3;
 }
 
+/// 漫画阅读器默认值
+class MangaDefaults {
+  MangaDefaults._();
+
+  /// 预加载图片数量
+  static const int preloadCount = 5;
+
+  /// 自动翻页间隔（秒）
+  static const int autoPageInterval = 10;
+
+  /// 图片宽高比（宽/高），用于垂直滚动模式
+  static const double imageAspectRatio = 3.0 / 4.0;
+}
+
 /// 阅读器背景色预设
 class ReaderColors {
   ReaderColors._();

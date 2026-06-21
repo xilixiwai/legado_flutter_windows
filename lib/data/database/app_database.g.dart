@@ -4104,6 +4104,17 @@ class $ChaptersTable extends Chapters
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _imageUrlsMeta = const VerificationMeta(
+    'imageUrls',
+  );
+  @override
+  late final GeneratedColumn<String> imageUrls = GeneratedColumn<String>(
+    'image_urls',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     url,
@@ -4124,6 +4135,7 @@ class $ChaptersTable extends Chapters
     level,
     parentId,
     variable,
+    imageUrls,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4264,6 +4276,12 @@ class $ChaptersTable extends Chapters
         variable.isAcceptableOrUnknown(data['variable']!, _variableMeta),
       );
     }
+    if (data.containsKey('image_urls')) {
+      context.handle(
+        _imageUrlsMeta,
+        imageUrls.isAcceptableOrUnknown(data['image_urls']!, _imageUrlsMeta),
+      );
+    }
     return context;
   }
 
@@ -4349,6 +4367,10 @@ class $ChaptersTable extends Chapters
         DriftSqlType.string,
         data['${effectivePrefix}variable'],
       ),
+      imageUrls: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_urls'],
+      ),
     );
   }
 
@@ -4377,6 +4399,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
   final int level;
   final String? parentId;
   final String? variable;
+  final String? imageUrls;
   const BookChapterData({
     required this.url,
     required this.title,
@@ -4396,6 +4419,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     required this.level,
     this.parentId,
     this.variable,
+    this.imageUrls,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4436,6 +4460,9 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     if (!nullToAbsent || variable != null) {
       map['variable'] = Variable<String>(variable);
     }
+    if (!nullToAbsent || imageUrls != null) {
+      map['image_urls'] = Variable<String>(imageUrls);
+    }
     return map;
   }
 
@@ -4473,6 +4500,9 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       variable: variable == null && nullToAbsent
           ? const Value.absent()
           : Value(variable),
+      imageUrls: imageUrls == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrls),
     );
   }
 
@@ -4500,6 +4530,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       level: serializer.fromJson<int>(json['level']),
       parentId: serializer.fromJson<String?>(json['parentId']),
       variable: serializer.fromJson<String?>(json['variable']),
+      imageUrls: serializer.fromJson<String?>(json['imageUrls']),
     );
   }
   @override
@@ -4524,6 +4555,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       'level': serializer.toJson<int>(level),
       'parentId': serializer.toJson<String?>(parentId),
       'variable': serializer.toJson<String?>(variable),
+      'imageUrls': serializer.toJson<String?>(imageUrls),
     };
   }
 
@@ -4546,6 +4578,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     int? level,
     Value<String?> parentId = const Value.absent(),
     Value<String?> variable = const Value.absent(),
+    Value<String?> imageUrls = const Value.absent(),
   }) => BookChapterData(
     url: url ?? this.url,
     title: title ?? this.title,
@@ -4569,6 +4602,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     level: level ?? this.level,
     parentId: parentId.present ? parentId.value : this.parentId,
     variable: variable.present ? variable.value : this.variable,
+    imageUrls: imageUrls.present ? imageUrls.value : this.imageUrls,
   );
   BookChapterData copyWithCompanion(ChaptersCompanion data) {
     return BookChapterData(
@@ -4596,6 +4630,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       level: data.level.present ? data.level.value : this.level,
       parentId: data.parentId.present ? data.parentId.value : this.parentId,
       variable: data.variable.present ? data.variable.value : this.variable,
+      imageUrls: data.imageUrls.present ? data.imageUrls.value : this.imageUrls,
     );
   }
 
@@ -4619,7 +4654,8 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
           ..write('endFragmentId: $endFragmentId, ')
           ..write('level: $level, ')
           ..write('parentId: $parentId, ')
-          ..write('variable: $variable')
+          ..write('variable: $variable, ')
+          ..write('imageUrls: $imageUrls')
           ..write(')'))
         .toString();
   }
@@ -4644,6 +4680,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     level,
     parentId,
     variable,
+    imageUrls,
   );
   @override
   bool operator ==(Object other) =>
@@ -4666,7 +4703,8 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
           other.endFragmentId == this.endFragmentId &&
           other.level == this.level &&
           other.parentId == this.parentId &&
-          other.variable == this.variable);
+          other.variable == this.variable &&
+          other.imageUrls == this.imageUrls);
 }
 
 class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
@@ -4688,6 +4726,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
   final Value<int> level;
   final Value<String?> parentId;
   final Value<String?> variable;
+  final Value<String?> imageUrls;
   final Value<int> rowid;
   const ChaptersCompanion({
     this.url = const Value.absent(),
@@ -4708,6 +4747,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     this.level = const Value.absent(),
     this.parentId = const Value.absent(),
     this.variable = const Value.absent(),
+    this.imageUrls = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ChaptersCompanion.insert({
@@ -4729,6 +4769,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     this.level = const Value.absent(),
     this.parentId = const Value.absent(),
     this.variable = const Value.absent(),
+    this.imageUrls = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : url = Value(url),
        title = Value(title),
@@ -4754,6 +4795,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     Expression<int>? level,
     Expression<String>? parentId,
     Expression<String>? variable,
+    Expression<String>? imageUrls,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4775,6 +4817,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
       if (level != null) 'level': level,
       if (parentId != null) 'parent_id': parentId,
       if (variable != null) 'variable': variable,
+      if (imageUrls != null) 'image_urls': imageUrls,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4798,6 +4841,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     Value<int>? level,
     Value<String?>? parentId,
     Value<String?>? variable,
+    Value<String?>? imageUrls,
     Value<int>? rowid,
   }) {
     return ChaptersCompanion(
@@ -4819,6 +4863,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
       level: level ?? this.level,
       parentId: parentId ?? this.parentId,
       variable: variable ?? this.variable,
+      imageUrls: imageUrls ?? this.imageUrls,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4880,6 +4925,9 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     if (variable.present) {
       map['variable'] = Variable<String>(variable.value);
     }
+    if (imageUrls.present) {
+      map['image_urls'] = Variable<String>(imageUrls.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4907,6 +4955,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
           ..write('level: $level, ')
           ..write('parentId: $parentId, ')
           ..write('variable: $variable, ')
+          ..write('imageUrls: $imageUrls, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -17314,6 +17363,7 @@ typedef $$ChaptersTableCreateCompanionBuilder =
       Value<int> level,
       Value<String?> parentId,
       Value<String?> variable,
+      Value<String?> imageUrls,
       Value<int> rowid,
     });
 typedef $$ChaptersTableUpdateCompanionBuilder =
@@ -17336,6 +17386,7 @@ typedef $$ChaptersTableUpdateCompanionBuilder =
       Value<int> level,
       Value<String?> parentId,
       Value<String?> variable,
+      Value<String?> imageUrls,
       Value<int> rowid,
     });
 
@@ -17435,6 +17486,11 @@ class $$ChaptersTableFilterComposer
 
   ColumnFilters<String> get variable => $composableBuilder(
     column: $table.variable,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get imageUrls => $composableBuilder(
+    column: $table.imageUrls,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -17537,6 +17593,11 @@ class $$ChaptersTableOrderingComposer
     column: $table.variable,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get imageUrls => $composableBuilder(
+    column: $table.imageUrls,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ChaptersTableAnnotationComposer
@@ -17607,6 +17668,9 @@ class $$ChaptersTableAnnotationComposer
 
   GeneratedColumn<String> get variable =>
       $composableBuilder(column: $table.variable, builder: (column) => column);
+
+  GeneratedColumn<String> get imageUrls =>
+      $composableBuilder(column: $table.imageUrls, builder: (column) => column);
 }
 
 class $$ChaptersTableTableManager
@@ -17658,6 +17722,7 @@ class $$ChaptersTableTableManager
                 Value<int> level = const Value.absent(),
                 Value<String?> parentId = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<String?> imageUrls = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChaptersCompanion(
                 url: url,
@@ -17678,6 +17743,7 @@ class $$ChaptersTableTableManager
                 level: level,
                 parentId: parentId,
                 variable: variable,
+                imageUrls: imageUrls,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -17700,6 +17766,7 @@ class $$ChaptersTableTableManager
                 Value<int> level = const Value.absent(),
                 Value<String?> parentId = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<String?> imageUrls = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChaptersCompanion.insert(
                 url: url,
@@ -17720,6 +17787,7 @@ class $$ChaptersTableTableManager
                 level: level,
                 parentId: parentId,
                 variable: variable,
+                imageUrls: imageUrls,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

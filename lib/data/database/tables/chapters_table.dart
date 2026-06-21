@@ -20,6 +20,7 @@ class Chapters extends Table {
   IntColumn get level => integer().withDefault(const Constant(1))();
   TextColumn get parentId => text().nullable()();
   TextColumn get variable => text().nullable()();
+  TextColumn get imageUrls => text().nullable()(); // 漫画图片URL列表（JSON数组）
 
   @override
   Set<Column> get primaryKey => {url, bookUrl};

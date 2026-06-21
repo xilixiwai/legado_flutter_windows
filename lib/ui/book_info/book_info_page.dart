@@ -12,6 +12,7 @@ import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../utils/logger.dart';
 import '../reader/read_page.dart';
+import '../reader/manga_reader_page.dart';
 import 'chapter_list_page.dart';
 
 class BookInfoPage extends StatefulWidget {
@@ -441,17 +442,27 @@ class _BookInfoPageState extends State<BookInfoPage> {
     bookToUse ??= _dbBook ?? provider.book;
     if (bookToUse == null) return;
 
-    LogHelper.info('[BookInfoPage] 进入阅读器: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}');
+    LogHelper.info('[BookInfoPage] 进入阅读器: ${bookToUse.name}, type=${bookToUse.type}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}');
 
     if (!mounted) return;
+
+    // 根据书籍类型选择阅读器
+    final isManga = bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ReadPage(
-          book: bookToUse!,
-          source: widget.source,
-        ),
+        builder: (_) => isManga
+            ? MangaReaderPage(
+                book: bookToUse!,
+                source: widget.source,
+                initialChapterIndex: bookToUse.durChapterIndex,
+                initialPageIndex: bookToUse.durChapterPos,
+              )
+            : ReadPage(
+                book: bookToUse!,
+                source: widget.source,
+              ),
       ),
     );
   }
@@ -492,14 +503,23 @@ class _BookInfoPageState extends State<BookInfoPage> {
     ).then((chapterIndex) {
       // 如果用户点击了章节，跳转到阅读器
       if (chapterIndex != null && mounted) {
+        // 根据书籍类型选择阅读器
+        final isManga = bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
+
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ReadPage(
-              book: bookToUse,
-              source: widget.source,
-              initialChapterIndex: chapterIndex,
-            ),
+            builder: (_) => isManga
+                ? MangaReaderPage(
+                    book: bookToUse,
+                    source: widget.source,
+                    initialChapterIndex: chapterIndex,
+                  )
+                : ReadPage(
+                    book: bookToUse,
+                    source: widget.source,
+                    initialChapterIndex: chapterIndex,
+                  ),
           ),
         );
       }

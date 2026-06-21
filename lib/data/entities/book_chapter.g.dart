@@ -25,6 +25,9 @@ BookChapter _$BookChapterFromJson(Map<String, dynamic> json) => BookChapter(
   level: (json['level'] as num?)?.toInt() ?? 1,
   parentId: json['parentId'] as String?,
   variable: json['variable'] as String?,
+  imageUrls: json['imageUrls'] == null
+      ? const []
+      : BookChapter._imageUrlsFromJson(json['imageUrls']),
 );
 
 Map<String, dynamic> _$BookChapterToJson(BookChapter instance) =>
@@ -47,4 +50,5 @@ Map<String, dynamic> _$BookChapterToJson(BookChapter instance) =>
       'level': instance.level,
       'parentId': instance.parentId,
       'variable': instance.variable,
+      'imageUrls': BookChapter._imageUrlsToJson(instance.imageUrls),
     };

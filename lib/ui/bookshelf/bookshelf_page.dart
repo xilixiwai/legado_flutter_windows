@@ -187,6 +187,24 @@ class _BookshelfPageState extends State<BookshelfPage> {
                 child: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
+              if (_isMangaBook(book))
+                Container(
+                  margin: const EdgeInsets.only(left: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.purple[50],
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.purple[200]!, width: 0.5),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.image, size: 12, color: Colors.purple[400]),
+                      const SizedBox(width: 2),
+                      Text('漫画', style: TextStyle(fontSize: 10, color: Colors.purple[600])),
+                    ],
+                  ),
+                ),
               if (isOnline)
                 Container(
                   margin: const EdgeInsets.only(left: 6),
@@ -317,6 +335,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
         book.bookUrl.startsWith('https://');
   }
 
+  /// 判断是否为漫画书籍（type == 64 表示图片类型）
+  bool _isMangaBook(Book book) {
+    return book.type == 64; // BookType.image = 64
+  }
+
   Widget _buildBookGridItem(Book book) {
     final isSelected = _selectedUrls.contains(book.bookUrl);
     final isOnline = _isOnlineBook(book);
@@ -386,6 +409,23 @@ class _BookshelfPageState extends State<BookshelfPage> {
                   ),
                   child: const Icon(
                     Icons.cloud,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            // 漫画书籍显示图片图标标识
+            if (_isMangaBook(book) && !_isSelectionMode)
+              Positioned(
+                top: 4, right: isOnline ? 28 : 4,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.purple.withOpacity(0.7),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.image,
                     size: 14,
                     color: Colors.white,
                   ),

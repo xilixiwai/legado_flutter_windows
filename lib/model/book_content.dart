@@ -10,6 +10,7 @@ import '../data/entities/rule/content_rule.dart';
 import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../utils/logger.dart';
+import '../utils/image_url_extractor.dart';
 import '../loader/web_view_loader.dart';
 import 'dio_helper.dart';
 
@@ -501,5 +502,91 @@ class BookContentService {
     final result = cleaned.replaceAll(RegExp(r'\n\s*\n'), '\n\n').trim();
     LogHelper.debug('[HTML清理] 降级正则清理完成，最终长度: ${result.length}');
     return result;
+  }
+
+  /// 获取漫画章节图片列表
+  /// 用于漫画书源 (bookSourceType == 2)
+  static Future<List<String>> getChapterImages({
+    required BookSource source,
+    required Book book,
+    required BookChapter chapter,
+    CacheDao? cacheDao,
+    bool forceRefresh = false,
+  }) async {
+    LogHelper.info('获取漫画章节图片: chapter=${chapter.title}, url=${chapter.url}');
+
+    // 如果已有缓存的图片 URL，直接返回
+    if (chapter.imageUrls.isNotEmpty && !forceRefresh) {
+      LogHelper.info('[漫画] 使用已缓存的图片 URL: ${chapter.imageUrls.length} 张');
+      return chapter.imageUrls;
+    }
+
+    final contentRule = source.contentRule;
+    if (contentRule == null) {
+      LogHelper.warning('书源未配置 ContentRule: ${source.bookSourceUrl}');
+      return [];
+    }
+
+    // 解析章节 URL 中的 webView 参数
+    final parsedChapterUrl = _parseChapterUrl(chapter.url);
+    final useWebView = parsedChapterUrl['webView'] as bool;
+    final cleanChapterUrl = parsedChapterUrl['url'] as String;
+
+    try {
+      String? response;
+
+      if (useWebView) {
+        LogHelper.info('[漫画][WebView] 使用 WebView 加载: $cleanChapterUrl');
+        response = await WebViewLoader.load(cleanChapterUrl);
+      } else {
+        response = await _fetchUrl(
+          url: cleanChapterUrl,
+          header: source.header,
+        );
+      }
+
+      if (response == null) {
+        LogHelper.warning('漫画页面响应为空: $cleanChapterUrl');
+        return [];
+      }
+
+      // 使用内容规则提取内容（保留 HTML）
+      final rule = AnalyzeRule(baseUrl: cleanChapterUrl);
+      rule.setContent(response);
+
+      // 注入 book/chapter 对象供 JS 规则使用
+      rule.setBook(_bookToJsMap(book));
+      rule.setChapter(_chapterToJsMap(chapter));
+
+      final contentRuleStr = contentRule.content;
+      String htmlContent;
+      if (contentRuleStr != null && contentRuleStr.isNotEmpty) {
+        htmlContent = rule.getString(contentRuleStr);
+      } else {
+        htmlContent = response;
+      }
+
+      // 提取图片 URL
+      final imageUrls = ImageUrlExtractor.extractFromHtml(
+        htmlContent,
+        cleanChapterUrl,
+      );
+
+      LogHelper.info('[漫画] 提取到 ${imageUrls.length} 张图片');
+      return imageUrls;
+    } catch (e, stackTrace) {
+      LogHelper.error('获取漫画图片失败', error: e, stackTrace: stackTrace);
+      return [];
+    }
+  }
+
+  /// 检查书源是否为漫画类型
+  static bool isMangaSource(BookSource source) {
+    return source.bookSourceType == 2;
+  }
+
+  /// 检查书籍是否为漫画类型
+  static bool isMangaBook(Book book) {
+    return book.type == 64; // BookType.image = 64
   }
 }

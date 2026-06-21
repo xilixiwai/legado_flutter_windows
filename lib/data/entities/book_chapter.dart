@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'book_chapter.g.dart';
@@ -22,6 +23,8 @@ class BookChapter {
   final int level;
   final String? parentId;
   final String? variable;
+  @JsonKey(fromJson: _imageUrlsFromJson, toJson: _imageUrlsToJson)
+  final List<String> imageUrls;
 
   const BookChapter({
     required this.url,
@@ -42,7 +45,28 @@ class BookChapter {
     this.level = 1,
     this.parentId,
     this.variable,
+    this.imageUrls = const [],
   });
+
+  /// 是否为漫画章节
+  bool get isManga => imageUrls.isNotEmpty;
+
+  static List<String> _imageUrlsFromJson(dynamic json) {
+    if (json == null) return [];
+    if (json is List) return json.map((e) => e.toString()).toList();
+    if (json is String && json.isNotEmpty) {
+      try {
+        final list = jsonDecode(json);
+        if (list is List) return list.map((e) => e.toString()).toList();
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  static String? _imageUrlsToJson(List<String> urls) {
+    if (urls.isEmpty) return null;
+    return jsonEncode(urls);
+  }
 
   factory BookChapter.fromJson(Map<String, dynamic> json) => _$BookChapterFromJson(json);
 
@@ -67,6 +91,7 @@ class BookChapter {
     int? level,
     String? parentId,
     String? variable,
+    List<String>? imageUrls,
   }) {
     return BookChapter(
       url: url ?? this.url,
@@ -87,6 +112,7 @@ class BookChapter {
       level: level ?? this.level,
       parentId: parentId ?? this.parentId,
       variable: variable ?? this.variable,
+      imageUrls: imageUrls ?? this.imageUrls,
     );
   }
 

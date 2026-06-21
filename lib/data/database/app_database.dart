@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -151,6 +151,14 @@ class AppDatabase extends _$AppDatabase {
               } catch (e) {
                 if (!e.toString().contains('duplicate column')) rethrow;
               }
+            }
+          }
+          if (from < 10) {
+            // v10: 章节表添加漫画图片URL列表字段
+            try {
+              await m.addColumn(chapters, chapters.imageUrls);
+            } catch (e) {
+              if (!e.toString().contains('duplicate column')) rethrow;
             }
           }
         },

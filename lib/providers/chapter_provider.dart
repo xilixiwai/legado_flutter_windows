@@ -285,6 +285,7 @@ class ChapterProvider extends ChangeNotifier {
       level: dbChapter.level ?? 1,
       parentId: dbChapter.parentId,
       variable: dbChapter.variable,
+      imageUrls: _parseImageUrls(dbChapter.imageUrls),
     );
   }
 
@@ -308,6 +309,26 @@ class ChapterProvider extends ChangeNotifier {
       level: Value(chapter.level),
       parentId: Value(chapter.parentId),
       variable: Value(chapter.variable),
+      imageUrls: Value(_encodeImageUrls(chapter.imageUrls)),
     );
+  }
+
+  /// 解析图片 URL 列表（从 JSON 字符串）
+  List<String> _parseImageUrls(dynamic json) {
+    if (json == null) return [];
+    if (json is List) return json.map((e) => e.toString()).toList();
+    if (json is String && json.isNotEmpty) {
+      try {
+        final list = jsonDecode(json);
+        if (list is List) return list.map((e) => e.toString()).toList();
+      } catch (_) {}
+    }
+    return [];
+  }
+
+  /// 编码图片 URL 列表为 JSON 字符串
+  String? _encodeImageUrls(List<String> urls) {
+    if (urls.isEmpty) return null;
+    return jsonEncode(urls);
   }
 }

@@ -224,6 +224,23 @@ class AnalyzeByJSonPath {
       var matches = jsonPath.read(_data);
       LogHelper.debug('[JSONPath] _readValues 匹配数量: ${matches.length}');
 
+      // 如果没有匹配，尝试自动检测常见字段名
+      if (matches.isEmpty) {
+        final autoField = _autoDetectField(path, _data);
+        if (autoField != null) {
+          LogHelper.debug('[JSONPath] 自动检测到字段: $autoField');
+          final newPath = path.replaceFirst(RegExp(r'\$\.\w+'), '\$.$autoField');
+          LogHelper.debug('[JSONPath] 使用新路径: $newPath');
+          try {
+            final newJsonPath = JsonPath(newPath);
+            matches = newJsonPath.read(_data);
+            LogHelper.debug('[JSONPath] 自动检测匹配数量: ${matches.length}');
+          } catch (e) {
+            LogHelper.debug('[JSONPath] 自动检测解析失败: $e');
+          }
+        }
+      }
+
       // 如果没有匹配，且数据是空的，尝试用原始字符串直接解析
       if (matches.isEmpty && _data.isEmpty && _rawString != null) {
         LogHelper.debug('[JSONPath] 数据为空，尝试用原始字符串直接解析');
@@ -240,6 +257,29 @@ class AnalyzeByJSonPath {
       LogHelper.debug('[JSONPath] 解析失败: $path, 错误: $e');
       return [];
     }
+  }
+
+  /// 自动检测常见字段名（当配置的字段不存在时）
+  String? _autoDetectField(String path, Map<String, dynamic> data) {
+    // 从路径中提取字段名，例如 $.rows[*] -> rows
+    final match = RegExp(r'\$\.\s*(\w+)').firstMatch(path);
+    if (match == null) return null;
+
+    final configuredField = match.group(1);
+
+    // 如果配置的字段已存在，不需要自动检测
+    if (data.containsKey(configuredField)) return null;
+
+    // 常见的列表字段名
+    const commonFields = ['data', 'rows', 'list', 'items', 'result', 'content', 'records'];
+
+    for (final field in commonFields) {
+      if (data.containsKey(field) && data[field] is List) {
+        return field;
+      }
+    }
+
+    return null;
   }
 
   dynamic _readRaw(String path) {

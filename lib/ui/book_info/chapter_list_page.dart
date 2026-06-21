@@ -254,20 +254,40 @@ class _ChapterListPageState extends State<ChapterListPage> {
         color: Colors.grey[100],
         border: Border(bottom: BorderSide(color: Colors.grey[300]!)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '共 ${provider.totalChapters} 章',
-            style: const TextStyle(fontSize: 14),
+          Row(
+            children: [
+              Text(
+                '共 ${provider.totalChapters} 章',
+                style: const TextStyle(fontSize: 14),
+              ),
+              const Spacer(),
+              if (provider.newChapterCount > 0)
+                Text(
+                  '${provider.newChapterCount} 章未读',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.orange[700],
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+            ],
           ),
-          const Spacer(),
-          if (provider.newChapterCount > 0)
-            Text(
-              '${provider.newChapterCount} 章未读',
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.orange[700],
-                fontWeight: FontWeight.bold,
+          // 显示最新章节标题
+          if (widget.book.latestChapterTitle != null &&
+              widget.book.latestChapterTitle!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '最新: ${widget.book.latestChapterTitle}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
         ],

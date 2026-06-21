@@ -129,6 +129,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
         _webController = WebviewController();
         await _webController!.initialize();
 
+        // 设置弹窗策略：在同一窗口中打开（避免新窗口）
+        await _webController!.setPopupWindowPolicy(WebviewPopupWindowPolicy.sameWindow);
+
         // 监听 URL 变化
         _urlSubscription = _webController!.url.listen((url) {
           if (mounted) setState(() => _currentUrl = url);

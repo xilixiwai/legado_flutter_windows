@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'package:json_path/json_path.dart';
 import 'rule_analyzer.dart';
+import '../utils/logger.dart';
 
 class AnalyzeByJSonPath {
-  final dynamic _json;
   late final Map<String, dynamic> _data;
+  final String? _rawString; // 保存原始字符串，用于重试
 
-  AnalyzeByJSonPath(dynamic json) : _json = json {
+  AnalyzeByJSonPath(dynamic json) : _rawString = json is String ? json : null {
     _data = _parseJson(json);
   }
 
@@ -15,6 +16,7 @@ class AnalyzeByJSonPath {
       return json;
     }
     if (json is String) {
+      // 尝试标准 JSON 解析
       try {
         final decoded = jsonDecode(json);
         if (decoded is Map<String, dynamic>) {
@@ -25,10 +27,62 @@ class AnalyzeByJSonPath {
         }
         return {'_root': decoded};
       } catch (e) {
+        // 标准 JSON 解析失败，尝试修复 JavaScript 对象字面量
+        LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试修复 JS 对象格式');
+        try {
+          final fixed = _fixJsObjectLiteral(json);
+          final decoded = jsonDecode(fixed);
+          if (decoded is Map<String, dynamic>) {
+            LogHelper.debug('[JSONPath] JS 对象格式修复成功');
+            return decoded;
+          }
+        } catch (e2) {
+          LogHelper.debug('[JSONPath] JS 对象格式修复也失败: $e2');
+        }
         return {};
       }
     }
     return {'_root': json};
+  }
+
+  /// 修复 JavaScript 对象字面量为标准 JSON
+  /// 将 {ret: 0, msg: OK} 转换为 {"ret": 0, "msg": "OK"}
+  static String _fixJsObjectLiteral(String input) {
+    // 1. 给未加引号的键名添加双引号
+    // 匹配模式：在 { 或 , 后面的单词字符，后跟冒号
+    var result = input.replaceAllMapped(
+      RegExp(r'(?<=[{,]\s*)(\w+)\s*(?=:)'),
+      (match) => '"${match.group(1)}"',
+    );
+
+    // 2. 给未加引号的字符串值添加双引号
+    // 匹配模式：冒号后跟非数字、非引号、非大括号、非方括号、非布尔值的字符
+    result = result.replaceAllMapped(
+      RegExp(r':\s*([^,}\]\n"][^,}\]\n]*)\s*(?=[,}\]])'),
+      (match) {
+        var value = match.group(1)!.trim();
+        // 跳过已经是引号、数字、布尔值、null、嵌套对象/数组
+        if (value.isEmpty ||
+            value.startsWith('"') ||
+            value.startsWith('[') ||
+            value.startsWith('{') ||
+            _isNumeric(value) ||
+            value == 'true' ||
+            value == 'false' ||
+            value == 'null') {
+          return ': $value';
+        }
+        return ': "$value"';
+      },
+    );
+
+    return result;
+  }
+
+  /// 检查字符串是否为数字
+  static bool _isNumeric(String s) {
+    if (s.isEmpty) return false;
+    return double.tryParse(s) != null || int.tryParse(s) != null;
   }
 
   String? getString(String rule) {
@@ -67,8 +121,12 @@ class AnalyzeByJSonPath {
     final result = <String>[];
     if (rule.isEmpty) return result;
 
+    LogHelper.debug('[JSONPath] getStringList 规则: $rule');
+
     final ruleAnalyzes = RuleAnalyzer(rule, code: true);
     final rules = ruleAnalyzes.splitRule(['&&', '||', '%%']);
+
+    LogHelper.debug('[JSONPath] splitRule 结果: ${rules.length} 条规则');
 
     if (rules.length == 1) {
       ruleAnalyzes.reSetPos();
@@ -77,8 +135,11 @@ class AnalyzeByJSonPath {
         replacer: (r) => getString(r),
       );
 
+      LogHelper.debug('[JSONPath] innerRule 结果: "${st.isEmpty ? "空" : st}"');
+
       if (st.isEmpty) {
         final values = _readValues(rule);
+        LogHelper.debug('[JSONPath] _readValues 结果: ${values.length} 个');
         result.addAll(values);
       } else {
         result.add(st);
@@ -172,7 +233,15 @@ class AnalyzeByJSonPath {
   String _readString(String path) {
     try {
       final jsonPath = JsonPath(path);
-      final matches = jsonPath.read(_data);
+      var matches = jsonPath.read(_data);
+
+      // 如果没有匹配，且数据是空的，尝试用原始字符串直接解析
+      if (matches.isEmpty && _data.isEmpty && _rawString != null) {
+        try {
+          matches = jsonPath.read(_rawString);
+        } catch (_) {}
+      }
+
       if (matches.isEmpty) return '';
       return matches.map((m) => m.value?.toString() ?? '').join('\n');
     } catch (e) {
@@ -182,10 +251,29 @@ class AnalyzeByJSonPath {
 
   List<String> _readValues(String path) {
     try {
+      LogHelper.debug('[JSONPath] _readValues 路径: $path');
+      LogHelper.debug('[JSONPath] _readValues 数据类型: ${_data.runtimeType}');
+
       final jsonPath = JsonPath(path);
-      final matches = jsonPath.read(_data);
+
+      // 尝试直接读取已解析的数据
+      var matches = jsonPath.read(_data);
+      LogHelper.debug('[JSONPath] _readValues 匹配数量: ${matches.length}');
+
+      // 如果没有匹配，且数据是空的，尝试用原始字符串直接解析
+      if (matches.isEmpty && _data.isEmpty && _rawString != null) {
+        LogHelper.debug('[JSONPath] 数据为空，尝试用原始字符串直接解析');
+        try {
+          matches = jsonPath.read(_rawString);
+          LogHelper.debug('[JSONPath] 原始字符串解析匹配数量: ${matches.length}');
+        } catch (e) {
+          LogHelper.debug('[JSONPath] 原始字符串解析也失败: $e');
+        }
+      }
+
       return matches.map((m) => m.value?.toString() ?? '').toList();
     } catch (e) {
+      LogHelper.debug('[JSONPath] 解析失败: $path, 错误: $e');
       return [];
     }
   }
@@ -193,7 +281,15 @@ class AnalyzeByJSonPath {
   dynamic _readRaw(String path) {
     try {
       final jsonPath = JsonPath(path);
-      final matches = jsonPath.read(_data);
+      var matches = jsonPath.read(_data);
+
+      // 如果没有匹配，且数据是空的，尝试用原始字符串直接解析
+      if (matches.isEmpty && _data.isEmpty && _rawString != null) {
+        try {
+          matches = jsonPath.read(_rawString);
+        } catch (_) {}
+      }
+
       if (matches.isEmpty) return null;
       if (matches.length == 1) return matches.first.value;
       return matches.map((m) => m.value).toList();

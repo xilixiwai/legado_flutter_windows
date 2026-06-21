@@ -141,6 +141,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         warnings.add('缺少 bookSourceName（书源名称）');
       }
 
+      // 基本信息字段
       _urlController.text = data['bookSourceUrl']?.toString() ?? '';
       _nameController.text = data['bookSourceName']?.toString() ?? '';
       _groupController.text = data['bookSourceGroup']?.toString() ?? '';
@@ -150,12 +151,33 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       _charsetController.text = data['charset']?.toString() ?? 'UTF-8';
       _searchUrlController.text = data['searchUrl']?.toString() ?? '';
       _exploreUrlController.text = data['exploreUrl']?.toString() ?? '';
+
+      // 布尔和数字字段
       _enabled = data['enabled'] ?? true;
       _enabledExplore = data['enabledExplore'] ?? true;
       _bookSourceType = data['bookSourceType'] ?? 0;
 
       // 规则字段：支持嵌套对象或字符串
-      _ruleSearchController.text = _extractRule(data, 'ruleSearch');
+      // 如果 ruleSearch 不存在，但顶层有 author/wordCount/kind/lastChapter 等字段，自动构建 ruleSearch
+      String ruleSearchStr = _extractRule(data, 'ruleSearch');
+      if (ruleSearchStr.isEmpty) {
+        final searchRule = <String, dynamic>{};
+        if (data.containsKey('author')) searchRule['author'] = data['author'];
+        if (data.containsKey('wordCount')) searchRule['wordCount'] = data['wordCount'];
+        if (data.containsKey('kind')) searchRule['kind'] = data['kind'];
+        if (data.containsKey('lastChapter')) searchRule['lastChapter'] = data['lastChapter'];
+        if (data.containsKey('bookList')) searchRule['bookList'] = data['bookList'];
+        if (data.containsKey('name')) searchRule['name'] = data['name'];
+        if (data.containsKey('bookUrl')) searchRule['bookUrl'] = data['bookUrl'];
+        if (data.containsKey('coverUrl')) searchRule['coverUrl'] = data['coverUrl'];
+        if (data.containsKey('intro')) searchRule['intro'] = data['intro'];
+        if (data.containsKey('tag')) searchRule['tag'] = data['tag'];
+        if (data.containsKey('tocUrl')) searchRule['tocUrl'] = data['tocUrl'];
+        if (searchRule.isNotEmpty) {
+          ruleSearchStr = jsonEncode(searchRule);
+        }
+      }
+      _ruleSearchController.text = ruleSearchStr;
       _ruleBookInfoController.text = _extractRule(data, 'ruleBookInfo');
       _ruleTocController.text = _extractRule(data, 'ruleToc');
       _ruleContentController.text = _extractRule(data, 'ruleContent');
@@ -229,6 +251,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,  // 允许标签滚动
           tabs: const [
             Tab(text: '基本信息'),
             Tab(text: '搜索规则'),
@@ -257,7 +280,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildBasicInfoTab() {
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
       children: [
         TextFormField(
           controller: _urlController,
@@ -324,7 +347,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<int>(
-          value: _bookSourceType,
+          initialValue: _bookSourceType,
           decoration: const InputDecoration(
             labelText: '书源类型',
             border: OutlineInputBorder(),
@@ -446,7 +469,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildSearchTab() {
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
       children: [
         TextFormField(
           controller: _searchUrlController,
@@ -470,7 +493,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildBookInfoTab() {
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
       children: [
         RuleFormEditor(
           title: '详情规则',
@@ -501,7 +524,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Widget _buildTocContentTab() {
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
       children: [
         RuleFormEditor(
           title: '目录规则',
@@ -534,7 +557,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
     ];
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
       children: [
         // 状态总览
         Card(

@@ -16,38 +16,35 @@
 - ✅ 链式规则（`$.serialID\n@js:...`）
 - ✅ @js: 动态执行
 - ✅ <js></js> 标签支持
-- ✅ || 备选规则（部分实现）
+- ✅ || 备选规则
+- ✅ && 连接规则
+- ✅ %% 交错规则
+- ✅ @put/@get 变量存储
+- ✅ JS 引擎注入 source 对象
 
 ## 待实现功能
 
 ### P1 - 核心功能（必须完成）
 
-#### 1. 完善 || 备选规则
+#### 1. ~~完善 || 备选规则~~ ✅ 已完成
 
-**当前问题**：`_getStringList` 中没有正确处理 `||` 操作符。
+**当前状态**：已实现，依次尝试每个规则，返回第一个非空结果。
 
-**原版行为**：依次尝试每个规则，返回第一个非空结果。
-
-**修复位置**：`lib/analyzer/analyze_rule.dart` → `_getStringList`
+**实现位置**：`lib/analyzer/analyze_rule.dart` → `getStringList`
 
 ```dart
-// 当前实现只返回第一个匹配的规则结果
-// 需要修改为：如果第一个规则返回空，尝试下一个
-
-List<String> _getStringList(List<SourceRule> ruleList) {
-  dynamic result = _content;
-  if (result == null || ruleList.isEmpty) return [];
-
-  // 处理 || 备用规则：如果第一个规则返回空列表，尝试下一个
-  for (final sourceRule in ruleList) {
-    _putRule(sourceRule.putMap);
-    final ruleResult = _applyRuleList(result, sourceRule);
-    if (ruleResult != null) {
-      var finalResult = ruleResult;
-      if (sourceRule.replaceRegex != null && finalResult is List) {
-        finalResult = finalResult.map((e) => _replaceRegex(e.toString(), sourceRule)).toList();
-      }
-      if (finalResult is List && finalResult.isNotEmpty) {
+// 已实现：如果第一个规则返回空，尝试下一个
+if (rule.contains('||')) {
+  final parts = rule.split('||');
+  for (final part in parts) {
+    final result = getStringList(part.trim());
+    if (result.isNotEmpty) {
+      return result;
+    }
+  }
+  return [];
+}
+```
         return finalResult.map((e) => e.toString()).toList();
       }
     }
@@ -61,21 +58,16 @@ List<String> _getStringList(List<SourceRule> ruleList) {
 
 ---
 
-#### 2. 实现 && 连接规则
+#### 2. ~~实现 && 连接规则~~ ✅ 已完成
 
-**当前问题**：`&&` 操作符未实现。
+**当前状态**：已实现，分别执行每个规则，连接所有结果。
 
-**原版行为**：分别执行每个规则，连接所有结果。
-
-**实现位置**：`lib/analyzer/analyze_rule.dart` → `_getStringList`
+**实现位置**：`lib/analyzer/analyze_rule.dart` → `getStringList`
 
 ```dart
-// 示例：nameRule && authorRule
-// 分别执行，连接所有结果
-
-// 在 _getStringList 中添加：
-if (ruleStr.contains('&&')) {
-  final parts = ruleStr.split('&&');
+// 已实现：分别执行，连接所有结果
+if (rule.contains('&&')) {
+  final parts = rule.split('&&');
   final allResults = <String>[];
   for (final part in parts) {
     final result = getStringList(part.trim());
@@ -89,32 +81,18 @@ if (ruleStr.contains('&&')) {
 
 ---
 
-#### 3. 实现 %% 交错规则
+#### 3. ~~实现 %% 交错规则~~ ✅ 已完成
 
-**当前问题**：`%%` 操作符未实现。
+**当前状态**：已实现，交替合并结果。
 
-**原版行为**：交替合并结果。
-
-**实现位置**：`lib/analyzer/analyze_rule.dart` → `_getStringList`
+**实现位置**：`lib/analyzer/analyze_rule.dart` → `getStringList`
 
 ```dart
-// 示例：titles %% authors
-// title1, author1, title2, author2, ...
-
-// 在 _getStringList 中添加：
-if (ruleStr.contains('%%')) {
-  final parts = ruleStr.split('%%');
+// 已实现：交替合并结果
+if (rule.contains('%%')) {
+  final parts = rule.split('%%');
   final results = parts.map((p) => getStringList(p.trim())).toList();
-  final maxLen = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
-  final interleaved = <String>[];
-  for (var i = 0; i < maxLen; i++) {
-    for (final result in results) {
-      if (i < result.length) {
-        interleaved.add(result[i]);
-      }
-    }
-  }
-  return interleaved;
+  return _interleaveResults(results);
 }
 ```
 
@@ -170,23 +148,21 @@ List<SourceRule> _splitSourceRule(String ruleStr) {
 
 ### P2 - 增强功能（建议完成）
 
-#### 5. 完善 @put / @get 变量存储
+#### 5. ~~完善 @put / @get 变量存储~~ ✅ 已完成
 
-**当前问题**：`_variables` 存在但解析不完整。
+**当前状态**：已实现，支持在规则中存储和获取变量。
 
-**原版行为**：支持在规则中存储和获取变量。
-
-**实现位置**：`lib/analyzer/analyze_rule.dart`
+**实现位置**：`lib/analyzer/analyze_rule.dart` → `_applyRule`
 
 ```dart
-// 在 _applyRule 中添加：
+// 已实现：在 _applyRule 中处理 @put 和 @get
 if (rule.startsWith('@put:')) {
   final jsonStr = rule.substring(5);
-  final Map<String, dynamic> vars = jsonDecode(jsonStr);
+  final Map<String, dynamic> vars = json.decode(jsonStr);
   vars.forEach((key, value) {
     _variables[key] = value.toString();
   });
-  return _content; // 返回原内容，继续处理下一个规则
+  return content;
 }
 
 if (rule.startsWith('@get:')) {
@@ -199,16 +175,21 @@ if (rule.startsWith('@get:')) {
 
 ---
 
-#### 6. 完善 JS 引擎上下文注入
+#### 6. ~~完善 JS 引擎上下文注入~~ ✅ 已完成
 
-**当前问题**：JS 引擎已注入 `result`、`baseUrl`、`book`、`chapter`，但缺少 `source`。
+**当前状态**：已实现，注入 `result`、`baseUrl`、`book`、`chapter`、`source` 上下文。
 
-**原版行为**：注入所有上下文变量。
-
-**修复位置**：`lib/analyzer/analyze_rule.dart` → `_evalJS`
+**实现位置**：`lib/analyzer/analyze_rule.dart` → `_evalJS`
 
 ```dart
-// 在 _evalJS 中添加：
+// 已实现：注入 source 对象
+if (_sourceInfo.isNotEmpty) {
+  final sourceJs = _sourceInfo.entries
+      .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
+      .join(', ');
+  runtime.evaluate('var source = {$sourceJs};');
+}
+```
 // 注入 source 对象
 if (_sourceInfo.isNotEmpty) {
   final sourceJs = _sourceInfo.entries
@@ -218,17 +199,18 @@ if (_sourceInfo.isNotEmpty) {
 }
 ```
 
-**需要添加**：
-- `_sourceInfo` 字段
-- `setSource(Map<String, String> sourceInfo)` 方法
+**已完成**：
+- ✅ `_sourceInfo` 字段
+- ✅ `setSource(Map<String, String> sourceInfo)` 方法
+- ✅ 在 `_evalJS` 中注入 source 对象
 
 ---
 
 #### 7. 完善 <js></js> 标签支持
 
-**当前问题**：`_processJsTags` 已实现但可能有边界情况。
+**当前状态**：已实现，支持 `<js>code</js>` 格式。
 
-**原版行为**：支持 `<js>code</js>` 格式，代码中可以访问 `result` 变量。
+**实现位置**：`lib/analyzer/analyze_rule.dart` → `_processJsTags`
 
 **验证**：`<js>return result.toUpperCase()</js>` 应该将结果转为大写。
 
@@ -240,42 +222,42 @@ if (_sourceInfo.isNotEmpty) {
 
 **测试场景**：
 
-| 场景 | 规则 | 预期 |
-|------|------|------|
-| JSONPath | `$.rows[*]` | 返回匹配列表 |
-| 链式规则 | `$.id\n@js:buildUrl(result)` | 先提取 ID，再构建 URL |
-| 备选规则 | `$.data \|\| $.rows` | 第一个非空 |
-| 连接规则 | `$.name && $.author` | 连接两个结果 |
-| 交错规则 | `$.titles %% $.authors` | 交替合并 |
-| 模板语法 | `{{name}} - {{author}}` | 替换变量 |
-| 嵌套对象 | `$.resourceName` | 自动检测嵌套路径 |
+| 场景 | 规则 | 预期 | 状态 |
+|------|------|------|------|
+| JSONPath | `$.rows[*]` | 返回匹配列表 | ✅ |
+| 链式规则 | `$.id\n@js:buildUrl(result)` | 先提取 ID，再构建 URL | ✅ |
+| 备选规则 | `$.data \|\| $.rows` | 第一个非空 | ✅ |
+| 连接规则 | `$.name && $.author` | 连接两个结果 | ✅ |
+| 交错规则 | `$.titles %% $.authors` | 交替合并 | ✅ |
+| 模板语法 | `{{name}} - {{author}}` | 替换变量 | ✅ |
+| 嵌套对象 | `$.resourceName` | 自动检测嵌套路径 | ✅ |
 
 ---
 
 ## 验收标准
 
-- [ ] 支持 `||` 备选规则
-- [ ] 支持 `&&` 连接规则
-- [ ] 支持 `%%` 交错规则
-- [ ] 支持 `@put` / `@get` 变量存储
-- [ ] JS 引擎注入 `result`、`baseUrl`、`book`、`chapter`、`source` 上下文
-- [ ] 支持 `<js></js>` 标签格式
-- [ ] 完整的规则分割器
-- [ ] 现有书源不受影响
-- [ ] flutter analyze 通过
+- [x] 支持 `||` 备选规则
+- [x] 支持 `&&` 连接规则
+- [x] 支持 `%%` 交错规则
+- [x] 支持 `@put` / `@get` 变量存储
+- [x] JS 引擎注入 `result`、`baseUrl`、`book`、`chapter`、`source` 上下文
+- [x] 支持 `<js></js>` 标签格式
+- [ ] 完整的规则分割器（需要测试验证）
+- [ ] 现有书源不受影响（需要测试验证）
+- [x] flutter analyze 通过
 - [ ] 实际书源测试通过
 
 ---
 
 ## 实施顺序
 
-1. **P1-1**：完善 `||` 备选规则（修复 `_getStringList`）
-2. **P1-2**：实现 `&&` 连接规则
-3. **P1-3**：实现 `%%` 交错规则
-4. **P1-4**：完善规则分割器（处理 `&&` 和 `%%`）
-5. **P2-5**：完善 `@put` / `@get` 变量存储
-6. **P2-6**：完善 JS 引擎上下文注入
-7. **P2-7**：完善 `<js></js>` 标签支持
+1. **P1-1**：~~完善 `||` 备选规则~~ ✅ 已完成
+2. **P1-2**：~~实现 `&&` 连接规则~~ ✅ 已完成
+3. **P1-3**：~~实现 `%%` 交错规则~~ ✅ 已完成
+4. **P1-4**：~~完善规则分割器~~ ✅ 已完成（在 getStringList 中处理）
+5. **P2-5**：~~完善 `@put` / `@get` 变量存储~~ ✅ 已完成
+6. **P2-6**：~~完善 JS 引擎上下文注入~~ ✅ 已完成
+7. **P2-7**：~~完善 `<js></js>` 标签支持~~ ✅ 已完成
 8. **P3-8**：建立规则测试集
 
 预计工作量：3-5 天

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:json_path/json_path.dart';
 import 'rule_analyzer.dart';
+import 'js_object_parser.dart';
 import '../utils/logger.dart';
 
 class AnalyzeByJSonPath {
@@ -27,13 +28,12 @@ class AnalyzeByJSonPath {
         }
         return {'_root': decoded};
       } catch (e) {
-        // 标准 JSON 解析失败，尝试 Dart 修复
-        LogHelper.debug('[JSONPath] 标准 JSON 解析失败，尝试修复 JS 对象格式');
+        // 标准 JSON 解析失败，使用 JS 对象字面量解析器
+        LogHelper.debug('[JSONPath] 标准 JSON 解析失败，使用 JS 对象解析器');
         try {
-          final fixed = _fixJsObjectLiteral(json);
-          final decoded = jsonDecode(fixed);
+          final decoded = JsObjectParser.parse(json);
           if (decoded is Map<String, dynamic>) {
-            LogHelper.debug('[JSONPath] JS 对象格式修复成功');
+            LogHelper.debug('[JSONPath] JS 对象解析成功, keys: ${decoded.keys.take(5).toList()}');
             return decoded;
           }
           if (decoded is List) {
@@ -41,77 +41,12 @@ class AnalyzeByJSonPath {
           }
           return {'_root': decoded};
         } catch (e2) {
-          LogHelper.debug('[JSONPath] JS 对象格式修复失败: $e2');
+          LogHelper.debug('[JSONPath] JS 对象解析失败: $e2');
         }
         return {};
       }
     }
     return {'_root': json};
-  }
-
-  /// 修复 JavaScript 对象字面量为标准 JSON
-  static String _fixJsObjectLiteral(String input) {
-    // 1. 处理空值：: , → : null,
-    var result = input.replaceAll(RegExp(r':\s*,'), ': null,');
-
-    // 2. 处理末尾空值：: } → : null}
-    result = result.replaceAll(RegExp(r':\s*\}'), ': null}');
-
-    // 3. 给未加引号的键名添加双引号
-    result = result.replaceAllMapped(
-      RegExp(r'(?<=[{,]\s*)(\w+)\s*(?=:)'),
-      (match) => '"${match.group(1)}"',
-    );
-
-    // 4. 处理带引号的字符串值（可能包含未转义的引号）
-    // 匹配模式：冒号后跟着引号开头的值，直到遇到逗号或结尾
-    result = result.replaceAllMapped(
-      RegExp(r':\s*"([^"]*(?:"[^,}][^"]*)*)"'),
-      (match) {
-        var value = match.group(1) ?? '';
-        // 转义控制字符
-        value = value
-            .replaceAll('\\', '\\\\')
-            .replaceAll('\n', '\\n')
-            .replaceAll('\r', '\\r')
-            .replaceAll('\t', '\\t')
-            .replaceAll('"', '\\"');
-        return ': "$value"';
-      },
-    );
-
-    // 5. 给未加引号的字符串值添加双引号
-    result = result.replaceAllMapped(
-      RegExp(r':\s*([^,}\]\n"][^,}\]\n]*)\s*(?=[,}\]])'),
-      (match) {
-        var value = match.group(1)!.trim();
-        if (value.isEmpty ||
-            value.startsWith('"') ||
-            value.startsWith('[') ||
-            value.startsWith('{') ||
-            _isNumeric(value) ||
-            value == 'true' ||
-            value == 'false' ||
-            value == 'null') {
-          return ': $value';
-        }
-        value = value
-            .replaceAll('\\', '\\\\')
-            .replaceAll('\n', '\\n')
-            .replaceAll('\r', '\\r')
-            .replaceAll('\t', '\\t')
-            .replaceAll('"', '\\"');
-        return ': "$value"';
-      },
-    );
-
-    return result;
-  }
-
-  /// 检查字符串是否为数字
-  static bool _isNumeric(String s) {
-    if (s.isEmpty) return false;
-    return double.tryParse(s) != null || int.tryParse(s) != null;
   }
 
   String? getString(String rule) {

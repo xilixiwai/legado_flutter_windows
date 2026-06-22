@@ -63,7 +63,7 @@ class ChapterProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // ===== MVA 架构: memory → UI（立即显示），network → 更新 memory，DB → 冷启动兜底 =====
+      // ===== MVA 架构: memory → UI（立即显示），network → diff 更新 memory，DB → 冷启动补充 memory =====
 
       // L1: 检查内存缓存（唯一 UI 数据源，立即显示）
       final cachedChapters = BookChapterListService.getCachedChapters(book.bookUrl);
@@ -73,11 +73,11 @@ class ChapterProvider extends ChangeNotifier {
         _isLoading = false;
         notifyListeners(); // 立即显示 memory 数据
 
-        // 异步更新 network（不阻塞 UI）
+        // 异步 diff 更新 network（不阻塞 UI，仅变化时刷新）
         if (source != null) {
-          _backgroundUpdate(book, source, requestId);
+          _backgroundDiffUpdate(book, source, requestId);
         }
-        LogHelper.info('[loadChapters][$requestId] FINISH (memory, network 异步更新中)');
+        LogHelper.info('[loadChapters][$requestId] FINISH (memory, network 异步 diff 更新中)');
         return;
       }
 
@@ -94,20 +94,21 @@ class ChapterProvider extends ChangeNotifier {
         }
       }
 
-      // L3: 网络失败或无书源，冷启动兜底从 DB（仅冷启动场景，不参与 UI 决策）
-      LogHelper.info('[loadChapters][$requestId] network 不可用，冷启动兜底从 DB...');
+      // L3: 网络失败或无书源，冷启动兜底从 DB（仅补充 memory，不直接驱动 UI）
+      LogHelper.info('[loadChapters][$requestId] network 不可用，冷启动从 DB 补充 memory...');
       final dbChapters = await _loadFromDb(book.bookUrl);
       if (dbChapters.isNotEmpty) {
+        // DB 数据补充到 memory（UI 从 memory 读取）
         _chapters = dbChapters;
-        LogHelper.info('[loadChapters][$requestId] source=db (冷启动兜底), count=${_chapters.length}');
+        LogHelper.info('[loadChapters][$requestId] source=db (冷启动补充 memory), count=${_chapters.length}');
         _isLoading = false;
         notifyListeners();
 
         // 异步尝试 network 更新（不阻塞 UI）
         if (source != null) {
-          _backgroundUpdate(book, source, requestId);
+          _backgroundDiffUpdate(book, source, requestId);
         }
-        LogHelper.info('[loadChapters][$requestId] FINISH (db 冷启动兜底)');
+        LogHelper.info('[loadChapters][$requestId] FINISH (db 冷启动补充 memory)');
         return;
       }
 
@@ -123,17 +124,34 @@ class ChapterProvider extends ChangeNotifier {
     }
   }
 
-  /// 后台异步更新（不阻塞 UI）
-  Future<void> _backgroundUpdate(Book book, BookSource source, int requestId) async {
+  /// 后台 diff 更新（仅章节数量/内容变化时更新 UI，避免闪烁）
+  Future<void> _backgroundDiffUpdate(Book book, BookSource source, int requestId) async {
     try {
-      LogHelper.info('[loadChapters][$requestId] 后台 network 更新开始...');
+      LogHelper.info('[loadChapters][$requestId] 后台 network diff 更新开始...');
+      final oldCount = _chapters.length;
+      final oldUrls = _chapters.map((c) => c.url).toSet();
+
       await _fetchChapters(book, source);
-      if (_chapters.isNotEmpty) {
-        LogHelper.info('[loadChapters][$requestId] 后台 network 更新完成, count=${_chapters.length}');
-        notifyListeners(); // 更新 UI
+
+      if (_chapters.isEmpty) {
+        LogHelper.warning('[loadChapters][$requestId] 后台 network 返回空，跳过 UI 更新');
+        return;
+      }
+
+      // diff 判断：章节数量变化或有新章节
+      final newCount = _chapters.length;
+      final newUrls = _chapters.map((c) => c.url).toSet();
+      final hasNewChapters = newUrls.difference(oldUrls).isNotEmpty;
+      final countChanged = newCount != oldCount;
+
+      if (countChanged || hasNewChapters) {
+        LogHelper.info('[loadChapters][$requestId] 后台 diff 更新: count $oldCount → $newCount, 新章节=${newUrls.difference(oldUrls).length}');
+        notifyListeners(); // 仅变化时更新 UI
+      } else {
+        LogHelper.info('[loadChapters][$requestId] 后台 diff 更新: 无变化，跳过 UI 更新');
       }
     } catch (e) {
-      LogHelper.warning('[loadChapters][$requestId] 后台 network 更新失败: $e');
+      LogHelper.warning('[loadChapters][$requestId] 后台 network diff 更新失败: $e');
     }
   }
 

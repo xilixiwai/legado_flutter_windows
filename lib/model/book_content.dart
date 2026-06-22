@@ -78,7 +78,10 @@ class BookContentService {
       return null;
     }
 
-    LogHelper.debug('ContentRule: content=${contentRule.content}, nextContentUrl=${contentRule.nextContentUrl}');
+    // ===== 诊断日志 1/5: Chapter 对象完整内容 =====
+    LogHelper.info('[CONTENT] chapter: url=${chapter.url}, title=${chapter.title}, index=${chapter.index}, variable=${chapter.variable}');
+    // ===== 诊断日志 5/5: ruleContent 原始配置 =====
+    LogHelper.info('[CONTENT] ruleContent: ${contentRule.content}');
 
     // 构建 book/chapter Map 供 JS 规则使用
     final bookMap = _bookToJsMap(book);

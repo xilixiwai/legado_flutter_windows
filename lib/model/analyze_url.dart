@@ -158,11 +158,14 @@ class AnalyzeUrl {
       }
     }
 
-    LogHelper.debug('[AnalyzeUrl] url=$url, method=$method, retry=$retry, webView=$useWebView');
-    LogHelper.debug('[AnalyzeUrl] headers=$headers');
+    // ===== 诊断日志 2/5: 最终请求 URL =====
+    LogHelper.info('[CONTENT] requestUrl=$url');
+    // ===== 诊断日志 3/5: 请求体 =====
     if (body != null) {
-      LogHelper.debug('[AnalyzeUrl] body=${body!.length > 100 ? '${body!.substring(0, 100)}...' : body}');
+      LogHelper.info('[CONTENT] requestBody=${body!.length > 500 ? '${body!.substring(0, 500)}...' : body}');
     }
+    LogHelper.debug('[AnalyzeUrl] method=$method, retry=$retry, webView=$useWebView');
+    LogHelper.debug('[AnalyzeUrl] headers=$headers');
   }
 
   /// 获取绝对 URL
@@ -200,8 +203,10 @@ class AnalyzeUrl {
           response = await dio.get(url, options: options);
         }
 
-        LogHelper.debug('HTTP响应状态码: ${response.statusCode}');
-        return response.data?.toString();
+        // ===== 诊断日志 4/5: 服务器响应 =====
+        final responseStr = response.data?.toString() ?? '';
+        LogHelper.info('[CONTENT] response: statusCode=${response.statusCode}, length=${responseStr.length}, preview=${responseStr.length > 300 ? '${responseStr.substring(0, 300)}...' : responseStr}');
+        return responseStr;
       } catch (e) {
         LogHelper.networkError(url, e);
         if (i < retry) {

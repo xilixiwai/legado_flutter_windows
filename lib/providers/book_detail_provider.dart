@@ -32,8 +32,19 @@ class BookDetailProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   /// 设置书籍数据（用于从数据库读取的书籍，包含阅读进度）
+  /// 如果已有书籍数据且 bookUrl 相同，保留阅读进度
   void setBook(Book book) {
-    _book = book;
+    if (_book != null && _book!.bookUrl == book.bookUrl) {
+      // 保留阅读进度信息（避免被网络数据覆盖）
+      _book = book.copyWith(
+        durChapterIndex: _book!.durChapterIndex,
+        durChapterPos: _book!.durChapterPos,
+        durChapterTitle: _book!.durChapterTitle,
+        durChapterTime: _book!.durChapterTime,
+      );
+    } else {
+      _book = book;
+    }
     notifyListeners();
   }
 

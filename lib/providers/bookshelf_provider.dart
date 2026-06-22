@@ -10,6 +10,7 @@ import '../data/entities/book.dart';
 import '../data/entities/book_group.dart';
 import '../model/local_book/local_book_import_service.dart';
 import '../model/local_book/local_book_result.dart';
+import '../model/temp_progress_manager.dart';
 import '../utils/logger.dart';
 import '../utils/path_utils.dart';
 
@@ -122,6 +123,11 @@ class BookshelfProvider extends ChangeNotifier {
     loadGroups();
   }
 
+  /// 检查书籍是否在书架中
+  bool hasBook(String bookUrl) {
+    return _allBooks.any((b) => b.bookUrl == bookUrl);
+  }
+
   /// 阅读中更新进度（只更新内存，不重建列表）
   void updateBookProgress(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
     final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
@@ -133,6 +139,9 @@ class BookshelfProvider extends ChangeNotifier {
         durChapterTime: DateTime.now().millisecondsSinceEpoch,
       );
       _needsRefresh = true;
+    } else {
+      // 不在书架中，保存到临时进度
+      TempProgressManager().saveProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
     }
   }
 
@@ -163,25 +172,29 @@ class BookshelfProvider extends ChangeNotifier {
   /// 同步更新书籍进度（用于 dispose 中，确保保存完成）
   void updateBookProgressSync(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
     try {
-      // 使用 microtask 确保在当前同步代码块后执行
-      Future.microtask(() async {
-        try {
-          await _bookDao.updateBookProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
-          LogHelper.info('[Bookshelf] 同步保存进度成功: $bookUrl, 章节=$chapterIndex');
-        } catch (e) {
-          LogHelper.error('[Bookshelf] 同步保存进度失败', error: e);
-        }
-      });
-
-      // 同步更新内存（立即生效）
       final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
       if (index >= 0) {
+        // 在书架中，写入数据库
+        Future.microtask(() async {
+          try {
+            await _bookDao.updateBookProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+            LogHelper.info('[Bookshelf] 同步保存进度成功: $bookUrl, 章节=$chapterIndex');
+          } catch (e) {
+            LogHelper.error('[Bookshelf] 同步保存进度失败', error: e);
+          }
+        });
+
+        // 同步更新内存（立即生效）
         _allBooks[index] = _allBooks[index].copyWith(
           durChapterIndex: chapterIndex,
           durChapterPos: chapterPos,
           durChapterTitle: chapterTitle,
           durChapterTime: DateTime.now().millisecondsSinceEpoch,
         );
+      } else {
+        // 不在书架中，保存到临时进度
+        TempProgressManager().saveProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+        LogHelper.info('[Bookshelf] 临时保存进度: $bookUrl, 章节=$chapterIndex');
       }
       _needsRefresh = true;
     } catch (e) {

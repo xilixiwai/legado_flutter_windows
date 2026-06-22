@@ -11,6 +11,7 @@ import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../utils/logger.dart';
+import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
 import 'chapter_list_page.dart';
@@ -69,15 +70,36 @@ class _BookInfoPageState extends State<BookInfoPage> {
         final provider = context.read<BookDetailProvider>();
         provider.setBook(book);
       } else {
-        LogHelper.info('[BookInfoPage] 数据库中无此书，使用传递的数据');
+        LogHelper.info('[BookInfoPage] 数据库中无此书，检查临时进度');
+
+        // 数据库中没有，检查是否有临时进度
+        final tempProgress = TempProgressManager().getProgress(url);
+        if (tempProgress != null && mounted) {
+          final tempIndex = tempProgress['chapterIndex'] as int? ?? 0;
+          final tempPos = tempProgress['chapterPos'] as int? ?? 0;
+          final tempTitle = tempProgress['chapterTitle'] as String?;
+          LogHelper.info('[BookInfoPage] 使用临时进度: 章节=$tempIndex, 页=$tempPos');
+
+          // 创建带临时进度的 Book 对象
+          final provider = context.read<BookDetailProvider>();
+          if (provider.book != null) {
+            final bookWithProgress = provider.book!.copyWith(
+              durChapterIndex: tempIndex,
+              durChapterPos: tempPos,
+              durChapterTitle: tempTitle,
+            );
+            setState(() => _dbBook = bookWithProgress);
+            provider.setBook(bookWithProgress);
+          }
+        }
       }
     } catch (e) {
       LogHelper.error('[BookInfoPage] 从数据库读取书籍失败', error: e);
     }
 
     // 3. 继续加载详情页规则（获取最新简介、最新章节等信息）
-    // 注意：这里只加载详情页规则，不覆盖阅读进度
-    _loadBookInfo();
+    // 必须等待完成，避免 loadBookInfo 的网络请求覆盖阅读进度
+    await _loadBookInfo();
   }
 
   /// 将数据库 Book 转换为实体 Book
@@ -117,10 +139,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
     );
   }
 
-  void _loadBookInfo() {
+  Future<void> _loadBookInfo() async {
     final searchBook = widget.searchBook;
     if (searchBook != null) {
-      context.read<BookDetailProvider>().loadBookInfo(
+      await context.read<BookDetailProvider>().loadBookInfo(
             searchBook: searchBook,
             source: widget.source,
           );
@@ -464,7 +486,12 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 source: widget.source,
               ),
       ),
-    );
+    ).then((_) {
+      // 从正文页返回后，刷新书籍数据（阅读进度、目录等）
+      if (mounted) {
+        _loadBookData();
+      }
+    });
   }
 
   void _showChapterList(Book book) async {
@@ -521,7 +548,12 @@ class _BookInfoPageState extends State<BookInfoPage> {
                     initialChapterIndex: chapterIndex,
                   ),
           ),
-        );
+        ).then((_) {
+          // 从正文页返回后，刷新书籍数据
+          if (mounted) {
+            _loadBookData();
+          }
+        });
       }
     });
   }
@@ -541,6 +573,22 @@ class _BookInfoPageState extends State<BookInfoPage> {
     } else {
       final added = await provider.addToBookshelf();
       if (added && mounted) {
+        // 迁移临时进度到数据库
+        final bookUrl = provider.book?.bookUrl ?? '';
+        final tempProgress = TempProgressManager().getProgress(bookUrl);
+        if (tempProgress != null) {
+          final db = context.read<AppDatabase>();
+          final bookDao = BookDao(db);
+          await bookDao.updateBookProgress(
+            bookUrl,
+            tempProgress['chapterIndex'] as int? ?? 0,
+            tempProgress['chapterPos'] as int? ?? 0,
+            tempProgress['chapterTitle'] as String?,
+          );
+          TempProgressManager().clear(bookUrl);
+          LogHelper.info('[BookInfoPage] 临时进度已迁移到数据库: $bookUrl');
+        }
+
         // 同步添加到书架内存列表并刷新 UI
         if (provider.book != null) {
           context.read<BookshelfProvider>().addBookToList(provider.book!);

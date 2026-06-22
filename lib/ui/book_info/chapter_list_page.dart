@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../providers/chapter_provider.dart';
+import '../../data/database/app_database.dart' hide Book, BookSource;
+import '../../data/dao/book_dao.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
+import '../../utils/logger.dart';
 
 class ChapterListPage extends StatefulWidget {
   final Book book;
@@ -37,6 +40,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
   void initState() {
     super.initState();
     _currentChapterIndex = widget.currentChapterIndex;
+    LogHelper.debug('[ChapterListPage] initState: bookUrl=${widget.book.bookUrl}, currentChapterIndex=$_currentChapterIndex');
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadChapters();
@@ -49,16 +53,51 @@ class _ChapterListPageState extends State<ChapterListPage> {
     super.dispose();
   }
 
-  void _loadChapters() {
-    context.read<ChapterProvider>().loadChapters(
+  void _loadChapters() async {
+    LogHelper.debug('[ChapterListPage] _loadChapters 开始, 当前 _currentChapterIndex=$_currentChapterIndex');
+
+    // 加载章节列表
+    await context.read<ChapterProvider>().loadChapters(
           book: widget.book,
           source: widget.source,
         );
+
+    LogHelper.debug('[ChapterListPage] _loadChapters 完成, 章节数=${context.read<ChapterProvider>().totalChapters}');
+
+    // 从数据库读取最新的阅读进度（durChapterIndex 可能已变化）
+    _refreshCurrentChapterIndex();
+  }
+
+  /// 从数据库刷新当前阅读章节索引
+  void _refreshCurrentChapterIndex() async {
+    try {
+      final db = context.read<AppDatabase>();
+      final bookDao = BookDao(db);
+      final dbBook = await bookDao.getBookByUrl(widget.book.bookUrl);
+      if (dbBook != null && mounted) {
+        final newIndex = dbBook.durChapterIndex;
+        if (newIndex != _currentChapterIndex) {
+          LogHelper.info('[ChapterListPage] 刷新阅读进度: $_currentChapterIndex -> $newIndex');
+          setState(() {
+            _currentChapterIndex = newIndex;
+          });
+          // 滚动到新的当前章节
+          _scrollToCurrentChapter();
+        }
+      }
+    } catch (e) {
+      LogHelper.error('[ChapterListPage] 刷新阅读进度失败', error: e);
+    }
   }
 
   /// 尝试滚动到当前章节（带重试机制）
   void _scrollToCurrentChapter({int retryCount = 0}) {
-    if (_currentChapterIndex < 0) return;
+    if (_currentChapterIndex < 0) {
+      LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: _currentChapterIndex=$_currentChapterIndex, 跳过');
+      return;
+    }
+
+    LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: _currentChapterIndex=$_currentChapterIndex, retry=$retryCount');
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -66,27 +105,38 @@ class _ChapterListPageState extends State<ChapterListPage> {
       if (!_scrollController.hasClients) {
         // ListView 尚未就绪，重试
         if (retryCount < 5) {
+          LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: ListView 未就绪, 重试 ${retryCount + 1}/5');
           _scrollToCurrentChapter(retryCount: retryCount + 1);
+        } else {
+          LogHelper.warning('[ChapterListPage] _scrollToCurrentChapter: ListView 未就绪, 已达最大重试次数');
         }
         return;
       }
 
       final provider = context.read<ChapterProvider>();
-      if (provider.totalChapters == 0) return;
+      if (provider.totalChapters == 0) {
+        LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: 章节数为0, 跳过');
+        return;
+      }
       final index = provider.isAscending
           ? _currentChapterIndex
           : provider.totalChapters - 1 - _currentChapterIndex;
+
+      LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: 计算索引=$index (isAscending=${provider.isAscending}, total=${provider.totalChapters})');
 
       if (index >= 0 && index < provider.totalChapters) {
         final targetOffset = (index * _chapterTileHeight).clamp(
           0.0,
           _scrollController.position.maxScrollExtent,
         );
+        LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: 滚动到 offset=$targetOffset');
         _scrollController.animateTo(
           targetOffset,
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeInOut,
         );
+      } else {
+        LogHelper.warning('[ChapterListPage] _scrollToCurrentChapter: 索引越界 index=$index, total=${provider.totalChapters}');
       }
     });
   }
@@ -101,6 +151,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
     if (provider.totalChapters != _lastChapterCount) {
       _lastChapterCount = provider.totalChapters;
       _autoScrolled = true;
+      LogHelper.debug('[ChapterListPage] _checkAndAutoScroll: 章节加载完成, 总数=${provider.totalChapters}, _currentChapterIndex=$_currentChapterIndex, 准备滚动');
       _scrollToCurrentChapter();
       // 异步查询缓存状态
       provider.checkCacheStatus();
@@ -219,6 +270,8 @@ class _ChapterListPageState extends State<ChapterListPage> {
   }
 
   Widget _buildChapterList(ChapterProvider provider) {
+    LogHelper.debug('[ChapterListPage] _buildChapterList: _currentChapterIndex=$_currentChapterIndex, 章节数=${provider.totalChapters}, 排序=${provider.isAscending ? "正序" : "倒序"}');
+
     return Column(
       children: [
         _buildChapterHeader(provider),
@@ -233,6 +286,11 @@ class _ChapterListPageState extends State<ChapterListPage> {
                   ? index
                   : provider.totalChapters - 1 - index;
               final isCurrent = originalIndex == _currentChapterIndex;
+
+              // 只在第一次找到当前章节时打印日志（避免刷屏）
+              if (isCurrent && index < 3) {
+                LogHelper.debug('[ChapterListPage] 高亮章节: originalIndex=$originalIndex, title=${chapter.title}');
+              }
 
               return _buildChapterItem(
                 chapter: chapter,

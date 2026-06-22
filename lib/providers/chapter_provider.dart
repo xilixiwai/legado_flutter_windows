@@ -63,25 +63,25 @@ class ChapterProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // ===== MVA 架构: memory → network (DB 禁止参与 UI) =====
+      // ===== MVA 架构: memory → UI（立即显示），network → 更新 memory，DB → 冷启动兜底 =====
 
-      // L1: 检查内存缓存（唯一 UI 数据源）
+      // L1: 检查内存缓存（唯一 UI 数据源，立即显示）
       final cachedChapters = BookChapterListService.getCachedChapters(book.bookUrl);
       if (cachedChapters != null && cachedChapters.isNotEmpty) {
         _chapters = cachedChapters;
         LogHelper.info('[loadChapters][$requestId] source=memory, count=${_chapters.length}');
-
-        // 异步检查更新（不阻塞 UI）
-        if (source != null) {
-          _checkUpdate(book, source);
-        }
         _isLoading = false;
-        notifyListeners();
-        LogHelper.info('[loadChapters][$requestId] FINISH (memory)');
+        notifyListeners(); // 立即显示 memory 数据
+
+        // 异步更新 network（不阻塞 UI）
+        if (source != null) {
+          _backgroundUpdate(book, source, requestId);
+        }
+        LogHelper.info('[loadChapters][$requestId] FINISH (memory, network 异步更新中)');
         return;
       }
 
-      // L2: 内存缓存未命中，从网络获取（唯一真实章节来源）
+      // L2: 内存缓存未命中，尝试从网络获取
       if (source != null) {
         LogHelper.info('[loadChapters][$requestId] memory 未命中，从 network 获取...');
         await _fetchChapters(book, source);
@@ -92,10 +92,27 @@ class ChapterProvider extends ChangeNotifier {
           LogHelper.info('[loadChapters][$requestId] FINISH (network)');
           return;
         }
-        _errorMessage = '网络获取章节失败';
-      } else {
-        _errorMessage = '未提供书源，无法获取章节';
       }
+
+      // L3: 网络失败或无书源，冷启动兜底从 DB（仅冷启动场景，不参与 UI 决策）
+      LogHelper.info('[loadChapters][$requestId] network 不可用，冷启动兜底从 DB...');
+      final dbChapters = await _loadFromDb(book.bookUrl);
+      if (dbChapters.isNotEmpty) {
+        _chapters = dbChapters;
+        LogHelper.info('[loadChapters][$requestId] source=db (冷启动兜底), count=${_chapters.length}');
+        _isLoading = false;
+        notifyListeners();
+
+        // 异步尝试 network 更新（不阻塞 UI）
+        if (source != null) {
+          _backgroundUpdate(book, source, requestId);
+        }
+        LogHelper.info('[loadChapters][$requestId] FINISH (db 冷启动兜底)');
+        return;
+      }
+
+      // 所有来源均无数据
+      _errorMessage = source != null ? '网络获取章节失败' : '未提供书源，无法获取章节';
     } catch (e) {
       _errorMessage = '加载章节失败: $e';
       LogHelper.error('[loadChapters][$requestId] ERROR: $e');
@@ -104,6 +121,84 @@ class ChapterProvider extends ChangeNotifier {
       notifyListeners();
       LogHelper.info('[loadChapters][$requestId] FINISH, finalCount=${_chapters.length}');
     }
+  }
+
+  /// 后台异步更新（不阻塞 UI）
+  Future<void> _backgroundUpdate(Book book, BookSource source, int requestId) async {
+    try {
+      LogHelper.info('[loadChapters][$requestId] 后台 network 更新开始...');
+      await _fetchChapters(book, source);
+      if (_chapters.isNotEmpty) {
+        LogHelper.info('[loadChapters][$requestId] 后台 network 更新完成, count=${_chapters.length}');
+        notifyListeners(); // 更新 UI
+      }
+    } catch (e) {
+      LogHelper.warning('[loadChapters][$requestId] 后台 network 更新失败: $e');
+    }
+  }
+
+  /// 从 DB 加载章节（冷启动兜底，必须经过 mapper 转换）
+  Future<List<BookChapter>> _loadFromDb(String bookUrl) async {
+    try {
+      final dbChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
+      if (dbChapters.isEmpty) return [];
+
+      // DB model → 必须经过 mapper 转换 → 再进入 memory
+      final chapters = dbChapters.map((db) => _dbToChapter(db)).toList();
+
+      // 校验转换后的章节
+      final validChapters = chapters.where((c) {
+        if (c.url.isEmpty || c.url.contains('/null')) {
+          LogHelper.warning('[DB→Memory] 跳过无效章节: url=${c.url}, title=${c.title}');
+          return false;
+        }
+        return true;
+      }).toList();
+
+      LogHelper.info('[DB→Memory] 转换完成: ${dbChapters.length} → ${validChapters.length} 有效章节');
+      return validChapters;
+    } catch (e) {
+      LogHelper.error('[DB→Memory] 加载失败: $e');
+      return [];
+    }
+  }
+
+  /// DB model → Chapter 转换器（禁止 DB model 直接进入 UI）
+  BookChapter _dbToChapter(dynamic db) {
+    return BookChapter(
+      url: db.url ?? '',
+      title: db.title ?? '',
+      isVolume: db.isVolume ?? false,
+      baseUrl: db.baseUrl ?? '',
+      bookUrl: db.bookUrl ?? '',
+      index: db.index ?? 0,
+      isVip: db.isVip ?? false,
+      isPay: db.isPay ?? false,
+      resourceUrl: db.resourceUrl,
+      tag: db.tag,
+      wordCount: db.wordCount,
+      start: db.start,
+      end: db.end,
+      startFragmentId: db.startFragmentId,
+      endFragmentId: db.endFragmentId,
+      level: db.level ?? 1,
+      parentId: db.parentId,
+      variable: db.variable,
+      imageUrls: _parseImageUrls(db.imageUrls),
+    );
+  }
+
+  /// 解析图片 URL 列表（从 JSON 字符串）
+  List<String> _parseImageUrls(dynamic json) {
+    if (json == null) return [];
+    if (json is List) return json.map((e) => e.toString()).toList();
+    if (json is String && json.isNotEmpty) {
+      try {
+        final list = jsonDecode(json);
+        if (list is List) return list.map((e) => e.toString()).toList();
+      } catch (_) {}
+    }
+    return [];
   }
 
   Future<void> _fetchChapters(Book book, BookSource source) async {
@@ -175,32 +270,6 @@ class ChapterProvider extends ChangeNotifier {
       LogHelper.debug('更新书籍最新章节: ${latestChapter.title}');
     } catch (e) {
       LogHelper.error('更新书籍最新章节失败', error: e);
-    }
-  }
-
-  Future<void> _checkUpdate(Book book, BookSource source) async {
-    try {
-      LogHelper.debug('检查章节更新: ${book.name}');
-
-      final remoteChapters = await BookChapterListService.getChapterList(
-        source: source,
-        book: book,
-        cacheDao: _cacheDao,
-      );
-
-      if (remoteChapters.isNotEmpty) {
-        _newChapterCount = BookChapterListService.getNewChapterCount(
-          localChapters: _chapters,
-          remoteChapters: remoteChapters,
-        );
-
-        if (_newChapterCount > 0) {
-          LogHelper.info('发现 $_newChapterCount 个新章节');
-          notifyListeners();
-        }
-      }
-    } catch (e) {
-      LogHelper.warning('检查章节更新失败', error: e);
     }
   }
 

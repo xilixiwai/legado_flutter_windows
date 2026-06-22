@@ -184,11 +184,13 @@ class ChapterProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      LogHelper.info('[ChapterProvider] 调用 ChapterService.fetch, bookUrl=$bookUrl');
       final chapters = await ChapterService.fetch(
         source: source,
         book: book,
         forceRefresh: forceRefresh,
       );
+      LogHelper.info('[ChapterProvider] ChapterService.fetch 返回: ${chapters.length}章');
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
       _isDescending = false;

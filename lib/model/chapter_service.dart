@@ -28,19 +28,26 @@ class ChapterService {
       LogHelper.debug('[ChapterService] 强制刷新，已清除 LRU 缓存');
     }
 
+    LogHelper.info('[ChapterService] 开始获取: bookUrl=${book.bookUrl}, forceRefresh=$forceRefresh');
     final chapters = await BookChapterListService.getChapterList(
       source: source,
       book: book,
       forceRefresh: forceRefresh,
     );
+    LogHelper.info('[ChapterService] getChapterList 返回: ${chapters.length}章');
 
     // 过滤非法 URL
     final valid = chapters.where((c) {
       return c.url.isNotEmpty && !c.url.contains('/null');
     }).toList();
 
+    if (valid.length != chapters.length) {
+      LogHelper.warning('[ChapterService] URL过滤: ${chapters.length} → ${valid.length}, 丢弃${chapters.length - valid.length}章');
+    }
+
     // 写入 MemoryStore
     MemoryStore.set(book.bookUrl, valid);
+    LogHelper.info('[ChapterService] fetch 返回: ${valid.length}章');
 
     return valid;
   }

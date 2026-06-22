@@ -453,26 +453,45 @@ class AnalyzeRule {
       if (isIIFE) {
         // 已经是 IIFE，将返回值赋给全局变量
         wrappedCode = '__js_result__ = $trimmedCode;';
-      } else if (trimmedCode.contains('return ')) {
-        // 包含 return 但不是 IIFE，包装成 IIFE 并赋值
-        wrappedCode = '__js_result__ = (function() { $trimmedCode })();';
       } else {
-        // 没有 return，直接执行
-        wrappedCode = trimmedCode;
+        // 统一包装成 IIFE，将返回值赋给全局变量
+        // 有 return 时正常返回；无 return 时返回 undefined（后续归一化处理）
+        wrappedCode = '__js_result__ = (function() { $trimmedCode })();';
       }
 
       runtime.evaluate(wrappedCode);
 
       // 从全局变量获取结果
       var jsResult = runtime.evaluate('__js_result__');
-      if (jsResult == null) {
-        return '';
+      var jsResultStr = jsResult?.toString() ?? '';
+
+      // 如果 IIFE 返回 null/undefined（无 return 的 JS），尝试给最后一行加 return 重试
+      if (!isIIFE && (jsResult == null || jsResultStr == 'null' || jsResultStr == 'undefined')) {
+        final lines = trimmedCode.split('\n');
+        if (lines.isNotEmpty) {
+          var lastIdx = lines.length - 1;
+          while (lastIdx > 0 && lines[lastIdx].trim().isEmpty) lastIdx--;
+          final lastLine = lines[lastIdx].trim();
+          // 仅对表达式语句加 return（跳过声明/控制流）
+          if (lastLine.isNotEmpty &&
+              !lastLine.startsWith('var ') &&
+              !lastLine.startsWith('let ') &&
+              !lastLine.startsWith('const ') &&
+              !lastLine.startsWith('if ') &&
+              !lastLine.startsWith('for ') &&
+              !lastLine.startsWith('while ') &&
+              !lastLine.startsWith('return ')) {
+            lines[lastIdx] = 'return $lastLine';
+            final retryCode = '__js_result__ = (function() { ${lines.join('\n')} })();';
+            runtime.evaluate(retryCode);
+            jsResult = runtime.evaluate('__js_result__');
+            jsResultStr = jsResult?.toString() ?? '';
+          }
+        }
       }
 
-      final jsResultStr = jsResult.toString();
-
-      // flutter_js 可能将 JS 的 null 返回为字符串 "null"
-      if (jsResultStr == 'null' || jsResultStr == 'undefined') {
+      // 归一化：null/undefined/空 → ''
+      if (jsResult == null || jsResultStr == 'null' || jsResultStr == 'undefined' || jsResultStr.isEmpty) {
         return '';
       }
 

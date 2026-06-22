@@ -203,9 +203,9 @@ class AnalyzeUrl {
           response = await dio.get(url, options: options);
         }
 
-        // ===== 诊断日志 4/5: 服务器响应 =====
+        // ===== 诊断日志 4/5: 服务器响应（完整打印） =====
         final responseStr = response.data?.toString() ?? '';
-        LogHelper.info('[CONTENT] response: statusCode=${response.statusCode}, length=${responseStr.length}, preview=${responseStr.length > 300 ? '${responseStr.substring(0, 300)}...' : responseStr}');
+        LogHelper.info('[CONTENT] response: statusCode=${response.statusCode}, body=$responseStr');
         return responseStr;
       } catch (e) {
         LogHelper.networkError(url, e);

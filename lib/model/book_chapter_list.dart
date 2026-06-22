@@ -596,6 +596,10 @@ class BookChapterListService {
   }
 
   static String _getAbsoluteUrl(String url, String baseUrl) {
+    // 过滤无效 URL（防止 "null"/"undefined" 被当成合法路径）
+    if (url.isEmpty || url == 'null' || url == 'undefined') {
+      return '';
+    }
     return UrlUtils.absolute(url, baseUrl);
   }
 

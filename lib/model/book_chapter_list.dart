@@ -84,6 +84,10 @@ class BookChapterListService {
           // 回填内存缓存
           _evictIfNeeded();
           _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
+          // ===== 诊断日志 3/3: 读取缓存后 =====
+          if (chapters.isNotEmpty) {
+            LogHelper.info('[CACHE_LOAD] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}');
+          }
           LogHelper.info('[目录缓存] 命中持久化缓存: ${book.name} (${chapters.length} 章), 跳过网络请求');
           return chapters;
         } catch (e) {
@@ -199,6 +203,11 @@ class BookChapterListService {
 
     LogHelper.info('章节目录获取完成: 共 ${pageCount} 页, ${chapters.length} 章');
 
+    // ===== 诊断日志 1/3: TOC 解析完成后 =====
+    if (chapters.isNotEmpty) {
+      LogHelper.info('[TOC] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}');
+    }
+
     // 写入内存缓存
     if (chapters.isNotEmpty) {
       final cacheKey = _cacheKey(book.bookUrl);
@@ -209,6 +218,8 @@ class BookChapterListService {
 
     // 写入持久化缓存（永不过期，仅用户手动刷新时更新）
     if (cacheDao != null && chapters.isNotEmpty) {
+      // ===== 诊断日志 2/3: 写入缓存前 =====
+      LogHelper.info('[CACHE_SAVE] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}');
       final key = _cacheKey(book.bookUrl);
       final jsonStr = json.encode(chapters.map((c) => c.toJson()).toList());
       await cacheDao.saveCache(key, jsonStr, 0);  // deadline=0 表示永不过期

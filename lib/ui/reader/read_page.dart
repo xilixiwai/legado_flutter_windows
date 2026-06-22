@@ -37,6 +37,7 @@ import '../../providers/replace_rule_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../model/chapter_preloader.dart';
 import '../../model/book_content.dart';
+import '../../model/temp_progress_manager.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
@@ -266,8 +267,21 @@ class _ReadPageState extends State<ReadPage> {
       // 如果指定了 initialChapterIndex，使用它
       _currentChapterIndex = widget.initialChapterIndex;
     } else {
-      // 否则从 book 的阅读进度恢复
-      _currentChapterIndex = widget.book.durChapterIndex;
+      // 检查是否在书架中，如果不在则从临时进度恢复
+      final bookshelf = context.read<BookshelfProvider>();
+      if (!bookshelf.hasBook(widget.book.bookUrl)) {
+        // 不在书架中，从临时进度恢复
+        final tempProgress = TempProgressManager().getProgress(widget.book.bookUrl);
+        if (tempProgress != null) {
+          _currentChapterIndex = tempProgress['chapterIndex'] as int? ?? 0;
+          LogHelper.info('[Reader] 从临时进度恢复: 章节=$_currentChapterIndex');
+        } else {
+          _currentChapterIndex = widget.book.durChapterIndex;
+        }
+      } else {
+        // 在书架中，从 book 的阅读进度恢复
+        _currentChapterIndex = widget.book.durChapterIndex;
+      }
       if (_currentChapterIndex < 0) _currentChapterIndex = 0;
     }
 
@@ -1352,6 +1366,11 @@ class _ReadPageState extends State<ReadPage> {
     // 优先使用本会话中记录的页码
     if (_chapterPagePositions.containsKey(_currentChapterIndex)) {
       return _chapterPagePositions[_currentChapterIndex]!.clamp(0, _pages.length - 1);
+    }
+    // 从临时进度恢复（不在书架中的书籍）
+    final tempProgress = TempProgressManager().getProgress(widget.book.bookUrl);
+    if (tempProgress != null && _currentChapterIndex == (tempProgress['chapterIndex'] as int? ?? 0)) {
+      return (tempProgress['chapterPos'] as int? ?? 0).clamp(0, _pages.length - 1);
     }
     // 从数据库恢复当前章的位置
     if (_currentChapterIndex == widget.book.durChapterIndex) {

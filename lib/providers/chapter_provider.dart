@@ -53,6 +53,9 @@ class ChapterProvider extends ChangeNotifier {
     BookSource? source,
     bool forceRefresh = false,
   }) async {
+    final requestId = DateTime.now().microsecondsSinceEpoch;
+    LogHelper.info('[loadChapters][$requestId] START book=${book.name}, forceRefresh=$forceRefresh, source=${source?.bookSourceUrl ?? "null"}');
+
     _currentBook = book;
     _isLoading = true;
     _errorMessage = null;
@@ -60,14 +63,12 @@ class ChapterProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      LogHelper.info('加载章节: book=${book.name}, forceRefresh=$forceRefresh');
-
       if (!forceRefresh) {
         // 优先检查 BookChapterListService 的内存缓存（目录获取时已缓存）
         final cachedChapters = BookChapterListService.getCachedChapters(book.bookUrl);
         if (cachedChapters != null && cachedChapters.isNotEmpty) {
           _chapters = cachedChapters;
-          LogHelper.debug('从内存缓存加载 ${_chapters.length} 章');
+          LogHelper.info('[loadChapters][$requestId] source=memory, count=${_chapters.length}');
 
           // 异步检查更新
           if (source != null) {
@@ -75,6 +76,7 @@ class ChapterProvider extends ChangeNotifier {
           }
           _isLoading = false;
           notifyListeners();
+          LogHelper.info('[loadChapters][$requestId] FINISH (memory)');
           return;
         }
 
@@ -82,7 +84,7 @@ class ChapterProvider extends ChangeNotifier {
         final dbChapters = await _chapterDao.getChaptersByBookUrl(book.bookUrl);
         if (dbChapters.isNotEmpty) {
           _chapters = dbChapters.map((db) => _fromDbModel(db)).toList();
-          LogHelper.debug('从数据库加载 ${_chapters.length} 章');
+          LogHelper.info('[loadChapters][$requestId] source=db, count=${_chapters.length}');
 
           // 异步检查更新
           if (source != null) {
@@ -90,23 +92,27 @@ class ChapterProvider extends ChangeNotifier {
           }
           _isLoading = false;
           notifyListeners();
+          LogHelper.info('[loadChapters][$requestId] FINISH (db)');
           return;
         }
       }
 
       // 从网络获取
       if (source != null) {
+        LogHelper.info('[loadChapters][$requestId] source=network, 开始获取...');
         await _fetchChapters(book, source);
+        LogHelper.info('[loadChapters][$requestId] source=network, count=${_chapters.length}');
       } else {
-        LogHelper.warning('未提供书源，无法从网络获取章节');
+        LogHelper.warning('[loadChapters][$requestId] 未提供书源，无法从网络获取章节');
         _errorMessage = '未提供书源';
       }
     } catch (e) {
       _errorMessage = '加载章节失败: $e';
-      LogHelper.error('加载章节失败', error: e);
+      LogHelper.error('[loadChapters][$requestId] ERROR: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
+      LogHelper.info('[loadChapters][$requestId] FINISH, finalCount=${_chapters.length}');
     }
   }
 

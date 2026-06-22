@@ -486,17 +486,17 @@ class _ReadPageState extends State<ReadPage> {
         // 恢复上次阅读进度（在线书源）
         // 如果指定了 initialChapterIndex（从目录点击跳转），使用它
         if (widget.initialChapterIndex > 0) {
-          LogHelper.debug('[Reader] 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
+          LogHelper.info('[Restore] 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
           _currentChapterIndex = widget.initialChapterIndex;
         } else {
           // 始终从 book 的 durChapterIndex 恢进度（不论 rememberPosition 设置）
           final savedIndex = widget.book.durChapterIndex;
-          LogHelper.debug('[Reader] 恢复在线进度: savedIndex=$savedIndex, 当前chapter=$_currentChapterIndex, 总章节=$_chapterCount');
+          LogHelper.info('[Restore] chaptersLoaded=true, chapterCount=$_chapterCount, savedIndex=$savedIndex');
           if (savedIndex > 0 && savedIndex < _chapterCount) {
             _currentChapterIndex = savedIndex;
-            LogHelper.debug('[Reader] 恢复在线进度: 已恢复到章节 $_currentChapterIndex');
+            LogHelper.info('[Restore] 成功恢复到章节 $_currentChapterIndex');
           } else {
-            LogHelper.debug('[Reader] 恢复在线进度: savedIndex 无效或为0，保持当前章节 $_currentChapterIndex');
+            LogHelper.info('[Restore] savedIndex=$savedIndex 无效或为0，保持当前章节 $_currentChapterIndex');
           }
         }
         if (mounted) setState(() {
@@ -582,15 +582,14 @@ class _ReadPageState extends State<ReadPage> {
         // 恢复上次阅读章节
         // 如果指定了 initialChapterIndex（从目录点击跳转），跳过进度恢复
         if (widget.initialChapterIndex > 0) {
-          LogHelper.debug('[Reader] 跳过进度恢复: 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
+          LogHelper.info('[Restore] 跳过进度恢复: 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
         } else if (_config.rememberPosition) {
           final savedIndex = widget.book.durChapterIndex;
           final savedTitle = widget.book.durChapterTitle;
           final savedChapterNum = savedTitle != null ? _extractChapterNumber(savedTitle) : null;
-          // 诊断日志：记录恢复的详细信息
-          LogHelper.debug('[Reader] 恢复进度: 索引=$savedIndex, 标题=$savedTitle, 章节号=$savedChapterNum, 列表长度=${_chapters.length}');
+          LogHelper.info('[Restore] chaptersLoaded=true, chapterCount=${_chapters.length}, savedIndex=$savedIndex, savedTitle=$savedTitle');
           if (savedIndex >= 0 && savedIndex < _chapters.length) {
-            LogHelper.debug('[Reader] 恢复进度: 当前索引对应标题=${_chapters[savedIndex].title}');
+            LogHelper.debug('[Restore] 当前索引对应标题=${_chapters[savedIndex].title}');
           }
 
           if (savedIndex >= 0 && savedIndex < _chapterCount) {
@@ -600,24 +599,24 @@ class _ReadPageState extends State<ReadPage> {
             if (savedTitle != null && savedTitle.isNotEmpty && _chapters.isNotEmpty) {
               final currentTitle = _chapters[_currentChapterIndex].title;
               if (savedTitle != currentTitle) {
-                LogHelper.warning('[Reader] 恢复进度: 章节标题不匹配: "$savedTitle" vs "$currentTitle"');
+                LogHelper.warning('[Restore] 章节标题不匹配: "$savedTitle" vs "$currentTitle"');
 
                 // 使用智能匹配查找正确的章节
                 final correctedIndex = _findChapterByTitle(savedTitle);
                 if (correctedIndex != -1) {
                   _currentChapterIndex = correctedIndex;
-                  LogHelper.debug('[Reader] 恢复进度: 已修正到章节 $_currentChapterIndex');
+                  LogHelper.info('[Restore] 已修正到章节 $_currentChapterIndex');
                 } else {
-                  LogHelper.debug('[Reader] 恢复进度: 未找到匹配章节，使用原索引 $_currentChapterIndex');
+                  LogHelper.info('[Restore] 未找到匹配章节，使用原索引 $_currentChapterIndex');
                 }
               }
             }
-            LogHelper.debug('[Reader] 恢复进度: 已恢复到章节 $_currentChapterIndex');
+            LogHelper.info('[Restore] 最终章节=$_currentChapterIndex');
           } else {
-            LogHelper.debug('[Reader] 恢复进度: savedIndex 无效，保持当前章节 $_currentChapterIndex');
+            LogHelper.info('[Restore] savedIndex=$savedIndex 无效 (chapterCount=${_chapters.length})，保持当前章节 $_currentChapterIndex');
           }
         } else {
-          LogHelper.debug('[Reader] 恢复进度: rememberPosition=false，跳过恢复');
+          LogHelper.info('[Restore] rememberPosition=false，跳过恢复');
         }
         await _loadChapterContent();
         // 启动分批预加载字数

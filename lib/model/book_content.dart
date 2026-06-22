@@ -78,6 +78,12 @@ class BookContentService {
       return null;
     }
 
+    // ===== URL null 验证 =====
+    if (chapter.url.isEmpty || chapter.url.contains('/null')) {
+      LogHelper.error('[CONTENT] 章节 URL 无效: url=${chapter.url}, title=${chapter.title}');
+      return null;
+    }
+
     // ===== 诊断日志 1/5: Chapter 对象完整内容 =====
     LogHelper.info('[CONTENT] chapter: url=${chapter.url}, title=${chapter.title}, index=${chapter.index}, variable=${chapter.variable}');
     // ===== 诊断日志 5/5: ruleContent 原始配置 =====

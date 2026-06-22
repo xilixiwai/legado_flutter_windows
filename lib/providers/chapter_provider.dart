@@ -63,67 +63,38 @@ class ChapterProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // ===== 正确加载顺序: memory → network → db (fallback only) =====
+      // ===== MVA 架构: memory → network (DB 禁止参与 UI) =====
 
-      if (!forceRefresh) {
-        // L1: 检查内存缓存（最高优先级）
-        final cachedChapters = BookChapterListService.getCachedChapters(book.bookUrl);
-        if (cachedChapters != null && cachedChapters.isNotEmpty) {
-          _chapters = cachedChapters;
-          LogHelper.info('[loadChapters][$requestId] source=memory, count=${_chapters.length}');
+      // L1: 检查内存缓存（唯一 UI 数据源）
+      final cachedChapters = BookChapterListService.getCachedChapters(book.bookUrl);
+      if (cachedChapters != null && cachedChapters.isNotEmpty) {
+        _chapters = cachedChapters;
+        LogHelper.info('[loadChapters][$requestId] source=memory, count=${_chapters.length}');
 
-          // 异步检查更新
-          if (source != null) {
-            _checkUpdate(book, source);
-          }
-          _isLoading = false;
-          notifyListeners();
-          LogHelper.info('[loadChapters][$requestId] FINISH (memory)');
-          return;
-        }
-
-        // L2: 内存缓存未命中，优先从网络获取（如果有书源）
+        // 异步检查更新（不阻塞 UI）
         if (source != null) {
-          LogHelper.info('[loadChapters][$requestId] memory 未命中，尝试 network...');
-          try {
-            await _fetchChapters(book, source);
-            if (_chapters.isNotEmpty) {
-              LogHelper.info('[loadChapters][$requestId] source=network, count=${_chapters.length}');
-              _isLoading = false;
-              notifyListeners();
-              LogHelper.info('[loadChapters][$requestId] FINISH (network)');
-              return;
-            }
-          } catch (e) {
-            LogHelper.warning('[loadChapters][$requestId] network 失败，降级到 db: $e');
-          }
+          _checkUpdate(book, source);
         }
+        _isLoading = false;
+        notifyListeners();
+        LogHelper.info('[loadChapters][$requestId] FINISH (memory)');
+        return;
+      }
 
-        // L3: 网络失败或无书源，降级到数据库（仅作为 fallback）
-        final dbChapters = await _chapterDao.getChaptersByBookUrl(book.bookUrl);
-        if (dbChapters.isNotEmpty) {
-          _chapters = dbChapters.map((db) => _fromDbModel(db)).toList();
-          LogHelper.info('[loadChapters][$requestId] source=db (fallback), count=${_chapters.length}');
-
-          // 异步检查更新
-          if (source != null) {
-            _checkUpdate(book, source);
-          }
-          _isLoading = false;
-          notifyListeners();
-          LogHelper.info('[loadChapters][$requestId] FINISH (db fallback)');
-          return;
-        }
-      } else {
-        // forceRefresh: 直接从网络获取
-        if (source != null) {
-          LogHelper.info('[loadChapters][$requestId] forceRefresh, 从 network 获取...');
-          await _fetchChapters(book, source);
+      // L2: 内存缓存未命中，从网络获取（唯一真实章节来源）
+      if (source != null) {
+        LogHelper.info('[loadChapters][$requestId] memory 未命中，从 network 获取...');
+        await _fetchChapters(book, source);
+        if (_chapters.isNotEmpty) {
           LogHelper.info('[loadChapters][$requestId] source=network, count=${_chapters.length}');
-        } else {
-          LogHelper.warning('[loadChapters][$requestId] 未提供书源，无法从网络获取章节');
-          _errorMessage = '未提供书源';
+          _isLoading = false;
+          notifyListeners();
+          LogHelper.info('[loadChapters][$requestId] FINISH (network)');
+          return;
         }
+        _errorMessage = '网络获取章节失败';
+      } else {
+        _errorMessage = '未提供书源，无法获取章节';
       }
     } catch (e) {
       _errorMessage = '加载章节失败: $e';
@@ -145,13 +116,28 @@ class ChapterProvider extends ChangeNotifier {
     );
 
     if (chapters.isNotEmpty) {
-      _chapters = chapters;
+      // ===== Chapter 对象强约束: 过滤无效章节 =====
+      final validChapters = chapters.where((c) {
+        if (c.url.isEmpty || c.url.contains('/null')) {
+          LogHelper.warning('[章节验证] 跳过无效章节: url=${c.url}, title=${c.title}');
+          return false;
+        }
+        return true;
+      }).toList();
 
-      // 保存到数据库
-      await _saveChapters(chapters);
+      if (validChapters.isEmpty) {
+        LogHelper.error('[章节验证] 所有章节 URL 均无效');
+        _errorMessage = '章节数据异常，请检查书源';
+        return;
+      }
+
+      _chapters = validChapters;
+
+      // 保存到数据库（仅有效章节）
+      await _saveChapters(validChapters);
 
       // 更新书籍的最新章节信息
-      await _updateBookLatestChapter(book, chapters);
+      await _updateBookLatestChapter(book, validChapters);
     }
   }
 
@@ -306,30 +292,6 @@ class ChapterProvider extends ChangeNotifier {
     }
   }
 
-  BookChapter _fromDbModel(dynamic dbChapter) {
-    return BookChapter(
-      url: dbChapter.url,
-      title: dbChapter.title ?? '',
-      isVolume: dbChapter.isVolume ?? false,
-      baseUrl: dbChapter.baseUrl ?? '',
-      bookUrl: dbChapter.bookUrl ?? '',
-      index: dbChapter.index ?? 0,
-      isVip: dbChapter.isVip ?? false,
-      isPay: dbChapter.isPay ?? false,
-      resourceUrl: dbChapter.resourceUrl,
-      tag: dbChapter.tag,
-      wordCount: dbChapter.wordCount,
-      start: dbChapter.start,
-      end: dbChapter.end,
-      startFragmentId: dbChapter.startFragmentId,
-      endFragmentId: dbChapter.endFragmentId,
-      level: dbChapter.level ?? 1,
-      parentId: dbChapter.parentId,
-      variable: dbChapter.variable,
-      imageUrls: _parseImageUrls(dbChapter.imageUrls),
-    );
-  }
-
   ChaptersCompanion _toCompanion(BookChapter chapter) {
     return ChaptersCompanion.insert(
       url: chapter.url,
@@ -352,19 +314,6 @@ class ChapterProvider extends ChangeNotifier {
       variable: Value(chapter.variable),
       imageUrls: Value(_encodeImageUrls(chapter.imageUrls)),
     );
-  }
-
-  /// 解析图片 URL 列表（从 JSON 字符串）
-  List<String> _parseImageUrls(dynamic json) {
-    if (json == null) return [];
-    if (json is List) return json.map((e) => e.toString()).toList();
-    if (json is String && json.isNotEmpty) {
-      try {
-        final list = jsonDecode(json);
-        if (list is List) return list.map((e) => e.toString()).toList();
-      } catch (_) {}
-    }
-    return [];
   }
 
   /// 编码图片 URL 列表为 JSON 字符串

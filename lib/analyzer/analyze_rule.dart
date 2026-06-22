@@ -430,28 +430,34 @@ class AnalyzeRule {
         runtime.setGlobal(entry.key, entry.value);
       }
 
-      // 注入 book 对象
+      // 注入 book 对象（始终注入，防止 JS 引用 book.kind 等时报错）
       if (_bookInfo.isNotEmpty) {
         final bookJs = _bookInfo.entries
             .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
             .join(', ');
         runtime.evaluate('var book = {$bookJs};');
+      } else {
+        runtime.evaluate('var book = {kind: "", name: ""};');
       }
 
-      // 注入 chapter 对象
+      // 注入 chapter 对象（始终注入）
       if (_chapterInfo.isNotEmpty) {
         final chapterJs = _chapterInfo.entries
             .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
             .join(', ');
         runtime.evaluate('var chapter = {$chapterJs};');
+      } else {
+        runtime.evaluate('var chapter = {title: "", url: ""};');
       }
 
-      // 注入 source 对象
+      // 注入 source 对象（始终注入）
       if (_sourceInfo.isNotEmpty) {
         final sourceJs = _sourceInfo.entries
             .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
             .join(', ');
         runtime.evaluate('var source = {$sourceJs};');
+      } else {
+        runtime.evaluate('var source = {};');
       }
 
       // 执行 JS 代码

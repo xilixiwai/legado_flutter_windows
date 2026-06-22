@@ -423,6 +423,10 @@ class BookChapterListService {
 
           if (chapterUrl.isNotEmpty) {
             final absoluteUrl = _getAbsoluteUrl(chapterUrl, book.tocUrl);
+            if (absoluteUrl.isEmpty) {
+              LogHelper.warning('章节URL解析为空，跳过: name=$chapterName, raw=$chapterUrl');
+              continue;
+            }
             chapterBatch.add('解析成功: name=$chapterName');
 
             chapters.add(BookChapter(

@@ -56,6 +56,7 @@ class ChapterProvider extends ChangeNotifier {
     _currentBook = book;
     _isLoading = true;
     _errorMessage = null;
+    _cacheStatus.clear(); // 切换书籍时清除旧的缓存状态，避免显示错误的云图标
     notifyListeners();
 
     try {

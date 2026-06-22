@@ -788,6 +788,14 @@ class _ReadPageState extends State<ReadPage> {
     }
   }
 
+  /// 重试加载当前章节内容（清除预加载缓存后重新请求）
+  Future<void> _retryLoadContent() async {
+    if (_onlineChapters != null && _currentChapterIndex < _onlineChapters!.length) {
+      _preloader.invalidate(_onlineChapters![_currentChapterIndex]);
+    }
+    await _loadChapterContent();
+  }
+
   Future<void> _loadChapterContent() async {
     // 确保在下一帧执行，避免布局冲突
     await Future.delayed(Duration.zero);
@@ -1710,6 +1718,7 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     if (_pages.isEmpty) {
+      final isOnline = widget.source != null;
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1723,12 +1732,20 @@ class _ReadPageState extends State<ReadPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                if (isOnline)
+                  ElevatedButton.icon(
+                    onPressed: _retryLoadContent,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('重试'),
+                  ),
+                if (isOnline) const SizedBox(width: 16),
                 if (_currentChapterIndex > 0)
                   ElevatedButton(
                     onPressed: _previousChapter,
                     child: const Text('上一章'),
                   ),
-                const SizedBox(width: 16),
+                if (_currentChapterIndex > 0 && _currentChapterIndex < _chapterCount - 1)
+                  const SizedBox(width: 16),
                 if (_currentChapterIndex < _chapterCount - 1)
                   ElevatedButton(
                     onPressed: _nextChapter,

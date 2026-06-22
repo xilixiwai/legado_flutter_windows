@@ -122,6 +122,15 @@ class ChapterPreloader {
     _loadingUrls.clear();
   }
 
+  /// 清除指定章节的缓存，下次加载时会重新请求网络
+  void invalidate(BookChapter chapter) {
+    final cacheKey = chapter.url;
+    _contentCache.remove(cacheKey);
+    _cacheTimestamps.remove(cacheKey);
+    _loadingUrls.remove(cacheKey);
+    LogHelper.debug('[预加载] 已清除章节缓存: ${chapter.title}');
+  }
+
   void clearBookCache(String bookUrl) {
     _contentCache.removeWhere((key, _) => key.startsWith(bookUrl));
     _cacheTimestamps.removeWhere((key, _) => key.startsWith(bookUrl));

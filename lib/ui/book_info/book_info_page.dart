@@ -673,6 +673,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
     // ===== 目录访问门禁 =====
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
+    LogHelper.info('[目录门禁] state=${state.state} ready=${state.isReady} count=${state.chapters?.length ?? 0} error=${state.error ?? "无"}');
 
     if (state.state == ChapterLoadState.loading) {
       ScaffoldMessenger.of(context).showSnackBar(

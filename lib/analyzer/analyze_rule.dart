@@ -106,17 +106,39 @@ class AnalyzeRule {
         continue;
       }
 
-      // 如果当前规则是 JS 模式，且有前一个规则的结果，注入为 result 变量
-      if (sourceRule.mode == AnalyzeMode.js && i > 0) {
-        // 获取前一个规则的结果
-        final prevResult = result?.toString() ?? '';
-        if (prevResult.isNotEmpty) {
-          _variables['result'] = prevResult;
-          LogHelper.debug('[链式规则] 注入 result: $prevResult');
+      // 注入 result 变量
+      // - 链式规则中：result 是前一个规则的结果
+      // - 非链式规则中：result 是当前内容（HTTP 响应体）
+      dynamic resultForJs;
+      if (sourceRule.mode == AnalyzeMode.js) {
+        if (i > 0) {
+          // 链式规则：使用前一个规则的结果
+          final prevResult = result?.toString() ?? '';
+          if (prevResult.isNotEmpty) {
+            resultForJs = prevResult;
+            LogHelper.debug('[链式规则] 注入 result: $prevResult');
+          }
+        } else {
+          // 非链式规则：使用当前内容
+          resultForJs = result?.toString() ?? '';
+          LogHelper.debug('[JS规则] 注入 result (content): ${resultForJs.length > 100 ? '${resultForJs.substring(0, 100)}...' : resultForJs}');
+        }
+        _variables['result'] = resultForJs ?? '';
+      }
+
+      final ruleResult = _applyRule(result, sourceRule, previousResult: resultForJs);
+
+      // 调试日志：追踪规则结果
+      if (sourceRule.mode == AnalyzeMode.js) {
+        LogHelper.debug('[getString] JS 规则结果类型: ${ruleResult?.runtimeType}');
+        LogHelper.debug('[getString] JS 规则结果长度: ${ruleResult?.toString().length ?? 0}');
+        if (ruleResult != null && ruleResult.toString().length > 100) {
+          LogHelper.debug('[getString] JS 规则结果预览: ${ruleResult.toString().substring(0, 100)}...');
+        } else {
+          LogHelper.debug('[getString] JS 规则结果内容: $ruleResult');
         }
       }
 
-      final ruleResult = _applyRule(result, sourceRule);
       if (ruleResult != null && ruleResult.toString().isNotEmpty) {
         var finalResult = ruleResult;
         if (sourceRule.replaceRegex != null) {
@@ -221,7 +243,7 @@ class AnalyzeRule {
     return [];
   }
 
-  dynamic _applyRule(dynamic content, SourceRule rule) {
+  dynamic _applyRule(dynamic content, SourceRule rule, {dynamic previousResult}) {
     try {
       // 处理 @put: 变量存储
       if (rule.rule.startsWith('@put:')) {
@@ -252,7 +274,7 @@ class AnalyzeRule {
       dynamic result;
       switch (rule.mode) {
         case AnalyzeMode.js:
-          result = _evalJS(processedRule, content);
+          result = _evalJS(processedRule, content, result: previousResult);
           break;
         case AnalyzeMode.json:
           result = _getJsonString(content, processedRule);
@@ -378,9 +400,10 @@ class AnalyzeRule {
     }
   }
 
-  String _evalJS(String code, dynamic content) {
+  String _evalJS(String code, dynamic content, {dynamic result}) {
     JsRuntime? runtime;
     try {
+      LogHelper.debug('[_evalJS] 开始执行，代码长度: ${code.length}');
       runtime = JsRuntime.acquire();
 
       // 将当前内容注入为 JS 变量
@@ -388,6 +411,18 @@ class AnalyzeRule {
       runtime.setGlobal('content', contentStr);
       if (_baseUrl != null) {
         runtime.setGlobal('baseUrl', _baseUrl!);
+      }
+
+      // 注入 result 变量（链式规则中前一个规则的结果）
+      final resultStr = result?.toString() ?? '';
+      runtime.setGlobal('result', resultStr);
+
+      // 调试日志
+      LogHelper.debug('[_evalJS] 注入 result 长度: ${resultStr.length}');
+      if (resultStr.length > 100) {
+        LogHelper.debug('[_evalJS] result 预览: ${resultStr.substring(0, 100)}...');
+      } else {
+        LogHelper.debug('[_evalJS] result 内容: $resultStr');
       }
 
       // 注入用户变量
@@ -419,21 +454,47 @@ class AnalyzeRule {
         runtime.evaluate('var source = {$sourceJs};');
       }
 
-      // 包装代码：如果代码没有 return，自动包装
+      // 执行 JS 代码
+      // 使用全局变量 __js_result__ 传递结果，避免 flutter_js 返回值问题
+      runtime.evaluate('var __js_result__ = null;');
+
       String wrappedCode;
       final trimmedCode = code.trim();
-      if (trimmedCode.contains('return ')) {
-        wrappedCode = '(function() { $trimmedCode })()';
+
+      // 检测代码是否已经是 IIFE 格式：(function(){...})()
+      final isIIFE = trimmedCode.startsWith('(function') && trimmedCode.endsWith(')()');
+
+      if (isIIFE) {
+        // 已经是 IIFE，将返回值赋给全局变量
+        wrappedCode = '__js_result__ = $trimmedCode;';
+      } else if (trimmedCode.contains('return ')) {
+        // 包含 return 但不是 IIFE，包装成 IIFE 并赋值
+        wrappedCode = '__js_result__ = (function() { $trimmedCode })();';
       } else {
+        // 没有 return，直接执行
         wrappedCode = trimmedCode;
       }
 
-      final result = runtime.evaluate(wrappedCode);
-      if (result == null) {
+      runtime.evaluate(wrappedCode);
+
+      // 从全局变量获取结果
+      var jsResult = runtime.evaluate('__js_result__');
+      if (jsResult == null) {
         LogHelper.warning('[JS] 执行结果为 null, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
         return '';
       }
-      return result.toString();
+
+      // 调试日志：JS 执行结果
+      final jsResultStr = jsResult.toString();
+      LogHelper.debug('[JS] 执行结果类型: ${jsResult.runtimeType}');
+      LogHelper.debug('[JS] 执行结果长度: ${jsResultStr.length}');
+      if (jsResultStr.length > 200) {
+        LogHelper.debug('[JS] 执行结果预览: ${jsResultStr.substring(0, 200)}...');
+      } else {
+        LogHelper.debug('[JS] 执行结果内容: $jsResultStr');
+      }
+
+      return jsResultStr;
     } catch (e) {
       LogHelper.warning('[JS] _evalJS 异常: $e, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
       return '';

@@ -39,8 +39,19 @@ class JsRuntime {
 
   void setGlobal(String name, dynamic value) {
     _globalVars[name] = value;
-    final jsonValue = json.encode(value);
-    evaluate('var $name = $jsonValue;');
+    // 对于字符串，直接设置，不进行 JSON 编码
+    if (value is String) {
+      // 使用 JSON 编码确保字符串中的特殊字符被正确处理
+      final escapedValue = value.replaceAll('\\', '\\\\')
+          .replaceAll("'", "\\'")
+          .replaceAll('\n', '\\n')
+          .replaceAll('\r', '\\r')
+          .replaceAll('\t', '\\t');
+      evaluate("var $name = '$escapedValue';");
+    } else {
+      final jsonValue = json.encode(value);
+      evaluate('var $name = $jsonValue;');
+    }
   }
 
   dynamic getGlobal(String name) {

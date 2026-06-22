@@ -128,17 +128,6 @@ class AnalyzeRule {
 
       final ruleResult = _applyRule(result, sourceRule, previousResult: resultForJs);
 
-      // 调试日志：追踪规则结果
-      if (sourceRule.mode == AnalyzeMode.js) {
-        LogHelper.debug('[getString] JS 规则结果类型: ${ruleResult?.runtimeType}');
-        LogHelper.debug('[getString] JS 规则结果长度: ${ruleResult?.toString().length ?? 0}');
-        if (ruleResult != null && ruleResult.toString().length > 100) {
-          LogHelper.debug('[getString] JS 规则结果预览: ${ruleResult.toString().substring(0, 100)}...');
-        } else {
-          LogHelper.debug('[getString] JS 规则结果内容: $ruleResult');
-        }
-      }
-
       if (ruleResult != null && ruleResult.toString().isNotEmpty) {
         var finalResult = ruleResult;
         if (sourceRule.replaceRegex != null) {
@@ -403,7 +392,6 @@ class AnalyzeRule {
   String _evalJS(String code, dynamic content, {dynamic result}) {
     JsRuntime? runtime;
     try {
-      LogHelper.debug('[_evalJS] 开始执行，代码长度: ${code.length}');
       runtime = JsRuntime.acquire();
 
       // 将当前内容注入为 JS 变量
@@ -416,14 +404,6 @@ class AnalyzeRule {
       // 注入 result 变量（链式规则中前一个规则的结果）
       final resultStr = result?.toString() ?? '';
       runtime.setGlobal('result', resultStr);
-
-      // 调试日志
-      LogHelper.debug('[_evalJS] 注入 result 长度: ${resultStr.length}');
-      if (resultStr.length > 100) {
-        LogHelper.debug('[_evalJS] result 预览: ${resultStr.substring(0, 100)}...');
-      } else {
-        LogHelper.debug('[_evalJS] result 内容: $resultStr');
-      }
 
       // 注入用户变量
       for (final entry in _variables.entries) {
@@ -486,23 +466,13 @@ class AnalyzeRule {
       // 从全局变量获取结果
       var jsResult = runtime.evaluate('__js_result__');
       if (jsResult == null) {
-        LogHelper.warning('[JS] 执行结果为 null, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
         return '';
       }
 
-      // 调试日志：JS 执行结果
       final jsResultStr = jsResult.toString();
-      LogHelper.debug('[JS] 执行结果类型: ${jsResult.runtimeType}');
-      LogHelper.debug('[JS] 执行结果长度: ${jsResultStr.length}');
-      if (jsResultStr.length > 200) {
-        LogHelper.debug('[JS] 执行结果预览: ${jsResultStr.substring(0, 200)}...');
-      } else {
-        LogHelper.debug('[JS] 执行结果内容: $jsResultStr');
-      }
 
       // flutter_js 可能将 JS 的 null 返回为字符串 "null"
       if (jsResultStr == 'null' || jsResultStr == 'undefined') {
-        LogHelper.warning('[JS] 结果为字面量 "$jsResultStr", 视为空, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
         return '';
       }
 

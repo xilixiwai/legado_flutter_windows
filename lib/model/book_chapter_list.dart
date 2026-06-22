@@ -316,29 +316,20 @@ class BookChapterListService {
   }) {
     var chapters = <BookChapter>[];
     bool shouldReverse = false;
+    var skipCount = 0;
+    var errorCount = 0;
+    var totalElements = 0;
 
     try {
-      LogHelper.debug('开始解析章节目录，内容长度: ${content.length}');
-
-      // 详细输出 tocRule 信息
-      LogHelper.debug('[目录] tocRule 对象: $tocRule');
-      LogHelper.debug('[目录] tocRule.chapterList: "${tocRule.chapterList}"');
-      LogHelper.debug('[目录] tocRule.chapterName: "${tocRule.chapterName}"');
-      LogHelper.debug('[目录] tocRule.chapterUrl: "${tocRule.chapterUrl}"');
+      LogHelper.info('[目录] 开始解析: 内容长度=${content.length}, tocUrl=${book.tocUrl}');
 
       final rule = AnalyzeRule(baseUrl: book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl);
       rule.setContent(content);
-
-      // 注入 book 对象供 JS 规则使用
       rule.setBook(_bookToJsMap(book));
 
-      LogHelper.debug('设置解析内容完成');
-
       var chapterListRule = tocRule.chapterList;
-      LogHelper.debug('chapterList 规则: "$chapterListRule"');
-
       if (chapterListRule == null || chapterListRule.isEmpty) {
-        LogHelper.warning('章节列表规则为空，无法解析');
+        LogHelper.warning('[目录] 章节列表规则为空，无法解析');
         return [];
       }
 
@@ -346,88 +337,59 @@ class BookChapterListService {
       if (chapterListRule.startsWith('-')) {
         shouldReverse = true;
         chapterListRule = chapterListRule.substring(1);
-        LogHelper.debug('[目录] 检测到反序标记，实际规则: "$chapterListRule"');
       }
 
-      LogHelper.debug('解析章节列表，规则: $chapterListRule');
       final chapterElements = rule.getStringList(chapterListRule);
-      LogHelper.debug('解析到 ${chapterElements.length} 个章节元素');
+      totalElements = chapterElements.length;
+      LogHelper.info('[目录] 规则匹配: $totalElements 个元素');
+
       if (chapterElements.isEmpty) {
-        LogHelper.warning('章节列表规则未匹配: $chapterListRule');
+        LogHelper.warning('[目录] 规则未匹配: $chapterListRule');
       }
 
-      // 检测是否为正则 AllInOne 模式（以 : 开头）
       final isRegexAllInOne = chapterListRule.startsWith(':');
-      final chapterBatch = BatchLogger('目录');
 
       for (var i = 0; i < chapterElements.length; i++) {
         final chapterElement = chapterElements[i];
         final isFirst = i == 0;
 
         try {
-          if (isFirst) {
-            LogHelper.debug('[目录] ========== 解析第一个章节 ==========');
-            LogHelper.debug('[目录] 元素内容: ${chapterElement.length > 200 ? chapterElement.substring(0, 200) : chapterElement}');
-          }
-
           String chapterName = '';
           String chapterUrl = '';
           String isVip = '';
           String isPay = '';
-          String updateTime = '';
           String tag = '';
           String wordCount = '';
 
           if (isRegexAllInOne) {
-            // 正则 AllInOne 模式：chapterElement 是匹配的字符串
-            // chapterName 和 chapterUrl 使用 $1, $2 语法提取捕获组
             final regexPattern = RegExp(chapterListRule.substring(1), dotAll: true);
             final match = regexPattern.firstMatch(content);
-
             if (match != null) {
-              // 提取捕获组
               final groups = <String>[];
               for (var g = 0; g <= match.groupCount; g++) {
                 groups.add(match.group(g) ?? '');
               }
-
-              // 解析 chapterName（可能是 $2 格式）
               chapterName = _replaceRegexGroups(tocRule.chapterName ?? '', groups);
-              // 解析 chapterUrl（可能是 $1 格式）
               chapterUrl = _replaceRegexGroups(tocRule.chapterUrl ?? '', groups);
             }
           } else {
-            // 标准模式：解析 HTML 元素
             final chapterRule = AnalyzeRule(baseUrl: book.tocUrl);
             chapterRule.setContent(chapterElement);
-
-            if (isFirst) {
-              LogHelper.debug('[目录] tocRule.chapterName: "${tocRule.chapterName}"');
-              LogHelper.debug('[目录] tocRule.chapterUrl: "${tocRule.chapterUrl}"');
-            }
 
             chapterName = _extractField(chapterRule, tocRule.chapterName, 'chapterName', verbose: isFirst);
             chapterUrl = _extractField(chapterRule, tocRule.chapterUrl, 'chapterUrl', verbose: isFirst);
             isVip = _extractField(chapterRule, tocRule.isVip, 'isVip');
             isPay = _extractField(chapterRule, tocRule.isPay, 'isPay');
-            updateTime = _extractField(chapterRule, tocRule.updateTime, 'updateTime');
             tag = _extractField(chapterRule, tocRule.tag, 'tag');
             wordCount = _extractField(chapterRule, tocRule.wordCount, 'wordCount');
-
-            if (isFirst) {
-              LogHelper.debug('[目录] 第一个章节名称: "$chapterName"');
-              LogHelper.debug('[目录] 第一个章节链接: "$chapterUrl"');
-              LogHelper.debug('[目录] ========== 第一个章节解析结束 ==========');
-            }
           }
 
           if (chapterUrl.isNotEmpty) {
             final absoluteUrl = _getAbsoluteUrl(chapterUrl, book.tocUrl);
             if (absoluteUrl.isEmpty) {
-              LogHelper.warning('章节URL解析为空，跳过: name=$chapterName, raw=$chapterUrl');
+              skipCount++;
               continue;
             }
-            chapterBatch.add('解析成功: name=$chapterName');
 
             chapters.add(BookChapter(
               url: absoluteUrl,
@@ -441,24 +403,28 @@ class BookChapterListService {
               wordCount: wordCount.isNotEmpty ? wordCount : null,
             ));
           } else {
-            LogHelper.warning('章节URL为空，跳过: name=$chapterName');
+            skipCount++;
           }
-        } catch (e, stackTrace) {
-          LogHelper.error('解析第 $i 个章节元素失败', error: e, stackTrace: stackTrace);
+        } catch (e) {
+          errorCount++;
+          // 仅前 3 条异常打印详情，其余聚合
+          if (errorCount <= 3) {
+            LogHelper.error('[目录] 解析第 $i 个章节失败', error: e);
+          }
         }
       }
-      chapterBatch.finish('共 ${chapters.length} 个章节');
     } catch (e, stackTrace) {
-      LogHelper.error('解析章节目录失败', error: e, stackTrace: stackTrace);
+      LogHelper.error('[目录] 解析章节目录失败', error: e, stackTrace: stackTrace);
     }
 
     // 反序处理
     if (shouldReverse) {
       chapters = chapters.reversed.toList();
-      LogHelper.debug('[目录] 已反序章节列表');
     }
 
-    LogHelper.debug('解析完成，共 ${chapters.length} 个章节');
+    // 汇总日志（唯一输出）
+    LogHelper.info('[目录] 解析完成: total=$totalElements, success=${chapters.length}, skip=$skipCount, error=$errorCount');
+
     return chapters;
   }
 

@@ -494,6 +494,12 @@ class AnalyzeRule {
         LogHelper.debug('[JS] 执行结果内容: $jsResultStr');
       }
 
+      // flutter_js 可能将 JS 的 null 返回为字符串 "null"
+      if (jsResultStr == 'null' || jsResultStr == 'undefined') {
+        LogHelper.warning('[JS] 结果为字面量 "$jsResultStr", 视为空, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
+        return '';
+      }
+
       return jsResultStr;
     } catch (e) {
       LogHelper.warning('[JS] _evalJS 异常: $e, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');

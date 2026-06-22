@@ -179,6 +179,7 @@ class ChapterProvider extends ChangeNotifier {
     }
 
     // ---- 进入 loading 状态 ----
+    final oldCount = getState(bookUrl).chapters?.length ?? 0;
     _cache[bookUrl] = ChapterStateModel.loading();
     notifyListeners();
 
@@ -191,7 +192,16 @@ class ChapterProvider extends ChangeNotifier {
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
       _isDescending = false;
-      LogHelper.debug('[ChapterProvider] 加载成功: ${chapters.length}章');
+
+      // 变更日志
+      final newCount = chapters.length;
+      if (forceRefresh && oldCount > 0 && newCount != oldCount) {
+        LogHelper.info('[TOC] 章节变化: $oldCount → $newCount');
+        if (newCount > oldCount) {
+          LogHelper.info('[TOC] 新增章节: ${newCount - oldCount}');
+        }
+      }
+      LogHelper.debug('[ChapterProvider] 加载成功: ${chapters.length}章, forceRefresh=$forceRefresh');
     } catch (e) {
       _cache[bookUrl] = ChapterStateModel.failed(e.toString(), 0);
       LogHelper.error('[ChapterProvider] 加载失败: $e');

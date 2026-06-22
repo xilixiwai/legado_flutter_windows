@@ -3,6 +3,7 @@ import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
 import 'book_chapter_list.dart';
 import 'memory_store.dart';
+import '../utils/logger.dart';
 
 /// 章节服务 —— 唯一数据入口
 ///
@@ -21,6 +22,12 @@ class ChapterService {
     required Book book,
     bool forceRefresh = false,
   }) async {
+    // 强制刷新时，先清除 LRU 内存缓存，确保不走旧数据
+    if (forceRefresh) {
+      BookChapterListService.clearCache(book.bookUrl);
+      LogHelper.debug('[ChapterService] 强制刷新，已清除 LRU 缓存');
+    }
+
     final chapters = await BookChapterListService.getChapterList(
       source: source,
       book: book,

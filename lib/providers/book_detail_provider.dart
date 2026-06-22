@@ -165,6 +165,7 @@ class BookDetailProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      LogHelper.info('[BookInfo] forceRefresh=true, 从网络重新获取: ${oldBook.bookUrl}');
       final newBook = await BookInfoService.getBookInfo(
         source: _source!,
         bookUrl: oldBook.bookUrl,

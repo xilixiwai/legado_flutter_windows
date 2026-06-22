@@ -125,6 +125,107 @@ class _BookInfoPageState extends State<BookInfoPage> {
     }
   }
 
+  /// 刷新书籍信息（从源重新获取）
+  Future<void> _refreshBook() async {
+    final provider = context.read<BookDetailProvider>();
+    if (provider.source == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('无书源，无法刷新'), backgroundColor: Colors.red),
+        );
+      }
+      return;
+    }
+
+    LogHelper.info('[BookInfoPage] 开始刷新书籍信息...');
+    final changes = await provider.refreshBookInfo();
+
+    if (!mounted) return;
+
+    if (changes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('书籍信息无变化')),
+      );
+    } else {
+      final msg = changes.entries.map((e) => '${e.key}: ${e.value}').join('\n');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已更新\n$msg'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  /// 刷新章节目录（强制重新获取）
+  Future<void> _refreshToc() async {
+    final book = _dbBook ?? context.read<BookDetailProvider>().book;
+    if (book == null || !mounted) return;
+
+    final source = widget.source ?? context.read<BookDetailProvider>().source;
+    if (source == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('无书源，无法刷新'), backgroundColor: Colors.red),
+        );
+      }
+      return;
+    }
+
+    LogHelper.info('[BookInfoPage] 开始刷新章节目录...');
+    final chapterProvider = context.read<ChapterProvider>();
+    final oldCount = chapterProvider.rawChapters.length;
+
+    await chapterProvider.refreshChapters(book: book, source: source);
+
+    if (!mounted) return;
+
+    final newCount = chapterProvider.rawChapters.length;
+    if (newCount != oldCount) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('目录已更新: $oldCount → $newCount 章')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('目录无变化')),
+      );
+    }
+  }
+
+  /// 全部刷新（书籍信息 + 章节目录）
+  Future<void> _refreshAll() async {
+    LogHelper.info('[BookInfoPage] 开始全部刷新...');
+
+    // 显示进度对话框
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => const AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('正在同步...'),
+          ],
+        ),
+      ),
+    );
+
+    // 先刷新书籍信息
+    await _refreshBook();
+
+    // 再刷新目录
+    await _refreshToc();
+
+    // 关闭进度对话框
+    if (mounted) {
+      Navigator.pop(context);
+      LogHelper.info('[BookInfoPage] 全部刷新完成');
+    }
+  }
+
   /// 将数据库 Book 转换为实体 Book
   Book _fromDbModel(dynamic dbBook) {
     return Book(
@@ -239,6 +340,50 @@ class _BookInfoPageState extends State<BookInfoPage> {
         tooltip: '返回',
         onPressed: () => Navigator.pop(context),
       ),
+      actions: [
+        PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert, color: Colors.white),
+          onSelected: (value) {
+            switch (value) {
+              case 'refresh_info':
+                _refreshBook();
+                break;
+              case 'refresh_toc':
+                _refreshToc();
+                break;
+              case 'refresh_all':
+                _refreshAll();
+                break;
+            }
+          },
+          itemBuilder: (context) => [
+            const PopupMenuItem(
+              value: 'refresh_info',
+              child: ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('刷新书籍信息'),
+                dense: true,
+              ),
+            ),
+            const PopupMenuItem(
+              value: 'refresh_toc',
+              child: ListTile(
+                leading: Icon(Icons.list),
+                title: Text('刷新章节目录'),
+                dense: true,
+              ),
+            ),
+            const PopupMenuItem(
+              value: 'refresh_all',
+              child: ListTile(
+                leading: Icon(Icons.refresh),
+                title: Text('全部刷新'),
+                dense: true,
+              ),
+            ),
+          ],
+        ),
+      ],
       flexibleSpace: FlexibleSpaceBar(
         background: Stack(
           fit: StackFit.expand,

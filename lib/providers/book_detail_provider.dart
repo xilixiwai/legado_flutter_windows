@@ -154,27 +154,62 @@ class BookDetailProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshBookInfo() async {
-    if (_book == null || _source == null) return;
+  /// 刷新书籍信息（从源重新获取，保留阅读进度，更新 DB）
+  Future<Map<String, String>> refreshBookInfo() async {
+    final changes = <String, String>{};
+    if (_book == null || _source == null) return changes;
 
+    final oldBook = _book!;
     _isLoading = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {
-      final book = await BookInfoService.getBookInfo(
+      final newBook = await BookInfoService.getBookInfo(
         source: _source!,
-        bookUrl: _book!.bookUrl,
+        bookUrl: oldBook.bookUrl,
       );
 
-      if (book != null) {
-        _book = book;
+      if (newBook != null) {
+        // 保留阅读进度
+        _book = newBook.copyWith(
+          durChapterIndex: oldBook.durChapterIndex,
+          durChapterPos: oldBook.durChapterPos,
+          durChapterTitle: oldBook.durChapterTitle,
+          durChapterTime: oldBook.durChapterTime,
+        );
+
+        // 记录变更
+        if (oldBook.wordCount != _book!.wordCount) {
+          changes['字数'] = '${oldBook.wordCount ?? "无"} → ${_book!.wordCount ?? "无"}';
+        }
+        if (oldBook.latestChapterTitle != _book!.latestChapterTitle) {
+          changes['最新章节'] = '${oldBook.latestChapterTitle ?? "无"} → ${_book!.latestChapterTitle ?? "无"}';
+        }
+        if (oldBook.intro != _book!.intro) {
+          changes['简介'] = '已更新';
+        }
+        if (oldBook.coverUrl != _book!.coverUrl) {
+          changes['封面'] = '已更新';
+        }
+
+        // 更新数据库（如果已在书架）
+        if (_isInBookshelf) {
+          await _bookDao.insertOrUpdateBook(_bookToCompanion(_book!));
+          LogHelper.info('[BookInfo] 数据库已更新');
+        }
+
+        LogHelper.info('[BookInfo] 刷新完成, 变更: ${changes.isEmpty ? "无" : changes.entries.map((e) => "${e.key}: ${e.value}").join(", ")}');
       }
     } catch (e) {
-      LogHelper.error('刷新书籍信息失败', error: e);
+      _errorMessage = '刷新书籍信息失败: $e';
+      LogHelper.error('[BookInfo] 刷新失败', error: e);
     } finally {
       _isLoading = false;
       notifyListeners();
     }
+
+    return changes;
   }
 
   Future<List<BookSource>> findAlternativeSources() async {

@@ -484,20 +484,20 @@ class _ReadPageState extends State<ReadPage> {
       // 在线书源已有章节，跳过本地章节加载
       if (_onlineChapters != null && _onlineChapters!.isNotEmpty) {
         // 恢复上次阅读进度（在线书源）
-        // 如果指定了 initialChapterIndex（从目录点击跳转），跳过进度恢复
+        // 如果指定了 initialChapterIndex（从目录点击跳转），使用它
         if (widget.initialChapterIndex > 0) {
-          LogHelper.debug('[Reader] 跳过进度恢复: 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
-        } else if (_config.rememberPosition) {
+          LogHelper.debug('[Reader] 使用指定的 initialChapterIndex=${widget.initialChapterIndex}');
+          _currentChapterIndex = widget.initialChapterIndex;
+        } else {
+          // 始终从 book 的 durChapterIndex 恢进度（不论 rememberPosition 设置）
           final savedIndex = widget.book.durChapterIndex;
           LogHelper.debug('[Reader] 恢复在线进度: savedIndex=$savedIndex, 当前chapter=$_currentChapterIndex, 总章节=$_chapterCount');
-          if (savedIndex >= 0 && savedIndex < _chapterCount) {
+          if (savedIndex > 0 && savedIndex < _chapterCount) {
             _currentChapterIndex = savedIndex;
             LogHelper.debug('[Reader] 恢复在线进度: 已恢复到章节 $_currentChapterIndex');
           } else {
-            LogHelper.debug('[Reader] 恢复在线进度: savedIndex 无效，保持当前章节 $_currentChapterIndex');
+            LogHelper.debug('[Reader] 恢复在线进度: savedIndex 无效或为0，保持当前章节 $_currentChapterIndex');
           }
-        } else {
-          LogHelper.debug('[Reader] 恢复在线进度: rememberPosition=false，跳过恢复');
         }
         if (mounted) setState(() {
           _isLoading = false;

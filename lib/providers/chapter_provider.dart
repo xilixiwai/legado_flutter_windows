@@ -61,8 +61,23 @@ class ChapterProvider extends ChangeNotifier {
     try {
       LogHelper.info('加载章节: book=${book.name}, forceRefresh=$forceRefresh');
 
-      // 先从数据库加载
       if (!forceRefresh) {
+        // 优先检查 BookChapterListService 的内存缓存（目录获取时已缓存）
+        final cachedChapters = BookChapterListService.getCachedChapters(book.bookUrl);
+        if (cachedChapters != null && cachedChapters.isNotEmpty) {
+          _chapters = cachedChapters;
+          LogHelper.debug('从内存缓存加载 ${_chapters.length} 章');
+
+          // 异步检查更新
+          if (source != null) {
+            _checkUpdate(book, source);
+          }
+          _isLoading = false;
+          notifyListeners();
+          return;
+        }
+
+        // 内存缓存未命中，从数据库加载
         final dbChapters = await _chapterDao.getChaptersByBookUrl(book.bookUrl);
         if (dbChapters.isNotEmpty) {
           _chapters = dbChapters.map((db) => _fromDbModel(db)).toList();

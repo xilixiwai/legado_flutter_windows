@@ -34,6 +34,20 @@ class BookChapterListService {
     LogHelper.debug('[目录] 清除内存缓存: $bookUrl');
   }
 
+  /// 获取内存缓存中的章节列表（不触发网络请求）
+  /// 返回 null 表示缓存未命中
+  static List<BookChapter>? getCachedChapters(String bookUrl) {
+    final key = _cacheKey(bookUrl);
+    final memCache = _memoryCache[key];
+    if (memCache != null) {
+      // 移到末尾，维护 LRU 顺序
+      _memoryCache.remove(key);
+      _memoryCache[key] = memCache;
+      return memCache.chapters;
+    }
+    return null;
+  }
+
   /// 缓存淘汰：超过上限时移除最久未访问的条目（LRU）
   static void _evictIfNeeded() {
     while (_memoryCache.length >= _maxMemoryCacheSize) {

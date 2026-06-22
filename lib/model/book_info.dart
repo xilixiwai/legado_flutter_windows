@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
@@ -335,16 +336,25 @@ class BookInfoService {
       final lastChapter = _extractField(rule, bookInfoRule.lastChapter, 'lastChapter');
       final tocUrl = _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
 
+      // 提取额外字段（如 resourceID），存入 variable 供 JS 规则使用
+      final extraVariables = _extractExtraFields(rule, source, bookUrl);
+
       // 汇总日志
       LogHelper.info('[BookInfo] 解析完成: name=$name, author=$author, lastChapter=$lastChapter');
       if (LogConfig.isDebugMode) {
         LogHelper.debug('  coverUrl=$coverUrl, kind=$kind, wordCount=$wordCount, tocUrl=$tocUrl');
         LogHelper.debug('  intro=${intro.length > 100 ? intro.substring(0, 100) + '...' : intro}');
+        if (extraVariables.isNotEmpty) {
+          LogHelper.debug('  extraVariables=$extraVariables');
+        }
       }
 
       // 补全相对 URL
       final absoluteTocUrl = UrlUtils.absolute(tocUrl, bookUrl);
       final absoluteCoverUrl = UrlUtils.absolute(coverUrl, bookUrl);
+
+      // 将额外变量序列化为 JSON 存入 variable 字段
+      final variableStr = extraVariables.isNotEmpty ? json.encode(extraVariables) : null;
 
       final book = Book(
         bookUrl: bookUrl,
@@ -358,6 +368,7 @@ class BookInfoService {
         kind: kind.isNotEmpty ? kind : null,
         wordCount: wordCount.isNotEmpty ? wordCount : null,
         latestChapterTitle: lastChapter.isNotEmpty ? lastChapter : null,
+        variable: variableStr,
       );
 
       LogHelper.bookInfoParseSuccess(book.name);
@@ -368,22 +379,77 @@ class BookInfoService {
     }
   }
 
+  /// 提取 ruleBookInfo 中的额外字段（非标准字段）
+  /// 标准字段：name, author, coverUrl, intro, kind, wordCount, lastChapter, tocUrl, tag, canUpdate
+  /// 其他字段（如 resourceID）会被提取并存入 variable
+  static Map<String, String> _extractExtraFields(AnalyzeRule rule, BookSource source, String bookUrl) {
+    final extraVars = <String, String>{};
+
+    try {
+      // 解析 ruleBookInfo JSON 获取所有规则字段
+      if (source.ruleBookInfo == null || source.ruleBookInfo!.isEmpty) return extraVars;
+
+      final ruleJson = json.decode(source.ruleBookInfo!) as Map<String, dynamic>;
+
+      // 标准字段列表（不需要重复提取）
+      const standardFields = {
+        'name', 'author', 'coverUrl', 'intro', 'kind',
+        'wordCount', 'lastChapter', 'tocUrl', 'tag', 'canUpdate',
+      };
+
+      // 提取非标准字段
+      for (final entry in ruleJson.entries) {
+        final fieldName = entry.key;
+        final ruleStr = entry.value?.toString();
+
+        if (standardFields.contains(fieldName)) continue;
+        if (ruleStr == null || ruleStr.isEmpty) continue;
+
+        try {
+          final value = _extractField(rule, ruleStr, fieldName);
+          if (value.isNotEmpty) {
+            extraVars[fieldName] = value;
+            LogHelper.debug('[BookInfo] 提取额外字段: $fieldName=$value');
+          }
+        } catch (e) {
+          LogHelper.debug('[BookInfo] 提取额外字段失败: $fieldName, error=$e');
+        }
+      }
+    } catch (e) {
+      LogHelper.debug('[BookInfo] 解析 ruleBookInfo 失败: $e');
+    }
+
+    return extraVars;
+  }
+
   static String _extractField(AnalyzeRule rule, String? ruleStr, String fieldName) {
     if (ruleStr == null || ruleStr.isEmpty) {
       return '';
     }
 
-    // 处理 Legado 模板语法 {{@@selector@attr##regex##replacement}}
-    String cleanRule = ruleStr;
-    if (ruleStr.startsWith('{{') && ruleStr.endsWith('}}')) {
-      cleanRule = ruleStr.substring(2, ruleStr.length - 2);
-      // 去掉开头的 @@
-      if (cleanRule.startsWith('@@')) {
-        cleanRule = cleanRule.substring(2);
-      }
-    }
-
     try {
+      // 处理包含内嵌 {{...}} 模板的规则（如 URL 中嵌入 JSONPath）
+      // 例：https://example.com/api?bookId={{$.resourceID}}
+      if (ruleStr.contains('{{')) {
+        final result = _resolveTemplate(rule, ruleStr);
+        if (result.isEmpty) {
+          LogHelper.debugOnce('字段 $fieldName 模板解析结果为空, 规则: $ruleStr');
+        } else {
+          LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
+        }
+        return result;
+      }
+
+      // 处理 Legado 模板语法 {{@@selector@attr##regex##replacement}}
+      String cleanRule = ruleStr;
+      if (ruleStr.startsWith('{{') && ruleStr.endsWith('}}')) {
+        cleanRule = ruleStr.substring(2, ruleStr.length - 2);
+        // 去掉开头的 @@
+        if (cleanRule.startsWith('@@')) {
+          cleanRule = cleanRule.substring(2);
+        }
+      }
+
       final result = rule.getString(cleanRule);
 
       if (result.isEmpty) {
@@ -397,6 +463,40 @@ class BookInfoService {
       LogHelper.error('字段 $fieldName 解析失败', error: e, stackTrace: stackTrace);
       return '';
     }
+  }
+
+  /// 解析包含内嵌 {{...}} 模板的规则字符串
+  /// 将每个 {{...}} 替换为实际提取的值
+  static String _resolveTemplate(AnalyzeRule rule, String template) {
+    final buffer = StringBuffer();
+    int lastEnd = 0;
+
+    // 匹配所有 {{...}} 模板
+    final pattern = RegExp(r'\{\{(.*?)\}\}');
+    for (final match in pattern.allMatches(template)) {
+      // 添加模板前的文本
+      buffer.write(template.substring(lastEnd, match.start));
+
+      // 提取并解析模板内容
+      var templateContent = match.group(1) ?? '';
+      // 去掉开头的 @@
+      if (templateContent.startsWith('@@')) {
+        templateContent = templateContent.substring(2);
+      }
+
+      // 使用 rule.getString 解析模板
+      final extracted = rule.getString(templateContent);
+      buffer.write(extracted);
+
+      lastEnd = match.end;
+    }
+
+    // 添加最后一个模板后的文本
+    if (lastEnd < template.length) {
+      buffer.write(template.substring(lastEnd));
+    }
+
+    return buffer.toString();
   }
 
   static Future<List<BookSource>> findAlternativeSources({

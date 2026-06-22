@@ -42,8 +42,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
     _currentChapterIndex = widget.currentChapterIndex;
     LogHelper.debug('[ChapterListPage] initState: bookUrl=${widget.book.bookUrl}, currentChapterIndex=$_currentChapterIndex');
 
+    // 章节数据已由 BookInfoPage 预加载，此处只刷新阅读进度
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadChapters();
+      _refreshCurrentChapterIndex();
     });
   }
 
@@ -51,21 +52,6 @@ class _ChapterListPageState extends State<ChapterListPage> {
   void dispose() {
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _loadChapters() async {
-    LogHelper.debug('[ChapterListPage] _loadChapters 开始, 当前 _currentChapterIndex=$_currentChapterIndex');
-
-    // 加载章节列表
-    await context.read<ChapterProvider>().loadChapters(
-          book: widget.book,
-          source: widget.source,
-        );
-
-    LogHelper.debug('[ChapterListPage] _loadChapters 完成, 章节数=${context.read<ChapterProvider>().totalChapters}');
-
-    // 从数据库读取最新的阅读进度（durChapterIndex 可能已变化）
-    _refreshCurrentChapterIndex();
   }
 
   /// 从数据库刷新当前阅读章节索引
@@ -231,7 +217,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
                   Text(provider.errorMessage!),
                   const SizedBox(height: 16),
                   ElevatedButton(
-                    onPressed: _loadChapters,
+                    onPressed: _refreshChapters,
                     child: const Text('重试'),
                   ),
                 ],
@@ -249,7 +235,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
                   const Text('暂无章节', style: TextStyle(color: Colors.grey)),
                   const SizedBox(height: 8),
                   ElevatedButton(
-                    onPressed: _loadChapters,
+                    onPressed: _refreshChapters,
                     child: const Text('加载章节'),
                   ),
                 ],

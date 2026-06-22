@@ -101,6 +101,26 @@ class _BookInfoPageState extends State<BookInfoPage> {
     // 3. 继续加载详情页规则（获取最新简介、最新章节等信息）
     // 必须等待完成，避免 loadBookInfo 的网络请求覆盖阅读进度
     await _loadBookInfo();
+
+    // 4. 预加载章节列表（门禁：确保进入目录页时数据已 ready）
+    _preloadChapters();
+  }
+
+  /// 预加载章节列表（不阻塞 UI，确保目录页数据 ready）
+  void _preloadChapters() async {
+    final book = _dbBook ?? context.read<BookDetailProvider>().book;
+    if (book == null || !mounted) return;
+
+    final chapterProvider = context.read<ChapterProvider>();
+    // 仅在未加载时触发（避免重复加载）
+    if (chapterProvider.loadState == ChapterLoadState.initial) {
+      LogHelper.info('[BookInfoPage] 预加载章节列表...');
+      await chapterProvider.loadChapters(
+        book: book,
+        source: widget.source,
+      );
+      LogHelper.info('[BookInfoPage] 预加载完成, state=${chapterProvider.loadState}, count=${chapterProvider.totalChapters}');
+    }
   }
 
   /// 将数据库 Book 转换为实体 Book

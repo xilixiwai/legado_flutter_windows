@@ -5,6 +5,7 @@ import '../../config/app_constants.dart';
 import '../../providers/book_detail_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../providers/bookshelf_provider.dart';
+import '../../providers/chapter_provider.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/dao/book_dao.dart';
 import '../../data/entities/book.dart';
@@ -498,6 +499,27 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (book.tocUrl == null || book.tocUrl!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('没有找到目录链接')),
+      );
+      return;
+    }
+
+    // ===== 目录访问门禁 =====
+    final chapterProvider = context.read<ChapterProvider>();
+    if (chapterProvider.loadState == ChapterLoadState.loading) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('目录加载中，请稍后'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+    if (chapterProvider.loadState == ChapterLoadState.failed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('目录加载失败: ${chapterProvider.errorMessage ?? "未知错误"}'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+    if (!chapterProvider.canOpenChapterList) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('目录数据未就绪'), backgroundColor: Colors.orange),
       );
       return;
     }

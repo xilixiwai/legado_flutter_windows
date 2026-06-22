@@ -13,6 +13,14 @@ import '../model/book_chapter_list.dart';
 import '../data/dao/cache_dao.dart';
 import '../utils/logger.dart';
 
+/// 章节加载状态（门禁系统）
+enum ChapterLoadState {
+  initial,   // 初始状态，未加载
+  loading,   // 正在加载目录
+  success,   // 已加载完成，可以打开目录页
+  failed     // 加载失败
+}
+
 class ChapterProvider extends ChangeNotifier {
   final AppDatabase _database;
   late final BookChapterDao _chapterDao;
@@ -26,6 +34,10 @@ class ChapterProvider extends ChangeNotifier {
   int _newChapterCount = 0;
   String? _errorMessage;
   Book? _currentBook;
+
+  /// 章节加载状态（门禁）
+  ChapterLoadState _loadState = ChapterLoadState.initial;
+  ChapterLoadState get loadState => _loadState;
 
   /// 章节缓存状态：true=已缓存，false=未缓存
   final Map<int, bool> _cacheStatus = {};
@@ -48,6 +60,9 @@ class ChapterProvider extends ChangeNotifier {
   Book? get currentBook => _currentBook;
   int get totalChapters => _chapters.length;
 
+  /// 是否可以打开目录页（门禁检查）
+  bool get canOpenChapterList => _loadState == ChapterLoadState.success && _chapters.isNotEmpty;
+
   Future<void> loadChapters({
     required Book book,
     BookSource? source,
@@ -58,6 +73,7 @@ class ChapterProvider extends ChangeNotifier {
 
     _currentBook = book;
     _isLoading = true;
+    _loadState = ChapterLoadState.loading; // 设置门禁状态
     _errorMessage = null;
     _cacheStatus.clear(); // 切换书籍时清除旧的缓存状态，避免显示错误的云图标
     notifyListeners();
@@ -69,6 +85,7 @@ class ChapterProvider extends ChangeNotifier {
       final cachedChapters = BookChapterListService.getCachedChapters(book.bookUrl);
       if (cachedChapters != null && cachedChapters.isNotEmpty) {
         _chapters = cachedChapters;
+        _loadState = ChapterLoadState.success; // 门禁：可以打开目录页
         LogHelper.info('[loadChapters][$requestId] source=memory, count=${_chapters.length}');
         _isLoading = false;
         notifyListeners(); // 立即显示 memory 数据
@@ -86,6 +103,7 @@ class ChapterProvider extends ChangeNotifier {
         LogHelper.info('[loadChapters][$requestId] memory 未命中，从 network 获取...');
         await _fetchChapters(book, source);
         if (_chapters.isNotEmpty) {
+          _loadState = ChapterLoadState.success; // 门禁：可以打开目录页
           LogHelper.info('[loadChapters][$requestId] source=network, count=${_chapters.length}');
           _isLoading = false;
           notifyListeners();
@@ -100,6 +118,7 @@ class ChapterProvider extends ChangeNotifier {
       if (dbResult != null && dbResult.isNotEmpty) {
         // DB 数据补充到 memory（UI 从 memory 读取）
         _chapters = dbResult;
+        _loadState = ChapterLoadState.success; // 门禁：可以打开目录页
         LogHelper.info('[loadChapters][$requestId] source=db (冷启动补充 memory), count=${_chapters.length}');
         _isLoading = false;
         notifyListeners();
@@ -113,14 +132,16 @@ class ChapterProvider extends ChangeNotifier {
       }
 
       // 所有来源均无数据
+      _loadState = ChapterLoadState.failed; // 门禁：加载失败
       _errorMessage = source != null ? '网络获取章节失败' : '未提供书源，无法获取章节';
     } catch (e) {
+      _loadState = ChapterLoadState.failed; // 门禁：加载失败
       _errorMessage = '加载章节失败: $e';
       LogHelper.error('[loadChapters][$requestId] ERROR: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
-      LogHelper.info('[loadChapters][$requestId] FINISH, finalCount=${_chapters.length}');
+      LogHelper.info('[loadChapters][$requestId] FINISH, state=$_loadState, finalCount=${_chapters.length}');
     }
   }
 

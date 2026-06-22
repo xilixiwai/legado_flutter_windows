@@ -154,6 +154,8 @@ class ChapterProvider extends ChangeNotifier {
     BookSource? source,
     bool forceRefresh = false,
   }) async {
+    LogHelper.info('[ChapterProvider] loadChapters 入口: bookUrl=${book.bookUrl}, source=${source?.bookSourceUrl ?? "null"}, forceRefresh=$forceRefresh');
+
     // 如果未传入 source，从数据库查找
     source ??= await _findSource(book.origin) as BookSource?;
     if (source == null) {

@@ -109,20 +109,32 @@ class _BookInfoPageState extends State<BookInfoPage> {
   /// 预加载章节列表（不阻塞 UI，确保目录页数据 ready）
   void _preloadChapters() async {
     final book = _dbBook ?? context.read<BookDetailProvider>().book;
-    if (book == null || !mounted) return;
+    if (book == null) {
+      LogHelper.warning('[预加载] book==null, 跳过');
+      return;
+    }
+    if (!mounted) {
+      LogHelper.warning('[预加载] !mounted, 跳过');
+      return;
+    }
 
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
+    LogHelper.info('[预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}');
+
     // 仅在 idle 状态时触发（避免重复加载）
-    if (state.state == ChapterLoadState.idle) {
-      LogHelper.info('[BookInfoPage] 预加载章节列表...');
-      await chapterProvider.loadChapters(
-        book: book,
-        source: widget.source,
-      );
-      final newState = chapterProvider.getState(book.bookUrl);
-      LogHelper.info('[BookInfoPage] 预加载完成, state=${newState.state}, count=${newState.chapters?.length ?? 0}');
+    if (state.state != ChapterLoadState.idle) {
+      LogHelper.info('[预加载] state=${state.state}, 不是idle, 跳过');
+      return;
     }
+
+    LogHelper.info('[预加载] 开始加载章节...');
+    await chapterProvider.loadChapters(
+      book: book,
+      source: widget.source,
+    );
+    final newState = chapterProvider.getState(book.bookUrl);
+    LogHelper.info('[预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}');
   }
 
   /// 刷新书籍信息（从源重新获取）

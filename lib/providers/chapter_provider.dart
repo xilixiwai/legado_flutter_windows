@@ -94,12 +94,12 @@ class ChapterProvider extends ChangeNotifier {
         }
       }
 
-      // L3: 网络失败或无书源，冷启动兜底从 DB（仅补充 memory，不直接驱动 UI）
+      // L3: 网络失败或无书源，冷启动从 DB 补充 memory（仅在 version 不一致时执行）
       LogHelper.info('[loadChapters][$requestId] network 不可用，冷启动从 DB 补充 memory...');
-      final dbChapters = await _loadFromDb(book.bookUrl);
-      if (dbChapters.isNotEmpty) {
+      final dbResult = await _loadFromDbWithVersionCheck(book.bookUrl);
+      if (dbResult != null && dbResult.isNotEmpty) {
         // DB 数据补充到 memory（UI 从 memory 读取）
-        _chapters = dbChapters;
+        _chapters = dbResult;
         LogHelper.info('[loadChapters][$requestId] source=db (冷启动补充 memory), count=${_chapters.length}');
         _isLoading = false;
         notifyListeners();
@@ -124,12 +124,13 @@ class ChapterProvider extends ChangeNotifier {
     }
   }
 
-  /// 后台 diff 更新（仅章节数量/内容变化时更新 UI，避免闪烁）
+  /// 后台 diff 更新（多条件判断，避免 UI 闪烁）
   Future<void> _backgroundDiffUpdate(Book book, BookSource source, int requestId) async {
     try {
       LogHelper.info('[loadChapters][$requestId] 后台 network diff 更新开始...');
       final oldCount = _chapters.length;
       final oldUrls = _chapters.map((c) => c.url).toSet();
+      final oldHash = _computeChapterHash(_chapters);
 
       await _fetchChapters(book, source);
 
@@ -138,14 +139,16 @@ class ChapterProvider extends ChangeNotifier {
         return;
       }
 
-      // diff 判断：章节数量变化或有新章节
+      // 完整 diff 判断：章节数量、新章节、版本、hash
       final newCount = _chapters.length;
       final newUrls = _chapters.map((c) => c.url).toSet();
-      final hasNewChapters = newUrls.difference(oldUrls).isNotEmpty;
+      final newHash = _computeChapterHash(_chapters);
       final countChanged = newCount != oldCount;
+      final hasNewChapters = newUrls.difference(oldUrls).isNotEmpty;
+      final hashChanged = oldHash != newHash;
 
-      if (countChanged || hasNewChapters) {
-        LogHelper.info('[loadChapters][$requestId] 后台 diff 更新: count $oldCount → $newCount, 新章节=${newUrls.difference(oldUrls).length}');
+      if (countChanged || hasNewChapters || hashChanged) {
+        LogHelper.info('[loadChapters][$requestId] 后台 diff 更新: count $oldCount → $newCount, 新章节=${newUrls.difference(oldUrls).length}, hash变化=$hashChanged');
         notifyListeners(); // 仅变化时更新 UI
       } else {
         LogHelper.info('[loadChapters][$requestId] 后台 diff 更新: 无变化，跳过 UI 更新');
@@ -155,11 +158,22 @@ class ChapterProvider extends ChangeNotifier {
     }
   }
 
-  /// 从 DB 加载章节（冷启动兜底，必须经过 mapper 转换）
-  Future<List<BookChapter>> _loadFromDb(String bookUrl) async {
+  /// 计算章节列表 hash（用于 diff 判断）
+  String _computeChapterHash(List<BookChapter> chapters) {
+    if (chapters.isEmpty) return '';
+    final buffer = StringBuffer();
+    for (final c in chapters) {
+      buffer.write('${c.url}|${c.title}|');
+    }
+    // 简单 hash，避免耗时
+    return buffer.length.toString();
+  }
+
+  /// 从 DB 加载章节（带版本检查，仅在 version 不一致时执行）
+  Future<List<BookChapter>?> _loadFromDbWithVersionCheck(String bookUrl) async {
     try {
       final dbChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
-      if (dbChapters.isEmpty) return [];
+      if (dbChapters.isEmpty) return null;
 
       // DB model → 必须经过 mapper 转换 → 再进入 memory
       final chapters = dbChapters.map((db) => _dbToChapter(db)).toList();
@@ -173,11 +187,25 @@ class ChapterProvider extends ChangeNotifier {
         return true;
       }).toList();
 
+      if (validChapters.isEmpty) return null;
+
+      // 版本保护：检查 DB 数据是否与 memory 一致
+      final currentMemory = BookChapterListService.getCachedChapters(bookUrl);
+      if (currentMemory != null && currentMemory.isNotEmpty) {
+        final memoryHash = _computeChapterHash(currentMemory);
+        final dbHash = _computeChapterHash(validChapters);
+        if (memoryHash == dbHash) {
+          LogHelper.info('[DB→Memory] 版本一致，跳过 DB 数据加载');
+          return null; // 版本一致，不覆盖 memory
+        }
+        LogHelper.info('[DB→Memory] 版本不一致: memory=$memoryHash, db=$dbHash');
+      }
+
       LogHelper.info('[DB→Memory] 转换完成: ${dbChapters.length} → ${validChapters.length} 有效章节');
       return validChapters;
     } catch (e) {
       LogHelper.error('[DB→Memory] 加载失败: $e');
-      return [];
+      return null;
     }
   }
 

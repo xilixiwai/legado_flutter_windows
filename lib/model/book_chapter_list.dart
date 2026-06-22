@@ -9,7 +9,6 @@ import '../data/entities/book_source.dart';
 import '../data/entities/rule/toc_rule.dart';
 import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
-import '../analyzer/analyze_url.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
 import 'dio_helper.dart';
@@ -620,7 +619,7 @@ class BookChapterListService {
 
   /// 将 Book 对象转为 Map，供 JS 中 book.xxx 访问
   static Map<String, String> _bookToJsMap(Book book) {
-    return {
+    final map = <String, String>{
       'bookUrl': book.bookUrl,
       'tocUrl': book.tocUrl,
       'origin': book.origin,
@@ -650,6 +649,22 @@ class BookChapterListService {
       'originOrder': '${book.originOrder}',
       'variable': book.variable ?? '',
     };
+
+    // 解析 variable 字段中的额外变量，直接注入到 map 中
+    // 使得 JS 可以通过 book.resourceID 访问
+    if (book.variable != null && book.variable!.isNotEmpty) {
+      try {
+        final extraVars = json.decode(book.variable!) as Map<String, dynamic>;
+        for (final entry in extraVars.entries) {
+          map[entry.key] = entry.value.toString();
+        }
+        LogHelper.debug('[目录] 已注入额外变量到 JS 上下文: ${extraVars.keys.toList()}');
+      } catch (e) {
+        LogHelper.debug('[目录] 解析 variable 失败: $e');
+      }
+    }
+
+    return map;
   }
 }
 

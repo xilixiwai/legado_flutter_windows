@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:crypto/crypto.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'dart:convert';
@@ -12,11 +11,9 @@ import '../analyzer/analyze_rule.dart';
 import '../utils/logger.dart';
 import '../utils/image_url_extractor.dart';
 import '../loader/web_view_loader.dart';
-import 'dio_helper.dart';
+import 'analyze_url.dart';
 
 class BookContentService {
-  static final Dio _dio = DioHelper.create();
-
   /// 正在进行中的请求（防止同一章节并发重复请求）
   static final Map<String, Future<String?>> _inflightRequests = {};
 
@@ -87,33 +84,42 @@ class BookContentService {
     final bookMap = _bookToJsMap(book);
     final chapterMap = _chapterToJsMap(chapter);
 
-    // 解析章节 URL 中的 webView 参数
-    final parsedChapterUrl = _parseChapterUrl(chapter.url);
-    final useWebView = parsedChapterUrl['webView'] as bool;
-    final cleanChapterUrl = parsedChapterUrl['url'] as String;
+    // 使用 AnalyzeUrl 解析章节 URL 配置
+    final analyzeUrl = AnalyzeUrl(
+      rawUrl: chapter.url,
+      baseUrl: book.bookUrl,
+      headerMap: _parseHeaders(source.header),
+      bookInfo: bookMap,
+      chapterInfo: chapterMap,
+    );
 
     final contentParts = <String>[];
-    var currentUrl = cleanChapterUrl;
+    var currentUrl = chapter.url;
     var pageCount = 0;
     const maxPages = 10;
 
     while (currentUrl.isNotEmpty && pageCount < maxPages) {
       pageCount++;
-      LogHelper.debug('获取内容第 $pageCount 页: $currentUrl (webView=$useWebView)');
+      LogHelper.debug('获取内容第 $pageCount 页: $currentUrl (webView=${analyzeUrl.useWebView})');
 
       try {
-        String? response;
+        // 使用 AnalyzeUrl 解析和执行请求
+        final currentAnalyzeUrl = AnalyzeUrl(
+          rawUrl: currentUrl,
+          baseUrl: book.bookUrl,
+          headerMap: _parseHeaders(source.header),
+          bookInfo: bookMap,
+          chapterInfo: chapterMap,
+        );
 
-        if (useWebView) {
+        String? response;
+        if (currentAnalyzeUrl.useWebView) {
           // 使用 WebView 加载（JS 动态渲染的页面）
-          LogHelper.info('[WebView] 使用 WebView 加载: $currentUrl');
-          response = await WebViewLoader.load(currentUrl);
+          LogHelper.info('[WebView] 使用 WebView 加载: ${currentAnalyzeUrl.url}');
+          response = await WebViewLoader.load(currentAnalyzeUrl.url);
         } else {
-          // 普通 HTTP 请求
-          response = await _fetchUrl(
-            url: currentUrl,
-            header: source.header,
-          );
+          // 使用 AnalyzeUrl 执行请求
+          response = await currentAnalyzeUrl.request();
         }
 
         if (response == null) {
@@ -126,7 +132,7 @@ class BookContentService {
         final pageContent = _parseContent(
           content: response,
           contentRule: contentRule,
-          baseUrl: currentUrl,
+          baseUrl: currentAnalyzeUrl.url,
           bookMap: bookMap,
           chapterMap: chapterMap,
         );
@@ -140,7 +146,7 @@ class BookContentService {
         final nextUrls = _getNextContentUrls(
           content: response,
           contentRule: contentRule,
-          baseUrl: currentUrl,
+          baseUrl: currentAnalyzeUrl.url,
         );
 
         if (nextUrls.isEmpty) {
@@ -160,18 +166,27 @@ class BookContentService {
           for (final url in nextUrls) {
             if (url == currentUrl) continue;
             try {
-              final extraResponse = await _fetchUrl(url: url, header: source.header);
+              // 使用 AnalyzeUrl 处理下一页
+              final nextAnalyzeUrl = AnalyzeUrl(
+                rawUrl: url,
+                baseUrl: book.bookUrl,
+                headerMap: _parseHeaders(source.header),
+                bookInfo: bookMap,
+                chapterInfo: chapterMap,
+              );
+
+              final extraResponse = await nextAnalyzeUrl.request();
               if (extraResponse != null) {
                 final extraContent = _parseContent(
                   content: extraResponse,
                   contentRule: contentRule,
-                  baseUrl: url,
+                  baseUrl: nextAnalyzeUrl.url,
                   bookMap: bookMap,
                   chapterMap: chapterMap,
                 );
                 if (extraContent.isNotEmpty) {
                   contentParts.add(extraContent);
-                  LogHelper.debug('数组URL内容: $url (${extraContent.length} 字符)');
+                  LogHelper.debug('数组URL内容: ${nextAnalyzeUrl.url} (${extraContent.length} 字符)');
                 }
               }
             } catch (e) {
@@ -196,7 +211,7 @@ class BookContentService {
 
     // 写入持久化缓存（永不过期）
     if (cacheDao != null && fullContent.isNotEmpty) {
-      final key = _cacheKey(book.bookUrl, cleanChapterUrl);
+      final key = _cacheKey(book.bookUrl, chapter.url);
       await cacheDao.saveCache(key, fullContent, 0);  // deadline=0 永不过期
       LogHelper.debug('[正文缓存] 已写入: ${chapter.title} (${fullContent.length} 字符)');
     }
@@ -204,53 +219,26 @@ class BookContentService {
     return fullContent;
   }
 
-  static const _defaultUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-
-  static final Map<String, dynamic> _defaultHeaders = {
-    'User-Agent': _defaultUA,
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    'Accept-Encoding': 'gzip, deflate',
-    'Connection': 'keep-alive',
-  };
-
-  static Future<String?> _fetchUrl({
-    required String url,
-    String? header,
-  }) async {
-    try {
-      final headers = Map<String, dynamic>.from(_defaultHeaders);
-      // 合并书源自定义 headers
-      final customHeaders = _parseHeaders(header);
-      headers.addAll(customHeaders);
-      LogHelper.debug('请求头: $headers');
-
-      final options = Options(
-        headers: headers,
-        receiveTimeout: const Duration(seconds: 30),
-      );
-
-      LogHelper.networkRequest('GET', url);
-      final response = await _dio.get(url, options: options);
-
-      LogHelper.debug('HTTP响应状态码: ${response.statusCode}');
-
-      return response.data?.toString();
-    } catch (e, stackTrace) {
-      LogHelper.networkError(url, e);
-      LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
-      return null;
-    }
-  }
-
-  static Map<String, dynamic> _parseHeaders(String? header) {
+  static Map<String, String> _parseHeaders(String? header) {
     if (header == null || header.isEmpty) {
       LogHelper.debug('请求头为空');
       return {};
     }
 
     try {
-      final headers = <String, dynamic>{};
+      // 尝试解析 JSON 格式
+      if (header.trimLeft().startsWith('{')) {
+        final map = <String, String>{};
+        final decoded = json.decode(header) as Map<String, dynamic>;
+        decoded.forEach((key, value) {
+          map[key] = value.toString();
+        });
+        LogHelper.debug('解析请求头成功 (JSON): $map');
+        return map;
+      }
+
+      // 解析 key:value\nkey2:value2 格式
+      final headers = <String, String>{};
       for (final line in header.split('\n')) {
         final parts = line.split(':');
         if (parts.length >= 2) {
@@ -274,6 +262,10 @@ class BookContentService {
   }) {
     try {
       LogHelper.debug('开始解析内容，长度: ${content.length}');
+
+      // 打印完整的 JSON 响应（用于调试）
+      final previewLen = content.length > 1000 ? 1000 : content.length;
+      LogHelper.debug('[DEBUG] 完整 JSON 响应预览: ${content.substring(0, previewLen)}');
 
       final rule = AnalyzeRule(baseUrl: baseUrl);
       rule.setContent(content);
@@ -421,28 +413,6 @@ class BookContentService {
     };
   }
 
-  /// 解析章节 URL 中的 webView 参数
-  /// 格式: https://example.com/chapter/1,{"webView":true}
-  /// 返回: {'url': 'https://example.com/chapter/1', 'webView': true}
-  static Map<String, dynamic> _parseChapterUrl(String rawUrl) {
-    final braceIdx = rawUrl.indexOf(',{');
-    if (braceIdx > 0) {
-      final url = rawUrl.substring(0, braceIdx).trim();
-      final jsonPart = rawUrl.substring(braceIdx + 1).trim();
-      try {
-        final options = json.decode(jsonPart) as Map<String, dynamic>;
-        final useWebView = options['webView'] == true || options['webView'] == 'true';
-        if (useWebView) {
-          LogHelper.debug('[WebView] 检测到 webView 参数: $rawUrl');
-        }
-        return {'url': url, 'webView': useWebView};
-      } catch (_) {
-        // JSON 解析失败，返回原始 URL
-      }
-    }
-    return {'url': rawUrl.trim(), 'webView': false};
-  }
-
   /// 清理 HTML 标签，保留纯文本
   static String _stripHtmlTags(String html) {
     try {
@@ -527,31 +497,32 @@ class BookContentService {
       return [];
     }
 
-    // 解析章节 URL 中的 webView 参数
-    final parsedChapterUrl = _parseChapterUrl(chapter.url);
-    final useWebView = parsedChapterUrl['webView'] as bool;
-    final cleanChapterUrl = parsedChapterUrl['url'] as String;
+    // 使用 AnalyzeUrl 解析章节 URL 配置
+    final analyzeUrl = AnalyzeUrl(
+      rawUrl: chapter.url,
+      baseUrl: book.bookUrl,
+      headerMap: _parseHeaders(source.header),
+      bookInfo: _bookToJsMap(book),
+      chapterInfo: _chapterToJsMap(chapter),
+    );
 
     try {
       String? response;
 
-      if (useWebView) {
-        LogHelper.info('[漫画][WebView] 使用 WebView 加载: $cleanChapterUrl');
-        response = await WebViewLoader.load(cleanChapterUrl);
+      if (analyzeUrl.useWebView) {
+        LogHelper.info('[漫画][WebView] 使用 WebView 加载: ${analyzeUrl.url}');
+        response = await WebViewLoader.load(analyzeUrl.url);
       } else {
-        response = await _fetchUrl(
-          url: cleanChapterUrl,
-          header: source.header,
-        );
+        response = await analyzeUrl.request();
       }
 
       if (response == null) {
-        LogHelper.warning('漫画页面响应为空: $cleanChapterUrl');
+        LogHelper.warning('漫画页面响应为空: ${analyzeUrl.url}');
         return [];
       }
 
       // 使用内容规则提取内容（保留 HTML）
-      final rule = AnalyzeRule(baseUrl: cleanChapterUrl);
+      final rule = AnalyzeRule(baseUrl: analyzeUrl.url);
       rule.setContent(response);
 
       // 注入 book/chapter 对象供 JS 规则使用
@@ -569,7 +540,7 @@ class BookContentService {
       // 提取图片 URL
       final imageUrls = ImageUrlExtractor.extractFromHtml(
         htmlContent,
-        cleanChapterUrl,
+        analyzeUrl.url,
       );
 
       LogHelper.info('[漫画] 提取到 ${imageUrls.length} 张图片');

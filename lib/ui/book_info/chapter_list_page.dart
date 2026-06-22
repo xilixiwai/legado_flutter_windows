@@ -140,7 +140,16 @@ class _ChapterListPageState extends State<ChapterListPage> {
       LogHelper.debug('[ChapterListPage] _checkAndAutoScroll: 章节加载完成, 总数=${provider.totalChapters}, _currentChapterIndex=$_currentChapterIndex, 准备滚动');
       _scrollToCurrentChapter();
       // 异步查询缓存状态
-      provider.checkCacheStatus();
+      _loadCacheStatus();
+    }
+  }
+
+  /// 查询章节缓存状态（云图标）
+  void _loadCacheStatus() async {
+    try {
+      await context.read<ChapterProvider>().checkCacheStatus();
+    } catch (e) {
+      LogHelper.error('[ChapterListPage] 查询缓存状态失败', error: e);
     }
   }
 
@@ -282,7 +291,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
                 chapter: chapter,
                 index: originalIndex,
                 isCurrent: isCurrent,
-                isCached: provider.cacheStatus[originalIndex],
+                isCached: provider.isChapterCached(chapter.url),
               );
             },
           ),

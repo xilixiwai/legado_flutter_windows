@@ -112,14 +112,16 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (book == null || !mounted) return;
 
     final chapterProvider = context.read<ChapterProvider>();
-    // 仅在未加载时触发（避免重复加载）
-    if (chapterProvider.loadState == ChapterLoadState.initial) {
+    final state = chapterProvider.getState(book.bookUrl);
+    // 仅在 idle 状态时触发（避免重复加载）
+    if (state.state == ChapterLoadState.idle) {
       LogHelper.info('[BookInfoPage] 预加载章节列表...');
       await chapterProvider.loadChapters(
         book: book,
         source: widget.source,
       );
-      LogHelper.info('[BookInfoPage] 预加载完成, state=${chapterProvider.loadState}, count=${chapterProvider.totalChapters}');
+      final newState = chapterProvider.getState(book.bookUrl);
+      LogHelper.info('[BookInfoPage] 预加载完成, state=${newState.state}, count=${newState.chapters?.length ?? 0}');
     }
   }
 
@@ -525,18 +527,53 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     // ===== 目录访问门禁 =====
     final chapterProvider = context.read<ChapterProvider>();
-    if (chapterProvider.loadState == ChapterLoadState.loading) {
+    final state = chapterProvider.getState(book.bookUrl);
+
+    if (state.state == ChapterLoadState.loading) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('目录加载中，请稍后'), backgroundColor: Colors.orange),
       );
       return;
     }
-    if (chapterProvider.loadState == ChapterLoadState.failed) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('目录加载失败: ${chapterProvider.errorMessage ?? "未知错误"}'), backgroundColor: Colors.red),
+
+    if (state.state == ChapterLoadState.failed) {
+      // 失败 → 提供重试选项
+      if (!mounted) return;
+      final retry = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('目录加载失败'),
+          content: Text(state.error ?? '未知错误'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('重试'),
+            ),
+          ],
+        ),
       );
-      return;
+      if (retry == true && mounted) {
+        await chapterProvider.retryChapters(book: book, source: widget.source);
+        // 重试后重新检查门禁
+        final newState = chapterProvider.getState(book.bookUrl);
+        if (!newState.isReady) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('重试失败，请稍后再试'), backgroundColor: Colors.red),
+            );
+          }
+          return;
+        }
+        // 重试成功 → 继续打开目录
+      } else {
+        return;
+      }
     }
+
     if (!chapterProvider.canOpenChapterList) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('目录数据未就绪'), backgroundColor: Colors.orange),

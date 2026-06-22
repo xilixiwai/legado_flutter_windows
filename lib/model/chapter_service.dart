@@ -1,0 +1,40 @@
+import '../data/entities/book_chapter.dart';
+import '../data/entities/book.dart';
+import '../data/entities/book_source.dart';
+import 'book_chapter_list.dart';
+import 'memory_store.dart';
+
+/// 章节服务 —— 唯一数据入口
+///
+/// 核心规则：
+/// - 所有章节获取必须调用 ChapterService.fetch()
+/// - 封装 BookChapterListService，过滤非法 URL
+/// - 加载成功后自动写入 MemoryStore
+class ChapterService {
+  /// 获取章节列表（首次加载 / 重试统一入口）
+  ///
+  /// 1. 调用 BookChapterListService.getChapterList（内部处理 memory → network → DB）
+  /// 2. 过滤无效 URL
+  /// 3. 写入 MemoryStore
+  static Future<List<BookChapter>> fetch({
+    required BookSource source,
+    required Book book,
+    bool forceRefresh = false,
+  }) async {
+    final chapters = await BookChapterListService.getChapterList(
+      source: source,
+      book: book,
+      forceRefresh: forceRefresh,
+    );
+
+    // 过滤非法 URL
+    final valid = chapters.where((c) {
+      return c.url.isNotEmpty && !c.url.contains('/null');
+    }).toList();
+
+    // 写入 MemoryStore
+    MemoryStore.set(book.bookUrl, valid);
+
+    return valid;
+  }
+}

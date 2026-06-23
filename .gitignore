@@ -8,6 +8,11 @@ book_cache/
 data/
 
 
+# IDE & Tools
+.trae/
+.cursor/
+.claude/
+
 # Miscellaneous
 *.class
 *.log

@@ -36,6 +36,8 @@ class WebBook {
       // 处理 {{...}} 页码表达式
       rawUrl = _processPageExpressions(rawUrl, page);
 
+      Logger.module('network', '搜索请求: ${source.bookSourceName}, url=$rawUrl', tag: 'Network');
+
       // 解析 Legado URL 格式: /path,{body, method}
       final parsed = _parseLegadoUrl(rawUrl, source.bookSourceUrl);
       final fullUrl = parsed['url'] as String;
@@ -53,17 +55,25 @@ class WebBook {
         useWebView: useWebView,
       );
 
-      if (response == null) return [];
+      if (response == null) {
+        Logger.warning('书源 ${source.bookSourceName}: 响应为null', tag: 'Search');
+        return [];
+      }
+      Logger.module('network', '搜索响应: ${source.bookSourceName}, 长度=${response.length}', tag: 'Network');
 
       final searchRule = source.searchRule;
-      if (searchRule == null) return [];
+      if (searchRule == null) {
+        Logger.warning('书源 ${source.bookSourceName}: searchRule为null', tag: 'Search');
+        return [];
+      }
 
       return _parseSearchResults(
         content: response,
         source: source,
         searchRule: searchRule,
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      LogHelper.error('[搜索] ${source.bookSourceName} 异常', error: e, stackTrace: stackTrace);
       return [];
     }
   }
@@ -353,6 +363,11 @@ class WebBook {
       final bookListElements = rule.getStringList(bookListRule);
       if (bookListElements.isEmpty) {
         LogHelper.warning('[搜索] ${source.bookSourceName}: bookList规则未匹配 (${bookListRule}), HTML长度=${content.length}');
+        // 输出响应前500字符辅助调试
+        final preview = content.length > 500 ? content.substring(0, 500) : content;
+        LogHelper.debug('[搜索] 响应预览: $preview');
+      } else {
+        LogHelper.info('[搜索] ${source.bookSourceName}: bookList匹配 ${bookListElements.length} 个元素');
       }
 
       for (var i = 0; i < bookListElements.length; i++) {
@@ -367,6 +382,11 @@ class WebBook {
           final intro = _extractField(bookRule, searchRule.intro, 'intro');
           final kind = _extractField(bookRule, searchRule.kind, 'kind');
           final lastChapter = _extractField(bookRule, searchRule.lastChapter, 'lastChapter');
+
+          // 前3条详细日志，帮助定位解析问题
+          if (i < 3) {
+            LogHelper.debug('[搜索] #$i: bookUrl=$bookUrl, name=$name, author=$author');
+          }
 
           if (bookUrl.isNotEmpty && name.isNotEmpty) {
             // 补全相对 URL
@@ -429,6 +449,7 @@ class WebBook {
     final validSources = sources.where((s) =>
         s.enabled && s.searchUrl != null && s.searchUrl!.isNotEmpty
     ).toList();
+    Logger.module('network', '总书源=${sources.length}, 有效书源=${validSources.length}', tag: 'Network');
 
     // 使用并发限速器执行搜索
     final limiter = ConcurrentRateLimiter(maxConcurrent: maxConcurrent);

@@ -29,12 +29,12 @@ class ChapterPreloader {
     final cacheKey = chapter.url;
 
     if (_contentCache.containsKey(cacheKey)) {
-      LogHelper.debug('[预加载] 命中缓存: ${chapter.title}');
+      Logger.module('preload', '命中缓存: ${chapter.title}', tag: 'Preload');
       return _contentCache[cacheKey];
     }
 
     if (_loadingUrls.contains(cacheKey)) {
-      LogHelper.debug('[预加载] 正在加载中: ${chapter.title}');
+      Logger.module('preload', '正在加载中: ${chapter.title}', tag: 'Preload');
       return null;
     }
 
@@ -61,7 +61,7 @@ class ChapterPreloader {
 
       return content;
     } catch (e) {
-      LogHelper.error('[预加载] 加载失败: ${chapter.title}', error: e);
+      Logger.error('加载失败: ${chapter.title}', tag: 'Preload', error: e);
       return null;
     } finally {
       _loadingUrls.remove(cacheKey);
@@ -113,7 +113,7 @@ class ChapterPreloader {
       }
     }
 
-    LogHelper.debug('[预加载] 章节 $currentIndex → 预加载范围 [$startIndex-$endIndex), 新加载=$newCount, 已缓存=$cachedCount, 加载中=$loadingCount');
+    Logger.module('preload', '章节 $currentIndex → 预加载范围 [$startIndex-$endIndex), 新=$newCount, 缓存=$cachedCount, 加载中=$loadingCount', tag: 'Preload');
   }
 
   void clearCache() {
@@ -128,30 +128,100 @@ class ChapterPreloader {
     _contentCache.remove(cacheKey);
     _cacheTimestamps.remove(cacheKey);
     _loadingUrls.remove(cacheKey);
-    LogHelper.debug('[预加载] 已清除章节缓存: ${chapter.title}');
+    Logger.module('preload', '已清除章节缓存: ${chapter.title}', tag: 'Preload');
   }
 
   void clearBookCache(String bookUrl) {
     _contentCache.removeWhere((key, _) => key.startsWith(bookUrl));
     _cacheTimestamps.removeWhere((key, _) => key.startsWith(bookUrl));
-    LogHelper.debug('[预加载] 书籍缓存已清除: $bookUrl');
+    Logger.module('preload', '书籍缓存已清除', tag: 'Preload');
   }
 
   int get cacheSize => _contentCache.length;
 
   /// 仅查询缓存，不触发网络请求
   String? getCachedContent(BookChapter chapter) {
-    final cacheKey = chapter.url;
-    final cached = _contentCache[cacheKey];
-    if (cached != null) {
-      LogHelper.debug('[预加载] 缓存命中: ${chapter.title}, 长度=${cached.length}');
-    } else {
-      LogHelper.debug('[预加载] 缓存未命中: ${chapter.title}, key=$cacheKey, 已缓存key=${_contentCache.keys.toList()}');
-    }
-    return cached;
+    return _contentCache[chapter.url];
   }
 
   bool isCached(BookChapter chapter) {
     return _contentCache.containsKey(chapter.url);
+  }
+
+  // ===== 批量缓存 =====
+
+  bool _batchCancelled = false;
+
+  /// 取消正在进行的批量缓存
+  void cancelBatchCache() {
+    _batchCancelled = true;
+  }
+
+  /// 批量缓存指定范围的章节
+  /// [start] 起始章节索引（含）
+  /// [end] 结束章节索引（含）
+  /// [onProgress] 进度回调 (current, total, skipped, downloaded, failed)
+  Future<void> batchCache({
+    required List<BookChapter> chapters,
+    required int start,
+    required int end,
+    required CacheDao cacheDao,
+    void Function(int current, int total, int skipped, int downloaded, int failed)? onProgress,
+  }) async {
+    if (_source == null || _book == null) return;
+
+    _batchCancelled = false;
+    final total = end - start + 1;
+    var skipped = 0;
+    var downloaded = 0;
+    var failed = 0;
+
+    Logger.info('批量缓存开始: chapters[$start-$end], total=$total', tag: 'Cache');
+
+    for (var i = start; i <= end; i++) {
+      if (_batchCancelled) {
+        Logger.info('批量缓存取消: 已处理 $i/$total', tag: 'Cache');
+        break;
+      }
+
+      final chapter = chapters[i];
+      if (chapter.isVolume) {
+        skipped++;
+        onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
+        continue;
+      }
+
+      // 检查持久化缓存是否已存在
+      final cacheKey = BookContentService.contentCacheKey(_book!.bookUrl, chapter.url);
+      final existing = await cacheDao.getCacheValue(cacheKey);
+      if (existing != null && existing.isNotEmpty) {
+        skipped++;
+        onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
+        continue;
+      }
+
+      try {
+        final content = await BookContentService.getContent(
+          source: _source!,
+          book: _book!,
+          chapter: chapter,
+          cacheDao: cacheDao,
+        );
+        if (content != null && content.isNotEmpty) {
+          downloaded++;
+          // 同时写入内存缓存
+          _addToCache(chapter.url, content);
+        } else {
+          failed++;
+        }
+      } catch (e) {
+        failed++;
+        Logger.warning('批量缓存失败: ${chapter.title}', tag: 'Cache', error: e);
+      }
+
+      onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
+    }
+
+    Logger.info('批量缓存完成: skipped=$skipped, downloaded=$downloaded, failed=$failed', tag: 'Cache');
   }
 }

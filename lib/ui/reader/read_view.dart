@@ -24,6 +24,11 @@ class ReadView extends StatefulWidget {
   final Function(String selectedText)? onSearch;
   /// 搜索关键词（持久高亮）
   final String? searchKeyword;
+  /// 搜索命中在章节内的绝对偏移（用于单命中高亮）
+  final int? searchHitStartOffset;
+  final int? searchHitEndOffset;
+  /// 当前页在章节内容中的起始偏移
+  final int pageStartOffset;
 
   const ReadView({
     super.key,
@@ -39,6 +44,9 @@ class ReadView extends StatefulWidget {
     this.onLineTap,
     this.onSearch,
     this.searchKeyword,
+    this.searchHitStartOffset,
+    this.searchHitEndOffset,
+    this.pageStartOffset = 0,
   });
 
   @override
@@ -394,6 +402,9 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
         isForward: _isForward,
         currentLineIndex: _currentLineIndex,
         searchKeyword: widget.searchKeyword,
+        searchHitStartOffset: widget.searchHitStartOffset,
+        searchHitEndOffset: widget.searchHitEndOffset,
+        pageStartOffset: widget.pageStartOffset,
         selectionStartLine: _selStartLine,
         selectionStartChar: _selStartChar,
         selectionEndLine: _selEndLine,
@@ -409,6 +420,9 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
       backgroundImage: widget.backgroundImage,
       currentLineIndex: _currentLineIndex,
       searchKeyword: widget.searchKeyword,
+      searchHitStartOffset: widget.searchHitStartOffset,
+      searchHitEndOffset: widget.searchHitEndOffset,
+      pageStartOffset: widget.pageStartOffset,
       selectionStartLine: _selStartLine,
       selectionStartChar: _selStartChar,
       selectionEndLine: _selEndLine,
@@ -567,6 +581,9 @@ class _AnimationPainter extends CustomPainter {
   final int? selectionEndChar;
   final Color? selectionColor;
   final String? searchKeyword;
+  final int? searchHitStartOffset;
+  final int? searchHitEndOffset;
+  final int pageStartOffset;
 
   const _AnimationPainter({
     required this.fromPage,
@@ -583,6 +600,9 @@ class _AnimationPainter extends CustomPainter {
     this.selectionEndChar,
     this.selectionColor,
     this.searchKeyword,
+    this.searchHitStartOffset,
+    this.searchHitEndOffset,
+    this.pageStartOffset = 0,
   });
 
   TextPagePainter _makePainter(TextPage page, {int lineIdx = -1}) {
@@ -592,6 +612,9 @@ class _AnimationPainter extends CustomPainter {
       backgroundImage: backgroundImage,
       currentLineIndex: lineIdx,
       searchKeyword: searchKeyword,
+      searchHitStartOffset: searchHitStartOffset,
+      searchHitEndOffset: searchHitEndOffset,
+      pageStartOffset: pageStartOffset,
       selectionStartLine: selectionStartLine,
       selectionStartChar: selectionStartChar,
       selectionEndLine: selectionEndLine,

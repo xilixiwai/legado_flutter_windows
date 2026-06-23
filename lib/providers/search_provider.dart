@@ -51,6 +51,7 @@ class SearchProvider extends ChangeNotifier {
     bool isNewSearch = true,
   }) async {
     if (keyword.isEmpty) return;
+    LogHelper.info('[SearchProvider] search called: keyword=$keyword, sources=${sources.length}, isNewSearch=$isNewSearch');
 
     if (isNewSearch) {
       _currentPage = 1;

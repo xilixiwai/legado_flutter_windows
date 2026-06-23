@@ -158,14 +158,10 @@ class AnalyzeUrl {
       }
     }
 
-    // ===== 诊断日志 2/5: 最终请求 URL =====
-    LogHelper.info('[CONTENT] requestUrl=$url');
-    // ===== 诊断日志 3/5: 请求体 =====
+    Logger.module('network', 'requestUrl=$url', tag: 'Network');
     if (body != null) {
-      LogHelper.info('[CONTENT] requestBody=${body!.length > 500 ? '${body!.substring(0, 500)}...' : body}');
+      Logger.module('network', 'requestBody长度=${body!.length}', tag: 'Network');
     }
-    LogHelper.debug('[AnalyzeUrl] method=$method, retry=$retry, webView=$useWebView');
-    LogHelper.debug('[AnalyzeUrl] headers=$headers');
   }
 
   /// 获取绝对 URL
@@ -203,9 +199,8 @@ class AnalyzeUrl {
           response = await dio.get(url, options: options);
         }
 
-        // ===== 诊断日志 4/5: 服务器响应（完整打印） =====
         final responseStr = response.data?.toString() ?? '';
-        LogHelper.info('[CONTENT] response: statusCode=${response.statusCode}, body=$responseStr');
+        Logger.module('network', '响应: statusCode=${response.statusCode}, 长度=${responseStr.length}', tag: 'Network');
         return responseStr;
       } catch (e) {
         LogHelper.networkError(url, e);

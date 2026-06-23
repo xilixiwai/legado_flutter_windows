@@ -4,6 +4,57 @@ import '../ui/settings/log_viewer_page.dart';
 
 enum LogLevel { debug, info, warning, error }
 
+/// 分类调试开关：按模块控制日志输出
+///
+/// 默认：Search/Reader/Error 开启，其它关闭。
+/// 在调试模式（LogConfig.isDebugMode=true）下，所有开关自动开启。
+class DebugFlags {
+  // ===== 模块开关 =====
+  static bool search = true;    // 搜索流程
+  static bool reader = true;    // 阅读器流程
+  static bool preload = false;  // 预加载
+  static bool cache = false;    // 缓存读写
+  static bool parser = false;   // 内容解析
+  static bool network = false;  // 网络请求
+  static bool rule = false;     // 规则引擎（链式规则等）
+  static bool js = false;       // JS 执行
+  static bool rawHtml = false;  // 原始 HTML 缓存日志
+
+  /// 全部开启（调试模式自动调用）
+  static void enableAll() {
+    search = reader = preload = cache = parser = network = rule = js = rawHtml = true;
+  }
+
+  /// 恢复默认
+  static void resetDefaults() {
+    search = true;
+    reader = true;
+    preload = false;
+    cache = false;
+    parser = false;
+    network = false;
+    rule = false;
+    js = false;
+    rawHtml = false;
+  }
+
+  /// 是否允许指定模块输出
+  static bool isEnabled(String module) {
+    switch (module) {
+      case 'search': return search;
+      case 'reader': return reader;
+      case 'preload': return preload;
+      case 'cache': return cache;
+      case 'parser': return parser;
+      case 'network': return network;
+      case 'rule': return rule;
+      case 'js': return js;
+      case 'rawHtml': return rawHtml;
+      default: return true; // 未知模块默认放行
+    }
+  }
+}
+
 /// 全局日志配置，支持调试模式开关
 class LogConfig {
   static bool isDebugMode = false;
@@ -26,12 +77,19 @@ class LogConfig {
 
   static void _applyLevel() {
     Logger.setLevel(isDebugMode ? LogLevel.debug : LogLevel.info);
+    // 注意：DebugFlags 独立于 isDebugMode，不自动全开。
+    // 用户需要查看特定模块日志时，手动设置 DebugFlags.xxx = true。
   }
 }
 
 class Logger {
   static LogLevel _level = LogLevel.info; // 默认 Info 级别，Debug 日志不输出
   static const String _defaultTag = 'Legado';
+
+  // 搜索会话 ID：每次搜索递增，便于追踪同一搜索流程的所有日志
+  static int _searchSessionCounter = 0;
+  static int get currentSearchSession => _searchSessionCounter;
+  static int nextSearchSession() => ++_searchSessionCounter;
 
   // 日志去重：记录最近的日志，避免重复输出
   static final Map<String, int> _recentLogs = {};
@@ -63,6 +121,16 @@ class Logger {
   static void error(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
     if (_level.index <= LogLevel.error.index) {
       _log(LogLevel.error, tag, message, error, stackTrace);
+    }
+  }
+
+  /// 模块级 debug 日志：仅当 DebugFlags 对应模块开启时输出
+  ///
+  /// 用法：`Logger.module('search', '搜索开始', tag: 'Search')`
+  static void module(String moduleName, String message, {String tag = _defaultTag}) {
+    if (!DebugFlags.isEnabled(moduleName)) return;
+    if (_level.index <= LogLevel.debug.index) {
+      _log(LogLevel.debug, tag, message, null, null);
     }
   }
 
@@ -198,6 +266,18 @@ class LogHelper {
   static const String _networkTag = 'Network';
   static const int _maxLogLength = 200;
 
+  // ===== 搜索会话追踪 =====
+  /// 生成搜索会话标签，如 `Search#3`
+  static String searchTag() => 'Search#${Logger.currentSearchSession}';
+
+  /// 开始新的搜索会话，返回会话标签
+  static String beginSearchSession(String keyword) {
+    final id = Logger.nextSearchSession();
+    final tag = 'Search#$id';
+    Logger.info('━━━ 搜索会话开始 ━━━ keyword="$keyword"', tag: tag);
+    return tag;
+  }
+
   // 日志去重：相同日志在时间窗口内只输出一次
   static final Map<String, int> _lastLogTime = {};
   static const int _minIntervalMs = 2000;
@@ -331,13 +411,13 @@ class LogHelper {
     Logger.error('数据库操作失败: operation=$operation', tag: _databaseTag, error: error);
   }
 
-  // Network 相关日志
+  // Network 相关日志（受 DebugFlags.network 控制）
   static void networkRequest(String method, String url) {
-    Logger.debug('网络请求: $method ${_truncate(url)}', tag: _networkTag);
+    Logger.module('network', '网络请求: $method ${_truncate(url)}', tag: _networkTag);
   }
 
   static void networkResponse(String url, int statusCode, int contentLength) {
-    Logger.debug('网络响应: url=${_truncate(url)}, status=$statusCode, length=$contentLength', tag: _networkTag);
+    Logger.module('network', '网络响应: url=${_truncate(url)}, status=$statusCode, length=$contentLength', tag: _networkTag);
   }
 
   static void networkError(String url, Object error) {

@@ -67,6 +67,8 @@ class AnalyzeRule {
     return _getString(ruleList, isUrl: isUrl);
   }
 
+  static bool _chainRuleLogVerified = false;
+
   String _getString(List<SourceRule> ruleList, {bool isUrl = false}) {
     dynamic result = _content;
     if (result == null || ruleList.isEmpty) return '';
@@ -75,6 +77,12 @@ class AnalyzeRule {
     final isChain = ruleList.length > 1 &&
         ruleList.any((r) => r.mode == AnalyzeMode.js) &&
         ruleList.any((r) => r.mode != AnalyzeMode.js);
+
+    // 链式规则首次执行时输出确认日志
+    if (!_chainRuleLogVerified && isChain) {
+      _chainRuleLogVerified = true;
+      Logger.module('rule', '链式规则首次执行: chainLen=${ruleList.length}, modes=${ruleList.map((r) => r.mode.name).toList()}', tag: 'Rule');
+    }
 
     for (var i = 0; i < ruleList.length; i++) {
       final sourceRule = ruleList[i];
@@ -106,9 +114,8 @@ class AnalyzeRule {
         continue;
       }
 
-      // 注入 result 变量
-      // - 链式规则中：result 是前一个规则的结果
-      // - 非链式规则中：result 是当前内容（HTTP 响应体）
+      // 注入 result 变量（链式规则中前一个规则的结果，非链式规则中为当前内容）
+      // 不逐条打日志——此方法每章节调用一次，循环内日志会产生大量无意义输出
       dynamic resultForJs;
       if (sourceRule.mode == AnalyzeMode.js) {
         if (i > 0) {
@@ -116,12 +123,10 @@ class AnalyzeRule {
           final prevResult = result?.toString() ?? '';
           if (prevResult.isNotEmpty) {
             resultForJs = prevResult;
-            LogHelper.debug('[链式规则] 注入 result: $prevResult');
           }
         } else {
           // 非链式规则：使用当前内容
           resultForJs = result?.toString() ?? '';
-          LogHelper.debug('[JS规则] 注入 result (content): ${resultForJs.length > 100 ? '${resultForJs.substring(0, 100)}...' : resultForJs}');
         }
         _variables['result'] = resultForJs ?? '';
       }
@@ -148,13 +153,13 @@ class AnalyzeRule {
       }
     }
 
-    LogHelper.debugOnce('[ANALYZE] _getString 所有规则均未匹配: ${ruleList.length} 条');
+    Logger.module('rule', '_getString 所有规则均未匹配: ${ruleList.length} 条', tag: 'Rule');
     return '';
   }
 
   List<String> getStringList(String? rule) {
     if (rule == null || rule.isEmpty) return [];
-    LogHelper.debugOnce('[ANALYZE] getStringList 收到规则: "$rule"');
+    Logger.module('rule', 'getStringList 收到规则: "$rule"', tag: 'Rule');
 
     // 处理 %% 交错规则（优先级最高）
     if (rule.contains('%%')) {
@@ -188,7 +193,7 @@ class AnalyzeRule {
 
     // 普通规则处理
     final ruleList = _splitSourceRule(rule);
-    LogHelper.debugOnce('[ANALYZE] getStringList 分割后规则数量: ${ruleList.length}');
+    Logger.module('rule', 'getStringList 分割后规则数量: ${ruleList.length}', tag: 'Rule');
     return _getStringList(ruleList);
   }
 
@@ -241,10 +246,10 @@ class AnalyzeRule {
           final Map<String, dynamic> vars = json.decode(jsonStr);
           vars.forEach((key, value) {
             _variables[key] = value.toString();
-            LogHelper.debug('[规则引擎] @put: $key = $value');
+            Logger.module('rule', '@put: $key = $value', tag: 'Rule');
           });
         } catch (e) {
-          LogHelper.warning('[规则引擎] @put 解析失败: $jsonStr');
+          Logger.warning('@put 解析失败: $jsonStr', tag: 'Rule');
         }
         return content; // 返回原内容，继续处理下一个规则
       }
@@ -253,7 +258,7 @@ class AnalyzeRule {
       if (rule.rule.startsWith('@get:')) {
         final key = rule.rule.substring(5);
         final value = _variables[key] ?? '';
-        LogHelper.debug('[规则引擎] @get: $key = $value');
+        Logger.module('rule', '@get: $key = $value', tag: 'Rule');
         return value;
       }
 
@@ -497,7 +502,7 @@ class AnalyzeRule {
 
       return jsResultStr;
     } catch (e) {
-      LogHelper.warning('[JS] _evalJS 异常: $e, 代码: ${code.length > 100 ? '${code.substring(0, 100)}...' : code}');
+      Logger.warning('_evalJS 异常: 代码长度=${code.length}', tag: 'Js', error: e);
       return '';
     } finally {
       if (runtime != null) JsRuntime.release(runtime);
@@ -541,7 +546,7 @@ class AnalyzeRule {
     final templatePattern = RegExp(r'\{\{(.*?)\}\}', dotAll: true);
     if (!templatePattern.hasMatch(rule)) return rule;
 
-    LogHelper.debugOnce('[TEMPLATE] 处理模板语法');
+    Logger.module('rule', '处理模板语法', tag: 'Rule');
 
     final buffer = StringBuffer();
     var lastEnd = 0;
@@ -611,13 +616,13 @@ class AnalyzeRule {
               result = filteredLines.join('\n');
             }
           } catch (e) {
-            LogHelper.warning('[TEMPLATE] 正则替换失败: $e');
+            Logger.warning('正则替换失败', tag: 'Rule', error: e);
           }
         }
 
         buffer.write(result);
       } catch (e) {
-        LogHelper.debug('[TEMPLATE] 解析失败: $e');
+        Logger.module('rule', '模板解析失败', tag: 'Rule');
         buffer.write(match.group(0));
       }
 
@@ -752,7 +757,7 @@ class AnalyzeRule {
 
       if (matches.isNotEmpty) {
         // 包含模板，整体作为一个规则，不分割 ##
-        LogHelper.debugOnce('[SPLIT] 检测到模板语法，不分割 ##');
+        Logger.module('rule', '检测到模板语法，不分割 ##', tag: 'Rule');
         rules.add(SourceRule(
           rule: ruleStr,
           mode: AnalyzeMode.css,

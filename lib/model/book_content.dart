@@ -18,9 +18,74 @@ class BookContentService {
   static final Map<String, Future<String?>> _inflightRequests = {};
 
   /// 生成正文缓存 key
-  static String _cacheKey(String bookUrl, String chapterUrl) {
+  static String contentCacheKey(String bookUrl, String chapterUrl) {
     final hash = md5.convert(utf8.encode('$bookUrl|$chapterUrl')).toString().substring(0, 12);
     return 'content_$hash';
+  }
+
+  /// 生成原始 HTML 缓存 key（供"重新解析"使用）
+  static String rawHtmlCacheKey(String bookUrl, String chapterUrl) {
+    final hash = md5.convert(utf8.encode('$bookUrl|$chapterUrl')).toString().substring(0, 12);
+    return 'rawhtml_$hash';
+  }
+
+  /// 删除指定章节的持久化正文缓存
+  static Future<void> deleteContentCache({
+    required String bookUrl,
+    required String chapterUrl,
+    required CacheDao cacheDao,
+  }) async {
+    final key = contentCacheKey(bookUrl, chapterUrl);
+    await cacheDao.deleteCache(key);
+    Logger.module('cache', '已删除持久化缓存: $key', tag: 'Cache');
+  }
+
+  /// 获取缓存的原始 HTML（供重新解析使用）
+  static Future<String?> getCachedRawHtml({
+    required String bookUrl,
+    required String chapterUrl,
+    required CacheDao cacheDao,
+  }) async {
+    final key = rawHtmlCacheKey(bookUrl, chapterUrl);
+    return cacheDao.getCacheValue(key);
+  }
+
+  /// 对缓存的原始 HTML 重新应用内容规则
+  static Future<String?> reparseFromRawHtml({
+    required BookSource source,
+    required Book book,
+    required BookChapter chapter,
+    required CacheDao cacheDao,
+  }) async {
+    final rawHtml = await getCachedRawHtml(
+      bookUrl: book.bookUrl,
+      chapterUrl: chapter.url,
+      cacheDao: cacheDao,
+    );
+    if (rawHtml == null || rawHtml.isEmpty) return null;
+
+    final contentRule = source.contentRule;
+    if (contentRule == null) return null;
+
+    final bookMap = _bookToJsMap(book);
+    final chapterMap = _chapterToJsMap(chapter);
+
+    // 按分页符拆分，逐页重新解析
+    final pages = rawHtml.split('\n<!--PAGE_BREAK-->\n');
+    final contentParts = <String>[];
+    for (final pageHtml in pages) {
+      final parsed = _parseContent(
+        content: pageHtml,
+        contentRule: contentRule,
+        baseUrl: chapter.url,
+        bookMap: bookMap,
+        chapterMap: chapterMap,
+      );
+      if (parsed.isNotEmpty) contentParts.add(parsed);
+    }
+
+    if (contentParts.isEmpty) return null;
+    return contentParts.join('\n\n');
   }
 
   /// 获取章节内容（支持持久化缓存）
@@ -32,14 +97,14 @@ class BookContentService {
     CacheDao? cacheDao,
     bool forceRefresh = false,
   }) async {
-    LogHelper.info('获取章节内容: chapter=${chapter.title}, url=${chapter.url}');
+    Logger.module('cache', '获取章节内容: ${chapter.title}', tag: 'Cache');
 
     // 检查缓存
     if (cacheDao != null && !forceRefresh) {
-      final key = _cacheKey(book.bookUrl, chapter.url);
+      final key = contentCacheKey(book.bookUrl, chapter.url);
       final cached = await cacheDao.getCacheValue(key);
       if (cached != null) {
-        LogHelper.info('[正文缓存] 命中持久化缓存: ${chapter.title} (${cached.length} 字符)');
+        Logger.module('cache', '命中持久化缓存: ${chapter.title} (${cached.length} 字符)', tag: 'Cache');
         return cached;
       }
     }
@@ -47,7 +112,7 @@ class BookContentService {
     // 请求去重：如果同一章节已在请求中，等待其结果
     final inflightKey = '${book.bookUrl}|${chapter.url}';
     if (_inflightRequests.containsKey(inflightKey)) {
-      LogHelper.debug('等待已有请求完成: ${chapter.title}');
+      Logger.module('cache', '等待已有请求完成: ${chapter.title}', tag: 'Cache');
       return _inflightRequests[inflightKey];
     }
 
@@ -74,20 +139,18 @@ class BookContentService {
   }) async {
     final contentRule = source.contentRule;
     if (contentRule == null) {
-      LogHelper.warning('书源未配置 ContentRule: ${source.bookSourceUrl}');
+      Logger.warning('书源未配置 ContentRule: ${source.bookSourceUrl}', tag: 'Parser');
       return null;
     }
 
-    // ===== URL null 验证 =====
+    // URL 有效性验证
     if (chapter.url.isEmpty || chapter.url.contains('/null')) {
-      LogHelper.error('[CONTENT] 章节 URL 无效: url=${chapter.url}, title=${chapter.title}');
+      Logger.error('章节 URL 无效: url=${chapter.url}, title=${chapter.title}', tag: 'Parser');
       return null;
     }
 
-    // ===== 诊断日志 1/5: Chapter 对象完整内容 =====
-    LogHelper.info('[CONTENT] chapter: url=${chapter.url}, title=${chapter.title}, index=${chapter.index}, variable=${chapter.variable}');
-    // ===== 诊断日志 5/5: ruleContent 原始配置 =====
-    LogHelper.info('[CONTENT] ruleContent: ${contentRule.content}');
+    Logger.module('parser', 'chapter: url=${chapter.url}, title=${chapter.title}, index=${chapter.index}', tag: 'Parser');
+    Logger.module('parser', 'ruleContent: ${contentRule.content}', tag: 'Parser');
 
     // 构建 book/chapter Map 供 JS 规则使用
     final bookMap = _bookToJsMap(book);
@@ -103,13 +166,14 @@ class BookContentService {
     );
 
     final contentParts = <String>[];
+    final rawParts = <String>[];  // 收集原始 HTML，供"重新解析"使用
     var currentUrl = chapter.url;
     var pageCount = 0;
     const maxPages = 10;
 
     while (currentUrl.isNotEmpty && pageCount < maxPages) {
       pageCount++;
-      LogHelper.debug('获取内容第 $pageCount 页: $currentUrl (webView=${analyzeUrl.useWebView})');
+      Logger.module('network', '获取内容第 $pageCount 页: $currentUrl', tag: 'Network');
 
       try {
         // 使用 AnalyzeUrl 解析和执行请求
@@ -124,7 +188,7 @@ class BookContentService {
         String? response;
         if (currentAnalyzeUrl.useWebView) {
           // 使用 WebView 加载（JS 动态渲染的页面）
-          LogHelper.info('[WebView] 使用 WebView 加载: ${currentAnalyzeUrl.url}');
+          Logger.module('network', 'WebView 加载: ${currentAnalyzeUrl.url}', tag: 'Network');
           response = await WebViewLoader.load(currentAnalyzeUrl.url);
         } else {
           // 使用 AnalyzeUrl 执行请求
@@ -132,11 +196,12 @@ class BookContentService {
         }
 
         if (response == null) {
-          LogHelper.warning('内容页面响应为空: $currentUrl');
+          Logger.warning('内容页面响应为空: $currentUrl', tag: 'Network');
           break;
         }
 
-        LogHelper.networkResponse(currentUrl, 200, response.length);
+        Logger.module('network', '响应: ${response.length} 字符, url=$currentUrl', tag: 'Network');
+        rawParts.add(response);  // 保存原始 HTML
 
         final pageContent = _parseContent(
           content: response,
@@ -148,7 +213,7 @@ class BookContentService {
 
         if (pageContent.isNotEmpty) {
           contentParts.add(pageContent);
-          LogHelper.debug('解析到内容: ${pageContent.length} 字符');
+          Logger.module('parser', '解析到内容: ${pageContent.length} 字符', tag: 'Parser');
         }
 
         // 检查是否有下一页内容
@@ -159,7 +224,6 @@ class BookContentService {
         );
 
         if (nextUrls.isEmpty) {
-          LogHelper.debug('没有更多内容页');
           break;
         }
 
@@ -167,11 +231,11 @@ class BookContentService {
           // 单个URL，继续循环
           final nextUrl = nextUrls.first;
           if (nextUrl == currentUrl) break;
-          LogHelper.debug('存在下一页内容: $nextUrl');
+          Logger.module('parser', '下一页: $nextUrl', tag: 'Parser');
           currentUrl = nextUrl;
         } else {
           // URL数组，依次请求并拼接内容
-          LogHelper.debug('存在多个内容URL: ${nextUrls.length} 个');
+          Logger.module('parser', '多个内容URL: ${nextUrls.length} 个', tag: 'Parser');
           for (final url in nextUrls) {
             if (url == currentUrl) continue;
             try {
@@ -195,34 +259,41 @@ class BookContentService {
                 );
                 if (extraContent.isNotEmpty) {
                   contentParts.add(extraContent);
-                  LogHelper.debug('数组URL内容: ${nextAnalyzeUrl.url} (${extraContent.length} 字符)');
+                  Logger.module('parser', '数组URL内容: ${extraContent.length} 字符', tag: 'Parser');
                 }
               }
             } catch (e) {
-              LogHelper.warning('数组URL请求失败: $url', error: e);
+              Logger.warning('数组URL请求失败: $url', tag: 'Network', error: e);
             }
           }
           break;  // URL数组处理完毕后不再继续翻页
         }
       } catch (e, stackTrace) {
-        LogHelper.error('获取内容页失败: $currentUrl', error: e, stackTrace: stackTrace);
+        Logger.error('获取内容页失败: $currentUrl', tag: 'Network', error: e, stackTrace: stackTrace);
         break;
       }
     }
 
     if (contentParts.isEmpty) {
-      LogHelper.warning('未获取到内容');
+      Logger.warning('未获取到内容', tag: 'Parser');
       return null;
     }
 
     final fullContent = contentParts.join('\n\n');
-    LogHelper.info('内容获取完成: ${fullContent.length} 字符, $pageCount 页');
+    Logger.module('parser', '内容获取完成: ${fullContent.length} 字符, $pageCount 页', tag: 'Parser');
 
     // 写入持久化缓存（永不过期）
     if (cacheDao != null && fullContent.isNotEmpty) {
-      final key = _cacheKey(book.bookUrl, chapter.url);
+      final key = contentCacheKey(book.bookUrl, chapter.url);
       await cacheDao.saveCache(key, fullContent, 0);  // deadline=0 永不过期
-      LogHelper.debug('[正文缓存] 已写入: ${chapter.title} (${fullContent.length} 字符)');
+      Logger.module('cache', '已写入: ${chapter.title} (${fullContent.length} 字符)', tag: 'Cache');
+
+      // 同时缓存原始 HTML（供"重新解析正文"使用）
+      if (rawParts.isNotEmpty) {
+        final rawKey = rawHtmlCacheKey(book.bookUrl, chapter.url);
+        await cacheDao.saveCache(rawKey, rawParts.join('\n<!--PAGE_BREAK-->\n'), 0);
+        Logger.module('rawHtml', '原始HTML已写入: ${chapter.title} (${rawParts.length} 页)', tag: 'Cache');
+      }
     }
 
     return fullContent;
@@ -230,7 +301,6 @@ class BookContentService {
 
   static Map<String, String> _parseHeaders(String? header) {
     if (header == null || header.isEmpty) {
-      LogHelper.debug('请求头为空');
       return {};
     }
 
@@ -242,7 +312,6 @@ class BookContentService {
         decoded.forEach((key, value) {
           map[key] = value.toString();
         });
-        LogHelper.debug('解析请求头成功 (JSON): $map');
         return map;
       }
 
@@ -254,10 +323,9 @@ class BookContentService {
           headers[parts[0].trim()] = parts.sublist(1).join(':').trim();
         }
       }
-      LogHelper.debug('解析请求头成功: $headers');
       return headers;
     } catch (e) {
-      LogHelper.warning('解析请求头失败: $header', error: e);
+      Logger.warning('解析请求头失败', tag: 'Network', error: e);
       return {};
     }
   }
@@ -270,12 +338,6 @@ class BookContentService {
     Map<String, String>? chapterMap,
   }) {
     try {
-      LogHelper.debug('开始解析内容，长度: ${content.length}');
-
-      // 打印完整的 JSON 响应（用于调试）
-      final previewLen = content.length > 1000 ? 1000 : content.length;
-      LogHelper.debug('[DEBUG] 完整 JSON 响应预览: ${content.substring(0, previewLen)}');
-
       final rule = AnalyzeRule(baseUrl: baseUrl);
       rule.setContent(content);
 
@@ -285,33 +347,21 @@ class BookContentService {
 
       final contentRuleStr = contentRule.content;
       if (contentRuleStr == null || contentRuleStr.isEmpty) {
-        LogHelper.warning('内容规则为空');
+        Logger.warning('内容规则为空', tag: 'Parser');
         return '';
       }
 
-      LogHelper.debug('解析内容，规则: $contentRuleStr');
       final result = rule.getString(contentRuleStr);
-
-      LogHelper.debug('[正文] 解析结果长度: ${result.length}');
 
       // 清理 HTML 标签，保留纯文本
       var cleaned = result;
       if (cleaned.contains('<') && cleaned.contains('>')) {
         cleaned = _stripHtmlTags(cleaned);
-        LogHelper.debug('[正文] 清理HTML后长度: ${cleaned.length}');
       }
 
-      // ===== 临时禁用替换规则，用于测试 =====
-      // final replaceRegex = contentRule.replaceRegex;
-      // if (replaceRegex != null && replaceRegex.isNotEmpty && result.isNotEmpty) {
-      //   // 逐行过滤逻辑...
-      // }
-      // ===== 临时禁用结束 =====
-
-      LogHelper.debug('内容解析完成: ${cleaned.length} 字符');
       return cleaned;
     } catch (e, stackTrace) {
-      LogHelper.error('解析内容失败', error: e, stackTrace: stackTrace);
+      Logger.error('解析内容失败', tag: 'Parser', error: e, stackTrace: stackTrace);
       return '';
     }
   }
@@ -323,15 +373,12 @@ class BookContentService {
     required String baseUrl,
   }) {
     if (contentRule.nextContentUrl == null || contentRule.nextContentUrl!.isEmpty) {
-      LogHelper.debug('未配置 nextContentUrl 规则');
       return [];
     }
 
     final ruleStr = contentRule.nextContentUrl!;
 
     try {
-      LogHelper.debug('解析下一页内容URL，规则: $ruleStr');
-
       final rule = AnalyzeRule(baseUrl: baseUrl);
       rule.setContent(content);
 
@@ -343,10 +390,9 @@ class BookContentService {
               .where((u) => u.isNotEmpty)
               .map((u) => _getAbsoluteUrl(u, baseUrl))
               .toList();
-          LogHelper.debug('从数组获取下一页URL: ${urls.length} 个');
           return urls;
         } catch (e) {
-          LogHelper.warning('解析URL数组失败: $ruleStr', error: e);
+          Logger.warning('解析URL数组失败: $ruleStr', tag: 'Parser', error: e);
         }
       }
 
@@ -354,16 +400,13 @@ class BookContentService {
       final nextUrl = rule.getString(ruleStr, isUrl: true);
 
       if (nextUrl.isEmpty) {
-        LogHelper.debug('下一页内容URL为空');
         return [];
       }
 
       final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
-      LogHelper.debug('下一页内容URL: $absoluteUrl');
-
       return [absoluteUrl];
     } catch (e, stackTrace) {
-      LogHelper.error('解析下一页内容URL失败', error: e, stackTrace: stackTrace);
+      Logger.error('解析下一页内容URL失败', tag: 'Parser', error: e, stackTrace: stackTrace);
       return [];
     }
   }
@@ -431,40 +474,35 @@ class BookContentService {
       if (text.isNotEmpty) {
         return text.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
       }
-      LogHelper.warning('[HTML清理] html包解析返回空文本，使用降级正则');
+      Logger.module('parser', 'HTML清理: html包解析返回空文本，使用降级正则', tag: 'Parser');
     } catch (e) {
-      LogHelper.warning('[HTML清理] html包解析异常: $e，使用降级正则');
+      Logger.module('parser', 'HTML清理: html包解析异常，使用降级正则', tag: 'Parser');
     }
 
     // 降级正则清理
-    LogHelper.debug('[HTML清理] 降级正则清理，原始HTML长度: ${html.length}');
     var cleaned = html;
 
     // 移除 script 标签
     final scriptRemoved = cleaned.replaceAll(RegExp(r'<script[^>]*>.*?</script>', dotAll: true, caseSensitive: false), '');
     if (scriptRemoved.length != cleaned.length) {
-      LogHelper.debug('[HTML清理] 移除了 ${cleaned.length - scriptRemoved.length} 字符的script标签');
       cleaned = scriptRemoved;
     }
 
     // 移除 style 标签
     final styleRemoved = cleaned.replaceAll(RegExp(r'<style[^>]*>.*?</style>', dotAll: true, caseSensitive: false), '');
     if (styleRemoved.length != cleaned.length) {
-      LogHelper.debug('[HTML清理] 移除了 ${cleaned.length - styleRemoved.length} 字符的style标签');
       cleaned = styleRemoved;
     }
 
     // 将 <br> 转换为换行
     final brConverted = cleaned.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
     if (brConverted != cleaned) {
-      LogHelper.debug('[HTML清理] 转换了 <br> 标签为换行');
       cleaned = brConverted;
     }
 
     // 移除其他 HTML 标签
     final tagRemoved = cleaned.replaceAll(RegExp(r'<[^>]+>'), '');
     if (tagRemoved.length != cleaned.length) {
-      LogHelper.debug('[HTML清理] 移除了 ${cleaned.length - tagRemoved.length} 字符的其他HTML标签');
       cleaned = tagRemoved;
     }
 
@@ -479,7 +517,6 @@ class BookContentService {
 
     // 清理多余空行
     final result = cleaned.replaceAll(RegExp(r'\n\s*\n'), '\n\n').trim();
-    LogHelper.debug('[HTML清理] 降级正则清理完成，最终长度: ${result.length}');
     return result;
   }
 
@@ -492,17 +529,16 @@ class BookContentService {
     CacheDao? cacheDao,
     bool forceRefresh = false,
   }) async {
-    LogHelper.info('获取漫画章节图片: chapter=${chapter.title}, url=${chapter.url}');
+    Logger.module('parser', '获取漫画章节图片: ${chapter.title}', tag: 'Parser');
 
     // 如果已有缓存的图片 URL，直接返回
     if (chapter.imageUrls.isNotEmpty && !forceRefresh) {
-      LogHelper.info('[漫画] 使用已缓存的图片 URL: ${chapter.imageUrls.length} 张');
       return chapter.imageUrls;
     }
 
     final contentRule = source.contentRule;
     if (contentRule == null) {
-      LogHelper.warning('书源未配置 ContentRule: ${source.bookSourceUrl}');
+      Logger.warning('书源未配置 ContentRule: ${source.bookSourceUrl}', tag: 'Parser');
       return [];
     }
 
@@ -519,14 +555,14 @@ class BookContentService {
       String? response;
 
       if (analyzeUrl.useWebView) {
-        LogHelper.info('[漫画][WebView] 使用 WebView 加载: ${analyzeUrl.url}');
+        Logger.module('network', '漫画 WebView 加载: ${analyzeUrl.url}', tag: 'Network');
         response = await WebViewLoader.load(analyzeUrl.url);
       } else {
         response = await analyzeUrl.request();
       }
 
       if (response == null) {
-        LogHelper.warning('漫画页面响应为空: ${analyzeUrl.url}');
+        Logger.warning('漫画页面响应为空: ${analyzeUrl.url}', tag: 'Network');
         return [];
       }
 
@@ -552,10 +588,9 @@ class BookContentService {
         analyzeUrl.url,
       );
 
-      LogHelper.info('[漫画] 提取到 ${imageUrls.length} 张图片');
       return imageUrls;
     } catch (e, stackTrace) {
-      LogHelper.error('获取漫画图片失败', error: e, stackTrace: stackTrace);
+      Logger.error('获取漫画图片失败', tag: 'Parser', error: e, stackTrace: stackTrace);
       return [];
     }
   }

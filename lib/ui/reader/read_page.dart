@@ -187,8 +187,7 @@ class _ReadPageState extends State<ReadPage> {
   // 搜索状态:
   //   _currentSearchKeyword - 当前搜索关键词
   //   _searchHighlightVersion - 高亮版本号（用于触发重建）
-  //   _persistedSearchResults - 持久化的搜索结果
-  //   _persistedSearchDone    - 搜索是否完成
+  //   _searchSession - 搜索会话（集中管理搜索状态）
   //
   // 其他:
   //   _needsBackgroundScan   - 是否需要后台章节扫描
@@ -238,11 +237,9 @@ class _ReadPageState extends State<ReadPage> {
   int _navInitialTab = 0;
   String _navSearchKeyword = '';
   String _currentSearchKeyword = '';
+  SearchSession? _searchSession; // 搜索会话（集中管理搜索状态）
   int _searchHighlightVersion = 0;
   OverlayEntry? _activeHighlightOverlay;
-  // 搜索结果持久状态（跨 drawer 重建保留）
-  final List<SearchHit> _persistedSearchResults = [];
-  bool _persistedSearchDone = true;
   bool _startTtsAfterChapterLoad = false;
   ui.Image? _bgImage;
 
@@ -795,13 +792,92 @@ class _ReadPageState extends State<ReadPage> {
     await _loadChapterContent();
   }
 
-  Future<void> _loadChapterContent() async {
+  /// 刷新正文：清除所有缓存（内存+持久化），重新从网络获取
+  Future<void> _refreshCurrentChapter() async {
+    if (_onlineChapters == null || _currentChapterIndex >= _onlineChapters!.length) return;
+    if (_cacheDao == null) return;
+    final chapter = _onlineChapters![_currentChapterIndex];
+    // 1. 清除内存预加载缓存
+    _preloader.invalidate(chapter);
+    // 2. 清除持久化缓存
+    await BookContentService.deleteContentCache(
+      bookUrl: widget.book.bookUrl,
+      chapterUrl: chapter.url,
+      cacheDao: _cacheDao!,
+    );
+    // 3. 重新加载（forceRefresh 跳过持久化缓存检查）
+    await _loadChapterContent(forceRefresh: true);
+  }
+
+  /// 重新解析正文：不重新请求网络，直接对已缓存 HTML 重新应用书源规则
+  Future<void> _reparseCurrentChapter() async {
+    if (_onlineChapters == null || _currentChapterIndex >= _onlineChapters!.length) return;
+    if (widget.source == null || _cacheDao == null) return;
+    final chapter = _onlineChapters![_currentChapterIndex];
+
+    setState(() { _isLoading = true; _loadingMessage = '正在重新解析...'; });
+    try {
+      final parsed = await BookContentService.reparseFromRawHtml(
+        source: widget.source!,
+        book: widget.book,
+        chapter: chapter,
+        cacheDao: _cacheDao!,
+      );
+      if (parsed == null || parsed.isEmpty) {
+        if (mounted) {
+          setState(() { _isLoading = false; });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('没有找到缓存的原始内容，请先刷新正文')),
+          );
+        }
+        return;
+      }
+      // 跑后处理
+      final chapterTitle = _chapterTitle(_currentChapterIndex);
+      var cleanedContent = _sanitizeText(_stripDuplicateTitle(parsed, chapterTitle));
+      final replaceProvider = context.read<ReplaceRuleProvider>();
+      final bodyRules = replaceProvider.allEnabledRules.where((r) =>
+          r.scopeType == null || r.scopeType == 0 || r.scopeType == 1).toList();
+      if (bodyRules.isNotEmpty) {
+        cleanedContent = ContentProcessor.process(
+          content: cleanedContent,
+          replaceRules: bodyRules,
+          removeHtmlTags: false,
+          normalizeWhitespace: false,
+          removeEmptyLines: false,
+        );
+      }
+      _currentContent = cleanedContent;
+      final wordCount = _calculateWordCount(cleanedContent);
+      _chapterWordCounts[_currentChapterIndex] = wordCount;
+      final pages = _pageProvider.paginate(
+        content: cleanedContent,
+        chapterIndex: _currentChapterIndex,
+        chapterTitle: chapterTitle,
+      );
+      if (mounted) setState(() {
+        _pages = pages;
+        _currentPageIndex = _getRestoredPageIndex().clamp(0, _pages.length - 1);
+        _isLoading = false;
+      });
+    } catch (e) {
+      LogHelper.error('[Reader] 重新解析失败', error: e);
+      if (mounted) setState(() { _isLoading = false; });
+    }
+  }
+
+  Future<void> _loadChapterContent({bool forceRefresh = false, bool fromSearch = false}) async {
     // 确保在下一帧执行，避免布局冲突
     await Future.delayed(Duration.zero);
     if (!mounted) return;
 
+    final chapterTitle = _currentChapterIndex < _chapterCount
+        ? (_onlineChapters != null ? _onlineChapters![_currentChapterIndex].title : _chapters[_currentChapterIndex].title)
+        : '越界';
+    Logger.info('[ReaderOpen] chapterIndex=$_currentChapterIndex title="$chapterTitle" fromSearch=$fromSearch forceRefresh=$forceRefresh', tag: 'Reader');
+
     if (_currentChapterIndex < 0 || _currentChapterIndex >= _chapterCount) {
-      LogHelper.warning('[Reader] 章节索引越界: $_currentChapterIndex');
+      Logger.warning('章节索引越界: $_currentChapterIndex', tag: 'Reader');
       setState(() {
         _isLoading = false;
       });
@@ -849,19 +925,23 @@ class _ReadPageState extends State<ReadPage> {
       // 当前章
       String content;
       if (_onlineChapters != null && _currentChapterIndex < _onlineChapters!.length) {
-        // 在线书源：优先使用预加载缓存
+        // 在线书源：优先使用预加载缓存（forceRefresh 时跳过）
         final onlineChapter = _onlineChapters![_currentChapterIndex];
-        final cached = _preloader.getCachedContent(onlineChapter);
+        String? cached;
+        if (!forceRefresh) {
+          cached = _preloader.getCachedContent(onlineChapter);
+        }
         if (cached != null && cached.isNotEmpty) {
           content = cached;
         } else {
           try {
-            LogHelper.debug('[Reader] 缓存未命中，请求网络: ${onlineChapter.title}');
+            LogHelper.debug('[Reader] ${forceRefresh ? "强制刷新" : "缓存未命中"}，请求网络: ${onlineChapter.title}');
             content = await BookContentService.getContent(
               source: widget.source!,
               book: widget.book,
               chapter: onlineChapter,
               cacheDao: _cacheDao,
+              forceRefresh: forceRefresh,
             ) ?? '';
           } catch (e) {
             LogHelper.error('[Reader] 加载章节失败: ${onlineChapter.title}', error: e);
@@ -1773,6 +1853,9 @@ class _ReadPageState extends State<ReadPage> {
       onPreviousPage: _previousPage,
       onToggleMenu: _toggleMenu,
       searchKeyword: _currentSearchKeyword.isNotEmpty ? _currentSearchKeyword : null,
+      searchHitStartOffset: _searchSession?.activeHit?.startOffset,
+      searchHitEndOffset: _searchSession?.activeHit?.endOffset,
+      pageStartOffset: _pages.isNotEmpty ? _pages.sublist(0, _currentPageIndex).fold<int>(0, (sum, p) => sum + p.pageText.length) : 0,
       onSearch: (text) {
         setState(() {
           _showNavigationPanel = true;
@@ -1825,6 +1908,18 @@ class _ReadPageState extends State<ReadPage> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (widget.source != null) ...[
+              IconButton(
+                icon: const Icon(Icons.refresh, color: Colors.white),
+                tooltip: '刷新正文',
+                onPressed: _refreshCurrentChapter,
+              ),
+              IconButton(
+                icon: const Icon(Icons.download, color: Colors.white),
+                tooltip: '批量缓存',
+                onPressed: _showBatchCacheDialog,
+              ),
+            ],
             IconButton(
               icon: Icon(
                 _isCurrentPageBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -2014,13 +2109,15 @@ class _ReadPageState extends State<ReadPage> {
               cacheDao: _cacheDao,
               initialTab: _navInitialTab,
               initialSearchKeyword: _navSearchKeyword,
-              initialSearchResults: _persistedSearchResults,
-              initialSearchDone: _persistedSearchDone,
+              initialSearchResults: _searchSession?.hits ?? [],
+              initialSearchDone: _searchSession?.isDone ?? true,
               onSearchResultsChanged: (results, isDone, keyword) {
-                _persistedSearchResults
-                  ..clear()
-                  ..addAll(results);
-                _persistedSearchDone = isDone;
+                if (_searchSession == null || _searchSession!.keyword != keyword) {
+                  _searchSession = SearchSession(keyword);
+                }
+                _searchSession!.hits.clear();
+                _searchSession!.hits.addAll(results);
+                if (isDone) _searchSession!.markDone();
                 _navSearchKeyword = keyword;
               },
               onClose: () => setState(() { _showNavigationPanel = false; }),
@@ -2071,7 +2168,8 @@ class _ReadPageState extends State<ReadPage> {
                 });
               },
               onSearchIncremental: (keyword, onBatch, onDone, isCancelled) async {
-                await _searchAllChaptersIncremental(keyword, onBatch, onDone, isCancelled);
+                final tag = LogHelper.beginSearchSession(keyword);
+                await _searchAllChaptersIncremental(keyword, onBatch, onDone, isCancelled, searchTag: tag);
               },
               onSearchHitTap: (hit, keyword) {
                 if (keyword.isNotEmpty) {
@@ -2553,11 +2651,12 @@ class _ReadPageState extends State<ReadPage> {
     showModalBottomSheet(
       context: context,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.text_fields),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.text_fields),
               title: const Text('编码选择'),
               subtitle: Text(_currentCharset ?? '自动检测'),
               onTap: () {
@@ -2565,6 +2664,16 @@ class _ReadPageState extends State<ReadPage> {
                 _showEncodingSelector();
               },
             ),
+            if (widget.source != null)
+              ListTile(
+                leading: const Icon(Icons.autorenew),
+                title: const Text('重新解析正文'),
+                subtitle: const Text('对缓存内容重新应用书源规则'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _reparseCurrentChapter();
+                },
+              ),
             const Divider(),
             ListTile(
               leading: Icon(context.read<ReadConfigProvider>().isNightMode ? Icons.brightness_7 : Icons.brightness_6),
@@ -2660,8 +2769,145 @@ class _ReadPageState extends State<ReadPage> {
               },
             ),
           ],
+          ),
         ),
       ),
+    );
+  }
+
+  void _showBatchCacheDialog() {
+    if (_onlineChapters == null || _onlineChapters!.isEmpty) return;
+    final chapters = _onlineChapters!;
+
+    final startController = TextEditingController(text: '${_currentChapterIndex + 1}');
+    final endController = TextEditingController(text: '${chapters.length}');
+    bool isCaching = false;
+    int progress = 0;
+    int total = 0;
+    int skipped = 0;
+    int downloaded = 0;
+    int failed = 0;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('批量缓存章节'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!isCaching) ...[
+                    Text('共 ${chapters.length} 章', style: const TextStyle(color: Colors.grey)),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: startController,
+                            decoration: const InputDecoration(
+                              labelText: '起始章节',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8),
+                          child: Text('—'),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: endController,
+                            decoration: const InputDecoration(
+                              labelText: '结束章节',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    LinearProgressIndicator(
+                      value: total > 0 ? progress / total : null,
+                    ),
+                    const SizedBox(height: 12),
+                    Text('$progress / $total', style: const TextStyle(fontSize: 16)),
+                    const SizedBox(height: 4),
+                    Text(
+                      '已缓存: $downloaded  跳过: $skipped  失败: $failed',
+                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                if (!isCaching)
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('取消'),
+                  ),
+                if (!isCaching)
+                  FilledButton(
+                    onPressed: () {
+                      final startIdx = (int.tryParse(startController.text) ?? 1) - 1;
+                      final endIdx = (int.tryParse(endController.text) ?? chapters.length) - 1;
+                      if (startIdx < 0 || endIdx >= chapters.length || startIdx > endIdx) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('章节范围无效')),
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        isCaching = true;
+                        total = endIdx - startIdx + 1;
+                        progress = 0;
+                      });
+                      _preloader.batchCache(
+                        chapters: chapters,
+                        start: startIdx,
+                        end: endIdx,
+                        cacheDao: _cacheDao!,
+                        onProgress: (current, t, s, d, f) {
+                          if (mounted) {
+                            setDialogState(() {
+                              progress = current;
+                              total = t;
+                              skipped = s;
+                              downloaded = d;
+                              failed = f;
+                            });
+                          }
+                        },
+                      ).then((_) {
+                        if (mounted) {
+                          Navigator.pop(dialogContext);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('批量缓存完成: 已缓存$downloaded, 跳过$skipped, 失败$failed')),
+                          );
+                        }
+                      });
+                    },
+                    child: const Text('开始缓存'),
+                  ),
+                if (isCaching)
+                  TextButton(
+                    onPressed: () {
+                      _preloader.cancelBatchCache();
+                      Navigator.pop(dialogContext);
+                    },
+                    child: const Text('取消'),
+                  ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
@@ -2756,41 +3002,68 @@ class _ReadPageState extends State<ReadPage> {
     String keyword,
     Function(List<SearchHit> batch) onBatch,
     VoidCallback onDone,
-    bool Function() isCancelled,
-  ) async {
-    if (_chapters.isEmpty || keyword.isEmpty) {
+    bool Function() isCancelled, {
+    String? searchTag,
+  }) async {
+    final tag = searchTag ?? LogHelper.searchTag();
+    final isOnline = _onlineChapters != null && _onlineChapters!.isNotEmpty;
+    final chapterCount = isOnline ? _onlineChapters!.length : _chapters.length;
+
+    if (chapterCount == 0 || keyword.isEmpty) {
       onDone();
       return;
     }
 
+    LogHelper.info('开始: keyword="$keyword", ${isOnline ? "在线" : "本地"}, 章节数=$chapterCount', tag: tag);
+
     var totalHits = 0;
     var skippedChapters = 0;
+    var cacheHits = 0;
+    var networkFetches = 0;
 
     const batchSize = 5; // 每批搜索 5 个章节
-    for (var start = 0; start < _chapters.length; start += batchSize) {
+    for (var start = 0; start < chapterCount; start += batchSize) {
       if (isCancelled()) { onDone(); return; }
 
-      final end = (start + batchSize).clamp(0, _chapters.length);
+      final end = (start + batchSize).clamp(0, chapterCount);
       final batchHits = <SearchHit>[];
 
       for (var i = start; i < end; i++) {
         if (isCancelled()) { onDone(); return; }
         try {
-          final chapter = _chapters[i];
+          final chapterTitle = isOnline ? _onlineChapters![i].title : _chapters[i].title;
+          final isVolume = isOnline ? _onlineChapters![i].isVolume : _chapters[i].isVolume;
 
           // 跳过分隔符/空章节/卷标题
-          if (chapter.isVolume ||
-              chapter.title.startsWith('(本章完)') ||
-              chapter.title.trim().isEmpty) {
+          if (isVolume ||
+              chapterTitle.startsWith('(本章完)') ||
+              chapterTitle.trim().isEmpty) {
             skippedChapters++;
             continue;
           }
 
           String content;
-          if (_onlineChapters != null && i < _onlineChapters!.length) {
-            content = await BookContentService.getContent(source: widget.source!, book: widget.book, chapter: _onlineChapters![i]) ?? '';
+          if (isOnline) {
+            // 在线书源：优先使用预加载内存缓存，否则走持久化缓存
+            final onlineChapter = _onlineChapters![i];
+            final cached = _preloader.getCachedContent(onlineChapter);
+            if (cached != null && cached.isNotEmpty) {
+              content = cached;
+              cacheHits++;
+            } else {
+              content = await BookContentService.getContent(
+                source: widget.source!,
+                book: widget.book,
+                chapter: onlineChapter,
+                cacheDao: _cacheDao,
+              ) ?? '';
+              // 网络请求后立即检查取消，避免长时间等待
+              if (isCancelled()) { onDone(); return; }
+              if (content.isNotEmpty) networkFetches++;
+            }
           } else {
-            content = await _readerService.readChapterContent(widget.book, chapter, silent: true);
+            content = await _readerService.readChapterContent(widget.book, _chapters[i], silent: true);
+            if (isCancelled()) { onDone(); return; }
           }
 
           // 跳过无效内容
@@ -2801,7 +3074,7 @@ class _ReadPageState extends State<ReadPage> {
             continue;
           }
 
-          final cleaned = _sanitizeText(_stripDuplicateTitle(content, chapter.title));
+          final cleaned = _sanitizeText(_stripDuplicateTitle(content, chapterTitle));
           if (cleaned.trim().length < 10) {
             skippedChapters++;
             continue;
@@ -2809,10 +3082,17 @@ class _ReadPageState extends State<ReadPage> {
 
           final hits = TextSearchService.searchInSingleChapter(
             content: cleaned,
-            chapterTitle: chapter.title,
+            chapterTitle: chapterTitle,
             chapterIndex: i,
             keyword: keyword,
           );
+
+          // 诊断：每个命中结果的 snippet 内容
+          for (final h in hits) {
+            final contains = h.contextPreview.toLowerCase().contains(keyword.toLowerCase());
+            Logger.module('search', '命中 ch${h.chapterIndex} "${h.chapterTitle}" contains=$contains preview="${h.contextPreview.substring(0, h.contextPreview.length.clamp(0, 60))}"', tag: tag);
+          }
+
           batchHits.addAll(hits);
         } catch (_) {
           skippedChapters++;
@@ -2826,7 +3106,7 @@ class _ReadPageState extends State<ReadPage> {
       }
     }
 
-    LogHelper.info('[搜索完成] 关键词="$keyword", 共 $totalHits 个结果, 跳过 $skippedChapters 个无效章节');
+    LogHelper.info('完成: $totalHits 个结果, 跳过 $skippedChapters 章, 缓存=$cacheHits, 网络=$networkFetches', tag: tag);
     if (!isCancelled()) onDone();
   }
 
@@ -2838,7 +3118,8 @@ class _ReadPageState extends State<ReadPage> {
       builder: (ctx) => TextSearchSheet(
         initialKeyword: initialKeyword,
         onSearchIncremental: (keyword, onBatch, onDone, isCancelled) async {
-          await _searchAllChaptersIncremental(keyword, onBatch, onDone, isCancelled);
+          final tag = LogHelper.beginSearchSession(keyword);
+          await _searchAllChaptersIncremental(keyword, onBatch, onDone, isCancelled, searchTag: tag);
         },
         onJumpToHit: (hit) {
           // 关闭弹窗，跳转到匹配位置
@@ -2852,26 +3133,33 @@ class _ReadPageState extends State<ReadPage> {
 
   void _jumpToSearchHit(SearchHit hit, {bool closePanel = false}) {
     final keyword = _currentSearchKeyword;
-    LogHelper.info('[搜索跳转] keyword="$keyword" chapterIndex=${hit.chapterIndex} current=$_currentChapterIndex');
+    Logger.info('[SearchJump] keyword="$keyword" ch=${hit.chapterIndex} offset=${hit.startOffset} current=$_currentChapterIndex', tag: 'Search');
+
+    // 设置当前激活的搜索命中（用于单命中高亮和计数显示）
+    _searchSession?.indexOf(hit);
+    setState(() {});
 
     if (hit.chapterIndex != _currentChapterIndex) {
-      // 不同章节：切换章节后从头查找
+      // 不同章节：切换章节后用偏移量精确定位
       _saveCurrentPosition();
       setState(() {
         _currentChapterIndex = hit.chapterIndex;
       });
-      _loadChapterContent().then((_) {
-        if (mounted) _navigateToKeyword(keyword, startPage: 0);
+      _loadChapterContent(fromSearch: true).then((_) {
+        if (mounted) _navigateToOffset(hit.startOffset);
       });
     } else {
-      // 同章节：从下一页开始查找（避免总是命中标题页）
-      _navigateToKeyword(keyword, startPage: _currentPageIndex + 1);
+      // 同章节：用偏移量精确定位到对应页面
+      _navigateToOffset(hit.startOffset);
     }
   }
 
   /// 通过关键词在页面文本中定位，startPage 指定起始搜索页
   void _navigateToKeyword(String keyword, {int startPage = 0, bool backward = false}) {
-    if (_pages.isEmpty || keyword.isEmpty) return;
+    if (_pages.isEmpty || keyword.isEmpty) {
+      Logger.info('[ReaderLocate] keyword="$keyword" found=false reason=页面为空(pageCount=${_pages.length})', tag: 'Reader');
+      return;
+    }
 
     final lowerKey = keyword.toLowerCase();
     final total = _pages.length;
@@ -2881,6 +3169,7 @@ class _ReadPageState extends State<ReadPage> {
       final start = startPage.clamp(0, total - 1);
       for (var i = start; i >= 0; i--) {
         if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          Logger.info('[ReaderLocate] keyword="$keyword" found=true page=$i/$total (backward from $startPage)', tag: 'Reader');
           setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
           WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _showSearchHighlight(); });
           return;
@@ -2889,6 +3178,7 @@ class _ReadPageState extends State<ReadPage> {
       // 往前没找到，从末尾到 start 循环找
       for (var i = total - 1; i > start; i--) {
         if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          Logger.info('[ReaderLocate] keyword="$keyword" found=true page=$i/$total (wrap-around)', tag: 'Reader');
           setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
           WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchHighlight());
           return;
@@ -2899,6 +3189,7 @@ class _ReadPageState extends State<ReadPage> {
       final start = startPage.clamp(0, total);
       for (var i = start; i < total; i++) {
         if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          Logger.info('[ReaderLocate] keyword="$keyword" found=true page=$i/$total (from $startPage)', tag: 'Reader');
           setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
           WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchHighlight());
           return;
@@ -2907,6 +3198,7 @@ class _ReadPageState extends State<ReadPage> {
       // 往后没找到，从第一页到 start 循环找
       for (var i = 0; i < start; i++) {
         if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
+          Logger.info('[ReaderLocate] keyword="$keyword" found=true page=$i/$total (wrap-around)', tag: 'Reader');
           setState(() { _currentPageIndex = i; _searchHighlightVersion++; });
           WidgetsBinding.instance.addPostFrameCallback((_) => _showSearchHighlight());
           return;
@@ -2915,6 +3207,7 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     // 完全没找到
+    Logger.info('[ReaderLocate] keyword="$keyword" found=false pageCount=$total searchedPages=$total', tag: 'Reader');
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2981,7 +3274,9 @@ class _ReadPageState extends State<ReadPage> {
               Icon(Icons.search, color: Colors.orange[300], size: 16),
               const SizedBox(width: 4),
               Text(
-                '"${_currentSearchKeyword}"',
+                _searchSession != null && _searchSession!.totalCount > 0
+                    ? '"${_currentSearchKeyword}"  ${_searchSession!.counterText}'
+                    : '"${_currentSearchKeyword}"',
                 style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
               ),
               // 下一个
@@ -3027,68 +3322,23 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   void _searchGoNext() {
-    if (_pages.isEmpty || _currentSearchKeyword.isEmpty) return;
-    final lowerKey = _currentSearchKeyword.toLowerCase();
-    LogHelper.info('[搜索导航] 下一个: keyword="$_currentSearchKeyword" currentPage=$_currentPageIndex/${_pages.length}');
-
-    // 当前章节内往后找
-    for (var i = _currentPageIndex + 1; i < _pages.length; i++) {
-      if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
-        LogHelper.info('[搜索导航] 找到: page=$i');
-        setState(() => _currentPageIndex = i);
-        _showSearchHighlight();
-        return;
-      }
+    if (_searchSession == null || _searchSession!.totalCount == 0) return;
+    final next = _searchSession!.next();
+    if (next != null) {
+      _jumpToSearchHit(next);
+    } else {
+      _showSearchHighlight();
     }
-
-    // 当前章节没找到，从持久化结果中找下一个章节
-    for (final hit in _persistedSearchResults) {
-      if (hit.chapterIndex > _currentChapterIndex) {
-        LogHelper.info('[搜索导航] 跳转到下一章: ${hit.chapterTitle} (index=${hit.chapterIndex})');
-        _currentSearchKeyword = _currentSearchKeyword; // 保持关键词
-        _saveCurrentPosition();
-        setState(() => _currentChapterIndex = hit.chapterIndex);
-        _loadChapterContent().then((_) {
-          if (mounted) _navigateToKeyword(_currentSearchKeyword, startPage: 0);
-        });
-        return;
-      }
-    }
-
-    LogHelper.info('[搜索导航] 已到最后一个搜索结果');
-    _showSearchHighlight();
   }
 
   void _searchGoPrevious() {
-    if (_pages.isEmpty || _currentSearchKeyword.isEmpty) return;
-    final lowerKey = _currentSearchKeyword.toLowerCase();
-    LogHelper.info('[搜索导航] 上一个: keyword="$_currentSearchKeyword" currentPage=$_currentPageIndex/${_pages.length}');
-
-    // 当前章节内往前找
-    for (var i = _currentPageIndex - 1; i >= 0; i--) {
-      if (_pages[i].pageText.toLowerCase().contains(lowerKey)) {
-        LogHelper.info('[搜索导航] 找到: page=$i');
-        setState(() => _currentPageIndex = i);
-        _showSearchHighlight();
-        return;
-      }
+    if (_searchSession == null || _searchSession!.totalCount == 0) return;
+    final prev = _searchSession!.previous();
+    if (prev != null) {
+      _jumpToSearchHit(prev);
+    } else {
     }
 
-    // 当前章节没找到，从持久化结果中找上一个章节（从后往前遍历）
-    for (var j = _persistedSearchResults.length - 1; j >= 0; j--) {
-      final hit = _persistedSearchResults[j];
-      if (hit.chapterIndex < _currentChapterIndex) {
-        LogHelper.info('[搜索导航] 跳转到上一章: ${hit.chapterTitle} (index=${hit.chapterIndex})');
-        _saveCurrentPosition();
-        setState(() => _currentChapterIndex = hit.chapterIndex);
-        _loadChapterContent().then((_) {
-          if (mounted) _navigateToKeyword(_currentSearchKeyword, startPage: _pages.length - 1, backward: true);
-        });
-        return;
-      }
-    }
-
-    LogHelper.info('[搜索导航] 已到第一个搜索结果');
     _showSearchHighlight();
   }
 

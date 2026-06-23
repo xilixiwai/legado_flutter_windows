@@ -6,6 +6,7 @@ import '../../data/database/app_database.dart' hide Book;
 import '../../providers/search_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../model/explore_url_item.dart';
+import '../../utils/logger.dart';
 import '../source/book_source_login_page.dart';
 import 'search_result_page.dart';
 import 'explore_page.dart';
@@ -158,16 +159,24 @@ class _SearchPageState extends State<SearchPage> {
     final sourceProvider = context.read<BookSourceProvider>();
     final searchProvider = context.read<SearchProvider>();
 
-    final enabledSources = sourceProvider.sources
+    final allSources = sourceProvider.sources;
+    final enabledSources = allSources
         .where((s) => s.enabled)
         .toList();
 
+    Logger.info('搜索开始: keyword=$keyword, 总书源=${allSources.length}, 启用=${enabledSources.length}', tag: 'Search');
+
     if (enabledSources.isEmpty) {
+      Logger.warning('没有启用的书源 (总书源=${allSources.length})', tag: 'Search');
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('没有启用的书源')),
       );
       return;
     }
+
+    // 检查有 searchUrl 的书源数量
+    final withSearchUrl = enabledSources.where((s) => s.searchUrl != null && s.searchUrl!.isNotEmpty).toList();
+    Logger.module('network', '有searchUrl的书源=${withSearchUrl.length}', tag: 'Network');
 
     searchProvider.search(
       sources: enabledSources,

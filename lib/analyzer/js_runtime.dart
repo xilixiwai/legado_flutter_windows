@@ -28,11 +28,11 @@ class JsRuntime {
       if (result.stringResult.contains('ReferenceError') ||
           result.stringResult.contains('SyntaxError') ||
           result.stringResult.contains('TypeError')) {
-        LogHelper.warning('[JS] 执行异常: ${result.stringResult}');
+        Logger.module('js', '执行异常: ${result.stringResult.length > 100 ? '${result.stringResult.substring(0, 100)}...' : result.stringResult}', tag: 'Js');
       }
       return result.stringResult;
     } catch (e) {
-      LogHelper.warning('[JS] 执行错误: $e, 代码: ${code.length > 200 ? '${code.substring(0, 200)}...' : code}');
+      Logger.warning('JS执行错误: 代码长度=${code.length}', tag: 'Js', error: e);
       return null;
     }
   }

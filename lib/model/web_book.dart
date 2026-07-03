@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:dio/dio.dart';
 import '../data/entities/search_book.dart';
 import '../data/entities/book_source.dart';
@@ -26,6 +27,11 @@ class WebBook {
     }
 
     try {
+      // 调试：打印原始搜索URL
+      LogHelper.debug('[搜索] 原始searchUrl: ${source.searchUrl}');
+      LogHelper.debug('[搜索] keyword: $keyword');
+      LogHelper.debug('[搜索] keyword编码: ${Uri.encodeComponent(keyword)}');
+
       // 替换关键词和页码（支持复杂表达式）
       var rawUrl = source.searchUrl!
           .replaceAll('{{key}}', Uri.encodeComponent(keyword));
@@ -36,6 +42,7 @@ class WebBook {
       // 处理 {{...}} 页码表达式
       rawUrl = _processPageExpressions(rawUrl, page);
 
+      LogHelper.debug('[搜索] 替换后rawUrl: $rawUrl');
       Logger.module('network', '搜索请求: ${source.bookSourceName}, url=$rawUrl', tag: 'Network');
 
       // 解析 Legado URL 格式: /path,{body, method}
@@ -45,6 +52,11 @@ class WebBook {
       final body = parsed['body'] as String?;
       final urlHeaders = parsed['headers'] as Map<String, dynamic>?;
       final useWebView = parsed['webView'] as bool? ?? false;
+
+      // 调试：打印请求详情
+      LogHelper.debug('[搜索] 解析后URL: $fullUrl');
+      LogHelper.debug('[搜索] method: $method');
+      LogHelper.debug('[搜索] body: $body');
 
       final response = await _fetchUrl(
         url: fullUrl,
@@ -60,6 +72,25 @@ class WebBook {
         return [];
       }
       Logger.module('network', '搜索响应: ${source.bookSourceName}, 长度=${response.length}', tag: 'Network');
+
+      // 调试：保存响应到文件，便于对比分析
+      try {
+        final debugDir = 'debug_search';
+        if (!Directory(debugDir).existsSync()) {
+          Directory(debugDir).createSync(recursive: true);
+        }
+        // 用书源名称和关键词命名，避免覆盖
+        final safeName = source.bookSourceName.replaceAll(RegExp(r'[^\w]'), '_');
+        final safeKeyword = keyword.replaceAll(RegExp(r'[^\w]'), '_');
+        final fileName = '${debugDir}/${safeName}_${safeKeyword}.html';
+        File(fileName).writeAsStringSync(response);
+        LogHelper.debug('[搜索] 响应已保存到: $fileName');
+      } catch (e) {
+        LogHelper.debug('[搜索] 保存响应失败: $e');
+      }
+
+      // 打印响应前200字符辅助调试
+      LogHelper.debug('[搜索] 响应前200字符: ${response.substring(0, response.length > 200 ? 200 : response.length)}');
 
       final searchRule = source.searchRule;
       if (searchRule == null) {
@@ -293,17 +324,40 @@ class WebBook {
         headers.addAll(_defaultHeaders);
       }
 
+      // 如果是 POST 请求且未设置 Content-Type，自动设置为 form-urlencoded
+      if (method == 'POST' && body != null && body.isNotEmpty) {
+        if (!headers.containsKey('Content-Type') && !headers.containsKey('content-type')) {
+          headers['Content-Type'] = 'application/x-www-form-urlencoded';
+          LogHelper.debug('[HTTP] 自动设置Content-Type: application/x-www-form-urlencoded');
+        }
+      }
+
       final options = Options(
         headers: headers,
         method: method,
         receiveTimeout: const Duration(seconds: 30),
       );
 
+      // 调试：打印请求headers和body
+      LogHelper.debug('[HTTP] method: $method');
+      LogHelper.debug('[HTTP] headers: $headers');
+      if (method == 'POST') {
+        LogHelper.debug('[HTTP] body: $body');
+      }
+
       Response response;
       if (method == 'POST') {
         response = await _dio.post(url, data: body, options: options);
       } else {
         response = await _dio.get(url, options: options);
+      }
+
+      // 调试：打印HTTP响应详情
+      LogHelper.debug('[HTTP] 请求URL: $url');
+      LogHelper.debug('[HTTP] 状态码: ${response.statusCode}');
+      LogHelper.debug('[HTTP] 最终URL: ${response.realUri}');
+      if (response.redirects.isNotEmpty) {
+        LogHelper.debug('[HTTP] 重定向: ${response.redirects.map((r) => r.location).toList()}');
       }
 
       return response.data?.toString();
@@ -351,23 +405,174 @@ class WebBook {
     final cleanBaseUrl = _cleanBaseUrl(source.bookSourceUrl);
 
     try {
+      // 调试：打印搜索规则详情
+      LogHelper.debug('[搜索] ${source.bookSourceName} 搜索规则详情:');
+      LogHelper.debug('[搜索]   bookListRule: ${searchRule.bookList ?? "(空)"}');
+      LogHelper.debug('[搜索]   nameRule: ${searchRule.name ?? "(空)"}');
+      LogHelper.debug('[搜索]   authorRule: ${searchRule.author ?? "(空)"}');
+      LogHelper.debug('[搜索]   bookUrlRule: ${searchRule.bookUrl ?? "(空)"}');
+
+      // 调试：检查返回内容的根节点类型
+      final trimmedContent = content.trim();
+      if (trimmedContent.startsWith('{') || trimmedContent.startsWith('[')) {
+        LogHelper.debug('[搜索] 内容是JSON格式，长度: ${content.length}');
+        try {
+          final jsonObj = json.decode(trimmedContent);
+          LogHelper.debug('[搜索] JSON根节点类型: ${jsonObj.runtimeType}');
+
+          // 打印根节点内容（截取前500字符）
+          final rootStr = json.encode(jsonObj);
+          LogHelper.debug('[搜索] JSON根节点内容: ${rootStr.length > 500 ? rootStr.substring(0, 500) : rootStr}');
+
+          // 如果是List，打印第一个元素
+          if (jsonObj is List && jsonObj.isNotEmpty) {
+            LogHelper.debug('[搜索] List[0]类型: ${jsonObj[0].runtimeType}');
+            final firstStr = json.encode(jsonObj[0]);
+            LogHelper.debug('[搜索] List[0]内容: ${firstStr.length > 500 ? firstStr.substring(0, 500) : firstStr}');
+          }
+
+          // 如果是Map，检查常见字段
+          if (jsonObj is Map) {
+            LogHelper.debug('[搜索] Map keys: ${jsonObj.keys.toList()}');
+            // 检查是否有嵌套的数组
+            for (final key in jsonObj.keys) {
+              final value = jsonObj[key];
+              if (value is List) {
+                LogHelper.debug('[搜索] Map.$key 是List, 长度: ${value.length}');
+                if (value.isNotEmpty) {
+                  LogHelper.debug('[搜索] Map.$key[0]类型: ${value[0].runtimeType}');
+                  final itemStr = json.encode(value[0]);
+                  LogHelper.debug('[搜索] Map.$key[0]内容: ${itemStr.length > 500 ? itemStr.substring(0, 500) : itemStr}');
+                }
+              }
+            }
+          }
+        } catch (e) {
+          LogHelper.debug('[搜索] JSON解析失败: $e');
+        }
+      }
+
       final rule = AnalyzeRule(baseUrl: cleanBaseUrl);
       rule.setContent(content);
 
-      final bookListRule = searchRule.bookList;
+      // 获取搜索规则，支持从发现页规则继承
+      String? bookListRule = searchRule.bookList;
+      String? nameRule = searchRule.name;
+      String? authorRule = searchRule.author;
+      String? bookUrlRule = searchRule.bookUrl;
+      String? coverUrlRule = searchRule.coverUrl;
+      String? introRule = searchRule.intro;
+
+      // 检查是否需要从发现页规则继承
+      final exploreRule = source.exploreRule;
+      if (exploreRule != null) {
+        LogHelper.debug('[搜索] ${source.bookSourceName} 发现页规则:');
+        LogHelper.debug('[搜索]   explore.bookList: ${exploreRule.bookList ?? "(空)"}');
+        LogHelper.debug('[搜索]   explore.name: ${exploreRule.name ?? "(空)"}');
+        LogHelper.debug('[搜索]   explore.author: ${exploreRule.author ?? "(空)"}');
+
+        // Fallback 机制：搜索规则为空时，从发现页规则继承
+        if (bookListRule == null || bookListRule.isEmpty) {
+          bookListRule = exploreRule.bookList;
+          LogHelper.debug('[搜索] bookList规则为空，从发现页继承: $bookListRule');
+        }
+        if (nameRule == null || nameRule.isEmpty) {
+          nameRule = exploreRule.name;
+          LogHelper.debug('[搜索] name规则为空，从发现页继承: $nameRule');
+        }
+        if (authorRule == null || authorRule.isEmpty) {
+          authorRule = exploreRule.author;
+          LogHelper.debug('[搜索] author规则为空，从发现页继承: $authorRule');
+        }
+        if (bookUrlRule == null || bookUrlRule.isEmpty) {
+          bookUrlRule = exploreRule.bookUrl;
+          LogHelper.debug('[搜索] bookUrl规则为空，从发现页继承: $bookUrlRule');
+        }
+        if (coverUrlRule == null || coverUrlRule.isEmpty) {
+          coverUrlRule = exploreRule.coverUrl;
+          LogHelper.debug('[搜索] coverUrl规则为空，从发现页继承: $coverUrlRule');
+        }
+        if (introRule == null || introRule.isEmpty) {
+          introRule = exploreRule.intro;
+          LogHelper.debug('[搜索] intro规则为空，从发现页继承: $introRule');
+        }
+      }
+
+      LogHelper.debug('[搜索] ${source.bookSourceName} 最终使用的规则:');
+      LogHelper.debug('[搜索]   bookListRule: $bookListRule');
+      LogHelper.debug('[搜索]   nameRule: $nameRule');
+      LogHelper.debug('[搜索]   authorRule: $authorRule');
+
       if (bookListRule == null || bookListRule.isEmpty) {
-        LogHelper.warning('[搜索] ${source.bookSourceName}: bookList规则为空');
+        LogHelper.warning('[搜索] ${source.bookSourceName}: bookList规则为空（已尝试从发现页继承）');
         return [];
       }
 
       final bookListElements = rule.getStringList(bookListRule);
       if (bookListElements.isEmpty) {
         LogHelper.warning('[搜索] ${source.bookSourceName}: bookList规则未匹配 (${bookListRule}), HTML长度=${content.length}');
-        // 输出响应前500字符辅助调试
-        final preview = content.length > 500 ? content.substring(0, 500) : content;
-        LogHelper.debug('[搜索] 响应预览: $preview');
+
+        // 调试：检查是否是JSON格式
+        final trimmedContent = content.trim();
+        if (trimmedContent.startsWith('{') || trimmedContent.startsWith('[')) {
+          LogHelper.debug('[搜索] 内容是JSON格式，bookList规则: $bookListRule');
+        }
+
+        // 调试：检查HTML中的目标元素
+        if (trimmedContent.startsWith('<')) {
+          LogHelper.debug('[搜索] 内容是HTML格式');
+
+          // 检查规则中的class是否存在
+          final classMatch = RegExp(r'\.(\w+)').firstMatch(bookListRule);
+          if (classMatch != null) {
+            final className = classMatch.group(1)!;
+            final exists = content.contains(className);
+            LogHelper.debug('[搜索] 规则中的class "$className" 是否存在: $exists');
+
+            // 统计出现次数
+            if (exists) {
+              final count = RegExp(className).allMatches(content).length;
+              LogHelper.debug('[搜索] class "$className" 出现次数: $count');
+            }
+          }
+
+          // 打印页面中所有class（便于对比）
+          final classRegex = RegExp(r'class="([^"]*)"');
+          final allClasses = classRegex.allMatches(content)
+              .map((m) => m.group(1))
+              .where((c) => c != null && c.isNotEmpty)
+              .toSet()
+              .take(30)
+              .toList();
+          LogHelper.debug('[搜索] 页面中的class列表: $allClasses');
+
+          // 打印HTML尾部内容（看搜索结果区域）
+          final tailLength = content.length > 1000 ? 1000 : content.length;
+          LogHelper.debug('[搜索] HTML尾部${tailLength}字符:\n${content.substring(content.length - tailLength)}');
+        }
       } else {
         LogHelper.info('[搜索] ${source.bookSourceName}: bookList匹配 ${bookListElements.length} 个元素');
+        // 调试：打印第一个匹配元素的内容
+        if (bookListElements.isNotEmpty) {
+          final firstElement = bookListElements.first;
+          LogHelper.debug('[搜索] bookList[0]内容: ${firstElement.length > 300 ? firstElement.substring(0, 300) : firstElement}');
+
+          // 尝试解析为JSON，打印keys和items长度
+          try {
+            final jsonObj = json.decode(firstElement);
+            if (jsonObj is Map) {
+              LogHelper.debug('[搜索] bookList[0] keys: ${jsonObj.keys.toList()}');
+              // 检查是否有items字段
+              for (final key in ['items', 'books', 'rows', 'list', 'dataList']) {
+                if (jsonObj.containsKey(key) && jsonObj[key] is List) {
+                  LogHelper.debug('[搜索] bookList[0].$key 长度: ${(jsonObj[key] as List).length}');
+                }
+              }
+            }
+          } catch (e) {
+            // 不是JSON格式，忽略
+          }
+        }
       }
 
       for (var i = 0; i < bookListElements.length; i++) {
@@ -375,11 +580,12 @@ class WebBook {
           final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
           bookRule.setContent(bookListElements[i]);
 
-          final bookUrl = _extractField(bookRule, searchRule.bookUrl, 'bookUrl');
-          final name = _extractField(bookRule, searchRule.name, 'name');
-          final author = _extractField(bookRule, searchRule.author, 'author');
-          final coverUrl = _extractField(bookRule, searchRule.coverUrl, 'coverUrl');
-          final intro = _extractField(bookRule, searchRule.intro, 'intro');
+          // 使用继承后的规则
+          final bookUrl = _extractField(bookRule, bookUrlRule, 'bookUrl');
+          final name = _extractField(bookRule, nameRule, 'name');
+          final author = _extractField(bookRule, authorRule, 'author');
+          final coverUrl = _extractField(bookRule, coverUrlRule, 'coverUrl');
+          final intro = _extractField(bookRule, introRule, 'intro');
           final kind = _extractField(bookRule, searchRule.kind, 'kind');
           final lastChapter = _extractField(bookRule, searchRule.lastChapter, 'lastChapter');
 

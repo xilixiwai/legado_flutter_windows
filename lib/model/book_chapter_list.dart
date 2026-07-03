@@ -244,6 +244,13 @@ class BookChapterListService {
     String? header,
     String? referer,
   }) async {
+    // 检查 URL 协议
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      LogHelper.error('[目录] 不支持的URL协议: $url');
+      LogHelper.error('[目录] 需要书源规则将特殊协议转换为 HTTP URL');
+      throw Exception('不支持的URL协议: $url');
+    }
+
     try {
       final headers = Map<String, dynamic>.from(_defaultHeaders);
       // 合并书源自定义 headers

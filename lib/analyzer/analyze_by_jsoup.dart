@@ -5,6 +5,7 @@ import 'package:xpath_selector/xpath_selector.dart';
 import 'package:xpath_selector_html_parser/xpath_selector_html_parser.dart';
 import 'package:xml/xml.dart' as xml;
 import 'rule_analyzer.dart';
+import '../utils/logger.dart';
 
 class AnalyzeByJSoup {
   final dynamic _document;
@@ -137,6 +138,7 @@ class AnalyzeByJSoup {
   }
 
   List<dynamic> _getElementsFromDocument(Document doc, String rule) {
+    LogHelper.debug('[JSoup] 查询规则: $rule');
     rule = _normalizeExtractType(rule);
     if (rule.startsWith('@') &&
         !rule.startsWith('@css:') &&
@@ -187,8 +189,21 @@ class AnalyzeByJSoup {
     }
     try {
       final elements = doc.querySelectorAll(processed);
+      LogHelper.debug('[JSoup] CSS查询 "$processed" 结果: ${elements.length} 个元素');
+      // 调试：如果查询失败，检查页面中的class
+      if (elements.isEmpty && processed.contains('.')) {
+        final className = RegExp(r'\.(\w+)').firstMatch(processed)?.group(1);
+        if (className != null) {
+          LogHelper.debug('[JSoup] 检查class "$className" 是否存在: ${doc.outerHtml.contains(className)}');
+          // 查找所有class
+          final allElements = doc.querySelectorAll('[class]');
+          final classes = allElements.map((e) => e.className).toSet().take(20).toList();
+          LogHelper.debug('[JSoup] 页面中的class: $classes');
+        }
+      }
       return elements.toList();
     } catch (e) {
+      LogHelper.debug('[JSoup] CSS查询异常: $e');
       return [];
     }
   }

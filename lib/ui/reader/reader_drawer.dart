@@ -678,21 +678,43 @@ class _SearchResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      tileColor: isCurrent ? Colors.blue[50] : null,
-      dense: true,
-      leading: CircleAvatar(
-        radius: 12,
-        backgroundColor: isCurrent ? Colors.blue : Colors.grey[300],
-        child: Text('${index + 1}', style: TextStyle(fontSize: 9, color: isCurrent ? Colors.white : Colors.grey[600])),
+    return Container(
+      color: isCurrent ? Colors.blue[50] : null,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 12,
+            backgroundColor: isCurrent ? Colors.blue : Colors.grey[300],
+            child: Text(
+              '${index + 1}',
+              style: TextStyle(fontSize: 9, color: isCurrent ? Colors.white : Colors.grey[600]),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  hit.chapterTitle,
+                  style: TextStyle(fontSize: 11, color: Colors.grey[500], height: 1.1),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                _buildPreview(
+                  hit.contextPreview,
+                  keyword,
+                  highlightOnlyCurrent: isCurrent,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-      title: Text(hit.chapterTitle, style: TextStyle(fontSize: 11, color: Colors.grey[500]), maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: _buildPreview(
-        hit.contextPreview,
-        keyword,
-        highlightOnlyCurrent: isCurrent,
-      ),
-      onTap: onTap,
     );
   }
 
@@ -717,7 +739,7 @@ class _SearchResultTile extends StatelessWidget {
         context,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12),
+        style: const TextStyle(fontSize: 12, height: 1.15),
       );
     }
     final spans = <TextSpan>[];
@@ -750,11 +772,11 @@ class _SearchResultTile extends StatelessWidget {
       Logger.info('[SearchTileBuild] spans=${spans.length} highlighted=$highlightedCount len=${rendered.length} keywordAt=$keywordIdx', tag: 'Search');
     }
 
-    return RichText(
-      maxLines: 3,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.4),
+      return RichText(
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        text: TextSpan(
+        style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.15),
         children: spans.isEmpty ? [TextSpan(text: context)] : spans,
       ),
     );

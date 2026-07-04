@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:charset/charset.dart';
+import '../analyzer/js_runtime.dart';
 import '../utils/logger.dart';
 import 'dio_helper.dart';
 
@@ -34,11 +36,17 @@ class UrlOption {
       charset: json['charset']?.toString(),
       headers: json['headers'] as Map<String, dynamic>?,
       body: json['body'],
-      retry: json['retry'] as int? ?? 0,
+      retry: _parseRetry(json['retry']),
       useWebView: json['webView'] == true || json['webView'] == 'true',
       webJs: json['webJs']?.toString(),
       js: json['js']?.toString(),
     );
+  }
+
+  static int _parseRetry(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value < 0 ? 0 : value;
+    return int.tryParse(value.toString()) ?? 0;
   }
 }
 
@@ -56,13 +64,15 @@ class AnalyzeUrl {
   late RequestMethod method;
   late Map<String, String> headers;
   String? body;
+  String? charset;
   String? encodedForm;
   String? encodedQuery;
   int retry = 0;
   bool useWebView = false;
   String? webJs;
 
-  static const _defaultUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+  static const _defaultUA =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 
   AnalyzeUrl({
     required this.rawUrl,
@@ -79,7 +89,8 @@ class AnalyzeUrl {
     // 1. 合并默认 headers
     headers = {
       'User-Agent': _defaultUA,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept':
+          'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
       'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
       'Accept-Encoding': 'gzip, deflate',
       'Connection': 'keep-alive',
@@ -140,7 +151,8 @@ class AnalyzeUrl {
     }
 
     // body
-    body = option.body?.toString();
+    body = _bodyToString(option.body);
+    charset = option.charset;
 
     // retry
     retry = option.retry;
@@ -148,6 +160,12 @@ class AnalyzeUrl {
     // webView
     useWebView = option.useWebView;
     webJs = option.webJs;
+    if (option.js != null && option.js!.isNotEmpty) {
+      final jsUrl = _executeUrlJs(option.js!);
+      if (jsUrl != null && jsUrl.isNotEmpty) {
+        url = jsUrl;
+      }
+    }
 
     // 处理 POST body
     if (method == RequestMethod.POST && body != null) {
@@ -161,6 +179,38 @@ class AnalyzeUrl {
     Logger.module('network', 'requestUrl=$url', tag: 'Network');
     if (body != null) {
       Logger.module('network', 'requestBody长度=${body!.length}', tag: 'Network');
+    }
+  }
+
+  String? _bodyToString(dynamic value) {
+    if (value == null) return null;
+    if (value is String) return value;
+    return json.encode(value);
+  }
+
+  String? _executeUrlJs(String js) {
+    final runtime = JsRuntime.acquire();
+    try {
+      final globals = <String, dynamic>{
+        'result': url,
+        if (bookInfo != null) 'book': bookInfo,
+        if (chapterInfo != null) 'chapter': chapterInfo,
+      };
+      final result = runtime.evaluateWithContext(js, globals: globals);
+      final value = result?.toString();
+      if (value == null ||
+          value.isEmpty ||
+          value.contains('ReferenceError') ||
+          value.contains('SyntaxError') ||
+          value.contains('TypeError')) {
+        return null;
+      }
+      return value;
+    } catch (e) {
+      LogHelper.warning('[AnalyzeUrl] js 执行失败', error: e);
+      return null;
+    } finally {
+      JsRuntime.release(runtime);
     }
   }
 
@@ -187,7 +237,8 @@ class AnalyzeUrl {
         final options = Options(
           headers: headers,
           receiveTimeout: const Duration(seconds: 30),
-          responseType: ResponseType.plain,  // 确保返回原始字符串
+          responseType: ResponseType.bytes,
+          validateStatus: (_) => true,
         );
 
         Response response;
@@ -199,8 +250,18 @@ class AnalyzeUrl {
           response = await dio.get(url, options: options);
         }
 
-        final responseStr = response.data?.toString() ?? '';
-        Logger.module('network', '响应: statusCode=${response.statusCode}, 长度=${responseStr.length}', tag: 'Network');
+        final responseStr =
+            _decodeResponseData(
+              response.data,
+              charset: charset,
+              contentType: response.headers.value(Headers.contentTypeHeader),
+            ) ??
+            '';
+        Logger.module(
+          'network',
+          '响应: statusCode=${response.statusCode}, 长度=${responseStr.length}',
+          tag: 'Network',
+        );
         return responseStr;
       } catch (e) {
         LogHelper.networkError(url, e);
@@ -247,6 +308,73 @@ class AnalyzeUrl {
       }
     }
     return null;
+  }
+
+  static String? _decodeResponseData(
+    dynamic data, {
+    String? charset,
+    String? contentType,
+  }) {
+    if (data == null) return null;
+    if (data is String) return data;
+    if (data is Map) return json.encode(data);
+
+    final bytes = data is List<int>
+        ? data
+        : data is List
+        ? data.every((e) => e is int)
+              ? data.cast<int>()
+              : null
+        : null;
+    if (bytes == null && data is List) return json.encode(data);
+    if (bytes == null) return data.toString();
+    if (bytes.isEmpty) return '';
+
+    final charsetName =
+        _normalizeCharset(charset) ??
+        _charsetFromContentType(contentType) ??
+        _charsetFromHtml(bytes);
+    return _decodeBytes(bytes, charsetName);
+  }
+
+  static String _decodeBytes(List<int> bytes, String? charsetName) {
+    switch (_normalizeCharset(charsetName)) {
+      case 'gbk':
+      case 'gb2312':
+      case 'gb18030':
+        return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'latin1':
+      case 'iso-8859-1':
+        return latin1.decode(bytes, allowInvalid: true);
+      default:
+        return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
+  static String? _charsetFromContentType(String? contentType) {
+    if (contentType == null) return null;
+    final match = RegExp(
+      r"""charset\s*=\s*["']?([^;"']+)""",
+      caseSensitive: false,
+    ).firstMatch(contentType);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _charsetFromHtml(List<int> bytes) {
+    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
+    final match = RegExp(
+      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
+      caseSensitive: false,
+    ).firstMatch(sample);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _normalizeCharset(String? charset) {
+    final value = charset?.trim().toLowerCase();
+    if (value == null || value.isEmpty || value == 'auto' || value == '自动检测') {
+      return null;
+    }
+    return value.replaceAll('_', '-');
   }
 
   /// 获取用户代理

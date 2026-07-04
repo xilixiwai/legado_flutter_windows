@@ -157,14 +157,6 @@ class BookContentService {
     final chapterMap = _chapterToJsMap(chapter);
 
     // 使用 AnalyzeUrl 解析章节 URL 配置
-    final analyzeUrl = AnalyzeUrl(
-      rawUrl: chapter.url,
-      baseUrl: book.bookUrl,
-      headerMap: _parseHeaders(source.header),
-      bookInfo: bookMap,
-      chapterInfo: chapterMap,
-    );
-
     final contentParts = <String>[];
     final rawParts = <String>[];  // 收集原始 HTML，供"重新解析"使用
     var currentUrl = chapter.url;

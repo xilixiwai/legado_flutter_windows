@@ -21,15 +21,24 @@ class ReaderDrawer extends StatefulWidget {
   final void Function(int index) onChapterTap;
   final void Function(Bookmark bookmark) onBookmarkTap;
   final void Function(int id) onBookmarkDelete;
-  final Future<void> Function(String keyword, Function(List<SearchHit> batch) onBatch, VoidCallback onDone, bool Function() isCancelled)? onSearchIncremental;
+  final Future<void> Function(
+    String keyword,
+    Function(List<SearchHit> batch) onBatch,
+    VoidCallback onDone,
+    bool Function() isCancelled,
+  )?
+  onSearchIncremental;
   final void Function(SearchHit hit, String keyword)? onSearchHitTap;
   final int initialTab;
   final String initialSearchKeyword;
+
   /// 持久化的搜索结果（跨 drawer 重建保留）
   final List<SearchHit> initialSearchResults;
   final bool initialSearchDone;
+
   /// 搜索结果变化时回调（用于父级保存状态）
-  final void Function(List<SearchHit> results, bool isDone, String keyword)? onSearchResultsChanged;
+  final void Function(List<SearchHit> results, bool isDone, String keyword)?
+  onSearchResultsChanged;
 
   const ReaderDrawer({
     super.key,
@@ -56,9 +65,11 @@ class ReaderDrawer extends StatefulWidget {
   State<ReaderDrawer> createState() => _ReaderDrawerState();
 }
 
-class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderStateMixin {
+class _ReaderDrawerState extends State<ReaderDrawer>
+    with SingleTickerProviderStateMixin {
   /// 章节列表项固定高度（用于滚动定位计算）
   static const double _chapterTileHeight = ListItemHeight.chapter;
+
   /// 搜索结果列表项固定高度
   static const double _searchResultTileHeight = ListItemHeight.searchResult;
 
@@ -68,7 +79,8 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
   /// 输出日志（带去重，避免短时间内重复输出）
   static void _logOnce(String key, String message, {int intervalMs = 2000}) {
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (_lastLogTime.containsKey(key) && now - _lastLogTime[key]! < intervalMs) {
+    if (_lastLogTime.containsKey(key) &&
+        now - _lastLogTime[key]! < intervalMs) {
       return;
     }
     _lastLogTime[key] = now;
@@ -84,15 +96,21 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
   bool _searchCancelled = false;
   int _searchHitIndex = -1;
   String _lastSearchKeyword = '';
+  int _searchGeneration = 0;
   Timer? _searchThrottle;
   final List<SearchHit> _pendingBatch = [];
+
   /// 缓存状态：true=已缓存，false=未缓存
   final Map<int, bool> _cacheStatus = {};
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this, initialIndex: widget.initialTab.clamp(0, 2));
+    _tabController = TabController(
+      length: 3,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 2),
+    );
 
     // 批量查询缓存状态
     _batchCheckCacheStatus();
@@ -122,7 +140,10 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
 
   void _scrollToCurrentChapter() {
     final index = widget.currentChapterIndex;
-    _logOnce('scroll_start', '[目录滚动] _scrollToCurrentChapter: index=$index, chapters=${widget.chapters.length}');
+    _logOnce(
+      'scroll_start',
+      '[目录滚动] _scrollToCurrentChapter: index=$index, chapters=${widget.chapters.length}',
+    );
     if (index < 0 || index >= widget.chapters.length) {
       _logOnce('scroll_invalid', '[目录滚动] 跳过: index=$index 无效');
       return;
@@ -148,7 +169,10 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
       if (!_chapterScrollController.hasClients) {
         // ListView 尚未完成布局，最多重试 5 次
         if (retryCount < 5) {
-          _logOnce('scroll_retry_$retryCount', '[目录滚动] ScrollController 未就绪，重试 ${retryCount + 1}/5');
+          _logOnce(
+            'scroll_retry_$retryCount',
+            '[目录滚动] ScrollController 未就绪，重试 ${retryCount + 1}/5',
+          );
           _doScrollToChapter(index, retryCount: retryCount + 1);
         } else {
           _logOnce('scroll_give_up', '[目录滚动] ScrollController 始终未就绪，放弃滚动');
@@ -157,15 +181,20 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
       }
 
       final itemOffset = index * _chapterTileHeight;
-      final viewportHeight = _chapterScrollController.position.viewportDimension;
+      final viewportHeight =
+          _chapterScrollController.position.viewportDimension;
       final maxScroll = _chapterScrollController.position.maxScrollExtent;
       final currentOffset = _chapterScrollController.offset;
 
       // 只有当章节不在可视区域内时才滚动
-      final isVisible = itemOffset >= currentOffset &&
+      final isVisible =
+          itemOffset >= currentOffset &&
           itemOffset <= currentOffset + viewportHeight - _chapterTileHeight;
       if (!isVisible) {
-        final targetOffset = (itemOffset - viewportHeight / 3).clamp(0.0, maxScroll);
+        final targetOffset = (itemOffset - viewportHeight / 3).clamp(
+          0.0,
+          maxScroll,
+        );
         _logOnce('scroll_target', '[目录滚动] 滚动到 targetOffset=$targetOffset');
         _chapterScrollController.animateTo(
           targetOffset,
@@ -184,7 +213,10 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     // 章节列表加载完成或当前章节变化时，重新滚动
     if (widget.chapters.length != oldWidget.chapters.length ||
         widget.currentChapterIndex != oldWidget.currentChapterIndex) {
-      _logOnce('scroll_update', '[目录滚动] didUpdateWidget: chapters ${oldWidget.chapters.length} -> ${widget.chapters.length}, index ${oldWidget.currentChapterIndex} -> ${widget.currentChapterIndex}');
+      _logOnce(
+        'scroll_update',
+        '[目录滚动] didUpdateWidget: chapters ${oldWidget.chapters.length} -> ${widget.chapters.length}, index ${oldWidget.currentChapterIndex} -> ${widget.currentChapterIndex}',
+      );
       _scrollToCurrentChapter();
     }
   }
@@ -207,6 +239,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     if (_isSearching && keyword == _lastSearchKeyword) return;
 
     _searchCancelled = false;
+    final generation = ++_searchGeneration;
     _lastSearchKeyword = keyword;
     _searchThrottle?.cancel();
     _pendingBatch.clear();
@@ -220,11 +253,16 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     widget.onSearchIncremental!(
       keyword,
       (batch) {
-        if (!mounted || _searchCancelled) return;
+        if (!mounted || _searchCancelled || generation != _searchGeneration) {
+          return;
+        }
         // 节流：累积批次，每 100ms 刷新一次 UI
         _pendingBatch.addAll(batch);
         _searchThrottle ??= Timer(const Duration(milliseconds: 100), () {
-          if (!mounted || _searchCancelled) { _searchThrottle = null; return; }
+          if (!mounted || _searchCancelled || generation != _searchGeneration) {
+            _searchThrottle = null;
+            return;
+          }
           final pending = List<SearchHit>.from(_pendingBatch);
           _pendingBatch.clear();
           _searchThrottle = null;
@@ -237,7 +275,7 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
       },
       // onDone
       () {
-        if (!mounted) return;
+        if (!mounted || generation != _searchGeneration) return;
         // 刷新剩余待处理结果
         if (_pendingBatch.isNotEmpty) {
           final pending = List<SearchHit>.from(_pendingBatch);
@@ -249,21 +287,34 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
         Logger.info('搜索完成: ${_searchResults.length} 个结果', tag: 'Search');
         if (_searchResults.isNotEmpty) {
           final kw = _searchController.text.toLowerCase();
-          final matchCount = _searchResults.where((h) => h.contextPreview.toLowerCase().contains(kw)).length;
-          Logger.info('snippet验证: 含关键词=$matchCount/${_searchResults.length}', tag: 'Search');
+          final matchCount = _searchResults
+              .where((h) => h.contextPreview.toLowerCase().contains(kw))
+              .length;
+          Logger.info(
+            'snippet验证: 含关键词=$matchCount/${_searchResults.length}',
+            tag: 'Search',
+          );
           final first = _searchResults.first;
-          Logger.info('首个结果: ch${first.chapterIndex} "${first.chapterTitle}" snippet="${first.contextPreview.substring(0, first.contextPreview.length.clamp(0, 80))}"', tag: 'Search');
+          Logger.info(
+            '首个结果: ch${first.chapterIndex} "${first.chapterTitle}" snippet="${first.contextPreview.substring(0, first.contextPreview.length.clamp(0, 80))}"',
+            tag: 'Search',
+          );
         }
         setState(() => _isSearching = false);
         // 通知父级保存最终状态
-        widget.onSearchResultsChanged?.call(_searchResults, true, _searchController.text);
+        widget.onSearchResultsChanged?.call(
+          _searchResults,
+          true,
+          _searchController.text,
+        );
       },
-      () => _searchCancelled,
+      () => _searchCancelled || generation != _searchGeneration,
     );
   }
 
   void _cancelSearch() {
     _searchCancelled = true;
+    _searchGeneration++;
     _searchThrottle?.cancel();
     _searchThrottle = null;
     _pendingBatch.clear();
@@ -280,7 +331,9 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     // 如果已在可见区域则不滚动
     final viewport = _searchScrollController.position.viewportDimension;
     final offset = _searchScrollController.offset;
-    if (target >= offset && target <= offset + viewport - _searchResultTileHeight) return;
+    if (target >= offset &&
+        target <= offset + viewport - _searchResultTileHeight)
+      return;
 
     _searchScrollController.animateTo(
       target,
@@ -312,7 +365,10 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                     unselectedLabelColor: Colors.grey[600],
                     indicatorColor: Colors.blue,
                     indicatorSize: TabBarIndicatorSize.label,
-                    labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                    labelStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                     unselectedLabelStyle: const TextStyle(fontSize: 13),
                     tabs: const [
                       Tab(text: '目录'),
@@ -340,17 +396,29 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
     );
   }
 
-  static const _chapterNormalStyle = TextStyle(fontSize: 13, color: Colors.black87);
-  static const _chapterCurrentStyle = TextStyle(fontSize: 13, color: Colors.blue, fontWeight: FontWeight.bold);
+  static const _chapterNormalStyle = TextStyle(
+    fontSize: 13,
+    color: Colors.black87,
+  );
+  static const _chapterCurrentStyle = TextStyle(
+    fontSize: 13,
+    color: Colors.blue,
+    fontWeight: FontWeight.bold,
+  );
   static const _wordCountStyle = TextStyle(fontSize: 11, color: Colors.grey);
 
   /// 检查章节是否已缓存
   Future<bool> _isChapterCached(dynamic chapter) async {
     if (widget.book == null || widget.cacheDao == null) return true;
     // 本地书籍默认已缓存
-    if (widget.book!.origin == AppConstants.localOrigin || widget.book!.origin == AppConstants.localBookOrigin) return true;
+    if (widget.book!.origin == AppConstants.localOrigin ||
+        widget.book!.origin == AppConstants.localBookOrigin)
+      return true;
     // 在线书籍检查缓存（使用与 BookContentService 相同的 key 生成逻辑）
-    final hash = md5.convert(utf8.encode('${widget.book!.bookUrl}|${chapter.url}')).toString().substring(0, 12);
+    final hash = md5
+        .convert(utf8.encode('${widget.book!.bookUrl}|${chapter.url}'))
+        .toString()
+        .substring(0, 12);
     final cacheKey = 'content_$hash';
     final cached = await widget.cacheDao!.getCacheValue(cacheKey);
     return cached != null;
@@ -360,7 +428,8 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
   Future<void> _batchCheckCacheStatus() async {
     if (widget.book == null || widget.cacheDao == null) return;
     // 本地书籍默认全部已缓存
-    if (widget.book!.origin == AppConstants.localOrigin || widget.book!.origin == AppConstants.localBookOrigin) {
+    if (widget.book!.origin == AppConstants.localOrigin ||
+        widget.book!.origin == AppConstants.localBookOrigin) {
       for (int i = 0; i < widget.chapters.length; i++) {
         _cacheStatus[i] = true;
       }
@@ -383,7 +452,9 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
       return '$cachedCount';
     }
     // 否则从 chapter 对象获取
-    if (chapter is BookChapter && chapter.wordCount != null && chapter.wordCount!.isNotEmpty) {
+    if (chapter is BookChapter &&
+        chapter.wordCount != null &&
+        chapter.wordCount!.isNotEmpty) {
       return chapter.wordCount!;
     }
     return '';
@@ -391,7 +462,9 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
 
   Widget _buildChapterList() {
     if (widget.chapters.isEmpty) {
-      return const Center(child: Text('暂无章节', style: TextStyle(color: Colors.grey)));
+      return const Center(
+        child: Text('暂无章节', style: TextStyle(color: Colors.grey)),
+      );
     }
     return Stack(
       children: [
@@ -447,24 +520,31 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                 children: [
                   Text(
                     chapter.title,
-                    style: isCurrent ? _chapterCurrentStyle : _chapterNormalStyle,
+                    style: isCurrent
+                        ? _chapterCurrentStyle
+                        : _chapterNormalStyle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (wordCount.isNotEmpty)
-                    Text(
-                      '字数：$wordCount',
-                      style: _wordCountStyle,
-                    ),
+                    Text('字数：$wordCount', style: _wordCountStyle),
                 ],
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!isCached)
-                    const Icon(Icons.cloud_outlined, size: 16, color: Colors.grey),
+                    const Icon(
+                      Icons.cloud_outlined,
+                      size: 16,
+                      color: Colors.grey,
+                    ),
                   if (isCurrent)
-                    const Icon(Icons.check_circle, size: 16, color: Colors.blue),
+                    const Icon(
+                      Icons.check_circle,
+                      size: 16,
+                      color: Colors.blue,
+                    ),
                 ],
               ),
               onTap: () {
@@ -520,7 +600,12 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
             overflow: TextOverflow.ellipsis,
           ),
           subtitle: bookmark.content != null && bookmark.content!.isNotEmpty
-              ? Text(bookmark.content!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))
+              ? Text(
+                  bookmark.content!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11),
+                )
               : null,
           trailing: IconButton(
             icon: const Icon(Icons.delete_outline, size: 18),
@@ -550,7 +635,10 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                   decoration: InputDecoration(
                     hintText: '输入关键词搜索...',
                     hintStyle: TextStyle(color: Colors.grey[400]),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(color: Colors.grey[300]!),
@@ -574,15 +662,34 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                         : null,
                   ),
                   onSubmitted: (_) => _doSearch(),
+                  onChanged: (value) {
+                    final keyword = value.trim();
+                    if (keyword != _lastSearchKeyword &&
+                        (_isSearching || _searchResults.isNotEmpty)) {
+                      _cancelSearch();
+                      setState(() {
+                        _searchResults.clear();
+                        _searchHitIndex = -1;
+                      });
+                    } else {
+                      setState(() {});
+                    }
+                  },
                 ),
               ),
               const SizedBox(width: 8),
               ElevatedButton(
                 onPressed: _isSearching ? _cancelSearch : _doSearch,
                 style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                 ),
-                child: Text(_isSearching ? '停止' : '搜索', style: const TextStyle(fontSize: 13)),
+                child: Text(
+                  _isSearching ? '停止' : '搜索',
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
             ],
           ),
@@ -594,12 +701,18 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
             child: Row(
               children: [
                 Text(
-                  _isSearching ? '正在搜索... 已找到 ${_searchResults.length} 个' : '共 ${_searchResults.length} 个结果',
+                  _isSearching
+                      ? '正在搜索... 已找到 ${_searchResults.length} 个'
+                      : '共 ${_searchResults.length} 个结果',
                   style: TextStyle(fontSize: 11, color: Colors.grey[500]),
                 ),
                 if (_isSearching) ...[
                   const SizedBox(width: 8),
-                  const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.5)),
+                  const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  ),
                 ],
               ],
             ),
@@ -627,8 +740,13 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                       final keyword = _searchController.text;
                       // 诊断：首个结果渲染时验证数据
                       if (index == 0) {
-                        final contains = hit.contextPreview.toLowerCase().contains(keyword.toLowerCase());
-                        Logger.info('[SearchItemUI] ch${hit.chapterIndex} contains=$contains preview="${hit.contextPreview.substring(0, hit.contextPreview.length.clamp(0, 60))}"', tag: 'Search');
+                        final contains = hit.contextPreview
+                            .toLowerCase()
+                            .contains(keyword.toLowerCase());
+                        Logger.info(
+                          '[SearchItemUI] ch${hit.chapterIndex} contains=$contains preview="${hit.contextPreview.substring(0, hit.contextPreview.length.clamp(0, 60))}"',
+                          tag: 'Search',
+                        );
                       }
 
                       return _SearchResultTile(
@@ -638,9 +756,15 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                         isCurrent: isCurrent,
                         keyword: keyword,
                         onTap: () {
-                          Logger.info('[SearchItemClick] index=$index ch${hit.chapterIndex} hash=${hit.hashCode} preview="${hit.contextPreview.substring(0, hit.contextPreview.length.clamp(0, 60))}"', tag: 'Search');
+                          Logger.info(
+                            '[SearchItemClick] index=$index ch${hit.chapterIndex} hash=${hit.hashCode} preview="${hit.contextPreview.substring(0, hit.contextPreview.length.clamp(0, 60))}"',
+                            tag: 'Search',
+                          );
                           setState(() => _searchHitIndex = index);
-                          widget.onSearchHitTap?.call(hit, _searchController.text);
+                          widget.onSearchHitTap?.call(
+                            hit,
+                            _searchController.text,
+                          );
                           _scrollToCurrentHit();
                         },
                       );
@@ -672,6 +796,7 @@ class _SearchResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final preview = _effectivePreview();
     return Material(
       color: isCurrent ? Colors.blue[50] : Colors.transparent,
       child: InkWell(
@@ -686,7 +811,10 @@ class _SearchResultTile extends StatelessWidget {
                 backgroundColor: isCurrent ? Colors.blue : Colors.grey[300],
                 child: Text(
                   '${index + 1}',
-                  style: TextStyle(fontSize: 9, color: isCurrent ? Colors.white : Colors.grey[600]),
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: isCurrent ? Colors.white : Colors.grey[600],
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -697,13 +825,17 @@ class _SearchResultTile extends StatelessWidget {
                   children: [
                     Text(
                       hit.chapterTitle,
-                      style: TextStyle(fontSize: 11, color: Colors.grey[500], height: 1.1),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey[500],
+                        height: 1.1,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     _buildPreview(
-                      hit.contextPreview,
+                      preview,
                       keyword,
                       highlightOnlyCurrent: isCurrent,
                     ),
@@ -718,6 +850,25 @@ class _SearchResultTile extends StatelessWidget {
   }
 
   // 诊断：记录前3次 _buildPreview 调用
+  String _effectivePreview() {
+    if (keyword.isEmpty) return hit.contextPreview;
+
+    final lowerKeyword = keyword.toLowerCase();
+    if (hit.contextPreview.toLowerCase().contains(lowerKeyword)) {
+      return hit.contextPreview;
+    }
+
+    if (hit.chapterTitle.toLowerCase().contains(lowerKeyword)) {
+      return '${hit.chapterTitle}\n${hit.contextPreview}';
+    }
+
+    Logger.warning(
+      '[SearchPreview] keyword="$keyword" not found in preview/title: ch${hit.chapterIndex}',
+      tag: 'Search',
+    );
+    return hit.contextPreview;
+  }
+
   static int _previewLogCount = 0;
   static void resetPreviewLog() => _previewLogCount = 0;
 
@@ -729,8 +880,13 @@ class _SearchResultTile extends StatelessWidget {
     // 诊断：打印 _buildPreview 实际收到的文本
     if (_previewLogCount < 3) {
       _previewLogCount++;
-      final contains = keyword.isNotEmpty && context.toLowerCase().contains(keyword.toLowerCase());
-      Logger.info('[SearchTile] keyword="$keyword" contains=$contains input="${context.substring(0, context.length.clamp(0, 80))}"', tag: 'Search');
+      final contains =
+          keyword.isNotEmpty &&
+          context.toLowerCase().contains(keyword.toLowerCase());
+      Logger.info(
+        '[SearchTile] keyword="$keyword" contains=$contains input="${context.substring(0, context.length.clamp(0, 80))}"',
+        tag: 'Search',
+      );
     }
 
     if (keyword.isEmpty) {
@@ -749,7 +905,8 @@ class _SearchResultTile extends StatelessWidget {
     while (true) {
       final idx = lower.indexOf(lowerKey, start);
       if (idx == -1) break;
-      if (idx > lastEnd) spans.add(TextSpan(text: context.substring(lastEnd, idx)));
+      if (idx > lastEnd)
+        spans.add(TextSpan(text: context.substring(lastEnd, idx)));
       spans.add(
         TextSpan(
           text: context.substring(idx, idx + keyword.length),
@@ -761,21 +918,31 @@ class _SearchResultTile extends StatelessWidget {
       lastEnd = idx + keyword.length;
       start = lastEnd;
     }
-    if (lastEnd < context.length) spans.add(TextSpan(text: context.substring(lastEnd)));
+    if (lastEnd < context.length)
+      spans.add(TextSpan(text: context.substring(lastEnd)));
 
     // 诊断：打印最终渲染的文本拼接结果
     if (_previewLogCount <= 3) {
       final rendered = spans.map((s) => s.text ?? '').join();
       final highlightedCount = spans.where((s) => s.style != null).length;
-      final keywordIdx = rendered.toLowerCase().contains(keyword.toLowerCase()) ? rendered.toLowerCase().indexOf(keyword.toLowerCase()) : -1;
-      Logger.info('[SearchTileBuild] spans=${spans.length} highlighted=$highlightedCount len=${rendered.length} keywordAt=$keywordIdx', tag: 'Search');
+      final keywordIdx = rendered.toLowerCase().contains(keyword.toLowerCase())
+          ? rendered.toLowerCase().indexOf(keyword.toLowerCase())
+          : -1;
+      Logger.info(
+        '[SearchTileBuild] spans=${spans.length} highlighted=$highlightedCount len=${rendered.length} keywordAt=$keywordIdx',
+        tag: 'Search',
+      );
     }
 
-      return RichText(
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-        text: TextSpan(
-        style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.15),
+    return RichText(
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        style: const TextStyle(
+          fontSize: 12,
+          color: Colors.black87,
+          height: 1.15,
+        ),
         children: spans.isEmpty ? [TextSpan(text: context)] : spans,
       ),
     );

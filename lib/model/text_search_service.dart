@@ -20,7 +20,8 @@ class SearchHit {
   });
 
   @override
-  String toString() => 'SearchHit(ch$chapterIndex#$occurrenceIndex: "$matchedText")';
+  String toString() =>
+      'SearchHit(ch$chapterIndex#$occurrenceIndex: "$matchedText")';
 }
 
 class SearchSession {
@@ -41,7 +42,9 @@ class SearchSession {
 
   String get counterText => _activeIndex >= 0 && hits.isNotEmpty
       ? '${_activeIndex + 1}/${hits.length}'
-      : hits.isNotEmpty ? '0/${hits.length}' : '';
+      : hits.isNotEmpty
+      ? '0/${hits.length}'
+      : '';
 
   SearchHit? setActiveIndex(int index) {
     if (index >= 0 && index < hits.length) {
@@ -136,25 +139,25 @@ class TextSearchService {
             0,
             contextPreview.length,
           );
-          final previewEnd = (keywordIndex + matchedText.length + contextLength).clamp(
-            0,
-            contextPreview.length,
-          );
+          final previewEnd = (keywordIndex + matchedText.length + contextLength)
+              .clamp(0, contextPreview.length);
           contextPreview = contextPreview.substring(previewStart, previewEnd);
         }
 
         if (ctxStart > 0) contextPreview = '…$contextPreview';
         if (ctxEnd < content.length) contextPreview = '$contextPreview…';
 
-        hits.add(SearchHit(
-          chapterIndex: i,
-          chapterTitle: title,
-          startOffset: start,
-          endOffset: end,
-          matchedText: matchedText,
-          contextPreview: contextPreview,
-          occurrenceIndex: occurrence,
-        ));
+        hits.add(
+          SearchHit(
+            chapterIndex: i,
+            chapterTitle: title,
+            startOffset: start,
+            endOffset: end,
+            matchedText: matchedText,
+            contextPreview: contextPreview,
+            occurrenceIndex: occurrence,
+          ),
+        );
         occurrence++;
       }
     }
@@ -177,18 +180,23 @@ class TextSearchService {
     int contextLength = 30,
   }) {
     return searchInChapters(
-      chapterContents: [content],
-      chapterTitles: [chapterTitle],
-      keyword: keyword,
-      caseSensitive: caseSensitive,
-      contextLength: contextLength,
-    ).map((h) => SearchHit(
-          chapterIndex: chapterIndex,
-          chapterTitle: chapterTitle,
-          startOffset: h.startOffset,
-          endOffset: h.endOffset,
-          matchedText: h.matchedText,
-          contextPreview: h.contextPreview,
-        )).toList();
+          chapterContents: [content],
+          chapterTitles: [chapterTitle],
+          keyword: keyword,
+          caseSensitive: caseSensitive,
+          contextLength: contextLength,
+        )
+        .map(
+          (h) => SearchHit(
+            chapterIndex: chapterIndex,
+            chapterTitle: chapterTitle,
+            startOffset: h.startOffset,
+            endOffset: h.endOffset,
+            matchedText: h.matchedText,
+            contextPreview: h.contextPreview,
+            occurrenceIndex: h.occurrenceIndex,
+          ),
+        )
+        .toList();
   }
 }

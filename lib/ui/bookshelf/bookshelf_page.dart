@@ -25,16 +25,22 @@ class _BookshelfPageState extends State<BookshelfPage> {
   // 多选模式状态
   bool _isSelectionMode = false;
   final Set<String> _selectedUrls = {};
+  BookshelfProvider? _bookshelfProvider;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    context.read<BookshelfProvider>().onBookshelfVisible();
+    final provider = context.read<BookshelfProvider>();
+    if (!identical(_bookshelfProvider, provider)) {
+      _bookshelfProvider?.onBookshelfHidden();
+      _bookshelfProvider = provider;
+    }
+    provider.onBookshelfVisible();
   }
 
   @override
   void dispose() {
-    context.read<BookshelfProvider>().onBookshelfHidden();
+    _bookshelfProvider?.onBookshelfHidden();
     super.dispose();
   }
 

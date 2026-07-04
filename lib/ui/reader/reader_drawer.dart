@@ -230,11 +230,6 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
           _searchThrottle = null;
           setState(() {
             _searchResults.addAll(pending);
-            if (_searchHitIndex < 0 && _searchResults.isNotEmpty) {
-              _searchHitIndex = 0;
-              widget.onSearchHitTap?.call(_searchResults[0], keyword);
-              WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrentHit());
-            }
           });
           // 通知父级保存状态
           widget.onSearchResultsChanged?.call(_searchResults, false, keyword);

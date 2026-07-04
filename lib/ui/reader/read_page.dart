@@ -3380,7 +3380,9 @@ class _ReadPageState extends State<ReadPage> {
 
     // 设置当前激活的搜索命中（用于单命中高亮和计数显示）
     _searchSession?.indexOf(hit);
-    setState(() {});
+    setState(() {
+      _searchHighlightVersion++;
+    });
 
     if (hit.chapterIndex != _currentChapterIndex) {
       // 不同章节：切换章节后用偏移量精确定位
@@ -3389,11 +3391,18 @@ class _ReadPageState extends State<ReadPage> {
         _currentChapterIndex = hit.chapterIndex;
       });
       _loadChapterContent(fromSearch: true).then((_) {
-        if (mounted) _navigateToOffset(hit.startOffset);
+        if (!mounted) return;
+        _navigateToOffset(hit.startOffset);
+        setState(() {
+          _searchHighlightVersion++;
+        });
       });
     } else {
       // 同章节：用偏移量精确定位到对应页面
       _navigateToOffset(hit.startOffset);
+      setState(() {
+        _searchHighlightVersion++;
+      });
     }
   }
 

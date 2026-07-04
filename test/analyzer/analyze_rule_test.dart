@@ -81,6 +81,26 @@ void main() {
         expect(nestedRule.getString('a'), 'Book');
         expect(nestedRule.getString('a@href'), '/book/1');
       });
+
+      test('JSONPath keeps list items as valid JSON for nested rules', () {
+        rule.setContent(
+          '{"books":[{"name":"Book A","url":"/a"},{"name":"Book B","url":"/b"}]}',
+        );
+
+        final result = rule.getElementHtmlList(r'$.books[*]');
+
+        expect(result.length, 2);
+        final nestedRule = AnalyzeRule()..setContent(result.first);
+        expect(nestedRule.getString(r'$.name'), 'Book A');
+        expect(nestedRule.getString(r'$.url'), '/a');
+      });
+
+      test('supports book list prefix ordering', () {
+        rule.setContent('<html><body><li>a</li><li>b</li></body></html>');
+
+        expect(rule.getElementHtmlList('+li').length, 2);
+        expect(rule.getElementHtmlList('-li').first, contains('b'));
+      });
     });
 
     group('mode detection', () {
@@ -92,6 +112,12 @@ void main() {
       test('detect XPath mode', () {
         rule.setContent('<html><body><div>test</div></body></html>');
         expect(rule.getString('xpath://div/text()'), 'test');
+      });
+
+      test('detect mode prefix case-insensitively', () {
+        rule.setContent('<html><body><div>test</div></body></html>');
+        expect(rule.getString('@XPath://div/text()'), 'test');
+        expect(rule.getString('@CSS:div'), 'test');
       });
 
       test('detect JSON mode', () {

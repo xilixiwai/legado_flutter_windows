@@ -215,35 +215,46 @@ class AnalyzeRule {
 
   List<String> getElementHtmlList(String? rule) {
     if (rule == null || rule.isEmpty) return [];
-
-    if (rule.contains('%%')) {
-      final parts = rule.split('%%');
-      final results = parts.map((p) => getElementHtmlList(p.trim())).toList();
-      return _interleaveResults(results);
+    var actualRule = rule.trim();
+    var shouldReverse = false;
+    if (actualRule.startsWith('-')) {
+      shouldReverse = true;
+      actualRule = actualRule.substring(1);
+    } else if (actualRule.startsWith('+')) {
+      actualRule = actualRule.substring(1);
     }
 
-    if (rule.contains('&&')) {
-      final parts = rule.split('&&');
+    List<String> applyOrder(List<String> values) =>
+        shouldReverse ? values.reversed.toList() : values;
+
+    if (actualRule.contains('%%')) {
+      final parts = actualRule.split('%%');
+      final results = parts.map((p) => getElementHtmlList(p.trim())).toList();
+      return applyOrder(_interleaveResults(results));
+    }
+
+    if (actualRule.contains('&&')) {
+      final parts = actualRule.split('&&');
       final allResults = <String>[];
       for (final part in parts) {
         allResults.addAll(getElementHtmlList(part.trim()));
       }
-      return allResults;
+      return applyOrder(allResults);
     }
 
-    if (rule.contains('||')) {
-      final parts = rule.split('||');
+    if (actualRule.contains('||')) {
+      final parts = actualRule.split('||');
       for (final part in parts) {
         final result = getElementHtmlList(part.trim());
         if (result.isNotEmpty) {
-          return result;
+          return applyOrder(result);
         }
       }
       return [];
     }
 
-    final ruleList = _splitSourceRule(rule);
-    return _getElementHtmlList(ruleList);
+    final ruleList = _splitSourceRule(actualRule);
+    return applyOrder(_getElementHtmlList(ruleList));
   }
 
   /// 交错合并多个结果列表
@@ -388,7 +399,7 @@ class AnalyzeRule {
   dynamic _applyRuleElementHtmlList(dynamic content, SourceRule rule) {
     switch (rule.mode) {
       case AnalyzeMode.json:
-        return _getJsonStringList(content, rule.rule);
+        return _getJsonElementList(content, rule.rule);
       case AnalyzeMode.xpath:
         return _getXPathElementHtmlList(content, rule.rule);
       case AnalyzeMode.regex:
@@ -490,6 +501,19 @@ class AnalyzeRule {
     try {
       final analyzer = AnalyzeByJSonPath(content);
       return analyzer.getStringList(rule);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  List<String> _getJsonElementList(dynamic content, String rule) {
+    try {
+      final analyzer = AnalyzeByJSonPath(content);
+      return analyzer
+          .getList(rule)
+          .map((e) => e is Map || e is List ? json.encode(e) : e.toString())
+          .where((s) => s.isNotEmpty)
+          .toList();
     } catch (e) {
       return [];
     }
@@ -927,22 +951,28 @@ class AnalyzeRule {
   }
 
   AnalyzeMode _detectMode(String rule) {
+    final lowerRule = rule.toLowerCase();
     // +AllInOne 模式：整个规则是 JS 表达式，返回列表
     if (rule.startsWith('+')) return AnalyzeMode.js;
     // :AllInOne 模式：整个规则是正则表达式
     if (rule.startsWith(':')) return AnalyzeMode.regex;
-    if (rule.startsWith('@css:')) return AnalyzeMode.css;
-    if (rule.startsWith('css:')) return AnalyzeMode.css;
-    if (rule.startsWith('@xpath:') || rule.startsWith('xpath:'))
+    if (lowerRule.startsWith('@css:')) return AnalyzeMode.css;
+    if (lowerRule.startsWith('css:')) return AnalyzeMode.css;
+    if (lowerRule.startsWith('@xpath:') || lowerRule.startsWith('xpath:')) {
       return AnalyzeMode.xpath;
-    if (rule.startsWith('@json:') || rule.startsWith('json:'))
+    }
+    if (lowerRule.startsWith('@json:') || lowerRule.startsWith('json:')) {
       return AnalyzeMode.json;
-    if (rule.startsWith('@regex:') || rule.startsWith('regex:'))
+    }
+    if (lowerRule.startsWith('@regex:') || lowerRule.startsWith('regex:')) {
       return AnalyzeMode.regex;
-    if (rule.startsWith('@js:') || rule.startsWith('js:'))
+    }
+    if (lowerRule.startsWith('@js:') || lowerRule.startsWith('js:')) {
       return AnalyzeMode.js;
-    if (rule.startsWith('//') || rule.startsWith('./'))
+    }
+    if (rule.startsWith('//') || rule.startsWith('./')) {
       return AnalyzeMode.xpath;
+    }
     if (rule.startsWith(r'$.')) return AnalyzeMode.json;
     return AnalyzeMode.css;
   }
@@ -964,8 +994,9 @@ class AnalyzeRule {
       'regex:',
       'js:',
     ];
+    final lowerRule = rule.toLowerCase();
     for (final prefix in prefixes) {
-      if (rule.startsWith(prefix)) {
+      if (lowerRule.startsWith(prefix)) {
         return rule.substring(prefix.length);
       }
     }

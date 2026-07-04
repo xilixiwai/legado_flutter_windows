@@ -346,7 +346,7 @@ class BookChapterListService {
         chapterListRule = chapterListRule.substring(1);
       }
 
-      final chapterElements = rule.getStringList(chapterListRule);
+      final chapterElements = rule.getElementHtmlList(chapterListRule);
       totalElements = chapterElements.length;
       LogHelper.info('[目录] 规则匹配: $totalElements 个元素');
 

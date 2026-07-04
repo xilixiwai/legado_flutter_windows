@@ -29,6 +29,7 @@ class ReadView extends StatefulWidget {
   /// 搜索命中在章节内的绝对偏移（用于单命中高亮）
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
+  final int searchHighlightVersion;
 
   /// 当前页在章节内容中的起始偏移
   final int pageStartOffset;
@@ -49,6 +50,7 @@ class ReadView extends StatefulWidget {
     this.searchKeyword,
     this.searchHitStartOffset,
     this.searchHitEndOffset,
+    this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
   });
 
@@ -437,6 +439,7 @@ class _ReadViewState extends State<ReadView>
       searchKeyword: widget.searchKeyword,
       searchHitStartOffset: widget.searchHitStartOffset,
       searchHitEndOffset: widget.searchHitEndOffset,
+      searchHighlightVersion: widget.searchHighlightVersion,
       pageStartOffset: widget.pageStartOffset,
       selectionStartLine: _selStartLine,
       selectionStartChar: _selStartChar,
@@ -638,6 +641,7 @@ class _AnimationPainter extends CustomPainter {
       searchKeyword: searchKeyword,
       searchHitStartOffset: searchHitStartOffset,
       searchHitEndOffset: searchHitEndOffset,
+      searchHighlightVersion: searchHighlightVersion,
       pageStartOffset: pageStartOffset,
       selectionStartLine: selectionStartLine,
       selectionStartChar: selectionStartChar,

@@ -19,6 +19,7 @@ class TextPagePainter extends CustomPainter {
   final String? searchKeyword;
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
+  final int searchHighlightVersion;
   final int pageStartOffset;
 
   TextPagePainter({
@@ -34,6 +35,7 @@ class TextPagePainter extends CustomPainter {
     this.searchKeyword,
     this.searchHitStartOffset,
     this.searchHitEndOffset,
+    this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
   });
 
@@ -345,6 +347,7 @@ class TextPagePainter extends CustomPainter {
         oldDelegate.searchKeyword != searchKeyword ||
         oldDelegate.searchHitStartOffset != searchHitStartOffset ||
         oldDelegate.searchHitEndOffset != searchHitEndOffset ||
+        oldDelegate.searchHighlightVersion != searchHighlightVersion ||
         oldDelegate.pageStartOffset != pageStartOffset;
   }
 }

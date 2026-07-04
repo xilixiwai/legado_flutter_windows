@@ -262,6 +262,7 @@ class _ReadPageState extends State<ReadPage> {
   String _currentSearchKeyword = '';
   SearchSession? _searchSession; // 搜索会话（集中管理搜索状态）
   OverlayEntry? _activeHighlightOverlay;
+  int _searchHighlightVersion = 0;
   bool _startTtsAfterChapterLoad = false;
   ui.Image? _bgImage;
 
@@ -2052,6 +2053,7 @@ class _ReadPageState extends State<ReadPage> {
           : null,
       searchHitStartOffset: _searchSession?.activeHit?.startOffset,
       searchHitEndOffset: _searchSession?.activeHit?.endOffset,
+      searchHighlightVersion: _searchHighlightVersion,
       pageStartOffset: _pages.isNotEmpty
           ? _pages[_currentPageIndex].startOffset
           : 0,
@@ -2405,9 +2407,12 @@ class _ReadPageState extends State<ReadPage> {
                       );
                     },
                 onSearchHitTap: (hit, keyword) {
-                  if (keyword.isNotEmpty) {
-                    _currentSearchKeyword = keyword;
-                  }
+                  setState(() {
+                    if (keyword.isNotEmpty) {
+                      _currentSearchKeyword = keyword;
+                    }
+                    _searchHighlightVersion++;
+                  });
                   _jumpToSearchHit(hit);
                 },
               ),

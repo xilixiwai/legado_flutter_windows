@@ -610,6 +610,7 @@ class _AnimationPainter extends CustomPainter {
   final String? searchKeyword;
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
+  final int searchHighlightVersion;
   final int pageStartOffset;
 
   const _AnimationPainter({
@@ -629,6 +630,7 @@ class _AnimationPainter extends CustomPainter {
     this.searchKeyword,
     this.searchHitStartOffset,
     this.searchHitEndOffset,
+    this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
   });
 
@@ -747,6 +749,7 @@ class _AnimationPainter extends CustomPainter {
   bool shouldRepaint(covariant _AnimationPainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.fromPage != fromPage ||
-        oldDelegate.toPage != toPage;
+        oldDelegate.toPage != toPage ||
+        oldDelegate.searchHighlightVersion != searchHighlightVersion;
   }
 }

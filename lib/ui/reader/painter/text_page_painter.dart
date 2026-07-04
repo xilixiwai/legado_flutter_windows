@@ -1,7 +1,6 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 
 import '../page_entities/read_config.dart';
 import '../page_entities/text_line.dart';
@@ -210,7 +209,7 @@ class TextPagePainter extends CustomPainter {
                   box.right - box.left,
                   box.bottom - box.top,
                 ),
-                Paint()..color = Colors.orange.withOpacity(0.6),
+                Paint()..color = Colors.orange.withValues(alpha: 0.6),
               );
             }
             break;
@@ -235,7 +234,7 @@ class TextPagePainter extends CustomPainter {
                 box.right - box.left,
                 box.bottom - box.top,
               ),
-              Paint()..color = Colors.orange.withOpacity(0.4),
+              Paint()..color = Colors.orange.withValues(alpha: 0.4),
             );
           }
           searchStart = idx + searchKeyword!.length;

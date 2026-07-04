@@ -6,7 +6,6 @@ import '../../data/entities/book.dart';
 import '../../data/entities/book_chapter.dart';
 import '../../data/entities/bookmark.dart';
 import '../../data/dao/cache_dao.dart';
-import '../../model/local_book/local_book_reader_service.dart';
 import '../../config/app_constants.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/logger.dart';

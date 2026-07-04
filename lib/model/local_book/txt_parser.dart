@@ -17,6 +17,8 @@ class ChapterOffset {
   final bool isVolume;
   final int level;
   final String? parentId;
+  final int matchPriority;
+  final bool fromExtraPattern;
 
   const ChapterOffset({
     required this.title,
@@ -25,6 +27,8 @@ class ChapterOffset {
     this.isVolume = false,
     this.level = 1,
     this.parentId,
+    this.matchPriority = 0,
+    this.fromExtraPattern = false,
   });
 
   int get length => endByte - startByte;
@@ -59,7 +63,7 @@ extension TextEncodingDecode on TextEncodingType {
     } catch (e) {
       if (!_hasReportedDecodeError) {
         _hasReportedDecodeError = true;
-        print('⚠️ [解码错误] $name 解码失败，回退到 UTF-8 容错模式: $e');
+        LogHelper.warning('[TxtParser] $name 解码失败，回退到 UTF-8 容错模式', error: e);
       }
       return utf8.decode(bytes, allowMalformed: true);
     }
@@ -107,23 +111,57 @@ class TxtParser extends BookFileParser {
     RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外', multiLine: true),
     RegExp(r'^.{0,8}(章|卷|篇)[^。，；：]*$', multiLine: true),
     // === 目录风格 ===
-    RegExp(r'^[　\s]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|集(?![合和])|部(?![分赛游])|篇(?!张))).{0,30}$', multiLine: true),
-    RegExp(r'^[　\s]{0,4}(?:(?:内容|文章)?简介|文案|前言|序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|集(?![合和])|部(?![分赛游])|回(?![合来事去])|场(?![和合比电是])|篇(?!张))).{0,30}$', multiLine: true),
-    RegExp(r'^[　\s]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|集(?![合和])|部(?![分赛游])|回(?![合来事去])|场(?![和合比电是])|话|篇(?!张))).{0,30}$', multiLine: true),
+    RegExp(
+      r'^[　\s]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|集(?![合和])|部(?![分赛游])|篇(?!张))).{0,30}$',
+      multiLine: true,
+    ),
+    RegExp(
+      r'^[　\s]{0,4}(?:(?:内容|文章)?简介|文案|前言|序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|集(?![合和])|部(?![分赛游])|回(?![合来事去])|场(?![和合比电是])|篇(?!张))).{0,30}$',
+      multiLine: true,
+    ),
+    RegExp(
+      r'^[　\s]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|集(?![合和])|部(?![分赛游])|回(?![合来事去])|场(?![和合比电是])|话|篇(?!张))).{0,30}$',
+      multiLine: true,
+    ),
     // === 数字分隔符 ===
     RegExp(r'^[ 　\t]{0,4}\d{1,5}[:：,.， 、_—\-].{1,30}$', multiLine: true),
-    RegExp(r'^[ 　\t]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?)[ 、_—\-].{1,30}$', multiLine: true),
-    RegExp(r'^[ 　\t]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?[ 、_—\-]|\d{1,5}章?[:：,.， 、_—\-]).{0,30}$', multiLine: true),
+    RegExp(
+      r'^[ 　\t]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?)[ 、_—\-].{1,30}$',
+      multiLine: true,
+    ),
+    RegExp(
+      r'^[ 　\t]{0,4}(?:序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?[ 、_—\-]|\d{1,5}章?[:：,.， 、_—\-]).{0,30}$',
+      multiLine: true,
+    ),
     // === 英文章节 ===
-    RegExp(r'^[ 　\t]{0,4}(?:[Cc]hapter|[Ss]ection|[Pp]art|ＰＡＲＴ|[Nn][oO][.、]|[Ee]pisode)\s{0,4}\d{1,4}.{0,30}$', multiLine: true),
+    RegExp(
+      r'^[ 　\t]{0,4}(?:[Cc]hapter|[Ss]ection|[Pp]art|ＰＡＲＴ|[Nn][oO][.、]|[Ee]pisode)\s{0,4}\d{1,4}.{0,30}$',
+      multiLine: true,
+    ),
     // === 符号与特殊格式 ===
-    RegExp(r'^[　\s]{0,4}[【〔〖「『〈［\[](?:第|[Cc]hapter)[\d零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,10}[章节].{0,20}$', multiLine: true),
-    RegExp(r'^[ \t　]{0,4}(?:(?:内容|文章)?简介|文案|前言|序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|[卷章][\d零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8})[ 　]{0,4}.{0,30}$', multiLine: true),
-    RegExp(r'^[一-龥]{1,20}[ 　\t]{0,4}[(（][\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}[)）][ 　\t]{0,4}$', multiLine: true),
+    RegExp(
+      r'^[　\s]{0,4}[【〔〖「『〈［\[](?:第|[Cc]hapter)[\d零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,10}[章节].{0,20}$',
+      multiLine: true,
+    ),
+    RegExp(
+      r'^[ \t　]{0,4}(?:(?:内容|文章)?简介|文案|前言|序章|楔子|正文(?!完|结)|终章|后记|尾声|番外|[卷章][\d零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8})[ 　]{0,4}.{0,30}$',
+      multiLine: true,
+    ),
+    RegExp(
+      r'^[一-龥]{1,20}[ 　\t]{0,4}[(（][\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}[)）][ 　\t]{0,4}$',
+      multiLine: true,
+    ),
     RegExp(r'^={3,6}.{1,40}?={1,6}$', multiLine: true),
-    RegExp(r'^[ 　\t]{0,4}(?:.{0,15}分[页节章段]阅读[-_ ]|第\s{0,4}[\d零一二两三四五六七八九十百千万]{1,6}\s{0,4}[页节]).{0,30}$', multiLine: true),
+    RegExp(
+      r'^[ 　\t]{0,4}(?:.{0,15}分[页节章段]阅读[-_ ]|第\s{0,4}[\d零一二两三四五六七八九十百千万]{1,6}\s{0,4}[页节]).{0,30}$',
+      multiLine: true,
+    ),
     // === 通用规则（兜底） ===
-    RegExp(r'^.{0,6}(?:[引楔]子|正文(?!完|结)|[引序前]言|[序终]章|扉页|[上中下][部篇卷]|卷首语|后记|尾声|番外|={2,4}|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|页[、 　]|集(?![合和])|部(?![分是门落])|篇(?!张))).{0,40}$|^.{0,6}[\d零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟a-z]{1,8}[、. 　].{0,20}$', multiLine: true, caseSensitive: false),
+    RegExp(
+      r'^.{0,6}(?:[引楔]子|正文(?!完|结)|[引序前]言|[序终]章|扉页|[上中下][部篇卷]|卷首语|后记|尾声|番外|={2,4}|第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|页[、 　]|集(?![合和])|部(?![分是门落])|篇(?!张))).{0,40}$|^.{0,6}[\d零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟a-z]{1,8}[、. 　].{0,20}$',
+      multiLine: true,
+      caseSensitive: false,
+    ),
   ];
 
   static TextEncodingType detectEncoding(List<int> sampleBytes) {
@@ -178,42 +216,77 @@ class TxtParser extends BookFileParser {
     return chineseRegex.hasMatch(sample);
   }
 
-  static bool _isChapterTitle(String line, {List<String> extraPatterns = const []}) {
-    // 1. 长度检查（原项目 3-80，放宽到 3-100）
-    if (line.length < 3 || line.length > 100) return false;
+  static final _shortStandaloneChapterTitles = {
+    '序章',
+    '序言',
+    '前言',
+    '引子',
+    '楔子',
+    '尾声',
+    '后记',
+    '终章',
+  };
+
+  static final _strictNumberedTitlePattern = RegExp(
+    r'^(?:={2,6})?[　\s]*(?:第\s{0,4}[\d〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节|回|卷|集|部|篇|话)|[Cc]hapter\s+\d+|【.+?】).{0,40}$',
+  );
+
+  static bool _matchesExtraPattern(String line, List<String> extraPatterns) {
+    for (final patternStr in extraPatterns) {
+      try {
+        if (RegExp(patternStr, multiLine: true).hasMatch(line)) return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  static bool _isChapterTitle(
+    String line, {
+    List<String> extraPatterns = const [],
+  }) {
+    final normalized = line.trim();
+
+    // 1. 长度检查（原项目 3-80，放宽到 3-100；序章/楔子/后记等允许 2 字）
+    if (normalized.length > 100) return false;
+    if (normalized.length < 3 &&
+        !_shortStandaloneChapterTitles.contains(normalized)) {
+      return false;
+    }
 
     // 2. 标点排除
-    if (line.contains('。') || line.contains('，') ||
-        line.contains('！') || line.contains('？')) return false;
+    if (normalized.contains('。') ||
+        normalized.contains('，') ||
+        normalized.contains('！') ||
+        normalized.contains('？')) {
+      return false;
+    }
 
     // 3. 关键词排除
-    if (_filterRegex.hasMatch(line)) return false;
+    if (_filterRegex.hasMatch(normalized)) return false;
+
+    if (_shortStandaloneChapterTitles.contains(normalized)) return true;
 
     // 4. 正则匹配
     // 如果用户有自定义规则，优先使用用户规则
     if (extraPatterns.isNotEmpty) {
-      for (final patternStr in extraPatterns) {
-        try {
-          if (RegExp(patternStr, multiLine: true).hasMatch(line)) return true;
-        } catch (_) {}
-      }
+      if (_matchesExtraPattern(normalized, extraPatterns)) return true;
       // 用户规则未匹配时，使用基础内置规则兜底（确保基本格式能被识别）
       // 这些是用户通常期望的基本匹配，不会与用户规则冲突
-      return _basicChapterPatterns.any((p) => p.hasMatch(line));
+      return _basicChapterPatterns.any((p) => p.hasMatch(normalized));
     }
 
     // 没有用户规则时，使用完整内置规则
-    return _chapterPatterns.any((p) => p.hasMatch(line));
+    return _chapterPatterns.any((p) => p.hasMatch(normalized));
   }
 
   /// 基础章节规则（用户规则未匹配时的兜底，确保基本格式能被识别）
   static final _basicChapterPatterns = [
-    RegExp(r'^第[零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟\d]+[章节回卷集部篇]'),  // 第X章、第X卷
-    RegExp(r'^Chapter\s+\d+', caseSensitive: false),  // Chapter X
-    RegExp(r'^\d+[\.、]\s*\S+'),  // 数字序号
-    RegExp(r'^【.+?】'),  // 书名号标题
-    RegExp(r'^卷[零一二三四五六七八九十百千万\d]+'),  // 卷X
-    RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外'),  // 特殊章节
+    RegExp(r'^第[零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟\d]+[章节回卷集部篇]'), // 第X章、第X卷
+    RegExp(r'^Chapter\s+\d+', caseSensitive: false), // Chapter X
+    RegExp(r'^\d+[\.、]\s*\S+'), // 数字序号
+    RegExp(r'^【.+?】'), // 书名号标题
+    RegExp(r'^卷[零一二三四五六七八九十百千万\d]+'), // 卷X
+    RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外'), // 特殊章节
   ];
 
   static final _volumePatterns = [
@@ -227,8 +300,12 @@ class TxtParser extends BookFileParser {
   /// 卷标题始终使用内置规则识别（用户规则只控制章节标题）
   static bool _isVolumeTitle(String line) {
     if (line.length < 3 || line.length > 100) return false;
-    if (line.contains('。') || line.contains('，') ||
-        line.contains('！') || line.contains('？')) return false;
+    if (line.contains('。') ||
+        line.contains('，') ||
+        line.contains('！') ||
+        line.contains('？')) {
+      return false;
+    }
 
     // 使用内置卷标题规则
     return _volumePatterns.any((p) => p.hasMatch(line));
@@ -244,6 +321,47 @@ class TxtParser extends BookFileParser {
 
   static String _extractTitle(String line) {
     return line.trim().replaceAll(_trailingPunctRegex, '');
+  }
+
+  static int _matchPriority(
+    String title, {
+    required bool isVolume,
+    required bool matchedExtraPattern,
+  }) {
+    if (isVolume) return 100;
+    if (matchedExtraPattern) return 95;
+    if (_strictNumberedTitlePattern.hasMatch(title)) return 90;
+    if (_shortStandaloneChapterTitles.contains(title)) return 85;
+    if (title.startsWith('番外')) return 80;
+    return 60;
+  }
+
+  static bool _isProtectedShortTitle(String title) {
+    return _shortStandaloneChapterTitles.contains(title) ||
+        title.startsWith('番外');
+  }
+
+  static ChapterOffset _copyOffset(
+    ChapterOffset offset, {
+    String? title,
+    int? startByte,
+    int? endByte,
+    bool? isVolume,
+    int? level,
+    String? parentId,
+    int? matchPriority,
+    bool? fromExtraPattern,
+  }) {
+    return ChapterOffset(
+      title: title ?? offset.title,
+      startByte: startByte ?? offset.startByte,
+      endByte: endByte ?? offset.endByte,
+      isVolume: isVolume ?? offset.isVolume,
+      level: level ?? offset.level,
+      parentId: parentId ?? offset.parentId,
+      matchPriority: matchPriority ?? offset.matchPriority,
+      fromExtraPattern: fromExtraPattern ?? offset.fromExtraPattern,
+    );
   }
 
   /// 快速扫描：只读前 [scanBytes] 字节，找第一个章节标记
@@ -268,8 +386,9 @@ class TxtParser extends BookFileParser {
       for (var i = 0; i < sampleBytes.length; i++) {
         if (sampleBytes[i] == 0x0A) {
           final lineStartByte = lineStart;
-          final lineBytes =
-              i > lineStart ? sampleBytes.sublist(lineStart, i) : <int>[];
+          final lineBytes = i > lineStart
+              ? sampleBytes.sublist(lineStart, i)
+              : <int>[];
           lineStart = i + 1;
 
           if (lineBytes.isNotEmpty) {
@@ -277,12 +396,25 @@ class TxtParser extends BookFileParser {
             final trimmed = line.trim();
             if (trimmed.isNotEmpty) {
               final isVol = _isVolumeTitle(trimmed);
-              final isCh = !isVol && _isChapterTitle(trimmed, extraPatterns: extraPatterns);
-              if (isCh) {
+              final matchedExtra =
+                  !isVol && _matchesExtraPattern(trimmed, extraPatterns);
+              final isCh =
+                  !isVol &&
+                  _isChapterTitle(trimmed, extraPatterns: extraPatterns);
+              if (isVol || isCh) {
+                final title = _extractTitle(trimmed);
                 return ChapterOffset(
-                  title: trimmed,
+                  title: title,
                   startByte: lineStartByte,
                   endByte: fileSize,
+                  isVolume: isVol,
+                  level: isVol ? 0 : 1,
+                  matchPriority: _matchPriority(
+                    title,
+                    isVolume: isVol,
+                    matchedExtraPattern: matchedExtra,
+                  ),
+                  fromExtraPattern: matchedExtra,
                 );
               }
             }
@@ -297,12 +429,25 @@ class TxtParser extends BookFileParser {
           final trimmed = line.trim();
           if (trimmed.isNotEmpty) {
             final isVol = _isVolumeTitle(trimmed);
-            final isCh = !isVol && _isChapterTitle(trimmed, extraPatterns: extraPatterns);
-            if (isCh) {
+            final matchedExtra =
+                !isVol && _matchesExtraPattern(trimmed, extraPatterns);
+            final isCh =
+                !isVol &&
+                _isChapterTitle(trimmed, extraPatterns: extraPatterns);
+            if (isVol || isCh) {
+              final title = _extractTitle(trimmed);
               return ChapterOffset(
-                title: trimmed,
+                title: title,
                 startByte: lineStart,
                 endByte: fileSize,
+                isVolume: isVol,
+                level: isVol ? 0 : 1,
+                matchPriority: _matchPriority(
+                  title,
+                  isVolume: isVol,
+                  matchedExtraPattern: matchedExtra,
+                ),
+                fromExtraPattern: matchedExtra,
               );
             }
           }
@@ -358,8 +503,9 @@ class TxtParser extends BookFileParser {
         var lineDataStart = 0;
         for (var i = 0; i < combined.length; i++) {
           if (combined[i] == 0x0A) {
-            final lineBytes =
-                i > lineDataStart ? combined.sublist(lineDataStart, i) : <int>[];
+            final lineBytes = i > lineDataStart
+                ? combined.sublist(lineDataStart, i)
+                : <int>[];
             final lineAbsoluteStart = lineStartByte;
             lineStartByte += lineBytes.length + 1;
             lineDataStart = i + 1;
@@ -371,37 +517,50 @@ class TxtParser extends BookFileParser {
               if (trimmed.isEmpty) continue;
 
               final isVolume = _isVolumeTitle(trimmed);
-              final isChapter = !isVolume && _isChapterTitle(trimmed, extraPatterns: extraPatterns);
+              final matchedExtra =
+                  !isVolume && _matchesExtraPattern(trimmed, extraPatterns);
+              final isChapter =
+                  !isVolume &&
+                  _isChapterTitle(trimmed, extraPatterns: extraPatterns);
 
               // 调试日志：显示包含"第"和"章"的行的匹配结果
-              if (trimmed.contains('第') && (trimmed.contains('章') || trimmed.contains('卷'))) {
-                print('[TxtParser] 匹配详情: "$trimmed" → isVolume=$isVolume, isChapter=$isChapter');
+              if (trimmed.contains('第') &&
+                  (trimmed.contains('章') || trimmed.contains('卷'))) {
+                LogHelper.debug(
+                  '[TxtParser] 匹配详情: "$trimmed" -> isVolume=$isVolume, isChapter=$isChapter',
+                );
               }
 
               if (isVolume || isChapter) {
                 if (offsets.isNotEmpty) {
                   final last = offsets.last;
-                  offsets[offsets.length - 1] = ChapterOffset(
-                    title: last.title,
-                    startByte: last.startByte,
+                  offsets[offsets.length - 1] = _copyOffset(
+                    last,
                     endByte: lineAbsoluteStart,
-                    isVolume: last.isVolume,
-                    level: last.level,
-                    parentId: last.parentId,
                   );
                 }
                 final url = '${file.path}#$lineAbsoluteStart';
                 final displayTitle = _extractTitle(trimmed);
-                offsets.add(ChapterOffset(
-                  title: displayTitle,
-                  startByte: lineAbsoluteStart,
-                  endByte: fileSize,
-                  isVolume: isVolume,
-                  level: isVolume ? 0 : 1,
-                  parentId: isVolume ? null : currentVolumeUrl,
-                ));
+                offsets.add(
+                  ChapterOffset(
+                    title: displayTitle,
+                    startByte: lineAbsoluteStart,
+                    endByte: fileSize,
+                    isVolume: isVolume,
+                    level: isVolume ? 0 : 1,
+                    parentId: isVolume ? null : currentVolumeUrl,
+                    matchPriority: _matchPriority(
+                      displayTitle,
+                      isVolume: isVolume,
+                      matchedExtraPattern: matchedExtra,
+                    ),
+                    fromExtraPattern: matchedExtra,
+                  ),
+                );
                 // 调试日志：显示添加的条目
-                print('[TxtParser] 添加条目: "$displayTitle" (isVolume=$isVolume, startByte=$lineAbsoluteStart)');
+                LogHelper.debug(
+                  '[TxtParser] 添加条目: "$displayTitle" (isVolume=$isVolume, startByte=$lineAbsoluteStart)',
+                );
                 if (isVolume) {
                   currentVolumeUrl = url;
                 }
@@ -420,34 +579,42 @@ class TxtParser extends BookFileParser {
         final trimmed = line.trim();
         if (trimmed.isNotEmpty) {
           final isVolume = _isVolumeTitle(trimmed);
-          final isChapter = !isVolume && _isChapterTitle(trimmed, extraPatterns: extraPatterns);
+          final matchedExtra =
+              !isVolume && _matchesExtraPattern(trimmed, extraPatterns);
+          final isChapter =
+              !isVolume &&
+              _isChapterTitle(trimmed, extraPatterns: extraPatterns);
           if (isVolume || isChapter) {
             if (offsets.isNotEmpty) {
               final last = offsets.last;
-              offsets[offsets.length - 1] = ChapterOffset(
-                title: last.title,
-                startByte: last.startByte,
+              offsets[offsets.length - 1] = _copyOffset(
+                last,
                 endByte: lineStartByte,
-                isVolume: last.isVolume,
-                level: last.level,
-                parentId: last.parentId,
               );
             }
             final displayTitle = _extractTitle(trimmed);
-            offsets.add(ChapterOffset(
-              title: displayTitle,
-              startByte: lineStartByte,
-              endByte: fileSize,
-              isVolume: isVolume,
-              level: isVolume ? 0 : 1,
-              parentId: isVolume ? null : currentVolumeUrl,
-            ));
+            offsets.add(
+              ChapterOffset(
+                title: displayTitle,
+                startByte: lineStartByte,
+                endByte: fileSize,
+                isVolume: isVolume,
+                level: isVolume ? 0 : 1,
+                parentId: isVolume ? null : currentVolumeUrl,
+                matchPriority: _matchPriority(
+                  displayTitle,
+                  isVolume: isVolume,
+                  matchedExtraPattern: matchedExtra,
+                ),
+                fromExtraPattern: matchedExtra,
+              ),
+            );
           }
         }
       }
 
       // 合并过近的相邻章节（< 300 字节），消除保底规则的假阳性匹配
-      // 但不要合并卷标题后面的章节（卷标题和第一章通常距离很近）
+      // 但不要合并卷标题和用户自定义规则命中的标题。
       if (offsets.length > 1) {
         const minGap = 300;
         final merged = <ChapterOffset>[];
@@ -458,27 +625,41 @@ class TxtParser extends BookFileParser {
             final last = merged.last;
             final gap = offset.startByte - last.startByte;
             // 如果上一个条目是卷标题，不要合并（卷标题后的第一章是独立章节）
-            final shouldMerge = gap < minGap && !last.isVolume;
+            final shouldMerge =
+                gap < minGap &&
+                !last.isVolume &&
+                !offset.isVolume &&
+                !last.fromExtraPattern &&
+                !offset.fromExtraPattern &&
+                !_isProtectedShortTitle(last.title) &&
+                !_isProtectedShortTitle(offset.title);
             if (shouldMerge) {
-              // 假章节：把它的内容合并到上一章（保留上一章的层级信息）
-              print('[TxtParser] 合并近距章节: "${last.title}" + "${offset.title}" (gap=$gap)');
-              merged[merged.length - 1] = ChapterOffset(
-                title: last.title,
-                startByte: last.startByte,
-                endByte: offset.endByte,
-                isVolume: last.isVolume,
-                level: last.level,
-                parentId: last.parentId,
+              final preferCurrent = offset.matchPriority >= last.matchPriority;
+              LogHelper.debug(
+                '[TxtParser] 合并近距章节: "${last.title}" + "${offset.title}" '
+                '(gap=$gap, keep=${preferCurrent ? offset.title : last.title})',
               );
+              if (preferCurrent) {
+                if (merged.length > 1) {
+                  final previous = merged[merged.length - 2];
+                  merged[merged.length - 2] = _copyOffset(
+                    previous,
+                    endByte: offset.startByte,
+                  );
+                }
+                merged[merged.length - 1] = offset;
+              } else {
+                // 假章节：把它的内容合并到上一章（保留上一章的层级信息）
+                merged[merged.length - 1] = _copyOffset(
+                  last,
+                  endByte: offset.endByte,
+                );
+              }
             } else {
               // 真章节：闭合上一章的 endByte，添加新章节
-              merged[merged.length - 1] = ChapterOffset(
-                title: last.title,
-                startByte: last.startByte,
+              merged[merged.length - 1] = _copyOffset(
+                last,
                 endByte: offset.startByte,
-                isVolume: last.isVolume,
-                level: last.level,
-                parentId: last.parentId,
               );
               merged.add(offset);
             }
@@ -486,34 +667,26 @@ class TxtParser extends BookFileParser {
         }
         // 确保最后一章的 endByte 为 fileSize
         final lastMerged = merged.last;
-        merged[merged.length - 1] = ChapterOffset(
-          title: lastMerged.title,
-          startByte: lastMerged.startByte,
-          endByte: fileSize,
-          isVolume: lastMerged.isVolume,
-          level: lastMerged.level,
-          parentId: lastMerged.parentId,
-        );
+        merged[merged.length - 1] = _copyOffset(lastMerged, endByte: fileSize);
         offsets = merged;
       }
 
       if (offsets.isNotEmpty) {
         final last = offsets.last;
-        offsets[offsets.length - 1] = ChapterOffset(
-          title: last.title,
-          startByte: last.startByte,
-          endByte: fileSize,
-          isVolume: last.isVolume,
-          level: last.level,
-          parentId: last.parentId,
-        );
+        offsets[offsets.length - 1] = _copyOffset(last, endByte: fileSize);
         // 调试日志：显示解析结果摘要
         final volumeCount = offsets.where((o) => o.isVolume).length;
         final chapterCount = offsets.where((o) => !o.isVolume).length;
-        print('[TxtParser] fullScanChapters 返回: ${offsets.length} 章 (卷=$volumeCount, 章=$chapterCount)');
+        LogHelper.debug(
+          '[TxtParser] fullScanChapters 返回: ${offsets.length} 章 (卷=$volumeCount, 章=$chapterCount)',
+        );
         if (offsets.length > 5) {
-          print('[TxtParser] 前3章: ${offsets.take(3).map((o) => '${o.title}${o.isVolume ? "(卷)" : ""}').toList()}');
-          print('[TxtParser] 后3章: ${offsets.skip(offsets.length - 3).map((o) => '${o.title}${o.isVolume ? "(卷)" : ""}').toList()}');
+          LogHelper.debug(
+            '[TxtParser] 前3章: ${offsets.take(3).map((o) => '${o.title}${o.isVolume ? "(卷)" : ""}').toList()}',
+          );
+          LogHelper.debug(
+            '[TxtParser] 后3章: ${offsets.skip(offsets.length - 3).map((o) => '${o.title}${o.isVolume ? "(卷)" : ""}').toList()}',
+          );
         }
         return offsets;
       }
@@ -540,11 +713,15 @@ class TxtParser extends BookFileParser {
     final bytesPerChapter = fileSize ~/ chapterCount;
 
     for (var i = 0; i < chapterCount; i++) {
-      chapters.add(ChapterOffset(
-        title: '第 ${i + 1} 章',
-        startByte: i * bytesPerChapter,
-        endByte: (i + 1) < chapterCount ? (i + 1) * bytesPerChapter : fileSize,
-      ));
+      chapters.add(
+        ChapterOffset(
+          title: '第 ${i + 1} 章',
+          startByte: i * bytesPerChapter,
+          endByte: (i + 1) < chapterCount
+              ? (i + 1) * bytesPerChapter
+              : fileSize,
+        ),
+      );
     }
 
     return chapters;
@@ -583,11 +760,13 @@ class TxtParser extends BookFileParser {
     final chapters = <LocalChapter>[];
     for (var i = 0; i < offsets.length; i++) {
       final offset = offsets[i];
-      chapters.add(LocalChapter(
-        title: offset.title,
-        startIndex: offset.startByte,
-        endIndex: offset.endByte,
-      ));
+      chapters.add(
+        LocalChapter(
+          title: offset.title,
+          startIndex: offset.startByte,
+          endIndex: offset.endByte,
+        ),
+      );
     }
 
     final book = Book(
@@ -600,11 +779,7 @@ class TxtParser extends BookFileParser {
 
     await _copyToCache(file, book.bookUrl);
 
-    return LocalBookResult(
-      book: book,
-      chapters: chapters,
-      fullContent: '',
-    );
+    return LocalBookResult(book: book, chapters: chapters, fullContent: '');
   }
 
   Future<String> _readFileHeader(File file, int maxBytes) async {

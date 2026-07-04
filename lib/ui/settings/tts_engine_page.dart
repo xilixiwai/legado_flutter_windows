@@ -172,7 +172,9 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
 
   Future<void> _pickModelDirectory() async {
     final tts = context.read<TtsProvider>();
-    final controller = TextEditingController(text: tts.offlineHqModelPath ?? '');
+    final controller = TextEditingController(
+      text: tts.offlineHqModelPath ?? '',
+    );
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -180,7 +182,8 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
         content: TextField(
           controller: controller,
           decoration: const InputDecoration(
-            hintText: 'D:\\BigModel\\legado_windows\\TtsModel\\kokoro-multi-lang-v1_0',
+            hintText:
+                'D:\\BigModel\\legado_windows\\TtsModel\\kokoro-multi-lang-v1_0',
             border: OutlineInputBorder(),
           ),
         ),
@@ -204,6 +207,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
   }
 
   Widget _buildOnlineEnginesSection() {
+    context.watch<TtsProvider>();
     final engines = OnlineTtsService.engines;
 
     if (engines.isEmpty) {
@@ -231,7 +235,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
 
     return Column(
       children: [
-        ...engines.map((engine) => _buildEngineItem(engine)).toList(),
+        ...engines.map((engine) => _buildEngineItem(engine)),
         // 始终显示预设入口（折叠状态）
         _buildEdgeTtsPresets(),
       ],
@@ -301,7 +305,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
             child: const Text('取消'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               if (urlController.text.trim().isEmpty) return;
               final baseUrl = urlController.text.trim();
               final presets = OnlineTtsService.createEdgeTtsPresets(baseUrl);
@@ -309,7 +313,8 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
                 (p) => p.name == displayName,
                 orElse: () => presets.first,
               );
-              OnlineTtsService.addEngine(targetPreset);
+              await context.read<TtsProvider>().saveOnlineEngine(targetPreset);
+              if (!context.mounted) return;
               Navigator.pop(context);
               setState(() {});
             },
@@ -317,16 +322,14 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
           ),
         ],
       ),
-    );
+    ).whenComplete(urlController.dispose);
   }
 
   Widget _buildEngineItem(OnlineTtsEngine engine) {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
-        leading: const CircleAvatar(
-          child: Icon(Icons.cloud),
-        ),
+        leading: const CircleAvatar(child: Icon(Icons.cloud)),
         title: Text(engine.name),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -362,18 +365,14 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
   void _addEngine() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const TtsEngineEditPage(),
-      ),
+      MaterialPageRoute(builder: (_) => const TtsEngineEditPage()),
     ).then((_) => setState(() {}));
   }
 
   void _editEngine(OnlineTtsEngine engine) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => TtsEngineEditPage(engine: engine),
-      ),
+      MaterialPageRoute(builder: (_) => TtsEngineEditPage(engine: engine)),
     ).then((_) => setState(() {}));
   }
 
@@ -389,9 +388,11 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
             child: const Text('取消'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(context);
-              OnlineTtsService.removeEngine(engine.name);
+              final tts = this.context.read<TtsProvider>();
+              await tts.deleteOnlineEngine(engine.name);
+              if (!mounted) return;
               setState(() {});
             },
             child: const Text('删除', style: TextStyle(color: Colors.red)),
@@ -428,7 +429,9 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     _urlController = TextEditingController(text: engine?.url ?? '');
     _headersController = TextEditingController(
       text: engine?.headers.isNotEmpty == true
-          ? engine!.headers.entries.map((e) => '${e.key}: ${e.value}').join('\n')
+          ? engine!.headers.entries
+                .map((e) => '${e.key}: ${e.value}')
+                .join('\n')
           : '',
     );
     _bodyController = TextEditingController(text: engine?.bodyTemplate ?? '');
@@ -496,7 +499,7 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
-              value: _method,
+              initialValue: _method,
               decoration: const InputDecoration(
                 labelText: '请求方法',
                 border: OutlineInputBorder(),
@@ -513,7 +516,8 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
               maxLines: 3,
               decoration: const InputDecoration(
                 labelText: '请求头',
-                hintText: 'Content-Type: application/json\nAuthorization: Bearer xxx',
+                hintText:
+                    'Content-Type: application/json\nAuthorization: Bearer xxx',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -557,7 +561,7 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     return headers;
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
     final engine = OnlineTtsEngine(
@@ -572,14 +576,17 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     );
 
     if (widget.engine != null) {
-      OnlineTtsService.removeEngine(widget.engine!.name);
+      final tts = context.read<TtsProvider>();
+      await tts.deleteOnlineEngine(widget.engine!.name);
+      await tts.saveOnlineEngine(engine);
+    } else {
+      await context.read<TtsProvider>().saveOnlineEngine(engine);
     }
 
-    OnlineTtsService.addEngine(engine);
-
+    if (!mounted) return;
     Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('引擎"${engine.name}"已保存')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('引擎"${engine.name}"已保存')));
   }
 }

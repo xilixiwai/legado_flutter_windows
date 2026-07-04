@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../config/app_constants.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../providers/search_provider.dart';
@@ -68,87 +67,13 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  Widget _buildHistoryOrEmpty(SearchProvider provider) {
-    if (provider.errorMessage != null) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.error_outline, size: 64, color: Colors.red),
-            const SizedBox(height: 16),
-            Text(provider.errorMessage!),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => _performSearch(_searchController.text),
-              child: const Text('重试'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView(
-      children: [
-        if (provider.searchHistory.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  '搜索历史',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                TextButton(
-                  onPressed: () => _clearHistory(provider),
-                  child: const Text('清空'),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: provider.searchHistory.map((keyword) {
-                return InputChip(
-                  label: Text(keyword),
-                  onPressed: () {
-                    _searchController.text = keyword;
-                    _performSearch(keyword);
-                  },
-                  onDeleted: () => provider.deleteHistoryItem(keyword),
-                  deleteButtonTooltipMessage: '删除',
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-        const SizedBox(height: 32),
-        const Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.search, size: 64, color: Colors.grey),
-              SizedBox(height: 16),
-              Text('输入关键词搜索书籍', style: TextStyle(color: Colors.grey)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   void _loginSource(dynamic source) {
     final db = context.read<AppDatabase>();
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => BookSourceLoginPage(
-          source: source,
-          cookieDao: CookieDao(db),
-        ),
+        builder: (context) =>
+            BookSourceLoginPage(source: source, cookieDao: CookieDao(db)),
       ),
     );
   }
@@ -160,28 +85,32 @@ class _SearchPageState extends State<SearchPage> {
     final searchProvider = context.read<SearchProvider>();
 
     final allSources = sourceProvider.sources;
-    final enabledSources = allSources
-        .where((s) => s.enabled)
-        .toList();
+    final enabledSources = allSources.where((s) => s.enabled).toList();
 
-    Logger.info('搜索开始: keyword=$keyword, 总书源=${allSources.length}, 启用=${enabledSources.length}', tag: 'Search');
+    Logger.info(
+      '搜索开始: keyword=$keyword, 总书源=${allSources.length}, 启用=${enabledSources.length}',
+      tag: 'Search',
+    );
 
     if (enabledSources.isEmpty) {
       Logger.warning('没有启用的书源 (总书源=${allSources.length})', tag: 'Search');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('没有启用的书源')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('没有启用的书源')));
       return;
     }
 
     // 检查有 searchUrl 的书源数量
-    final withSearchUrl = enabledSources.where((s) => s.searchUrl != null && s.searchUrl!.isNotEmpty).toList();
-    Logger.module('network', '有searchUrl的书源=${withSearchUrl.length}', tag: 'Network');
-
-    searchProvider.search(
-      sources: enabledSources,
-      keyword: keyword.trim(),
+    final withSearchUrl = enabledSources
+        .where((s) => s.searchUrl != null && s.searchUrl!.isNotEmpty)
+        .toList();
+    Logger.module(
+      'network',
+      '有searchUrl的书源=${withSearchUrl.length}',
+      tag: 'Network',
     );
+
+    searchProvider.search(sources: enabledSources, keyword: keyword.trim());
 
     _focusNode.unfocus();
   }
@@ -245,7 +174,10 @@ class _SearchPageState extends State<SearchPage> {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     isDense: true,
                   ),
                   onSubmitted: (value) => _performSearch(value),
@@ -321,16 +253,29 @@ class _SearchPageState extends State<SearchPage> {
           child: Consumer<BookSourceProvider>(
             builder: (context, sourceProvider, child) {
               final sources = sourceProvider.sources
-                  .where((s) => s.enabled && s.enabledExplore && s.exploreUrl != null && s.exploreUrl!.isNotEmpty)
+                  .where(
+                    (s) =>
+                        s.enabled &&
+                        s.enabledExplore &&
+                        s.exploreUrl != null &&
+                        s.exploreUrl!.isNotEmpty,
+                  )
                   .toList();
               if (sources.isEmpty) {
                 return Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.explore_off, size: 64, color: Colors.grey),
+                      const Icon(
+                        Icons.explore_off,
+                        size: 64,
+                        color: Colors.grey,
+                      ),
                       const SizedBox(height: 16),
-                      const Text('暂无发现内容', style: TextStyle(color: Colors.grey, fontSize: 16)),
+                      const Text(
+                        '暂无发现内容',
+                        style: TextStyle(color: Colors.grey, fontSize: 16),
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         '请添加或启用支持发现的书源',
@@ -347,8 +292,13 @@ class _SearchPageState extends State<SearchPage> {
                 itemBuilder: (context, index) {
                   final source = sources[index];
                   final isExpanded = _expandedSourceUrl == source.bookSourceUrl;
-                  final exploreItems = ExploreUrlItem.parse(source.exploreUrl, source.bookSourceUrl);
-                  final hasCategories = exploreItems.any((item) => !item.isHeader);
+                  final exploreItems = ExploreUrlItem.parse(
+                    source.exploreUrl,
+                    source.bookSourceUrl,
+                  );
+                  final hasCategories = exploreItems.any(
+                    (item) => !item.isHeader,
+                  );
 
                   return Card(
                     margin: const EdgeInsets.symmetric(vertical: 4),
@@ -370,13 +320,17 @@ class _SearchPageState extends State<SearchPage> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: source.bookSourceGroup != null
-                              ? Text(source.bookSourceGroup!, style: const TextStyle(fontSize: 12))
+                              ? Text(
+                                  source.bookSourceGroup!,
+                                  style: const TextStyle(fontSize: 12),
+                                )
                               : null,
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               // 登录按钮（有 loginUrl 时显示）
-                              if (source.loginUrl != null && source.loginUrl!.isNotEmpty)
+                              if (source.loginUrl != null &&
+                                  source.loginUrl!.isNotEmpty)
                                 IconButton(
                                   icon: Icon(
                                     Icons.login,
@@ -387,7 +341,9 @@ class _SearchPageState extends State<SearchPage> {
                                   onPressed: () => _loginSource(source),
                                 ),
                               Icon(
-                                isExpanded ? Icons.expand_less : Icons.chevron_right,
+                                isExpanded
+                                    ? Icons.expand_less
+                                    : Icons.chevron_right,
                                 color: Colors.grey,
                               ),
                             ],
@@ -395,7 +351,9 @@ class _SearchPageState extends State<SearchPage> {
                           onTap: () {
                             if (hasCategories) {
                               setState(() {
-                                _expandedSourceUrl = isExpanded ? null : source.bookSourceUrl;
+                                _expandedSourceUrl = isExpanded
+                                    ? null
+                                    : source.bookSourceUrl;
                               });
                             } else {
                               Navigator.push(
@@ -441,7 +399,10 @@ class _SearchPageState extends State<SearchPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: groups.map((group) {
-          final header = group.firstWhere((i) => i.isHeader, orElse: () => group.first);
+          final header = group.firstWhere(
+            (i) => i.isHeader,
+            orElse: () => group.first,
+          );
           final buttons = group.where((i) => !i.isHeader).toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,7 +412,11 @@ class _SearchPageState extends State<SearchPage> {
                 padding: const EdgeInsets.only(top: 4, bottom: 4),
                 child: Text(
                   header.title,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.grey[700]),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey[700],
+                  ),
                 ),
               ),
               // 按钮换行排列

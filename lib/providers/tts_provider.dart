@@ -6,6 +6,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../data/dao/http_tts_dao.dart';
+import '../data/database/app_database.dart';
 import '../model/online_tts_service.dart';
 import '../utils/logger.dart';
 
@@ -116,11 +118,7 @@ Future<void> streamingSynthEntry(SendPort mainSendPort) async {
       final startIndex = task['startIndex'] as int;
 
       for (int i = 0; i < texts.length; i++) {
-        final audio = tts.generate(
-          text: texts[i],
-          sid: sid,
-          speed: speed,
-        );
+        final audio = tts.generate(text: texts[i], sid: sid, speed: speed);
         if (audio.samples.isNotEmpty) {
           final wav = samplesToWav(audio.samples, audio.sampleRate);
           mainSendPort.send({
@@ -145,6 +143,7 @@ class TtsProvider extends ChangeNotifier {
   static const _kPrefModelPath = 'tts_offline_hq_model_path';
   static const _kPrefSid = 'tts_offline_hq_sid';
 
+  final HttpTtsDao _httpTtsDao;
   final FlutterTts _tts = FlutterTts();
 
   static bool _sherpaOnnxInitialized = false;
@@ -171,7 +170,6 @@ class TtsProvider extends ChangeNotifier {
   int _selectedOfflineSid = 0;
   int _speakGeneration = 0;
   Completer<void>? _sentenceCompleter;
-  Completer<void>? _pauseCompleter;
 
   int _currentSentenceIndex = 0;
   int _validSentenceCount = 0; // 有效句子数量（过滤空行后）
@@ -186,15 +184,16 @@ class TtsProvider extends ChangeNotifier {
   Isolate? _synthIsolate;
 
   // === Isolate 复用 ===
-  SendPort? _workerSendPort;       // Isolate 内部 SendPort（模型已加载）
-  bool _isolateReady = false;      // Isolate 是否就绪（模型已加载完成）
-  ReceivePort? _receivePort;       // 主线程接收端口
-  StreamSubscription<dynamic>? _isolateRecvSub;  // Isolate 消息订阅
+  SendPort? _workerSendPort; // Isolate 内部 SendPort（模型已加载）
+  bool _isolateReady = false; // Isolate 是否就绪（模型已加载完成）
+  ReceivePort? _receivePort; // 主线程接收端口
+  Stream<dynamic>? _isolateMessages; // ReceivePort 的广播流，允许初始化和播放阶段分别监听
+  StreamSubscription<dynamic>? _isolateRecvSub; // Isolate 消息订阅
 
   // === 音频 LRU 缓存 ===
   static const int _maxTtsCacheSize = 80;
   final Map<String, Uint8List> _ttsAudioCache = {};
-  final List<String> _ttsCacheOrder = [];  // LRU 顺序，越新越靠后
+  final List<String> _ttsCacheOrder = []; // LRU 顺序，越新越靠后
 
   TtsState get state => _state;
   double get speechRate => _speechRate;
@@ -233,9 +232,6 @@ class TtsProvider extends ChangeNotifier {
       if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
         _sentenceCompleter!.complete();
       }
-      if (_pauseCompleter != null && !_pauseCompleter!.isCompleted) {
-        _pauseCompleter!.complete();
-      }
       // 用新语音重新朗读当前内容
       if (_lastSpokenText != null && _lastSpokenText!.isNotEmpty) {
         Future.delayed(const Duration(milliseconds: 100), () {
@@ -251,10 +247,49 @@ class TtsProvider extends ChangeNotifier {
 
   bool get hasVoicesLoaded => _voicesLoaded;
 
-  TtsProvider() {
+  TtsProvider(AppDatabase database) : _httpTtsDao = HttpTtsDao(database) {
     _initTts();
     _loadPersistedModelPath();
     _loadPersistedSid();
+    _loadOnlineEngines();
+  }
+
+  Future<void> _loadOnlineEngines() async {
+    try {
+      await OnlineTtsService.loadFromDatabase(_httpTtsDao);
+      if (_engineMode == TtsEngineMode.online &&
+          _currentOnlineEngine != null &&
+          !OnlineTtsService.engines.any(
+            (e) => e.name == _currentOnlineEngine,
+          )) {
+        _currentOnlineEngine = null;
+        _currentOnlineEngineConfig = null;
+        _engineMode = TtsEngineMode.local;
+      }
+      notifyListeners();
+    } catch (e) {
+      LogHelper.warning('[TTS] Failed to load online engines', error: e);
+    }
+  }
+
+  Future<void> saveOnlineEngine(OnlineTtsEngine engine) async {
+    await OnlineTtsService.saveToDatabase(_httpTtsDao, engine);
+    if (_currentOnlineEngine == engine.name) {
+      _currentOnlineEngineConfig = engine;
+    }
+    notifyListeners();
+  }
+
+  Future<void> deleteOnlineEngine(String name) async {
+    await OnlineTtsService.deleteFromDatabase(_httpTtsDao, name);
+    if (_currentOnlineEngine == name) {
+      _currentOnlineEngine = null;
+      _currentOnlineEngineConfig = null;
+      if (_engineMode == TtsEngineMode.online) {
+        _engineMode = TtsEngineMode.local;
+      }
+    }
+    notifyListeners();
   }
 
   Future<void> _loadPersistedModelPath() async {
@@ -314,7 +349,9 @@ class TtsProvider extends ChangeNotifier {
 
       _tts.setErrorHandler((msg) {
         LogHelper.error('[TTS] 错误回调: $msg');
-        LogHelper.error('[TTS] 当前状态: state=$_state, index=$_currentSentenceIndex, sentences=${_sentences.length}');
+        LogHelper.error(
+          '[TTS] 当前状态: state=$_state, index=$_currentSentenceIndex, sentences=${_sentences.length}',
+        );
         _state = TtsState.stopped;
         notifyListeners();
       });
@@ -335,7 +372,6 @@ class TtsProvider extends ChangeNotifier {
       await _tts.setPitch(_pitch);
 
       await _tts.setVolume(_volume);
-
 
       // 加载可用语音
       await loadVoices();
@@ -368,10 +404,6 @@ class TtsProvider extends ChangeNotifier {
     // flutter_tts 的完成回调仍会触发，但 _speakCurrentSentence 中会检查状态后提前返回
     if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
       _sentenceCompleter!.complete(); // 打断本地高质播放循环
-    }
-    // 如果 _speakLocalHq 处于暂停等待中，也打断
-    if (_pauseCompleter != null && !_pauseCompleter!.isCompleted) {
-      _pauseCompleter!.complete();
     }
     _state = TtsState.stopped;
 
@@ -427,7 +459,8 @@ class TtsProvider extends ChangeNotifier {
     ];
 
     for (final filePath in requiredFiles) {
-      if (FileSystemEntity.typeSync(filePath) == FileSystemEntityType.notFound) {
+      if (FileSystemEntity.typeSync(filePath) ==
+          FileSystemEntityType.notFound) {
         LogHelper.error('[TTS] 文件不存在: $filePath');
         _offlineHqReady = false;
         notifyListeners();
@@ -473,6 +506,7 @@ class TtsProvider extends ChangeNotifier {
     }
 
     _receivePort = ReceivePort();
+    _isolateMessages = _receivePort!.asBroadcastStream();
     try {
       _synthIsolate = await Isolate.spawn(
         streamingSynthEntry,
@@ -487,7 +521,7 @@ class TtsProvider extends ChangeNotifier {
     final modelReady = Completer<void>();
     bool isolateErrored = false;
 
-    _isolateRecvSub = _receivePort!.listen((message) {
+    _isolateRecvSub = _isolateMessages!.listen((message) {
       if (message is SendPort) {
         workerReady.complete(message);
         return;
@@ -522,6 +556,8 @@ class TtsProvider extends ChangeNotifier {
     }
 
     _isolateReady = true;
+    await _isolateRecvSub?.cancel();
+    _isolateRecvSub = null;
     LogHelper.info('[TTS] Isolate 就绪，模型已加载');
     return _workerSendPort;
   }
@@ -535,11 +571,20 @@ class TtsProvider extends ChangeNotifier {
 
   /// 销毁 Isolate（不杀进程，只发 shutdown；dispose 时才 kill）
   void _destroyIsolate() {
-    try { _workerSendPort?.send('shutdown'); } catch (_) {}
-    try { _isolateRecvSub?.cancel(); } catch (_) {}
+    try {
+      _workerSendPort?.send('shutdown');
+    } catch (_) {}
+    try {
+      _isolateRecvSub?.cancel();
+    } catch (_) {}
+    try {
+      _receivePort?.close();
+    } catch (_) {}
     _isolateReady = false;
     _workerSendPort = null;
     _isolateRecvSub = null;
+    _isolateMessages = null;
+    _receivePort = null;
   }
 
   // ═══════════════════════════════════════════
@@ -631,7 +676,9 @@ class TtsProvider extends ChangeNotifier {
       _audioPlayer ??= AudioPlayer();
 
       await _audioPlayer!.stop();
-      await _audioPlayer!.setSource(BytesSource(Uint8List.fromList(audioBytes)));
+      await _audioPlayer!.setSource(
+        BytesSource(Uint8List.fromList(audioBytes)),
+      );
 
       // 单次全局监听器，避免累积
       await _playerCompleteSub?.cancel();
@@ -661,10 +708,9 @@ class TtsProvider extends ChangeNotifier {
 
     final myGen = ++_speakGeneration;
     _ttsCompletedNaturally = false;
-    _sentences = _splitSentences(text)
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
+    _sentences = _splitSentences(
+      text,
+    ).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
     _currentSentenceIndex = 0;
     _preGeneratedWavs = List<Uint8List?>.filled(_sentences.length, null);
 
@@ -687,10 +733,7 @@ class TtsProvider extends ChangeNotifier {
     final validTexts = <String>[];
     final validIndices = <int>[];
     for (int i = 0; i < _sentences.length; i++) {
-      final clean = _sentences[i].replaceAll(
-        RegExp(r'[^ -~　-〿一-鿿＀-￯]'),
-        '',
-      );
+      final clean = _sentences[i].replaceAll(RegExp(r'[^ -~　-〿一-鿿＀-￯]'), '');
       if (clean.trim().isNotEmpty) {
         validTexts.add(clean);
         validIndices.add(i);
@@ -709,7 +752,7 @@ class TtsProvider extends ChangeNotifier {
 
     // === 查询缓存，分离已缓存/未缓存 ===
     final uncachedTexts = <String>[];
-    final uncachedValidIndices = <int>[];  // uncachedTexts 对应的 validIndices 位置
+    final uncachedValidIndices = <int>[]; // uncachedTexts 对应的 validIndices 位置
     int cacheHits = 0;
     for (int i = 0; i < validTexts.length; i++) {
       final cacheKey = _makeTtsCacheKey(validTexts[i], _selectedOfflineSid);
@@ -733,7 +776,8 @@ class TtsProvider extends ChangeNotifier {
       notifyListeners();
 
       _currentSentenceIndex = 0;
-      while (_currentSentenceIndex < validIndices.length && _state != TtsState.stopped) {
+      while (_currentSentenceIndex < validIndices.length &&
+          _state != TtsState.stopped) {
         final sentenceIndex = validIndices[_currentSentenceIndex];
         final wav = _preGeneratedWavs[sentenceIndex];
         if (wav == null) break;
@@ -768,7 +812,11 @@ class TtsProvider extends ChangeNotifier {
 
     late StreamSubscription<dynamic> recvSub;
     try {
-      recvSub = _receivePort!.listen((message) {
+      final messages = _isolateMessages;
+      if (messages == null) {
+        throw StateError('TTS Isolate 消息通道未初始化');
+      }
+      recvSub = messages.listen((message) {
         if (message is! Map) return;
         final type = message['type'] as String?;
 
@@ -782,10 +830,14 @@ class TtsProvider extends ChangeNotifier {
             if (sentenceIdx >= 0 && sentenceIdx < _preGeneratedWavs.length) {
               _preGeneratedWavs[sentenceIdx] = wav;
               // 写入 LRU 缓存
-              final cacheKey = _makeTtsCacheKey(uncachedTexts[idx], _selectedOfflineSid);
+              final cacheKey = _makeTtsCacheKey(
+                uncachedTexts[idx],
+                _selectedOfflineSid,
+              );
               _putTtsCache(cacheKey, wav);
               // 事件驱动：通知等待该句的播放循环
-              if (wavReady[sentenceIdx] != null && !wavReady[sentenceIdx]!.isCompleted) {
+              if (wavReady[sentenceIdx] != null &&
+                  !wavReady[sentenceIdx]!.isCompleted) {
                 wavReady[sentenceIdx]!.complete();
               }
             }
@@ -823,11 +875,13 @@ class TtsProvider extends ChangeNotifier {
       notifyListeners();
       _currentSentenceIndex = 0;
 
-      while (_currentSentenceIndex < validIndices.length && _state != TtsState.stopped) {
+      while (_currentSentenceIndex < validIndices.length &&
+          _state != TtsState.stopped) {
         final sentenceIndex = validIndices[_currentSentenceIndex];
 
         // 等待该句就绪（事件驱动，无轮询）
-        if (_preGeneratedWavs[sentenceIndex] == null && wavReady[sentenceIndex] != null) {
+        if (_preGeneratedWavs[sentenceIndex] == null &&
+            wavReady[sentenceIndex] != null) {
           await wavReady[sentenceIndex]!.future;
         }
 
@@ -835,7 +889,7 @@ class TtsProvider extends ChangeNotifier {
         if (sentenceIndex >= _preGeneratedWavs.length) break;
 
         final wav = _preGeneratedWavs[sentenceIndex];
-        if (wav == null) break;  // 该句合成失败（空样本）
+        if (wav == null) break; // 该句合成失败（空样本）
 
         if (!await _playSentence(wav, _currentSentenceIndex)) break;
         _currentSentenceIndex++;
@@ -845,7 +899,9 @@ class TtsProvider extends ChangeNotifier {
       _state = TtsState.stopped;
       notifyListeners();
     } finally {
-      try { await recvSub.cancel(); } catch (_) {}
+      try {
+        await recvSub.cancel();
+      } catch (_) {}
       // 不 kill Isolate，保留复用
     }
 
@@ -888,12 +944,6 @@ class TtsProvider extends ChangeNotifier {
 
     await _sentenceCompleter!.future;
 
-    // 暂停状态：等待恢复后再播下一句
-    if (_state == TtsState.paused) {
-      _pauseCompleter = Completer<void>();
-      await _pauseCompleter!.future;
-      _pauseCompleter = null;
-    }
     return _state != TtsState.stopped;
   }
 
@@ -930,18 +980,16 @@ class TtsProvider extends ChangeNotifier {
 
   Future<void> pause() async {
     try {
-      if (_audioPlayer != null) {
-        // 本地高质和在线模式都走 AudioPlayer
-        await _audioPlayer!.pause();
-      } else {
-        await _tts.pause();
+      switch (_engineMode) {
+        case TtsEngineMode.local:
+          await _tts.pause();
+          break;
+        case TtsEngineMode.localHq:
+        case TtsEngineMode.online:
+          await _audioPlayer?.pause();
+          break;
       }
       _state = TtsState.paused;
-      // 完成句子 completer，让 _speakLocalHq 播放循环退出等待，
-      // 否则 onPlayerComplete 不会触发导致死锁
-      if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-        _sentenceCompleter!.complete();
-      }
       notifyListeners();
     } catch (e) {
       LogHelper.error('[TTS] 暂停失败', error: e);
@@ -950,20 +998,20 @@ class TtsProvider extends ChangeNotifier {
 
   Future<void> resume() async {
     try {
-      if (_audioPlayer != null) {
-        await _audioPlayer!.resume();
-        _state = TtsState.playing;
-        // 让 _speakLocalHq 暂停等待的循环继续
-        if (_pauseCompleter != null && !_pauseCompleter!.isCompleted) {
-          _pauseCompleter!.complete();
-        }
-      } else {
-        if (_currentSentenceIndex < _sentences.length) {
-          await _tts.speak(_sentences[_currentSentenceIndex]);
+      switch (_engineMode) {
+        case TtsEngineMode.local:
+          if (_currentSentenceIndex < _sentences.length) {
+            await _tts.speak(_sentences[_currentSentenceIndex]);
+            _state = TtsState.playing;
+          } else {
+            LogHelper.warning('[TTS] 无法恢复: 索引越界');
+          }
+          break;
+        case TtsEngineMode.localHq:
+        case TtsEngineMode.online:
+          await _audioPlayer?.resume();
           _state = TtsState.playing;
-        } else {
-          LogHelper.warning('[TTS] 无法恢复: 索引越界');
-        }
+          break;
       }
       notifyListeners();
     } catch (e) {
@@ -990,10 +1038,6 @@ class TtsProvider extends ChangeNotifier {
       if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
         _sentenceCompleter!.complete();
       }
-      // 如果 _speakLocalHq 处于暂停等待中，也打断
-      if (_pauseCompleter != null && !_pauseCompleter!.isCompleted) {
-        _pauseCompleter!.complete();
-      }
       notifyListeners();
     } catch (e) {
       LogHelper.error('[TTS] 停止失败', error: e);
@@ -1008,9 +1052,6 @@ class TtsProvider extends ChangeNotifier {
       if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
         _sentenceCompleter!.complete();
       }
-      if (_pauseCompleter != null && !_pauseCompleter!.isCompleted) {
-        _pauseCompleter!.complete();
-      }
       // 不设 _state = stopped → bar 保持显示
       // 下次点播放时 speakText 会正常启动
       notifyListeners();
@@ -1022,7 +1063,8 @@ class TtsProvider extends ChangeNotifier {
   Future<void> skipNext() async {
     if (_engineMode == TtsEngineMode.online) return;
     if (_engineMode == TtsEngineMode.localHq) {
-      if (_validSentenceCount > 0 && _currentSentenceIndex < _validSentenceCount - 1) {
+      if (_validSentenceCount > 0 &&
+          _currentSentenceIndex < _validSentenceCount - 1) {
         _audioPlayer?.stop();
         if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
           _sentenceCompleter!.complete();
@@ -1056,7 +1098,10 @@ class TtsProvider extends ChangeNotifier {
         }
         // completer 完成后 while 循环会执行 i++，所以减 2 才能回到上一句
         // 但要确保不会变成负数
-        _currentSentenceIndex = (_currentSentenceIndex - 2).clamp(0, _validIndicesLength - 1);
+        _currentSentenceIndex = (_currentSentenceIndex - 2).clamp(
+          0,
+          _validIndicesLength - 1,
+        );
         LogHelper.debug('[TTS] 跳转到上一句: $_currentSentenceIndex');
       } else {
         LogHelper.debug('[TTS] 已是第一句');
@@ -1126,12 +1171,15 @@ class TtsProvider extends ChangeNotifier {
     try {
       final voices = await _tts.getVoices;
       if (voices is List) {
-        _availableVoices = voices.map((v) {
-          if (v is Map) {
-            return Map<String, dynamic>.from(v);
-          }
-          return <String, dynamic>{};
-        }).where((v) => v.isNotEmpty).toList();
+        _availableVoices = voices
+            .map((v) {
+              if (v is Map) {
+                return Map<String, dynamic>.from(v);
+              }
+              return <String, dynamic>{};
+            })
+            .where((v) => v.isNotEmpty)
+            .toList();
       }
       _voicesLoaded = true;
       notifyListeners();
@@ -1208,18 +1256,19 @@ class TtsProvider extends ChangeNotifier {
       _audioPlayer = null;
     }
     // 取消播放完成监听器
-    try { _playerCompleteSub?.cancel(); } catch (_) {}
+    try {
+      _playerCompleteSub?.cancel();
+    } catch (_) {}
     // 完成所有等待中的 Completer，防止挂起
     if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
       _sentenceCompleter!.complete();
     }
-    if (_pauseCompleter != null && !_pauseCompleter!.isCompleted) {
-      _pauseCompleter!.complete();
-    }
     // 销毁长驻 Isolate（先发 shutdown 再 kill）
     _destroyIsolate();
     if (_synthIsolate != null) {
-      try { _synthIsolate!.kill(priority: Isolate.immediate); } catch (_) {}
+      try {
+        _synthIsolate!.kill(priority: Isolate.immediate);
+      } catch (_) {}
       _synthIsolate = null;
     }
     // 清理缓存

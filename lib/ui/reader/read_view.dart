@@ -22,11 +22,14 @@ class ReadView extends StatefulWidget {
   final VoidCallback? onToggleMenu;
   final Function(int lineIndex)? onLineTap;
   final Function(String selectedText)? onSearch;
+
   /// 搜索关键词（持久高亮）
   final String? searchKeyword;
+
   /// 搜索命中在章节内的绝对偏移（用于单命中高亮）
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
+
   /// 当前页在章节内容中的起始偏移
   final int pageStartOffset;
 
@@ -53,12 +56,13 @@ class ReadView extends StatefulWidget {
   State<ReadView> createState() => _ReadViewState();
 }
 
-class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin {
-  int _currentLineIndex = -1;
-  bool _selectionActive = false;      // 按住延迟后激活
-  DateTime? _panStartTime;            // 拖动开始时间
-  int? _panAnchorLine;                // 按住时的起始行
-  int? _panAnchorChar;                // 按住时的起始字符
+class _ReadViewState extends State<ReadView>
+    with SingleTickerProviderStateMixin {
+  final int _currentLineIndex = -1;
+  bool _selectionActive = false; // 按住延迟后激活
+  DateTime? _panStartTime; // 拖动开始时间
+  int? _panAnchorLine; // 按住时的起始行
+  int? _panAnchorChar; // 按住时的起始字符
   int? _selStartLine;
   int? _selStartChar;
   int? _selEndLine;
@@ -117,10 +121,7 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
             onPanStart: _handlePanStart,
             onPanUpdate: _handlePanUpdate,
             onPanEnd: _handlePanEnd,
-            child: CustomPaint(
-              painter: _buildPainter(),
-              size: Size.infinite,
-            ),
+            child: CustomPaint(painter: _buildPainter(), size: Size.infinite),
           ),
           if (_showToolbar) _buildToolbar(),
         ],
@@ -138,14 +139,14 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
     if (_isAnimating) return;
     final now = DateTime.now();
     final timeSinceLastScroll = now.difference(_lastScrollTime).inMilliseconds;
-    
+
     // 累积滚动距离
     _scrollAccumulator += event.scrollDelta.dy;
-    
+
     // 判断是否应该翻页
     final shouldTurnPage = _scrollAccumulator.abs() >= _scrollThreshold;
     final hasEnoughInterval = timeSinceLastScroll >= _minScrollIntervalMs;
-    
+
     if (shouldTurnPage && hasEnoughInterval) {
       // 确定翻页方向并执行
       if (_scrollAccumulator > 0) {
@@ -153,17 +154,17 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
       } else {
         widget.onPreviousPage?.call();
       }
-      
+
       // 重置状态
       _scrollAccumulator = 0;
       _lastScrollTime = now;
     } else if (shouldTurnPage && !hasEnoughInterval) {
       // 达到阈值但时间间隔不够，保留部分累积值以便下次快速触发
-      _scrollAccumulator = _scrollAccumulator > 0 ? 
-          _scrollAccumulator - _scrollThreshold : 
-          _scrollAccumulator + _scrollThreshold;
+      _scrollAccumulator = _scrollAccumulator > 0
+          ? _scrollAccumulator - _scrollThreshold
+          : _scrollAccumulator + _scrollThreshold;
     }
-    
+
     // 防止累积值过大（超过3倍阈值时重置）
     if (_scrollAccumulator.abs() > _scrollThreshold * 3) {
       _scrollAccumulator = 0;
@@ -181,11 +182,11 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
 
     final screenWidth = MediaQuery.of(context).size.width;
     final tapX = details.globalPosition.dx;
-    final tapY = details.globalPosition.dy;
 
     // 左侧 1/3 区域点击 - 上一页
     if (tapX < screenWidth / 3) {
-      if (widget.flipStyle != PageFlipStyle.none && widget.previousPage != null) {
+      if (widget.flipStyle != PageFlipStyle.none &&
+          widget.previousPage != null) {
         _startAnimation(widget.previousPage!, false);
       } else {
         widget.onPreviousPage?.call();
@@ -205,15 +206,6 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
 
     // 中间 1/3 区域点击 - 显示菜单
     widget.onToggleMenu?.call();
-
-    // 同时检测行点击
-    final lineIndex = _getLineIndexAtPosition(tapY);
-    if (lineIndex >= 0) {
-      setState(() {
-        _currentLineIndex = lineIndex;
-      });
-      widget.onLineTap?.call(lineIndex);
-    }
   }
 
   int _getLineIndexAtPosition(double y) {
@@ -244,7 +236,9 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
         style: TextStyle(
           fontSize: widget.config.fontSize,
           color: widget.config.textColor,
-          fontFamily: widget.config.fontFamily.isNotEmpty ? widget.config.fontFamily : null,
+          fontFamily: widget.config.fontFamily.isNotEmpty
+              ? widget.config.fontFamily
+              : null,
           letterSpacing: widget.config.letterSpacing,
         ),
       ),
@@ -252,7 +246,9 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
     );
     tp.layout();
 
-    final pos = tp.getPositionForOffset(Offset(x - widget.config.pagePaddingHorizontal, 0));
+    final pos = tp.getPositionForOffset(
+      Offset(x - widget.config.pagePaddingHorizontal, 0),
+    );
     return pos.offset;
   }
 
@@ -270,7 +266,10 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
     _panStartTime = DateTime.now();
     _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
     if (_panAnchorLine != null && _panAnchorLine! >= 0) {
-      _panAnchorChar = _getCharIndexAtPosition(_panAnchorLine!, details.localPosition.dx);
+      _panAnchorChar = _getCharIndexAtPosition(
+        _panAnchorLine!,
+        details.localPosition.dx,
+      );
     }
   }
 
@@ -291,7 +290,10 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
 
     final lineIndex = _getLineIndexAtPosition(details.localPosition.dy);
     if (lineIndex < 0) return;
-    final charIndex = _getCharIndexAtPosition(lineIndex, details.localPosition.dx);
+    final charIndex = _getCharIndexAtPosition(
+      lineIndex,
+      details.localPosition.dx,
+    );
     setState(() {
       _selEndLine = lineIndex;
       _selEndChar = charIndex;
@@ -334,17 +336,29 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
 
     final buffer = StringBuffer();
     if (sLine < eLine) {
-      buffer.write(lines[sLine].lineText.substring(sChar.clamp(0, lines[sLine].lineText.length)));
+      buffer.write(
+        lines[sLine].lineText.substring(
+          sChar.clamp(0, lines[sLine].lineText.length),
+        ),
+      );
       for (var i = sLine + 1; i < eLine; i++) {
         buffer.write('\n${lines[i].lineText}');
       }
-      buffer.write('\n${lines[eLine].lineText.substring(0, eChar.clamp(0, lines[eLine].lineText.length))}');
+      buffer.write(
+        '\n${lines[eLine].lineText.substring(0, eChar.clamp(0, lines[eLine].lineText.length))}',
+      );
     } else {
-      buffer.write(lines[eLine].lineText.substring(eChar.clamp(0, lines[eLine].lineText.length)));
+      buffer.write(
+        lines[eLine].lineText.substring(
+          eChar.clamp(0, lines[eLine].lineText.length),
+        ),
+      );
       for (var i = eLine + 1; i < sLine; i++) {
         buffer.write('\n${lines[i].lineText}');
       }
-      buffer.write('\n${lines[sLine].lineText.substring(0, sChar.clamp(0, lines[sLine].lineText.length))}');
+      buffer.write(
+        '\n${lines[sLine].lineText.substring(0, sChar.clamp(0, lines[sLine].lineText.length))}',
+      );
     }
     return buffer.toString();
   }
@@ -352,7 +366,8 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
   double _getLineY(int lineIndex) {
     var currentY = widget.config.pagePaddingVertical;
     for (var i = 0; i < lineIndex && i < widget.page.lines.length; i++) {
-      currentY += widget.page.lines[i].topSpacing + widget.page.lines[i].lineHeight;
+      currentY +=
+          widget.page.lines[i].topSpacing + widget.page.lines[i].lineHeight;
     }
     if (lineIndex >= 0 && lineIndex < widget.page.lines.length) {
       currentY += widget.page.lines[lineIndex].topSpacing;
@@ -410,7 +425,7 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
         selectionEndLine: _selEndLine,
         selectionEndChar: _selEndChar,
         selectionColor: (_selStartLine != null && _selEndLine != null)
-            ? Colors.blue.withOpacity(0.3)
+            ? Colors.blue.withValues(alpha: 0.3)
             : null,
       );
     }
@@ -428,7 +443,7 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
       selectionEndLine: _selEndLine,
       selectionEndChar: _selEndChar,
       selectionColor: (_selStartLine != null && _selEndLine != null)
-          ? Colors.blue.withOpacity(0.3)
+          ? Colors.blue.withValues(alpha: 0.3)
           : null,
     );
   }
@@ -437,11 +452,14 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
     if (_toolbarPos == null) return const SizedBox.shrink();
 
     final sLine = (_selStartLine ?? 0) < (_selEndLine ?? 0)
-        ? (_selStartLine ?? 0) : (_selEndLine ?? 0);
+        ? (_selStartLine ?? 0)
+        : (_selEndLine ?? 0);
     final eLine = (_selStartLine ?? 0) > (_selEndLine ?? 0)
-        ? (_selStartLine ?? 0) : (_selEndLine ?? 0);
+        ? (_selStartLine ?? 0)
+        : (_selEndLine ?? 0);
     final firstLineY = _getLineY(sLine);
-    final lastLineBottom = _getLineY(eLine) + widget.page.lines[eLine].lineHeight;
+    final lastLineBottom =
+        _getLineY(eLine) + widget.page.lines[eLine].lineHeight;
 
     const toolbarHeight = 44.0;
     const padding = 8.0;
@@ -457,8 +475,10 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
 
     const approxToolbarWidth = 160.0;
     final viewWidth = renderBox?.size.width ?? 800;
-    double left = (_toolbarPos!.dx - approxToolbarWidth / 2)
-        .clamp(0, viewWidth - approxToolbarWidth);
+    double left = (_toolbarPos!.dx - approxToolbarWidth / 2).clamp(
+      0,
+      viewWidth - approxToolbarWidth,
+    );
 
     return Positioned(
       top: top,
@@ -506,9 +526,14 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
                 onPressed: () async {
                   if (_selectedText != null && _selectedText!.isNotEmpty) {
                     final encoded = Uri.encodeComponent(_selectedText!);
-                    final uri = Uri.parse('https://www.baidu.com/s?wd=$encoded');
+                    final uri = Uri.parse(
+                      'https://www.baidu.com/s?wd=$encoded',
+                    );
                     if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
                     }
                     _dismissToolbar();
                   }
@@ -524,9 +549,8 @@ class _ReadViewState extends State<ReadView> with SingleTickerProviderStateMixin
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ReplaceRuleEditPage(
-                          initialPattern: text,
-                        ),
+                        builder: (_) =>
+                            ReplaceRuleEditPage(initialPattern: text),
                       ),
                     );
                   }
@@ -641,7 +665,12 @@ class _AnimationPainter extends CustomPainter {
     }
   }
 
-  void _paintSlide(Canvas canvas, Size size, TextPagePainter from, TextPagePainter to) {
+  void _paintSlide(
+    Canvas canvas,
+    Size size,
+    TextPagePainter from,
+    TextPagePainter to,
+  ) {
     from.paint(canvas, size);
 
     canvas.save();
@@ -652,13 +681,25 @@ class _AnimationPainter extends CustomPainter {
     } else {
       // 上一页：新页从左侧滑入
       canvas.translate(-size.width * (1 - progress), 0);
-      canvas.clipRect(Rect.fromLTWH(size.width * (1 - progress), 0, size.width * progress, size.height));
+      canvas.clipRect(
+        Rect.fromLTWH(
+          size.width * (1 - progress),
+          0,
+          size.width * progress,
+          size.height,
+        ),
+      );
     }
     to.paint(canvas, size);
     canvas.restore();
   }
 
-  void _paintCover(Canvas canvas, Size size, TextPagePainter from, TextPagePainter to) {
+  void _paintCover(
+    Canvas canvas,
+    Size size,
+    TextPagePainter from,
+    TextPagePainter to,
+  ) {
     from.paint(canvas, size);
 
     canvas.save();
@@ -667,13 +708,25 @@ class _AnimationPainter extends CustomPainter {
       canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
     } else {
       canvas.translate(-size.width * (1 - progress), 0);
-      canvas.clipRect(Rect.fromLTWH(size.width * (1 - progress), 0, size.width * progress, size.height));
+      canvas.clipRect(
+        Rect.fromLTWH(
+          size.width * (1 - progress),
+          0,
+          size.width * progress,
+          size.height,
+        ),
+      );
     }
     to.paint(canvas, size);
     canvas.restore();
   }
 
-  void _paintScroll(Canvas canvas, Size size, TextPagePainter from, TextPagePainter to) {
+  void _paintScroll(
+    Canvas canvas,
+    Size size,
+    TextPagePainter from,
+    TextPagePainter to,
+  ) {
     final dy = size.height * progress;
     canvas.save();
     canvas.translate(0, isForward ? -dy : dy);

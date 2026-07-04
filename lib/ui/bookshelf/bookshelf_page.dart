@@ -78,7 +78,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         itemCount: groups.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final group = groups[index];
           final isSelected = selectedId == group.groupId;
@@ -100,12 +100,24 @@ class _BookshelfPageState extends State<BookshelfPage> {
   }
 
   IconData _getGroupIcon(BookGroup group) {
-    if (group.groupId == BookGroup.idAll) return Icons.library_books;
-    if (group.groupId == BookGroup.idLocal) return Icons.computer;
-    if (group.groupId == BookGroup.idAudio) return Icons.headphones;
-    if (group.groupId == BookGroup.idOnlineUngrouped) return Icons.cloud_outlined;
-    if (group.groupId == BookGroup.idLocalUngrouped) return Icons.folder_off;
-    if (group.groupId == BookGroup.idUpdateFailed) return Icons.error_outline;
+    if (group.groupId == BookGroup.idAll) {
+      return Icons.library_books;
+    }
+    if (group.groupId == BookGroup.idLocal) {
+      return Icons.computer;
+    }
+    if (group.groupId == BookGroup.idAudio) {
+      return Icons.headphones;
+    }
+    if (group.groupId == BookGroup.idOnlineUngrouped) {
+      return Icons.cloud_outlined;
+    }
+    if (group.groupId == BookGroup.idLocalUngrouped) {
+      return Icons.folder_off;
+    }
+    if (group.groupId == BookGroup.idUpdateFailed) {
+      return Icons.error_outline;
+    }
     return Icons.folder;
   }
 
@@ -120,7 +132,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
         children: [
           const Icon(Icons.library_books, size: 80, color: Colors.grey),
           const SizedBox(height: 16),
-          const Text('书架空空如也', style: TextStyle(fontSize: 18, color: Colors.grey)),
+          const Text(
+            '书架空空如也',
+            style: TextStyle(fontSize: 18, color: Colors.grey),
+          ),
           const SizedBox(height: 8),
           const Text('点击右上角 + 按钮导入本地书籍', style: TextStyle(color: Colors.grey)),
         ],
@@ -172,9 +187,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
               _buildBookCover(book),
               if (_isSelectionMode)
                 Positioned(
-                  top: 0, right: 0,
+                  top: 0,
+                  right: 0,
                   child: Icon(
-                    isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
+                    isSelected
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
                     size: 18,
                     color: isSelected ? Colors.blue : Colors.grey,
                   ),
@@ -184,13 +202,20 @@ class _BookshelfPageState extends State<BookshelfPage> {
           title: Row(
             children: [
               Expanded(
-                child: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(
+                  book.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
               if (_isMangaBook(book))
                 Container(
                   margin: const EdgeInsets.only(left: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.purple[50],
                     borderRadius: BorderRadius.circular(8),
@@ -201,14 +226,23 @@ class _BookshelfPageState extends State<BookshelfPage> {
                     children: [
                       Icon(Icons.image, size: 12, color: Colors.purple[400]),
                       const SizedBox(width: 2),
-                      Text('漫画', style: TextStyle(fontSize: 10, color: Colors.purple[600])),
+                      Text(
+                        '漫画',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Colors.purple[600],
+                        ),
+                      ),
                     ],
                   ),
                 ),
               if (isOnline)
                 Container(
                   margin: const EdgeInsets.only(left: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.blue[50],
                     borderRadius: BorderRadius.circular(8),
@@ -219,7 +253,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
                     children: [
                       Icon(Icons.cloud, size: 12, color: Colors.blue[400]),
                       const SizedBox(width: 2),
-                      Text('在线', style: TextStyle(fontSize: 10, color: Colors.blue[600])),
+                      Text(
+                        '在线',
+                        style: TextStyle(fontSize: 10, color: Colors.blue[600]),
+                      ),
                     ],
                   ),
                 ),
@@ -228,16 +265,24 @@ class _BookshelfPageState extends State<BookshelfPage> {
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(book.author.isNotEmpty ? book.author : '未知作者',
-                  style: TextStyle(color: Colors.grey[600])),
+              Text(
+                book.author.isNotEmpty ? book.author : '未知作者',
+                style: TextStyle(color: Colors.grey[600]),
+              ),
               if (book.latestChapterTitle != null)
-                Text('最新: ${book.latestChapterTitle}',
-                    style: TextStyle(color: Colors.blue[600], fontSize: 12),
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  '最新: ${book.latestChapterTitle}',
+                  style: TextStyle(color: Colors.blue[600], fontSize: 12),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               if (book.durChapterTitle != null)
-                Text('读到: ${book.durChapterTitle}',
-                    style: TextStyle(color: Colors.green[600], fontSize: 12),
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(
+                  '读到: ${book.durChapterTitle}',
+                  style: TextStyle(color: Colors.green[600], fontSize: 12),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
             ],
           ),
           trailing: PopupMenuButton<String>(
@@ -267,14 +312,20 @@ class _BookshelfPageState extends State<BookshelfPage> {
     );
   }
 
-  Widget _buildBookCover(Book book) {
+  Widget _buildBookCover(
+    Book book, {
+    double width = 45,
+    double height = 65,
+    BorderRadius borderRadius = const BorderRadius.all(Radius.circular(4)),
+  }) {
     final hasCover = book.coverUrl != null && book.coverUrl!.isNotEmpty;
 
     return Container(
-      width: 45, height: 65,
+      width: width,
+      height: height,
       decoration: BoxDecoration(
         color: Colors.grey[200],
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: borderRadius,
       ),
       clipBehavior: Clip.antiAlias,
       child: hasCover
@@ -282,7 +333,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
               imageUrl: book.coverUrl!,
               fit: BoxFit.cover,
               placeholder: (context, url) => _buildCoverPlaceholder(book),
-              errorWidget: (context, url, error) => _buildCoverPlaceholder(book),
+              errorWidget: (context, url, error) =>
+                  _buildCoverPlaceholder(book),
             )
           : _buildCoverPlaceholder(book),
     );
@@ -294,7 +346,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
       child: Center(
         child: Text(
           book.name.isNotEmpty ? book.name[0] : '?',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey[600]),
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.grey[600],
+          ),
         ),
       ),
     );
@@ -305,13 +361,15 @@ class _BookshelfPageState extends State<BookshelfPage> {
     String? text;
     if (isOnline) {
       // 在线书籍：显示最新章节
-      if (book.latestChapterTitle != null && book.latestChapterTitle!.isNotEmpty) {
+      if (book.latestChapterTitle != null &&
+          book.latestChapterTitle!.isNotEmpty) {
         text = book.latestChapterTitle!;
       }
     } else {
       // 本地书籍：显示阅读进度
       if (book.totalChapterNum > 0) {
-        final progress = (book.durChapterIndex / book.totalChapterNum * 100).round();
+        final progress = (book.durChapterIndex / book.totalChapterNum * 100)
+            .round();
         text = '已读 $progress%';
       }
     }
@@ -372,13 +430,13 @@ class _BookshelfPageState extends State<BookshelfPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Container(
+                  child: _buildBookCover(
+                    book,
                     width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[200],
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                    height: double.infinity,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(12),
                     ),
-                    child: _buildBookCover(book),
                   ),
                 ),
                 Padding(
@@ -386,11 +444,25 @@ class _BookshelfPageState extends State<BookshelfPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(book.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      Text(
+                        book.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
                       if (book.author.isNotEmpty)
-                        Text(book.author, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.grey[600], fontSize: 11)),
+                        Text(
+                          book.author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 11,
+                          ),
+                        ),
                       _buildGridStatusInfo(book, isOnline),
                     ],
                   ),
@@ -400,42 +472,39 @@ class _BookshelfPageState extends State<BookshelfPage> {
             // 在线书籍显示云图标标识
             if (isOnline && !_isSelectionMode)
               Positioned(
-                top: 4, right: 4,
+                top: 4,
+                right: 4,
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.5),
+                    color: Colors.black.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
-                    Icons.cloud,
-                    size: 14,
-                    color: Colors.white,
-                  ),
+                  child: const Icon(Icons.cloud, size: 14, color: Colors.white),
                 ),
               ),
             // 漫画书籍显示图片图标标识
             if (_isMangaBook(book) && !_isSelectionMode)
               Positioned(
-                top: 4, right: isOnline ? 28 : 4,
+                top: 4,
+                right: isOnline ? 28 : 4,
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: Colors.purple.withOpacity(0.7),
+                    color: Colors.purple.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
-                    Icons.image,
-                    size: 14,
-                    color: Colors.white,
-                  ),
+                  child: const Icon(Icons.image, size: 14, color: Colors.white),
                 ),
               ),
             if (_isSelectionMode)
               Positioned(
-                top: 4, right: 4,
+                top: 4,
+                right: 4,
                 child: Icon(
-                  isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
+                  isSelected
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
                   size: 22,
                   color: isSelected ? Colors.blue : Colors.grey[400],
                 ),
@@ -502,8 +571,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
             ),
             onPressed: () => _toggleSelectAll(provider),
           ),
-          Text('已选择 ${_selectedUrls.length} 本',
-              style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text(
+            '已选择 ${_selectedUrls.length} 本',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
           const Spacer(),
           IconButton(
             icon: const Icon(Icons.folder, size: 20),
@@ -537,20 +608,25 @@ class _BookshelfPageState extends State<BookshelfPage> {
 
   Future<void> _batchMoveToGroup() async {
     final db = context.read<AppDatabase>();
+    final provider = context.read<BookshelfProvider>();
+    final messenger = ScaffoldMessenger.of(context);
     final groupDao = BookGroupDao(db);
     final userGroups = await groupDao.getUserGroups();
 
     if (!mounted) return;
 
     // 过滤掉系统分组，只显示用户自定义分组
-    final customGroups = userGroups.where((g) =>
-      g.groupId != BookGroup.idAll &&
-      g.groupId != BookGroup.idLocal &&
-      g.groupId != BookGroup.idAudio &&
-      g.groupId != BookGroup.idOnlineUngrouped &&
-      g.groupId != BookGroup.idLocalUngrouped &&
-      g.groupId != BookGroup.idUpdateFailed
-    ).toList();
+    final customGroups = userGroups
+        .where(
+          (g) =>
+              g.groupId != BookGroup.idAll &&
+              g.groupId != BookGroup.idLocal &&
+              g.groupId != BookGroup.idAudio &&
+              g.groupId != BookGroup.idOnlineUngrouped &&
+              g.groupId != BookGroup.idLocalUngrouped &&
+              g.groupId != BookGroup.idUpdateFailed,
+        )
+        .toList();
 
     final action = await showDialog<_GroupAction>(
       context: context,
@@ -561,22 +637,28 @@ class _BookshelfPageState extends State<BookshelfPage> {
             onPressed: () => Navigator.pop(ctx, _GroupAction.removeFromAll),
             child: Row(
               children: [
-                Icon(Icons.remove_circle_outline, color: Colors.red[400], size: 20),
+                Icon(
+                  Icons.remove_circle_outline,
+                  color: Colors.red[400],
+                  size: 20,
+                ),
                 const SizedBox(width: 12),
                 const Text('移出所有分组', style: TextStyle(color: Colors.red)),
               ],
             ),
           ),
           if (customGroups.isNotEmpty) const Divider(),
-          ...customGroups.map((group) => SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, _GroupAction.moveTo(group)),
-            child: ListTile(
-              leading: const Icon(Icons.folder, size: 20),
-              title: Text(group.groupName),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
+          ...customGroups.map(
+            (group) => SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, _GroupAction.moveTo(group)),
+              child: ListTile(
+                leading: const Icon(Icons.folder, size: 20),
+                title: Text(group.groupName),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
             ),
-          )),
+          ),
           if (customGroups.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
@@ -591,30 +673,30 @@ class _BookshelfPageState extends State<BookshelfPage> {
     final count = _selectedUrls.length;
     try {
       if (action == _GroupAction.removeFromAll) {
-        print('[批量操作] 移出所有分组，书籍数: $count');
+        LogHelper.info('[批量操作] 移出所有分组，书籍数: $count');
         for (final url in _selectedUrls) {
           await groupDao.setBookGroups(url, []);
         }
       } else if (action.group != null) {
-        print('[批量操作] 移动 $count 本书到「${action.group!.groupName}」(${action.group!.groupId})');
+        LogHelper.info(
+          '[批量操作] 移动 $count 本书到「${action.group!.groupName}」(${action.group!.groupId})',
+        );
         for (final url in _selectedUrls) {
           await groupDao.setBookGroups(url, [action.group!.groupId]);
         }
       }
-      print('[批量操作] 完成');
-      final provider = context.read<BookshelfProvider>();
+      LogHelper.info('[批量操作] 完成');
       await provider.refreshBooks();
+      if (!mounted) return;
       _exitSelectionMode();
-      if (mounted) {
-        final msg = action == _GroupAction.removeFromAll
-            ? '已将 $count 本书移出所有分组'
-            : '已移动 $count 本书到「${action.group!.groupName}」';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-      }
+      final msg = action == _GroupAction.removeFromAll
+          ? '已将 $count 本书移出所有分组'
+          : '已移动 $count 本书到「${action.group!.groupName}」';
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
     } catch (e) {
-      print('[批量操作] 失败: $e');
+      LogHelper.error('[批量操作] 失败', error: e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(content: Text('操作失败: $e'), backgroundColor: Colors.red),
         );
       }
@@ -628,7 +710,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
         title: const Text('批量删除'),
         content: Text('确定删除选中的 ${_selectedUrls.length} 本书？'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('删除', style: TextStyle(color: Colors.red)),
@@ -649,32 +734,38 @@ class _BookshelfPageState extends State<BookshelfPage> {
   // ═══════════════════════════════════════════════════
 
   void _openBook(Book book) async {
+    final db = context.read<AppDatabase>();
+    final sourceProvider = context.read<BookSourceProvider>();
+    final navigator = Navigator.of(context);
     // 从数据库重新读取最新数据（不直接使用传递的 book 对象）
     Book bookToUse = book;
     try {
-      final db = context.read<AppDatabase>();
       final bookDao = BookDao(db);
       final latestBook = await bookDao.getBookByUrl(book.bookUrl);
       if (latestBook != null) {
         // 将数据库 Book 转换为实体 Book
         bookToUse = _fromDbModel(latestBook);
-        LogHelper.info('[Bookshelf] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}');
+        LogHelper.info(
+          '[Bookshelf] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}',
+        );
       }
     } catch (e) {
       LogHelper.error('[Bookshelf] 从数据库读取最新数据失败', error: e);
     }
 
     dynamic source;
-    if (bookToUse.origin != AppConstants.localOrigin && bookToUse.origin != AppConstants.localBookOrigin) {
-      final sourceProvider = context.read<BookSourceProvider>();
+    if (bookToUse.origin != AppConstants.localOrigin &&
+        bookToUse.origin != AppConstants.localBookOrigin) {
       source = sourceProvider.sources
           .where((s) => s.bookSourceUrl == bookToUse.origin)
           .firstOrNull;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => ReadPage(book: bookToUse, source: source)),
+    if (!mounted) return;
+    navigator.push(
+      MaterialPageRoute(
+        builder: (_) => ReadPage(book: bookToUse, source: source),
+      ),
     );
   }
 
@@ -719,7 +810,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
   void _goToBookInfo(Book book) {
     // 获取书源
     dynamic source;
-    if (book.origin != AppConstants.localOrigin && book.origin != AppConstants.localBookOrigin) {
+    if (book.origin != AppConstants.localOrigin &&
+        book.origin != AppConstants.localBookOrigin) {
       final sourceProvider = context.read<BookSourceProvider>();
       source = sourceProvider.sources
           .where((s) => s.bookSourceUrl == book.origin)
@@ -730,10 +822,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => BookInfoPage(
-          bookUrl: book.bookUrl,
-          source: source,
-        ),
+        builder: (context) =>
+            BookInfoPage(bookUrl: book.bookUrl, source: source),
       ),
     );
   }
@@ -748,27 +838,42 @@ class _BookshelfPageState extends State<BookshelfPage> {
             ListTile(
               leading: const Icon(Icons.menu_book),
               title: const Text('阅读'),
-              onTap: () { Navigator.pop(ctx); _openBook(book); },
+              onTap: () {
+                Navigator.pop(ctx);
+                _openBook(book);
+              },
             ),
             ListTile(
               leading: const Icon(Icons.info_outline, color: Colors.blue),
               title: const Text('书籍详情'),
-              onTap: () { Navigator.pop(ctx); _goToBookInfo(book); },
+              onTap: () {
+                Navigator.pop(ctx);
+                _goToBookInfo(book);
+              },
             ),
             ListTile(
               leading: const Icon(Icons.checklist),
               title: const Text('多选'),
-              onTap: () { Navigator.pop(ctx); _enterSelectionMode(book.bookUrl); },
+              onTap: () {
+                Navigator.pop(ctx);
+                _enterSelectionMode(book.bookUrl);
+              },
             ),
             ListTile(
               leading: const Icon(Icons.folder, color: Colors.blue),
               title: const Text('管理分组'),
-              onTap: () { Navigator.pop(ctx); _showGroupManagementDialog(book); },
+              onTap: () {
+                Navigator.pop(ctx);
+                _showGroupManagementDialog(book);
+              },
             ),
             ListTile(
               leading: const Icon(Icons.delete, color: Colors.red),
               title: const Text('删除', style: TextStyle(color: Colors.red)),
-              onTap: () { Navigator.pop(ctx); _confirmDelete(book); },
+              onTap: () {
+                Navigator.pop(ctx);
+                _confirmDelete(book);
+              },
             ),
           ],
         ),
@@ -797,6 +902,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
   /// 管理书籍分组（多选对话框）
   Future<void> _showGroupManagementDialog(Book book) async {
     final db = context.read<AppDatabase>();
+    final provider = context.read<BookshelfProvider>();
+    final messenger = ScaffoldMessenger.of(context);
     final groupDao = BookGroupDao(db);
     final userGroups = await groupDao.getUserGroups();
     final currentIds = await groupDao.getBookGroupIds(book.bookUrl);
@@ -809,9 +916,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
         builder: (ctx, setState) => AlertDialog(
           title: Text('管理分组 - ${book.name}'),
           content: SizedBox(
-            width: 300, height: 400,
+            width: 300,
+            height: 400,
             child: userGroups.isEmpty
-                ? const Center(child: Text('暂无自定义分组\n请先创建分组', textAlign: TextAlign.center))
+                ? const Center(
+                    child: Text('暂无自定义分组\n请先创建分组', textAlign: TextAlign.center),
+                  )
                 : ListView.builder(
                     itemCount: userGroups.length,
                     itemBuilder: (_, i) => CheckboxListTile(
@@ -828,16 +938,24 @@ class _BookshelfPageState extends State<BookshelfPage> {
                   ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
             ElevatedButton(
               onPressed: () async {
-                await groupDao.setBookGroups(book.bookUrl, selectedIds.toList());
-                final provider = context.read<BookshelfProvider>();
+                await groupDao.setBookGroups(
+                  book.bookUrl,
+                  selectedIds.toList(),
+                );
                 await provider.refreshBooks();
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('分组已更新'), duration: Duration(seconds: 1)),
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('分组已更新'),
+                      duration: Duration(seconds: 1),
+                    ),
                   );
                 }
               },
@@ -849,29 +967,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
     );
   }
 
-  void _showBookInfo(Book book) {
-    // 跳转到书籍详情页
-    _goToBookInfo(book);
-  }
-
-  Widget _buildInfoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 70, child: Text('$label:', style: const TextStyle(color: Colors.grey))),
-          Expanded(child: Text(value)),
-        ],
-      ),
-    );
-  }
-
   void _showChapters(Book book) {
-    if (book.origin == AppConstants.localOrigin || book.origin == AppConstants.localBookOrigin) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('本地书籍暂不支持目录查看')),
-      );
+    if (book.origin == AppConstants.localOrigin ||
+        book.origin == AppConstants.localBookOrigin) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('本地书籍暂不支持目录查看')));
       return;
     }
 
@@ -880,9 +981,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
         .where((s) => s.bookSourceUrl == book.origin)
         .firstOrNull;
     if (source == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('未找到对应书源，无法加载目录')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('未找到对应书源，无法加载目录')));
       return;
     }
 
@@ -890,7 +991,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
       context,
       MaterialPageRoute(
         builder: (_) => ChapterListPage(
-          book: book, source: source, currentChapterIndex: book.durChapterIndex,
+          book: book,
+          source: source,
+          currentChapterIndex: book.durChapterIndex,
         ),
       ),
     ).then((chapterIndex) {
@@ -916,7 +1019,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
         title: const Text('删除书籍'),
         content: Text('确定删除《${book.name}》？'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
           TextButton(
             onPressed: () {
               Navigator.pop(context);
@@ -927,59 +1033,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
         ],
       ),
     );
-  }
-}
-
-/// 分组列表项（独立 Widget，避免父级 setState 导致全部重建）
-class _GroupListTile extends StatelessWidget {
-  final BookGroup group;
-  final bool isSelected;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-  final bool showDragHandle;
-
-  const _GroupListTile({
-    super.key,
-    required this.group,
-    required this.isSelected,
-    required this.onTap,
-    this.onLongPress,
-    this.showDragHandle = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      dense: true,
-      selected: isSelected,
-      selectedTileColor: Colors.blue[50],
-      splashColor: Colors.transparent,
-      hoverColor: Colors.transparent,
-      leading: Icon(_getIcon(), size: 20, color: isSelected ? Colors.blue : Colors.grey[600]),
-      title: Text(
-        group.groupName,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-          color: isSelected ? Colors.blue : null,
-        ),
-      ),
-      trailing: showDragHandle
-          ? const Icon(Icons.drag_handle, size: 18, color: Colors.grey)
-          : null,
-      onTap: onTap,
-      onLongPress: onLongPress,
-    );
-  }
-
-  IconData _getIcon() {
-    if (group.groupId == BookGroup.idAll) return Icons.library_books;
-    if (group.groupId == BookGroup.idLocal) return Icons.computer;
-    if (group.groupId == BookGroup.idAudio) return Icons.headphones;
-    if (group.groupId == BookGroup.idOnlineUngrouped) return Icons.cloud_outlined;
-    if (group.groupId == BookGroup.idLocalUngrouped) return Icons.folder_off;
-    if (group.groupId == BookGroup.idUpdateFailed) return Icons.error_outline;
-    return Icons.folder;
   }
 }
 

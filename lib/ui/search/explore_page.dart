@@ -11,7 +11,12 @@ class ExplorePage extends StatefulWidget {
   final String? title;
   final String? exploreUrl;
 
-  const ExplorePage({super.key, required this.source, this.title, this.exploreUrl});
+  const ExplorePage({
+    super.key,
+    required this.source,
+    this.title,
+    this.exploreUrl,
+  });
 
   @override
   State<ExplorePage> createState() => _ExplorePageState();
@@ -69,6 +74,7 @@ class _ExplorePageState extends State<ExplorePage> {
   void _loadMore() {
     if (_isLoading || !_hasMore) return;
     _page++;
+    _isLoading = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadBooks();
     });
@@ -117,10 +123,16 @@ class _ExplorePageState extends State<ExplorePage> {
             const SizedBox(height: 16),
             Text('加载失败', style: TextStyle(color: Colors.grey[600])),
             const SizedBox(height: 8),
-            Text(_errorMsg, style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+            Text(
+              _errorMsg,
+              style: TextStyle(color: Colors.grey[500], fontSize: 12),
+            ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () { _page = 1; _loadBooks(); },
+              onPressed: () {
+                _page = 1;
+                _loadBooks();
+              },
               child: const Text('重试'),
             ),
           ],
@@ -131,8 +143,12 @@ class _ExplorePageState extends State<ExplorePage> {
     if (_books.isEmpty) {
       final source = widget.source;
       final missingItems = <String>[];
-      if (source.exploreUrl == null || source.exploreUrl!.isEmpty) missingItems.add('发现URL');
-      if (source.ruleExplore == null || source.ruleExplore!.isEmpty) missingItems.add('发现规则');
+      if (source.exploreUrl == null || source.exploreUrl!.isEmpty) {
+        missingItems.add('发现URL');
+      }
+      if (source.effectiveExploreRule == null) {
+        missingItems.add('发现规则');
+      }
 
       return Center(
         child: Padding(
@@ -142,7 +158,10 @@ class _ExplorePageState extends State<ExplorePage> {
             children: [
               const Icon(Icons.explore_off, size: 64, color: Colors.grey),
               const SizedBox(height: 16),
-              Text('暂无发现内容', style: TextStyle(color: Colors.grey[600], fontSize: 16)),
+              Text(
+                '暂无发现内容',
+                style: TextStyle(color: Colors.grey[600], fontSize: 16),
+              ),
               if (missingItems.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -151,7 +170,10 @@ class _ExplorePageState extends State<ExplorePage> {
                 ),
                 const SizedBox(height: 4),
                 for (final item in missingItems)
-                  Text('• $item', style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+                  Text(
+                    '• $item',
+                    style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                  ),
                 const SizedBox(height: 8),
                 Text(
                   '请编辑书源补充发现URL和发现规则',
@@ -197,10 +219,17 @@ class _ExplorePageState extends State<ExplorePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (book.author.isNotEmpty)
-              Text(book.author, style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+              Text(
+                book.author,
+                style: TextStyle(color: Colors.grey[600], fontSize: 12),
+              ),
             if (book.kind != null && book.kind!.isNotEmpty)
-              Text(book.kind!, style: TextStyle(color: Colors.blue[600], fontSize: 11)),
-            if (book.latestChapterTitle != null && book.latestChapterTitle!.isNotEmpty)
+              Text(
+                book.kind!,
+                style: TextStyle(color: Colors.blue[600], fontSize: 11),
+              ),
+            if (book.latestChapterTitle != null &&
+                book.latestChapterTitle!.isNotEmpty)
               Text(
                 '最新: ${book.latestChapterTitle}',
                 style: TextStyle(color: Colors.grey[500], fontSize: 11),
@@ -224,7 +253,7 @@ class _ExplorePageState extends State<ExplorePage> {
           width: 45,
           height: 65,
           fit: BoxFit.cover,
-          errorWidget: (_, __, ___) => _buildPlaceholder(),
+          errorWidget: (_, _, _) => _buildPlaceholder(),
         ),
       );
     }
@@ -247,10 +276,7 @@ class _ExplorePageState extends State<ExplorePage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => BookInfoPage(
-          searchBook: book,
-          source: widget.source,
-        ),
+        builder: (_) => BookInfoPage(searchBook: book, source: widget.source),
       ),
     );
   }

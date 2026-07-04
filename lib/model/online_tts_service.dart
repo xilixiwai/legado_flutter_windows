@@ -1,5 +1,10 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart';
+
+import '../data/dao/http_tts_dao.dart';
+import '../data/database/app_database.dart';
 import '../utils/logger.dart';
 
 class OnlineTtsEngine {
@@ -30,6 +35,28 @@ class OnlineTtsEngine {
     );
   }
 
+  factory OnlineTtsEngine.fromDb(HttpTtsData data) {
+    final variable = _decodeVariable(data.variable);
+    final headers = Map<String, String>.from(
+      variable['headers'] as Map? ?? const {},
+    );
+    final contentType = data.contentType;
+    if (contentType != null &&
+        contentType.isNotEmpty &&
+        !_containsHeader(headers, 'content-type')) {
+      headers['Content-Type'] = contentType;
+    }
+
+    return OnlineTtsEngine(
+      name: data.name,
+      url: data.url,
+      method: variable['method']?.toString() ?? 'POST',
+      headers: headers,
+      bodyTemplate: data.body ?? '',
+      audioPath: variable['audioPath']?.toString(),
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'name': name,
@@ -40,27 +67,72 @@ class OnlineTtsEngine {
       'audioPath': audioPath,
     };
   }
+
+  HttpTTSCompanion toDbCompanion() {
+    return HttpTTSCompanion.insert(
+      name: name,
+      url: Value(url),
+      contentType: Value(_getHeader(headers, 'content-type')),
+      body: Value(bodyTemplate.isEmpty ? null : bodyTemplate),
+      enabled: const Value(true),
+      variable: Value(
+        jsonEncode({
+          'method': method,
+          'headers': headers,
+          'audioPath': audioPath,
+        }),
+      ),
+    );
+  }
 }
 
 class OnlineTtsService {
-  static final Dio _dio = Dio();
+  static final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 45),
+    ),
+  );
   static final List<OnlineTtsEngine> _engines = [];
 
   static List<OnlineTtsEngine> get engines => List.unmodifiable(_engines);
 
   static void addEngine(OnlineTtsEngine engine) {
+    _engines.removeWhere((e) => e.name == engine.name);
     _engines.add(engine);
-    LogHelper.info('[在线TTS] 添加引擎: ${engine.name}');
+    LogHelper.info('[OnlineTTS] Added engine: ${engine.name}');
   }
 
   static void removeEngine(String name) {
     _engines.removeWhere((e) => e.name == name);
-    LogHelper.info('[在线TTS] 移除引擎: $name');
+    LogHelper.info('[OnlineTTS] Removed engine: $name');
   }
 
   static void clearEngines() {
     _engines.clear();
-    LogHelper.info('[在线TTS] 清空引擎');
+    LogHelper.info('[OnlineTTS] Cleared engines');
+  }
+
+  static Future<void> loadFromDatabase(HttpTtsDao dao) async {
+    final rows = await dao.getEnabledHttpTts();
+    _engines
+      ..clear()
+      ..addAll(rows.map(OnlineTtsEngine.fromDb));
+    LogHelper.info('[OnlineTTS] Loaded ${_engines.length} engines');
+  }
+
+  static Future<void> saveToDatabase(
+    HttpTtsDao dao,
+    OnlineTtsEngine engine,
+  ) async {
+    await dao.importHttpTts([engine.toDbCompanion()]);
+    addEngine(engine);
+  }
+
+  static Future<void> deleteFromDatabase(HttpTtsDao dao, String name) async {
+    await dao.deleteHttpTts(name);
+    removeEngine(name);
   }
 
   static Future<List<int>?> synthesize({
@@ -71,35 +143,41 @@ class OnlineTtsService {
   }) async {
     final engine = _engines.firstWhere(
       (e) => e.name == engineName,
-      orElse: () => throw Exception('引擎不存在: $engineName'),
+      orElse: () => throw Exception('Online TTS engine not found: $engineName'),
     );
 
-    LogHelper.info('[在线TTS] 开始合成: engine=$engineName, text=${text.length}字符');
+    LogHelper.info(
+      '[OnlineTTS] Start synthesize: engine=$engineName, text=${text.length}',
+    );
 
     try {
       final body = _buildRequestBody(engine, text, speed, pitch);
-      final options = Options(
-        method: engine.method,
-        headers: engine.headers,
-        responseType: ResponseType.bytes,
-      );
-
       final response = await _dio.request(
         engine.url,
         data: body,
-        options: options,
+        options: Options(
+          method: engine.method,
+          headers: engine.headers,
+          responseType: engine.audioPath == null
+              ? ResponseType.bytes
+              : ResponseType.json,
+        ),
       );
 
       if (response.statusCode == 200) {
         final audioData = _extractAudioData(response.data, engine.audioPath);
-        LogHelper.info('[在线TTS] 合成成功: ${audioData?.length ?? 0} 字节');
+        LogHelper.info(
+          '[OnlineTTS] Synthesize success: ${audioData?.length ?? 0} bytes',
+        );
         return audioData;
       }
 
-      LogHelper.warning('[在线TTS] 合成失败: status=${response.statusCode}');
+      LogHelper.warning(
+        '[OnlineTTS] Synthesize failed: status=${response.statusCode}',
+      );
       return null;
     } catch (e) {
-      LogHelper.error('[在线TTS] 合成异常', error: e);
+      LogHelper.error('[OnlineTTS] Synthesize error', error: e);
       return null;
     }
   }
@@ -115,21 +193,36 @@ class OnlineTtsService {
     }
 
     var body = engine.bodyTemplate;
-    body = body.replaceAll('{{text}}', text);
+    body = body.replaceAll('{{textJson}}', jsonEncode(text));
+    body = body.replaceAll('{{textRaw}}', text);
+    body = body.replaceAll('{{text}}', _escapeJsonStringContent(text));
     body = body.replaceAll('{{speed}}', speed.toString());
     body = body.replaceAll('{{pitch}}', pitch.toString());
     body = body.replaceAll('{{voice}}', '');
 
     try {
       return json.decode(body);
-    } catch (e) {
+    } catch (_) {
       return body;
     }
+  }
+
+  static dynamic buildRequestBodyForTesting(
+    OnlineTtsEngine engine,
+    String text,
+    double speed,
+    double pitch,
+  ) {
+    return _buildRequestBody(engine, text, speed, pitch);
   }
 
   static List<int>? _extractAudioData(dynamic data, String? audioPath) {
     if (data is List<int>) {
       return data;
+    }
+
+    if (data is List) {
+      return List<int>.from(data);
     }
 
     if (data is Map && audioPath != null) {
@@ -155,7 +248,6 @@ class OnlineTtsService {
     return null;
   }
 
-  /// 创建 Edge TTS 预设引擎列表
   static List<OnlineTtsEngine> createEdgeTtsPresets(String baseUrl) {
     return [
       OnlineTtsEngine(
@@ -163,29 +255,63 @@ class OnlineTtsService {
         url: baseUrl,
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        bodyTemplate: '{"text":"{{text}}","voice":"zh-CN-XiaoxiaoNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        bodyTemplate:
+            '{"text":{{textJson}},"voice":"zh-CN-XiaoxiaoNeural","rate":{{speed}},"pitch":{{pitch}}}',
       ),
       OnlineTtsEngine(
         name: 'Edge TTS - 云希（男）',
         url: baseUrl,
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        bodyTemplate: '{"text":"{{text}}","voice":"zh-CN-YunxiNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        bodyTemplate:
+            '{"text":{{textJson}},"voice":"zh-CN-YunxiNeural","rate":{{speed}},"pitch":{{pitch}}}',
       ),
       OnlineTtsEngine(
         name: 'Edge TTS - 云扬（男）',
         url: baseUrl,
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        bodyTemplate: '{"text":"{{text}}","voice":"zh-CN-YunyangNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        bodyTemplate:
+            '{"text":{{textJson}},"voice":"zh-CN-YunyangNeural","rate":{{speed}},"pitch":{{pitch}}}',
       ),
       OnlineTtsEngine(
         name: 'Edge TTS - 晓涵（女）',
         url: baseUrl,
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        bodyTemplate: '{"text":"{{text}}","voice":"zh-CN-XiaohanNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        bodyTemplate:
+            '{"text":{{textJson}},"voice":"zh-CN-XiaohanNeural","rate":{{speed}},"pitch":{{pitch}}}',
       ),
     ];
   }
+}
+
+Map<String, dynamic> _decodeVariable(String? variable) {
+  if (variable == null || variable.isEmpty) return {};
+  try {
+    final decoded = jsonDecode(variable);
+    return decoded is Map<String, dynamic> ? decoded : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+bool _containsHeader(Map<String, String> headers, String name) {
+  final normalized = name.toLowerCase();
+  return headers.keys.any((key) => key.toLowerCase() == normalized);
+}
+
+String? _getHeader(Map<String, String> headers, String name) {
+  final normalized = name.toLowerCase();
+  for (final entry in headers.entries) {
+    if (entry.key.toLowerCase() == normalized) {
+      return entry.value;
+    }
+  }
+  return null;
+}
+
+String _escapeJsonStringContent(String value) {
+  final encoded = jsonEncode(value);
+  return encoded.substring(1, encoded.length - 1);
 }

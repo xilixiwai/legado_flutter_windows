@@ -60,7 +60,12 @@ class JsObjectParser {
         return _parseNull();
       default:
         if (_current == '-' || _current == '.' || _isDigit(_current)) {
-          return _parseNumber();
+          try {
+            return _parseNumber();
+          } catch (e) {
+            // 数字解析失败，回退到无引号字符串
+            return _parseUnquotedString();
+          }
         }
         // 无引号的字符串值（如 OK, 玄幻 等）
         return _parseUnquotedString();
@@ -205,24 +210,43 @@ class JsObjectParser {
     final start = _pos;
     if (_current == '-') _pos++;
 
+    // 必须至少有一位数字
+    if (_pos >= _input.length || !_isDigit(_input[_pos])) {
+      _pos = start;
+      throw FormatException('Not a number at position $_pos');
+    }
+
     while (_pos < _input.length && _isDigit(_input[_pos])) {
       _pos++;
     }
 
     if (_pos < _input.length && _input[_pos] == '.') {
       _pos++;
+      // 小数点后必须有数字
+      if (_pos >= _input.length || !_isDigit(_input[_pos])) {
+        _pos = start;
+        throw FormatException('Invalid decimal at position $_pos');
+      }
       while (_pos < _input.length && _isDigit(_input[_pos])) {
         _pos++;
       }
     }
 
+    // 检查是否有指数部分（科学计数法）
     if (_pos < _input.length && (_input[_pos] == 'e' || _input[_pos] == 'E')) {
+      final expStart = _pos;
       _pos++;
       if (_pos < _input.length && (_input[_pos] == '+' || _input[_pos] == '-')) {
         _pos++;
       }
-      while (_pos < _input.length && _isDigit(_input[_pos])) {
-        _pos++;
+      // 指数部分必须有数字
+      if (_pos < _input.length && _isDigit(_input[_pos])) {
+        while (_pos < _input.length && _isDigit(_input[_pos])) {
+          _pos++;
+        }
+      } else {
+        // 指数部分没有数字，回退到指数符号前
+        _pos = expStart;
       }
     }
 
@@ -239,7 +263,9 @@ class JsObjectParser {
       _pos += 5;
       return false;
     }
-    throw FormatException('Invalid boolean at position $_pos');
+    // 不是标准 boolean，作为无引号字符串处理
+    // 例如: truthy, fallback, undefined 等
+    return _parseUnquotedString() == 'true';
   }
 
   dynamic _parseNull() {

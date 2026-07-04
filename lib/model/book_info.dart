@@ -18,7 +18,22 @@ class BookInfoService {
   }) async {
     LogHelper.bookInfoStart(bookUrl, source.bookSourceName);
 
+    // 调试：检查 bookUrl 协议
+    LogHelper.debug('[BookInfo] 原始 bookUrl: $bookUrl');
+    if (bookUrl.startsWith('qb://') || bookUrl.startsWith('qqbrowser://')) {
+      LogHelper.warning('[BookInfo] 检测到非HTTP协议: $bookUrl');
+      LogHelper.warning('[BookInfo] 书源: ${source.bookSourceName}');
+      LogHelper.warning('[BookInfo] 书源URL: ${source.bookSourceUrl}');
+    }
+
     try {
+      // 检查 URL 是否是 HTTP/HTTPS 协议
+      if (!bookUrl.startsWith('http://') && !bookUrl.startsWith('https://')) {
+        LogHelper.error('[BookInfo] 不支持的URL协议: $bookUrl');
+        LogHelper.error('[BookInfo] 需要书源规则将 qb:// 转换为 HTTP URL');
+        return null;
+      }
+
       LogHelper.networkRequest('GET', bookUrl);
       final response = await _fetchUrl(
         url: bookUrl,

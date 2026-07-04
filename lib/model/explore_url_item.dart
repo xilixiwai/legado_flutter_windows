@@ -110,11 +110,24 @@ class ExploreUrlItem {
   static String _resolveUrl(String url, Uri? baseUri, String fallbackBase) {
     if (url.isEmpty) return '';
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    final protectedUrl = _protectTemplate(url);
     try {
-      if (baseUri != null) return baseUri.resolve(url).toString();
+      if (baseUri != null) {
+        return _restoreTemplate(baseUri.resolve(protectedUrl).toString());
+      }
     } catch (_) {}
-    return '$fallbackBase${url.startsWith('/') ? '' : '/'}$url';
+    return _restoreTemplate(
+      '$fallbackBase${url.startsWith('/') ? '' : '/'}$protectedUrl',
+    );
   }
+
+  static String _protectTemplate(String url) => url
+      .replaceAll('{{', '__LEGADO_TEMPLATE_OPEN__')
+      .replaceAll('}}', '__LEGADO_TEMPLATE_CLOSE__');
+
+  static String _restoreTemplate(String url) => url
+      .replaceAll('__LEGADO_TEMPLATE_OPEN__', '{{')
+      .replaceAll('__LEGADO_TEMPLATE_CLOSE__', '}}');
 
   /// 清理 bookSourceUrl 中的 Legado 自定义后缀（如 ##@xxx）。
   static String _cleanBaseUrl(String url) {

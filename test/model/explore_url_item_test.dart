@@ -37,5 +37,15 @@ void main() {
       expect(result.single.title, '排行');
       expect(result.single.url, 'http://wap.ujxsw.org/top/allvisit_1/');
     });
+
+    test('keeps page template markers when resolving relative urls', () {
+      final result = ExploreUrlItem.parse(
+        '[{"title":"榜单","url":"/top/allvisit_{{page}}/"}]',
+        'http://wap.ujxsw.org/##@鱼',
+      );
+
+      expect(result.single.url, 'http://wap.ujxsw.org/top/allvisit_{{page}}/');
+      expect(result.single.url, isNot(contains('%7B%7Bpage%7D%7D')));
+    });
   });
 }

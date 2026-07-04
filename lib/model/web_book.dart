@@ -37,6 +37,7 @@ class WebBook {
       rawUrl = _replaceKeyword(rawUrl, keyword);
 
       // 处理 <,{{page}}> 特殊格式（page=1 时输出空字符串）
+      rawUrl = _restoreEncodedTemplateMarkers(rawUrl);
       rawUrl = _processSpecialPageFormat(rawUrl, page);
 
       // 处理 {{...}} 页码表达式
@@ -226,6 +227,16 @@ class WebBook {
       final value = _evaluatePageExpression(expr, page);
       return value.toString();
     });
+  }
+
+  static String _restoreEncodedTemplateMarkers(String url) {
+    final lowerUrl = url.toLowerCase();
+    if (!lowerUrl.contains('%7b%7b') && !lowerUrl.contains('%7d%7d')) {
+      return url;
+    }
+    return url
+        .replaceAll(RegExp('%7B%7B', caseSensitive: false), '{{')
+        .replaceAll(RegExp('%7D%7D', caseSensitive: false), '}}');
   }
 
   /// 计算页码表达式
@@ -910,7 +921,8 @@ class WebBook {
         return [];
       }
 
-      var rawUrl = _processSpecialPageFormat(urlToUse, page);
+      var rawUrl = _restoreEncodedTemplateMarkers(urlToUse);
+      rawUrl = _processSpecialPageFormat(rawUrl, page);
       rawUrl = _processPageExpressions(rawUrl, page);
 
       final parsed = _parseLegadoUrl(rawUrl, source.bookSourceUrl);

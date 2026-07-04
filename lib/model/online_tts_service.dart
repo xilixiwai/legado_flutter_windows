@@ -108,7 +108,10 @@ class OnlineTtsEngine {
 class OnlineTtsService {
   static const edgeBuiltinUrl = 'edge://speech';
   static const _edgeTrustedClientToken = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
-  static const _edgeSecMsGecVersion = '1-130.0.2849.68';
+  static const _edgeChromiumFullVersion = '143.0.3650.75';
+  static final String _edgeChromiumMajorVersion =
+      _edgeChromiumFullVersion.split('.').first;
+  static const _edgeSecMsGecVersion = '1-$_edgeChromiumFullVersion';
 
   static final Dio _dio = Dio(
     BaseOptions(
@@ -175,12 +178,30 @@ class OnlineTtsService {
 
     try {
       if (engine.isEdgeBuiltin) {
-        return await _synthesizeWithEdge(
-          text: text,
-          voice: engine.voice ?? 'zh-CN-YunxiNeural',
-          speed: speed,
-          pitch: pitch,
-        );
+        final edgeVoice = engine.voice ?? 'zh-CN-YunxiNeural';
+        Object? lastError;
+        for (var attempt = 1; attempt <= 3; attempt++) {
+          try {
+            final audio = await _synthesizeWithEdge(
+              text: text,
+              voice: edgeVoice,
+              speed: speed,
+              pitch: pitch,
+            );
+            if (audio != null && audio.isNotEmpty) return audio;
+          } catch (e) {
+            lastError = e;
+          }
+          if (attempt < 3) {
+            LogHelper.warning('[OnlineTTS] Edge retry: $attempt/3');
+            await Future.delayed(Duration(milliseconds: 200 * attempt));
+          }
+        }
+        if (lastError != null) {
+          LogHelper.error('[OnlineTTS] Edge synthesize failed after retries',
+              error: lastError);
+        }
+        return null;
       }
 
       final body = _buildRequestBody(engine, text, speed, pitch);
@@ -350,11 +371,18 @@ class OnlineTtsService {
     required double pitch,
   }) async {
     final connectionId = _randomConnectionId();
-    final uri = Uri.parse(
-      'wss://speech.platform.bing.com/consumer/speech/synthesize/'
-      'readaloud/edge/v1?TrustedClientToken=$_edgeTrustedClientToken'
-      '&ConnectionId=$connectionId',
-    );
+    final secMsGec = _generateSecMsGec();
+    final uri = Uri.https(
+      'speech.platform.bing.com',
+      '/consumer/speech/synthesize/readaloud/edge/v1',
+      {
+        'ConnectionId': connectionId,
+        'TrustedClientToken': _edgeTrustedClientToken,
+        'Sec-MS-GEC': secMsGec,
+        'Sec-MS-GEC-Version': _edgeSecMsGecVersion,
+      },
+    ).replace(scheme: 'wss');
+    final muid = _randomConnectionId().toUpperCase();
 
     WebSocket? socket;
     try {
@@ -364,13 +392,15 @@ class OnlineTtsService {
           'Pragma': 'no-cache',
           'Cache-Control': 'no-cache',
           'Origin': 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
-          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-          'Sec-MS-GEC': _generateSecMsGec(),
-          'Sec-MS-GEC-Version': _edgeSecMsGecVersion,
+          'Accept-Encoding': 'gzip, deflate, br, zstd',
+          'Accept-Language': 'en-US,en;q=0.9',
+          'Sec-WebSocket-Version': '13',
+          'Cookie': 'muid=$muid;',
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
               'AppleWebKit/537.36 (KHTML, like Gecko) '
-              'Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+              'Chrome/$_edgeChromiumMajorVersion.0.0.0 Safari/537.36 '
+              'Edg/$_edgeChromiumMajorVersion.0.0.0',
         },
       ).timeout(const Duration(seconds: 15));
 

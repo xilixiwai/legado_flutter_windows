@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
+import 'package:crypto/crypto.dart';
 
 import '../data/dao/http_tts_dao.dart';
 import '../data/database/app_database.dart';
@@ -107,6 +108,7 @@ class OnlineTtsEngine {
 class OnlineTtsService {
   static const edgeBuiltinUrl = 'edge://speech';
   static const _edgeTrustedClientToken = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+  static const _edgeSecMsGecVersion = '1-130.0.2849.68';
 
   static final Dio _dio = Dio(
     BaseOptions(
@@ -359,11 +361,16 @@ class OnlineTtsService {
       socket = await WebSocket.connect(
         uri.toString(),
         headers: {
+          'Pragma': 'no-cache',
+          'Cache-Control': 'no-cache',
           'Origin': 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          'Sec-MS-GEC': _generateSecMsGec(),
+          'Sec-MS-GEC-Version': _edgeSecMsGecVersion,
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
               'AppleWebKit/537.36 (KHTML, like Gecko) '
-              'Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0',
+              'Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
         },
       ).timeout(const Duration(seconds: 15));
 
@@ -467,6 +474,15 @@ String _randomConnectionId() {
     buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
   }
   return buffer.toString();
+}
+
+String _generateSecMsGec() {
+  const windowsEpochOffsetSeconds = 11644473600;
+  final unixSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+  final roundedSeconds = unixSeconds - unixSeconds % 300;
+  final ticks = (roundedSeconds + windowsEpochOffsetSeconds) * 10000000;
+  final input = '$ticks${OnlineTtsService._edgeTrustedClientToken}';
+  return sha256.convert(ascii.encode(input)).toString().toUpperCase();
 }
 
 String _edgeMessage({

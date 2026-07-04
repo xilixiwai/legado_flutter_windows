@@ -671,7 +671,7 @@ class TtsProvider extends ChangeNotifier {
 
       if (audioBytes == null || audioBytes.isEmpty) {
         LogHelper.error('[TTS] 在线模式：合成返回空数据');
-        _state = TtsState.stopped;
+        _state = TtsState.paused;
         notifyListeners();
         return;
       }
@@ -695,7 +695,7 @@ class TtsProvider extends ChangeNotifier {
       await _audioPlayer!.resume();
     } catch (e, stackTrace) {
       LogHelper.error('[TTS] 在线模式播放失败', error: e, stackTrace: stackTrace);
-      _state = TtsState.stopped;
+      _state = TtsState.paused;
       notifyListeners();
     }
   }
@@ -924,13 +924,47 @@ class TtsProvider extends ChangeNotifier {
   }
 
   String _sanitizeOfflineTtsText(String text) {
-    return text
-        .replaceAll(
-          RegExp(r'[\u{1F300}-\u{1FAFF}\u2600-\u27BF]', unicode: true),
-          '',
-        )
-        .replaceAll(RegExp(r'[^ -~　-〿一-鿿＀-￯]'), '')
-        .trim();
+    final buffer = StringBuffer();
+    for (final rune in text.runes) {
+      if (_isOfflineTtsAllowedRune(rune)) {
+        buffer.writeCharCode(rune);
+      } else if (_isOfflineTtsPunctuationRune(rune)) {
+        buffer.write('，');
+      }
+    }
+    final sanitized = buffer.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (sanitized.length != text.trim().length) {
+      LogHelper.debug(
+        '[TTS] 本地高质文本清洗: ${text.trim().length} -> ${sanitized.length}',
+      );
+    }
+    return sanitized;
+  }
+
+  bool _isOfflineTtsAllowedRune(int rune) {
+    return rune == 0x20 ||
+        rune == 0x09 ||
+        rune == 0x0A ||
+        (rune >= 0x30 && rune <= 0x39) ||
+        (rune >= 0x41 && rune <= 0x5A) ||
+        (rune >= 0x61 && rune <= 0x7A) ||
+        (rune >= 0x4E00 && rune <= 0x9FFF) ||
+        (rune >= 0x3400 && rune <= 0x4DBF) ||
+        (rune >= 0xFF00 && rune <= 0xFFEF) ||
+        (rune >= 0x3000 && rune <= 0x303F && rune != 0x303D);
+  }
+
+  bool _isOfflineTtsPunctuationRune(int rune) {
+    return rune == 0x2753 ||
+        rune == 0x2754 ||
+        rune == 0x003F ||
+        rune == 0x0021 ||
+        rune == 0x2026 ||
+        rune == 0x2014 ||
+        rune == 0x2018 ||
+        rune == 0x2019 ||
+        rune == 0x201C ||
+        rune == 0x201D;
   }
 
   /// 播放单个句子（带 Completer + 暂停等待）

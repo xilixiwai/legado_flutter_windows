@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:charset/charset.dart';
 import '../data/entities/search_book.dart';
 import '../data/entities/book_source.dart';
 import '../data/entities/rule/search_rule.dart';
@@ -53,6 +54,7 @@ class WebBook {
       final fullUrl = parsed['url'] as String;
       final method = parsed['method'] as String;
       final body = parsed['body'] as String?;
+      final charset = parsed['charset'] as String?;
       final urlHeaders = parsed['headers'] as Map<String, dynamic>?;
       final useWebView = parsed['webView'] as bool? ?? false;
 
@@ -66,6 +68,7 @@ class WebBook {
         header: source.header,
         method: method,
         body: body,
+        charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
         useWebView: useWebView,
       );
@@ -328,6 +331,7 @@ class WebBook {
     String? header,
     String method = 'GET',
     String? body,
+    String? charset,
     Map<String, dynamic>? urlHeaders, // URL 级别 headers
     bool useWebView = false, // 是否使用 WebView 加载
   }) async {
@@ -356,6 +360,12 @@ class WebBook {
           !headers.containsKey('user-agent')) {
         headers.addAll(_defaultHeaders);
       }
+      headers.putIfAbsent(
+        'Accept',
+        () => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      );
+      headers.putIfAbsent('Cache-Control', () => 'no-cache');
+      headers.putIfAbsent('Connection', () => 'Keep-Alive');
 
       // 如果是 POST 请求且未设置 Content-Type，自动设置为 form-urlencoded
       if (method == 'POST' && body != null && body.isNotEmpty) {
@@ -372,6 +382,8 @@ class WebBook {
         headers: headers,
         method: method,
         receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.bytes,
+        validateStatus: (_) => true,
       );
 
       // 调试：打印请求headers和body
@@ -392,18 +404,98 @@ class WebBook {
       LogHelper.debug('[HTTP] 请求URL: $url');
       LogHelper.debug('[HTTP] 状态码: ${response.statusCode}');
       LogHelper.debug('[HTTP] 最终URL: ${response.realUri}');
+      if ((response.statusCode ?? 0) >= 400) {
+        LogHelper.warning('[HTTP] 非成功状态码: ${response.statusCode} | $url');
+      }
       if (response.redirects.isNotEmpty) {
         LogHelper.debug(
           '[HTTP] 重定向: ${response.redirects.map((r) => r.location).toList()}',
         );
       }
 
-      return response.data?.toString();
+      return _decodeResponseData(
+        response.data,
+        charset: charset,
+        contentType: response.headers.value(Headers.contentTypeHeader),
+      );
     } catch (e) {
       final shortUrl = url.length > 100 ? '${url.substring(0, 100)}...' : url;
       LogHelper.warning('请求失败: $shortUrl | $e');
       return null;
     }
+  }
+
+  static String? _decodeResponseData(
+    dynamic data, {
+    String? charset,
+    String? contentType,
+  }) {
+    if (data == null) return null;
+    if (data is String) return data;
+    if (data is Map) return json.encode(data);
+
+    final bytes = data is List<int>
+        ? data
+        : data is List
+        ? data.every((e) => e is int)
+              ? data.cast<int>()
+              : null
+        : null;
+    if (bytes == null && data is List) return json.encode(data);
+    if (bytes == null) return data.toString();
+    if (bytes.isEmpty) return '';
+
+    final charsetName =
+        _normalizeCharset(charset) ??
+        _charsetFromContentType(contentType) ??
+        _charsetFromHtml(bytes);
+    return _decodeBytes(bytes, charsetName);
+  }
+
+  static String _decodeBytes(List<int> bytes, String? charsetName) {
+    switch (_normalizeCharset(charsetName)) {
+      case 'gbk':
+      case 'gb2312':
+      case 'gb18030':
+        return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'latin1':
+      case 'iso-8859-1':
+        return latin1.decode(bytes, allowInvalid: true);
+      default:
+        return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
+  static String? _charsetFromContentType(String? contentType) {
+    if (contentType == null) return null;
+    final match = RegExp(
+      r"""charset\s*=\s*["']?([^;"']+)""",
+      caseSensitive: false,
+    ).firstMatch(contentType);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _charsetFromHtml(List<int> bytes) {
+    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
+    final match = RegExp(
+      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
+      caseSensitive: false,
+    ).firstMatch(sample);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _normalizeCharset(String? charset) {
+    final value = charset?.trim().toLowerCase();
+    if (value == null || value.isEmpty || value == 'auto' || value == '自动检测') {
+      return null;
+    }
+    return value.replaceAll('_', '-');
+  }
+
+  static String? _sourceResponseCharset(String? charset) {
+    final normalized = _normalizeCharset(charset);
+    if (normalized == 'utf-8' || normalized == 'utf8') return null;
+    return normalized;
   }
 
   static Map<String, dynamic> _parseHeaders(String? header) {
@@ -825,6 +917,7 @@ class WebBook {
       final url = parsed['url'] as String;
       final method = parsed['method'] as String;
       final body = parsed['body'] as String?;
+      final charset = parsed['charset'] as String?;
       final urlHeaders = parsed['headers'] as Map<String, dynamic>?;
       final useWebView = parsed['webView'] as bool? ?? false;
 
@@ -835,6 +928,7 @@ class WebBook {
         header: source.header,
         method: method,
         body: body,
+        charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
         useWebView: useWebView,
       );

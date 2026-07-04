@@ -631,7 +631,6 @@ class _ReaderDrawerState extends State<ReaderDrawer> with SingleTickerProviderSt
                       final hit = _searchResults[index];
                       final isCurrent = index == _searchHitIndex;
                       final keyword = _searchController.text;
-
                       // 诊断：首个结果渲染时验证数据
                       if (index == 0) {
                         final contains = hit.contextPreview.toLowerCase().contains(keyword.toLowerCase());
@@ -688,7 +687,11 @@ class _SearchResultTile extends StatelessWidget {
         child: Text('${index + 1}', style: TextStyle(fontSize: 9, color: isCurrent ? Colors.white : Colors.grey[600])),
       ),
       title: Text(hit.chapterTitle, style: TextStyle(fontSize: 11, color: Colors.grey[500]), maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: _buildPreview(hit.contextPreview, keyword),
+      subtitle: _buildPreview(
+        hit.contextPreview,
+        keyword,
+        highlightOnlyCurrent: isCurrent,
+      ),
       onTap: onTap,
     );
   }
@@ -697,7 +700,11 @@ class _SearchResultTile extends StatelessWidget {
   static int _previewLogCount = 0;
   static void resetPreviewLog() => _previewLogCount = 0;
 
-  Widget _buildPreview(String context, String keyword) {
+  Widget _buildPreview(
+    String context,
+    String keyword, {
+    bool highlightOnlyCurrent = false,
+  }) {
     // 诊断：打印 _buildPreview 实际收到的文本
     if (_previewLogCount < 3) {
       _previewLogCount++;
@@ -705,7 +712,14 @@ class _SearchResultTile extends StatelessWidget {
       Logger.info('[SearchTile] keyword="$keyword" contains=$contains input="${context.substring(0, context.length.clamp(0, 80))}"', tag: 'Search');
     }
 
-    if (keyword.isEmpty) return Text(context, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12));
+    if (keyword.isEmpty) {
+      return Text(
+        context,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12),
+      );
+    }
     final spans = <TextSpan>[];
     final lower = context.toLowerCase();
     final lowerKey = keyword.toLowerCase();
@@ -715,7 +729,14 @@ class _SearchResultTile extends StatelessWidget {
       final idx = lower.indexOf(lowerKey, start);
       if (idx == -1) break;
       if (idx > lastEnd) spans.add(TextSpan(text: context.substring(lastEnd, idx)));
-      spans.add(TextSpan(text: context.substring(idx, idx + keyword.length), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)));
+      spans.add(
+        TextSpan(
+          text: context.substring(idx, idx + keyword.length),
+          style: highlightOnlyCurrent
+              ? const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)
+              : const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+        ),
+      );
       lastEnd = idx + keyword.length;
       start = lastEnd;
     }
@@ -729,6 +750,13 @@ class _SearchResultTile extends StatelessWidget {
       Logger.info('[SearchTileBuild] spans=${spans.length} highlighted=$highlightedCount len=${rendered.length} keywordAt=$keywordIdx', tag: 'Search');
     }
 
-    return RichText(maxLines: 3, overflow: TextOverflow.ellipsis, text: TextSpan(style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.4), children: spans.isEmpty ? [TextSpan(text: context)] : spans));
+    return RichText(
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.4),
+        children: spans.isEmpty ? [TextSpan(text: context)] : spans,
+      ),
+    );
   }
 }

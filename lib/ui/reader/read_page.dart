@@ -2053,9 +2053,7 @@ class _ReadPageState extends State<ReadPage> {
       searchHitStartOffset: _searchSession?.activeHit?.startOffset,
       searchHitEndOffset: _searchSession?.activeHit?.endOffset,
       pageStartOffset: _pages.isNotEmpty
-          ? _pages
-                .sublist(0, _currentPageIndex)
-                .fold<int>(0, (sum, p) => sum + p.pageText.length)
+          ? _pages[_currentPageIndex].startOffset
           : 0,
       onSearch: (text) {
         setState(() {
@@ -3397,26 +3395,24 @@ class _ReadPageState extends State<ReadPage> {
   void _navigateToOffset(int charOffset) {
     if (_pages.isEmpty) return;
 
-    // 计算该字符偏移在哪一页
-    var currentOffset = 0;
+    var targetPage = _pages.length - 1;
     for (var i = 0; i < _pages.length; i++) {
-      final pageText = _pages[i].pageText;
-      currentOffset += pageText.length;
-      if (currentOffset > charOffset) {
-        setState(() {
-          _currentPageIndex = i;
-        });
-        // 延迟一帧后显示高亮闪烁效果
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _showSearchHighlight();
-        });
-        return;
+      final start = _pages[i].startOffset;
+      final end = i < _pages.length - 1 ? _pages[i + 1].startOffset : 1 << 30;
+      if (charOffset >= start && charOffset < end) {
+        targetPage = i;
+        break;
+      }
+      if (charOffset < start) {
+        targetPage = i;
+        break;
       }
     }
-
-    // 如果没找到，跳到最后一页
     setState(() {
-      _currentPageIndex = _pages.length - 1;
+      _currentPageIndex = targetPage;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _showSearchHighlight();
     });
   }
 

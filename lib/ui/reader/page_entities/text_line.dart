@@ -6,6 +6,7 @@ class TextLine {
   final double lineHeight;
   final double lineWidth;
   final double top;
+  final int startOffset;
   final bool isTitle;
   final bool isImage;
   final double topSpacing;
@@ -15,6 +16,7 @@ class TextLine {
     this.lineHeight = 0,
     this.lineWidth = 0,
     this.top = 0,
+    this.startOffset = 0,
     this.isTitle = false,
     this.isImage = false,
     this.topSpacing = 0,
@@ -31,6 +33,7 @@ class TextLine {
     double? lineHeight,
     double? lineWidth,
     double? top,
+    int? startOffset,
     bool? isTitle,
     bool? isImage,
     double? topSpacing,
@@ -40,6 +43,7 @@ class TextLine {
       lineHeight: lineHeight ?? this.lineHeight,
       lineWidth: lineWidth ?? this.lineWidth,
       top: top ?? this.top,
+      startOffset: startOffset ?? this.startOffset,
       isTitle: isTitle ?? this.isTitle,
       isImage: isImage ?? this.isImage,
       topSpacing: topSpacing ?? this.topSpacing,

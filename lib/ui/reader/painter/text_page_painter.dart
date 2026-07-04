@@ -191,11 +191,17 @@ class TextPagePainter extends CustomPainter {
       final lowerKey = searchKeyword!.toLowerCase();
 
       if (searchHitStartOffset != null && searchHitEndOffset != null) {
+        final syntheticIndentLength = _syntheticIndentLength(lineText);
         var searchStart = 0;
         while (true) {
           final idx = lowerLine.indexOf(lowerKey, searchStart);
           if (idx == -1) break;
-          final absStart = line.startOffset + idx;
+          final contentIndex = idx - syntheticIndentLength;
+          if (contentIndex < 0) {
+            searchStart = idx + searchKeyword!.length;
+            continue;
+          }
+          final absStart = line.startOffset + contentIndex;
           final absEnd = absStart + searchKeyword!.length;
           if (absStart >= searchHitStartOffset! && absEnd <= searchHitEndOffset!) {
             final sel = TextSelection(
@@ -245,6 +251,14 @@ class TextPagePainter extends CustomPainter {
     }
 
     tp.paint(canvas, Offset(x, y));
+  }
+
+  int _syntheticIndentLength(String text) {
+    var count = 0;
+    while (count < text.length && text[count] == '\u3000') {
+      count++;
+    }
+    return count >= 2 ? 2 : 0;
   }
 
   bool _isLineInSelection(int lineIndex) {

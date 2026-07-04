@@ -2033,6 +2033,14 @@ class _ReadPageState extends State<ReadPage> {
       );
     }
 
+    final activeSearchHit = _searchSession?.activeHit;
+    final activeSearchDisplayStart = activeSearchHit == null
+        ? null
+        : _displayOffsetForContentOffset(activeSearchHit.startOffset);
+    final activeSearchDisplayEnd = activeSearchHit == null
+        ? null
+        : _displayOffsetForContentOffset(activeSearchHit.endOffset);
+
     return ReadView(
       key: ValueKey('${_currentChapterIndex}_$_currentPageIndex'),
       page: _pages[_currentPageIndex],
@@ -2051,8 +2059,8 @@ class _ReadPageState extends State<ReadPage> {
       searchKeyword: _currentSearchKeyword.isNotEmpty
           ? _currentSearchKeyword
           : null,
-      searchHitStartOffset: _searchSession?.activeHit?.startOffset,
-      searchHitEndOffset: _searchSession?.activeHit?.endOffset,
+      searchHitStartOffset: activeSearchDisplayStart,
+      searchHitEndOffset: activeSearchDisplayEnd,
       searchHighlightVersion: _searchHighlightVersion,
       pageStartOffset: _pages.isNotEmpty
           ? _pages[_currentPageIndex].startOffset
@@ -3392,18 +3400,51 @@ class _ReadPageState extends State<ReadPage> {
       });
       _loadChapterContent(fromSearch: true).then((_) {
         if (!mounted) return;
-        _navigateToOffset(hit.startOffset);
+        final displayOffset = _displayOffsetForContentOffset(hit.startOffset);
+        _navigateToOffset(displayOffset);
         setState(() {
           _searchHighlightVersion++;
         });
       });
     } else {
       // 同章节：用偏移量精确定位到对应页面
-      _navigateToOffset(hit.startOffset);
+      final displayOffset = _displayOffsetForContentOffset(hit.startOffset);
+      _navigateToOffset(displayOffset);
       setState(() {
         _searchHighlightVersion++;
       });
     }
+  }
+
+  int _displayOffsetForContentOffset(int contentOffset) {
+    if (_currentContent.isEmpty || contentOffset <= 0) return 0;
+
+    var displayOffset = 0;
+    var rawOffset = 0;
+    final lines = _currentContent.split('\n');
+    for (final line in lines) {
+      final lineStart = rawOffset;
+      final lineEnd = lineStart + line.length;
+      final trimmed = line.trim();
+
+      if (contentOffset <= lineEnd) {
+        if (trimmed.isEmpty) return displayOffset;
+
+        final trimStart = line.indexOf(trimmed);
+        final trimEnd = trimStart + trimmed.length;
+        final offsetInLine = (contentOffset - lineStart).clamp(0, line.length).toInt();
+        if (offsetInLine <= trimStart) return displayOffset;
+        if (offsetInLine >= trimEnd) return displayOffset + trimmed.length;
+        return displayOffset + offsetInLine - trimStart;
+      }
+
+      if (trimmed.isNotEmpty) {
+        displayOffset += trimmed.length;
+      }
+      rawOffset = lineEnd + 1;
+    }
+
+    return displayOffset;
   }
 
   void _navigateToOffset(int charOffset) {

@@ -212,6 +212,9 @@ class OnlineTtsService {
               pitch: pitch,
             );
             if (audio != null && audio.isNotEmpty) return audio;
+          } on EdgeTtsDirectForbiddenException catch (e) {
+            LogHelper.warning('[OnlineTTS] ${e.message}');
+            return null;
           } catch (e) {
             lastError = e;
           }
@@ -479,12 +482,24 @@ class OnlineTtsService {
       LogHelper.error('[OnlineTTS] Edge synthesize timeout', error: e);
       return null;
     } catch (e) {
+      if (_isEdgeForbiddenError(e)) {
+        throw const EdgeTtsDirectForbiddenException();
+      }
       LogHelper.error('[OnlineTTS] Edge synthesize error', error: e);
       return null;
     } finally {
       await socket?.close();
     }
   }
+}
+
+class EdgeTtsDirectForbiddenException implements Exception {
+  const EdgeTtsDirectForbiddenException();
+
+  String get message => 'Edge TTS 直连被微软接口拒绝（403），请改用 Edge TTS 代理预设';
+
+  @override
+  String toString() => message;
 }
 
 Uri _buildEdgeUri(String connectionId, String secMsGec) {
@@ -513,6 +528,13 @@ Map<String, dynamic> _decodeVariable(String? variable) {
 bool _containsHeader(Map<String, String> headers, String name) {
   final normalized = name.toLowerCase();
   return headers.keys.any((key) => key.toLowerCase() == normalized);
+}
+
+bool _isEdgeForbiddenError(Object error) {
+  final message = error.toString();
+  return message.contains('HTTP status code: 403') ||
+      message.contains('status code: 403') ||
+      message.contains(' 403');
 }
 
 String? _getHeader(Map<String, String> headers, String name) {

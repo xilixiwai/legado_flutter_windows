@@ -444,22 +444,29 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
             ],
           ),
         ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: Text(
+            '直连微软接口可能返回 403；稳定使用请优先添加代理预设。',
+            style: TextStyle(fontSize: 12, color: Colors.orange),
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.hub, color: Colors.blueGrey),
+          title: const Text('Edge TTS 代理预设（推荐）'),
+          subtitle: const Text('填写 HTTP 代理地址，兼容 readest / edge-tts 风格接口'),
+          trailing: const Icon(Icons.add_link),
+          onTap: _showEdgeProxyDialog,
+        ),
         ..._edgeTtsPresets.map((preset) {
           return ListTile(
             leading: const Icon(Icons.person, color: Colors.orange),
             title: Text(preset['name']!),
-            subtitle: Text(preset['voice']!),
+            subtitle: Text('${preset['voice']!} · 直连可能 403'),
             trailing: const Icon(Icons.add_circle_outline),
             onTap: () => _addEdgeTtsPreset(preset['name']!, preset['voice']!),
           );
         }),
-        ListTile(
-          leading: const Icon(Icons.hub, color: Colors.blueGrey),
-          title: const Text('Edge TTS 代理预设'),
-          subtitle: const Text('使用自定义 HTTP 代理地址'),
-          trailing: const Icon(Icons.add_link),
-          onTap: _showEdgeProxyDialog,
-        ),
       ],
     );
   }

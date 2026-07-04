@@ -797,6 +797,11 @@ class TtsProvider extends ChangeNotifier {
           );
           _isPreparing = false;
           if (index == 0 || consecutiveFailures >= 2) {
+            if (_currentOnlineEngineConfig?.isEdgeBuiltin == true) {
+              LogHelper.warning(
+                '[TTS] 当前为 Edge 直连引擎，403 时请在朗读设置中添加 Edge TTS 代理预设',
+              );
+            }
             _ttsCompletedNaturally = false;
             _state = TtsState.paused;
             notifyListeners();

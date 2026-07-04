@@ -58,6 +58,7 @@ void _preloadSqlite() {
 
 void main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final startupWatch = Stopwatch()..start();
 
   // 检查是否为子窗口（听书悬浮窗）
   // desktop_multi_window 启动子窗口时传入: ["multi_window", windowId, arguments]
@@ -114,11 +115,6 @@ void main(List<String> arguments) async {
 
   final database = AppDatabase();
 
-  // 启动时清理过期缓存
-  CacheDao(database).deleteExpiredCaches().catchError((e) {
-    LogHelper.warning('清理过期缓存失败', error: e);
-  });
-
   runApp(
     MultiProvider(
       providers: [
@@ -140,6 +136,15 @@ void main(List<String> arguments) async {
       child: const LegadoApp(),
     ),
   );
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    LogHelper.info(
+      '[Startup] firstFrameMs=${startupWatch.elapsedMilliseconds}',
+    );
+    CacheDao(database).deleteExpiredCaches().catchError((e) {
+      LogHelper.warning('清理过期缓存失败', error: e);
+    });
+  });
 }
 
 class LegadoApp extends StatefulWidget {
@@ -192,12 +197,7 @@ class _MainPageState extends State<MainPage> {
   int _currentIndex = 0;
   final TextEditingController _searchController = TextEditingController();
 
-  final List<Widget> _pages = [
-    const BookshelfPage(),
-    const SearchPage(),
-    const BookSourcePage(),
-    const SubscriptionPage(),
-  ];
+  late final List<Widget?> _pageCache = List<Widget?>.filled(4, null);
 
   @override
   void dispose() {
@@ -272,7 +272,7 @@ class _MainPageState extends State<MainPage> {
               actions: _buildAppBarActions(),
             )
           : null,
-      body: IndexedStack(index: _currentIndex, children: _pages),
+      body: IndexedStack(index: _currentIndex, children: _buildIndexedPages()),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) {
@@ -303,6 +303,29 @@ class _MainPageState extends State<MainPage> {
       ),
       drawer: _buildDrawer(),
     );
+  }
+
+  List<Widget> _buildIndexedPages() {
+    return List<Widget>.generate(4, (index) {
+      final shouldBuild = index == _currentIndex || _pageCache[index] != null;
+      final page = shouldBuild ? _pageForIndex(index) : const SizedBox.shrink();
+      return TickerMode(enabled: index == _currentIndex, child: page);
+    });
+  }
+
+  Widget _pageForIndex(int index) {
+    final cached = _pageCache[index];
+    if (cached != null) return cached;
+
+    final page = switch (index) {
+      0 => const BookshelfPage(),
+      1 => const SearchPage(),
+      2 => const BookSourcePage(),
+      3 => const SubscriptionPage(),
+      _ => const BookshelfPage(),
+    };
+    _pageCache[index] = page;
+    return page;
   }
 
   String _getPageTitle() {

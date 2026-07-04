@@ -131,17 +131,23 @@ class TextSearchService {
           snippetOk++;
         }
 
-        final keywordIndex = contextPreview.toLowerCase().indexOf(
-          matchedText.toLowerCase(),
-        );
-        if (keywordIndex >= 0) {
-          final previewStart = (keywordIndex - contextLength).clamp(
+        final keywordIndex = start - ctxStart;
+        if (keywordIndex >= 0 && keywordIndex < contextPreview.length) {
+          final relativePreviewStart = (keywordIndex - contextLength).clamp(
             0,
             contextPreview.length,
           );
-          final previewEnd = (keywordIndex + matchedText.length + contextLength)
-              .clamp(0, contextPreview.length);
-          contextPreview = contextPreview.substring(previewStart, previewEnd);
+          final relativePreviewEnd =
+              (keywordIndex + matchedText.length + contextLength).clamp(
+                0,
+                contextPreview.length,
+              );
+          contextPreview = contextPreview.substring(
+            relativePreviewStart,
+            relativePreviewEnd,
+          );
+          ctxStart += relativePreviewStart;
+          ctxEnd = ctxStart + contextPreview.length;
         }
 
         if (ctxStart > 0) contextPreview = '…$contextPreview';

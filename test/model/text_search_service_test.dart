@@ -29,5 +29,21 @@ void main() {
       expect(hits.first.matchedText, '关键词');
       expect(hits.first.contextPreview.contains('关键词'), isTrue);
     });
+
+    test('search preview centers the current repeated hit', () {
+      final hits = TextSearchService.searchInSingleChapter(
+        content: '甲关键词乙xx丙关键词丁xx戊关键词己',
+        chapterTitle: '第一章',
+        chapterIndex: 0,
+        keyword: '关键词',
+        contextLength: 4,
+      );
+
+      expect(hits, hasLength(3));
+      expect(hits[1].contextPreview, contains('丙关键词丁'));
+      expect(hits[1].contextPreview, isNot(contains('甲关键词乙')));
+      expect(hits[2].contextPreview, contains('戊关键词己'));
+      expect(hits[2].contextPreview, isNot(contains('丙关键词丁')));
+    });
   });
 }

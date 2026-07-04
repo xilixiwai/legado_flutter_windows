@@ -32,6 +32,9 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
       ),
       body: ListView(
         children: [
+          _buildSectionHeader('当前朗读设置', Icons.tune),
+          _buildCurrentSettingsSection(),
+          const Divider(height: 1),
           // ===== 本地系统语音 =====
           _buildSectionHeader('本地系统语音', Icons.volume_up),
           _buildLocalVoicesSection(),
@@ -45,6 +48,166 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
         ],
       ),
     );
+  }
+
+  Widget _buildCurrentSettingsSection() {
+    final tts = context.watch<TtsProvider>();
+    final onlineEngines = tts.getAvailableOnlineEngines();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DropdownButtonFormField<TtsEngineMode>(
+            key: ValueKey(tts.engineMode),
+            initialValue: tts.engineMode,
+            decoration: const InputDecoration(
+              labelText: '默认朗读引擎',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: const [
+              DropdownMenuItem(value: TtsEngineMode.local, child: Text('系统语音')),
+              DropdownMenuItem(
+                value: TtsEngineMode.localHq,
+                child: Text('本地高质'),
+              ),
+              DropdownMenuItem(
+                value: TtsEngineMode.online,
+                child: Text('在线引擎'),
+              ),
+            ],
+            onChanged: (mode) => _setEngineModeFromSettings(tts, mode),
+          ),
+          if (tts.engineMode == TtsEngineMode.online) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey(tts.currentOnlineEngine),
+              initialValue: onlineEngines.contains(tts.currentOnlineEngine)
+                  ? tts.currentOnlineEngine
+                  : null,
+              decoration: const InputDecoration(
+                labelText: '当前在线引擎',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              hint: const Text('选择在线引擎'),
+              items: onlineEngines
+                  .map(
+                    (name) => DropdownMenuItem(value: name, child: Text(name)),
+                  )
+                  .toList(),
+              onChanged: (name) {
+                if (name != null) {
+                  tts.setEngineMode(TtsEngineMode.online, engineName: name);
+                }
+              },
+            ),
+          ],
+          if (tts.engineMode == TtsEngineMode.localHq &&
+              !tts.offlineHqReady) ...[
+            const SizedBox(height: 8),
+            const Text(
+              '本地高质模型未就绪，请先配置模型目录。',
+              style: TextStyle(color: Colors.orange, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 8),
+          _buildSliderRow(
+            label: '语速',
+            value: tts.speechRate,
+            min: 0,
+            max: 1,
+            onChanged: tts.setSpeechRate,
+          ),
+          _buildSliderRow(
+            label: '音调',
+            value: tts.pitch,
+            min: 0.5,
+            max: 2,
+            onChanged: tts.setPitch,
+          ),
+          _buildSliderRow(
+            label: '音量',
+            value: tts.volume,
+            min: 0,
+            max: 1,
+            onChanged: tts.setVolume,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              FilledButton.icon(
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('试听'),
+                onPressed: tts.isPreparing
+                    ? null
+                    : () => tts.speakText('这是一段朗读试听，用来检查当前语音、语速和音量。'),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.stop),
+                label: const Text('停止'),
+                onPressed: tts.state == TtsState.stopped ? null : tts.stop,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSliderRow({
+    required String label,
+    required double value,
+    required double min,
+    required double max,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Row(
+      children: [
+        SizedBox(width: 44, child: Text(label)),
+        Expanded(
+          child: Slider(
+            value: value,
+            min: min,
+            max: max,
+            divisions: 20,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 42,
+          child: Text(value.toStringAsFixed(1), textAlign: TextAlign.right),
+        ),
+      ],
+    );
+  }
+
+  void _setEngineModeFromSettings(TtsProvider tts, TtsEngineMode? mode) {
+    if (mode == null) return;
+    if (mode == TtsEngineMode.online) {
+      final engines = tts.getAvailableOnlineEngines();
+      if (engines.isEmpty) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('请先添加在线 TTS 引擎')));
+        return;
+      }
+      tts.setEngineMode(
+        mode,
+        engineName: tts.currentOnlineEngine ?? engines.first,
+      );
+      return;
+    }
+    if (mode == TtsEngineMode.localHq && !tts.offlineHqReady) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先配置本地高质模型目录')));
+      return;
+    }
+    tts.setEngineMode(mode);
   }
 
   Widget _buildSectionHeader(String title, IconData icon) {
@@ -112,7 +275,6 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionHeader('本地高质引擎 (sherpa_onnx)', Icons.speed),
         ListTile(
           leading: const Icon(Icons.folder),
           title: const Text('模型目录'),
@@ -129,33 +291,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
             leading: Icon(Icons.check_circle, color: Colors.green),
             title: Text('模型已就绪'),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                const Text('说话人 SID: '),
-                SizedBox(
-                  width: 100,
-                  child: TextField(
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
-                    controller: TextEditingController(
-                      text: tts.selectedOfflineSid.toString(),
-                    ),
-                    onSubmitted: (value) {
-                      final sid = int.tryParse(value);
-                      if (sid != null) {
-                        tts.selectedOfflineSid = sid;
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _buildOfflineSpeakerGrid(tts),
         ],
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
@@ -167,6 +303,43 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
         ),
         const SizedBox(height: 8),
       ],
+    );
+  }
+
+  static const List<Map<String, dynamic>> _offlineSpeakers = [
+    {'sid': 45, 'name': 'xiaobei', 'gender': '女', 'style': '自然亲切'},
+    {'sid': 47, 'name': 'xiaoni', 'gender': '女', 'style': '温柔'},
+    {'sid': 49, 'name': 'xiaoxiao', 'gender': '女', 'style': '明亮'},
+    {'sid': 51, 'name': 'yunjian', 'gender': '男', 'style': '沉稳'},
+    {'sid': 52, 'name': 'yunxi', 'gender': '男', 'style': '温和'},
+    {'sid': 53, 'name': 'yunxia', 'gender': '男', 'style': '厚重'},
+  ];
+
+  Widget _buildOfflineSpeakerGrid(TtsProvider tts) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('常用说话人', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _offlineSpeakers.map((speaker) {
+              final sid = speaker['sid'] as int;
+              final selected = sid == tts.selectedOfflineSid;
+              return ChoiceChip(
+                selected: selected,
+                label: Text(
+                  '${speaker['name']} · ${speaker['gender']} · SID $sid',
+                ),
+                onSelected: (_) => tts.selectedOfflineSid = sid,
+              );
+            }).toList(),
+          ),
+        ],
+      ),
     );
   }
 
@@ -367,33 +540,57 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
   }
 
   Widget _buildEngineItem(OnlineTtsEngine engine) {
+    final tts = context.watch<TtsProvider>();
+    final isCurrent =
+        tts.engineMode == TtsEngineMode.online &&
+        tts.currentOnlineEngine == engine.name;
+    final details = [
+      '协议: ${engine.protocol}',
+      '方法: ${engine.method}',
+      if (engine.voice?.isNotEmpty == true) 'Voice: ${engine.voice}',
+    ].join('  ·  ');
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
-        leading: const CircleAvatar(child: Icon(Icons.cloud)),
+        leading: CircleAvatar(
+          backgroundColor: isCurrent ? Colors.green.shade50 : null,
+          child: Icon(
+            isCurrent ? Icons.check : Icons.cloud,
+            color: isCurrent ? Colors.green : null,
+          ),
+        ),
         title: Text(engine.name),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(engine.url, maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text('方法: ${engine.method}', style: const TextStyle(fontSize: 12)),
+            Text(details, style: const TextStyle(fontSize: 12)),
           ],
         ),
         trailing: PopupMenuButton<String>(
           tooltip: '更多操作',
           onSelected: (action) => _handleAction(action, engine),
           itemBuilder: (context) => [
+            const PopupMenuItem(value: 'use', child: Text('设为当前')),
+            const PopupMenuItem(value: 'test', child: Text('试听')),
             const PopupMenuItem(value: 'edit', child: Text('编辑')),
             const PopupMenuItem(value: 'delete', child: Text('删除')),
           ],
         ),
-        onTap: () => _editEngine(engine),
+        onTap: () => _setCurrentEngine(engine),
       ),
     );
   }
 
   void _handleAction(String action, OnlineTtsEngine engine) {
     switch (action) {
+      case 'use':
+        _setCurrentEngine(engine);
+        break;
+      case 'test':
+        _testOnlineEngine(engine);
+        break;
       case 'edit':
         _editEngine(engine);
         break;
@@ -401,6 +598,22 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
         _deleteEngine(engine);
         break;
     }
+  }
+
+  void _setCurrentEngine(OnlineTtsEngine engine) {
+    context.read<TtsProvider>().setEngineMode(
+      TtsEngineMode.online,
+      engineName: engine.name,
+    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已切换到 ${engine.name}')));
+  }
+
+  Future<void> _testOnlineEngine(OnlineTtsEngine engine) async {
+    final tts = context.read<TtsProvider>();
+    await tts.setEngineMode(TtsEngineMode.online, engineName: engine.name);
+    await tts.speakText('在线朗读试听，当前引擎是${engine.name}。');
   }
 
   void _addEngine() {
@@ -457,9 +670,11 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameController;
   late TextEditingController _urlController;
+  late TextEditingController _voiceController;
   late TextEditingController _headersController;
   late TextEditingController _bodyController;
   late TextEditingController _audioPathController;
+  String _protocol = 'http';
   String _method = 'POST';
 
   @override
@@ -468,6 +683,7 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     final engine = widget.engine;
     _nameController = TextEditingController(text: engine?.name ?? '');
     _urlController = TextEditingController(text: engine?.url ?? '');
+    _voiceController = TextEditingController(text: engine?.voice ?? '');
     _headersController = TextEditingController(
       text: engine?.headers.isNotEmpty == true
           ? engine!.headers.entries
@@ -477,6 +693,7 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     );
     _bodyController = TextEditingController(text: engine?.bodyTemplate ?? '');
     _audioPathController = TextEditingController(text: engine?.audioPath ?? '');
+    _protocol = engine?.protocol ?? 'http';
     _method = engine?.method ?? 'POST';
   }
 
@@ -484,6 +701,7 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
   void dispose() {
     _nameController.dispose();
     _urlController.dispose();
+    _voiceController.dispose();
     _headersController.dispose();
     _bodyController.dispose();
     _audioPathController.dispose();
@@ -526,6 +744,27 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
               },
             ),
             const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _protocol,
+              decoration: const InputDecoration(
+                labelText: '协议',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'http', child: Text('HTTP / HTTPS')),
+                DropdownMenuItem(value: 'edge', child: Text('内置 Edge TTS')),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  _protocol = value ?? 'http';
+                  if (_protocol == 'edge') {
+                    _urlController.text = OnlineTtsService.edgeBuiltinUrl;
+                    _method = 'GET';
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _urlController,
               decoration: const InputDecoration(
@@ -553,6 +792,16 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
             ),
             const SizedBox(height: 16),
             TextFormField(
+              controller: _voiceController,
+              decoration: const InputDecoration(
+                labelText: 'Voice / 说话人',
+                hintText: 'zh-CN-YunxiNeural',
+                border: OutlineInputBorder(),
+                helperText: '请求体模板可使用 {{voice}} 或 {{voiceJson}}',
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
               controller: _headersController,
               maxLines: 3,
               decoration: const InputDecoration(
@@ -570,7 +819,8 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
                 labelText: '请求体模板',
                 hintText: '{"text": "{{text}}", "speed": {{speed}}}',
                 border: OutlineInputBorder(),
-                helperText: '支持 {{text}} {{speed}} {{pitch}} 变量',
+                helperText:
+                    '支持 {{text}} {{textJson}} {{speed}} {{pitch}} {{voice}} {{voiceJson}}',
               ),
             ),
             const SizedBox(height: 16),
@@ -608,14 +858,16 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     final engine = OnlineTtsEngine(
       name: _nameController.text.trim(),
       url: _urlController.text.trim(),
-      protocol: widget.engine?.protocol ?? 'http',
+      protocol: _protocol,
       method: _method,
       headers: _parseHeaders(),
       bodyTemplate: _bodyController.text.trim(),
       audioPath: _audioPathController.text.trim().isNotEmpty
           ? _audioPathController.text.trim()
           : null,
-      voice: widget.engine?.voice,
+      voice: _voiceController.text.trim().isNotEmpty
+          ? _voiceController.text.trim()
+          : null,
     );
 
     if (widget.engine != null) {

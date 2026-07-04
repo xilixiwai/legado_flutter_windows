@@ -348,7 +348,7 @@ class OnlineTtsService {
             : const {'Content-Type': 'application/json'},
         bodyTemplate: baseUrl == edgeBuiltinUrl
             ? ''
-            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+            : '{"input":{{textJson}},"text":{{textJson}},"voice":{{voiceJson}},"speed":{{speed}},"rate":{{speed}},"pitch":{{pitch}}}',
         voice: 'zh-CN-XiaoxiaoNeural',
       ),
       OnlineTtsEngine(
@@ -361,7 +361,7 @@ class OnlineTtsService {
             : const {'Content-Type': 'application/json'},
         bodyTemplate: baseUrl == edgeBuiltinUrl
             ? ''
-            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+            : '{"input":{{textJson}},"text":{{textJson}},"voice":{{voiceJson}},"speed":{{speed}},"rate":{{speed}},"pitch":{{pitch}}}',
         voice: 'zh-CN-YunxiNeural',
       ),
       OnlineTtsEngine(
@@ -374,7 +374,7 @@ class OnlineTtsService {
             : const {'Content-Type': 'application/json'},
         bodyTemplate: baseUrl == edgeBuiltinUrl
             ? ''
-            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+            : '{"input":{{textJson}},"text":{{textJson}},"voice":{{voiceJson}},"speed":{{speed}},"rate":{{speed}},"pitch":{{pitch}}}',
         voice: 'zh-CN-YunyangNeural',
       ),
       OnlineTtsEngine(
@@ -387,7 +387,7 @@ class OnlineTtsService {
             : const {'Content-Type': 'application/json'},
         bodyTemplate: baseUrl == edgeBuiltinUrl
             ? ''
-            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+            : '{"input":{{textJson}},"text":{{textJson}},"voice":{{voiceJson}},"speed":{{speed}},"rate":{{speed}},"pitch":{{pitch}}}',
         voice: 'zh-CN-XiaohanNeural',
       ),
     ];

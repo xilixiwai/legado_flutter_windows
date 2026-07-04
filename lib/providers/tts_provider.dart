@@ -145,6 +145,11 @@ enum TtsState { playing, paused, stopped }
 class TtsProvider extends ChangeNotifier {
   static const _kPrefModelPath = 'tts_offline_hq_model_path';
   static const _kPrefSid = 'tts_offline_hq_sid';
+  static const _kPrefEngineMode = 'tts_engine_mode';
+  static const _kPrefOnlineEngine = 'tts_online_engine';
+  static const _kPrefSpeechRate = 'tts_speech_rate';
+  static const _kPrefPitch = 'tts_pitch';
+  static const _kPrefVolume = 'tts_volume';
 
   final HttpTtsDao _httpTtsDao;
   final FlutterTts _tts = FlutterTts();
@@ -252,6 +257,7 @@ class TtsProvider extends ChangeNotifier {
 
   TtsProvider(AppDatabase database) : _httpTtsDao = HttpTtsDao(database) {
     _initTts();
+    _loadPersistedSettings();
     _loadPersistedModelPath();
     _loadPersistedSid();
     _loadOnlineEngines();
@@ -268,6 +274,15 @@ class TtsProvider extends ChangeNotifier {
         _currentOnlineEngine = null;
         _currentOnlineEngineConfig = null;
         _engineMode = TtsEngineMode.local;
+      }
+      if (_engineMode == TtsEngineMode.online && _currentOnlineEngine != null) {
+        try {
+          _currentOnlineEngineConfig = OnlineTtsService.engines.firstWhere(
+            (e) => e.name == _currentOnlineEngine,
+          );
+        } catch (_) {
+          _currentOnlineEngineConfig = null;
+        }
       }
       notifyListeners();
     } catch (e) {
@@ -291,8 +306,62 @@ class TtsProvider extends ChangeNotifier {
       if (_engineMode == TtsEngineMode.online) {
         _engineMode = TtsEngineMode.local;
       }
+      _persistEngineSettings();
     }
     notifyListeners();
+  }
+
+  Future<void> _loadPersistedSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedRate = prefs.getDouble(_kPrefSpeechRate);
+      final savedPitch = prefs.getDouble(_kPrefPitch);
+      final savedVolume = prefs.getDouble(_kPrefVolume);
+      if (savedRate != null) _speechRate = savedRate.clamp(0.0, 1.0);
+      if (savedPitch != null) _pitch = savedPitch.clamp(0.5, 2.0);
+      if (savedVolume != null) _volume = savedVolume.clamp(0.0, 1.0);
+
+      final savedMode = prefs.getString(_kPrefEngineMode);
+      if (savedMode != null) {
+        _engineMode = TtsEngineMode.values.firstWhere(
+          (mode) => mode.name == savedMode,
+          orElse: () => TtsEngineMode.local,
+        );
+      }
+      _currentOnlineEngine = prefs.getString(_kPrefOnlineEngine);
+
+      await _tts.setSpeechRate(_speechRate);
+      await _tts.setPitch(_pitch);
+      await _tts.setVolume(_volume);
+      notifyListeners();
+    } catch (e) {
+      LogHelper.warning('[TTS] 加载朗读设置失败: $e');
+    }
+  }
+
+  Future<void> _persistEngineSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kPrefEngineMode, _engineMode.name);
+      if (_currentOnlineEngine == null || _currentOnlineEngine!.isEmpty) {
+        await prefs.remove(_kPrefOnlineEngine);
+      } else {
+        await prefs.setString(_kPrefOnlineEngine, _currentOnlineEngine!);
+      }
+    } catch (e) {
+      LogHelper.warning('[TTS] 保存引擎设置失败: $e');
+    }
+  }
+
+  Future<void> _persistPlaybackSettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_kPrefSpeechRate, _speechRate);
+      await prefs.setDouble(_kPrefPitch, _pitch);
+      await prefs.setDouble(_kPrefVolume, _volume);
+    } catch (e) {
+      LogHelper.warning('[TTS] 保存播放设置失败: $e');
+    }
   }
 
   Future<void> _loadPersistedModelPath() async {
@@ -427,6 +496,7 @@ class TtsProvider extends ChangeNotifier {
         LogHelper.warning('[TTS] 本地高质引擎未初始化');
       }
     }
+    _persistEngineSettings();
     notifyListeners();
 
     // 自动重启：切换前正在播放则用新引擎继续
@@ -1329,6 +1399,7 @@ class TtsProvider extends ChangeNotifier {
     _speechRate = newRate;
     try {
       await _tts.setSpeechRate(_speechRate);
+      _persistPlaybackSettings();
       notifyListeners();
     } catch (e) {
       LogHelper.error('[TTS] 设置语速失败', error: e);
@@ -1340,6 +1411,7 @@ class TtsProvider extends ChangeNotifier {
     _pitch = newPitch;
     try {
       await _tts.setPitch(_pitch);
+      _persistPlaybackSettings();
       notifyListeners();
     } catch (e) {
       LogHelper.error('[TTS] 设置音调失败', error: e);
@@ -1351,6 +1423,8 @@ class TtsProvider extends ChangeNotifier {
     _volume = newVolume;
     try {
       await _tts.setVolume(_volume);
+      await _audioPlayer?.setVolume(_volume);
+      _persistPlaybackSettings();
       notifyListeners();
     } catch (e) {
       LogHelper.error('[TTS] 设置音量失败', error: e);

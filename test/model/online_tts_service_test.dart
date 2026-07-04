@@ -84,6 +84,8 @@ void main() {
       expect(yunxi.protocol, 'http');
       expect(yunxi.method, 'POST');
       expect(yunxi.bodyTemplate, contains('{{voiceJson}}'));
+      expect(yunxi.bodyTemplate, contains('"input"'));
+      expect(yunxi.bodyTemplate, contains('"speed"'));
     });
 
     test('puts Edge handshake values in websocket query', () {

@@ -280,22 +280,90 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
             onTap: () => _addEdgeTtsPreset(preset['name']!, preset['voice']!),
           );
         }),
+        ListTile(
+          leading: const Icon(Icons.hub, color: Colors.blueGrey),
+          title: const Text('Edge TTS 代理预设'),
+          subtitle: const Text('使用自定义 HTTP 代理地址'),
+          trailing: const Icon(Icons.add_link),
+          onTap: _showEdgeProxyDialog,
+        ),
       ],
     );
   }
 
-  Future<void> _addEdgeTtsPreset(String displayName, String voiceName) async {
-    final presets = OnlineTtsService.createEdgeTtsPresets();
+  Future<void> _addEdgeTtsPreset(
+    String displayName,
+    String voiceName, {
+    String baseUrl = OnlineTtsService.edgeBuiltinUrl,
+    String nameSuffix = '',
+  }) async {
+    final presets = OnlineTtsService.createEdgeTtsPresets(baseUrl);
     final targetPreset = presets.firstWhere(
       (p) => p.voice == voiceName,
       orElse: () => presets.first,
     );
-    await context.read<TtsProvider>().saveOnlineEngine(targetPreset);
+    final engine = nameSuffix.isEmpty
+        ? targetPreset
+        : targetPreset.copyWith(name: '${targetPreset.name}$nameSuffix');
+    await context.read<TtsProvider>().saveOnlineEngine(engine);
     if (!mounted) return;
     setState(() {});
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('已添加 $displayName')));
+    ).showSnackBar(SnackBar(content: Text('已添加 $displayName$nameSuffix')));
+  }
+
+  Future<void> _showEdgeProxyDialog() async {
+    final controller = TextEditingController();
+    final proxyUrl = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Edge TTS 代理地址'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'HTTP 地址',
+              hintText: 'https://example.com/tts/edge',
+            ),
+            keyboardType: TextInputType.url,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.pop(dialogContext, controller.text.trim()),
+              child: const Text('添加'),
+            ),
+          ],
+        );
+      },
+    ).whenComplete(controller.dispose);
+
+    if (proxyUrl == null || proxyUrl.isEmpty || !mounted) return;
+    final uri = Uri.tryParse(proxyUrl);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请输入有效的 HTTP 地址')));
+      return;
+    }
+
+    final presets = OnlineTtsService.createEdgeTtsPresets(proxyUrl);
+    for (final preset in presets) {
+      await context.read<TtsProvider>().saveOnlineEngine(
+        preset.copyWith(name: '${preset.name}（代理）'),
+      );
+    }
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('已添加 Edge TTS 代理预设')));
   }
 
   Widget _buildEngineItem(OnlineTtsEngine engine) {

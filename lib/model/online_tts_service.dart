@@ -35,6 +35,28 @@ class OnlineTtsEngine {
   bool get isEdgeBuiltin =>
       protocol == 'edge' || url == OnlineTtsService.edgeBuiltinUrl;
 
+  OnlineTtsEngine copyWith({
+    String? name,
+    String? url,
+    String? protocol,
+    String? method,
+    Map<String, String>? headers,
+    String? bodyTemplate,
+    String? audioPath,
+    String? voice,
+  }) {
+    return OnlineTtsEngine(
+      name: name ?? this.name,
+      url: url ?? this.url,
+      protocol: protocol ?? this.protocol,
+      method: method ?? this.method,
+      headers: headers ?? this.headers,
+      bodyTemplate: bodyTemplate ?? this.bodyTemplate,
+      audioPath: audioPath ?? this.audioPath,
+      voice: voice ?? this.voice,
+    );
+  }
+
   factory OnlineTtsEngine.fromJson(Map<String, dynamic> json) {
     return OnlineTtsEngine(
       name: json['name'] ?? '',
@@ -109,8 +131,9 @@ class OnlineTtsService {
   static const edgeBuiltinUrl = 'edge://speech';
   static const _edgeTrustedClientToken = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
   static const _edgeChromiumFullVersion = '143.0.3650.75';
-  static final String _edgeChromiumMajorVersion =
-      _edgeChromiumFullVersion.split('.').first;
+  static final String _edgeChromiumMajorVersion = _edgeChromiumFullVersion
+      .split('.')
+      .first;
   static const _edgeSecMsGecVersion = '1-$_edgeChromiumFullVersion';
 
   static final Dio _dio = Dio(
@@ -198,8 +221,10 @@ class OnlineTtsService {
           }
         }
         if (lastError != null) {
-          LogHelper.error('[OnlineTTS] Edge synthesize failed after retries',
-              error: lastError);
+          LogHelper.error(
+            '[OnlineTTS] Edge synthesize failed after retries',
+            error: lastError,
+          );
         }
         return null;
       }
@@ -271,6 +296,10 @@ class OnlineTtsService {
     double pitch,
   ) {
     return _buildRequestBody(engine, text, speed, pitch);
+  }
+
+  static Uri buildEdgeUriForTesting(String connectionId, String secMsGec) {
+    return _buildEdgeUri(connectionId, secMsGec);
   }
 
   static List<int>? _extractAudioData(dynamic data, String? audioPath) {
@@ -372,16 +401,7 @@ class OnlineTtsService {
   }) async {
     final connectionId = _randomConnectionId();
     final secMsGec = _generateSecMsGec();
-    final uri = Uri.https(
-      'speech.platform.bing.com',
-      '/consumer/speech/synthesize/readaloud/edge/v1',
-      {
-        'ConnectionId': connectionId,
-        'TrustedClientToken': _edgeTrustedClientToken,
-        'Sec-MS-GEC': secMsGec,
-        'Sec-MS-GEC-Version': _edgeSecMsGecVersion,
-      },
-    ).replace(scheme: 'wss');
+    final uri = _buildEdgeUri(connectionId, secMsGec);
     final muid = _randomConnectionId().toUpperCase();
 
     WebSocket? socket;
@@ -465,6 +485,19 @@ class OnlineTtsService {
       await socket?.close();
     }
   }
+}
+
+Uri _buildEdgeUri(String connectionId, String secMsGec) {
+  return Uri.https(
+    'speech.platform.bing.com',
+    '/consumer/speech/synthesize/readaloud/edge/v1',
+    {
+      'ConnectionId': connectionId,
+      'TrustedClientToken': OnlineTtsService._edgeTrustedClientToken,
+      'Sec-MS-GEC': secMsGec,
+      'Sec-MS-GEC-Version': OnlineTtsService._edgeSecMsGecVersion,
+    },
+  ).replace(scheme: 'wss');
 }
 
 Map<String, dynamic> _decodeVariable(String? variable) {

@@ -408,6 +408,8 @@ class TtsProvider extends ChangeNotifier {
     if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
       _sentenceCompleter!.complete(); // 打断本地高质播放循环
     }
+    _speakGeneration++;
+    _isPreparing = false;
     _state = TtsState.stopped;
 
     _engineMode = mode;
@@ -654,10 +656,17 @@ class TtsProvider extends ChangeNotifier {
     if (_currentOnlineEngineConfig == null) {
       LogHelper.error('[TTS] 在线模式：未选择引擎');
       _state = TtsState.stopped;
+      _ttsCompletedNaturally = false;
+      _isPreparing = false;
       notifyListeners();
       return;
     }
 
+    final myGen = ++_speakGeneration;
+    _sentences = [text];
+    _currentSentenceIndex = 0;
+    _ttsCompletedNaturally = false;
+    _isPreparing = true;
     _state = TtsState.playing;
     notifyListeners();
 
@@ -669,14 +678,24 @@ class TtsProvider extends ChangeNotifier {
         pitch: _pitch,
       );
 
+      if (myGen != _speakGeneration || _state == TtsState.stopped) {
+        LogHelper.debug('[TTS] 在线模式：旧合成任务已失效');
+        return;
+      }
+
       if (audioBytes == null || audioBytes.isEmpty) {
         LogHelper.error('[TTS] 在线模式：合成返回空数据');
+        _ttsCompletedNaturally = false;
+        _isPreparing = false;
         _state = TtsState.paused;
         notifyListeners();
         return;
       }
 
       _audioPlayer ??= AudioPlayer();
+
+      _isPreparing = false;
+      notifyListeners();
 
       await _audioPlayer!.stop();
       await _audioPlayer!.setSource(
@@ -687,6 +706,8 @@ class TtsProvider extends ChangeNotifier {
       await _playerCompleteSub?.cancel();
       _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
         if (_state != TtsState.stopped) {
+          _ttsCompletedNaturally = true;
+          _isPreparing = false;
           _state = TtsState.stopped;
           notifyListeners();
         }
@@ -695,6 +716,8 @@ class TtsProvider extends ChangeNotifier {
       await _audioPlayer!.resume();
     } catch (e, stackTrace) {
       LogHelper.error('[TTS] 在线模式播放失败', error: e, stackTrace: stackTrace);
+      _ttsCompletedNaturally = false;
+      _isPreparing = false;
       _state = TtsState.paused;
       notifyListeners();
     }
@@ -926,10 +949,11 @@ class TtsProvider extends ChangeNotifier {
   String _sanitizeOfflineTtsText(String text) {
     final buffer = StringBuffer();
     for (final rune in text.runes) {
-      if (_isOfflineTtsAllowedRune(rune)) {
+      final punctuation = _offlineTtsPunctuationReplacement(rune);
+      if (punctuation != null) {
+        buffer.write(punctuation);
+      } else if (_isOfflineTtsAllowedRune(rune)) {
         buffer.writeCharCode(rune);
-      } else if (_isOfflineTtsPunctuationRune(rune)) {
-        buffer.write('，');
       }
     }
     final sanitized = buffer.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -954,17 +978,28 @@ class TtsProvider extends ChangeNotifier {
         (rune >= 0x3000 && rune <= 0x303F && rune != 0x303D);
   }
 
-  bool _isOfflineTtsPunctuationRune(int rune) {
-    return rune == 0x2753 ||
-        rune == 0x2754 ||
-        rune == 0x003F ||
-        rune == 0x0021 ||
-        rune == 0x2026 ||
-        rune == 0x2014 ||
-        rune == 0x2018 ||
-        rune == 0x2019 ||
-        rune == 0x201C ||
-        rune == 0x201D;
+  String? _offlineTtsPunctuationReplacement(int rune) {
+    switch (rune) {
+      case 0x2753: // ❓
+      case 0x2754: // ❔
+      case 0x003F:
+      case 0xFF1F:
+        return '?';
+      case 0x0021:
+      case 0xFF01:
+        return '!';
+      case 0x2026:
+      case 0x2014:
+      case 0x2018:
+      case 0x2019:
+      case 0x201C:
+      case 0x201D:
+        return '，';
+      case 0xFE0E:
+      case 0xFE0F:
+        return '';
+    }
+    return null;
   }
 
   /// 播放单个句子（带 Completer + 暂停等待）
@@ -1070,6 +1105,7 @@ class TtsProvider extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _speakGeneration++;
     _ttsCompletedNaturally = false;
     _isPreparing = false;
     try {

@@ -73,5 +73,31 @@ void main() {
       expect(yunxi.protocol, 'edge');
       expect(yunxi.isEdgeBuiltin, isTrue);
     });
+
+    test('creates proxy presets as HTTP engines', () {
+      final presets = OnlineTtsService.createEdgeTtsPresets(
+        'https://example.com/tts/edge',
+      );
+      final yunxi = presets.firstWhere((e) => e.voice == 'zh-CN-YunxiNeural');
+
+      expect(yunxi.url, 'https://example.com/tts/edge');
+      expect(yunxi.protocol, 'http');
+      expect(yunxi.method, 'POST');
+      expect(yunxi.bodyTemplate, contains('{{voiceJson}}'));
+    });
+
+    test('puts Edge handshake values in websocket query', () {
+      final uri = OnlineTtsService.buildEdgeUriForTesting(
+        'abcdef',
+        'SEC_VALUE',
+      );
+
+      expect(uri.scheme, 'wss');
+      expect(uri.host, 'speech.platform.bing.com');
+      expect(uri.queryParameters['ConnectionId'], 'abcdef');
+      expect(uri.queryParameters['TrustedClientToken'], isNotEmpty);
+      expect(uri.queryParameters['Sec-MS-GEC'], 'SEC_VALUE');
+      expect(uri.queryParameters['Sec-MS-GEC-Version'], startsWith('1-'));
+    });
   });
 }

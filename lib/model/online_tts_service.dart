@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
@@ -10,28 +13,37 @@ import '../utils/logger.dart';
 class OnlineTtsEngine {
   final String name;
   final String url;
+  final String protocol;
   final String method;
   final Map<String, String> headers;
   final String bodyTemplate;
   final String? audioPath;
+  final String? voice;
 
   const OnlineTtsEngine({
     required this.name,
     required this.url,
+    this.protocol = 'http',
     this.method = 'POST',
     this.headers = const {},
     this.bodyTemplate = '',
     this.audioPath,
+    this.voice,
   });
+
+  bool get isEdgeBuiltin =>
+      protocol == 'edge' || url == OnlineTtsService.edgeBuiltinUrl;
 
   factory OnlineTtsEngine.fromJson(Map<String, dynamic> json) {
     return OnlineTtsEngine(
       name: json['name'] ?? '',
       url: json['url'] ?? '',
+      protocol: json['protocol'] ?? 'http',
       method: json['method'] ?? 'POST',
       headers: Map<String, String>.from(json['headers'] ?? {}),
       bodyTemplate: json['bodyTemplate'] ?? '',
       audioPath: json['audioPath'],
+      voice: json['voice'],
     );
   }
 
@@ -50,10 +62,12 @@ class OnlineTtsEngine {
     return OnlineTtsEngine(
       name: data.name,
       url: data.url,
+      protocol: variable['protocol']?.toString() ?? 'http',
       method: variable['method']?.toString() ?? 'POST',
       headers: headers,
       bodyTemplate: data.body ?? '',
       audioPath: variable['audioPath']?.toString(),
+      voice: variable['voice']?.toString(),
     );
   }
 
@@ -61,10 +75,12 @@ class OnlineTtsEngine {
     return {
       'name': name,
       'url': url,
+      'protocol': protocol,
       'method': method,
       'headers': headers,
       'bodyTemplate': bodyTemplate,
       'audioPath': audioPath,
+      'voice': voice,
     };
   }
 
@@ -77,9 +93,11 @@ class OnlineTtsEngine {
       enabled: const Value(true),
       variable: Value(
         jsonEncode({
+          'protocol': protocol,
           'method': method,
           'headers': headers,
           'audioPath': audioPath,
+          'voice': voice,
         }),
       ),
     );
@@ -87,6 +105,9 @@ class OnlineTtsEngine {
 }
 
 class OnlineTtsService {
+  static const edgeBuiltinUrl = 'edge://speech';
+  static const _edgeTrustedClientToken = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+
   static final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
@@ -151,6 +172,15 @@ class OnlineTtsService {
     );
 
     try {
+      if (engine.isEdgeBuiltin) {
+        return await _synthesizeWithEdge(
+          text: text,
+          voice: engine.voice ?? 'zh-CN-YunxiNeural',
+          speed: speed,
+          pitch: pitch,
+        );
+      }
+
       final body = _buildRequestBody(engine, text, speed, pitch);
       final response = await _dio.request(
         engine.url,
@@ -198,7 +228,11 @@ class OnlineTtsService {
     body = body.replaceAll('{{text}}', _escapeJsonStringContent(text));
     body = body.replaceAll('{{speed}}', speed.toString());
     body = body.replaceAll('{{pitch}}', pitch.toString());
-    body = body.replaceAll('{{voice}}', '');
+    body = body.replaceAll('{{voiceJson}}', jsonEncode(engine.voice ?? ''));
+    body = body.replaceAll(
+      '{{voice}}',
+      _escapeJsonStringContent(engine.voice ?? ''),
+    );
 
     try {
       return json.decode(body);
@@ -248,41 +282,151 @@ class OnlineTtsService {
     return null;
   }
 
-  static List<OnlineTtsEngine> createEdgeTtsPresets(String baseUrl) {
+  static List<OnlineTtsEngine> createEdgeTtsPresets([
+    String baseUrl = edgeBuiltinUrl,
+  ]) {
     return [
       OnlineTtsEngine(
         name: 'Edge TTS - 晓晓（女）',
         url: baseUrl,
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        bodyTemplate:
-            '{"text":{{textJson}},"voice":"zh-CN-XiaoxiaoNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        protocol: baseUrl == edgeBuiltinUrl ? 'edge' : 'http',
+        method: baseUrl == edgeBuiltinUrl ? 'GET' : 'POST',
+        headers: baseUrl == edgeBuiltinUrl
+            ? const {}
+            : const {'Content-Type': 'application/json'},
+        bodyTemplate: baseUrl == edgeBuiltinUrl
+            ? ''
+            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+        voice: 'zh-CN-XiaoxiaoNeural',
       ),
       OnlineTtsEngine(
         name: 'Edge TTS - 云希（男）',
         url: baseUrl,
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        bodyTemplate:
-            '{"text":{{textJson}},"voice":"zh-CN-YunxiNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        protocol: baseUrl == edgeBuiltinUrl ? 'edge' : 'http',
+        method: baseUrl == edgeBuiltinUrl ? 'GET' : 'POST',
+        headers: baseUrl == edgeBuiltinUrl
+            ? const {}
+            : const {'Content-Type': 'application/json'},
+        bodyTemplate: baseUrl == edgeBuiltinUrl
+            ? ''
+            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+        voice: 'zh-CN-YunxiNeural',
       ),
       OnlineTtsEngine(
         name: 'Edge TTS - 云扬（男）',
         url: baseUrl,
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        bodyTemplate:
-            '{"text":{{textJson}},"voice":"zh-CN-YunyangNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        protocol: baseUrl == edgeBuiltinUrl ? 'edge' : 'http',
+        method: baseUrl == edgeBuiltinUrl ? 'GET' : 'POST',
+        headers: baseUrl == edgeBuiltinUrl
+            ? const {}
+            : const {'Content-Type': 'application/json'},
+        bodyTemplate: baseUrl == edgeBuiltinUrl
+            ? ''
+            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+        voice: 'zh-CN-YunyangNeural',
       ),
       OnlineTtsEngine(
         name: 'Edge TTS - 晓涵（女）',
         url: baseUrl,
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        bodyTemplate:
-            '{"text":{{textJson}},"voice":"zh-CN-XiaohanNeural","rate":{{speed}},"pitch":{{pitch}}}',
+        protocol: baseUrl == edgeBuiltinUrl ? 'edge' : 'http',
+        method: baseUrl == edgeBuiltinUrl ? 'GET' : 'POST',
+        headers: baseUrl == edgeBuiltinUrl
+            ? const {}
+            : const {'Content-Type': 'application/json'},
+        bodyTemplate: baseUrl == edgeBuiltinUrl
+            ? ''
+            : '{"text":{{textJson}},"voice":{{voiceJson}},"rate":{{speed}},"pitch":{{pitch}}}',
+        voice: 'zh-CN-XiaohanNeural',
       ),
     ];
+  }
+
+  static Future<List<int>?> _synthesizeWithEdge({
+    required String text,
+    required String voice,
+    required double speed,
+    required double pitch,
+  }) async {
+    final connectionId = _randomConnectionId();
+    final uri = Uri.parse(
+      'wss://speech.platform.bing.com/consumer/speech/synthesize/'
+      'readaloud/edge/v1?TrustedClientToken=$_edgeTrustedClientToken'
+      '&ConnectionId=$connectionId',
+    );
+
+    WebSocket? socket;
+    try {
+      socket = await WebSocket.connect(
+        uri.toString(),
+        headers: {
+          'Origin': 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
+          'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+              'AppleWebKit/537.36 (KHTML, like Gecko) '
+              'Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0',
+        },
+      ).timeout(const Duration(seconds: 15));
+
+      final timestamp = HttpDate.format(DateTime.now().toUtc());
+      socket.add(
+        _edgeMessage(
+          path: 'speech.config',
+          contentType: 'application/json; charset=utf-8',
+          timestamp: timestamp,
+          body: jsonEncode({
+            'context': {
+              'synthesis': {
+                'audio': {
+                  'metadataoptions': {
+                    'sentenceBoundaryEnabled': false,
+                    'wordBoundaryEnabled': false,
+                  },
+                  'outputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+                },
+              },
+            },
+          }),
+        ),
+      );
+      socket.add(
+        _edgeMessage(
+          path: 'ssml',
+          requestId: connectionId,
+          contentType: 'application/ssml+xml',
+          timestamp: timestamp,
+          body: _buildEdgeSsml(text, voice, speed, pitch),
+        ),
+      );
+
+      final bytes = <int>[];
+      await for (final message in socket.timeout(const Duration(seconds: 45))) {
+        if (message is String) {
+          if (message.contains('Path:turn.end')) break;
+          if (message.contains('Path:response') && message.contains('error')) {
+            LogHelper.warning('[OnlineTTS] Edge response: $message');
+          }
+          continue;
+        }
+
+        if (message is List<int>) {
+          final audio = _extractEdgeAudioFrame(message);
+          if (audio.isNotEmpty) bytes.addAll(audio);
+        }
+      }
+
+      LogHelper.info(
+        '[OnlineTTS] Edge synthesize success: ${bytes.length} bytes',
+      );
+      return bytes.isEmpty ? null : bytes;
+    } on TimeoutException catch (e) {
+      LogHelper.error('[OnlineTTS] Edge synthesize timeout', error: e);
+      return null;
+    } catch (e) {
+      LogHelper.error('[OnlineTTS] Edge synthesize error', error: e);
+      return null;
+    } finally {
+      await socket?.close();
+    }
   }
 }
 
@@ -314,4 +458,66 @@ String? _getHeader(Map<String, String> headers, String name) {
 String _escapeJsonStringContent(String value) {
   final encoded = jsonEncode(value);
   return encoded.substring(1, encoded.length - 1);
+}
+
+String _randomConnectionId() {
+  final random = Random.secure();
+  final buffer = StringBuffer();
+  for (var i = 0; i < 16; i++) {
+    buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+  }
+  return buffer.toString();
+}
+
+String _edgeMessage({
+  required String path,
+  required String contentType,
+  required String timestamp,
+  required String body,
+  String? requestId,
+}) {
+  final headers = <String>[
+    'X-Timestamp:$timestamp',
+    if (requestId != null) 'X-RequestId:$requestId',
+    'Content-Type:$contentType',
+    'Path:$path',
+  ].join('\r\n');
+  return '$headers\r\n\r\n$body';
+}
+
+String _buildEdgeSsml(String text, String voice, double speed, double pitch) {
+  final rate = ((speed - 0.5) * 200).round().clamp(-100, 100);
+  final pitchHz = ((pitch - 1.0) * 50).round().clamp(-50, 50);
+  final rateText = rate >= 0 ? '+$rate%' : '$rate%';
+  final pitchText = pitchHz >= 0 ? '+${pitchHz}Hz' : '${pitchHz}Hz';
+  return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '
+      'xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="zh-CN">'
+      '<voice name="${_escapeXml(voice)}">'
+      '<prosody rate="$rateText" pitch="$pitchText">'
+      '${_escapeXml(text)}'
+      '</prosody>'
+      '</voice>'
+      '</speak>';
+}
+
+String _escapeXml(String value) {
+  return value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+}
+
+List<int> _extractEdgeAudioFrame(List<int> frame) {
+  if (frame.length <= 2) return frame;
+  final headerLength = (frame[0] << 8) + frame[1];
+  final audioStart = headerLength + 2;
+  if (headerLength <= 0 || audioStart >= frame.length) return frame;
+  final header = utf8.decode(
+    frame.sublist(2, audioStart),
+    allowMalformed: true,
+  );
+  if (!header.contains('Path:audio')) return const [];
+  return frame.sublist(audioStart);
 }

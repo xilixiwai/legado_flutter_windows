@@ -40,5 +40,38 @@ void main() {
       expect(body['text'], 'hello "tts"');
       expect(body['pitch'], 1.25);
     });
+
+    test('keeps configured voice placeholders', () {
+      const engine = OnlineTtsEngine(
+        name: 'test',
+        url: 'https://example.com/tts',
+        voice: 'zh-CN-YunxiNeural',
+        bodyTemplate:
+            '{"voice":{{voiceJson}},"text":"{{text}}","speaker":"{{voice}}"}',
+      );
+
+      final body = OnlineTtsService.buildRequestBodyForTesting(
+        engine,
+        '云希',
+        0.5,
+        1.0,
+      );
+
+      expect(body, isA<Map>());
+      expect(body['voice'], 'zh-CN-YunxiNeural');
+      expect(body['speaker'], 'zh-CN-YunxiNeural');
+    });
+  });
+
+  group('OnlineTtsService Edge presets', () {
+    test('creates built-in Yunxi preset without external endpoint', () {
+      final presets = OnlineTtsService.createEdgeTtsPresets();
+      final yunxi = presets.firstWhere((e) => e.voice == 'zh-CN-YunxiNeural');
+
+      expect(yunxi.name, 'Edge TTS - 云希（男）');
+      expect(yunxi.url, OnlineTtsService.edgeBuiltinUrl);
+      expect(yunxi.protocol, 'edge');
+      expect(yunxi.isEdgeBuiltin, isTrue);
+    });
   });
 }

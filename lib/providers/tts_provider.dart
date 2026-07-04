@@ -70,8 +70,9 @@ Future<void> streamingSynthEntry(SendPort mainSendPort) async {
 
   // 等待主线程发来初始化配置（模型目录 + 首批文本）
   final initPort = ReceivePort();
+  final initMessages = initPort.asBroadcastStream();
   mainSendPort.send(initPort.sendPort);
-  final initMsg = await initPort.first as Map<String, dynamic>;
+  final initMsg = await initMessages.first as Map<String, dynamic>;
 
   final modelDir = initMsg['modelDir'] as String;
 
@@ -108,7 +109,7 @@ Future<void> streamingSynthEntry(SendPort mainSendPort) async {
     mainSendPort.send({'type': 'ready'});
 
     // 循环等待多轮合成任务
-    await for (final task in initPort) {
+    await for (final task in initMessages) {
       if (task == 'shutdown') break;
       if (task is! Map) continue;
 
@@ -116,6 +117,7 @@ Future<void> streamingSynthEntry(SendPort mainSendPort) async {
       final sid = task['sid'] as int;
       final speed = (task['speed'] as num?)?.toDouble() ?? 1.0;
       final startIndex = task['startIndex'] as int;
+      final taskId = task['taskId'] as int?;
 
       for (int i = 0; i < texts.length; i++) {
         final audio = tts.generate(text: texts[i], sid: sid, speed: speed);
@@ -125,10 +127,11 @@ Future<void> streamingSynthEntry(SendPort mainSendPort) async {
             'type': 'wav',
             'data': wav,
             'index': startIndex + i,
+            'taskId': taskId,
           });
         }
       }
-      mainSendPort.send({'type': 'done'});
+      mainSendPort.send({'type': 'done', 'taskId': taskId});
     }
   } catch (e) {
     mainSendPort.send({'type': 'error', 'message': e.toString()});
@@ -733,7 +736,7 @@ class TtsProvider extends ChangeNotifier {
     final validTexts = <String>[];
     final validIndices = <int>[];
     for (int i = 0; i < _sentences.length; i++) {
-      final clean = _sentences[i].replaceAll(RegExp(r'[^ -~　-〿一-鿿＀-￯]'), '');
+      final clean = _sanitizeOfflineTtsText(_sentences[i]);
       if (clean.trim().isNotEmpty) {
         validTexts.add(clean);
         validIndices.add(i);
@@ -819,6 +822,8 @@ class TtsProvider extends ChangeNotifier {
       recvSub = messages.listen((message) {
         if (message is! Map) return;
         final type = message['type'] as String?;
+        final taskId = message['taskId'] as int?;
+        if (taskId != null && taskId != myGen) return;
 
         if (type == 'wav') {
           final idx = message['index'] as int;
@@ -868,6 +873,7 @@ class TtsProvider extends ChangeNotifier {
         'sid': _selectedOfflineSid,
         'speed': _speechRate,
         'startIndex': 0,
+        'taskId': myGen,
       });
 
       // === 播放循环（事件驱动） ===
@@ -915,6 +921,16 @@ class TtsProvider extends ChangeNotifier {
       _state = TtsState.stopped;
       notifyListeners();
     }
+  }
+
+  String _sanitizeOfflineTtsText(String text) {
+    return text
+        .replaceAll(
+          RegExp(r'[\u{1F300}-\u{1FAFF}\u2600-\u27BF]', unicode: true),
+          '',
+        )
+        .replaceAll(RegExp(r'[^ -~　-〿一-鿿＀-￯]'), '')
+        .trim();
   }
 
   /// 播放单个句子（带 Completer + 暂停等待）

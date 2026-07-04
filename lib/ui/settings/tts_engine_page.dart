@@ -275,7 +275,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
           return ListTile(
             leading: const Icon(Icons.person, color: Colors.orange),
             title: Text(preset['name']!),
-            subtitle: const Text('点击配置端点 URL'),
+            subtitle: Text(preset['voice']!),
             trailing: const Icon(Icons.add_circle_outline),
             onTap: () => _addEdgeTtsPreset(preset['name']!, preset['voice']!),
           );
@@ -284,45 +284,18 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
     );
   }
 
-  void _addEdgeTtsPreset(String displayName, String voiceName) {
-    final urlController = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('添加 $displayName'),
-        content: TextField(
-          controller: urlController,
-          decoration: const InputDecoration(
-            labelText: 'API 端点 URL',
-            hintText: 'https://your-server.com/api/tts',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () async {
-              if (urlController.text.trim().isEmpty) return;
-              final baseUrl = urlController.text.trim();
-              final presets = OnlineTtsService.createEdgeTtsPresets(baseUrl);
-              final targetPreset = presets.firstWhere(
-                (p) => p.name == displayName,
-                orElse: () => presets.first,
-              );
-              await context.read<TtsProvider>().saveOnlineEngine(targetPreset);
-              if (!context.mounted) return;
-              Navigator.pop(context);
-              setState(() {});
-            },
-            child: const Text('添加'),
-          ),
-        ],
-      ),
-    ).whenComplete(urlController.dispose);
+  Future<void> _addEdgeTtsPreset(String displayName, String voiceName) async {
+    final presets = OnlineTtsService.createEdgeTtsPresets();
+    final targetPreset = presets.firstWhere(
+      (p) => p.voice == voiceName,
+      orElse: () => presets.first,
+    );
+    await context.read<TtsProvider>().saveOnlineEngine(targetPreset);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已添加 $displayName')));
   }
 
   Widget _buildEngineItem(OnlineTtsEngine engine) {
@@ -567,12 +540,14 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
     final engine = OnlineTtsEngine(
       name: _nameController.text.trim(),
       url: _urlController.text.trim(),
+      protocol: widget.engine?.protocol ?? 'http',
       method: _method,
       headers: _parseHeaders(),
       bodyTemplate: _bodyController.text.trim(),
       audioPath: _audioPathController.text.trim().isNotEmpty
           ? _audioPathController.text.trim()
           : null,
+      voice: widget.engine?.voice,
     );
 
     if (widget.engine != null) {

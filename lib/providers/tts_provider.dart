@@ -8,6 +8,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/dao/http_tts_dao.dart';
 import '../data/database/app_database.dart';
+import '../model/offline_tts_text_sanitizer.dart';
 import '../model/online_tts_service.dart';
 import '../utils/logger.dart';
 
@@ -120,7 +121,9 @@ Future<void> streamingSynthEntry(SendPort mainSendPort) async {
       final taskId = task['taskId'] as int?;
 
       for (int i = 0; i < texts.length; i++) {
-        final audio = tts.generate(text: texts[i], sid: sid, speed: speed);
+        final cleanText = sanitizeOfflineTtsTextForModel(texts[i]);
+        if (cleanText.isEmpty) continue;
+        final audio = tts.generate(text: cleanText, sid: sid, speed: speed);
         if (audio.samples.isNotEmpty) {
           final wav = samplesToWav(audio.samples, audio.sampleRate);
           mainSendPort.send({
@@ -1119,59 +1122,13 @@ class TtsProvider extends ChangeNotifier {
   }
 
   String _sanitizeOfflineTtsText(String text) {
-    final buffer = StringBuffer();
-    for (final rune in text.runes) {
-      final punctuation = _offlineTtsPunctuationReplacement(rune);
-      if (punctuation != null) {
-        buffer.write(punctuation);
-      } else if (_isOfflineTtsAllowedRune(rune)) {
-        buffer.writeCharCode(rune);
-      }
-    }
-    final sanitized = buffer.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+    final sanitized = sanitizeOfflineTtsTextForModel(text);
     if (sanitized.length != text.trim().length) {
       LogHelper.debug(
         '[TTS] 本地高质文本清洗: ${text.trim().length} -> ${sanitized.length}',
       );
     }
     return sanitized;
-  }
-
-  bool _isOfflineTtsAllowedRune(int rune) {
-    return rune == 0x20 ||
-        rune == 0x09 ||
-        rune == 0x0A ||
-        (rune >= 0x30 && rune <= 0x39) ||
-        (rune >= 0x41 && rune <= 0x5A) ||
-        (rune >= 0x61 && rune <= 0x7A) ||
-        (rune >= 0x4E00 && rune <= 0x9FFF) ||
-        (rune >= 0x3400 && rune <= 0x4DBF) ||
-        (rune >= 0xFF00 && rune <= 0xFFEF) ||
-        (rune >= 0x3000 && rune <= 0x303F && rune != 0x303D);
-  }
-
-  String? _offlineTtsPunctuationReplacement(int rune) {
-    switch (rune) {
-      case 0x2753: // ❓
-      case 0x2754: // ❔
-      case 0x003F:
-      case 0xFF1F:
-        return '?';
-      case 0x0021:
-      case 0xFF01:
-        return '!';
-      case 0x2026:
-      case 0x2014:
-      case 0x2018:
-      case 0x2019:
-      case 0x201C:
-      case 0x201D:
-        return '，';
-      case 0xFE0E:
-      case 0xFE0F:
-        return '';
-    }
-    return null;
   }
 
   /// 播放单个句子（带 Completer + 暂停等待）

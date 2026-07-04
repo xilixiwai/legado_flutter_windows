@@ -8,6 +8,7 @@ import '../data/entities/rule/search_rule.dart';
 import '../utils/url_utils.dart';
 import '../data/entities/rule/explore_rule.dart';
 import '../analyzer/analyze_rule.dart';
+import '../analyzer/js_runtime.dart';
 import '../utils/logger.dart';
 import 'concurrent_rate_limiter.dart';
 import 'dio_helper.dart';
@@ -51,20 +52,26 @@ class WebBook {
       );
 
       // 解析 Legado URL 格式: /path,{body, method}
-      final parsed = _parseLegadoUrl(rawUrl, source.bookSourceUrl);
+      final parsed = _parseLegadoUrl(
+        rawUrl,
+        source.bookSourceUrl,
+        variables: {'key': keyword, 'page': page},
+      );
       final fullUrl = parsed['url'] as String;
       final method = parsed['method'] as String;
       final body = parsed['body'] as String?;
       final charset = parsed['charset'] as String?;
       final urlHeaders = parsed['headers'] as Map<String, dynamic>?;
       final useWebView = parsed['webView'] as bool? ?? false;
+      final retry = parsed['retry'] as int? ?? 0;
+      final bodyJs = parsed['bodyJs'] as String?;
 
       // 调试：打印请求详情
       LogHelper.debug('[搜索] 解析后URL: $fullUrl');
       LogHelper.debug('[搜索] method: $method');
       LogHelper.debug('[搜索] body: $body');
 
-      final response = await _fetchUrl(
+      var response = await _fetchUrl(
         url: fullUrl,
         header: source.header,
         method: method,
@@ -72,7 +79,17 @@ class WebBook {
         charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
         useWebView: useWebView,
+        retry: retry,
       );
+      if (response != null) {
+        response = await _applyBodyJs(
+          bodyJs: bodyJs,
+          response: response,
+          source: source,
+          charset: charset ?? _sourceResponseCharset(source.charset),
+          variables: {'key': keyword, 'page': page},
+        );
+      }
 
       if (response == null) {
         Logger.warning('书源 ${source.bookSourceName}: 响应为null', tag: 'Search');
@@ -149,14 +166,18 @@ class WebBook {
   /// 解析 Legado URL 格式：/path,{"body":"...","method":"POST","charset":"gbk","headers":{...},"webView":true}
   static Map<String, dynamic> _parseLegadoUrl(
     String raw,
-    String bookSourceUrl,
-  ) {
+    String bookSourceUrl, {
+    Map<String, dynamic> variables = const {},
+  }) {
     String url;
     String method = 'GET';
     String? body;
     String? charset;
     Map<String, dynamic>? urlHeaders;
     bool useWebView = false;
+    int retry = 0;
+    String? bodyJs;
+    String? js;
 
     // 查找 JSON 部分（以 },{ 开头的逗号分隔）
     final braceIdx = raw.indexOf(',{');
@@ -168,6 +189,9 @@ class WebBook {
         method = (options['method']?.toString() ?? 'GET').toUpperCase();
         body = options['body']?.toString();
         charset = options['charset']?.toString();
+        retry = _parseRetry(options['retry']);
+        bodyJs = options['bodyJs']?.toString();
+        js = options['js']?.toString();
         if (options['headers'] is Map) {
           urlHeaders = Map<String, dynamic>.from(options['headers'] as Map);
         }
@@ -182,6 +206,13 @@ class WebBook {
     }
 
     // 相对路径转绝对 URL
+    if (js != null && js.isNotEmpty) {
+      final jsUrl = _executeUrlJs(js, url, variables);
+      if (jsUrl != null && jsUrl.isNotEmpty) {
+        url = jsUrl;
+      }
+    }
+
     if (!url.startsWith('http')) {
       final cleanBase = _cleanBaseUrl(bookSourceUrl);
       final baseUri = Uri.tryParse(cleanBase);
@@ -198,7 +229,104 @@ class WebBook {
       'charset': charset,
       'headers': urlHeaders,
       'webView': useWebView,
+      'retry': retry,
+      'bodyJs': bodyJs,
     };
+  }
+
+  static int _parseRetry(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value < 0 ? 0 : value;
+    return int.tryParse(value.toString()) ?? 0;
+  }
+
+  static String? _executeUrlJs(
+    String js,
+    String currentUrl,
+    Map<String, dynamic> variables,
+  ) {
+    final runtime = JsRuntime.acquire();
+    try {
+      final globals = <String, dynamic>{...variables, 'result': currentUrl};
+      final result = runtime.evaluateWithContext(js, globals: globals);
+      final value = result?.toString();
+      if (value == null ||
+          value.isEmpty ||
+          value.contains('ReferenceError') ||
+          value.contains('SyntaxError') ||
+          value.contains('TypeError')) {
+        return null;
+      }
+      return value;
+    } catch (e) {
+      LogHelper.warning('[URL] js 执行失败', error: e);
+      return null;
+    } finally {
+      JsRuntime.release(runtime);
+    }
+  }
+
+  static Future<String> _applyBodyJs({
+    required String? bodyJs,
+    required String response,
+    required BookSource source,
+    required String? charset,
+    required Map<String, dynamic> variables,
+  }) async {
+    if (bodyJs == null || bodyJs.trim().isEmpty) return response;
+
+    final ajaxCache = <String, String>{};
+    final requestedUrls = <String>{};
+
+    String runBodyJs() {
+      final runtime = JsRuntime.acquire();
+      try {
+        final globals = <String, dynamic>{...variables, 'result': response};
+        final result = runtime.evaluateWithContext(
+          bodyJs,
+          globals: globals,
+          onAjax: (url) {
+            if (url.isEmpty) return '';
+            requestedUrls.add(url);
+            return ajaxCache[url] ?? '';
+          },
+        );
+        final value = result?.toString();
+        if (value == null ||
+            value.isEmpty ||
+            value.contains('ReferenceError') ||
+            value.contains('SyntaxError') ||
+            value.contains('TypeError')) {
+          return response;
+        }
+        return value;
+      } catch (e) {
+        LogHelper.warning('[URL] bodyJs 执行失败', error: e);
+        return response;
+      } finally {
+        JsRuntime.release(runtime);
+      }
+    }
+
+    var transformed = runBodyJs();
+    for (final ajaxUrl in requestedUrls) {
+      if (ajaxCache.containsKey(ajaxUrl)) continue;
+      final ajaxResponse = await _fetchUrl(
+        url: ajaxUrl,
+        header: source.header,
+        charset: charset,
+      );
+      if (ajaxResponse != null) {
+        ajaxCache[ajaxUrl] = ajaxResponse;
+      }
+    }
+    if (ajaxCache.isNotEmpty) {
+      transformed = runBodyJs();
+    }
+    LogHelper.debug(
+      '[URL] bodyJs 处理完成: ${response.length} -> ${transformed.length}',
+    );
+    return transformed;
   }
 
   /// 处理 <,{{page}}> 特殊格式
@@ -345,6 +473,7 @@ class WebBook {
     String? charset,
     Map<String, dynamic>? urlHeaders, // URL 级别 headers
     bool useWebView = false, // 是否使用 WebView 加载
+    int retry = 0,
   }) async {
     try {
       // 如果使用 WebView 加载
@@ -430,6 +559,20 @@ class WebBook {
         contentType: response.headers.value(Headers.contentTypeHeader),
       );
     } catch (e) {
+      if (retry > 0) {
+        LogHelper.debug('[HTTP] 重试剩余次数: $retry | $url');
+        await Future.delayed(const Duration(milliseconds: 500));
+        return _fetchUrl(
+          url: url,
+          header: header,
+          method: method,
+          body: body,
+          charset: charset,
+          urlHeaders: urlHeaders,
+          useWebView: useWebView,
+          retry: retry - 1,
+        );
+      }
       final shortUrl = url.length > 100 ? '${url.substring(0, 100)}...' : url;
       LogHelper.warning('请求失败: $shortUrl | $e');
       return null;
@@ -925,17 +1068,23 @@ class WebBook {
       rawUrl = _processSpecialPageFormat(rawUrl, page);
       rawUrl = _processPageExpressions(rawUrl, page);
 
-      final parsed = _parseLegadoUrl(rawUrl, source.bookSourceUrl);
+      final parsed = _parseLegadoUrl(
+        rawUrl,
+        source.bookSourceUrl,
+        variables: {'page': page},
+      );
       final url = parsed['url'] as String;
       final method = parsed['method'] as String;
       final body = parsed['body'] as String?;
       final charset = parsed['charset'] as String?;
       final urlHeaders = parsed['headers'] as Map<String, dynamic>?;
       final useWebView = parsed['webView'] as bool? ?? false;
+      final retry = parsed['retry'] as int? ?? 0;
+      final bodyJs = parsed['bodyJs'] as String?;
 
       final logUrl = url.length > 200 ? '${url.substring(0, 200)}...' : url;
       LogHelper.debug('发现页请求: $logUrl');
-      final response = await _fetchUrl(
+      var response = await _fetchUrl(
         url: url,
         header: source.header,
         method: method,
@@ -943,7 +1092,17 @@ class WebBook {
         charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
         useWebView: useWebView,
+        retry: retry,
       );
+      if (response != null) {
+        response = await _applyBodyJs(
+          bodyJs: bodyJs,
+          response: response,
+          source: source,
+          charset: charset ?? _sourceResponseCharset(source.charset),
+          variables: {'page': page},
+        );
+      }
       if (response == null) {
         LogHelper.warning('[发现] ${source.bookSourceName}: 请求返回空');
         return [];

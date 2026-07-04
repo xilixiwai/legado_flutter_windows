@@ -672,42 +672,47 @@ class _SearchResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: isCurrent ? Colors.blue[50] : null,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(
-            radius: 12,
-            backgroundColor: isCurrent ? Colors.blue : Colors.grey[300],
-            child: Text(
-              '${index + 1}',
-              style: TextStyle(fontSize: 9, color: isCurrent ? Colors.white : Colors.grey[600]),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  hit.chapterTitle,
-                  style: TextStyle(fontSize: 11, color: Colors.grey[500], height: 1.1),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    return Material(
+      color: isCurrent ? Colors.blue[50] : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 12,
+                backgroundColor: isCurrent ? Colors.blue : Colors.grey[300],
+                child: Text(
+                  '${index + 1}',
+                  style: TextStyle(fontSize: 9, color: isCurrent ? Colors.white : Colors.grey[600]),
                 ),
-                const SizedBox(height: 2),
-                _buildPreview(
-                  hit.contextPreview,
-                  keyword,
-                  highlightOnlyCurrent: isCurrent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      hit.chapterTitle,
+                      style: TextStyle(fontSize: 11, color: Colors.grey[500], height: 1.1),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    _buildPreview(
+                      hit.contextPreview,
+                      keyword,
+                      highlightOnlyCurrent: isCurrent,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

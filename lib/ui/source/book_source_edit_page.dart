@@ -695,7 +695,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         final rule = AnalyzeRule(baseUrl: sourceUrl);
         rule.setContent(html);
 
-        final bookListElements = rule.getStringList(bookListRule);
+        final bookListElements = rule.getElementHtmlList(bookListRule);
         if (bookListElements.isEmpty) {
           addLog('❌ bookList 规则未匹配到任何元素');
           addLog('规则: $bookListRule');

@@ -562,7 +562,7 @@ class WebBook {
         return [];
       }
 
-      final bookListElements = rule.getStringList(bookListRule);
+      final bookListElements = rule.getElementHtmlList(bookListRule);
       if (bookListElements.isEmpty) {
         LogHelper.warning(
           '[搜索] ${source.bookSourceName}: bookList规则未匹配 ($bookListRule), HTML长度=${content.length}',
@@ -880,7 +880,7 @@ class WebBook {
       }
       LogHelper.info('[发现] bookList规则: $bookListRule');
 
-      final bookListElements = rule.getStringList(bookListRule);
+      final bookListElements = rule.getElementHtmlList(bookListRule);
       LogHelper.info('[发现] bookList匹配: ${bookListElements.length}个元素');
       if (bookListElements.isEmpty) {
         LogHelper.warning(

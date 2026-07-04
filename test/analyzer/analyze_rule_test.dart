@@ -66,6 +66,23 @@ void main() {
       });
     });
 
+    group('getElementHtmlList', () {
+      test('CSS selector keeps child markup for nested rules', () {
+        rule.setContent(
+          '<html><body><div class="bookbox"><a href="/book/1">Book</a></div></body></html>',
+        );
+
+        final result = rule.getElementHtmlList('.bookbox');
+
+        expect(result.length, 1);
+        expect(result.first, contains('<a href="/book/1">Book</a>'));
+
+        final nestedRule = AnalyzeRule()..setContent(result.first);
+        expect(nestedRule.getString('a'), 'Book');
+        expect(nestedRule.getString('a@href'), '/book/1');
+      });
+    });
+
     group('mode detection', () {
       test('detect CSS mode', () {
         rule.setContent('<html><body><div>test</div></body></html>');

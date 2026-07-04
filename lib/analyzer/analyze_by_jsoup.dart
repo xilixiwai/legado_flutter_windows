@@ -104,6 +104,49 @@ class AnalyzeByJSoup {
     return list.isNotEmpty ? list.first : '';
   }
 
+  List<String> getElementHtmlList(String rule) {
+    if (rule.isEmpty) return [];
+    final ruleAnalyzes = RuleAnalyzer(rule, code: true);
+    final rules = ruleAnalyzes.splitRule(['&&', '||', '%%']);
+    if (rules.length == 1) {
+      return _getElementHtmlListSingle(rule);
+    }
+    final results = <List<String>>[];
+    for (final rl in rules) {
+      final temp = getElementHtmlList(rl);
+      if (temp.isNotEmpty) {
+        results.add(temp);
+        if (ruleAnalyzes.elementsType == '||') break;
+      }
+    }
+    if (results.isEmpty) return [];
+    if (ruleAnalyzes.elementsType == '%%') {
+      final result = <String>[];
+      final maxLength = results
+          .map((r) => r.length)
+          .reduce((a, b) => a > b ? a : b);
+      for (var i = 0; i < maxLength; i++) {
+        for (final temp in results) {
+          if (i < temp.length) result.add(temp[i]);
+        }
+      }
+      return result;
+    }
+    return results.expand((temp) => temp).toList();
+  }
+
+  List<String> _getElementHtmlListSingle(String rule) {
+    bool shouldReverse = false;
+    String actualRule = rule;
+    if (rule.startsWith('-')) {
+      shouldReverse = true;
+      actualRule = rule.substring(1);
+    }
+    var elements = getElements(actualRule);
+    if (shouldReverse) elements = elements.reversed.toList();
+    return elements.map((e) => _getElementOuterHtml(e)).toList();
+  }
+
   List<dynamic> getElements(String rule) {
     if (rule.isEmpty) return [];
     final parts = _splitChainedRule(rule);
@@ -511,6 +554,16 @@ class AnalyzeByJSoup {
     }
     if (element is xml.XmlElement) {
       return element.innerText;
+    }
+    return element.toString();
+  }
+
+  String _getElementOuterHtml(dynamic element) {
+    if (element is Element) {
+      return element.outerHtml;
+    }
+    if (element is xml.XmlElement) {
+      return element.toXmlString();
     }
     return element.toString();
   }

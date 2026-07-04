@@ -65,6 +65,19 @@ void main() {
       });
     });
 
+    group('getElementHtmlList', () {
+      test('preserves matched element structure for nested parsing', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getElementHtmlList('#content');
+        expect(result.length, 1);
+        expect(result.first, contains('<h1 class="title">Main Title</h1>'));
+        expect(
+          result.first,
+          contains('<a href="https://example.com">Link</a>'),
+        );
+      });
+    });
+
     group('getStringFirst', () {
       test('returns first match', () {
         final analyzer = AnalyzeByJSoup(html);

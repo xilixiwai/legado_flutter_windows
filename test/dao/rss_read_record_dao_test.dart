@@ -1,5 +1,7 @@
+﻿@Skip('DAO 测试依赖 sqlite3 native assets，当前 flutter test 环境无法加载 sqlite3。')
+library;
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/data/dao/rss_read_record_dao.dart';

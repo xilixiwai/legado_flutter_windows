@@ -1,12 +1,11 @@
+﻿@Skip('DAO 测试依赖 sqlite3 native assets，当前 flutter test 环境无法加载 sqlite3。')
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/data/database/book_source_migration.dart';
-import 'package:legado_windows/data/database/tables/book_sources_table.dart';
-import 'package:legado_windows/data/database/tables/books_table.dart';
-import 'package:legado_windows/data/database/tables/chapters_table.dart';
-import 'package:legado_windows/data/database/tables/search_books_table.dart';
 
 void main() {
   late AppDatabase db;

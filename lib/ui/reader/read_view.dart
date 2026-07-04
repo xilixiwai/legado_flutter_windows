@@ -429,6 +429,7 @@ class _ReadViewState extends State<ReadView>
         selectionColor: (_selStartLine != null && _selEndLine != null)
             ? Colors.blue.withValues(alpha: 0.3)
             : null,
+        searchHighlightVersion: widget.searchHighlightVersion,
       );
     }
     return TextPagePainter(

@@ -32,10 +32,8 @@ class WebBook {
       LogHelper.debug('[搜索] keyword编码: ${Uri.encodeComponent(keyword)}');
 
       // 替换关键词和页码（支持复杂表达式）
-      var rawUrl = source.searchUrl!.replaceAll(
-        '{{key}}',
-        Uri.encodeComponent(keyword),
-      );
+      var rawUrl = source.searchUrl!;
+      rawUrl = _replaceKeyword(rawUrl, keyword);
 
       // 处理 <,{{page}}> 特殊格式（page=1 时输出空字符串）
       rawUrl = _processSpecialPageFormat(rawUrl, page);
@@ -788,6 +786,15 @@ class WebBook {
     );
 
     return allResults;
+  }
+
+  static String _replaceKeyword(String url, String keyword) {
+    final encoded = Uri.encodeComponent(keyword);
+    return url
+        .replaceAll('{{key}}', encoded)
+        .replaceAll('{key}', encoded)
+        .replaceAll('{{keyword}}', encoded)
+        .replaceAll('{keyword}', encoded);
   }
 
   /// 发现页：从书源的 exploreUrl 获取书籍列表

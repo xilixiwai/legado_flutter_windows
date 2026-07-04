@@ -144,8 +144,10 @@ class AnalyzeUrl {
     required String keyword,
     int? page,
   }) {
+    final encoded = Uri.encodeComponent(keyword);
     return searchUrl
-        .replaceAll('{{key}}', Uri.encodeComponent(keyword))
+        .replaceAll('{{key}}', encoded)
+        .replaceAll('{key}', encoded)
         .replaceAll('{{page}}', (page ?? 1).toString())
         .replaceAll('{{page-1}}', ((page ?? 1) - 1).toString())
         .replaceAll('{{page+1}}', ((page ?? 1) + 1).toString());

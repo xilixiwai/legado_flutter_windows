@@ -45,6 +45,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
   // WebView 相关（使用延迟初始化，避免 Stream 重复监听）
   WebviewController? _webController;
   StreamSubscription<String>? _urlSubscription;
+  StreamSubscription<dynamic>? _webMessageSubscription;
   bool _isWebInitialized = false;
   bool _hasWebError = false;
   String _webErrorMessage = '';
@@ -142,7 +143,15 @@ class _ArticleListPageState extends State<ArticleListPage> {
         );
 
         // 监听 URL 变化
+        await _installBookSourceImportBridge();
+
         _urlSubscription = _webController!.url.listen(_handleWebViewUrlChanged);
+        _webMessageSubscription = _webController!.webMessage.listen(
+          _handleWebViewMessage,
+          onError: (Object error) {
+            LogHelper.warning('[订阅源] WebView 消息解析失败', error: error);
+          },
+        );
 
         _isWebInitialized = true;
       }
@@ -167,6 +176,53 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
   }
 
+  /// 安装源仓库网页中的书源导入按钮桥接
+  Future<void> _installBookSourceImportBridge() async {
+    const script = r'''
+(() => {
+  if (window.__legadoBookSourceImportBridge) return;
+  window.__legadoBookSourceImportBridge = true;
+
+  const isImportLink = (url) => {
+    if (typeof url !== 'string') return false;
+    return /^yuedu:\/\/booksource\/importonline/i.test(url)
+      || /^legado:\/\/booksource\/importonline/i.test(url);
+  };
+
+  const sendImportLink = (url) => {
+    try {
+      window.chrome.webview.postMessage({
+        type: 'bookSourceImport',
+        url: url
+      });
+    } catch (_) {}
+  };
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    const link = target && target.closest ? target.closest('a[href]') : null;
+    const href = link ? (link.href || link.getAttribute('href')) : '';
+    if (!isImportLink(href)) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    sendImportLink(href);
+  }, true);
+
+  const originalOpen = window.open;
+  window.open = function(url) {
+    if (isImportLink(url)) {
+      sendImportLink(url);
+      return null;
+    }
+    return originalOpen.apply(window, arguments);
+  };
+})();
+''';
+
+    await _webController?.addScriptToExecuteOnDocumentCreated(script);
+  }
+
   /// 处理 WebView URL 变化
   void _handleWebViewUrlChanged(String url) {
     if (SourceImportLinkResolver.isBookSourceImportLink(url)) {
@@ -175,6 +231,18 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
 
     if (mounted) setState(() => _currentUrl = url);
+  }
+
+  void _handleWebViewMessage(dynamic message) {
+    if (message is! Map) return;
+    if (message['type'] != 'bookSourceImport') return;
+
+    final url = message['url']?.toString();
+    if (url == null || !SourceImportLinkResolver.isBookSourceImportLink(url)) {
+      return;
+    }
+
+    unawaited(_importBookSourceFromProtocol(url));
   }
 
   Future<void> _importBookSourceFromProtocol(String link) async {
@@ -212,6 +280,8 @@ class _ArticleListPageState extends State<ArticleListPage> {
   void _disposeWebView() {
     _urlSubscription?.cancel();
     _urlSubscription = null;
+    _webMessageSubscription?.cancel();
+    _webMessageSubscription = null;
 
     if (_webController != null) {
       _webController!.dispose();

@@ -80,20 +80,27 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           if (state == LoadingState.navigationCompleted) {
             _isInitialized = true;
             _loadErrorMessage = null;
+            unawaited(_cacheCurrentDocumentCookie());
           }
         });
       });
       _loadErrorSubscription = _controller.onLoadError.listen((status) {
         if (!mounted) return;
-        LogHelper.warning(
-          '[登录] WebView 加载错误: ${status.name}, currentUrl=$_currentUrl, initialized=$_isInitialized',
-        );
-        setState(() {
-          _isLoadingPage = false;
-          _loadErrorMessage = _shouldShowLoadError(status)
-              ? '页面加载失败：${_friendlyLoadError(status)}'
-              : null;
-        });
+        final shouldShow = _shouldShowLoadError(status);
+        if (shouldShow) {
+          LogHelper.warning(
+            '[登录] WebView 加载错误: ${status.name}, currentUrl=$_currentUrl, initialized=$_isInitialized',
+          );
+          setState(() {
+            _isLoadingPage = false;
+            _loadErrorMessage = '页面加载失败：${_friendlyLoadError(status)}';
+          });
+        } else {
+          LogHelper.debug(
+            '[登录] 忽略 WebView 非阻断加载错误: ${status.name}, currentUrl=$_currentUrl, initialized=$_isInitialized',
+          );
+          setState(() => _loadErrorMessage = null);
+        }
       });
       _historySubscription = _controller.historyChanged.listen((history) {
         if (!mounted) return;
@@ -111,6 +118,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           _isLoadingPage = true;
           _loadErrorMessage = null;
         });
+        unawaited(_cacheCurrentDocumentCookie());
       }
     } catch (e) {
       LogHelper.error('[登录] WebView 初始化失败', error: e);
@@ -379,13 +387,36 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _cacheCurrentDocumentCookie() async {
+    final host = _currentHost();
+    if (host.isEmpty) return;
+    try {
+      final cookie = await _readDocumentCookie();
+      if (cookie.isEmpty) return;
+      await widget.cookieDao.saveCookie(host, cookie);
+      LogHelper.debug('[登录] 自动缓存 Cookie: $host');
+    } catch (e) {
+      LogHelper.debug('[登录] 自动缓存 Cookie 失败: $e');
+    }
+  }
+
+  Future<String> _readDocumentCookie() async {
+    final result = await _controller.executeScript('document.cookie');
+    return TextSanitizer.displayText(result?.toString()).trim();
+  }
+
+  String _currentHost() {
+    final uri = Uri.tryParse(_currentUrl);
+    return uri?.host ?? '';
+  }
+
   void _showManualCookieDialog() {
     final controller = TextEditingController();
     final hostController = TextEditingController();
     // 预填当前 URL 的 host
-    final uri = Uri.tryParse(_currentUrl);
-    if (uri != null && uri.host.isNotEmpty) {
-      hostController.text = uri.host;
+    final host = _currentHost();
+    if (host.isNotEmpty) {
+      hostController.text = host;
     }
 
     showDialog(
@@ -454,8 +485,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
     try {
       // 通过 WebView 执行 JS 获取所有 cookie
-      final cookieResult = await _controller.executeScript('document.cookie');
-      final cookieStr = cookieResult?.toString() ?? '';
+      final cookieStr = await _readDocumentCookie();
 
       if (cookieStr.isEmpty) {
         if (mounted) {
@@ -467,8 +497,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       }
 
       // 从 URL 提取 host
-      final uri = Uri.tryParse(_currentUrl);
-      final host = uri?.host ?? '';
+      final host = _currentHost();
       if (host.isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(

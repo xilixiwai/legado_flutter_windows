@@ -9,6 +9,7 @@ import '../../data/dao/cache_dao.dart';
 import '../../config/app_constants.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 
 class ReaderDrawer extends StatefulWidget {
   final List<dynamic> chapters;
@@ -488,7 +489,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                     title: Text(
-                      chapter.title,
+                      TextSanitizer.displayText(chapter.title),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
@@ -519,7 +520,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    chapter.title,
+                    TextSanitizer.displayText(chapter.title),
                     style: isCurrent
                         ? _chapterCurrentStyle
                         : _chapterNormalStyle,
@@ -594,14 +595,14 @@ class _ReaderDrawerState extends State<ReaderDrawer>
           dense: true,
           leading: const Icon(Icons.bookmark, color: Colors.amber, size: 20),
           title: Text(
-            bookmark.chapterName,
+            TextSanitizer.displayText(bookmark.chapterName),
             style: const TextStyle(fontSize: 13),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          subtitle: bookmark.content != null && bookmark.content!.isNotEmpty
+          subtitle: TextSanitizer.hasDisplayText(bookmark.content)
               ? Text(
-                  bookmark.content!,
+                  TextSanitizer.displayText(bookmark.content),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11),
@@ -738,13 +739,17 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                       final hit = _searchResults[index];
                       final isCurrent = index == _searchHitIndex;
                       final keyword = _searchController.text;
+                      final safeKeyword = TextSanitizer.displayText(keyword);
+                      final safePreview = TextSanitizer.displayText(
+                        hit.contextPreview,
+                      );
                       // 诊断：首个结果渲染时验证数据
                       if (index == 0) {
-                        final contains = hit.contextPreview
-                            .toLowerCase()
-                            .contains(keyword.toLowerCase());
+                        final contains = safePreview.toLowerCase().contains(
+                          safeKeyword.toLowerCase(),
+                        );
                         Logger.info(
-                          '[SearchItemUI] ch${hit.chapterIndex} contains=$contains preview="${hit.contextPreview.substring(0, hit.contextPreview.length.clamp(0, 60))}"',
+                          '[SearchItemUI] ch${hit.chapterIndex} contains=$contains preview="${safePreview.substring(0, safePreview.length.clamp(0, 60))}"',
                           tag: 'Search',
                         );
                       }
@@ -757,7 +762,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                         keyword: keyword,
                         onTap: () {
                           Logger.info(
-                            '[SearchItemClick] index=$index ch${hit.chapterIndex} hash=${hit.hashCode} preview="${hit.contextPreview.substring(0, hit.contextPreview.length.clamp(0, 60))}"',
+                            '[SearchItemClick] index=$index ch${hit.chapterIndex} hash=${hit.hashCode} preview="${safePreview.substring(0, safePreview.length.clamp(0, 60))}"',
                             tag: 'Search',
                           );
                           setState(() => _searchHitIndex = index);
@@ -824,7 +829,7 @@ class _SearchResultTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      hit.chapterTitle,
+                      TextSanitizer.displayText(hit.chapterTitle),
                       style: TextStyle(
                         fontSize: 11,
                         color: Colors.grey[500],
@@ -851,22 +856,25 @@ class _SearchResultTile extends StatelessWidget {
 
   // 诊断：记录前3次 _buildPreview 调用
   String _effectivePreview() {
-    if (keyword.isEmpty) return hit.contextPreview;
+    final safeKeyword = TextSanitizer.displayText(keyword);
+    final preview = TextSanitizer.displayText(hit.contextPreview);
+    final title = TextSanitizer.displayText(hit.chapterTitle);
+    if (safeKeyword.isEmpty) return preview;
 
-    final lowerKeyword = keyword.toLowerCase();
-    if (hit.contextPreview.toLowerCase().contains(lowerKeyword)) {
-      return hit.contextPreview;
+    final lowerKeyword = safeKeyword.toLowerCase();
+    if (preview.toLowerCase().contains(lowerKeyword)) {
+      return preview;
     }
 
-    if (hit.chapterTitle.toLowerCase().contains(lowerKeyword)) {
-      return '${hit.chapterTitle}\n${hit.contextPreview}';
+    if (title.toLowerCase().contains(lowerKeyword)) {
+      return '$title\n$preview';
     }
 
     Logger.warning(
       '[SearchPreview] keyword="$keyword" not found in preview/title: ch${hit.chapterIndex}',
       tag: 'Search',
     );
-    return hit.contextPreview;
+    return preview;
   }
 
   static int _previewLogCount = 0;
@@ -877,56 +885,62 @@ class _SearchResultTile extends StatelessWidget {
     String keyword, {
     bool highlightOnlyCurrent = false,
   }) {
+    final safeContext = TextSanitizer.displayText(context);
+    final safeKeyword = TextSanitizer.displayText(keyword);
+
     // 诊断：打印 _buildPreview 实际收到的文本
     if (_previewLogCount < 3) {
       _previewLogCount++;
       final contains =
-          keyword.isNotEmpty &&
-          context.toLowerCase().contains(keyword.toLowerCase());
+          safeKeyword.isNotEmpty &&
+          safeContext.toLowerCase().contains(safeKeyword.toLowerCase());
       Logger.info(
-        '[SearchTile] keyword="$keyword" contains=$contains input="${context.substring(0, context.length.clamp(0, 80))}"',
+        '[SearchTile] keyword="$safeKeyword" contains=$contains input="${safeContext.substring(0, safeContext.length.clamp(0, 80))}"',
         tag: 'Search',
       );
     }
 
-    if (keyword.isEmpty) {
+    if (safeKeyword.isEmpty) {
       return Text(
-        context,
+        safeContext,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 12, height: 1.15),
       );
     }
     final spans = <TextSpan>[];
-    final lower = context.toLowerCase();
-    final lowerKey = keyword.toLowerCase();
+    final lower = safeContext.toLowerCase();
+    final lowerKey = safeKeyword.toLowerCase();
     var lastEnd = 0;
     var start = 0;
     while (true) {
       final idx = lower.indexOf(lowerKey, start);
       if (idx == -1) break;
-      if (idx > lastEnd)
-        spans.add(TextSpan(text: context.substring(lastEnd, idx)));
+      if (idx > lastEnd) {
+        spans.add(TextSpan(text: safeContext.substring(lastEnd, idx)));
+      }
       spans.add(
         TextSpan(
-          text: context.substring(idx, idx + keyword.length),
+          text: safeContext.substring(idx, idx + safeKeyword.length),
           style: highlightOnlyCurrent
               ? const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)
               : const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
         ),
       );
-      lastEnd = idx + keyword.length;
+      lastEnd = idx + safeKeyword.length;
       start = lastEnd;
     }
-    if (lastEnd < context.length)
-      spans.add(TextSpan(text: context.substring(lastEnd)));
+    if (lastEnd < safeContext.length) {
+      spans.add(TextSpan(text: safeContext.substring(lastEnd)));
+    }
 
     // 诊断：打印最终渲染的文本拼接结果
     if (_previewLogCount <= 3) {
       final rendered = spans.map((s) => s.text ?? '').join();
       final highlightedCount = spans.where((s) => s.style != null).length;
-      final keywordIdx = rendered.toLowerCase().contains(keyword.toLowerCase())
-          ? rendered.toLowerCase().indexOf(keyword.toLowerCase())
+      final keywordIdx =
+          rendered.toLowerCase().contains(safeKeyword.toLowerCase())
+          ? rendered.toLowerCase().indexOf(safeKeyword.toLowerCase())
           : -1;
       Logger.info(
         '[SearchTileBuild] spans=${spans.length} highlighted=$highlightedCount len=${rendered.length} keywordAt=$keywordIdx',
@@ -943,7 +957,7 @@ class _SearchResultTile extends StatelessWidget {
           color: Colors.black87,
           height: 1.15,
         ),
-        children: spans.isEmpty ? [TextSpan(text: context)] : spans,
+        children: spans.isEmpty ? [TextSpan(text: safeContext)] : spans,
       ),
     );
   }

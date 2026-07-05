@@ -20,5 +20,16 @@ void main() {
 
       expect(TextSanitizer.wellFormedUtf16(input), input);
     });
+    test('displayText sanitizes nullable UI text', () {
+      final input = String.fromCharCodes([0x0041, 0xD800, 0x0042]);
+
+      expect(TextSanitizer.displayText(input), 'AB');
+      expect(TextSanitizer.displayText(null, fallback: '-'), '-');
+      expect(TextSanitizer.hasDisplayText(input), isTrue);
+      expect(
+        TextSanitizer.hasDisplayText(String.fromCharCode(0xD800)),
+        isFalse,
+      );
+    });
   });
 }

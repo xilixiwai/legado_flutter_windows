@@ -39,6 +39,15 @@ class TextSanitizer {
     return wellFormedUtf16(text);
   }
 
+  static String displayText(String? text, {String fallback = ''}) {
+    if (text == null) return fallback;
+    return wellFormedUtf16(text);
+  }
+
+  static bool hasDisplayText(String? text) {
+    return displayText(text).isNotEmpty;
+  }
+
   static bool _isHighSurrogate(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
 
   static bool _isLowSurrogate(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;

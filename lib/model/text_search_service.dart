@@ -1,4 +1,5 @@
 import '../utils/logger.dart';
+import '../utils/text_sanitizer.dart';
 
 class SearchHit {
   final int chapterIndex;
@@ -156,11 +157,11 @@ class TextSearchService {
         hits.add(
           SearchHit(
             chapterIndex: i,
-            chapterTitle: title,
+            chapterTitle: TextSanitizer.displayText(title),
             startOffset: start,
             endOffset: end,
-            matchedText: matchedText,
-            contextPreview: contextPreview,
+            matchedText: TextSanitizer.displayText(matchedText),
+            contextPreview: TextSanitizer.displayText(contextPreview),
             occurrenceIndex: occurrence,
           ),
         );
@@ -195,11 +196,11 @@ class TextSearchService {
         .map(
           (h) => SearchHit(
             chapterIndex: chapterIndex,
-            chapterTitle: chapterTitle,
+            chapterTitle: TextSanitizer.displayText(chapterTitle),
             startOffset: h.startOffset,
             endOffset: h.endOffset,
-            matchedText: h.matchedText,
-            contextPreview: h.contextPreview,
+            matchedText: TextSanitizer.displayText(h.matchedText),
+            contextPreview: TextSanitizer.displayText(h.contextPreview),
             occurrenceIndex: h.occurrenceIndex,
           ),
         )

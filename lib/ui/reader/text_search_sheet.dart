@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../model/text_search_service.dart';
+import '../../utils/text_sanitizer.dart';
 
 /// 正文搜索结果底部弹窗（支持增量搜索）
 class TextSearchSheet extends StatefulWidget {
@@ -364,7 +365,7 @@ class _TextSearchSheetState extends State<TextSearchSheet> {
             ),
           ),
           title: Text(
-            hit.chapterTitle,
+            TextSanitizer.displayText(hit.chapterTitle),
             style: TextStyle(
               fontSize: 11,
               color: Colors.grey[500],
@@ -393,32 +394,42 @@ class _TextSearchSheetState extends State<TextSearchSheet> {
   }
 
   void _goToNext() {
-    if (_displayResults.isEmpty || _currentIndex >= _displayResults.length - 1)
+    if (_displayResults.isEmpty ||
+        _currentIndex >= _displayResults.length - 1) {
       return;
+    }
     setState(() => _currentIndex++);
     widget.onJumpToHit(_displayResults[_currentIndex]);
   }
 
   String _previewForHit(SearchHit hit, String keyword) {
-    if (keyword.isEmpty) return hit.contextPreview;
+    final safeKeyword = TextSanitizer.displayText(keyword);
+    final preview = TextSanitizer.displayText(hit.contextPreview);
+    final title = TextSanitizer.displayText(hit.chapterTitle);
+    if (safeKeyword.isEmpty) {
+      return preview;
+    }
 
-    final lowerKeyword = keyword.toLowerCase();
-    if (hit.contextPreview.toLowerCase().contains(lowerKeyword)) {
-      return hit.contextPreview;
+    final lowerKeyword = safeKeyword.toLowerCase();
+    if (preview.toLowerCase().contains(lowerKeyword)) {
+      return preview;
     }
-    if (hit.chapterTitle.toLowerCase().contains(lowerKeyword)) {
-      return '${hit.chapterTitle}\n${hit.contextPreview}';
+    if (title.toLowerCase().contains(lowerKeyword)) {
+      return '$title\n$preview';
     }
-    return hit.contextPreview;
+    return preview;
   }
 
   Widget _buildHighlightedPreview(String context, String keyword) {
-    if (keyword.isEmpty)
-      return Text(context, maxLines: 2, overflow: TextOverflow.ellipsis);
+    final safeContext = TextSanitizer.displayText(context);
+    final safeKeyword = TextSanitizer.displayText(keyword);
+    if (safeKeyword.isEmpty) {
+      return Text(safeContext, maxLines: 2, overflow: TextOverflow.ellipsis);
+    }
 
     final spans = <TextSpan>[];
-    final lowerContext = context.toLowerCase();
-    final lowerKeyword = keyword.toLowerCase();
+    final lowerContext = safeContext.toLowerCase();
+    final lowerKeyword = safeKeyword.toLowerCase();
     var lastEnd = 0;
 
     var searchStart = 0;
@@ -427,23 +438,23 @@ class _TextSearchSheetState extends State<TextSearchSheet> {
       if (idx == -1) break;
 
       if (idx > lastEnd) {
-        spans.add(TextSpan(text: context.substring(lastEnd, idx)));
+        spans.add(TextSpan(text: safeContext.substring(lastEnd, idx)));
       }
       spans.add(
         TextSpan(
-          text: context.substring(idx, idx + keyword.length),
+          text: safeContext.substring(idx, idx + safeKeyword.length),
           style: const TextStyle(
             color: Colors.red,
             fontWeight: FontWeight.bold,
           ),
         ),
       );
-      lastEnd = idx + keyword.length;
+      lastEnd = idx + safeKeyword.length;
       searchStart = lastEnd;
     }
 
-    if (lastEnd < context.length) {
-      spans.add(TextSpan(text: context.substring(lastEnd)));
+    if (lastEnd < safeContext.length) {
+      spans.add(TextSpan(text: safeContext.substring(lastEnd)));
     }
 
     return RichText(
@@ -455,7 +466,7 @@ class _TextSearchSheetState extends State<TextSearchSheet> {
           color: Colors.black87,
           height: 1.4,
         ),
-        children: spans.isEmpty ? [TextSpan(text: context)] : spans,
+        children: spans.isEmpty ? [TextSpan(text: safeContext)] : spans,
       ),
     );
   }

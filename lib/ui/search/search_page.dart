@@ -6,6 +6,7 @@ import '../../providers/search_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../model/explore_url_item.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 import '../source/book_source_login_page.dart';
 import 'search_result_page.dart';
 import 'explore_page.dart';
@@ -292,6 +293,12 @@ class _SearchPageState extends State<SearchPage> {
                 itemBuilder: (context, index) {
                   final source = sources[index];
                   final isExpanded = _expandedSourceUrl == source.bookSourceUrl;
+                  final sourceName = TextSanitizer.displayText(
+                    source.bookSourceName,
+                  );
+                  final sourceGroup = TextSanitizer.displayText(
+                    source.bookSourceGroup,
+                  );
                   final exploreItems = ExploreUrlItem.parse(
                     source.exploreUrl,
                     source.bookSourceUrl,
@@ -308,20 +315,20 @@ class _SearchPageState extends State<SearchPage> {
                           leading: CircleAvatar(
                             backgroundColor: Colors.blue[100],
                             child: Text(
-                              source.bookSourceName.isNotEmpty
-                                  ? source.bookSourceName[0]
+                              sourceName.isNotEmpty
+                                  ? String.fromCharCode(sourceName.runes.first)
                                   : '?',
                               style: TextStyle(color: Colors.blue[700]),
                             ),
                           ),
                           title: Text(
-                            source.bookSourceName,
+                            sourceName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: source.bookSourceGroup != null
+                          subtitle: sourceGroup.isNotEmpty
                               ? Text(
-                                  source.bookSourceGroup!,
+                                  sourceGroup,
                                   style: const TextStyle(fontSize: 12),
                                 )
                               : null,

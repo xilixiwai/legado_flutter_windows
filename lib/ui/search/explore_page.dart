@@ -4,6 +4,7 @@ import '../../config/app_constants.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/web_book.dart';
+import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
 
 class ExplorePage extends StatefulWidget {
@@ -84,7 +85,11 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title ?? widget.source.bookSourceName),
+        title: Text(
+          TextSanitizer.displayText(
+            widget.title ?? widget.source.bookSourceName,
+          ),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -124,7 +129,7 @@ class _ExplorePageState extends State<ExplorePage> {
             Text('加载失败', style: TextStyle(color: Colors.grey[600])),
             const SizedBox(height: 8),
             Text(
-              _errorMsg,
+              TextSanitizer.displayText(_errorMsg),
               style: TextStyle(color: Colors.grey[500], fontSize: 12),
             ),
             const SizedBox(height: 16),
@@ -205,12 +210,19 @@ class _ExplorePageState extends State<ExplorePage> {
   }
 
   Widget _buildBookItem(SearchBook book) {
+    final name = TextSanitizer.displayText(book.name);
+    final author = TextSanitizer.displayText(book.author);
+    final kind = TextSanitizer.displayText(book.kind);
+    final latestChapterTitle = TextSanitizer.displayText(
+      book.latestChapterTitle,
+    );
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: ListTile(
         leading: _buildCover(book),
         title: Text(
-          book.name,
+          name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -218,20 +230,19 @@ class _ExplorePageState extends State<ExplorePage> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (book.author.isNotEmpty)
+            if (author.isNotEmpty)
               Text(
-                book.author,
+                author,
                 style: TextStyle(color: Colors.grey[600], fontSize: 12),
               ),
-            if (book.kind != null && book.kind!.isNotEmpty)
+            if (kind.isNotEmpty)
               Text(
-                book.kind!,
+                kind,
                 style: TextStyle(color: Colors.blue[600], fontSize: 11),
               ),
-            if (book.latestChapterTitle != null &&
-                book.latestChapterTitle!.isNotEmpty)
+            if (latestChapterTitle.isNotEmpty)
               Text(
-                '最新: ${book.latestChapterTitle}',
+                '最新: $latestChapterTitle',
                 style: TextStyle(color: Colors.grey[500], fontSize: 11),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

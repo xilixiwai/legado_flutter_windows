@@ -3,16 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_windows/webview_windows.dart';
+import '../../providers/book_source_provider.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
 import '../../model/subscription/subscription_parser.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_import_link_resolver.dart';
 
 /// 订阅源内容展示模式
 enum SourceMode {
-  articles,  // RSS/文章模式（有解析规则）
-  webView,   // 网页浏览模式（只有 URL）
+  articles, // RSS/文章模式（有解析规则）
+  webView, // 网页浏览模式（只有 URL）
 }
 
 class ArticleListPage extends StatefulWidget {
@@ -48,6 +50,8 @@ class _ArticleListPageState extends State<ArticleListPage> {
   String _webErrorMessage = '';
   String _currentUrl = '';
   bool _isLoadingPage = true;
+  String? _lastHandledBookSourceImportLink;
+  bool _isImportingBookSource = false;
 
   @override
   void initState() {
@@ -105,11 +109,14 @@ class _ArticleListPageState extends State<ArticleListPage> {
     final entry = _entries[index];
 
     // 判断是否使用 WebView 模式
-    final useWebView = entry.useWebView ||
-                       (_source?.enableJs ?? false) ||
-                       (_source?.articleListRule?.isEmpty ?? true);
+    final useWebView =
+        entry.useWebView ||
+        (_source?.enableJs ?? false) ||
+        (_source?.articleListRule?.isEmpty ?? true);
 
-    LogHelper.info('[订阅源] 加载地址: ${entry.name}, url=${entry.url}, webView=$useWebView');
+    LogHelper.info(
+      '[订阅源] 加载地址: ${entry.name}, url=${entry.url}, webView=$useWebView',
+    );
 
     if (useWebView) {
       setState(() => _mode = SourceMode.webView);
@@ -130,12 +137,12 @@ class _ArticleListPageState extends State<ArticleListPage> {
         await _webController!.initialize();
 
         // 设置弹窗策略：在同一窗口中打开（避免新窗口）
-        await _webController!.setPopupWindowPolicy(WebviewPopupWindowPolicy.sameWindow);
+        await _webController!.setPopupWindowPolicy(
+          WebviewPopupWindowPolicy.sameWindow,
+        );
 
         // 监听 URL 变化
-        _urlSubscription = _webController!.url.listen((url) {
-          if (mounted) setState(() => _currentUrl = url);
-        });
+        _urlSubscription = _webController!.url.listen(_handleWebViewUrlChanged);
 
         _isWebInitialized = true;
       }
@@ -157,6 +164,47 @@ class _ArticleListPageState extends State<ArticleListPage> {
           _isLoadingPage = false;
         });
       }
+    }
+  }
+
+  /// 处理 WebView URL 变化
+  void _handleWebViewUrlChanged(String url) {
+    if (SourceImportLinkResolver.isBookSourceImportLink(url)) {
+      unawaited(_importBookSourceFromProtocol(url));
+      return;
+    }
+
+    if (mounted) setState(() => _currentUrl = url);
+  }
+
+  Future<void> _importBookSourceFromProtocol(String link) async {
+    if (_isImportingBookSource || _lastHandledBookSourceImportLink == link) {
+      return;
+    }
+
+    _isImportingBookSource = true;
+    _lastHandledBookSourceImportLink = link;
+
+    final provider = context.read<BookSourceProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      await _webController?.stop();
+      final count = await provider.importFromOnlineLink(link);
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('成功导入 $count 个书源')));
+    } catch (e) {
+      LogHelper.error('[订阅源] 阅读协议书源导入失败', error: e);
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('导入书源失败: $e')));
+    } finally {
+      _isImportingBookSource = false;
+    }
+
+    try {
+      await _webController?.goBack();
+    } catch (_) {
+      // Some protocol navigations do not enter WebView history.
     }
   }
 
@@ -189,7 +237,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
           if (_entries.length > 1) _buildSourceTabs(),
           // 内容区域
           Expanded(
-            child: _mode == SourceMode.articles ? _buildArticleView() : _buildWebView(),
+            child: _mode == SourceMode.articles
+                ? _buildArticleView()
+                : _buildWebView(),
           ),
         ],
       ),
@@ -249,14 +299,20 @@ class _ArticleListPageState extends State<ArticleListPage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     if (source.useWebView)
-                      Icon(Icons.language, size: 14, color: isSelected ? Colors.white : Colors.grey),
+                      Icon(
+                        Icons.language,
+                        size: 14,
+                        color: isSelected ? Colors.white : Colors.grey,
+                      ),
                     if (source.useWebView) const SizedBox(width: 4),
                     Text(
                       source.name,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: isSelected ? Colors.white : Colors.grey[700],
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                         fontSize: 13,
                       ),
                     ),
@@ -276,14 +332,20 @@ class _ArticleListPageState extends State<ArticleListPage> {
       actions: [
         // 模式切换按钮
         IconButton(
-          icon: Icon(_mode == SourceMode.webView ? Icons.article : Icons.language),
+          icon: Icon(
+            _mode == SourceMode.webView ? Icons.article : Icons.language,
+          ),
           tooltip: _mode == SourceMode.webView ? '切换到解析模式' : '切换到 WebView',
           onPressed: () => _toggleMode(),
         ),
         // 刷新按钮
         IconButton(
           icon: _mode == SourceMode.webView && _isLoadingPage
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
               : const Icon(Icons.refresh),
           tooltip: '刷新',
           onPressed: () {
@@ -313,9 +375,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('无法打开: $url')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('无法打开: $url')));
       }
     }
   }
@@ -371,10 +433,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
         children: [
           CircularProgressIndicator(),
           SizedBox(height: 16),
-          Text(
-            '加载中...',
-            style: TextStyle(color: Colors.grey, fontSize: 14),
-          ),
+          Text('加载中...', style: TextStyle(color: Colors.grey, fontSize: 14)),
         ],
       ),
     );
@@ -460,7 +519,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               SizedBox(height: 8),
-              Text('加载更多...', style: TextStyle(color: Colors.grey, fontSize: 13)),
+              Text(
+                '加载更多...',
+                style: TextStyle(color: Colors.grey, fontSize: 13),
+              ),
             ],
           ),
         ),
@@ -475,9 +537,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
             onPressed: () => provider.loadMore(_currentEntry.url),
             icon: const Icon(Icons.expand_more, size: 20),
             label: const Text('加载更多'),
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.blue,
-            ),
+            style: TextButton.styleFrom(foregroundColor: Colors.blue),
           ),
         ),
       );
@@ -489,11 +549,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 40,
-              height: 1,
-              color: Colors.grey[300],
-            ),
+            Container(width: 40, height: 1, color: Colors.grey[300]),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 12),
               child: Text(
@@ -501,11 +557,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
                 style: TextStyle(color: Colors.grey, fontSize: 12),
               ),
             ),
-            Container(
-              width: 40,
-              height: 1,
-              color: Colors.grey[300],
-            ),
+            Container(width: 40, height: 1, color: Colors.grey[300]),
           ],
         ),
       );
@@ -515,15 +567,16 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   /// 构建文章卡片
-  Widget _buildArticleCard(SubscriptionArticle article, SubscriptionProvider provider) {
+  Widget _buildArticleCard(
+    SubscriptionArticle article,
+    SubscriptionProvider provider,
+  ) {
     final isRead = article.isRead;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
         onTap: () => _openArticle(article, provider),
         onLongPress: () => _showArticleActions(article, provider),
@@ -554,7 +607,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
                       article.title,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: isRead ? FontWeight.normal : FontWeight.w600,
+                        fontWeight: isRead
+                            ? FontWeight.normal
+                            : FontWeight.w600,
                         color: isRead ? Colors.grey[600] : null,
                         height: 1.3,
                       ),
@@ -566,12 +621,17 @@ class _ArticleListPageState extends State<ArticleListPage> {
                   if (article.isStarred)
                     Padding(
                       padding: const EdgeInsets.only(left: 8),
-                      child: Icon(Icons.star, size: 18, color: Colors.amber[600]),
+                      child: Icon(
+                        Icons.star,
+                        size: 18,
+                        color: Colors.amber[600],
+                      ),
                     ),
                 ],
               ),
               // 描述
-              if (article.description != null && article.description!.isNotEmpty)
+              if (article.description != null &&
+                  article.description!.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8, left: 0),
                   child: Text(
@@ -592,7 +652,11 @@ class _ArticleListPageState extends State<ArticleListPage> {
                   children: [
                     // 时间
                     if (article.publishTime > 0) ...[
-                      Icon(Icons.access_time, size: 14, color: Colors.grey[400]),
+                      Icon(
+                        Icons.access_time,
+                        size: 14,
+                        color: Colors.grey[400],
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         _formatTime(article.publishTime),
@@ -601,7 +665,11 @@ class _ArticleListPageState extends State<ArticleListPage> {
                     ],
                     const Spacer(),
                     // 箭头图标
-                    Icon(Icons.chevron_right, size: 18, color: Colors.grey[300]),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: Colors.grey[300],
+                    ),
                   ],
                 ),
               ),
@@ -612,7 +680,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
     );
   }
 
-  void _openArticle(SubscriptionArticle article, SubscriptionProvider provider) {
+  void _openArticle(
+    SubscriptionArticle article,
+    SubscriptionProvider provider,
+  ) {
     if (!article.isRead) {
       provider.markAsRead(article.sourceUrl, article.articleUrl, true);
     }
@@ -640,7 +711,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
                   Expanded(
                     child: Text(
                       article.title,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -657,12 +731,16 @@ class _ArticleListPageState extends State<ArticleListPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (article.description != null && article.description!.isNotEmpty)
+                    if (article.description != null &&
+                        article.description!.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 16),
                         child: Text(
                           article.description!,
-                          style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey[600],
+                          ),
                         ),
                       ),
                     if (article.content != null && article.content!.isNotEmpty)
@@ -690,7 +768,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
     );
   }
 
-  void _showArticleActions(SubscriptionArticle article, SubscriptionProvider provider) {
+  void _showArticleActions(
+    SubscriptionArticle article,
+    SubscriptionProvider provider,
+  ) {
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -700,22 +781,34 @@ class _ArticleListPageState extends State<ArticleListPage> {
             Material(
               color: Colors.transparent,
               child: ListTile(
-                leading: Icon(article.isRead ? Icons.visibility_off : Icons.visibility),
+                leading: Icon(
+                  article.isRead ? Icons.visibility_off : Icons.visibility,
+                ),
                 title: Text(article.isRead ? '标记未读' : '标记已读'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  provider.markAsRead(article.sourceUrl, article.articleUrl, !article.isRead);
+                  provider.markAsRead(
+                    article.sourceUrl,
+                    article.articleUrl,
+                    !article.isRead,
+                  );
                 },
               ),
             ),
             Material(
               color: Colors.transparent,
               child: ListTile(
-                leading: Icon(article.isStarred ? Icons.star_border : Icons.star),
+                leading: Icon(
+                  article.isStarred ? Icons.star_border : Icons.star,
+                ),
                 title: Text(article.isStarred ? '取消收藏' : '收藏'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  provider.toggleStar(article.sourceUrl, article.articleUrl, !article.isStarred);
+                  provider.toggleStar(
+                    article.sourceUrl,
+                    article.articleUrl,
+                    !article.isStarred,
+                  );
                 },
               ),
             ),

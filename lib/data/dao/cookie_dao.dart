@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/cookies_table.dart';
+import '../../utils/source_cookie_store.dart';
 
 part 'cookie_dao.g.dart';
 
@@ -19,10 +20,13 @@ class CookieDao extends DatabaseAccessor<AppDatabase> with _$CookieDaoMixin {
 
   Future<bool> updateCookie(CookiesCompanion cookie) => update(cookies).replace(cookie);
 
-  Future<int> deleteCookie(String host) =>
-      (delete(cookies)..where((t) => t.host.equals(host))).go();
+  Future<int> deleteCookie(String host) {
+    SourceCookieStore.remove(host);
+    return (delete(cookies)..where((t) => t.host.equals(host))).go();
+  }
 
   Future<void> saveCookie(String host, String cookieStr) async {
+    SourceCookieStore.save(host, cookieStr);
     final existing = await getCookieByHost(host);
     if (existing != null) {
       await (update(cookies)..where((t) => t.host.equals(host)))
@@ -35,7 +39,10 @@ class CookieDao extends DatabaseAccessor<AppDatabase> with _$CookieDaoMixin {
     }
   }
 
-  Future<void> deleteAllCookies() => delete(cookies).go();
+  Future<void> deleteAllCookies() {
+    SourceCookieStore.replaceAll({});
+    return delete(cookies).go();
+  }
 
   Future<List<Cooky>> getCookiesByDomain(String domain) =>
       (select(cookies)..where((t) => t.host.like('%$domain%'))).get();

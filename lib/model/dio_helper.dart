@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
+import '../utils/source_cookie_store.dart';
 
 /// 统一的 Dio 工厂，提供默认超时配置、Cookie 支持和请求频率控制
 class DioHelper {
@@ -34,6 +35,15 @@ class DioHelper {
     dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
         await _waitForInterval();
+        final hasCookieHeader = options.headers.keys.any(
+          (key) => key.toLowerCase() == 'cookie',
+        );
+        if (!hasCookieHeader) {
+          final cookie = SourceCookieStore.cookieForUrl(options.uri.toString());
+          if (cookie != null && cookie.isNotEmpty) {
+            options.headers['Cookie'] = cookie;
+          }
+        }
         handler.next(options);
       },
     ));

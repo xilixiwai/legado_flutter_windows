@@ -9,9 +9,10 @@ import '../utils/url_utils.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
+import 'dio_helper.dart';
 
 class BookInfoService {
-  static final Dio _dio = Dio();
+  static final Dio _dio = DioHelper.create();
 
   static Future<Book?> getBookInfo({
     required BookSource source,

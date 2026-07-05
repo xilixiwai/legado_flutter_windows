@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/entities/book_source.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 
 class BookSourceLoginPage extends StatefulWidget {
   final BookSource source;
@@ -23,11 +24,18 @@ class BookSourceLoginPage extends StatefulWidget {
 class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   final WebviewController _controller = WebviewController();
   StreamSubscription<String>? _urlSubscription;
+  StreamSubscription<LoadingState>? _loadingSubscription;
+  StreamSubscription<WebErrorStatus>? _loadErrorSubscription;
+  StreamSubscription<HistoryChanged>? _historySubscription;
   bool _isInitialized = false;
+  bool _isLoadingPage = false;
   bool _hasError = false;
   String _errorMessage = '';
+  String? _loadErrorMessage;
   String _currentUrl = '';
   bool _isSaving = false;
+  bool _canGoBack = false;
+  bool _canGoForward = false;
 
   @override
   void initState() {
@@ -38,23 +46,62 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<void> _initWebView() async {
+    final loginUrl = _resolveLoginUrl();
+    if (loginUrl == null) {
+      if (mounted) {
+        setState(() {
+          _hasError = true;
+          _errorMessage = '该书源未配置有效登录地址';
+        });
+      }
+      return;
+    }
+
     try {
       await _controller.initialize();
+      await _controller.setPopupWindowPolicy(
+        WebviewPopupWindowPolicy.sameWindow,
+      );
+      await _controller.setUserAgent(_loginUserAgent());
+
       _urlSubscription = _controller.url.listen((url) {
-        if (mounted) setState(() => _currentUrl = url);
+        if (mounted) {
+          setState(() => _currentUrl = TextSanitizer.wellFormedUtf16(url));
+        }
+      });
+      _loadingSubscription = _controller.loadingState.listen((state) {
+        if (!mounted) return;
+        setState(() {
+          _isLoadingPage = state == LoadingState.loading;
+          if (state == LoadingState.navigationCompleted) {
+            _isInitialized = true;
+          }
+        });
+      });
+      _loadErrorSubscription = _controller.onLoadError.listen((status) {
+        if (!mounted) return;
+        setState(() {
+          _isLoadingPage = false;
+          _loadErrorMessage = '页面加载失败：${status.name}';
+        });
+      });
+      _historySubscription = _controller.historyChanged.listen((history) {
+        if (!mounted) return;
+        setState(() {
+          _canGoBack = history.canGoBack;
+          _canGoForward = history.canGoForward;
+        });
       });
 
-      final loginUrl = widget.source.loginUrl ?? '';
-      if (loginUrl.isEmpty) {
-        if (mounted) setState(() {
-          _hasError = true;
-          _errorMessage = '该书源未配置登录地址';
-        });
-        return;
-      }
-
       await _controller.loadUrl(loginUrl);
-      if (mounted) setState(() => _isInitialized = true);
+      if (mounted) {
+        setState(() {
+          _currentUrl = loginUrl;
+          _isInitialized = true;
+          _isLoadingPage = true;
+          _loadErrorMessage = null;
+        });
+      }
     } catch (e) {
       LogHelper.error('[登录] WebView 初始化失败', error: e);
       if (mounted) {
@@ -69,6 +116,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   @override
   void dispose() {
     _urlSubscription?.cancel();
+    _loadingSubscription?.cancel();
+    _loadErrorSubscription?.cancel();
+    _historySubscription?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -77,7 +127,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('登录 - ${widget.source.bookSourceName}'),
+        title: Text(
+          '登录 - ${TextSanitizer.wellFormedUtf16(widget.source.bookSourceName)}',
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: '返回',
@@ -86,10 +138,27 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         actions: [
           if (_isInitialized)
             IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new),
+              tooltip: '后退',
+              onPressed: _canGoBack ? () => _controller.goBack() : null,
+            ),
+          if (_isInitialized)
+            IconButton(
+              icon: const Icon(Icons.arrow_forward_ios),
+              tooltip: '前进',
+              onPressed: _canGoForward ? () => _controller.goForward() : null,
+            ),
+          if (_isInitialized)
+            IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: '刷新',
               onPressed: () => _controller.reload(),
             ),
+          IconButton(
+            icon: const Icon(Icons.open_in_browser),
+            tooltip: '外部浏览器打开',
+            onPressed: _openInBrowser,
+          ),
           IconButton(
             icon: const Icon(Icons.paste),
             tooltip: '手动输入 Cookie',
@@ -98,7 +167,11 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           if (_isInitialized)
             IconButton(
               icon: _isSaving
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                   : const Icon(Icons.save),
               tooltip: '保存登录状态',
               onPressed: _isSaving ? null : _saveCookies,
@@ -122,12 +195,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
             ElevatedButton.icon(
               icon: const Icon(Icons.open_in_browser),
               label: const Text('用外部浏览器打开'),
-              onPressed: () {
-                final url = widget.source.loginUrl;
-                if (url != null && url.isNotEmpty) {
-                  launchUrl(Uri.parse(url));
-                }
-              },
+              onPressed: _openInBrowser,
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
@@ -165,7 +233,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _currentUrl,
+                  _currentUrl.isNotEmpty
+                      ? _currentUrl
+                      : (_resolveLoginUrl() ?? ''),
                   style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -176,7 +246,42 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ),
         // WebView
         Expanded(
-          child: Webview(_controller),
+          child: Stack(
+            children: [
+              Webview(_controller),
+              if (_isLoadingPage)
+                const Align(
+                  alignment: Alignment.topCenter,
+                  child: LinearProgressIndicator(minHeight: 2),
+                ),
+              if (_loadErrorMessage != null)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 12,
+                  child: Material(
+                    color: Colors.orange[50],
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Icon(Icons.warning_amber, color: Colors.orange[800]),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(_loadErrorMessage!)),
+                          IconButton(
+                            icon: const Icon(Icons.close),
+                            tooltip: '关闭',
+                            onPressed: () =>
+                                setState(() => _loadErrorMessage = null),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
         // 底部提示
         Container(
@@ -197,6 +302,45 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ),
       ],
     );
+  }
+
+  String? _resolveLoginUrl() {
+    var raw = TextSanitizer.wellFormedUtf16(
+      widget.source.loginUrl ?? '',
+    ).trim();
+    if (raw.isEmpty) return null;
+    raw = _stripUrlOptions(raw);
+    if (raw.startsWith('//')) return 'https:$raw';
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+
+    final base = Uri.tryParse(widget.source.bookSourceUrl);
+    if (base == null || !base.hasScheme) return null;
+    return base.resolve(raw).toString();
+  }
+
+  String _stripUrlOptions(String url) {
+    final optionStart = RegExp(r',\s*\{').firstMatch(url);
+    if (optionStart == null) return url;
+    return url.substring(0, optionStart.start).trim();
+  }
+
+  String _loginUserAgent() {
+    final header = widget.source.header;
+    if (header != null && header.isNotEmpty) {
+      final match = RegExp(
+        r'''["']?User-Agent["']?\s*[:=]\s*["']?([^"',\n\r}]+)''',
+        caseSensitive: false,
+      ).firstMatch(header);
+      final ua = match?.group(1)?.trim();
+      if (ua != null && ua.isNotEmpty) return ua;
+    }
+    return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+  }
+
+  Future<void> _openInBrowser() async {
+    final url = _resolveLoginUrl();
+    if (url == null) return;
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
   void _showManualCookieDialog() {
@@ -254,9 +398,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
               LogHelper.info('[登录] 手动保存 Cookie: $host');
               if (ctx.mounted) Navigator.pop(ctx);
               if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Cookie 已保存 ($host)')),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('Cookie 已保存 ($host)')));
                 Future.delayed(const Duration(seconds: 1), () {
                   if (mounted) Navigator.pop(context, true);
                 });
@@ -279,9 +423,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
       if (cookieStr.isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('未获取到 Cookie，请先完成登录')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('未获取到 Cookie，请先完成登录')));
         }
         return;
       }
@@ -291,9 +435,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       final host = uri?.host ?? '';
       if (host.isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('无法解析域名')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('无法解析域名')));
         }
         return;
       }
@@ -303,9 +447,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       LogHelper.info('[登录] Cookie 已保存: $host');
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('登录状态已保存 ($host)')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('登录状态已保存 ($host)')));
         // 延迟关闭，让用户看到提示
         Future.delayed(const Duration(seconds: 1), () {
           if (mounted) Navigator.pop(context, true);
@@ -314,9 +458,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     } catch (e) {
       LogHelper.error('[登录] 保存 Cookie 失败', error: e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('保存失败: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('保存失败: $e')));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);

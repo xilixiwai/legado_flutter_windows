@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import '../data/database/app_database.dart' as db show BookSource;
 import '../data/database/app_database.dart' hide BookSource;
 import '../data/dao/book_source_dao.dart';
+import '../data/dao/cookie_dao.dart';
 import '../utils/logger.dart';
 import '../utils/text_sanitizer.dart';
+import '../utils/source_cookie_store.dart';
 import '../data/entities/book_source.dart';
 
 enum BookSourceSort { name, url, group, updateTime, custom }
@@ -24,7 +26,19 @@ class BookSourceProvider extends ChangeNotifier {
 
   BookSourceProvider(this._database) {
     _dao = BookSourceDao(_database);
+    _syncSavedCookies();
     loadSources();
+  }
+
+  Future<void> _syncSavedCookies() async {
+    try {
+      final cookies = await CookieDao(_database).getAllCookies();
+      SourceCookieStore.replaceAll({
+        for (final cookie in cookies) cookie.host: cookie.cookie,
+      });
+    } catch (e) {
+      LogHelper.warning('同步已保存 Cookie 失败', error: e);
+    }
   }
 
   List<BookSource> get sources => _filteredSources;

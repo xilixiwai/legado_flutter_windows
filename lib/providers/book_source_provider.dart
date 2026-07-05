@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
-import '../data/database/app_database.dart' as db show AppDatabase, BookSource;
+import '../data/database/app_database.dart' as db show BookSource;
 import '../data/database/app_database.dart' hide BookSource;
 import '../data/dao/book_source_dao.dart';
 import '../utils/logger.dart';
+import '../utils/text_sanitizer.dart';
 import '../data/entities/book_source.dart';
 
 enum BookSourceSort { name, url, group, updateTime, custom }
@@ -50,7 +51,7 @@ class BookSourceProvider extends ChangeNotifier {
   }
 
   BookSource _fromDbModel(db.BookSource dbSource) {
-    return BookSource(
+    return _sanitizeSource(BookSource(
       bookSourceUrl: dbSource.bookSourceUrl,
       bookSourceName: dbSource.bookSourceName,
       bookSourceGroup: dbSource.bookSourceGroup,
@@ -82,7 +83,7 @@ class BookSourceProvider extends ChangeNotifier {
       ruleContent: dbSource.ruleContent,
       ruleReview: dbSource.ruleReview,
       charset: dbSource.charset,
-    );
+    ));
   }
 
   void setSearchQuery(String query) {
@@ -146,12 +147,13 @@ class BookSourceProvider extends ChangeNotifier {
 
   Future<void> addSource(BookSource source) async {
     try {
-      await _dao.insertOrReplaceBookSource(_toCompanion(source));
-      final index = _sources.indexWhere((s) => s.bookSourceUrl == source.bookSourceUrl);
+      final cleanSource = _sanitizeSource(source);
+      await _dao.insertOrReplaceBookSource(_toCompanion(cleanSource));
+      final index = _sources.indexWhere((s) => s.bookSourceUrl == cleanSource.bookSourceUrl);
       if (index >= 0) {
-        _sources[index] = source;
+        _sources[index] = cleanSource;
       } else {
-        _sources.add(source);
+        _sources.add(cleanSource);
       }
       _applyFilters();
       notifyListeners();
@@ -163,11 +165,12 @@ class BookSourceProvider extends ChangeNotifier {
 
   Future<void> updateSource(BookSource source, {String? oldUrl}) async {
     try {
-      final urlToMatch = oldUrl ?? source.bookSourceUrl;
-      await _dao.updateBookSource(_toUpdateCompanion(source), urlToMatch);
+      final cleanSource = _sanitizeSource(source);
+      final urlToMatch = oldUrl ?? cleanSource.bookSourceUrl;
+      await _dao.updateBookSource(_toUpdateCompanion(cleanSource), urlToMatch);
       final index = _sources.indexWhere((s) => s.bookSourceUrl == urlToMatch);
       if (index >= 0) {
-        _sources[index] = source;
+        _sources[index] = cleanSource;
         _applyFilters();
         notifyListeners();
       }
@@ -235,6 +238,7 @@ class BookSourceProvider extends ChangeNotifier {
       final List<dynamic> jsonList = json.decode(jsonStr);
       final sources = jsonList
           .map((json) => BookSource.fromJson(json as Map<String, dynamic>))
+          .map(_sanitizeSource)
           .toList();
 
       await _dao.importBookSources(sources.map((s) => _toCompanion(s)).toList());
@@ -334,6 +338,35 @@ class BookSourceProvider extends ChangeNotifier {
       ruleContent: Value(source.ruleContent),
       ruleReview: Value(source.ruleReview),
       charset: Value(source.charset),
+    );
+  }
+
+  BookSource _sanitizeSource(BookSource source) {
+    return source.copyWith(
+      bookSourceUrl: TextSanitizer.wellFormedUtf16(source.bookSourceUrl),
+      bookSourceName: TextSanitizer.wellFormedUtf16(source.bookSourceName),
+      bookSourceGroup: TextSanitizer.wellFormedUtf16OrNull(source.bookSourceGroup),
+      bookUrlPattern: TextSanitizer.wellFormedUtf16OrNull(source.bookUrlPattern),
+      jsLib: TextSanitizer.wellFormedUtf16OrNull(source.jsLib),
+      concurrentRate: TextSanitizer.wellFormedUtf16OrNull(source.concurrentRate),
+      header: TextSanitizer.wellFormedUtf16OrNull(source.header),
+      loginUrl: TextSanitizer.wellFormedUtf16OrNull(source.loginUrl),
+      loginUi: TextSanitizer.wellFormedUtf16OrNull(source.loginUi),
+      loginCheckJs: TextSanitizer.wellFormedUtf16OrNull(source.loginCheckJs),
+      coverDecodeJs: TextSanitizer.wellFormedUtf16OrNull(source.coverDecodeJs),
+      bookSourceComment: TextSanitizer.wellFormedUtf16OrNull(source.bookSourceComment),
+      variableComment: TextSanitizer.wellFormedUtf16OrNull(source.variableComment),
+      exploreUrl: TextSanitizer.wellFormedUtf16OrNull(source.exploreUrl),
+      exploreScreen: TextSanitizer.wellFormedUtf16OrNull(source.exploreScreen),
+      searchUrl: TextSanitizer.wellFormedUtf16OrNull(source.searchUrl),
+      ruleExplore: TextSanitizer.wellFormedUtf16OrNull(source.ruleExplore),
+      ruleSearch: TextSanitizer.wellFormedUtf16OrNull(source.ruleSearch),
+      ruleBookInfo: TextSanitizer.wellFormedUtf16OrNull(source.ruleBookInfo),
+      ruleToc: TextSanitizer.wellFormedUtf16OrNull(source.ruleToc),
+      ruleContent: TextSanitizer.wellFormedUtf16OrNull(source.ruleContent),
+      ruleReview: TextSanitizer.wellFormedUtf16OrNull(source.ruleReview),
+      charset: TextSanitizer.wellFormedUtf16OrNull(source.charset),
+      variable: TextSanitizer.wellFormedUtf16OrNull(source.variable),
     );
   }
 }

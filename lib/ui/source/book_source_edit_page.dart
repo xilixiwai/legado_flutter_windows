@@ -17,6 +17,7 @@ import '../../model/dio_helper.dart';
 import '../../model/web_book.dart';
 import '../../providers/book_source_provider.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 import '../../utils/url_utils.dart';
 import 'rule_form_editor.dart';
 
@@ -64,20 +65,20 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
     _tabController = TabController(length: 5, vsync: this);
 
     final source = widget.source;
-    _urlController = TextEditingController(text: source?.bookSourceUrl ?? '');
-    _nameController = TextEditingController(text: source?.bookSourceName ?? '');
-    _groupController = TextEditingController(text: source?.bookSourceGroup ?? '');
-    _commentController = TextEditingController(text: source?.bookSourceComment ?? '');
-    _headerController = TextEditingController(text: source?.header ?? '');
-    _loginUrlController = TextEditingController(text: source?.loginUrl ?? '');
-    _charsetController = TextEditingController(text: source?.charset ?? 'UTF-8');
-    _searchUrlController = TextEditingController(text: source?.searchUrl ?? '');
-    _exploreUrlController = TextEditingController(text: source?.exploreUrl ?? '');
-    _ruleSearchController = TextEditingController(text: source?.ruleSearch ?? '');
-    _ruleBookInfoController = TextEditingController(text: source?.ruleBookInfo ?? '');
-    _ruleTocController = TextEditingController(text: source?.ruleToc ?? '');
-    _ruleContentController = TextEditingController(text: source?.ruleContent ?? '');
-    _ruleExploreController = TextEditingController(text: source?.ruleExplore ?? '');
+    _urlController = TextEditingController(text: _safeText(source?.bookSourceUrl));
+    _nameController = TextEditingController(text: _safeText(source?.bookSourceName));
+    _groupController = TextEditingController(text: _safeText(source?.bookSourceGroup));
+    _commentController = TextEditingController(text: _safeText(source?.bookSourceComment));
+    _headerController = TextEditingController(text: _safeText(source?.header));
+    _loginUrlController = TextEditingController(text: _safeText(source?.loginUrl));
+    _charsetController = TextEditingController(text: _safeText(source?.charset, fallback: 'UTF-8'));
+    _searchUrlController = TextEditingController(text: _safeText(source?.searchUrl));
+    _exploreUrlController = TextEditingController(text: _safeText(source?.exploreUrl));
+    _ruleSearchController = TextEditingController(text: _safeText(source?.ruleSearch));
+    _ruleBookInfoController = TextEditingController(text: _safeText(source?.ruleBookInfo));
+    _ruleTocController = TextEditingController(text: _safeText(source?.ruleToc));
+    _ruleContentController = TextEditingController(text: _safeText(source?.ruleContent));
+    _ruleExploreController = TextEditingController(text: _safeText(source?.ruleExplore));
 
     _testHtmlController = TextEditingController();
     _testRuleController = TextEditingController();
@@ -142,15 +143,15 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       }
 
       // 基本信息字段
-      _urlController.text = data['bookSourceUrl']?.toString() ?? '';
-      _nameController.text = data['bookSourceName']?.toString() ?? '';
-      _groupController.text = data['bookSourceGroup']?.toString() ?? '';
-      _commentController.text = data['bookSourceComment']?.toString() ?? '';
-      _headerController.text = data['header']?.toString() ?? '';
-      _loginUrlController.text = data['loginUrl']?.toString() ?? '';
-      _charsetController.text = data['charset']?.toString() ?? 'UTF-8';
-      _searchUrlController.text = data['searchUrl']?.toString() ?? '';
-      _exploreUrlController.text = data['exploreUrl']?.toString() ?? '';
+      _urlController.text = _safeText(data['bookSourceUrl']);
+      _nameController.text = _safeText(data['bookSourceName']);
+      _groupController.text = _safeText(data['bookSourceGroup']);
+      _commentController.text = _safeText(data['bookSourceComment']);
+      _headerController.text = _safeText(data['header']);
+      _loginUrlController.text = _safeText(data['loginUrl']);
+      _charsetController.text = _safeText(data['charset'], fallback: 'UTF-8');
+      _searchUrlController.text = _safeText(data['searchUrl']);
+      _exploreUrlController.text = _safeText(data['exploreUrl']);
 
       // 布尔和数字字段
       _enabled = data['enabled'] ?? true;
@@ -177,11 +178,11 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
           ruleSearchStr = jsonEncode(searchRule);
         }
       }
-      _ruleSearchController.text = ruleSearchStr;
-      _ruleBookInfoController.text = _extractRule(data, 'ruleBookInfo');
-      _ruleTocController.text = _extractRule(data, 'ruleToc');
-      _ruleContentController.text = _extractRule(data, 'ruleContent');
-      _ruleExploreController.text = _extractRule(data, 'ruleExplore');
+      _ruleSearchController.text = TextSanitizer.wellFormedUtf16(ruleSearchStr);
+      _ruleBookInfoController.text = TextSanitizer.wellFormedUtf16(_extractRule(data, 'ruleBookInfo'));
+      _ruleTocController.text = TextSanitizer.wellFormedUtf16(_extractRule(data, 'ruleToc'));
+      _ruleContentController.text = TextSanitizer.wellFormedUtf16(_extractRule(data, 'ruleContent'));
+      _ruleExploreController.text = TextSanitizer.wellFormedUtf16(_extractRule(data, 'ruleExplore'));
 
       LogHelper.info('[导入] 解析书源 JSON 成功: ${_nameController.text}');
 
@@ -211,6 +212,11 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         ),
       );
     }
+  }
+
+  String _safeText(Object? value, {String fallback = ''}) {
+    if (value == null) return fallback;
+    return TextSanitizer.wellFormedUtf16(value.toString());
   }
 
   /// 提取规则字段（支持嵌套对象或 JSON 字符串）
@@ -967,18 +973,27 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   BookSource _buildCurrentSource() {
     return BookSource(
-      bookSourceUrl: _urlController.text.trim(),
-      bookSourceName: _nameController.text.trim(),
-      header: _headerController.text.trim().isNotEmpty ? _headerController.text.trim() : null,
-      searchUrl: _searchUrlController.text.trim().isNotEmpty ? _searchUrlController.text.trim() : null,
-      exploreUrl: _exploreUrlController.text.trim().isNotEmpty ? _exploreUrlController.text.trim() : null,
-      ruleSearch: _ruleSearchController.text.trim().isNotEmpty ? _ruleSearchController.text.trim() : null,
-      ruleBookInfo: _ruleBookInfoController.text.trim().isNotEmpty ? _ruleBookInfoController.text.trim() : null,
-      ruleToc: _ruleTocController.text.trim().isNotEmpty ? _ruleTocController.text.trim() : null,
-      ruleContent: _ruleContentController.text.trim().isNotEmpty ? _ruleContentController.text.trim() : null,
-      ruleExplore: _ruleExploreController.text.trim().isNotEmpty ? _ruleExploreController.text.trim() : null,
-      charset: _charsetController.text.trim().isNotEmpty ? _charsetController.text.trim() : null,
+      bookSourceUrl: _safeControllerText(_urlController),
+      bookSourceName: _safeControllerText(_nameController),
+      header: _safeOptionalControllerText(_headerController),
+      searchUrl: _safeOptionalControllerText(_searchUrlController),
+      exploreUrl: _safeOptionalControllerText(_exploreUrlController),
+      ruleSearch: _safeOptionalControllerText(_ruleSearchController),
+      ruleBookInfo: _safeOptionalControllerText(_ruleBookInfoController),
+      ruleToc: _safeOptionalControllerText(_ruleTocController),
+      ruleContent: _safeOptionalControllerText(_ruleContentController),
+      ruleExplore: _safeOptionalControllerText(_ruleExploreController),
+      charset: _safeOptionalControllerText(_charsetController),
     );
+  }
+
+  String _safeControllerText(TextEditingController controller) {
+    return TextSanitizer.wellFormedUtf16(controller.text.trim());
+  }
+
+  String? _safeOptionalControllerText(TextEditingController controller) {
+    final value = _safeControllerText(controller);
+    return value.isNotEmpty ? value : null;
   }
 
   void _runRuleTest() {
@@ -1277,8 +1292,8 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       return;
     }
 
-    final newUrl = _urlController.text.trim();
-    final newName = _nameController.text.trim();
+    final newUrl = _safeControllerText(_urlController);
+    final newName = _safeControllerText(_nameController);
 
     BookSource source;
     if (widget.source != null) {
@@ -1287,18 +1302,18 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       source = orig.copyWith(
         bookSourceUrl: newUrl,
         bookSourceName: newName,
-        bookSourceGroup: _groupController.text.trim().isNotEmpty ? _groupController.text.trim() : null,
-        bookSourceComment: _commentController.text.trim().isNotEmpty ? _commentController.text.trim() : null,
-        header: _headerController.text.trim().isNotEmpty ? _headerController.text.trim() : null,
-        loginUrl: _loginUrlController.text.trim().isNotEmpty ? _loginUrlController.text.trim() : null,
-        charset: _charsetController.text.trim().isNotEmpty ? _charsetController.text.trim() : null,
-        searchUrl: _searchUrlController.text.trim().isNotEmpty ? _searchUrlController.text.trim() : null,
-        exploreUrl: _exploreUrlController.text.trim().isNotEmpty ? _exploreUrlController.text.trim() : null,
-        ruleSearch: _ruleSearchController.text.trim().isNotEmpty ? _ruleSearchController.text.trim() : null,
-        ruleBookInfo: _ruleBookInfoController.text.trim().isNotEmpty ? _ruleBookInfoController.text.trim() : null,
-        ruleToc: _ruleTocController.text.trim().isNotEmpty ? _ruleTocController.text.trim() : null,
-        ruleContent: _ruleContentController.text.trim().isNotEmpty ? _ruleContentController.text.trim() : null,
-        ruleExplore: _ruleExploreController.text.trim().isNotEmpty ? _ruleExploreController.text.trim() : null,
+        bookSourceGroup: _safeOptionalControllerText(_groupController),
+        bookSourceComment: _safeOptionalControllerText(_commentController),
+        header: _safeOptionalControllerText(_headerController),
+        loginUrl: _safeOptionalControllerText(_loginUrlController),
+        charset: _safeOptionalControllerText(_charsetController),
+        searchUrl: _safeOptionalControllerText(_searchUrlController),
+        exploreUrl: _safeOptionalControllerText(_exploreUrlController),
+        ruleSearch: _safeOptionalControllerText(_ruleSearchController),
+        ruleBookInfo: _safeOptionalControllerText(_ruleBookInfoController),
+        ruleToc: _safeOptionalControllerText(_ruleTocController),
+        ruleContent: _safeOptionalControllerText(_ruleContentController),
+        ruleExplore: _safeOptionalControllerText(_ruleExploreController),
         enabled: _enabled,
         enabledExplore: _enabledExplore,
         bookSourceType: _bookSourceType,
@@ -1308,18 +1323,18 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       source = BookSource(
         bookSourceUrl: newUrl,
         bookSourceName: newName,
-        bookSourceGroup: _groupController.text.trim().isNotEmpty ? _groupController.text.trim() : null,
-        bookSourceComment: _commentController.text.trim().isNotEmpty ? _commentController.text.trim() : null,
-        header: _headerController.text.trim().isNotEmpty ? _headerController.text.trim() : null,
-        loginUrl: _loginUrlController.text.trim().isNotEmpty ? _loginUrlController.text.trim() : null,
-        charset: _charsetController.text.trim().isNotEmpty ? _charsetController.text.trim() : null,
-        searchUrl: _searchUrlController.text.trim().isNotEmpty ? _searchUrlController.text.trim() : null,
-        exploreUrl: _exploreUrlController.text.trim().isNotEmpty ? _exploreUrlController.text.trim() : null,
-        ruleSearch: _ruleSearchController.text.trim().isNotEmpty ? _ruleSearchController.text.trim() : null,
-        ruleBookInfo: _ruleBookInfoController.text.trim().isNotEmpty ? _ruleBookInfoController.text.trim() : null,
-        ruleToc: _ruleTocController.text.trim().isNotEmpty ? _ruleTocController.text.trim() : null,
-        ruleContent: _ruleContentController.text.trim().isNotEmpty ? _ruleContentController.text.trim() : null,
-        ruleExplore: _ruleExploreController.text.trim().isNotEmpty ? _ruleExploreController.text.trim() : null,
+        bookSourceGroup: _safeOptionalControllerText(_groupController),
+        bookSourceComment: _safeOptionalControllerText(_commentController),
+        header: _safeOptionalControllerText(_headerController),
+        loginUrl: _safeOptionalControllerText(_loginUrlController),
+        charset: _safeOptionalControllerText(_charsetController),
+        searchUrl: _safeOptionalControllerText(_searchUrlController),
+        exploreUrl: _safeOptionalControllerText(_exploreUrlController),
+        ruleSearch: _safeOptionalControllerText(_ruleSearchController),
+        ruleBookInfo: _safeOptionalControllerText(_ruleBookInfoController),
+        ruleToc: _safeOptionalControllerText(_ruleTocController),
+        ruleContent: _safeOptionalControllerText(_ruleContentController),
+        ruleExplore: _safeOptionalControllerText(_ruleExploreController),
         enabled: _enabled,
         enabledExplore: _enabledExplore,
         bookSourceType: _bookSourceType,

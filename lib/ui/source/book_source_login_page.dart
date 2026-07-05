@@ -73,16 +73,25 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         if (!mounted) return;
         setState(() {
           _isLoadingPage = state == LoadingState.loading;
+          if (state == LoadingState.loading) {
+            _loadErrorMessage = null;
+          }
           if (state == LoadingState.navigationCompleted) {
             _isInitialized = true;
+            _loadErrorMessage = null;
           }
         });
       });
       _loadErrorSubscription = _controller.onLoadError.listen((status) {
         if (!mounted) return;
+        LogHelper.warning(
+          '[登录] WebView 加载错误: ${status.name}, currentUrl=$_currentUrl, initialized=$_isInitialized',
+        );
         setState(() {
           _isLoadingPage = false;
-          _loadErrorMessage = '页面加载失败：${status.name}';
+          _loadErrorMessage = _shouldShowLoadError(status)
+              ? '页面加载失败：${_friendlyLoadError(status)}'
+              : null;
         });
       });
       _historySubscription = _controller.historyChanged.listen((history) {
@@ -335,6 +344,41 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       if (ua != null && ua.isNotEmpty) return ua;
     }
     return 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+  }
+
+  bool _shouldShowLoadError(WebErrorStatus status) {
+    switch (status) {
+      case WebErrorStatus.WebErrorStatusUnknown:
+        return false;
+      case WebErrorStatus.WebErrorStatusOperationCanceled:
+      case WebErrorStatus.WebErrorStatusConnectionAborted:
+        return !_isInitialized && _currentUrl.isEmpty;
+      default:
+        return true;
+    }
+  }
+
+  String _friendlyLoadError(WebErrorStatus status) {
+    switch (status) {
+      case WebErrorStatus.WebErrorStatusServerUnreachable:
+      case WebErrorStatus.WebErrorStatusCannotConnect:
+      case WebErrorStatus.WebErrorStatusDisconnected:
+        return '无法连接到服务器';
+      case WebErrorStatus.WebErrorStatusTimeout:
+        return '连接超时';
+      case WebErrorStatus.WebErrorStatusHostNameNotResolved:
+        return '域名解析失败';
+      case WebErrorStatus.WebErrorStatusValidAuthenticationCredentialsRequired:
+        return '需要登录认证';
+      case WebErrorStatus.WebErrorStatusCertificateCommonNameIsIncorrect:
+      case WebErrorStatus.WebErrorStatusCertificateExpired:
+      case WebErrorStatus.WebErrorStatusClientCertificateContainsErrors:
+      case WebErrorStatus.WebErrorStatusCertificateRevoked:
+      case WebErrorStatus.WebErrorStatusCertificateIsInvalid:
+        return '证书错误';
+      default:
+        return status.name;
+    }
   }
 
   Future<void> _openInBrowser() async {

@@ -1,3 +1,8 @@
+﻿@Skip('本地章节解析手动调试测试，不参与常规 flutter test。')
+library;
+
+// ignore_for_file: avoid_print, curly_braces_in_flow_control_structures
+
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/model/local_book/txt_parser.dart';

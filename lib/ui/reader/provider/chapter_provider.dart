@@ -170,6 +170,7 @@ class PageProvider {
             pageIndex: pageIndex,
             chapterIndex: chapterIndex,
             chapterTitle: chapterTitle,
+            startOffset: currentLines.isNotEmpty ? currentLines.first.startOffset : 0,
             pageHeight: pageHeight,
             pageWidth: pageWidth,
           ));
@@ -190,6 +191,7 @@ class PageProvider {
         pageIndex: pageIndex,
         chapterIndex: chapterIndex,
         chapterTitle: chapterTitle,
+        startOffset: currentLines.isNotEmpty ? currentLines.first.startOffset : 0,
         pageHeight: pageHeight,
         pageWidth: pageWidth,
       ));
@@ -279,6 +281,7 @@ class PageProvider {
 
     var currentChars = <TextChar>[];
     var currentWidth = 0.0;
+    var currentLineStartOffset = globalOffset;
 
     // 添加缩进
     if (indent.isNotEmpty) {
@@ -298,9 +301,18 @@ class PageProvider {
       if (currentWidth + charWidth > contentWidth && currentChars.isNotEmpty) {
         // 检查中文断行规则
         if (_shouldBreakBefore(char, currentChars.last.char)) {
-          lines.add(_createLine(currentChars, fontSize, paragraph.isTitle, width: currentWidth));
+          lines.add(
+            _createLine(
+              currentChars,
+              fontSize,
+              paragraph.isTitle,
+              width: currentWidth,
+              startOffset: currentLineStartOffset,
+            ),
+          );
           currentChars = [];
           currentWidth = 0;
+          currentLineStartOffset = globalOffset + i;
         }
       }
 
@@ -315,13 +327,27 @@ class PageProvider {
 
     // 添加最后一行
     if (currentChars.isNotEmpty) {
-      lines.add(_createLine(currentChars, fontSize, paragraph.isTitle, width: currentWidth));
+      lines.add(
+        _createLine(
+          currentChars,
+          fontSize,
+          paragraph.isTitle,
+          width: currentWidth,
+          startOffset: currentLineStartOffset,
+        ),
+      );
     }
 
     return lines;
   }
 
-  TextLine _createLine(List<TextChar> chars, double fontSize, bool isTitle, {double? width}) {
+  TextLine _createLine(
+    List<TextChar> chars,
+    double fontSize,
+    bool isTitle, {
+    double? width,
+    int startOffset = 0,
+  }) {
     final double lineWidth = width ?? chars.fold<double>(0.0, (sum, c) => sum + c.width);
     final lineHeight = isTitle ? config.actualLineHeight * 1.3 : config.actualLineHeight;
 
@@ -329,6 +355,7 @@ class PageProvider {
       chars: chars,
       lineHeight: lineHeight,
       lineWidth: lineWidth,
+      startOffset: startOffset,
       isTitle: isTitle,
     );
   }

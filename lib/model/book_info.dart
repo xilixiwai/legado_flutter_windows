@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:charset/charset.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
 import '../data/entities/search_book.dart';
@@ -8,9 +9,10 @@ import '../utils/url_utils.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
+import 'dio_helper.dart';
 
 class BookInfoService {
-  static final Dio _dio = Dio();
+  static final Dio _dio = DioHelper.create();
 
   static Future<Book?> getBookInfo({
     required BookSource source,
@@ -18,11 +20,27 @@ class BookInfoService {
   }) async {
     LogHelper.bookInfoStart(bookUrl, source.bookSourceName);
 
+    // 调试：检查 bookUrl 协议
+    LogHelper.debug('[BookInfo] 原始 bookUrl: $bookUrl');
+    if (bookUrl.startsWith('qb://') || bookUrl.startsWith('qqbrowser://')) {
+      LogHelper.warning('[BookInfo] 检测到非HTTP协议: $bookUrl');
+      LogHelper.warning('[BookInfo] 书源: ${source.bookSourceName}');
+      LogHelper.warning('[BookInfo] 书源URL: ${source.bookSourceUrl}');
+    }
+
     try {
+      // 检查 URL 是否是 HTTP/HTTPS 协议
+      if (!bookUrl.startsWith('http://') && !bookUrl.startsWith('https://')) {
+        LogHelper.error('[BookInfo] 不支持的URL协议: $bookUrl');
+        LogHelper.error('[BookInfo] 需要书源规则将 qb:// 转换为 HTTP URL');
+        return null;
+      }
+
       LogHelper.networkRequest('GET', bookUrl);
       final response = await _fetchUrl(
         url: bookUrl,
         header: source.header,
+        charset: source.charset,
       );
 
       if (response == null) {
@@ -256,6 +274,7 @@ class BookInfoService {
   static Future<String?> _fetchUrl({
     required String url,
     String? header,
+    String? charset,
   }) async {
     try {
       final headers = Map<String, dynamic>.from(_defaultHeaders);
@@ -267,18 +286,103 @@ class BookInfoService {
       final options = Options(
         headers: headers,
         receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.bytes,
+        validateStatus: (_) => true,
       );
 
       final response = await _dio.get(url, options: options);
 
-      LogHelper.networkResponse(url, response.statusCode ?? 0, response.data?.toString().length ?? 0);
+      final decoded = _decodeResponseData(
+        response.data,
+        charset: _sourceResponseCharset(charset),
+        contentType: response.headers.value(Headers.contentTypeHeader),
+      );
 
-      return response.data?.toString();
+      LogHelper.networkResponse(url, response.statusCode ?? 0, decoded?.length ?? 0);
+
+      if ((response.statusCode ?? 0) >= 400) {
+        LogHelper.warning('[BookInfo] 非成功状态码: ${response.statusCode} | $url');
+      }
+
+      return decoded;
     } catch (e, stackTrace) {
       LogHelper.networkError(url, e);
       LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
       return null;
     }
+  }
+
+  static String? _decodeResponseData(
+    dynamic data, {
+    String? charset,
+    String? contentType,
+  }) {
+    if (data == null) return null;
+    if (data is String) return data;
+    if (data is Map) return json.encode(data);
+
+    final bytes = data is List<int>
+        ? data
+        : data is List
+        ? data.every((e) => e is int)
+              ? data.cast<int>()
+              : null
+        : null;
+    if (bytes == null && data is List) return json.encode(data);
+    if (bytes == null) return data.toString();
+    if (bytes.isEmpty) return '';
+
+    final charsetName =
+        _normalizeCharset(charset) ??
+        _charsetFromContentType(contentType) ??
+        _charsetFromHtml(bytes);
+    return _decodeBytes(bytes, charsetName);
+  }
+
+  static String _decodeBytes(List<int> bytes, String? charsetName) {
+    switch (_normalizeCharset(charsetName)) {
+      case 'gbk':
+      case 'gb2312':
+      case 'gb18030':
+        return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'latin1':
+      case 'iso-8859-1':
+        return latin1.decode(bytes, allowInvalid: true);
+      default:
+        return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
+  static String? _charsetFromContentType(String? contentType) {
+    if (contentType == null) return null;
+    final match = RegExp(
+      r"""charset\s*=\s*["']?([^;"']+)""",
+      caseSensitive: false,
+    ).firstMatch(contentType);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _charsetFromHtml(List<int> bytes) {
+    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
+    final match = RegExp(
+      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
+      caseSensitive: false,
+    ).firstMatch(sample);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _normalizeCharset(String? charset) {
+    final value = charset?.trim().toLowerCase();
+    if (value == null || value.isEmpty || value == 'auto' || value == '自动检测') {
+      return null;
+    }
+    return value.replaceAll('_', '-');
+  }
+
+  static String? _sourceResponseCharset(String? charset) {
+    final normalized = _normalizeCharset(charset);
+    if (normalized == 'utf-8' || normalized == 'utf8') return null;
+    return normalized;
   }
 
   static Map<String, dynamic> _parseHeaders(String? header) {
@@ -433,7 +537,9 @@ class BookInfoService {
       if (ruleStr.contains('{{')) {
         final result = _resolveTemplate(rule, ruleStr);
         if (result.isEmpty) {
-          LogHelper.debugOnce('字段 $fieldName 模板解析结果为空, 规则: $ruleStr');
+          if (!_isOptionalMetadataField(fieldName)) {
+            LogHelper.debugOnce('字段 $fieldName 模板解析结果为空, 规则: $ruleStr');
+          }
         } else {
           LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
         }
@@ -453,7 +559,9 @@ class BookInfoService {
       final result = rule.getString(cleanRule);
 
       if (result.isEmpty) {
-        LogHelper.debugOnce('字段 $fieldName 解析结果为空, 规则: $cleanRule');
+        if (!_isOptionalMetadataField(fieldName)) {
+          LogHelper.debugOnce('字段 $fieldName 解析结果为空, 规则: $cleanRule');
+        }
       } else {
         LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
       }
@@ -463,6 +571,13 @@ class BookInfoService {
       LogHelper.error('字段 $fieldName 解析失败', error: e, stackTrace: stackTrace);
       return '';
     }
+  }
+
+  static bool _isOptionalMetadataField(String fieldName) {
+    return fieldName == 'wordCount' ||
+        fieldName == 'kind' ||
+        fieldName == 'tag' ||
+        fieldName == 'lastChapter';
   }
 
   /// 解析包含内嵌 {{...}} 模板的规则字符串

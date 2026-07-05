@@ -28,7 +28,11 @@ class JsRuntime {
       if (result.stringResult.contains('ReferenceError') ||
           result.stringResult.contains('SyntaxError') ||
           result.stringResult.contains('TypeError')) {
-        Logger.module('js', '执行异常: ${result.stringResult.length > 100 ? '${result.stringResult.substring(0, 100)}...' : result.stringResult}', tag: 'Js');
+        Logger.module(
+          'js',
+          '执行异常: ${result.stringResult.length > 100 ? '${result.stringResult.substring(0, 100)}...' : result.stringResult}',
+          tag: 'Js',
+        );
       }
       return result.stringResult;
     } catch (e) {
@@ -37,12 +41,57 @@ class JsRuntime {
     }
   }
 
+  dynamic evaluateWithContext(
+    String code, {
+    Map<String, dynamic> globals = const {},
+    String Function(String url)? onAjax,
+  }) {
+    final channelName =
+        'JavaAjax_${DateTime.now().microsecondsSinceEpoch}_${identityHashCode(this)}';
+    try {
+      for (final entry in globals.entries) {
+        setGlobal(entry.key, entry.value);
+      }
+
+      if (onAjax != null) {
+        _runtime.onMessage(channelName, (args) {
+          try {
+            final list = args is List ? args : json.decode(args.toString());
+            final url = list is List && list.isNotEmpty
+                ? list.first.toString()
+                : '';
+            return onAjax(url);
+          } catch (e) {
+            Logger.warning('JS ajax 回调失败', tag: 'Js', error: e);
+            return '';
+          }
+        });
+        final escapedChannel = json.encode(channelName);
+        evaluate('''
+          if (typeof java === "undefined" || java === null) { var java = {}; }
+          java.ajax = function(url) {
+            return sendMessage($escapedChannel, JSON.stringify([String(url)])) || "";
+          };
+          java.get = java.ajax;
+        ''');
+      }
+
+      return evaluate(code);
+    } finally {
+      JavascriptRuntime
+          .channelFunctionsRegistered[_runtime.getEngineInstanceId()]
+          ?.remove(channelName);
+      clearGlobals();
+    }
+  }
+
   void setGlobal(String name, dynamic value) {
     _globalVars[name] = value;
     // 对于字符串，直接设置，不进行 JSON 编码
     if (value is String) {
       // 使用 JSON 编码确保字符串中的特殊字符被正确处理
-      final escapedValue = value.replaceAll('\\', '\\\\')
+      final escapedValue = value
+          .replaceAll('\\', '\\\\')
           .replaceAll("'", "\\'")
           .replaceAll('\n', '\\n')
           .replaceAll('\r', '\\r')
@@ -61,7 +110,9 @@ class JsRuntime {
   /// 清除所有用户注入的全局变量（复用时调用）
   void clearGlobals() {
     for (final key in _globalVars.keys) {
-      evaluate('if (typeof $key !== "undefined") { try { delete $key; } catch(e) {} }');
+      evaluate(
+        'if (typeof $key !== "undefined") { try { delete $key; } catch(e) {} }',
+      );
     }
     _globalVars.clear();
   }

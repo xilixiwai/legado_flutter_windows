@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 
 class PathUtils {
   static String? _projectRoot;
+  static bool _directoriesReady = false;
 
   static void init() {
     _projectRoot = Directory.current.path;
@@ -20,9 +21,11 @@ class PathUtils {
   static String get dbPath => p.join(dataDir, 'legado.db');
 
   static Future<void> ensureDirectories() async {
+    if (_directoriesReady) return;
     await Directory(dataDir).create(recursive: true);
     await Directory(cacheDir).create(recursive: true);
     await Directory(logDir).create(recursive: true);
+    _directoriesReady = true;
     print('[PathUtils] 目录已创建: data=$dataDir, cache=$cacheDir, logs=$logDir');
   }
 

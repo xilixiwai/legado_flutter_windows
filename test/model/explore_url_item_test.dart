@@ -1,0 +1,51 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/model/explore_url_item.dart';
+
+void main() {
+  group('ExploreUrlItem', () {
+    test('parses text categories compatible with upstream Legado', () {
+      final result = ExploreUrlItem.parse(
+        '排行::/top/allvisit_1/\n完本::/top/fullflag_1/',
+        'http://wap.ujxsw.org',
+      );
+
+      expect(result.length, 2);
+      expect(result.first.title, '排行');
+      expect(result.first.url, 'http://wap.ujxsw.org/top/allvisit_1/');
+      expect(result[1].title, '完本');
+    });
+
+    test('parses group headers and && separators', () {
+      final result = ExploreUrlItem.parse(
+        '排行榜&&总榜::/top/allvisit_1/&&分类&&玄幻::/xuanhuan/',
+        'http://wap.ujxsw.org',
+      );
+
+      expect(result.length, 4);
+      expect(result.first.isHeader, isTrue);
+      expect(result[1].url, 'http://wap.ujxsw.org/top/allvisit_1/');
+      expect(result[2].isHeader, isTrue);
+      expect(result[3].title, '玄幻');
+    });
+
+    test('parses json categories and resolves relative urls', () {
+      final result = ExploreUrlItem.parse(
+        '[{"title":"排行","url":"/top/allvisit_1/"}]',
+        'http://wap.ujxsw.org',
+      );
+
+      expect(result.single.title, '排行');
+      expect(result.single.url, 'http://wap.ujxsw.org/top/allvisit_1/');
+    });
+
+    test('keeps page template markers when resolving relative urls', () {
+      final result = ExploreUrlItem.parse(
+        '[{"title":"榜单","url":"/top/allvisit_{{page}}/"}]',
+        'http://wap.ujxsw.org/##@鱼',
+      );
+
+      expect(result.single.url, 'http://wap.ujxsw.org/top/allvisit_{{page}}/');
+      expect(result.single.url, isNot(contains('%7B%7Bpage%7D%7D')));
+    });
+  });
+}

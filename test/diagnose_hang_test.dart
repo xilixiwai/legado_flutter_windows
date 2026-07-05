@@ -1,3 +1,6 @@
+﻿@Skip('临时诊断测试，不参与常规 flutter test。')
+library;
+
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -88,8 +91,6 @@ void main() {
   });
 
   testWidgets('诊断4: MaterialApp + Stack + CustomPaint 是否正常', (tester) async {
-    bool buildDone = false;
-
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -111,7 +112,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     diag('诊断4: MaterialApp+Stack+CustomPaint pump done');
     expect(find.text('test content'), findsOneWidget);
-    buildDone = true;
     diag('诊断4: find.text passes');
   });
 

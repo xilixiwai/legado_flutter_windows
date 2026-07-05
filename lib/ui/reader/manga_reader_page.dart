@@ -12,6 +12,7 @@ import '../../model/book_content.dart';
 import '../../providers/chapter_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 
 /// 漫画翻页模式
 enum MangaPageMode {
@@ -124,7 +125,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     _verticalScrollController?.dispose();
 
     if (_pageMode == MangaPageMode.horizontalPage) {
-      _horizontalPageController = PageController(initialPage: _currentPageIndex);
+      _horizontalPageController = PageController(
+        initialPage: _currentPageIndex,
+      );
     } else {
       _verticalScrollController = ScrollController();
     }
@@ -170,7 +173,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         return;
       }
 
-      _currentChapterIndex = _currentChapterIndex.clamp(0, _chapters.length - 1);
+      _currentChapterIndex = _currentChapterIndex.clamp(
+        0,
+        _chapters.length - 1,
+      );
       await _loadChapterImages(_currentChapterIndex);
     } catch (e) {
       LogHelper.error('[漫画阅读器] 初始化失败', error: e);
@@ -212,17 +218,18 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
       // 从网络获取图片 URL
       if (widget.source != null) {
-        final imageUrls = await BookContentService.getChapterImages(
-          source: widget.source!,
-          book: widget.book,
-          chapter: chapter,
-        ).timeout(
-          Duration(seconds: MangaDefaults.imageLoadTimeout),
-          onTimeout: () {
-            LogHelper.warning('[漫画阅读器] 获取图片超时');
-            return <String>[];
-          },
-        );
+        final imageUrls =
+            await BookContentService.getChapterImages(
+              source: widget.source!,
+              book: widget.book,
+              chapter: chapter,
+            ).timeout(
+              Duration(seconds: MangaDefaults.imageLoadTimeout),
+              onTimeout: () {
+                LogHelper.warning('[漫画阅读器] 获取图片超时');
+                return <String>[];
+              },
+            );
 
         // 检查是否已切换章节
         if (_isDisposed || generation != _chapterLoadGeneration) return;
@@ -286,11 +293,14 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
     // 防抖处理：延迟预加载
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(Duration(milliseconds: MangaDefaults.debounceDuration), () {
-      if (!_isDisposed) {
-        _preloadImagesAroundCurrentPage(index);
-      }
-    });
+    _debounceTimer = Timer(
+      Duration(milliseconds: MangaDefaults.debounceDuration),
+      () {
+        if (!_isDisposed) {
+          _preloadImagesAroundCurrentPage(index);
+        }
+      },
+    );
   }
 
   void _goToNextPage() {
@@ -305,10 +315,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       }
     } else {
       // 垂直滚动模式：滚动一屏
-      if (_verticalScrollController != null && _verticalScrollController!.hasClients) {
-        final viewportHeight = _verticalScrollController!.position.viewportDimension;
+      if (_verticalScrollController != null &&
+          _verticalScrollController!.hasClients) {
+        final viewportHeight =
+            _verticalScrollController!.position.viewportDimension;
         final maxScroll = _verticalScrollController!.position.maxScrollExtent;
-        final target = (_verticalScrollController!.offset + viewportHeight).clamp(0.0, maxScroll);
+        final target = (_verticalScrollController!.offset + viewportHeight)
+            .clamp(0.0, maxScroll);
 
         if (target >= maxScroll - 10) {
           // 接近底部，切换下一章
@@ -316,7 +329,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         } else {
           _verticalScrollController!.animateTo(
             target,
-            duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
+            duration: Duration(
+              milliseconds: MangaDefaults.pageAnimationDuration,
+            ),
             curve: Curves.easeInOut,
           );
         }
@@ -336,12 +351,12 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       }
     } else {
       // 垂直滚动模式：向上滚动一屏
-      if (_verticalScrollController != null && _verticalScrollController!.hasClients) {
-        final viewportHeight = _verticalScrollController!.position.viewportDimension;
-        final target = (_verticalScrollController!.offset - viewportHeight).clamp(
-          0.0,
-          _verticalScrollController!.position.maxScrollExtent,
-        );
+      if (_verticalScrollController != null &&
+          _verticalScrollController!.hasClients) {
+        final viewportHeight =
+            _verticalScrollController!.position.viewportDimension;
+        final target = (_verticalScrollController!.offset - viewportHeight)
+            .clamp(0.0, _verticalScrollController!.position.maxScrollExtent);
 
         if (target <= 0 && _verticalScrollController!.offset <= 10) {
           // 接近顶部，切换上一章
@@ -349,7 +364,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         } else {
           _verticalScrollController!.animateTo(
             target,
-            duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
+            duration: Duration(
+              milliseconds: MangaDefaults.pageAnimationDuration,
+            ),
             curve: Curves.easeInOut,
           );
         }
@@ -466,7 +483,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   void _scrollVertical(double delta) {
-    if (_verticalScrollController != null && _verticalScrollController!.hasClients) {
+    if (_verticalScrollController != null &&
+        _verticalScrollController!.hasClients) {
       final target = (_verticalScrollController!.offset + delta).clamp(
         0.0,
         _verticalScrollController!.position.maxScrollExtent,
@@ -503,10 +521,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   void _showSnackBar(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 1),
-      ),
+      SnackBar(content: Text(message), duration: const Duration(seconds: 1)),
     );
   }
 
@@ -519,7 +534,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   // ==================== 预加载 ====================
 
   void _preloadImagesAroundCurrentPage(int currentIndex) {
-    final start = (currentIndex - _preloadCount).clamp(0, _imageUrls.length - 1);
+    final start = (currentIndex - _preloadCount).clamp(
+      0,
+      _imageUrls.length - 1,
+    );
     final end = (currentIndex + _preloadCount).clamp(0, _imageUrls.length - 1);
 
     for (int i = start; i <= end; i++) {
@@ -568,7 +586,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
 
         // 检查是否已切换章节
-        if (imageUrls.isNotEmpty && !_isDisposed && generation == _chapterLoadGeneration) {
+        if (imageUrls.isNotEmpty &&
+            !_isDisposed &&
+            generation == _chapterLoadGeneration) {
           _chapterImageCache[nextIndex] = imageUrls;
           setState(() {
             _chapters[nextIndex] = nextChapter.copyWith(imageUrls: imageUrls);
@@ -601,7 +621,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
 
         // 检查是否已切换章节
-        if (imageUrls.isNotEmpty && !_isDisposed && generation == _chapterLoadGeneration) {
+        if (imageUrls.isNotEmpty &&
+            !_isDisposed &&
+            generation == _chapterLoadGeneration) {
           _chapterImageCache[prevIndex] = imageUrls;
           setState(() {
             _chapters[prevIndex] = prevChapter.copyWith(imageUrls: imageUrls);
@@ -641,7 +663,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       }
     });
 
-    _showSnackBar(mode == MangaPageMode.verticalScroll ? '已切换到垂直滚动模式' : '已切换到水平翻页模式');
+    _showSnackBar(
+      mode == MangaPageMode.verticalScroll ? '已切换到垂直滚动模式' : '已切换到水平翻页模式',
+    );
   }
 
   // ==================== 构建 UI ====================
@@ -683,9 +707,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       left: 0,
       right: 0,
       child: Container(
-        padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top,
-        ),
+        padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
         color: Colors.black87,
         child: Row(
           children: [
@@ -697,7 +719,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
             // 章节标题
             Expanded(
               child: Text(
-                chapter.title,
+                TextSanitizer.displayText(chapter.title),
                 style: const TextStyle(color: Colors.white, fontSize: 14),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -719,7 +741,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
             IconButton(
               icon: const Icon(Icons.skip_next, color: Colors.white),
               tooltip: '下一章',
-              onPressed: _currentChapterIndex < _chapters.length - 1 ? _goToNextChapter : null,
+              onPressed: _currentChapterIndex < _chapters.length - 1
+                  ? _goToNextChapter
+                  : null,
             ),
           ],
         ),
@@ -763,7 +787,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                   icon: _pageMode == MangaPageMode.verticalScroll
                       ? Icons.view_agenda
                       : Icons.view_carousel,
-                  label: _pageMode == MangaPageMode.verticalScroll ? '垂直' : '水平',
+                  label: _pageMode == MangaPageMode.verticalScroll
+                      ? '垂直'
+                      : '水平',
                   onTap: () {
                     _switchPageMode(
                       _pageMode == MangaPageMode.verticalScroll
@@ -788,7 +814,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                 _buildMenuButton(
                   icon: Icons.skip_next,
                   label: '下一章',
-                  onTap: _currentChapterIndex < _chapters.length - 1 ? _goToNextChapter : null,
+                  onTap: _currentChapterIndex < _chapters.length - 1
+                      ? _goToNextChapter
+                      : null,
                 ),
               ],
             ),
@@ -871,12 +899,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.image_not_supported, size: 64, color: Colors.white54),
-            const SizedBox(height: 16),
-            const Text(
-              '该章节没有图片',
-              style: TextStyle(color: Colors.white54),
+            const Icon(
+              Icons.image_not_supported,
+              size: 64,
+              color: Colors.white54,
             ),
+            const SizedBox(height: 16),
+            const Text('该章节没有图片', style: TextStyle(color: Colors.white54)),
             const SizedBox(height: 16),
             if (_currentChapterIndex < _chapters.length - 1)
               ElevatedButton(
@@ -970,7 +999,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.broken_image, size: 48, color: Colors.white54),
+                    const Icon(
+                      Icons.broken_image,
+                      size: 48,
+                      color: Colors.white54,
+                    ),
                     const SizedBox(height: 8),
                     const Text(
                       '图片加载失败',
@@ -1012,12 +1045,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.broken_image, size: 64, color: Colors.white54),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '图片加载失败',
-                    style: TextStyle(color: Colors.white54),
+                  const Icon(
+                    Icons.broken_image,
+                    size: 64,
+                    color: Colors.white54,
                   ),
+                  const SizedBox(height: 8),
+                  const Text('图片加载失败', style: TextStyle(color: Colors.white54)),
                   const SizedBox(height: 8),
                   ElevatedButton(
                     onPressed: () => setState(() {}),
@@ -1053,7 +1087,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   /// 根据 URL 获取请求头
   Map<String, String> _getHeadersForUrl(String url) {
     final headers = <String, String>{
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
     };
 
     try {

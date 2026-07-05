@@ -83,6 +83,22 @@ void main() {
       });
     });
 
+    group('search url building', () {
+      test('buildSearchUrl supports {{key}} and {key}', () {
+        final modern = AnalyzeUrl.buildSearchUrl(
+          searchUrl: 'https://example.com/search?q={{key}}',
+          keyword: 'test query',
+        );
+        expect(modern, 'https://example.com/search?q=test%20query');
+
+        final legacy = AnalyzeUrl.buildSearchUrl(
+          searchUrl: 'https://example.com/search?q={key}',
+          keyword: 'test query',
+        );
+        expect(legacy, 'https://example.com/search?q=test%20query');
+      });
+    });
+
     group('toUrlOption', () {
       test('creates UrlOption', () {
         final url = AnalyzeUrl('https://example.com', headers: {'Cookie': 'test'});

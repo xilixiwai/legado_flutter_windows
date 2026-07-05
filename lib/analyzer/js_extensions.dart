@@ -1,8 +1,54 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 import 'js_runtime.dart';
 
 /// JS 扩展注册器
 /// 所有 java.xxx 函数使用纯 JS 实现，不依赖 Packages.java 桥接
 class JsExtensions {
+  static String base64Encode(String input) => base64.encode(utf8.encode(input));
+
+  static String base64Decode(String input) => utf8.decode(base64.decode(input));
+
+  static String hexEncode(String input) =>
+      utf8.encode(input).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  static String hexDecode(String input) {
+    final bytes = <int>[];
+    for (var i = 0; i < input.length; i += 2) {
+      bytes.add(int.parse(input.substring(i, i + 2), radix: 16));
+    }
+    return utf8.decode(bytes);
+  }
+
+  static String md5Encode(String input) =>
+      md5.convert(utf8.encode(input)).toString();
+
+  static String sha1Encode(String input) =>
+      sha1.convert(utf8.encode(input)).toString();
+
+  static String sha256Encode(String input) =>
+      sha256.convert(utf8.encode(input)).toString();
+
+  static String encodeUri(String input) => Uri.encodeComponent(input);
+
+  static String decodeUri(String input) => Uri.decodeComponent(input);
+
+  static String htmlFormat(String input) => input
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
+  static String toNumChapter(String input) {
+    return input
+        .replaceAll(RegExp(r'[第章章节卷回话\s]'), '')
+        .replaceAll(RegExp(r'[绗绔?]'), '')
+        .trim();
+  }
+
   static void register(JsRuntime runtime) {
     _registerJava(runtime);
     _registerConsole(runtime);

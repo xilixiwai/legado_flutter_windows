@@ -8,6 +8,7 @@ import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 
 class ChapterListPage extends StatefulWidget {
   final Book book;
@@ -31,8 +32,10 @@ class _ChapterListPageState extends State<ChapterListPage> {
 
   final _scrollController = ScrollController();
   int _currentChapterIndex = -1;
+
   /// 是否已执行过自动滚动（避免重复滚动）
   bool _autoScrolled = false;
+
   /// 上次章节总数（用于检测章节加载完成）
   int _lastChapterCount = 0;
 
@@ -40,7 +43,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
   void initState() {
     super.initState();
     _currentChapterIndex = widget.currentChapterIndex;
-    LogHelper.debug('[ChapterListPage] initState: bookUrl=${widget.book.bookUrl}, currentChapterIndex=$_currentChapterIndex');
+    LogHelper.debug(
+      '[ChapterListPage] initState: bookUrl=${widget.book.bookUrl}, currentChapterIndex=$_currentChapterIndex',
+    );
 
     // 章节数据已由 BookInfoPage 预加载，此处只刷新阅读进度
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -63,7 +68,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
       if (dbBook != null && mounted) {
         final newIndex = dbBook.durChapterIndex;
         if (newIndex != _currentChapterIndex) {
-          LogHelper.info('[ChapterListPage] 刷新阅读进度: $_currentChapterIndex -> $newIndex');
+          LogHelper.info(
+            '[ChapterListPage] 刷新阅读进度: $_currentChapterIndex -> $newIndex',
+          );
           setState(() {
             _currentChapterIndex = newIndex;
           });
@@ -79,11 +86,15 @@ class _ChapterListPageState extends State<ChapterListPage> {
   /// 尝试滚动到当前章节（带重试机制）
   void _scrollToCurrentChapter({int retryCount = 0}) {
     if (_currentChapterIndex < 0) {
-      LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: _currentChapterIndex=$_currentChapterIndex, 跳过');
+      LogHelper.debug(
+        '[ChapterListPage] _scrollToCurrentChapter: _currentChapterIndex=$_currentChapterIndex, 跳过',
+      );
       return;
     }
 
-    LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: _currentChapterIndex=$_currentChapterIndex, retry=$retryCount');
+    LogHelper.debug(
+      '[ChapterListPage] _scrollToCurrentChapter: _currentChapterIndex=$_currentChapterIndex, retry=$retryCount',
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -91,10 +102,14 @@ class _ChapterListPageState extends State<ChapterListPage> {
       if (!_scrollController.hasClients) {
         // ListView 尚未就绪，重试
         if (retryCount < 5) {
-          LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: ListView 未就绪, 重试 ${retryCount + 1}/5');
+          LogHelper.debug(
+            '[ChapterListPage] _scrollToCurrentChapter: ListView 未就绪, 重试 ${retryCount + 1}/5',
+          );
           _scrollToCurrentChapter(retryCount: retryCount + 1);
         } else {
-          LogHelper.warning('[ChapterListPage] _scrollToCurrentChapter: ListView 未就绪, 已达最大重试次数');
+          LogHelper.warning(
+            '[ChapterListPage] _scrollToCurrentChapter: ListView 未就绪, 已达最大重试次数',
+          );
         }
         return;
       }
@@ -108,21 +123,27 @@ class _ChapterListPageState extends State<ChapterListPage> {
           ? _currentChapterIndex
           : provider.totalChapters - 1 - _currentChapterIndex;
 
-      LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: 计算索引=$index (isAscending=${provider.isAscending}, total=${provider.totalChapters})');
+      LogHelper.debug(
+        '[ChapterListPage] _scrollToCurrentChapter: 计算索引=$index (isAscending=${provider.isAscending}, total=${provider.totalChapters})',
+      );
 
       if (index >= 0 && index < provider.totalChapters) {
         final targetOffset = (index * _chapterTileHeight).clamp(
           0.0,
           _scrollController.position.maxScrollExtent,
         );
-        LogHelper.debug('[ChapterListPage] _scrollToCurrentChapter: 滚动到 offset=$targetOffset');
+        LogHelper.debug(
+          '[ChapterListPage] _scrollToCurrentChapter: 滚动到 offset=$targetOffset',
+        );
         _scrollController.animateTo(
           targetOffset,
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeInOut,
         );
       } else {
-        LogHelper.warning('[ChapterListPage] _scrollToCurrentChapter: 索引越界 index=$index, total=${provider.totalChapters}');
+        LogHelper.warning(
+          '[ChapterListPage] _scrollToCurrentChapter: 索引越界 index=$index, total=${provider.totalChapters}',
+        );
       }
     });
   }
@@ -137,7 +158,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
     if (provider.totalChapters != _lastChapterCount) {
       _lastChapterCount = provider.totalChapters;
       _autoScrolled = true;
-      LogHelper.debug('[ChapterListPage] _checkAndAutoScroll: 章节加载完成, 总数=${provider.totalChapters}, _currentChapterIndex=$_currentChapterIndex, 准备滚动');
+      LogHelper.debug(
+        '[ChapterListPage] _checkAndAutoScroll: 章节加载完成, 总数=${provider.totalChapters}, _currentChapterIndex=$_currentChapterIndex, 准备滚动',
+      );
       _scrollToCurrentChapter();
       // 异步查询缓存状态
       _loadCacheStatus();
@@ -157,7 +180,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('目录 - ${widget.book.name}'),
+        title: Text('目录 - ${TextSanitizer.displayText(widget.book.name)}'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: '返回',
@@ -223,7 +246,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
                 children: [
                   const Icon(Icons.error_outline, size: 64, color: Colors.red),
                   const SizedBox(height: 16),
-                  Text(provider.errorMessage!),
+                  Text(TextSanitizer.displayText(provider.errorMessage)),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _refreshChapters,
@@ -265,7 +288,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
   }
 
   Widget _buildChapterList(ChapterProvider provider) {
-    LogHelper.debug('[ChapterListPage] _buildChapterList: _currentChapterIndex=$_currentChapterIndex, 章节数=${provider.totalChapters}, 排序=${provider.isAscending ? "正序" : "倒序"}');
+    LogHelper.debug(
+      '[ChapterListPage] _buildChapterList: _currentChapterIndex=$_currentChapterIndex, 章节数=${provider.totalChapters}, 排序=${provider.isAscending ? "正序" : "倒序"}',
+    );
 
     return Column(
       children: [
@@ -284,7 +309,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
 
               // 只在第一次找到当前章节时打印日志（避免刷屏）
               if (isCurrent && index < 3) {
-                LogHelper.debug('[ChapterListPage] 高亮章节: originalIndex=$originalIndex, title=${chapter.title}');
+                LogHelper.debug(
+                  '[ChapterListPage] 高亮章节: originalIndex=$originalIndex, title=${chapter.title}',
+                );
               }
 
               return _buildChapterItem(
@@ -329,16 +356,12 @@ class _ChapterListPageState extends State<ChapterListPage> {
             ],
           ),
           // 显示最新章节标题
-          if (widget.book.latestChapterTitle != null &&
-              widget.book.latestChapterTitle!.isNotEmpty)
+          if (TextSanitizer.hasDisplayText(widget.book.latestChapterTitle))
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '最新: ${widget.book.latestChapterTitle}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
-                ),
+                '最新: ${TextSanitizer.displayText(widget.book.latestChapterTitle)}',
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -354,6 +377,8 @@ class _ChapterListPageState extends State<ChapterListPage> {
     required bool isCurrent,
     bool? isCached,
   }) {
+    final title = TextSanitizer.displayText(chapter.title);
+
     // 卷标题：加粗，灰色背景，无缩进
     if (chapter.isVolume) {
       return Container(
@@ -363,7 +388,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
           child: ListTile(
             dense: true,
             title: Text(
-              chapter.title,
+              title,
               style: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
@@ -380,7 +405,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
 
     // 章标题：缩进显示
     return Container(
-      color: isCurrent ? Theme.of(context).primaryColor.withOpacity(0.08) : null,
+      color: isCurrent
+          ? Theme.of(context).primaryColor.withOpacity(0.08)
+          : null,
       child: Material(
         color: Colors.transparent,
         child: ListTile(
@@ -398,7 +425,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
             ),
           ),
           title: Text(
-            chapter.title,
+            title,
             style: TextStyle(
               fontSize: 15,
               fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
@@ -414,13 +441,31 @@ class _ChapterListPageState extends State<ChapterListPage> {
     );
   }
 
-  static const _vipTextStyle = TextStyle(fontSize: 10, color: Color(0xFFE65100), fontWeight: FontWeight.bold);
+  static const _vipTextStyle = TextStyle(
+    fontSize: 10,
+    color: Color(0xFFE65100),
+    fontWeight: FontWeight.bold,
+  );
   static const _vipPadding = EdgeInsets.symmetric(horizontal: 6, vertical: 2);
-  static final _vipDecoration = BoxDecoration(color: Colors.orange[100], borderRadius: BorderRadius.circular(4));
-  static const _payTextStyle = TextStyle(fontSize: 10, color: Color(0xFFD32F2F), fontWeight: FontWeight.bold);
-  static final _payDecoration = BoxDecoration(color: Colors.red[100], borderRadius: BorderRadius.circular(4));
+  static final _vipDecoration = BoxDecoration(
+    color: Colors.orange[100],
+    borderRadius: BorderRadius.circular(4),
+  );
+  static const _payTextStyle = TextStyle(
+    fontSize: 10,
+    color: Color(0xFFD32F2F),
+    fontWeight: FontWeight.bold,
+  );
+  static final _payDecoration = BoxDecoration(
+    color: Colors.red[100],
+    borderRadius: BorderRadius.circular(4),
+  );
 
-  Widget _buildChapterTrailing(BookChapter chapter, bool isCurrent, bool? isCached) {
+  Widget _buildChapterTrailing(
+    BookChapter chapter,
+    bool isCurrent,
+    bool? isCached,
+  ) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -458,8 +503,8 @@ class _ChapterListPageState extends State<ChapterListPage> {
 
   Future<void> _refreshChapters() async {
     await context.read<ChapterProvider>().refreshChapters(
-          book: widget.book,
-          source: widget.source,
-        );
+      book: widget.book,
+      source: widget.source,
+    );
   }
 }

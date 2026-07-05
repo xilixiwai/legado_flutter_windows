@@ -1,18 +1,15 @@
-import 'dart:convert';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
-import 'package:xpath_selector/xpath_selector.dart';
 import 'package:xpath_selector_html_parser/xpath_selector_html_parser.dart';
 import 'package:xml/xml.dart' as xml;
 import 'rule_analyzer.dart';
+import '../utils/logger.dart';
 
 class AnalyzeByJSoup {
   final dynamic _document;
-  final bool _isXml;
 
   AnalyzeByJSoup(String content, {bool isXml = false})
-      : _isXml = isXml,
-        _document = _parse(content, isXml);
+    : _document = _parse(content, isXml);
 
   static dynamic _parse(String content, bool isXml) {
     if (isXml) {
@@ -43,7 +40,9 @@ class AnalyzeByJSoup {
     if (results.isEmpty) return [];
     if (ruleAnalyzes.elementsType == '%%') {
       final result = <String>[];
-      final maxLength = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+      final maxLength = results
+          .map((r) => r.length)
+          .reduce((a, b) => a > b ? a : b);
       for (var i = 0; i < maxLength; i++) {
         for (final temp in results) {
           if (i < temp.length) result.add(temp[i]);
@@ -80,7 +79,7 @@ class AnalyzeByJSoup {
     if (parts.length == 1) {
       var elements = _getElementsByRule(actualRule);
       if (shouldReverse) elements = elements.reversed.toList();
-      return elements.map((e) => _getElementOuterHtml(e)).toList();
+      return elements.map((e) => _getElementText(e)).toList();
     }
     var elements = _getElementsByRule(parts[0]);
     if (shouldReverse) elements = elements.reversed.toList();
@@ -103,6 +102,49 @@ class AnalyzeByJSoup {
   String getStringFirst(String rule) {
     final list = getStringList(rule);
     return list.isNotEmpty ? list.first : '';
+  }
+
+  List<String> getElementHtmlList(String rule) {
+    if (rule.isEmpty) return [];
+    final ruleAnalyzes = RuleAnalyzer(rule, code: true);
+    final rules = ruleAnalyzes.splitRule(['&&', '||', '%%']);
+    if (rules.length == 1) {
+      return _getElementHtmlListSingle(rule);
+    }
+    final results = <List<String>>[];
+    for (final rl in rules) {
+      final temp = getElementHtmlList(rl);
+      if (temp.isNotEmpty) {
+        results.add(temp);
+        if (ruleAnalyzes.elementsType == '||') break;
+      }
+    }
+    if (results.isEmpty) return [];
+    if (ruleAnalyzes.elementsType == '%%') {
+      final result = <String>[];
+      final maxLength = results
+          .map((r) => r.length)
+          .reduce((a, b) => a > b ? a : b);
+      for (var i = 0; i < maxLength; i++) {
+        for (final temp in results) {
+          if (i < temp.length) result.add(temp[i]);
+        }
+      }
+      return result;
+    }
+    return results.expand((temp) => temp).toList();
+  }
+
+  List<String> _getElementHtmlListSingle(String rule) {
+    bool shouldReverse = false;
+    String actualRule = rule;
+    if (rule.startsWith('-')) {
+      shouldReverse = true;
+      actualRule = rule.substring(1);
+    }
+    var elements = getElements(actualRule);
+    if (shouldReverse) elements = elements.reversed.toList();
+    return elements.map((e) => _getElementOuterHtml(e)).toList();
   }
 
   List<dynamic> getElements(String rule) {
@@ -137,6 +179,7 @@ class AnalyzeByJSoup {
   }
 
   List<dynamic> _getElementsFromDocument(Document doc, String rule) {
+    LogHelper.debug('[JSoup] 查询规则: $rule');
     rule = _normalizeExtractType(rule);
     if (rule.startsWith('@') &&
         !rule.startsWith('@css:') &&
@@ -187,16 +230,39 @@ class AnalyzeByJSoup {
     }
     try {
       final elements = doc.querySelectorAll(processed);
+      LogHelper.debug('[JSoup] CSS查询 "$processed" 结果: ${elements.length} 个元素');
+      // 调试：如果查询失败，检查页面中的class
+      if (elements.isEmpty && processed.contains('.')) {
+        final className = RegExp(r'\.(\w+)').firstMatch(processed)?.group(1);
+        if (className != null) {
+          LogHelper.debug(
+            '[JSoup] 检查class "$className" 是否存在: ${doc.outerHtml.contains(className)}',
+          );
+          // 查找所有class
+          final allElements = doc.querySelectorAll('[class]');
+          final classes = allElements
+              .map((e) => e.className)
+              .toSet()
+              .take(20)
+              .toList();
+          LogHelper.debug('[JSoup] 页面中的class: $classes');
+        }
+      }
       return elements.toList();
     } catch (e) {
+      LogHelper.debug('[JSoup] CSS查询异常: $e');
       return [];
     }
   }
 
   List<dynamic> _fallbackCssWithIndex(
-      dynamic parent, String originalRule, String cssRule) {
-    final tagMatch =
-        RegExp(r'tag\.(\w+)(?:\.(-?\d+))?').firstMatch(originalRule);
+    dynamic parent,
+    String originalRule,
+    String cssRule,
+  ) {
+    final tagMatch = RegExp(
+      r'tag\.(\w+)(?:\.(-?\d+))?',
+    ).firstMatch(originalRule);
     if (tagMatch == null) {
       return [];
     }
@@ -232,8 +298,7 @@ class AnalyzeByJSoup {
   }
 
   Map<String, dynamic> _preprocessLegadoRuleWithXPath(String rule) {
-    final tagMatch =
-        RegExp(r'tag\.(\w+)(?:\.(-?\d+))?').firstMatch(rule);
+    final tagMatch = RegExp(r'tag\.(\w+)(?:\.(-?\d+))?').firstMatch(rule);
     if (tagMatch != null) {
       final tagName = tagMatch.group(1)!;
       final indexStr = tagMatch.group(2);
@@ -248,16 +313,18 @@ class AnalyzeByJSoup {
       }
       String xpath;
       if (index < 0) {
-        xpath = '(//${tagName})[last()]';
+        xpath = '(//$tagName)[last()]';
       } else {
-        xpath = '(//${tagName})[${index + 1}]';
+        xpath = '(//$tagName)[${index + 1}]';
       }
       String css;
       if (index < 0) {
         css = rule.replaceAll(tagMatch.group(0)!, '$tagName:last-of-type');
       } else {
         css = rule.replaceAll(
-            tagMatch.group(0)!, '$tagName:nth-of-type(${index + 1})');
+          tagMatch.group(0)!,
+          '$tagName:nth-of-type(${index + 1})',
+        );
       }
       return {'css': css, 'xpath': xpath, 'useXPath': true};
     }
@@ -322,11 +389,8 @@ class AnalyzeByJSoup {
             .toList();
         return nodes;
       }
-      if (attr == 'html' ||
-          attr == 'innerHTML' ||
-          attr == 'innerHtml') {
-        final html = element.innerHtml ?? '';
-        return [html];
+      if (attr == 'html' || attr == 'innerHTML' || attr == 'innerHtml') {
+        return [element.innerHtml];
       }
       if (attr == 'outerHTML' || attr == 'outerHtml') {
         return [element.outerHtml];
@@ -334,8 +398,7 @@ class AnalyzeByJSoup {
       if (attr == 'all') {
         return [element.outerHtml];
       }
-      final attrMatch =
-          RegExp(r'^attr\((\w+)\)$').firstMatch(attr);
+      final attrMatch = RegExp(r'^attr\((\w+)\)$').firstMatch(attr);
       if (attrMatch != null) {
         final attrName = attrMatch.group(1)!;
         final value = element.attributes[attrName] ?? '';
@@ -382,7 +445,9 @@ class AnalyzeByJSoup {
       final processed = _preprocessLegadoRule(rule);
       try {
         return element.querySelectorAll(processed).toList();
-      } catch (_) {}
+      } catch (_) {
+        return [];
+      }
     }
     return [];
   }
@@ -399,8 +464,7 @@ class AnalyzeByJSoup {
   List<dynamic> _applyIndexRule(dynamic element, String rule) {
     final match = RegExp(r'\[([^\]]+)\]').firstMatch(rule);
     if (match == null) {
-      return _applyRule(
-          element, rule.replaceAll(RegExp(r'\[[^\]]*\]'), ''));
+      return _applyRule(element, rule.replaceAll(RegExp(r'\[[^\]]*\]'), ''));
     }
     final indexStr = match.group(1)!;
     final baseRule = rule.replaceAll(match.group(0)!, '');
@@ -448,10 +512,10 @@ class AnalyzeByJSoup {
     if (indexStr.contains(':')) {
       final parts = indexStr.split(':');
       final startRaw = int.tryParse(parts[0]) ?? 0;
-      final endRaw =
-          parts.length > 1 ? int.tryParse(parts[1]) : elements.length;
-      final step =
-          parts.length > 2 ? int.tryParse(parts[2]) ?? 1 : 1;
+      final endRaw = parts.length > 1
+          ? int.tryParse(parts[1])
+          : elements.length;
+      final step = parts.length > 2 ? int.tryParse(parts[2]) ?? 1 : 1;
       final start = startRaw < 0 ? elements.length + startRaw : startRaw;
       final end = endRaw != null && endRaw < 0
           ? elements.length + endRaw

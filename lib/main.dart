@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 
@@ -59,12 +58,15 @@ void _preloadSqlite() {
 
 void main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  final startupWatch = Stopwatch()..start();
 
   // 检查是否为子窗口（听书悬浮窗）
   // desktop_multi_window 启动子窗口时传入: ["multi_window", windowId, arguments]
-  if (arguments.length >= 3 && arguments[0] == 'multi_window' && arguments[2].contains('lyrics_overlay')) {
+  if (arguments.length >= 3 &&
+      arguments[0] == 'multi_window' &&
+      arguments[2].contains('lyrics_overlay')) {
     final windowId = int.tryParse(arguments[1]) ?? -1;
-    print('[悬浮窗] 子窗口启动: windowId=$windowId, args=$arguments');
+    LogHelper.info('[LyricsOverlay] child window start: windowId=$windowId');
     final windowController = WindowController.fromWindowId(windowId);
     runApp(LyricsOverlayApp(windowController: windowController));
     return;
@@ -77,7 +79,9 @@ void main(List<String> arguments) async {
     if (errorStr.contains('RenderBox was not laid out') ||
         errorStr.contains('_debugDuringDeviceUpdate') ||
         errorStr.contains('RenderObject.layout')) {
-      LogHelper.warning('忽略布局错误: ${errorStr.length > 100 ? errorStr.substring(0, 100) : errorStr}');
+      LogHelper.warning(
+        '忽略布局错误: ${errorStr.length > 100 ? errorStr.substring(0, 100) : errorStr}',
+      );
       return;
     }
     // 其他错误正常上报
@@ -111,11 +115,6 @@ void main(List<String> arguments) async {
 
   final database = AppDatabase();
 
-  // 启动时清理过期缓存
-  CacheDao(database).deleteExpiredCaches().catchError((e) {
-    LogHelper.warning('清理过期缓存失败', error: e);
-  });
-
   runApp(
     MultiProvider(
       providers: [
@@ -128,7 +127,7 @@ void main(List<String> arguments) async {
         ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(database)),
         ChangeNotifierProvider(create: (_) => BookmarkProvider(database)),
         ChangeNotifierProvider(create: (_) => ReadingStatsProvider(database)),
-        ChangeNotifierProvider(create: (_) => TtsProvider()),
+        ChangeNotifierProvider(create: (_) => TtsProvider(database)),
         ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
         ChangeNotifierProvider(create: (_) => RuleSubProvider(database)),
         ChangeNotifierProvider(create: (_) => RssProvider(database)),
@@ -137,6 +136,15 @@ void main(List<String> arguments) async {
       child: const LegadoApp(),
     ),
   );
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    LogHelper.info(
+      '[Startup] firstFrameMs=${startupWatch.elapsedMilliseconds}',
+    );
+    CacheDao(database).deleteExpiredCaches().catchError((e) {
+      LogHelper.warning('清理过期缓存失败', error: e);
+    });
+  });
 }
 
 class LegadoApp extends StatefulWidget {
@@ -189,12 +197,7 @@ class _MainPageState extends State<MainPage> {
   int _currentIndex = 0;
   final TextEditingController _searchController = TextEditingController();
 
-  final List<Widget> _pages = [
-    const BookshelfPage(),
-    const SearchPage(),
-    const BookSourcePage(),
-    const SubscriptionPage(),
-  ];
+  late final List<Widget?> _pageCache = List<Widget?>.filled(4, null);
 
   @override
   void dispose() {
@@ -208,59 +211,68 @@ class _MainPageState extends State<MainPage> {
     final bool showMainAppBar = _currentIndex != 2;
 
     return Scaffold(
-      appBar: showMainAppBar ? AppBar(
-        centerTitle: true,
-        leading: Builder(
-          builder: (context) => IconButton(
-            icon: const Icon(Icons.menu),
-            tooltip: '菜单',
-            onPressed: () => Scaffold.of(context).openDrawer(),
-          ),
-        ),
-        title: _currentIndex == 0
-            ? ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: SizedBox(
-                  height: 36,
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: '搜索书架...',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 16),
-                              onPressed: () {
-                                _searchController.clear();
-                                context.read<BookshelfProvider>().setSearchKeyword('');
-                                setState(() {});
-                              },
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                            )
-                          : null,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                      isDense: true,
-                      filled: true,
-                      fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.5),
-                    ),
-                    onChanged: (value) {
-                      context.read<BookshelfProvider>().setSearchKeyword(value.trim());
-                      setState(() {});
-                    },
-                  ),
+      appBar: showMainAppBar
+          ? AppBar(
+              centerTitle: true,
+              leading: Builder(
+                builder: (context) => IconButton(
+                  icon: const Icon(Icons.menu),
+                  tooltip: '菜单',
+                  onPressed: () => Scaffold.of(context).openDrawer(),
                 ),
-              )
-            : Text(_getPageTitle()),
-        actions: _buildAppBarActions(),
-      ) : null,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _pages,
-      ),
+              ),
+              title: _currentIndex == 0
+                  ? ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: SizedBox(
+                        height: 36,
+                        child: TextField(
+                          controller: _searchController,
+                          decoration: InputDecoration(
+                            hintText: '搜索书架...',
+                            prefixIcon: const Icon(Icons.search, size: 18),
+                            suffixIcon: _searchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 16),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      context
+                                          .read<BookshelfProvider>()
+                                          .setSearchKeyword('');
+                                      setState(() {});
+                                    },
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                  )
+                                : null,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 0,
+                            ),
+                            isDense: true,
+                            filled: true,
+                            fillColor: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest
+                                .withValues(alpha: 0.5),
+                          ),
+                          onChanged: (value) {
+                            context.read<BookshelfProvider>().setSearchKeyword(
+                              value.trim(),
+                            );
+                            setState(() {});
+                          },
+                        ),
+                      ),
+                    )
+                  : Text(_getPageTitle()),
+              actions: _buildAppBarActions(),
+            )
+          : null,
+      body: IndexedStack(index: _currentIndex, children: _buildIndexedPages()),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) {
@@ -291,6 +303,29 @@ class _MainPageState extends State<MainPage> {
       ),
       drawer: _buildDrawer(),
     );
+  }
+
+  List<Widget> _buildIndexedPages() {
+    return List<Widget>.generate(4, (index) {
+      final shouldBuild = index == _currentIndex || _pageCache[index] != null;
+      final page = shouldBuild ? _pageForIndex(index) : const SizedBox.shrink();
+      return TickerMode(enabled: index == _currentIndex, child: page);
+    });
+  }
+
+  Widget _pageForIndex(int index) {
+    final cached = _pageCache[index];
+    if (cached != null) return cached;
+
+    final page = switch (index) {
+      0 => const BookshelfPage(),
+      1 => const SearchPage(),
+      2 => const BookSourcePage(),
+      3 => const SubscriptionPage(),
+      _ => const BookshelfPage(),
+    };
+    _pageCache[index] = page;
+    return page;
   }
 
   String _getPageTitle() {
@@ -336,7 +371,10 @@ class _MainPageState extends State<MainPage> {
           children: [
             const Padding(
               padding: EdgeInsets.all(AppSpacing.lg),
-              child: Text('导入书籍', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              child: Text(
+                '导入书籍',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.insert_drive_file),
@@ -405,7 +443,10 @@ class _MainPageState extends State<MainPage> {
       // 扫描文件夹
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('正在扫描文件夹...'), duration: Duration(seconds: 1)),
+          const SnackBar(
+            content: Text('正在扫描文件夹...'),
+            duration: Duration(seconds: 1),
+          ),
         );
       }
 
@@ -424,9 +465,9 @@ class _MainPageState extends State<MainPage> {
 
       if (bookFiles.isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('文件夹中没有找到支持的书籍文件')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('文件夹中没有找到支持的书籍文件')));
         }
         return;
       }
@@ -443,7 +484,10 @@ class _MainPageState extends State<MainPage> {
   }
 
   /// 批量导入（带进度提示）
-  Future<void> _batchImport(BookshelfProvider provider, List<File> files) async {
+  Future<void> _batchImport(
+    BookshelfProvider provider,
+    List<File> files,
+  ) async {
     final total = files.length;
 
     // 显示进度对话框
@@ -535,7 +579,9 @@ class _MainPageState extends State<MainPage> {
               Navigator.pop(context);
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const BatchSourceChangePage()),
+                MaterialPageRoute(
+                  builder: (_) => const BatchSourceChangePage(),
+                ),
               );
             },
           ),
@@ -591,7 +637,9 @@ class _MainPageState extends State<MainPage> {
               Navigator.pop(context);
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const TxtTocRuleSettingsPage()),
+                MaterialPageRoute(
+                  builder: (_) => const TxtTocRuleSettingsPage(),
+                ),
               );
             },
           ),

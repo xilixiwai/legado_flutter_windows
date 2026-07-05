@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:json_annotation/json_annotation.dart';
 import 'base_source.dart';
 import 'rule/search_rule.dart';
@@ -12,7 +11,6 @@ part 'book_source.g.dart';
 
 @JsonSerializable(explicitToJson: true)
 class BookSource implements BaseSource {
-  @override
   final String bookSourceUrl;
   final String bookSourceName;
   final String? bookSourceGroup;
@@ -97,9 +95,11 @@ class BookSource implements BaseSource {
   @override
   String? get sourceGroup => bookSourceGroup;
 
-  SearchRule? get searchRule => ruleSearch != null ? SearchRule.fromJsonString(ruleSearch!) : null;
+  SearchRule? get searchRule =>
+      ruleSearch != null ? SearchRule.fromJsonString(ruleSearch!) : null;
 
-  ExploreRule? get exploreRule => ruleExplore != null ? ExploreRule.fromJsonString(ruleExplore!) : null;
+  ExploreRule? get exploreRule =>
+      ruleExplore != null ? ExploreRule.fromJsonString(ruleExplore!) : null;
 
   /// 合并后的发现规则：explore 字段为空时自动从 searchRule 取值
   ExploreRule? get effectiveExploreRule {
@@ -127,15 +127,20 @@ class BookSource implements BaseSource {
     }
   }
 
-  BookInfoRule? get bookInfoRule => ruleBookInfo != null ? BookInfoRule.fromJsonString(ruleBookInfo!) : null;
+  BookInfoRule? get bookInfoRule =>
+      ruleBookInfo != null ? BookInfoRule.fromJsonString(ruleBookInfo!) : null;
 
-  TocRule? get tocRule => ruleToc != null ? TocRule.fromJsonString(ruleToc!) : null;
+  TocRule? get tocRule =>
+      ruleToc != null ? TocRule.fromJsonString(ruleToc!) : null;
 
-  ContentRule? get contentRule => ruleContent != null ? ContentRule.fromJsonString(ruleContent!) : null;
+  ContentRule? get contentRule =>
+      ruleContent != null ? ContentRule.fromJsonString(ruleContent!) : null;
 
-  ReviewRule? get reviewRule => ruleReview != null ? ReviewRule.fromJsonString(ruleReview!) : null;
+  ReviewRule? get reviewRule =>
+      ruleReview != null ? ReviewRule.fromJsonString(ruleReview!) : null;
 
-  factory BookSource.fromJson(Map<String, dynamic> json) => _$BookSourceFromJson(json);
+  factory BookSource.fromJson(Map<String, dynamic> json) =>
+      _$BookSourceFromJson(json);
 
   Map<String, dynamic> toJson() => _$BookSourceToJson(this);
 
@@ -220,5 +225,6 @@ class BookSource implements BaseSource {
   int get hashCode => bookSourceUrl.hashCode;
 
   @override
-  String toString() => 'BookSource(bookSourceUrl: $bookSourceUrl, bookSourceName: $bookSourceName)';
+  String toString() =>
+      'BookSource(bookSourceUrl: $bookSourceUrl, bookSourceName: $bookSourceName)';
 }

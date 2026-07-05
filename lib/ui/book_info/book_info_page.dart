@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../config/app_constants.dart';
 import '../../providers/book_detail_provider.dart';
-import '../../providers/book_source_provider.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/chapter_provider.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
@@ -12,6 +11,7 @@ import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
@@ -22,12 +22,7 @@ class BookInfoPage extends StatefulWidget {
   final BookSource? source;
   final String? bookUrl;
 
-  const BookInfoPage({
-    super.key,
-    this.searchBook,
-    this.source,
-    this.bookUrl,
-  });
+  const BookInfoPage({super.key, this.searchBook, this.source, this.bookUrl});
 
   @override
   State<BookInfoPage> createState() => _BookInfoPageState();
@@ -64,7 +59,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         // 数据库中有 → 使用数据库数据（包含阅读进度）
         // 将数据库 Book 转换为实体 Book
         final book = _fromDbModel(dbBook);
-        LogHelper.info('[BookInfoPage] 从数据库读取书籍: ${book.name}, durChapterIndex=${book.durChapterIndex}');
+        LogHelper.info(
+          '[BookInfoPage] 从数据库读取书籍: ${book.name}, durChapterIndex=${book.durChapterIndex}',
+        );
         setState(() => _dbBook = book);
 
         // 同时更新 BookDetailProvider 的数据
@@ -120,7 +117,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
-    LogHelper.info('[预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}');
+    LogHelper.info(
+      '[预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}',
+    );
 
     // 仅在 idle 状态时触发（避免重复加载）
     if (state.state != ChapterLoadState.idle) {
@@ -129,12 +128,11 @@ class _BookInfoPageState extends State<BookInfoPage> {
     }
 
     LogHelper.info('[预加载] 开始加载章节...');
-    await chapterProvider.loadChapters(
-      book: book,
-      source: widget.source,
-    );
+    await chapterProvider.loadChapters(book: book, source: widget.source);
     final newState = chapterProvider.getState(book.bookUrl);
-    LogHelper.info('[预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}');
+    LogHelper.info(
+      '[预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}',
+    );
   }
 
   /// 刷新书籍信息（从源重新获取）
@@ -143,7 +141,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (provider.source == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('无书源，无法刷新'), backgroundColor: Colors.red),
+          const SnackBar(
+            content: Text('无书源，无法刷新'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       return;
@@ -155,9 +156,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (!mounted) return;
 
     if (changes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('书籍信息无变化')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('书籍信息无变化')));
     } else {
       final msg = changes.entries.map((e) => '${e.key}: ${e.value}').join('\n');
       ScaffoldMessenger.of(context).showSnackBar(
@@ -178,7 +179,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (source == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('无书源，无法刷新'), backgroundColor: Colors.red),
+          const SnackBar(
+            content: Text('无书源，无法刷新'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       return;
@@ -194,13 +198,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     final newCount = chapterProvider.rawChapters.length;
     if (newCount != oldCount) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('目录已更新: $oldCount → $newCount 章')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('目录已更新: $oldCount → $newCount 章')));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('目录无变化')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('目录无变化')));
     }
   }
 
@@ -279,9 +283,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
     final searchBook = widget.searchBook;
     if (searchBook != null) {
       await context.read<BookDetailProvider>().loadBookInfo(
-            searchBook: searchBook,
-            source: widget.source,
-          );
+        searchBook: searchBook,
+        source: widget.source,
+      );
     }
   }
 
@@ -301,7 +305,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 children: [
                   const Icon(Icons.error_outline, size: 64, color: Colors.red),
                   const SizedBox(height: 16),
-                  Text(provider.errorMessage!),
+                  Text(TextSanitizer.displayText(provider.errorMessage)),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _loadBookInfo,
@@ -327,18 +331,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
     return CustomScrollView(
       slivers: [
         _buildAppBar(book),
-        SliverToBoxAdapter(
-          child: _buildBookDetails(book),
-        ),
-        SliverToBoxAdapter(
-          child: _buildActionButtons(book, provider),
-        ),
-        SliverToBoxAdapter(
-          child: _buildBookIntro(book),
-        ),
-        SliverToBoxAdapter(
-          child: _buildSourceInfo(book, provider),
-        ),
+        SliverToBoxAdapter(child: _buildBookDetails(book)),
+        SliverToBoxAdapter(child: _buildActionButtons(book, provider)),
+        SliverToBoxAdapter(child: _buildBookIntro(book)),
+        SliverToBoxAdapter(child: _buildSourceInfo(book, provider)),
       ],
     );
   }
@@ -413,10 +409,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withOpacity(0.7),
-                  ],
+                  colors: [Colors.transparent, Colors.black.withOpacity(0.7)],
                 ),
               ),
             ),
@@ -428,7 +421,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    book.name,
+                    TextSanitizer.displayText(book.name),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -437,11 +430,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    book.author,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 16,
-                    ),
+                    TextSanitizer.displayText(book.author),
+                    style: const TextStyle(color: Colors.white70, fontSize: 16),
                   ),
                 ],
               ),
@@ -455,11 +445,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
   Widget _buildPlaceholderCover() {
     return Container(
       color: Colors.grey[300],
-      child: const Icon(
-        Icons.book,
-        size: 80,
-        color: Colors.grey,
-      ),
+      child: const Icon(Icons.book, size: 80, color: Colors.grey),
     );
   }
 
@@ -473,11 +459,20 @@ class _BookInfoPageState extends State<BookInfoPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (book.kind != null && book.kind!.isNotEmpty)
-                _buildChip(book.kind!, Icons.category),
-              if (book.wordCount != null && book.wordCount!.isNotEmpty)
-                _buildChip(book.wordCount!, Icons.text_fields),
-              _buildChip(book.originName, Icons.source),
+              if (TextSanitizer.hasDisplayText(book.kind))
+                _buildChip(
+                  TextSanitizer.displayText(book.kind),
+                  Icons.category,
+                ),
+              if (TextSanitizer.hasDisplayText(book.wordCount))
+                _buildChip(
+                  TextSanitizer.displayText(book.wordCount),
+                  Icons.text_fields,
+                ),
+              _buildChip(
+                TextSanitizer.displayText(book.originName),
+                Icons.source,
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -486,14 +481,16 @@ class _BookInfoPageState extends State<BookInfoPage> {
             ListTile(
               leading: const Icon(Icons.new_releases),
               title: const Text('最新章节'),
-              subtitle: Text(book.latestChapterTitle!),
+              subtitle: Text(
+                TextSanitizer.displayText(book.latestChapterTitle),
+              ),
               dense: true,
             ),
           if (book.durChapterTitle != null && book.durChapterTitle!.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.bookmark),
               title: const Text('阅读进度'),
-              subtitle: Text(book.durChapterTitle!),
+              subtitle: Text(TextSanitizer.displayText(book.durChapterTitle)),
               dense: true,
             ),
         ],
@@ -526,7 +523,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
           ),
           const SizedBox(width: 8),
           // 目录按钮
-          if (book.tocUrl != null && book.tocUrl!.isNotEmpty)
+          if (book.tocUrl.isNotEmpty)
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () => _showChapterList(book),
@@ -556,7 +553,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildBookIntro(Book book) {
-    if (book.intro == null || book.intro!.isEmpty) {
+    final intro = TextSanitizer.displayText(book.intro);
+    if (intro.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -567,16 +565,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
         children: [
           const Text(
             '书籍简介',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          Text(
-            book.intro!,
-            style: const TextStyle(fontSize: 14, height: 1.5),
-          ),
+          Text(intro, style: const TextStyle(fontSize: 14, height: 1.5)),
         ],
       ),
     );
@@ -593,16 +585,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
             children: [
               const Text(
                 '书源信息',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               ListTile(
                 leading: const Icon(Icons.source),
-                title: Text(book.originName),
-                subtitle: Text(book.origin),
+                title: Text(TextSanitizer.displayText(book.originName)),
+                subtitle: Text(TextSanitizer.displayText(book.origin)),
                 dense: true,
               ),
               const SizedBox(height: 8),
@@ -633,7 +622,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         final dbBook = await bookDao.getBookByUrl(url);
         if (dbBook != null) {
           bookToUse = _fromDbModel(dbBook);
-          LogHelper.info('[BookInfoPage] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}');
+          LogHelper.info(
+            '[BookInfoPage] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}',
+          );
         }
       } catch (e) {
         LogHelper.error('[BookInfoPage] 从数据库读取最新数据失败', error: e);
@@ -644,12 +635,15 @@ class _BookInfoPageState extends State<BookInfoPage> {
     bookToUse ??= _dbBook ?? provider.book;
     if (bookToUse == null) return;
 
-    LogHelper.info('[BookInfoPage] 进入阅读器: ${bookToUse.name}, type=${bookToUse.type}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}');
+    LogHelper.info(
+      '[BookInfoPage] 进入阅读器: ${bookToUse.name}, type=${bookToUse.type}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}',
+    );
 
     if (!mounted) return;
 
     // 根据书籍类型选择阅读器
-    final isManga = bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
+    final isManga =
+        bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
 
     Navigator.push(
       context,
@@ -661,10 +655,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 initialChapterIndex: bookToUse.durChapterIndex,
                 initialPageIndex: bookToUse.durChapterPos,
               )
-            : ReadPage(
-                book: bookToUse!,
-                source: widget.source,
-              ),
+            : ReadPage(book: bookToUse!, source: widget.source),
       ),
     ).then((_) {
       // 从正文页返回后，刷新书籍数据（阅读进度、目录等）
@@ -675,21 +666,26 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   void _showChapterList(Book book) async {
-    if (book.tocUrl == null || book.tocUrl!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('没有找到目录链接')),
-      );
+    if (book.tocUrl.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('没有找到目录链接')));
       return;
     }
 
     // ===== 目录访问门禁 =====
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
-    LogHelper.info('[目录门禁] state=${state.state} ready=${state.isReady} count=${state.chapters?.length ?? 0} error=${state.error ?? "无"}');
+    LogHelper.info(
+      '[目录门禁] state=${state.state} ready=${state.isReady} count=${state.chapters?.length ?? 0} error=${state.error ?? "无"}',
+    );
 
     if (state.state == ChapterLoadState.loading) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('目录加载中，请稍后'), backgroundColor: Colors.orange),
+        const SnackBar(
+          content: Text('目录加载中，请稍后'),
+          backgroundColor: Colors.orange,
+        ),
       );
       return;
     }
@@ -701,7 +697,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('目录加载失败'),
-          content: Text(state.error ?? '未知错误'),
+          content: Text(TextSanitizer.displayText(state.error ?? '未知错误')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -721,7 +717,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
         if (!newState.isReady) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('重试失败，请稍后再试'), backgroundColor: Colors.red),
+              const SnackBar(
+                content: Text('重试失败，请稍后再试'),
+                backgroundColor: Colors.red,
+              ),
             );
           }
           return;
@@ -734,7 +733,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     if (!chapterProvider.canOpenChapterList) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('目录数据未就绪'), backgroundColor: Colors.orange),
+        const SnackBar(
+          content: Text('目录数据未就绪'),
+          backgroundColor: Colors.orange,
+        ),
       );
       return;
     }
@@ -768,7 +770,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
       // 如果用户点击了章节，跳转到阅读器
       if (chapterIndex != null && mounted) {
         // 根据书籍类型选择阅读器
-        final isManga = bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
+        final isManga =
+            bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
 
         Navigator.push(
           context,
@@ -802,9 +805,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         // 同步刷新书架
         await context.read<BookshelfProvider>().refreshBooks();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('已从书架移除')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('已从书架移除')));
         }
       }
     } else {
@@ -830,9 +833,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         if (provider.book != null) {
           context.read<BookshelfProvider>().addBookToList(provider.book!);
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已加入书架')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('已加入书架')));
       }
     }
   }
@@ -860,8 +863,12 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   itemBuilder: (context, index) {
                     final source = sources[index];
                     return ListTile(
-                      title: Text(source.bookSourceName),
-                      subtitle: Text(source.bookSourceUrl),
+                      title: Text(
+                        TextSanitizer.displayText(source.bookSourceName),
+                      ),
+                      subtitle: Text(
+                        TextSanitizer.displayText(source.bookSourceUrl),
+                      ),
                       onTap: () {
                         Navigator.pop(context);
                         // 创建新的 SearchBook 用于新书源
@@ -879,7 +886,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
                         Navigator.pushReplacement(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => BookInfoPage(searchBook: newSearchBook, source: source),
+                            builder: (_) => BookInfoPage(
+                              searchBook: newSearchBook,
+                              source: source,
+                            ),
                           ),
                         );
                       },

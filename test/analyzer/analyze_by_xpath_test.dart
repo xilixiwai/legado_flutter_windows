@@ -81,6 +81,19 @@ void main() {
       });
     });
 
+    group('getElementHtmlList', () {
+      test('preserves matched element structure for nested parsing', () {
+        final analyzer = AnalyzeByXPath(html);
+        final result = analyzer.getElementHtmlList('//div[@id="content"]');
+        expect(result.length, 1);
+        expect(result.first, contains('<h1 class="title">Main Title</h1>'));
+        expect(
+          result.first,
+          contains('<a href="https://example.com">Link</a>'),
+        );
+      });
+    });
+
     group('getElement', () {
       test('returns first element', () {
         final analyzer = AnalyzeByXPath(html);
@@ -129,7 +142,9 @@ void main() {
     group('combination rules', () {
       test('&& combines results', () {
         final analyzer = AnalyzeByXPath(html);
-        final result = analyzer.getStringList('//h1/text()&&//p[@class="text"]/text()');
+        final result = analyzer.getStringList(
+          '//h1/text()&&//p[@class="text"]/text()',
+        );
         expect(result.length, 3);
         expect(result.contains('Main Title'), true);
         expect(result.contains('First paragraph'), true);
@@ -151,7 +166,9 @@ void main() {
 
       test('xpath with contains', () {
         final analyzer = AnalyzeByXPath(html);
-        final result = analyzer.getStringList('//p[contains(@class, "text")]/text()');
+        final result = analyzer.getStringList(
+          '//p[contains(@class, "text")]/text()',
+        );
         expect(result.length, 2);
       });
     });

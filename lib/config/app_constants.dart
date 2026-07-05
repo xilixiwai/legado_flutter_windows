@@ -180,7 +180,7 @@ class ListItemHeight {
   ListItemHeight._();
 
   static const double chapter = 56.0;
-  static const double searchResult = 64.0;
+  static const double searchResult = 72.0;
 }
 
 /// 书架/搜索网格配置

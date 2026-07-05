@@ -6,6 +6,7 @@ class TextPage {
   final int pageIndex;
   final int chapterIndex;
   final String chapterTitle;
+  final int startOffset;
   final double pageHeight;
   final double pageWidth;
 
@@ -14,6 +15,7 @@ class TextPage {
     required this.pageIndex,
     required this.chapterIndex,
     this.chapterTitle = '',
+    this.startOffset = 0,
     this.pageHeight = 0,
     this.pageWidth = 0,
   });
@@ -34,6 +36,7 @@ class TextPage {
     int? pageIndex,
     int? chapterIndex,
     String? chapterTitle,
+    int? startOffset,
     double? pageHeight,
     double? pageWidth,
   }) {
@@ -42,6 +45,7 @@ class TextPage {
       pageIndex: pageIndex ?? this.pageIndex,
       chapterIndex: chapterIndex ?? this.chapterIndex,
       chapterTitle: chapterTitle ?? this.chapterTitle,
+      startOffset: startOffset ?? this.startOffset,
       pageHeight: pageHeight ?? this.pageHeight,
       pageWidth: pageWidth ?? this.pageWidth,
     );

@@ -8,6 +8,7 @@ import '../../providers/book_source_provider.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide BookSource;
+import '../../utils/text_sanitizer.dart';
 import 'book_source_edit_page.dart';
 import 'book_source_login_page.dart';
 
@@ -197,6 +198,9 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   Widget _buildSourceItem(BookSource source) {
     final isSelected = _selectedUrls.contains(source.bookSourceUrl);
+    final sourceName = TextSanitizer.wellFormedUtf16(source.bookSourceName);
+    final sourceUrl = TextSanitizer.wellFormedUtf16(source.bookSourceUrl);
+    final sourceGroup = TextSanitizer.wellFormedUtf16OrNull(source.bookSourceGroup);
 
     return ListTile(
       leading: _isMultiSelectMode
@@ -207,14 +211,12 @@ class _BookSourcePageState extends State<BookSourcePage> {
           : CircleAvatar(
               backgroundColor: source.enabled ? Colors.green : Colors.grey,
               child: Text(
-                source.bookSourceName.isNotEmpty
-                    ? source.bookSourceName[0]
-                    : '?',
+                sourceName.isNotEmpty ? String.fromCharCodes([sourceName.runes.first]) : '?',
                 style: const TextStyle(color: Colors.white),
               ),
             ),
       title: Text(
-        source.bookSourceName,
+        sourceName,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -222,14 +224,14 @@ class _BookSourcePageState extends State<BookSourcePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            source.bookSourceUrl,
+            sourceUrl,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12),
           ),
-          if (source.bookSourceGroup != null && source.bookSourceGroup!.isNotEmpty)
+          if (sourceGroup != null && sourceGroup.isNotEmpty)
             Text(
-              source.bookSourceGroup!,
+              sourceGroup,
               style: TextStyle(fontSize: 11, color: Colors.grey[600]),
             ),
         ],

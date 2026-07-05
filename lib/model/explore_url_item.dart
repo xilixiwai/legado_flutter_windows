@@ -1,6 +1,8 @@
 import 'dart:convert';
 
-/// 发现页 URL 条目，解析自 BookSource.exploreUrl
+import '../analyzer/analyze_rule.dart';
+
+/// 发现页 URL 条目，解析自 BookSource.exploreUrl。
 class ExploreUrlItem {
   final String title;
   final String url;
@@ -16,58 +18,122 @@ class ExploreUrlItem {
 
   bool get isHeader => url.isEmpty;
 
-  /// 解析 exploreUrl 字符串为条目列表
-  /// 支持 JSON 数组格式和简单 URL
+  /// 兼容源项目的发现地址格式：
+  /// JSON 数组、`标题::URL` 列表、`@js:`/`<js>` 动态生成和单个 URL。
   static List<ExploreUrlItem> parse(String? exploreUrl, String bookSourceUrl) {
     if (exploreUrl == null || exploreUrl.trim().isEmpty) return [];
 
-    final trimmed = exploreUrl.trim();
-    // 清理 bookSourceUrl 中的 ##@ 后缀（Legado 自定义标识）
     final cleanUrl = _cleanBaseUrl(bookSourceUrl);
     final baseUri = Uri.tryParse(cleanUrl);
-    final baseOrigin = baseUri != null ? '${baseUri.scheme}://${baseUri.host}' : cleanUrl;
+    var rule = _evaluateDynamicExploreUrl(exploreUrl.trim(), cleanUrl);
 
-    // 尝试 JSON 数组格式
-    if (trimmed.startsWith('[')) {
+    if (rule.startsWith('[')) {
       try {
-        final list = json.decode(trimmed) as List;
-        return list.whereType<Map<String, dynamic>>().map((item) {
+        final list = json.decode(rule) as List;
+        return list.whereType<Map>().map((item) {
           final title = item['title']?.toString() ?? '';
-          var url = item['url']?.toString() ?? '';
-          final style = item['style'] as Map<String, dynamic>?;
-          final flexGrow = style?['layout_flexGrow'] as int? ?? 1;
-          final flexBasisPercent = (style?['layout_flexBasisPercent'] as num?)?.toDouble() ?? 0.25;
-
-          // 相对 URL 转绝对 URL
-          if (url.isNotEmpty && !url.startsWith('http')) {
-            url = '$baseOrigin${url.startsWith('/') ? '' : '/'}$url';
-          }
-
+          final style = item['style'] is Map ? item['style'] as Map : null;
           return ExploreUrlItem(
             title: title,
-            url: url,
-            flexGrow: flexGrow,
-            flexBasisPercent: flexBasisPercent,
+            url: _resolveUrl(item['url']?.toString() ?? '', baseUri, cleanUrl),
+            flexGrow: style?['layout_flexGrow'] as int? ?? 1,
+            flexBasisPercent:
+                (style?['layout_flexBasisPercent'] as num?)?.toDouble() ?? 0.25,
           );
         }).toList();
       } catch (_) {}
     }
 
-    // 简单 URL 格式
-    if (trimmed.startsWith('http')) {
-      return [ExploreUrlItem(title: '发现', url: trimmed)];
+    final textItems = _parseTextKinds(rule, baseUri, cleanUrl);
+    if (textItems.isNotEmpty) return textItems;
+
+    if (rule.startsWith('http://') || rule.startsWith('https://')) {
+      return [ExploreUrlItem(title: '发现', url: rule)];
     }
-    return [ExploreUrlItem(title: '发现', url: '$baseOrigin${trimmed.startsWith('/') ? '' : '/'}$trimmed')];
+
+    return [
+      ExploreUrlItem(title: '发现', url: _resolveUrl(rule, baseUri, cleanUrl)),
+    ];
   }
 
-  /// 清理 bookSourceUrl 中的 Legado 自定义后缀（##@xxx）
+  static String _evaluateDynamicExploreUrl(String exploreUrl, String baseUrl) {
+    try {
+      String? jsCode;
+      final lowerExploreUrl = exploreUrl.toLowerCase();
+      if (lowerExploreUrl.startsWith('@js:')) {
+        jsCode = exploreUrl.substring(4);
+      } else if (lowerExploreUrl.startsWith('<js>')) {
+        final end = lowerExploreUrl.lastIndexOf('</js>');
+        if (end > 4) jsCode = exploreUrl.substring(4, end);
+      }
+      if (jsCode == null || jsCode.trim().isEmpty) return exploreUrl;
+
+      final rule = AnalyzeRule(baseUrl: baseUrl)..setContent('');
+      final result = rule.getString('@js:$jsCode').trim();
+      return result.isNotEmpty ? result : exploreUrl;
+    } catch (_) {
+      return exploreUrl;
+    }
+  }
+
+  static List<ExploreUrlItem> _parseTextKinds(
+    String rule,
+    Uri? baseUri,
+    String fallbackBase,
+  ) {
+    final parts = rule
+        .split(RegExp(r'(&&|\r?\n)+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.length <= 1 && !rule.contains('::')) return [];
+
+    final items = <ExploreUrlItem>[];
+    for (final part in parts) {
+      final splitIndex = part.indexOf('::');
+      if (splitIndex < 0) {
+        items.add(ExploreUrlItem(title: part, url: ''));
+        continue;
+      }
+      final title = part.substring(0, splitIndex).trim();
+      final url = part.substring(splitIndex + 2).trim();
+      items.add(
+        ExploreUrlItem(
+          title: title,
+          url: _resolveUrl(url, baseUri, fallbackBase),
+        ),
+      );
+    }
+    return items;
+  }
+
+  static String _resolveUrl(String url, Uri? baseUri, String fallbackBase) {
+    if (url.isEmpty) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    final protectedUrl = _protectTemplate(url);
+    try {
+      if (baseUri != null) {
+        return _restoreTemplate(baseUri.resolve(protectedUrl).toString());
+      }
+    } catch (_) {}
+    return _restoreTemplate(
+      '$fallbackBase${url.startsWith('/') ? '' : '/'}$protectedUrl',
+    );
+  }
+
+  static String _protectTemplate(String url) => url
+      .replaceAll('{{', '__LEGADO_TEMPLATE_OPEN__')
+      .replaceAll('}}', '__LEGADO_TEMPLATE_CLOSE__');
+
+  static String _restoreTemplate(String url) => url
+      .replaceAll('__LEGADO_TEMPLATE_OPEN__', '{{')
+      .replaceAll('__LEGADO_TEMPLATE_CLOSE__', '}}');
+
+  /// 清理 bookSourceUrl 中的 Legado 自定义后缀（如 ##@xxx）。
   static String _cleanBaseUrl(String url) {
-    // 移除 ## 及之后的内容（Legado 自定义标识）
     final hashIdx = url.indexOf('##');
     if (hashIdx > 0) url = url.substring(0, hashIdx);
-    // 移除首尾空白
     url = url.trim();
-    // 移除末尾多余的 /
     if (url.endsWith('/')) url = url.substring(0, url.length - 1);
     return url;
   }

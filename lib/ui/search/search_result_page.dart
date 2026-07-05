@@ -5,6 +5,7 @@ import '../../config/app_constants.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/search_result_aggregator.dart';
 import '../../providers/book_source_provider.dart';
+import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
 
 class SearchResultPage extends StatefulWidget {
@@ -53,9 +54,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
     return Column(
       children: [
         _buildToolbar(),
-        Expanded(
-          child: _isGridView ? _buildGridView() : _buildListView(),
-        ),
+        Expanded(child: _isGridView ? _buildGridView() : _buildListView()),
       ],
     );
   }
@@ -128,6 +127,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
 
   Widget _buildListItem(SearchBook book) {
     final srcCount = SearchResultAggregator.getSourceCount(book);
+    final name = TextSanitizer.displayText(book.name);
+    final author = TextSanitizer.displayText(book.author);
+    final kind = TextSanitizer.displayText(book.kind);
+    final latestChapterTitle = TextSanitizer.displayText(
+      book.latestChapterTitle,
+    );
+    final originName = TextSanitizer.displayText(book.originName);
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: ListTile(
@@ -136,7 +143,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
           children: [
             Expanded(
               child: Text(
-                book.name,
+                name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.bold),
@@ -160,26 +167,25 @@ class _SearchResultPageState extends State<SearchResultPage> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (book.author.isNotEmpty)
+            if (author.isNotEmpty)
               Text(
-                book.author,
+                author,
                 style: TextStyle(color: Colors.grey[600], fontSize: 12),
               ),
-            if (book.kind != null && book.kind!.isNotEmpty)
+            if (kind.isNotEmpty)
               Text(
-                book.kind!,
+                kind,
                 style: TextStyle(color: Colors.blue[600], fontSize: 11),
               ),
-            if (book.latestChapterTitle != null &&
-                book.latestChapterTitle!.isNotEmpty)
+            if (latestChapterTitle.isNotEmpty)
               Text(
-                '最新: ${book.latestChapterTitle}',
+                '最新: $latestChapterTitle',
                 style: TextStyle(color: Colors.grey[500], fontSize: 11),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             Text(
-              '来源: ${book.originName}${srcCount > 1 ? ' 等$srcCount个源' : ''}',
+              '来源: $originName${srcCount > 1 ? ' 等$srcCount个源' : ''}',
               style: TextStyle(color: Colors.grey[400], fontSize: 10),
             ),
           ],
@@ -190,6 +196,10 @@ class _SearchResultPageState extends State<SearchResultPage> {
   }
 
   Widget _buildGridItem(SearchBook book) {
+    final name = TextSanitizer.displayText(book.name);
+    final author = TextSanitizer.displayText(book.author);
+    final originName = TextSanitizer.displayText(book.originName);
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -197,16 +207,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: _buildCover(book, fit: BoxFit.cover),
-            ),
+            Expanded(child: _buildCover(book, fit: BoxFit.cover)),
             Padding(
               padding: const EdgeInsets.all(8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    book.name,
+                    name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -216,20 +224,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    book.author.isNotEmpty ? book.author : '未知作者',
-                    style: TextStyle(
-                      color: Colors.grey[600],
-                      fontSize: 11,
-                    ),
+                    author.isNotEmpty ? author : '未知作者',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 11),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    book.originName,
-                    style: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 10,
-                    ),
+                    originName,
+                    style: TextStyle(color: Colors.grey[400], fontSize: 10),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -242,7 +244,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
     );
   }
 
-  Widget _buildCover(SearchBook book, {
+  Widget _buildCover(
+    SearchBook book, {
     double? width,
     double? height,
     BoxFit? fit,
@@ -280,9 +283,9 @@ class _SearchResultPageState extends State<SearchResultPage> {
         .where((s) => s.bookSourceUrl == book.origin)
         .firstOrNull;
     if (source == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('未找到对应书源')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('未找到对应书源')));
       return;
     }
 

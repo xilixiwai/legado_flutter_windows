@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:crypto/crypto.dart';
+import 'package:charset/charset.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../utils/url_utils.dart';
@@ -150,6 +151,7 @@ class BookChapterListService {
         final response = await _fetchUrl(
           url: currentUrl,
           header: source.header,
+          charset: source.charset,
           referer: book.bookUrl,  // 添加 Referer 头
         );
 
@@ -242,8 +244,16 @@ class BookChapterListService {
   static Future<String?> _fetchUrl({
     required String url,
     String? header,
+    String? charset,
     String? referer,
   }) async {
+    // 检查 URL 协议
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      LogHelper.error('[目录] 不支持的URL协议: $url');
+      LogHelper.error('[目录] 需要书源规则将特殊协议转换为 HTTP URL');
+      throw Exception('不支持的URL协议: $url');
+    }
+
     try {
       final headers = Map<String, dynamic>.from(_defaultHeaders);
       // 合并书源自定义 headers
@@ -260,6 +270,8 @@ class BookChapterListService {
       final options = Options(
         headers: headers,
         receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.bytes,
+        validateStatus: (_) => true,
       );
 
       LogHelper.networkRequest('GET', url);
@@ -267,12 +279,95 @@ class BookChapterListService {
 
       LogHelper.debug('HTTP响应状态码: ${response.statusCode}');
 
-      return response.data?.toString();
+      final decoded = _decodeResponseData(
+        response.data,
+        charset: _sourceResponseCharset(charset),
+        contentType: response.headers.value(Headers.contentTypeHeader),
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        LogHelper.warning('[目录] 非成功状态码: ${response.statusCode} | $url');
+      }
+
+      return decoded;
     } catch (e, stackTrace) {
       LogHelper.networkError(url, e);
       LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
       return null;
     }
+  }
+
+  static String? _decodeResponseData(
+    dynamic data, {
+    String? charset,
+    String? contentType,
+  }) {
+    if (data == null) return null;
+    if (data is String) return data;
+    if (data is Map) return json.encode(data);
+
+    final bytes = data is List<int>
+        ? data
+        : data is List
+        ? data.every((e) => e is int)
+              ? data.cast<int>()
+              : null
+        : null;
+    if (bytes == null && data is List) return json.encode(data);
+    if (bytes == null) return data.toString();
+    if (bytes.isEmpty) return '';
+
+    final charsetName =
+        _normalizeCharset(charset) ??
+        _charsetFromContentType(contentType) ??
+        _charsetFromHtml(bytes);
+    return _decodeBytes(bytes, charsetName);
+  }
+
+  static String _decodeBytes(List<int> bytes, String? charsetName) {
+    switch (_normalizeCharset(charsetName)) {
+      case 'gbk':
+      case 'gb2312':
+      case 'gb18030':
+        return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'latin1':
+      case 'iso-8859-1':
+        return latin1.decode(bytes, allowInvalid: true);
+      default:
+        return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
+  static String? _charsetFromContentType(String? contentType) {
+    if (contentType == null) return null;
+    final match = RegExp(
+      r"""charset\s*=\s*["']?([^;"']+)""",
+      caseSensitive: false,
+    ).firstMatch(contentType);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _charsetFromHtml(List<int> bytes) {
+    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
+    final match = RegExp(
+      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
+      caseSensitive: false,
+    ).firstMatch(sample);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _normalizeCharset(String? charset) {
+    final value = charset?.trim().toLowerCase();
+    if (value == null || value.isEmpty || value == 'auto' || value == '自动检测') {
+      return null;
+    }
+    return value.replaceAll('_', '-');
+  }
+
+  static String? _sourceResponseCharset(String? charset) {
+    final normalized = _normalizeCharset(charset);
+    if (normalized == 'utf-8' || normalized == 'utf8') return null;
+    return normalized;
   }
 
   static Map<String, dynamic> _parseHeaders(String? header) {
@@ -339,7 +434,7 @@ class BookChapterListService {
         chapterListRule = chapterListRule.substring(1);
       }
 
-      final chapterElements = rule.getStringList(chapterListRule);
+      final chapterElements = rule.getElementHtmlList(chapterListRule);
       totalElements = chapterElements.length;
       LogHelper.info('[目录] 规则匹配: $totalElements 个元素');
 

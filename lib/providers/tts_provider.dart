@@ -190,6 +190,8 @@ class TtsProvider extends ChangeNotifier {
   bool _ttsCompletedNaturally = false;
   bool _isPreparing = false;
   bool _isSpeaking = false;
+  bool _systemAwaitSpeakLoopActive = false;
+  int _systemAwaitSpeakLoopToken = 0;
   String? _lastSpokenText;
   StreamSubscription? _playerCompleteSub;
   Isolate? _synthIsolate;
@@ -393,12 +395,15 @@ class TtsProvider extends ChangeNotifier {
 
   Future<void> _initTts() async {
     try {
+      await _tts.awaitSpeakCompletion(true);
+
       _tts.setStartHandler(() {
         _state = TtsState.playing;
         notifyListeners();
       });
 
       _tts.setCompletionHandler(() {
+        if (_systemAwaitSpeakLoopActive) return;
         // 非系统语音模式下不推进，防止污染 localHq/online 的循环变量
         if (_engineMode != TtsEngineMode.local) return;
 
@@ -715,12 +720,56 @@ class TtsProvider extends ChangeNotifier {
       await _speakLocalHq(text);
     } else {
       // 本地系统模式
-      _sentences = _splitSentences(text);
-      _currentSentenceIndex = 0;
-      // 必须先设置 playing 状态，否则 _speakCurrentSentence 的开头守卫会直接返回
-      _state = TtsState.playing;
+      await _speakSystemTts(text);
+    }
+  }
+
+  Future<void> _speakSystemTts(String text) async {
+    _sentences = _splitSentences(text);
+
+    if (_sentences.isEmpty) {
+      LogHelper.warning('[TTS] 没有可朗读的句子');
+      _state = TtsState.stopped;
       notifyListeners();
-      await _speakCurrentSentence();
+      return;
+    }
+
+    unawaited(_speakSystemSentencesFrom(0));
+  }
+
+  Future<void> _speakSystemSentencesFrom(int startIndex) async {
+    final myGen = ++_speakGeneration;
+    final loopToken = ++_systemAwaitSpeakLoopToken;
+    _currentSentenceIndex = startIndex.clamp(0, _sentences.length - 1);
+    _ttsCompletedNaturally = false;
+    _systemAwaitSpeakLoopActive = true;
+    _state = TtsState.playing;
+    notifyListeners();
+
+    try {
+      while (_engineMode == TtsEngineMode.local &&
+          _state != TtsState.stopped &&
+          myGen == _speakGeneration &&
+          _currentSentenceIndex < _sentences.length) {
+        await _speakCurrentSentence();
+        if (_state == TtsState.paused) break;
+        if (_state == TtsState.stopped || myGen != _speakGeneration) break;
+        _currentSentenceIndex++;
+      }
+
+      if (myGen == _speakGeneration &&
+          _engineMode == TtsEngineMode.local &&
+          _state != TtsState.stopped &&
+          _currentSentenceIndex >= _sentences.length) {
+        LogHelper.info('[TTS] 所有句子播放完毕');
+        _ttsCompletedNaturally = true;
+        _state = TtsState.stopped;
+        notifyListeners();
+      }
+    } finally {
+      if (loopToken == _systemAwaitSpeakLoopToken) {
+        _systemAwaitSpeakLoopActive = false;
+      }
     }
   }
 
@@ -1196,6 +1245,7 @@ class TtsProvider extends ChangeNotifier {
     try {
       switch (_engineMode) {
         case TtsEngineMode.local:
+          _speakGeneration++;
           await _tts.pause();
           break;
         case TtsEngineMode.localHq:
@@ -1215,8 +1265,9 @@ class TtsProvider extends ChangeNotifier {
       switch (_engineMode) {
         case TtsEngineMode.local:
           if (_currentSentenceIndex < _sentences.length) {
-            await _tts.speak(_sentences[_currentSentenceIndex]);
             _state = TtsState.playing;
+            notifyListeners();
+            unawaited(_speakSystemSentencesFrom(_currentSentenceIndex));
           } else {
             LogHelper.warning('[TTS] 无法恢复: 索引越界');
           }
@@ -1297,10 +1348,11 @@ class TtsProvider extends ChangeNotifier {
     } else {
       if (_currentSentenceIndex < _sentences.length - 1) {
         try {
+          _speakGeneration++;
           await _tts.stop();
           _currentSentenceIndex++;
           LogHelper.debug('[TTS] 跳转到下一句: $_currentSentenceIndex');
-          await _speakCurrentSentence();
+          unawaited(_speakSystemSentencesFrom(_currentSentenceIndex));
         } catch (e) {
           LogHelper.error('[TTS] skipNext 失败', error: e);
         }
@@ -1343,10 +1395,11 @@ class TtsProvider extends ChangeNotifier {
     } else {
       if (_currentSentenceIndex > 0) {
         try {
+          _speakGeneration++;
           await _tts.stop();
           _currentSentenceIndex--;
           LogHelper.debug('[TTS] 跳转到上一句: $_currentSentenceIndex');
-          await _speakCurrentSentence();
+          unawaited(_speakSystemSentencesFrom(_currentSentenceIndex));
         } catch (e) {
           LogHelper.error('[TTS] skipPrevious 失败', error: e);
         }

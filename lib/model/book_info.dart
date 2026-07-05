@@ -536,7 +536,9 @@ class BookInfoService {
       if (ruleStr.contains('{{')) {
         final result = _resolveTemplate(rule, ruleStr);
         if (result.isEmpty) {
-          LogHelper.debugOnce('字段 $fieldName 模板解析结果为空, 规则: $ruleStr');
+          if (!_isOptionalMetadataField(fieldName)) {
+            LogHelper.debugOnce('字段 $fieldName 模板解析结果为空, 规则: $ruleStr');
+          }
         } else {
           LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
         }
@@ -556,7 +558,9 @@ class BookInfoService {
       final result = rule.getString(cleanRule);
 
       if (result.isEmpty) {
-        LogHelper.debugOnce('字段 $fieldName 解析结果为空, 规则: $cleanRule');
+        if (!_isOptionalMetadataField(fieldName)) {
+          LogHelper.debugOnce('字段 $fieldName 解析结果为空, 规则: $cleanRule');
+        }
       } else {
         LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
       }
@@ -566,6 +570,13 @@ class BookInfoService {
       LogHelper.error('字段 $fieldName 解析失败', error: e, stackTrace: stackTrace);
       return '';
     }
+  }
+
+  static bool _isOptionalMetadataField(String fieldName) {
+    return fieldName == 'wordCount' ||
+        fieldName == 'kind' ||
+        fieldName == 'tag' ||
+        fieldName == 'lastChapter';
   }
 
   /// 解析包含内嵌 {{...}} 模板的规则字符串

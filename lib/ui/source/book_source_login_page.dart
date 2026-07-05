@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/entities/book_source.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_login_url_resolver.dart';
 import '../../utils/text_sanitizer.dart';
 
 class BookSourceLoginPage extends StatefulWidget {
@@ -314,23 +315,14 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   String? _resolveLoginUrl() {
-    var raw = TextSanitizer.wellFormedUtf16(
-      widget.source.loginUrl ?? '',
-    ).trim();
-    if (raw.isEmpty) return null;
-    raw = _stripUrlOptions(raw);
-    if (raw.startsWith('//')) return 'https:$raw';
-    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
-
-    final base = Uri.tryParse(widget.source.bookSourceUrl);
-    if (base == null || !base.hasScheme) return null;
-    return base.resolve(raw).toString();
-  }
-
-  String _stripUrlOptions(String url) {
-    final optionStart = RegExp(r',\s*\{').firstMatch(url);
-    if (optionStart == null) return url;
-    return url.substring(0, optionStart.start).trim();
+    final resolved = SourceLoginUrlResolver.resolve(
+      loginUrl: widget.source.loginUrl,
+      sourceUrl: widget.source.bookSourceUrl,
+    );
+    if (resolved == null) {
+      LogHelper.warning('[登录] 无法解析登录地址: ${widget.source.loginUrl}');
+    }
+    return resolved;
   }
 
   String _loginUserAgent() {

@@ -293,8 +293,30 @@ class JsExtensions {
         },
 
         // Cookie 操作（Windows 桌面版简化实现）
-        getCookie: function(url, key) { return ''; },
-        putCookie: function(url, key, value) {},
+        getCookie: function(url, key) {
+          try {
+            if (typeof sendMessage === 'function' && typeof __dartChannels !== 'undefined' && __dartChannels.cookie) {
+              return sendMessage(__dartChannels.cookie, JSON.stringify({
+                action: 'get',
+                url: String(url || ''),
+                key: key === undefined || key === null ? null : String(key)
+              })) || '';
+            }
+          } catch(e) {}
+          return '';
+        },
+        putCookie: function(url, key, value) {
+          try {
+            if (typeof sendMessage === 'function' && typeof __dartChannels !== 'undefined' && __dartChannels.cookie) {
+              sendMessage(__dartChannels.cookie, JSON.stringify({
+                action: 'put',
+                url: String(url || ''),
+                key: String(key || ''),
+                value: value === undefined || value === null ? '' : String(value)
+              }));
+            }
+          } catch(e) {}
+        },
 
         // 文件操作（Windows 桌面版简化实现）
         getFile: function(path) { return null; },

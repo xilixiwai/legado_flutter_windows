@@ -40,6 +40,56 @@ class SourceCookieStore {
     return null;
   }
 
+  static String getCookie(String url, [String? key]) {
+    final cookie = cookieForUrl(url) ?? '';
+    final cleanKey = key?.trim();
+    if (cleanKey == null || cleanKey.isEmpty) return cookie;
+    return _parseCookie(cookie)[cleanKey] ?? '';
+  }
+
+  static void putCookie(String url, String key, String value) {
+    final cleanKey = key.trim();
+    if (cleanKey.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    final host = _normalizeHost(uri?.host ?? url);
+    if (host.isEmpty) return;
+
+    final cookies = _parseCookie(cookieForUrl(url) ?? '');
+    final cleanValue = value.trim();
+    if (cleanValue.isEmpty) {
+      cookies.remove(cleanKey);
+    } else {
+      cookies[cleanKey] = cleanValue;
+    }
+    final formatted = _formatCookie(cookies);
+    if (formatted.isEmpty) {
+      remove(host);
+    } else {
+      save(host, formatted);
+    }
+  }
+
+  static Map<String, String> _parseCookie(String cookie) {
+    final result = <String, String>{};
+    for (final part in cookie.split(';')) {
+      final trimmed = part.trim();
+      if (trimmed.isEmpty) continue;
+      final index = trimmed.indexOf('=');
+      if (index <= 0) continue;
+      result[trimmed.substring(0, index).trim()] = trimmed
+          .substring(index + 1)
+          .trim();
+    }
+    return result;
+  }
+
+  static String _formatCookie(Map<String, String> cookies) {
+    return cookies.entries
+        .where((entry) => entry.key.trim().isNotEmpty)
+        .map((entry) => '${entry.key.trim()}=${entry.value.trim()}')
+        .join('; ');
+  }
+
   static String _normalizeHost(String host) {
     var value = host.trim().toLowerCase();
     if (value.startsWith('http://') || value.startsWith('https://')) {

@@ -13,7 +13,7 @@
 | WebView | `webView: true` | 部分支持 | 能加载页面 HTML，但生命周期和脚本执行不完整 | 完善 `webJs`、等待条件、失败提示过滤 |
 | WebView 脚本 | `webJs` | 部分支持 | WebView 加载后会执行脚本，脚本返回字符串时作为响应内容 | 补真实书源回归测试，完善等待条件和 DOM 变更型脚本 |
 | 登录 | `loginUrl/loginUi/loginCheckJs` | 部分支持 | 有登录 WebView 和 Cookie 保存，未完整兼容源项目登录辅助函数 | 完成登录检查、Cookie 写回与复用 |
-| Cookie | CookieJar、`java.getCookie/putCookie` | 部分支持 | 有数据库与内存 Cookie 存储，JS API 仍是简化版 | 桥接 JS Cookie API，并覆盖四类请求 |
+| Cookie | CookieJar、`java.getCookie/putCookie` | 部分支持 | 有数据库与内存 Cookie 存储，JS API 已桥接到内存 Cookie Store | 验证登录、搜索、发现、目录、正文请求都复用 Cookie，必要时持久化 JS 写入 |
 | 变量 | `getVariable/putVariable/getVariables` | 未支持 | 书源变量字段存在，但 JS helper 未桥接 | 接入 `BookSource.variable` 持久化 |
 | Args | `getArgs/saveArgs` | 未支持 | 尚无源级参数存储 | 建立 source-scoped args store |
 | 导入协议 | `yuedu://booksource/importonline`、`legado://booksource/importonline` | 已支持 | 已有 `SourceImportLinkResolver` | 确保 WebView 导航委托统一拦截 |

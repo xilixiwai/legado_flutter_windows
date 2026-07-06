@@ -267,9 +267,9 @@ class SourceCompatibilityScanner {
         RegExp(r'document\.cookie', caseSensitive: false),
       ],
       detail:
-          'Basic cookie storage exists, but JS cookie APIs are currently simplified.',
+          'JS cookie APIs are bridged to the in-memory source cookie store, while persistence and full request-flow reuse still need verification.',
       suggestion:
-          'Bridge java.getCookie/putCookie to SourceCookieStore and persisted CookieDao.',
+          'Verify login, search, explore, toc and content requests reuse saved cookies; persist JS cookie updates when needed.',
     );
 
     add(

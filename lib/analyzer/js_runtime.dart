@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_js/flutter_js.dart';
 import 'js_extensions.dart';
 import '../utils/logger.dart';
+import '../utils/source_cookie_store.dart';
 
 class JsHttpRequest {
   final String method;
@@ -95,9 +96,14 @@ class JsRuntime {
         setGlobal(entry.key, entry.value);
       }
 
-      if (messageHandlers.isNotEmpty) {
+      final effectiveMessageHandlers = {
+        'cookie': _handleCookieMessage,
+        ...messageHandlers,
+      };
+
+      if (effectiveMessageHandlers.isNotEmpty) {
         final channelMap = <String, String>{};
-        for (final entry in messageHandlers.entries) {
+        for (final entry in effectiveMessageHandlers.entries) {
           final name =
               'JavaBridge_${entry.key}_${DateTime.now().microsecondsSinceEpoch}_${identityHashCode(this)}';
           registeredChannels.add(name);
@@ -215,6 +221,32 @@ class JsRuntime {
 
   void dispose() {
     _runtime.dispose();
+  }
+
+  static String _handleCookieMessage(dynamic args) {
+    try {
+      final decoded = args is Map
+          ? args
+          : args is String
+          ? json.decode(args)
+          : json.decode(args.toString());
+      if (decoded is! Map) return '';
+      final action = decoded['action']?.toString() ?? 'get';
+      final url = decoded['url']?.toString() ?? '';
+      final key = decoded['key']?.toString();
+      if (action == 'put') {
+        SourceCookieStore.putCookie(
+          url,
+          key ?? '',
+          decoded['value']?.toString() ?? '',
+        );
+        return '';
+      }
+      return SourceCookieStore.getCookie(url, key);
+    } catch (e) {
+      Logger.warning('JS cookie bridge failed', tag: 'Js', error: e);
+      return '';
+    }
   }
 
   // === 对象池 ===

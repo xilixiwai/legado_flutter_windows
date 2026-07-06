@@ -1,0 +1,40 @@
+# 书源兼容能力矩阵
+
+本文档把源项目的书源能力拆成可检查模块，并记录 Windows 版当前状态。后续修复按“高风险、高频、可验证”优先级推进。
+
+## 当前状态
+
+| 模块 | 源项目能力 | 当前状态 | 说明 | 下一步 |
+| --- | --- | --- | --- | --- |
+| URL 解析 | `{{}}` 模板、`<js>`、`@js:`、分页选择器、URL option JSON | 已支持 | 已统一到 `LegadoUrlParser`，搜索、发现、正文逐步接入 | 遇到新 option 时补测试 |
+| 响应处理 | `bodyJs` | 已支持 | 支持二阶段执行，JS 可通过 HTTP 桥取额外数据 | 用真实失败书源补回归测试 |
+| JS HTTP | `java.ajax/get/post/ajaxAll` | 已支持 | JS 请求会转成 Dart HTTP 请求并缓存响应 | 扩展 uncommon ajax 参数 |
+| 发现页 | JSON、多行 `title::url`、`pushUI/newUrl/newButton/newToggle/newSelect/newTitle/newText` | 已支持 | 可生成基础发现页入口 | 表单型动态 UI 仍需进一步补齐 |
+| WebView | `webView: true` | 部分支持 | 能加载页面 HTML，但生命周期和脚本执行不完整 | 完善 `webJs`、等待条件、失败提示过滤 |
+| WebView 脚本 | `webJs` | 未支持 | URL parser 已识别，但 WebViewLoader 尚未执行 | 下一阶段优先实现 |
+| 登录 | `loginUrl/loginUi/loginCheckJs` | 部分支持 | 有登录 WebView 和 Cookie 保存，未完整兼容源项目登录辅助函数 | 完成登录检查、Cookie 写回与复用 |
+| Cookie | CookieJar、`java.getCookie/putCookie` | 部分支持 | 有数据库与内存 Cookie 存储，JS API 仍是简化版 | 桥接 JS Cookie API，并覆盖四类请求 |
+| 变量 | `getVariable/putVariable/getVariables` | 未支持 | 书源变量字段存在，但 JS helper 未桥接 | 接入 `BookSource.variable` 持久化 |
+| Args | `getArgs/saveArgs` | 未支持 | 尚无源级参数存储 | 建立 source-scoped args store |
+| 导入协议 | `yuedu://booksource/importonline`、`legado://booksource/importonline` | 已支持 | 已有 `SourceImportLinkResolver` | 确保 WebView 导航委托统一拦截 |
+
+## 扫描器
+
+新增 `SourceCompatibilityScanner`，用于静态扫描单个 `BookSource` 的规则字段，输出：
+
+- 使用到的兼容能力。
+- 所属模块。
+- 支持状态：`supported`、`partial`、`unsupported`、`unknown`。
+- 命中的字段位置。
+- 修复建议。
+
+后续可以把扫描器接到书源列表或书源编辑页，批量找出高风险书源。
+
+## 修复顺序建议
+
+1. `webJs`：影响验证页、动态渲染站点、部分正文内容获取。
+2. Cookie 自动注入和 JS Cookie API：影响登录后仍反复验证、搜索/目录/正文请求未带 Cookie。
+3. `loginCheckJs/loginUi`：影响机器人验证后的登录状态判断。
+4. `getVariable/putVariable`：影响需要源变量保存 token、配置或临时状态的书源。
+5. `getArgs/saveArgs`：影响复杂登录或交互式发现页。
+6. 未知 `java.*` API：通过扫描器按真实书源频率逐个补桥接。

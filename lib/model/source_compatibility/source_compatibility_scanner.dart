@@ -1,0 +1,472 @@
+import '../../data/entities/book_source.dart';
+
+enum SourceCompatibilityStatus { supported, partial, unsupported, unknown }
+
+enum SourceCompatibilityArea {
+  url,
+  javascript,
+  http,
+  explore,
+  webView,
+  login,
+  cookie,
+  storage,
+  importLink,
+  rule,
+}
+
+class SourceCompatibilityFinding {
+  final String id;
+  final String title;
+  final SourceCompatibilityArea area;
+  final SourceCompatibilityStatus status;
+  final List<String> locations;
+  final String detail;
+  final String suggestion;
+
+  const SourceCompatibilityFinding({
+    required this.id,
+    required this.title,
+    required this.area,
+    required this.status,
+    required this.locations,
+    required this.detail,
+    required this.suggestion,
+  });
+
+  bool get needsAction =>
+      status == SourceCompatibilityStatus.partial ||
+      status == SourceCompatibilityStatus.unsupported ||
+      status == SourceCompatibilityStatus.unknown;
+}
+
+class SourceCompatibilityReport {
+  final String sourceName;
+  final String sourceUrl;
+  final List<SourceCompatibilityFinding> findings;
+
+  const SourceCompatibilityReport({
+    required this.sourceName,
+    required this.sourceUrl,
+    required this.findings,
+  });
+
+  bool get hasRisk => findings.any((finding) => finding.needsAction);
+
+  List<SourceCompatibilityFinding> byStatus(SourceCompatibilityStatus status) {
+    return findings.where((finding) => finding.status == status).toList();
+  }
+
+  List<SourceCompatibilityFinding> get actionItems {
+    return findings.where((finding) => finding.needsAction).toList();
+  }
+
+  int get supportedCount =>
+      byStatus(SourceCompatibilityStatus.supported).length;
+
+  int get actionItemCount => actionItems.length;
+}
+
+class SourceCompatibilityScanner {
+  const SourceCompatibilityScanner();
+
+  SourceCompatibilityReport scan(BookSource source) {
+    final fields = _collectFields(source);
+    final findings = <SourceCompatibilityFinding>[];
+
+    void add({
+      required String id,
+      required String title,
+      required SourceCompatibilityArea area,
+      required SourceCompatibilityStatus status,
+      required List<Pattern> patterns,
+      required String detail,
+      required String suggestion,
+    }) {
+      final locations = _locationsFor(fields, patterns);
+      if (locations.isEmpty) return;
+      findings.add(
+        SourceCompatibilityFinding(
+          id: id,
+          title: title,
+          area: area,
+          status: status,
+          locations: locations,
+          detail: detail,
+          suggestion: suggestion,
+        ),
+      );
+    }
+
+    add(
+      id: 'url_template',
+      title: 'URL template variables',
+      area: SourceCompatibilityArea.url,
+      status: SourceCompatibilityStatus.supported,
+      patterns: [RegExp(r'\{\{.+?\}\}'), RegExp(r'<,\s*\{\{page\}\}\s*>')],
+      detail:
+          'The current parser handles Legado template variables and page selectors.',
+      suggestion: 'Keep new URL handling routed through LegadoUrlParser.',
+    );
+
+    add(
+      id: 'url_options',
+      title: 'URL option JSON',
+      area: SourceCompatibilityArea.url,
+      status: SourceCompatibilityStatus.supported,
+      patterns: [
+        RegExp(r',\s*\{[^}]*"method"', caseSensitive: false),
+        RegExp(r',\s*\{[^}]*"headers"', caseSensitive: false),
+        RegExp(r',\s*\{[^}]*"body"', caseSensitive: false),
+        RegExp(r',\s*\{[^}]*"charset"', caseSensitive: false),
+      ],
+      detail:
+          'method, headers, body, charset, retry and webView options are parsed.',
+      suggestion:
+          'Add targeted tests when a new URL option appears in source rules.',
+    );
+
+    add(
+      id: 'inline_js_url',
+      title: 'Inline URL JavaScript',
+      area: SourceCompatibilityArea.javascript,
+      status: SourceCompatibilityStatus.supported,
+      patterns: [
+        RegExp(r'@js:', caseSensitive: false),
+        RegExp(r'<js>', caseSensitive: false),
+      ],
+      detail:
+          'Inline @js and <js> URL fragments are executed before URL resolution.',
+      suggestion:
+          'Compare against source project when scripts depend on Android-only Java APIs.',
+    );
+
+    add(
+      id: 'body_js',
+      title: 'bodyJs response transform',
+      area: SourceCompatibilityArea.javascript,
+      status: SourceCompatibilityStatus.supported,
+      patterns: [
+        RegExp(r'"bodyJs"\s*:', caseSensitive: false),
+        RegExp(r"'bodyJs'\s*:", caseSensitive: false),
+      ],
+      detail:
+          'bodyJs can transform responses and can request extra HTTP data through java.ajax/java.get/java.post.',
+      suggestion: 'Keep bodyJs tests close to real failing book sources.',
+    );
+
+    add(
+      id: 'js_http_bridge',
+      title: 'JavaScript HTTP bridge',
+      area: SourceCompatibilityArea.http,
+      status: SourceCompatibilityStatus.supported,
+      patterns: [
+        RegExp(r'java\.ajax\s*\(', caseSensitive: false),
+        RegExp(r'java\.get\s*\(', caseSensitive: false),
+        RegExp(r'java\.post\s*\(', caseSensitive: false),
+        RegExp(r'java\.ajaxAll\s*\(', caseSensitive: false),
+      ],
+      detail:
+          'java.ajax, java.get, java.post and java.ajaxAll are bridged to Dart HTTP requests.',
+      suggestion:
+          'Extend request object parsing if a source uses uncommon ajax options.',
+    );
+
+    add(
+      id: 'dynamic_explore_ui',
+      title: 'Dynamic explore UI',
+      area: SourceCompatibilityArea.explore,
+      status: SourceCompatibilityStatus.supported,
+      patterns: [
+        RegExp(r'pushUI\s*\(', caseSensitive: false),
+        RegExp(r'newUrl\s*\(', caseSensitive: false),
+        RegExp(r'newButton\s*\(', caseSensitive: false),
+        RegExp(r'newToggle\s*\(', caseSensitive: false),
+        RegExp(r'newSelect\s*\(', caseSensitive: false),
+        RegExp(r'newTitle\s*\(', caseSensitive: false),
+        RegExp(r'newText\s*\(', caseSensitive: false),
+      ],
+      detail:
+          'Common dynamic explore controls are converted to ExploreUrlItem entries.',
+      suggestion:
+          'Add renderer support when a source needs form-like dynamic controls instead of simple links.',
+    );
+
+    add(
+      id: 'webview_option',
+      title: 'WebView URL loading',
+      area: SourceCompatibilityArea.webView,
+      status: SourceCompatibilityStatus.partial,
+      patterns: [RegExp(r'"webView"\s*:\s*true', caseSensitive: false)],
+      detail:
+          'webView=true can load page HTML, but it does not yet fully mirror source project WebView scripts and lifecycle.',
+      suggestion:
+          'Prioritize this for sources protected by verification pages or heavy client-side rendering.',
+    );
+
+    add(
+      id: 'web_js',
+      title: 'webJs execution',
+      area: SourceCompatibilityArea.webView,
+      status: SourceCompatibilityStatus.unsupported,
+      patterns: [
+        RegExp(r'"webJs"\s*:', caseSensitive: false),
+        RegExp(r"'webJs'\s*:", caseSensitive: false),
+      ],
+      detail:
+          'webJs is parsed by the URL parser but is not executed against the loaded WebView document yet.',
+      suggestion:
+          'Implement WebViewLoader support for running webJs and returning the transformed HTML/result.',
+    );
+
+    final loginLocations = <String>[
+      if ((source.loginUrl ?? '').trim().isNotEmpty) 'loginUrl',
+      if ((source.loginUi ?? '').trim().isNotEmpty) 'loginUi',
+      if ((source.loginCheckJs ?? '').trim().isNotEmpty) 'loginCheckJs',
+    ];
+    if (loginLocations.isNotEmpty) {
+      findings.add(
+        SourceCompatibilityFinding(
+          id: 'login_flow',
+          title: 'Book source login flow',
+          area: SourceCompatibilityArea.login,
+          status: SourceCompatibilityStatus.partial,
+          locations: loginLocations,
+          detail:
+              'loginUrl/loginUi/loginCheckJs are present. The current app supports a WebView login page and cookie saving, but not every source-project login helper.',
+          suggestion:
+              'Complete loginUi/loginCheckJs compatibility and verify cookie reuse after robot checks.',
+        ),
+      );
+    }
+
+    if (source.enabledCookieJar == true) {
+      findings.add(
+        SourceCompatibilityFinding(
+          id: 'cookie_jar',
+          title: 'Cookie jar',
+          area: SourceCompatibilityArea.cookie,
+          status: SourceCompatibilityStatus.partial,
+          locations: const ['enabledCookieJar'],
+          detail:
+              'The database and login page can store cookies, but automatic request injection is not yet verified for every flow.',
+          suggestion:
+              'Ensure Dio requests use saved source cookies consistently across search, explore, toc and content.',
+        ),
+      );
+    }
+
+    add(
+      id: 'js_cookie_api',
+      title: 'JavaScript cookie API',
+      area: SourceCompatibilityArea.cookie,
+      status: SourceCompatibilityStatus.partial,
+      patterns: [
+        RegExp(r'java\.getCookie\s*\(', caseSensitive: false),
+        RegExp(r'java\.putCookie\s*\(', caseSensitive: false),
+        RegExp(r'document\.cookie', caseSensitive: false),
+      ],
+      detail:
+          'Basic cookie storage exists, but JS cookie APIs are currently simplified.',
+      suggestion:
+          'Bridge java.getCookie/putCookie to SourceCookieStore and persisted CookieDao.',
+    );
+
+    add(
+      id: 'info_map',
+      title: 'Explore infoMap',
+      area: SourceCompatibilityArea.storage,
+      status: SourceCompatibilityStatus.partial,
+      patterns: [
+        RegExp(r'infoMap\.get\s*\(', caseSensitive: false),
+        RegExp(r'infoMap\.put\s*\(', caseSensitive: false),
+        RegExp(r'infoMap\.save\s*\(', caseSensitive: false),
+      ],
+      detail: 'Dynamic explore has an in-memory infoMap compatibility shim.',
+      suggestion:
+          'Persist infoMap values if sources rely on state across app restarts.',
+    );
+
+    add(
+      id: 'variable_api',
+      title: 'Source variable API',
+      area: SourceCompatibilityArea.storage,
+      status: SourceCompatibilityStatus.unsupported,
+      patterns: [
+        RegExp(r'(java\.)?getVariable\s*\(', caseSensitive: false),
+        RegExp(r'(java\.)?putVariable\s*\(', caseSensitive: false),
+        RegExp(r'(java\.)?getVariables\s*\(', caseSensitive: false),
+      ],
+      detail:
+          'Source project variable helpers are not bridged in the current JS runtime.',
+      suggestion:
+          'Bridge variable helpers to BookSource.variable and persist updates through BookSourceProvider/DAO.',
+    );
+
+    add(
+      id: 'args_api',
+      title: 'Source args API',
+      area: SourceCompatibilityArea.storage,
+      status: SourceCompatibilityStatus.unsupported,
+      patterns: [
+        RegExp(r'(java\.)?getArgs\s*\(', caseSensitive: false),
+        RegExp(r'(java\.)?saveArgs\s*\(', caseSensitive: false),
+      ],
+      detail: 'getArgs/saveArgs are not implemented yet.',
+      suggestion:
+          'Add a source-scoped argument store before enabling sources that depend on these helpers.',
+    );
+
+    add(
+      id: 'import_protocol',
+      title: 'Legado import protocol',
+      area: SourceCompatibilityArea.importLink,
+      status: SourceCompatibilityStatus.supported,
+      patterns: [
+        RegExp(r'yuedu://booksource/importonline', caseSensitive: false),
+        RegExp(r'legado://booksource/importonline', caseSensitive: false),
+      ],
+      detail: 'Import protocol links are resolved by SourceImportLinkResolver.',
+      suggestion:
+          'Keep this resolver available from WebView navigation delegates.',
+    );
+
+    final unknownJavaCalls = _unknownJavaCalls(fields);
+    if (unknownJavaCalls.isNotEmpty) {
+      findings.add(
+        SourceCompatibilityFinding(
+          id: 'unknown_java_api',
+          title: 'Unknown JavaScript java.* API',
+          area: SourceCompatibilityArea.javascript,
+          status: SourceCompatibilityStatus.unknown,
+          locations: unknownJavaCalls.keys.toList()..sort(),
+          detail:
+              'Detected java.* calls that are not in the known compatibility list: ${unknownJavaCalls.values.expand((e) => e).toSet().join(', ')}.',
+          suggestion:
+              'Compare each call with the source project and add focused bridge support or a safe shim.',
+        ),
+      );
+    }
+
+    findings.sort((a, b) {
+      final statusOrder = _statusOrder(
+        a.status,
+      ).compareTo(_statusOrder(b.status));
+      if (statusOrder != 0) return statusOrder;
+      final areaOrder = a.area.index.compareTo(b.area.index);
+      if (areaOrder != 0) return areaOrder;
+      return a.id.compareTo(b.id);
+    });
+
+    return SourceCompatibilityReport(
+      sourceName: source.bookSourceName,
+      sourceUrl: source.bookSourceUrl,
+      findings: findings,
+    );
+  }
+
+  static int _statusOrder(SourceCompatibilityStatus status) {
+    switch (status) {
+      case SourceCompatibilityStatus.unsupported:
+        return 0;
+      case SourceCompatibilityStatus.partial:
+        return 1;
+      case SourceCompatibilityStatus.unknown:
+        return 2;
+      case SourceCompatibilityStatus.supported:
+        return 3;
+    }
+  }
+
+  static Map<String, String> _collectFields(BookSource source) {
+    return {
+      'bookSourceUrl': source.bookSourceUrl,
+      'header': source.header ?? '',
+      'loginUrl': source.loginUrl ?? '',
+      'loginUi': source.loginUi ?? '',
+      'loginCheckJs': source.loginCheckJs ?? '',
+      'jsLib': source.jsLib ?? '',
+      'exploreUrl': source.exploreUrl ?? '',
+      'exploreScreen': source.exploreScreen ?? '',
+      'searchUrl': source.searchUrl ?? '',
+      'ruleExplore': source.ruleExplore ?? '',
+      'ruleSearch': source.ruleSearch ?? '',
+      'ruleBookInfo': source.ruleBookInfo ?? '',
+      'ruleToc': source.ruleToc ?? '',
+      'ruleContent': source.ruleContent ?? '',
+      'ruleReview': source.ruleReview ?? '',
+      'variable': source.variable ?? '',
+      'bookUrlPattern': source.bookUrlPattern ?? '',
+      'coverDecodeJs': source.coverDecodeJs ?? '',
+      'bookSourceComment': source.bookSourceComment ?? '',
+      'variableComment': source.variableComment ?? '',
+    };
+  }
+
+  static List<String> _locationsFor(
+    Map<String, String> fields,
+    List<Pattern> patterns,
+  ) {
+    final locations = <String>[];
+    for (final entry in fields.entries) {
+      final value = entry.value;
+      if (value.isEmpty) continue;
+      if (patterns.any((pattern) => _containsPattern(value, pattern))) {
+        locations.add(entry.key);
+      }
+    }
+    return locations;
+  }
+
+  static bool _containsPattern(String value, Pattern pattern) {
+    if (pattern is RegExp) return pattern.hasMatch(value);
+    return value.contains(pattern);
+  }
+
+  static Map<String, Set<String>> _unknownJavaCalls(
+    Map<String, String> fields,
+  ) {
+    const known = {
+      'ajax',
+      'ajaxAll',
+      'base64Decode',
+      'base64Encode',
+      'clearUI',
+      'decodeURI',
+      'encodeURI',
+      'get',
+      'getCookie',
+      'getHostUrl',
+      'getString',
+      'hexDecode',
+      'hexEncode',
+      'htmlFormat',
+      'log',
+      'md5Encode',
+      'md5Encode16',
+      'newButton',
+      'newSelect',
+      'newText',
+      'newTitle',
+      'newToggle',
+      'newUrl',
+      'post',
+      'pushUI',
+      'putCookie',
+      'refreshExplore',
+      'sha1Encode',
+      'sha256Encode',
+      'toNumChapter',
+    };
+    final result = <String, Set<String>>{};
+    final pattern = RegExp(r'java\.([A-Za-z_$][\w$]*)\s*\(');
+    for (final entry in fields.entries) {
+      for (final match in pattern.allMatches(entry.value)) {
+        final name = match.group(1);
+        if (name == null || known.contains(name)) continue;
+        result.putIfAbsent(entry.key, () => <String>{}).add('java.$name');
+      }
+    }
+    return result;
+  }
+}

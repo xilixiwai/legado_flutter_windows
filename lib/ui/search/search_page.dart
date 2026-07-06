@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../providers/search_provider.dart';
@@ -73,8 +74,11 @@ class _SearchPageState extends State<SearchPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            BookSourceLoginPage(source: source, cookieDao: CookieDao(db)),
+        builder: (context) => BookSourceLoginPage(
+          source: source,
+          cookieDao: CookieDao(db),
+          cacheDao: CacheDao(db),
+        ),
       ),
     );
   }

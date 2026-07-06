@@ -98,6 +98,35 @@ class SourceCompatibilityScanner {
       );
     }
 
+    void addForFields({
+      required String id,
+      required String title,
+      required SourceCompatibilityArea area,
+      required SourceCompatibilityStatus status,
+      required List<String> fieldNames,
+      required List<Pattern> patterns,
+      required String detail,
+      required String suggestion,
+    }) {
+      final selectedFields = {
+        for (final name in fieldNames)
+          if (fields.containsKey(name)) name: fields[name] ?? '',
+      };
+      final locations = _locationsFor(selectedFields, patterns);
+      if (locations.isEmpty) return;
+      findings.add(
+        SourceCompatibilityFinding(
+          id: id,
+          title: title,
+          area: area,
+          status: status,
+          locations: locations,
+          detail: detail,
+          suggestion: suggestion,
+        ),
+      );
+    }
+
     add(
       id: 'url_template',
       title: 'URL template variables',
@@ -246,12 +275,12 @@ class SourceCompatibilityScanner {
           id: 'cookie_jar',
           title: 'Cookie jar',
           area: SourceCompatibilityArea.cookie,
-          status: SourceCompatibilityStatus.partial,
+          status: SourceCompatibilityStatus.supported,
           locations: const ['enabledCookieJar'],
           detail:
-              'The database and login page can store cookies, but automatic request injection is not yet verified for every flow.',
+              'Saved source cookies are injected into search, explore, info, toc and content HTTP requests when enabledCookieJar is true.',
           suggestion:
-              'Ensure Dio requests use saved source cookies consistently across search, explore, toc and content.',
+              'Keep new request paths routed through SourceRequestHeaders so cookie reuse stays consistent.',
         ),
       );
     }
@@ -330,6 +359,109 @@ class SourceCompatibilityScanner {
       detail: 'getArgs/saveArgs are not implemented yet.',
       suggestion:
           'Add a source-scoped argument store before enabling sources that depend on these helpers.',
+    );
+
+    addForFields(
+      id: 'login_check_runtime',
+      title: 'loginCheckJs request lifecycle',
+      area: SourceCompatibilityArea.login,
+      status: SourceCompatibilityStatus.partial,
+      fieldNames: const ['loginCheckJs'],
+      patterns: [RegExp(r'\S')],
+      detail:
+          'The login page can execute loginCheckJs, but source-project behavior also runs it after search, explore, info, toc and content requests.',
+      suggestion:
+          'Run loginCheckJs against every HTTP response before parsing and surface login-required states instead of parsing protected pages.',
+    );
+
+    addForFields(
+      id: 'toc_pre_update_js',
+      title: 'TOC preUpdateJs',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: const ['ruleToc'],
+      patterns: [RegExp(r'"?preUpdateJs"?\s*:', caseSensitive: false)],
+      detail:
+          'Source project executes ruleToc.preUpdateJs before refreshing chapter lists.',
+      suggestion:
+          'Add TocRule.preUpdateJs and execute it with the current book/source context before requesting tocUrl.',
+    );
+
+    addForFields(
+      id: 'toc_format_js',
+      title: 'TOC formatJs',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: const ['ruleToc'],
+      patterns: [RegExp(r'"?formatJs"?\s*:', caseSensitive: false)],
+      detail:
+          'Source project can post-process every chapter title through ruleToc.formatJs.',
+      suggestion:
+          'Add TocRule.formatJs and apply it after dedupe/index assignment.',
+    );
+
+    addForFields(
+      id: 'toc_volume_rule',
+      title: 'TOC isVolume rule',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: const ['ruleToc'],
+      patterns: [RegExp(r'"?isVolume"?\s*:', caseSensitive: false)],
+      detail:
+          'Source project can mark first-level toc rows as volume items and keep them out of normal reading navigation.',
+      suggestion:
+          'Add TocRule.isVolume parsing and preserve volume rows with fallback URLs.',
+    );
+
+    addForFields(
+      id: 'content_source_regex',
+      title: 'Content sourceRegex sniffer',
+      area: SourceCompatibilityArea.webView,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: const ['ruleContent'],
+      patterns: [RegExp(r'"?sourceRegex"?\s*:', caseSensitive: false)],
+      detail:
+          'Source project can use WebView sourceRegex to sniff media/resource URLs before content parsing.',
+      suggestion:
+          'Pass sourceRegex into WebViewLoader/AnalyzeUrl and return the matched resource when configured.',
+    );
+
+    addForFields(
+      id: 'content_replace_regex',
+      title: 'Content replaceRegex',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.supported,
+      fieldNames: const ['ruleContent'],
+      patterns: [RegExp(r'"?replaceRegex"?\s*:', caseSensitive: false)],
+      detail:
+          'ContentRule.replaceRegex is applied after joining multi-page chapter content.',
+      suggestion:
+          'Keep this behavior covered when adding new content post-processors.',
+    );
+
+    addForFields(
+      id: 'content_title_rule',
+      title: 'Content title rule',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.partial,
+      fieldNames: const ['ruleContent'],
+      patterns: [RegExp(r'"?title"?\s*:', caseSensitive: false)],
+      detail:
+          'ContentRule.title exists, but chapter-title updates during content fetch are not fully mirrored.',
+      suggestion:
+          'Evaluate ContentRule.title before content parsing and persist the updated chapter title.',
+    );
+
+    addForFields(
+      id: 'content_pay_action',
+      title: 'Content payAction',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: const ['ruleContent'],
+      patterns: [RegExp(r'"?payAction"?\s*:', caseSensitive: false)],
+      detail: 'Paid-content action hooks are not implemented.',
+      suggestion:
+          'Add explicit unsupported UI feedback or implement payAction before enabling paid-content sources.',
     );
 
     add(

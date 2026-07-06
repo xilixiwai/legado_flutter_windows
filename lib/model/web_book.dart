@@ -11,6 +11,7 @@ import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_runtime.dart';
 import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_request_headers.dart';
 import 'concurrent_rate_limiter.dart';
 import 'dio_helper.dart';
 import '../loader/web_view_loader.dart';
@@ -106,6 +107,7 @@ class WebBook {
         body: body,
         charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
+        enabledCookieJar: source.enabledCookieJar == true,
         useWebView: useWebView,
         webJs: webJs,
         retry: retry,
@@ -266,6 +268,7 @@ class WebBook {
         body: request.body,
         charset: charset,
         urlHeaders: request.headers,
+        enabledCookieJar: source.enabledCookieJar == true,
       );
       if (ajaxResponse != null) {
         ajaxCache[request.cacheKey] = ajaxResponse;
@@ -287,6 +290,7 @@ class WebBook {
     String? body,
     String? charset,
     Map<String, dynamic>? urlHeaders, // URL 级别 headers
+    bool enabledCookieJar = false,
     bool useWebView = false, // 是否使用 WebView 加载
     String? webJs,
     int retry = 0,
@@ -338,8 +342,14 @@ class WebBook {
         }
       }
 
-      final options = Options(
+      final requestHeaders = SourceRequestHeaders.withCookie(
         headers: headers,
+        url: url,
+        enabledCookieJar: enabledCookieJar,
+      );
+
+      final options = Options(
+        headers: requestHeaders,
         method: method,
         receiveTimeout: const Duration(seconds: 30),
         responseType: ResponseType.bytes,
@@ -348,7 +358,7 @@ class WebBook {
 
       // 调试：打印请求headers和body
       LogHelper.debug('[HTTP] method: $method');
-      LogHelper.debug('[HTTP] headers: $headers');
+      LogHelper.debug('[HTTP] headers: $requestHeaders');
       if (method == 'POST') {
         LogHelper.debug('[HTTP] body: $body');
       }
@@ -389,6 +399,7 @@ class WebBook {
           body: body,
           charset: charset,
           urlHeaders: urlHeaders,
+          enabledCookieJar: enabledCookieJar,
           useWebView: useWebView,
           webJs: webJs,
           retry: retry - 1,
@@ -918,6 +929,7 @@ class WebBook {
         body: body,
         charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
+        enabledCookieJar: source.enabledCookieJar == true,
         useWebView: useWebView,
         webJs: webJs,
         retry: retry,

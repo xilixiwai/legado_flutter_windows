@@ -57,7 +57,7 @@ void main() {
       );
       expect(
         find(report, 'cookie_jar')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'login_flow')?.status,
@@ -87,6 +87,53 @@ void main() {
         SourceCompatibilityStatus.unsupported,
       );
       expect(report.actionItemCount, greaterThanOrEqualTo(3));
+    });
+
+    test('detects source-project toc and content rule gaps precisely', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'advanced rules',
+        loginCheckJs: 'return result.body.indexOf("login") < 0',
+        ruleToc:
+            '{"chapterList":".item","chapterName":"a@text","chapterUrl":"a@href","preUpdateJs":"book.putVariable(\\"x\\",\\"1\\")","formatJs":"title + index","isVolume":".volume@text"}',
+        ruleContent:
+            '{"title":"h1@text","content":"#content@html","replaceRegex":"##广告##","sourceRegex":"videoUrl=(.*?)&","payAction":"login"}',
+      );
+
+      final report = scanner.scan(source);
+
+      expect(
+        find(report, 'login_check_runtime')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+      expect(
+        find(report, 'toc_pre_update_js')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+      expect(
+        find(report, 'toc_format_js')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+      expect(
+        find(report, 'toc_volume_rule')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+      expect(
+        find(report, 'content_source_regex')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+      expect(
+        find(report, 'content_replace_regex')?.status,
+        SourceCompatibilityStatus.supported,
+      );
+      expect(
+        find(report, 'content_title_rule')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+      expect(
+        find(report, 'content_pay_action')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
     });
 
     test('reports browser bridge without flagging known java APIs', () {

@@ -12,6 +12,7 @@ import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_request_headers.dart';
 import 'dio_helper.dart';
 
 class BookChapterListService {
@@ -19,7 +20,8 @@ class BookChapterListService {
   static const int _maxPages = 50;
 
   /// 内存缓存（LRU 淘汰，最多缓存 20 本书的目录）
-  static final LinkedHashMap<String, _MemoryCache> _memoryCache = LinkedHashMap();
+  static final LinkedHashMap<String, _MemoryCache> _memoryCache =
+      LinkedHashMap();
   static const int _maxMemoryCacheSize = 20;
 
   /// 生成目录缓存 key
@@ -69,7 +71,9 @@ class BookChapterListService {
     if (!forceRefresh && _memoryCache.containsKey(cacheKey)) {
       final memCache = _memoryCache.remove(cacheKey)!;
       _memoryCache[cacheKey] = memCache;
-      LogHelper.info('[目录缓存] 命中内存缓存: ${book.name} (${memCache.chapters.length} 章), 跳过网络请求');
+      LogHelper.info(
+        '[目录缓存] 命中内存缓存: ${book.name} (${memCache.chapters.length} 章), 跳过网络请求',
+      );
       return memCache.chapters;
     }
 
@@ -87,9 +91,13 @@ class BookChapterListService {
           _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
           // ===== 诊断日志 3/3: 读取缓存后 =====
           if (chapters.isNotEmpty) {
-            LogHelper.info('[CACHE_LOAD] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}');
+            LogHelper.info(
+              '[CACHE_LOAD] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}',
+            );
           }
-          LogHelper.info('[目录缓存] 命中持久化缓存: ${book.name} (${chapters.length} 章), 跳过网络请求');
+          LogHelper.info(
+            '[目录缓存] 命中持久化缓存: ${book.name} (${chapters.length} 章), 跳过网络请求',
+          );
           return chapters;
         } catch (e) {
           LogHelper.warning('目录缓存解析失败，重新获取', error: e);
@@ -122,7 +130,9 @@ class BookChapterListService {
       );
     }
 
-    LogHelper.debug('[目录] TocRule 详细: chapterList="${tocRule.chapterList}", chapterName="${tocRule.chapterName}", chapterUrl="${tocRule.chapterUrl}"');
+    LogHelper.debug(
+      '[目录] TocRule 详细: chapterList="${tocRule.chapterList}", chapterName="${tocRule.chapterName}", chapterUrl="${tocRule.chapterUrl}"',
+    );
 
     return await _fetchAndParseChapters(
       source: source,
@@ -152,7 +162,8 @@ class BookChapterListService {
           url: currentUrl,
           header: source.header,
           charset: source.charset,
-          referer: book.bookUrl,  // 添加 Referer 头
+          referer: book.bookUrl, // 添加 Referer 头
+          enabledCookieJar: source.enabledCookieJar == true,
         );
 
         if (response == null) {
@@ -193,7 +204,11 @@ class BookChapterListService {
           break;
         }
       } catch (e, stackTrace) {
-        LogHelper.error('获取目录页失败: $currentUrl', error: e, stackTrace: stackTrace);
+        LogHelper.error(
+          '获取目录页失败: $currentUrl',
+          error: e,
+          stackTrace: stackTrace,
+        );
         break;
       }
     }
@@ -203,11 +218,13 @@ class BookChapterListService {
       chapters[i] = chapters[i].copyWith(index: i);
     }
 
-    LogHelper.info('章节目录获取完成: 共 ${pageCount} 页, ${chapters.length} 章');
+    LogHelper.info('章节目录获取完成: 共 $pageCount 页, ${chapters.length} 章');
 
     // ===== 诊断日志 1/3: TOC 解析完成后 =====
     if (chapters.isNotEmpty) {
-      LogHelper.info('[TOC] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}');
+      LogHelper.info(
+        '[TOC] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}',
+      );
     }
 
     // 写入内存缓存
@@ -221,17 +238,22 @@ class BookChapterListService {
     // 写入持久化缓存（永不过期，仅用户手动刷新时更新）
     if (cacheDao != null && chapters.isNotEmpty) {
       // ===== 诊断日志 2/3: 写入缓存前 =====
-      LogHelper.info('[CACHE_SAVE] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}');
+      LogHelper.info(
+        '[CACHE_SAVE] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}',
+      );
       final key = _cacheKey(book.bookUrl);
       final jsonStr = json.encode(chapters.map((c) => c.toJson()).toList());
-      await cacheDao.saveCache(key, jsonStr, 0);  // deadline=0 表示永不过期
-      LogHelper.debug('[目录缓存] 已写入持久化缓存: ${book.name} (${chapters.length} 章, 永不过期)');
+      await cacheDao.saveCache(key, jsonStr, 0); // deadline=0 表示永不过期
+      LogHelper.debug(
+        '[目录缓存] 已写入持久化缓存: ${book.name} (${chapters.length} 章, 永不过期)',
+      );
     }
 
     return chapters;
   }
 
-  static const _defaultUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+  static const _defaultUA =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 
   static final Map<String, dynamic> _defaultHeaders = {
     'User-Agent': _defaultUA,
@@ -246,6 +268,7 @@ class BookChapterListService {
     String? header,
     String? charset,
     String? referer,
+    bool enabledCookieJar = false,
   }) async {
     // 检查 URL 协议
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
@@ -265,10 +288,16 @@ class BookChapterListService {
         headers['Referer'] = referer;
       }
 
-      LogHelper.debug('请求头: $headers');
+      final requestHeaders = SourceRequestHeaders.withCookie(
+        headers: headers,
+        url: url,
+        enabledCookieJar: enabledCookieJar,
+      );
+
+      LogHelper.debug('请求头: $requestHeaders');
 
       final options = Options(
-        headers: headers,
+        headers: requestHeaders,
         receiveTimeout: const Duration(seconds: 30),
         responseType: ResponseType.bytes,
         validateStatus: (_) => true,
@@ -416,9 +445,13 @@ class BookChapterListService {
     var totalElements = 0;
 
     try {
-      LogHelper.info('[目录] 开始解析: 内容长度=${content.length}, tocUrl=${book.tocUrl}');
+      LogHelper.info(
+        '[目录] 开始解析: 内容长度=${content.length}, tocUrl=${book.tocUrl}',
+      );
 
-      final rule = AnalyzeRule(baseUrl: book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl);
+      final rule = AnalyzeRule(
+        baseUrl: book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl,
+      );
       rule.setContent(content);
       rule.setBook(_bookToJsMap(book));
 
@@ -457,26 +490,49 @@ class BookChapterListService {
           String wordCount = '';
 
           if (isRegexAllInOne) {
-            final regexPattern = RegExp(chapterListRule.substring(1), dotAll: true);
+            final regexPattern = RegExp(
+              chapterListRule.substring(1),
+              dotAll: true,
+            );
             final match = regexPattern.firstMatch(content);
             if (match != null) {
               final groups = <String>[];
               for (var g = 0; g <= match.groupCount; g++) {
                 groups.add(match.group(g) ?? '');
               }
-              chapterName = _replaceRegexGroups(tocRule.chapterName ?? '', groups);
-              chapterUrl = _replaceRegexGroups(tocRule.chapterUrl ?? '', groups);
+              chapterName = _replaceRegexGroups(
+                tocRule.chapterName ?? '',
+                groups,
+              );
+              chapterUrl = _replaceRegexGroups(
+                tocRule.chapterUrl ?? '',
+                groups,
+              );
             }
           } else {
             final chapterRule = AnalyzeRule(baseUrl: book.tocUrl);
             chapterRule.setContent(chapterElement);
 
-            chapterName = _extractField(chapterRule, tocRule.chapterName, 'chapterName', verbose: isFirst);
-            chapterUrl = _extractField(chapterRule, tocRule.chapterUrl, 'chapterUrl', verbose: isFirst);
+            chapterName = _extractField(
+              chapterRule,
+              tocRule.chapterName,
+              'chapterName',
+              verbose: isFirst,
+            );
+            chapterUrl = _extractField(
+              chapterRule,
+              tocRule.chapterUrl,
+              'chapterUrl',
+              verbose: isFirst,
+            );
             isVip = _extractField(chapterRule, tocRule.isVip, 'isVip');
             isPay = _extractField(chapterRule, tocRule.isPay, 'isPay');
             tag = _extractField(chapterRule, tocRule.tag, 'tag');
-            wordCount = _extractField(chapterRule, tocRule.wordCount, 'wordCount');
+            wordCount = _extractField(
+              chapterRule,
+              tocRule.wordCount,
+              'wordCount',
+            );
           }
 
           if (chapterUrl.isNotEmpty) {
@@ -486,17 +542,19 @@ class BookChapterListService {
               continue;
             }
 
-            chapters.add(BookChapter(
-              url: absoluteUrl,
-              title: chapterName.isNotEmpty ? chapterName : '第${i + 1}章',
-              baseUrl: book.tocUrl,
-              bookUrl: book.bookUrl,
-              index: chapters.length,
-              isVip: isVip == 'true' || isVip == '1',
-              isPay: isPay == 'true' || isPay == '1',
-              tag: tag.isNotEmpty ? tag : null,
-              wordCount: wordCount.isNotEmpty ? wordCount : null,
-            ));
+            chapters.add(
+              BookChapter(
+                url: absoluteUrl,
+                title: chapterName.isNotEmpty ? chapterName : '第${i + 1}章',
+                baseUrl: book.tocUrl,
+                bookUrl: book.bookUrl,
+                index: chapters.length,
+                isVip: isVip == 'true' || isVip == '1',
+                isPay: isPay == 'true' || isPay == '1',
+                tag: tag.isNotEmpty ? tag : null,
+                wordCount: wordCount.isNotEmpty ? wordCount : null,
+              ),
+            );
           } else {
             skipCount++;
           }
@@ -518,12 +576,19 @@ class BookChapterListService {
     }
 
     // 汇总日志（唯一输出）
-    LogHelper.info('[目录] 解析完成: total=$totalElements, success=${chapters.length}, skip=$skipCount, error=$errorCount');
+    LogHelper.info(
+      '[目录] 解析完成: total=$totalElements, success=${chapters.length}, skip=$skipCount, error=$errorCount',
+    );
 
     return chapters;
   }
 
-  static String _extractField(AnalyzeRule rule, String? ruleStr, String fieldName, {bool verbose = false}) {
+  static String _extractField(
+    AnalyzeRule rule,
+    String? ruleStr,
+    String fieldName, {
+    bool verbose = false,
+  }) {
     if (ruleStr == null || ruleStr.isEmpty) {
       if (verbose) LogHelper.debug('字段 $fieldName 规则为空');
       return '';
@@ -537,7 +602,11 @@ class BookChapterListService {
       if (result.isEmpty) {
         if (verbose) LogHelper.warning('字段 $fieldName 解析结果为空, 规则: $ruleStr');
       } else {
-        if (verbose) LogHelper.debug('字段 $fieldName 解析成功: ${result.length > 100 ? result.substring(0, 100) + '...' : result}');
+        if (verbose) {
+          LogHelper.debug(
+            '字段 $fieldName 解析成功: ${result.length > 100 ? '${result.substring(0, 100)}...' : result}',
+          );
+        }
       }
 
       return result;
@@ -563,7 +632,8 @@ class BookChapterListService {
       LogHelper.debug('解析下一页目录URL，规则: $nextTocUrlRule');
 
       // 检查是否为 JS 表达式
-      if (nextTocUrlRule.startsWith('@js:') || nextTocUrlRule.startsWith('js:')) {
+      if (nextTocUrlRule.startsWith('@js:') ||
+          nextTocUrlRule.startsWith('js:')) {
         return _getNextTocUrlByJs(
           content: content,
           jsRule: nextTocUrlRule,

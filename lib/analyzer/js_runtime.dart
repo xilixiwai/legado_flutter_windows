@@ -45,15 +45,31 @@ class JsRuntime {
     String code, {
     Map<String, dynamic> globals = const {},
     String Function(String url)? onAjax,
+    Map<String, String Function(dynamic args)> messageHandlers = const {},
+    String? prelude,
   }) {
     final channelName =
         'JavaAjax_${DateTime.now().microsecondsSinceEpoch}_${identityHashCode(this)}';
+    final registeredChannels = <String>[];
     try {
       for (final entry in globals.entries) {
         setGlobal(entry.key, entry.value);
       }
 
+      if (messageHandlers.isNotEmpty) {
+        final channelMap = <String, String>{};
+        for (final entry in messageHandlers.entries) {
+          final name =
+              'JavaBridge_${entry.key}_${DateTime.now().microsecondsSinceEpoch}_${identityHashCode(this)}';
+          registeredChannels.add(name);
+          channelMap[entry.key] = name;
+          _runtime.onMessage(name, entry.value);
+        }
+        evaluate('var __dartChannels = ${json.encode(channelMap)};');
+      }
+
       if (onAjax != null) {
+        registeredChannels.add(channelName);
         _runtime.onMessage(channelName, (args) {
           try {
             final list = args is List ? args : json.decode(args.toString());
@@ -76,11 +92,17 @@ class JsRuntime {
         ''');
       }
 
+      if (prelude != null && prelude.trim().isNotEmpty) {
+        evaluate(prelude);
+      }
+
       return evaluate(code);
     } finally {
-      JavascriptRuntime
-          .channelFunctionsRegistered[_runtime.getEngineInstanceId()]
-          ?.remove(channelName);
+      final registered = JavascriptRuntime
+          .channelFunctionsRegistered[_runtime.getEngineInstanceId()];
+      for (final channel in registeredChannels) {
+        registered?.remove(channel);
+      }
       clearGlobals();
     }
   }

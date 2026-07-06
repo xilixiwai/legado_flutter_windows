@@ -55,5 +55,28 @@ void main() {
       expect(result.single.url, rule);
       expect(result.single.url, isNot(startsWith('https://example.com/')));
     });
+
+    test('parses static dynamic ui newUrl calls', () {
+      const rule =
+          '@js:java.pushUI(java.newTitle("Rank"));java.pushUI(java.newUrl("Hot","/top/allvisit_{{page}}/"));';
+
+      final result = ExploreUrlItem.parse(rule, 'https://example.com');
+
+      expect(result.length, 2);
+      expect(result[0].title, 'Rank');
+      expect(result[0].isHeader, isTrue);
+      expect(result[1].title, 'Hot');
+      expect(result[1].url, 'https://example.com/top/allvisit_{{page}}/');
+    });
+
+    test('parses dynamic ui json result', () {
+      const rule =
+          '@js:return \'[{"title":"Rank","url":""},{"title":"Hot","url":"/top/hot_{{page}}/"}]\'';
+
+      final result = ExploreUrlItem.parse(rule, 'https://example.com');
+
+      expect(result.length, 2);
+      expect(result[1].url, 'https://example.com/top/hot_{{page}}/');
+    });
   });
 }

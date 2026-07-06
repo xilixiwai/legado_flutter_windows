@@ -208,15 +208,15 @@ class SourceCompatibilityScanner {
       id: 'web_js',
       title: 'webJs execution',
       area: SourceCompatibilityArea.webView,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.partial,
       patterns: [
         RegExp(r'"webJs"\s*:', caseSensitive: false),
         RegExp(r"'webJs'\s*:", caseSensitive: false),
       ],
       detail:
-          'webJs is parsed by the URL parser but is not executed against the loaded WebView document yet.',
+          'webJs is executed after WebView loading and can return transformed content, but complex lifecycle hooks are not fully mirrored yet.',
       suggestion:
-          'Implement WebViewLoader support for running webJs and returning the transformed HTML/result.',
+          'Add real-source regression tests for verification pages, delayed rendering and scripts that only mutate the DOM.',
     );
 
     final loginLocations = <String>[

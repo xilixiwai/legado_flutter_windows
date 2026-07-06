@@ -91,6 +91,7 @@ class WebBook {
       final urlHeaders = parsed['headers'] as Map<String, dynamic>?;
       final useWebView = parsed['webView'] as bool? ?? false;
       final retry = parsed['retry'] as int? ?? 0;
+      final webJs = parsed['webJs'] as String?;
       final bodyJs = parsed['bodyJs'] as String?;
 
       // 调试：打印请求详情
@@ -106,6 +107,7 @@ class WebBook {
         charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
         useWebView: useWebView,
+        webJs: webJs,
         retry: retry,
       );
       if (response != null) {
@@ -286,6 +288,7 @@ class WebBook {
     String? charset,
     Map<String, dynamic>? urlHeaders, // URL 级别 headers
     bool useWebView = false, // 是否使用 WebView 加载
+    String? webJs,
     int retry = 0,
   }) async {
     if (!UrlUtils.isHttpUrl(url)) {
@@ -297,7 +300,7 @@ class WebBook {
       // 如果使用 WebView 加载
       if (useWebView) {
         LogHelper.info('使用 WebView 加载: $url');
-        final result = await WebViewLoader.tryLoad(url);
+        final result = await WebViewLoader.tryLoad(url, webJs: webJs);
 
         if (result.success && result.html != null) {
           LogHelper.info('WebView 加载成功');
@@ -388,6 +391,7 @@ class WebBook {
           charset: charset,
           urlHeaders: urlHeaders,
           useWebView: useWebView,
+          webJs: webJs,
           retry: retry - 1,
         );
       }
@@ -895,6 +899,7 @@ class WebBook {
       final urlHeaders = parsed['headers'] as Map<String, dynamic>?;
       final useWebView = parsed['webView'] as bool? ?? false;
       final retry = parsed['retry'] as int? ?? 0;
+      final webJs = parsed['webJs'] as String?;
       final bodyJs = parsed['bodyJs'] as String?;
 
       final logUrl = url.length > 200 ? '${url.substring(0, 200)}...' : url;
@@ -907,6 +912,7 @@ class WebBook {
         charset: charset ?? _sourceResponseCharset(source.charset),
         urlHeaders: urlHeaders,
         useWebView: useWebView,
+        webJs: webJs,
         retry: retry,
       );
       if (response != null) {

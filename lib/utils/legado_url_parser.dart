@@ -81,8 +81,8 @@ class LegadoUrlParser {
     final body = _bodyToString(options['body']);
     final charset = options['charset']?.toString();
     final retry = _parseRetry(options['retry']);
-    final useWebView = _parseBool(options['webView']);
     final webJs = _stringOrNull(options['webJs']);
+    final useWebView = _parseBool(options['webView']) || webJs != null;
     final bodyJs = _stringOrNull(options['bodyJs']);
     final type = _stringOrNull(options['type']);
 

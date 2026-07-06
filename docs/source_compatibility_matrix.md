@@ -11,7 +11,7 @@
 | JS HTTP | `java.ajax/get/post/ajaxAll` | 已支持 | JS 请求会转成 Dart HTTP 请求并缓存响应 | 扩展 uncommon ajax 参数 |
 | 发现页 | JSON、多行 `title::url`、`pushUI/newUrl/newButton/newToggle/newSelect/newTitle/newText` | 已支持 | 可生成基础发现页入口 | 表单型动态 UI 仍需进一步补齐 |
 | WebView | `webView: true` | 部分支持 | 能加载页面 HTML，但生命周期和脚本执行不完整 | 完善 `webJs`、等待条件、失败提示过滤 |
-| WebView 脚本 | `webJs` | 未支持 | URL parser 已识别，但 WebViewLoader 尚未执行 | 下一阶段优先实现 |
+| WebView 脚本 | `webJs` | 部分支持 | WebView 加载后会执行脚本，脚本返回字符串时作为响应内容 | 补真实书源回归测试，完善等待条件和 DOM 变更型脚本 |
 | 登录 | `loginUrl/loginUi/loginCheckJs` | 部分支持 | 有登录 WebView 和 Cookie 保存，未完整兼容源项目登录辅助函数 | 完成登录检查、Cookie 写回与复用 |
 | Cookie | CookieJar、`java.getCookie/putCookie` | 部分支持 | 有数据库与内存 Cookie 存储，JS API 仍是简化版 | 桥接 JS Cookie API，并覆盖四类请求 |
 | 变量 | `getVariable/putVariable/getVariables` | 未支持 | 书源变量字段存在，但 JS helper 未桥接 | 接入 `BookSource.variable` 持久化 |
@@ -32,9 +32,9 @@
 
 ## 修复顺序建议
 
-1. `webJs`：影响验证页、动态渲染站点、部分正文内容获取。
-2. Cookie 自动注入和 JS Cookie API：影响登录后仍反复验证、搜索/目录/正文请求未带 Cookie。
-3. `loginCheckJs/loginUi`：影响机器人验证后的登录状态判断。
+1. Cookie 自动注入和 JS Cookie API：影响登录后仍反复验证、搜索/目录/正文请求未带 Cookie。
+2. `loginCheckJs/loginUi`：影响机器人验证后的登录状态判断。
+3. `webJs` 等待条件和 DOM 变更型脚本：影响复杂动态渲染站点。
 4. `getVariable/putVariable`：影响需要源变量保存 token、配置或临时状态的书源。
 5. `getArgs/saveArgs`：影响复杂登录或交互式发现页。
 6. 未知 `java.*` API：通过扫描器按真实书源频率逐个补桥接。

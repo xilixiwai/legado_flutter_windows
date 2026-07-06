@@ -181,7 +181,10 @@ class BookContentService {
         if (currentAnalyzeUrl.useWebView) {
           // 使用 WebView 加载（JS 动态渲染的页面）
           Logger.module('network', 'WebView 加载: ${currentAnalyzeUrl.url}', tag: 'Network');
-          response = await WebViewLoader.load(currentAnalyzeUrl.url);
+          response = await WebViewLoader.load(
+            currentAnalyzeUrl.url,
+            webJs: currentAnalyzeUrl.webJs,
+          );
         } else {
           // 使用 AnalyzeUrl 执行请求
           response = await currentAnalyzeUrl.request();
@@ -548,7 +551,10 @@ class BookContentService {
 
       if (analyzeUrl.useWebView) {
         Logger.module('network', '漫画 WebView 加载: ${analyzeUrl.url}', tag: 'Network');
-        response = await WebViewLoader.load(analyzeUrl.url);
+        response = await WebViewLoader.load(
+          analyzeUrl.url,
+          webJs: analyzeUrl.webJs,
+        );
       } else {
         response = await analyzeUrl.request();
       }

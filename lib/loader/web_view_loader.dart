@@ -21,11 +21,17 @@ class WebViewLoader {
   /// [waitForJs] - 等待 JS 执行的时间（默认 2 秒）
   static Future<WebViewLoadResult> tryLoad(
     String url, {
+    String? webJs,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
     try {
-      final html = await load(url, timeout: timeout, waitForJs: waitForJs);
+      final html = await load(
+        url,
+        webJs: webJs,
+        timeout: timeout,
+        waitForJs: waitForJs,
+      );
       if (html != null && html.isNotEmpty) {
         return WebViewLoadResult(success: true, html: html);
       }
@@ -42,6 +48,7 @@ class WebViewLoader {
   /// [waitForJs] - 等待 JS 执行的时间（默认 2 秒）
   static Future<String?> load(
     String url, {
+    String? webJs,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
@@ -59,6 +66,14 @@ class WebViewLoader {
 
       // 等待页面加载完成
       await Future.delayed(waitForJs);
+
+      final webJsResult = await _executeWebJs(controller, webJs);
+      if (webJsResult != null && webJsResult.isNotEmpty) {
+        LogHelper.info(
+          '[WebView] webJs executed, length=${webJsResult.length}',
+        );
+        return webJsResult;
+      }
 
       // 获取 HTML 内容
       final html = await _getHtmlContent(controller);
@@ -82,6 +97,58 @@ class WebViewLoader {
   }
 
   /// 获取 WebView 中的 HTML 内容
+  static Future<String?> _executeWebJs(
+    WebviewController controller,
+    String? webJs,
+  ) async {
+    final script = webJs?.trim();
+    if (script == null || script.isEmpty) return null;
+
+    try {
+      final result = await controller.executeScript(_wrapWebJs(script));
+      final value = _normalizeScriptResult(result);
+      if (value == null ||
+          value.isEmpty ||
+          value == 'null' ||
+          value == 'undefined') {
+        return null;
+      }
+      return value;
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[WebView] webJs failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  static String _wrapWebJs(String script) {
+    final trimmed = script.trim();
+    if (trimmed.startsWith('(function') || trimmed.startsWith('function')) {
+      return '($trimmed)()';
+    }
+    if (trimmed.contains('return')) {
+      return '(function(){ $trimmed })()';
+    }
+    if (_looksLikeExpression(trimmed)) {
+      return '(function(){ var __result = ($trimmed); return __result; })()';
+    }
+    return '(function(){ $trimmed; return null; })()';
+  }
+
+  static bool _looksLikeExpression(String script) {
+    if (script.contains(';')) return false;
+    final lower = script.trimLeft().toLowerCase();
+    return !lower.startsWith('var ') &&
+        !lower.startsWith('let ') &&
+        !lower.startsWith('const ') &&
+        !lower.startsWith('if ') &&
+        !lower.startsWith('for ') &&
+        !lower.startsWith('while ');
+  }
+
   static Future<String?> _getHtmlContent(WebviewController controller) async {
     try {
       // 通过 JavaScript 获取 HTML
@@ -90,7 +157,7 @@ class WebViewLoader {
       );
 
       if (result is String && result.isNotEmpty) {
-        return result;
+        return _normalizeScriptResult(result);
       }
 
       // 如果 executeScript 返回 null，尝试其他方法
@@ -98,10 +165,28 @@ class WebViewLoader {
         'document.body ? document.body.innerHTML : ""',
       );
 
-      return html?.toString();
+      return _normalizeScriptResult(html);
     } catch (e) {
       LogHelper.error('[WebView] 获取 HTML 失败', error: e);
       return null;
     }
+  }
+
+  static String? _normalizeScriptResult(dynamic result) {
+    if (result == null) return null;
+    var value = result.toString();
+    if (value.length >= 2 &&
+        ((value.startsWith('"') && value.endsWith('"')) ||
+            (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.substring(1, value.length - 1);
+      value = value
+          .replaceAll(r'\"', '"')
+          .replaceAll(r"\'", "'")
+          .replaceAll(r'\n', '\n')
+          .replaceAll(r'\r', '\r')
+          .replaceAll(r'\t', '\t')
+          .replaceAll(r'\\', '\\');
+    }
+    return value;
   }
 }

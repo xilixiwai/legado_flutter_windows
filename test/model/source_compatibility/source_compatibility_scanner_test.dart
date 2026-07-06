@@ -66,7 +66,7 @@ void main() {
       expect(report.hasRisk, isTrue);
     });
 
-    test('marks webJs and source variable APIs as unsupported', () {
+    test('marks webJs partial and source variable APIs unsupported', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',
         bookSourceName: 'needs bridge',
@@ -77,10 +77,7 @@ void main() {
 
       final report = scanner.scan(source);
 
-      expect(
-        find(report, 'web_js')?.status,
-        SourceCompatibilityStatus.unsupported,
-      );
+      expect(find(report, 'web_js')?.status, SourceCompatibilityStatus.partial);
       expect(
         find(report, 'variable_api')?.status,
         SourceCompatibilityStatus.unsupported,

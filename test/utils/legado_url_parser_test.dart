@@ -94,6 +94,17 @@ void main() {
       expect(request.bodyJs, 'return result');
     });
 
+    test('webJs option implies WebView loading', () {
+      final request = LegadoUrlParser.parse(
+        '/reader,{"webJs":"return document.body.innerText"}',
+        baseUrl: 'https://example.com',
+      );
+
+      expect(request.url, 'https://example.com/reader');
+      expect(request.useWebView, isTrue);
+      expect(request.webJs, 'return document.body.innerText');
+    });
+
     test('preserves special schemes and dynamic scripts that cannot run', () {
       final importLink = LegadoUrlParser.parse(
         'yuedu://booksource/importonline?src=https://example.com/s.json',

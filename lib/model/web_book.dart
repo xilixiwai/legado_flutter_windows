@@ -240,6 +240,11 @@ class WebBook {
     return int.tryParse(value.toString()) ?? 0;
   }
 
+  static bool _isDynamicExploreScript(String rawUrl) {
+    final lower = rawUrl.trimLeft().toLowerCase();
+    return lower.startsWith('@js:') || lower.startsWith('<js>');
+  }
+
   static String? _executeUrlJs(
     String js,
     String currentUrl,
@@ -1067,6 +1072,12 @@ class WebBook {
       var rawUrl = _restoreEncodedTemplateMarkers(urlToUse);
       rawUrl = _processSpecialPageFormat(rawUrl, page);
       rawUrl = _processPageExpressions(rawUrl, page);
+      if (_isDynamicExploreScript(rawUrl)) {
+        LogHelper.warning(
+          '[发现] ${source.bookSourceName}: 动态 @js 发现页暂未完整支持，已跳过 HTTP 请求',
+        );
+        return [];
+      }
 
       final parsed = _parseLegadoUrl(
         rawUrl,

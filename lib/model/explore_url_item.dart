@@ -27,6 +27,10 @@ class ExploreUrlItem {
     final baseUri = Uri.tryParse(cleanUrl);
     var rule = _evaluateDynamicExploreUrl(exploreUrl.trim(), cleanUrl);
 
+    if (_isDynamicScriptRule(rule)) {
+      return [ExploreUrlItem(title: '动态发现', url: rule)];
+    }
+
     if (rule.startsWith('[')) {
       try {
         final list = json.decode(rule) as List;
@@ -110,6 +114,7 @@ class ExploreUrlItem {
   static String _resolveUrl(String url, Uri? baseUri, String fallbackBase) {
     if (url.isEmpty) return '';
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    if (_isDynamicScriptRule(url)) return url;
     final protectedUrl = _protectTemplate(url);
     try {
       if (baseUri != null) {
@@ -128,6 +133,11 @@ class ExploreUrlItem {
   static String _restoreTemplate(String url) => url
       .replaceAll('__LEGADO_TEMPLATE_OPEN__', '{{')
       .replaceAll('__LEGADO_TEMPLATE_CLOSE__', '}}');
+
+  static bool _isDynamicScriptRule(String rule) {
+    final lower = rule.trimLeft().toLowerCase();
+    return lower.startsWith('@js:') || lower.startsWith('<js>');
+  }
 
   /// 清理 bookSourceUrl 中的 Legado 自定义后缀（如 ##@xxx）。
   static String _cleanBaseUrl(String url) {

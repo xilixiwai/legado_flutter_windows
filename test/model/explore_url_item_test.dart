@@ -47,5 +47,13 @@ void main() {
       expect(result.single.url, 'http://wap.ujxsw.org/top/allvisit_{{page}}/');
       expect(result.single.url, isNot(contains('%7B%7Bpage%7D%7D')));
     });
+    test('does not resolve dynamic js explore rule as relative url', () {
+      const rule = "@js:return '/top/allvisit_1/'";
+
+      final result = ExploreUrlItem.parse(rule, 'https://example.com');
+
+      expect(result.single.url, rule);
+      expect(result.single.url, isNot(startsWith('https://example.com/')));
+    });
   });
 }

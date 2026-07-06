@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -46,11 +47,14 @@ class _ArticleListPageState extends State<ArticleListPage> {
   WebviewController? _webController;
   StreamSubscription<String>? _urlSubscription;
   StreamSubscription<dynamic>? _webMessageSubscription;
+  StreamSubscription<HistoryChanged>? _webHistorySubscription;
   bool _isWebInitialized = false;
   bool _hasWebError = false;
   String _webErrorMessage = '';
   String _currentUrl = '';
   bool _isLoadingPage = true;
+  bool _canWebGoBack = false;
+  bool _canWebGoForward = false;
   String? _lastHandledBookSourceImportLink;
   bool _isImportingBookSource = false;
 
@@ -152,6 +156,15 @@ class _ArticleListPageState extends State<ArticleListPage> {
             LogHelper.warning('[订阅源] WebView 消息解析失败', error: error);
           },
         );
+        _webHistorySubscription = _webController!.historyChanged.listen((
+          history,
+        ) {
+          if (!mounted) return;
+          setState(() {
+            _canWebGoBack = history.canGoBack;
+            _canWebGoForward = history.canGoForward;
+          });
+        });
 
         _isWebInitialized = true;
       }
@@ -183,40 +196,135 @@ class _ArticleListPageState extends State<ArticleListPage> {
   if (window.__legadoBookSourceImportBridge) return;
   window.__legadoBookSourceImportBridge = true;
 
+  const importPattern = /(?:yuedu|legado):\/\/booksource\/importonline\?[^\s"'<>]+/i;
+
+  const extractImportLink = (value) => {
+    if (typeof value !== 'string' || !value) return '';
+    const direct = value.match(importPattern);
+    if (direct) return direct[0];
+
+    let decoded = value;
+    for (let i = 0; i < 2; i++) {
+      try {
+        const next = decodeURIComponent(decoded);
+        if (next === decoded) break;
+        decoded = next;
+        const match = decoded.match(importPattern);
+        if (match) return match[0];
+      } catch (_) {
+        break;
+      }
+    }
+    return '';
+  };
+
   const isImportLink = (url) => {
-    if (typeof url !== 'string') return false;
-    return /^yuedu:\/\/booksource\/importonline/i.test(url)
-      || /^legado:\/\/booksource\/importonline/i.test(url);
+    return !!extractImportLink(url);
   };
 
   const sendImportLink = (url) => {
+    const link = extractImportLink(url);
+    if (!link) return false;
     try {
-      window.chrome.webview.postMessage({
+      window.chrome.webview.postMessage(JSON.stringify({
         type: 'bookSourceImport',
-        url: url
-      });
-    } catch (_) {}
+        url: link
+      }));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const intercept = (url, event) => {
+    if (!isImportLink(url)) return false;
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    return sendImportLink(url);
   };
 
   document.addEventListener('click', (event) => {
     const target = event.target;
-    const link = target && target.closest ? target.closest('a[href]') : null;
-    const href = link ? (link.href || link.getAttribute('href')) : '';
-    if (!isImportLink(href)) return;
+    const element = target && target.closest
+      ? target.closest('a[href], button, [role="button"], [data-url], [data-href], [onclick]')
+      : null;
+    if (!element) return;
 
-    event.preventDefault();
-    event.stopPropagation();
-    sendImportLink(href);
+    const candidates = [
+      element.href,
+      element.action,
+      element.getAttribute && element.getAttribute('href'),
+      element.getAttribute && element.getAttribute('action'),
+      element.getAttribute && element.getAttribute('data-url'),
+      element.getAttribute && element.getAttribute('data-href'),
+      element.getAttribute && element.getAttribute('onclick')
+    ];
+
+    for (const candidate of candidates) {
+      if (intercept(candidate, event)) return;
+    }
+  }, true);
+
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    const action = form && (form.action || (form.getAttribute && form.getAttribute('action')));
+    intercept(action, event);
   }, true);
 
   const originalOpen = window.open;
   window.open = function(url) {
-    if (isImportLink(url)) {
-      sendImportLink(url);
+    if (sendImportLink(url)) {
       return null;
     }
     return originalOpen.apply(window, arguments);
   };
+
+  const patchLocationMethod = (name) => {
+    try {
+      const original = window.location[name].bind(window.location);
+      window.location[name] = function(url) {
+        if (sendImportLink(url)) return;
+        return original.apply(window.location, arguments);
+      };
+    } catch (_) {}
+  };
+  patchLocationMethod('assign');
+  patchLocationMethod('replace');
+
+  const scanImportLinks = () => {
+    const nodes = document.querySelectorAll('a[href], form[action], button, [role="button"], [data-url], [data-href], [onclick]');
+    nodes.forEach((node) => {
+      if (node.__legadoImportBound) return;
+      const values = [
+        node.href,
+        node.action,
+        node.getAttribute && node.getAttribute('href'),
+        node.getAttribute && node.getAttribute('action'),
+        node.getAttribute && node.getAttribute('data-url'),
+        node.getAttribute && node.getAttribute('data-href'),
+        node.getAttribute && node.getAttribute('onclick')
+      ];
+      if (!values.some(isImportLink)) return;
+      node.__legadoImportBound = true;
+      node.addEventListener('click', (event) => {
+        for (const value of values) {
+          if (intercept(value, event)) return;
+        }
+      }, true);
+    });
+  };
+
+  scanImportLinks();
+  try {
+    new MutationObserver(scanImportLinks).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['href', 'action', 'data-url', 'data-href', 'onclick']
+    });
+  } catch (_) {}
 })();
 ''';
 
@@ -234,10 +342,23 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   void _handleWebViewMessage(dynamic message) {
-    if (message is! Map) return;
-    if (message['type'] != 'bookSourceImport') return;
+    Map<String, dynamic>? data;
+    if (message is Map) {
+      data = Map<String, dynamic>.from(message);
+    } else if (message is String) {
+      try {
+        final decoded = jsonDecode(message);
+        if (decoded is Map) {
+          data = Map<String, dynamic>.from(decoded);
+        }
+      } catch (e) {
+        LogHelper.warning('[订阅源] WebView 消息 JSON 解析失败', error: e);
+      }
+    }
 
-    final url = message['url']?.toString();
+    if (data == null || data['type'] != 'bookSourceImport') return;
+
+    final url = data['url']?.toString();
     if (url == null || !SourceImportLinkResolver.isBookSourceImportLink(url)) {
       return;
     }
@@ -282,6 +403,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
     _urlSubscription = null;
     _webMessageSubscription?.cancel();
     _webMessageSubscription = null;
+    _webHistorySubscription?.cancel();
+    _webHistorySubscription = null;
+    _canWebGoBack = false;
+    _canWebGoForward = false;
 
     if (_webController != null) {
       _webController!.dispose();
@@ -400,6 +525,26 @@ class _ArticleListPageState extends State<ArticleListPage> {
     return AppBar(
       title: Text(widget.sourceName),
       actions: [
+        if (_mode == SourceMode.webView) ...[
+          IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: '后退',
+            onPressed: _canWebGoBack
+                ? () {
+                    unawaited(_webController?.goBack());
+                  }
+                : null,
+          ),
+          IconButton(
+            icon: const Icon(Icons.arrow_forward),
+            tooltip: '前进',
+            onPressed: _canWebGoForward
+                ? () {
+                    unawaited(_webController?.goForward());
+                  }
+                : null,
+          ),
+        ],
         // 模式切换按钮
         IconButton(
           icon: Icon(

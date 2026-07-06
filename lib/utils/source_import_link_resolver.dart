@@ -2,7 +2,7 @@ class SourceImportLinkResolver {
   SourceImportLinkResolver._();
 
   static String? resolveBookSourceUrl(String input) {
-    final value = input.trim();
+    final value = _extractImportLink(input.trim());
     if (value.isEmpty) return null;
 
     final uri = Uri.tryParse(value);
@@ -20,8 +20,38 @@ class SourceImportLinkResolver {
   }
 
   static bool isBookSourceImportLink(String input) {
-    final uri = Uri.tryParse(input.trim());
+    final value = _extractImportLink(input.trim());
+    final uri = Uri.tryParse(value);
     return uri != null && _isYueduBookSourceImport(uri);
+  }
+
+  static String _extractImportLink(String input) {
+    if (input.isEmpty) return '';
+    final direct = _findProtocolLink(input);
+    if (direct != null) return direct;
+
+    var decoded = input;
+    for (var i = 0; i < 2; i++) {
+      try {
+        final next = Uri.decodeFull(decoded);
+        if (next == decoded) break;
+        decoded = next;
+        final found = _findProtocolLink(decoded);
+        if (found != null) return found;
+      } catch (_) {
+        break;
+      }
+    }
+    return input;
+  }
+
+  static String? _findProtocolLink(String input) {
+    final match = RegExp(
+      r'(?:yuedu|legado)://booksource/importonline\?[^\s"'
+      '<>]+',
+      caseSensitive: false,
+    ).firstMatch(input);
+    return match?.group(0);
   }
 
   static bool _isHttpUrl(Uri uri) {

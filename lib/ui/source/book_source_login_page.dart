@@ -2,9 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_windows/webview_windows.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/entities/book_source.dart';
+import '../../model/source_login_ui.dart';
+import '../../analyzer/js_runtime.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_login_info_store.dart';
 import '../../utils/source_login_check_evaluator.dart';
 import '../../utils/source_login_url_resolver.dart';
 import '../../utils/text_sanitizer.dart';
@@ -12,11 +16,13 @@ import '../../utils/text_sanitizer.dart';
 class BookSourceLoginPage extends StatefulWidget {
   final BookSource source;
   final CookieDao cookieDao;
+  final CacheDao cacheDao;
 
   const BookSourceLoginPage({
     super.key,
     required this.source,
     required this.cookieDao,
+    required this.cacheDao,
   });
 
   @override
@@ -30,6 +36,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   StreamSubscription<WebErrorStatus>? _loadErrorSubscription;
   StreamSubscription<HistoryChanged>? _historySubscription;
   bool _isInitialized = false;
+  bool _hasWebViewLogin = true;
   bool _isLoadingPage = false;
   bool _hasError = false;
   String _errorMessage = '';
@@ -41,18 +48,65 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   String? _loginCheckMessage;
   bool _canGoBack = false;
   bool _canGoForward = false;
+  late final List<SourceLoginUiItem> _loginUiItems;
+  final Map<String, TextEditingController> _loginInputControllers = {};
 
   @override
   void initState() {
     super.initState();
+    _initLoginUi();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _initWebView();
+      unawaited(_loadLoginInfo());
     });
+  }
+
+  void _initLoginUi() {
+    _loginUiItems = SourceLoginUiItem.parseList(widget.source.loginUi);
+    for (final item in _loginUiItems.where((item) => item.isInput)) {
+      _loginInputControllers[item.name] = TextEditingController();
+    }
+  }
+
+  Future<void> _loadLoginInfo() async {
+    if (_loginInputControllers.isEmpty) return;
+    final info = await SourceLoginInfoStore.load(
+      widget.cacheDao,
+      widget.source.bookSourceUrl,
+    );
+    if (!mounted) return;
+    for (final entry in info.entries) {
+      _loginInputControllers[entry.key]?.text = entry.value;
+    }
+  }
+
+  Map<String, String> _loginUiData() {
+    return _loginInputControllers.map(
+      (key, controller) => MapEntry(key, controller.text.trim()),
+    )..removeWhere((key, value) => value.isEmpty);
+  }
+
+  Future<void> _saveLoginInfo() {
+    return SourceLoginInfoStore.save(
+      widget.cacheDao,
+      widget.source.bookSourceUrl,
+      _loginUiData(),
+    );
   }
 
   Future<void> _initWebView() async {
     final loginUrl = _resolveLoginUrl();
     if (loginUrl == null) {
+      if (_loginUiItems.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _hasWebViewLogin = false;
+            _isInitialized = true;
+            _isLoadingPage = false;
+          });
+        }
+        return;
+      }
       if (mounted) {
         setState(() {
           _hasError = true;
@@ -142,6 +196,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     _loadingSubscription?.cancel();
     _loadErrorSubscription?.cancel();
     _historySubscription?.cancel();
+    for (final controller in _loginInputControllers.values) {
+      controller.dispose();
+    }
     _controller.dispose();
     super.dispose();
   }
@@ -159,19 +216,19 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
-          if (_isInitialized)
+          if (_isInitialized && _hasWebViewLogin)
             IconButton(
               icon: const Icon(Icons.arrow_back_ios_new),
               tooltip: '后退',
               onPressed: _canGoBack ? () => _controller.goBack() : null,
             ),
-          if (_isInitialized)
+          if (_isInitialized && _hasWebViewLogin)
             IconButton(
               icon: const Icon(Icons.arrow_forward_ios),
               tooltip: '前进',
               onPressed: _canGoForward ? () => _controller.goForward() : null,
             ),
-          if (_isInitialized)
+          if (_isInitialized && _hasWebViewLogin)
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: '刷新',
@@ -246,6 +303,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
     return Column(
       children: [
+        if (_loginUiItems.isNotEmpty) _buildLoginUiPanel(),
         // URL 显示栏
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -269,42 +327,47 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ),
         // WebView
         Expanded(
-          child: Stack(
-            children: [
-              Webview(_controller),
-              if (_isLoadingPage)
-                const Align(
-                  alignment: Alignment.topCenter,
-                  child: LinearProgressIndicator(minHeight: 2),
-                ),
-              if (_loadErrorMessage != null)
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 12,
-                  child: Material(
-                    color: Colors.orange[50],
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          Icon(Icons.warning_amber, color: Colors.orange[800]),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(_loadErrorMessage!)),
-                          IconButton(
-                            icon: const Icon(Icons.close),
-                            tooltip: '关闭',
-                            onPressed: () =>
-                                setState(() => _loadErrorMessage = null),
-                          ),
-                        ],
+          child: _hasWebViewLogin
+              ? Stack(
+                  children: [
+                    Webview(_controller),
+                    if (_isLoadingPage)
+                      const Align(
+                        alignment: Alignment.topCenter,
+                        child: LinearProgressIndicator(minHeight: 2),
                       ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+                    if (_loadErrorMessage != null)
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        bottom: 12,
+                        child: Material(
+                          color: Colors.orange[50],
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.warning_amber,
+                                  color: Colors.orange[800],
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text(_loadErrorMessage!)),
+                                IconButton(
+                                  icon: const Icon(Icons.close),
+                                  tooltip: '关闭',
+                                  onPressed: () =>
+                                      setState(() => _loadErrorMessage = null),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                )
+              : const Center(child: Text('请填写上方登录表单并保存')),
         ),
         // 底部提示
         if (_loginCheckMessage != null)
@@ -358,6 +421,101 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ),
       ],
     );
+  }
+
+  Widget _buildLoginUiPanel() {
+    return Material(
+      color: Colors.grey[50],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        child: Wrap(
+          runSpacing: 8,
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: _loginUiItems.map((item) {
+            switch (item.type) {
+              case SourceLoginUiType.text:
+              case SourceLoginUiType.password:
+                return SizedBox(
+                  width: 220,
+                  child: TextField(
+                    controller: _loginInputControllers[item.name],
+                    obscureText: item.type == SourceLoginUiType.password,
+                    decoration: InputDecoration(
+                      labelText: item.name,
+                      isDense: true,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                );
+              case SourceLoginUiType.button:
+                return FilledButton(
+                  onPressed: () => _handleLoginUiButton(item),
+                  child: Text(item.name),
+                );
+              case SourceLoginUiType.unknown:
+                return const SizedBox.shrink();
+            }
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleLoginUiButton(SourceLoginUiItem item) async {
+    final action = item.action?.trim();
+    if (action == null || action.isEmpty) return;
+    await _saveLoginInfo();
+    if (action.startsWith('http://') || action.startsWith('https://')) {
+      await launchUrl(Uri.parse(action), mode: LaunchMode.externalApplication);
+      return;
+    }
+
+    final runtime = JsRuntime.acquire();
+    try {
+      runtime.evaluateWithContext(
+        _loginUiScript(action),
+        globals: {
+          'result': _loginUiData(),
+          'source': {
+            'bookSourceUrl': widget.source.bookSourceUrl,
+            'sourceUrl': widget.source.bookSourceUrl,
+            'sourceName': widget.source.bookSourceName,
+          },
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('${item.name} 已执行')));
+      }
+    } catch (e) {
+      LogHelper.warning('[登录] loginUi 按钮执行失败: ${item.name}', error: e);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('按钮执行失败: $e')));
+      }
+    } finally {
+      JsRuntime.release(runtime);
+    }
+  }
+
+  String _loginUiScript(String action) {
+    final loginJs = _unwrapLoginJs(widget.source.loginUrl);
+    if (loginJs.isEmpty) return action;
+    return '$loginJs\n$action';
+  }
+
+  String _unwrapLoginJs(String? loginUrl) {
+    final raw = TextSanitizer.displayText(loginUrl).trim();
+    if (raw.startsWith('@js:')) return raw.substring(4).trim();
+    if (raw.toLowerCase().startsWith('<js>')) {
+      final lower = raw.toLowerCase();
+      final end = lower.lastIndexOf('</js>');
+      if (end > 4) return raw.substring(4, end).trim();
+    }
+    return '';
   }
 
   String? _resolveLoginUrl() {
@@ -439,12 +597,14 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<String> _readDocumentCookie() async {
+    if (!_hasWebViewLogin) return '';
     final result = await _controller.executeScript('document.cookie');
     return TextSanitizer.displayText(result?.toString()).trim();
   }
 
   Future<bool?> _checkLoginStatus({bool silent = false}) async {
     if (!SourceLoginCheckEvaluator.hasCheck(widget.source)) return null;
+    if (!_hasWebViewLogin) return null;
     if (!mounted || _isCheckingLogin) return _loginVerified;
 
     setState(() => _isCheckingLogin = true);
@@ -562,10 +722,34 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     setState(() => _isSaving = true);
 
     try {
+      await _saveLoginInfo();
+
       // 通过 WebView 执行 JS 获取所有 cookie
       final cookieStr = await _readDocumentCookie();
 
       if (cookieStr.isEmpty) {
+        if (_loginUiItems.isNotEmpty) {
+          final checkResult = await _checkLoginStatus(silent: false);
+          if (_hasWebViewLogin &&
+              SourceLoginCheckEvaluator.hasCheck(widget.source) &&
+              checkResult != true) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('登录表单已保存，请完成验证后再保存登录状态')),
+              );
+            }
+            return;
+          }
+          if (mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('登录表单已保存')));
+            Future.delayed(const Duration(seconds: 1), () {
+              if (mounted) Navigator.pop(context, true);
+            });
+          }
+          return;
+        }
         if (mounted) {
           ScaffoldMessenger.of(
             context,
@@ -590,7 +774,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       LogHelper.info('[登录] Cookie 已保存: $host');
 
       final checkResult = await _checkLoginStatus(silent: false);
-      if (SourceLoginCheckEvaluator.hasCheck(widget.source) &&
+      if (_hasWebViewLogin &&
+          SourceLoginCheckEvaluator.hasCheck(widget.source) &&
           checkResult != true) {
         if (mounted) {
           ScaffoldMessenger.of(

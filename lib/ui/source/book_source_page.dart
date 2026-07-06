@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:dio/dio.dart';
 import '../../providers/book_source_provider.dart';
 import '../../data/entities/book_source.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide BookSource;
 import '../../utils/source_import_link_resolver.dart';
@@ -320,8 +321,11 @@ class _BookSourcePageState extends State<BookSourcePage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            BookSourceLoginPage(source: source, cookieDao: CookieDao(db)),
+        builder: (context) => BookSourceLoginPage(
+          source: source,
+          cookieDao: CookieDao(db),
+          cacheDao: CacheDao(db),
+        ),
       ),
     );
   }

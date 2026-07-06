@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/entities/book_source.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_login_check_evaluator.dart';
 import '../../utils/source_login_url_resolver.dart';
 import '../../utils/text_sanitizer.dart';
 
@@ -35,6 +36,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   String? _loadErrorMessage;
   String _currentUrl = '';
   bool _isSaving = false;
+  bool _isCheckingLogin = false;
+  bool? _loginVerified;
+  String? _loginCheckMessage;
   bool _canGoBack = false;
   bool _canGoForward = false;
 
@@ -81,6 +85,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
             _isInitialized = true;
             _loadErrorMessage = null;
             unawaited(_cacheCurrentDocumentCookie());
+            unawaited(_checkLoginStatus(silent: true));
           }
         });
       });
@@ -184,7 +189,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           ),
           if (_isInitialized)
             IconButton(
-              icon: _isSaving
+              icon: _isSaving || _isCheckingLogin
                   ? const SizedBox(
                       width: 20,
                       height: 20,
@@ -192,7 +197,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                     )
                   : const Icon(Icons.save),
               tooltip: '保存登录状态',
-              onPressed: _isSaving ? null : _saveCookies,
+              onPressed: _isSaving || _isCheckingLogin ? null : _saveCookies,
             ),
         ],
       ),
@@ -302,6 +307,39 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           ),
         ),
         // 底部提示
+        if (_loginCheckMessage != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            color: _loginVerified == false
+                ? Colors.orange[50]
+                : Colors.green[50],
+            child: Row(
+              children: [
+                Icon(
+                  _loginVerified == false
+                      ? Icons.warning_amber
+                      : Icons.verified_user,
+                  size: 16,
+                  color: _loginVerified == false
+                      ? Colors.orange[800]
+                      : Colors.green[700],
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _loginCheckMessage!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _loginVerified == false
+                          ? Colors.orange[900]
+                          : Colors.green[800],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Container(
           padding: const EdgeInsets.all(12),
           color: Colors.blue[50],
@@ -403,6 +441,46 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   Future<String> _readDocumentCookie() async {
     final result = await _controller.executeScript('document.cookie');
     return TextSanitizer.displayText(result?.toString()).trim();
+  }
+
+  Future<bool?> _checkLoginStatus({bool silent = false}) async {
+    if (!SourceLoginCheckEvaluator.hasCheck(widget.source)) return null;
+    if (!mounted || _isCheckingLogin) return _loginVerified;
+
+    setState(() => _isCheckingLogin = true);
+    try {
+      final cookie = await _readDocumentCookie();
+      final script = SourceLoginCheckEvaluator.buildWebViewScript(
+        source: widget.source,
+        currentUrl: _currentUrl,
+        cookie: cookie,
+      );
+      final result = await _controller.executeScript(script);
+      final verified = SourceLoginCheckEvaluator.parseResult(result);
+      if (!mounted) return verified;
+      setState(() {
+        _loginVerified = verified;
+        if (verified == true) {
+          _loginCheckMessage = '登录状态检查通过';
+        } else if (verified == false || !silent) {
+          _loginCheckMessage = verified == false
+              ? '登录状态检查未通过，请完成验证后再保存'
+              : '无法判断登录状态，请确认页面已完成登录后再保存';
+        }
+      });
+      return verified;
+    } catch (e) {
+      LogHelper.warning('[登录] loginCheckJs 执行失败', error: e);
+      if (mounted && !silent) {
+        setState(() {
+          _loginVerified = null;
+          _loginCheckMessage = '登录状态检查失败，请确认页面已完成登录';
+        });
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _isCheckingLogin = false);
+    }
   }
 
   String _currentHost() {
@@ -510,6 +588,17 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       // 保存到数据库
       await widget.cookieDao.saveCookie(host, cookieStr);
       LogHelper.info('[登录] Cookie 已保存: $host');
+
+      final checkResult = await _checkLoginStatus(silent: false);
+      if (SourceLoginCheckEvaluator.hasCheck(widget.source) &&
+          checkResult != true) {
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('登录状态检查未通过，请完成验证后再保存')));
+        }
+        return;
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(

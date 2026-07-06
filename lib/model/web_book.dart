@@ -332,10 +332,9 @@ class WebBook {
       if (method == 'POST' && body != null && body.isNotEmpty) {
         if (!headers.containsKey('Content-Type') &&
             !headers.containsKey('content-type')) {
-          headers['Content-Type'] = 'application/x-www-form-urlencoded';
-          LogHelper.debug(
-            '[HTTP] 自动设置Content-Type: application/x-www-form-urlencoded',
-          );
+          final contentType = _inferPostContentType(body);
+          headers['Content-Type'] = contentType;
+          LogHelper.debug('[HTTP] 自动设置Content-Type: $contentType');
         }
       }
 
@@ -399,6 +398,14 @@ class WebBook {
       LogHelper.warning('请求失败: $shortUrl | $e');
       return null;
     }
+  }
+
+  static String _inferPostContentType(String body) {
+    final trimmed = body.trimLeft();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      return 'application/json';
+    }
+    return 'application/x-www-form-urlencoded';
   }
 
   static String? _decodeResponseData(

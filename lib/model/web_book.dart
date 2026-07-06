@@ -15,6 +15,41 @@ import 'concurrent_rate_limiter.dart';
 import 'dio_helper.dart';
 import '../loader/web_view_loader.dart';
 
+class _BodyJsHttpRequest {
+  final String method;
+  final String url;
+  final String? body;
+  final Map<String, dynamic>? headers;
+
+  const _BodyJsHttpRequest({
+    required this.method,
+    required this.url,
+    this.body,
+    this.headers,
+  });
+
+  factory _BodyJsHttpRequest.fromJsRequest(
+    JsHttpRequest request, {
+    required String baseUrl,
+  }) {
+    final rawUrl = request.url.trim();
+    final url = rawUrl.isEmpty
+        ? ''
+        : UrlUtils.isHttpUrl(rawUrl)
+        ? rawUrl
+        : UrlUtils.absolute(rawUrl, baseUrl);
+    return _BodyJsHttpRequest(
+      method: request.method == 'POST' ? 'POST' : 'GET',
+      url: url,
+      body: request.body,
+      headers: request.headers,
+    );
+  }
+
+  String get cacheKey =>
+      '$method\n$url\n${body ?? ''}\n${headers == null ? '' : json.encode(headers)}';
+}
+
 class WebBook {
   static final Dio _dio = DioHelper.create();
 
@@ -183,7 +218,7 @@ class WebBook {
     if (bodyJs == null || bodyJs.trim().isEmpty) return response;
 
     final ajaxCache = <String, String>{};
-    final requestedUrls = <String>{};
+    final requestedHttp = <String, _BodyJsHttpRequest>{};
 
     String runBodyJs() {
       final runtime = JsRuntime.acquire();
@@ -192,10 +227,14 @@ class WebBook {
         final result = runtime.evaluateWithContext(
           bodyJs,
           globals: globals,
-          onAjax: (url) {
-            if (url.isEmpty) return '';
-            requestedUrls.add(url);
-            return ajaxCache[url] ?? '';
+          onHttp: (request) {
+            final normalized = _BodyJsHttpRequest.fromJsRequest(
+              request,
+              baseUrl: _cleanBaseUrl(source.bookSourceUrl),
+            );
+            if (normalized.url.isEmpty) return '';
+            requestedHttp[normalized.cacheKey] = normalized;
+            return ajaxCache[normalized.cacheKey] ?? '';
           },
         );
         final value = result?.toString();
@@ -216,15 +255,18 @@ class WebBook {
     }
 
     var transformed = runBodyJs();
-    for (final ajaxUrl in requestedUrls) {
-      if (ajaxCache.containsKey(ajaxUrl)) continue;
+    for (final request in requestedHttp.values) {
+      if (ajaxCache.containsKey(request.cacheKey)) continue;
       final ajaxResponse = await _fetchUrl(
-        url: ajaxUrl,
+        url: request.url,
         header: source.header,
+        method: request.method,
+        body: request.body,
         charset: charset,
+        urlHeaders: request.headers,
       );
       if (ajaxResponse != null) {
-        ajaxCache[ajaxUrl] = ajaxResponse;
+        ajaxCache[request.cacheKey] = ajaxResponse;
       }
     }
     if (ajaxCache.isNotEmpty) {

@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/analyzer/js_extensions.dart';
+import 'package:legado_windows/analyzer/js_runtime.dart';
 
 void main() {
   group('JsExtensions', () {
@@ -32,11 +35,17 @@ void main() {
 
     group('crypto', () {
       test('md5Encode', () {
-        expect(JsExtensions.md5Encode('hello'), '5d41402abc4b2a76b9719d911017c592');
+        expect(
+          JsExtensions.md5Encode('hello'),
+          '5d41402abc4b2a76b9719d911017c592',
+        );
       });
 
       test('sha1Encode', () {
-        expect(JsExtensions.sha1Encode('hello'), 'aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d');
+        expect(
+          JsExtensions.sha1Encode('hello'),
+          'aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d',
+        );
       });
 
       test('sha256Encode', () {
@@ -79,6 +88,32 @@ void main() {
       test('toNumChapter with number', () {
         expect(JsExtensions.toNumChapter('第12章'), '12');
       });
+    });
+  });
+
+  group('JsHttpRequest', () {
+    test('parses object message from java.get/post bridge', () {
+      final request = JsHttpRequest.fromMessage(
+        json.encode({
+          'method': 'POST',
+          'url': '/api/search',
+          'body': 'key=value',
+          'headers': {'X-Test': '1'},
+        }),
+      );
+
+      expect(request.method, 'POST');
+      expect(request.url, '/api/search');
+      expect(request.body, 'key=value');
+      expect(request.headers?['X-Test'], '1');
+    });
+
+    test('keeps old ajax list message compatible', () {
+      final request = JsHttpRequest.fromMessage(json.encode(['/api/list']));
+
+      expect(request.method, 'GET');
+      expect(request.url, '/api/list');
+      expect(request.body, isNull);
     });
   });
 }

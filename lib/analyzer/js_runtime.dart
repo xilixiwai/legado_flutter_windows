@@ -3,6 +3,44 @@ import 'package:flutter_js/flutter_js.dart';
 import 'js_extensions.dart';
 import '../utils/logger.dart';
 
+class JsHttpRequest {
+  final String method;
+  final String url;
+  final String? body;
+  final Map<String, dynamic>? headers;
+
+  const JsHttpRequest({
+    required this.method,
+    required this.url,
+    this.body,
+    this.headers,
+  });
+
+  factory JsHttpRequest.fromMessage(dynamic args) {
+    final decoded = args is Map
+        ? args
+        : args is String
+        ? json.decode(args)
+        : json.decode(args.toString());
+    if (decoded is Map) {
+      final method = (decoded['method']?.toString() ?? 'GET').toUpperCase();
+      final headers = decoded['headers'] is Map
+          ? Map<String, dynamic>.from(decoded['headers'] as Map)
+          : null;
+      return JsHttpRequest(
+        method: method == 'POST' ? 'POST' : 'GET',
+        url: decoded['url']?.toString() ?? '',
+        body: decoded['body']?.toString(),
+        headers: headers,
+      );
+    }
+    if (decoded is List && decoded.isNotEmpty) {
+      return JsHttpRequest(method: 'GET', url: decoded.first.toString());
+    }
+    return const JsHttpRequest(method: 'GET', url: '');
+  }
+}
+
 class JsRuntime {
   late final JavascriptRuntime _runtime;
   final Map<String, dynamic> _globalVars = {};
@@ -45,6 +83,7 @@ class JsRuntime {
     String code, {
     Map<String, dynamic> globals = const {},
     String Function(String url)? onAjax,
+    String Function(JsHttpRequest request)? onHttp,
     Map<String, String Function(dynamic args)> messageHandlers = const {},
     String? prelude,
   }) {
@@ -68,15 +107,17 @@ class JsRuntime {
         evaluate('var __dartChannels = ${json.encode(channelMap)};');
       }
 
-      if (onAjax != null) {
+      final httpHandler =
+          onHttp ??
+          (onAjax == null
+              ? null
+              : (JsHttpRequest request) => onAjax(request.url));
+
+      if (httpHandler != null) {
         registeredChannels.add(channelName);
         _runtime.onMessage(channelName, (args) {
           try {
-            final list = args is List ? args : json.decode(args.toString());
-            final url = list is List && list.isNotEmpty
-                ? list.first.toString()
-                : '';
-            return onAjax(url);
+            return httpHandler(JsHttpRequest.fromMessage(args));
           } catch (e) {
             Logger.warning('JS ajax 回调失败', tag: 'Js', error: e);
             return '';
@@ -85,10 +126,43 @@ class JsRuntime {
         final escapedChannel = json.encode(channelName);
         evaluate('''
           if (typeof java === "undefined" || java === null) { var java = {}; }
-          java.ajax = function(url) {
-            return sendMessage($escapedChannel, JSON.stringify([String(url)])) || "";
+          function __javaHttp(method, url, body, headers) {
+            return sendMessage($escapedChannel, JSON.stringify({
+              method: String(method || 'GET').toUpperCase(),
+              url: String(url || ''),
+              body: body === undefined || body === null ? null : String(body),
+              headers: headers || null
+            })) || "";
+          }
+          java.ajax = function(input) {
+            if (input && typeof input === 'object') {
+              return __javaHttp(input.method || 'GET', input.url || input.href || '', input.body, input.headers);
+            }
+            return __javaHttp('GET', input, null, null);
           };
-          java.get = java.ajax;
+          java.get = function(url, headers) {
+            return __javaHttp('GET', url, null, headers);
+          };
+          java.post = function(url, body, headers) {
+            return __javaHttp('POST', url, body, headers);
+          };
+          java.ajaxAll = function(urls) {
+            var result = [];
+            if (!urls) return result;
+            if (Array.isArray(urls)) {
+              for (var i = 0; i < urls.length; i++) result.push(java.ajax(urls[i]));
+              return result;
+            }
+            if (typeof urls === 'object') {
+              for (var key in urls) {
+                if (Object.prototype.hasOwnProperty.call(urls, key)) {
+                  result.push(java.ajax(urls[key]));
+                }
+              }
+              return result;
+            }
+            return [java.ajax(urls)];
+          };
         ''');
       }
 

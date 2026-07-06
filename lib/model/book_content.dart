@@ -1,7 +1,6 @@
 import 'package:crypto/crypto.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:flutter/foundation.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
@@ -13,6 +12,7 @@ import '../analyzer/analyze_rule.dart';
 import '../utils/logger.dart';
 import '../utils/image_url_extractor.dart';
 import '../utils/source_request_headers.dart';
+import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
 
@@ -263,7 +263,6 @@ class BookContentService {
           bookMap: bookMap,
           chapterMap: chapterMap,
         );
-        await _openStartBrowserRequests(parsedContent.startBrowserRequests);
         final pageContent = parsedContent.text;
 
         if (pageContent.isNotEmpty) {
@@ -319,9 +318,6 @@ class BookContentService {
                   baseUrl: nextAnalyzeUrl.url,
                   bookMap: bookMap,
                   chapterMap: chapterMap,
-                );
-                await _openStartBrowserRequests(
-                  parsedExtraContent.startBrowserRequests,
                 );
                 final extraContent = parsedExtraContent.text;
                 if (extraContent.isNotEmpty) {
@@ -519,9 +515,16 @@ class BookContentService {
         cleaned = _stripHtmlTags(cleaned);
       }
 
+      final startBrowserRequests = rule.startBrowserRequests;
+      cleaned = TextSanitizer.sourceDisplayText(cleaned).trim();
+      if (cleaned.isEmpty && startBrowserRequests.isNotEmpty) {
+        cleaned = _formatStartBrowserRequests(startBrowserRequests);
+      }
+      _logStartBrowserRequests(startBrowserRequests);
+
       return _ParsedContent(
         text: cleaned,
-        startBrowserRequests: rule.startBrowserRequests,
+        startBrowserRequests: startBrowserRequests,
       );
     } catch (e, stackTrace) {
       Logger.error('解析内容失败', tag: 'Parser', error: e, stackTrace: stackTrace);
@@ -529,10 +532,20 @@ class BookContentService {
     }
   }
 
-  /// 获取下一页内容URL列表，支持单个URL和URL数组格式
-  static Future<void> _openStartBrowserRequests(
+  /// 将 JS startBrowser 捕获到的地址转成可显示文本，不主动打开外部浏览器。
+  static String _formatStartBrowserRequests(
     List<JsStartBrowserRequest> requests,
-  ) async {
+  ) {
+    final urls = requests
+        .map((request) => request.url.trim())
+        .where((url) => url.isNotEmpty)
+        .toSet()
+        .toList();
+    if (urls.isEmpty) return '';
+    return urls.map((url) => '视频地址：$url').join('\n');
+  }
+
+  static void _logStartBrowserRequests(List<JsStartBrowserRequest> requests) {
     final opened = <String>{};
     for (final request in requests) {
       if (request.url.isEmpty || !opened.add(request.url)) continue;
@@ -541,21 +554,7 @@ class BookContentService {
         Logger.warning('[JS] startBrowser URL 无效: ${request.url}', tag: 'Js');
         continue;
       }
-      try {
-        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-        if (ok) {
-          Logger.info('[JS] 已打开 startBrowser: ${request.url}', tag: 'Js');
-        } else {
-          Logger.warning('[JS] startBrowser 打开失败: ${request.url}', tag: 'Js');
-        }
-      } catch (e, stackTrace) {
-        Logger.warning(
-          '[JS] startBrowser 打开异常: ${request.url}',
-          tag: 'Js',
-          error: e,
-          stackTrace: stackTrace,
-        );
-      }
+      Logger.info('[JS] 捕获 startBrowser: ${request.url}', tag: 'Js');
     }
   }
 

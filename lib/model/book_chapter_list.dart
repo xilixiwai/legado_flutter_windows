@@ -13,6 +13,7 @@ import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
 import '../utils/source_request_headers.dart';
+import '../utils/text_sanitizer.dart';
 import 'dio_helper.dart';
 
 class BookChapterListService {
@@ -534,6 +535,8 @@ class BookChapterListService {
               'wordCount',
             );
           }
+
+          chapterName = TextSanitizer.sourceDisplayText(chapterName).trim();
 
           if (chapterUrl.isNotEmpty) {
             final absoluteUrl = _getAbsoluteUrl(chapterUrl, book.tocUrl);

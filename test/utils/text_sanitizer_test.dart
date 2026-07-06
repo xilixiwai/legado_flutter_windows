@@ -31,5 +31,12 @@ void main() {
         isFalse,
       );
     });
+
+    test('sourceDisplayText decodes html entities and sanitizes text', () {
+      final input = '&#x7B2C;36&#x96C6;${String.fromCharCode(0xD800)}';
+
+      expect(TextSanitizer.sourceDisplayText(input), '第36集');
+      expect(TextSanitizer.sourceDisplayText(null, fallback: '-'), '-');
+    });
   });
 }

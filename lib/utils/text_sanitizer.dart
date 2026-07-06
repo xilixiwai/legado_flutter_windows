@@ -1,6 +1,10 @@
+import 'package:html_unescape/html_unescape.dart';
+
 /// Utilities for text that will be sent to Flutter's text layout engine.
 class TextSanitizer {
   TextSanitizer._();
+
+  static final HtmlUnescape _htmlUnescape = HtmlUnescape();
 
   /// Removes isolated UTF-16 surrogate code units.
   ///
@@ -42,6 +46,11 @@ class TextSanitizer {
   static String displayText(String? text, {String fallback = ''}) {
     if (text == null) return fallback;
     return wellFormedUtf16(text);
+  }
+
+  static String sourceDisplayText(String? text, {String fallback = ''}) {
+    if (text == null) return fallback;
+    return wellFormedUtf16(_htmlUnescape.convert(text));
   }
 
   static bool hasDisplayText(String? text) {

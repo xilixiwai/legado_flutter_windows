@@ -9,6 +9,7 @@ import '../utils/url_utils.dart';
 import '../data/entities/rule/explore_rule.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_runtime.dart';
+import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
 import 'concurrent_rate_limiter.dart';
 import 'dio_helper.dart';
@@ -33,18 +34,9 @@ class WebBook {
       LogHelper.debug('[搜索] keyword: $keyword');
       LogHelper.debug('[搜索] keyword编码: ${Uri.encodeComponent(keyword)}');
 
-      // 替换关键词和页码（支持复杂表达式）
-      var rawUrl = source.searchUrl!;
-      rawUrl = _replaceKeyword(rawUrl, keyword);
+      final rawUrl = source.searchUrl!;
 
-      // 处理 <,{{page}}> 特殊格式（page=1 时输出空字符串）
-      rawUrl = _restoreEncodedTemplateMarkers(rawUrl);
-      rawUrl = _processSpecialPageFormat(rawUrl, page);
-
-      // 处理 {{...}} 页码表达式
-      rawUrl = _processPageExpressions(rawUrl, page);
-
-      LogHelper.debug('[搜索] 替换后rawUrl: $rawUrl');
+      LogHelper.debug('[搜索] 待解析rawUrl: $rawUrl');
       Logger.module(
         'network',
         '搜索请求: ${source.bookSourceName}, url=$rawUrl',
@@ -169,101 +161,16 @@ class WebBook {
     String bookSourceUrl, {
     Map<String, dynamic> variables = const {},
   }) {
-    String url;
-    String method = 'GET';
-    String? body;
-    String? charset;
-    Map<String, dynamic>? urlHeaders;
-    bool useWebView = false;
-    int retry = 0;
-    String? bodyJs;
-    String? js;
-
-    // 查找 JSON 部分（以 },{ 开头的逗号分隔）
-    final braceIdx = raw.indexOf(',{');
-    if (braceIdx > 0) {
-      url = raw.substring(0, braceIdx).trim();
-      final jsonPart = raw.substring(braceIdx + 1).trim();
-      try {
-        final options = json.decode(jsonPart) as Map<String, dynamic>;
-        method = (options['method']?.toString() ?? 'GET').toUpperCase();
-        body = options['body']?.toString();
-        charset = options['charset']?.toString();
-        retry = _parseRetry(options['retry']);
-        bodyJs = options['bodyJs']?.toString();
-        js = options['js']?.toString();
-        if (options['headers'] is Map) {
-          urlHeaders = Map<String, dynamic>.from(options['headers'] as Map);
-        }
-        // 解析 webView 参数
-        if (options.containsKey('webView')) {
-          final webView = options['webView'];
-          useWebView = webView == true || webView == 'true';
-        }
-      } catch (_) {}
-    } else {
-      url = raw.trim();
-    }
-
-    // 相对路径转绝对 URL
-    if (js != null && js.isNotEmpty) {
-      final jsUrl = _executeUrlJs(js, url, variables);
-      if (jsUrl != null && jsUrl.isNotEmpty) {
-        url = jsUrl;
-      }
-    }
-
-    if (!UrlUtils.isHttpUrl(url) && !UrlUtils.isSpecialRuleOrScheme(url)) {
-      url = UrlUtils.absolute(url, _cleanBaseUrl(bookSourceUrl));
-    }
-
-    return {
-      'url': url,
-      'method': method,
-      'body': body,
-      'charset': charset,
-      'headers': urlHeaders,
-      'webView': useWebView,
-      'retry': retry,
-      'bodyJs': bodyJs,
-    };
-  }
-
-  static int _parseRetry(dynamic value) {
-    if (value == null) return 0;
-    if (value is int) return value < 0 ? 0 : value;
-    return int.tryParse(value.toString()) ?? 0;
+    return LegadoUrlParser.parse(
+      raw,
+      baseUrl: _cleanBaseUrl(bookSourceUrl),
+      variables: variables,
+    ).toMap();
   }
 
   static bool _isDynamicExploreScript(String rawUrl) {
     final lower = rawUrl.trimLeft().toLowerCase();
     return lower.startsWith('@js:') || lower.startsWith('<js>');
-  }
-
-  static String? _executeUrlJs(
-    String js,
-    String currentUrl,
-    Map<String, dynamic> variables,
-  ) {
-    final runtime = JsRuntime.acquire();
-    try {
-      final globals = <String, dynamic>{...variables, 'result': currentUrl};
-      final result = runtime.evaluateWithContext(js, globals: globals);
-      final value = result?.toString();
-      if (value == null ||
-          value.isEmpty ||
-          value.contains('ReferenceError') ||
-          value.contains('SyntaxError') ||
-          value.contains('TypeError')) {
-        return null;
-      }
-      return value;
-    } catch (e) {
-      LogHelper.warning('[URL] js 执行失败', error: e);
-      return null;
-    } finally {
-      JsRuntime.release(runtime);
-    }
   }
 
   static Future<String> _applyBodyJs({
@@ -327,142 +234,6 @@ class WebBook {
       '[URL] bodyJs 处理完成: ${response.length} -> ${transformed.length}',
     );
     return transformed;
-  }
-
-  /// 处理 <,{{page}}> 特殊格式
-  /// 当 page == 1 时，输出空字符串
-  /// 否则输出逗号和页码
-  static String _processSpecialPageFormat(String url, int page) {
-    // 匹配 <,{{page}}> 或 <,{{page-1}}> 等格式
-    final pattern = RegExp(r'<,?\s*\{\{([^}]+)\}\}>');
-    return url.replaceAllMapped(pattern, (match) {
-      final expr = match.group(1) ?? '';
-      final value = _evaluatePageExpression(expr, page);
-      if (value == 1 || value == 0) {
-        return ''; // page=1 或 page=0 时输出空
-      }
-      return value.toString();
-    });
-  }
-
-  /// 处理 {{...}} 页码表达式
-  /// 支持: {{page}}, {{page-1}}, {{page+1}}, {{(page-1)*20}}, {{page*20}} 等
-  static String _processPageExpressions(String url, int page) {
-    // 匹配 {{...}} 表达式
-    final pattern = RegExp(r'\{\{([^}]+)\}\}');
-    return url.replaceAllMapped(pattern, (match) {
-      final expr = match.group(1) ?? '';
-      final value = _evaluatePageExpression(expr, page);
-      return value.toString();
-    });
-  }
-
-  static String _restoreEncodedTemplateMarkers(String url) {
-    final lowerUrl = url.toLowerCase();
-    if (!lowerUrl.contains('%7b%7b') && !lowerUrl.contains('%7d%7d')) {
-      return url;
-    }
-    return url
-        .replaceAll(RegExp('%7B%7B', caseSensitive: false), '{{')
-        .replaceAll(RegExp('%7D%7D', caseSensitive: false), '}}');
-  }
-
-  /// 计算页码表达式
-  /// 支持: page, page-1, page+1, (page-1)*20, page*20, page/2 等
-  static num _evaluatePageExpression(String expr, int page) {
-    // 替换 page 为实际值
-    var processed = expr.replaceAll('page', page.toString());
-
-    try {
-      // 简单的算术表达式计算
-      // 支持: +, -, *, /, ()
-      return _calculate(processed);
-    } catch (e) {
-      // 计算失败，返回原始值
-      return page;
-    }
-  }
-
-  /// 简单的算术表达式计算器
-  static num _calculate(String expr) {
-    // 移除空格
-    expr = expr.replaceAll(' ', '');
-
-    // 处理括号
-    while (expr.contains('(')) {
-      final start = expr.lastIndexOf('(');
-      final end = expr.indexOf(')', start);
-      if (end == -1) break;
-
-      final inner = expr.substring(start + 1, end);
-      final result = _calculateSimple(inner);
-      expr = '${expr.substring(0, start)}$result${expr.substring(end + 1)}';
-    }
-
-    return _calculateSimple(expr);
-  }
-
-  /// 计算简单表达式（无括号）
-  static num _calculateSimple(String expr) {
-    // 处理负号
-    if (expr.startsWith('-')) {
-      expr = '0$expr';
-    }
-
-    // 分割数字和运算符
-    final numbers = <num>[];
-    final operators = <String>[];
-
-    var current = '';
-    for (var i = 0; i < expr.length; i++) {
-      final char = expr[i];
-      if (char == '+' || char == '-' || char == '*' || char == '/') {
-        if (current.isNotEmpty) {
-          numbers.add(num.parse(current));
-          current = '';
-        }
-        operators.add(char);
-      } else {
-        current += char;
-      }
-    }
-    if (current.isNotEmpty) {
-      numbers.add(num.parse(current));
-    }
-
-    if (numbers.isEmpty) return 0;
-
-    // 先处理乘除
-    var i = 0;
-    while (i < operators.length) {
-      if (operators[i] == '*' || operators[i] == '/') {
-        final left = numbers[i];
-        final right = numbers[i + 1];
-        num result;
-        if (operators[i] == '*') {
-          result = left * right;
-        } else {
-          result = right != 0 ? left / right : 0;
-        }
-        numbers[i] = result;
-        numbers.removeAt(i + 1);
-        operators.removeAt(i);
-      } else {
-        i++;
-      }
-    }
-
-    // 再处理加减
-    var result = numbers[0];
-    for (i = 0; i < operators.length; i++) {
-      if (operators[i] == '+') {
-        result += numbers[i + 1];
-      } else if (operators[i] == '-') {
-        result -= numbers[i + 1];
-      }
-    }
-
-    return result;
   }
 
   static Future<String?> _fetchUrl({
@@ -1039,15 +810,6 @@ class WebBook {
     return allResults;
   }
 
-  static String _replaceKeyword(String url, String keyword) {
-    final encoded = Uri.encodeComponent(keyword);
-    return url
-        .replaceAll('{{key}}', encoded)
-        .replaceAll('{key}', encoded)
-        .replaceAll('{{keyword}}', encoded)
-        .replaceAll('{keyword}', encoded);
-  }
-
   /// 发现页：从书源的 exploreUrl 获取书籍列表
   static Future<List<SearchBook>> exploreBooks({
     required BookSource source,
@@ -1069,15 +831,7 @@ class WebBook {
         return [];
       }
 
-      var rawUrl = _restoreEncodedTemplateMarkers(urlToUse);
-      rawUrl = _processSpecialPageFormat(rawUrl, page);
-      rawUrl = _processPageExpressions(rawUrl, page);
-      if (_isDynamicExploreScript(rawUrl)) {
-        LogHelper.warning(
-          '[发现] ${source.bookSourceName}: 动态 @js 发现页暂未完整支持，已跳过 HTTP 请求',
-        );
-        return [];
-      }
+      final rawUrl = urlToUse;
 
       final parsed = _parseLegadoUrl(
         rawUrl,
@@ -1085,6 +839,14 @@ class WebBook {
         variables: {'page': page},
       );
       final url = parsed['url'] as String;
+      if (!UrlUtils.isHttpUrl(url)) {
+        if (_isDynamicExploreScript(url)) {
+          LogHelper.warning(
+            '[发现] ${source.bookSourceName}: 动态 @js 发现页暂未完整支持，已跳过 HTTP 请求',
+          );
+        }
+        return [];
+      }
       final method = parsed['method'] as String;
       final body = parsed['body'] as String?;
       final charset = parsed['charset'] as String?;

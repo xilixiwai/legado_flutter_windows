@@ -369,6 +369,9 @@ class AnalyzeRule {
 
       // 先处理规则中的 <js></js> 标签
       final processedRule = _processJsTags(rule.rule, content);
+      if (_isPureJsTagRule(rule.rule)) {
+        return processedRule;
+      }
 
       dynamic result;
       switch (rule.mode) {
@@ -385,7 +388,9 @@ class AnalyzeRule {
           result = _getRegexString(content, processedRule);
           break;
         case AnalyzeMode.css:
-          result = _getCssString(content, processedRule);
+          result = _checkIsJson(content)
+              ? _getJsonString(content, processedRule)
+              : _getCssString(content, processedRule);
           break;
         default:
           result = _autoDetectAndGetString(content, processedRule);
@@ -399,6 +404,8 @@ class AnalyzeRule {
 
   dynamic _applyRuleList(dynamic content, SourceRule rule) {
     switch (rule.mode) {
+      case AnalyzeMode.js:
+        return _evalJSList(rule.rule, content);
       case AnalyzeMode.json:
         return _getJsonStringList(content, rule.rule);
       case AnalyzeMode.xpath:
@@ -406,7 +413,9 @@ class AnalyzeRule {
       case AnalyzeMode.regex:
         return _getRegexStringList(content, rule.rule);
       case AnalyzeMode.css:
-        return _getCssStringList(content, rule.rule);
+        return _checkIsJson(content)
+            ? _getJsonStringList(content, rule.rule)
+            : _getCssStringList(content, rule.rule);
       default:
         return _autoDetectAndGetStringList(content, rule.rule);
     }
@@ -414,6 +423,8 @@ class AnalyzeRule {
 
   dynamic _applyRuleElementHtmlList(dynamic content, SourceRule rule) {
     switch (rule.mode) {
+      case AnalyzeMode.js:
+        return _evalJSList(rule.rule, content);
       case AnalyzeMode.json:
         return _getJsonElementList(content, rule.rule);
       case AnalyzeMode.xpath:
@@ -421,7 +432,9 @@ class AnalyzeRule {
       case AnalyzeMode.regex:
         return _getRegexStringList(content, rule.rule);
       case AnalyzeMode.css:
-        return _getCssElementHtmlList(content, rule.rule);
+        return _checkIsJson(content)
+            ? _getJsonElementList(content, rule.rule)
+            : _getCssElementHtmlList(content, rule.rule);
       default:
         return _autoDetectAndGetElementHtmlList(content, rule.rule);
     }
@@ -429,15 +442,17 @@ class AnalyzeRule {
 
   String _autoDetectAndGetString(dynamic content, String rule) {
     if (_isJson) return _getJsonString(content, rule);
-    if (rule.startsWith('//') || rule.startsWith('./'))
+    if (rule.startsWith('//') || rule.startsWith('./')) {
       return _getXPathString(content, rule);
+    }
     return _getCssString(content, rule);
   }
 
   List<String> _autoDetectAndGetStringList(dynamic content, String rule) {
     if (_isJson) return _getJsonStringList(content, rule);
-    if (rule.startsWith('//') || rule.startsWith('./'))
+    if (rule.startsWith('//') || rule.startsWith('./')) {
       return _getXPathStringList(content, rule);
+    }
     return _getCssStringList(content, rule);
   }
 
@@ -506,7 +521,7 @@ class AnalyzeRule {
   String _getJsonString(dynamic content, String rule) {
     try {
       final analyzer = AnalyzeByJSonPath(content);
-      final result = analyzer.getStringList(rule);
+      final result = analyzer.getStringList(_normalizeJsonRule(rule));
       return result.isNotEmpty ? result.first : '';
     } catch (_) {
       return '';
@@ -516,7 +531,7 @@ class AnalyzeRule {
   List<String> _getJsonStringList(dynamic content, String rule) {
     try {
       final analyzer = AnalyzeByJSonPath(content);
-      return analyzer.getStringList(rule);
+      return analyzer.getStringList(_normalizeJsonRule(rule));
     } catch (e) {
       return [];
     }
@@ -526,13 +541,28 @@ class AnalyzeRule {
     try {
       final analyzer = AnalyzeByJSonPath(content);
       return analyzer
-          .getList(rule)
+          .getList(_normalizeJsonRule(rule))
           .map((e) => e is Map || e is List ? json.encode(e) : e.toString())
           .where((s) => s.isNotEmpty)
           .toList();
     } catch (e) {
       return [];
     }
+  }
+
+  String _normalizeJsonRule(String rule) {
+    final trimmed = rule.trim();
+    if (trimmed.isEmpty ||
+        trimmed.startsWith(r'$') ||
+        trimmed.startsWith('@') ||
+        trimmed.startsWith('{')) {
+      return rule;
+    }
+
+    final isBarePath = RegExp(
+      r'^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*|\[\d+\])*$',
+    ).hasMatch(trimmed);
+    return isBarePath ? r'$.' + trimmed : rule;
   }
 
   String _getRegexString(dynamic content, String rule) {
@@ -635,7 +665,9 @@ class AnalyzeRule {
         final lines = trimmedCode.split('\n');
         if (lines.isNotEmpty) {
           var lastIdx = lines.length - 1;
-          while (lastIdx > 0 && lines[lastIdx].trim().isEmpty) lastIdx--;
+          while (lastIdx > 0 && lines[lastIdx].trim().isEmpty) {
+            lastIdx--;
+          }
           final lastLine = lines[lastIdx].trim();
           // 仅对表达式语句加 return（跳过声明/控制流）
           if (lastLine.isNotEmpty &&
@@ -674,8 +706,65 @@ class AnalyzeRule {
     }
   }
 
-  /// 处理规则中的 <js></js> 标签
-  /// 例如: tag.li<js></js>//a  →  先执行 JS，再用结果继续解析
+  /// 执行 JS 列表规则，并把数组/对象结果转换成可继续嵌套解析的 JSON 字符串。
+  List<String> _evalJSList(String code, dynamic content) {
+    final wrappedCode =
+        'var __legado_list_value__ = (function() { ${_addImplicitReturn(code)} })(); return JSON.stringify(__legado_list_value__);';
+    final jsonText = _evalJS(wrappedCode, content);
+    if (jsonText.isEmpty) return [];
+
+    try {
+      final decoded = json.decode(jsonText);
+      if (decoded is List) {
+        return decoded
+            .map(
+              (item) => item is Map || item is List
+                  ? json.encode(item)
+                  : item?.toString() ?? '',
+            )
+            .where((item) => item.isNotEmpty)
+            .toList();
+      }
+      if (decoded is Map) {
+        return [json.encode(decoded)];
+      }
+    } catch (_) {
+      if (jsonText.startsWith('[') || jsonText.startsWith('{')) {
+        return [jsonText];
+      }
+    }
+    return jsonText.isNotEmpty ? [jsonText] : [];
+  }
+
+  String _addImplicitReturn(String code) {
+    final trimmedCode = code.trim();
+    final lines = trimmedCode.split('\n');
+    if (lines.isEmpty) return trimmedCode;
+
+    var lastIdx = lines.length - 1;
+    while (lastIdx > 0 && lines[lastIdx].trim().isEmpty) {
+      lastIdx--;
+    }
+    final lastLine = lines[lastIdx].trim();
+    if (lastLine.isEmpty ||
+        lastLine.startsWith('var ') ||
+        lastLine.startsWith('let ') ||
+        lastLine.startsWith('const ') ||
+        lastLine.startsWith('if ') ||
+        lastLine.startsWith('for ') ||
+        lastLine.startsWith('while ')) {
+      return trimmedCode;
+    }
+
+    final expression = lastLine.endsWith(';')
+        ? lastLine.substring(0, lastLine.length - 1)
+        : lastLine;
+    lines[lastIdx] = 'return $expression;';
+    return lines.join('\n');
+  }
+
+  /// 处理规则中的 `<js></js>` 标签
+  /// 例如: `tag.li<js></js>//a`  →  先执行 JS，再用结果继续解析
   String _processJsTags(String rule, dynamic content) {
     final jsPattern = RegExp(r'<js>(.*?)</js>', dotAll: true);
     if (!jsPattern.hasMatch(rule)) return rule;
@@ -698,6 +787,14 @@ class AnalyzeRule {
     // 添加最后一部分
     buffer.write(rule.substring(lastEnd));
     return buffer.toString();
+  }
+
+  bool _isPureJsTagRule(String rule) {
+    final trimmed = rule.trim();
+    return RegExp(
+      r'^<js>[\s\S]*</js>$',
+      caseSensitive: false,
+    ).hasMatch(trimmed);
   }
 
   /// 处理 {{@@...}} 模板语法

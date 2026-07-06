@@ -508,8 +508,9 @@ class BookInfoService {
         }
       }
 
-      // 补全相对 URL
-      final absoluteTocUrl = UrlUtils.absolute(tocUrl, bookUrl);
+      // 补全相对 URL。部分阅读源用 "0" 表示目录仍在详情页自身，不能拼成 /0。
+      final normalizedTocUrl = tocUrl.trim() == '0' ? '' : tocUrl;
+      final absoluteTocUrl = UrlUtils.absolute(normalizedTocUrl, bookUrl);
       final absoluteCoverUrl = UrlUtils.absolute(coverUrl, bookUrl);
 
       // 将额外变量序列化为 JSON 存入 variable 字段

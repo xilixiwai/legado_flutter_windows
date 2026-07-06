@@ -113,6 +113,13 @@ void main() {
         expect(nestedRule.getString(r'$.url'), '/a');
       });
 
+      test('JSON nested rules support bare field names', () {
+        rule.setContent('{"text":"Episode 1","href":"/video/1/2"}');
+
+        expect(rule.getString('text'), 'Episode 1');
+        expect(rule.getString('href'), '/video/1/2');
+      });
+
       test('supports book list prefix ordering', () {
         rule.setContent('<html><body><li>a</li><li>b</li></body></html>');
 
@@ -199,6 +206,54 @@ return '直链:' + videoUrl;
             'https://example.com/v.m3u8',
           );
           expect(rule.startBrowserRequests.first.title, 'Video - Episode 1');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'pure js tag rule returns evaluated value directly',
+        () {
+          rule.setContent('<div>unused</div>');
+
+          final result = rule.getString('<js>result = "intro text";</js>');
+
+          expect(result, 'intro text');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS element list returns JSON items for nested rules',
+        () {
+          rule.setContent('<html></html>');
+
+          final result = rule.getElementHtmlList(
+            '@js:var list = []; list.push({text:"Episode 1", href:"/video/1/2"}); list',
+          );
+
+          expect(result, hasLength(1));
+          final nested = AnalyzeRule()..setContent(result.first);
+          expect(nested.getString('text'), 'Episode 1');
+          expect(nested.getString('href'), '/video/1/2');
+          expect(nested.getString(r'$.text'), 'Episode 1');
+          expect(nested.getString(r'$.href'), '/video/1/2');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS element list supports helper functions before final expression',
+        () {
+          rule.setContent('<html></html>');
+
+          final result = rule.getElementHtmlList(
+            '@js:function name(v) { return "Episode " + v; }\nvar list = [{text:name(2), href:"/video/1/3"}];\nlist',
+          );
+
+          expect(result, hasLength(1));
+          final nested = AnalyzeRule()..setContent(result.first);
+          expect(nested.getString('text'), 'Episode 2');
+          expect(nested.getString('href'), '/video/1/3');
         },
         skip: !jsRuntimeAvailable,
       );

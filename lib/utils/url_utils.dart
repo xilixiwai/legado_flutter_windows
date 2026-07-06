@@ -4,24 +4,28 @@ class UrlUtils {
     final value = url.trim();
     if (value.isEmpty) return '';
 
-    if (isHttpUrl(value) || isSpecialRuleOrScheme(value)) {
+    final legadoUrl = _splitLegadoUrlOptions(value);
+    final urlPart = legadoUrl.url;
+    final optionSuffix = legadoUrl.optionSuffix;
+
+    if (isHttpUrl(urlPart) || isSpecialRuleOrScheme(urlPart)) {
       return value;
     }
 
-    if (isProtocolRelativeUrl(value)) {
+    if (isProtocolRelativeUrl(urlPart)) {
       final baseScheme = Uri.tryParse(baseUrl)?.scheme;
       final scheme = baseScheme == 'http' || baseScheme == 'https'
           ? baseScheme
           : 'https';
-      return '$scheme:$value';
+      return '$scheme:$urlPart$optionSuffix';
     }
 
-    final protectedUrl = _protectTemplate(value);
+    final protectedUrl = _protectTemplate(urlPart);
     try {
       final baseUri = Uri.parse(baseUrl);
-      return _restoreTemplate(baseUri.resolve(protectedUrl).toString());
+      return '${_restoreTemplate(baseUri.resolve(protectedUrl).toString())}$optionSuffix';
     } catch (_) {
-      return _restoreTemplate(protectedUrl);
+      return '${_restoreTemplate(protectedUrl)}$optionSuffix';
     }
   }
 
@@ -91,4 +95,24 @@ class UrlUtils {
   static String _restoreTemplate(String url) => url
       .replaceAll('__LEGADO_TEMPLATE_OPEN__', '{{')
       .replaceAll('__LEGADO_TEMPLATE_CLOSE__', '}}');
+
+  static _LegadoUrlParts _splitLegadoUrlOptions(String raw) {
+    final matcher = RegExp(
+      r'\s*,\s*(?=(?:\{|%7b))',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (matcher == null) return _LegadoUrlParts(raw, '');
+
+    return _LegadoUrlParts(
+      raw.substring(0, matcher.start).trimRight(),
+      raw.substring(matcher.start),
+    );
+  }
+}
+
+class _LegadoUrlParts {
+  final String url;
+  final String optionSuffix;
+
+  const _LegadoUrlParts(this.url, this.optionSuffix);
 }

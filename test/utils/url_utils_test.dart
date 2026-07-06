@@ -24,6 +24,16 @@ void main() {
       );
     });
 
+    test('keeps Legado url options outside resolved relative path', () {
+      const rule =
+          '/api/cate/,{"method":"POST","body":"{\\"page\\":{{page}}}"}';
+
+      expect(
+        UrlUtils.absolute(rule, 'https://example.com/root/index.html'),
+        'https://example.com/api/cate/,{"method":"POST","body":"{\\"page\\":{{page}}}"}',
+      );
+    });
+
     test('resolves protocol-relative urls with base scheme', () {
       expect(
         UrlUtils.absolute('//cdn.example.com/a.jpg', 'http://example.com'),

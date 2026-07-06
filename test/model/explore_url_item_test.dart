@@ -38,6 +38,18 @@ void main() {
       expect(result.single.url, 'http://wap.ujxsw.org/top/allvisit_1/');
     });
 
+    test('keeps Legado POST options when resolving relative json category url', () {
+      final result = ExploreUrlItem.parse(
+        '[{"title":"API","url":"/api/cate/,{\\"method\\":\\"POST\\",\\"body\\":\\"{\\\\\\"page\\\\\\":{{page}}}\\"}"}]',
+        'https://example.com',
+      );
+
+      expect(
+        result.single.url,
+        'https://example.com/api/cate/,{"method":"POST","body":"{\\"page\\":{{page}}}"}',
+      );
+    });
+
     test('keeps page template markers when resolving relative urls', () {
       final result = ExploreUrlItem.parse(
         '[{"title":"榜单","url":"/top/allvisit_{{page}}/"}]',

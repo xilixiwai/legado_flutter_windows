@@ -65,6 +65,7 @@ class LegadoUrlParser {
     var ruleUrl = raw.trim();
 
     ruleUrl = _analyzeJs(ruleUrl, variables, cleanBaseUrl, jsEvaluator);
+    ruleUrl = _restoreEncodedTemplateMarkers(ruleUrl);
     ruleUrl = _replaceTemplates(ruleUrl, variables, cleanBaseUrl, jsEvaluator);
     ruleUrl = _replacePageSelectors(ruleUrl, variables['page']);
     ruleUrl = _replaceLegacyPlaceholders(ruleUrl, variables);
@@ -119,13 +120,18 @@ class LegadoUrlParser {
   }
 
   static _ParsedUrl _splitOptions(String raw) {
-    final matcher = RegExp(r'\s*,\s*(?=\{)').firstMatch(raw);
+    final matcher = RegExp(
+      r'\s*,\s*(?=(?:\{|%7b))',
+      caseSensitive: false,
+    ).firstMatch(raw);
     if (matcher == null) {
       return _ParsedUrl(raw, const {});
     }
 
     final url = raw.substring(0, matcher.start);
     final jsonPart = raw.substring(matcher.end).trim();
+    final decodedOptions = _decodeEncodedOptions(jsonPart);
+    if (decodedOptions != null) return _ParsedUrl(url, decodedOptions);
     try {
       final decoded = json.decode(jsonPart);
       if (decoded is Map<String, dynamic>) {
@@ -138,6 +144,29 @@ class LegadoUrlParser {
       LogHelper.warning('[URL] URL配置JSON解析失败: $jsonPart', error: e);
     }
     return _ParsedUrl(url, const {});
+  }
+
+  static Map<String, dynamic>? _decodeEncodedOptions(String jsonPart) {
+    final candidates = <String>[];
+    try {
+      final decoded = Uri.decodeFull(jsonPart);
+      if (decoded != jsonPart) candidates.add(decoded);
+    } catch (_) {}
+    try {
+      final decoded = Uri.decodeComponent(jsonPart);
+      if (decoded != jsonPart && !candidates.contains(decoded)) {
+        candidates.add(decoded);
+      }
+    } catch (_) {}
+
+    for (final candidate in candidates) {
+      try {
+        final decoded = json.decode(candidate);
+        if (decoded is Map<String, dynamic>) return decoded;
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    return null;
   }
 
   static String _analyzeJs(

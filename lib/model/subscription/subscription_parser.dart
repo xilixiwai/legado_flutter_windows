@@ -5,6 +5,7 @@ import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../utils/logger.dart';
+import '../../utils/url_utils.dart';
 import '../dio_helper.dart';
 
 /// 订阅源解析服务
@@ -666,15 +667,7 @@ class SubscriptionParser {
 
   /// 解析相对 URL
   static String _resolveUrl(String url, String baseUrl) {
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    try {
-      final base = Uri.parse(baseUrl);
-      return base.resolve(url).toString();
-    } catch (e) {
-      return url;
-    }
+    return UrlUtils.absolute(url, baseUrl);
   }
 
   /// 解析时间戳

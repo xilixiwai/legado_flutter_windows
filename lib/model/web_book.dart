@@ -213,13 +213,8 @@ class WebBook {
       }
     }
 
-    if (!url.startsWith('http')) {
-      final cleanBase = _cleanBaseUrl(bookSourceUrl);
-      final baseUri = Uri.tryParse(cleanBase);
-      final origin = baseUri != null
-          ? '${baseUri.scheme}://${baseUri.host}'
-          : cleanBase;
-      url = '$origin${url.startsWith('/') ? '' : '/'}$url';
+    if (!UrlUtils.isHttpUrl(url) && !UrlUtils.isSpecialRuleOrScheme(url)) {
+      url = UrlUtils.absolute(url, _cleanBaseUrl(bookSourceUrl));
     }
 
     return {
@@ -480,6 +475,11 @@ class WebBook {
     bool useWebView = false, // 是否使用 WebView 加载
     int retry = 0,
   }) async {
+    if (!UrlUtils.isHttpUrl(url)) {
+      LogHelper.warning('[HTTP] 跳过非 HTTP 请求: $url');
+      return null;
+    }
+
     try {
       // 如果使用 WebView 加载
       if (useWebView) {

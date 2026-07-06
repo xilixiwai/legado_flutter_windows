@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../analyzer/analyze_rule.dart';
+import '../utils/url_utils.dart';
 
 /// 发现页 URL 条目，解析自 BookSource.exploreUrl。
 class ExploreUrlItem {
@@ -27,7 +28,7 @@ class ExploreUrlItem {
     final baseUri = Uri.tryParse(cleanUrl);
     var rule = _evaluateDynamicExploreUrl(exploreUrl.trim(), cleanUrl);
 
-    if (_isDynamicScriptRule(rule)) {
+    if (UrlUtils.isDynamicScriptRule(rule)) {
       return [ExploreUrlItem(title: '动态发现', url: rule)];
     }
 
@@ -113,30 +114,8 @@ class ExploreUrlItem {
 
   static String _resolveUrl(String url, Uri? baseUri, String fallbackBase) {
     if (url.isEmpty) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (_isDynamicScriptRule(url)) return url;
-    final protectedUrl = _protectTemplate(url);
-    try {
-      if (baseUri != null) {
-        return _restoreTemplate(baseUri.resolve(protectedUrl).toString());
-      }
-    } catch (_) {}
-    return _restoreTemplate(
-      '$fallbackBase${url.startsWith('/') ? '' : '/'}$protectedUrl',
-    );
-  }
-
-  static String _protectTemplate(String url) => url
-      .replaceAll('{{', '__LEGADO_TEMPLATE_OPEN__')
-      .replaceAll('}}', '__LEGADO_TEMPLATE_CLOSE__');
-
-  static String _restoreTemplate(String url) => url
-      .replaceAll('__LEGADO_TEMPLATE_OPEN__', '{{')
-      .replaceAll('__LEGADO_TEMPLATE_CLOSE__', '}}');
-
-  static bool _isDynamicScriptRule(String rule) {
-    final lower = rule.trimLeft().toLowerCase();
-    return lower.startsWith('@js:') || lower.startsWith('<js>');
+    if (baseUri != null) return UrlUtils.absolute(url, baseUri.toString());
+    return UrlUtils.absolute(url, fallbackBase);
   }
 
   /// 清理 bookSourceUrl 中的 Legado 自定义后缀（如 ##@xxx）。

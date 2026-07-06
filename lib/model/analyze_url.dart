@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:charset/charset.dart';
 import '../analyzer/js_runtime.dart';
 import '../utils/logger.dart';
+import '../utils/url_utils.dart';
 import 'dio_helper.dart';
 
 /// URL 请求方法
@@ -216,20 +217,17 @@ class AnalyzeUrl {
 
   /// 获取绝对 URL
   String _getAbsoluteUrl(String url) {
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
     if (baseUrl == null) return url;
-    try {
-      final base = Uri.parse(baseUrl!);
-      return base.resolve(url).toString();
-    } catch (e) {
-      return url;
-    }
+    return UrlUtils.absolute(url, baseUrl!);
   }
 
   /// 执行请求，返回响应字符串
   Future<String?> request() async {
+    if (!UrlUtils.isHttpUrl(url)) {
+      LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
+      return null;
+    }
+
     final dio = DioHelper.create();
 
     for (int i = 0; i <= retry; i++) {
@@ -278,6 +276,11 @@ class AnalyzeUrl {
 
   /// 执行请求，返回 Response 对象
   Future<Response?> requestResponse() async {
+    if (!UrlUtils.isHttpUrl(url)) {
+      LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
+      return null;
+    }
+
     final dio = DioHelper.create();
 
     for (int i = 0; i <= retry; i++) {

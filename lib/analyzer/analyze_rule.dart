@@ -5,6 +5,7 @@ import 'analyze_by_jsonpath.dart';
 import 'analyze_by_regex.dart';
 import 'js_runtime.dart';
 import '../utils/logger.dart';
+import '../utils/url_utils.dart';
 
 enum AnalyzeMode { css, xpath, json, regex, js, unknown }
 
@@ -828,16 +829,8 @@ class AnalyzeRule {
   }
 
   String _getAbsoluteUrl(String url) {
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
     if (_baseUrl == null) return url;
-    try {
-      final base = Uri.parse(_baseUrl!);
-      return base.resolve(url).toString();
-    } catch (e) {
-      return url;
-    }
+    return UrlUtils.absolute(url, _baseUrl!);
   }
 
   List<SourceRule> _splitSourceRule(String ruleStr) {

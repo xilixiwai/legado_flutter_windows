@@ -1,4 +1,4 @@
-import 'dart:convert';
+import '../utils/url_utils.dart';
 
 class UrlOption {
   final String url;
@@ -30,10 +30,10 @@ class AnalyzeUrl {
     Map<String, String>? headers,
     int? page,
     Map<String, String>? searchParams,
-  })  : _url = ruleUrl,
-        _baseUrl = baseUrl,
-        _headers = headers ?? {},
-        _method = 'GET' {
+  }) : _url = ruleUrl,
+       _baseUrl = baseUrl,
+       _headers = headers ?? {},
+       _method = 'GET' {
     _parseUrl(page: page, searchParams: searchParams);
   }
 
@@ -41,7 +41,10 @@ class AnalyzeUrl {
     _url = _replacePage(_url, page);
     if (searchParams != null) {
       for (final entry in searchParams.entries) {
-        _url = _url.replaceAll('{${entry.key}}', Uri.encodeComponent(entry.value));
+        _url = _url.replaceAll(
+          '{${entry.key}}',
+          Uri.encodeComponent(entry.value),
+        );
       }
     }
     _parseMethod();
@@ -113,13 +116,8 @@ class AnalyzeUrl {
   }
 
   String get url {
-    if (_baseUrl != null && !_url.startsWith('http://') && !_url.startsWith('https://')) {
-      try {
-        final base = Uri.parse(_baseUrl!);
-        return base.resolve(_url).toString();
-      } catch (e) {
-        return _url;
-      }
+    if (_baseUrl != null && !UrlUtils.isHttpUrl(_url)) {
+      return UrlUtils.absolute(_url, _baseUrl);
     }
     return _url;
   }
@@ -153,10 +151,7 @@ class AnalyzeUrl {
         .replaceAll('{{page+1}}', ((page ?? 1) + 1).toString());
   }
 
-  static String buildExploreUrl({
-    required String exploreUrl,
-    int? page,
-  }) {
+  static String buildExploreUrl({required String exploreUrl, int? page}) {
     return exploreUrl
         .replaceAll('{{page}}', (page ?? 1).toString())
         .replaceAll('{{page-1}}', ((page ?? 1) - 1).toString())

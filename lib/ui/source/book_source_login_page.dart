@@ -6,9 +6,9 @@ import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/entities/book_source.dart';
 import '../../model/source_login_ui.dart';
-import '../../analyzer/js_runtime.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_login_info_store.dart';
+import '../../utils/source_login_script_runner.dart';
 import '../../utils/source_login_check_evaluator.dart';
 import '../../utils/source_login_url_resolver.dart';
 import '../../utils/text_sanitizer.dart';
@@ -471,23 +471,24 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       return;
     }
 
-    final runtime = JsRuntime.acquire();
     try {
-      runtime.evaluateWithContext(
-        _loginUiScript(action),
-        globals: {
-          'result': _loginUiData(),
-          'source': {
-            'bookSourceUrl': widget.source.bookSourceUrl,
-            'sourceUrl': widget.source.bookSourceUrl,
-            'sourceName': widget.source.bookSourceName,
-          },
-        },
+      final result = await SourceLoginScriptRunner.run(
+        source: widget.source,
+        cacheDao: widget.cacheDao,
+        currentUrl: _currentUrl,
+        loginInfo: _loginUiData(),
+        script: _loginUiScript(action),
       );
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('${item.name} 已执行')));
+        if (result.savedLoginHeader) {
+          setState(() {
+            _loginVerified = true;
+            _loginCheckMessage = '登录请求头已保存，后续请求会自动携带';
+          });
+        }
       }
     } catch (e) {
       LogHelper.warning('[登录] loginUi 按钮执行失败: ${item.name}', error: e);
@@ -496,8 +497,6 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           context,
         ).showSnackBar(SnackBar(content: Text('按钮执行失败: $e')));
       }
-    } finally {
-      JsRuntime.release(runtime);
     }
   }
 
@@ -723,6 +722,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
     try {
       await _saveLoginInfo();
+      final loginScriptResult = await _runSourceLoginScriptIfAvailable();
 
       // 通过 WebView 执行 JS 获取所有 cookie
       final cookieStr = await _readDocumentCookie();
@@ -741,9 +741,15 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
             return;
           }
           if (mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('登录表单已保存')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  loginScriptResult?.savedLoginHeader == true
+                      ? '登录信息和请求头已保存'
+                      : '登录表单已保存',
+                ),
+              ),
+            );
             Future.delayed(const Duration(seconds: 1), () {
               if (mounted) Navigator.pop(context, true);
             });
@@ -803,6 +809,32 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<SourceLoginScriptResult?> _runSourceLoginScriptIfAvailable() async {
+    final loginJs = _unwrapLoginJs(widget.source.loginUrl);
+    if (_loginUiItems.isEmpty || loginJs.isEmpty) return null;
+    try {
+      final result = await SourceLoginScriptRunner.run(
+        source: widget.source,
+        cacheDao: widget.cacheDao,
+        currentUrl: _currentUrl,
+        loginInfo: _loginUiData(),
+        script: _loginUiScript(
+          "if (typeof login === 'function') { login.apply(this); }",
+        ),
+      );
+      if (mounted && result.savedLoginHeader) {
+        setState(() {
+          _loginVerified = true;
+          _loginCheckMessage = '登录请求头已保存，后续请求会自动携带';
+        });
+      }
+      return result;
+    } catch (e) {
+      LogHelper.warning('[登录] loginUi 保存时执行 login() 失败', error: e);
+      return null;
     }
   }
 }

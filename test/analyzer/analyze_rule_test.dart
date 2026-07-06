@@ -257,6 +257,31 @@ return '直链:' + videoUrl;
         },
         skip: !jsRuntimeAvailable,
       );
+
+      test(
+        'JS element list keeps logical operators inside script',
+        () {
+          rule
+            ..setContent(
+              '<div id="grid-0"><a href="/video/1/2">Episode 1</a></div>',
+            )
+            ..setBook({'intro': 'line 0'});
+
+          final result = rule.getElementHtmlList(r'''@js:
+var match = String(book.intro).match(/line (\d+)/);
+var index = (match && match[1]) ? match[1] : '0';
+var ok = (index === '0' || index === '1');
+var list = ok ? [{text:"Episode " + index, href:"/video/1/2"}] : [];
+list
+''');
+
+          expect(result, hasLength(1));
+          final nested = AnalyzeRule()..setContent(result.first);
+          expect(nested.getString('text'), 'Episode 0');
+          expect(nested.getString('href'), '/video/1/2');
+        },
+        skip: !jsRuntimeAvailable,
+      );
     });
   });
 }

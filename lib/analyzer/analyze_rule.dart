@@ -187,6 +187,10 @@ class AnalyzeRule {
 
   List<String> getStringList(String? rule) {
     if (rule == null || rule.isEmpty) return [];
+    if (_isWholeJsRule(rule)) {
+      final ruleList = _splitSourceRule(rule);
+      return _getStringList(ruleList);
+    }
     Logger.module('rule', 'getStringList 收到规则: "$rule"', tag: 'Rule');
 
     // 处理 %% 交错规则（优先级最高）
@@ -242,6 +246,11 @@ class AnalyzeRule {
 
     List<String> applyOrder(List<String> values) =>
         shouldReverse ? values.reversed.toList() : values;
+
+    if (_isWholeJsRule(actualRule)) {
+      final ruleList = _splitSourceRule(actualRule);
+      return applyOrder(_getElementHtmlList(ruleList));
+    }
 
     if (actualRule.contains('%%')) {
       final parts = actualRule.split('%%');
@@ -948,6 +957,17 @@ class AnalyzeRule {
 
     final rules = <SourceRule>[];
 
+    if (_isWholeJsRule(ruleStr)) {
+      rules.add(
+        SourceRule(
+          rule: _stripModePrefix(ruleStr.trim()),
+          mode: AnalyzeMode.js,
+        ),
+      );
+      _ruleCache[ruleStr] = rules;
+      return rules;
+    }
+
     // 处理 || 备用规则：先尝试第一个，为空则尝试第二个
     if (ruleStr.contains('||')) {
       final alternatives = ruleStr.split('||');
@@ -1076,6 +1096,15 @@ class AnalyzeRule {
     }
     if (rule.startsWith(r'$.')) return AnalyzeMode.json;
     return AnalyzeMode.css;
+  }
+
+  bool _isWholeJsRule(String rule) {
+    final trimmed = rule.trimLeft();
+    final lowerRule = trimmed.toLowerCase();
+    return lowerRule.startsWith('@js:') ||
+        lowerRule.startsWith('js:') ||
+        trimmed.startsWith('+') ||
+        _isPureJsTagRule(trimmed);
   }
 
   String _stripModePrefix(String rule) {

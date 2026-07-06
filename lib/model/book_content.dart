@@ -1,5 +1,6 @@
 import 'package:crypto/crypto.dart';
 import 'package:html/parser.dart' as html_parser;
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:convert';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
@@ -12,6 +13,16 @@ import '../utils/logger.dart';
 import '../utils/image_url_extractor.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
+
+class _ParsedContent {
+  final String text;
+  final List<JsStartBrowserRequest> startBrowserRequests;
+
+  const _ParsedContent({
+    required this.text,
+    required this.startBrowserRequests,
+  });
+}
 
 class BookContentService {
   /// 正在进行中的请求（防止同一章节并发重复请求）
@@ -198,13 +209,15 @@ class BookContentService {
         Logger.module('network', '响应: ${response.length} 字符, url=$currentUrl', tag: 'Network');
         rawParts.add(response);  // 保存原始 HTML
 
-        final pageContent = _parseContent(
+        final parsedContent = _parseContentResult(
           content: response,
           contentRule: contentRule,
           baseUrl: currentAnalyzeUrl.url,
           bookMap: bookMap,
           chapterMap: chapterMap,
         );
+        await _openStartBrowserRequests(parsedContent.startBrowserRequests);
+        final pageContent = parsedContent.text;
 
         if (pageContent.isNotEmpty) {
           contentParts.add(pageContent);
@@ -245,13 +258,17 @@ class BookContentService {
 
               final extraResponse = await nextAnalyzeUrl.request();
               if (extraResponse != null) {
-                final extraContent = _parseContent(
+                final parsedExtraContent = _parseContentResult(
                   content: extraResponse,
                   contentRule: contentRule,
                   baseUrl: nextAnalyzeUrl.url,
                   bookMap: bookMap,
                   chapterMap: chapterMap,
                 );
+                await _openStartBrowserRequests(
+                  parsedExtraContent.startBrowserRequests,
+                );
+                final extraContent = parsedExtraContent.text;
                 if (extraContent.isNotEmpty) {
                   contentParts.add(extraContent);
                   Logger.module('parser', '数组URL内容: ${extraContent.length} 字符', tag: 'Parser');
@@ -332,6 +349,22 @@ class BookContentService {
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
   }) {
+    return _parseContentResult(
+      content: content,
+      contentRule: contentRule,
+      baseUrl: baseUrl,
+      bookMap: bookMap,
+      chapterMap: chapterMap,
+    ).text;
+  }
+
+  static _ParsedContent _parseContentResult({
+    required String content,
+    required ContentRule contentRule,
+    required String baseUrl,
+    Map<String, String>? bookMap,
+    Map<String, String>? chapterMap,
+  }) {
     try {
       final rule = AnalyzeRule(baseUrl: baseUrl);
       rule.setContent(content);
@@ -343,7 +376,7 @@ class BookContentService {
       final contentRuleStr = contentRule.content;
       if (contentRuleStr == null || contentRuleStr.isEmpty) {
         Logger.warning('内容规则为空', tag: 'Parser');
-        return '';
+        return const _ParsedContent(text: '', startBrowserRequests: []);
       }
 
       final result = rule.getString(contentRuleStr);
@@ -354,14 +387,46 @@ class BookContentService {
         cleaned = _stripHtmlTags(cleaned);
       }
 
-      return cleaned;
+      return _ParsedContent(
+        text: cleaned,
+        startBrowserRequests: rule.startBrowserRequests,
+      );
     } catch (e, stackTrace) {
       Logger.error('解析内容失败', tag: 'Parser', error: e, stackTrace: stackTrace);
-      return '';
+      return const _ParsedContent(text: '', startBrowserRequests: []);
     }
   }
 
   /// 获取下一页内容URL列表，支持单个URL和URL数组格式
+  static Future<void> _openStartBrowserRequests(
+    List<JsStartBrowserRequest> requests,
+  ) async {
+    final opened = <String>{};
+    for (final request in requests) {
+      if (request.url.isEmpty || !opened.add(request.url)) continue;
+      final uri = Uri.tryParse(request.url);
+      if (uri == null || !uri.hasScheme) {
+        Logger.warning('[JS] startBrowser URL 无效: ${request.url}', tag: 'Js');
+        continue;
+      }
+      try {
+        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (ok) {
+          Logger.info('[JS] 已打开 startBrowser: ${request.url}', tag: 'Js');
+        } else {
+          Logger.warning('[JS] startBrowser 打开失败: ${request.url}', tag: 'Js');
+        }
+      } catch (e, stackTrace) {
+        Logger.warning(
+          '[JS] startBrowser 打开异常: ${request.url}',
+          tag: 'Js',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+  }
+
   static List<String> _getNextContentUrls({
     required String content,
     required ContentRule contentRule,

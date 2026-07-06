@@ -1,7 +1,25 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/analyzer/analyze_rule.dart';
+import 'package:legado_windows/analyzer/js_runtime.dart';
+
+bool canRunJsRuntime() {
+  JsRuntime? runtime;
+  try {
+    runtime = JsRuntime.acquire();
+    runtime.evaluate('1 + 1');
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (runtime != null) {
+      JsRuntime.release(runtime);
+    }
+  }
+}
 
 void main() {
+  final jsRuntimeAvailable = canRunJsRuntime();
+
   group('AnalyzeRule', () {
     late AnalyzeRule rule;
 
@@ -135,6 +153,55 @@ void main() {
       test('get non-existent returns empty', () {
         expect(rule.get('nonExistent'), '');
       });
+
+      test(
+        'JS can read book variables and persist java.put values',
+        () {
+          rule
+            ..setContent('')
+            ..setBook({'name': 'Demo', 'variable': '{"custom":"0"}'});
+
+          final result = rule.getString(
+            '@js:var old = book.getVariable("custom"); var globalOld = getVariable("custom"); java.put("custom", "1"); return old + ":" + globalOld + ":" + java.get("custom");',
+          );
+
+          expect(result, '0:0:1');
+          expect(rule.storedVariables['custom'], '1');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS content bridge exposes src and captures startBrowser',
+        () {
+          rule
+            ..setContent(
+              '<iframe src="/player?url=https%3A%2F%2Fexample.com%2Fv.m3u8"></iframe>',
+            )
+            ..setBook({'name': 'Video'})
+            ..setChapter({'title': 'Episode 1'});
+
+          final result = rule.getString(r'''@js:
+var iframe = src.match(/<iframe[^>]*src="([^"]+)"/);
+var videoUrl = '';
+if (iframe) {
+  var m = iframe[1].match(/[?&]url=([^&]+)/);
+  if (m) videoUrl = decodeURIComponent(m[1]);
+}
+java.startBrowser(videoUrl, book.name + ' - ' + chapter.title);
+return '直链:' + videoUrl;
+''');
+
+          expect(result, '直链:https://example.com/v.m3u8');
+          expect(rule.startBrowserRequests, hasLength(1));
+          expect(
+            rule.startBrowserRequests.first.url,
+            'https://example.com/v.m3u8',
+          );
+          expect(rule.startBrowserRequests.first.title, 'Video - Episode 1');
+        },
+        skip: !jsRuntimeAvailable,
+      );
     });
   });
 }

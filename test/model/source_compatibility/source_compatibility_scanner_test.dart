@@ -66,7 +66,7 @@ void main() {
       expect(report.hasRisk, isTrue);
     });
 
-    test('marks webJs partial and source variable APIs unsupported', () {
+    test('marks webJs partial and source variable APIs partially supported', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',
         bookSourceName: 'needs bridge',
@@ -80,7 +80,7 @@ void main() {
       expect(find(report, 'web_js')?.status, SourceCompatibilityStatus.partial);
       expect(
         find(report, 'variable_api')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.partial,
       );
       expect(
         find(report, 'args_api')?.status,
@@ -89,7 +89,7 @@ void main() {
       expect(report.actionItemCount, greaterThanOrEqualTo(3));
     });
 
-    test('reports unknown java APIs without flagging known bridges', () {
+    test('reports browser bridge without flagging known java APIs', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',
         bookSourceName: 'unknown api',
@@ -100,9 +100,11 @@ void main() {
       final report = scanner.scan(source);
       final unknown = find(report, 'unknown_java_api');
 
-      expect(unknown?.status, SourceCompatibilityStatus.unknown);
-      expect(unknown?.detail, contains('java.startBrowser'));
-      expect(unknown?.detail, isNot(contains('java.ajax,')));
+      expect(
+        find(report, 'browser_bridge')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+      expect(unknown, isNull);
     });
 
     test('does not emit login finding when source has no login fields', () {

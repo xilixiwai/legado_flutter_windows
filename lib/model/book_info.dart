@@ -17,6 +17,7 @@ class BookInfoService {
   static Future<Book?> getBookInfo({
     required BookSource source,
     required String bookUrl,
+    SearchBook? seedBook,
   }) async {
     LogHelper.bookInfoStart(bookUrl, source.bookSourceName);
 
@@ -65,6 +66,7 @@ class BookInfoService {
         source: source,
         bookUrl: bookUrl,
         bookInfoRule: bookInfoRule,
+        seedBook: seedBook,
       );
     } catch (e, stackTrace) {
       LogHelper.bookInfoFetchFailed(bookUrl, e);
@@ -100,6 +102,7 @@ class BookInfoService {
     final book = await getBookInfo(
       source: source,
       bookUrl: searchBook.bookUrl,
+      seedBook: searchBook,
     );
 
     if (book != null) {
@@ -416,17 +419,67 @@ class BookInfoService {
     }
   }
 
+  static Map<String, String> _searchBookToJsMap(SearchBook book) {
+    return {
+      'bookUrl': book.bookUrl,
+      'origin': book.origin,
+      'originName': book.originName,
+      'name': book.name,
+      'author': book.author,
+      'kind': book.kind ?? '',
+      'coverUrl': book.coverUrl ?? '',
+      'intro': book.intro ?? '',
+      'type': '${book.type}',
+      'latestChapterTitle': book.latestChapterTitle ?? '',
+      'tocUrl': '${book.tocUrl}',
+      'time': '${book.time}',
+      'wordCount': book.wordCount ?? '',
+      'originOrder': '${book.originOrder}',
+      'variable': book.variable ?? '',
+    };
+  }
+
+  static Map<String, String> _sourceToJsMap(BookSource source) {
+    return {
+      'bookSourceUrl': source.bookSourceUrl,
+      'bookSourceName': source.bookSourceName,
+      'bookSourceGroup': source.bookSourceGroup ?? '',
+      'bookSourceType': '${source.bookSourceType}',
+      'loginUrl': source.loginUrl ?? '',
+      'header': source.header ?? '',
+      'variable': source.variable ?? '',
+    };
+  }
+
+  static Map<String, String> _decodeVariableMap(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return {};
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is Map) {
+        return decoded.map(
+          (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
+        );
+      }
+    } catch (_) {}
+    return {};
+  }
+
   static Book? _parseBookInfo({
     required String content,
     required BookSource source,
     required String bookUrl,
     required BookInfoRule bookInfoRule,
+    SearchBook? seedBook,
   }) {
     try {
       LogHelper.debug('开始解析书籍信息，内容长度: ${content.length}');
 
       final rule = AnalyzeRule(baseUrl: bookUrl);
       rule.setContent(content);
+      if (seedBook != null) {
+        rule.setBook(_searchBookToJsMap(seedBook));
+      }
+      rule.setSource(_sourceToJsMap(source));
 
       LogHelper.debug('设置解析内容完成，开始提取字段');
 
@@ -441,7 +494,9 @@ class BookInfoService {
       final tocUrl = _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
 
       // 提取额外字段（如 resourceID），存入 variable 供 JS 规则使用
-      final extraVariables = _extractExtraFields(rule, source, bookUrl);
+      final extraVariables = _decodeVariableMap(seedBook?.variable);
+      extraVariables.addAll(_extractExtraFields(rule, source, bookUrl));
+      extraVariables.addAll(rule.storedVariables);
 
       // 汇总日志
       LogHelper.info('[BookInfo] 解析完成: name=$name, author=$author, lastChapter=$lastChapter');

@@ -291,16 +291,31 @@ class SourceCompatibilityScanner {
       id: 'variable_api',
       title: 'Source variable API',
       area: SourceCompatibilityArea.storage,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.partial,
       patterns: [
         RegExp(r'(java\.)?getVariable\s*\(', caseSensitive: false),
         RegExp(r'(java\.)?putVariable\s*\(', caseSensitive: false),
         RegExp(r'(java\.)?getVariables\s*\(', caseSensitive: false),
       ],
       detail:
-          'Source project variable helpers are not bridged in the current JS runtime.',
+          'Source project variable helpers are bridged for AnalyzeRule execution, including book/chapter/source variable reads and java.put writes.',
       suggestion:
-          'Bridge variable helpers to BookSource.variable and persist updates through BookSourceProvider/DAO.',
+          'Persist source-scoped variable updates through BookSourceProvider/DAO if a source depends on values surviving app restarts.',
+    );
+
+    add(
+      id: 'browser_bridge',
+      title: 'JavaScript browser bridge',
+      area: SourceCompatibilityArea.javascript,
+      status: SourceCompatibilityStatus.partial,
+      patterns: [
+        RegExp(r'java\.startBrowser\s*\(', caseSensitive: false),
+        RegExp(r'java\.startBrowserAwait\s*\(', caseSensitive: false),
+      ],
+      detail:
+          'java.startBrowser is captured during content parsing and opened through the desktop external URL launcher.',
+      suggestion:
+          'Use a dedicated in-app verification/player page if a source requires source-project WebView callbacks instead of simple URL opening.',
     );
 
     add(
@@ -456,6 +471,8 @@ class SourceCompatibilityScanner {
       'refreshExplore',
       'sha1Encode',
       'sha256Encode',
+      'startBrowser',
+      'startBrowserAwait',
       'toNumChapter',
     };
     final result = <String, Set<String>>{};

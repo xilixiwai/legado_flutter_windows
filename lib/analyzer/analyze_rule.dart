@@ -9,6 +9,13 @@ import '../utils/url_utils.dart';
 
 enum AnalyzeMode { css, xpath, json, regex, js, unknown }
 
+class JsStartBrowserRequest {
+  final String url;
+  final String title;
+
+  const JsStartBrowserRequest({required this.url, required this.title});
+}
+
 class SourceRule {
   final String rule;
   final AnalyzeMode mode;
@@ -34,9 +41,11 @@ class AnalyzeRule {
   String? _baseUrl;
   bool _isJson = false;
   final Map<String, String> _variables = {};
+  final Map<String, String> _storedVariables = {};
   final Map<String, String> _bookInfo = {};
   final Map<String, String> _chapterInfo = {};
   final Map<String, String> _sourceInfo = {};
+  final List<JsStartBrowserRequest> _startBrowserRequests = [];
   final Map<String, List<SourceRule>> _ruleCache = {};
 
   AnalyzeRule({String? baseUrl}) : _baseUrl = baseUrl;
@@ -60,6 +69,12 @@ class AnalyzeRule {
     }
     return false;
   }
+
+  Map<String, String> get storedVariables =>
+      Map<String, String>.unmodifiable(_storedVariables);
+
+  List<JsStartBrowserRequest> get startBrowserRequests =>
+      List<JsStartBrowserRequest>.unmodifiable(_startBrowserRequests);
 
   String getString(String? rule, {bool isUrl = false}) {
     if (rule == null || rule.isEmpty) return '';
@@ -548,6 +563,7 @@ class AnalyzeRule {
       // 将当前内容注入为 JS 变量
       final contentStr = content?.toString() ?? '';
       runtime.setGlobal('content', contentStr);
+      runtime.setGlobal('src', contentStr);
       if (_baseUrl != null) {
         runtime.setGlobal('baseUrl', _baseUrl!);
       }
@@ -563,33 +579,26 @@ class AnalyzeRule {
 
       // 注入 book 对象（始终注入，防止 JS 引用 book.kind 等时报错）
       if (_bookInfo.isNotEmpty) {
-        final bookJs = _bookInfo.entries
-            .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
-            .join(', ');
-        runtime.evaluate('var book = {$bookJs};');
+        runtime.evaluate('var book = ${_mapToJsObject(_bookInfo)};');
       } else {
         runtime.evaluate('var book = {kind: "", name: ""};');
       }
 
       // 注入 chapter 对象（始终注入）
       if (_chapterInfo.isNotEmpty) {
-        final chapterJs = _chapterInfo.entries
-            .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
-            .join(', ');
-        runtime.evaluate('var chapter = {$chapterJs};');
+        runtime.evaluate('var chapter = ${_mapToJsObject(_chapterInfo)};');
       } else {
         runtime.evaluate('var chapter = {title: "", url: ""};');
       }
 
       // 注入 source 对象（始终注入）
       if (_sourceInfo.isNotEmpty) {
-        final sourceJs = _sourceInfo.entries
-            .map((e) => '${e.key}: "${_escapeJsString(e.value)}"')
-            .join(', ');
-        runtime.evaluate('var source = {$sourceJs};');
+        runtime.evaluate('var source = ${_mapToJsObject(_sourceInfo)};');
       } else {
         runtime.evaluate('var source = {};');
       }
+
+      _installVariableBridge(runtime);
 
       // 执行 JS 代码
       // 使用全局变量 __js_result__ 传递结果，避免 flutter_js 返回值问题
@@ -612,6 +621,7 @@ class AnalyzeRule {
       }
 
       runtime.evaluate(wrappedCode);
+      _syncBridgeState(runtime);
 
       // 从全局变量获取结果
       var jsResult = runtime.evaluate('__js_result__');
@@ -640,6 +650,7 @@ class AnalyzeRule {
             final retryCode =
                 '__js_result__ = (function() { ${lines.join('\n')} })();';
             runtime.evaluate(retryCode);
+            _syncBridgeState(runtime);
             jsResult = runtime.evaluate('__js_result__');
             jsResultStr = jsResult?.toString() ?? '';
           }
@@ -1022,13 +1033,172 @@ class AnalyzeRule {
     _sourceInfo.addAll(sourceInfo);
   }
 
-  /// 转义 JS 字符串中的特殊字符
-  static String _escapeJsString(String s) {
-    return s
-        .replaceAll('\\', '\\\\')
-        .replaceAll('"', '\\"')
-        .replaceAll('\n', '\\n')
-        .replaceAll('\r', '\\r')
-        .replaceAll('\t', '\\t');
+  void _installVariableBridge(JsRuntime runtime) {
+    final ruleVars = <String, String>{..._variables};
+    final bookVars = _decodeVariableMap(_bookInfo['variable']);
+    final chapterVars = _decodeVariableMap(_chapterInfo['variable']);
+    final sourceVars = _decodeVariableMap(_sourceInfo['variable']);
+
+    runtime.evaluate('''
+      var __ruleVariables = ${_mapToJsObject(ruleVars)};
+      var __bookVariables = ${_mapToJsObject(bookVars)};
+      var __chapterVariables = ${_mapToJsObject(chapterVars)};
+      var __sourceVariables = ${_mapToJsObject(sourceVars)};
+      var __javaPutVariables = {};
+      var __startBrowserRequests = [];
+      var __toastMessages = [];
+
+      (function() {
+        function asString(value) {
+          if (value === undefined || value === null) return '';
+          return String(value);
+        }
+
+        function getFrom(map, key) {
+          key = asString(key);
+          if (!map) return '';
+          if (Object.prototype.hasOwnProperty.call(map, key)) {
+            return asString(map[key]);
+          }
+          return '';
+        }
+
+        function putTo(map, key, value, markStored) {
+          key = asString(key);
+          value = asString(value);
+          map[key] = value;
+          if (markStored !== false) {
+            __javaPutVariables[key] = value;
+          }
+          return value;
+        }
+
+        function attachVariableApi(target, variables) {
+          if (!target) return;
+          target.__variables = variables || {};
+          target.getVariable = function(key) {
+            var value = getFrom(target.__variables, key);
+            if (value !== '') return value;
+            return getFrom(target, key);
+          };
+          target.putVariable = function(key, value) {
+            return putTo(target.__variables, key, value, true);
+          };
+          target.getVariables = function() {
+            return target.__variables;
+          };
+          target.get = target.getVariable;
+          target.put = target.putVariable;
+        }
+
+        attachVariableApi(book, __bookVariables);
+        attachVariableApi(chapter, __chapterVariables);
+        attachVariableApi(source, __sourceVariables);
+
+        if (typeof java === 'undefined' || java === null) { java = {}; }
+        java.get = function(key) {
+          key = asString(key);
+          if (key === 'bookName' && book && book.name) return asString(book.name);
+          if (key === 'title' && chapter && chapter.title) return asString(chapter.title);
+          return getFrom(__chapterVariables, key) ||
+              getFrom(__bookVariables, key) ||
+              getFrom(__ruleVariables, key) ||
+              getFrom(__sourceVariables, key);
+        };
+        java.put = function(key, value) {
+          var stored = putTo(__ruleVariables, key, value, true);
+          if (chapter && chapter.__variables) putTo(chapter.__variables, key, value, false);
+          else if (book && book.__variables) putTo(book.__variables, key, value, false);
+          else if (source && source.__variables) putTo(source.__variables, key, value, false);
+          return stored;
+        };
+        java.getVariable = java.get;
+        java.putVariable = java.put;
+        java.getVariables = function() { return __ruleVariables; };
+        java.toast = function(msg) {
+          __toastMessages.push(asString(msg));
+          return asString(msg);
+        };
+        java.startBrowser = function(url, title) {
+          var item = {url: asString(url), title: asString(title)};
+          __startBrowserRequests.push(item);
+          return item.url;
+        };
+        java.startBrowserAwait = function(url, title) {
+          java.startBrowser(url, title);
+          return {url: asString(url), body: ''};
+        };
+      })();
+      var getVariable = java.getVariable;
+      var putVariable = java.putVariable;
+      var getVariables = java.getVariables;
+    ''');
   }
+
+  void _syncBridgeState(JsRuntime runtime) {
+    try {
+      final stateRaw = runtime.evaluate('''
+        JSON.stringify({
+          vars: typeof __ruleVariables === 'undefined' ? {} : __ruleVariables,
+          putVars: typeof __javaPutVariables === 'undefined' ? {} : __javaPutVariables,
+          startBrowser: typeof __startBrowserRequests === 'undefined' ? [] : __startBrowserRequests
+        })
+      ''');
+      if (stateRaw == null || stateRaw.toString().isEmpty) return;
+      final decoded = json.decode(stateRaw.toString());
+      if (decoded is! Map) return;
+
+      final vars = decoded['vars'];
+      if (vars is Map) {
+        for (final entry in vars.entries) {
+          _variables[entry.key.toString()] = entry.value?.toString() ?? '';
+        }
+      }
+
+      final putVars = decoded['putVars'];
+      if (putVars is Map) {
+        for (final entry in putVars.entries) {
+          final key = entry.key.toString();
+          final value = entry.value?.toString() ?? '';
+          _variables[key] = value;
+          _storedVariables[key] = value;
+        }
+      }
+
+      final browserItems = decoded['startBrowser'];
+      if (browserItems is List) {
+        for (final item in browserItems) {
+          if (item is! Map) continue;
+          final url = item['url']?.toString() ?? '';
+          if (url.isEmpty) continue;
+          final title = item['title']?.toString() ?? '';
+          final exists = _startBrowserRequests.any(
+            (request) => request.url == url && request.title == title,
+          );
+          if (!exists) {
+            _startBrowserRequests.add(
+              JsStartBrowserRequest(url: url, title: title),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      Logger.warning('JS bridge state sync failed', tag: 'Js', error: e);
+    }
+  }
+
+  static Map<String, String> _decodeVariableMap(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return {};
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is Map) {
+        return decoded.map(
+          (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
+        );
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  static String _mapToJsObject(Map<String, String> map) => json.encode(map);
 }

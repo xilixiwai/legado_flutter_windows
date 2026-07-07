@@ -345,9 +345,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
     final selected = await showModalBottomSheet<int>(
       context: context,
-      backgroundColor: const Color(0xFF111111),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       constraints: const BoxConstraints(maxWidth: 640),
+      showDragHandle: true,
       builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final primary = theme.colorScheme.primary;
+        final onSurface = theme.colorScheme.onSurface;
         final controller = ScrollController(
           initialScrollOffset: (_currentChapterIndex * 52.0).clamp(
             0.0,
@@ -363,13 +367,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
                   child: Row(
                     children: [
-                      const Icon(Icons.playlist_play, color: Colors.white70),
+                      Icon(Icons.playlist_play, color: primary),
                       const SizedBox(width: 8),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           '\u9009\u96c6',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: onSurface,
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
@@ -377,45 +381,68 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       ),
                       IconButton(
                         tooltip: '\u5173\u95ed',
-                        icon: const Icon(Icons.close, color: Colors.white70),
+                        icon: Icon(Icons.close, color: onSurface),
                         onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
                   ),
                 ),
                 Expanded(
-                  child: ListView.builder(
-                    controller: controller,
-                    itemExtent: 52,
-                    itemCount: _chapters.length,
-                    itemBuilder: (_, index) {
-                      final chapter = _chapters[index];
-                      final isSelected = index == _currentChapterIndex;
-                      return ListTile(
-                        dense: true,
-                        selected: isSelected,
-                        selectedTileColor: Colors.white10,
-                        leading: Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            color: isSelected
-                                ? Colors.lightBlueAccent
-                                : Colors.white54,
-                          ),
-                        ),
-                        title: Text(
-                          TextSanitizer.displayText(chapter.title),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: isSelected
-                                ? Colors.lightBlueAccent
-                                : Colors.white,
-                          ),
-                        ),
-                        onTap: () => Navigator.pop(ctx, index),
-                      );
-                    },
+                  child: ScrollbarTheme(
+                    data: ScrollbarThemeData(
+                      thumbColor: WidgetStatePropertyAll(primary),
+                      trackColor: WidgetStatePropertyAll(Colors.grey.shade200),
+                      trackBorderColor: WidgetStatePropertyAll(
+                        Colors.grey.shade300,
+                      ),
+                    ),
+                    child: Scrollbar(
+                      controller: controller,
+                      thumbVisibility: true,
+                      trackVisibility: true,
+                      interactive: true,
+                      thickness: 8,
+                      radius: const Radius.circular(8),
+                      child: ListView.builder(
+                        controller: controller,
+                        itemExtent: 52,
+                        itemCount: _chapters.length,
+                        padding: const EdgeInsets.only(right: 12, bottom: 8),
+                        itemBuilder: (_, index) {
+                          final chapter = _chapters[index];
+                          final isSelected = index == _currentChapterIndex;
+                          return ListTile(
+                            dense: true,
+                            selected: isSelected,
+                            selectedTileColor: Colors.blue[50],
+                            leading: Text(
+                              '${index + 1}',
+                              style: TextStyle(
+                                color: isSelected ? primary : Colors.grey[600],
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                            title: Text(
+                              TextSanitizer.displayText(chapter.title),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isSelected ? primary : onSurface,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                            trailing: isSelected
+                                ? Icon(Icons.check, color: primary, size: 18)
+                                : null,
+                            onTap: () => Navigator.pop(ctx, index),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ],

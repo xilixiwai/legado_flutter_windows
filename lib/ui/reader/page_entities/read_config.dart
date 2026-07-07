@@ -58,6 +58,13 @@ class ReadConfig {
   Color get effectiveTextColor =>
       showNightModeColors ? ReaderColors.nightText : textColor;
 
+  double get effectiveBackgroundImageOpacity => backgroundImagePath == null
+      ? backgroundImageOpacity.clamp(0.0, 1.0)
+      : backgroundImageOpacity.clamp(
+          0.0,
+          ReaderDefaults.backgroundImageMaxReadableOpacity,
+        );
+
   double get actualLineHeight => fontSize * lineHeight;
 
   ReadConfig copyWith({

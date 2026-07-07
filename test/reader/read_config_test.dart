@@ -19,6 +19,18 @@ void main() {
       expect(changed.backgroundImageOpacity, 0.55);
     });
 
+    test(
+      'effective image opacity keeps text readable with background image',
+      () {
+        const config = ReadConfig(
+          backgroundImagePath: 'D:\\books\\paper.png',
+          backgroundImageOpacity: 0.86,
+        );
+
+        expect(config.effectiveBackgroundImageOpacity, 0.72);
+      },
+    );
+
     test('theme preset applies typography and colors', () {
       const config = ReadConfig(
         backgroundImagePath: 'D:\\books\\paper.png',

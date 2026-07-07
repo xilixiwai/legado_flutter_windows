@@ -102,7 +102,8 @@ class ReaderDefaults {
   static const double letterSpacing = 0.0;
   static const double pagePaddingH = 20.0;
   static const double pagePaddingV = 40.0;
-  static const double backgroundImageOpacity = 0.86;
+  static const double backgroundImageOpacity = 0.58;
+  static const double backgroundImageMaxReadableOpacity = 0.72;
   static const int preloadCount = 3;
 }
 

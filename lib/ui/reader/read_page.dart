@@ -249,12 +249,14 @@ class _ReadPageState extends State<ReadPage> {
   double _lastPageHeight = 0; // 上次分页时的窗口高度
   bool _pendingReflow = false; // 防止重复排版的标记
   final Map<int, int> _chapterPagePositions = {};
+  final Map<int, int> _chapterStartOffsets = {};
   Timer? _hideMenuTimer;
   List<Bookmark> _bookmarks = [];
   bool _isCurrentPageBookmarked = false;
   bool _hasLoadedBookmarks = false;
   int? _pendingBookmarkChapterIndex;
   double? _pendingBookmarkPercentage;
+  int? _pendingBookmarkOffset;
   bool _showNavigationPanel = false;
   final GlobalKey<State<ReaderDrawer>> _drawerKey =
       GlobalKey<State<ReaderDrawer>>();
@@ -1140,14 +1142,23 @@ class _ReadPageState extends State<ReadPage> {
           _pages = pages;
           // 优先处理书签跳转
           if (_pendingBookmarkChapterIndex != null) {
-            if (_currentChapterIndex == _pendingBookmarkChapterIndex &&
-                _pendingBookmarkPercentage != null) {
-              _currentPageIndex = (_pendingBookmarkPercentage! * _pages.length)
-                  .round()
-                  .clamp(0, _pages.length - 1);
+            if (_currentChapterIndex == _pendingBookmarkChapterIndex) {
+              if (_pendingBookmarkOffset != null) {
+                _currentPageIndex = _pageIndexForOffset(
+                  _pendingBookmarkOffset,
+                  pages,
+                );
+              } else if (_pendingBookmarkPercentage != null) {
+                _currentPageIndex =
+                    (_pendingBookmarkPercentage! * _pages.length).round().clamp(
+                      0,
+                      _pages.length - 1,
+                    );
+              }
             }
             _pendingBookmarkChapterIndex = null;
             _pendingBookmarkPercentage = null;
+            _pendingBookmarkOffset = null;
           } else {
             _currentPageIndex = _getRestoredPageIndex().clamp(
               0,
@@ -1440,15 +1451,77 @@ class _ReadPageState extends State<ReadPage> {
     });
   }
 
+  int? _currentPageStartOffset() {
+    if (_pages.isEmpty) return null;
+    if (_currentPageIndex < 0 || _currentPageIndex >= _pages.length) {
+      return null;
+    }
+    return _pages[_currentPageIndex].startOffset;
+  }
+
+  int _pageIndexForOffset(int? offset, [List<TextPage>? sourcePages]) {
+    final pageList = sourcePages ?? _pages;
+    if (pageList.isEmpty) return 0;
+    if (offset == null) {
+      return _currentPageIndex.clamp(0, pageList.length - 1);
+    }
+
+    var target = 0;
+    for (var i = 0; i < pageList.length; i++) {
+      final start = pageList[i].startOffset;
+      final end = i < pageList.length - 1
+          ? pageList[i + 1].startOffset
+          : 1 << 30;
+      if (offset >= start && offset < end) {
+        return i;
+      }
+      if (offset < start) {
+        return i == 0 ? 0 : i - 1;
+      }
+      target = i;
+    }
+    return target.clamp(0, pageList.length - 1);
+  }
+
+  int? _bookmarkOffset(Bookmark bookmark) {
+    final pagePos = bookmark.pagePos;
+    if (pagePos == null || pagePos.isEmpty) return null;
+    if (!pagePos.startsWith('offset:')) return null;
+    return int.tryParse(pagePos.substring('offset:'.length));
+  }
+
+  double? _bookmarkPercentage(Bookmark bookmark) {
+    final pagePos = bookmark.pagePos;
+    if (pagePos == null || pagePos.isEmpty || pagePos.startsWith('offset:')) {
+      return null;
+    }
+    return double.tryParse(pagePos);
+  }
+
+  bool _bookmarkMatchesCurrentPage(Bookmark bookmark) {
+    final chapterName = _chapterTitle(_currentChapterIndex);
+    if (bookmark.chapterName != chapterName) return false;
+
+    final offset = _bookmarkOffset(bookmark);
+    if (offset == null || _pages.isEmpty) {
+      return bookmark.pageIndex == _currentPageIndex;
+    }
+
+    final currentStart = _pages[_currentPageIndex].startOffset;
+    final currentEnd = _currentPageIndex < _pages.length - 1
+        ? _pages[_currentPageIndex + 1].startOffset
+        : 1 << 30;
+    return offset >= currentStart && offset < currentEnd;
+  }
+
   /// 轻量分页：仅用当前内容重新排版（不读磁盘），用于设置预览
   void _repaginateForPreview() {
     if (_currentContent.isEmpty || _chapterCount == 0) return;
     if (_currentChapterIndex >= _chapterCount) return;
 
     final size = MediaQuery.of(context).size;
-    final oldPageCount = _pages.length;
-    final oldPageIndex = _currentPageIndex;
-    final chapter = _chapters[_currentChapterIndex];
+    final anchorOffset = _currentPageStartOffset();
+    final chapterTitle = _chapterTitle(_currentChapterIndex);
 
     // 创建新的 PageProvider（空缓存），确保使用最新 config
     _pageProvider = page.PageProvider(
@@ -1460,23 +1533,15 @@ class _ReadPageState extends State<ReadPage> {
     final pages = _pageProvider.paginate(
       content: _currentContent,
       chapterIndex: _currentChapterIndex,
-      chapterTitle: chapter.title,
+      chapterTitle: chapterTitle,
     );
 
     if (!mounted) return;
 
     setState(() {
       _pages = pages;
-      // 按比例保持阅读位置
-      if (oldPageCount > 0 && pages.length > 1) {
-        final progress = oldPageIndex / oldPageCount;
-        _currentPageIndex = (progress * pages.length).round().clamp(
-          0,
-          pages.length - 1,
-        );
-      } else {
-        _currentPageIndex = _currentPageIndex.clamp(0, pages.length - 1);
-      }
+      _currentPageIndex = _pageIndexForOffset(anchorOffset, pages);
+      _updateBookmarkState();
     });
   }
 
@@ -1497,8 +1562,7 @@ class _ReadPageState extends State<ReadPage> {
       return;
     }
 
-    final oldPageCount = _pages.length;
-    final oldPageIndex = _currentPageIndex;
+    final anchorOffset = _currentPageStartOffset();
     final chapterTitle = _chapterTitle(_currentChapterIndex);
 
     _pageProvider = page.PageProvider(
@@ -1522,17 +1586,8 @@ class _ReadPageState extends State<ReadPage> {
       _lastPageWidth = size.width;
       _lastPageHeight = size.height;
       _pages = pages;
-
-      // 按比例保持阅读位置
-      if (oldPageCount > 0 && pages.length > 1) {
-        final progress = oldPageIndex / oldPageCount;
-        _currentPageIndex = (progress * pages.length).round().clamp(
-          0,
-          pages.length - 1,
-        );
-      } else {
-        _currentPageIndex = _currentPageIndex.clamp(0, pages.length - 1);
-      }
+      _currentPageIndex = _pageIndexForOffset(anchorOffset, pages);
+      _updateBookmarkState();
 
       _pendingReflow = false;
     });
@@ -1544,6 +1599,10 @@ class _ReadPageState extends State<ReadPage> {
   Future<void> _saveCurrentPosition() async {
     if (_pages.isEmpty) return;
     _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
+    final startOffset = _currentPageStartOffset();
+    if (startOffset != null) {
+      _chapterStartOffsets[_currentChapterIndex] = startOffset;
+    }
 
     // 等待上一次保存完成后再执行，确保写入顺序与调用顺序一致
     final previous = _pendingSave;
@@ -1599,16 +1658,16 @@ class _ReadPageState extends State<ReadPage> {
       _isCurrentPageBookmarked = false;
       return;
     }
-    final chapterName = _chapterTitle(_currentChapterIndex);
-    _isCurrentPageBookmarked = _bookmarks.any(
-      (b) => b.chapterName == chapterName && b.pageIndex == _currentPageIndex,
-    );
+    _isCurrentPageBookmarked = _bookmarks.any(_bookmarkMatchesCurrentPage);
   }
 
   /// 获取要恢复的页码
   int _getRestoredPageIndex() {
     if (!_config.rememberPosition || _pages.isEmpty) return 0;
     // 优先使用本会话中记录的页码
+    if (_chapterStartOffsets.containsKey(_currentChapterIndex)) {
+      return _pageIndexForOffset(_chapterStartOffsets[_currentChapterIndex]);
+    }
     if (_chapterPagePositions.containsKey(_currentChapterIndex)) {
       return _chapterPagePositions[_currentChapterIndex]!.clamp(
         0,
@@ -2577,9 +2636,7 @@ class _ReadPageState extends State<ReadPage> {
     final chapterName = _chapterTitle(_currentChapterIndex);
 
     // 查找当前页是否已有书签
-    final existing = _bookmarks.where(
-      (b) => b.chapterName == chapterName && b.pageIndex == _currentPageIndex,
-    );
+    final existing = _bookmarks.where(_bookmarkMatchesCurrentPage);
 
     if (existing.isNotEmpty) {
       // 已有 → 删除
@@ -2601,8 +2658,6 @@ class _ReadPageState extends State<ReadPage> {
       }
     } else {
       // 没有 → 添加
-      final totalPages = _pages.length;
-      final pos = totalPages > 0 ? _currentPageIndex / totalPages : 0.0;
       final content = _pages.isNotEmpty
           ? _pages[_currentPageIndex].pageText
           : '';
@@ -2617,7 +2672,7 @@ class _ReadPageState extends State<ReadPage> {
           chapterName: chapterName,
           chapterUrl: chapterName,
           pageIndex: _currentPageIndex,
-          pagePos: pos.toStringAsFixed(4),
+          pagePos: 'offset:${_currentPageStartOffset() ?? 0}',
           content: preview,
         ),
       );
@@ -2667,13 +2722,11 @@ class _ReadPageState extends State<ReadPage> {
     _saveCurrentPosition();
     setState(() {
       _currentChapterIndex = chapterIndex;
-      if (bookmark.pagePos != null && bookmark.pagePos!.isNotEmpty) {
-        _pendingBookmarkChapterIndex = chapterIndex;
-        _pendingBookmarkPercentage = double.tryParse(bookmark.pagePos!);
-      } else {
-        _pendingBookmarkChapterIndex = chapterIndex;
-        _pendingBookmarkPercentage = null;
-      }
+      _pendingBookmarkChapterIndex = chapterIndex;
+      _pendingBookmarkOffset = _bookmarkOffset(bookmark);
+      _pendingBookmarkPercentage = _pendingBookmarkOffset == null
+          ? _bookmarkPercentage(bookmark)
+          : null;
     });
     _loadChapterContent();
   }
@@ -3675,14 +3728,16 @@ class _ReadPageState extends State<ReadPage> {
     _saveCurrentPosition();
     // 保存面板打开时的原始配置，用于判断是否需要重新分页
     final originalConfig = _config;
+    final configProvider = context.read<ReadConfigProvider>();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _SettingsPanel(
+      builder: (_) => _SettingsPanel(
         config: _config,
         onConfigPreview: (newConfig) {
+          if (!mounted) return;
           // 实时预览：滑块变化时立即更新配置并重新分页
           final oldBackgroundImagePath = _config.backgroundImagePath;
           setState(() {
@@ -3694,8 +3749,8 @@ class _ReadPageState extends State<ReadPage> {
           }
         },
         onConfigSaved: (newConfig) {
+          if (!mounted) return;
           // 关闭面板时保存配置
-          final configProvider = context.read<ReadConfigProvider>();
           if (configProvider.useGlobalConfig) {
             configProvider.updateGlobalConfig(newConfig);
           } else {
@@ -3814,7 +3869,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     _backgroundColor = widget.config.backgroundColor;
     _textColor = widget.config.textColor;
     _backgroundImagePath = widget.config.backgroundImagePath;
-    _backgroundImageOpacity = widget.config.backgroundImageOpacity;
+    _backgroundImageOpacity = widget.config.effectiveBackgroundImageOpacity;
     _flipStyle = widget.config.flipStyle;
     _progressDisplay = widget.config.progressDisplay;
     _enableTextStyles = widget.config.enableTextStyles;
@@ -3854,7 +3909,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       backgroundColor: _backgroundColor,
       textColor: _textColor,
       backgroundImagePath: _backgroundImagePath,
-      backgroundImageOpacity: _backgroundImageOpacity,
+      backgroundImageOpacity: _normalizedBackgroundImageOpacity(),
       pagePaddingHorizontal: _pagePaddingHorizontal,
       pagePaddingVertical: _pagePaddingVertical,
       rememberPosition: _rememberPosition,
@@ -3865,6 +3920,22 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       fontItalic: _fontItalic,
       preloadCount: _preloadCount,
     );
+  }
+
+  double _normalizedBackgroundImageOpacity() {
+    final max = _backgroundImagePath == null
+        ? 1.0
+        : ReaderDefaults.backgroundImageMaxReadableOpacity;
+    return _backgroundImageOpacity.clamp(0.0, max).toDouble();
+  }
+
+  void _setBackgroundImagePath(String? path) {
+    _backgroundImagePath = path;
+    if (path != null &&
+        _backgroundImageOpacity >
+            ReaderDefaults.backgroundImageMaxReadableOpacity) {
+      _backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity;
+    }
   }
 
   void _notifyPreview() {
@@ -3886,6 +3957,11 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       _enableIndent = themed.enableIndent;
       _fontBold = themed.fontBold;
       _fontItalic = themed.fontItalic;
+      if (_backgroundImagePath != null &&
+          _backgroundImageOpacity >
+              ReaderDefaults.backgroundImageMaxReadableOpacity) {
+        _backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity;
+      }
     });
     _notifyPreview();
   }
@@ -3899,7 +3975,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     if (!mounted || path == null || path.trim().isEmpty) return;
     await context.read<ReadConfigProvider>().addBackgroundImagePreset(path);
     if (!mounted) return;
-    setState(() => _backgroundImagePath = path);
+    setState(() => _setBackgroundImagePath(path));
     _notifyPreview();
   }
 
@@ -4186,7 +4262,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                 borderColor: primary,
                 child: Icon(Icons.block, color: Colors.grey[600]),
                 onTap: () {
-                  setState(() => _backgroundImagePath = null);
+                  setState(() => _setBackgroundImagePath(null));
                   _notifyPreview();
                 },
               );
@@ -4222,7 +4298,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                     .read<ReadConfigProvider>()
                     .addBackgroundImagePreset(path);
                 if (!mounted) return;
-                setState(() => _backgroundImagePath = path);
+                setState(() => _setBackgroundImagePath(path));
                 _notifyPreview();
               },
             );
@@ -4303,8 +4379,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               label: '图片透明',
               value: _backgroundImageOpacity,
               min: 0.25,
-              max: 1,
-              divisions: 15,
+              max: ReaderDefaults.backgroundImageMaxReadableOpacity,
+              divisions: 10,
               display: (v) => '${(v * 100).round()}%',
               onChanged: (v) => setState(() => _backgroundImageOpacity = v),
             ),

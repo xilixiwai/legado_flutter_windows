@@ -51,7 +51,7 @@ class TextPagePainter extends CustomPainter {
 
     if (!config.showNightModeColors && backgroundImage != null) {
       final img = backgroundImage!;
-      final opacity = config.backgroundImageOpacity.clamp(0.0, 1.0);
+      final opacity = config.effectiveBackgroundImageOpacity;
       final scaleX = size.width / img.width;
       final scaleY = size.height / img.height;
       final scale = scaleX > scaleY ? scaleX : scaleY;

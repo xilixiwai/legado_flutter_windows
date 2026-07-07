@@ -4090,18 +4090,21 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
-    return SwitchListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(label, style: const TextStyle(fontSize: 13)),
-      subtitle: subtitle == null
-          ? null
-          : Text(subtitle, style: const TextStyle(fontSize: 12)),
-      value: value,
-      onChanged: (v) {
-        onChanged(v);
-        _notifyPreview();
-      },
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(label, style: const TextStyle(fontSize: 13)),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle, style: const TextStyle(fontSize: 12)),
+        value: value,
+        onChanged: (v) {
+          onChanged(v);
+          _notifyPreview();
+        },
+      ),
     );
   }
 
@@ -4524,18 +4527,21 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             value: _rememberPosition,
             onChanged: (v) => setState(() => _rememberPosition = v),
           ),
-          SwitchListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: const Text('使用全局配置', style: TextStyle(fontSize: 13)),
-            subtitle: const Text(
-              '关闭后保存为当前书籍配置',
-              style: TextStyle(fontSize: 12),
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('使用全局配置', style: TextStyle(fontSize: 13)),
+              subtitle: const Text(
+                '关闭后保存为当前书籍配置',
+                style: TextStyle(fontSize: 12),
+              ),
+              value: context.watch<ReadConfigProvider>().useGlobalConfig,
+              onChanged: (_) {
+                context.read<ReadConfigProvider>().toggleUseGlobalConfig();
+              },
             ),
-            value: context.watch<ReadConfigProvider>().useGlobalConfig,
-            onChanged: (_) {
-              context.read<ReadConfigProvider>().toggleUseGlobalConfig();
-            },
           ),
           _buildSliderRow(
             label: '预加载',

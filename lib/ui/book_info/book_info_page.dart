@@ -109,31 +109,34 @@ class _BookInfoPageState extends State<BookInfoPage> {
   void _preloadChapters() async {
     final book = _dbBook ?? context.read<BookDetailProvider>().book;
     if (book == null) {
-      LogHelper.warning('[预加载] book==null, 跳过');
+      LogHelper.warning('[目录预加载] book==null, 跳过');
       return;
     }
     if (!mounted) {
-      LogHelper.warning('[预加载] !mounted, 跳过');
+      LogHelper.warning('[目录预加载] !mounted, 跳过');
       return;
     }
 
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
     LogHelper.info(
-      '[预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}',
+      '[目录预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}',
     );
+    if (SourceTypeUtils.isVideoBook(book: book, source: widget.source)) {
+      LogHelper.info('[目录预加载] 视频源仅加载目录，不预加载视频正文');
+    }
 
     // 仅在 idle 状态时触发（避免重复加载）
     if (state.state != ChapterLoadState.idle) {
-      LogHelper.info('[预加载] state=${state.state}, 不是idle, 跳过');
+      LogHelper.info('[目录预加载] state=${state.state}, 不是idle, 跳过');
       return;
     }
 
-    LogHelper.info('[预加载] 开始加载章节...');
+    LogHelper.info('[目录预加载] 开始加载章节...');
     await chapterProvider.loadChapters(book: book, source: widget.source);
     final newState = chapterProvider.getState(book.bookUrl);
     LogHelper.info(
-      '[预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}',
+      '[目录预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}',
     );
   }
 

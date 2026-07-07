@@ -41,6 +41,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   StreamSubscription<WebErrorStatus>? _loadErrorSubscription;
 
   CacheDao? _cacheDao;
+  AppDatabase? _database;
+  BookshelfProvider? _bookshelfProvider;
   List<BookChapter> _chapters = const [];
   int _currentChapterIndex = 0;
   bool _isInitialized = false;
@@ -48,6 +50,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   bool _isLoadingPage = false;
   String? _errorMessage;
   String? _videoUrl;
+  String? _pageUrl;
 
   BookChapter? get _currentChapter =>
       _chapters.isEmpty ? null : _chapters[_currentChapterIndex];
@@ -61,6 +64,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _database ??= context.read<AppDatabase>();
+    _bookshelfProvider ??= context.read<BookshelfProvider>();
+  }
+
   Future<void> _init() async {
     final source = widget.source;
     if (source == null) {
@@ -69,13 +79,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }
 
     try {
-      final db = context.read<AppDatabase>();
+      final db = _database ?? context.read<AppDatabase>();
       _cacheDao = CacheDao(db);
 
       await _controller.initialize();
       await _controller.setPopupWindowPolicy(
         WebviewPopupWindowPolicy.sameWindow,
       );
+      final userAgent = _sourceUserAgent(source);
+      if (userAgent != null && userAgent.isNotEmpty) {
+        await _controller.setUserAgent(userAgent);
+      }
       _loadingSubscription = _controller.loadingState.listen((state) {
         if (!mounted) return;
         setState(() => _isLoadingPage = state == LoadingState.loading);
@@ -124,6 +138,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       _isLoading = true;
       _errorMessage = null;
       _videoUrl = null;
+      _pageUrl = null;
     });
 
     try {
@@ -145,18 +160,62 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         return;
       }
 
-      await _loadPlayerHtml(url, chapter.title);
+      final chapterUrl = chapter.url.trim();
+      final playPageUrl = !_isDirectMediaUrl(chapterUrl) ? chapterUrl : null;
+      if (playPageUrl != null && playPageUrl.isNotEmpty) {
+        LogHelper.info('[Video] 使用站点页面播放: page=$playPageUrl, media=$url');
+        await _loadSitePlayer(playPageUrl);
+      } else {
+        LogHelper.info('[Video] 使用直链播放器: media=$url');
+        await _loadPlayerHtml(url, chapter.title);
+      }
       _saveProgress();
 
       if (!mounted) return;
       setState(() {
         _videoUrl = url;
+        _pageUrl = playPageUrl;
         _isLoading = false;
       });
     } catch (e, stackTrace) {
       LogHelper.error('[Video] 加载视频失败', error: e, stackTrace: stackTrace);
       _setError('加载视频失败：$e');
     }
+  }
+
+  Future<void> _loadSitePlayer(String pageUrl) async {
+    await _controller.loadUrl(pageUrl);
+  }
+
+  bool _isDirectMediaUrl(String url) {
+    final lower = url.toLowerCase();
+    return lower.contains('.m3u8') ||
+        lower.contains('.mp4') ||
+        lower.contains('.flv') ||
+        lower.contains('.webm') ||
+        lower.contains('.mkv') ||
+        lower.contains('.avi');
+  }
+
+  String? _sourceUserAgent(BookSource source) {
+    final header = source.header?.trim();
+    if (header == null || header.isEmpty) return null;
+
+    final jsonMatch = RegExp(
+      r'"User-Agent"\s*:\s*"([^"]+)"',
+      caseSensitive: false,
+    ).firstMatch(header);
+    if (jsonMatch != null) return jsonMatch.group(1);
+
+    for (final line in header.split('\n')) {
+      final index = line.indexOf(':');
+      if (index <= 0) continue;
+      final key = line.substring(0, index).trim().toLowerCase();
+      if (key == 'user-agent') {
+        return line.substring(index + 1).trim();
+      }
+    }
+    return null;
   }
 
   Future<void> _loadPlayerHtml(String videoUrl, String title) async {
@@ -177,13 +236,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     final chapter = _currentChapter;
     if (chapter == null) return;
     try {
-      context.read<BookshelfProvider>().updateBookProgressSync(
+      _bookshelfProvider?.updateBookProgressSync(
         widget.book.bookUrl,
         _currentChapterIndex,
         0,
         chapter.title,
       );
-      final db = context.read<AppDatabase>();
+      final db = _database;
+      if (db == null) return;
       unawaited(
         BookDao(db).updateBookProgress(
           widget.book.bookUrl,
@@ -346,7 +406,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 Text(
                   _chapters.isEmpty
                       ? ''
-                      : '${_currentChapterIndex + 1}/${_chapters.length}',
+                      : '${_currentChapterIndex + 1}/${_chapters.length}'
+                            '${_pageUrl == null ? ' · 直链播放' : ' · 站点播放'}',
                   style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
                 ),
               ],

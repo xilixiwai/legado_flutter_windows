@@ -2,12 +2,14 @@ import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/book_groups_table.dart';
 import '../entities/book_group.dart' as entity;
+import '../../utils/logger.dart';
 
 part 'book_group_dao.g.dart';
 
 @DriftAccessor(tables: [BookGroups])
-class BookGroupDao extends DatabaseAccessor<AppDatabase> with _$BookGroupDaoMixin {
-  BookGroupDao(AppDatabase db) : super(db);
+class BookGroupDao extends DatabaseAccessor<AppDatabase>
+    with _$BookGroupDaoMixin {
+  BookGroupDao(super.db);
 
   // ═══════════════════════════════════════════════════
   // 基础 CRUD（原有方法）
@@ -19,24 +21,29 @@ class BookGroupDao extends DatabaseAccessor<AppDatabase> with _$BookGroupDaoMixi
   Stream<List<BookGroup>> watchAllBookGroups() =>
       (select(bookGroups)..orderBy([(t) => OrderingTerm.asc(t.order)])).watch();
 
-  Future<BookGroup?> getBookGroupById(int groupId) =>
-      (select(bookGroups)..where((t) => t.groupId.equals(groupId))).getSingleOrNull();
+  Future<BookGroup?> getBookGroupById(int groupId) => (select(
+    bookGroups,
+  )..where((t) => t.groupId.equals(groupId))).getSingleOrNull();
 
-  Future<int> insertBookGroup(BookGroupsCompanion bookGroup) => into(bookGroups).insert(bookGroup);
+  Future<int> insertBookGroup(BookGroupsCompanion bookGroup) =>
+      into(bookGroups).insert(bookGroup);
 
-  Future<bool> updateBookGroup(BookGroupsCompanion bookGroup) => update(bookGroups).replace(bookGroup);
+  Future<bool> updateBookGroup(BookGroupsCompanion bookGroup) =>
+      update(bookGroups).replace(bookGroup);
 
   Future<int> deleteBookGroup(int groupId) =>
       (delete(bookGroups)..where((t) => t.groupId.equals(groupId))).go();
 
   Future<void> updateBookGroupOrder(int groupId, int order) async {
-    await (update(bookGroups)..where((t) => t.groupId.equals(groupId)))
-        .write(BookGroupsCompanion(order: Value(order)));
+    await (update(bookGroups)..where((t) => t.groupId.equals(groupId))).write(
+      BookGroupsCompanion(order: Value(order)),
+    );
   }
 
   Future<void> updateBookGroupName(int groupId, String name) async {
-    await (update(bookGroups)..where((t) => t.groupId.equals(groupId)))
-        .write(BookGroupsCompanion(groupName: Value(name)));
+    await (update(bookGroups)..where((t) => t.groupId.equals(groupId))).write(
+      BookGroupsCompanion(groupName: Value(name)),
+    );
   }
 
   Future<int> getBookGroupsCount() async {
@@ -80,10 +87,12 @@ class BookGroupDao extends DatabaseAccessor<AppDatabase> with _$BookGroupDaoMixi
     ).getSingle();
     final nextOrder = (maxOrder.read<int?>('max_order') ?? 0) + 1;
 
-    return await into(bookGroups).insert(BookGroupsCompanion.insert(
-      groupName: Value(name),
-      order: Value(nextOrder),
-    ));
+    return await into(bookGroups).insert(
+      BookGroupsCompanion.insert(
+        groupName: Value(name),
+        order: Value(nextOrder),
+      ),
+    );
   }
 
   /// 删除用户自定义分组（系统分组不可删除）
@@ -107,17 +116,23 @@ class BookGroupDao extends DatabaseAccessor<AppDatabase> with _$BookGroupDaoMixi
       variables: [Variable.withString(bookUrl)],
     ).get();
     final ids = results.map((row) => row.read<int>('group_id')).toList();
-    print('[DAO] getBookGroupIds($bookUrl) => $ids');
+    LogHelper.debug('[DAO] getBookGroupIds($bookUrl) => $ids');
     return ids;
   }
 
   /// 获取所有关联记录（调试用）
   Future<List<Map<String, dynamic>>> getAllRelations() async {
-    final results = await customSelect('SELECT * FROM book_group_relations').get();
-    return results.map((row) => {
-      'book_url': row.read<String>('book_url'),
-      'group_id': row.read<int>('group_id'),
-    }).toList();
+    final results = await customSelect(
+      'SELECT * FROM book_group_relations',
+    ).get();
+    return results
+        .map(
+          (row) => {
+            'book_url': row.read<String>('book_url'),
+            'group_id': row.read<int>('group_id'),
+          },
+        )
+        .toList();
   }
 
   /// 设置书籍的分组（替换全部）
@@ -164,7 +179,51 @@ class BookGroupDao extends DatabaseAccessor<AppDatabase> with _$BookGroupDaoMixi
       sql = 'SELECT book_url FROM books ORDER BY "order" ASC';
     } else if (groupId == entity.BookGroup.idLocal) {
       // "本地"：返回本地书籍
-      sql = "SELECT book_url FROM books WHERE origin = 'local' OR origin = 'loc_book'";
+      sql =
+          "SELECT book_url FROM books WHERE origin = 'local' OR origin = 'loc_book'";
+    } else if (groupId == entity.BookGroup.idAudio) {
+      // "音视频"：返回音频书籍以及可识别的视频源书籍
+      sql = """
+        WITH media_books AS (
+          SELECT
+            b.book_url,
+            b."order",
+            b.type,
+            COALESCE(s.book_source_type, 0) AS source_type,
+            LOWER(COALESCE(b.book_url, '') || '\n' || COALESCE(b.toc_url, '')) AS book_values,
+            LOWER(
+              COALESCE(s.book_source_name, '') || '\n' ||
+              COALESCE(s.book_source_url, '') || '\n' ||
+              COALESCE(s.book_url_pattern, '') || '\n' ||
+              COALESCE(s.rule_content, '') || '\n' ||
+              COALESCE(s.rule_toc, '') || '\n' ||
+              COALESCE(s.rule_book_info, '') || '\n' ||
+              COALESCE(s.explore_url, '') || '\n' ||
+              COALESCE(s.search_url, '')
+            ) AS source_values
+          FROM books b
+          LEFT JOIN book_sources s ON s.book_source_url = b.origin
+        )
+        SELECT book_url FROM media_books
+        WHERE (type & 32) != 0
+           OR source_type = 1
+           OR (
+             source_type NOT IN (2, 3)
+             AND (
+               book_values LIKE '%/video/%'
+               OR book_values LIKE '%/vod/%'
+               OR book_values LIKE '%.m3u8%'
+               OR book_values LIKE '%.mp4%'
+               OR source_values LIKE '%startbrowser%'
+               OR source_values LIKE '%/video/%'
+               OR source_values LIKE '%.m3u8%'
+               OR source_values LIKE '%.mp4%'
+               OR source_values LIKE '%videourl%'
+               OR source_values LIKE '%playurl%'
+             )
+           )
+        ORDER BY "order" ASC
+      """;
     } else if (groupId == entity.BookGroup.idOnlineUngrouped) {
       // "网络未分组"：在线书籍且不在任何用户分组中
       sql = """SELECT b.book_url FROM books b
@@ -213,7 +272,10 @@ class BookGroupDao extends DatabaseAccessor<AppDatabase> with _$BookGroupDaoMixi
   }
 
   /// 批量从分组移除书籍（单次事务）
-  Future<void> removeBooksFromGroupBatch(List<String> bookUrls, int groupId) async {
+  Future<void> removeBooksFromGroupBatch(
+    List<String> bookUrls,
+    int groupId,
+  ) async {
     if (bookUrls.isEmpty) return;
     await transaction(() async {
       for (final bookUrl in bookUrls) {
@@ -231,19 +293,17 @@ class BookGroupDao extends DatabaseAccessor<AppDatabase> with _$BookGroupDaoMixi
 
   /// 清理孤儿记录（关联表中书籍已删除的记录）
   Future<void> cleanOrphanRecords() async {
-    await customStatement(
-      """DELETE FROM book_group_relations
-         WHERE book_url NOT IN (SELECT book_url FROM books)"""
-    );
+    await customStatement("""DELETE FROM book_group_relations
+         WHERE book_url NOT IN (SELECT book_url FROM books)""");
   }
 
   /// 创建关联表索引（幂等操作，可重复调用）
   Future<void> ensureIndexes() async {
     await customStatement(
-      'CREATE INDEX IF NOT EXISTS idx_group_relations_book ON book_group_relations(book_url)'
+      'CREATE INDEX IF NOT EXISTS idx_group_relations_book ON book_group_relations(book_url)',
     );
     await customStatement(
-      'CREATE INDEX IF NOT EXISTS idx_group_relations_group ON book_group_relations(group_id)'
+      'CREATE INDEX IF NOT EXISTS idx_group_relations_group ON book_group_relations(group_id)',
     );
   }
 

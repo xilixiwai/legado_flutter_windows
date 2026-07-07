@@ -1,9 +1,9 @@
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
 import 'dart:io';
 
 import '../../utils/path_utils.dart';
+import '../../utils/logger.dart';
 import 'tables/books_table.dart';
 import 'tables/book_groups_table.dart';
 import 'tables/book_sources_table.dart';
@@ -307,7 +307,7 @@ class AppDatabase extends _$AppDatabase {
     final defaultGroups = [
       BookGroupsCompanion.insert(groupId: const Value(-1), groupName: const Value('全部')),
       BookGroupsCompanion.insert(groupId: const Value(-2), groupName: const Value('本地')),
-      BookGroupsCompanion.insert(groupId: const Value(-3), groupName: const Value('音频')),
+      BookGroupsCompanion.insert(groupId: const Value(-3), groupName: const Value('音视频')),
       BookGroupsCompanion.insert(groupId: const Value(-4), groupName: const Value('网络未分组')),
       BookGroupsCompanion.insert(groupId: const Value(-5), groupName: const Value('本地未分组')),
       BookGroupsCompanion.insert(groupId: const Value(-11), groupName: const Value('更新失败')),
@@ -327,7 +327,7 @@ LazyDatabase _openConnection() {
     // 使用项目目录
     await PathUtils.ensureDirectories();
     final file = File(PathUtils.dbPath);
-    print('[Database] 数据库路径: ${file.path}');
+    LogHelper.info('[Database] 数据库路径: ${file.path}');
     return NativeDatabase.createInBackground(file);
   });
 }

@@ -116,7 +116,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
       return Icons.computer;
     }
     if (group.groupId == BookGroup.idAudio) {
-      return Icons.headphones;
+      return Icons.video_library;
     }
     if (group.groupId == BookGroup.idOnlineUngrouped) {
       return Icons.cloud_outlined;

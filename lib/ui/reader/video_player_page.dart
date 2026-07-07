@@ -119,10 +119,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         return;
       }
 
-      _currentChapterIndex = _currentChapterIndex.clamp(
-        0,
-        validChapters.length - 1,
-      );
+      _currentChapterIndex = _resolveInitialChapterIndex(validChapters);
       if (!mounted) return;
       setState(() {
         _chapters = validChapters;
@@ -181,7 +178,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         LogHelper.info('[Video] 使用直链播放器: media=$url');
         await _loadPlayerHtml(url, chapter.title);
       }
-      _saveProgress();
+      await _saveProgress();
 
       if (!mounted) return;
       setState(() {
@@ -197,6 +194,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   Future<void> _loadSitePlayer(String pageUrl) async {
     await _controller.loadUrl(pageUrl);
+  }
+
+  int _resolveInitialChapterIndex(List<BookChapter> validChapters) {
+    if (validChapters.isEmpty) return 0;
+    final savedIndex = widget.initialChapterIndex;
+    final originalIndex = validChapters.indexWhere(
+      (chapter) => chapter.index == savedIndex,
+    );
+    if (originalIndex >= 0) return originalIndex;
+    return savedIndex.clamp(0, validChapters.length - 1);
   }
 
   void _scheduleLoadingOverlayFallback() {
@@ -269,25 +276,24 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }
   }
 
-  void _saveProgress() {
+  Future<void> _saveProgress() async {
     final chapter = _currentChapter;
     if (chapter == null) return;
+    final progressIndex = chapter.index;
     try {
       _bookshelfProvider?.updateBookProgressSync(
         widget.book.bookUrl,
-        _currentChapterIndex,
+        progressIndex,
         0,
         chapter.title,
       );
       final db = _database;
       if (db == null) return;
-      unawaited(
-        BookDao(db).updateBookProgress(
-          widget.book.bookUrl,
-          _currentChapterIndex,
-          0,
-          chapter.title,
-        ),
+      await BookDao(db).updateBookProgress(
+        widget.book.bookUrl,
+        progressIndex,
+        0,
+        chapter.title,
       );
     } catch (e) {
       LogHelper.warning('[Video] 保存播放进度失败', error: e);
@@ -317,7 +323,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   @override
   void dispose() {
-    _saveProgress();
+    unawaited(_saveProgress());
     _loadingOverlayTimer?.cancel();
     _loadingSubscription?.cancel();
     _loadErrorSubscription?.cancel();

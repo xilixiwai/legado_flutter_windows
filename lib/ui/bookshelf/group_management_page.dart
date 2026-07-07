@@ -594,7 +594,7 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
   IconData _getGroupIcon(BookGroup group) {
     if (group.groupId == BookGroup.idAll) return Icons.library_books;
     if (group.groupId == BookGroup.idLocal) return Icons.computer;
-    if (group.groupId == BookGroup.idAudio) return Icons.headphones;
+    if (group.groupId == BookGroup.idAudio) return Icons.video_library;
     if (group.groupId == BookGroup.idOnlineUngrouped) {
       return Icons.cloud_outlined;
     }

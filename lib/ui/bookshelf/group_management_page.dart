@@ -6,9 +6,10 @@ import '../../data/dao/book_group_dao.dart';
 import '../../data/database/app_database.dart' hide Book, BookGroup;
 import '../../data/entities/book_group.dart';
 import '../../data/entities/book.dart';
-import '../../providers/bookshelf_provider.dart';
 import '../../providers/book_source_provider.dart';
+import '../../utils/source_type_utils.dart';
 import '../reader/read_page.dart';
+import '../reader/video_player_page.dart';
 
 class GroupManagementPage extends StatefulWidget {
   const GroupManagementPage({super.key});
@@ -73,11 +74,11 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
         for (final row in result) {
           books.add(Book(
             bookUrl: row.read<String>('book_url'),
-            origin: row.read<String>('origin') ?? AppConstants.localBookOrigin,
-            originName: row.read<String>('origin_name') ?? '',
-            name: row.read<String>('name') ?? '',
-            author: row.read<String>('author') ?? '',
-            durChapterIndex: row.read<int>('dur_chapter_index') ?? 0,
+            origin: row.read<String>('origin'),
+            originName: row.read<String>('origin_name'),
+            name: row.read<String>('name'),
+            author: row.read<String>('author'),
+            durChapterIndex: row.read<int>('dur_chapter_index'),
             durChapterTitle: row.read<String?>('dur_chapter_title'),
           ));
         }
@@ -306,7 +307,15 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
       final sourceProvider = context.read<BookSourceProvider>();
       source = sourceProvider.sources.where((s) => s.bookSourceUrl == book.origin).firstOrNull;
     }
-    Navigator.push(context, MaterialPageRoute(builder: (_) => ReadPage(book: book, source: source)));
+    final isVideo = SourceTypeUtils.isVideoBook(book: book, source: source);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => isVideo
+            ? VideoPlayerPage(book: book, source: source)
+            : ReadPage(book: book, source: source),
+      ),
+    );
   }
 
   void _showCreateGroupDialog() {

@@ -10,9 +10,11 @@ import '../../data/database/app_database.dart' hide Book, BookGroup;
 import '../../data/entities/book.dart';
 import '../../data/entities/book_group.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_type_utils.dart';
 import '../book_info/book_info_page.dart';
 import '../book_info/chapter_list_page.dart';
 import '../reader/read_page.dart';
+import '../reader/video_player_page.dart';
 
 class BookshelfPage extends StatefulWidget {
   const BookshelfPage({super.key});
@@ -768,9 +770,15 @@ class _BookshelfPageState extends State<BookshelfPage> {
     }
 
     if (!mounted) return;
+    final isVideo = SourceTypeUtils.isVideoBook(
+      book: bookToUse,
+      source: source,
+    );
     navigator.push(
       MaterialPageRoute(
-        builder: (_) => ReadPage(book: bookToUse, source: source),
+        builder: (_) => isVideo
+            ? VideoPlayerPage(book: bookToUse, source: source)
+            : ReadPage(book: bookToUse, source: source),
       ),
     );
   }
@@ -1004,14 +1012,21 @@ class _BookshelfPageState extends State<BookshelfPage> {
       ),
     ).then((chapterIndex) {
       if (chapterIndex != null && mounted) {
+        final isVideo = SourceTypeUtils.isVideoBook(book: book, source: source);
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ReadPage(
-              book: book,
-              source: source,
-              initialChapterIndex: chapterIndex,
-            ),
+            builder: (_) => isVideo
+                ? VideoPlayerPage(
+                    book: book,
+                    source: source,
+                    initialChapterIndex: chapterIndex,
+                  )
+                : ReadPage(
+                    book: book,
+                    source: source,
+                    initialChapterIndex: chapterIndex,
+                  ),
           ),
         );
       }

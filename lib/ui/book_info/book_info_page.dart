@@ -11,10 +11,12 @@ import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_type_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
+import '../reader/video_player_page.dart';
 import 'chapter_list_page.dart';
 
 class BookInfoPage extends StatefulWidget {
@@ -642,13 +644,22 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (!mounted) return;
 
     // 根据书籍类型选择阅读器
-    final isManga =
-        bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
+    final isVideo = SourceTypeUtils.isVideoBook(
+      book: bookToUse,
+      source: widget.source,
+    );
+    final isManga = SourceTypeUtils.isMangaBook(bookToUse, widget.source);
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => isManga
+        builder: (_) => isVideo
+            ? VideoPlayerPage(
+                book: bookToUse!,
+                source: widget.source,
+                initialChapterIndex: bookToUse.durChapterIndex,
+              )
+            : isManga
             ? MangaReaderPage(
                 book: bookToUse!,
                 source: widget.source,
@@ -770,13 +781,30 @@ class _BookInfoPageState extends State<BookInfoPage> {
       // 如果用户点击了章节，跳转到阅读器
       if (chapterIndex != null && mounted) {
         // 根据书籍类型选择阅读器
-        final isManga =
-            bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
+        final selectedChapters = state.chapters;
+        final selectedChapter =
+            selectedChapters != null &&
+                chapterIndex >= 0 &&
+                chapterIndex < selectedChapters.length
+            ? selectedChapters[chapterIndex]
+            : null;
+        final isVideo = SourceTypeUtils.isVideoBook(
+          book: bookToUse,
+          source: widget.source,
+          chapter: selectedChapter,
+        );
+        final isManga = SourceTypeUtils.isMangaBook(bookToUse, widget.source);
 
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => isManga
+            builder: (_) => isVideo
+                ? VideoPlayerPage(
+                    book: bookToUse,
+                    source: widget.source,
+                    initialChapterIndex: chapterIndex,
+                  )
+                : isManga
                 ? MangaReaderPage(
                     book: bookToUse,
                     source: widget.source,

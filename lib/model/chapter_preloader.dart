@@ -5,6 +5,7 @@ import '../data/entities/book_source.dart';
 import '../data/dao/cache_dao.dart';
 import '../model/book_content.dart';
 import '../utils/logger.dart';
+import '../utils/source_type_utils.dart';
 
 class ChapterPreloader {
   int _maxPreloadCount = 3;
@@ -17,12 +18,19 @@ class ChapterPreloader {
   BookSource? _source;
   Book? _book;
   CacheDao? _cacheDao;
+  bool _preloadDisabled = false;
 
-  void configure({required BookSource source, required Book book, CacheDao? cacheDao, int preloadCount = 3}) {
+  void configure({
+    required BookSource source,
+    required Book book,
+    CacheDao? cacheDao,
+    int preloadCount = 3,
+  }) {
     _source = source;
     _book = book;
     _cacheDao = cacheDao;
     _maxPreloadCount = preloadCount.clamp(1, 10);
+    _preloadDisabled = SourceTypeUtils.isVideoBook(book: book, source: source);
   }
 
   Future<String?> getContent(BookChapter chapter) async {
@@ -79,7 +87,9 @@ class ChapterPreloader {
       final sortedKeys = _cacheTimestamps.entries.toList()
         ..sort((a, b) => a.value.compareTo(b.value));
 
-      final keysToRemove = sortedKeys.take(_contentCache.length - _maxCacheSize + 1);
+      final keysToRemove = sortedKeys.take(
+        _contentCache.length - _maxCacheSize + 1,
+      );
       for (final entry in keysToRemove) {
         _contentCache.remove(entry.key);
         _cacheTimestamps.remove(entry.key);
@@ -87,8 +97,26 @@ class ChapterPreloader {
     }
   }
 
-  Future<void> preloadNextChapters(List<BookChapter> chapters, int currentIndex) async {
+  Future<void> preloadNextChapters(
+    List<BookChapter> chapters,
+    int currentIndex,
+  ) async {
     if (_source == null || _book == null) return;
+    if (_preloadDisabled ||
+        SourceTypeUtils.isVideoBook(
+          book: _book!,
+          source: _source,
+          chapter: currentIndex >= 0 && currentIndex < chapters.length
+              ? chapters[currentIndex]
+              : null,
+        )) {
+      Logger.module(
+        'preload',
+        '跳过视频源正文预加载: chapter=$currentIndex',
+        tag: 'Preload',
+      );
+      return;
+    }
 
     final startIndex = currentIndex + 1;
     final endIndex = (startIndex + _maxPreloadCount).clamp(0, chapters.length);
@@ -113,7 +141,11 @@ class ChapterPreloader {
       }
     }
 
-    Logger.module('preload', '章节 $currentIndex → 预加载范围 [$startIndex-$endIndex), 新=$newCount, 缓存=$cachedCount, 加载中=$loadingCount', tag: 'Preload');
+    Logger.module(
+      'preload',
+      '章节 $currentIndex → 预加载范围 [$startIndex-$endIndex), 新=$newCount, 缓存=$cachedCount, 加载中=$loadingCount',
+      tag: 'Preload',
+    );
   }
 
   void clearCache() {
@@ -166,9 +198,22 @@ class ChapterPreloader {
     required int start,
     required int end,
     required CacheDao cacheDao,
-    void Function(int current, int total, int skipped, int downloaded, int failed)? onProgress,
+    void Function(
+      int current,
+      int total,
+      int skipped,
+      int downloaded,
+      int failed,
+    )?
+    onProgress,
   }) async {
     if (_source == null || _book == null) return;
+    if (_preloadDisabled ||
+        SourceTypeUtils.isVideoBook(book: _book!, source: _source)) {
+      Logger.info('视频源不执行正文批量缓存', tag: 'Cache');
+      onProgress?.call(0, 0, 0, 0, 0);
+      return;
+    }
 
     _batchCancelled = false;
     final total = end - start + 1;
@@ -192,7 +237,10 @@ class ChapterPreloader {
       }
 
       // 检查持久化缓存是否已存在
-      final cacheKey = BookContentService.contentCacheKey(_book!.bookUrl, chapter.url);
+      final cacheKey = BookContentService.contentCacheKey(
+        _book!.bookUrl,
+        chapter.url,
+      );
       final existing = await cacheDao.getCacheValue(cacheKey);
       if (existing != null && existing.isNotEmpty) {
         skipped++;
@@ -222,6 +270,9 @@ class ChapterPreloader {
       onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
     }
 
-    Logger.info('批量缓存完成: skipped=$skipped, downloaded=$downloaded, failed=$failed', tag: 'Cache');
+    Logger.info(
+      '批量缓存完成: skipped=$skipped, downloaded=$downloaded, failed=$failed',
+      tag: 'Cache',
+    );
   }
 }

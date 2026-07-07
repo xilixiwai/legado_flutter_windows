@@ -1,0 +1,476 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:webview_windows/webview_windows.dart';
+
+import '../../data/dao/book_dao.dart';
+import '../../data/dao/cache_dao.dart';
+import '../../data/database/app_database.dart' hide Book, BookSource;
+import '../../data/entities/book.dart';
+import '../../data/entities/book_chapter.dart';
+import '../../data/entities/book_source.dart';
+import '../../model/book_chapter_list.dart';
+import '../../model/book_content.dart';
+import '../../providers/bookshelf_provider.dart';
+import '../../utils/logger.dart';
+import '../../utils/source_type_utils.dart';
+import '../../utils/text_sanitizer.dart';
+
+class VideoPlayerPage extends StatefulWidget {
+  final Book book;
+  final BookSource? source;
+  final int initialChapterIndex;
+
+  const VideoPlayerPage({
+    super.key,
+    required this.book,
+    this.source,
+    this.initialChapterIndex = 0,
+  });
+
+  @override
+  State<VideoPlayerPage> createState() => _VideoPlayerPageState();
+}
+
+class _VideoPlayerPageState extends State<VideoPlayerPage> {
+  final WebviewController _controller = WebviewController();
+  StreamSubscription<LoadingState>? _loadingSubscription;
+  StreamSubscription<WebErrorStatus>? _loadErrorSubscription;
+
+  CacheDao? _cacheDao;
+  List<BookChapter> _chapters = const [];
+  int _currentChapterIndex = 0;
+  bool _isInitialized = false;
+  bool _isLoading = true;
+  bool _isLoadingPage = false;
+  String? _errorMessage;
+  String? _videoUrl;
+
+  BookChapter? get _currentChapter =>
+      _chapters.isEmpty ? null : _chapters[_currentChapterIndex];
+
+  @override
+  void initState() {
+    super.initState();
+    _currentChapterIndex = widget.initialChapterIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_init());
+    });
+  }
+
+  Future<void> _init() async {
+    final source = widget.source;
+    if (source == null) {
+      _setError('缺少书源，无法解析视频地址');
+      return;
+    }
+
+    try {
+      final db = context.read<AppDatabase>();
+      _cacheDao = CacheDao(db);
+
+      await _controller.initialize();
+      await _controller.setPopupWindowPolicy(
+        WebviewPopupWindowPolicy.sameWindow,
+      );
+      _loadingSubscription = _controller.loadingState.listen((state) {
+        if (!mounted) return;
+        setState(() => _isLoadingPage = state == LoadingState.loading);
+      });
+      _loadErrorSubscription = _controller.onLoadError.listen((status) {
+        LogHelper.warning('[Video] WebView load error: ${status.name}');
+      });
+
+      final chapters = await BookChapterListService.getChapterList(
+        source: source,
+        book: widget.book,
+        cacheDao: _cacheDao,
+      );
+      final validChapters = chapters
+          .where((chapter) => !chapter.isVolume && chapter.url.isNotEmpty)
+          .toList();
+      if (validChapters.isEmpty) {
+        _setError('没有可播放的目录');
+        return;
+      }
+
+      _currentChapterIndex = _currentChapterIndex.clamp(
+        0,
+        validChapters.length - 1,
+      );
+      if (!mounted) return;
+      setState(() {
+        _chapters = validChapters;
+        _isInitialized = true;
+      });
+
+      await _loadCurrentChapter();
+    } catch (e, stackTrace) {
+      LogHelper.error('[Video] 初始化播放器失败', error: e, stackTrace: stackTrace);
+      _setError('播放器初始化失败：$e');
+    }
+  }
+
+  Future<void> _loadCurrentChapter({bool forceRefresh = false}) async {
+    final source = widget.source;
+    final chapter = _currentChapter;
+    if (source == null || chapter == null) return;
+
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _videoUrl = null;
+    });
+
+    try {
+      final content = await BookContentService.getContent(
+        source: source,
+        book: widget.book,
+        chapter: chapter,
+        cacheDao: _cacheDao,
+        forceRefresh: forceRefresh,
+      );
+      final urls = BookContentService.extractVideoUrls(content);
+      final fallback = SourceTypeUtils.looksLikeVideoUrl(chapter.url)
+          ? chapter.url
+          : null;
+      final url = urls.isNotEmpty ? urls.first : fallback;
+
+      if (url == null || url.isEmpty) {
+        _setError('没有解析到视频地址');
+        return;
+      }
+
+      await _loadPlayerHtml(url, chapter.title);
+      _saveProgress();
+
+      if (!mounted) return;
+      setState(() {
+        _videoUrl = url;
+        _isLoading = false;
+      });
+    } catch (e, stackTrace) {
+      LogHelper.error('[Video] 加载视频失败', error: e, stackTrace: stackTrace);
+      _setError('加载视频失败：$e');
+    }
+  }
+
+  Future<void> _loadPlayerHtml(String videoUrl, String title) async {
+    final html = _buildPlayerHtml(videoUrl, title);
+    try {
+      await (_controller as dynamic).loadStringContent(html);
+    } catch (_) {
+      final dataUrl = Uri.dataFromString(
+        html,
+        mimeType: 'text/html',
+        encoding: utf8,
+      ).toString();
+      await _controller.loadUrl(dataUrl);
+    }
+  }
+
+  void _saveProgress() {
+    final chapter = _currentChapter;
+    if (chapter == null) return;
+    try {
+      context.read<BookshelfProvider>().updateBookProgressSync(
+        widget.book.bookUrl,
+        _currentChapterIndex,
+        0,
+        chapter.title,
+      );
+      final db = context.read<AppDatabase>();
+      unawaited(
+        BookDao(db).updateBookProgress(
+          widget.book.bookUrl,
+          _currentChapterIndex,
+          0,
+          chapter.title,
+        ),
+      );
+    } catch (e) {
+      LogHelper.warning('[Video] 保存播放进度失败', error: e);
+    }
+  }
+
+  Future<void> _previousChapter() async {
+    if (_currentChapterIndex <= 0 || _isLoading) return;
+    setState(() => _currentChapterIndex--);
+    await _loadCurrentChapter();
+  }
+
+  Future<void> _nextChapter() async {
+    if (_currentChapterIndex >= _chapters.length - 1 || _isLoading) return;
+    setState(() => _currentChapterIndex++);
+    await _loadCurrentChapter();
+  }
+
+  void _setError(String message) {
+    if (!mounted) return;
+    setState(() {
+      _errorMessage = message;
+      _isLoading = false;
+      _isLoadingPage = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _saveProgress();
+    _loadingSubscription?.cancel();
+    _loadErrorSubscription?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chapter = _currentChapter;
+    final title = chapter == null
+        ? TextSanitizer.displayText(widget.book.name)
+        : TextSanitizer.displayText(chapter.title);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            tooltip: '刷新',
+            icon: const Icon(Icons.refresh),
+            onPressed: _isInitialized && !_isLoading
+                ? () => _loadCurrentChapter(forceRefresh: true)
+                : null,
+          ),
+          IconButton(
+            tooltip: '复制视频地址',
+            icon: const Icon(Icons.link),
+            onPressed: _videoUrl == null
+                ? null
+                : () async {
+                    await Clipboard.setData(ClipboardData(text: _videoUrl!));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('已复制视频地址')));
+                  },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(child: _buildPlayerArea()),
+          _buildBottomBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlayerArea() {
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.white70, size: 48),
+              const SizedBox(height: 16),
+              Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: () => _loadCurrentChapter(forceRefresh: true),
+                icon: const Icon(Icons.refresh),
+                label: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!_isInitialized) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return Stack(
+      children: [
+        Webview(_controller),
+        if (_isLoading || _isLoadingPage)
+          Container(
+            color: Colors.black54,
+            child: const Center(child: CircularProgressIndicator()),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBottomBar() {
+    final chapter = _currentChapter;
+    return Container(
+      color: Colors.grey.shade900,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: '上一集',
+            icon: const Icon(Icons.skip_previous),
+            color: Colors.white,
+            onPressed: _currentChapterIndex > 0 && !_isLoading
+                ? _previousChapter
+                : null,
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  chapter == null
+                      ? ''
+                      : TextSanitizer.displayText(chapter.title),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _chapters.isEmpty
+                      ? ''
+                      : '${_currentChapterIndex + 1}/${_chapters.length}',
+                  style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: '下一集',
+            icon: const Icon(Icons.skip_next),
+            color: Colors.white,
+            onPressed:
+                _currentChapterIndex < _chapters.length - 1 && !_isLoading
+                ? _nextChapter
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _buildPlayerHtml(String videoUrl, String title) {
+    final encodedUrl = jsonEncode(videoUrl);
+    final encodedTitle = jsonEncode(TextSanitizer.displayText(title));
+    return '''
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      color: #eee;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+    #wrap {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      background: #000;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      outline: none;
+    }
+    #message {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: rgba(20, 20, 20, .86);
+      color: #f5f5f5;
+      font-size: 13px;
+      line-height: 1.5;
+      word-break: break-all;
+      display: none;
+    }
+    #message.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <video id="video" controls autoplay playsinline></video>
+  </div>
+  <div id="message"></div>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script>
+    const videoUrl = $encodedUrl;
+    const title = $encodedTitle;
+    document.title = title || 'Video';
+    const video = document.getElementById('video');
+    const message = document.getElementById('message');
+
+    function showMessage(text) {
+      message.textContent = text;
+      message.classList.add('visible');
+    }
+
+    function playDirect() {
+      video.src = videoUrl;
+      video.play().catch(() => {});
+    }
+
+    try {
+      if (videoUrl.toLowerCase().includes('.m3u8')) {
+        if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          playDirect();
+        } else if (window.Hls && Hls.isSupported()) {
+          const hls = new Hls({
+            enableWorker: true,
+            lowLatencyMode: true,
+            backBufferLength: 90
+          });
+          hls.loadSource(videoUrl);
+          hls.attachMedia(video);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            video.play().catch(() => {});
+          });
+          hls.on(Hls.Events.ERROR, (_, data) => {
+            if (data && data.fatal) {
+              showMessage('播放失败，可能是站点限制了跨域或防盗链。视频地址：' + videoUrl);
+            }
+          });
+        } else {
+          showMessage('当前 WebView 不支持 HLS 播放。视频地址：' + videoUrl);
+          playDirect();
+        }
+      } else {
+        playDirect();
+      }
+    } catch (error) {
+      showMessage('播放器初始化失败：' + error + '。视频地址：' + videoUrl);
+    }
+  </script>
+</body>
+</html>
+''';
+  }
+}

@@ -12,6 +12,7 @@ import '../analyzer/analyze_rule.dart';
 import '../utils/logger.dart';
 import '../utils/image_url_extractor.dart';
 import '../utils/source_request_headers.dart';
+import '../utils/source_type_utils.dart';
 import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
@@ -545,6 +546,22 @@ class BookContentService {
     return urls.map((url) => '视频地址：$url').join('\n');
   }
 
+  static List<String> extractVideoUrls(String? content) {
+    return SourceTypeUtils.extractVideoUrls(content);
+  }
+
+  static bool isVideoBook({
+    required Book book,
+    BookSource? source,
+    BookChapter? chapter,
+  }) {
+    return SourceTypeUtils.isVideoBook(
+      book: book,
+      source: source,
+      chapter: chapter,
+    );
+  }
+
   static void _logStartBrowserRequests(List<JsStartBrowserRequest> requests) {
     final opened = <String>{};
     for (final request in requests) {
@@ -815,11 +832,11 @@ class BookContentService {
 
   /// 检查书源是否为漫画类型
   static bool isMangaSource(BookSource source) {
-    return source.bookSourceType == 2;
+    return source.bookSourceType == SourceTypeUtils.bookSourceTypeImage;
   }
 
   /// 检查书籍是否为漫画类型
   static bool isMangaBook(Book book) {
-    return book.type == 64; // BookType.image = 64
+    return SourceTypeUtils.hasBookType(book, SourceTypeUtils.bookTypeImage);
   }
 }

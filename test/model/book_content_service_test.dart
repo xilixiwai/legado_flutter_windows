@@ -24,5 +24,12 @@ void main() {
     test('keeps content when replaceRegex is empty', () {
       expect(BookContentService.applyReplaceRegexForTest('正文', ''), '正文');
     });
+    test('extracts video urls from formatted startBrowser content', () {
+      final urls = BookContentService.extractVideoUrls(
+        '视频地址：https://vod.example.com/episode/index.m3u8?token=abc',
+      );
+
+      expect(urls, ['https://vod.example.com/episode/index.m3u8?token=abc']);
+    });
   });
 }

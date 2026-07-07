@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -11,8 +13,10 @@ import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../utils/logger.dart';
+import '../../utils/path_utils.dart';
 import '../../utils/source_type_utils.dart';
 import '../../utils/text_sanitizer.dart';
+import '../../model/local_book/txt_parser.dart';
 import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
@@ -32,6 +36,8 @@ class BookInfoPage extends StatefulWidget {
 
 class _BookInfoPageState extends State<BookInfoPage> {
   Book? _dbBook; // 从数据库读取的书籍（包含阅读进度）
+  _LocalBookStats? _localBookStats;
+  String? _loadingLocalStatsBookUrl;
 
   @override
   void initState() {
@@ -103,6 +109,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     // 4. 预加载章节列表（门禁：确保进入目录页时数据已 ready）
     _preloadChapters();
+    if (!mounted) return;
+    _ensureLocalBookStats(context.read<BookDetailProvider>().book ?? _dbBook);
   }
 
   /// 预加载章节列表（不阻塞 UI，确保目录页数据 ready）
@@ -138,6 +146,139 @@ class _BookInfoPageState extends State<BookInfoPage> {
     LogHelper.info(
       '[目录预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}',
     );
+  }
+
+  bool _isLocalBook(Book book) {
+    return book.bookUrl.startsWith(AppConstants.localScheme) ||
+        book.origin == AppConstants.localOrigin ||
+        book.origin == AppConstants.localBookOrigin;
+  }
+
+  void _ensureLocalBookStats(Book? book) {
+    if (book == null || !_isLocalBook(book)) {
+      if (_localBookStats != null && mounted) {
+        setState(() {
+          _localBookStats = null;
+          _loadingLocalStatsBookUrl = null;
+        });
+      }
+      return;
+    }
+
+    if (_localBookStats?.bookUrl == book.bookUrl ||
+        _loadingLocalStatsBookUrl == book.bookUrl) {
+      return;
+    }
+
+    setState(() {
+      _localBookStats = null;
+      _loadingLocalStatsBookUrl = book.bookUrl;
+    });
+
+    _loadLocalBookStats(book).then((stats) {
+      if (!mounted || _loadingLocalStatsBookUrl != book.bookUrl) return;
+      setState(() {
+        _localBookStats = stats;
+        _loadingLocalStatsBookUrl = null;
+      });
+    });
+  }
+
+  Future<_LocalBookStats> _loadLocalBookStats(Book book) async {
+    final filePath = book.bookUrl.replaceFirst(AppConstants.localScheme, '');
+    final file = File(filePath);
+    if (!await file.exists()) {
+      return _LocalBookStats(
+        bookUrl: book.bookUrl,
+        filePath: filePath,
+        exists: false,
+      );
+    }
+
+    final fileSize = await file.length();
+    final wordCount = await _estimateLocalWordCount(book, file, fileSize);
+    return _LocalBookStats(
+      bookUrl: book.bookUrl,
+      filePath: filePath,
+      exists: true,
+      fileSizeBytes: fileSize,
+      estimatedWordCount: wordCount,
+    );
+  }
+
+  Future<int?> _estimateLocalWordCount(
+    Book book,
+    File file,
+    int fileSize,
+  ) async {
+    if (fileSize <= 0) return 0;
+
+    final lowerPath = file.path.toLowerCase();
+    if (lowerPath.endsWith('.epub')) {
+      final cacheFile = File(PathUtils.getEpubCachePath(book.bookUrl));
+      if (await cacheFile.exists()) {
+        final text = await cacheFile.readAsString();
+        return _countReadableChars(text);
+      }
+      return (fileSize / 2.8).round();
+    }
+
+    const sampleLimit = 2 * 1024 * 1024;
+    final sampleSize = fileSize < sampleLimit ? fileSize : sampleLimit;
+    if (sampleSize <= 0) return 0;
+
+    final raf = await file.open(mode: FileMode.read);
+    List<int> bytes;
+    try {
+      bytes = await raf.read(sampleSize);
+    } finally {
+      await raf.close();
+    }
+    if (bytes.isEmpty) return 0;
+
+    final encoding = TxtParser.detectEncoding(bytes);
+    final text = encoding.decode(bytes);
+    final count = _countReadableChars(text);
+    if (bytes.length >= fileSize) return count;
+    return (count * fileSize / bytes.length).round();
+  }
+
+  int _countReadableChars(String text) {
+    if (text.isEmpty) return 0;
+    return text
+        .replaceAll(RegExp(r'<[^>]*>'), '')
+        .replaceAll(RegExp(r'\s+'), '')
+        .length;
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    var value = bytes / 1024.0;
+    var unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex++;
+    }
+    final digits = value >= 100
+        ? 0
+        : value >= 10
+        ? 1
+        : 2;
+    return '${value.toStringAsFixed(digits)} ${units[unitIndex]}';
+  }
+
+  String _formatWordCount(int count) {
+    if (count >= 10000) {
+      final value = count / 10000.0;
+      final digits = value >= 100
+          ? 0
+          : value >= 10
+          ? 1
+          : 2;
+      return '${value.toStringAsFixed(digits)}万字';
+    }
+    return '$count字';
   }
 
   /// 刷新书籍信息（从源重新获取）
@@ -333,6 +474,14 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildBookInfo(Book book, BookDetailProvider provider) {
+    if (_isLocalBook(book) &&
+        _localBookStats?.bookUrl != book.bookUrl &&
+        _loadingLocalStatsBookUrl != book.bookUrl) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureLocalBookStats(book);
+      });
+    }
+
     return CustomScrollView(
       slivers: [
         _buildAppBar(book),
@@ -414,7 +563,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black.withOpacity(0.7)],
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.7),
+                  ],
                 ),
               ),
             ),
@@ -474,6 +626,22 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   TextSanitizer.displayText(book.wordCount),
                   Icons.text_fields,
                 ),
+              if (_isLocalBook(book) &&
+                  _localBookStats?.bookUrl == book.bookUrl &&
+                  _localBookStats!.exists &&
+                  _localBookStats!.fileSizeBytes != null)
+                _buildChip(
+                  _formatFileSize(_localBookStats!.fileSizeBytes!),
+                  Icons.storage,
+                ),
+              if (_isLocalBook(book) &&
+                  _localBookStats?.bookUrl == book.bookUrl &&
+                  _localBookStats!.exists &&
+                  _localBookStats!.estimatedWordCount != null)
+                _buildChip(
+                  '约${_formatWordCount(_localBookStats!.estimatedWordCount!)}',
+                  Icons.functions,
+                ),
               _buildChip(
                 TextSanitizer.displayText(book.originName),
                 Icons.source,
@@ -481,6 +649,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
             ],
           ),
           const SizedBox(height: 16),
+          _buildLocalBookStatsSection(book),
           if (book.latestChapterTitle != null &&
               book.latestChapterTitle!.isNotEmpty)
             ListTile(
@@ -500,6 +669,64 @@ class _BookInfoPageState extends State<BookInfoPage> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLocalBookStatsSection(Book book) {
+    if (!_isLocalBook(book)) return const SizedBox.shrink();
+
+    final isLoading = _loadingLocalStatsBookUrl == book.bookUrl;
+    final stats = _localBookStats?.bookUrl == book.bookUrl
+        ? _localBookStats
+        : null;
+
+    if (isLoading && stats == null) {
+      return const ListTile(
+        leading: Icon(Icons.hourglass_empty),
+        title: Text('本地文件'),
+        subtitle: Text('正在统计文件大小和预计字数...'),
+        dense: true,
+      );
+    }
+
+    if (stats == null) return const SizedBox.shrink();
+
+    if (!stats.exists) {
+      return ListTile(
+        leading: const Icon(Icons.warning_amber),
+        title: const Text('本地文件'),
+        subtitle: Text('文件不存在：${stats.filePath}'),
+        dense: true,
+      );
+    }
+
+    return Column(
+      children: [
+        if (stats.fileSizeBytes != null)
+          ListTile(
+            leading: const Icon(Icons.storage),
+            title: const Text('文件大小'),
+            subtitle: Text(_formatFileSize(stats.fileSizeBytes!)),
+            dense: true,
+          ),
+        if (stats.estimatedWordCount != null)
+          ListTile(
+            leading: const Icon(Icons.functions),
+            title: const Text('预计字数'),
+            subtitle: Text('约${_formatWordCount(stats.estimatedWordCount!)}'),
+            dense: true,
+          ),
+        ListTile(
+          leading: const Icon(Icons.insert_drive_file),
+          title: const Text('文件路径'),
+          subtitle: Text(
+            stats.filePath,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          dense: true,
+        ),
+      ],
     );
   }
 
@@ -937,4 +1164,20 @@ class _BookInfoPageState extends State<BookInfoPage> {
       ),
     );
   }
+}
+
+class _LocalBookStats {
+  final String bookUrl;
+  final String filePath;
+  final bool exists;
+  final int? fileSizeBytes;
+  final int? estimatedWordCount;
+
+  const _LocalBookStats({
+    required this.bookUrl,
+    required this.filePath,
+    required this.exists,
+    this.fileSizeBytes,
+    this.estimatedWordCount,
+  });
 }

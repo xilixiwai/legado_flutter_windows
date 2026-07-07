@@ -4013,7 +4013,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   Widget _buildThemePresetStrip(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     return SizedBox(
-      height: 78,
+      height: 82,
       child: _buildHorizontalScroller(
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
@@ -4027,51 +4027,63 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             return InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () => _applyThemePreset(preset),
-              child: Container(
-                width: 76,
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: isSelected ? Colors.blue[50] : Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isSelected ? primary : Colors.grey.shade300,
-                    width: isSelected ? 2 : 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: 76,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: isSelected ? Colors.blue[50] : Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isSelected ? primary : Colors.grey.shade300,
+                      width: isSelected ? 2 : 1,
+                    ),
                   ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: preset.backgroundColor,
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: Text(
-                        '阅',
-                        style: TextStyle(
-                          color: preset.textColor,
-                          fontSize: 15,
-                          fontWeight: preset.fontBold
-                              ? FontWeight.bold
-                              : FontWeight.w600,
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: Container(
+                            width: 42,
+                            height: 30,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: preset.backgroundColor,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              '阅',
+                              style: TextStyle(
+                                color: preset.textColor,
+                                fontSize: 15,
+                                height: 1,
+                                fontWeight: preset.fontBold
+                                    ? FontWeight.bold
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      preset.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isSelected ? primary : null,
-                        fontWeight: isSelected ? FontWeight.w600 : null,
+                      SizedBox(
+                        height: 18,
+                        child: Center(
+                          child: Text(
+                            preset.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1,
+                              color: isSelected ? primary : null,
+                              fontWeight: isSelected ? FontWeight.w600 : null,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );

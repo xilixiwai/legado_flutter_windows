@@ -745,6 +745,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
   void _openBook(Book book) async {
     final db = context.read<AppDatabase>();
     final sourceProvider = context.read<BookSourceProvider>();
+    final bookshelfProvider = context.read<BookshelfProvider>();
     final navigator = Navigator.of(context);
     // 从数据库重新读取最新数据（不直接使用传递的 book 对象）
     Book bookToUse = book;
@@ -760,6 +761,15 @@ class _BookshelfPageState extends State<BookshelfPage> {
       }
     } catch (e) {
       LogHelper.error('[Bookshelf] 从数据库读取最新数据失败', error: e);
+    }
+
+    final cachedBook = bookshelfProvider.getCachedBook(book.bookUrl);
+    if (cachedBook != null &&
+        cachedBook.durChapterTime > bookToUse.durChapterTime) {
+      bookToUse = cachedBook;
+      LogHelper.info(
+        '[Bookshelf] 使用内存最新进度: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}',
+      );
     }
 
     dynamic source;

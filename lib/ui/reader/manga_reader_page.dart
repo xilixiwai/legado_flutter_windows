@@ -249,7 +249,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         0,
         _chapters.length - 1,
       );
-      await _loadChapterImages(_currentChapterIndex);
+      await _loadChapterImages(
+        _currentChapterIndex,
+        initialPage: _currentPageIndex,
+      );
     } catch (e) {
       LogHelper.error('[漫画阅读器] 初始化失败', error: e);
       if (!_isDisposed) {

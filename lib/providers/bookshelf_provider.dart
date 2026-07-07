@@ -26,7 +26,7 @@ class BookshelfProvider extends ChangeNotifier {
   late final LocalBookImportService _importService;
 
   List<Book> _books = [];
-  List<Book> _allBooks = [];  // 全量书籍缓存
+  List<Book> _allBooks = []; // 全量书籍缓存
   List<BookGroup> _groups = [];
   int _selectedGroupId = BookGroup.idAll;
   BookshelfSort _sortBy = BookshelfSort.lastRead;
@@ -97,13 +97,17 @@ class BookshelfProvider extends ChangeNotifier {
   Future<void> selectGroup(int groupId) async {
     _rebuildGeneration++;
     final gen = _rebuildGeneration;
-    LogHelper.info('[Bookshelf] 切换分组(#$gen): $_selectedGroupId -> $groupId, 当前搜索: "$_searchKeyword"');
+    LogHelper.info(
+      '[Bookshelf] 切换分组(#$gen): $_selectedGroupId -> $groupId, 当前搜索: "$_searchKeyword"',
+    );
     _selectedGroupId = groupId;
     await _applyGroupFilter(gen);
     if (gen == _rebuildGeneration) {
       notifyListeners();
     } else {
-      LogHelper.info('[Bookshelf] 切换分组(#$gen) notifyListeners 跳过: 已被 #$_rebuildGeneration 取代');
+      LogHelper.info(
+        '[Bookshelf] 切换分组(#$gen) notifyListeners 跳过: 已被 #$_rebuildGeneration 取代',
+      );
     }
   }
 
@@ -128,41 +132,114 @@ class BookshelfProvider extends ChangeNotifier {
     return _allBooks.any((b) => b.bookUrl == bookUrl);
   }
 
-  /// 阅读中更新进度（只更新内存，不重建列表）
-  void updateBookProgress(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
-    final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
-    if (index >= 0) {
-      _allBooks[index] = _allBooks[index].copyWith(
-        durChapterIndex: chapterIndex,
-        durChapterPos: chapterPos,
-        durChapterTitle: chapterTitle,
-        durChapterTime: DateTime.now().millisecondsSinceEpoch,
+  /// 获取内存中的最新书籍数据，避免数据库异步写入期间读到旧进度。
+  Book? getCachedBook(String bookUrl) {
+    for (final book in _allBooks) {
+      if (book.bookUrl == bookUrl) return book;
+    }
+    return null;
+  }
+
+  Book _bookWithProgress(
+    Book book,
+    int chapterIndex,
+    int chapterPos,
+    String? chapterTitle,
+  ) {
+    return book.copyWith(
+      durChapterIndex: chapterIndex,
+      durChapterPos: chapterPos,
+      durChapterTitle: chapterTitle,
+      durChapterTime: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  bool _replaceBookProgressInMemory(
+    String bookUrl,
+    int chapterIndex,
+    int chapterPos,
+    String? chapterTitle,
+  ) {
+    var changed = false;
+    final allIndex = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
+    if (allIndex >= 0) {
+      _allBooks[allIndex] = _bookWithProgress(
+        _allBooks[allIndex],
+        chapterIndex,
+        chapterPos,
+        chapterTitle,
       );
+      changed = true;
+    }
+
+    final visibleIndex = _books.indexWhere((b) => b.bookUrl == bookUrl);
+    if (visibleIndex >= 0) {
+      _books[visibleIndex] = _bookWithProgress(
+        _books[visibleIndex],
+        chapterIndex,
+        chapterPos,
+        chapterTitle,
+      );
+      _applySorting();
+      changed = true;
+    }
+
+    return changed;
+  }
+
+  /// 阅读中更新进度（同步更新内存和当前可见列表）。
+  void updateBookProgress(
+    String bookUrl,
+    int chapterIndex,
+    int chapterPos,
+    String? chapterTitle,
+  ) {
+    if (_replaceBookProgressInMemory(
+      bookUrl,
+      chapterIndex,
+      chapterPos,
+      chapterTitle,
+    )) {
       _needsRefresh = true;
+      notifyListeners();
     } else {
       // 不在书架中，保存到临时进度
-      TempProgressManager().saveProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+      TempProgressManager().saveProgress(
+        bookUrl,
+        chapterIndex,
+        chapterPos,
+        chapterTitle,
+      );
     }
   }
 
   /// 退出阅读器：保存进度到数据库，标记需要刷新
-  Future<void> exitReader(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) async {
+  Future<void> exitReader(
+    String bookUrl,
+    int chapterIndex,
+    int chapterPos,
+    String? chapterTitle,
+  ) async {
     try {
-      await _bookDao.updateBookProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+      await _bookDao.updateBookProgress(
+        bookUrl,
+        chapterIndex,
+        chapterPos,
+        chapterTitle,
+      );
       // 同步更新内存
-      final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
-      if (index >= 0) {
-        _allBooks[index] = _allBooks[index].copyWith(
-          durChapterIndex: chapterIndex,
-          durChapterPos: chapterPos,
-          durChapterTitle: chapterTitle,
-          durChapterTime: DateTime.now().millisecondsSinceEpoch,
-        );
-      }
+      final changed = _replaceBookProgressInMemory(
+        bookUrl,
+        chapterIndex,
+        chapterPos,
+        chapterTitle,
+      );
       _needsRefresh = true;
       // 如果书架可见，立即刷新
       if (_isBookshelfVisible) {
         await loadBooks();
+      } else if (changed) {
+        notifyListeners();
       }
     } catch (e) {
       LogHelper.error('[Bookshelf] exitReader 失败', error: e);
@@ -170,14 +247,32 @@ class BookshelfProvider extends ChangeNotifier {
   }
 
   /// 同步更新书籍进度（用于 dispose 中，确保保存完成）
-  void updateBookProgressSync(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) {
+  void updateBookProgressSync(
+    String bookUrl,
+    int chapterIndex,
+    int chapterPos,
+    String? chapterTitle,
+  ) {
     try {
-      final index = _allBooks.indexWhere((b) => b.bookUrl == bookUrl);
-      if (index >= 0) {
+      if (_replaceBookProgressInMemory(
+        bookUrl,
+        chapterIndex,
+        chapterPos,
+        chapterTitle,
+      )) {
+        notifyListeners();
         // 在书架中，写入数据库
         Future.microtask(() async {
           try {
-            await _bookDao.updateBookProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+            await _bookDao.updateBookProgress(
+              bookUrl,
+              chapterIndex,
+              chapterPos,
+              chapterTitle,
+            );
+            if (_isBookshelfVisible) {
+              await loadBooks();
+            }
             LogHelper.info('[Bookshelf] 同步保存进度成功: $bookUrl, 章节=$chapterIndex');
           } catch (e) {
             LogHelper.error('[Bookshelf] 同步保存进度失败', error: e);
@@ -185,15 +280,14 @@ class BookshelfProvider extends ChangeNotifier {
         });
 
         // 同步更新内存（立即生效）
-        _allBooks[index] = _allBooks[index].copyWith(
-          durChapterIndex: chapterIndex,
-          durChapterPos: chapterPos,
-          durChapterTitle: chapterTitle,
-          durChapterTime: DateTime.now().millisecondsSinceEpoch,
-        );
       } else {
         // 不在书架中，保存到临时进度
-        TempProgressManager().saveProgress(bookUrl, chapterIndex, chapterPos, chapterTitle);
+        TempProgressManager().saveProgress(
+          bookUrl,
+          chapterIndex,
+          chapterPos,
+          chapterTitle,
+        );
         LogHelper.info('[Bookshelf] 临时保存进度: $bookUrl, 章节=$chapterIndex');
       }
       _needsRefresh = true;
@@ -226,7 +320,6 @@ class BookshelfProvider extends ChangeNotifier {
 
   /// 根据选中分组筛选书籍
   Future<void> _applyGroupFilter([int? gen]) async {
-    final beforeCount = _books.length;
     if (_selectedGroupId == BookGroup.idAll) {
       _books = List.from(_allBooks);
     } else {
@@ -307,10 +400,13 @@ class BookshelfProvider extends ChangeNotifier {
   void _applySearchFilter() {
     if (_searchKeyword.isNotEmpty) {
       final query = _searchKeyword.toLowerCase();
-      _books = _books.where((book) =>
-        book.name.toLowerCase().contains(query) ||
-        book.author.toLowerCase().contains(query)
-      ).toList();
+      _books = _books
+          .where(
+            (book) =>
+                book.name.toLowerCase().contains(query) ||
+                book.author.toLowerCase().contains(query),
+          )
+          .toList();
     }
   }
 
@@ -467,13 +563,16 @@ class BookshelfProvider extends ChangeNotifier {
         await _bookDao.deleteBook(bookUrl);
         await _chapterDao.deleteChaptersByBookUrl(bookUrl);
         await _database.customStatement(
-          'DELETE FROM book_group_relations WHERE book_url = ?', [bookUrl],
+          'DELETE FROM book_group_relations WHERE book_url = ?',
+          [bookUrl],
         );
         await _database.customStatement(
-          'DELETE FROM bookmarks WHERE book_url = ?', [bookUrl],
+          'DELETE FROM bookmarks WHERE book_url = ?',
+          [bookUrl],
         );
         await _database.customStatement(
-          'DELETE FROM read_records WHERE book_url = ?', [bookUrl],
+          'DELETE FROM read_records WHERE book_url = ?',
+          [bookUrl],
         );
       });
       _allBooks.removeWhere((b) => b.bookUrl == bookUrl);

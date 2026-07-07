@@ -120,9 +120,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   void _initControllers() {
-    // 释放旧的控制器
-    _horizontalPageController?.dispose();
-    _verticalScrollController?.dispose();
+    final oldHorizontal = _horizontalPageController;
+    final oldVertical = _verticalScrollController;
+    _horizontalPageController = null;
+    _verticalScrollController = null;
 
     if (_pageMode == MangaPageMode.horizontalPage) {
       _horizontalPageController = PageController(
@@ -132,6 +133,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       _verticalScrollController = ScrollController()
         ..addListener(_handleVerticalScrollChanged);
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _disposeController(oldHorizontal);
+      _disposeController(oldVertical, listener: _handleVerticalScrollChanged);
+    });
   }
 
   @override
@@ -139,10 +145,29 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     _isDisposed = true;
     _debounceTimer?.cancel();
     _autoPageTimer?.cancel();
-    _horizontalPageController?.dispose();
-    _verticalScrollController?.dispose();
+    final oldHorizontal = _horizontalPageController;
+    final oldVertical = _verticalScrollController;
+    _horizontalPageController = null;
+    _verticalScrollController = null;
+    _disposeController(oldHorizontal);
+    _disposeController(oldVertical, listener: _handleVerticalScrollChanged);
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _disposeController(
+    ScrollController? controller, {
+    VoidCallback? listener,
+  }) {
+    if (controller == null) return;
+    try {
+      if (listener != null) {
+        controller.removeListener(listener);
+      }
+      controller.dispose();
+    } catch (e) {
+      LogHelper.debug('[漫画阅读器] 控制器已释放，跳过重复释放: $e');
+    }
   }
 
   // ==================== 章节加载 ====================

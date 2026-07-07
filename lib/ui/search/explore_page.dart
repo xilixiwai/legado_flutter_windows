@@ -30,10 +30,12 @@ class _ExplorePageState extends State<ExplorePage> {
   String _errorMsg = '';
   int _page = 1;
   bool _hasMore = true;
+  bool _isLargeCoverView = false;
 
   @override
   void initState() {
     super.initState();
+    _isLargeCoverView = widget.source.bookSourceType == 2;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadBooks();
     });
@@ -97,6 +99,13 @@ class _ExplorePageState extends State<ExplorePage> {
             onPressed: () {
               _page = 1;
               _loadBooks();
+            },
+          ),
+          IconButton(
+            icon: Icon(_isLargeCoverView ? Icons.view_list : Icons.view_agenda),
+            tooltip: _isLargeCoverView ? '列表显示' : '大图显示',
+            onPressed: () {
+              setState(() => _isLargeCoverView = !_isLargeCoverView);
             },
           ),
         ],
@@ -191,21 +200,43 @@ class _ExplorePageState extends State<ExplorePage> {
       );
     }
 
+    return _isLargeCoverView ? _buildLargeCoverView() : _buildListView();
+  }
+
+  Widget _buildListView() {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: _books.length + (_hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == _books.length) {
           if (!_isLoading) _loadMore();
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(AppSpacing.lg),
-              child: CircularProgressIndicator(),
-            ),
-          );
+          return _buildLoadingMore();
         }
         return _buildBookItem(_books[index]);
       },
+    );
+  }
+
+  Widget _buildLargeCoverView() {
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      itemCount: _books.length + (_hasMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == _books.length) {
+          if (!_isLoading) _loadMore();
+          return _buildLoadingMore();
+        }
+        return _buildLargeCoverItem(_books[index]);
+      },
+    );
+  }
+
+  Widget _buildLoadingMore() {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(AppSpacing.lg),
+        child: CircularProgressIndicator(),
+      ),
     );
   }
 
@@ -255,31 +286,138 @@ class _ExplorePageState extends State<ExplorePage> {
     );
   }
 
-  Widget _buildCover(SearchBook book) {
+  Widget _buildLargeCoverItem(SearchBook book) {
+    final name = TextSanitizer.displayText(book.name);
+    final author = TextSanitizer.displayText(book.author);
+    final kind = TextSanitizer.displayText(book.kind);
+    final intro = TextSanitizer.displayText(book.intro);
+    final latestChapterTitle = TextSanitizer.displayText(
+      book.latestChapterTitle,
+    );
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _onBookTap(book),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildCover(book, width: 112, height: 158),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SizedBox(
+                  height: 158,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (author.isNotEmpty)
+                        Text(
+                          author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.grey[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                      if (kind.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          kind,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.blue[600],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                      if (latestChapterTitle.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '最新 $latestChapterTitle',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.grey[500],
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                      if (intro.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Expanded(
+                          child: Text(
+                            intro,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.grey[600],
+                              fontSize: 12,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ] else
+                        const Spacer(),
+                      Align(
+                        alignment: Alignment.bottomRight,
+                        child: Icon(
+                          Icons.chevron_right,
+                          color: Colors.grey[400],
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCover(SearchBook book, {double width = 45, double height = 65}) {
     if (book.coverUrl != null && book.coverUrl!.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
         child: CachedNetworkImage(
           imageUrl: book.coverUrl!,
-          width: 45,
-          height: 65,
+          width: width,
+          height: height,
           fit: BoxFit.cover,
-          errorWidget: (_, _, _) => _buildPlaceholder(),
+          errorWidget: (_, _, _) =>
+              _buildPlaceholder(width: width, height: height),
         ),
       );
     }
-    return _buildPlaceholder();
+    return _buildPlaceholder(width: width, height: height);
   }
 
-  Widget _buildPlaceholder() {
+  Widget _buildPlaceholder({double width = 45, double height = 65}) {
     return Container(
-      width: 45,
-      height: 65,
+      width: width,
+      height: height,
       decoration: BoxDecoration(
         color: Colors.grey[200],
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Icon(Icons.book, color: Colors.grey[400]),
+      child: Icon(Icons.book, color: Colors.grey[400], size: width * 0.42),
     );
   }
 

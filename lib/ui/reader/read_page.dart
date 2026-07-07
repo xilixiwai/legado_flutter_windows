@@ -3432,7 +3432,9 @@ class _ReadPageState extends State<ReadPage> {
 
         final trimStart = line.indexOf(trimmed);
         final trimEnd = trimStart + trimmed.length;
-        final offsetInLine = (contentOffset - lineStart).clamp(0, line.length).toInt();
+        final offsetInLine = (contentOffset - lineStart)
+            .clamp(0, line.length)
+            .toInt();
         if (offsetInLine <= trimStart) return displayOffset;
         if (offsetInLine >= trimEnd) return displayOffset + trimmed.length;
         return displayOffset + offsetInLine - trimStart;
@@ -3679,10 +3681,14 @@ class _ReadPageState extends State<ReadPage> {
         config: _config,
         onConfigPreview: (newConfig) {
           // 实时预览：滑块变化时立即更新配置并重新分页
+          final oldBackgroundImagePath = _config.backgroundImagePath;
           setState(() {
             _config = newConfig;
           });
           _repaginateForPreview();
+          if (oldBackgroundImagePath != newConfig.backgroundImagePath) {
+            _loadBackgroundImage();
+          }
         },
         onConfigSaved: (newConfig) {
           // 关闭面板时保存配置
@@ -3766,6 +3772,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   late bool _enableIndent;
   late double _pagePaddingHorizontal;
   late double _pagePaddingVertical;
+  late Color _backgroundColor;
+  late Color _textColor;
+  late String? _backgroundImagePath;
   late PageFlipStyle _flipStyle;
   late bool _enableTextStyles;
   late bool _fontBold;
@@ -3784,6 +3793,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     _enableIndent = widget.config.enableIndent;
     _pagePaddingHorizontal = widget.config.pagePaddingHorizontal;
     _pagePaddingVertical = widget.config.pagePaddingVertical;
+    _backgroundColor = widget.config.backgroundColor;
+    _textColor = widget.config.textColor;
+    _backgroundImagePath = widget.config.backgroundImagePath;
     _flipStyle = widget.config.flipStyle;
     _enableTextStyles = widget.config.enableTextStyles;
     _fontBold = widget.config.fontBold;
@@ -3806,6 +3818,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       letterSpacing: _letterSpacing,
       enableJustify: _enableJustify,
       enableIndent: _enableIndent,
+      backgroundColor: _backgroundColor,
+      textColor: _textColor,
+      backgroundImagePath: _backgroundImagePath,
       pagePaddingHorizontal: _pagePaddingHorizontal,
       pagePaddingVertical: _pagePaddingVertical,
       rememberPosition: _rememberPosition,
@@ -3821,6 +3836,97 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     widget.onConfigPreview(_buildConfig());
   }
 
+  void _applyThemePreset(ReadThemePreset preset) {
+    final themed = preset.applyTo(_buildConfig());
+    setState(() {
+      _fontSize = themed.fontSize;
+      _lineHeight = themed.lineHeight;
+      _paragraphSpacing = themed.paragraphSpacing;
+      _letterSpacing = themed.letterSpacing;
+      _backgroundColor = themed.backgroundColor;
+      _textColor = themed.textColor;
+      _pagePaddingHorizontal = themed.pagePaddingHorizontal;
+      _pagePaddingVertical = themed.pagePaddingVertical;
+      _enableJustify = themed.enableJustify;
+      _enableIndent = themed.enableIndent;
+      _fontBold = themed.fontBold;
+      _fontItalic = themed.fontItalic;
+    });
+    _notifyPreview();
+  }
+
+  Widget _buildThemePresetStrip(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return SizedBox(
+      height: 88,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: ReadThemePreset.presets.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, index) {
+          final preset = ReadThemePreset.presets[index];
+          final isSelected =
+              _backgroundColor == preset.backgroundColor &&
+              _textColor == preset.textColor;
+          return InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _applyThemePreset(preset),
+            child: Container(
+              width: 108,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isSelected ? Colors.blue[50] : Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isSelected ? primary : Colors.grey.shade300,
+                  width: isSelected ? 2 : 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: preset.backgroundColor,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '\u9605\u8bfb',
+                      style: TextStyle(
+                        color: preset.textColor,
+                        fontSize: 13,
+                        fontWeight: preset.fontBold
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    preset.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isSelected ? primary : null,
+                      fontWeight: isSelected ? FontWeight.w600 : null,
+                    ),
+                  ),
+                  Text(
+                    '${preset.fontSize.toInt()} / ${preset.lineHeight.toStringAsFixed(1)}',
+                    style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -3834,6 +3940,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               '阅读设置',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
+            const SizedBox(height: 16),
+            _buildThemePresetStrip(context),
             const SizedBox(height: 16),
             // 字号调节
             Row(
@@ -4122,13 +4230,13 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               children: [
                 const Text('背景图片'),
                 const Spacer(),
-                if (widget.config.backgroundImagePath != null)
+                if (_backgroundImagePath != null)
                   IconButton(
                     icon: const Icon(Icons.clear, size: 18),
                     tooltip: '清除背景图片',
-                    onPressed: () async {
-                      final provider = context.read<ReadConfigProvider>();
-                      await provider.clearBackgroundImage();
+                    onPressed: () {
+                      setState(() => _backgroundImagePath = null);
+                      _notifyPreview();
                     },
                   ),
                 TextButton.icon(
@@ -4140,10 +4248,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                       allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
                     );
                     if (result != null && result.files.single.path != null) {
-                      final provider = context.read<ReadConfigProvider>();
-                      await provider.setBackgroundImagePath(
-                        result.files.single.path,
+                      setState(
+                        () => _backgroundImagePath = result.files.single.path,
                       );
+                      _notifyPreview();
                     }
                   },
                 ),

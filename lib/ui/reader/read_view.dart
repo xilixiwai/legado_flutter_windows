@@ -86,13 +86,14 @@ class _ReadViewState extends State<ReadView>
   TextPage? _animFromPage;
   TextPage? _animToPage;
   bool _isForward = true;
+  double _scrollVisualOffset = 0;
+  TextPage? _scrollPreviewPage;
+  bool _scrollPreviewForward = true;
 
   // 鼠标滚轮翻页相关
   DateTime _lastScrollTime = DateTime.now();
   static const int _minScrollIntervalMs = 150; // 最小翻页间隔（毫秒）
   static const double _scrollThreshold = 30.0; // 滚动阈值（像素）
-  static const int _scrollModeIntervalMs = 260;
-  static const double _scrollModeThreshold = 82.0;
   double _scrollAccumulator = 0;
 
   // 选中按住延迟
@@ -122,6 +123,15 @@ class _ReadViewState extends State<ReadView>
   }
 
   @override
+  void didUpdateWidget(covariant ReadView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page ||
+        oldWidget.flipStyle != widget.flipStyle) {
+      _resetScrollPreview();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Listener(
       onPointerSignal: _handlePointerSignal,
@@ -148,14 +158,15 @@ class _ReadViewState extends State<ReadView>
 
   void _handleMouseScroll(PointerScrollEvent event) {
     if (_isAnimating || _isResolvingTurn) return;
+    if (widget.flipStyle == PageFlipStyle.scroll) {
+      _handleContinuousScroll(event);
+      return;
+    }
+
     final now = DateTime.now();
     final timeSinceLastScroll = now.difference(_lastScrollTime).inMilliseconds;
-    final triggerThreshold = widget.flipStyle == PageFlipStyle.scroll
-        ? _scrollModeThreshold
-        : _scrollThreshold;
-    final minInterval = widget.flipStyle == PageFlipStyle.scroll
-        ? _scrollModeIntervalMs
-        : _minScrollIntervalMs;
+    const triggerThreshold = _scrollThreshold;
+    const minInterval = _minScrollIntervalMs;
 
     // 累积滚动距离
     _scrollAccumulator += event.scrollDelta.dy;
@@ -182,6 +193,77 @@ class _ReadViewState extends State<ReadView>
     if (_scrollAccumulator.abs() > triggerThreshold * 3) {
       _scrollAccumulator = 0;
     }
+  }
+
+  Future<void> _handleContinuousScroll(PointerScrollEvent event) async {
+    final delta = event.scrollDelta.dy;
+    if (delta == 0) return;
+
+    final forward = delta > 0;
+    final previewPage = await _resolveScrollPreview(forward);
+    if (!mounted || previewPage == null) return;
+
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final pageHeight =
+        renderBox?.size.height ?? MediaQuery.of(context).size.height;
+    if (pageHeight <= 0) return;
+
+    if (_scrollPreviewForward != forward) {
+      _scrollVisualOffset = 0;
+    }
+
+    final cappedDelta = delta.clamp(-pageHeight * 0.32, pageHeight * 0.32);
+    final nextOffset = (_scrollVisualOffset + cappedDelta).clamp(
+      -pageHeight,
+      pageHeight,
+    );
+
+    setState(() {
+      _scrollPreviewForward = forward;
+      _scrollPreviewPage = previewPage;
+      _scrollVisualOffset = nextOffset.toDouble();
+    });
+
+    if (_scrollVisualOffset.abs() >= pageHeight * 0.86) {
+      _commitScrollTurn(forward);
+    }
+  }
+
+  Future<TextPage?> _resolveScrollPreview(bool forward) async {
+    final localPage = forward ? widget.nextPage : widget.previousPage;
+    if (localPage != null) return localPage;
+
+    final resolver = forward
+        ? widget.resolveNextBoundaryPage
+        : widget.resolvePreviousBoundaryPage;
+    if (resolver == null) return null;
+
+    _isResolvingTurn = true;
+    try {
+      return await resolver().timeout(
+        const Duration(milliseconds: 1500),
+        onTimeout: () => null,
+      );
+    } catch (e) {
+      LogHelper.warning('[滚动] 边界页预览失败', error: e);
+      return null;
+    } finally {
+      _isResolvingTurn = false;
+    }
+  }
+
+  void _commitScrollTurn(bool forward) {
+    _resetScrollPreview();
+    if (forward) {
+      widget.onNextPage?.call();
+    } else {
+      widget.onPreviousPage?.call();
+    }
+  }
+
+  void _resetScrollPreview() {
+    _scrollVisualOffset = 0;
+    _scrollPreviewPage = null;
   }
 
   void _handleTapUp(TapUpDetails details) {
@@ -460,6 +542,32 @@ class _ReadViewState extends State<ReadView>
   }
 
   CustomPainter _buildPainter() {
+    if (widget.flipStyle == PageFlipStyle.scroll &&
+        _scrollPreviewPage != null &&
+        _scrollVisualOffset != 0) {
+      return _ScrollPreviewPainter(
+        fromPage: widget.page,
+        toPage: _scrollPreviewPage!,
+        config: widget.config,
+        backgroundImage: widget.backgroundImage,
+        offset: _scrollVisualOffset,
+        isForward: _scrollPreviewForward,
+        currentLineIndex: _currentLineIndex,
+        searchKeyword: widget.searchKeyword,
+        searchHitStartOffset: widget.searchHitStartOffset,
+        searchHitEndOffset: widget.searchHitEndOffset,
+        pageStartOffset: widget.pageStartOffset,
+        selectionStartLine: _selStartLine,
+        selectionStartChar: _selStartChar,
+        selectionEndLine: _selEndLine,
+        selectionEndChar: _selEndChar,
+        selectionColor: (_selStartLine != null && _selEndLine != null)
+            ? Colors.blue.withValues(alpha: 0.3)
+            : null,
+        searchHighlightVersion: widget.searchHighlightVersion,
+      );
+    }
+
     if (_isAnimating && _animFromPage != null && _animToPage != null) {
       return _AnimationPainter(
         fromPage: _animFromPage!,
@@ -643,6 +751,141 @@ class _ToolbarButton extends StatelessWidget {
         splashRadius: 20,
       ),
     );
+  }
+}
+
+class _ScrollPreviewPainter extends CustomPainter {
+  final TextPage fromPage;
+  final TextPage toPage;
+  final ReadConfig config;
+  final ui.Image? backgroundImage;
+  final double offset;
+  final bool isForward;
+  final int currentLineIndex;
+  final int? selectionStartLine;
+  final int? selectionStartChar;
+  final int? selectionEndLine;
+  final int? selectionEndChar;
+  final Color? selectionColor;
+  final String? searchKeyword;
+  final int? searchHitStartOffset;
+  final int? searchHitEndOffset;
+  final int searchHighlightVersion;
+  final int pageStartOffset;
+
+  const _ScrollPreviewPainter({
+    required this.fromPage,
+    required this.toPage,
+    required this.config,
+    this.backgroundImage,
+    required this.offset,
+    required this.isForward,
+    this.currentLineIndex = -1,
+    this.selectionStartLine,
+    this.selectionStartChar,
+    this.selectionEndLine,
+    this.selectionEndChar,
+    this.selectionColor,
+    this.searchKeyword,
+    this.searchHitStartOffset,
+    this.searchHitEndOffset,
+    this.searchHighlightVersion = 0,
+    this.pageStartOffset = 0,
+  });
+
+  TextPagePainter _makePainter(TextPage page, {int lineIdx = -1}) {
+    return TextPagePainter(
+      page: page,
+      config: config,
+      backgroundImage: backgroundImage,
+      currentLineIndex: lineIdx,
+      searchKeyword: searchKeyword,
+      searchHitStartOffset: searchHitStartOffset,
+      searchHitEndOffset: searchHitEndOffset,
+      searchHighlightVersion: searchHighlightVersion,
+      pageStartOffset: pageStartOffset,
+      selectionStartLine: selectionStartLine,
+      selectionStartChar: selectionStartChar,
+      selectionEndLine: selectionEndLine,
+      selectionEndChar: selectionEndChar,
+      selectionColor: selectionColor,
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final from = _makePainter(fromPage, lineIdx: currentLineIndex);
+    final to = _makePainter(toPage);
+
+    final dy = offset.clamp(-size.height, size.height).toDouble();
+
+    canvas.save();
+    canvas.translate(0, -dy);
+    from.paint(canvas, size);
+    canvas.restore();
+
+    canvas.save();
+    final targetDy = isForward ? size.height - dy : -size.height - dy;
+    canvas.translate(0, targetDy);
+    to.paint(canvas, size);
+    canvas.restore();
+
+    final boundaryY = isForward ? size.height - dy : -dy;
+    _paintHorizontalShadow(
+      canvas,
+      size,
+      boundaryY,
+      forward: isForward,
+      opacity: 0.14,
+    );
+  }
+
+  void _paintHorizontalShadow(
+    Canvas canvas,
+    Size size,
+    double y, {
+    required bool forward,
+    required double opacity,
+  }) {
+    final shadowHeight = (size.height * 0.035).clamp(14.0, 36.0);
+    final rect = Rect.fromLTWH(
+      0,
+      (y - shadowHeight / 2).clamp(0.0, size.height),
+      size.width,
+      shadowHeight,
+    );
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: forward ? Alignment.topCenter : Alignment.bottomCenter,
+        end: forward ? Alignment.bottomCenter : Alignment.topCenter,
+        colors: [
+          Colors.black.withValues(alpha: 0),
+          Colors.black.withValues(alpha: opacity),
+          Colors.black.withValues(alpha: 0),
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScrollPreviewPainter oldDelegate) {
+    return oldDelegate.fromPage != fromPage ||
+        oldDelegate.toPage != toPage ||
+        oldDelegate.config != config ||
+        oldDelegate.backgroundImage != backgroundImage ||
+        oldDelegate.offset != offset ||
+        oldDelegate.isForward != isForward ||
+        oldDelegate.currentLineIndex != currentLineIndex ||
+        oldDelegate.selectionStartLine != selectionStartLine ||
+        oldDelegate.selectionStartChar != selectionStartChar ||
+        oldDelegate.selectionEndLine != selectionEndLine ||
+        oldDelegate.selectionEndChar != selectionEndChar ||
+        oldDelegate.selectionColor != selectionColor ||
+        oldDelegate.searchKeyword != searchKeyword ||
+        oldDelegate.searchHitStartOffset != searchHitStartOffset ||
+        oldDelegate.searchHitEndOffset != searchHitEndOffset ||
+        oldDelegate.searchHighlightVersion != searchHighlightVersion ||
+        oldDelegate.pageStartOffset != pageStartOffset;
   }
 }
 

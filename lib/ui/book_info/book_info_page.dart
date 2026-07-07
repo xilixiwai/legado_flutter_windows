@@ -9,6 +9,8 @@ import '../../providers/bookshelf_provider.dart';
 import '../../providers/chapter_provider.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/dao/book_dao.dart';
+import '../../data/dao/book_chapter_dao.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
@@ -196,14 +198,54 @@ class _BookInfoPageState extends State<BookInfoPage> {
     }
 
     final fileSize = await file.length();
-    final wordCount = await _estimateLocalWordCount(book, file, fileSize);
+    final cachedWordStats = await _loadCachedLocalWordStats(book.bookUrl);
+    final estimatedWordCount = cachedWordStats?.isComplete == true
+        ? cachedWordStats!.totalWordCount
+        : await _estimateLocalWordCount(book, file, fileSize);
     return _LocalBookStats(
       bookUrl: book.bookUrl,
       filePath: filePath,
       exists: true,
       fileSizeBytes: fileSize,
-      estimatedWordCount: wordCount,
+      estimatedWordCount: estimatedWordCount,
+      wordCountIsAccurate: cachedWordStats?.isComplete == true,
+      countedChapters: cachedWordStats?.countedChapters,
+      totalChapters: cachedWordStats?.totalChapters,
     );
+  }
+
+  Future<_CachedWordStats?> _loadCachedLocalWordStats(String bookUrl) async {
+    try {
+      final db = context.read<AppDatabase>();
+      final chapterDao = BookChapterDao(db);
+      final cacheDao = CacheDao(db);
+      final chapters = await chapterDao.getChaptersByBookUrl(bookUrl);
+      final effectiveChapters = chapters
+          .where((chapter) => chapter.isVolume != true)
+          .toList();
+      if (effectiveChapters.isEmpty) return null;
+
+      var total = 0;
+      var counted = 0;
+      for (final chapter in effectiveChapters) {
+        final value = await cacheDao.getCacheValue(
+          'wordcount_${bookUrl}_${chapter.index}',
+        );
+        final wordCount = int.tryParse(value ?? '');
+        if (wordCount == null || wordCount <= 0) continue;
+        total += wordCount;
+        counted++;
+      }
+
+      return _CachedWordStats(
+        totalWordCount: total,
+        countedChapters: counted,
+        totalChapters: effectiveChapters.length,
+      );
+    } catch (e) {
+      LogHelper.warning('[BookInfoPage] 读取本地章节字数缓存失败', error: e);
+      return null;
+    }
   }
 
   Future<int?> _estimateLocalWordCount(
@@ -245,10 +287,21 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
   int _countReadableChars(String text) {
     if (text.isEmpty) return 0;
-    return text
-        .replaceAll(RegExp(r'<[^>]*>'), '')
-        .replaceAll(RegExp(r'\s+'), '')
-        .length;
+    var count = 0;
+    final plainText = text.replaceAll(RegExp(r'<[^>]*>'), '');
+    for (final rune in plainText.runes) {
+      if ((rune >= 0x4E00 && rune <= 0x9FFF) ||
+          (rune >= 0x3400 && rune <= 0x4DBF) ||
+          (rune >= 0xF900 && rune <= 0xFAFF) ||
+          (rune >= 0x3040 && rune <= 0x30FF) ||
+          (rune >= 0xAC00 && rune <= 0xD7AF) ||
+          (rune >= 0x30 && rune <= 0x39) ||
+          (rune >= 0x41 && rune <= 0x5A) ||
+          (rune >= 0x61 && rune <= 0x7A)) {
+        count++;
+      }
+    }
+    return count;
   }
 
   String _formatFileSize(int bytes) {
@@ -279,6 +332,18 @@ class _BookInfoPageState extends State<BookInfoPage> {
       return '${value.toStringAsFixed(digits)}万字';
     }
     return '$count字';
+  }
+
+  String _buildLocalWordCountText(_LocalBookStats stats) {
+    final prefix = stats.wordCountIsAccurate ? '' : '约';
+    final text = '$prefix${_formatWordCount(stats.estimatedWordCount!)}';
+    if (stats.totalChapters == null || stats.countedChapters == null) {
+      return text;
+    }
+    if (stats.wordCountIsAccurate) {
+      return '$text（章节字数已全部统计）';
+    }
+    return '$text（已统计 ${stats.countedChapters}/${stats.totalChapters} 章）';
   }
 
   /// 刷新书籍信息（从源重新获取）
@@ -639,7 +704,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   _localBookStats!.exists &&
                   _localBookStats!.estimatedWordCount != null)
                 _buildChip(
-                  '约${_formatWordCount(_localBookStats!.estimatedWordCount!)}',
+                  '${_localBookStats!.wordCountIsAccurate ? '' : '约'}${_formatWordCount(_localBookStats!.estimatedWordCount!)}',
                   Icons.functions,
                 ),
               _buildChip(
@@ -712,8 +777,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
         if (stats.estimatedWordCount != null)
           ListTile(
             leading: const Icon(Icons.functions),
-            title: const Text('预计字数'),
-            subtitle: Text('约${_formatWordCount(stats.estimatedWordCount!)}'),
+            title: Text(stats.wordCountIsAccurate ? '准确字数' : '预计字数'),
+            subtitle: Text(_buildLocalWordCountText(stats)),
             dense: true,
           ),
         ListTile(
@@ -1172,6 +1237,9 @@ class _LocalBookStats {
   final bool exists;
   final int? fileSizeBytes;
   final int? estimatedWordCount;
+  final bool wordCountIsAccurate;
+  final int? countedChapters;
+  final int? totalChapters;
 
   const _LocalBookStats({
     required this.bookUrl,
@@ -1179,5 +1247,22 @@ class _LocalBookStats {
     required this.exists,
     this.fileSizeBytes,
     this.estimatedWordCount,
+    this.wordCountIsAccurate = false,
+    this.countedChapters,
+    this.totalChapters,
   });
+}
+
+class _CachedWordStats {
+  final int totalWordCount;
+  final int countedChapters;
+  final int totalChapters;
+
+  const _CachedWordStats({
+    required this.totalWordCount,
+    required this.countedChapters,
+    required this.totalChapters,
+  });
+
+  bool get isComplete => totalChapters > 0 && countedChapters >= totalChapters;
 }

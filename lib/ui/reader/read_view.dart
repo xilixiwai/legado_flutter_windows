@@ -151,11 +151,7 @@ class _ReadViewState extends State<ReadView>
 
     if (shouldTurnPage && hasEnoughInterval) {
       // 确定翻页方向并执行
-      if (_scrollAccumulator > 0) {
-        widget.onNextPage?.call();
-      } else {
-        widget.onPreviousPage?.call();
-      }
+      _turnPage(forward: _scrollAccumulator > 0);
 
       // 重置状态
       _scrollAccumulator = 0;
@@ -187,27 +183,32 @@ class _ReadViewState extends State<ReadView>
 
     // 左侧 1/3 区域点击 - 上一页
     if (tapX < screenWidth / 3) {
-      if (widget.flipStyle != PageFlipStyle.none &&
-          widget.previousPage != null) {
-        _startAnimation(widget.previousPage!, false);
-      } else {
-        widget.onPreviousPage?.call();
-      }
+      _turnPage(forward: false);
       return;
     }
 
     // 右侧 1/3 区域点击 - 下一页
     if (tapX > screenWidth * 2 / 3) {
-      if (widget.flipStyle != PageFlipStyle.none && widget.nextPage != null) {
-        _startAnimation(widget.nextPage!, true);
-      } else {
-        widget.onNextPage?.call();
-      }
+      _turnPage(forward: true);
       return;
     }
 
     // 中间 1/3 区域点击 - 显示菜单
     widget.onToggleMenu?.call();
+  }
+
+  void _turnPage({required bool forward}) {
+    if (_isAnimating) return;
+    final toPage = forward ? widget.nextPage : widget.previousPage;
+    if (widget.flipStyle != PageFlipStyle.none && toPage != null) {
+      _startAnimation(toPage, forward);
+      return;
+    }
+    if (forward) {
+      widget.onNextPage?.call();
+    } else {
+      widget.onPreviousPage?.call();
+    }
   }
 
   int _getLineIndexAtPosition(double y) {
@@ -414,7 +415,7 @@ class _ReadViewState extends State<ReadView>
       PageFlipStyle.cover => const Duration(milliseconds: 320),
       PageFlipStyle.slide => const Duration(milliseconds: 360),
       PageFlipStyle.scroll => const Duration(milliseconds: 300),
-      PageFlipStyle.simulation => const Duration(milliseconds: 520),
+      PageFlipStyle.simulation => const Duration(milliseconds: 1040),
       PageFlipStyle.none => Duration.zero,
     };
   }

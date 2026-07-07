@@ -130,6 +130,19 @@ class BookDetailProvider extends ChangeNotifier {
     try {
       // 使用 insertOnConflictUpdate 处理重复的 bookUrl
       // 如果 bookUrl 已存在，则更新书籍信息
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final existingBooks = await _bookDao.getAllBooks();
+      final firstOrder = existingBooks.isEmpty
+          ? 0
+          : existingBooks
+                    .map((book) => book.order)
+                    .reduce((a, b) => a < b ? a : b) -
+                1;
+      _book = _book!.copyWith(
+        lastCheckTime: now,
+        durChapterTime: now,
+        order: firstOrder,
+      );
       await _bookDao.insertOrUpdateBook(_bookToCompanion(_book!));
       _isInBookshelf = true;
       notifyListeners();
@@ -165,7 +178,9 @@ class BookDetailProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      LogHelper.info('[BookInfo] forceRefresh=true, 从网络重新获取: ${oldBook.bookUrl}');
+      LogHelper.info(
+        '[BookInfo] forceRefresh=true, 从网络重新获取: ${oldBook.bookUrl}',
+      );
       final newBook = await BookInfoService.getBookInfo(
         source: _source!,
         bookUrl: oldBook.bookUrl,
@@ -182,10 +197,12 @@ class BookDetailProvider extends ChangeNotifier {
 
         // 记录变更
         if (oldBook.wordCount != _book!.wordCount) {
-          changes['字数'] = '${oldBook.wordCount ?? "无"} → ${_book!.wordCount ?? "无"}';
+          changes['字数'] =
+              '${oldBook.wordCount ?? "无"} → ${_book!.wordCount ?? "无"}';
         }
         if (oldBook.latestChapterTitle != _book!.latestChapterTitle) {
-          changes['最新章节'] = '${oldBook.latestChapterTitle ?? "无"} → ${_book!.latestChapterTitle ?? "无"}';
+          changes['最新章节'] =
+              '${oldBook.latestChapterTitle ?? "无"} → ${_book!.latestChapterTitle ?? "无"}';
         }
         if (oldBook.intro != _book!.intro) {
           changes['简介'] = '已更新';
@@ -200,7 +217,9 @@ class BookDetailProvider extends ChangeNotifier {
           LogHelper.info('[BookInfo] 数据库已更新');
         }
 
-        LogHelper.info('[BookInfo] 刷新完成, 变更: ${changes.isEmpty ? "无" : changes.entries.map((e) => "${e.key}: ${e.value}").join(", ")}');
+        LogHelper.info(
+          '[BookInfo] 刷新完成, 变更: ${changes.isEmpty ? "无" : changes.entries.map((e) => "${e.key}: ${e.value}").join(", ")}',
+        );
       }
     } catch (e) {
       _errorMessage = '刷新书籍信息失败: $e';
@@ -219,13 +238,15 @@ class BookDetailProvider extends ChangeNotifier {
     try {
       final allSources = await _bookSourceDao.getAllBookSources();
       final sources = allSources
-          .map((db) => BookSource(
-                bookSourceUrl: db.bookSourceUrl,
-                bookSourceName: db.bookSourceName ?? '',
-                enabled: db.enabled ?? true,
-                searchUrl: db.searchUrl,
-                header: db.header,
-              ))
+          .map(
+            (db) => BookSource(
+              bookSourceUrl: db.bookSourceUrl,
+              bookSourceName: db.bookSourceName,
+              enabled: db.enabled,
+              searchUrl: db.searchUrl,
+              header: db.header,
+            ),
+          )
           .toList();
 
       return await BookInfoService.findAlternativeSources(

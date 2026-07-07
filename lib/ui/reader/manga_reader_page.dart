@@ -129,7 +129,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         initialPage: _currentPageIndex,
       );
     } else {
-      _verticalScrollController = ScrollController();
+      _verticalScrollController = ScrollController()
+        ..addListener(_handleVerticalScrollChanged);
     }
   }
 
@@ -189,7 +190,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     }
   }
 
-  Future<void> _loadChapterImages(int chapterIndex) async {
+  Future<void> _loadChapterImages(
+    int chapterIndex, {
+    bool forceRefresh = false,
+  }) async {
     if (_isDisposed) return;
     if (chapterIndex < 0 || chapterIndex >= _chapters.length) return;
 
@@ -198,8 +202,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
     // 检查缓存
     if (_chapterImageCache.containsKey(chapterIndex)) {
-      _updateState(chapterIndex, _chapterImageCache[chapterIndex]!);
-      return;
+      if (!forceRefresh) {
+        _updateState(chapterIndex, _chapterImageCache[chapterIndex]!);
+        return;
+      }
+      _chapterImageCache.remove(chapterIndex);
     }
 
     setState(() {
@@ -223,6 +230,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               source: widget.source!,
               book: widget.book,
               chapter: chapter,
+              forceRefresh: forceRefresh,
             ).timeout(
               Duration(seconds: MangaDefaults.imageLoadTimeout),
               onTimeout: () {
@@ -280,6 +288,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
     // 预加载相邻章节
     _preloadAdjacentChapters();
+    _preloadImagesAroundCurrentPage(_currentPageIndex);
   }
 
   // ==================== 翻页逻辑 ====================
@@ -314,27 +323,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         _goToNextChapter();
       }
     } else {
-      // 垂直滚动模式：滚动一屏
-      if (_verticalScrollController != null &&
-          _verticalScrollController!.hasClients) {
-        final viewportHeight =
-            _verticalScrollController!.position.viewportDimension;
-        final maxScroll = _verticalScrollController!.position.maxScrollExtent;
-        final target = (_verticalScrollController!.offset + viewportHeight)
-            .clamp(0.0, maxScroll);
-
-        if (target >= maxScroll - 10) {
-          // 接近底部，切换下一章
-          _goToNextChapter();
-        } else {
-          _verticalScrollController!.animateTo(
-            target,
-            duration: Duration(
-              milliseconds: MangaDefaults.pageAnimationDuration,
-            ),
-            curve: Curves.easeInOut,
-          );
-        }
+      if (_currentPageIndex < _imageUrls.length - 1) {
+        _jumpToImagePage(_currentPageIndex + 1);
+      } else {
+        _goToNextChapter();
       }
     }
   }
@@ -350,28 +342,44 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         _goToPreviousChapter();
       }
     } else {
-      // 垂直滚动模式：向上滚动一屏
-      if (_verticalScrollController != null &&
-          _verticalScrollController!.hasClients) {
-        final viewportHeight =
-            _verticalScrollController!.position.viewportDimension;
-        final target = (_verticalScrollController!.offset - viewportHeight)
-            .clamp(0.0, _verticalScrollController!.position.maxScrollExtent);
-
-        if (target <= 0 && _verticalScrollController!.offset <= 10) {
-          // 接近顶部，切换上一章
-          _goToPreviousChapter();
-        } else {
-          _verticalScrollController!.animateTo(
-            target,
-            duration: Duration(
-              milliseconds: MangaDefaults.pageAnimationDuration,
-            ),
-            curve: Curves.easeInOut,
-          );
-        }
+      if (_currentPageIndex > 0) {
+        _jumpToImagePage(_currentPageIndex - 1);
+      } else {
+        _goToPreviousChapter();
       }
     }
+  }
+
+  void _jumpToImagePage(int page) {
+    if (_imageUrls.isEmpty) return;
+    final targetPage = page.clamp(0, _imageUrls.length - 1);
+
+    if (_pageMode == MangaPageMode.horizontalPage) {
+      if (_horizontalPageController?.hasClients == true) {
+        _horizontalPageController!.animateToPage(
+          targetPage,
+          duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
+          curve: Curves.easeInOut,
+        );
+      }
+    } else if (_verticalScrollController?.hasClients == true) {
+      final viewportWidth = MediaQuery.sizeOf(context).width;
+      final itemHeight = viewportWidth / MangaDefaults.imageAspectRatio + 4;
+      final targetOffset = (itemHeight * targetPage).clamp(
+        0.0,
+        _verticalScrollController!.position.maxScrollExtent,
+      );
+      _verticalScrollController!.animateTo(
+        targetOffset,
+        duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
+        curve: Curves.easeInOut,
+      );
+    }
+
+    setState(() {
+      _currentPageIndex = targetPage;
+    });
+    _preloadImagesAroundCurrentPage(targetPage);
   }
 
   void _goToNextChapter() {
@@ -388,6 +396,12 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         if (!_isDisposed && _imageUrls.isNotEmpty) {
           if (_pageMode == MangaPageMode.horizontalPage) {
             _horizontalPageController?.jumpToPage(_imageUrls.length - 1);
+          } else {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!_isDisposed) {
+                _jumpToImagePage(_imageUrls.length - 1);
+              }
+            });
           }
           setState(() {
             _currentPageIndex = _imageUrls.length - 1;
@@ -400,6 +414,31 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   // ==================== 自动翻页 ====================
+
+  bool get _canGoPreviousPageOrChapter {
+    if (_imageUrls.isEmpty) return _currentChapterIndex > 0;
+    if (_pageMode == MangaPageMode.horizontalPage) {
+      return _currentPageIndex > 0 || _currentChapterIndex > 0;
+    }
+    final offset = _verticalScrollController?.hasClients == true
+        ? _verticalScrollController!.offset
+        : 0.0;
+    return _currentPageIndex > 0 || offset > 10 || _currentChapterIndex > 0;
+  }
+
+  bool get _canGoNextPageOrChapter {
+    if (_imageUrls.isEmpty) return _currentChapterIndex < _chapters.length - 1;
+    if (_pageMode == MangaPageMode.horizontalPage) {
+      return _currentPageIndex < _imageUrls.length - 1 ||
+          _currentChapterIndex < _chapters.length - 1;
+    }
+    final position = _verticalScrollController?.hasClients == true
+        ? _verticalScrollController!.position
+        : null;
+    return _currentPageIndex < _imageUrls.length - 1 ||
+        (position != null && position.pixels < position.maxScrollExtent - 10) ||
+        _currentChapterIndex < _chapters.length - 1;
+  }
 
   void _toggleAutoPage() {
     setState(() {
@@ -499,6 +538,39 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // ==================== 鼠标滚轮 ====================
 
+  void _handleVerticalScrollChanged() {
+    if (_isDisposed ||
+        _pageMode != MangaPageMode.verticalScroll ||
+        _verticalScrollController == null ||
+        !_verticalScrollController!.hasClients ||
+        _imageUrls.isEmpty) {
+      return;
+    }
+
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final itemHeight = viewportWidth / MangaDefaults.imageAspectRatio + 4;
+    if (itemHeight <= 0) return;
+
+    final nextIndex = (_verticalScrollController!.offset / itemHeight)
+        .round()
+        .clamp(0, _imageUrls.length - 1);
+    if (nextIndex == _currentPageIndex) return;
+
+    setState(() {
+      _currentPageIndex = nextIndex;
+    });
+
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(
+      Duration(milliseconds: MangaDefaults.debounceDuration),
+      () {
+        if (!_isDisposed) {
+          _preloadImagesAroundCurrentPage(nextIndex);
+        }
+      },
+    );
+  }
+
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
       final delta = event.scrollDelta.dy;
@@ -537,7 +609,27 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // ==================== 预加载 ====================
 
+  Future<void> _refreshCurrentChapter() async {
+    if (_isDisposed ||
+        _currentChapterIndex < 0 ||
+        _currentChapterIndex >= _chapters.length) {
+      return;
+    }
+
+    for (final url in _imageUrls) {
+      final encodedUrl = _encodeImageUrl(url);
+      await CachedNetworkImageProvider(
+        encodedUrl,
+        headers: _getHeadersForUrl(encodedUrl),
+      ).evict();
+    }
+
+    await _loadChapterImages(_currentChapterIndex, forceRefresh: true);
+  }
+
   void _preloadImagesAroundCurrentPage(int currentIndex) {
+    if (_imageUrls.isEmpty || !mounted) return;
+
     final start = (currentIndex - _preloadCount).clamp(
       0,
       _imageUrls.length - 1,
@@ -546,8 +638,12 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
     for (int i = start; i <= end; i++) {
       if (i != currentIndex && i < _imageUrls.length) {
+        final encodedUrl = _encodeImageUrl(_imageUrls[i]);
         precacheImage(
-          CachedNetworkImageProvider(_imageUrls[i]),
+          CachedNetworkImageProvider(
+            encodedUrl,
+            headers: _getHeadersForUrl(encodedUrl),
+          ),
           context,
         ).catchError((_) {});
       }
@@ -664,6 +760,18 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           _horizontalPageController != null &&
           _horizontalPageController!.hasClients) {
         _horizontalPageController!.jumpToPage(savedPage);
+      } else if (mode == MangaPageMode.verticalScroll &&
+          _verticalScrollController != null &&
+          _verticalScrollController!.hasClients &&
+          _imageUrls.isNotEmpty) {
+        final viewportWidth = MediaQuery.sizeOf(context).width;
+        final itemHeight = viewportWidth / MangaDefaults.imageAspectRatio + 4;
+        _verticalScrollController!.jumpTo(
+          (itemHeight * savedPage).clamp(
+            0.0,
+            _verticalScrollController!.position.maxScrollExtent,
+          ),
+        );
       }
     });
 
@@ -730,9 +838,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
             ),
             // 章节切换按钮
             IconButton(
-              icon: const Icon(Icons.skip_previous, color: Colors.white),
-              tooltip: '上一章',
-              onPressed: _currentChapterIndex > 0 ? _goToPreviousChapter : null,
+              icon: const Icon(Icons.chevron_left, color: Colors.white),
+              tooltip: '上一页',
+              onPressed: _canGoPreviousPageOrChapter ? _goToPreviousPage : null,
             ),
             // 页码指示
             Padding(
@@ -743,11 +851,14 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               ),
             ),
             IconButton(
-              icon: const Icon(Icons.skip_next, color: Colors.white),
-              tooltip: '下一章',
-              onPressed: _currentChapterIndex < _chapters.length - 1
-                  ? _goToNextChapter
-                  : null,
+              icon: const Icon(Icons.refresh, color: Colors.white),
+              tooltip: '刷新',
+              onPressed: _refreshCurrentChapter,
+            ),
+            IconButton(
+              icon: const Icon(Icons.chevron_right, color: Colors.white),
+              tooltip: '下一页',
+              onPressed: _canGoNextPageOrChapter ? _goToNextPage : null,
             ),
           ],
         ),
@@ -774,12 +885,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                 max: (_imageUrls.length - 1).toDouble(),
                 onChanged: (value) {
                   final page = value.round();
-                  if (_pageMode == MangaPageMode.horizontalPage) {
-                    _horizontalPageController?.jumpToPage(page);
-                  }
-                  setState(() {
-                    _currentPageIndex = page;
-                  });
+                  _jumpToImagePage(page);
                 },
               ),
             // 控制按钮行
@@ -810,17 +916,20 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                 ),
                 // 上一章
                 _buildMenuButton(
-                  icon: Icons.skip_previous,
-                  label: '上一章',
-                  onTap: _currentChapterIndex > 0 ? _goToPreviousChapter : null,
+                  icon: Icons.chevron_left,
+                  label: '上一页',
+                  onTap: _canGoPreviousPageOrChapter ? _goToPreviousPage : null,
                 ),
-                // 下一章
                 _buildMenuButton(
-                  icon: Icons.skip_next,
-                  label: '下一章',
-                  onTap: _currentChapterIndex < _chapters.length - 1
-                      ? _goToNextChapter
-                      : null,
+                  icon: Icons.refresh,
+                  label: '刷新',
+                  onTap: _refreshCurrentChapter,
+                ),
+                // 下一页
+                _buildMenuButton(
+                  icon: Icons.chevron_right,
+                  label: '下一页',
+                  onTap: _canGoNextPageOrChapter ? _goToNextPage : null,
                 ),
               ],
             ),

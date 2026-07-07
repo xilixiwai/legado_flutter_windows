@@ -490,8 +490,14 @@ class AnalyzeByJSoup {
         candidates.add(
           '${tokens.first}${tokens.skip(1).map((token) => '.$token').join()}',
         );
+        candidates.add(
+          '${tokens.first} ${tokens.skip(1).map((token) => '.$token').join()}',
+        );
       }
       candidates.add('.${tokens.last}');
+      candidates.add(
+        '.${tokens.first} ${tokens.skip(1).map((token) => '.$token').join()}',
+      );
     }
 
     for (final selector in candidates.toSet()) {
@@ -511,6 +517,14 @@ class AnalyzeByJSoup {
       } catch (_) {
         // 尝试下一个候选选择器。
       }
+    }
+
+    final containsMatched = _queryByClassNameContains(parent, tokens, index);
+    if (containsMatched.isNotEmpty) {
+      LogHelper.debug(
+        '[JSoup] Legado class规则 "$rule" 使用className包含匹配结果: ${containsMatched.length} 个元素',
+      );
+      return containsMatched;
     }
     return <Element>[];
   }
@@ -565,6 +579,48 @@ class AnalyzeByJSoup {
       return <Element>[];
     }
     return [elements[actualIndex]];
+  }
+
+  List<Element> _queryByClassNameContains(
+    dynamic parent,
+    List<String> tokens,
+    int? index,
+  ) {
+    final elements = parent is Document
+        ? parent.querySelectorAll('[class]').toList()
+        : parent is Element
+        ? parent.querySelectorAll('[class]').toList()
+        : <Element>[];
+    if (elements.isEmpty) return <Element>[];
+
+    final normalizedNeedle = _normalizeClassText(tokens.join(' '));
+    final lastToken = tokens.last.toLowerCase();
+    final matched = elements.where((element) {
+      final className = element.className;
+      if (className.isEmpty) return false;
+      final normalizedClass = _normalizeClassText(className);
+      if (normalizedClass == normalizedNeedle ||
+          normalizedClass.contains(normalizedNeedle)) {
+        return true;
+      }
+      if (tokens.length > 1 && _looksLikeHtmlTag(tokens.first)) {
+        return (element.localName ?? '').toLowerCase() ==
+                tokens.first.toLowerCase() &&
+            element.classes.any(
+              (className) => className.toLowerCase() == lastToken,
+            );
+      }
+      return tokens.every(
+        (token) => element.classes.any(
+          (className) => className.toLowerCase() == token.toLowerCase(),
+        ),
+      );
+    }).toList();
+    return _selectLegacyIndex(matched, index);
+  }
+
+  String _normalizeClassText(String value) {
+    return value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
   }
 
   List<dynamic> _applyNotRule(dynamic element, String rule) {

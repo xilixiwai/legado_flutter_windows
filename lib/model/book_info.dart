@@ -314,17 +314,6 @@ class BookInfoService {
     return true;
   }
 
-  static const _defaultUA =
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-
-  static final Map<String, dynamic> _defaultHeaders = {
-    'User-Agent': _defaultUA,
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    'Accept-Encoding': 'gzip, deflate',
-    'Connection': 'keep-alive',
-  };
-
   static Future<String?> _fetchUrl({
     required String url,
     String? header,
@@ -332,7 +321,7 @@ class BookInfoService {
     bool enabledCookieJar = false,
   }) async {
     try {
-      final headers = Map<String, dynamic>.from(_defaultHeaders);
+      final headers = SourceRequestHeaders.defaultHtml();
       // 合并书源自定义 headers
       final customHeaders = _parseHeaders(header);
       headers.addAll(customHeaders);

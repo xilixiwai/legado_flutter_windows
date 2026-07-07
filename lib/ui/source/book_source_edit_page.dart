@@ -17,6 +17,7 @@ import '../../model/dio_helper.dart';
 import '../../model/web_book.dart';
 import '../../providers/book_source_provider.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_request_headers.dart';
 import '../../utils/text_sanitizer.dart';
 import '../../utils/url_utils.dart';
 import 'rule_form_editor.dart';
@@ -1058,15 +1059,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   Future<String?> _fetchTestHtml(String url, String? header) async {
     try {
-      const defaultUA =
-          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-      final headers = <String, dynamic>{
-        'User-Agent': defaultUA,
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        'Accept-Encoding': 'gzip, deflate',
-        'Connection': 'keep-alive',
-      };
+      final headers = SourceRequestHeaders.defaultHtml();
       // 合并自定义请求头
       if (header != null && header.isNotEmpty) {
         for (final line in header.split('\n')) {

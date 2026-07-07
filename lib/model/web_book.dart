@@ -180,11 +180,6 @@ class WebBook {
     }
   }
 
-  static const _defaultHeaders = {
-    'User-Agent':
-        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1 Edg/149.0.0.0',
-  };
-
   /// 清理 bookSourceUrl 中的 Legado 自定义后缀（##@xxx）
   static String _cleanBaseUrl(String url) {
     final hashIdx = url.indexOf('##');
@@ -321,16 +316,7 @@ class WebBook {
       if (urlHeaders != null) {
         headers.addAll(urlHeaders);
       }
-      if (!headers.containsKey('User-Agent') &&
-          !headers.containsKey('user-agent')) {
-        headers.addAll(_defaultHeaders);
-      }
-      headers.putIfAbsent(
-        'Accept',
-        () => 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      );
-      headers.putIfAbsent('Cache-Control', () => 'no-cache');
-      headers.putIfAbsent('Connection', () => 'Keep-Alive');
+      SourceRequestHeaders.applyDefaults(headers);
 
       // 如果是 POST 请求且未设置 Content-Type，自动设置为 form-urlencoded
       if (method == 'POST' && body != null && body.isNotEmpty) {

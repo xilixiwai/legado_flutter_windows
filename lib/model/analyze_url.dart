@@ -1,8 +1,11 @@
+// ignore_for_file: constant_identifier_names
+
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:charset/charset.dart';
 import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_request_headers.dart';
 import '../utils/url_utils.dart';
 import 'dio_helper.dart';
 
@@ -30,9 +33,6 @@ class AnalyzeUrl {
   bool useWebView = false;
   String? webJs;
 
-  static const _defaultUA =
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-
   AnalyzeUrl({
     required this.rawUrl,
     this.baseUrl,
@@ -46,14 +46,9 @@ class AnalyzeUrl {
   /// 初始化：解析 URL 和配置
   void _init() {
     // 1. 合并默认 headers
-    headers = {
-      'User-Agent': _defaultUA,
-      'Accept':
-          'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-      'Accept-Encoding': 'gzip, deflate',
-      'Connection': 'keep-alive',
-    };
+    headers = SourceRequestHeaders.defaultHtml().map(
+      (key, value) => MapEntry(key, value.toString()),
+    );
     if (headerMap != null) {
       headers.addAll(headerMap!);
     }
@@ -267,7 +262,7 @@ class AnalyzeUrl {
 
   /// 获取用户代理
   String getUserAgent() {
-    return headers['User-Agent'] ?? _defaultUA;
+    return headers['User-Agent'] ?? SourceRequestHeaders.defaultUserAgent;
   }
 
   /// 是否为 POST 请求

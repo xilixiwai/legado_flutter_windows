@@ -155,6 +155,16 @@ void main() {
         final result = analyzer.getStringList('class.li gallary_item');
         expect(result, ['Album A']);
       });
+
+      test('Legado class rule with tag and descendant class', () {
+        const sourceHtml = '''
+        <li><a class="gallary_item">Album A</a></li>
+        <li><a class="other">Other</a></li>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+        final result = analyzer.getStringList('class.li gallary_item');
+        expect(result, ['Album A']);
+      });
     });
 
     group('combination rules', () {

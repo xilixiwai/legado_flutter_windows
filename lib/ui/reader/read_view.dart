@@ -412,9 +412,9 @@ class _ReadViewState extends State<ReadView>
 
   Duration _animationDuration(PageFlipStyle style) {
     return switch (style) {
-      PageFlipStyle.cover => const Duration(milliseconds: 320),
-      PageFlipStyle.slide => const Duration(milliseconds: 360),
-      PageFlipStyle.scroll => const Duration(milliseconds: 300),
+      PageFlipStyle.cover => const Duration(milliseconds: 420),
+      PageFlipStyle.slide => const Duration(milliseconds: 460),
+      PageFlipStyle.scroll => const Duration(milliseconds: 520),
       PageFlipStyle.simulation => const Duration(milliseconds: 1040),
       PageFlipStyle.none => Duration.zero,
     };
@@ -692,25 +692,29 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    final eased = Curves.easeOutCubic.transform(progress);
+    final eased = Curves.easeInOutCubic.transform(progress);
     final direction = isForward ? 1.0 : -1.0;
+    final fromDx = -direction * size.width * eased;
+    final toDx = direction * size.width * (1 - eased);
 
     canvas.save();
-    canvas.translate(-direction * size.width * eased, 0);
+    canvas.translate(fromDx, 0);
     from.paint(canvas, size);
     canvas.restore();
 
     canvas.save();
-    canvas.translate(direction * size.width * (1 - eased), 0);
+    canvas.translate(toDx, 0);
     to.paint(canvas, size);
     canvas.restore();
 
+    final boundaryX = isForward ? toDx : fromDx + size.width;
     _paintVerticalShadow(
       canvas,
       size,
-      isForward ? size.width * (1 - eased) : size.width * eased,
+      boundaryX,
       isForward,
-      opacity: 0.18 * (1 - (eased - 0.5).abs()).clamp(0.0, 1.0),
+      opacity: 0.26 * (1 - (eased - 0.5).abs() * 1.2).clamp(0.0, 1.0),
+      widthFactor: 0.04,
     );
   }
 
@@ -720,13 +724,17 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    final eased = Curves.easeOutCubic.transform(progress);
+    final eased = Curves.easeInOutCubic.transform(progress);
 
     if (!isForward) {
       to.paint(canvas, size);
     } else {
       from.paint(canvas, size);
     }
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      Paint()..color = Colors.black.withValues(alpha: 0.08 * eased),
+    );
 
     final movingPage = isForward ? to : from;
     canvas.save();
@@ -740,7 +748,8 @@ class _AnimationPainter extends CustomPainter {
       size,
       dx,
       isForward,
-      opacity: 0.24 * (1 - eased).clamp(0.0, 1.0),
+      opacity: 0.36 * (1 - (eased - 0.35).abs()).clamp(0.0, 1.0),
+      widthFactor: 0.07,
     );
   }
 
@@ -750,7 +759,8 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    final dy = size.height * progress;
+    final eased = Curves.easeInOutCubic.transform(progress);
+    final dy = size.height * eased;
     canvas.save();
     canvas.translate(0, isForward ? -dy : dy);
     from.paint(canvas, size);
@@ -760,6 +770,15 @@ class _AnimationPainter extends CustomPainter {
     canvas.translate(0, isForward ? size.height - dy : -size.height + dy);
     to.paint(canvas, size);
     canvas.restore();
+
+    final boundaryY = isForward ? size.height - dy : dy;
+    _paintHorizontalShadow(
+      canvas,
+      size,
+      boundaryY,
+      forward: isForward,
+      opacity: 0.20 * (1 - (eased - 0.5).abs()).clamp(0.0, 1.0),
+    );
   }
 
   void _paintSimulation(
@@ -820,7 +839,8 @@ class _AnimationPainter extends CustomPainter {
       size,
       leadingX,
       isForward,
-      opacity: 0.32 * (1 - (eased - 0.4).abs()).clamp(0.0, 1.0),
+      opacity: 0.38 * (1 - (eased - 0.4).abs()).clamp(0.0, 1.0),
+      widthFactor: 0.07,
     );
 
     final curlPath = Path();
@@ -858,9 +878,10 @@ class _AnimationPainter extends CustomPainter {
     double x,
     bool forward, {
     required double opacity,
+    double widthFactor = 0.055,
   }) {
     if (opacity <= 0) return;
-    final shadowWidth = (size.width * 0.055).clamp(18.0, 48.0);
+    final shadowWidth = (size.width * widthFactor).clamp(18.0, 72.0);
     final rect = forward
         ? Rect.fromLTWH(
             (x - shadowWidth).clamp(0.0, size.width),
@@ -872,6 +893,34 @@ class _AnimationPainter extends CustomPainter {
     final shader = LinearGradient(
       begin: forward ? Alignment.centerLeft : Alignment.centerRight,
       end: forward ? Alignment.centerRight : Alignment.centerLeft,
+      colors: [
+        Colors.black.withValues(alpha: 0),
+        Colors.black.withValues(alpha: opacity),
+      ],
+    ).createShader(rect);
+    canvas.drawRect(rect, Paint()..shader = shader);
+  }
+
+  void _paintHorizontalShadow(
+    Canvas canvas,
+    Size size,
+    double y, {
+    required bool forward,
+    required double opacity,
+  }) {
+    if (opacity <= 0) return;
+    final shadowHeight = (size.height * 0.045).clamp(18.0, 54.0);
+    final rect = forward
+        ? Rect.fromLTWH(
+            0,
+            (y - shadowHeight).clamp(0.0, size.height),
+            size.width,
+            shadowHeight,
+          )
+        : Rect.fromLTWH(0, y.clamp(0.0, size.height), size.width, shadowHeight);
+    final shader = LinearGradient(
+      begin: forward ? Alignment.topCenter : Alignment.bottomCenter,
+      end: forward ? Alignment.bottomCenter : Alignment.topCenter,
       colors: [
         Colors.black.withValues(alpha: 0),
         Colors.black.withValues(alpha: opacity),

@@ -133,6 +133,28 @@ void main() {
         final result = analyzer.getStringList('div@.text');
         expect(result.length, 2);
       });
+
+      test('Legado class rule with tag and class name', () {
+        const sourceHtml = '''
+        <ul>
+          <li class="gallary_item">Album A</li>
+          <li class="gallary_item">Album B</li>
+        </ul>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+        final result = analyzer.getStringList('class.li gallary_item');
+        expect(result, ['Album A', 'Album B']);
+      });
+
+      test('Legado class rule with multiple class tokens', () {
+        const sourceHtml = '''
+        <div class="li gallary_item">Album A</div>
+        <div class="li">Other</div>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+        final result = analyzer.getStringList('class.li gallary_item');
+        expect(result, ['Album A']);
+      });
     });
 
     group('combination rules', () {

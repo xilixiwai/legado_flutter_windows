@@ -207,6 +207,10 @@ class AnalyzeByJSoup {
     if (rule == 'children') {
       return doc.children.toList();
     }
+    final legadoClassElements = _queryLegadoClassRule(doc, rule);
+    if (legadoClassElements != null) {
+      return legadoClassElements;
+    }
     final ruleInfo = _preprocessLegadoRuleWithXPath(rule);
     final processed = ruleInfo['css'] as String;
     final xpath = ruleInfo['xpath'] as String?;
@@ -443,6 +447,10 @@ class AnalyzeByJSoup {
         }
       }
       final processed = _preprocessLegadoRule(rule);
+      final legadoClassElements = _queryLegadoClassRule(element, rule);
+      if (legadoClassElements != null) {
+        return legadoClassElements;
+      }
       try {
         return element.querySelectorAll(processed).toList();
       } catch (_) {
@@ -450,6 +458,113 @@ class AnalyzeByJSoup {
       }
     }
     return [];
+  }
+
+  List<Element>? _queryLegadoClassRule(dynamic parent, String rule) {
+    final match = RegExp(r'^class\.([^@\[\]!]+)$').firstMatch(rule.trim());
+    if (match == null) return null;
+
+    var classRule = match.group(1)!.trim();
+    if (classRule.isEmpty) return <Element>[];
+
+    int? index;
+    final indexMatch = RegExp(r'^(.*)\.(-?\d+)$').firstMatch(classRule);
+    if (indexMatch != null) {
+      classRule = indexMatch.group(1)!.trim();
+      index = int.tryParse(indexMatch.group(2)!);
+    }
+
+    final tokens = classRule
+        .split(RegExp(r'\s+'))
+        .map((token) => token.trim())
+        .where((token) => token.isNotEmpty)
+        .toList();
+    if (tokens.isEmpty) return <Element>[];
+
+    final candidates = <String>[];
+    if (tokens.length == 1) {
+      candidates.add('.${tokens.first}');
+    } else {
+      candidates.add(tokens.map((token) => '.$token').join());
+      if (_looksLikeHtmlTag(tokens.first)) {
+        candidates.add(
+          '${tokens.first}${tokens.skip(1).map((token) => '.$token').join()}',
+        );
+      }
+      candidates.add('.${tokens.last}');
+    }
+
+    for (final selector in candidates.toSet()) {
+      try {
+        final elements = parent is Document
+            ? parent.querySelectorAll(selector).toList()
+            : parent is Element
+            ? parent.querySelectorAll(selector).toList()
+            : <Element>[];
+        final selected = _selectLegacyIndex(elements, index);
+        if (selected.isNotEmpty) {
+          LogHelper.debug(
+            '[JSoup] Legado class规则 "$rule" 转换为 "$selector" 结果: ${selected.length} 个元素',
+          );
+          return selected;
+        }
+      } catch (_) {
+        // 尝试下一个候选选择器。
+      }
+    }
+    return <Element>[];
+  }
+
+  bool _looksLikeHtmlTag(String token) {
+    const tags = {
+      'a',
+      'article',
+      'body',
+      'button',
+      'dd',
+      'div',
+      'dl',
+      'dt',
+      'em',
+      'footer',
+      'form',
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+      'header',
+      'i',
+      'img',
+      'input',
+      'li',
+      'main',
+      'nav',
+      'ol',
+      'p',
+      'section',
+      'span',
+      'strong',
+      'table',
+      'tbody',
+      'td',
+      'th',
+      'thead',
+      'tr',
+      'ul',
+    };
+    return tags.contains(token.toLowerCase());
+  }
+
+  List<Element> _selectLegacyIndex(List<Element> elements, int? index) {
+    if (index == null) return elements;
+    if (elements.isEmpty) return <Element>[];
+    final actualIndex = index < 0 ? elements.length + index : index;
+    if (actualIndex < 0 || actualIndex >= elements.length) {
+      return <Element>[];
+    }
+    return [elements[actualIndex]];
   }
 
   List<dynamic> _applyNotRule(dynamic element, String rule) {

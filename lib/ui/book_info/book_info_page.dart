@@ -334,18 +334,6 @@ class _BookInfoPageState extends State<BookInfoPage> {
     return '$count字';
   }
 
-  String _buildLocalWordCountText(_LocalBookStats stats) {
-    final prefix = stats.wordCountIsAccurate ? '' : '约';
-    final text = '$prefix${_formatWordCount(stats.estimatedWordCount!)}';
-    if (stats.totalChapters == null || stats.countedChapters == null) {
-      return text;
-    }
-    if (stats.wordCountIsAccurate) {
-      return text;
-    }
-    return '$text（已统计 ${stats.countedChapters}/${stats.totalChapters} 章）';
-  }
-
   /// 刷新书籍信息（从源重新获取）
   Future<void> _refreshBook() async {
     final provider = context.read<BookDetailProvider>();
@@ -686,7 +674,11 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   TextSanitizer.displayText(book.kind),
                   Icons.category,
                 ),
-              if (TextSanitizer.hasDisplayText(book.wordCount))
+              if (!(_isLocalBook(book) &&
+                      _localBookStats?.bookUrl == book.bookUrl &&
+                      _localBookStats!.exists &&
+                      _localBookStats!.estimatedWordCount != null) &&
+                  TextSanitizer.hasDisplayText(book.wordCount))
                 _buildChip(
                   TextSanitizer.displayText(book.wordCount),
                   Icons.text_fields,
@@ -772,13 +764,6 @@ class _BookInfoPageState extends State<BookInfoPage> {
             leading: const Icon(Icons.storage),
             title: const Text('文件大小'),
             subtitle: Text(_formatFileSize(stats.fileSizeBytes!)),
-            dense: true,
-          ),
-        if (stats.estimatedWordCount != null)
-          ListTile(
-            leading: const Icon(Icons.functions),
-            title: const Text('字数'),
-            subtitle: Text(_buildLocalWordCountText(stats)),
             dense: true,
           ),
         ListTile(

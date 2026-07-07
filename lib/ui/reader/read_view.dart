@@ -847,42 +847,6 @@ class _ScrollPreviewPainter extends CustomPainter {
     canvas.restore();
 
     canvas.restore();
-
-    final boundaryY = isForward ? size.height - dy : -dy;
-    _paintHorizontalShadow(
-      canvas,
-      size,
-      boundaryY,
-      forward: isForward,
-      opacity: 0.14,
-    );
-  }
-
-  void _paintHorizontalShadow(
-    Canvas canvas,
-    Size size,
-    double y, {
-    required bool forward,
-    required double opacity,
-  }) {
-    final shadowHeight = (size.height * 0.035).clamp(14.0, 36.0);
-    final rect = Rect.fromLTWH(
-      0,
-      (y - shadowHeight / 2).clamp(0.0, size.height),
-      size.width,
-      shadowHeight,
-    );
-    final paint = Paint()
-      ..shader = LinearGradient(
-        begin: forward ? Alignment.topCenter : Alignment.bottomCenter,
-        end: forward ? Alignment.bottomCenter : Alignment.topCenter,
-        colors: [
-          Colors.black.withValues(alpha: 0),
-          Colors.black.withValues(alpha: opacity),
-          Colors.black.withValues(alpha: 0),
-        ],
-      ).createShader(rect);
-    canvas.drawRect(rect, paint);
   }
 
   @override

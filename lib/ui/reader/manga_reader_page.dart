@@ -78,6 +78,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // 焦点节点（用于键盘事件）
   final FocusNode _focusNode = FocusNode();
+  final TextEditingController _pageInputController = TextEditingController();
+  final FocusNode _pageInputFocusNode = FocusNode();
+  bool _isEditingPage = false;
 
   // 读取配置
   late ReadConfigProvider _readConfig;
@@ -151,6 +154,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     _verticalScrollController = null;
     _disposeController(oldHorizontal);
     _disposeController(oldVertical, listener: _handleVerticalScrollChanged);
+    _pageInputController.dispose();
+    _pageInputFocusNode.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -218,6 +223,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   Future<void> _loadChapterImages(
     int chapterIndex, {
     bool forceRefresh = false,
+    int? initialPage,
   }) async {
     if (_isDisposed) return;
     if (chapterIndex < 0 || chapterIndex >= _chapters.length) return;
@@ -228,7 +234,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     // 检查缓存
     if (_chapterImageCache.containsKey(chapterIndex)) {
       if (!forceRefresh) {
-        _updateState(chapterIndex, _chapterImageCache[chapterIndex]!);
+        _updateState(
+          chapterIndex,
+          _chapterImageCache[chapterIndex]!,
+          initialPage: initialPage,
+        );
         return;
       }
       _chapterImageCache.remove(chapterIndex);
@@ -242,9 +252,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       final chapter = _chapters[chapterIndex];
 
       // 如果章节已有缓存的图片 URL
-      if (chapter.imageUrls.isNotEmpty) {
+      if (chapter.imageUrls.isNotEmpty && !forceRefresh) {
         _chapterImageCache[chapterIndex] = chapter.imageUrls;
-        _updateState(chapterIndex, chapter.imageUrls);
+        _updateState(chapterIndex, chapter.imageUrls, initialPage: initialPage);
         return;
       }
 
@@ -276,7 +286,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         }
 
         _chapterImageCache[chapterIndex] = imageUrls;
-        _updateState(chapterIndex, imageUrls);
+        _updateState(chapterIndex, imageUrls, initialPage: initialPage);
       }
     } catch (e) {
       LogHelper.error('[漫画阅读器] 加载章节图片失败', error: e);
@@ -289,27 +299,31 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     }
   }
 
-  void _updateState(int chapterIndex, List<String> imageUrls) {
+  void _updateState(
+    int chapterIndex,
+    List<String> imageUrls, {
+    int? initialPage,
+  }) {
     if (_isDisposed) return;
+    final targetPage = imageUrls.isEmpty
+        ? 0
+        : (initialPage ?? 0).clamp(0, imageUrls.length - 1);
 
     setState(() {
       _imageUrls = imageUrls;
       _currentChapterIndex = chapterIndex;
-      _currentPageIndex = 0;
+      _currentPageIndex = targetPage;
       _isLoading = false;
       _errorMessage = null;
+      _isEditingPage = false;
     });
 
-    // 跳转到第一页
-    if (_pageMode == MangaPageMode.horizontalPage &&
-        _horizontalPageController != null &&
-        _horizontalPageController!.hasClients) {
-      _horizontalPageController!.jumpToPage(0);
-    } else if (_pageMode == MangaPageMode.verticalScroll &&
-        _verticalScrollController != null &&
-        _verticalScrollController!.hasClients) {
-      _verticalScrollController!.jumpTo(0);
-    }
+    // 等图片列表重建完成后再定位，避免刷新时控制器尚未挂载导致回到第一页。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isDisposed || !mounted || _imageUrls.isEmpty) return;
+      final latestTarget = targetPage.clamp(0, _imageUrls.length - 1);
+      _jumpToImagePage(latestTarget, animated: false);
+    });
 
     // 预加载相邻章节
     _preloadAdjacentChapters();
@@ -375,17 +389,23 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     }
   }
 
-  void _jumpToImagePage(int page) {
+  void _jumpToImagePage(int page, {bool animated = true}) {
     if (_imageUrls.isEmpty) return;
     final targetPage = page.clamp(0, _imageUrls.length - 1);
 
     if (_pageMode == MangaPageMode.horizontalPage) {
       if (_horizontalPageController?.hasClients == true) {
-        _horizontalPageController!.animateToPage(
-          targetPage,
-          duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
-          curve: Curves.easeInOut,
-        );
+        if (animated) {
+          _horizontalPageController!.animateToPage(
+            targetPage,
+            duration: Duration(
+              milliseconds: MangaDefaults.pageAnimationDuration,
+            ),
+            curve: Curves.easeInOut,
+          );
+        } else {
+          _horizontalPageController!.jumpToPage(targetPage);
+        }
       }
     } else if (_verticalScrollController?.hasClients == true) {
       final viewportWidth = MediaQuery.sizeOf(context).width;
@@ -394,15 +414,20 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         0.0,
         _verticalScrollController!.position.maxScrollExtent,
       );
-      _verticalScrollController!.animateTo(
-        targetOffset,
-        duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
-        curve: Curves.easeInOut,
-      );
+      if (animated) {
+        _verticalScrollController!.animateTo(
+          targetOffset,
+          duration: Duration(milliseconds: MangaDefaults.pageAnimationDuration),
+          curve: Curves.easeInOut,
+        );
+      } else {
+        _verticalScrollController!.jumpTo(targetOffset);
+      }
     }
 
     setState(() {
       _currentPageIndex = targetPage;
+      _isEditingPage = false;
     });
     _preloadImagesAroundCurrentPage(targetPage);
   }
@@ -649,7 +674,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       ).evict();
     }
 
-    await _loadChapterImages(_currentChapterIndex, forceRefresh: true);
+    await _loadChapterImages(
+      _currentChapterIndex,
+      forceRefresh: true,
+      initialPage: _currentPageIndex,
+    );
   }
 
   void _preloadImagesAroundCurrentPage(int currentIndex) {
@@ -867,14 +896,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               tooltip: '上一页',
               onPressed: _canGoPreviousPageOrChapter ? _goToPreviousPage : null,
             ),
-            // 页码指示
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                '${_currentPageIndex + 1} / ${_imageUrls.length}',
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-              ),
-            ),
+            _buildPageIndicator(),
             IconButton(
               icon: const Icon(Icons.refresh, color: Colors.white),
               tooltip: '刷新',
@@ -889,6 +911,103 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildPageIndicator() {
+    final total = _imageUrls.length;
+    if (total <= 0) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8),
+        child: Text(
+          '0 / 0',
+          style: TextStyle(color: Colors.white, fontSize: 14),
+        ),
+      );
+    }
+
+    if (_isEditingPage) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 48,
+              height: 32,
+              child: TextField(
+                controller: _pageInputController,
+                focusNode: _pageInputFocusNode,
+                autofocus: true,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                textInputAction: TextInputAction.go,
+                decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 7,
+                  ),
+                  filled: true,
+                  fillColor: Colors.white12,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(4),
+                    borderSide: const BorderSide(color: Colors.white38),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(4),
+                    borderSide: const BorderSide(color: Colors.white),
+                  ),
+                ),
+                onSubmitted: (_) => _submitPageInput(),
+              ),
+            ),
+            Text(
+              ' / $total',
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return InkWell(
+      onTap: _startPageInput,
+      borderRadius: BorderRadius.circular(4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Text(
+          '${_currentPageIndex + 1} / $total',
+          style: const TextStyle(color: Colors.white, fontSize: 14),
+        ),
+      ),
+    );
+  }
+
+  void _startPageInput() {
+    if (_imageUrls.isEmpty) return;
+    setState(() {
+      _isEditingPage = true;
+      _pageInputController.text = '${_currentPageIndex + 1}';
+      _pageInputController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _pageInputController.text.length,
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_isDisposed) _pageInputFocusNode.requestFocus();
+    });
+  }
+
+  void _submitPageInput() {
+    final input = int.tryParse(_pageInputController.text.trim());
+    if (input == null || _imageUrls.isEmpty) {
+      setState(() => _isEditingPage = false);
+      return;
+    }
+    final targetPage = (input - 1).clamp(0, _imageUrls.length - 1);
+    _jumpToImagePage(targetPage);
   }
 
   Widget _buildBottomBar() {

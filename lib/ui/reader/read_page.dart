@@ -11,7 +11,9 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
-import '../../data/database/app_database.dart' hide Book, BookSource, Bookmark;
+import '../../data/entities/replace_rule.dart';
+import '../../data/database/app_database.dart'
+    hide Book, BookSource, Bookmark, ReplaceRule;
 import '../../data/dao/book_toc_rule_dao.dart';
 import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_chapter_dao.dart';
@@ -250,6 +252,7 @@ class _ReadPageState extends State<ReadPage> {
   bool _pendingReflow = false; // 防止重复排版的标记
   final Map<int, int> _chapterPagePositions = {};
   final Map<int, int> _chapterStartOffsets = {};
+  final Map<String, List<TextPage>> _boundaryPreviewPages = {};
   Timer? _hideMenuTimer;
   List<Bookmark> _bookmarks = [];
   bool _isCurrentPageBookmarked = false;
@@ -1004,23 +1007,7 @@ class _ReadPageState extends State<ReadPage> {
       _pendingReflow = false;
       _currentContent = '';
       final chapterTitle = _chapterTitle(_currentChapterIndex);
-      final charset = _currentCharset;
-      TextEncodingType? encoding;
-      if (charset != null && charset.isNotEmpty) {
-        encoding = charset == 'UTF-8'
-            ? TextEncodingType.utf8
-            : charset == 'UTF-16LE'
-            ? TextEncodingType.utf16le
-            : charset == 'UTF-16BE'
-            ? TextEncodingType.utf16be
-            : charset == 'GB18030'
-            ? TextEncodingType.gb18030
-            : charset == 'GBK'
-            ? TextEncodingType.gbk
-            : charset == 'Latin1'
-            ? TextEncodingType.latin1
-            : null;
-      }
+      final encoding = _encodingFromCharset(_currentCharset);
 
       final size = MediaQuery.of(context).size;
       _lastPageWidth = size.width;
@@ -1085,26 +1072,7 @@ class _ReadPageState extends State<ReadPage> {
           content = '';
         }
       }
-      var cleanedContent = _sanitizeText(
-        _stripDuplicateTitle(content, chapterTitle),
-      );
-
-      // 应用替换规则
-      final replaceProvider = context.read<ReplaceRuleProvider>();
-      final bodyRules = replaceProvider.allEnabledRules
-          .where(
-            (r) => r.scopeType == null || r.scopeType == 0 || r.scopeType == 1,
-          )
-          .toList();
-      if (bodyRules.isNotEmpty) {
-        cleanedContent = ContentProcessor.process(
-          content: cleanedContent,
-          replaceRules: bodyRules,
-          removeHtmlTags: false,
-          normalizeWhitespace: false,
-          removeEmptyLines: false,
-        );
-      }
+      final cleanedContent = _prepareChapterContent(content, chapterTitle);
 
       _currentContent = cleanedContent;
 
@@ -1426,6 +1394,156 @@ class _ReadPageState extends State<ReadPage> {
 
   String _sanitizeText(String text) {
     return text.replaceAll(_sanitizeRegex, '');
+  }
+
+  TextEncodingType? _encodingFromCharset(String? charset) {
+    if (charset == null || charset.isEmpty) return null;
+    return charset == 'UTF-8'
+        ? TextEncodingType.utf8
+        : charset == 'UTF-16LE'
+        ? TextEncodingType.utf16le
+        : charset == 'UTF-16BE'
+        ? TextEncodingType.utf16be
+        : charset == 'GB18030'
+        ? TextEncodingType.gb18030
+        : charset == 'GBK'
+        ? TextEncodingType.gbk
+        : charset == 'Latin1'
+        ? TextEncodingType.latin1
+        : null;
+  }
+
+  List<ReplaceRule> _enabledBodyReplaceRules() {
+    final replaceProvider = context.read<ReplaceRuleProvider>();
+    return replaceProvider.allEnabledRules
+        .where(
+          (r) => r.scopeType == null || r.scopeType == 0 || r.scopeType == 1,
+        )
+        .toList();
+  }
+
+  String _prepareChapterContent(
+    String content,
+    String chapterTitle, {
+    List<ReplaceRule>? bodyRules,
+  }) {
+    var cleanedContent = _sanitizeText(
+      _stripDuplicateTitle(content, chapterTitle),
+    );
+
+    final effectiveRules = bodyRules ?? _enabledBodyReplaceRules();
+    if (effectiveRules.isNotEmpty) {
+      cleanedContent = ContentProcessor.process(
+        content: cleanedContent,
+        replaceRules: effectiveRules,
+        removeHtmlTags: false,
+        normalizeWhitespace: false,
+        removeEmptyLines: false,
+      );
+    }
+    return cleanedContent;
+  }
+
+  Future<String> _readChapterContentForPreview(int chapterIndex) async {
+    if (_onlineChapters != null && chapterIndex < _onlineChapters!.length) {
+      if (widget.source == null) return '';
+      final onlineChapter = _onlineChapters![chapterIndex];
+      final cached = _preloader.getCachedContent(onlineChapter);
+      if (cached != null && cached.isNotEmpty) return cached;
+      return await BookContentService.getContent(
+            source: widget.source!,
+            book: widget.book,
+            chapter: onlineChapter,
+            cacheDao: _cacheDao,
+          ) ??
+          '';
+    }
+
+    if (chapterIndex >= 0 && chapterIndex < _chapters.length) {
+      return _readerService.readChapterContent(
+        widget.book,
+        _chapters[chapterIndex],
+        encoding: _encodingFromCharset(_currentCharset),
+        silent: true,
+      );
+    }
+    return '';
+  }
+
+  String _boundaryPreviewKey(int chapterIndex, Size size) {
+    return [
+      chapterIndex,
+      size.width.round(),
+      size.height.round(),
+      _config.fontSize,
+      _config.lineHeight,
+      _config.paragraphSpacing,
+      _config.letterSpacing,
+      _config.pagePaddingHorizontal,
+      _config.pagePaddingVertical,
+      _config.enableJustify,
+      _config.enableIndent,
+      _config.enableTextStyles,
+      _config.fontBold,
+      _config.fontItalic,
+      _currentCharset ?? '',
+    ].join('|');
+  }
+
+  Future<List<TextPage>> _loadBoundaryPreviewPages(int chapterIndex) async {
+    if (!mounted || chapterIndex < 0 || chapterIndex >= _chapterCount) {
+      return const [];
+    }
+    final size = MediaQuery.of(context).size;
+    if (size.width <= 0 || size.height <= 0) return const [];
+
+    final cacheKey = _boundaryPreviewKey(chapterIndex, size);
+    final cached = _boundaryPreviewPages[cacheKey];
+    if (cached != null) return cached;
+
+    final title = _chapterTitle(chapterIndex);
+    final bodyRules = _enabledBodyReplaceRules();
+    final content = await _readChapterContentForPreview(chapterIndex);
+    if (!mounted) return const [];
+    final cleanedContent = _prepareChapterContent(
+      content,
+      title,
+      bodyRules: bodyRules,
+    );
+    final previewProvider = page.PageProvider(
+      config: _config,
+      pageWidth: size.width,
+      pageHeight: size.height,
+    );
+    final pages = previewProvider.paginate(
+      content: cleanedContent,
+      chapterIndex: chapterIndex,
+      chapterTitle: title,
+    );
+    if (pages.isNotEmpty) {
+      _boundaryPreviewPages[cacheKey] = pages;
+    }
+    return pages;
+  }
+
+  Future<TextPage?> _resolveNextBoundaryPage() async {
+    if (_currentPageIndex < _pages.length - 1) {
+      return _pages[_currentPageIndex + 1];
+    }
+    final targetIndex = _nextChapterTargetIndex();
+    if (targetIndex == null) return null;
+    final pages = await _loadBoundaryPreviewPages(targetIndex);
+    return pages.isEmpty ? null : pages.first;
+  }
+
+  Future<TextPage?> _resolvePreviousBoundaryPage() async {
+    if (_currentPageIndex > 0) {
+      return _pages[_currentPageIndex - 1];
+    }
+    final targetIndex = _findPreviousChapterIndex(_currentChapterIndex);
+    if (targetIndex == null) return null;
+    final pages = await _loadBoundaryPreviewPages(targetIndex);
+    return pages.isEmpty ? null : pages.last;
   }
 
   /// 触发后续章节预加载（仅在线书源生效，内容写入持久化缓存）
@@ -1774,17 +1892,11 @@ class _ReadPageState extends State<ReadPage> {
     return null;
   }
 
-  void _nextChapter() {
-    LogHelper.debug(
-      '[Reader] 下一章: 当前=$_currentChapterIndex, 总数=$_chapterCount',
-    );
+  int? _nextChapterTargetIndex({bool consumeBackgroundScan = false}) {
     final nextIdx = _findNextChapterIndex(_currentChapterIndex);
-    if (nextIdx == null) return;
+    if (nextIdx == null) return null;
 
-    _saveCurrentPosition();
-    int targetIndex = nextIdx;
-
-    // 如果后台扫描已完成且还在旧内容上，跳到正确的新章节
+    var targetIndex = nextIdx;
     if (_backgroundScanCompleted &&
         _quickScanStartByte > 0 &&
         _pages.isNotEmpty) {
@@ -1795,8 +1907,8 @@ class _ReadPageState extends State<ReadPage> {
       final estimatedByte =
           _quickScanStartByte + (progress * quickScanSize).toInt();
 
-      int lastCovered = 0;
-      for (int i = 0; i < _chapters.length; i++) {
+      var lastCovered = 0;
+      for (var i = 0; i < _chapters.length; i++) {
         if (_chapters[i].startByte < estimatedByte) {
           lastCovered = i;
         } else {
@@ -1807,14 +1919,25 @@ class _ReadPageState extends State<ReadPage> {
       if (correctedIdx != null) {
         targetIndex = correctedIdx;
       }
-      // 防止一次跳过多章（最多跳 3 章），保留阅读连贯性
       if (targetIndex - _currentChapterIndex > 3) {
         targetIndex = _currentChapterIndex + 3;
       }
-      _backgroundScanCompleted = false;
-      _quickScanStartByte = 0;
+      if (consumeBackgroundScan) {
+        _backgroundScanCompleted = false;
+        _quickScanStartByte = 0;
+      }
     }
+    return targetIndex;
+  }
 
+  void _nextChapter() {
+    LogHelper.debug(
+      '[Reader] 下一章: 当前=$_currentChapterIndex, 总数=$_chapterCount',
+    );
+    final targetIndex = _nextChapterTargetIndex(consumeBackgroundScan: true);
+    if (targetIndex == null) return;
+
+    _saveCurrentPosition();
     setState(() {
       _currentChapterIndex = targetIndex;
     });
@@ -2110,6 +2233,8 @@ class _ReadPageState extends State<ReadPage> {
       previousPage: _currentPageIndex > 0
           ? _pages[_currentPageIndex - 1]
           : null,
+      resolveNextBoundaryPage: _resolveNextBoundaryPage,
+      resolvePreviousBoundaryPage: _resolvePreviousBoundaryPage,
       flipStyle: _config.flipStyle,
       config: _config,
       backgroundImage: _bgImage,

@@ -10,12 +10,16 @@ import '../settings/replace_rule_edit_page.dart';
 import '../../utils/logger.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+typedef BoundaryPageResolver = Future<TextPage?> Function();
+
 class ReadView extends StatefulWidget {
   final TextPage page;
   final ReadConfig config;
   final ui.Image? backgroundImage;
   final TextPage? nextPage;
   final TextPage? previousPage;
+  final BoundaryPageResolver? resolveNextBoundaryPage;
+  final BoundaryPageResolver? resolvePreviousBoundaryPage;
   final PageFlipStyle flipStyle;
   final VoidCallback? onNextPage;
   final VoidCallback? onPreviousPage;
@@ -41,6 +45,8 @@ class ReadView extends StatefulWidget {
     this.backgroundImage,
     this.nextPage,
     this.previousPage,
+    this.resolveNextBoundaryPage,
+    this.resolvePreviousBoundaryPage,
     this.flipStyle = PageFlipStyle.none,
     this.onNextPage,
     this.onPreviousPage,
@@ -75,6 +81,7 @@ class _ReadViewState extends State<ReadView>
 
   // 翻页动画相关
   bool _isAnimating = false;
+  bool _isResolvingTurn = false;
   AnimationController? _animController;
   TextPage? _animFromPage;
   TextPage? _animToPage;
@@ -84,6 +91,8 @@ class _ReadViewState extends State<ReadView>
   DateTime _lastScrollTime = DateTime.now();
   static const int _minScrollIntervalMs = 150; // 最小翻页间隔（毫秒）
   static const double _scrollThreshold = 30.0; // 滚动阈值（像素）
+  static const int _scrollModeIntervalMs = 260;
+  static const double _scrollModeThreshold = 82.0;
   double _scrollAccumulator = 0;
 
   // 选中按住延迟
@@ -138,16 +147,22 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handleMouseScroll(PointerScrollEvent event) {
-    if (_isAnimating) return;
+    if (_isAnimating || _isResolvingTurn) return;
     final now = DateTime.now();
     final timeSinceLastScroll = now.difference(_lastScrollTime).inMilliseconds;
+    final triggerThreshold = widget.flipStyle == PageFlipStyle.scroll
+        ? _scrollModeThreshold
+        : _scrollThreshold;
+    final minInterval = widget.flipStyle == PageFlipStyle.scroll
+        ? _scrollModeIntervalMs
+        : _minScrollIntervalMs;
 
     // 累积滚动距离
     _scrollAccumulator += event.scrollDelta.dy;
 
     // 判断是否应该翻页
-    final shouldTurnPage = _scrollAccumulator.abs() >= _scrollThreshold;
-    final hasEnoughInterval = timeSinceLastScroll >= _minScrollIntervalMs;
+    final shouldTurnPage = _scrollAccumulator.abs() >= triggerThreshold;
+    final hasEnoughInterval = timeSinceLastScroll >= minInterval;
 
     if (shouldTurnPage && hasEnoughInterval) {
       // 确定翻页方向并执行
@@ -159,18 +174,18 @@ class _ReadViewState extends State<ReadView>
     } else if (shouldTurnPage && !hasEnoughInterval) {
       // 达到阈值但时间间隔不够，保留部分累积值以便下次快速触发
       _scrollAccumulator = _scrollAccumulator > 0
-          ? _scrollAccumulator - _scrollThreshold
-          : _scrollAccumulator + _scrollThreshold;
+          ? _scrollAccumulator - triggerThreshold
+          : _scrollAccumulator + triggerThreshold;
     }
 
     // 防止累积值过大（超过3倍阈值时重置）
-    if (_scrollAccumulator.abs() > _scrollThreshold * 3) {
+    if (_scrollAccumulator.abs() > triggerThreshold * 3) {
       _scrollAccumulator = 0;
     }
   }
 
   void _handleTapUp(TapUpDetails details) {
-    if (_isAnimating) return;
+    if (_isAnimating || _isResolvingTurn) return;
 
     // 工具条显示时点击任意位置先消失工具条
     if (_showToolbar) {
@@ -197,12 +212,36 @@ class _ReadViewState extends State<ReadView>
     widget.onToggleMenu?.call();
   }
 
-  void _turnPage({required bool forward}) {
-    if (_isAnimating) return;
+  Future<void> _turnPage({required bool forward}) async {
+    if (_isAnimating || _isResolvingTurn) return;
     final toPage = forward ? widget.nextPage : widget.previousPage;
     if (widget.flipStyle != PageFlipStyle.none && toPage != null) {
       _startAnimation(toPage, forward);
       return;
+    }
+    if (widget.flipStyle != PageFlipStyle.none) {
+      final resolver = forward
+          ? widget.resolveNextBoundaryPage
+          : widget.resolvePreviousBoundaryPage;
+      if (resolver != null) {
+        _isResolvingTurn = true;
+        TextPage? boundaryPage;
+        try {
+          boundaryPage = await resolver().timeout(
+            const Duration(milliseconds: 1500),
+            onTimeout: () => null,
+          );
+        } catch (e) {
+          LogHelper.warning('[动画] 边界页预览失败', error: e);
+        } finally {
+          _isResolvingTurn = false;
+        }
+        if (!mounted) return;
+        if (boundaryPage != null) {
+          _startAnimation(boundaryPage, forward);
+          return;
+        }
+      }
     }
     if (forward) {
       widget.onNextPage?.call();
@@ -414,7 +453,7 @@ class _ReadViewState extends State<ReadView>
     return switch (style) {
       PageFlipStyle.cover => const Duration(milliseconds: 420),
       PageFlipStyle.slide => const Duration(milliseconds: 460),
-      PageFlipStyle.scroll => const Duration(milliseconds: 520),
+      PageFlipStyle.scroll => const Duration(milliseconds: 620),
       PageFlipStyle.simulation => const Duration(milliseconds: 1040),
       PageFlipStyle.none => Duration.zero,
     };
@@ -759,7 +798,7 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    final eased = Curves.easeInOutCubic.transform(progress);
+    final eased = Curves.easeOutCubic.transform(progress);
     final dy = size.height * eased;
     canvas.save();
     canvas.translate(0, isForward ? -dy : dy);

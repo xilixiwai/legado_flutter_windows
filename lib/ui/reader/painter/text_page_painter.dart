@@ -46,8 +46,15 @@ class TextPagePainter extends CustomPainter {
   }
 
   void _drawBackground(Canvas canvas, Size size) {
-    final paint = Paint()..color = config.effectiveBackgroundColor;
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
+    final backgroundColor =
+        config.effectiveBackgroundColor == Colors.transparent &&
+            backgroundImage == null
+        ? Colors.white
+        : config.effectiveBackgroundColor;
+    if ((backgroundColor.a * 255).round() > 0 || backgroundImage == null) {
+      final paint = Paint()..color = backgroundColor;
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
+    }
 
     if (!config.showNightModeColors && backgroundImage != null) {
       final img = backgroundImage!;

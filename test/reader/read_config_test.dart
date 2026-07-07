@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
 
@@ -30,6 +32,16 @@ void main() {
         expect(config.effectiveBackgroundImageOpacity, 0.72);
       },
     );
+
+    test('transparent background allows pure image background', () {
+      const config = ReadConfig(
+        backgroundColor: Color(0x00000000),
+        backgroundImagePath: 'D:\\books\\paper.png',
+        backgroundImageOpacity: 1,
+      );
+
+      expect(config.effectiveBackgroundImageOpacity, 1);
+    });
 
     test('theme preset applies typography and colors', () {
       const config = ReadConfig(

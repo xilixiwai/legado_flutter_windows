@@ -92,18 +92,18 @@ class _ReadViewState extends State<ReadView>
   @override
   void initState() {
     super.initState();
-    if (widget.flipStyle != PageFlipStyle.none) {
-      _animController = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 300),
-      );
-      _animController!.addListener(() => setState(() {}));
-      _animController!.addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _onAnimComplete();
-        }
-      });
-    }
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
+    _animController!.addListener(() {
+      if (mounted) setState(() {});
+    });
+    _animController!.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _onAnimComplete();
+      }
+    });
   }
 
   @override
@@ -400,11 +400,23 @@ class _ReadViewState extends State<ReadView>
 
   void _startAnimation(TextPage toPage, bool forward) {
     LogHelper.info('[动画] 开始翻页动画: style=${widget.flipStyle}, forward=$forward');
+    _animController?.duration = _animationDuration(widget.flipStyle);
     _animFromPage = widget.page;
     _animToPage = toPage;
     _isForward = forward;
     _isAnimating = true;
+    _animController?.reset();
     _animController?.forward();
+  }
+
+  Duration _animationDuration(PageFlipStyle style) {
+    return switch (style) {
+      PageFlipStyle.cover => const Duration(milliseconds: 320),
+      PageFlipStyle.slide => const Duration(milliseconds: 360),
+      PageFlipStyle.scroll => const Duration(milliseconds: 300),
+      PageFlipStyle.simulation => const Duration(milliseconds: 520),
+      PageFlipStyle.none => Duration.zero,
+    };
   }
 
   CustomPainter _buildPainter() {
@@ -661,8 +673,9 @@ class _AnimationPainter extends CustomPainter {
 
     switch (style) {
       case PageFlipStyle.slide:
-      case PageFlipStyle.simulation:
         _paintSlide(canvas, size, from, to);
+      case PageFlipStyle.simulation:
+        _paintSimulation(canvas, size, from, to);
       case PageFlipStyle.cover:
         _paintCover(canvas, size, from, to);
       case PageFlipStyle.scroll:
@@ -678,27 +691,26 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    from.paint(canvas, size);
+    final eased = Curves.easeOutCubic.transform(progress);
+    final direction = isForward ? 1.0 : -1.0;
 
     canvas.save();
-    if (isForward) {
-      // 下一页：新页从右侧滑入
-      canvas.translate(size.width * (1 - progress), 0);
-      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
-    } else {
-      // 上一页：新页从左侧滑入
-      canvas.translate(-size.width * (1 - progress), 0);
-      canvas.clipRect(
-        Rect.fromLTWH(
-          size.width * (1 - progress),
-          0,
-          size.width * progress,
-          size.height,
-        ),
-      );
-    }
+    canvas.translate(-direction * size.width * eased, 0);
+    from.paint(canvas, size);
+    canvas.restore();
+
+    canvas.save();
+    canvas.translate(direction * size.width * (1 - eased), 0);
     to.paint(canvas, size);
     canvas.restore();
+
+    _paintVerticalShadow(
+      canvas,
+      size,
+      isForward ? size.width * (1 - eased) : size.width * eased,
+      isForward,
+      opacity: 0.18 * (1 - (eased - 0.5).abs()).clamp(0.0, 1.0),
+    );
   }
 
   void _paintCover(
@@ -707,25 +719,28 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    from.paint(canvas, size);
+    final eased = Curves.easeOutCubic.transform(progress);
 
-    canvas.save();
-    if (isForward) {
-      canvas.translate(size.width * (1 - progress), 0);
-      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
+    if (!isForward) {
+      to.paint(canvas, size);
     } else {
-      canvas.translate(-size.width * (1 - progress), 0);
-      canvas.clipRect(
-        Rect.fromLTWH(
-          size.width * (1 - progress),
-          0,
-          size.width * progress,
-          size.height,
-        ),
-      );
+      from.paint(canvas, size);
     }
-    to.paint(canvas, size);
+
+    final movingPage = isForward ? to : from;
+    canvas.save();
+    final dx = isForward ? size.width * (1 - eased) : size.width * eased;
+    canvas.translate(dx, 0);
+    movingPage.paint(canvas, size);
     canvas.restore();
+
+    _paintVerticalShadow(
+      canvas,
+      size,
+      dx,
+      isForward,
+      opacity: 0.24 * (1 - eased).clamp(0.0, 1.0),
+    );
   }
 
   void _paintScroll(
@@ -744,6 +759,124 @@ class _AnimationPainter extends CustomPainter {
     canvas.translate(0, isForward ? size.height - dy : -size.height + dy);
     to.paint(canvas, size);
     canvas.restore();
+  }
+
+  void _paintSimulation(
+    Canvas canvas,
+    Size size,
+    TextPagePainter from,
+    TextPagePainter to,
+  ) {
+    final eased = Curves.easeInOutCubic.transform(progress);
+    final turnWidth = size.width * eased;
+    final leadingX = isForward ? size.width - turnWidth : turnWidth;
+
+    if (isForward) {
+      to.paint(canvas, size);
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, leadingX, size.height));
+      from.paint(canvas, size);
+      canvas.restore();
+    } else {
+      to.paint(canvas, size);
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTWH(leadingX, 0, size.width - leadingX, size.height),
+      );
+      from.paint(canvas, size);
+      canvas.restore();
+    }
+
+    final foldWidth = (size.width * 0.16 * (1 - eased)).clamp(18.0, 90.0);
+    final foldRect = isForward
+        ? Rect.fromLTWH(
+            (leadingX - foldWidth).clamp(0.0, size.width),
+            0,
+            foldWidth,
+            size.height,
+          )
+        : Rect.fromLTWH(
+            leadingX.clamp(0.0, size.width),
+            0,
+            foldWidth,
+            size.height,
+          );
+
+    final highlight = Paint()
+      ..shader = LinearGradient(
+        begin: isForward ? Alignment.centerLeft : Alignment.centerRight,
+        end: isForward ? Alignment.centerRight : Alignment.centerLeft,
+        colors: [
+          Colors.white.withValues(alpha: 0.02),
+          Colors.white.withValues(alpha: 0.28 * (1 - eased)),
+          Colors.black.withValues(alpha: 0.18 * (1 - eased)),
+        ],
+      ).createShader(foldRect);
+    canvas.drawRect(foldRect, highlight);
+
+    _paintVerticalShadow(
+      canvas,
+      size,
+      leadingX,
+      isForward,
+      opacity: 0.32 * (1 - (eased - 0.4).abs()).clamp(0.0, 1.0),
+    );
+
+    final curlPath = Path();
+    if (isForward) {
+      curlPath
+        ..moveTo(leadingX, 0)
+        ..quadraticBezierTo(
+          leadingX + foldWidth * 0.7,
+          size.height / 2,
+          leadingX,
+          size.height,
+        );
+    } else {
+      curlPath
+        ..moveTo(leadingX, 0)
+        ..quadraticBezierTo(
+          leadingX - foldWidth * 0.7,
+          size.height / 2,
+          leadingX,
+          size.height,
+        );
+    }
+    canvas.drawPath(
+      curlPath,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.18 * (1 - eased))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  void _paintVerticalShadow(
+    Canvas canvas,
+    Size size,
+    double x,
+    bool forward, {
+    required double opacity,
+  }) {
+    if (opacity <= 0) return;
+    final shadowWidth = (size.width * 0.055).clamp(18.0, 48.0);
+    final rect = forward
+        ? Rect.fromLTWH(
+            (x - shadowWidth).clamp(0.0, size.width),
+            0,
+            shadowWidth,
+            size.height,
+          )
+        : Rect.fromLTWH(x.clamp(0.0, size.width), 0, shadowWidth, size.height);
+    final shader = LinearGradient(
+      begin: forward ? Alignment.centerLeft : Alignment.centerRight,
+      end: forward ? Alignment.centerRight : Alignment.centerLeft,
+      colors: [
+        Colors.black.withValues(alpha: 0),
+        Colors.black.withValues(alpha: opacity),
+      ],
+    ).createShader(rect);
+    canvas.drawRect(rect, Paint()..shader = shader);
   }
 
   @override

@@ -60,6 +60,8 @@ class ReadConfig {
 
   double get effectiveBackgroundImageOpacity => backgroundImagePath == null
       ? backgroundImageOpacity.clamp(0.0, 1.0)
+      : backgroundColor == const Color(0x00000000)
+      ? backgroundImageOpacity.clamp(0.0, 1.0)
       : backgroundImageOpacity.clamp(
           0.0,
           ReaderDefaults.backgroundImageMaxReadableOpacity,

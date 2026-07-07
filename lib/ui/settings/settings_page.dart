@@ -787,18 +787,25 @@ class _SettingsPageState extends State<SettingsPage> {
         title: const Text('翻页动画'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: PageFlipStyle.values.map((style) {
-            return ListTile(
-              title: Text(_getFlipStyleName(style)),
-              onTap: () {
-                final config = context.read<ReadConfigProvider>();
-                config.updateGlobalConfig(
-                  config.globalConfig.copyWith(flipStyle: style),
+          children:
+              const [
+                PageFlipStyle.cover,
+                PageFlipStyle.slide,
+                PageFlipStyle.simulation,
+                PageFlipStyle.scroll,
+                PageFlipStyle.none,
+              ].map((style) {
+                return ListTile(
+                  title: Text(_getFlipStyleName(style)),
+                  onTap: () {
+                    final config = context.read<ReadConfigProvider>();
+                    config.updateGlobalConfig(
+                      config.globalConfig.copyWith(flipStyle: style),
+                    );
+                    Navigator.pop(ctx);
+                  },
                 );
-                Navigator.pop(ctx);
-              },
-            );
-          }).toList(),
+              }).toList(),
         ),
       ),
     );

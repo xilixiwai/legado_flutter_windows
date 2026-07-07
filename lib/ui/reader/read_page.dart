@@ -3894,7 +3894,11 @@ class _SettingsPanelState extends State<_SettingsPanel> {
 
   @override
   void dispose() {
-    widget.onConfigSaved?.call(_buildConfig());
+    final config = _buildConfig();
+    final onConfigSaved = widget.onConfigSaved;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onConfigSaved?.call(config);
+    });
     super.dispose();
   }
 
@@ -3925,13 +3929,28 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   double _normalizedBackgroundImageOpacity() {
     final max = _backgroundImagePath == null
         ? 1.0
+        : _backgroundColor == Colors.transparent
+        ? 1.0
         : ReaderDefaults.backgroundImageMaxReadableOpacity;
     return _backgroundImageOpacity.clamp(0.0, max).toDouble();
   }
 
+  void _setBackgroundColor(Color color) {
+    _backgroundColor = color;
+    if (color == Colors.transparent && _backgroundImagePath != null) {
+      _backgroundImageOpacity = 1.0;
+    } else if (_backgroundImagePath != null &&
+        _backgroundImageOpacity >
+            ReaderDefaults.backgroundImageMaxReadableOpacity) {
+      _backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity;
+    }
+  }
+
   void _setBackgroundImagePath(String? path) {
     _backgroundImagePath = path;
-    if (path != null &&
+    if (path != null && _backgroundColor == Colors.transparent) {
+      _backgroundImageOpacity = 1.0;
+    } else if (path != null &&
         _backgroundImageOpacity >
             ReaderDefaults.backgroundImageMaxReadableOpacity) {
       _backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity;
@@ -4172,6 +4191,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   Widget _buildColorStrip(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     final colors = <Color, String>{
+      Colors.transparent: '无色',
       ReaderColors.beige: '米黄',
       ReaderColors.white: '纯白',
       ReaderColors.lightGreen: '浅绿',
@@ -4195,7 +4215,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             return InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () {
-                setState(() => _backgroundColor = entry.key);
+                setState(() => _setBackgroundColor(entry.key));
                 _notifyPreview();
               },
               child: Container(
@@ -4211,12 +4231,26 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                 child: Column(
                   children: [
                     Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: entry.key,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
+                      child: entry.key == Colors.transparent
+                          ? Container(
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: Colors.grey.shade300),
+                              ),
+                              child: Icon(
+                                Icons.block,
+                                size: 18,
+                                color: Colors.grey[600],
+                              ),
+                            )
+                          : Container(
+                              decoration: BoxDecoration(
+                                color: entry.key,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -4379,8 +4413,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               label: '图片透明',
               value: _backgroundImageOpacity,
               min: 0.25,
-              max: ReaderDefaults.backgroundImageMaxReadableOpacity,
-              divisions: 10,
+              max: _backgroundColor == Colors.transparent
+                  ? 1.0
+                  : ReaderDefaults.backgroundImageMaxReadableOpacity,
+              divisions: _backgroundColor == Colors.transparent ? 15 : 10,
               display: (v) => '${(v * 100).round()}%',
               onChanged: (v) => setState(() => _backgroundImageOpacity = v),
             ),
@@ -4526,11 +4562,11 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             label: '翻页动画',
             value: _flipStyle,
             values: const {
-              PageFlipStyle.none: '无',
-              PageFlipStyle.slide: '滑动',
               PageFlipStyle.cover: '覆盖',
-              PageFlipStyle.scroll: '滚动',
+              PageFlipStyle.slide: '滑动',
               PageFlipStyle.simulation: '仿真',
+              PageFlipStyle.scroll: '滚动',
+              PageFlipStyle.none: '无',
             },
             onChanged: (v) => setState(() => _flipStyle = v),
           ),
@@ -4591,52 +4627,56 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     return Container(
       height: maxHeight,
       decoration: const BoxDecoration(
-        color: Color(0xFFF7F9FC),
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
-      child: DefaultTabController(
-        length: 3,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      '阅读设置',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+      child: Material(
+        color: const Color(0xFFF7F9FC),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+        clipBehavior: Clip.antiAlias,
+        child: DefaultTabController(
+          length: 3,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        '阅读设置',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: '关闭',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
-                  ),
+                    IconButton(
+                      tooltip: '关闭',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              const TabBar(
+                tabs: [
+                  Tab(text: '主题'),
+                  Tab(text: '排版'),
+                  Tab(text: '更多'),
                 ],
               ),
-            ),
-            const TabBar(
-              tabs: [
-                Tab(text: '主题'),
-                Tab(text: '排版'),
-                Tab(text: '更多'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _buildThemeTab(context),
-                  _buildTypographyTab(),
-                  _buildBehaviorTab(context),
-                ],
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _buildThemeTab(context),
+                    _buildTypographyTab(),
+                    _buildBehaviorTab(context),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

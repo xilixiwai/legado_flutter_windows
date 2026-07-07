@@ -341,7 +341,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
       return text;
     }
     if (stats.wordCountIsAccurate) {
-      return '$text（章节字数已全部统计）';
+      return text;
     }
     return '$text（已统计 ${stats.countedChapters}/${stats.totalChapters} 章）';
   }
@@ -777,7 +777,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
         if (stats.estimatedWordCount != null)
           ListTile(
             leading: const Icon(Icons.functions),
-            title: Text(stats.wordCountIsAccurate ? '准确字数' : '预计字数'),
+            title: const Text('字数'),
             subtitle: Text(_buildLocalWordCountText(stats)),
             dense: true,
           ),
@@ -1037,6 +1037,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
       }
     }
 
+    if (!mounted) return;
+
     if (!chapterProvider.canOpenChapterList) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1148,6 +1150,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
             tempProgress['chapterPos'] as int? ?? 0,
             tempProgress['chapterTitle'] as String?,
           );
+          if (!mounted) return;
           TempProgressManager().clear(bookUrl);
           LogHelper.info('[BookInfoPage] 临时进度已迁移到数据库: $bookUrl');
         }

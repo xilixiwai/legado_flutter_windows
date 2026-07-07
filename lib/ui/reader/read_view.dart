@@ -793,11 +793,18 @@ class _ScrollPreviewPainter extends CustomPainter {
     this.pageStartOffset = 0,
   });
 
-  TextPagePainter _makePainter(TextPage page, {int lineIdx = -1}) {
+  TextPagePainter _makePainter(
+    TextPage page, {
+    int lineIdx = -1,
+    bool drawBackground = false,
+    bool drawContent = true,
+  }) {
     return TextPagePainter(
       page: page,
       config: config,
       backgroundImage: backgroundImage,
+      drawBackground: drawBackground,
+      drawContent: drawContent,
       currentLineIndex: lineIdx,
       searchKeyword: searchKeyword,
       searchHitStartOffset: searchHitStartOffset,
@@ -819,6 +826,15 @@ class _ScrollPreviewPainter extends CustomPainter {
 
     final dy = offset.clamp(-size.height, size.height).toDouble();
 
+    _makePainter(
+      fromPage,
+      drawBackground: true,
+      drawContent: false,
+    ).paint(canvas, size);
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+
     canvas.save();
     canvas.translate(0, -dy);
     from.paint(canvas, size);
@@ -828,6 +844,8 @@ class _ScrollPreviewPainter extends CustomPainter {
     final targetDy = isForward ? size.height - dy : -size.height - dy;
     canvas.translate(0, targetDy);
     to.paint(canvas, size);
+    canvas.restore();
+
     canvas.restore();
 
     final boundaryY = isForward ? size.height - dy : -dy;

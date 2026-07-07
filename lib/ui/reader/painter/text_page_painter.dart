@@ -21,6 +21,8 @@ class TextPagePainter extends CustomPainter {
   final int? searchHitEndOffset;
   final int searchHighlightVersion;
   final int pageStartOffset;
+  final bool drawBackground;
+  final bool drawContent;
 
   TextPagePainter({
     required this.page,
@@ -37,12 +39,18 @@ class TextPagePainter extends CustomPainter {
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
+    this.drawBackground = true,
+    this.drawContent = true,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    _drawBackground(canvas, size);
-    _drawPageContent(canvas, size);
+    if (drawBackground) {
+      _drawBackground(canvas, size);
+    }
+    if (drawContent) {
+      _drawPageContent(canvas, size);
+    }
   }
 
   void _drawBackground(Canvas canvas, Size size) {
@@ -390,6 +398,8 @@ class TextPagePainter extends CustomPainter {
         oldDelegate.searchHitStartOffset != searchHitStartOffset ||
         oldDelegate.searchHitEndOffset != searchHitEndOffset ||
         oldDelegate.searchHighlightVersion != searchHighlightVersion ||
-        oldDelegate.pageStartOffset != pageStartOffset;
+        oldDelegate.pageStartOffset != pageStartOffset ||
+        oldDelegate.drawBackground != drawBackground ||
+        oldDelegate.drawContent != drawContent;
   }
 }

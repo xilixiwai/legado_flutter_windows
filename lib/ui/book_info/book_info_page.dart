@@ -1091,6 +1091,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
                     book: bookToUse,
                     source: widget.source,
                     initialChapterIndex: chapterIndex,
+                    initialPageIndex: chapterIndex == bookToUse.durChapterIndex
+                        ? bookToUse.durChapterPos
+                        : 0,
                   )
                 : ReadPage(
                     book: bookToUse,

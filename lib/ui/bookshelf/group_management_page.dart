@@ -410,7 +410,12 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
                 initialChapterIndex: book.durChapterIndex,
               )
             : isManga
-            ? MangaReaderPage(book: book, source: source)
+            ? MangaReaderPage(
+                book: book,
+                source: source,
+                initialChapterIndex: book.durChapterIndex,
+                initialPageIndex: book.durChapterPos,
+              )
             : ReadPage(book: book, source: source),
       ),
     );

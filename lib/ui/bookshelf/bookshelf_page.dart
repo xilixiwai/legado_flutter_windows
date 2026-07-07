@@ -791,7 +791,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
                 initialChapterIndex: bookToUse.durChapterIndex,
               )
             : isManga
-            ? MangaReaderPage(book: bookToUse, source: source)
+            ? MangaReaderPage(
+                book: bookToUse,
+                source: source,
+                initialChapterIndex: bookToUse.durChapterIndex,
+                initialPageIndex: bookToUse.durChapterPos,
+              )
             : ReadPage(book: bookToUse, source: source),
       ),
     );
@@ -1042,6 +1047,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
                     book: book,
                     source: source,
                     initialChapterIndex: chapterIndex,
+                    initialPageIndex: chapterIndex == book.durChapterIndex
+                        ? book.durChapterPos
+                        : 0,
                   )
                 : ReadPage(
                     book: book,

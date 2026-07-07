@@ -5,10 +5,13 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:async';
 import '../../config/app_constants.dart';
+import '../../data/database/app_database.dart' hide Book, BookSource;
+import '../../data/dao/cache_dao.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
 import '../../model/book_content.dart';
+import '../../providers/bookshelf_provider.dart';
 import '../../providers/chapter_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../utils/logger.dart';
@@ -84,6 +87,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // 读取配置
   late ReadConfigProvider _readConfig;
+  late BookshelfProvider _bookshelfProvider;
+  CacheDao? _cacheDao;
+  Timer? _progressSaveTimer;
 
   // 章节加载代数（用于取消过期的预加载请求）
   int _chapterLoadGeneration = 0;
@@ -96,6 +102,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
     // 初始化配置
     _readConfig = context.read<ReadConfigProvider>();
+    _bookshelfProvider = context.read<BookshelfProvider>();
+    _cacheDao = CacheDao(context.read<AppDatabase>());
     _loadConfigFromProvider();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -145,9 +153,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   @override
   void dispose() {
+    _saveProgressSync();
     _isDisposed = true;
     _debounceTimer?.cancel();
     _autoPageTimer?.cancel();
+    _progressSaveTimer?.cancel();
     final oldHorizontal = _horizontalPageController;
     final oldVertical = _verticalScrollController;
     _horizontalPageController = null;
@@ -176,6 +186,37 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   // ==================== 章节加载 ====================
+
+  void _scheduleProgressSave() {
+    if (_isDisposed || _chapters.isEmpty) return;
+    _progressSaveTimer?.cancel();
+    _progressSaveTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!_isDisposed) _saveProgressSync();
+    });
+  }
+
+  void _saveProgressSync() {
+    if (_chapters.isEmpty) return;
+    final chapterIndex = _currentChapterIndex.clamp(0, _chapters.length - 1);
+    final pageIndex = _imageUrls.isEmpty
+        ? _currentPageIndex
+        : _currentPageIndex.clamp(0, _imageUrls.length - 1);
+    final title = _chapters[chapterIndex].title;
+
+    try {
+      _bookshelfProvider.updateBookProgressSync(
+        widget.book.bookUrl,
+        chapterIndex,
+        pageIndex,
+        title,
+      );
+      LogHelper.info(
+        '[MangaReader] 保存进度: 章节=$chapterIndex, 页=$pageIndex, 标题=$title',
+      );
+    } catch (e) {
+      LogHelper.warning('[MangaReader] 保存进度失败', error: e);
+    }
+  }
 
   Future<void> _initChapters() async {
     if (_isDisposed) return;
@@ -265,6 +306,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               source: widget.source!,
               book: widget.book,
               chapter: chapter,
+              cacheDao: _cacheDao,
               forceRefresh: forceRefresh,
             ).timeout(
               Duration(seconds: MangaDefaults.imageLoadTimeout),
@@ -286,6 +328,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         }
 
         _chapterImageCache[chapterIndex] = imageUrls;
+        _chapters[chapterIndex] = chapter.copyWith(imageUrls: imageUrls);
         _updateState(chapterIndex, imageUrls, initialPage: initialPage);
       }
     } catch (e) {
@@ -317,6 +360,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       _errorMessage = null;
       _isEditingPage = false;
     });
+    _scheduleProgressSave();
 
     // 等图片列表重建完成后再定位，避免刷新时控制器尚未挂载导致回到第一页。
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -338,6 +382,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     setState(() {
       _currentPageIndex = index;
     });
+    _scheduleProgressSave();
 
     // 防抖处理：延迟预加载
     _debounceTimer?.cancel();
@@ -429,6 +474,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       _currentPageIndex = targetPage;
       _isEditingPage = false;
     });
+    _scheduleProgressSave();
     _preloadImagesAroundCurrentPage(targetPage);
   }
 
@@ -456,6 +502,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           setState(() {
             _currentPageIndex = _imageUrls.length - 1;
           });
+          _scheduleProgressSave();
         }
       });
     } else {
@@ -609,6 +656,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     setState(() {
       _currentPageIndex = nextIndex;
     });
+    _scheduleProgressSave();
 
     _debounceTimer?.cancel();
     _debounceTimer = Timer(
@@ -737,6 +785,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           source: widget.source!,
           book: widget.book,
           chapter: nextChapter,
+          cacheDao: _cacheDao,
         ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
 
         // 检查是否已切换章节
@@ -772,6 +821,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           source: widget.source!,
           book: widget.book,
           chapter: prevChapter,
+          cacheDao: _cacheDao,
         ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
 
         // 检查是否已切换章节

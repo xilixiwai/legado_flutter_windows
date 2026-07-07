@@ -58,6 +58,14 @@ class BookContentService {
     return 'rawhtml_$hash';
   }
 
+  static String imageCacheKey(String bookUrl, String chapterUrl) {
+    final hash = md5
+        .convert(utf8.encode('$bookUrl|$chapterUrl'))
+        .toString()
+        .substring(0, 12);
+    return 'image_$hash';
+  }
+
   /// 删除指定章节的持久化正文缓存
   static Future<void> deleteContentCache({
     required String bookUrl,
@@ -761,6 +769,37 @@ class BookContentService {
       return chapter.imageUrls;
     }
 
+    if (cacheDao != null) {
+      final key = imageCacheKey(book.bookUrl, chapter.url);
+      if (forceRefresh) {
+        await cacheDao.deleteCache(key);
+      } else {
+        final cached = await cacheDao.getCacheValue(key);
+        if (cached != null && cached.isNotEmpty) {
+          try {
+            final decoded = json.decode(cached);
+            if (decoded is List) {
+              final imageUrls = decoded
+                  .whereType<String>()
+                  .where((url) => url.trim().isNotEmpty)
+                  .toList();
+              if (imageUrls.isNotEmpty) {
+                Logger.module(
+                  'cache',
+                  '命中漫画图片缓存: ${chapter.title} (${imageUrls.length} 张)',
+                  tag: 'Cache',
+                );
+                return imageUrls;
+              }
+            }
+          } catch (e) {
+            Logger.warning('漫画图片缓存解析失败，重新请求: $key', tag: 'Cache', error: e);
+            await cacheDao.deleteCache(key);
+          }
+        }
+      }
+    }
+
     final contentRule = source.contentRule;
     if (contentRule == null) {
       Logger.warning(
@@ -822,6 +861,16 @@ class BookContentService {
         htmlContent,
         analyzeUrl.url,
       );
+
+      if (cacheDao != null && imageUrls.isNotEmpty) {
+        final key = imageCacheKey(book.bookUrl, chapter.url);
+        await cacheDao.saveCache(key, json.encode(imageUrls), 0);
+        Logger.module(
+          'cache',
+          '保存漫画图片缓存: ${chapter.title} (${imageUrls.length} 张)',
+          tag: 'Cache',
+        );
+      }
 
       return imageUrls;
     } catch (e, stackTrace) {

@@ -841,12 +841,33 @@ class _ScrollPreviewPainter extends CustomPainter {
     canvas.restore();
 
     canvas.save();
-    final targetDy = isForward ? size.height - dy : -size.height - dy;
-    canvas.translate(0, targetDy);
+    canvas.translate(0, _stackedPageOffset(size, dy));
     to.paint(canvas, size);
     canvas.restore();
 
     canvas.restore();
+  }
+
+  double _stackedPageOffset(Size size, double dy) {
+    final gap = config.actualLineHeight * 0.55;
+    if (isForward) {
+      final contentHeight = _pageContentHeight(fromPage);
+      return (contentHeight + gap - dy)
+          .clamp(-size.height, size.height)
+          .toDouble();
+    }
+    final previousHeight = _pageContentHeight(toPage);
+    return (-previousHeight - gap - dy)
+        .clamp(-size.height, size.height)
+        .toDouble();
+  }
+
+  double _pageContentHeight(TextPage page) {
+    if (page.lines.isEmpty) return 0;
+    return page.lines.fold<double>(
+      0,
+      (height, line) => height + line.topSpacing + line.lineHeight,
+    );
   }
 
   @override

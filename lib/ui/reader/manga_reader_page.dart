@@ -502,6 +502,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
       final delta = event.scrollDelta.dy;
+      if (_pageMode == MangaPageMode.verticalScroll) {
+        _scrollVertical(delta);
+        return;
+      }
       if (delta > 0) {
         _goToNextPage();
       } else if (delta < 0) {
@@ -928,6 +932,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   /// 垂直滚动模式
   Widget _buildVerticalScrollView() {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapUp: _handleTapRegion,
       child: ListView.builder(
         controller: _verticalScrollController,
@@ -943,6 +948,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   /// 水平翻页模式
   Widget _buildHorizontalPageView() {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapUp: _handleTapRegion,
       child: PageView.builder(
         controller: _horizontalPageController,

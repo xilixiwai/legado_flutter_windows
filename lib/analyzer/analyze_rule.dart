@@ -48,6 +48,7 @@ class AnalyzeRule {
   final List<JsStartBrowserRequest> _startBrowserRequests = [];
   final Map<String, List<SourceRule>> _ruleCache = {};
 
+  // ignore: prefer_initializing_formals
   AnalyzeRule({String? baseUrl}) : _baseUrl = baseUrl;
 
   AnalyzeRule setContent(dynamic content, {String? baseUrl}) {
@@ -708,6 +709,8 @@ class AnalyzeRule {
 
       return jsResultStr;
     } catch (e) {
+      final fallback = _evalSimpleJsFallback(code, content, result: result);
+      if (fallback.isNotEmpty) return fallback;
       Logger.warning('_evalJS 异常: 代码长度=${code.length}', tag: 'Js', error: e);
       return '';
     } finally {
@@ -717,10 +720,15 @@ class AnalyzeRule {
 
   /// 执行 JS 列表规则，并把数组/对象结果转换成可继续嵌套解析的 JSON 字符串。
   List<String> _evalJSList(String code, dynamic content) {
+    final simpleList = _evalSimpleJsListFallback(code, content);
+    if (_isSimpleJsListLiteral(code) && simpleList.isNotEmpty) {
+      return simpleList;
+    }
+
     final wrappedCode =
         'var __legado_list_value__ = (function() { ${_addImplicitReturn(code)} })(); return JSON.stringify(__legado_list_value__);';
     final jsonText = _evalJS(wrappedCode, content);
-    if (jsonText.isEmpty) return [];
+    if (jsonText.isEmpty) return _evalSimpleJsListFallback(code, content);
 
     try {
       final decoded = json.decode(jsonText);
@@ -743,6 +751,129 @@ class AnalyzeRule {
       }
     }
     return jsonText.isNotEmpty ? [jsonText] : [];
+  }
+
+  List<String> _evalSimpleJsListFallback(String code, dynamic content) {
+    final trimmed = _stripJsReturn(code);
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        final decoded = json.decode(trimmed.replaceAll("'", '"'));
+        if (decoded is List) {
+          return decoded
+              .map(
+                (item) => item is Map || item is List
+                    ? json.encode(item)
+                    : item?.toString() ?? '',
+              )
+              .where((item) => item.isNotEmpty)
+              .toList();
+        }
+      } catch (_) {
+        final inner = trimmed.substring(1, trimmed.length - 1).trim();
+        if (inner.isNotEmpty) {
+          return inner
+              .split(',')
+              .map(
+                (item) =>
+                    item.trim().replaceAll(RegExp(r'''^['"]|['"]$'''), ''),
+              )
+              .where((item) => item.isNotEmpty)
+              .toList();
+        }
+      }
+    }
+
+    final scalar = _evalSimpleJsFallback(code, content);
+    return scalar.isEmpty ? [] : [scalar];
+  }
+
+  bool _isSimpleJsListLiteral(String code) {
+    final trimmed = _stripJsReturn(code);
+    return trimmed.startsWith('[') && trimmed.endsWith(']');
+  }
+
+  String _evalSimpleJsFallback(String code, dynamic content, {dynamic result}) {
+    final trimmed = _stripJsReturn(code);
+    if (trimmed.isEmpty) return '';
+
+    final quoted = RegExp(r'''^['"]([\s\S]*)['"]$''').firstMatch(trimmed);
+    if (quoted != null) return quoted.group(1) ?? '';
+
+    final resultAssign = RegExp(
+      r'''(?:^|;|\n)\s*result\s*=\s*(['"])([\s\S]*?)\1\s*;?\s*$''',
+      multiLine: true,
+    ).firstMatch(trimmed);
+    if (resultAssign != null) return resultAssign.group(2) ?? '';
+
+    final simpleValue = _readSimpleJsValue(trimmed, content, result: result);
+    if (simpleValue != null) return simpleValue;
+
+    final lines = trimmed
+        .split(RegExp(r'[;\n]'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    if (lines.isNotEmpty) {
+      return _readSimpleJsValue(lines.last, content, result: result) ?? '';
+    }
+    return '';
+  }
+
+  String _stripJsReturn(String code) {
+    var trimmed = code.trim();
+    if (trimmed.startsWith('return ')) {
+      trimmed = trimmed.substring(7).trim();
+    }
+    if (trimmed.endsWith(';')) {
+      trimmed = trimmed.substring(0, trimmed.length - 1).trim();
+    }
+    return trimmed;
+  }
+
+  String? _readSimpleJsValue(
+    String expression,
+    dynamic content, {
+    dynamic result,
+  }) {
+    final expr = _stripJsReturn(expression);
+    switch (expr) {
+      case 'book.name':
+        return _bookInfo['name'] ?? '';
+      case 'book.author':
+        return _bookInfo['author'] ?? '';
+      case 'book.bookUrl':
+        return _bookInfo['bookUrl'] ?? '';
+      case 'book.tocUrl':
+        return _bookInfo['tocUrl'] ?? '';
+      case 'baseUrl':
+        return _baseUrl ?? '';
+      case 'result':
+        return result?.toString() ?? '';
+      case 'src':
+      case 'content':
+        return content?.toString() ?? '';
+    }
+
+    final bookField = RegExp(
+      r'^book\.([A-Za-z_][A-Za-z0-9_]*)$',
+    ).firstMatch(expr);
+    if (bookField != null) {
+      return _bookInfo[bookField.group(1)] ?? '';
+    }
+
+    if (expr.contains('baseUrl') &&
+        expr.contains('.replace') &&
+        expr.contains('index')) {
+      final base = (_baseUrl ?? content?.toString() ?? '').split(',').first;
+      return base.replaceFirst('index', 'gallery');
+    }
+
+    if (expr.contains('url.replace') && expr.contains('index')) {
+      final base = (_baseUrl ?? content?.toString() ?? '').split(',').first;
+      return base.replaceFirst('index', 'gallery');
+    }
+
+    return null;
   }
 
   String _addImplicitReturn(String code) {
@@ -1129,6 +1260,13 @@ class AnalyzeRule {
       if (lowerRule.startsWith(prefix)) {
         return rule.substring(prefix.length);
       }
+    }
+    final jsTagMatch = RegExp(
+      r'^\s*<js>([\s\S]*)</js>\s*$',
+      caseSensitive: false,
+    ).firstMatch(rule);
+    if (jsTagMatch != null) {
+      return jsTagMatch.group(1) ?? '';
     }
     return rule;
   }

@@ -223,6 +223,67 @@ return '直链:' + videoUrl;
       );
 
       test(
+        'pure js tag element list returns virtual chapters',
+        () {
+          rule.setContent('<html></html>');
+
+          final result = rule.getElementHtmlList('<js>[1]</js>');
+
+          expect(result, ['1']);
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test('simple pure js tag element list has a fallback', () {
+        rule.setContent('<html></html>');
+
+        final result = rule.getElementHtmlList('<js>[1]</js>');
+
+        expect(result, ['1']);
+      });
+
+      test(
+        'pure js tag can read injected book in nested field rules',
+        () {
+          rule
+            ..setContent('1')
+            ..setBook({'name': 'Demo Book'});
+
+          final result = rule.getString('<js>book.name</js>');
+
+          expect(result, 'Demo Book');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test('simple pure js tag can read injected book through fallback', () {
+        rule
+          ..setContent('1')
+          ..setBook({'name': 'Demo Book'});
+
+        final result = rule.getString('<js>book.name</js>');
+
+        expect(result, 'Demo Book');
+      });
+
+      test(
+        'simple pure js tag can derive gallery url from baseUrl fallback',
+        () {
+          final rule = AnalyzeRule(
+            baseUrl: 'https://www.wn06.cfd/photos-index-aid-369744.html',
+          )..setContent('1');
+
+          final result = rule.getString('''<js>
+num=String(baseUrl).match(/\\d+.html/)[0].split('.')[0];
+url=String(baseUrl).split(',')[0];
+url.replace('index','gallery');
+</js>''');
+
+          expect(result, 'https://www.wn06.cfd/photos-gallery-aid-369744.html');
+        },
+      );
+
+      test(
         'JS element list returns JSON items for nested rules',
         () {
           rule.setContent('<html></html>');

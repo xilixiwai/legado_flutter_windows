@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/painting.dart';
 import '../page_entities/text_page.dart';
 import '../page_entities/text_line.dart';
@@ -217,15 +216,16 @@ class PageProvider {
 
       final isTitle = _isTitle(trimmed);
       double spacing;
+      final normalSpacing = _effectiveParagraphSpacing();
       if (isFirst) {
         spacing = 0;
         isFirst = false;
       } else if (isTitle) {
-        spacing = config.paragraphSpacing * config.fontSize * 1.5;
+        spacing = _effectiveParagraphSpacing(title: true);
       } else if (consecutiveEmpty > 0) {
-        spacing = config.paragraphSpacing * config.fontSize;
+        spacing = normalSpacing;
       } else {
-        spacing = config.paragraphSpacing * config.fontSize;
+        spacing = normalSpacing;
       }
       consecutiveEmpty = 0;
 
@@ -239,6 +239,12 @@ class PageProvider {
     }
 
     return paragraphs;
+  }
+
+  double _effectiveParagraphSpacing({bool title = false}) {
+    final raw = config.paragraphSpacing * config.fontSize * (title ? 1.5 : 1.0);
+    final maxSpacing = config.actualLineHeight * (title ? 0.75 : 0.55);
+    return raw.clamp(0.0, maxSpacing);
   }
 
   bool _isTitle(String text) {
@@ -375,6 +381,7 @@ class PageProvider {
     }
     final effectiveBold = isBold || config.fontBold;
     final effectiveItalic = isItalic || config.fontItalic;
+    // ignore: unnecessary_brace_in_string_interps
     final key = '${code}_${fontSize}_${config.fontFamily}_${config.letterSpacing}_${effectiveBold}_${effectiveItalic}';
     return _charWidthCache.putIfAbsent(key, () {
       final textPainter = TextPainter(

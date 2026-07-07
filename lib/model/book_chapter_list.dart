@@ -442,6 +442,7 @@ class BookChapterListService {
       final rule = AnalyzeRule(
         baseUrl: book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl,
       );
+      final listBaseUrl = book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl;
       rule.setContent(content);
       rule.setBook(_bookToJsMap(book));
 
@@ -500,8 +501,16 @@ class BookChapterListService {
               );
             }
           } else {
-            final chapterRule = AnalyzeRule(baseUrl: book.tocUrl);
+            final chapterRule = AnalyzeRule(baseUrl: listBaseUrl);
             chapterRule.setContent(chapterElement);
+            chapterRule.setBook(_bookToJsMap(book));
+            chapterRule.setChapter({
+              'title': '',
+              'url': '',
+              'baseUrl': listBaseUrl,
+              'bookUrl': book.bookUrl,
+              'index': '$i',
+            });
 
             chapterName = _extractField(
               chapterRule,
@@ -527,8 +536,15 @@ class BookChapterListService {
 
           chapterName = TextSanitizer.sourceDisplayText(chapterName).trim();
 
-          if (chapterUrl.isNotEmpty) {
-            final absoluteUrl = _getAbsoluteUrl(chapterUrl, book.tocUrl);
+          final effectiveChapterUrl = chapterUrl.isNotEmpty
+              ? chapterUrl
+              : listBaseUrl;
+
+          if (effectiveChapterUrl.isNotEmpty && chapterName.isNotEmpty) {
+            final absoluteUrl = _getAbsoluteUrl(
+              effectiveChapterUrl,
+              listBaseUrl,
+            );
             if (absoluteUrl.isEmpty) {
               skipCount++;
               continue;
@@ -538,7 +554,7 @@ class BookChapterListService {
               BookChapter(
                 url: absoluteUrl,
                 title: chapterName.isNotEmpty ? chapterName : '第${i + 1}章',
-                baseUrl: book.tocUrl,
+                baseUrl: listBaseUrl,
                 bookUrl: book.bookUrl,
                 index: chapters.length,
                 isVip: isVip == 'true' || isVip == '1',

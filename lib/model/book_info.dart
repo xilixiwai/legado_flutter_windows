@@ -249,6 +249,9 @@ class BookInfoService {
   /// 验证书名是否有效
   static bool _isValidBookName(String? name) {
     if (name == null || name.isEmpty) return false;
+    if (name == '未知书名' || name.toLowerCase() == 'unknown book') {
+      return false;
+    }
     if (name.length < 2 || name.length > 50) return false;
 
     // 排除常见的错误匹配

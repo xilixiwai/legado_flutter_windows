@@ -35,10 +35,13 @@ class VideoPlayerPage extends StatefulWidget {
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
 }
 
+enum _VideoPlaybackMode { sitePage, directMedia }
+
 class _VideoPlayerPageState extends State<VideoPlayerPage> {
   final WebviewController _controller = WebviewController();
   StreamSubscription<LoadingState>? _loadingSubscription;
   StreamSubscription<WebErrorStatus>? _loadErrorSubscription;
+  Timer? _loadingOverlayTimer;
 
   CacheDao? _cacheDao;
   AppDatabase? _database;
@@ -51,6 +54,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   String? _errorMessage;
   String? _videoUrl;
   String? _pageUrl;
+  _VideoPlaybackMode _playbackMode = _VideoPlaybackMode.sitePage;
 
   BookChapter? get _currentChapter =>
       _chapters.isEmpty ? null : _chapters[_currentChapterIndex];
@@ -92,6 +96,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       }
       _loadingSubscription = _controller.loadingState.listen((state) {
         if (!mounted) return;
+        LogHelper.debug('[Video] WebView loadingState=${state.name}');
+        if (state == LoadingState.loading) {
+          _scheduleLoadingOverlayFallback();
+        } else {
+          _loadingOverlayTimer?.cancel();
+        }
         setState(() => _isLoadingPage = state == LoadingState.loading);
       });
       _loadErrorSubscription = _controller.onLoadError.listen((status) {
@@ -161,7 +171,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       }
 
       final chapterUrl = chapter.url.trim();
-      final playPageUrl = !_isDirectMediaUrl(chapterUrl) ? chapterUrl : null;
+      final canUseSitePage = !_isDirectMediaUrl(chapterUrl);
+      final playPageUrl =
+          canUseSitePage && _playbackMode == _VideoPlaybackMode.sitePage
+          ? chapterUrl
+          : null;
       if (playPageUrl != null && playPageUrl.isNotEmpty) {
         LogHelper.info('[Video] 使用站点页面播放: page=$playPageUrl, media=$url');
         await _loadSitePlayer(playPageUrl);
@@ -186,6 +200,27 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   Future<void> _loadSitePlayer(String pageUrl) async {
     await _controller.loadUrl(pageUrl);
   }
+
+  void _scheduleLoadingOverlayFallback() {
+    _loadingOverlayTimer?.cancel();
+    _loadingOverlayTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !_isLoadingPage) return;
+      LogHelper.debug('[Video] WebView loading overlay hidden by timeout');
+      setState(() => _isLoadingPage = false);
+    });
+  }
+
+  Future<void> _togglePlaybackMode() async {
+    if (_isLoading) return;
+    setState(() {
+      _playbackMode = _playbackMode == _VideoPlaybackMode.sitePage
+          ? _VideoPlaybackMode.directMedia
+          : _VideoPlaybackMode.sitePage;
+    });
+    await _loadCurrentChapter();
+  }
+
+  String get _playbackModeLabel => _pageUrl == null ? '直链播放' : '站点播放';
 
   bool _isDirectMediaUrl(String url) {
     final lower = url.toLowerCase();
@@ -281,6 +316,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   @override
   void dispose() {
     _saveProgress();
+    _loadingOverlayTimer?.cancel();
     _loadingSubscription?.cancel();
     _loadErrorSubscription?.cancel();
     _controller.dispose();
@@ -320,6 +356,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       context,
                     ).showSnackBar(const SnackBar(content: Text('已复制视频地址')));
                   },
+          ),
+          IconButton(
+            tooltip: _playbackMode == _VideoPlaybackMode.sitePage
+                ? '当前$_playbackModeLabel，切换到直链播放'
+                : '当前$_playbackModeLabel，切换到站点播放',
+            icon: Icon(
+              _playbackMode == _VideoPlaybackMode.sitePage
+                  ? Icons.play_circle_outline
+                  : Icons.web_asset,
+            ),
+            onPressed: _isInitialized && !_isLoading
+                ? _togglePlaybackMode
+                : null,
           ),
         ],
       ),
@@ -367,9 +416,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       children: [
         Webview(_controller),
         if (_isLoading || _isLoadingPage)
-          Container(
-            color: Colors.black54,
-            child: const Center(child: CircularProgressIndicator()),
+          IgnorePointer(
+            child: Container(
+              color: Colors.black54,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
           ),
       ],
     );
@@ -407,7 +458,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   _chapters.isEmpty
                       ? ''
                       : '${_currentChapterIndex + 1}/${_chapters.length}'
-                            '${_pageUrl == null ? ' · 直链播放' : ' · 站点播放'}',
+                            ' · $_playbackModeLabel',
                   style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
                 ),
               ],

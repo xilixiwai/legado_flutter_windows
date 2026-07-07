@@ -54,7 +54,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   String? _errorMessage;
   String? _videoUrl;
   String? _pageUrl;
-  _VideoPlaybackMode _playbackMode = _VideoPlaybackMode.sitePage;
+  _VideoPlaybackMode _playbackMode = _VideoPlaybackMode.directMedia;
 
   BookChapter? get _currentChapter =>
       _chapters.isEmpty ? null : _chapters[_currentChapterIndex];
@@ -87,9 +87,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       _cacheDao = CacheDao(db);
 
       await _controller.initialize();
-      await _controller.setPopupWindowPolicy(
-        WebviewPopupWindowPolicy.sameWindow,
-      );
+      await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
       final userAgent = _sourceUserAgent(source);
       if (userAgent != null && userAgent.isNotEmpty) {
         await _controller.setUserAgent(userAgent);
@@ -254,7 +252,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Future<void> _loadPlayerHtml(String videoUrl, String title) async {
-    final html = _buildPlayerHtml(videoUrl, title);
+    final html = _buildPlayerHtml(
+      videoUrl,
+      title,
+      pageUrl: _currentChapter?.url,
+    );
     try {
       await (_controller as dynamic).loadStringContent(html);
     } catch (_) {
@@ -478,14 +480,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     );
   }
 
-  String _buildPlayerHtml(String videoUrl, String title) {
+  String _buildPlayerHtml(String videoUrl, String title, {String? pageUrl}) {
     final encodedUrl = jsonEncode(videoUrl);
     final encodedTitle = jsonEncode(TextSanitizer.displayText(title));
+    final encodedPageUrl = jsonEncode(pageUrl ?? '');
     return '''
 <!doctype html>
 <html>
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     html, body {
@@ -532,13 +536,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     <video id="video" controls autoplay playsinline></video>
   </div>
   <div id="message"></div>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <script>
     const videoUrl = $encodedUrl;
     const title = $encodedTitle;
+    const pageUrl = $encodedPageUrl;
     document.title = title || 'Video';
     const video = document.getElementById('video');
     const message = document.getElementById('message');
+    const hlsScriptUrls = [
+      'https://cdn.jsdelivr.net/npm/hls.js@latest',
+      'https://unpkg.com/hls.js@latest',
+      'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.18/hls.min.js'
+    ];
 
     function showMessage(text) {
       message.textContent = text;
@@ -550,15 +559,40 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       video.play().catch(() => {});
     }
 
-    try {
+    function loadScript(url) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = url;
+        script.async = true;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+      });
+    }
+
+    async function ensureHls() {
+      if (window.Hls) return true;
+      for (const url of hlsScriptUrls) {
+        try {
+          await loadScript(url);
+          if (window.Hls) return true;
+        } catch (_) {}
+      }
+      return false;
+    }
+
+    async function boot() {
       if (videoUrl.toLowerCase().includes('.m3u8')) {
         if (video.canPlayType('application/vnd.apple.mpegurl')) {
           playDirect();
-        } else if (window.Hls && Hls.isSupported()) {
+        } else if (await ensureHls() && Hls.isSupported()) {
           const hls = new Hls({
             enableWorker: true,
             lowLatencyMode: true,
-            backBufferLength: 90
+            backBufferLength: 90,
+            manifestLoadingMaxRetry: 3,
+            levelLoadingMaxRetry: 3,
+            fragLoadingMaxRetry: 3
           });
           hls.loadSource(videoUrl);
           hls.attachMedia(video);
@@ -567,19 +601,23 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           });
           hls.on(Hls.Events.ERROR, (_, data) => {
             if (data && data.fatal) {
-              showMessage('播放失败，可能是站点限制了跨域或防盗链。视频地址：' + videoUrl);
+              const fallback = pageUrl ? '。可切换到站点播放兜底。' : '。';
+              showMessage('直链播放失败，可能是跨域、防盗链或分片地址限制' + fallback + '视频地址：' + videoUrl);
             }
           });
         } else {
-          showMessage('当前 WebView 不支持 HLS 播放。视频地址：' + videoUrl);
+          const fallback = pageUrl ? '，可切换到站点播放兜底' : '';
+          showMessage('当前 WebView 无法加载 HLS 播放器' + fallback + '。视频地址：' + videoUrl);
           playDirect();
         }
       } else {
         playDirect();
       }
-    } catch (error) {
-      showMessage('播放器初始化失败：' + error + '。视频地址：' + videoUrl);
     }
+
+    boot().catch((error) => {
+      showMessage('播放器初始化失败：' + error + '。视频地址：' + videoUrl);
+    });
   </script>
 </body>
 </html>

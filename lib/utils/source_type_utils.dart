@@ -72,10 +72,15 @@ class SourceTypeUtils {
 
   static bool looksLikeVideoUrl(String? url) {
     if (url == null || url.trim().isEmpty) return false;
-    final lower = url.toLowerCase();
+    var value = url;
+    try {
+      value = Uri.decodeFull(url);
+    } catch (_) {
+      value = url;
+    }
+    final lower = value.toLowerCase();
     return lower.contains('/video/') ||
         lower.contains('/vod/') ||
-        lower.contains('/play/') ||
         lower.contains('.m3u8') ||
         lower.contains('.mp4') ||
         lower.contains('.flv') ||
@@ -86,20 +91,40 @@ class SourceTypeUtils {
 
   static List<String> extractVideoUrls(String? content) {
     if (content == null || content.isEmpty) return const [];
+    final urls = <String>[];
+    final seen = <String>{};
+
+    void addUrl(String rawUrl) {
+      var url = rawUrl.replaceAll(r'\/', '/');
+      try {
+        if (url.contains('%2F') || url.contains('%2f')) {
+          url = Uri.decodeFull(url);
+        }
+      } catch (_) {
+        // Keep the original candidate if percent decoding is malformed.
+      }
+      url = url.replaceAll(RegExp(r'[)\],.!?]+$'), '');
+      final uri = Uri.tryParse(url);
+      if (uri == null || !uri.hasScheme) return;
+      if (!looksLikeVideoUrl(url)) return;
+      if (seen.add(url)) urls.add(url);
+    }
+
+    final normalizedContent = content.replaceAll(r'\/', '/');
     final matches = RegExp(
       r'''https?://[^\s"'<>，。；;]+''',
       caseSensitive: false,
-    ).allMatches(content);
-
-    final urls = <String>[];
-    final seen = <String>{};
+    ).allMatches(normalizedContent);
     for (final match in matches) {
-      var url = match.group(0) ?? '';
-      url = url.replaceAll(RegExp(r'[)\],.!?]+$'), '');
-      final uri = Uri.tryParse(url);
-      if (uri == null || !uri.hasScheme) continue;
-      if (!looksLikeVideoUrl(url)) continue;
-      if (seen.add(url)) urls.add(url);
+      addUrl(match.group(0) ?? '');
+    }
+
+    final encodedMatches = RegExp(
+      r'''https?%3A%2F%2F[^\s"'<>，。；;]+''',
+      caseSensitive: false,
+    ).allMatches(content);
+    for (final match in encodedMatches) {
+      addUrl(match.group(0) ?? '');
     }
     return urls;
   }

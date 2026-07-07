@@ -8,6 +8,7 @@ import '../../data/entities/book_group.dart';
 import '../../data/entities/book.dart';
 import '../../providers/book_source_provider.dart';
 import '../../utils/source_type_utils.dart';
+import '../reader/manga_reader_page.dart';
 import '../reader/read_page.dart';
 import '../reader/video_player_page.dart';
 
@@ -308,11 +309,14 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
       source = sourceProvider.sources.where((s) => s.bookSourceUrl == book.origin).firstOrNull;
     }
     final isVideo = SourceTypeUtils.isVideoBook(book: book, source: source);
+    final isManga = SourceTypeUtils.isMangaBook(book, source);
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => isVideo
             ? VideoPlayerPage(book: book, source: source)
+            : isManga
+            ? MangaReaderPage(book: book, source: source)
             : ReadPage(book: book, source: source),
       ),
     );
@@ -335,7 +339,9 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
             validator: (value) {
               if (value == null || value.trim().isEmpty) return '请输入分组名称';
               if (value.trim().length > 20) return '名称不能超过20个字符';
-              if (_allGroups.any((g) => g.groupName == value.trim())) return '分组名称已存在';
+              if (_allGroups.any((g) => g.groupName == value.trim())) {
+                return '分组名称已存在';
+              }
               return null;
             },
           ),
@@ -471,7 +477,9 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
     if (group.groupId == BookGroup.idAll) return Icons.library_books;
     if (group.groupId == BookGroup.idLocal) return Icons.computer;
     if (group.groupId == BookGroup.idAudio) return Icons.headphones;
-    if (group.groupId == BookGroup.idOnlineUngrouped) return Icons.cloud_outlined;
+    if (group.groupId == BookGroup.idOnlineUngrouped) {
+      return Icons.cloud_outlined;
+    }
     if (group.groupId == BookGroup.idLocalUngrouped) return Icons.folder_off;
     if (group.groupId == BookGroup.idUpdateFailed) return Icons.error_outline;
     return Icons.folder;

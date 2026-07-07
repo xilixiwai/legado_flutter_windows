@@ -13,6 +13,7 @@ import '../../utils/logger.dart';
 import '../../utils/source_type_utils.dart';
 import '../book_info/book_info_page.dart';
 import '../book_info/chapter_list_page.dart';
+import '../reader/manga_reader_page.dart';
 import '../reader/read_page.dart';
 import '../reader/video_player_page.dart';
 
@@ -774,10 +775,13 @@ class _BookshelfPageState extends State<BookshelfPage> {
       book: bookToUse,
       source: source,
     );
+    final isManga = SourceTypeUtils.isMangaBook(bookToUse, source);
     navigator.push(
       MaterialPageRoute(
         builder: (_) => isVideo
             ? VideoPlayerPage(book: bookToUse, source: source)
+            : isManga
+            ? MangaReaderPage(book: bookToUse, source: source)
             : ReadPage(book: bookToUse, source: source),
       ),
     );
@@ -1013,11 +1017,18 @@ class _BookshelfPageState extends State<BookshelfPage> {
     ).then((chapterIndex) {
       if (chapterIndex != null && mounted) {
         final isVideo = SourceTypeUtils.isVideoBook(book: book, source: source);
+        final isManga = SourceTypeUtils.isMangaBook(book, source);
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => isVideo
                 ? VideoPlayerPage(
+                    book: book,
+                    source: source,
+                    initialChapterIndex: chapterIndex,
+                  )
+                : isManga
+                ? MangaReaderPage(
                     book: book,
                     source: source,
                     initialChapterIndex: chapterIndex,

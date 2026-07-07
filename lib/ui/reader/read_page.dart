@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -3677,6 +3678,8 @@ class _ReadPageState extends State<ReadPage> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
       builder: (context) => _SettingsPanel(
         config: _config,
         onConfigPreview: (newConfig) {
@@ -3762,6 +3765,18 @@ class _SettingsPanel extends StatefulWidget {
   State<_SettingsPanel> createState() => _SettingsPanelState();
 }
 
+class _ReaderSettingsScrollBehavior extends MaterialScrollBehavior {
+  const _ReaderSettingsScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+  };
+}
+
 class _SettingsPanelState extends State<_SettingsPanel> {
   late double _fontSize;
   late double _lineHeight;
@@ -3775,11 +3790,14 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   late Color _backgroundColor;
   late Color _textColor;
   late String? _backgroundImagePath;
+  late double _backgroundImageOpacity;
   late PageFlipStyle _flipStyle;
+  late ProgressDisplay _progressDisplay;
   late bool _enableTextStyles;
   late bool _fontBold;
   late bool _fontItalic;
   late int _preloadCount;
+  bool _didSyncInitialImagePreset = false;
 
   @override
   void initState() {
@@ -3796,7 +3814,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     _backgroundColor = widget.config.backgroundColor;
     _textColor = widget.config.textColor;
     _backgroundImagePath = widget.config.backgroundImagePath;
+    _backgroundImageOpacity = widget.config.backgroundImageOpacity;
     _flipStyle = widget.config.flipStyle;
+    _progressDisplay = widget.config.progressDisplay;
     _enableTextStyles = widget.config.enableTextStyles;
     _fontBold = widget.config.fontBold;
     _fontItalic = widget.config.fontItalic;
@@ -3804,8 +3824,21 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didSyncInitialImagePreset) return;
+    _didSyncInitialImagePreset = true;
+    final path = _backgroundImagePath;
+    if (path != null && path.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<ReadConfigProvider>().addBackgroundImagePreset(path);
+      });
+    }
+  }
+
+  @override
   void dispose() {
-    // 关闭面板时保存配置
     widget.onConfigSaved?.call(_buildConfig());
     super.dispose();
   }
@@ -3821,10 +3854,12 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       backgroundColor: _backgroundColor,
       textColor: _textColor,
       backgroundImagePath: _backgroundImagePath,
+      backgroundImageOpacity: _backgroundImageOpacity,
       pagePaddingHorizontal: _pagePaddingHorizontal,
       pagePaddingVertical: _pagePaddingVertical,
       rememberPosition: _rememberPosition,
       flipStyle: _flipStyle,
+      progressDisplay: _progressDisplay,
       enableTextStyles: _enableTextStyles,
       fontBold: _fontBold,
       fontItalic: _fontItalic,
@@ -3855,485 +3890,664 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     _notifyPreview();
   }
 
+  Future<void> _pickBackgroundImage() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
+    );
+    final path = result?.files.single.path;
+    if (!mounted || path == null || path.trim().isEmpty) return;
+    await context.read<ReadConfigProvider>().addBackgroundImagePreset(path);
+    if (!mounted) return;
+    setState(() => _backgroundImagePath = path);
+    _notifyPreview();
+  }
+
+  Widget _buildHorizontalScroller({required Widget child}) {
+    return ScrollConfiguration(
+      behavior: const _ReaderSettingsScrollBehavior(),
+      child: child,
+    );
+  }
+
+  Widget _buildSectionTitle(String title, {String? subtitle}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSettingGroup(List<Widget> children) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(children: children),
+    );
+  }
+
+  Widget _buildSliderRow({
+    required String label,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+    String Function(double value)? display,
+  }) {
+    final text = display?.call(value) ?? value.toStringAsFixed(1);
+    return Row(
+      children: [
+        SizedBox(
+          width: 76,
+          child: Text(label, style: const TextStyle(fontSize: 13)),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            divisions: divisions,
+            label: text,
+            onChanged: (v) {
+              onChanged(v);
+              _notifyPreview();
+            },
+          ),
+        ),
+        SizedBox(
+          width: 44,
+          child: Text(
+            text,
+            textAlign: TextAlign.right,
+            style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSwitchRow({
+    required String label,
+    String? subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return SwitchListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(label, style: const TextStyle(fontSize: 13)),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle, style: const TextStyle(fontSize: 12)),
+      value: value,
+      onChanged: (v) {
+        onChanged(v);
+        _notifyPreview();
+      },
+    );
+  }
+
   Widget _buildThemePresetStrip(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
     return SizedBox(
-      height: 88,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: ReadThemePreset.presets.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (_, index) {
-          final preset = ReadThemePreset.presets[index];
-          final isSelected =
-              _backgroundColor == preset.backgroundColor &&
-              _textColor == preset.textColor;
-          return InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => _applyThemePreset(preset),
-            child: Container(
-              width: 108,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: isSelected ? Colors.blue[50] : Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isSelected ? primary : Colors.grey.shade300,
-                  width: isSelected ? 2 : 1,
+      height: 78,
+      child: _buildHorizontalScroller(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: ReadThemePreset.presets.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, index) {
+            final preset = ReadThemePreset.presets[index];
+            final isSelected =
+                _backgroundColor == preset.backgroundColor &&
+                _textColor == preset.textColor;
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _applyThemePreset(preset),
+              child: Container(
+                width: 76,
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: isSelected ? Colors.blue[50] : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isSelected ? primary : Colors.grey.shade300,
+                    width: isSelected ? 2 : 1,
+                  ),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: preset.backgroundColor,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '\u9605\u8bfb',
-                      style: TextStyle(
-                        color: preset.textColor,
-                        fontSize: 13,
-                        fontWeight: preset.fontBold
-                            ? FontWeight.bold
-                            : FontWeight.w500,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: preset.backgroundColor,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        '阅',
+                        style: TextStyle(
+                          color: preset.textColor,
+                          fontSize: 15,
+                          fontWeight: preset.fontBold
+                              ? FontWeight.bold
+                              : FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    preset.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isSelected ? primary : null,
-                      fontWeight: isSelected ? FontWeight.w600 : null,
+                    const SizedBox(height: 5),
+                    Text(
+                      preset.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isSelected ? primary : null,
+                        fontWeight: isSelected ? FontWeight.w600 : null,
+                      ),
                     ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildColorStrip(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final colors = <Color, String>{
+      ReaderColors.beige: '米黄',
+      ReaderColors.white: '纯白',
+      ReaderColors.lightGreen: '浅绿',
+      ReaderColors.lightBlue: '浅蓝',
+      ReaderColors.lightOrange: '浅橙',
+      ReaderColors.lightPurple: '浅紫',
+      const Color(0xFFF6EEDC): '纸张',
+      const Color(0xFF1F2329): '深色',
+    };
+
+    return SizedBox(
+      height: 64,
+      child: _buildHorizontalScroller(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: colors.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, index) {
+            final entry = colors.entries.elementAt(index);
+            final selected = _backgroundColor == entry.key;
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                setState(() => _backgroundColor = entry.key);
+                _notifyPreview();
+              },
+              child: Container(
+                width: 58,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: selected ? primary : Colors.grey.shade300,
+                    width: selected ? 2 : 1,
                   ),
-                  Text(
-                    '${preset.fontSize.toInt()} / ${preset.lineHeight.toStringAsFixed(1)}',
-                    style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                  ),
-                ],
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: entry.key,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      entry.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackgroundImageStrip(BuildContext context) {
+    final provider = context.watch<ReadConfigProvider>();
+    final primary = Theme.of(context).colorScheme.primary;
+    final imagePaths = <String>[];
+    final currentPath = _backgroundImagePath;
+    if (currentPath != null && currentPath.trim().isNotEmpty) {
+      imagePaths.add(currentPath);
+    }
+    for (final path in provider.backgroundImagePresets) {
+      if (!imagePaths.contains(path)) imagePaths.add(path);
+    }
+
+    return SizedBox(
+      height: 96,
+      child: _buildHorizontalScroller(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: imagePaths.length + 2,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, index) {
+            if (index == 0) {
+              return _buildBackgroundImageTile(
+                label: '无图',
+                selected: _backgroundImagePath == null,
+                borderColor: primary,
+                child: Icon(Icons.block, color: Colors.grey[600]),
+                onTap: () {
+                  setState(() => _backgroundImagePath = null);
+                  _notifyPreview();
+                },
+              );
+            }
+
+            if (index == imagePaths.length + 1) {
+              return _buildBackgroundImageTile(
+                label: '添加',
+                selected: false,
+                borderColor: primary,
+                child: Icon(
+                  Icons.add_photo_alternate_outlined,
+                  color: Colors.grey[700],
+                ),
+                onTap: _pickBackgroundImage,
+              );
+            }
+
+            final path = imagePaths[index - 1];
+            final selected = _backgroundImagePath == path;
+            return _buildBackgroundImageTile(
+              label: _fileLabel(path),
+              selected: selected,
+              borderColor: primary,
+              child: Image.file(
+                File(path),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    Icon(Icons.broken_image_outlined, color: Colors.grey[600]),
+              ),
+              onTap: () async {
+                await context
+                    .read<ReadConfigProvider>()
+                    .addBackgroundImagePreset(path);
+                if (!mounted) return;
+                setState(() => _backgroundImagePath = path);
+                _notifyPreview();
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackgroundImageTile({
+    required String label,
+    required bool selected,
+    required Color borderColor,
+    required Widget child,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        width: 72,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          color: selected ? Colors.blue[50] : Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected ? borderColor : Colors.grey.shade300,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: double.infinity,
+                  color: _backgroundColor,
+                  alignment: Alignment.center,
+                  child: child,
+                ),
               ),
             ),
-          );
-        },
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _fileLabel(String path) {
+    final segments = Uri.file(path).pathSegments;
+    if (segments.isEmpty) return '图片';
+    return segments.last;
+  }
+
+  Widget _buildThemeTab(BuildContext context) {
+    return _buildTabScroller(
+      children: [
+        _buildSectionTitle('样式预设', subtitle: '点击后立即预览'),
+        _buildThemePresetStrip(context),
+        const SizedBox(height: 14),
+        _buildSectionTitle('背景颜色', subtitle: '图片背景也会叠加底色'),
+        _buildColorStrip(context),
+        const SizedBox(height: 14),
+        _buildSectionTitle('背景图片', subtitle: '可保存多个图片预设'),
+        _buildBackgroundImageStrip(context),
+        if (_backgroundImagePath != null) ...[
+          const SizedBox(height: 12),
+          _buildSettingGroup([
+            _buildSliderRow(
+              label: '图片透明',
+              value: _backgroundImageOpacity,
+              min: 0.25,
+              max: 1,
+              divisions: 15,
+              display: (v) => '${(v * 100).round()}%',
+              onChanged: (v) => setState(() => _backgroundImageOpacity = v),
+            ),
+          ]),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTypographyTab() {
+    return _buildTabScroller(
+      children: [
+        _buildSettingGroup([
+          _buildSliderRow(
+            label: '字号',
+            value: _fontSize,
+            min: AppFontSize.readerMin,
+            max: AppFontSize.readerMax,
+            divisions: 20,
+            display: (v) => v.round().toString(),
+            onChanged: (v) => setState(() => _fontSize = v),
+          ),
+          _buildSliderRow(
+            label: '行距',
+            value: _lineHeight,
+            min: 1.0,
+            max: 3.0,
+            divisions: 20,
+            onChanged: (v) => setState(() => _lineHeight = v),
+          ),
+          _buildSliderRow(
+            label: '段距',
+            value: _paragraphSpacing,
+            min: 0,
+            max: 2.0,
+            divisions: 20,
+            onChanged: (v) => setState(() => _paragraphSpacing = v),
+          ),
+          _buildSliderRow(
+            label: '字距',
+            value: _letterSpacing,
+            min: -0.5,
+            max: 2.0,
+            divisions: 25,
+            onChanged: (v) => setState(() => _letterSpacing = v),
+          ),
+        ]),
+        _buildSettingGroup([
+          _buildSliderRow(
+            label: '水平边距',
+            value: _pagePaddingHorizontal,
+            min: 5,
+            max: 60,
+            divisions: 11,
+            display: (v) => v.round().toString(),
+            onChanged: (v) => setState(() => _pagePaddingHorizontal = v),
+          ),
+          _buildSliderRow(
+            label: '垂直边距',
+            value: _pagePaddingVertical,
+            min: 10,
+            max: 100,
+            divisions: 9,
+            display: (v) => v.round().toString(),
+            onChanged: (v) => setState(() => _pagePaddingVertical = v),
+          ),
+        ]),
+        _buildSettingGroup([
+          _buildSwitchRow(
+            label: '首行缩进',
+            value: _enableIndent,
+            onChanged: (v) => setState(() => _enableIndent = v),
+          ),
+          _buildSwitchRow(
+            label: '两端对齐',
+            value: _enableJustify,
+            onChanged: (v) => setState(() => _enableJustify = v),
+          ),
+          _buildSwitchRow(
+            label: '保留字体样式',
+            value: _enableTextStyles,
+            onChanged: (v) => setState(() => _enableTextStyles = v),
+          ),
+          _buildSwitchRow(
+            label: '粗体',
+            value: _fontBold,
+            onChanged: (v) => setState(() => _fontBold = v),
+          ),
+          _buildSwitchRow(
+            label: '斜体',
+            value: _fontItalic,
+            onChanged: (v) => setState(() => _fontItalic = v),
+          ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _buildBehaviorTab(BuildContext context) {
+    return _buildTabScroller(
+      children: [
+        _buildSettingGroup([
+          _buildSwitchRow(
+            label: '记住阅读位置',
+            value: _rememberPosition,
+            onChanged: (v) => setState(() => _rememberPosition = v),
+          ),
+          SwitchListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('使用全局配置', style: TextStyle(fontSize: 13)),
+            subtitle: const Text(
+              '关闭后保存为当前书籍配置',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: context.watch<ReadConfigProvider>().useGlobalConfig,
+            onChanged: (_) {
+              context.read<ReadConfigProvider>().toggleUseGlobalConfig();
+            },
+          ),
+          _buildSliderRow(
+            label: '预加载',
+            value: _preloadCount.toDouble(),
+            min: 0,
+            max: 10,
+            divisions: 10,
+            display: (v) => '${v.round()}章',
+            onChanged: (v) => setState(() => _preloadCount = v.round()),
+          ),
+        ]),
+        _buildSettingGroup([
+          _buildChoiceRow<ProgressDisplay>(
+            label: '进度显示',
+            value: _progressDisplay,
+            values: const {
+              ProgressDisplay.pageNumber: '页码',
+              ProgressDisplay.percentage: '百分比',
+            },
+            onChanged: (v) => setState(() => _progressDisplay = v),
+          ),
+          const SizedBox(height: 10),
+          _buildChoiceRow<PageFlipStyle>(
+            label: '翻页动画',
+            value: _flipStyle,
+            values: const {
+              PageFlipStyle.none: '无',
+              PageFlipStyle.slide: '滑动',
+              PageFlipStyle.cover: '覆盖',
+              PageFlipStyle.scroll: '滚动',
+              PageFlipStyle.simulation: '仿真',
+            },
+            onChanged: (v) => setState(() => _flipStyle = v),
+          ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _buildChoiceRow<T>({
+    required String label,
+    required T value,
+    required Map<T, String> values,
+    required ValueChanged<T> onChanged,
+  }) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 13)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: values.entries.map((entry) {
+            final selected = value == entry.key;
+            return ChoiceChip(
+              label: Text(entry.value),
+              selected: selected,
+              selectedColor: Colors.blue[50],
+              labelStyle: TextStyle(
+                color: selected ? primary : null,
+                fontWeight: selected ? FontWeight.w600 : null,
+              ),
+              onSelected: (_) {
+                onChanged(entry.key);
+                _notifyPreview();
+              },
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTabScroller({required List<Widget> children}) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final maxHeight = MediaQuery.of(context).size.height * 0.78;
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: SingleChildScrollView(
+      height: maxHeight,
+      decoration: const BoxDecoration(
+        color: Color(0xFFF7F9FC),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+      ),
+      child: DefaultTabController(
+        length: 3,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              '阅读设置',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            _buildThemePresetStrip(context),
-            const SizedBox(height: 16),
-            // 字号调节
-            Row(
-              children: [
-                const Text('字号: '),
-                IconButton(
-                  icon: const Icon(Icons.remove),
-                  tooltip: '减小字号',
-                  onPressed: () {
-                    setState(() {
-                      _fontSize = (_fontSize - 1).clamp(
-                        AppFontSize.readerMin,
-                        AppFontSize.readerMax,
-                      );
-                    });
-                    _notifyPreview();
-                  },
-                ),
-                Text('${_fontSize.toInt()}'),
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  tooltip: '增大字号',
-                  onPressed: () {
-                    setState(() {
-                      _fontSize = (_fontSize + 1).clamp(
-                        AppFontSize.readerMin,
-                        AppFontSize.readerMax,
-                      );
-                    });
-                    _notifyPreview();
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // 行距调节
-            Row(
-              children: [
-                const Text('行距: '),
-                Expanded(
-                  child: Slider(
-                    value: _lineHeight,
-                    min: 1.0,
-                    max: 3.0,
-                    divisions: 20,
-                    label: _lineHeight.toStringAsFixed(1),
-                    onChanged: (value) {
-                      setState(() {
-                        _lineHeight = value;
-                      });
-                      _notifyPreview();
-                    },
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 0),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '阅读设置',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
-                ),
-                Text(_lineHeight.toStringAsFixed(1)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Text('记住阅读位置'),
-                const Spacer(),
-                Switch(
-                  value: _rememberPosition,
-                  onChanged: (v) {
-                    setState(() => _rememberPosition = v);
-                    _notifyPreview();
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // 设为全局默认
-            Row(
-              children: [
-                const Text('设为全局默认'),
-                const Spacer(),
-                Switch(
-                  value: context.watch<ReadConfigProvider>().useGlobalConfig,
-                  onChanged: (v) {
-                    context.read<ReadConfigProvider>().toggleUseGlobalConfig();
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            // 两端对齐 + 首行缩进
-            const Divider(height: 1),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Text('两端对齐'),
-                const Spacer(),
-                Switch(
-                  value: _enableJustify,
-                  onChanged: (v) {
-                    setState(() => _enableJustify = v);
-                    _notifyPreview();
-                  },
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                const Text('首行缩进'),
-                const Spacer(),
-                Switch(
-                  value: _enableIndent,
-                  onChanged: (v) {
-                    setState(() => _enableIndent = v);
-                    _notifyPreview();
-                  },
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                const Text('启用字体样式'),
-                const Spacer(),
-                Switch(
-                  value: _enableTextStyles,
-                  onChanged: (v) {
-                    setState(() => _enableTextStyles = v);
-                    _notifyPreview();
-                  },
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                const Text('全局粗体'),
-                const Spacer(),
-                Switch(
-                  value: _fontBold,
-                  onChanged: (v) {
-                    setState(() => _fontBold = v);
-                    _notifyPreview();
-                  },
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                const Text('全局斜体'),
-                const Spacer(),
-                Switch(
-                  value: _fontItalic,
-                  onChanged: (v) {
-                    setState(() => _fontItalic = v);
-                    _notifyPreview();
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            // 预加载章节数
-            Row(
-              children: [
-                const SizedBox(width: 8),
-                const Text('预加载'),
-                Expanded(
-                  child: Slider(
-                    value: _preloadCount.toDouble(),
-                    min: 0,
-                    max: 10,
-                    divisions: 10,
-                    label: '$_preloadCount 章',
-                    onChanged: (v) {
-                      setState(() => _preloadCount = v.round());
-                      _notifyPreview();
-                    },
-                  ),
-                ),
-                SizedBox(
-                  width: 40,
-                  child: Text(
-                    '$_preloadCount 章',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            // 段落间距
-            Row(
-              children: [
-                const SizedBox(width: 8),
-                const Text('段落间距'),
-                Expanded(
-                  child: Slider(
-                    value: _paragraphSpacing,
-                    min: 0,
-                    max: 2.0,
-                    divisions: 20,
-                    label: _paragraphSpacing.toStringAsFixed(1),
-                    onChanged: (v) {
-                      setState(() => _paragraphSpacing = v);
-                      _notifyPreview();
-                    },
-                  ),
-                ),
-                SizedBox(
-                  width: 36,
-                  child: Text(_paragraphSpacing.toStringAsFixed(1)),
-                ),
-              ],
-            ),
-            // 字间距
-            Row(
-              children: [
-                const SizedBox(width: 8),
-                const Text('字间距'),
-                Expanded(
-                  child: Slider(
-                    value: _letterSpacing,
-                    min: -0.5,
-                    max: 2.0,
-                    divisions: 25,
-                    label: _letterSpacing.toStringAsFixed(1),
-                    onChanged: (v) {
-                      setState(() => _letterSpacing = v);
-                      _notifyPreview();
-                    },
-                  ),
-                ),
-                SizedBox(
-                  width: 36,
-                  child: Text(_letterSpacing.toStringAsFixed(1)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            // 页面边距（水平）
-            Row(
-              children: [
-                const SizedBox(width: 8),
-                const Text('水平边距'),
-                Expanded(
-                  child: Slider(
-                    value: _pagePaddingHorizontal,
-                    min: 5,
-                    max: 60,
-                    divisions: 11,
-                    label: _pagePaddingHorizontal.toInt().toString(),
-                    onChanged: (v) {
-                      setState(() => _pagePaddingHorizontal = v);
-                      _notifyPreview();
-                    },
-                  ),
-                ),
-                SizedBox(
-                  width: 36,
-                  child: Text('${_pagePaddingHorizontal.toInt()}'),
-                ),
-              ],
-            ),
-            // 页面边距（垂直）
-            Row(
-              children: [
-                const SizedBox(width: 8),
-                const Text('垂直边距'),
-                Expanded(
-                  child: Slider(
-                    value: _pagePaddingVertical,
-                    min: 10,
-                    max: 100,
-                    divisions: 9,
-                    label: _pagePaddingVertical.toInt().toString(),
-                    onChanged: (v) {
-                      setState(() => _pagePaddingVertical = v);
-                      _notifyPreview();
-                    },
-                  ),
-                ),
-                SizedBox(
-                  width: 36,
-                  child: Text('${_pagePaddingVertical.toInt()}'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            // 背景图片
-            const Divider(height: 1),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Text('背景图片'),
-                const Spacer(),
-                if (_backgroundImagePath != null)
                   IconButton(
-                    icon: const Icon(Icons.clear, size: 18),
-                    tooltip: '清除背景图片',
-                    onPressed: () {
-                      setState(() => _backgroundImagePath = null);
-                      _notifyPreview();
-                    },
+                    tooltip: '关闭',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
                   ),
-                TextButton.icon(
-                  icon: const Icon(Icons.image, size: 18),
-                  label: const Text('选择'),
-                  onPressed: () async {
-                    final result = await FilePicker.platform.pickFiles(
-                      type: FileType.custom,
-                      allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
-                    );
-                    if (result != null && result.files.single.path != null) {
-                      setState(
-                        () => _backgroundImagePath = result.files.single.path,
-                      );
-                      _notifyPreview();
-                    }
-                  },
-                ),
+                ],
+              ),
+            ),
+            const TabBar(
+              tabs: [
+                Tab(text: '主题'),
+                Tab(text: '排版'),
+                Tab(text: '更多'),
               ],
             ),
-            const SizedBox(height: 8),
-            // 进度条显示模式
-            const Divider(height: 1),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Text('进度条显示'),
-                const Spacer(),
-                DropdownButton<ProgressDisplay>(
-                  value: widget.config.progressDisplay,
-                  items: const [
-                    DropdownMenuItem(
-                      value: ProgressDisplay.pageNumber,
-                      child: Text('页码'),
-                    ),
-                    DropdownMenuItem(
-                      value: ProgressDisplay.percentage,
-                      child: Text('百分比'),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      final newConfig = widget.config.copyWith(
-                        progressDisplay: v,
-                      );
-                      final configProvider = context.read<ReadConfigProvider>();
-                      if (configProvider.useGlobalConfig) {
-                        configProvider.updateGlobalConfig(newConfig);
-                      }
-                      widget.onConfigPreview(newConfig);
-                    }
-                  },
-                ),
-              ],
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _buildThemeTab(context),
+                  _buildTypographyTab(),
+                  _buildBehaviorTab(context),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            // 翻页动画
-            const Divider(height: 1),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Text('翻页动画'),
-                const Spacer(),
-                DropdownButton<PageFlipStyle>(
-                  value: _flipStyle,
-                  items: const [
-                    DropdownMenuItem(
-                      value: PageFlipStyle.none,
-                      child: Text('无'),
-                    ),
-                    DropdownMenuItem(
-                      value: PageFlipStyle.slide,
-                      child: Text('滑动'),
-                    ),
-                    DropdownMenuItem(
-                      value: PageFlipStyle.cover,
-                      child: Text('覆盖'),
-                    ),
-                    DropdownMenuItem(
-                      value: PageFlipStyle.scroll,
-                      child: Text('滚动'),
-                    ),
-                    DropdownMenuItem(
-                      value: PageFlipStyle.simulation,
-                      child: Text('仿真'),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() => _flipStyle = v);
-                      _notifyPreview();
-                    }
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
           ],
         ),
       ),

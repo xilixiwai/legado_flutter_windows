@@ -22,6 +22,8 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyPaddingH = 'config_padding_h';
   static const _keyPaddingV = 'config_padding_v';
   static const _keyBackgroundImagePath = 'config_bg_image_path';
+  static const _keyBackgroundImageOpacity = 'config_bg_image_opacity';
+  static const _keyBackgroundImagePresets = 'config_bg_image_presets';
   static const _keyFlipStyle = 'config_flip_style';
   static const _keyProgressDisplay = 'config_progress_display';
   static const _keyEnableTextStyles = 'config_enable_text_styles';
@@ -35,6 +37,7 @@ class ReadConfigProvider extends ChangeNotifier {
   bool _isNightMode = false;
   bool _useGlobalConfig = true;
   ReadConfig _globalConfig = const ReadConfig();
+  List<String> _backgroundImagePresets = [];
 
   // 漫画阅读器配置
   int _mangaPageMode = 0; // 0=垂直滚动, 1=水平翻页
@@ -44,6 +47,8 @@ class ReadConfigProvider extends ChangeNotifier {
   bool get isNightMode => _isNightMode;
   bool get useGlobalConfig => _useGlobalConfig;
   ReadConfig get globalConfig => _globalConfig;
+  List<String> get backgroundImagePresets =>
+      List.unmodifiable(_backgroundImagePresets);
 
   int _colorToInt(Color color) => color.toARGB32();
 
@@ -65,6 +70,35 @@ class ReadConfigProvider extends ChangeNotifier {
     await prefs.setString(key, value);
   }
 
+  List<String> _normalizeImagePresets(List<String>? paths) {
+    final result = <String>[];
+    for (final path in paths ?? const <String>[]) {
+      final trimmed = path.trim();
+      if (trimmed.isEmpty || result.contains(trimmed)) continue;
+      result.add(trimmed);
+    }
+    return result;
+  }
+
+  bool _mergeBackgroundImagePreset(String? path) {
+    final normalizedPath = path == null || path.trim().isEmpty
+        ? null
+        : path.trim();
+    if (normalizedPath == null ||
+        _backgroundImagePresets.contains(normalizedPath)) {
+      return false;
+    }
+    _backgroundImagePresets = [..._backgroundImagePresets, normalizedPath];
+    return true;
+  }
+
+  Future<void> _saveBackgroundImagePresets(SharedPreferences prefs) async {
+    await prefs.setStringList(
+      _keyBackgroundImagePresets,
+      _normalizeImagePresets(_backgroundImagePresets),
+    );
+  }
+
   /// 漫画翻页模式：0=垂直滚动, 1=水平翻页
   int get mangaPageMode => _mangaPageMode;
 
@@ -80,6 +114,9 @@ class ReadConfigProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       _isNightMode = prefs.getBool(_keyNightMode) ?? false;
       _useGlobalConfig = prefs.getBool(_keyUseGlobalConfig) ?? true;
+      _backgroundImagePresets = _normalizeImagePresets(
+        prefs.getStringList(_keyBackgroundImagePresets),
+      );
       _globalConfig = ReadConfig(
         fontSize: prefs.getDouble(_keyFontSize) ?? ReaderDefaults.fontSize,
         lineHeight:
@@ -107,6 +144,9 @@ class ReadConfigProvider extends ChangeNotifier {
           prefs,
           _keyBackgroundImagePath,
         ),
+        backgroundImageOpacity:
+            prefs.getDouble(_keyBackgroundImageOpacity) ??
+            ReaderDefaults.backgroundImageOpacity,
         flipStyle:
             PageFlipStyle.values[(prefs.getInt(_keyFlipStyle) ?? 0).clamp(
               0,
@@ -160,6 +200,11 @@ class ReadConfigProvider extends ChangeNotifier {
         _keyBackgroundImagePath,
         _globalConfig.backgroundImagePath,
       );
+      await prefs.setDouble(
+        _keyBackgroundImageOpacity,
+        _globalConfig.backgroundImageOpacity,
+      );
+      await _saveBackgroundImagePresets(prefs);
       await prefs.setInt(_keyFlipStyle, _globalConfig.flipStyle.index);
       await prefs.setInt(
         _keyProgressDisplay,
@@ -215,6 +260,7 @@ class ReadConfigProvider extends ChangeNotifier {
   /// 设置背景图片路径
   Future<void> setBackgroundImagePath(String? path) async {
     final normalizedPath = path == null || path.trim().isEmpty ? null : path;
+    _mergeBackgroundImagePreset(normalizedPath);
     _globalConfig = _globalConfig.copyWith(backgroundImagePath: normalizedPath);
     await _save();
     notifyListeners();
@@ -223,6 +269,26 @@ class ReadConfigProvider extends ChangeNotifier {
   /// 清除背景图片
   Future<void> clearBackgroundImage() async {
     await setBackgroundImagePath(null);
+  }
+
+  Future<void> addBackgroundImagePreset(String path) async {
+    if (!_mergeBackgroundImagePreset(path)) return;
+    final prefs = await SharedPreferences.getInstance();
+    await _saveBackgroundImagePresets(prefs);
+    notifyListeners();
+  }
+
+  Future<void> removeBackgroundImagePreset(String path) async {
+    final normalizedPath = path.trim();
+    if (normalizedPath.isEmpty) return;
+    final next = _backgroundImagePresets
+        .where((preset) => preset != normalizedPath)
+        .toList();
+    if (next.length == _backgroundImagePresets.length) return;
+    _backgroundImagePresets = next;
+    final prefs = await SharedPreferences.getInstance();
+    await _saveBackgroundImagePresets(prefs);
+    notifyListeners();
   }
 
   // === 漫画阅读器配置 ===
@@ -292,6 +358,9 @@ class ReadConfigProvider extends ChangeNotifier {
             prefs.getDouble('${p}padV') ?? ReaderDefaults.pagePaddingV,
         showNightModeColors: _isNightMode,
         backgroundImagePath: _readOptionalString(prefs, '${p}bgImage'),
+        backgroundImageOpacity:
+            prefs.getDouble('${p}bgImageOpacity') ??
+            ReaderDefaults.backgroundImageOpacity,
         flipStyle:
             PageFlipStyle.values[(prefs.getInt('${p}flipStyle') ?? 0).clamp(
               0,
@@ -336,6 +405,12 @@ class ReadConfigProvider extends ChangeNotifier {
         '${p}bgImage',
         config.backgroundImagePath,
       );
+      _mergeBackgroundImagePreset(config.backgroundImagePath);
+      await prefs.setDouble(
+        '${p}bgImageOpacity',
+        config.backgroundImageOpacity,
+      );
+      await _saveBackgroundImagePresets(prefs);
       await prefs.setInt('${p}flipStyle', config.flipStyle.index);
       await prefs.setInt('${p}progressDisplay', config.progressDisplay.index);
       await prefs.setBool('${p}enableTextStyles', config.enableTextStyles);

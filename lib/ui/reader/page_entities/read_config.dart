@@ -21,6 +21,7 @@ class ReadConfig {
   final bool rememberPosition;
   final bool showNightModeColors;
   final String? backgroundImagePath;
+  final double backgroundImageOpacity;
   final PageFlipStyle flipStyle;
   final ProgressDisplay progressDisplay;
   final bool enableTextStyles;
@@ -43,6 +44,7 @@ class ReadConfig {
     this.rememberPosition = true,
     this.showNightModeColors = false,
     this.backgroundImagePath,
+    this.backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity,
     this.flipStyle = PageFlipStyle.none,
     this.progressDisplay = ProgressDisplay.pageNumber,
     this.enableTextStyles = true,
@@ -73,6 +75,7 @@ class ReadConfig {
     bool? rememberPosition,
     bool? showNightModeColors,
     Object? backgroundImagePath = _readConfigUnset,
+    double? backgroundImageOpacity,
     PageFlipStyle? flipStyle,
     ProgressDisplay? progressDisplay,
     bool? enableTextStyles,
@@ -98,6 +101,8 @@ class ReadConfig {
       backgroundImagePath: identical(backgroundImagePath, _readConfigUnset)
           ? this.backgroundImagePath
           : backgroundImagePath as String?,
+      backgroundImageOpacity:
+          backgroundImageOpacity ?? this.backgroundImageOpacity,
       flipStyle: flipStyle ?? this.flipStyle,
       progressDisplay: progressDisplay ?? this.progressDisplay,
       enableTextStyles: enableTextStyles ?? this.enableTextStyles,

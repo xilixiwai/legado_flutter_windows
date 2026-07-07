@@ -11,8 +11,19 @@ void main() {
       expect(cleared.backgroundImagePath, isNull);
     });
 
+    test('copyWith can update background image opacity', () {
+      const config = ReadConfig(backgroundImageOpacity: 0.86);
+
+      final changed = config.copyWith(backgroundImageOpacity: 0.55);
+
+      expect(changed.backgroundImageOpacity, 0.55);
+    });
+
     test('theme preset applies typography and colors', () {
-      const config = ReadConfig(backgroundImagePath: 'D:\\books\\paper.png');
+      const config = ReadConfig(
+        backgroundImagePath: 'D:\\books\\paper.png',
+        backgroundImageOpacity: 0.72,
+      );
       final preset = ReadThemePreset.presets.first;
 
       final themed = preset.applyTo(config);
@@ -26,6 +37,7 @@ void main() {
       expect(themed.pagePaddingHorizontal, preset.pagePaddingHorizontal);
       expect(themed.pagePaddingVertical, preset.pagePaddingVertical);
       expect(themed.backgroundImagePath, config.backgroundImagePath);
+      expect(themed.backgroundImageOpacity, config.backgroundImageOpacity);
       expect(themed.enableIndent, isTrue);
       expect(themed.enableJustify, isTrue);
     });

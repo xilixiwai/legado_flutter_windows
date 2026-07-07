@@ -46,8 +46,12 @@ class TextPagePainter extends CustomPainter {
   }
 
   void _drawBackground(Canvas canvas, Size size) {
+    final paint = Paint()..color = config.effectiveBackgroundColor;
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
+
     if (!config.showNightModeColors && backgroundImage != null) {
       final img = backgroundImage!;
+      final opacity = config.backgroundImageOpacity.clamp(0.0, 1.0);
       final scaleX = size.width / img.width;
       final scaleY = size.height / img.height;
       final scale = scaleX > scaleY ? scaleX : scaleY;
@@ -59,13 +63,13 @@ class TextPagePainter extends CustomPainter {
         img,
         Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
         Rect.fromLTWH(dstX, dstY, dstWidth, dstHeight),
-        Paint(),
+        Paint()
+          ..colorFilter = ColorFilter.mode(
+            Colors.white.withAlpha((opacity * 255).round()),
+            BlendMode.modulate,
+          ),
       );
-      return;
     }
-
-    final paint = Paint()..color = config.effectiveBackgroundColor;
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
   }
 
   void _drawPageContent(Canvas canvas, Size size) {
@@ -93,7 +97,12 @@ class TextPagePainter extends CustomPainter {
     }
   }
 
-  void _drawTitleLine(Canvas canvas, TextLine line, double y, double pageWidth) {
+  void _drawTitleLine(
+    Canvas canvas,
+    TextLine line,
+    double y,
+    double pageWidth,
+  ) {
     final lineWidth = line.lineWidth;
     final x = (pageWidth - lineWidth) / 2;
     _drawLineText(canvas, line, x, y, config.fontSize * 1.2, true);
@@ -147,10 +156,12 @@ class TextPagePainter extends CustomPainter {
             color: config.effectiveTextColor,
             fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
             letterSpacing: config.letterSpacing,
-            fontWeight:
-                (style.isBold || config.fontBold) ? FontWeight.bold : FontWeight.normal,
-            fontStyle:
-                (style.isItalic || config.fontItalic) ? FontStyle.italic : FontStyle.normal,
+            fontWeight: (style.isBold || config.fontBold)
+                ? FontWeight.bold
+                : FontWeight.normal,
+            fontStyle: (style.isItalic || config.fontItalic)
+                ? FontStyle.italic
+                : FontStyle.normal,
           ),
         ),
       );
@@ -203,7 +214,8 @@ class TextPagePainter extends CustomPainter {
           }
           final absStart = line.startOffset + contentIndex;
           final absEnd = absStart + searchKeyword!.length;
-          if (absStart >= searchHitStartOffset! && absEnd <= searchHitEndOffset!) {
+          if (absStart >= searchHitStartOffset! &&
+              absEnd <= searchHitEndOffset!) {
             final sel = TextSelection(
               baseOffset: idx,
               extentOffset: idx + searchKeyword!.length,
@@ -265,7 +277,8 @@ class TextPagePainter extends CustomPainter {
     if (selectionStartLine == null || selectionEndLine == null) return false;
     final s = selectionStartLine!;
     final e = selectionEndLine!;
-    return (s <= lineIndex && lineIndex <= e) || (e <= lineIndex && lineIndex <= s);
+    return (s <= lineIndex && lineIndex <= e) ||
+        (e <= lineIndex && lineIndex <= s);
   }
 
   (int, int) _getSelectionForLine(int lineIndex) {
@@ -279,10 +292,14 @@ class TextPagePainter extends CustomPainter {
       return sChar < eChar ? (sChar, eChar) : (eChar, sChar);
     }
     if (lineIndex == sLine) {
-      return sChar < eChar ? (sChar, page.lines[lineIndex].charCount) : (0, sChar);
+      return sChar < eChar
+          ? (sChar, page.lines[lineIndex].charCount)
+          : (0, sChar);
     }
     if (lineIndex == eLine) {
-      return sChar < eChar ? (0, eChar) : (eChar, page.lines[lineIndex].charCount);
+      return sChar < eChar
+          ? (0, eChar)
+          : (eChar, page.lines[lineIndex].charCount);
     }
     return (0, page.lines[lineIndex].charCount);
   }
@@ -338,8 +355,12 @@ class TextPagePainter extends CustomPainter {
           color: config.effectiveTextColor,
           fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
           letterSpacing: config.letterSpacing,
-          fontWeight: (isBold || config.fontBold) ? FontWeight.bold : FontWeight.normal,
-          fontStyle: (isItalic || config.fontItalic) ? FontStyle.italic : FontStyle.normal,
+          fontWeight: (isBold || config.fontBold)
+              ? FontWeight.bold
+              : FontWeight.normal,
+          fontStyle: (isItalic || config.fontItalic)
+              ? FontStyle.italic
+              : FontStyle.normal,
         ),
       ),
       textDirection: TextDirection.ltr,

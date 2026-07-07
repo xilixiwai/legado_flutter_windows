@@ -486,7 +486,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     final encodedPageUrl = jsonEncode(pageUrl ?? '');
     return '''
 <!doctype html>
-<html>
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="no-referrer">
@@ -513,6 +513,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       height: 100%;
       background: #000;
       outline: none;
+      object-fit: contain;
     }
     #message {
       position: fixed;

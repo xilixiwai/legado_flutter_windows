@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
@@ -162,6 +163,13 @@ class _LegadoAppState extends State<LegadoApp> {
         return MaterialApp(
           title: 'Legado 阅读',
           debugShowCheckedModeBanner: false,
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
           theme: ThemeData(
             colorScheme: ColorScheme.fromSeed(
               seedColor: Colors.blue,
@@ -548,156 +556,121 @@ class _MainPageState extends State<MainPage> {
               ],
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.library_books),
-            title: const Text('书架'),
-            onTap: () {
-              setState(() => _currentIndex = 0);
-              Navigator.pop(context);
-            },
+          _buildDrawerSection(
+            icon: Icons.dashboard,
+            title: '主要',
+            initiallyExpanded: true,
+            children: [
+              _buildDrawerTabItem(Icons.library_books, '书架', 0),
+              _buildDrawerTabItem(Icons.explore, '发现', 1),
+              _buildDrawerTabItem(Icons.source, '书源', 2),
+              _buildDrawerTabItem(Icons.rss_feed, '订阅', 3),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.explore),
-            title: const Text('发现'),
-            onTap: () {
-              setState(() => _currentIndex = 1);
-              Navigator.pop(context);
-            },
+          _buildDrawerSection(
+            icon: Icons.tune,
+            title: '书源与规则',
+            children: [
+              _buildDrawerPageItem(
+                Icons.swap_horiz,
+                '批量换源',
+                const BatchSourceChangePage(),
+              ),
+              _buildDrawerPageItem(
+                Icons.folder_special,
+                '分组管理',
+                const GroupManagementPage(),
+              ),
+              _buildDrawerPageItem(Icons.rss_feed, '书源订阅', const RuleSubPage()),
+              _buildDrawerPageItem(
+                Icons.find_replace,
+                '替换规则',
+                const ReplaceRulePage(),
+              ),
+              _buildDrawerPageItem(
+                Icons.rule,
+                '章节规则',
+                const TxtTocRuleSettingsPage(),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.source),
-            title: const Text('书源管理'),
-            onTap: () {
-              setState(() => _currentIndex = 2);
-              Navigator.pop(context);
-            },
+          _buildDrawerSection(
+            icon: Icons.menu_book,
+            title: '阅读工具',
+            children: [
+              _buildDrawerPageItem(Icons.podcasts, 'RSS 阅读', const RssPage()),
+              _buildDrawerPageItem(
+                Icons.bar_chart,
+                '阅读统计',
+                const ReadingStatsPage(),
+              ),
+              _buildDrawerPageItem(
+                Icons.volume_up,
+                'TTS 书源',
+                const TtsEnginePage(),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.swap_horiz),
-            title: const Text('批量换源'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const BatchSourceChangePage(),
-                ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.folder_special),
-            title: const Text('分组管理'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const GroupManagementPage()),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.rss_feed),
-            title: const Text('书源订阅'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const RuleSubPage()),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.podcasts),
-            title: const Text('RSS 阅读'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const RssPage()),
-              );
-            },
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.find_replace),
-            title: const Text('替换规则'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ReplaceRulePage()),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.rule),
-            title: const Text('章节规则'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const TxtTocRuleSettingsPage(),
-                ),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.bar_chart),
-            title: const Text('阅读统计'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ReadingStatsPage()),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.volume_up),
-            title: const Text('TTS 书源'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const TtsEnginePage()),
-              );
-            },
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.settings),
-            title: const Text('设置'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsPage()),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.bug_report),
-            title: const Text('日志查看'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const LogViewerPage()),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.info),
-            title: const Text('关于'),
-            onTap: () {
-              Navigator.pop(context);
-              _showAboutDialog();
-            },
+          _buildDrawerSection(
+            icon: Icons.settings,
+            title: '系统',
+            children: [
+              _buildDrawerPageItem(Icons.settings, '设置', const SettingsPage()),
+              _buildDrawerPageItem(
+                Icons.bug_report,
+                '日志查看',
+                const LogViewerPage(),
+              ),
+              ListTile(
+                leading: const Icon(Icons.info),
+                title: const Text('关于'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showAboutDialog();
+                },
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildDrawerSection({
+    required IconData icon,
+    required String title,
+    required List<Widget> children,
+    bool initiallyExpanded = false,
+  }) {
+    return ExpansionTile(
+      leading: Icon(icon),
+      title: Text(title),
+      initiallyExpanded: initiallyExpanded,
+      childrenPadding: const EdgeInsets.only(left: 8, bottom: 4),
+      children: children,
+    );
+  }
+
+  Widget _buildDrawerTabItem(IconData icon, String title, int index) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      selected: _currentIndex == index,
+      onTap: () {
+        setState(() => _currentIndex = index);
+        Navigator.pop(context);
+      },
+    );
+  }
+
+  Widget _buildDrawerPageItem(IconData icon, String title, Widget page) {
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      onTap: () {
+        Navigator.pop(context);
+        Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+      },
     );
   }
 

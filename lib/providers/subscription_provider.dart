@@ -9,6 +9,11 @@ import '../model/subscription/subscription_parser.dart';
 import '../utils/logger.dart';
 
 class SubscriptionProvider extends ChangeNotifier {
+  static const _builtInSourceUrl = 'http://yckceo.vip';
+  static const _builtInSourceName =
+      '\u6e90\u4ed3\u5e93(\u5b98\u65b9\u7eaf\u51c0)';
+  static const _builtInSourceGroup = '\u6e90\u4ed3\u5e93';
+
   final AppDatabase _database;
   late final SubscriptionSourceDao _sourceDao;
   late final SubscriptionArticleDao _articleDao;
@@ -54,6 +59,7 @@ class SubscriptionProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await _ensureBuiltInSources();
       _sources = await _sourceDao.getAllSources();
       LogHelper.info('[订阅源] 加载完成: ${_sources.length} 个');
     } catch (e) {
@@ -66,6 +72,25 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 添加订阅源
+
+  Future<void> _ensureBuiltInSources() async {
+    final existing = await _sourceDao.getSourceByUrl(_builtInSourceUrl);
+    if (existing != null) return;
+
+    await _sourceDao.insertSource(
+      SubscriptionSourcesCompanion.insert(
+        sourceUrl: _builtInSourceUrl,
+        sourceName: const Value(_builtInSourceName),
+        sourceGroup: const Value(_builtInSourceGroup),
+        enableJs: const Value(true),
+        singleUrl: const Value(true),
+        lastUpdateTime: Value(DateTime.now().millisecondsSinceEpoch),
+        customOrder: const Value(-1000),
+      ),
+    );
+    LogHelper.info('[Subscription] Built-in source repository added');
+  }
+
   Future<bool> addSource({
     required String name,
     required String url,
@@ -112,11 +137,17 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 从 Companion 直接添加订阅源（用于完整表单）
-  Future<bool> addSourceFromCompanion(SubscriptionSourcesCompanion companion) async {
-    LogHelper.info('[订阅源] 添加: ${companion.sourceName.value} (${companion.sourceUrl.value})');
+  Future<bool> addSourceFromCompanion(
+    SubscriptionSourcesCompanion companion,
+  ) async {
+    LogHelper.info(
+      '[订阅源] 添加: ${companion.sourceName.value} (${companion.sourceUrl.value})',
+    );
 
     try {
-      final existing = await _sourceDao.getSourceByUrl(companion.sourceUrl.value);
+      final existing = await _sourceDao.getSourceByUrl(
+        companion.sourceUrl.value,
+      );
       if (existing != null) {
         _errorMessage = '该订阅源已存在';
         notifyListeners();
@@ -273,15 +304,19 @@ class SubscriptionProvider extends ChangeNotifier {
       }
 
       // 保存到数据库
-      final companions = articles.map((a) => SubscriptionArticlesCompanion.insert(
-        sourceUrl: a.sourceUrl,
-        title: a.title,
-        articleUrl: a.articleUrl,
-        description: Value(a.description),
-        content: Value(a.content),
-        imageUrl: Value(a.imageUrl),
-        publishTime: Value(a.publishTime),
-      )).toList();
+      final companions = articles
+          .map(
+            (a) => SubscriptionArticlesCompanion.insert(
+              sourceUrl: a.sourceUrl,
+              title: a.title,
+              articleUrl: a.articleUrl,
+              description: Value(a.description),
+              content: Value(a.content),
+              imageUrl: Value(a.imageUrl),
+              publishTime: Value(a.publishTime),
+            ),
+          )
+          .toList();
 
       await _articleDao.importArticles(companions);
 
@@ -331,15 +366,19 @@ class SubscriptionProvider extends ChangeNotifier {
       }
 
       // 保存到数据库
-      final companions = articles.map((a) => SubscriptionArticlesCompanion.insert(
-        sourceUrl: a.sourceUrl,
-        title: a.title,
-        articleUrl: a.articleUrl,
-        description: Value(a.description),
-        content: Value(a.content),
-        imageUrl: Value(a.imageUrl),
-        publishTime: Value(a.publishTime),
-      )).toList();
+      final companions = articles
+          .map(
+            (a) => SubscriptionArticlesCompanion.insert(
+              sourceUrl: a.sourceUrl,
+              title: a.title,
+              articleUrl: a.articleUrl,
+              description: Value(a.description),
+              content: Value(a.content),
+              imageUrl: Value(a.imageUrl),
+              publishTime: Value(a.publishTime),
+            ),
+          )
+          .toList();
 
       await _articleDao.importArticles(companions);
 
@@ -362,7 +401,11 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 标记文章已读
-  Future<void> markAsRead(String sourceUrl, String articleUrl, bool isRead) async {
+  Future<void> markAsRead(
+    String sourceUrl,
+    String articleUrl,
+    bool isRead,
+  ) async {
     await _articleDao.markAsRead(sourceUrl, articleUrl, isRead);
     // 更新本地列表
     final index = _articles.indexWhere((a) => a.articleUrl == articleUrl);
@@ -373,7 +416,11 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 切换收藏状态
-  Future<void> toggleStar(String sourceUrl, String articleUrl, bool isStarred) async {
+  Future<void> toggleStar(
+    String sourceUrl,
+    String articleUrl,
+    bool isStarred,
+  ) async {
     await _articleDao.toggleStar(sourceUrl, articleUrl, isStarred);
     await loadArticles(sourceUrl);
   }

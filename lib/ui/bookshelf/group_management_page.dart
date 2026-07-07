@@ -382,7 +382,7 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
   // 操作方法
   // ═══════════════════════════════════════════════════
 
-  void _openBook(Book book) {
+  Future<void> _openBook(Book book) async {
     dynamic source;
     if (book.origin != AppConstants.localOrigin &&
         book.origin != AppConstants.localBookOrigin) {
@@ -390,14 +390,25 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
       source = sourceProvider.sources
           .where((s) => s.bookSourceUrl == book.origin)
           .firstOrNull;
+      if (source == null) {
+        await sourceProvider.loadSources();
+        source = sourceProvider.sources
+            .where((s) => s.bookSourceUrl == book.origin)
+            .firstOrNull;
+      }
     }
+    if (!mounted) return;
     final isVideo = SourceTypeUtils.isVideoBook(book: book, source: source);
     final isManga = SourceTypeUtils.isMangaBook(book, source);
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => isVideo
-            ? VideoPlayerPage(book: book, source: source)
+            ? VideoPlayerPage(
+                book: book,
+                source: source,
+                initialChapterIndex: book.durChapterIndex,
+              )
             : isManga
             ? MangaReaderPage(book: book, source: source)
             : ReadPage(book: book, source: source),

@@ -14,6 +14,7 @@ import '../../data/entities/book_chapter.dart';
 import '../../data/entities/book_source.dart';
 import '../../model/book_chapter_list.dart';
 import '../../model/book_content.dart';
+import '../../providers/book_source_provider.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_type_utils.dart';
@@ -46,8 +47,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   CacheDao? _cacheDao;
   AppDatabase? _database;
   BookshelfProvider? _bookshelfProvider;
+  BookSource? _source;
   List<BookChapter> _chapters = const [];
   int _currentChapterIndex = 0;
+  bool _webViewInitialized = false;
   bool _isInitialized = false;
   bool _isLoading = true;
   bool _isLoadingPage = false;
@@ -76,17 +79,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Future<void> _init() async {
-    final source = widget.source;
+    final source = await _resolveSource();
     if (source == null) {
       _setError('缺少书源，无法解析视频地址');
       return;
     }
+
+    _source = source;
+    if (!mounted) return;
 
     try {
       final db = _database ?? context.read<AppDatabase>();
       _cacheDao = CacheDao(db);
 
       await _controller.initialize();
+      _webViewInitialized = true;
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
       final userAgent = _sourceUserAgent(source);
       if (userAgent != null && userAgent.isNotEmpty) {
@@ -133,8 +140,33 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }
   }
 
+  Future<BookSource?> _resolveSource() async {
+    if (widget.source != null) return widget.source;
+    if (!mounted) return null;
+
+    try {
+      final provider = context.read<BookSourceProvider>();
+      BookSource? source = provider.sources
+          .where((s) => s.bookSourceUrl == widget.book.origin)
+          .firstOrNull;
+      if (source != null) return source;
+
+      await provider.loadSources();
+      if (!mounted) return null;
+      return provider.sources
+          .where((s) => s.bookSourceUrl == widget.book.origin)
+          .firstOrNull;
+    } catch (e) {
+      LogHelper.warning(
+        '[Video] find source failed: ${widget.book.origin}',
+        error: e,
+      );
+      return null;
+    }
+  }
+
   Future<void> _loadCurrentChapter({bool forceRefresh = false}) async {
-    final source = widget.source;
+    final source = _source ?? widget.source;
     final chapter = _currentChapter;
     if (source == null || chapter == null) return;
 
@@ -199,10 +231,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   int _resolveInitialChapterIndex(List<BookChapter> validChapters) {
     if (validChapters.isEmpty) return 0;
     final savedIndex = widget.initialChapterIndex;
-    final originalIndex = validChapters.indexWhere(
-      (chapter) => chapter.index == savedIndex,
-    );
-    if (originalIndex >= 0) return originalIndex;
     return savedIndex.clamp(0, validChapters.length - 1);
   }
 
@@ -279,7 +307,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   Future<void> _saveProgress() async {
     final chapter = _currentChapter;
     if (chapter == null) return;
-    final progressIndex = chapter.index;
+    final progressIndex = _currentChapterIndex;
     try {
       _bookshelfProvider?.updateBookProgressSync(
         widget.book.bookUrl,
@@ -312,6 +340,98 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     await _loadCurrentChapter();
   }
 
+  Future<void> _showChapterPicker() async {
+    if (_chapters.isEmpty || _isLoading) return;
+
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: const Color(0xFF111111),
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (ctx) {
+        final controller = ScrollController(
+          initialScrollOffset: (_currentChapterIndex * 52.0).clamp(
+            0.0,
+            (_chapters.length - 1) * 52.0,
+          ),
+        );
+        return SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.72,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.playlist_play, color: Colors.white70),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          '\u9009\u96c6',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '\u5173\u95ed',
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: controller,
+                    itemExtent: 52,
+                    itemCount: _chapters.length,
+                    itemBuilder: (_, index) {
+                      final chapter = _chapters[index];
+                      final isSelected = index == _currentChapterIndex;
+                      return ListTile(
+                        dense: true,
+                        selected: isSelected,
+                        selectedTileColor: Colors.white10,
+                        leading: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            color: isSelected
+                                ? Colors.lightBlueAccent
+                                : Colors.white54,
+                          ),
+                        ),
+                        title: Text(
+                          TextSanitizer.displayText(chapter.title),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isSelected
+                                ? Colors.lightBlueAccent
+                                : Colors.white,
+                          ),
+                        ),
+                        onTap: () => Navigator.pop(ctx, index),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (selected == null || selected == _currentChapterIndex || !mounted) {
+      return;
+    }
+    setState(() => _currentChapterIndex = selected);
+    await _loadCurrentChapter();
+  }
+
   void _setError(String message) {
     if (!mounted) return;
     setState(() {
@@ -327,7 +447,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     _loadingOverlayTimer?.cancel();
     _loadingSubscription?.cancel();
     _loadErrorSubscription?.cancel();
-    _controller.dispose();
+    if (_webViewInitialized) {
+      unawaited(_controller.dispose());
+    }
     super.dispose();
   }
 
@@ -442,7 +564,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       child: Row(
         children: [
           IconButton(
-            tooltip: '上一集',
+            tooltip: '\u4e0a\u4e00\u96c6',
             icon: const Icon(Icons.skip_previous),
             color: Colors.white,
             onPressed: _currentChapterIndex > 0 && !_isLoading
@@ -466,14 +588,22 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   _chapters.isEmpty
                       ? ''
                       : '${_currentChapterIndex + 1}/${_chapters.length}'
-                            ' · $_playbackModeLabel',
+                            ' - $_playbackModeLabel',
                   style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: '下一集',
+            tooltip: '\u9009\u96c6',
+            icon: const Icon(Icons.playlist_play),
+            color: Colors.white,
+            onPressed: _chapters.isNotEmpty && !_isLoading
+                ? _showChapterPicker
+                : null,
+          ),
+          IconButton(
+            tooltip: '\u4e0b\u4e00\u96c6',
             icon: const Icon(Icons.skip_next),
             color: Colors.white,
             onPressed:

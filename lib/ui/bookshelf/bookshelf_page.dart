@@ -768,6 +768,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
       source = sourceProvider.sources
           .where((s) => s.bookSourceUrl == bookToUse.origin)
           .firstOrNull;
+      if (source == null) {
+        await sourceProvider.loadSources();
+        source = sourceProvider.sources
+            .where((s) => s.bookSourceUrl == bookToUse.origin)
+            .firstOrNull;
+      }
     }
 
     if (!mounted) return;
@@ -779,7 +785,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
     navigator.push(
       MaterialPageRoute(
         builder: (_) => isVideo
-            ? VideoPlayerPage(book: bookToUse, source: source)
+            ? VideoPlayerPage(
+                book: bookToUse,
+                source: source,
+                initialChapterIndex: bookToUse.durChapterIndex,
+              )
             : isManga
             ? MangaReaderPage(book: bookToUse, source: source)
             : ReadPage(book: bookToUse, source: source),

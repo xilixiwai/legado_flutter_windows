@@ -8,7 +8,7 @@ void main() {
       SourceCookieStore.replaceAll({});
     });
 
-    test('injects cookie only when cookie jar is enabled', () {
+    test('injects saved cookie regardless of cookie jar switch', () {
       SourceCookieStore.save('example.com', 'sid=1');
 
       expect(
@@ -16,7 +16,7 @@ void main() {
           headers: const {},
           url: 'https://example.com/book',
         ),
-        isNot(containsPair('Cookie', 'sid=1')),
+        containsPair('Cookie', 'sid=1'),
       );
 
       expect(

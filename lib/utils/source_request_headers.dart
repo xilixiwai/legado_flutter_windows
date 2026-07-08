@@ -36,7 +36,7 @@ class SourceRequestHeaders {
     bool enabledCookieJar = false,
   }) {
     final result = Map<String, dynamic>.from(headers);
-    if (!enabledCookieJar || _hasHeader(result, 'cookie')) {
+    if (_hasHeader(result, 'cookie')) {
       return result;
     }
 

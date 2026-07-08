@@ -2,6 +2,7 @@ import 'package:crypto/crypto.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:flutter/foundation.dart';
 import 'dart:convert';
+import 'dart:io';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../utils/url_utils.dart';
@@ -214,6 +215,7 @@ class BookContentService {
     // 使用 AnalyzeUrl 解析章节 URL 配置
     final contentParts = <String>[];
     final rawParts = <String>[]; // 收集原始 HTML，供"重新解析"使用
+    final debugHtmlFiles = <String>[];
     var currentUrl = chapter.url;
     var pageCount = 0;
     const maxPages = 10;
@@ -256,6 +258,21 @@ class BookContentService {
         if (response == null) {
           Logger.warning('内容页面响应为空: $currentUrl', tag: 'Network');
           break;
+        }
+
+        final debugHtmlFile = await _saveDebugHtml(
+          sourceName: source.bookSourceName,
+          bookName: book.name,
+          chapterTitle: chapter.title,
+          requestUrl: currentUrl,
+          resolvedUrl: currentAnalyzeUrl.url,
+          pageIndex: pageCount,
+          hasCookie: _hasCookieHeader(currentAnalyzeUrl.headers),
+          usedWebView: currentAnalyzeUrl.useWebView,
+          html: response,
+        );
+        if (debugHtmlFile != null) {
+          debugHtmlFiles.add(debugHtmlFile);
         }
 
         Logger.module(
@@ -321,6 +338,21 @@ class BookContentService {
 
               final extraResponse = await nextAnalyzeUrl.request();
               if (extraResponse != null) {
+                final debugHtmlFile = await _saveDebugHtml(
+                  sourceName: source.bookSourceName,
+                  bookName: book.name,
+                  chapterTitle: chapter.title,
+                  requestUrl: url,
+                  resolvedUrl: nextAnalyzeUrl.url,
+                  pageIndex: pageCount,
+                  hasCookie: _hasCookieHeader(nextAnalyzeUrl.headers),
+                  usedWebView: nextAnalyzeUrl.useWebView,
+                  html: extraResponse,
+                );
+                if (debugHtmlFile != null) {
+                  debugHtmlFiles.add(debugHtmlFile);
+                }
+
                 final parsedExtraContent = _parseContentResult(
                   content: extraResponse,
                   contentRule: contentRule,
@@ -356,6 +388,16 @@ class BookContentService {
     }
 
     if (contentParts.isEmpty) {
+      if (debugHtmlFiles.isNotEmpty) {
+        Logger.warning(
+          '[ContentDebug] content parse empty, html files: ${debugHtmlFiles.join(', ')}',
+          tag: 'Parser',
+        );
+        Logger.warning(
+          '[ContentDebug] ruleContent: ${_shortLog(contentRule.content ?? '')}',
+          tag: 'Parser',
+        );
+      }
       Logger.warning('未获取到内容', tag: 'Parser');
       return null;
     }
@@ -399,6 +441,90 @@ class BookContentService {
     }
 
     return fullContent;
+  }
+
+  static Future<String?> _saveDebugHtml({
+    required String sourceName,
+    required String bookName,
+    required String chapterTitle,
+    required String requestUrl,
+    required String resolvedUrl,
+    required int pageIndex,
+    required bool hasCookie,
+    required bool usedWebView,
+    required String html,
+  }) async {
+    try {
+      final dir = Directory('debug_content_html');
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+
+      final stamp = DateTime.now().toIso8601String().replaceAll(
+        RegExp(r'[:.]'),
+        '-',
+      );
+      final fileName = [
+        stamp,
+        _safeFileName(sourceName),
+        _safeFileName(bookName),
+        _safeFileName(chapterTitle),
+        'p$pageIndex',
+      ].join('_');
+      final file = File('${dir.path}${Platform.pathSeparator}$fileName.html');
+      final metadata =
+          '<!--\n'
+          'source: $sourceName\n'
+          'book: $bookName\n'
+          'chapter: $chapterTitle\n'
+          'requestUrl: $requestUrl\n'
+          'resolvedUrl: $resolvedUrl\n'
+          'pageIndex: $pageIndex\n'
+          'hasCookie: $hasCookie\n'
+          'usedWebView: $usedWebView\n'
+          'length: ${html.length}\n'
+          '-->\n';
+      await file.writeAsString(metadata + html, encoding: utf8);
+      Logger.info(
+        '[ContentDebug] html saved: ${file.path} length=${html.length} '
+        'hasCookie=$hasCookie webView=$usedWebView url=$resolvedUrl',
+        tag: 'Parser',
+      );
+      Logger.info(
+        '[ContentDebug] html preview: ${_shortLog(html, maxLength: 800)}',
+        tag: 'Parser',
+      );
+      return file.path;
+    } catch (e) {
+      Logger.warning(
+        '[ContentDebug] save html failed',
+        tag: 'Parser',
+        error: e,
+      );
+      return null;
+    }
+  }
+
+  static bool _hasCookieHeader(Map<String, String> headers) {
+    return headers.keys.any((key) => key.toLowerCase() == 'cookie');
+  }
+
+  static String _safeFileName(String value, {int maxLength = 40}) {
+    var result = value
+        .trim()
+        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]+'), '_')
+        .replaceAll(RegExp(r'\s+'), '_');
+    if (result.isEmpty) result = 'unknown';
+    if (result.length > maxLength) {
+      result = result.substring(0, maxLength);
+    }
+    return result;
+  }
+
+  static String _shortLog(String value, {int maxLength = 300}) {
+    final normalized = value.replaceAll('\r', '\\r').replaceAll('\n', '\\n');
+    if (normalized.length <= maxLength) return normalized;
+    return '${normalized.substring(0, maxLength)}...';
   }
 
   static Map<String, String> _parseHeaders(String? header) {

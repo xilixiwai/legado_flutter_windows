@@ -8,6 +8,9 @@ class TocRule {
   final String? chapterList;
   final String? chapterName;
   final String? chapterUrl;
+  final String? preUpdateJs;
+  final String? formatJs;
+  final String? isVolume;
   final String? isVip;
   final String? isPay;
   final String? updateTime;
@@ -19,6 +22,9 @@ class TocRule {
     this.chapterList,
     this.chapterName,
     this.chapterUrl,
+    this.preUpdateJs,
+    this.formatJs,
+    this.isVolume,
     this.isVip,
     this.isPay,
     this.updateTime,
@@ -27,9 +33,35 @@ class TocRule {
     this.nextTocUrl,
   });
 
-  factory TocRule.fromJson(Map<String, dynamic> json) => _$TocRuleFromJson(json);
+  factory TocRule.fromJson(Map<String, dynamic> json) => TocRule(
+    chapterList: json['chapterList'] as String?,
+    chapterName: json['chapterName'] as String?,
+    chapterUrl: json['chapterUrl'] as String?,
+    preUpdateJs: json['preUpdateJs'] as String?,
+    formatJs: json['formatJs'] as String?,
+    isVolume: json['isVolume'] as String?,
+    isVip: json['isVip'] as String?,
+    isPay: json['isPay'] as String?,
+    updateTime: json['updateTime'] as String?,
+    tag: json['tag'] as String?,
+    wordCount: json['wordCount'] as String?,
+    nextTocUrl: json['nextTocUrl'] as String?,
+  );
 
-  Map<String, dynamic> toJson() => _$TocRuleToJson(this);
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'chapterList': chapterList,
+    'chapterName': chapterName,
+    'chapterUrl': chapterUrl,
+    'preUpdateJs': preUpdateJs,
+    'formatJs': formatJs,
+    'isVolume': isVolume,
+    'isVip': isVip,
+    'isPay': isPay,
+    'updateTime': updateTime,
+    'tag': tag,
+    'wordCount': wordCount,
+    'nextTocUrl': nextTocUrl,
+  };
 
   factory TocRule.fromJsonString(String jsonString) {
     if (jsonString.isEmpty) return const TocRule();
@@ -45,6 +77,9 @@ class TocRule {
     String? chapterList,
     String? chapterName,
     String? chapterUrl,
+    String? preUpdateJs,
+    String? formatJs,
+    String? isVolume,
     String? isVip,
     String? isPay,
     String? updateTime,
@@ -56,6 +91,9 @@ class TocRule {
       chapterList: chapterList ?? this.chapterList,
       chapterName: chapterName ?? this.chapterName,
       chapterUrl: chapterUrl ?? this.chapterUrl,
+      preUpdateJs: preUpdateJs ?? this.preUpdateJs,
+      formatJs: formatJs ?? this.formatJs,
+      isVolume: isVolume ?? this.isVolume,
       isVip: isVip ?? this.isVip,
       isPay: isPay ?? this.isPay,
       updateTime: updateTime ?? this.updateTime,
@@ -66,5 +104,6 @@ class TocRule {
   }
 
   @override
-  String toString() => 'TocRule(chapterList: $chapterList, chapterName: $chapterName)';
+  String toString() =>
+      'TocRule(chapterList: $chapterList, chapterName: $chapterName)';
 }

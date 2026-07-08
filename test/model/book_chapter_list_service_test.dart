@@ -1,9 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/entities/book.dart';
+import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
+import 'package:legado_windows/data/entities/rule/toc_rule.dart';
+import 'package:legado_windows/analyzer/js_runtime.dart';
 import 'package:legado_windows/model/book_chapter_list.dart';
 
+bool canRunJsRuntime() {
+  JsRuntime? runtime;
+  try {
+    runtime = JsRuntime.acquire();
+    runtime.evaluate('1 + 1');
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (runtime != null) {
+      JsRuntime.release(runtime);
+    }
+  }
+}
+
 void main() {
+  final jsRuntimeAvailable = canRunJsRuntime();
+
   group('BookChapterListService', () {
     test('builds toc AnalyzeUrl with Legado request options', () {
       const source = BookSource(
@@ -33,5 +53,104 @@ void main() {
       expect(analyzeUrl.headers['X-Toc'], 'toc');
       expect(analyzeUrl.headers['Referer'], 'https://example.com/book/1');
     });
+
+    test('parses TocRule source-project extra fields', () {
+      final rule = TocRule.fromJsonString(
+        '{"chapterList":"li","chapterName":"a@text","chapterUrl":"a@href","preUpdateJs":"java.put(\\"x\\",\\"1\\")","formatJs":"title + index","isVolume":".volume@text"}',
+      );
+
+      expect(rule.preUpdateJs, 'java.put("x","1")');
+      expect(rule.formatJs, 'title + index');
+      expect(rule.isVolume, '.volume@text');
+    });
+
+    test('marks volume rows and keeps no-url volume items', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'Test Source',
+      );
+      const book = Book(
+        bookUrl: 'https://example.com/book/1',
+        tocUrl: 'https://example.com/book/1',
+        name: 'Demo',
+      );
+
+      final chapters = BookChapterListService.parseChapterListForTest(
+        content: '''
+          <ul>
+            <li><span class="name">第一卷</span><span class="volume">true</span></li>
+            <li><a href="/c1.html">第一章</a></li>
+          </ul>
+        ''',
+        source: source,
+        book: book,
+        tocRule: const TocRule(
+          chapterList: 'li',
+          chapterName: '.name@text||a@text',
+          chapterUrl: 'a@href',
+          isVolume: '.volume@text',
+        ),
+        pageUrl: 'https://example.com/book/1',
+      );
+
+      expect(chapters, hasLength(2));
+      expect(chapters.first.title, '第一卷');
+      expect(chapters.first.isVolume, isTrue);
+      expect(chapters.first.level, 0);
+      expect(chapters.first.url, '第一卷0');
+      expect(chapters.last.title, '第一章');
+      expect(chapters.last.isVolume, isFalse);
+      expect(chapters.last.url, 'https://example.com/c1.html');
+    });
+
+    test('applies toc formatJs to chapter titles', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'Test Source',
+      );
+      const book = Book(
+        bookUrl: 'https://example.com/book/1',
+        tocUrl: 'https://example.com/book/1',
+        name: 'Demo',
+      );
+      final formatted = BookChapterListService.applyFormatJsForTest(
+        chapters: const [
+          BookChapter(
+            url: 'https://example.com/1.html',
+            title: '正文',
+            baseUrl: 'https://example.com/book/1',
+            bookUrl: 'https://example.com/book/1',
+            index: 0,
+          ),
+        ],
+        tocRule: const TocRule(formatJs: '"第" + index + "章 " + title'),
+        source: source,
+        book: book,
+      );
+
+      expect(formatted.single.title, '第1章 正文');
+    }, skip: !jsRuntimeAvailable);
+
+    test('runs preUpdateJs and exposes stored variables', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'Test Source',
+      );
+      const book = Book(
+        bookUrl: 'https://example.com/book/1',
+        tocUrl: 'https://example.com/book/1',
+        name: 'Demo',
+      );
+
+      final variables = BookChapterListService.runPreUpdateJsForTest(
+        source: source,
+        book: book,
+        tocRule: const TocRule(
+          preUpdateJs: 'book.putVariable("tocToken", "ready")',
+        ),
+      );
+
+      expect(variables['tocToken'], 'ready');
+    }, skip: !jsRuntimeAvailable);
   });
 }

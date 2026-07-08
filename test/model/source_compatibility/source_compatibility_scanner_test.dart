@@ -108,15 +108,15 @@ void main() {
       );
       expect(
         find(report, 'toc_pre_update_js')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'toc_format_js')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'toc_volume_rule')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'content_source_regex')?.status,

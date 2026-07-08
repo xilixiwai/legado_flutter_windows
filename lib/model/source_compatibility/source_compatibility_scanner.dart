@@ -409,39 +409,39 @@ class SourceCompatibilityScanner {
       id: 'toc_pre_update_js',
       title: 'TOC preUpdateJs',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: const ['ruleToc'],
       patterns: [RegExp(r'"?preUpdateJs"?\s*:', caseSensitive: false)],
       detail:
-          'Source project executes ruleToc.preUpdateJs before refreshing chapter lists.',
+          'TocRule.preUpdateJs is parsed and executed with book/source context before requesting chapter lists.',
       suggestion:
-          'Add TocRule.preUpdateJs and execute it with the current book/source context before requesting tocUrl.',
+          'Keep this covered with real sources that mutate variables before toc refresh.',
     );
 
     addForFields(
       id: 'toc_format_js',
       title: 'TOC formatJs',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: const ['ruleToc'],
       patterns: [RegExp(r'"?formatJs"?\s*:', caseSensitive: false)],
       detail:
-          'Source project can post-process every chapter title through ruleToc.formatJs.',
+          'TocRule.formatJs can post-process every chapter title with title/index/chapter context.',
       suggestion:
-          'Add TocRule.formatJs and apply it after dedupe/index assignment.',
+          'Keep regression tests for sources that use complex title formatting scripts.',
     );
 
     addForFields(
       id: 'toc_volume_rule',
       title: 'TOC isVolume rule',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: const ['ruleToc'],
       patterns: [RegExp(r'"?isVolume"?\s*:', caseSensitive: false)],
       detail:
-          'Source project can mark first-level toc rows as volume items and keep them out of normal reading navigation.',
+          'TocRule.isVolume marks first-level toc rows as volume items and preserves no-url volume rows.',
       suggestion:
-          'Add TocRule.isVolume parsing and preserve volume rows with fallback URLs.',
+          'Verify reader navigation continues to skip volume rows for online sources.',
     );
 
     addForFields(

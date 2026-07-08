@@ -147,9 +147,14 @@ class BookChapterListService {
     required TocRule tocRule,
     CacheDao? cacheDao,
   }) async {
-    final chapters = <BookChapter>[];
+    var chapters = <BookChapter>[];
     var currentUrl = book.tocUrl;
     if (currentUrl.isEmpty) currentUrl = book.bookUrl;
+    final preUpdateVariables = _runPreUpdateJs(
+      source: source,
+      book: book,
+      tocRule: tocRule,
+    );
     var pageCount = 0;
 
     while (currentUrl.isNotEmpty && pageCount < _maxPages) {
@@ -161,6 +166,7 @@ class BookChapterListService {
           source: source,
           book: book,
           url: currentUrl,
+          bookVariables: preUpdateVariables,
         );
         final requestUrl = analyzeUrl.url;
 
@@ -185,6 +191,7 @@ class BookChapterListService {
           book: book,
           tocRule: tocRule,
           pageUrl: requestUrl,
+          bookVariables: preUpdateVariables,
         );
 
         LogHelper.debug('解析到 ${pageChapters.length} 个章节');
@@ -224,6 +231,13 @@ class BookChapterListService {
     for (var i = 0; i < chapters.length; i++) {
       chapters[i] = chapters[i].copyWith(index: i);
     }
+    chapters = _applyFormatJs(
+      chapters: chapters,
+      tocRule: tocRule,
+      book: book,
+      source: source,
+      bookVariables: preUpdateVariables,
+    );
 
     LogHelper.info('章节目录获取完成: 共 $pageCount 页, ${chapters.length} 章');
 
@@ -267,16 +281,55 @@ class BookChapterListService {
     return _buildTocAnalyzeUrl(source: source, book: book, url: url);
   }
 
+  static List<BookChapter> parseChapterListForTest({
+    required String content,
+    required BookSource source,
+    required Book book,
+    required TocRule tocRule,
+    required String pageUrl,
+  }) {
+    return _parseChapterList(
+      content: content,
+      source: source,
+      book: book,
+      tocRule: tocRule,
+      pageUrl: pageUrl,
+    );
+  }
+
+  static List<BookChapter> applyFormatJsForTest({
+    required List<BookChapter> chapters,
+    required TocRule tocRule,
+    required BookSource source,
+    required Book book,
+  }) {
+    return _applyFormatJs(
+      chapters: chapters,
+      tocRule: tocRule,
+      source: source,
+      book: book,
+    );
+  }
+
+  static Map<String, String> runPreUpdateJsForTest({
+    required BookSource source,
+    required Book book,
+    required TocRule tocRule,
+  }) {
+    return _runPreUpdateJs(source: source, book: book, tocRule: tocRule);
+  }
+
   static AnalyzeUrl _buildTocAnalyzeUrl({
     required BookSource source,
     required Book book,
     required String url,
+    Map<String, String> bookVariables = const {},
   }) {
     return AnalyzeUrl(
       rawUrl: url,
       baseUrl: book.bookUrl,
       headerMap: _headersForRequest(source, url, referer: book.bookUrl),
-      bookInfo: _bookToJsMap(book),
+      bookInfo: _bookToJsMap(book, extraVariables: bookVariables),
     );
   }
 
@@ -336,6 +389,7 @@ class BookChapterListService {
     required Book book,
     required TocRule tocRule,
     required String pageUrl,
+    Map<String, String> bookVariables = const {},
   }) {
     var chapters = <BookChapter>[];
     bool shouldReverse = false;
@@ -353,7 +407,7 @@ class BookChapterListService {
       );
       final listBaseUrl = pageUrl.isNotEmpty ? pageUrl : book.bookUrl;
       rule.setContent(content);
-      rule.setBook(_bookToJsMap(book));
+      rule.setBook(_bookToJsMap(book, extraVariables: bookVariables));
 
       var chapterListRule = tocRule.chapterList;
       if (chapterListRule == null || chapterListRule.isEmpty) {
@@ -386,6 +440,7 @@ class BookChapterListService {
           String chapterUrl = '';
           String isVip = '';
           String isPay = '';
+          String isVolume = '';
           String tag = '';
           String wordCount = '';
 
@@ -412,7 +467,9 @@ class BookChapterListService {
           } else {
             final chapterRule = AnalyzeRule(baseUrl: listBaseUrl);
             chapterRule.setContent(chapterElement);
-            chapterRule.setBook(_bookToJsMap(book));
+            chapterRule.setBook(
+              _bookToJsMap(book, extraVariables: bookVariables),
+            );
             chapterRule.setChapter({
               'title': '',
               'url': '',
@@ -435,6 +492,7 @@ class BookChapterListService {
             );
             isVip = _extractField(chapterRule, tocRule.isVip, 'isVip');
             isPay = _extractField(chapterRule, tocRule.isPay, 'isPay');
+            isVolume = _extractField(chapterRule, tocRule.isVolume, 'isVolume');
             tag = _extractField(chapterRule, tocRule.tag, 'tag');
             wordCount = _extractField(
               chapterRule,
@@ -444,16 +502,18 @@ class BookChapterListService {
           }
 
           chapterName = TextSanitizer.sourceDisplayText(chapterName).trim();
+          final volume = _isTruthy(isVolume);
 
           final effectiveChapterUrl = chapterUrl.isNotEmpty
               ? chapterUrl
+              : volume
+              ? '$chapterName$i'
               : listBaseUrl;
 
           if (effectiveChapterUrl.isNotEmpty && chapterName.isNotEmpty) {
-            final absoluteUrl = _getAbsoluteUrl(
-              effectiveChapterUrl,
-              listBaseUrl,
-            );
+            final absoluteUrl = volume && chapterUrl.isEmpty
+                ? effectiveChapterUrl
+                : _getAbsoluteUrl(effectiveChapterUrl, listBaseUrl);
             if (absoluteUrl.isEmpty) {
               skipCount++;
               continue;
@@ -466,10 +526,12 @@ class BookChapterListService {
                 baseUrl: listBaseUrl,
                 bookUrl: book.bookUrl,
                 index: chapters.length,
+                isVolume: volume,
                 isVip: isVip == 'true' || isVip == '1',
                 isPay: isPay == 'true' || isPay == '1',
                 tag: tag.isNotEmpty ? tag : null,
                 wordCount: wordCount.isNotEmpty ? wordCount : null,
+                level: volume ? 0 : 1,
               ),
             );
           } else {
@@ -498,6 +560,86 @@ class BookChapterListService {
     );
 
     return chapters;
+  }
+
+  static Map<String, String> _runPreUpdateJs({
+    required BookSource source,
+    required Book book,
+    required TocRule tocRule,
+  }) {
+    final preUpdateJs = tocRule.preUpdateJs?.trim();
+    if (preUpdateJs == null || preUpdateJs.isEmpty) return const {};
+    try {
+      final rule = AnalyzeRule(baseUrl: book.bookUrl)
+        ..setContent('')
+        ..setBook(_bookToJsMap(book))
+        ..setSource(_sourceToJsMap(source));
+      rule.getString(_asJsRule(preUpdateJs));
+      LogHelper.debug('[目录] preUpdateJs 执行完成');
+      return rule.storedVariables;
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[目录] preUpdateJs 执行失败',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return const {};
+    }
+  }
+
+  static List<BookChapter> _applyFormatJs({
+    required List<BookChapter> chapters,
+    required TocRule tocRule,
+    required BookSource source,
+    required Book book,
+    Map<String, String> bookVariables = const {},
+  }) {
+    final formatJs = tocRule.formatJs?.trim();
+    if (formatJs == null || formatJs.isEmpty || chapters.isEmpty) {
+      return chapters;
+    }
+
+    final result = <BookChapter>[];
+    for (var i = 0; i < chapters.length; i++) {
+      final chapter = chapters[i];
+      try {
+        final rule = AnalyzeRule(baseUrl: chapter.baseUrl)
+          ..setContent(chapter.title)
+          ..setBook(_bookToJsMap(book, extraVariables: bookVariables))
+          ..setSource(_sourceToJsMap(source))
+          ..setChapter(_chapterToJsMap(chapter, index: i + 1));
+        rule.put('title', chapter.title);
+        rule.put('index', '${i + 1}');
+        final formatted = TextSanitizer.sourceDisplayText(
+          rule.getString(_asJsRule(formatJs)),
+        ).trim();
+        result.add(
+          formatted.isNotEmpty ? chapter.copyWith(title: formatted) : chapter,
+        );
+      } catch (e) {
+        LogHelper.warning('[目录] formatJs 格式化标题失败: ${chapter.title}', error: e);
+        result.add(chapter);
+      }
+    }
+    return result;
+  }
+
+  static String _asJsRule(String js) {
+    final trimmed = js.trim();
+    if (trimmed.startsWith('@js:') ||
+        trimmed.startsWith('js:') ||
+        trimmed.contains('<js>')) {
+      return trimmed;
+    }
+    return '<js>$trimmed</js>';
+  }
+
+  static bool _isTruthy(String value) {
+    final normalized = value.trim().toLowerCase();
+    return normalized == 'true' ||
+        normalized == '1' ||
+        normalized == 'yes' ||
+        normalized == 'y';
   }
 
   static String _extractField(
@@ -699,7 +841,10 @@ class BookChapterListService {
   }
 
   /// 将 Book 对象转为 Map，供 JS 中 book.xxx 访问
-  static Map<String, String> _bookToJsMap(Book book) {
+  static Map<String, String> _bookToJsMap(
+    Book book, {
+    Map<String, String> extraVariables = const {},
+  }) {
     final map = <String, String>{
       'bookUrl': book.bookUrl,
       'tocUrl': book.tocUrl,
@@ -745,7 +890,44 @@ class BookChapterListService {
       }
     }
 
+    if (extraVariables.isNotEmpty) {
+      map.addAll(extraVariables);
+    }
+
     return map;
+  }
+
+  static Map<String, String> _sourceToJsMap(BookSource source) {
+    return {
+      'bookSourceUrl': source.bookSourceUrl,
+      'bookSourceName': source.bookSourceName,
+      'bookSourceGroup': source.bookSourceGroup ?? '',
+      'bookSourceComment': source.bookSourceComment ?? '',
+      'header': source.header ?? '',
+      'loginUrl': source.loginUrl ?? '',
+      'loginUi': source.loginUi ?? '',
+      'loginCheckJs': source.loginCheckJs ?? '',
+      'variable': source.variable ?? '',
+    };
+  }
+
+  static Map<String, String> _chapterToJsMap(
+    BookChapter chapter, {
+    int? index,
+  }) {
+    return {
+      'title': chapter.title,
+      'url': chapter.url,
+      'baseUrl': chapter.baseUrl,
+      'bookUrl': chapter.bookUrl,
+      'index': '${index ?? chapter.index}',
+      'isVolume': '${chapter.isVolume}',
+      'isVip': '${chapter.isVip}',
+      'isPay': '${chapter.isPay}',
+      'tag': chapter.tag ?? '',
+      'wordCount': chapter.wordCount ?? '',
+      'variable': chapter.variable ?? '',
+    };
   }
 }
 

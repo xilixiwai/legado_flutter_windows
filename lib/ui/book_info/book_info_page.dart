@@ -789,6 +789,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildActionButtons(Book book, BookDetailProvider provider) {
+    final source = widget.source ?? provider.source;
+    final canLoadToc =
+        book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
@@ -805,15 +808,34 @@ class _BookInfoPageState extends State<BookInfoPage> {
           ),
           const SizedBox(width: 8),
           // 目录按钮
-          if (book.tocUrl.isNotEmpty)
+          if (canLoadToc)
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _showChapterList(book),
-                icon: const Icon(Icons.list),
-                label: const Text('目录'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
+              child: Consumer<ChapterProvider>(
+                builder: (context, chapterProvider, child) {
+                  final state = chapterProvider.getState(book.bookUrl);
+                  final count = state.chapters?.length ?? 0;
+                  final (icon, label) = switch (state.state) {
+                    ChapterLoadState.loading => (
+                      Icons.hourglass_empty,
+                      '目录加载中',
+                    ),
+                    ChapterLoadState.success when count > 0 => (
+                      Icons.list_alt,
+                      '目录 $count章',
+                    ),
+                    ChapterLoadState.success => (Icons.warning_amber, '目录 0章'),
+                    ChapterLoadState.failed => (Icons.error_outline, '目录失败'),
+                    ChapterLoadState.idle => (Icons.list, '目录'),
+                  };
+                  return OutlinedButton.icon(
+                    onPressed: () => _showChapterList(book),
+                    icon: Icon(icon),
+                    label: Text(label, overflow: TextOverflow.ellipsis),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  );
+                },
               ),
             ),
           const SizedBox(width: 8),
@@ -957,7 +979,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   void _showChapterList(Book book) async {
-    if (book.tocUrl.isEmpty) {
+    final source = widget.source ?? context.read<BookDetailProvider>().source;
+    final canLoadToc =
+        book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
+    if (!canLoadToc) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('没有找到目录链接')));
@@ -966,10 +991,19 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     // ===== 目录访问门禁 =====
     final chapterProvider = context.read<ChapterProvider>();
-    final state = chapterProvider.getState(book.bookUrl);
+    var state = chapterProvider.getState(book.bookUrl);
     LogHelper.info(
       '[目录门禁] state=${state.state} ready=${state.isReady} count=${state.chapters?.length ?? 0} error=${state.error ?? "无"}',
     );
+
+    if (state.state == ChapterLoadState.idle) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('正在获取目录...')));
+      await chapterProvider.loadChapters(book: book, source: source);
+      if (!mounted) return;
+      state = chapterProvider.getState(book.bookUrl);
+    }
 
     if (state.state == ChapterLoadState.loading) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1024,10 +1058,38 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     if (!mounted) return;
 
-    if (!chapterProvider.canOpenChapterList) {
+    if (state.state == ChapterLoadState.success &&
+        (state.chapters == null || state.chapters!.isEmpty)) {
+      final retry = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('目录为空'),
+          content: const Text('目录页面已获取成功，但没有解析到章节。可能是目录规则不兼容，是否重新获取一次？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('重新获取'),
+            ),
+          ],
+        ),
+      );
+      if (retry == true && mounted) {
+        await chapterProvider.refreshChapters(book: book, source: source);
+        if (!mounted) return;
+        state = chapterProvider.getState(book.bookUrl);
+      } else {
+        return;
+      }
+    }
+
+    if (!state.isReady) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('目录数据未就绪'),
+          content: Text('目录还没有可用章节'),
           backgroundColor: Colors.orange,
         ),
       );
@@ -1055,7 +1117,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
       MaterialPageRoute(
         builder: (_) => ChapterListPage(
           book: bookToUse,
-          source: widget.source,
+          source: source,
           currentChapterIndex: bookToUse.durChapterIndex,
         ),
       ),
@@ -1072,10 +1134,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
             : null;
         final isVideo = SourceTypeUtils.isVideoBook(
           book: bookToUse,
-          source: widget.source,
+          source: source,
           chapter: selectedChapter,
         );
-        final isManga = SourceTypeUtils.isMangaBook(bookToUse, widget.source);
+        final isManga = SourceTypeUtils.isMangaBook(bookToUse, source);
 
         Navigator.push(
           context,
@@ -1083,13 +1145,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
             builder: (_) => isVideo
                 ? VideoPlayerPage(
                     book: bookToUse,
-                    source: widget.source,
+                    source: source,
                     initialChapterIndex: chapterIndex,
                   )
                 : isManga
                 ? MangaReaderPage(
                     book: bookToUse,
-                    source: widget.source,
+                    source: source,
                     initialChapterIndex: chapterIndex,
                     initialPageIndex: chapterIndex == bookToUse.durChapterIndex
                         ? bookToUse.durChapterPos
@@ -1097,7 +1159,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   )
                 : ReadPage(
                     book: bookToUse,
-                    source: widget.source,
+                    source: source,
                     initialChapterIndex: chapterIndex,
                   ),
           ),

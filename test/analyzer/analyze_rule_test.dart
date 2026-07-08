@@ -145,6 +145,26 @@ void main() {
         expect(result.first, contains('Book A'));
         expect(result.last, contains('Book B'));
       });
+
+      test('supports Legado legacy dot index selector for toc list', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <div class="chapter-list"><li>Ignored</li></div>
+              <div class="chapter-list">
+                <li><a href="/1">Chapter 1</a></li>
+                <li><a href="/2">Chapter 2</a></li>
+              </div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getElementHtmlList('.chapter-list.1@li');
+
+        expect(result, hasLength(2));
+        expect(result.first, contains('Chapter 1'));
+        expect(result.last, contains('Chapter 2'));
+      });
     });
 
     group('mode detection', () {

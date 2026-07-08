@@ -123,6 +123,21 @@ void main() {
         expect(result.first, contains('Book A'));
         expect(result.last, contains('Book B'));
       });
+
+      test('legacy dot index selector works before chained rule', () {
+        const sourceHtml = '''
+        <div class="chapter-list"><li>Ignored</li></div>
+        <div class="chapter-list">
+          <li><a href="/1">Chapter 1</a></li>
+          <li><a href="/2">Chapter 2</a></li>
+        </div>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        final result = analyzer.getStringList('.chapter-list.1@li@a@text');
+
+        expect(result, ['Chapter 1', 'Chapter 2']);
+      });
     });
 
     group('index filtering', () {
@@ -184,6 +199,20 @@ void main() {
         final analyzer = AnalyzeByJSoup(sourceHtml);
         final result = analyzer.getStringList('class.li gallary_item');
         expect(result, ['Album A']);
+      });
+
+      test('legacy dot index selector supports normal CSS prefixes', () {
+        const sourceHtml = '''
+        <div class="bd">Summary A</div>
+        <div class="bd">Summary B</div>
+        <div class="bd">Summary C</div>
+        <ul class="list"><li>Latest</li></ul>
+        <ul class="list"><li>Other</li></ul>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        expect(analyzer.getStringList('.bd.2@text'), ['Summary C']);
+        expect(analyzer.getStringList('ul.list.0@li@text'), ['Latest']);
       });
     });
 

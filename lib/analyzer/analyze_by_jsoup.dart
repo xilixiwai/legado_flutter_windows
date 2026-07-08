@@ -211,6 +211,10 @@ class AnalyzeByJSoup {
     if (legadoClassElements != null) {
       return legadoClassElements;
     }
+    final legacyIndexedElements = _queryLegacyIndexedCssRule(doc, rule);
+    if (legacyIndexedElements != null) {
+      return legacyIndexedElements;
+    }
     final ruleInfo = _preprocessLegadoRuleWithXPath(rule);
     final processed = ruleInfo['css'] as String;
     final xpath = ruleInfo['xpath'] as String?;
@@ -448,6 +452,10 @@ class AnalyzeByJSoup {
       if (legadoClassElements != null) {
         return legadoClassElements;
       }
+      final legacyIndexedElements = _queryLegacyIndexedCssRule(element, rule);
+      if (legacyIndexedElements != null) {
+        return legacyIndexedElements;
+      }
       try {
         return element.querySelectorAll(processed).toList();
       } catch (_) {
@@ -455,6 +463,38 @@ class AnalyzeByJSoup {
       }
     }
     return [];
+  }
+
+  List<Element>? _queryLegacyIndexedCssRule(dynamic parent, String rule) {
+    final trimmed = rule.trim();
+    final match = RegExp(r'^(.*)\.(-?\d+)$').firstMatch(trimmed);
+    if (match == null) return null;
+
+    final baseRule = match.group(1)!.trim();
+    if (baseRule.isEmpty ||
+        baseRule == 'tag' ||
+        baseRule == 'class' ||
+        baseRule.contains('@')) {
+      return null;
+    }
+
+    final index = int.tryParse(match.group(2)!);
+    if (index == null) return null;
+
+    try {
+      final elements = parent is Document
+          ? parent.querySelectorAll(baseRule).toList()
+          : parent is Element
+          ? parent.querySelectorAll(baseRule).toList()
+          : <Element>[];
+      final selected = _selectLegacyIndex(elements, index);
+      LogHelper.debug(
+        '[JSoup] Legado indexed CSS "$rule" -> "$baseRule"[$index] 结果: ${selected.length} 个元素',
+      );
+      return selected;
+    } catch (_) {
+      return null;
+    }
   }
 
   List<Element>? _queryLegadoClassRule(dynamic parent, String rule) {

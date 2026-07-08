@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:webview_windows/webview_windows.dart';
 import '../utils/logger.dart';
 import '../utils/source_cookie_store.dart';
@@ -136,6 +137,10 @@ class WebViewLoader {
       if (html != null && html.isNotEmpty) {
         lastHtml = html;
         final challenge = await _isChallengePage(controller, html);
+        if (challenge && _hasUsablePageContent(html)) {
+          LogHelper.info('[WebView] 检测到正文DOM，提前结束安全验证等待: $url');
+          return html;
+        }
         if (!challenge) {
           if (challengeSeen) {
             LogHelper.info('[WebView] 安全验证完成: $url');
@@ -172,6 +177,46 @@ class WebViewLoader {
         lower.contains('enable javascript and cookies to continue') ||
         html.contains('正在进行安全验证') ||
         html.contains('请稍候');
+  }
+
+  @visibleForTesting
+  static bool hasUsablePageContentForTest(String html) {
+    return _hasUsablePageContent(html);
+  }
+
+  static bool _hasUsablePageContent(String html) {
+    final lower = html.toLowerCase();
+    final contentIndex = lower.indexOf('page-content');
+    if (contentIndex < 0) return false;
+
+    final endCandidates = [
+      lower.indexOf('chapterpages', contentIndex),
+      lower.indexOf('page-control', contentIndex),
+      lower.indexOf('</body>', contentIndex),
+    ].where((index) => index > contentIndex).toList()..sort();
+
+    final endIndex = endCandidates.isNotEmpty
+        ? endCandidates.first
+        : (contentIndex + 12000).clamp(0, html.length);
+    final section = html.substring(contentIndex, endIndex);
+    final sectionLower = section.toLowerCase();
+
+    if (sectionLower.contains('/toimg/data/')) return true;
+
+    final text = section
+        .replaceAll(
+          RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll(RegExp(r'\s+'), '')
+        .trim();
+    return text.length >= 40;
   }
 
   static Future<void> _syncCookies(

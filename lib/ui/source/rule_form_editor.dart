@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 
 /// 规则字段定义
 class RuleFieldDef {
-  final String key;        // JSON key
-  final String label;      // 显示名称
-  final String? hint;      // 占位提示
-  final bool multiline;    // 是否多行
+  final String key; // JSON key
+  final String label; // 显示名称
+  final String? hint; // 占位提示
+  final bool multiline; // 是否多行
 
   const RuleFieldDef({
     required this.key,
@@ -20,10 +20,10 @@ class RuleFieldDef {
 /// 将 JSON 字符串解析为独立的输入字段，保存时重新序列化为 JSON
 class RuleFormEditor extends StatefulWidget {
   final String title;
-  final String jsonString;         // 初始 JSON 字符串
+  final String jsonString; // 初始 JSON 字符串
   final List<RuleFieldDef> fields; // 字段定义
   final ValueChanged<String> onChanged; // JSON 变化回调
-  final VoidCallback? onTest;      // 调试按钮回调
+  final VoidCallback? onTest; // 调试按钮回调
 
   const RuleFormEditor({
     super.key,
@@ -110,7 +110,10 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
         initiallyExpanded: true,
         title: Row(
           children: [
-            Text(widget.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            Text(
+              widget.title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
             const Spacer(),
             // JSON/表单切换
             SizedBox(
@@ -131,8 +134,14 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
                   setState(() {});
                 },
                 children: const [
-                  Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('表单', style: TextStyle(fontSize: 11))),
-                  Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('JSON', style: TextStyle(fontSize: 11))),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('表单', style: TextStyle(fontSize: 11)),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text('JSON', style: TextStyle(fontSize: 11)),
+                  ),
                 ],
               ),
             ),
@@ -169,19 +178,37 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
       children: widget.fields.map((field) {
         final controller = _controllers[field.key]!;
         return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: TextField(
-            controller: controller,
-            maxLines: field.multiline ? 3 : 1,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-            decoration: InputDecoration(
-              labelText: field.label,
-              hintText: field.hint,
-              border: const OutlineInputBorder(),
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            ),
-            onChanged: (_) => _notifyChange(),
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                field.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: controller,
+                minLines: field.multiline ? 4 : 1,
+                maxLines: field.multiline ? 6 : 1,
+                scrollPadding: const EdgeInsets.only(bottom: 80),
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: field.hint,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                ),
+                onChanged: (_) => _notifyChange(),
+              ),
+            ],
           ),
         );
       }).toList(),
@@ -219,7 +246,11 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
 
 // === 搜索规则字段定义 ===
 const searchRuleFields = [
-  RuleFieldDef(key: 'bookList', label: '结果列表', hint: r'$.data.list 或 //div[@class="book"]'),
+  RuleFieldDef(
+    key: 'bookList',
+    label: '结果列表',
+    hint: r'$.data.list 或 //div[@class="book"]',
+  ),
   RuleFieldDef(key: 'name', label: '书名', hint: r'$.title'),
   RuleFieldDef(key: 'author', label: '作者', hint: r'$.author'),
   RuleFieldDef(key: 'bookUrl', label: '详情页', hint: r'$.detailUrl'),
@@ -233,7 +264,11 @@ const searchRuleFields = [
 
 // === 目录规则字段定义 ===
 const tocRuleFields = [
-  RuleFieldDef(key: 'chapterList', label: '章节列表', hint: r'$.chapters 或 //ul[@id="list"]/li'),
+  RuleFieldDef(
+    key: 'chapterList',
+    label: '章节列表',
+    hint: r'$.chapters 或 //ul[@id="list"]/li',
+  ),
   RuleFieldDef(key: 'chapterName', label: '章节名', hint: r'$.name 或 //a/text()'),
   RuleFieldDef(key: 'chapterUrl', label: '章节链接', hint: r'$.url 或 //a/@href'),
   RuleFieldDef(key: 'nextTocUrl', label: '下一页', hint: r'$.nextPage'),
@@ -243,10 +278,20 @@ const tocRuleFields = [
 
 // === 正文规则字段定义 ===
 const contentRuleFields = [
-  RuleFieldDef(key: 'content', label: '正文', hint: r'$.html 或 //div[@id="content"]', multiline: true),
+  RuleFieldDef(
+    key: 'content',
+    label: '正文',
+    hint: r'$.html 或 //div[@id="content"]',
+    multiline: true,
+  ),
   RuleFieldDef(key: 'title', label: '标题', hint: r'$.title'),
   RuleFieldDef(key: 'nextContentUrl', label: '下一页', hint: r'$.nextUrl'),
-  RuleFieldDef(key: 'replaceRegex', label: '替换规则', hint: r'正则替换', multiline: true),
+  RuleFieldDef(
+    key: 'replaceRegex',
+    label: '替换规则',
+    hint: r'正则替换',
+    multiline: true,
+  ),
 ];
 
 // === 书籍详情规则字段定义 ===

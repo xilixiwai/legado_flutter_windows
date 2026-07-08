@@ -277,7 +277,6 @@ class _ReadPageState extends State<ReadPage> {
   final Map<int, int> _chapterPagePositions = {};
   final Map<int, int> _chapterStartOffsets = {};
   final Map<String, List<TextPage>> _boundaryPreviewPages = {};
-  Timer? _hideMenuTimer;
   List<Bookmark> _bookmarks = [];
   bool _isCurrentPageBookmarked = false;
   bool _hasLoadedBookmarks = false;
@@ -445,7 +444,6 @@ class _ReadPageState extends State<ReadPage> {
       DesktopMultiWindow.setMethodHandler(null);
     } catch (_) {}
     if (LyricsOverlayService.isVisible) LyricsOverlayService.hide();
-    _hideMenuTimer?.cancel();
     _focusNode.dispose();
     super.dispose();
     LogHelper.debug('[Reader] dispose 完成');
@@ -2001,25 +1999,11 @@ class _ReadPageState extends State<ReadPage> {
     setState(() {
       _showMenu = !_showMenu;
     });
-
-    if (_showMenu) {
-      _startHideMenuTimer();
-    }
   }
 
   void _hideMenu() {
     setState(() {
       _showMenu = false;
-    });
-    _hideMenuTimer?.cancel();
-  }
-
-  void _startHideMenuTimer() {
-    _hideMenuTimer?.cancel();
-    _hideMenuTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && _showMenu) {
-        _hideMenu();
-      }
     });
   }
 
@@ -2768,9 +2752,7 @@ class _ReadPageState extends State<ReadPage> {
   }) {
     return InkWell(
       onTap: () {
-        _hideMenuTimer?.cancel();
         onPressed();
-        _startHideMenuTimer();
       },
       borderRadius: BorderRadius.circular(8),
       child: Padding(

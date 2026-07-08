@@ -176,6 +176,32 @@ void main() {
       );
     });
 
+    test('detects documented dynamic header and rule variable risks', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'dynamic metadata',
+        header:
+            '{"User-Agent":"{{java.get(\\"ua\\")}}","proxy":"http://127.0.0.1:7890"}',
+        ruleBookInfo:
+            '@put:{"token":"#token@text"}\n.name@text##@get:{token}##',
+      );
+
+      final report = scanner.scan(source);
+
+      expect(
+        find(report, 'header_js_rule')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+      expect(
+        find(report, 'header_proxy_option')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+      expect(
+        find(report, 'rule_put_get')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+    });
+
     test('reports browser bridge without flagging known java APIs', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',

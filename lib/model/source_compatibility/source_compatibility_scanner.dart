@@ -201,6 +201,37 @@ class SourceCompatibilityScanner {
           'Extend request object parsing if a source uses uncommon ajax options.',
     );
 
+    addForFields(
+      id: 'header_js_rule',
+      title: 'Header JavaScript rule',
+      area: SourceCompatibilityArea.http,
+      status: SourceCompatibilityStatus.partial,
+      fieldNames: const ['header'],
+      patterns: [
+        RegExp(r'@js:', caseSensitive: false),
+        RegExp(r'<js>', caseSensitive: false),
+        RegExp(r'java\.', caseSensitive: false),
+        RegExp(r'\{\{[\s\S]+?\}\}'),
+      ],
+      detail:
+          'The source rule documentation allows dynamic header values, but current request paths mostly parse header as JSON or plain key/value text.',
+      suggestion:
+          'Route source.header through AnalyzeRule/LegadoUrlParser style evaluation before merging request headers.',
+    );
+
+    addForFields(
+      id: 'header_proxy_option',
+      title: 'Header proxy option',
+      area: SourceCompatibilityArea.http,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: const ['header'],
+      patterns: [RegExp(r'"?proxy"?\s*:', caseSensitive: false)],
+      detail:
+          'The source rule documentation supports proxy configuration in request metadata, while current source.header parsing does not apply per-source proxy routing.',
+      suggestion:
+          'Parse proxy separately from HTTP headers and pass it into Dio/HTTP client configuration instead of sending it as a normal header.',
+    );
+
     add(
       id: 'dynamic_explore_ui',
       title: 'Dynamic explore UI',
@@ -472,6 +503,22 @@ class SourceCompatibilityScanner {
       'ruleContent',
       'ruleReview',
     ];
+
+    addForFields(
+      id: 'rule_put_get',
+      title: '@put/@get rule variables',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.partial,
+      fieldNames: ruleFieldNames,
+      patterns: [
+        RegExp(r'@put\s*:', caseSensitive: false),
+        RegExp(r'@get\s*:', caseSensitive: false),
+      ],
+      detail:
+          'Whole @put/@get rules have a compatibility path, but source-project inline @put maps and chained variable substitution are not fully equivalent yet.',
+      suggestion:
+          'Port splitPutRule/makeUpRule behavior from source AnalyzeRule and add chained-rule regression tests.',
+    );
 
     addForFields(
       id: 'jsoup_legacy_dot_index',

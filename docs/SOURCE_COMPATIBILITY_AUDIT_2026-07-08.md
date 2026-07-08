@@ -2,6 +2,11 @@
 
 本次审计目标是减少“加一个书源发现一个问题”的被动修补，把源项目 `D:\BigModel\legado-beta` 的书源能力拆成可检查项，并标出 Windows 版当前还需要修补的高风险缺口。
 
+参考资料：
+
+- 书源规则说明：https://www.yckceo.com/yuedu/tools/index/id/shuyuan.html
+- 订阅源规则说明：https://www.yckceo.com/yuedu/tools/index/id/rss.html
+
 ## 高优先级修补项
 
 | 优先级 | 模块 | 缺口 | 影响 | 源项目参考 |
@@ -17,6 +22,22 @@
 | P2 | 正文付费 | `ContentRule.payAction` 未运行 | 付费/订阅章节无法触发购买或解锁动作 | `ReadBookActivity.payAction` |
 | P2 | JS bridge | `getArgs/saveArgs` 未实现 | 交互式发现页、复杂登录页的源级参数不能持久化 | 源项目 `JsExtensions` |
 | P2 | 源变量 | `putVariable/getVariable` 已桥接但持久化仍需补齐 | token、配置、临时状态重启后可能丢失 | `BaseSource.setVariable/getVariable` |
+| P2 | 请求头 | `header` 中的 JS、模板和 `proxy` 未完整处理 | 动态 UA、动态 Cookie、单源代理配置可能无效 | 书源规则说明的 header/JS 规则 |
+| P2 | 规则变量 | 内联 `@put/@get` 与源项目 `splitPutRule/makeUpRule` 语义未完全一致 | 详情、目录、正文规则之间传递变量可能失败 | `AnalyzeRule.kt` 的 `splitPutRule/makeUpRule` |
+
+## 订阅源/RSS 额外缺口
+
+订阅源规则说明页显示，RSS/订阅源也有 `sourceUrl/sourceName/sourceIcon/sourceGroup/header/sortUrl/loginUrl/loginUi/injectJs/jsUrlInterceptor/style` 等字段，并通过 `ruleArticles/ruleTitle/ruleDescription/ruleContent/ruleLink/ruleImage/rulePubDate/ruleNextArticles` 提取文章。
+
+本项目目前能导入不少字段，也有普通 RSS/Atom 解析和基础 HTML/JSON 自动解析；但自定义规则解析链路还不完整：
+
+| 优先级 | 模块 | 缺口 | 影响 |
+| --- | --- | --- | --- |
+| P0 | 订阅源规则解析 | `_parseWithRules` 主要按正则 `RegExp` 处理 `articleListRule`，没有接 `AnalyzeRule` | 使用 JSoup/JSONPath/XPath/JS 的订阅源规则会解析失败 |
+| P1 | 订阅源分页 | `articleNextPageRule/ruleNextArticles` 没形成完整翻页抓取循环 | 分页资讯源只能取第一页或取不到 |
+| P1 | 订阅源 WebView | `enableJs/loadWithBaseUrl/injectJs/jsUrlInterceptor` 字段存在，但运行链路未完全按源项目执行 | 动态渲染资讯源、需要注入脚本的源不稳定 |
+| P1 | 订阅源登录/Cookie | `loginUrl/loginUi/enabledCookieJar/header` 需要和书源共用登录态、Cookie、动态 header 处理 | 登录后订阅源仍可能抓到验证页 |
+| P2 | 订阅源样式/内容过滤 | `style/contentWhitelist/contentBlacklist/articleStyle` 只部分保存，阅读展示和内容清洗未完全对齐 | 文章正文可能有广告、样式错乱或内容缺失 |
 
 ## 已确认较稳的能力
 
@@ -36,11 +57,14 @@
 - `jsoup_bracket_multi_index`: 部分支持的 `[0,2,-1]` 多索引。
 - `jsoup_root_index_selector`: 部分支持的根级 `[0]`。
 - `content_image_decode`: 未支持的 `imageDecode`。
+- `header_js_rule`: 部分支持的动态 header。
+- `header_proxy_option`: 未支持的单源代理配置。
+- `rule_put_get`: 部分支持的 `@put/@get` 变量规则。
 
 ## 建议修补顺序
 
 1. 先补 JSoup `ElementsSingle` 语义，并把源项目注释里列出的索引规则全部变成探针测试。
 2. 再补 `TocRule.preUpdateJs/isVolume/formatJs`，这会直接减少目录未就绪、目录为空、卷标题错读的问题。
-3. 然后补登录态生命周期和 WebView 资源嗅探，解决登录成功但请求仍异常、动态页面获取不完整的问题。
-4. 最后补 `imageDecode/payAction/getArgs/saveArgs` 这类低频但会卡死特定书源的能力。
-
+3. 然后补订阅源 `_parseWithRules`，让 RSS 自定义规则也走 `AnalyzeRule`，避免订阅源成为下一批集中爆点。
+4. 继续补登录态生命周期和 WebView 资源嗅探，解决登录成功但请求仍异常、动态页面获取不完整的问题。
+5. 最后补 `imageDecode/payAction/getArgs/saveArgs/header proxy` 这类低频但会卡死特定书源的能力。

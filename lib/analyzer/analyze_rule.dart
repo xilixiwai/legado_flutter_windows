@@ -1041,36 +1041,14 @@ class AnalyzeRule {
   String _replaceRegex(String result, SourceRule rule) {
     if (rule.replaceRegex == null) return result;
     try {
-      // 按 | 分割为多个模式，逐行过滤（不使用 dotAll，避免 .* 跨行匹配）
-      final patterns = rule.replaceRegex!.split('|');
-      final List<RegExp> regexList = [];
-      for (final p in patterns) {
-        final trimmed = p.trim();
-        if (trimmed.isEmpty) continue;
-        try {
-          regexList.add(RegExp(trimmed, multiLine: true));
-        } catch (_) {}
+      final pattern = rule.replaceRegex!;
+      final replacement = rule.replacement ?? '';
+      try {
+        final regex = RegExp(pattern, multiLine: true, dotAll: true);
+        return result.replaceAll(regex, replacement);
+      } catch (_) {
+        return result.replaceAll(pattern, replacement);
       }
-
-      if (regexList.isEmpty) return result;
-
-      // 逐行过滤
-      final lines = result.split('\n');
-      final List<String> filteredLines = [];
-      for (final line in lines) {
-        bool shouldKeep = true;
-        for (final regex in regexList) {
-          if (regex.hasMatch(line)) {
-            shouldKeep = false;
-            break;
-          }
-        }
-        if (shouldKeep) {
-          filteredLines.add(line);
-        }
-      }
-
-      return filteredLines.join('\n');
     } catch (e) {
       return result;
     }

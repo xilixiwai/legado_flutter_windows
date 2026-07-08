@@ -69,6 +69,24 @@ void main() {
         rule.setContent('<html><body></body></html>');
         expect(rule.getString(null), '');
       });
+
+      test('supports Legado regex replacement with URL option suffix', () {
+        rule.setContent(
+          '<html><body><a href="/chapter/1.html">Chapter</a></body></html>',
+        );
+
+        final result = rule.getString(r'a@href##$##,{"webView":true}');
+
+        expect(result, '/chapter/1.html,{"webView":true}');
+      });
+
+      test('supports Legado regex replacement text', () {
+        rule.setContent('<html><body><p>VIP Chapter</p></body></html>');
+
+        final result = rule.getString('p@text##VIP##Free');
+
+        expect(result, 'Free Chapter');
+      });
     });
 
     group('getStringList', () {

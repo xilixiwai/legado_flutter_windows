@@ -138,7 +138,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           if (state == LoadingState.navigationCompleted) {
             _isInitialized = true;
             _loadErrorMessage = null;
-            unawaited(_cacheCurrentDocumentCookie());
+            unawaited(_cacheCurrentWebViewCookies());
             unawaited(_checkLoginStatus(silent: true));
           }
         });
@@ -177,7 +177,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           _isLoadingPage = true;
           _loadErrorMessage = null;
         });
-        unawaited(_cacheCurrentDocumentCookie());
+        unawaited(_cacheCurrentWebViewCookies());
       }
     } catch (e) {
       LogHelper.error('[登录] WebView 初始化失败', error: e);
@@ -582,16 +582,19 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _cacheCurrentDocumentCookie() async {
-    final host = _currentHost();
-    if (host.isEmpty) return;
+  Future<void> _cacheCurrentWebViewCookies() async {
     try {
-      final cookie = await _readDocumentCookie();
-      if (cookie.isEmpty) return;
-      await widget.cookieDao.saveCookie(host, cookie);
-      LogHelper.debug('[登录] 自动缓存 Cookie: $host');
+      final cookiesByHost = await _readWebViewCookiesByHost();
+      for (final entry in cookiesByHost.entries) {
+        await widget.cookieDao.saveCookie(entry.key, entry.value);
+      }
+      if (cookiesByHost.isNotEmpty) {
+        LogHelper.debug(
+          '[Login] Cached cookies: ${cookiesByHost.keys.join(", ")}',
+        );
+      }
     } catch (e) {
-      LogHelper.debug('[登录] 自动缓存 Cookie 失败: $e');
+      LogHelper.debug('[Login] Cache cookies failed: $e');
     }
   }
 
@@ -601,6 +604,53 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     return TextSanitizer.displayText(result?.toString()).trim();
   }
 
+  Future<Map<String, String>> _readWebViewCookiesByHost() async {
+    if (!_hasWebViewLogin) return const {};
+
+    final result = <String, String>{};
+    final visibleCookie = await _readDocumentCookie();
+    final sourceHost = _sourceHost();
+    final currentHost = _currentHost();
+
+    for (final url in _cookieReadUrls()) {
+      final uri = Uri.tryParse(url);
+      final host = uri?.host.trim().toLowerCase() ?? '';
+      if (host.isEmpty) continue;
+
+      final cookie = await _readBrowserCookie(url);
+      final merged = _mergeCookieStrings(result[host], cookie);
+      if (merged.isNotEmpty) result[host] = merged;
+    }
+
+    if (visibleCookie.isNotEmpty && currentHost.isNotEmpty) {
+      result[currentHost] = _mergeCookieStrings(
+        result[currentHost],
+        visibleCookie,
+      );
+    }
+
+    if (sourceHost.isNotEmpty) {
+      final sourceCookie = result[sourceHost] ?? '';
+      final currentCookie = currentHost.isEmpty
+          ? ''
+          : result[currentHost] ?? '';
+      final merged = _mergeCookieStrings(sourceCookie, currentCookie);
+      if (merged.isNotEmpty) result[sourceHost] = merged;
+    }
+
+    return result..removeWhere((_, cookie) => cookie.trim().isEmpty);
+  }
+
+  Future<String> _readBrowserCookie(String url) async {
+    try {
+      final cookie = await _controller.getCookies(url);
+      return TextSanitizer.displayText(cookie).trim();
+    } catch (e) {
+      LogHelper.debug('[Login] WebView CookieManager failed: $url, $e');
+      return '';
+    }
+  }
+
   Future<bool?> _checkLoginStatus({bool silent = false}) async {
     if (!SourceLoginCheckEvaluator.hasCheck(widget.source)) return null;
     if (!_hasWebViewLogin) return null;
@@ -608,7 +658,11 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
     setState(() => _isCheckingLogin = true);
     try {
-      final cookie = await _readDocumentCookie();
+      final cookiesByHost = await _readWebViewCookiesByHost();
+      final cookie = _mergeCookieStrings(
+        cookiesByHost[_sourceHost()],
+        cookiesByHost[_currentHost()],
+      );
       final script = SourceLoginCheckEvaluator.buildWebViewScript(
         source: widget.source,
         currentUrl: _currentUrl,
@@ -645,6 +699,50 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   String _currentHost() {
     final uri = Uri.tryParse(_currentUrl);
     return uri?.host ?? '';
+  }
+
+  String _sourceHost() {
+    final uri = Uri.tryParse(widget.source.bookSourceUrl);
+    return uri?.host.trim().toLowerCase() ?? '';
+  }
+
+  List<String> _cookieReadUrls() {
+    final urls = <String>[];
+    void addUrl(String? url) {
+      final value = TextSanitizer.displayText(url).trim();
+      final uri = Uri.tryParse(value);
+      if (uri == null || !uri.hasScheme || uri.host.isEmpty) return;
+      final normalized = uri.toString();
+      if (!urls.contains(normalized)) urls.add(normalized);
+    }
+
+    addUrl(_currentUrl);
+    addUrl(_resolveLoginUrl());
+    addUrl(widget.source.bookSourceUrl);
+    return urls;
+  }
+
+  String _mergeCookieStrings(String? first, String? second) {
+    final cookies = <String, String>{};
+    void add(String? cookie) {
+      final value = cookie?.trim();
+      if (value == null || value.isEmpty) return;
+      for (final part in value.split(';')) {
+        final trimmed = part.trim();
+        if (trimmed.isEmpty) continue;
+        final index = trimmed.indexOf('=');
+        if (index <= 0) continue;
+        final key = trimmed.substring(0, index).trim();
+        if (key.isEmpty) continue;
+        cookies[key] = trimmed.substring(index + 1).trim();
+      }
+    }
+
+    add(first);
+    add(second);
+    return cookies.entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('; ');
   }
 
   void _showManualCookieDialog() {
@@ -724,10 +822,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       await _saveLoginInfo();
       final loginScriptResult = await _runSourceLoginScriptIfAvailable();
 
-      // 通过 WebView 执行 JS 获取所有 cookie
-      final cookieStr = await _readDocumentCookie();
+      final cookiesByHost = await _readWebViewCookiesByHost();
 
-      if (cookieStr.isEmpty) {
+      if (cookiesByHost.isEmpty) {
         if (_loginUiItems.isNotEmpty) {
           final checkResult = await _checkLoginStatus(silent: false);
           if (_hasWebViewLogin &&
@@ -764,20 +861,10 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         return;
       }
 
-      // 从 URL 提取 host
-      final host = _currentHost();
-      if (host.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('无法解析域名')));
-        }
-        return;
+      for (final entry in cookiesByHost.entries) {
+        await widget.cookieDao.saveCookie(entry.key, entry.value);
+        LogHelper.info('[登录] Cookie 已保存: ${entry.key}');
       }
-
-      // 保存到数据库
-      await widget.cookieDao.saveCookie(host, cookieStr);
-      LogHelper.info('[登录] Cookie 已保存: $host');
 
       final checkResult = await _checkLoginStatus(silent: false);
       if (_hasWebViewLogin &&
@@ -792,9 +879,10 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       }
 
       if (mounted) {
+        final hostText = cookiesByHost.keys.join(', ');
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('登录状态已保存 ($host)')));
+        ).showSnackBar(SnackBar(content: Text('登录状态已保存 ($hostText)')));
         // 延迟关闭，让用户看到提示
         Future.delayed(const Duration(seconds: 1), () {
           if (mounted) Navigator.pop(context, true);

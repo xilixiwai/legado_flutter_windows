@@ -2,9 +2,18 @@ import '../data/entities/replace_rule.dart';
 import '../utils/logger.dart';
 
 class ContentProcessor {
+  static const int scopeAll = 0;
+  static const int scopeContent = 1;
+  static const int scopeTitle = 2;
+  static const int scopeToc = 3;
+
   static String process({
     required String content,
     List<ReplaceRule>? replaceRules,
+    int targetScopeType = scopeContent,
+    String? bookName,
+    String? bookOrigin,
+    String? bookSourceUrl,
     bool removeHtmlTags = true,
     bool normalizeWhitespace = true,
     bool removeEmptyLines = true,
@@ -18,7 +27,16 @@ class ContentProcessor {
 
     // 应用替换规则
     if (replaceRules != null && replaceRules.isNotEmpty) {
-      processed = _applyReplaceRules(processed, replaceRules);
+      processed = _applyReplaceRules(
+        processed,
+        filterReplaceRules(
+          rules: replaceRules,
+          targetScopeType: targetScopeType,
+          bookName: bookName,
+          bookOrigin: bookOrigin,
+          bookSourceUrl: bookSourceUrl,
+        ),
+      );
     }
 
     // 规范化空白字符
@@ -125,15 +143,41 @@ class ContentProcessor {
   static String applyReplaceRules({
     required String content,
     required List<ReplaceRule> rules,
+    int targetScopeType = scopeContent,
     int? scopeType,
+    String? bookName,
+    String? bookOrigin,
     String? bookSourceUrl,
   }) {
-    final filteredRules = rules.where((rule) {
+    final filteredRules = filterReplaceRules(
+      rules: rules,
+      targetScopeType: scopeType ?? targetScopeType,
+      bookName: bookName,
+      bookOrigin: bookOrigin,
+      bookSourceUrl: bookSourceUrl,
+    );
+
+    return _applyReplaceRules(content, filteredRules);
+  }
+
+  static List<ReplaceRule> filterReplaceRules({
+    required List<ReplaceRule> rules,
+    int targetScopeType = scopeContent,
+    String? bookName,
+    String? bookOrigin,
+    String? bookSourceUrl,
+  }) {
+    final candidates = [
+      bookName,
+      bookOrigin,
+      bookSourceUrl,
+    ].whereType<String>().where((value) => value.trim().isNotEmpty).toList();
+
+    return rules.where((rule) {
       if (!rule.isEnabled) return false;
 
-      // 检查作用域
-      if (scopeType != null && rule.scopeType != null) {
-        if (rule.scopeType != scopeType) return false;
+      if (!_matchesTarget(rule, targetScopeType)) {
+        return false;
       }
 
       // 检查书源
@@ -141,9 +185,44 @@ class ContentProcessor {
         if (rule.bookSourceUrl != bookSourceUrl) return false;
       }
 
+      if (!_matchesScope(rule.scope, candidates, emptyMatches: true)) {
+        return false;
+      }
+      if (_matchesScope(rule.excludeScope, candidates, emptyMatches: false)) {
+        return false;
+      }
+
       return true;
     }).toList();
+  }
 
-    return _applyReplaceRules(content, filteredRules);
+  static bool _matchesTarget(ReplaceRule rule, int targetScopeType) {
+    final legacyScope = rule.scopeType;
+    if (legacyScope != null && legacyScope != scopeAll) {
+      return legacyScope == targetScopeType;
+    }
+    switch (targetScopeType) {
+      case scopeContent:
+        return rule.scopeContent;
+      case scopeTitle:
+        return rule.scopeTitle;
+      case scopeToc:
+        return legacyScope == scopeToc;
+      case scopeAll:
+        return true;
+      default:
+        return true;
+    }
+  }
+
+  static bool _matchesScope(
+    String? scope,
+    List<String> candidates, {
+    required bool emptyMatches,
+  }) {
+    final value = scope?.trim();
+    if (value == null || value.isEmpty) return emptyMatches;
+    if (candidates.isEmpty) return false;
+    return candidates.any(value.contains);
   }
 }

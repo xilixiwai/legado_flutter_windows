@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -161,14 +161,55 @@ class AppDatabase extends _$AppDatabase {
               if (!e.toString().contains('duplicate column')) rethrow;
             }
           }
+          if (from < 11) {
+            await _migrateToV11(m);
+          }
         },
         beforeOpen: (details) async {
           await _insertDefaultGroups();
           await _createBookTocRulesTable();
           await _createBookGroupRelationsTable();
           await _ensureGroupRelationIndexes();
+          await _ensureV11Columns();
         },
       );
+
+  Future<void> _migrateToV11(Migrator m) async {
+    Future<void> addColumn(TableInfo table, GeneratedColumn column) async {
+      try {
+        await m.addColumn(table, column);
+      } catch (e) {
+        if (!e.toString().contains('duplicate column')) rethrow;
+      }
+    }
+
+    await addColumn(replaceRules, replaceRules.scopeTitle);
+    await addColumn(replaceRules, replaceRules.scopeContent);
+    await addColumn(replaceRules, replaceRules.excludeScope);
+    await addColumn(replaceRules, replaceRules.timeoutMillisecond);
+    await addColumn(txtTocRules, txtTocRules.sourceId);
+    await addColumn(txtTocRules, txtTocRules.example);
+    await addColumn(txtTocRules, txtTocRules.serialNumber);
+  }
+
+  Future<void> _ensureV11Columns() async {
+    final statements = [
+      'ALTER TABLE replace_rules ADD COLUMN scope_title INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE replace_rules ADD COLUMN scope_content INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE replace_rules ADD COLUMN exclude_scope TEXT',
+      'ALTER TABLE replace_rules ADD COLUMN timeout_millisecond INTEGER NOT NULL DEFAULT 3000',
+      'ALTER TABLE txt_toc_rules ADD COLUMN source_id INTEGER',
+      'ALTER TABLE txt_toc_rules ADD COLUMN example TEXT',
+      'ALTER TABLE txt_toc_rules ADD COLUMN serial_number INTEGER NOT NULL DEFAULT 0',
+    ];
+    for (final statement in statements) {
+      try {
+        await customStatement(statement);
+      } catch (e) {
+        if (!e.toString().contains('duplicate column')) rethrow;
+      }
+    }
+  }
 
   Future<void> _createBookTocRulesTable() async {
     await customStatement('''

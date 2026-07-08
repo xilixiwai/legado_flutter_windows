@@ -74,6 +74,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   // 菜单显示状态
   bool _showMenu = false;
 
+  static const double _minImageScale = 0.5;
+  static const double _maxImageScale = 5.0;
+  static const double _imageScaleStep = 0.25;
+  double _imageScale = 1.0;
+
   // 自动翻页
   bool _autoPageEnabled = false;
   Timer? _autoPageTimer;
@@ -638,6 +643,19 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // ==================== 鼠标滚轮 ====================
 
+  void _setImageScale(double value) {
+    final nextScale = value.clamp(_minImageScale, _maxImageScale).toDouble();
+    if ((nextScale - _imageScale).abs() < 0.01) return;
+
+    setState(() {
+      _imageScale = nextScale;
+    });
+  }
+
+  void _adjustImageScale(double delta) {
+    _setImageScale(_imageScale + delta);
+  }
+
   void _handleVerticalScrollChanged() {
     if (_isDisposed ||
         _pageMode != MangaPageMode.verticalScroll ||
@@ -905,6 +923,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               _buildBody(),
               // 顶部菜单
               if (_showMenu) _buildTopBar(),
+              if (_showMenu && !_isLoading && _errorMessage == null)
+                _buildZoomRail(),
               // 底部菜单
               if (_showMenu) _buildBottomBar(),
             ],
@@ -950,11 +970,6 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               onPressed: _canGoPreviousPageOrChapter ? _goToPreviousPage : null,
             ),
             _buildPageIndicator(),
-            IconButton(
-              icon: const Icon(Icons.refresh, color: Colors.white),
-              tooltip: '刷新',
-              onPressed: _refreshCurrentChapter,
-            ),
             IconButton(
               icon: const Icon(Icons.chevron_right, color: Colors.white),
               tooltip: '下一页',
@@ -1033,6 +1048,70 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         child: Text(
           '${_currentPageIndex + 1} / $total',
           style: const TextStyle(color: Colors.white, fontSize: 14),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildZoomRail() {
+    final availableHeight = MediaQuery.sizeOf(context).height;
+    final railHeight = (availableHeight / 3).clamp(180.0, 280.0).toDouble();
+
+    return Positioned.fill(
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Container(
+              width: 48,
+              height: railHeight,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Column(
+                children: [
+                  IconButton(
+                    tooltip: '放大',
+                    icon: const Icon(Icons.add, color: Colors.white),
+                    onPressed: _imageScale >= _maxImageScale
+                        ? null
+                        : () => _adjustImageScale(_imageScaleStep),
+                  ),
+                  Expanded(
+                    child: RotatedBox(
+                      quarterTurns: 3,
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 4,
+                          activeTrackColor: Colors.white,
+                          inactiveTrackColor: Colors.white24,
+                          thumbColor: Colors.white,
+                          overlayColor: Colors.white24,
+                        ),
+                        child: Slider(
+                          value: _imageScale,
+                          min: _minImageScale,
+                          max: _maxImageScale,
+                          divisions: 18,
+                          onChanged: _setImageScale,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '缩小',
+                    icon: const Icon(Icons.remove, color: Colors.white),
+                    onPressed: _imageScale <= _minImageScale
+                        ? null
+                        : () => _adjustImageScale(-_imageScaleStep),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1240,13 +1319,28 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: _handleTapRegion,
-      child: ListView.builder(
-        controller: _verticalScrollController,
-        itemCount: _imageUrls.length,
-        itemBuilder: (context, index) {
-          if (index >= _imageUrls.length) return const SizedBox.shrink();
-          return _buildVerticalImageItem(_imageUrls[index], index);
-        },
+      child: ScrollbarTheme(
+        data: ScrollbarThemeData(
+          thumbColor: WidgetStateProperty.all(Colors.white70),
+          trackColor: WidgetStateProperty.all(Colors.white24),
+          trackBorderColor: WidgetStateProperty.all(Colors.white12),
+          thickness: WidgetStateProperty.all(10),
+          radius: const Radius.circular(6),
+        ),
+        child: Scrollbar(
+          controller: _verticalScrollController,
+          thumbVisibility: true,
+          trackVisibility: true,
+          interactive: true,
+          child: ListView.builder(
+            controller: _verticalScrollController,
+            itemCount: _imageUrls.length,
+            itemBuilder: (context, index) {
+              if (index >= _imageUrls.length) return const SizedBox.shrink();
+              return _buildVerticalImageItem(_imageUrls[index], index);
+            },
+          ),
+        ),
       ),
     );
   }
@@ -1296,9 +1390,58 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       aspectRatio: MangaDefaults.imageAspectRatio,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 2),
-        child: InteractiveViewer(
-          minScale: 0.5,
-          maxScale: 5.0,
+        child: ClipRect(
+          child: Transform.scale(
+            scale: _imageScale,
+            alignment: Alignment.center,
+            child: CachedNetworkImage(
+              imageUrl: encodedUrl,
+              fit: BoxFit.contain,
+              placeholder: (context, url) => const Center(
+                child: CircularProgressIndicator(color: Colors.white54),
+              ),
+              errorWidget: (context, url, error) {
+                LogHelper.warning('[漫画阅读器] 图片加载失败: $url, error: $error');
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.broken_image,
+                        size: 48,
+                        color: Colors.white54,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        '图片加载失败',
+                        style: TextStyle(color: Colors.white54),
+                      ),
+                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        onPressed: () => setState(() {}),
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              httpHeaders: _getHeadersForUrl(encodedUrl),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 水平翻页模式的图片页
+  Widget _buildImagePage(String imageUrl) {
+    final encodedUrl = _encodeImageUrl(imageUrl);
+
+    return ClipRect(
+      child: Transform.scale(
+        scale: _imageScale,
+        alignment: Alignment.center,
+        child: Center(
           child: CachedNetworkImage(
             imageUrl: encodedUrl,
             fit: BoxFit.contain,
@@ -1313,7 +1456,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                   children: [
                     const Icon(
                       Icons.broken_image,
-                      size: 48,
+                      size: 64,
                       color: Colors.white54,
                     ),
                     const SizedBox(height: 8),
@@ -1332,48 +1475,6 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
             },
             httpHeaders: _getHeadersForUrl(encodedUrl),
           ),
-        ),
-      ),
-    );
-  }
-
-  /// 水平翻页模式的图片页
-  Widget _buildImagePage(String imageUrl) {
-    final encodedUrl = _encodeImageUrl(imageUrl);
-
-    return InteractiveViewer(
-      minScale: 0.5,
-      maxScale: 5.0,
-      child: Center(
-        child: CachedNetworkImage(
-          imageUrl: encodedUrl,
-          fit: BoxFit.contain,
-          placeholder: (context, url) => const Center(
-            child: CircularProgressIndicator(color: Colors.white54),
-          ),
-          errorWidget: (context, url, error) {
-            LogHelper.warning('[漫画阅读器] 图片加载失败: $url, error: $error');
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(
-                    Icons.broken_image,
-                    size: 64,
-                    color: Colors.white54,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text('图片加载失败', style: TextStyle(color: Colors.white54)),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: () => setState(() {}),
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            );
-          },
-          httpHeaders: _getHeadersForUrl(encodedUrl),
         ),
       ),
     );

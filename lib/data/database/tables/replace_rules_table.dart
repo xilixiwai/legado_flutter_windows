@@ -11,6 +11,10 @@ class ReplaceRules extends Table {
   BoolColumn get ignoreCase => boolean().withDefault(const Constant(true))();
   TextColumn get bookSourceUrl => text().withDefault(const Constant(''))();
   TextColumn get scope => text().nullable()();
+  BoolColumn get scopeTitle => boolean().withDefault(const Constant(false))();
+  BoolColumn get scopeContent => boolean().withDefault(const Constant(true))();
+  TextColumn get excludeScope => text().nullable()();
+  IntColumn get timeoutMillisecond => integer().withDefault(const Constant(3000))();
   IntColumn get order => integer().withDefault(const Constant(0))();
   IntColumn get scopeType => integer().nullable()();
 }

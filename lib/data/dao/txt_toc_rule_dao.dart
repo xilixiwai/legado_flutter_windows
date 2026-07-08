@@ -8,7 +8,13 @@ part 'txt_toc_rule_dao.g.dart';
 class TxtTocRuleDao extends DatabaseAccessor<AppDatabase> with _$TxtTocRuleDaoMixin {
   TxtTocRuleDao(AppDatabase db) : super(db);
 
-  Future<List<TxtTocRule>> getAllTxtTocRules() => select(txtTocRules).get();
+  Future<List<TxtTocRule>> getAllTxtTocRules() =>
+      (select(txtTocRules)
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.serialNumber),
+              (t) => OrderingTerm.asc(t.name),
+            ]))
+          .get();
 
   Stream<List<TxtTocRule>> watchAllTxtTocRules() => select(txtTocRules).watch();
 
@@ -23,7 +29,13 @@ class TxtTocRuleDao extends DatabaseAccessor<AppDatabase> with _$TxtTocRuleDaoMi
       (delete(txtTocRules)..where((t) => t.name.equals(name))).go();
 
   Future<List<TxtTocRule>> getEnabledTxtTocRules() =>
-      (select(txtTocRules)..where((t) => t.isEnabled.equals(true))).get();
+      (select(txtTocRules)
+            ..where((t) => t.isEnabled.equals(true))
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.serialNumber),
+              (t) => OrderingTerm.asc(t.name),
+            ]))
+          .get();
 
   Future<void> enableTxtTocRule(String name, bool enabled) async {
     await (update(txtTocRules)..where((t) => t.name.equals(name)))

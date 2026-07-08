@@ -6279,6 +6279,58 @@ class $ReplaceRulesTable extends ReplaceRules
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _scopeTitleMeta = const VerificationMeta(
+    'scopeTitle',
+  );
+  @override
+  late final GeneratedColumn<bool> scopeTitle = GeneratedColumn<bool>(
+    'scope_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("scope_title" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _scopeContentMeta = const VerificationMeta(
+    'scopeContent',
+  );
+  @override
+  late final GeneratedColumn<bool> scopeContent = GeneratedColumn<bool>(
+    'scope_content',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("scope_content" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _excludeScopeMeta = const VerificationMeta(
+    'excludeScope',
+  );
+  @override
+  late final GeneratedColumn<String> excludeScope = GeneratedColumn<String>(
+    'exclude_scope',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _timeoutMillisecondMeta =
+      const VerificationMeta('timeoutMillisecond');
+  @override
+  late final GeneratedColumn<int> timeoutMillisecond = GeneratedColumn<int>(
+    'timeout_millisecond',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(3000),
+  );
   static const VerificationMeta _orderMeta = const VerificationMeta('order');
   @override
   late final GeneratedColumn<int> order = GeneratedColumn<int>(
@@ -6312,6 +6364,10 @@ class $ReplaceRulesTable extends ReplaceRules
     ignoreCase,
     bookSourceUrl,
     scope,
+    scopeTitle,
+    scopeContent,
+    excludeScope,
+    timeoutMillisecond,
     order,
     scopeType,
   ];
@@ -6390,6 +6446,39 @@ class $ReplaceRulesTable extends ReplaceRules
         scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
       );
     }
+    if (data.containsKey('scope_title')) {
+      context.handle(
+        _scopeTitleMeta,
+        scopeTitle.isAcceptableOrUnknown(data['scope_title']!, _scopeTitleMeta),
+      );
+    }
+    if (data.containsKey('scope_content')) {
+      context.handle(
+        _scopeContentMeta,
+        scopeContent.isAcceptableOrUnknown(
+          data['scope_content']!,
+          _scopeContentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('exclude_scope')) {
+      context.handle(
+        _excludeScopeMeta,
+        excludeScope.isAcceptableOrUnknown(
+          data['exclude_scope']!,
+          _excludeScopeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('timeout_millisecond')) {
+      context.handle(
+        _timeoutMillisecondMeta,
+        timeoutMillisecond.isAcceptableOrUnknown(
+          data['timeout_millisecond']!,
+          _timeoutMillisecondMeta,
+        ),
+      );
+    }
     if (data.containsKey('order')) {
       context.handle(
         _orderMeta,
@@ -6451,6 +6540,22 @@ class $ReplaceRulesTable extends ReplaceRules
         DriftSqlType.string,
         data['${effectivePrefix}scope'],
       ),
+      scopeTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}scope_title'],
+      )!,
+      scopeContent: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}scope_content'],
+      )!,
+      excludeScope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exclude_scope'],
+      ),
+      timeoutMillisecond: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}timeout_millisecond'],
+      )!,
       order: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}order'],
@@ -6479,6 +6584,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
   final bool ignoreCase;
   final String bookSourceUrl;
   final String? scope;
+  final bool scopeTitle;
+  final bool scopeContent;
+  final String? excludeScope;
+  final int timeoutMillisecond;
   final int order;
   final int? scopeType;
   const ReplaceRule({
@@ -6492,6 +6601,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
     required this.ignoreCase,
     required this.bookSourceUrl,
     this.scope,
+    required this.scopeTitle,
+    required this.scopeContent,
+    this.excludeScope,
+    required this.timeoutMillisecond,
     required this.order,
     this.scopeType,
   });
@@ -6512,6 +6625,12 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
     if (!nullToAbsent || scope != null) {
       map['scope'] = Variable<String>(scope);
     }
+    map['scope_title'] = Variable<bool>(scopeTitle);
+    map['scope_content'] = Variable<bool>(scopeContent);
+    if (!nullToAbsent || excludeScope != null) {
+      map['exclude_scope'] = Variable<String>(excludeScope);
+    }
+    map['timeout_millisecond'] = Variable<int>(timeoutMillisecond);
     map['order'] = Variable<int>(order);
     if (!nullToAbsent || scopeType != null) {
       map['scope_type'] = Variable<int>(scopeType);
@@ -6535,6 +6654,12 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
       scope: scope == null && nullToAbsent
           ? const Value.absent()
           : Value(scope),
+      scopeTitle: Value(scopeTitle),
+      scopeContent: Value(scopeContent),
+      excludeScope: excludeScope == null && nullToAbsent
+          ? const Value.absent()
+          : Value(excludeScope),
+      timeoutMillisecond: Value(timeoutMillisecond),
       order: Value(order),
       scopeType: scopeType == null && nullToAbsent
           ? const Value.absent()
@@ -6558,6 +6683,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
       ignoreCase: serializer.fromJson<bool>(json['ignoreCase']),
       bookSourceUrl: serializer.fromJson<String>(json['bookSourceUrl']),
       scope: serializer.fromJson<String?>(json['scope']),
+      scopeTitle: serializer.fromJson<bool>(json['scopeTitle']),
+      scopeContent: serializer.fromJson<bool>(json['scopeContent']),
+      excludeScope: serializer.fromJson<String?>(json['excludeScope']),
+      timeoutMillisecond: serializer.fromJson<int>(json['timeoutMillisecond']),
       order: serializer.fromJson<int>(json['order']),
       scopeType: serializer.fromJson<int?>(json['scopeType']),
     );
@@ -6576,6 +6705,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
       'ignoreCase': serializer.toJson<bool>(ignoreCase),
       'bookSourceUrl': serializer.toJson<String>(bookSourceUrl),
       'scope': serializer.toJson<String?>(scope),
+      'scopeTitle': serializer.toJson<bool>(scopeTitle),
+      'scopeContent': serializer.toJson<bool>(scopeContent),
+      'excludeScope': serializer.toJson<String?>(excludeScope),
+      'timeoutMillisecond': serializer.toJson<int>(timeoutMillisecond),
       'order': serializer.toJson<int>(order),
       'scopeType': serializer.toJson<int?>(scopeType),
     };
@@ -6592,6 +6725,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
     bool? ignoreCase,
     String? bookSourceUrl,
     Value<String?> scope = const Value.absent(),
+    bool? scopeTitle,
+    bool? scopeContent,
+    Value<String?> excludeScope = const Value.absent(),
+    int? timeoutMillisecond,
     int? order,
     Value<int?> scopeType = const Value.absent(),
   }) => ReplaceRule(
@@ -6605,6 +6742,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
     ignoreCase: ignoreCase ?? this.ignoreCase,
     bookSourceUrl: bookSourceUrl ?? this.bookSourceUrl,
     scope: scope.present ? scope.value : this.scope,
+    scopeTitle: scopeTitle ?? this.scopeTitle,
+    scopeContent: scopeContent ?? this.scopeContent,
+    excludeScope: excludeScope.present ? excludeScope.value : this.excludeScope,
+    timeoutMillisecond: timeoutMillisecond ?? this.timeoutMillisecond,
     order: order ?? this.order,
     scopeType: scopeType.present ? scopeType.value : this.scopeType,
   );
@@ -6626,6 +6767,18 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
           ? data.bookSourceUrl.value
           : this.bookSourceUrl,
       scope: data.scope.present ? data.scope.value : this.scope,
+      scopeTitle: data.scopeTitle.present
+          ? data.scopeTitle.value
+          : this.scopeTitle,
+      scopeContent: data.scopeContent.present
+          ? data.scopeContent.value
+          : this.scopeContent,
+      excludeScope: data.excludeScope.present
+          ? data.excludeScope.value
+          : this.excludeScope,
+      timeoutMillisecond: data.timeoutMillisecond.present
+          ? data.timeoutMillisecond.value
+          : this.timeoutMillisecond,
       order: data.order.present ? data.order.value : this.order,
       scopeType: data.scopeType.present ? data.scopeType.value : this.scopeType,
     );
@@ -6644,6 +6797,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
           ..write('ignoreCase: $ignoreCase, ')
           ..write('bookSourceUrl: $bookSourceUrl, ')
           ..write('scope: $scope, ')
+          ..write('scopeTitle: $scopeTitle, ')
+          ..write('scopeContent: $scopeContent, ')
+          ..write('excludeScope: $excludeScope, ')
+          ..write('timeoutMillisecond: $timeoutMillisecond, ')
           ..write('order: $order, ')
           ..write('scopeType: $scopeType')
           ..write(')'))
@@ -6662,6 +6819,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
     ignoreCase,
     bookSourceUrl,
     scope,
+    scopeTitle,
+    scopeContent,
+    excludeScope,
+    timeoutMillisecond,
     order,
     scopeType,
   );
@@ -6679,6 +6840,10 @@ class ReplaceRule extends DataClass implements Insertable<ReplaceRule> {
           other.ignoreCase == this.ignoreCase &&
           other.bookSourceUrl == this.bookSourceUrl &&
           other.scope == this.scope &&
+          other.scopeTitle == this.scopeTitle &&
+          other.scopeContent == this.scopeContent &&
+          other.excludeScope == this.excludeScope &&
+          other.timeoutMillisecond == this.timeoutMillisecond &&
           other.order == this.order &&
           other.scopeType == this.scopeType);
 }
@@ -6694,6 +6859,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
   final Value<bool> ignoreCase;
   final Value<String> bookSourceUrl;
   final Value<String?> scope;
+  final Value<bool> scopeTitle;
+  final Value<bool> scopeContent;
+  final Value<String?> excludeScope;
+  final Value<int> timeoutMillisecond;
   final Value<int> order;
   final Value<int?> scopeType;
   const ReplaceRulesCompanion({
@@ -6707,6 +6876,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
     this.ignoreCase = const Value.absent(),
     this.bookSourceUrl = const Value.absent(),
     this.scope = const Value.absent(),
+    this.scopeTitle = const Value.absent(),
+    this.scopeContent = const Value.absent(),
+    this.excludeScope = const Value.absent(),
+    this.timeoutMillisecond = const Value.absent(),
     this.order = const Value.absent(),
     this.scopeType = const Value.absent(),
   });
@@ -6721,6 +6894,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
     this.ignoreCase = const Value.absent(),
     this.bookSourceUrl = const Value.absent(),
     this.scope = const Value.absent(),
+    this.scopeTitle = const Value.absent(),
+    this.scopeContent = const Value.absent(),
+    this.excludeScope = const Value.absent(),
+    this.timeoutMillisecond = const Value.absent(),
     this.order = const Value.absent(),
     this.scopeType = const Value.absent(),
   });
@@ -6735,6 +6912,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
     Expression<bool>? ignoreCase,
     Expression<String>? bookSourceUrl,
     Expression<String>? scope,
+    Expression<bool>? scopeTitle,
+    Expression<bool>? scopeContent,
+    Expression<String>? excludeScope,
+    Expression<int>? timeoutMillisecond,
     Expression<int>? order,
     Expression<int>? scopeType,
   }) {
@@ -6749,6 +6930,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
       if (ignoreCase != null) 'ignore_case': ignoreCase,
       if (bookSourceUrl != null) 'book_source_url': bookSourceUrl,
       if (scope != null) 'scope': scope,
+      if (scopeTitle != null) 'scope_title': scopeTitle,
+      if (scopeContent != null) 'scope_content': scopeContent,
+      if (excludeScope != null) 'exclude_scope': excludeScope,
+      if (timeoutMillisecond != null) 'timeout_millisecond': timeoutMillisecond,
       if (order != null) 'order': order,
       if (scopeType != null) 'scope_type': scopeType,
     });
@@ -6765,6 +6950,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
     Value<bool>? ignoreCase,
     Value<String>? bookSourceUrl,
     Value<String?>? scope,
+    Value<bool>? scopeTitle,
+    Value<bool>? scopeContent,
+    Value<String?>? excludeScope,
+    Value<int>? timeoutMillisecond,
     Value<int>? order,
     Value<int?>? scopeType,
   }) {
@@ -6779,6 +6968,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
       ignoreCase: ignoreCase ?? this.ignoreCase,
       bookSourceUrl: bookSourceUrl ?? this.bookSourceUrl,
       scope: scope ?? this.scope,
+      scopeTitle: scopeTitle ?? this.scopeTitle,
+      scopeContent: scopeContent ?? this.scopeContent,
+      excludeScope: excludeScope ?? this.excludeScope,
+      timeoutMillisecond: timeoutMillisecond ?? this.timeoutMillisecond,
       order: order ?? this.order,
       scopeType: scopeType ?? this.scopeType,
     );
@@ -6817,6 +7010,18 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
     if (scope.present) {
       map['scope'] = Variable<String>(scope.value);
     }
+    if (scopeTitle.present) {
+      map['scope_title'] = Variable<bool>(scopeTitle.value);
+    }
+    if (scopeContent.present) {
+      map['scope_content'] = Variable<bool>(scopeContent.value);
+    }
+    if (excludeScope.present) {
+      map['exclude_scope'] = Variable<String>(excludeScope.value);
+    }
+    if (timeoutMillisecond.present) {
+      map['timeout_millisecond'] = Variable<int>(timeoutMillisecond.value);
+    }
     if (order.present) {
       map['order'] = Variable<int>(order.value);
     }
@@ -6839,6 +7044,10 @@ class ReplaceRulesCompanion extends UpdateCompanion<ReplaceRule> {
           ..write('ignoreCase: $ignoreCase, ')
           ..write('bookSourceUrl: $bookSourceUrl, ')
           ..write('scope: $scope, ')
+          ..write('scopeTitle: $scopeTitle, ')
+          ..write('scopeContent: $scopeContent, ')
+          ..write('excludeScope: $excludeScope, ')
+          ..write('timeoutMillisecond: $timeoutMillisecond, ')
           ..write('order: $order, ')
           ..write('scopeType: $scopeType')
           ..write(')'))
@@ -9934,8 +10143,50 @@ class $TxtTocRulesTable extends TxtTocRules
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _sourceIdMeta = const VerificationMeta(
+    'sourceId',
+  );
   @override
-  List<GeneratedColumn> get $columns => [name, rule, isEnabled, scope];
+  late final GeneratedColumn<int> sourceId = GeneratedColumn<int>(
+    'source_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _exampleMeta = const VerificationMeta(
+    'example',
+  );
+  @override
+  late final GeneratedColumn<String> example = GeneratedColumn<String>(
+    'example',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serialNumberMeta = const VerificationMeta(
+    'serialNumber',
+  );
+  @override
+  late final GeneratedColumn<int> serialNumber = GeneratedColumn<int>(
+    'serial_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    name,
+    rule,
+    isEnabled,
+    scope,
+    sourceId,
+    example,
+    serialNumber,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -9974,6 +10225,27 @@ class $TxtTocRulesTable extends TxtTocRules
         scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
       );
     }
+    if (data.containsKey('source_id')) {
+      context.handle(
+        _sourceIdMeta,
+        sourceId.isAcceptableOrUnknown(data['source_id']!, _sourceIdMeta),
+      );
+    }
+    if (data.containsKey('example')) {
+      context.handle(
+        _exampleMeta,
+        example.isAcceptableOrUnknown(data['example']!, _exampleMeta),
+      );
+    }
+    if (data.containsKey('serial_number')) {
+      context.handle(
+        _serialNumberMeta,
+        serialNumber.isAcceptableOrUnknown(
+          data['serial_number']!,
+          _serialNumberMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -9999,6 +10271,18 @@ class $TxtTocRulesTable extends TxtTocRules
         DriftSqlType.string,
         data['${effectivePrefix}scope'],
       ),
+      sourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_id'],
+      ),
+      example: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}example'],
+      ),
+      serialNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}serial_number'],
+      )!,
     );
   }
 
@@ -10013,11 +10297,17 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
   final String? rule;
   final bool isEnabled;
   final String? scope;
+  final int? sourceId;
+  final String? example;
+  final int serialNumber;
   const TxtTocRule({
     required this.name,
     this.rule,
     required this.isEnabled,
     this.scope,
+    this.sourceId,
+    this.example,
+    required this.serialNumber,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10030,6 +10320,13 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
     if (!nullToAbsent || scope != null) {
       map['scope'] = Variable<String>(scope);
     }
+    if (!nullToAbsent || sourceId != null) {
+      map['source_id'] = Variable<int>(sourceId);
+    }
+    if (!nullToAbsent || example != null) {
+      map['example'] = Variable<String>(example);
+    }
+    map['serial_number'] = Variable<int>(serialNumber);
     return map;
   }
 
@@ -10041,6 +10338,13 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
       scope: scope == null && nullToAbsent
           ? const Value.absent()
           : Value(scope),
+      sourceId: sourceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceId),
+      example: example == null && nullToAbsent
+          ? const Value.absent()
+          : Value(example),
+      serialNumber: Value(serialNumber),
     );
   }
 
@@ -10054,6 +10358,9 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
       rule: serializer.fromJson<String?>(json['rule']),
       isEnabled: serializer.fromJson<bool>(json['isEnabled']),
       scope: serializer.fromJson<String?>(json['scope']),
+      sourceId: serializer.fromJson<int?>(json['sourceId']),
+      example: serializer.fromJson<String?>(json['example']),
+      serialNumber: serializer.fromJson<int>(json['serialNumber']),
     );
   }
   @override
@@ -10064,6 +10371,9 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
       'rule': serializer.toJson<String?>(rule),
       'isEnabled': serializer.toJson<bool>(isEnabled),
       'scope': serializer.toJson<String?>(scope),
+      'sourceId': serializer.toJson<int?>(sourceId),
+      'example': serializer.toJson<String?>(example),
+      'serialNumber': serializer.toJson<int>(serialNumber),
     };
   }
 
@@ -10072,11 +10382,17 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
     Value<String?> rule = const Value.absent(),
     bool? isEnabled,
     Value<String?> scope = const Value.absent(),
+    Value<int?> sourceId = const Value.absent(),
+    Value<String?> example = const Value.absent(),
+    int? serialNumber,
   }) => TxtTocRule(
     name: name ?? this.name,
     rule: rule.present ? rule.value : this.rule,
     isEnabled: isEnabled ?? this.isEnabled,
     scope: scope.present ? scope.value : this.scope,
+    sourceId: sourceId.present ? sourceId.value : this.sourceId,
+    example: example.present ? example.value : this.example,
+    serialNumber: serialNumber ?? this.serialNumber,
   );
   TxtTocRule copyWithCompanion(TxtTocRulesCompanion data) {
     return TxtTocRule(
@@ -10084,6 +10400,11 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
       rule: data.rule.present ? data.rule.value : this.rule,
       isEnabled: data.isEnabled.present ? data.isEnabled.value : this.isEnabled,
       scope: data.scope.present ? data.scope.value : this.scope,
+      sourceId: data.sourceId.present ? data.sourceId.value : this.sourceId,
+      example: data.example.present ? data.example.value : this.example,
+      serialNumber: data.serialNumber.present
+          ? data.serialNumber.value
+          : this.serialNumber,
     );
   }
 
@@ -10093,13 +10414,24 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
           ..write('name: $name, ')
           ..write('rule: $rule, ')
           ..write('isEnabled: $isEnabled, ')
-          ..write('scope: $scope')
+          ..write('scope: $scope, ')
+          ..write('sourceId: $sourceId, ')
+          ..write('example: $example, ')
+          ..write('serialNumber: $serialNumber')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(name, rule, isEnabled, scope);
+  int get hashCode => Object.hash(
+    name,
+    rule,
+    isEnabled,
+    scope,
+    sourceId,
+    example,
+    serialNumber,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -10107,7 +10439,10 @@ class TxtTocRule extends DataClass implements Insertable<TxtTocRule> {
           other.name == this.name &&
           other.rule == this.rule &&
           other.isEnabled == this.isEnabled &&
-          other.scope == this.scope);
+          other.scope == this.scope &&
+          other.sourceId == this.sourceId &&
+          other.example == this.example &&
+          other.serialNumber == this.serialNumber);
 }
 
 class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
@@ -10115,12 +10450,18 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
   final Value<String?> rule;
   final Value<bool> isEnabled;
   final Value<String?> scope;
+  final Value<int?> sourceId;
+  final Value<String?> example;
+  final Value<int> serialNumber;
   final Value<int> rowid;
   const TxtTocRulesCompanion({
     this.name = const Value.absent(),
     this.rule = const Value.absent(),
     this.isEnabled = const Value.absent(),
     this.scope = const Value.absent(),
+    this.sourceId = const Value.absent(),
+    this.example = const Value.absent(),
+    this.serialNumber = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TxtTocRulesCompanion.insert({
@@ -10128,6 +10469,9 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
     this.rule = const Value.absent(),
     this.isEnabled = const Value.absent(),
     this.scope = const Value.absent(),
+    this.sourceId = const Value.absent(),
+    this.example = const Value.absent(),
+    this.serialNumber = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : name = Value(name);
   static Insertable<TxtTocRule> custom({
@@ -10135,6 +10479,9 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
     Expression<String>? rule,
     Expression<bool>? isEnabled,
     Expression<String>? scope,
+    Expression<int>? sourceId,
+    Expression<String>? example,
+    Expression<int>? serialNumber,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -10142,6 +10489,9 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
       if (rule != null) 'rule': rule,
       if (isEnabled != null) 'is_enabled': isEnabled,
       if (scope != null) 'scope': scope,
+      if (sourceId != null) 'source_id': sourceId,
+      if (example != null) 'example': example,
+      if (serialNumber != null) 'serial_number': serialNumber,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -10151,6 +10501,9 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
     Value<String?>? rule,
     Value<bool>? isEnabled,
     Value<String?>? scope,
+    Value<int?>? sourceId,
+    Value<String?>? example,
+    Value<int>? serialNumber,
     Value<int>? rowid,
   }) {
     return TxtTocRulesCompanion(
@@ -10158,6 +10511,9 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
       rule: rule ?? this.rule,
       isEnabled: isEnabled ?? this.isEnabled,
       scope: scope ?? this.scope,
+      sourceId: sourceId ?? this.sourceId,
+      example: example ?? this.example,
+      serialNumber: serialNumber ?? this.serialNumber,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -10177,6 +10533,15 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
     if (scope.present) {
       map['scope'] = Variable<String>(scope.value);
     }
+    if (sourceId.present) {
+      map['source_id'] = Variable<int>(sourceId.value);
+    }
+    if (example.present) {
+      map['example'] = Variable<String>(example.value);
+    }
+    if (serialNumber.present) {
+      map['serial_number'] = Variable<int>(serialNumber.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -10190,6 +10555,9 @@ class TxtTocRulesCompanion extends UpdateCompanion<TxtTocRule> {
           ..write('rule: $rule, ')
           ..write('isEnabled: $isEnabled, ')
           ..write('scope: $scope, ')
+          ..write('sourceId: $sourceId, ')
+          ..write('example: $example, ')
+          ..write('serialNumber: $serialNumber, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -18421,6 +18789,10 @@ typedef $$ReplaceRulesTableCreateCompanionBuilder =
       Value<bool> ignoreCase,
       Value<String> bookSourceUrl,
       Value<String?> scope,
+      Value<bool> scopeTitle,
+      Value<bool> scopeContent,
+      Value<String?> excludeScope,
+      Value<int> timeoutMillisecond,
       Value<int> order,
       Value<int?> scopeType,
     });
@@ -18436,6 +18808,10 @@ typedef $$ReplaceRulesTableUpdateCompanionBuilder =
       Value<bool> ignoreCase,
       Value<String> bookSourceUrl,
       Value<String?> scope,
+      Value<bool> scopeTitle,
+      Value<bool> scopeContent,
+      Value<String?> excludeScope,
+      Value<int> timeoutMillisecond,
       Value<int> order,
       Value<int?> scopeType,
     });
@@ -18496,6 +18872,26 @@ class $$ReplaceRulesTableFilterComposer
 
   ColumnFilters<String> get scope => $composableBuilder(
     column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get scopeTitle => $composableBuilder(
+    column: $table.scopeTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get scopeContent => $composableBuilder(
+    column: $table.scopeContent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get excludeScope => $composableBuilder(
+    column: $table.excludeScope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get timeoutMillisecond => $composableBuilder(
+    column: $table.timeoutMillisecond,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18569,6 +18965,26 @@ class $$ReplaceRulesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get scopeTitle => $composableBuilder(
+    column: $table.scopeTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get scopeContent => $composableBuilder(
+    column: $table.scopeContent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get excludeScope => $composableBuilder(
+    column: $table.excludeScope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get timeoutMillisecond => $composableBuilder(
+    column: $table.timeoutMillisecond,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get order => $composableBuilder(
     column: $table.order,
     builder: (column) => ColumnOrderings(column),
@@ -18625,6 +19041,26 @@ class $$ReplaceRulesTableAnnotationComposer
   GeneratedColumn<String> get scope =>
       $composableBuilder(column: $table.scope, builder: (column) => column);
 
+  GeneratedColumn<bool> get scopeTitle => $composableBuilder(
+    column: $table.scopeTitle,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get scopeContent => $composableBuilder(
+    column: $table.scopeContent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get excludeScope => $composableBuilder(
+    column: $table.excludeScope,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get timeoutMillisecond => $composableBuilder(
+    column: $table.timeoutMillisecond,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get order =>
       $composableBuilder(column: $table.order, builder: (column) => column);
 
@@ -18673,6 +19109,10 @@ class $$ReplaceRulesTableTableManager
                 Value<bool> ignoreCase = const Value.absent(),
                 Value<String> bookSourceUrl = const Value.absent(),
                 Value<String?> scope = const Value.absent(),
+                Value<bool> scopeTitle = const Value.absent(),
+                Value<bool> scopeContent = const Value.absent(),
+                Value<String?> excludeScope = const Value.absent(),
+                Value<int> timeoutMillisecond = const Value.absent(),
                 Value<int> order = const Value.absent(),
                 Value<int?> scopeType = const Value.absent(),
               }) => ReplaceRulesCompanion(
@@ -18686,6 +19126,10 @@ class $$ReplaceRulesTableTableManager
                 ignoreCase: ignoreCase,
                 bookSourceUrl: bookSourceUrl,
                 scope: scope,
+                scopeTitle: scopeTitle,
+                scopeContent: scopeContent,
+                excludeScope: excludeScope,
+                timeoutMillisecond: timeoutMillisecond,
                 order: order,
                 scopeType: scopeType,
               ),
@@ -18701,6 +19145,10 @@ class $$ReplaceRulesTableTableManager
                 Value<bool> ignoreCase = const Value.absent(),
                 Value<String> bookSourceUrl = const Value.absent(),
                 Value<String?> scope = const Value.absent(),
+                Value<bool> scopeTitle = const Value.absent(),
+                Value<bool> scopeContent = const Value.absent(),
+                Value<String?> excludeScope = const Value.absent(),
+                Value<int> timeoutMillisecond = const Value.absent(),
                 Value<int> order = const Value.absent(),
                 Value<int?> scopeType = const Value.absent(),
               }) => ReplaceRulesCompanion.insert(
@@ -18714,6 +19162,10 @@ class $$ReplaceRulesTableTableManager
                 ignoreCase: ignoreCase,
                 bookSourceUrl: bookSourceUrl,
                 scope: scope,
+                scopeTitle: scopeTitle,
+                scopeContent: scopeContent,
+                excludeScope: excludeScope,
+                timeoutMillisecond: timeoutMillisecond,
                 order: order,
                 scopeType: scopeType,
               ),
@@ -20277,6 +20729,9 @@ typedef $$TxtTocRulesTableCreateCompanionBuilder =
       Value<String?> rule,
       Value<bool> isEnabled,
       Value<String?> scope,
+      Value<int?> sourceId,
+      Value<String?> example,
+      Value<int> serialNumber,
       Value<int> rowid,
     });
 typedef $$TxtTocRulesTableUpdateCompanionBuilder =
@@ -20285,6 +20740,9 @@ typedef $$TxtTocRulesTableUpdateCompanionBuilder =
       Value<String?> rule,
       Value<bool> isEnabled,
       Value<String?> scope,
+      Value<int?> sourceId,
+      Value<String?> example,
+      Value<int> serialNumber,
       Value<int> rowid,
     });
 
@@ -20314,6 +20772,21 @@ class $$TxtTocRulesTableFilterComposer
 
   ColumnFilters<String> get scope => $composableBuilder(
     column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sourceId => $composableBuilder(
+    column: $table.sourceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get example => $composableBuilder(
+    column: $table.example,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serialNumber => $composableBuilder(
+    column: $table.serialNumber,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -20346,6 +20819,21 @@ class $$TxtTocRulesTableOrderingComposer
     column: $table.scope,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get sourceId => $composableBuilder(
+    column: $table.sourceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get example => $composableBuilder(
+    column: $table.example,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serialNumber => $composableBuilder(
+    column: $table.serialNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TxtTocRulesTableAnnotationComposer
@@ -20368,6 +20856,17 @@ class $$TxtTocRulesTableAnnotationComposer
 
   GeneratedColumn<String> get scope =>
       $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<int> get sourceId =>
+      $composableBuilder(column: $table.sourceId, builder: (column) => column);
+
+  GeneratedColumn<String> get example =>
+      $composableBuilder(column: $table.example, builder: (column) => column);
+
+  GeneratedColumn<int> get serialNumber => $composableBuilder(
+    column: $table.serialNumber,
+    builder: (column) => column,
+  );
 }
 
 class $$TxtTocRulesTableTableManager
@@ -20405,12 +20904,18 @@ class $$TxtTocRulesTableTableManager
                 Value<String?> rule = const Value.absent(),
                 Value<bool> isEnabled = const Value.absent(),
                 Value<String?> scope = const Value.absent(),
+                Value<int?> sourceId = const Value.absent(),
+                Value<String?> example = const Value.absent(),
+                Value<int> serialNumber = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TxtTocRulesCompanion(
                 name: name,
                 rule: rule,
                 isEnabled: isEnabled,
                 scope: scope,
+                sourceId: sourceId,
+                example: example,
+                serialNumber: serialNumber,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -20419,12 +20924,18 @@ class $$TxtTocRulesTableTableManager
                 Value<String?> rule = const Value.absent(),
                 Value<bool> isEnabled = const Value.absent(),
                 Value<String?> scope = const Value.absent(),
+                Value<int?> sourceId = const Value.absent(),
+                Value<String?> example = const Value.absent(),
+                Value<int> serialNumber = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TxtTocRulesCompanion.insert(
                 name: name,
                 rule: rule,
                 isEnabled: isEnabled,
                 scope: scope,
+                sourceId: sourceId,
+                example: example,
+                serialNumber: serialNumber,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

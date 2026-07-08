@@ -17,6 +17,10 @@ ReplaceRule _$ReplaceRuleFromJson(Map<String, dynamic> json) => ReplaceRule(
   ignoreCase: json['ignoreCase'] as bool? ?? true,
   bookSourceUrl: json['bookSourceUrl'] as String? ?? '',
   scope: json['scope'] as String?,
+  scopeTitle: json['scopeTitle'] as bool? ?? false,
+  scopeContent: json['scopeContent'] as bool? ?? true,
+  excludeScope: json['excludeScope'] as String?,
+  timeoutMillisecond: (json['timeoutMillisecond'] as num?)?.toInt() ?? 3000,
   order: (json['order'] as num?)?.toInt() ?? 0,
   scopeType: (json['scopeType'] as num?)?.toInt(),
 );
@@ -33,6 +37,10 @@ Map<String, dynamic> _$ReplaceRuleToJson(ReplaceRule instance) =>
       'ignoreCase': instance.ignoreCase,
       'bookSourceUrl': instance.bookSourceUrl,
       'scope': instance.scope,
+      'scopeTitle': instance.scopeTitle,
+      'scopeContent': instance.scopeContent,
+      'excludeScope': instance.excludeScope,
+      'timeoutMillisecond': instance.timeoutMillisecond,
       'order': instance.order,
       'scopeType': instance.scopeType,
     };

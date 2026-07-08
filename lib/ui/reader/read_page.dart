@@ -230,11 +230,35 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 获取有效章节标题
   String _chapterTitle(int index) {
+    final rawTitle = _rawChapterTitle(index);
+    if (!mounted) return rawTitle;
+    try {
+      final replaceProvider = context.read<ReplaceRuleProvider>();
+      return ContentProcessor.applyReplaceRules(
+        content: rawTitle,
+        rules: replaceProvider.allEnabledRules,
+        targetScopeType: ContentProcessor.scopeTitle,
+        bookName: widget.book.name,
+        bookOrigin: widget.book.origin,
+        bookSourceUrl: _replaceRuleSourceUrl,
+      );
+    } catch (_) {
+      return rawTitle;
+    }
+  }
+
+  String _rawChapterTitle(int index) {
     if (_onlineChapters != null && index < _onlineChapters!.length) {
       return _onlineChapters![index].title;
     }
     if (index < _chapters.length) return _chapters[index].title;
     return '';
+  }
+
+  String? get _replaceRuleSourceUrl {
+    final sourceUrl = widget.source?.bookSourceUrl;
+    if (sourceUrl != null && sourceUrl.isNotEmpty) return sourceUrl;
+    return widget.book.origin.isNotEmpty ? widget.book.origin : null;
   }
 
   int _currentPageIndex = 0;
@@ -932,15 +956,21 @@ class _ReadPageState extends State<ReadPage> {
         _stripDuplicateTitle(parsed, chapterTitle),
       );
       final replaceProvider = context.read<ReplaceRuleProvider>();
-      final bodyRules = replaceProvider.allEnabledRules
-          .where(
-            (r) => r.scopeType == null || r.scopeType == 0 || r.scopeType == 1,
-          )
-          .toList();
+      final bodyRules = ContentProcessor.filterReplaceRules(
+        rules: replaceProvider.allEnabledRules,
+        targetScopeType: ContentProcessor.scopeContent,
+        bookName: widget.book.name,
+        bookOrigin: widget.book.origin,
+        bookSourceUrl: _replaceRuleSourceUrl,
+      );
       if (bodyRules.isNotEmpty) {
         cleanedContent = ContentProcessor.process(
           content: cleanedContent,
           replaceRules: bodyRules,
+          targetScopeType: ContentProcessor.scopeContent,
+          bookName: widget.book.name,
+          bookOrigin: widget.book.origin,
+          bookSourceUrl: _replaceRuleSourceUrl,
           removeHtmlTags: false,
           normalizeWhitespace: false,
           removeEmptyLines: false,
@@ -1415,11 +1445,13 @@ class _ReadPageState extends State<ReadPage> {
 
   List<ReplaceRule> _enabledBodyReplaceRules() {
     final replaceProvider = context.read<ReplaceRuleProvider>();
-    return replaceProvider.allEnabledRules
-        .where(
-          (r) => r.scopeType == null || r.scopeType == 0 || r.scopeType == 1,
-        )
-        .toList();
+    return ContentProcessor.filterReplaceRules(
+      rules: replaceProvider.allEnabledRules,
+      targetScopeType: ContentProcessor.scopeContent,
+      bookName: widget.book.name,
+      bookOrigin: widget.book.origin,
+      bookSourceUrl: _replaceRuleSourceUrl,
+    );
   }
 
   String _prepareChapterContent(
@@ -1436,6 +1468,10 @@ class _ReadPageState extends State<ReadPage> {
       cleanedContent = ContentProcessor.process(
         content: cleanedContent,
         replaceRules: effectiveRules,
+        targetScopeType: ContentProcessor.scopeContent,
+        bookName: widget.book.name,
+        bookOrigin: widget.book.origin,
+        bookSourceUrl: _replaceRuleSourceUrl,
         removeHtmlTags: false,
         normalizeWhitespace: false,
         removeEmptyLines: false,

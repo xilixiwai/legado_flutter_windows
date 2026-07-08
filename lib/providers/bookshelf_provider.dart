@@ -260,7 +260,7 @@ class BookshelfProvider extends ChangeNotifier {
         chapterPos,
         chapterTitle,
       )) {
-        notifyListeners();
+        _notifyProgressListenersDeferred();
         // 在书架中，写入数据库
         Future.microtask(() async {
           try {
@@ -294,6 +294,16 @@ class BookshelfProvider extends ChangeNotifier {
     } catch (e) {
       LogHelper.error('[Bookshelf] updateBookProgressSync 失败', error: e);
     }
+  }
+
+  void _notifyProgressListenersDeferred() {
+    Future<void>.delayed(Duration.zero, () {
+      try {
+        notifyListeners();
+      } catch (e) {
+        LogHelper.warning('[Bookshelf] 延迟刷新进度失败', error: e);
+      }
+    });
   }
 
   /// 标记需要刷新（用于阅读器退出时）

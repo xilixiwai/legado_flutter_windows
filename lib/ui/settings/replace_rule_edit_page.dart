@@ -21,9 +21,14 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
   late TextEditingController _replacementController;
   late TextEditingController _groupController;
   late TextEditingController _bookSourceUrlController;
+  late TextEditingController _scopeController;
+  late TextEditingController _excludeScopeController;
+  late TextEditingController _timeoutController;
   late bool _isEnabled;
   late bool _isRegex;
   late bool _ignoreCase;
+  late bool _scopeTitle;
+  late bool _scopeContent;
   late int _scopeType;
 
   @override
@@ -36,9 +41,16 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
     _replacementController = TextEditingController(text: rule?.replacement ?? '');
     _groupController = TextEditingController(text: rule?.group ?? '');
     _bookSourceUrlController = TextEditingController(text: rule?.bookSourceUrl ?? '');
+    _scopeController = TextEditingController(text: rule?.scope ?? '');
+    _excludeScopeController = TextEditingController(text: rule?.excludeScope ?? '');
+    _timeoutController = TextEditingController(
+      text: '${rule?.timeoutMillisecond ?? 3000}',
+    );
     _isEnabled = rule?.isEnabled ?? true;
     _isRegex = rule?.isRegex ?? false;
     _ignoreCase = rule?.ignoreCase ?? true;
+    _scopeTitle = rule?.scopeTitle ?? false;
+    _scopeContent = rule?.scopeContent ?? true;
     _scopeType = rule?.scopeType ?? 0;
   }
 
@@ -49,6 +61,9 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
     _replacementController.dispose();
     _groupController.dispose();
     _bookSourceUrlController.dispose();
+    _scopeController.dispose();
+    _excludeScopeController.dispose();
+    _timeoutController.dispose();
     super.dispose();
   }
 
@@ -146,6 +161,25 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
               ],
             ),
             const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: CheckboxListTile(
+                    title: const Text('作用于正文'),
+                    value: _scopeContent,
+                    onChanged: (value) => setState(() => _scopeContent = value ?? true),
+                  ),
+                ),
+                Expanded(
+                  child: CheckboxListTile(
+                    title: const Text('作用于标题'),
+                    value: _scopeTitle,
+                    onChanged: (value) => setState(() => _scopeTitle = value ?? false),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _groupController,
               decoration: const InputDecoration(
@@ -175,6 +209,38 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
               decoration: const InputDecoration(
                 labelText: '限定书源',
                 hintText: '留空表示应用到所有书源',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _scopeController,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: '作用范围',
+                hintText: '留空表示全部；填写书名或书源地址可限定生效范围',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _excludeScopeController,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: '排除范围',
+                hintText: '填写书名或书源地址，匹配时不应用此规则',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _timeoutController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: '正则超时毫秒',
+                hintText: '默认 3000，仅用于兼容源项目规则配置',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -223,6 +289,15 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
       isRegex: _isRegex,
       ignoreCase: _ignoreCase,
       bookSourceUrl: _bookSourceUrlController.text.trim(),
+      scope: _scopeController.text.trim().isNotEmpty
+          ? _scopeController.text.trim()
+          : null,
+      scopeTitle: _scopeTitle,
+      scopeContent: _scopeContent,
+      excludeScope: _excludeScopeController.text.trim().isNotEmpty
+          ? _excludeScopeController.text.trim()
+          : null,
+      timeoutMillisecond: int.tryParse(_timeoutController.text.trim()) ?? 3000,
       scopeType: _scopeType,
       order: widget.rule?.order ?? 0,
     );

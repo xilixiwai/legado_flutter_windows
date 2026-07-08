@@ -60,6 +60,10 @@ class ReplaceRuleProvider extends ChangeNotifier {
       ignoreCase: dbRule.ignoreCase ?? true,
       bookSourceUrl: dbRule.bookSourceUrl ?? '',
       scope: dbRule.scope,
+      scopeTitle: dbRule.scopeTitle ?? false,
+      scopeContent: dbRule.scopeContent ?? true,
+      excludeScope: dbRule.excludeScope,
+      timeoutMillisecond: dbRule.timeoutMillisecond ?? 3000,
       order: dbRule.order ?? 0,
       scopeType: dbRule.scopeType,
     );
@@ -183,6 +187,10 @@ class ReplaceRuleProvider extends ChangeNotifier {
         ignoreCase: const Value.absent(),
         bookSourceUrl: const Value.absent(),
         scope: const Value.absent(),
+        scopeTitle: const Value.absent(),
+        scopeContent: const Value.absent(),
+        excludeScope: const Value.absent(),
+        timeoutMillisecond: const Value.absent(),
         scopeType: const Value.absent(),
       ));
     }
@@ -247,6 +255,10 @@ class ReplaceRuleProvider extends ChangeNotifier {
       ignoreCase: Value(rule.ignoreCase),
       bookSourceUrl: Value(rule.bookSourceUrl),
       scope: Value(rule.scope),
+      scopeTitle: Value(rule.scopeTitle),
+      scopeContent: Value(rule.scopeContent),
+      excludeScope: Value(rule.excludeScope),
+      timeoutMillisecond: Value(rule.timeoutMillisecond),
       order: Value(rule.order),
       scopeType: Value(rule.scopeType),
     );

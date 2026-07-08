@@ -1,8 +1,6 @@
 import 'dart:collection';
 import 'dart:convert';
-import 'package:dio/dio.dart';
 import 'package:crypto/crypto.dart';
-import 'package:charset/charset.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../utils/url_utils.dart';
@@ -14,10 +12,10 @@ import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/text_sanitizer.dart';
-import 'dio_helper.dart';
+import '../loader/web_view_loader.dart';
+import 'analyze_url.dart';
 
 class BookChapterListService {
-  static final Dio _dio = DioHelper.create();
   static const int _maxPages = 50;
 
   /// 内存缓存（LRU 淘汰，最多缓存 20 本书的目录）
@@ -159,13 +157,16 @@ class BookChapterListService {
       LogHelper.debug('获取目录第 $pageCount 页: $currentUrl');
 
       try {
-        final response = await _fetchUrl(
+        final analyzeUrl = _buildTocAnalyzeUrl(
+          source: source,
+          book: book,
           url: currentUrl,
-          header: source.header,
-          charset: source.charset,
-          referer: book.bookUrl, // 添加 Referer 头
-          enabledCookieJar: source.enabledCookieJar == true,
         );
+        final requestUrl = analyzeUrl.url;
+
+        final response = analyzeUrl.useWebView
+            ? await WebViewLoader.load(requestUrl, webJs: analyzeUrl.webJs)
+            : await analyzeUrl.request();
 
         if (response == null) {
           LogHelper.warning('目录页面响应为空: $currentUrl');
@@ -179,6 +180,7 @@ class BookChapterListService {
           source: source,
           book: book,
           tocRule: tocRule,
+          pageUrl: requestUrl,
         );
 
         LogHelper.debug('解析到 ${pageChapters.length} 个章节');
@@ -194,7 +196,7 @@ class BookChapterListService {
         final nextUrl = _getNextTocUrl(
           content: response,
           tocRule: tocRule,
-          baseUrl: currentUrl,
+          baseUrl: requestUrl,
         );
 
         if (nextUrl.isNotEmpty && nextUrl != currentUrl) {
@@ -253,140 +255,42 @@ class BookChapterListService {
     return chapters;
   }
 
-  static Future<String?> _fetchUrl({
+  static AnalyzeUrl buildTocAnalyzeUrlForTest({
+    required BookSource source,
+    required Book book,
     required String url,
-    String? header,
-    String? charset,
-    String? referer,
-    bool enabledCookieJar = false,
-  }) async {
-    // 检查 URL 协议
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      LogHelper.error('[目录] 不支持的URL协议: $url');
-      LogHelper.error('[目录] 需要书源规则将特殊协议转换为 HTTP URL');
-      throw Exception('不支持的URL协议: $url');
-    }
-
-    try {
-      final headers = SourceRequestHeaders.defaultHtml();
-      // 合并书源自定义 headers
-      final customHeaders = _parseHeaders(header);
-      headers.addAll(customHeaders);
-
-      // 添加 Referer 头（如果提供）
-      if (referer != null && referer.isNotEmpty) {
-        headers['Referer'] = referer;
-      }
-
-      final requestHeaders = SourceRequestHeaders.withCookie(
-        headers: headers,
-        url: url,
-        enabledCookieJar: enabledCookieJar,
-      );
-
-      LogHelper.debug('请求头: $requestHeaders');
-
-      final options = Options(
-        headers: requestHeaders,
-        receiveTimeout: const Duration(seconds: 30),
-        responseType: ResponseType.bytes,
-        validateStatus: (_) => true,
-      );
-
-      LogHelper.networkRequest('GET', url);
-      final response = await _dio.get(url, options: options);
-
-      LogHelper.debug('HTTP响应状态码: ${response.statusCode}');
-
-      final decoded = _decodeResponseData(
-        response.data,
-        charset: _sourceResponseCharset(charset),
-        contentType: response.headers.value(Headers.contentTypeHeader),
-      );
-
-      if ((response.statusCode ?? 0) >= 400) {
-        LogHelper.warning('[目录] 非成功状态码: ${response.statusCode} | $url');
-      }
-
-      return decoded;
-    } catch (e, stackTrace) {
-      LogHelper.networkError(url, e);
-      LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
-      return null;
-    }
-  }
-
-  static String? _decodeResponseData(
-    dynamic data, {
-    String? charset,
-    String? contentType,
   }) {
-    if (data == null) return null;
-    if (data is String) return data;
-    if (data is Map) return json.encode(data);
-
-    final bytes = data is List<int>
-        ? data
-        : data is List
-        ? data.every((e) => e is int)
-              ? data.cast<int>()
-              : null
-        : null;
-    if (bytes == null && data is List) return json.encode(data);
-    if (bytes == null) return data.toString();
-    if (bytes.isEmpty) return '';
-
-    final charsetName =
-        _normalizeCharset(charset) ??
-        _charsetFromContentType(contentType) ??
-        _charsetFromHtml(bytes);
-    return _decodeBytes(bytes, charsetName);
+    return _buildTocAnalyzeUrl(source: source, book: book, url: url);
   }
 
-  static String _decodeBytes(List<int> bytes, String? charsetName) {
-    switch (_normalizeCharset(charsetName)) {
-      case 'gbk':
-      case 'gb2312':
-      case 'gb18030':
-        return GbkCodec(allowMalformed: true).decode(bytes);
-      case 'latin1':
-      case 'iso-8859-1':
-        return latin1.decode(bytes, allowInvalid: true);
-      default:
-        return utf8.decode(bytes, allowMalformed: true);
+  static AnalyzeUrl _buildTocAnalyzeUrl({
+    required BookSource source,
+    required Book book,
+    required String url,
+  }) {
+    return AnalyzeUrl(
+      rawUrl: url,
+      baseUrl: book.bookUrl,
+      headerMap: _headersForRequest(source, url, referer: book.bookUrl),
+      bookInfo: _bookToJsMap(book),
+    );
+  }
+
+  static Map<String, String> _headersForRequest(
+    BookSource source,
+    String url, {
+    String? referer,
+  }) {
+    final headers = SourceRequestHeaders.defaultHtml();
+    headers.addAll(_parseHeaders(source.header));
+    if (referer != null && referer.isNotEmpty) {
+      headers['Referer'] = referer;
     }
-  }
-
-  static String? _charsetFromContentType(String? contentType) {
-    if (contentType == null) return null;
-    final match = RegExp(
-      r"""charset\s*=\s*["']?([^;"']+)""",
-      caseSensitive: false,
-    ).firstMatch(contentType);
-    return _normalizeCharset(match?.group(1));
-  }
-
-  static String? _charsetFromHtml(List<int> bytes) {
-    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
-    final match = RegExp(
-      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
-      caseSensitive: false,
-    ).firstMatch(sample);
-    return _normalizeCharset(match?.group(1));
-  }
-
-  static String? _normalizeCharset(String? charset) {
-    final value = charset?.trim().toLowerCase();
-    if (value == null || value.isEmpty || value == 'auto' || value == '自动检测') {
-      return null;
-    }
-    return value.replaceAll('_', '-');
-  }
-
-  static String? _sourceResponseCharset(String? charset) {
-    final normalized = _normalizeCharset(charset);
-    if (normalized == 'utf-8' || normalized == 'utf8') return null;
-    return normalized;
+    return SourceRequestHeaders.withCookie(
+      headers: headers,
+      url: url,
+      enabledCookieJar: source.enabledCookieJar == true,
+    ).map((key, value) => MapEntry(key, value.toString()));
   }
 
   static Map<String, dynamic> _parseHeaders(String? header) {
@@ -427,6 +331,7 @@ class BookChapterListService {
     required BookSource source,
     required Book book,
     required TocRule tocRule,
+    required String pageUrl,
   }) {
     var chapters = <BookChapter>[];
     bool shouldReverse = false;
@@ -440,9 +345,9 @@ class BookChapterListService {
       );
 
       final rule = AnalyzeRule(
-        baseUrl: book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl,
+        baseUrl: pageUrl.isNotEmpty ? pageUrl : book.bookUrl,
       );
-      final listBaseUrl = book.tocUrl.isNotEmpty ? book.tocUrl : book.bookUrl;
+      final listBaseUrl = pageUrl.isNotEmpty ? pageUrl : book.bookUrl;
       rule.setContent(content);
       rule.setBook(_bookToJsMap(book));
 

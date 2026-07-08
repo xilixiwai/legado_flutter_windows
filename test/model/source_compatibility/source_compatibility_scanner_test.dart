@@ -136,6 +136,46 @@ void main() {
       );
     });
 
+    test('detects JSoup selector syntax gaps before runtime parsing', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'selector edge cases',
+        ruleSearch:
+            '{"bookList":".book-list.1@li","name":"tag.a!0@text","bookUrl":"tag.a[0,2,-1]@href"}',
+        ruleToc:
+            '{"chapterList":"[0]@li","chapterName":"tag.a:0:3@text","chapterUrl":"a@href"}',
+        ruleContent:
+            '{"content":"#content@html","imageDecode":"java.base64Decode(result)"}',
+      );
+
+      final report = scanner.scan(source);
+
+      expect(
+        find(report, 'jsoup_legacy_dot_index')?.status,
+        SourceCompatibilityStatus.supported,
+      );
+      expect(
+        find(report, 'jsoup_legacy_exclude_index')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+      expect(
+        find(report, 'jsoup_legacy_colon_index')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+      expect(
+        find(report, 'jsoup_bracket_multi_index')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+      expect(
+        find(report, 'jsoup_root_index_selector')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+      expect(
+        find(report, 'content_image_decode')?.status,
+        SourceCompatibilityStatus.unsupported,
+      );
+    });
+
     test('reports browser bridge without flagging known java APIs', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',

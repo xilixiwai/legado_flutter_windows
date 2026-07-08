@@ -464,6 +464,98 @@ class SourceCompatibilityScanner {
           'Add explicit unsupported UI feedback or implement payAction before enabling paid-content sources.',
     );
 
+    const ruleFieldNames = [
+      'ruleExplore',
+      'ruleSearch',
+      'ruleBookInfo',
+      'ruleToc',
+      'ruleContent',
+      'ruleReview',
+    ];
+
+    addForFields(
+      id: 'jsoup_legacy_dot_index',
+      title: 'JSoup legacy dot index selector',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.supported,
+      fieldNames: ruleFieldNames,
+      patterns: [RegExp(r'[.#]?[A-Za-z][A-Za-z0-9_.#-]*\.-?\d+(@|["\s,}]|$)')],
+      detail:
+          'Legacy selectors such as .book-list.1 and tag.div.-1 are recognized before normal CSS parsing.',
+      suggestion:
+          'Keep regression tests for real sources that use dotted element indexes.',
+    );
+
+    addForFields(
+      id: 'jsoup_legacy_exclude_index',
+      title: 'JSoup legacy exclude index selector',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: ruleFieldNames,
+      patterns: [RegExp(r'[.#]?[A-Za-z][A-Za-z0-9_.#-]*!-?\d+')],
+      detail:
+          'Source project supports rules like tag.div!0 to exclude indexed elements, but current JSoup compatibility only supports ! as a child selector exclusion.',
+      suggestion:
+          'Port the source project ElementsSingle exclude-index behavior and cover tag/class/id/text variants.',
+    );
+
+    addForFields(
+      id: 'jsoup_legacy_colon_index',
+      title: 'JSoup legacy colon index selector',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: ruleFieldNames,
+      patterns: [
+        RegExp(
+          r'(tag|class|id|text|children|[.#]?[A-Za-z][A-Za-z0-9_.#-]*):-?\d+',
+          caseSensitive: false,
+        ),
+      ],
+      detail:
+          'Source project supports legacy colon indexes and ranges such as tag.div:0:3, which are not fully implemented in the current JSoup analyzer.',
+      suggestion:
+          'Add colon-index parsing with negative indexes, inclusive ranges and step support.',
+    );
+
+    addForFields(
+      id: 'jsoup_bracket_multi_index',
+      title: 'JSoup bracket multi-index selector',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.partial,
+      fieldNames: ruleFieldNames,
+      patterns: [RegExp(r'\[[^\]]*,[^\]]*\]')],
+      detail:
+          'Single bracket indexes and simple ranges exist, but comma-separated multi-index lists such as tag.div[0,2,-1] are not source-project equivalent yet.',
+      suggestion:
+          'Extend bracket index parsing to comma lists and preserve source-project ordering rules.',
+    );
+
+    addForFields(
+      id: 'jsoup_root_index_selector',
+      title: 'JSoup root index selector',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.partial,
+      fieldNames: ruleFieldNames,
+      patterns: [RegExp(r'(^|["\s:@])\[[!:\d,-]')],
+      detail:
+          'Source project allows indexes without a preceding selector to mean current children; the current document-level fallback is not fully equivalent.',
+      suggestion:
+          'Align empty-beforeRule handling with ElementsSingle so [0], [!0] and ranges work at root and nested levels.',
+    );
+
+    addForFields(
+      id: 'content_image_decode',
+      title: 'Content imageDecode',
+      area: SourceCompatibilityArea.rule,
+      status: SourceCompatibilityStatus.unsupported,
+      fieldNames: const ['ruleContent'],
+      patterns: [RegExp(r'"?imageDecode"?\s*:', caseSensitive: false)],
+      detail:
+          'Source project can run imageDecode JavaScript to transform image bytes, but the current ContentRule entity and image pipeline do not expose it.',
+      suggestion:
+          'Add ContentRule.imageDecode and apply it in the image loading/cache path before decoding image bytes.',
+    );
+
     add(
       id: 'import_protocol',
       title: 'Legado import protocol',

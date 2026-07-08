@@ -165,7 +165,11 @@ class BookChapterListService {
         final requestUrl = analyzeUrl.url;
 
         final response = analyzeUrl.useWebView
-            ? await WebViewLoader.load(requestUrl, webJs: analyzeUrl.webJs)
+            ? await WebViewLoader.load(
+                requestUrl,
+                webJs: analyzeUrl.webJs,
+                headers: analyzeUrl.headers,
+              )
             : await analyzeUrl.request();
 
         if (response == null) {

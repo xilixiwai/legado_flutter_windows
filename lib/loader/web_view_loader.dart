@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:webview_windows/webview_windows.dart';
 import '../utils/logger.dart';
+import '../utils/source_cookie_store.dart';
+import '../utils/source_request_headers.dart';
 
 /// WebView 加载结果
 class WebViewLoadResult {
@@ -22,6 +24,7 @@ class WebViewLoader {
   static Future<WebViewLoadResult> tryLoad(
     String url, {
     String? webJs,
+    Map<String, String>? headers,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
@@ -29,6 +32,7 @@ class WebViewLoader {
       final html = await load(
         url,
         webJs: webJs,
+        headers: headers,
         timeout: timeout,
         waitForJs: waitForJs,
       );
@@ -49,6 +53,7 @@ class WebViewLoader {
   static Future<String?> load(
     String url, {
     String? webJs,
+    Map<String, String>? headers,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
@@ -60,12 +65,17 @@ class WebViewLoader {
       // 创建 WebView 控制器
       controller = WebviewController();
       await controller.initialize();
+      await _configureController(controller, headers);
 
       // 加载 URL
       await controller.loadUrl(url);
 
       // 等待页面加载完成
       await Future.delayed(waitForJs);
+      await _syncCookies(controller, url);
+
+      // 获取 HTML 内容
+      final html = await _waitForStableHtml(controller, url, timeout: timeout);
 
       final webJsResult = await _executeWebJs(controller, webJs);
       if (webJsResult != null && webJsResult.isNotEmpty) {
@@ -74,9 +84,6 @@ class WebViewLoader {
         );
         return webJsResult;
       }
-
-      // 获取 HTML 内容
-      final html = await _getHtmlContent(controller);
 
       if (html != null && html.isNotEmpty) {
         LogHelper.info('[WebView] 获取 HTML 成功，长度: ${html.length}');
@@ -97,6 +104,100 @@ class WebViewLoader {
   }
 
   /// 获取 WebView 中的 HTML 内容
+  static Future<void> _configureController(
+    WebviewController controller,
+    Map<String, String>? headers,
+  ) async {
+    final userAgent =
+        _headerValue(headers, 'User-Agent') ??
+        SourceRequestHeaders.defaultUserAgent;
+    try {
+      await controller.setUserAgent(userAgent);
+    } catch (e) {
+      LogHelper.debug('[WebView] 设置 User-Agent 失败: $e');
+    }
+  }
+
+  static Future<String?> _waitForStableHtml(
+    WebviewController controller,
+    String url, {
+    required Duration timeout,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    String? lastHtml;
+    var challengeSeen = false;
+    var attempt = 0;
+
+    while (DateTime.now().isBefore(deadline)) {
+      attempt++;
+      await _syncCookies(controller, url);
+
+      final html = await _getHtmlContent(controller);
+      if (html != null && html.isNotEmpty) {
+        lastHtml = html;
+        final challenge = await _isChallengePage(controller, html);
+        if (!challenge) {
+          if (challengeSeen) {
+            LogHelper.info('[WebView] 安全验证完成: $url');
+          }
+          return html;
+        }
+        challengeSeen = true;
+        LogHelper.info('[WebView] 检测到安全验证页，继续等待: $attempt');
+      }
+
+      await Future.delayed(const Duration(seconds: 1));
+    }
+
+    if (challengeSeen) {
+      LogHelper.warning('[WebView] 安全验证等待超时，返回最后 HTML: $url');
+    }
+    return lastHtml;
+  }
+
+  static Future<bool> _isChallengePage(
+    WebviewController controller,
+    String html,
+  ) async {
+    try {
+      final cf = await controller.executeScript('!!window._cf_chl_opt');
+      if (cf == true || cf.toString() == 'true') return true;
+    } catch (_) {}
+
+    final lower = html.toLowerCase();
+    return lower.contains('challenge-platform') ||
+        lower.contains('cf_chl') ||
+        lower.contains('turnstile') ||
+        (lower.contains('cloudflare') && lower.contains('安全验证')) ||
+        lower.contains('enable javascript and cookies to continue') ||
+        html.contains('正在进行安全验证') ||
+        html.contains('请稍候');
+  }
+
+  static Future<void> _syncCookies(
+    WebviewController controller,
+    String url,
+  ) async {
+    try {
+      final cookie = await controller.getCookies(url);
+      if (cookie.trim().isEmpty) return;
+      final host = Uri.tryParse(url)?.host ?? url;
+      SourceCookieStore.save(host, cookie);
+      LogHelper.debug('[WebView] 已同步 Cookie: $host');
+    } catch (e) {
+      LogHelper.debug('[WebView] 同步 Cookie 失败: $e');
+    }
+  }
+
+  static String? _headerValue(Map<String, String>? headers, String name) {
+    if (headers == null || headers.isEmpty) return null;
+    final lowerName = name.toLowerCase();
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == lowerName) return entry.value;
+    }
+    return null;
+  }
+
   static Future<String?> _executeWebJs(
     WebviewController controller,
     String? webJs,

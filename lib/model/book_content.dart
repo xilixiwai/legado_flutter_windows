@@ -249,6 +249,7 @@ class BookContentService {
           response = await WebViewLoader.load(
             currentAnalyzeUrl.url,
             webJs: currentAnalyzeUrl.webJs,
+            headers: currentAnalyzeUrl.headers,
           );
         } else {
           // 使用 AnalyzeUrl 执行请求
@@ -336,7 +337,13 @@ class BookContentService {
                 chapterInfo: chapterMap,
               );
 
-              final extraResponse = await nextAnalyzeUrl.request();
+              final extraResponse = nextAnalyzeUrl.useWebView
+                  ? await WebViewLoader.load(
+                      nextAnalyzeUrl.url,
+                      webJs: nextAnalyzeUrl.webJs,
+                      headers: nextAnalyzeUrl.headers,
+                    )
+                  : await nextAnalyzeUrl.request();
               if (extraResponse != null) {
                 final debugHtmlFile = await _saveDebugHtml(
                   sourceName: source.bookSourceName,
@@ -956,6 +963,7 @@ class BookContentService {
         response = await WebViewLoader.load(
           analyzeUrl.url,
           webJs: analyzeUrl.webJs,
+          headers: analyzeUrl.headers,
         );
       } else {
         response = await analyzeUrl.request();

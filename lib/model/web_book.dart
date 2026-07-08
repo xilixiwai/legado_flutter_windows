@@ -296,21 +296,6 @@ class WebBook {
     }
 
     try {
-      // 如果使用 WebView 加载
-      if (useWebView) {
-        LogHelper.info('使用 WebView 加载: $url');
-        final result = await WebViewLoader.tryLoad(url, webJs: webJs);
-
-        if (result.success && result.html != null) {
-          LogHelper.info('WebView 加载成功');
-          return result.html;
-        }
-
-        // 降级：WebView 失败，使用普通 HTTP
-        LogHelper.warning('WebView 加载失败: ${result.error}，降级到 HTTP 请求');
-        // 继续执行下面的 HTTP 请求
-      }
-
       final headers = _parseHeaders(header);
       // 合并 URL 级别 headers（优先级高于书源 headers）
       if (urlHeaders != null) {
@@ -333,6 +318,27 @@ class WebBook {
         url: url,
         enabledCookieJar: enabledCookieJar,
       );
+
+      // 如果使用 WebView 加载
+      if (useWebView) {
+        LogHelper.info('使用 WebView 加载: $url');
+        final result = await WebViewLoader.tryLoad(
+          url,
+          webJs: webJs,
+          headers: requestHeaders.map(
+            (key, value) => MapEntry(key, value.toString()),
+          ),
+        );
+
+        if (result.success && result.html != null) {
+          LogHelper.info('WebView 加载成功');
+          return result.html;
+        }
+
+        // 降级：WebView 失败，使用普通 HTTP
+        LogHelper.warning('WebView 加载失败: ${result.error}，降级到 HTTP 请求');
+        // 继续执行下面的 HTTP 请求
+      }
 
       final options = Options(
         headers: requestHeaders,

@@ -279,6 +279,36 @@ return '直链:' + videoUrl;
         skip: !jsRuntimeAvailable,
       );
 
+      test('JS java.getString reads current HTML content', () {
+        rule
+          ..setContent('''
+          <html>
+            <body>
+              <div class="page-content">
+                <p>&nbsp;&nbsp;2026年<img src="/toimg/data/3043454467.png"><br><br>正文</p>
+              </div>
+            </body>
+          </html>
+        ''')
+          ..setBook({'name': 'Book'})
+          ..setChapter({'title': 'Chapter'});
+
+        final result = rule.getString(r'''
+          <js>
+          function x(a, b) {
+            result = String(result).replace(a, b);
+          }
+          result = java.getString('.page-content@tag.p.0@html');
+          x(/[\r\n]?[\t ]*<img .+?toimg\/data\/([^\.]+)[^>]+>[\t ]*[\r\n]?/g, "#$1#");
+          "\r\n" + result + "hereispagebreak";
+          </js>
+        ''');
+
+        expect(result, contains('2026年#3043454467#'));
+        expect(result, contains('正文'));
+        expect(result, endsWith('hereispagebreak'));
+      }, skip: !jsRuntimeAvailable);
+
       test(
         'pure js tag element list returns virtual chapters',
         () {

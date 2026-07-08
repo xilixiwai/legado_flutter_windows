@@ -181,6 +181,10 @@ class AnalyzeByJSoup {
   List<dynamic> _getElementsFromDocument(Document doc, String rule) {
     LogHelper.debug('[JSoup] 查询规则: $rule');
     rule = _normalizeExtractType(rule);
+    final tagExcludeElements = _queryLegadoTagExclude(doc, rule);
+    if (tagExcludeElements != null) {
+      return tagExcludeElements;
+    }
     if (rule.startsWith('@') &&
         !rule.startsWith('@css:') &&
         !rule.startsWith('@xpath:') &&
@@ -373,6 +377,10 @@ class AnalyzeByJSoup {
       return element.children.toList();
     }
     if (element is Element) {
+      final tagExcludeElements = _queryLegadoTagExclude(element, rule);
+      if (tagExcludeElements != null) {
+        return tagExcludeElements;
+      }
       final attr = rule.startsWith('@') ? rule.substring(1) : rule;
       if (attr == 'text' || attr == 'Text') {
         final result = element.text.trim();
@@ -495,6 +503,28 @@ class AnalyzeByJSoup {
     } catch (_) {
       return null;
     }
+  }
+
+  List<Element>? _queryLegadoTagExclude(dynamic parent, String rule) {
+    final match = RegExp(r'^tag\.(\w+)!(-?\d+)$').firstMatch(rule.trim());
+    if (match == null) return null;
+    final tagName = match.group(1)!;
+    final excludeIndex = int.tryParse(match.group(2)!);
+    if (excludeIndex == null) return null;
+    final elements = parent is Document
+        ? parent.querySelectorAll(tagName).toList()
+        : parent is Element
+        ? parent.querySelectorAll(tagName).toList()
+        : <Element>[];
+    final actualExclude = excludeIndex < 0
+        ? elements.length + excludeIndex
+        : excludeIndex;
+    return elements
+        .asMap()
+        .entries
+        .where((entry) => entry.key != actualExclude)
+        .map((entry) => entry.value)
+        .toList();
   }
 
   List<Element>? _queryLegadoClassRule(dynamic parent, String rule) {

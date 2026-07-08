@@ -305,6 +305,39 @@ class AnalyzeRule {
     dynamic result = _content;
     if (result == null || ruleList.isEmpty) return [];
 
+    final isChain =
+        ruleList.length > 1 &&
+        ruleList.any((r) => r.mode == AnalyzeMode.js) &&
+        ruleList.any((r) => r.mode != AnalyzeMode.js);
+
+    if (isChain) {
+      for (var i = 0; i < ruleList.length; i++) {
+        final sourceRule = ruleList[i];
+        _putRule(sourceRule.putMap);
+        final ruleResult = _applyRuleList(
+          result,
+          sourceRule,
+          previousResult: result,
+        );
+        if (ruleResult == null) return [];
+        var finalResult = ruleResult;
+        if (sourceRule.replaceRegex != null && finalResult is List) {
+          finalResult = finalResult
+              .map((e) => _replaceRegex(e.toString(), sourceRule))
+              .toList();
+        }
+        if (i < ruleList.length - 1) {
+          result = finalResult;
+          continue;
+        }
+        if (finalResult is List) {
+          return finalResult.map((e) => e.toString()).toList();
+        }
+        return finalResult.toString().isEmpty ? [] : [finalResult.toString()];
+      }
+      return [];
+    }
+
     // 处理 || 备用规则：如果第一个规则返回空列表，尝试下一个
     for (final sourceRule in ruleList) {
       _putRule(sourceRule.putMap);
@@ -412,10 +445,14 @@ class AnalyzeRule {
     }
   }
 
-  dynamic _applyRuleList(dynamic content, SourceRule rule) {
+  dynamic _applyRuleList(
+    dynamic content,
+    SourceRule rule, {
+    dynamic previousResult,
+  }) {
     switch (rule.mode) {
       case AnalyzeMode.js:
-        return _evalJSList(rule.rule, content);
+        return _evalJSList(rule.rule, content, result: previousResult);
       case AnalyzeMode.json:
         return _getJsonStringList(content, rule.rule);
       case AnalyzeMode.xpath:
@@ -609,8 +646,7 @@ class AnalyzeRule {
       }
 
       // 注入 result 变量（链式规则中前一个规则的结果）
-      final resultStr = result?.toString() ?? '';
-      runtime.setGlobal('result', resultStr);
+      runtime.setGlobal('result', result ?? '');
 
       // 注入用户变量
       for (final entry in _variables.entries) {
@@ -660,7 +696,14 @@ class AnalyzeRule {
         wrappedCode = '__js_result__ = (function() { $trimmedCode })();';
       }
 
-      runtime.evaluate(wrappedCode);
+      final ruleHandlers = _ruleBridgeHandlers(
+        initialContent: contentStr,
+        initialBaseUrl: _baseUrl,
+      );
+      runtime.evaluateWithMessageHandlers(
+        '${_ruleBridgePrelude()}\n$wrappedCode',
+        ruleHandlers,
+      );
       _syncBridgeState(runtime);
 
       // 从全局变量获取结果
@@ -691,7 +734,10 @@ class AnalyzeRule {
             lines[lastIdx] = 'return $lastLine';
             final retryCode =
                 '__js_result__ = (function() { ${lines.join('\n')} })();';
-            runtime.evaluate(retryCode);
+            runtime.evaluateWithMessageHandlers(
+              '${_ruleBridgePrelude()}\n$retryCode',
+              ruleHandlers,
+            );
             _syncBridgeState(runtime);
             jsResult = runtime.evaluate('__js_result__');
             jsResultStr = jsResult?.toString() ?? '';
@@ -719,7 +765,109 @@ class AnalyzeRule {
   }
 
   /// 执行 JS 列表规则，并把数组/对象结果转换成可继续嵌套解析的 JSON 字符串。
-  List<String> _evalJSList(String code, dynamic content) {
+  Map<String, String Function(dynamic args)> _ruleBridgeHandlers({
+    required String initialContent,
+    required String? initialBaseUrl,
+  }) {
+    var bridgeContent = initialContent;
+    var bridgeBaseUrl = initialBaseUrl ?? _baseUrl;
+
+    AnalyzeRule bridgeRule() {
+      final rule = AnalyzeRule(baseUrl: bridgeBaseUrl);
+      rule.setContent(bridgeContent);
+      rule.setBook(_bookInfo);
+      rule.setChapter(_chapterInfo);
+      rule.setSource(_sourceInfo);
+      for (final entry in _variables.entries) {
+        rule.put(entry.key, entry.value);
+      }
+      return rule;
+    }
+
+    return {
+      'rule': (args) {
+        try {
+          final decoded = args is Map
+              ? args
+              : args is String
+              ? json.decode(args)
+              : json.decode(args.toString());
+          if (decoded is! Map) return '';
+          final action = decoded['action']?.toString() ?? '';
+          if (action == 'setContent') {
+            bridgeContent = decoded['content']?.toString() ?? '';
+            final nextBaseUrl = decoded['baseUrl']?.toString();
+            if (nextBaseUrl != null && nextBaseUrl.isNotEmpty) {
+              bridgeBaseUrl = nextBaseUrl;
+            }
+            return '';
+          }
+
+          final rawRule = decoded['rule']?.toString() ?? '';
+          if (rawRule.isEmpty) return '';
+          final rule = bridgeRule();
+          switch (action) {
+            case 'getString':
+              return rule.getString(rawRule, isUrl: decoded['isUrl'] == true);
+            case 'getStringList':
+              return json.encode(rule.getStringList(rawRule));
+            case 'getElements':
+              return json.encode(rule.getElementHtmlList(rawRule));
+          }
+        } catch (e) {
+          Logger.warning('JS rule bridge failed', tag: 'Js', error: e);
+        }
+        return '';
+      },
+    };
+  }
+
+  String _ruleBridgePrelude() {
+    return r'''
+      (function() {
+        if (typeof java === 'undefined' || java === null) { java = {}; }
+        function hasRuleBridge() {
+          return typeof sendMessage === 'function' &&
+              typeof __dartChannels !== 'undefined' &&
+              __dartChannels.rule;
+        }
+        function callRuleBridge(payload) {
+          if (!hasRuleBridge()) return '';
+          return sendMessage(__dartChannels.rule, JSON.stringify(payload)) || '';
+        }
+        function parseArray(value) {
+          if (!value) return [];
+          try {
+            var parsed = JSON.parse(String(value));
+            return Array.isArray(parsed) ? parsed : [];
+          } catch(e) {
+            return [];
+          }
+        }
+        java.setContent = function(value, baseUrl) {
+          var text = value === undefined || value === null ? '' : String(value);
+          callRuleBridge({action: 'setContent', content: text, baseUrl: baseUrl || ''});
+          try { content = text; src = text; } catch(e) {}
+          return java;
+        };
+        java.getString = function(rule, isUrl) {
+          return callRuleBridge({action: 'getString', rule: String(rule || ''), isUrl: !!isUrl});
+        };
+        java.getStringList = function(rule, isUrl) {
+          return parseArray(callRuleBridge({
+            action: 'getStringList',
+            rule: String(rule || ''),
+            isUrl: !!isUrl
+          }));
+        };
+        java.getElements = function(rule) {
+          return parseArray(callRuleBridge({action: 'getElements', rule: String(rule || '')}));
+        };
+      })();
+    ''';
+  }
+
+  List<String> _evalJSList(String code, dynamic content, {dynamic result}) {
     final simpleList = _evalSimpleJsListFallback(code, content);
     if (_isSimpleJsListLiteral(code) && simpleList.isNotEmpty) {
       return simpleList;
@@ -727,7 +875,7 @@ class AnalyzeRule {
 
     final wrappedCode =
         'var __legado_list_value__ = (function() { ${_addImplicitReturn(code)} })(); return JSON.stringify(__legado_list_value__);';
-    final jsonText = _evalJS(wrappedCode, content);
+    final jsonText = _evalJS(wrappedCode, content, result: result);
     if (jsonText.isEmpty) return _evalSimpleJsListFallback(code, content);
 
     try {
@@ -1120,6 +1268,27 @@ class AnalyzeRule {
 
     // 处理 ## 替换规则：rule##regex##replacement 或 ##regex##replacement###
     // 注意：如果是模板语法 {{...}}，不应该在这里分割 ##
+    final inlineJsIndex = _inlineJsIndex(ruleStr);
+    if (inlineJsIndex > 0) {
+      final selectorPart = ruleStr.substring(0, inlineJsIndex).trim();
+      final jsPart = ruleStr.substring(inlineJsIndex).trim();
+      if (selectorPart.isNotEmpty) {
+        rules.add(
+          SourceRule(
+            rule: _stripModePrefix(selectorPart),
+            mode: _detectMode(selectorPart),
+          ),
+        );
+      }
+      if (jsPart.isNotEmpty) {
+        rules.add(
+          SourceRule(rule: _stripModePrefix(jsPart), mode: AnalyzeMode.js),
+        );
+      }
+      _ruleCache[ruleStr] = rules;
+      return rules;
+    }
+
     String? replaceRegex;
     String? replacement;
     String cleanRule = ruleStr;
@@ -1178,6 +1347,21 @@ class AnalyzeRule {
 
     _ruleCache[ruleStr] = rules;
     return rules;
+  }
+
+  int _inlineJsIndex(String rule) {
+    final atIndex = rule.indexOf('@js:');
+    final plainIndex = rule.indexOf('js:');
+    final candidates = [
+      if (atIndex > 0) atIndex,
+      if (plainIndex > 0) plainIndex,
+    ]..sort();
+    for (final index in candidates) {
+      final previous = rule[index - 1];
+      if (previous == '@' || previous == '\n' || previous == '\r') continue;
+      return index;
+    }
+    return -1;
   }
 
   AnalyzeMode _detectMode(String rule) {

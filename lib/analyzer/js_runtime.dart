@@ -187,6 +187,33 @@ class JsRuntime {
     }
   }
 
+  dynamic evaluateWithMessageHandlers(
+    String code,
+    Map<String, String Function(dynamic args)> messageHandlers,
+  ) {
+    final registeredChannels = <String>[];
+    try {
+      if (messageHandlers.isNotEmpty) {
+        final channelMap = <String, String>{};
+        for (final entry in messageHandlers.entries) {
+          final name =
+              'JavaBridge_${entry.key}_${DateTime.now().microsecondsSinceEpoch}_${identityHashCode(this)}';
+          registeredChannels.add(name);
+          channelMap[entry.key] = name;
+          _runtime.onMessage(name, entry.value);
+        }
+        evaluate('var __dartChannels = ${json.encode(channelMap)};');
+      }
+      return evaluate(code);
+    } finally {
+      final registered = JavascriptRuntime
+          .channelFunctionsRegistered[_runtime.getEngineInstanceId()];
+      for (final channel in registeredChannels) {
+        registered?.remove(channel);
+      }
+    }
+  }
+
   void setGlobal(String name, dynamic value) {
     _globalVars[name] = value;
     // 对于字符串，直接设置，不进行 JSON 编码

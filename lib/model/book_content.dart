@@ -41,6 +41,19 @@ class BookContentService {
     return _applyReplaceRegex(content, replaceRegex, baseUrl);
   }
 
+  @visibleForTesting
+  static List<String> nextContentUrlsForTest({
+    required String content,
+    required ContentRule contentRule,
+    required String baseUrl,
+  }) {
+    return _getNextContentUrls(
+      content: content,
+      contentRule: contentRule,
+      baseUrl: baseUrl,
+    );
+  }
+
   /// 生成正文缓存 key
   static String contentCacheKey(String bookUrl, String chapterUrl) {
     final hash = md5
@@ -747,6 +760,24 @@ class BookContentService {
       }
 
       // 单个URL
+      var listUrls = _normalizeNextContentUrls(
+        rule.getStringList(ruleStr),
+        baseUrl,
+      );
+      final inlineJsIndex = ruleStr.indexOf('@js:');
+      if (inlineJsIndex > 0) {
+        final selectorUrls = _normalizeNextContentUrls(
+          rule.getStringList(ruleStr.substring(0, inlineJsIndex)),
+          baseUrl,
+        );
+        if (selectorUrls.length > listUrls.length) {
+          listUrls = selectorUrls;
+        }
+      }
+      if (listUrls.isNotEmpty) {
+        return listUrls;
+      }
+
       final nextUrl = rule.getString(ruleStr, isUrl: true);
 
       if (nextUrl.isEmpty) {
@@ -754,6 +785,7 @@ class BookContentService {
       }
 
       final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
+      if (absoluteUrl == baseUrl) return [];
       return [absoluteUrl];
     } catch (e, stackTrace) {
       Logger.error(
@@ -768,6 +800,18 @@ class BookContentService {
 
   static String _getAbsoluteUrl(String url, String baseUrl) {
     return UrlUtils.absolute(url, baseUrl);
+  }
+
+  static List<String> _normalizeNextContentUrls(
+    Iterable<String> urls,
+    String baseUrl,
+  ) {
+    return urls
+        .where((url) => url.trim().isNotEmpty)
+        .map((url) => _getAbsoluteUrl(url, baseUrl))
+        .where((url) => url != baseUrl)
+        .toSet()
+        .toList();
   }
 
   /// 将 Book 对象转为 Map，供 JS 中 book.xxx 访问

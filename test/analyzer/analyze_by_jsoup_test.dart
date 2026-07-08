@@ -103,6 +103,26 @@ void main() {
         final result = analyzer.getStringList('div@p.text');
         expect(result.length, 2);
       });
+
+      test('chained class selector searches descendants like JSoup', () {
+        const sourceHtml = '''
+        <div class="bd">
+          <section>
+            <div class="column-2">Book A</div>
+          </section>
+          <article>
+            <div class="column-2">Book B</div>
+          </article>
+        </div>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        final result = analyzer.getElementHtmlList('.bd@.column-2');
+
+        expect(result, hasLength(2));
+        expect(result.first, contains('Book A'));
+        expect(result.last, contains('Book B'));
+      });
     });
 
     group('index filtering', () {

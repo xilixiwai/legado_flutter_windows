@@ -126,6 +126,25 @@ void main() {
         expect(rule.getElementHtmlList('+li').length, 2);
         expect(rule.getElementHtmlList('-li').first, contains('b'));
       });
+
+      test('supports chained descendant book list selector', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <div class="bd">
+                <section><div class="column-2">Book A</div></section>
+                <section><div class="column-2">Book B</div></section>
+              </div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getElementHtmlList('.bd@.column-2');
+
+        expect(result, hasLength(2));
+        expect(result.first, contains('Book A'));
+        expect(result.last, contains('Book B'));
+      });
     });
 
     group('mode detection', () {

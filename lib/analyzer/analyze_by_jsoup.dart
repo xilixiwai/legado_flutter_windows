@@ -365,9 +365,6 @@ class AnalyzeByJSoup {
     if (rule.contains('[')) {
       return _applyIndexRule(element, rule);
     }
-    if (rule.startsWith('.')) {
-      return _applyClassFilter(element, rule.substring(1));
-    }
     if (rule == 'children' && element is Element) {
       return element.children.toList();
     }
@@ -708,15 +705,6 @@ class AnalyzeByJSoup {
       return [elements[index]];
     }
     return elements;
-  }
-
-  List<dynamic> _applyClassFilter(dynamic element, String className) {
-    if (element is Element) {
-      return element.children
-          .where((e) => e.classes.contains(className))
-          .toList();
-    }
-    return [];
   }
 
   String _getElementText(dynamic element) {

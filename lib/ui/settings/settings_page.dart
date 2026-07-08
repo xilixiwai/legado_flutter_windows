@@ -181,6 +181,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     type: FileType.custom,
                     allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
                   );
+                  if (!context.mounted) return;
                   if (result != null && result.files.single.path != null) {
                     context.read<ReadConfigProvider>().setBackgroundImagePath(
                       result.files.single.path,
@@ -226,6 +227,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 onTap: () => _showProgressDisplayPicker(context),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.image_search),
+                title: const Text('\u6f2b\u753b\u9884\u52a0\u8f7d'),
+                subtitle: Text(
+                  '${context.watch<ReadConfigProvider>().mangaPreloadCount} \u9875\u56fe\u7247',
+                ),
+                onTap: () => _showMangaPreloadDialog(context),
               ),
             ],
           ),
@@ -312,6 +322,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   );
                   if (confirm != true) return;
+                  if (!context.mounted) return;
 
                   try {
                     final db = context.read<AppDatabase>();
@@ -401,6 +412,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   );
                   if (confirm == true) {
+                    if (!context.mounted) return;
                     final db = context.read<AppDatabase>();
                     await CacheDao(db).deleteAllCaches();
                     // 清理文件缓存
@@ -831,6 +843,57 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             );
           }).toList(),
+        ),
+      ),
+    );
+  }
+
+  void _showMangaPreloadDialog(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    var count = provider.mangaPreloadCount.clamp(0, 20).toInt();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('\u6f2b\u753b\u9884\u52a0\u8f7d'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                count == 0
+                    ? '\u5173\u95ed\u9875\u5185\u9884\u52a0\u8f7d'
+                    : '\u5f53\u524d\u9875\u524d\u540e\u5404 $count \u9875\u56fe\u7247',
+              ),
+              Slider(
+                value: count.toDouble(),
+                min: 0,
+                max: 20,
+                divisions: 20,
+                label: '$count',
+                onChanged: (value) {
+                  setDialogState(() => count = value.round());
+                },
+              ),
+              const Text(
+                '\u8be5\u8bbe\u7f6e\u4ec5\u5f71\u54cd\u6f2b\u753b\u56fe\u7247\uff0c\u4e0d\u4f1a\u6539\u53d8\u5c0f\u8bf4\u6216\u89c6\u9891\u9884\u52a0\u8f7d\u3002',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('\u53d6\u6d88'),
+            ),
+            TextButton(
+              onPressed: () async {
+                await provider.setMangaPreloadCount(count);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('\u786e\u5b9a'),
+            ),
+          ],
         ),
       ),
     );

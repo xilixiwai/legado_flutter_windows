@@ -720,6 +720,66 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     );
   }
 
+  void _showMangaPreloadDialog() {
+    var count = _preloadCount.clamp(0, 20).toInt();
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('\u6f2b\u753b\u9884\u52a0\u8f7d'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                count == 0
+                    ? '\u5173\u95ed\u9875\u5185\u9884\u52a0\u8f7d'
+                    : '\u5f53\u524d\u9875\u524d\u540e\u5404 $count \u9875\u56fe\u7247',
+              ),
+              Slider(
+                value: count.toDouble(),
+                min: 0,
+                max: 20,
+                divisions: 20,
+                label: '$count',
+                onChanged: (value) {
+                  setDialogState(() => count = value.round());
+                },
+              ),
+              const Text(
+                '\u8be5\u8bbe\u7f6e\u53ea\u5f71\u54cd\u6f2b\u753b\u56fe\u7247\u9884\u52a0\u8f7d\u3002',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('\u53d6\u6d88'),
+            ),
+            TextButton(
+              onPressed: () async {
+                await _readConfig.setMangaPreloadCount(count);
+                if (_isDisposed) return;
+                setState(() {
+                  _preloadCount = count;
+                });
+                _preloadImagesAroundCurrentPage(_currentPageIndex);
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                _showSnackBar(
+                  count == 0
+                      ? '\u5df2\u5173\u95ed\u6f2b\u753b\u9875\u5185\u9884\u52a0\u8f7d'
+                      : '\u6f2b\u753b\u9884\u52a0\u8f7d\uff1a\u524d\u540e\u5404 $count \u9875',
+                );
+              },
+              child: const Text('\u786e\u5b9a'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _toggleFullscreen() {
     // Windows 全屏切换由窗口管理层处理
     // 这里可以发送平台通道消息
@@ -1189,6 +1249,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                   icon: _autoPageEnabled ? Icons.timer : Icons.timer_off,
                   label: _autoPageEnabled ? '自动开' : '自动关',
                   onTap: _toggleAutoPage,
+                ),
+                _buildMenuButton(
+                  icon: Icons.downloading,
+                  label: '预载',
+                  onTap: _showMangaPreloadDialog,
                 ),
                 // 上一章
                 _buildMenuButton(

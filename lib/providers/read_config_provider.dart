@@ -163,7 +163,9 @@ class ReadConfigProvider extends ChangeNotifier {
       );
       _mangaPageMode = prefs.getInt(_keyMangaPageMode) ?? 0;
       _mangaPreloadCount =
-          prefs.getInt(_keyMangaPreloadCount) ?? MangaDefaults.preloadCount;
+          (prefs.getInt(_keyMangaPreloadCount) ?? MangaDefaults.preloadCount)
+              .clamp(0, 20)
+              .toInt();
       _mangaAutoPageInterval =
           prefs.getInt(_keyMangaAutoPageInterval) ??
           MangaDefaults.autoPageInterval;
@@ -303,8 +305,9 @@ class ReadConfigProvider extends ChangeNotifier {
 
   /// 设置漫画预加载图片数量
   Future<void> setMangaPreloadCount(int count) async {
-    if (_mangaPreloadCount == count) return;
-    _mangaPreloadCount = count;
+    final nextCount = count.clamp(0, 20).toInt();
+    if (_mangaPreloadCount == nextCount) return;
+    _mangaPreloadCount = nextCount;
     await _save();
     notifyListeners();
   }

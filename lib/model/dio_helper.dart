@@ -1,6 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:cookie_jar/cookie_jar.dart';
-import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import '../utils/source_cookie_store.dart';
 import '../utils/source_login_header_store.dart';
 
@@ -9,9 +7,6 @@ class DioHelper {
   static const Duration defaultConnectTimeout = Duration(seconds: 10);
   static const Duration defaultReceiveTimeout = Duration(seconds: 30);
   static const Duration defaultSendTimeout = Duration(seconds: 10);
-
-  /// 全局 CookieJar，用于保持会话状态
-  static final CookieJar cookieJar = CookieJar();
 
   /// 请求频率控制
   static DateTime _lastRequestTime = DateTime.fromMillisecondsSinceEpoch(0);
@@ -30,9 +25,6 @@ class DioHelper {
         sendTimeout: sendTimeout ?? defaultSendTimeout,
       ),
     );
-
-    // 添加 Cookie 管理器
-    dio.interceptors.add(CookieManager(cookieJar));
 
     // 添加请求频率控制拦截器
     dio.interceptors.add(
@@ -63,10 +55,65 @@ class DioHelper {
           }
           handler.next(options);
         },
+        onResponse: (response, handler) {
+          _saveResponseCookies(response);
+          handler.next(response);
+        },
       ),
     );
 
     return dio;
+  }
+
+  static void _saveResponseCookies(Response response) {
+    final setCookies = response.headers['set-cookie'];
+    if (setCookies == null || setCookies.isEmpty) return;
+
+    final url = response.realUri.toString();
+    final cookies = _parseCookieHeader(SourceCookieStore.cookieForUrl(url));
+    for (final header in setCookies) {
+      final cookie = _parseSetCookie(header);
+      if (cookie == null) continue;
+      if (cookie.value.isEmpty) {
+        cookies.remove(cookie.key);
+      } else {
+        cookies[cookie.key] = cookie.value;
+      }
+    }
+
+    final cookieString = cookies.entries
+        .where((entry) => entry.key.trim().isNotEmpty)
+        .map((entry) => '${entry.key.trim()}=${entry.value.trim()}')
+        .join('; ');
+    if (cookieString.isNotEmpty) {
+      SourceCookieStore.save(response.realUri.host, cookieString);
+    }
+  }
+
+  static Map<String, String> _parseCookieHeader(String? cookieHeader) {
+    final result = <String, String>{};
+    final value = cookieHeader?.trim();
+    if (value == null || value.isEmpty) return result;
+    for (final part in value.split(';')) {
+      final trimmed = part.trim();
+      if (trimmed.isEmpty) continue;
+      final index = trimmed.indexOf('=');
+      if (index <= 0) continue;
+      result[trimmed.substring(0, index).trim()] = trimmed
+          .substring(index + 1)
+          .trim();
+    }
+    return result;
+  }
+
+  static ({String key, String value})? _parseSetCookie(String header) {
+    final firstPart = header.split(';').first.trim();
+    final index = firstPart.indexOf('=');
+    if (index <= 0) return null;
+    return (
+      key: firstPart.substring(0, index).trim(),
+      value: firstPart.substring(index + 1).trim(),
+    );
   }
 
   /// 等待请求间隔

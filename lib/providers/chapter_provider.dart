@@ -4,7 +4,6 @@ import 'dart:convert';
 import '../data/entities/book_chapter.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
-import '../data/entities/search_book.dart';
 import '../data/dao/cache_dao.dart';
 import '../data/dao/book_source_dao.dart';
 import '../data/database/app_database.dart' hide Book, BookSource;
@@ -17,10 +16,10 @@ import '../utils/logger.dart';
 // ============================================================
 
 enum ChapterLoadState {
-  idle,     // 未加载
-  loading,  // 加载中
-  success,  // 成功
-  failed,   // 失败（可恢复）
+  idle, // 未加载
+  loading, // 加载中
+  success, // 成功
+  failed, // 失败（可恢复）
 }
 
 // ============================================================
@@ -154,7 +153,9 @@ class ChapterProvider extends ChangeNotifier {
     BookSource? source,
     bool forceRefresh = false,
   }) async {
-    LogHelper.info('[ChapterProvider] loadChapters 入口: bookUrl=${book.bookUrl}, source=${source?.bookSourceUrl ?? "null"}, forceRefresh=$forceRefresh');
+    LogHelper.info(
+      '[ChapterProvider] loadChapters 入口: bookUrl=${book.bookUrl}, source=${source?.bookSourceUrl ?? "null"}, forceRefresh=$forceRefresh',
+    );
 
     // 如果未传入 source，从数据库查找
     source ??= await _findSource(book.origin) as BookSource?;
@@ -174,8 +175,6 @@ class ChapterProvider extends ChangeNotifier {
         _cache[bookUrl] = ChapterStateModel.success(cached);
         LogHelper.debug('[ChapterProvider] 内存命中: ${cached.length}章');
         notifyListeners();
-        // 后台静默刷新（不阻塞 UI）
-        _backgroundRefresh(book: book, source: source);
         return;
       }
     }
@@ -186,13 +185,18 @@ class ChapterProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      LogHelper.info('[ChapterProvider] 调用 ChapterService.fetch, bookUrl=$bookUrl');
+      LogHelper.info(
+        '[ChapterProvider] 调用 ChapterService.fetch, bookUrl=$bookUrl',
+      );
       final chapters = await ChapterService.fetch(
         source: source,
         book: book,
+        cacheDao: CacheDao(_database),
         forceRefresh: forceRefresh,
       );
-      LogHelper.info('[ChapterProvider] ChapterService.fetch 返回: ${chapters.length}章');
+      LogHelper.info(
+        '[ChapterProvider] ChapterService.fetch 返回: ${chapters.length}章',
+      );
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
       _isDescending = false;
@@ -205,7 +209,9 @@ class ChapterProvider extends ChangeNotifier {
           LogHelper.info('[TOC] 新增章节: ${newCount - oldCount}');
         }
       }
-      LogHelper.debug('[ChapterProvider] 加载成功: ${chapters.length}章, forceRefresh=$forceRefresh');
+      LogHelper.debug(
+        '[ChapterProvider] 加载成功: ${chapters.length}章, forceRefresh=$forceRefresh',
+      );
     } catch (e) {
       _cache[bookUrl] = ChapterStateModel.failed(e.toString(), 0);
       LogHelper.error('[ChapterProvider] 加载失败: $e');
@@ -218,10 +224,7 @@ class ChapterProvider extends ChangeNotifier {
   // 核心方法：retry（失败重试）
   // ============================================================
 
-  Future<void> retryChapters({
-    required Book book,
-    BookSource? source,
-  }) async {
+  Future<void> retryChapters({required Book book, BookSource? source}) async {
     source ??= await _findSource(book.origin) as BookSource?;
     if (source == null) {
       LogHelper.error('[ChapterProvider] 重试失败: 找不到书源');
@@ -241,6 +244,7 @@ class ChapterProvider extends ChangeNotifier {
       final chapters = await ChapterService.fetch(
         source: source,
         book: book,
+        cacheDao: CacheDao(_database),
         forceRefresh: true,
       );
 
@@ -259,54 +263,8 @@ class ChapterProvider extends ChangeNotifier {
   // 刷新（用户主动下拉刷新）
   // ============================================================
 
-  Future<void> refreshChapters({
-    required Book book,
-    BookSource? source,
-  }) async {
-    await loadChapters(
-      book: book,
-      source: source,
-      forceRefresh: true,
-    );
-  }
-
-  // ============================================================
-  // 后台静默刷新（不阻塞 UI，diff 才更新）
-  // ============================================================
-
-  Future<void> _backgroundRefresh({
-    required Book book,
-    BookSource? source,
-  }) async {
-    source ??= await _findSource(book.origin) as BookSource?;
-    if (source == null) return;
-    final bookUrl = book.bookUrl;
-    final oldChapters = MemoryStore.get(bookUrl);
-    final oldCount = oldChapters?.length ?? 0;
-
-    try {
-      final newChapters = await ChapterService.fetch(
-        source: source,
-        book: book,
-        forceRefresh: true,
-      );
-
-      final newCount = newChapters.length;
-      final oldUrls = oldChapters?.map((c) => c.url).toSet() ?? {};
-      final hasNewChapters = newChapters.any((c) => !oldUrls.contains(c.url));
-
-      // 只在有变化时更新 UI
-      if (newCount != oldCount || hasNewChapters) {
-        _cache[bookUrl] = ChapterStateModel.success(newChapters);
-        LogHelper.debug(
-          '[ChapterProvider] 后台刷新: $oldCount→$newCount章',
-        );
-        notifyListeners();
-      }
-    } catch (e) {
-      // 后台刷新失败不影响当前状态
-      LogHelper.debug('[ChapterProvider] 后台刷新失败（静默）: $e');
-    }
+  Future<void> refreshChapters({required Book book, BookSource? source}) async {
+    await loadChapters(book: book, source: source, forceRefresh: true);
   }
 
   // ============================================================
@@ -392,7 +350,10 @@ class ChapterProvider extends ChangeNotifier {
 
   /// 生成正文缓存 key（与 BookContentService._cacheKey 一致）
   static String _contentCacheKey(String bookUrl, String chapterUrl) {
-    final hash = md5.convert(utf8.encode('$bookUrl|$chapterUrl')).toString().substring(0, 12);
+    final hash = md5
+        .convert(utf8.encode('$bookUrl|$chapterUrl'))
+        .toString()
+        .substring(0, 12);
     return 'content_$hash';
   }
 

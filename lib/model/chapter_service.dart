@@ -1,6 +1,7 @@
 import '../data/entities/book_chapter.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
+import '../data/dao/cache_dao.dart';
 import 'book_chapter_list.dart';
 import 'memory_store.dart';
 import '../utils/logger.dart';
@@ -20,6 +21,7 @@ class ChapterService {
   static Future<List<BookChapter>> fetch({
     required BookSource source,
     required Book book,
+    CacheDao? cacheDao,
     bool forceRefresh = false,
   }) async {
     // 强制刷新时，先清除 LRU 内存缓存，确保不走旧数据
@@ -28,10 +30,13 @@ class ChapterService {
       LogHelper.debug('[ChapterService] 强制刷新，已清除 LRU 缓存');
     }
 
-    LogHelper.info('[ChapterService] 开始获取: bookUrl=${book.bookUrl}, forceRefresh=$forceRefresh');
+    LogHelper.info(
+      '[ChapterService] 开始获取: bookUrl=${book.bookUrl}, forceRefresh=$forceRefresh',
+    );
     final chapters = await BookChapterListService.getChapterList(
       source: source,
       book: book,
+      cacheDao: cacheDao,
       forceRefresh: forceRefresh,
     );
     LogHelper.info('[ChapterService] getChapterList 返回: ${chapters.length}章');
@@ -42,7 +47,9 @@ class ChapterService {
     }).toList();
 
     if (valid.length != chapters.length) {
-      LogHelper.warning('[ChapterService] URL过滤: ${chapters.length} → ${valid.length}, 丢弃${chapters.length - valid.length}章');
+      LogHelper.warning(
+        '[ChapterService] URL过滤: ${chapters.length} → ${valid.length}, 丢弃${chapters.length - valid.length}章',
+      );
     }
 
     // 写入 MemoryStore

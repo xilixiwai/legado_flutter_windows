@@ -822,6 +822,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       await _saveLoginInfo();
       final loginScriptResult = await _runSourceLoginScriptIfAvailable();
 
+      LogHelper.info('[登录] 保存时读取当前 WebView Cookie');
       final cookiesByHost = await _readWebViewCookiesByHost();
 
       if (cookiesByHost.isEmpty) {

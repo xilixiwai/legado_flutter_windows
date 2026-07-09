@@ -11,6 +11,21 @@
 - 兼容源项目时以 `D:\BigModel\legado-beta` 为主要参考。
 - 不删除用户已有改动，不做无关重构。
 
+## 编码与文本读取循环
+
+适用场景：中文日志、UI 文案、注释、文档、测试样本出现乱码疑似问题。
+
+1. 优先判断是终端显示乱码还是真实文件内容损坏；不要只根据 PowerShell 默认输出下结论。
+2. Windows 读取中文文件时显式使用 UTF-8：
+   - `Get-Content path\to\file.dart -Encoding UTF8`
+   - 或使用 Python `Path(...).read_text(encoding='utf-8')`
+3. 修改前后运行编码扫描：
+   - `python scripts/check_text_encoding.py`
+   - 或只扫本批文件：`python scripts/check_text_encoding.py lib/path test/path`
+4. 不批量自动反转乱码；先确认候选行是否真的损坏，再分批修复。
+5. 默认跳过 `*.g.dart`、`*.freezed.dart`、`build/`、缓存和日志目录；生成文件由代码生成流程处理。
+6. 乱码修复批次只改文本、日志或注释时，可只跑编码扫描、`git diff --check` 和相关轻量测试；若改到业务字符串或 UI 文案，需要跑对应功能测试。
+
 ## 报错修复循环
 
 适用场景：用户贴 Flutter 异常、运行日志、截图或功能异常描述。
@@ -156,4 +171,3 @@ dart format path/to/file.dart
 - 必要测试已执行并记录结果。
 - 代码已本地提交并推送。
 - 工作区干净。
-

@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
+import '../../data/dao/book_source_dao.dart';
+import '../../data/database/app_database.dart' hide BookSource;
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/web_book.dart';
+import '../../utils/logger.dart';
+import '../../utils/source_variable_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
 
@@ -31,6 +36,9 @@ class _ExplorePageState extends State<ExplorePage> {
   int _page = 1;
   bool _hasMore = true;
   bool _isLargeCoverView = false;
+  BookSource? _runtimeSource;
+
+  BookSource get _activeSource => _runtimeSource ?? widget.source;
 
   @override
   void initState() {
@@ -48,10 +56,13 @@ class _ExplorePageState extends State<ExplorePage> {
     });
 
     try {
+      final source = _activeSource;
       final results = await WebBook.exploreBooks(
-        source: widget.source,
+        source: source,
         page: _page,
         exploreUrl: widget.exploreUrl,
+        onSourceVariablesStored: (variables) =>
+            _persistSourceVariables(source, variables),
       );
 
       if (!mounted) return;
@@ -89,7 +100,7 @@ class _ExplorePageState extends State<ExplorePage> {
       appBar: AppBar(
         title: Text(
           TextSanitizer.displayText(
-            widget.title ?? widget.source.bookSourceName,
+            widget.title ?? _activeSource.bookSourceName,
           ),
         ),
         actions: [
@@ -155,7 +166,7 @@ class _ExplorePageState extends State<ExplorePage> {
     }
 
     if (_books.isEmpty) {
-      final source = widget.source;
+      final source = _activeSource;
       final missingItems = <String>[];
       if (source.exploreUrl == null || source.exploreUrl!.isEmpty) {
         missingItems.add('发现URL');
@@ -425,8 +436,36 @@ class _ExplorePageState extends State<ExplorePage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => BookInfoPage(searchBook: book, source: widget.source),
+        builder: (_) => BookInfoPage(searchBook: book, source: _activeSource),
       ),
     );
+  }
+
+  Future<void> _persistSourceVariables(
+    BookSource source,
+    Map<String, String> variables,
+  ) async {
+    if (variables.isEmpty) return;
+    try {
+      final dao = BookSourceDao(context.read<AppDatabase>());
+      final latest = await dao.getBookSourceByUrl(source.bookSourceUrl);
+      final merged = SourceVariableUtils.merge(
+        latest?.variable ?? source.variable,
+        variables,
+      );
+      await dao.updateBookSourceVariable(source.bookSourceUrl, merged);
+      if (!mounted) return;
+      setState(() {
+        _runtimeSource = source.copyWith(variable: merged);
+      });
+      LogHelper.debug(
+        '[ExplorePage] 已持久化书源变量: ${source.bookSourceName}, keys=${variables.keys.toList()}',
+      );
+    } catch (e) {
+      LogHelper.warning(
+        '[ExplorePage] 持久化书源变量失败: ${source.bookSourceUrl}',
+        error: e,
+      );
+    }
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:charset/charset.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
@@ -14,6 +15,16 @@ import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import 'dio_helper.dart';
 
+class _BookInfoParseResult {
+  final Book book;
+  final Map<String, String> sourceVariables;
+
+  const _BookInfoParseResult({
+    required this.book,
+    this.sourceVariables = const {},
+  });
+}
+
 class BookInfoService {
   static final Dio _dio = DioHelper.create();
 
@@ -21,6 +32,8 @@ class BookInfoService {
     required BookSource source,
     required String bookUrl,
     SearchBook? seedBook,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     LogHelper.bookInfoStart(bookUrl, source.bookSourceName);
 
@@ -77,13 +90,16 @@ class BookInfoService {
         'BookInfoRule: name=${bookInfoRule.name}, author=${bookInfoRule.author}, coverUrl=${bookInfoRule.coverUrl}',
       );
 
-      return _parseBookInfo(
+      final parsed = _parseBookInfo(
         content: response,
         source: source,
         bookUrl: bookUrl,
         bookInfoRule: bookInfoRule,
         seedBook: seedBook,
       );
+      if (parsed == null) return null;
+      await onSourceVariablesStored?.call(parsed.sourceVariables);
+      return parsed.book;
     } catch (e, stackTrace) {
       LogHelper.bookInfoFetchFailed(bookUrl, e);
       LogHelper.error('获取书籍详情异常', error: e, stackTrace: stackTrace);
@@ -94,6 +110,8 @@ class BookInfoService {
   static Future<Book?> getBookInfoFromSearchBook({
     BookSource? source,
     required SearchBook searchBook,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     LogHelper.info(
       '从搜索结果获取书籍详情: name=${searchBook.name}, url=${searchBook.bookUrl}',
@@ -121,6 +139,7 @@ class BookInfoService {
       source: source,
       bookUrl: searchBook.bookUrl,
       seedBook: searchBook,
+      onSourceVariablesStored: onSourceVariablesStored,
     );
 
     if (book != null) {
@@ -528,7 +547,25 @@ class BookInfoService {
     return {};
   }
 
-  static Book? _parseBookInfo({
+  @visibleForTesting
+  static Map<String, String> parseBookInfoSourceVariablesForTest({
+    required String content,
+    required BookSource source,
+    required String bookUrl,
+    required BookInfoRule bookInfoRule,
+    SearchBook? seedBook,
+  }) {
+    return _parseBookInfo(
+          content: content,
+          source: source,
+          bookUrl: bookUrl,
+          bookInfoRule: bookInfoRule,
+          seedBook: seedBook,
+        )?.sourceVariables ??
+        const {};
+  }
+
+  static _BookInfoParseResult? _parseBookInfo({
     required String content,
     required BookSource source,
     required String bookUrl,
@@ -612,7 +649,10 @@ class BookInfoService {
       );
 
       LogHelper.bookInfoParseSuccess(book.name);
-      return book;
+      return _BookInfoParseResult(
+        book: book,
+        sourceVariables: rule.storedSourceVariables,
+      );
     } catch (e, stackTrace) {
       LogHelper.bookInfoParseFailed(e, stackTrace);
       return null;

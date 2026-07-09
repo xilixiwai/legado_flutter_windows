@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:charset/charset.dart';
 import '../data/entities/search_book.dart';
 import '../data/entities/book_source.dart';
@@ -14,6 +15,7 @@ import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
+import '../utils/source_variable_utils.dart';
 import 'concurrent_rate_limiter.dart';
 import 'dio_helper.dart';
 import '../loader/web_view_loader.dart';
@@ -53,6 +55,16 @@ class _BodyJsHttpRequest {
       '$method\n$url\n${body ?? ''}\n${headers == null ? '' : json.encode(headers)}';
 }
 
+class _ParsedSearchBooks {
+  final List<SearchBook> books;
+  final Map<String, String> sourceVariables;
+
+  const _ParsedSearchBooks({
+    this.books = const [],
+    this.sourceVariables = const {},
+  });
+}
+
 class WebBook {
   static final Dio _dio = DioHelper.create();
 
@@ -61,6 +73,8 @@ class WebBook {
     required String keyword,
     int page = 1,
     int? pageSize,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     if (source.searchUrl == null || source.searchUrl!.isEmpty) {
       return [];
@@ -177,11 +191,13 @@ class WebBook {
         return [];
       }
 
-      return _parseSearchResults(
+      final parsedResults = _parseSearchResults(
         content: response,
         source: source,
         searchRule: searchRule,
       );
+      await onSourceVariablesStored?.call(parsedResults.sourceVariables);
+      return parsedResults.books;
     } catch (e, stackTrace) {
       LogHelper.error(
         '[搜索] ${source.bookSourceName} 异常',
@@ -527,13 +543,67 @@ class WebBook {
     return {};
   }
 
-  static List<SearchBook> _parseSearchResults({
+  static Map<String, String> _sourceToJsMap(BookSource source) {
+    return {
+      'bookSourceUrl': source.bookSourceUrl,
+      'bookSourceName': source.bookSourceName,
+      'bookSourceGroup': source.bookSourceGroup ?? '',
+      'bookSourceType': '${source.bookSourceType}',
+      'bookUrlPattern': source.bookUrlPattern ?? '',
+      'header': source.header ?? '',
+      'loginUrl': source.loginUrl ?? '',
+      'loginUi': source.loginUi ?? '',
+      'loginCheckJs': source.loginCheckJs ?? '',
+      'variable': source.variable ?? '',
+    };
+  }
+
+  @visibleForTesting
+  static Map<String, String> parseSearchSourceVariablesForTest({
+    required String content,
+    required BookSource source,
+    required SearchRule searchRule,
+  }) {
+    return _parseSearchResults(
+      content: content,
+      source: source,
+      searchRule: searchRule,
+    ).sourceVariables;
+  }
+
+  @visibleForTesting
+  static Map<String, String> parseExploreSourceVariablesForTest({
+    required String content,
+    required BookSource source,
+    required ExploreRule exploreRule,
+  }) {
+    return _parseExploreResults(
+      content: content,
+      source: source,
+      exploreRule: exploreRule,
+    ).sourceVariables;
+  }
+
+  static _ParsedSearchBooks _parseSearchResults({
     required String content,
     required BookSource source,
     required SearchRule searchRule,
   }) {
     final results = <SearchBook>[];
+    var sourceVariables = <String, String>{};
     final cleanBaseUrl = _cleanBaseUrl(source.bookSourceUrl);
+    var sourceMap = _sourceToJsMap(source);
+
+    void collectSourceVariables(AnalyzeRule rule) {
+      final variables = rule.storedSourceVariables;
+      if (variables.isEmpty) return;
+      sourceVariables = {...sourceVariables, ...variables};
+      sourceMap = {
+        ...sourceMap,
+        'variable':
+            SourceVariableUtils.merge(sourceMap['variable'], variables) ?? '',
+      };
+    }
 
     try {
       // 调试：打印搜索规则详情
@@ -593,6 +663,7 @@ class WebBook {
 
       final rule = AnalyzeRule(baseUrl: cleanBaseUrl);
       rule.setContent(content);
+      rule.setSource(sourceMap);
 
       // 获取搜索规则，支持从发现页规则继承
       String? bookListRule = searchRule.bookList;
@@ -650,10 +721,11 @@ class WebBook {
         LogHelper.warning(
           '[搜索] ${source.bookSourceName}: bookList规则为空（已尝试从发现页继承）',
         );
-        return [];
+        return _ParsedSearchBooks(sourceVariables: sourceVariables);
       }
 
       final bookListElements = rule.getElementHtmlList(bookListRule);
+      collectSourceVariables(rule);
       if (bookListElements.isEmpty) {
         LogHelper.warning(
           '[搜索] ${source.bookSourceName}: bookList规则未匹配 ($bookListRule), HTML长度=${content.length}',
@@ -743,6 +815,7 @@ class WebBook {
         try {
           final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
           bookRule.setContent(bookListElements[i]);
+          bookRule.setSource(sourceMap);
 
           // 使用继承后的规则
           final bookUrl = _extractField(bookRule, bookUrlRule, 'bookUrl');
@@ -756,6 +829,7 @@ class WebBook {
             searchRule.lastChapter,
             'lastChapter',
           );
+          collectSourceVariables(bookRule);
 
           // 前3条详细日志，帮助定位解析问题
           if (i < 3) {
@@ -798,7 +872,7 @@ class WebBook {
         );
       }
     }
-    return results;
+    return _ParsedSearchBooks(books: results, sourceVariables: sourceVariables);
   }
 
   static String _extractField(
@@ -821,6 +895,8 @@ class WebBook {
     required String keyword,
     int page = 1,
     Function(BookSource source, List<SearchBook> results)? onSourceComplete,
+    Future<void> Function(BookSource source, Map<String, String> variables)?
+    onSourceVariablesStored,
     int maxConcurrent = 5,
   }) async {
     LogHelper.searchStart(keyword, sources.length);
@@ -851,6 +927,9 @@ class WebBook {
                 source: source,
                 keyword: keyword,
                 page: page,
+                onSourceVariablesStored: (variables) async {
+                  await onSourceVariablesStored?.call(source, variables);
+                },
               );
               if (results.isNotEmpty) {
                 successCount++;
@@ -884,6 +963,8 @@ class WebBook {
     required BookSource source,
     int page = 1,
     String? exploreUrl,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     try {
       final urlToUse = exploreUrl ?? source.exploreUrl;
@@ -981,11 +1062,13 @@ class WebBook {
         return [];
       }
 
-      return _parseExploreResults(
+      final parsedResults = _parseExploreResults(
         content: response,
         source: source,
         exploreRule: exploreRule,
       );
+      await onSourceVariablesStored?.call(parsedResults.sourceVariables);
+      return parsedResults.books;
     } catch (e, stackTrace) {
       LogHelper.error(
         '发现页加载失败: ${source.bookSourceName}',
@@ -996,32 +1079,47 @@ class WebBook {
     }
   }
 
-  static List<SearchBook> _parseExploreResults({
+  static _ParsedSearchBooks _parseExploreResults({
     required String content,
     required BookSource source,
     required ExploreRule exploreRule,
   }) {
     final results = <SearchBook>[];
+    var sourceVariables = <String, String>{};
     final cleanBaseUrl = _cleanBaseUrl(source.bookSourceUrl);
+    var sourceMap = _sourceToJsMap(source);
+
+    void collectSourceVariables(AnalyzeRule rule) {
+      final variables = rule.storedSourceVariables;
+      if (variables.isEmpty) return;
+      sourceVariables = {...sourceVariables, ...variables};
+      sourceMap = {
+        ...sourceMap,
+        'variable':
+            SourceVariableUtils.merge(sourceMap['variable'], variables) ?? '',
+      };
+    }
 
     try {
       final rule = AnalyzeRule(baseUrl: cleanBaseUrl);
       rule.setContent(content);
+      rule.setSource(sourceMap);
 
       final bookListRule = exploreRule.bookList;
       if (bookListRule == null || bookListRule.isEmpty) {
         LogHelper.warning('[发现] bookList规则为空');
-        return [];
+        return _ParsedSearchBooks(sourceVariables: sourceVariables);
       }
       LogHelper.info('[发现] bookList规则: $bookListRule');
 
       final bookListElements = rule.getElementHtmlList(bookListRule);
+      collectSourceVariables(rule);
       LogHelper.info('[发现] bookList匹配: ${bookListElements.length}个元素');
       if (bookListElements.isEmpty) {
         LogHelper.warning(
           '[发现] bookList未匹配, HTML前200字符: ${content.length > 200 ? content.substring(0, 200) : content}',
         );
-        return [];
+        return _ParsedSearchBooks(sourceVariables: sourceVariables);
       }
 
       for (var i = 0; i < bookListElements.length; i++) {
@@ -1029,6 +1127,7 @@ class WebBook {
         try {
           final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
           bookRule.setContent(bookElement);
+          bookRule.setSource(sourceMap);
 
           final bookUrl = _extractField(
             bookRule,
@@ -1049,6 +1148,7 @@ class WebBook {
             exploreRule.lastChapter,
             'lastChapter',
           );
+          collectSourceVariables(bookRule);
 
           // 前3条打印详细日志
           if (i < 3) {
@@ -1089,7 +1189,7 @@ class WebBook {
         LogHelper.info('  ${i + 1}. ${b.name} | ${b.author}');
       }
     }
-    return results;
+    return _ParsedSearchBooks(books: results, sourceVariables: sourceVariables);
   }
 
   static bool _isLoginRequiredResponse({

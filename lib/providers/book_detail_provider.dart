@@ -8,6 +8,7 @@ import '../data/entities/book_source.dart';
 import '../data/entities/search_book.dart';
 import '../model/book_info.dart';
 import '../utils/logger.dart';
+import '../utils/source_variable_utils.dart';
 
 class BookDetailProvider extends ChangeNotifier {
   final AppDatabase _database;
@@ -61,6 +62,7 @@ class BookDetailProvider extends ChangeNotifier {
       final book = await BookInfoService.getBookInfoFromSearchBook(
         source: source,
         searchBook: searchBook,
+        onSourceVariablesStored: _persistSourceVariables,
       );
 
       if (book != null) {
@@ -98,8 +100,9 @@ class BookDetailProvider extends ChangeNotifier {
 
     try {
       final book = await BookInfoService.getBookInfo(
-        source: source,
+        source: _source ?? source,
         bookUrl: bookUrl,
+        onSourceVariablesStored: _persistSourceVariables,
       );
 
       _book = book;
@@ -121,6 +124,34 @@ class BookDetailProvider extends ChangeNotifier {
       _isInBookshelf = existing != null;
     } catch (e) {
       _isInBookshelf = false;
+    }
+  }
+
+  Future<void> _persistSourceVariables(Map<String, String> variables) async {
+    if (variables.isEmpty) return;
+    final source = _source;
+    if (source == null) return;
+    try {
+      final latest = await _bookSourceDao.getBookSourceByUrl(
+        source.bookSourceUrl,
+      );
+      final merged = SourceVariableUtils.merge(
+        latest?.variable ?? source.variable,
+        variables,
+      );
+      await _bookSourceDao.updateBookSourceVariable(
+        source.bookSourceUrl,
+        merged,
+      );
+      _source = source.copyWith(variable: merged);
+      LogHelper.debug(
+        '[BookInfo] 已持久化书源变量: ${source.bookSourceName}, keys=${variables.keys.toList()}',
+      );
+    } catch (e) {
+      LogHelper.warning(
+        '[BookInfo] 持久化书源变量失败: ${source.bookSourceUrl}',
+        error: e,
+      );
     }
   }
 
@@ -184,6 +215,7 @@ class BookDetailProvider extends ChangeNotifier {
       final newBook = await BookInfoService.getBookInfo(
         source: _source!,
         bookUrl: oldBook.bookUrl,
+        onSourceVariablesStored: _persistSourceVariables,
       );
 
       if (newBook != null) {

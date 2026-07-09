@@ -960,12 +960,14 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     if (!mounted) return;
 
+    final source = provider.source ?? widget.source;
+
     // 根据书籍类型选择阅读器
     final isVideo = SourceTypeUtils.isVideoBook(
       book: bookToUse,
-      source: widget.source,
+      source: source,
     );
-    final isManga = SourceTypeUtils.isMangaBook(bookToUse, widget.source);
+    final isManga = SourceTypeUtils.isMangaBook(bookToUse, source);
 
     Navigator.push(
       context,
@@ -973,17 +975,17 @@ class _BookInfoPageState extends State<BookInfoPage> {
         builder: (_) => isVideo
             ? VideoPlayerPage(
                 book: bookToUse!,
-                source: widget.source,
+                source: source,
                 initialChapterIndex: bookToUse.durChapterIndex,
               )
             : isManga
             ? MangaReaderPage(
                 book: bookToUse!,
-                source: widget.source,
+                source: source,
                 initialChapterIndex: bookToUse.durChapterIndex,
                 initialPageIndex: bookToUse.durChapterPos,
               )
-            : ReadPage(book: bookToUse!, source: widget.source),
+            : ReadPage(book: bookToUse!, source: source),
       ),
     ).then((_) {
       // 从正文页返回后，刷新书籍数据（阅读进度、目录等）

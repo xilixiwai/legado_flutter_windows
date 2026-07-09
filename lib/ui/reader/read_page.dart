@@ -1277,6 +1277,7 @@ class _ReadPageState extends State<ReadPage> {
                   chapter: onlineChapter,
                   cacheDao: _cacheDao,
                   forceRefresh: forceRefresh,
+                  nextChapterUrl: _onlineNextChapterUrl(_currentChapterIndex),
                   onChapterUpdated: _applyOnlineChapterUpdate,
                   onSourceVariablesStored: _persistSourceVariables,
                 ) ??
@@ -1696,6 +1697,7 @@ class _ReadPageState extends State<ReadPage> {
             book: widget.book,
             chapter: onlineChapter,
             cacheDao: _cacheDao,
+            nextChapterUrl: _onlineNextChapterUrl(chapterIndex),
             onSourceVariablesStored: _persistSourceVariables,
           ) ??
           '';
@@ -2117,6 +2119,15 @@ class _ReadPageState extends State<ReadPage> {
       }
     }
     return null;
+  }
+
+  String? _onlineNextChapterUrl(int from) {
+    final chapters = _onlineChapters;
+    if (chapters == null) return null;
+    final nextIndex = _findNextChapterIndex(from);
+    if (nextIndex == null || nextIndex >= chapters.length) return null;
+    final url = chapters[nextIndex].url.trim();
+    return url.isEmpty ? null : url;
   }
 
   /// 查找上一个非卷章节索引（跳过卷标题）
@@ -3721,6 +3732,7 @@ class _ReadPageState extends State<ReadPage> {
                     book: widget.book,
                     chapter: onlineChapter,
                     cacheDao: _cacheDao,
+                    nextChapterUrl: _onlineNextChapterUrl(i),
                     onSourceVariablesStored: _persistSourceVariables,
                   ) ??
                   '';

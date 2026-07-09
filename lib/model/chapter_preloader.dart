@@ -54,7 +54,10 @@ class ChapterPreloader {
     return await _fetchAndCache(chapter);
   }
 
-  Future<String?> _fetchAndCache(BookChapter chapter) async {
+  Future<String?> _fetchAndCache(
+    BookChapter chapter, {
+    String? nextChapterUrl,
+  }) async {
     if (_source == null || _book == null) return null;
 
     final cacheKey = chapter.url;
@@ -66,6 +69,7 @@ class ChapterPreloader {
         book: _book!,
         chapter: chapter,
         cacheDao: _cacheDao,
+        nextChapterUrl: nextChapterUrl,
         onSourceVariablesStored: _onSourceVariablesStored,
       );
 
@@ -143,7 +147,12 @@ class ChapterPreloader {
         loadingCount++;
       } else {
         newCount++;
-        unawaited(_fetchAndCache(chapter));
+        unawaited(
+          _fetchAndCache(
+            chapter,
+            nextChapterUrl: _nextReadableChapterUrl(chapters, i),
+          ),
+        );
       }
     }
 
@@ -184,6 +193,16 @@ class ChapterPreloader {
 
   bool isCached(BookChapter chapter) {
     return _contentCache.containsKey(chapter.url);
+  }
+
+  String? _nextReadableChapterUrl(List<BookChapter> chapters, int from) {
+    for (var i = from + 1; i < chapters.length; i++) {
+      final chapter = chapters[i];
+      if (chapter.isVolume) continue;
+      final url = chapter.url.trim();
+      if (url.isNotEmpty) return url;
+    }
+    return null;
   }
 
   // ===== 批量缓存 =====
@@ -260,6 +279,7 @@ class ChapterPreloader {
           book: _book!,
           chapter: chapter,
           cacheDao: cacheDao,
+          nextChapterUrl: _nextReadableChapterUrl(chapters, i),
           onSourceVariablesStored: _onSourceVariablesStored,
         );
         if (content != null && content.isNotEmpty) {

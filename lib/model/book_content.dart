@@ -75,11 +75,13 @@ class BookContentService {
     required String content,
     required ContentRule contentRule,
     required String baseUrl,
+    String? nextChapterUrl,
   }) {
     return _getNextContentUrls(
       content: content,
       contentRule: contentRule,
       baseUrl: baseUrl,
+      nextChapterUrl: nextChapterUrl,
     ).urls;
   }
 
@@ -361,6 +363,7 @@ return __decodedImageBytes;
     required BookChapter chapter,
     CacheDao? cacheDao,
     bool forceRefresh = false,
+    String? nextChapterUrl,
     ValueChanged<BookChapter>? onChapterUpdated,
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
@@ -393,6 +396,7 @@ return __decodedImageBytes;
       book: book,
       chapter: chapter,
       cacheDao: cacheDao,
+      nextChapterUrl: nextChapterUrl,
       onChapterUpdated: onChapterUpdated,
       onSourceVariablesStored: onSourceVariablesStored,
     );
@@ -410,6 +414,7 @@ return __decodedImageBytes;
     required Book book,
     required BookChapter chapter,
     CacheDao? cacheDao,
+    String? nextChapterUrl,
     ValueChanged<BookChapter>? onChapterUpdated,
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
@@ -608,6 +613,7 @@ return __decodedImageBytes;
           content: response,
           contentRule: contentRule,
           baseUrl: currentAnalyzeUrl.url,
+          nextChapterUrl: nextChapterUrl,
           bookMap: bookMap,
           chapterMap: chapterMap,
           sourceMap: sourceMap,
@@ -1347,6 +1353,7 @@ return __decodedImageBytes;
     required String content,
     required ContentRule contentRule,
     required String baseUrl,
+    String? nextChapterUrl,
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
     Map<String, String>? sourceMap,
@@ -1369,6 +1376,7 @@ return __decodedImageBytes;
               .map((e) => e.toString())
               .where((u) => u.isNotEmpty)
               .map((u) => _getAbsoluteUrl(u, baseUrl))
+              .where((u) => !_isSameContentUrl(u, nextChapterUrl, baseUrl))
               .toList();
           return _NextContentUrls(urls: urls);
         } catch (e) {
@@ -1383,12 +1391,14 @@ return __decodedImageBytes;
       var listUrls = _normalizeNextContentUrls(
         rule.getStringList(ruleStr),
         baseUrl,
+        nextChapterUrl: nextChapterUrl,
       );
       final inlineJsIndex = ruleStr.indexOf('@js:');
       if (inlineJsIndex > 0) {
         final selectorUrls = _normalizeNextContentUrls(
           rule.getStringList(ruleStr.substring(0, inlineJsIndex)),
           baseUrl,
+          nextChapterUrl: nextChapterUrl,
         );
         if (selectorUrls.length > listUrls.length) {
           listUrls = selectorUrls;
@@ -1408,7 +1418,8 @@ return __decodedImageBytes;
       }
 
       final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
-      if (absoluteUrl == baseUrl) {
+      if (absoluteUrl == baseUrl ||
+          _isSameContentUrl(absoluteUrl, nextChapterUrl, baseUrl)) {
         return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
       }
       return _NextContentUrls(
@@ -1432,14 +1443,29 @@ return __decodedImageBytes;
 
   static List<String> _normalizeNextContentUrls(
     Iterable<String> urls,
-    String baseUrl,
-  ) {
+    String baseUrl, {
+    String? nextChapterUrl,
+  }) {
     return urls
         .where((url) => url.trim().isNotEmpty)
         .map((url) => _getAbsoluteUrl(url, baseUrl))
         .where((url) => url != baseUrl)
+        .where((url) => !_isSameContentUrl(url, nextChapterUrl, baseUrl))
         .toSet()
         .toList();
+  }
+
+  static bool _isSameContentUrl(String url, String? otherUrl, String baseUrl) {
+    final other = otherUrl?.trim();
+    if (other == null || other.isEmpty) return false;
+    return _normalizeComparableUrl(url) ==
+        _normalizeComparableUrl(_getAbsoluteUrl(other, baseUrl));
+  }
+
+  static String _normalizeComparableUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return url.trim();
+    return uri.removeFragment().toString();
   }
 
   /// 将 Book 对象转为 Map，供 JS 中 book.xxx 访问

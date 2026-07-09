@@ -393,6 +393,43 @@ result''',
       expect(urls, ['http://wap.ujxsw.org/read/27887/17364589_2.html']);
     });
 
+    test('ignores ujxsw pb_next when it points to next chapter', () {
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <div class="page">
+            <a href="/read/27887/17364590.html" id="pb_next">下一章</a>
+          </div>
+        ''',
+        contentRule: const ContentRule(
+          content: '#nr1@html',
+          nextContentUrl: '#pb_next@href',
+        ),
+        baseUrl: 'http://wap.ujxsw.org/read/27887/17364589_3.html',
+        nextChapterUrl: 'http://wap.ujxsw.org/read/27887/17364590.html',
+      );
+
+      expect(urls, isEmpty);
+    });
+
+    test('filters next chapter from multiple content urls', () {
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <div class="page">
+            <a href="/read/27887/17364589_2.html">2</a>
+            <a href="/read/27887/17364590.html">下一章</a>
+          </div>
+        ''',
+        contentRule: const ContentRule(
+          content: '#nr1@html',
+          nextContentUrl: '.page@tag.a@href',
+        ),
+        baseUrl: 'http://wap.ujxsw.org/read/27887/17364589.html',
+        nextChapterUrl: '/read/27887/17364590.html',
+      );
+
+      expect(urls, ['http://wap.ujxsw.org/read/27887/17364589_2.html']);
+    });
+
     test('normalizes direct relative payAction URL', () async {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',

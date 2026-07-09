@@ -16,24 +16,42 @@ class ReadingSessionDao {
         book_name TEXT,
         session_date TEXT NOT NULL,
         duration_ms INTEGER NOT NULL DEFAULT 0,
-        words_read INTEGER NOT NULL DEFAULT 0
+        words_read INTEGER NOT NULL DEFAULT 0,
+        is_visible INTEGER NOT NULL DEFAULT 1
       )
     ''');
     await _ensureBookNameColumn();
+    await _ensureIsVisibleColumn();
     _tableEnsured = true;
   }
 
   Future<void> _ensureBookNameColumn() async {
+    await _ensureColumn(
+      columnName: 'book_name',
+      addColumnSql: 'ALTER TABLE reading_sessions ADD COLUMN book_name TEXT',
+    );
+  }
+
+  Future<void> _ensureIsVisibleColumn() async {
+    await _ensureColumn(
+      columnName: 'is_visible',
+      addColumnSql:
+          'ALTER TABLE reading_sessions ADD COLUMN is_visible INTEGER NOT NULL DEFAULT 1',
+    );
+  }
+
+  Future<void> _ensureColumn({
+    required String columnName,
+    required String addColumnSql,
+  }) async {
     final columns = await _db
         .customSelect('PRAGMA table_info(reading_sessions)')
         .get();
-    final hasBookName = columns.any(
-      (row) => row.read<String>('name') == 'book_name',
+    final hasColumn = columns.any(
+      (row) => row.read<String>('name') == columnName,
     );
-    if (!hasBookName) {
-      await _db.customStatement(
-        'ALTER TABLE reading_sessions ADD COLUMN book_name TEXT',
-      );
+    if (!hasColumn) {
+      await _db.customStatement(addColumnSql);
     }
   }
 
@@ -57,7 +75,7 @@ class ReadingSessionDao {
     final today = _todayStr();
     final rows = await _db
         .customSelect(
-          'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date = ?',
+          'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE is_visible = 1 AND session_date = ?',
           variables: [Variable.withString(today)],
         )
         .get();
@@ -71,7 +89,7 @@ class ReadingSessionDao {
     await _ensureTable();
     final rows = await _db
         .customSelect(
-          'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ?',
+          'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE is_visible = 1 AND session_date >= ?',
           variables: [Variable.withString(_weekStartStr())],
         )
         .get();
@@ -98,7 +116,7 @@ class ReadingSessionDao {
     await _ensureTable();
     final rows = await _db
         .customSelect(
-          'SELECT book_url, COALESCE(MAX(NULLIF(book_name, \'\')), \'\') as book_name, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions GROUP BY book_url ORDER BY d DESC, w DESC',
+          'SELECT book_url, COALESCE(MAX(NULLIF(book_name, \'\')), \'\') as book_name, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE is_visible = 1 GROUP BY book_url ORDER BY d DESC, w DESC',
         )
         .get();
     return rows
@@ -116,14 +134,14 @@ class ReadingSessionDao {
   Future<void> deleteBookSessions(String bookUrl) async {
     await _ensureTable();
     await _db.customStatement(
-      'DELETE FROM reading_sessions WHERE book_url = ?',
+      'UPDATE reading_sessions SET is_visible = 0 WHERE book_url = ?',
       [bookUrl],
     );
   }
 
   Future<void> deleteAllSessions() async {
     await _ensureTable();
-    await _db.customStatement('DELETE FROM reading_sessions');
+    await _db.customStatement('UPDATE reading_sessions SET is_visible = 0');
   }
 
   Future<void> clearBookDuration(String bookUrl) async {
@@ -147,7 +165,7 @@ class ReadingSessionDao {
         '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}';
     final rows = await _db
         .customSelect(
-          'SELECT session_date, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ? GROUP BY session_date ORDER BY session_date',
+          'SELECT session_date, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE is_visible = 1 AND session_date >= ? GROUP BY session_date ORDER BY session_date',
           variables: [Variable.withString(startStr)],
         )
         .get();
@@ -167,7 +185,7 @@ class ReadingSessionDao {
     await _ensureTable();
     final rows = await _db
         .customSelect(
-          'SELECT DISTINCT session_date FROM reading_sessions ORDER BY session_date DESC',
+          'SELECT DISTINCT session_date FROM reading_sessions WHERE is_visible = 1 ORDER BY session_date DESC',
         )
         .get();
 

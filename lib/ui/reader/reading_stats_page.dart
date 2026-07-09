@@ -111,7 +111,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
       case 'delete_all':
         final ok = await _confirmAction(
           title: '删除全部阅读记录',
-          message: '会删除所有阅读统计记录，包括每本书的时长、字数和趋势数据。',
+          message: '会清空各书记录、今日/本周和趋势明细，累计总阅读时间和总字数会保留。',
           actionLabel: '全部删除',
         );
         if (ok) await _runStatsAction(dao.deleteAllSessions, '全部阅读记录已删除');
@@ -143,7 +143,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
       case 'delete_book':
         final ok = await _confirmAction(
           title: '删除本书记录',
-          message: '会删除《$bookName》的阅读统计记录，包括时长、字数和趋势数据。',
+          message: '会从各书记录和趋势明细中移除《$bookName》，累计总阅读时间和总字数会保留。',
           actionLabel: '删除记录',
         );
         if (ok) {

@@ -10,6 +10,7 @@ import '../data/database/app_database.dart' hide Book, BookSource;
 import '../model/chapter_service.dart';
 import '../model/memory_store.dart';
 import '../utils/logger.dart';
+import '../utils/source_variable_utils.dart';
 
 // ============================================================
 // 状态枚举（唯一状态源）
@@ -193,6 +194,8 @@ class ChapterProvider extends ChangeNotifier {
         book: book,
         cacheDao: CacheDao(_database),
         forceRefresh: forceRefresh,
+        onSourceVariablesStored: (variables) =>
+            _persistSourceVariables(source!, variables),
       );
       LogHelper.info(
         '[ChapterProvider] ChapterService.fetch 返回: ${chapters.length}章',
@@ -246,6 +249,8 @@ class ChapterProvider extends ChangeNotifier {
         book: book,
         cacheDao: CacheDao(_database),
         forceRefresh: true,
+        onSourceVariablesStored: (variables) =>
+            _persistSourceVariables(source!, variables),
       );
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
@@ -305,6 +310,30 @@ class ChapterProvider extends ChangeNotifier {
     } catch (e) {
       LogHelper.error('[ChapterProvider] 查找书源失败: $origin', error: e);
       return null;
+    }
+  }
+
+  Future<void> _persistSourceVariables(
+    BookSource source,
+    Map<String, String> variables,
+  ) async {
+    if (variables.isEmpty) return;
+    try {
+      final dao = BookSourceDao(_database);
+      final latest = await dao.getBookSourceByUrl(source.bookSourceUrl);
+      final merged = SourceVariableUtils.merge(
+        latest?.variable ?? source.variable,
+        variables,
+      );
+      await dao.updateBookSourceVariable(source.bookSourceUrl, merged);
+      LogHelper.debug(
+        '[ChapterProvider] 已持久化书源变量: ${source.bookSourceName}, keys=${variables.keys.toList()}',
+      );
+    } catch (e) {
+      LogHelper.warning(
+        '[ChapterProvider] 持久化书源变量失败: ${source.bookSourceUrl}',
+        error: e,
+      );
     }
   }
 

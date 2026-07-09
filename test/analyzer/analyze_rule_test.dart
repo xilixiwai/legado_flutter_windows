@@ -255,6 +255,20 @@ void main() {
         skip: !jsRuntimeAvailable,
       );
 
+      test('JS captures scoped source variable writes', () {
+        rule
+          ..setContent('')
+          ..setSource({'variable': '{"token":"old"}'});
+
+        final result = rule.getString(
+          '@js:var old = source.getVariable("token"); source.putVariable("token", "new"); return old + ":" + source.getVariable("token");',
+        );
+
+        expect(result, 'old:new');
+        expect(rule.storedSourceVariables['token'], 'new');
+        expect(rule.storedVariables['token'], 'new');
+      }, skip: !jsRuntimeAvailable);
+
       test(
         'JS content bridge exposes src and captures startBrowser',
         () {

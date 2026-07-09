@@ -13,6 +13,7 @@ import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
+import '../utils/source_variable_utils.dart';
 import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
@@ -65,6 +66,8 @@ class BookChapterListService {
     required Book book,
     CacheDao? cacheDao,
     bool forceRefresh = false,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     final cacheKey = _cacheKey(book.bookUrl);
 
@@ -128,6 +131,7 @@ class BookChapterListService {
         book: book,
         tocRule: defaultTocRule,
         cacheDao: cacheDao,
+        onSourceVariablesStored: onSourceVariablesStored,
       );
     }
 
@@ -140,6 +144,7 @@ class BookChapterListService {
       book: book,
       tocRule: tocRule,
       cacheDao: cacheDao,
+      onSourceVariablesStored: onSourceVariablesStored,
     );
   }
 
@@ -148,15 +153,29 @@ class BookChapterListService {
     required Book book,
     required TocRule tocRule,
     CacheDao? cacheDao,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     var chapters = <BookChapter>[];
     var currentUrl = book.tocUrl;
     if (currentUrl.isEmpty) currentUrl = book.bookUrl;
-    final preUpdateVariables = _runPreUpdateJs(
+    final preUpdateResult = _runPreUpdateJsResult(
       source: source,
       book: book,
       tocRule: tocRule,
     );
+    final preUpdateVariables = preUpdateResult.allVariables;
+    if (preUpdateResult.sourceVariables.isNotEmpty) {
+      await onSourceVariablesStored?.call(preUpdateResult.sourceVariables);
+    }
+    final effectiveSource = preUpdateResult.sourceVariables.isEmpty
+        ? source
+        : source.copyWith(
+            variable: SourceVariableUtils.merge(
+              source.variable,
+              preUpdateResult.sourceVariables,
+            ),
+          );
     var pageCount = 0;
 
     while (currentUrl.isNotEmpty && pageCount < _maxPages) {
@@ -165,7 +184,7 @@ class BookChapterListService {
 
       try {
         final analyzeUrl = _buildTocAnalyzeUrl(
-          source: source,
+          source: effectiveSource,
           book: book,
           url: currentUrl,
           bookVariables: preUpdateVariables,
@@ -186,7 +205,7 @@ class BookChapterListService {
         }
 
         if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
-          source: source,
+          source: effectiveSource,
           url: requestUrl,
           body: response,
           cookie: _cookieFromHeaders(analyzeUrl.headers),
@@ -198,7 +217,7 @@ class BookChapterListService {
 
         final pageChapters = _parseChapterList(
           content: response,
-          source: source,
+          source: effectiveSource,
           book: book,
           tocRule: tocRule,
           pageUrl: requestUrl,
@@ -246,7 +265,7 @@ class BookChapterListService {
       chapters: chapters,
       tocRule: tocRule,
       book: book,
-      source: source,
+      source: effectiveSource,
       bookVariables: preUpdateVariables,
     );
 
@@ -327,7 +346,23 @@ class BookChapterListService {
     required Book book,
     required TocRule tocRule,
   }) {
-    return _runPreUpdateJs(source: source, book: book, tocRule: tocRule);
+    return _runPreUpdateJsResult(
+      source: source,
+      book: book,
+      tocRule: tocRule,
+    ).allVariables;
+  }
+
+  static Map<String, String> runPreUpdateSourceVariablesForTest({
+    required BookSource source,
+    required Book book,
+    required TocRule tocRule,
+  }) {
+    return _runPreUpdateJsResult(
+      source: source,
+      book: book,
+      tocRule: tocRule,
+    ).sourceVariables;
   }
 
   static AnalyzeUrl _buildTocAnalyzeUrl({
@@ -586,13 +621,15 @@ class BookChapterListService {
     return chapters;
   }
 
-  static Map<String, String> _runPreUpdateJs({
+  static _PreUpdateJsResult _runPreUpdateJsResult({
     required BookSource source,
     required Book book,
     required TocRule tocRule,
   }) {
     final preUpdateJs = tocRule.preUpdateJs?.trim();
-    if (preUpdateJs == null || preUpdateJs.isEmpty) return const {};
+    if (preUpdateJs == null || preUpdateJs.isEmpty) {
+      return const _PreUpdateJsResult();
+    }
     try {
       final rule = AnalyzeRule(baseUrl: book.bookUrl)
         ..setContent('')
@@ -600,14 +637,17 @@ class BookChapterListService {
         ..setSource(_sourceToJsMap(source));
       rule.getString(_asJsRule(preUpdateJs));
       LogHelper.debug('[目录] preUpdateJs 执行完成');
-      return rule.storedVariables;
+      return _PreUpdateJsResult(
+        allVariables: rule.storedVariables,
+        sourceVariables: rule.storedSourceVariables,
+      );
     } catch (e, stackTrace) {
       LogHelper.warning(
         '[目录] preUpdateJs 执行失败',
         error: e,
         stackTrace: stackTrace,
       );
-      return const {};
+      return const _PreUpdateJsResult();
     }
   }
 
@@ -968,4 +1008,14 @@ class _MemoryCache {
   final DateTime cachedTime;
 
   _MemoryCache(this.chapters, this.cachedTime);
+}
+
+class _PreUpdateJsResult {
+  final Map<String, String> allVariables;
+  final Map<String, String> sourceVariables;
+
+  const _PreUpdateJsResult({
+    this.allVariables = const {},
+    this.sourceVariables = const {},
+  });
 }

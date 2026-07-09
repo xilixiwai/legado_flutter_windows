@@ -99,4 +99,9 @@ class BookSourceDao extends DatabaseAccessor<AppDatabase> with _$BookSourceDaoMi
       lastUpdateTime: Value(DateTime.now().millisecondsSinceEpoch),
     ));
   }
+
+  Future<void> updateBookSourceVariable(String bookSourceUrl, String? variable) async {
+    await (update(bookSources)..where((t) => t.bookSourceUrl.equals(bookSourceUrl)))
+        .write(BookSourcesCompanion(variable: Value(variable)));
+  }
 }

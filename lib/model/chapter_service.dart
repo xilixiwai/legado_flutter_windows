@@ -23,6 +23,8 @@ class ChapterService {
     required Book book,
     CacheDao? cacheDao,
     bool forceRefresh = false,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     // 强制刷新时，先清除 LRU 内存缓存，确保不走旧数据
     if (forceRefresh) {
@@ -38,6 +40,7 @@ class ChapterService {
       book: book,
       cacheDao: cacheDao,
       forceRefresh: forceRefresh,
+      onSourceVariablesStored: onSourceVariablesStored,
     );
     LogHelper.info('[ChapterService] getChapterList 返回: ${chapters.length}章');
 

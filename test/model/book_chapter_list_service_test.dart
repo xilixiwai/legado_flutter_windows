@@ -152,5 +152,34 @@ void main() {
 
       expect(variables['tocToken'], 'ready');
     }, skip: !jsRuntimeAvailable);
+
+    test(
+      'runs preUpdateJs and exposes source-scoped variables',
+      () {
+        const source = BookSource(
+          bookSourceUrl: 'https://example.com',
+          bookSourceName: 'Test Source',
+          variable: '{"token":"old"}',
+        );
+        const book = Book(
+          bookUrl: 'https://example.com/book/1',
+          tocUrl: 'https://example.com/book/1',
+          name: 'Demo',
+        );
+
+        final sourceVariables =
+            BookChapterListService.runPreUpdateSourceVariablesForTest(
+              source: source,
+              book: book,
+              tocRule: const TocRule(
+                preUpdateJs:
+                    'source.putVariable("token", "new"); source.putVariable("sid", "abc")',
+              ),
+            );
+
+        expect(sourceVariables, {'token': 'new', 'sid': 'abc'});
+      },
+      skip: !jsRuntimeAvailable,
+    );
   });
 }

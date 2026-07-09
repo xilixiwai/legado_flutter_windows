@@ -42,6 +42,9 @@ class AnalyzeRule {
   bool _isJson = false;
   final Map<String, String> _variables = {};
   final Map<String, String> _storedVariables = {};
+  final Map<String, String> _storedBookVariables = {};
+  final Map<String, String> _storedChapterVariables = {};
+  final Map<String, String> _storedSourceVariables = {};
   final Map<String, String> _args = {};
   final Map<String, String> _bookInfo = {};
   final Map<String, String> _chapterInfo = {};
@@ -74,6 +77,15 @@ class AnalyzeRule {
 
   Map<String, String> get storedVariables =>
       Map<String, String>.unmodifiable(_storedVariables);
+
+  Map<String, String> get storedBookVariables =>
+      Map<String, String>.unmodifiable(_storedBookVariables);
+
+  Map<String, String> get storedChapterVariables =>
+      Map<String, String>.unmodifiable(_storedChapterVariables);
+
+  Map<String, String> get storedSourceVariables =>
+      Map<String, String>.unmodifiable(_storedSourceVariables);
 
   List<JsStartBrowserRequest> get startBrowserRequests =>
       List<JsStartBrowserRequest>.unmodifiable(_startBrowserRequests);
@@ -1482,6 +1494,9 @@ class AnalyzeRule {
       var __sourceVariables = ${_mapToJsObject(sourceVars)};
       var __sourceArgs = ${_mapToJsObject(_args)};
       var __javaPutVariables = {};
+      var __storedBookVariables = {};
+      var __storedChapterVariables = {};
+      var __storedSourceVariables = {};
       var __startBrowserRequests = [];
       var __toastMessages = [];
 
@@ -1500,17 +1515,18 @@ class AnalyzeRule {
           return '';
         }
 
-        function putTo(map, key, value, markStored) {
+        function putTo(map, key, value, storedMap) {
           key = asString(key);
           value = asString(value);
           map[key] = value;
-          if (markStored !== false) {
+          if (storedMap) {
+            storedMap[key] = value;
             __javaPutVariables[key] = value;
           }
           return value;
         }
 
-        function attachVariableApi(target, variables) {
+        function attachVariableApi(target, variables, storedMap) {
           if (!target) return;
           target.__variables = variables || {};
           target.getVariable = function(key) {
@@ -1519,7 +1535,7 @@ class AnalyzeRule {
             return getFrom(target, key);
           };
           target.putVariable = function(key, value) {
-            return putTo(target.__variables, key, value, true);
+            return putTo(target.__variables, key, value, storedMap);
           };
           target.getVariables = function() {
             return target.__variables;
@@ -1528,9 +1544,9 @@ class AnalyzeRule {
           target.put = target.putVariable;
         }
 
-        attachVariableApi(book, __bookVariables);
-        attachVariableApi(chapter, __chapterVariables);
-        attachVariableApi(source, __sourceVariables);
+        attachVariableApi(book, __bookVariables, __storedBookVariables);
+        attachVariableApi(chapter, __chapterVariables, __storedChapterVariables);
+        attachVariableApi(source, __sourceVariables, __storedSourceVariables);
 
         if (typeof java === 'undefined' || java === null) { java = {}; }
         java.get = function(key) {
@@ -1543,10 +1559,10 @@ class AnalyzeRule {
               getFrom(__sourceVariables, key);
         };
         java.put = function(key, value) {
-          var stored = putTo(__ruleVariables, key, value, true);
-          if (chapter && chapter.__variables) putTo(chapter.__variables, key, value, false);
-          else if (book && book.__variables) putTo(book.__variables, key, value, false);
-          else if (source && source.__variables) putTo(source.__variables, key, value, false);
+          var stored = putTo(__ruleVariables, key, value, __javaPutVariables);
+          if (chapter && chapter.__variables) putTo(chapter.__variables, key, value, null);
+          else if (book && book.__variables) putTo(book.__variables, key, value, null);
+          else if (source && source.__variables) putTo(source.__variables, key, value, null);
           return stored;
         };
         java.getArgs = function(key) {
@@ -1597,6 +1613,9 @@ class AnalyzeRule {
         JSON.stringify({
           vars: typeof __ruleVariables === 'undefined' ? {} : __ruleVariables,
           putVars: typeof __javaPutVariables === 'undefined' ? {} : __javaPutVariables,
+          bookVars: typeof __storedBookVariables === 'undefined' ? {} : __storedBookVariables,
+          chapterVars: typeof __storedChapterVariables === 'undefined' ? {} : __storedChapterVariables,
+          sourceVars: typeof __storedSourceVariables === 'undefined' ? {} : __storedSourceVariables,
           args: typeof __sourceArgs === 'undefined' ? {} : __sourceArgs,
           startBrowser: typeof __startBrowserRequests === 'undefined' ? [] : __startBrowserRequests
         })
@@ -1621,6 +1640,20 @@ class AnalyzeRule {
           _storedVariables[key] = value;
         }
       }
+
+      void syncScopedVariables(Object? raw, Map<String, String> scopedStore) {
+        if (raw is! Map) return;
+        for (final entry in raw.entries) {
+          final key = entry.key.toString();
+          final value = entry.value?.toString() ?? '';
+          scopedStore[key] = value;
+          _storedVariables[key] = value;
+        }
+      }
+
+      syncScopedVariables(decoded['bookVars'], _storedBookVariables);
+      syncScopedVariables(decoded['chapterVars'], _storedChapterVariables);
+      syncScopedVariables(decoded['sourceVars'], _storedSourceVariables);
 
       final args = decoded['args'];
       if (args is Map) {

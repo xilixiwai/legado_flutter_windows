@@ -5,7 +5,8 @@ import '../database/tables/chapters_table.dart';
 part 'book_chapter_dao.g.dart';
 
 @DriftAccessor(tables: [Chapters])
-class BookChapterDao extends DatabaseAccessor<AppDatabase> with _$BookChapterDaoMixin {
+class BookChapterDao extends DatabaseAccessor<AppDatabase>
+    with _$BookChapterDaoMixin {
   BookChapterDao(AppDatabase db) : super(db);
 
   Future<List<BookChapterData>> getChaptersByBookUrl(String bookUrl) =>
@@ -21,15 +22,29 @@ class BookChapterDao extends DatabaseAccessor<AppDatabase> with _$BookChapterDao
           .watch();
 
   Future<BookChapterData?> getChapterByUrl(String url, String bookUrl) =>
-      (select(chapters)..where((t) => t.url.equals(url) & t.bookUrl.equals(bookUrl)))
+      (select(chapters)
+            ..where((t) => t.url.equals(url) & t.bookUrl.equals(bookUrl)))
           .getSingleOrNull();
 
-  Future<int> insertChapter(ChaptersCompanion chapter) => into(chapters).insert(chapter);
+  Future<int> insertChapter(ChaptersCompanion chapter) =>
+      into(chapters).insert(chapter);
 
-  Future<bool> updateChapter(ChaptersCompanion chapter) => update(chapters).replace(chapter);
+  Future<bool> updateChapter(ChaptersCompanion chapter) =>
+      update(chapters).replace(chapter);
 
-  Future<int> deleteChapter(String url, String bookUrl) =>
-      (delete(chapters)..where((t) => t.url.equals(url) & t.bookUrl.equals(bookUrl))).go();
+  Future<int> updateChapterTitle({
+    required String url,
+    required String bookUrl,
+    required String title,
+  }) {
+    return (update(chapters)
+          ..where((t) => t.url.equals(url) & t.bookUrl.equals(bookUrl)))
+        .write(ChaptersCompanion(title: Value(title)));
+  }
+
+  Future<int> deleteChapter(String url, String bookUrl) => (delete(
+    chapters,
+  )..where((t) => t.url.equals(url) & t.bookUrl.equals(bookUrl))).go();
 
   Future<int> deleteChaptersByBookUrl(String bookUrl) =>
       (delete(chapters)..where((t) => t.bookUrl.equals(bookUrl))).go();
@@ -69,8 +84,12 @@ class BookChapterDao extends DatabaseAccessor<AppDatabase> with _$BookChapterDao
     );
   }
 
-  Future<List<BookChapterData>> searchChapters(String bookUrl, String keyword) =>
-      (select(chapters)
-            ..where((t) => t.bookUrl.equals(bookUrl) & t.title.like('%$keyword%')))
+  Future<List<BookChapterData>> searchChapters(
+    String bookUrl,
+    String keyword,
+  ) =>
+      (select(chapters)..where(
+            (t) => t.bookUrl.equals(bookUrl) & t.title.like('%$keyword%'),
+          ))
           .get();
 }

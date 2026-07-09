@@ -128,7 +128,7 @@ void main() {
       );
       expect(
         find(report, 'content_title_rule')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'content_pay_action')?.status,

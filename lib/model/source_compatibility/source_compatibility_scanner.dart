@@ -475,13 +475,13 @@ class SourceCompatibilityScanner {
       id: 'content_title_rule',
       title: 'Content title rule',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?title"?\s*:', caseSensitive: false)],
       detail:
-          'ContentRule.title updates the current reader chapter title during content fetch, but the parsed title is not persisted back to the chapter table yet.',
+          'ContentRule.title updates the current reader chapter title during content fetch and persists the parsed title to the chapter table.',
       suggestion:
-          'Persist the parsed title through BookChapterDao when matching the source-project chapter update behavior.',
+          'Keep this covered when changing content fetch or chapter persistence paths.',
     );
 
     addForFields(

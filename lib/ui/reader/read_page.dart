@@ -265,6 +265,22 @@ class _ReadPageState extends State<ReadPage> {
     );
     if (index < 0 || chapters[index].title == updatedChapter.title) return;
     chapters[index] = updatedChapter;
+    unawaited(
+      BookChapterDao(_db)
+          .updateChapterTitle(
+            url: updatedChapter.url,
+            bookUrl: updatedChapter.bookUrl,
+            title: updatedChapter.title,
+          )
+          .catchError((Object e, StackTrace stackTrace) {
+            LogHelper.warning(
+              '[Reader] ContentRule.title 标题持久化失败',
+              error: e,
+              stackTrace: stackTrace,
+            );
+            return 0;
+          }),
+    );
     LogHelper.info(
       '[Reader] ContentRule.title 更新章节标题: index=$index title=${updatedChapter.title}',
     );

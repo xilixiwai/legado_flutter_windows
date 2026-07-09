@@ -35,14 +35,22 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
   void initState() {
     super.initState();
     final rule = widget.rule;
-    _nameController = TextEditingController(text: rule?.name ?? '');
+    final initialPattern = widget.initialPattern ?? '';
+    _nameController = TextEditingController(text: rule?.name ?? initialPattern);
     _patternController = TextEditingController(
-        text: rule?.pattern ?? widget.initialPattern ?? '');
-    _replacementController = TextEditingController(text: rule?.replacement ?? '');
+      text: rule?.pattern ?? initialPattern,
+    );
+    _replacementController = TextEditingController(
+      text: rule?.replacement ?? '',
+    );
     _groupController = TextEditingController(text: rule?.group ?? '');
-    _bookSourceUrlController = TextEditingController(text: rule?.bookSourceUrl ?? '');
+    _bookSourceUrlController = TextEditingController(
+      text: rule?.bookSourceUrl ?? '',
+    );
     _scopeController = TextEditingController(text: rule?.scope ?? '');
-    _excludeScopeController = TextEditingController(text: rule?.excludeScope ?? '');
+    _excludeScopeController = TextEditingController(
+      text: rule?.excludeScope ?? '',
+    );
     _timeoutController = TextEditingController(
       text: '${rule?.timeoutMillisecond ?? 3000}',
     );
@@ -90,8 +98,13 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
               child: TextButton.icon(
                 onPressed: _save,
                 icon: const Icon(Icons.save, color: Colors.white, size: 18),
-                label: const Text('保存',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                label: const Text(
+                  '保存',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ),
           ),
@@ -148,14 +161,16 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
                   child: CheckboxListTile(
                     title: const Text('正则表达式'),
                     value: _isRegex,
-                    onChanged: (value) => setState(() => _isRegex = value ?? false),
+                    onChanged: (value) =>
+                        setState(() => _isRegex = value ?? false),
                   ),
                 ),
                 Expanded(
                   child: CheckboxListTile(
                     title: const Text('忽略大小写'),
                     value: _ignoreCase,
-                    onChanged: (value) => setState(() => _ignoreCase = value ?? true),
+                    onChanged: (value) =>
+                        setState(() => _ignoreCase = value ?? true),
                   ),
                 ),
               ],
@@ -167,14 +182,16 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
                   child: CheckboxListTile(
                     title: const Text('作用于正文'),
                     value: _scopeContent,
-                    onChanged: (value) => setState(() => _scopeContent = value ?? true),
+                    onChanged: (value) =>
+                        setState(() => _scopeContent = value ?? true),
                   ),
                 ),
                 Expanded(
                   child: CheckboxListTile(
                     title: const Text('作用于标题'),
                     value: _scopeTitle,
-                    onChanged: (value) => setState(() => _scopeTitle = value ?? false),
+                    onChanged: (value) =>
+                        setState(() => _scopeTitle = value ?? false),
                   ),
                 ),
               ],
@@ -190,7 +207,7 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<int>(
-              value: _scopeType,
+              initialValue: _scopeType,
               decoration: const InputDecoration(
                 labelText: '作用范围',
                 border: OutlineInputBorder(),
@@ -259,10 +276,7 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              '规则预览',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            const Text('规则预览', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Text('匹配: ${_patternController.text}'),
             Text('替换: ${_replacementController.text}'),
@@ -274,7 +288,7 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
     );
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -283,7 +297,9 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
       id: widget.rule?.id ?? 0,
       isEnabled: _isEnabled,
       name: _nameController.text.trim(),
-      group: _groupController.text.trim().isNotEmpty ? _groupController.text.trim() : null,
+      group: _groupController.text.trim().isNotEmpty
+          ? _groupController.text.trim()
+          : null,
       pattern: _patternController.text,
       replacement: _replacementController.text,
       isRegex: _isRegex,
@@ -304,28 +320,27 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
 
     final provider = context.read<ReplaceRuleProvider>();
 
-    if (widget.rule != null) {
-      provider.updateRule(rule).then((_) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('规则已更新')),
-        );
-      }).catchError((e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('更新失败: $e')),
-        );
-      });
-    } else {
-      provider.addRule(rule).then((_) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('规则已添加')),
-        );
-      }).catchError((e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('添加失败: $e')),
-        );
-      });
+    try {
+      if (widget.rule != null) {
+        await provider.updateRule(rule);
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('规则已更新')));
+      } else {
+        await provider.addRule(rule);
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('规则已添加')));
+      }
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${widget.rule != null ? '更新' : '添加'}失败: $e')),
+      );
     }
   }
 }

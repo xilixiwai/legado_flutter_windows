@@ -101,9 +101,10 @@ class ReplaceRuleProvider extends ChangeNotifier {
 
   Future<void> addRule(ReplaceRule rule) async {
     try {
-      await _dao.insertReplaceRule(_toCompanion(rule, includeId: false));
+      final ruleToAdd = rule.copyWith(order: await _nextOrder(rule.order));
+      await _dao.insertReplaceRule(_toCompanion(ruleToAdd, includeId: false));
       await loadRules();
-      LogHelper.info('添加替换规则: ${rule.name}');
+      LogHelper.info('添加替换规则: ${ruleToAdd.name}');
     } catch (e) {
       LogHelper.error('添加替换规则失败', error: e);
       rethrow;
@@ -247,6 +248,18 @@ class ReplaceRuleProvider extends ChangeNotifier {
         .toList();
     groups.sort();
     return groups;
+  }
+
+  Future<int> _nextOrder(int currentOrder) async {
+    if (currentOrder != 0) return currentOrder;
+    final rules = _rules.isNotEmpty ? _rules : await _loadRulesSnapshot();
+    if (rules.isEmpty) return 0;
+    return rules.map((r) => r.order).reduce((a, b) => a > b ? a : b) + 1;
+  }
+
+  Future<List<ReplaceRule>> _loadRulesSnapshot() async {
+    final dbRules = await _dao.getAllReplaceRules();
+    return dbRules.map((db) => _fromDbModel(db)).toList();
   }
 
   ReplaceRulesCompanion _toCompanion(

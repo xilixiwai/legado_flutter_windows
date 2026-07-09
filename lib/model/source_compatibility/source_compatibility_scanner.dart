@@ -478,9 +478,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?title"?\s*:', caseSensitive: false)],
       detail:
-          'ContentRule.title exists, but chapter-title updates during content fetch are not fully mirrored.',
+          'ContentRule.title updates the current reader chapter title during content fetch, but the parsed title is not persisted back to the chapter table yet.',
       suggestion:
-          'Evaluate ContentRule.title before content parsing and persist the updated chapter title.',
+          'Persist the parsed title through BookChapterDao when matching the source-project chapter update behavior.',
     );
 
     addForFields(

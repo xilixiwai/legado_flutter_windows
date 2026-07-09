@@ -69,6 +69,19 @@ class BookContentService {
     );
   }
 
+  @visibleForTesting
+  static String contentTitleForTest({
+    required String content,
+    required ContentRule contentRule,
+    required String baseUrl,
+  }) {
+    return _parseContentTitle(
+      content: content,
+      contentRule: contentRule,
+      baseUrl: baseUrl,
+    );
+  }
+
   /// 生成正文缓存 key
   static String contentCacheKey(String bookUrl, String chapterUrl) {
     final hash = md5
@@ -162,6 +175,7 @@ class BookContentService {
     required BookChapter chapter,
     CacheDao? cacheDao,
     bool forceRefresh = false,
+    ValueChanged<BookChapter>? onChapterUpdated,
   }) async {
     Logger.module('cache', '获取章节内容: ${chapter.title}', tag: 'Cache');
 
@@ -191,6 +205,7 @@ class BookContentService {
       book: book,
       chapter: chapter,
       cacheDao: cacheDao,
+      onChapterUpdated: onChapterUpdated,
     );
 
     _inflightRequests[inflightKey] = future;
@@ -206,6 +221,7 @@ class BookContentService {
     required Book book,
     required BookChapter chapter,
     CacheDao? cacheDao,
+    ValueChanged<BookChapter>? onChapterUpdated,
   }) async {
     final contentRule = source.contentRule;
     if (contentRule == null) {
@@ -318,6 +334,26 @@ class BookContentService {
           tag: 'Network',
         );
         rawParts.add(response); // 保存原始 HTML
+
+        if (pageCount == 1) {
+          final parsedTitle = _parseContentTitle(
+            content: response,
+            contentRule: contentRule,
+            baseUrl: currentAnalyzeUrl.url,
+            bookMap: bookMap,
+            chapterMap: chapterMap,
+          );
+          if (parsedTitle.isNotEmpty && parsedTitle != chapter.title) {
+            final updatedChapter = chapter.copyWith(title: parsedTitle);
+            chapterMap['title'] = parsedTitle;
+            onChapterUpdated?.call(updatedChapter);
+            Logger.module(
+              'parser',
+              'ContentRule.title updated chapter title: $parsedTitle',
+              tag: 'Parser',
+            );
+          }
+        }
 
         final sourceRegexMatches = _extractSourceRegexMatches(
           content: response,
@@ -812,6 +848,34 @@ class BookContentService {
           (url) => SourceTypeUtils.looksLikeVideoUrl(url) ? '视频地址：$url' : url,
         )
         .join('\n');
+  }
+
+  static String _parseContentTitle({
+    required String content,
+    required ContentRule contentRule,
+    required String baseUrl,
+    Map<String, String>? bookMap,
+    Map<String, String>? chapterMap,
+  }) {
+    final titleRule = contentRule.title;
+    if (content.isEmpty || titleRule == null || titleRule.trim().isEmpty) {
+      return '';
+    }
+    try {
+      final rule = AnalyzeRule(baseUrl: baseUrl);
+      rule.setContent(content);
+      if (bookMap != null) rule.setBook(bookMap);
+      if (chapterMap != null) rule.setChapter(chapterMap);
+      return TextSanitizer.sourceDisplayText(rule.getString(titleRule)).trim();
+    } catch (e, stackTrace) {
+      Logger.warning(
+        'ContentRule.title parse failed',
+        tag: 'Parser',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return '';
+    }
   }
 
   static List<String> _sourceRegexImageUrls(

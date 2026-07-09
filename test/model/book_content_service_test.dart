@@ -82,6 +82,19 @@ void main() {
       ]);
     });
 
+    test('extracts chapter title with ContentRule.title', () {
+      final title = BookContentService.contentTitleForTest(
+        content: '<html><body><h1>第十二章 新标题</h1></body></html>',
+        contentRule: const ContentRule(
+          title: 'h1@text',
+          content: '#content@text',
+        ),
+        baseUrl: 'https://example.com/chapter.html',
+      );
+
+      expect(title, '第十二章 新标题');
+    });
+
     test('extracts multiple next content urls with inline js rule', () {
       final urls = BookContentService.nextContentUrlsForTest(
         content: '''

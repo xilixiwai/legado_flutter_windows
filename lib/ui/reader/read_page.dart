@@ -255,6 +255,21 @@ class _ReadPageState extends State<ReadPage> {
     return '';
   }
 
+  void _applyOnlineChapterUpdate(BookChapter updatedChapter) {
+    final chapters = _onlineChapters;
+    if (chapters == null || chapters.isEmpty) return;
+    final index = chapters.indexWhere(
+      (chapter) =>
+          chapter.bookUrl == updatedChapter.bookUrl &&
+          chapter.url == updatedChapter.url,
+    );
+    if (index < 0 || chapters[index].title == updatedChapter.title) return;
+    chapters[index] = updatedChapter;
+    LogHelper.info(
+      '[Reader] ContentRule.title 更新章节标题: index=$index title=${updatedChapter.title}',
+    );
+  }
+
   String? get _replaceRuleSourceUrl {
     final sourceUrl = widget.source?.bookSourceUrl;
     if (sourceUrl != null && sourceUrl.isNotEmpty) return sourceUrl;
@@ -1078,6 +1093,7 @@ class _ReadPageState extends State<ReadPage> {
                   chapter: onlineChapter,
                   cacheDao: _cacheDao,
                   forceRefresh: forceRefresh,
+                  onChapterUpdated: _applyOnlineChapterUpdate,
                 ) ??
                 '';
           } catch (e) {

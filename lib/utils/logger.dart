@@ -4,31 +4,155 @@ import '../ui/settings/log_viewer_page.dart';
 
 enum LogLevel { debug, info, warning, error }
 
+class DebugFlagInfo {
+  final String key;
+  final String title;
+  final String tip;
+  final String category;
+
+  const DebugFlagInfo({
+    required this.key,
+    required this.title,
+    required this.tip,
+    required this.category,
+  });
+}
+
 /// 分类调试开关：按模块控制日志输出
 ///
-/// 默认：Search/Reader/Error 开启，其它关闭。
-/// 在调试模式（LogConfig.isDebugMode=true）下，所有开关自动开启。
+/// 默认：搜索/阅读器基础日志开启，其它高噪声日志关闭。
+/// 只有 LogConfig.isDebugMode=true 时，debug 级日志才会输出。
 class DebugFlags {
+  static const searchKey = 'search';
+  static const readerKey = 'reader';
+  static const pageFlipKey = 'pageFlip';
+  static const preloadKey = 'preload';
+  static const cacheKey = 'cache';
+  static const parserKey = 'parser';
+  static const ruleKey = 'rule';
+  static const networkKey = 'network';
+  static const webHtmlKey = 'webHtml';
+  static const contentHtmlKey = 'contentHtml';
+  static const rawHtmlKey = 'rawHtml';
+  static const loginKey = 'login';
+  static const jsKey = 'js';
+  static const ttsKey = 'tts';
+
+  static const List<DebugFlagInfo> options = [
+    DebugFlagInfo(
+      key: searchKey,
+      title: '搜索/发现流程',
+      tip: '记录搜索 URL、规则继承、bookList 匹配和前几条解析结果。',
+      category: '书源调试',
+    ),
+    DebugFlagInfo(
+      key: networkKey,
+      title: '网络请求',
+      tip: '记录 HTTP/WebView 请求方法、请求头、状态码、重定向和重试。',
+      category: '书源调试',
+    ),
+    DebugFlagInfo(
+      key: webHtmlKey,
+      title: '网页 HTML',
+      tip: '保存搜索/发现等网页响应到 debug_web_html，便于对比页面结构。',
+      category: '书源调试',
+    ),
+    DebugFlagInfo(
+      key: parserKey,
+      title: '正文解析',
+      tip: '记录正文规则、下一页、sourceRegex、清洗结果等解析细节。',
+      category: '正文调试',
+    ),
+    DebugFlagInfo(
+      key: contentHtmlKey,
+      title: '正文 HTML 文件',
+      tip: '启用 debug_content_html 目录保存正文原始 HTML 和预览日志。',
+      category: '正文调试',
+    ),
+    DebugFlagInfo(
+      key: rawHtmlKey,
+      title: '原始 HTML 缓存',
+      tip: '记录写入数据库的原始 HTML 缓存，用于重新解析正文。',
+      category: '正文调试',
+    ),
+    DebugFlagInfo(
+      key: ruleKey,
+      title: '规则引擎',
+      tip: '记录 XPath/JsonPath/JSoup/正则链式规则的匹配过程。',
+      category: '解析引擎',
+    ),
+    DebugFlagInfo(
+      key: jsKey,
+      title: 'JavaScript',
+      tip: '记录 @js、bodyJs、startBrowser 等 JS 执行与桥接细节。',
+      category: '解析引擎',
+    ),
+    DebugFlagInfo(
+      key: loginKey,
+      title: '登录/Cookie',
+      tip: '记录 loginCheckJs、Cookie 长度和登录态判定结果。',
+      category: '账号调试',
+    ),
+    DebugFlagInfo(
+      key: readerKey,
+      title: '阅读器基础',
+      tip: '记录阅读器初始化、章节加载、进度恢复和悬浮窗控制。',
+      category: '阅读器调试',
+    ),
+    DebugFlagInfo(
+      key: pageFlipKey,
+      title: '翻页/动画',
+      tip: '记录点击/滚轮翻页、边界页预览、动画启动和滚动提交。',
+      category: '阅读器调试',
+    ),
+    DebugFlagInfo(
+      key: preloadKey,
+      title: '预加载',
+      tip: '记录章节预加载、字数预加载和缓存命中情况。',
+      category: '阅读器调试',
+    ),
+    DebugFlagInfo(
+      key: ttsKey,
+      title: 'TTS 朗读',
+      tip: '记录本地/在线 TTS 合成、播放、缓存和切句状态。',
+      category: '阅读器调试',
+    ),
+    DebugFlagInfo(
+      key: cacheKey,
+      title: '缓存读写',
+      tip: '记录正文、漫画图片、目录等缓存读写和清理动作。',
+      category: '存储调试',
+    ),
+  ];
+
   // ===== 模块开关 =====
-  static bool search = true;    // 搜索流程
-  static bool reader = true;    // 阅读器流程
-  static bool preload = false;  // 预加载
-  static bool cache = false;    // 缓存读写
-  static bool parser = false;   // 内容解析
-  static bool network = false;  // 网络请求
-  static bool rule = false;     // 规则引擎（链式规则等）
-  static bool js = false;       // JS 执行
-  static bool rawHtml = false;  // 原始 HTML 缓存日志
+  static bool search = true;
+  static bool reader = true;
+  static bool pageFlip = false;
+  static bool preload = false;
+  static bool cache = false;
+  static bool parser = false;
+  static bool network = false;
+  static bool rule = false;
+  static bool js = false;
+  static bool rawHtml = false;
+  static bool webHtml = false;
+  static bool contentHtml = false;
+  static bool login = false;
+  static bool tts = false;
 
   /// 全部开启（调试模式自动调用）
   static void enableAll() {
-    search = reader = preload = cache = parser = network = rule = js = rawHtml = true;
+    for (final option in options) {
+      setValue(option.key, true);
+    }
   }
 
   /// 恢复默认
   static void resetDefaults() {
     search = true;
     reader = true;
+    pageFlip = false;
     preload = false;
     cache = false;
     parser = false;
@@ -36,21 +160,115 @@ class DebugFlags {
     rule = false;
     js = false;
     rawHtml = false;
+    webHtml = false;
+    contentHtml = false;
+    login = false;
+    tts = false;
+  }
+
+  static Map<String, bool> values() {
+    return {
+      searchKey: search,
+      readerKey: reader,
+      pageFlipKey: pageFlip,
+      preloadKey: preload,
+      cacheKey: cache,
+      parserKey: parser,
+      networkKey: network,
+      ruleKey: rule,
+      jsKey: js,
+      rawHtmlKey: rawHtml,
+      webHtmlKey: webHtml,
+      contentHtmlKey: contentHtml,
+      loginKey: login,
+      ttsKey: tts,
+    };
+  }
+
+  static bool valueOf(String module) {
+    return values()[module] ?? true;
+  }
+
+  static void setValue(String module, bool enabled) {
+    switch (module) {
+      case searchKey:
+        search = enabled;
+        break;
+      case readerKey:
+        reader = enabled;
+        break;
+      case pageFlipKey:
+        pageFlip = enabled;
+        break;
+      case preloadKey:
+        preload = enabled;
+        break;
+      case cacheKey:
+        cache = enabled;
+        break;
+      case parserKey:
+        parser = enabled;
+        break;
+      case networkKey:
+        network = enabled;
+        break;
+      case ruleKey:
+        rule = enabled;
+        break;
+      case jsKey:
+        js = enabled;
+        break;
+      case rawHtmlKey:
+        rawHtml = enabled;
+        break;
+      case webHtmlKey:
+        webHtml = enabled;
+        break;
+      case contentHtmlKey:
+        contentHtml = enabled;
+        break;
+      case loginKey:
+        login = enabled;
+        break;
+      case ttsKey:
+        tts = enabled;
+        break;
+    }
   }
 
   /// 是否允许指定模块输出
   static bool isEnabled(String module) {
     switch (module) {
-      case 'search': return search;
-      case 'reader': return reader;
-      case 'preload': return preload;
-      case 'cache': return cache;
-      case 'parser': return parser;
-      case 'network': return network;
-      case 'rule': return rule;
-      case 'js': return js;
-      case 'rawHtml': return rawHtml;
-      default: return true; // 未知模块默认放行
+      case searchKey:
+        return search;
+      case readerKey:
+        return reader;
+      case pageFlipKey:
+        return pageFlip;
+      case preloadKey:
+        return preload;
+      case cacheKey:
+        return cache;
+      case parserKey:
+        return parser;
+      case networkKey:
+        return network;
+      case ruleKey:
+        return rule;
+      case jsKey:
+        return js;
+      case rawHtmlKey:
+        return rawHtml;
+      case webHtmlKey:
+        return webHtml;
+      case contentHtmlKey:
+        return contentHtml;
+      case loginKey:
+        return login;
+      case ttsKey:
+        return tts;
+      default:
+        return true; // 未知模块默认放行，避免隐藏未分类问题日志
     }
   }
 }
@@ -59,11 +277,18 @@ class DebugFlags {
 class LogConfig {
   static bool isDebugMode = false;
   static const _prefKey = 'debug_mode';
+  static const _debugFlagPrefix = 'debug_flag_';
 
   /// 初始化（在 main.dart 中调用）
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     isDebugMode = prefs.getBool(_prefKey) ?? false;
+    for (final option in DebugFlags.options) {
+      final value = prefs.getBool('$_debugFlagPrefix${option.key}');
+      if (value != null) {
+        DebugFlags.setValue(option.key, value);
+      }
+    }
     _applyLevel();
   }
 
@@ -75,10 +300,31 @@ class LogConfig {
     _applyLevel();
   }
 
+  static Future<void> setDebugFlag(String module, bool enabled) async {
+    DebugFlags.setValue(module, enabled);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_debugFlagPrefix$module', enabled);
+  }
+
+  static Future<void> resetDebugFlags() async {
+    DebugFlags.resetDefaults();
+    final prefs = await SharedPreferences.getInstance();
+    for (final option in DebugFlags.options) {
+      await prefs.setBool(
+        '$_debugFlagPrefix${option.key}',
+        DebugFlags.valueOf(option.key),
+      );
+    }
+  }
+
+  static bool isDebugEnabled(String module) {
+    return isDebugMode && DebugFlags.isEnabled(module);
+  }
+
   static void _applyLevel() {
     Logger.setLevel(isDebugMode ? LogLevel.debug : LogLevel.info);
-    // 注意：DebugFlags 独立于 isDebugMode，不自动全开。
-    // 用户需要查看特定模块日志时，手动设置 DebugFlags.xxx = true。
+    // DebugFlags 独立于总开关：总开关决定 debug 级别是否输出，
+    // 细分开关决定哪些模块可以输出。
   }
 }
 
@@ -100,25 +346,45 @@ class Logger {
     _level = level;
   }
 
-  static void debug(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+  static void debug(
+    String message, {
+    String tag = _defaultTag,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     if (_level.index <= LogLevel.debug.index) {
       _log(LogLevel.debug, tag, message, error, stackTrace);
     }
   }
 
-  static void info(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+  static void info(
+    String message, {
+    String tag = _defaultTag,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     if (_level.index <= LogLevel.info.index) {
       _log(LogLevel.info, tag, message, error, stackTrace);
     }
   }
 
-  static void warning(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+  static void warning(
+    String message, {
+    String tag = _defaultTag,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     if (_level.index <= LogLevel.warning.index) {
       _log(LogLevel.warning, tag, message, error, stackTrace);
     }
   }
 
-  static void error(String message, {String tag = _defaultTag, Object? error, StackTrace? stackTrace}) {
+  static void error(
+    String message, {
+    String tag = _defaultTag,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     if (_level.index <= LogLevel.error.index) {
       _log(LogLevel.error, tag, message, error, stackTrace);
     }
@@ -127,18 +393,30 @@ class Logger {
   /// 模块级 debug 日志：仅当 DebugFlags 对应模块开启时输出
   ///
   /// 用法：`Logger.module('search', '搜索开始', tag: 'Search')`
-  static void module(String moduleName, String message, {String tag = _defaultTag}) {
+  static void module(
+    String moduleName,
+    String message, {
+    String tag = _defaultTag,
+  }) {
     if (!DebugFlags.isEnabled(moduleName)) return;
     if (_level.index <= LogLevel.debug.index) {
       _log(LogLevel.debug, tag, message, null, null);
     }
   }
 
-  static void _log(LogLevel level, String tag, String message, Object? error, StackTrace? stackTrace) {
+  static void _log(
+    LogLevel level,
+    String tag,
+    String message,
+    Object? error,
+    StackTrace? stackTrace,
+  ) {
     // 日志去重：相同日志在时间窗口内只输出一次
     final dedupeKey = '$tag:$message';
     final now = DateTime.now().millisecondsSinceEpoch;
-    final windowMs = level == LogLevel.debug ? _debugDedupeWindowMs : _dedupeWindowMs;
+    final windowMs = level == LogLevel.debug
+        ? _debugDedupeWindowMs
+        : _dedupeWindowMs;
     final lastTime = _recentLogs[dedupeKey];
     if (lastTime != null && now - lastTime < windowMs) {
       return; // 跳过重复日志
@@ -164,6 +442,7 @@ class Logger {
     final logMessage = stringBuffer.toString();
 
     // 输出到控制台
+    // ignore: avoid_print
     print(logMessage);
 
     // 输出到 LogBuffer（用于 UI 显示）
@@ -211,9 +490,7 @@ class BatchLogger {
   int _errorCount = 0;
   String? _firstError;
 
-  BatchLogger(this._tag, {int headCount = 3, int tailCount = 3})
-      : _headCount = headCount,
-        _tailCount = tailCount;
+  BatchLogger(this._tag, {this._headCount = 3, this._tailCount = 3});
 
   /// 添加一条日志。如果 message 包含 error 相关关键词，会记录错误信息。
   void add(String message, {bool isError = false}) {
@@ -287,35 +564,108 @@ class LogHelper {
   }
 
   // 通用日志方法
-  static void debug(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+  static void debug(
+    String message, {
+    String tag = 'Legado',
+    String? module,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
+    final debugModule = module ?? _inferModule(message, tag);
+    if (debugModule != null && !DebugFlags.isEnabled(debugModule)) return;
     Logger.debug(message, tag: tag, error: error, stackTrace: stackTrace);
   }
 
   /// 带去重的 debug 日志，相同日志在 intervalMs 毫秒内只输出一次
-  static void debugOnce(String message, {String tag = 'Legado', int intervalMs = 2000}) {
+  static void debugOnce(
+    String message, {
+    String tag = 'Legado',
+    String? module,
+    int intervalMs = 2000,
+  }) {
+    final debugModule = module ?? _inferModule(message, tag);
+    if (debugModule != null && !DebugFlags.isEnabled(debugModule)) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     final key = '$tag:$message';
-    if (_lastLogTime.containsKey(key) && now - _lastLogTime[key]! < intervalMs) {
+    if (_lastLogTime.containsKey(key) &&
+        now - _lastLogTime[key]! < intervalMs) {
       return;
     }
     _lastLogTime[key] = now;
-    debug(message, tag: tag);
+    debug(message, tag: tag, module: debugModule);
     // 定期清理旧记录
     if (_lastLogTime.length > 50) {
       _lastLogTime.removeWhere((_, time) => now - time > intervalMs * 10);
     }
   }
 
-  static void info(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+  static void info(
+    String message, {
+    String tag = 'Legado',
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     Logger.info(message, tag: tag, error: error, stackTrace: stackTrace);
   }
 
-  static void warning(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+  static void warning(
+    String message, {
+    String tag = 'Legado',
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     Logger.warning(message, tag: tag, error: error, stackTrace: stackTrace);
   }
 
-  static void error(String message, {String tag = 'Legado', Object? error, StackTrace? stackTrace}) {
+  static void error(
+    String message, {
+    String tag = 'Legado',
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     Logger.error(message, tag: tag, error: error, stackTrace: stackTrace);
+  }
+
+  static String? _inferModule(String message, String tag) {
+    final lowerTag = tag.toLowerCase();
+    if (lowerTag.startsWith('search') || message.contains('[搜索]')) {
+      return DebugFlags.searchKey;
+    }
+    if (lowerTag == 'network' || message.contains('[HTTP]')) {
+      return DebugFlags.networkKey;
+    }
+    if (lowerTag == 'parser' || message.contains('[ContentDebug]')) {
+      return DebugFlags.parserKey;
+    }
+    if (lowerTag == 'analyzer' ||
+        message.contains('[JSONPath]') ||
+        message.contains('[JSoup]')) {
+      return DebugFlags.ruleKey;
+    }
+    if (lowerTag == 'js' ||
+        message.contains('[JS]') ||
+        message.contains('bodyJs')) {
+      return DebugFlags.jsKey;
+    }
+    if (message.contains('[登录]')) return DebugFlags.loginKey;
+    if (message.contains('[TTS]')) return DebugFlags.ttsKey;
+    if (message.contains('[预加载]') || message.contains('[字数预加载]')) {
+      return DebugFlags.preloadKey;
+    }
+    if (message.contains('[动画]') ||
+        message.contains('[滚动]') ||
+        message.contains('[翻页]')) {
+      return DebugFlags.pageFlipKey;
+    }
+    if (message.contains('[Reader]') ||
+        message.contains('[Restore]') ||
+        message.contains('[悬浮窗]')) {
+      return DebugFlags.readerKey;
+    }
+    if (message.contains('[目录缓存]') || message.contains('[Cache]')) {
+      return DebugFlags.cacheKey;
+    }
+    return null;
   }
 
   // BookInfo 相关日志
@@ -348,7 +698,12 @@ class LogHelper {
   }
 
   static void bookInfoParseFailed(Object error, StackTrace stackTrace) {
-    Logger.error('解析书籍信息失败', tag: _bookInfoTag, error: error, stackTrace: stackTrace);
+    Logger.error(
+      '解析书籍信息失败',
+      tag: _bookInfoTag,
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 
   static void bookInfoFallbackToSearchBook(String bookName) {
@@ -357,19 +712,32 @@ class LogHelper {
 
   // WebBook 相关日志
   static void searchStart(String keyword, int sourceCount) {
-    Logger.info('开始搜索: keyword=$keyword, sources=$sourceCount', tag: _webBookTag);
+    Logger.info(
+      '开始搜索: keyword=$keyword, sources=$sourceCount',
+      tag: _webBookTag,
+    );
   }
 
   static void searchSourceStart(String sourceName, String url) {
-    Logger.debug('搜索书源: source=$sourceName, url=${_truncate(url)}', tag: _webBookTag);
+    Logger.debug(
+      '搜索书源: source=$sourceName, url=${_truncate(url)}',
+      tag: _webBookTag,
+    );
   }
 
   static void searchSourceComplete(String sourceName, int resultCount) {
-    Logger.debug('书源搜索完成: source=$sourceName, results=$resultCount', tag: _webBookTag);
+    Logger.debug(
+      '书源搜索完成: source=$sourceName, results=$resultCount',
+      tag: _webBookTag,
+    );
   }
 
   static void searchSourceFailed(String sourceName, Object error) {
-    Logger.warning('书源搜索失败: source=$sourceName', tag: _webBookTag, error: error);
+    Logger.warning(
+      '书源搜索失败: source=$sourceName',
+      tag: _webBookTag,
+      error: error,
+    );
   }
 
   static void searchComplete(int totalResults) {
@@ -395,7 +763,10 @@ class LogHelper {
 
   // Database 相关日志
   static void dbQueryStart(String table, String operation) {
-    Logger.debug('数据库查询: table=$table, operation=$operation', tag: _databaseTag);
+    Logger.debug(
+      '数据库查询: table=$table, operation=$operation',
+      tag: _databaseTag,
+    );
   }
 
   static void dbQuerySuccess(String table, int count) {
@@ -407,19 +778,35 @@ class LogHelper {
   }
 
   static void dbError(String operation, Object error) {
-    Logger.error('数据库操作失败: operation=$operation', tag: _databaseTag, error: error);
+    Logger.error(
+      '数据库操作失败: operation=$operation',
+      tag: _databaseTag,
+      error: error,
+    );
   }
 
   // Network 相关日志（受 DebugFlags.network 控制）
   static void networkRequest(String method, String url) {
-    Logger.module('network', '网络请求: $method ${_truncate(url)}', tag: _networkTag);
+    Logger.module(
+      'network',
+      '网络请求: $method ${_truncate(url)}',
+      tag: _networkTag,
+    );
   }
 
   static void networkResponse(String url, int statusCode, int contentLength) {
-    Logger.module('network', '网络响应: url=${_truncate(url)}, status=$statusCode, length=$contentLength', tag: _networkTag);
+    Logger.module(
+      'network',
+      '网络响应: url=${_truncate(url)}, status=$statusCode, length=$contentLength',
+      tag: _networkTag,
+    );
   }
 
   static void networkError(String url, Object error) {
-    Logger.error('网络请求失败: url=${_truncate(url)}', tag: _networkTag, error: error);
+    Logger.error(
+      '网络请求失败: url=${_truncate(url)}',
+      tag: _networkTag,
+      error: error,
+    );
   }
 }

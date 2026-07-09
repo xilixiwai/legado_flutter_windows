@@ -685,6 +685,8 @@ return __decodedImageBytes;
     required bool usedWebView,
     required String html,
   }) async {
+    if (!LogConfig.isDebugEnabled(DebugFlags.contentHtmlKey)) return null;
+
     try {
       final dir = Directory('debug_content_html');
       if (!await dir.exists()) {
@@ -716,12 +718,14 @@ return __decodedImageBytes;
           'length: ${html.length}\n'
           '-->\n';
       await file.writeAsString(metadata + html, encoding: utf8);
-      Logger.info(
+      Logger.module(
+        DebugFlags.contentHtmlKey,
         '[ContentDebug] html saved: ${file.path} length=${html.length} '
         'hasCookie=$hasCookie webView=$usedWebView url=$resolvedUrl',
         tag: 'Parser',
       );
-      Logger.info(
+      Logger.module(
+        DebugFlags.contentHtmlKey,
         '[ContentDebug] html preview: ${_shortLog(html, maxLength: 800)}',
         tag: 'Parser',
       );

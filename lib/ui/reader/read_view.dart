@@ -176,6 +176,10 @@ class _ReadViewState extends State<ReadView>
     final hasEnoughInterval = timeSinceLastScroll >= minInterval;
 
     if (shouldTurnPage && hasEnoughInterval) {
+      LogHelper.debug(
+        '[翻页] 鼠标滚轮触发: delta=${event.scrollDelta.dy}, accumulator=$_scrollAccumulator',
+        module: DebugFlags.pageFlipKey,
+      );
       // 确定翻页方向并执行
       _turnPage(forward: _scrollAccumulator > 0);
 
@@ -225,6 +229,10 @@ class _ReadViewState extends State<ReadView>
     });
 
     if (_scrollVisualOffset.abs() >= pageHeight * 0.86) {
+      LogHelper.debug(
+        '[翻页] 滚动翻页提交: forward=$forward, offset=$_scrollVisualOffset, pageHeight=$pageHeight',
+        module: DebugFlags.pageFlipKey,
+      );
       _commitScrollTurn(forward);
     }
   }
@@ -239,6 +247,10 @@ class _ReadViewState extends State<ReadView>
     if (resolver == null) return null;
 
     _isResolvingTurn = true;
+    LogHelper.debug(
+      '[翻页] 边界页预览开始: forward=$forward',
+      module: DebugFlags.pageFlipKey,
+    );
     try {
       return await resolver().timeout(
         const Duration(milliseconds: 1500),
@@ -280,12 +292,14 @@ class _ReadViewState extends State<ReadView>
 
     // 左侧 1/3 区域点击 - 上一页
     if (tapX < screenWidth / 3) {
+      LogHelper.debug('[翻页] 点击左侧上一页', module: DebugFlags.pageFlipKey);
       _turnPage(forward: false);
       return;
     }
 
     // 右侧 1/3 区域点击 - 下一页
     if (tapX > screenWidth * 2 / 3) {
+      LogHelper.debug('[翻页] 点击右侧下一页', module: DebugFlags.pageFlipKey);
       _turnPage(forward: true);
       return;
     }
@@ -521,7 +535,10 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _startAnimation(TextPage toPage, bool forward) {
-    LogHelper.info('[动画] 开始翻页动画: style=${widget.flipStyle}, forward=$forward');
+    LogHelper.debug(
+      '[动画] 开始翻页动画: style=${widget.flipStyle}, forward=$forward',
+      module: DebugFlags.pageFlipKey,
+    );
     _animController?.duration = _animationDuration(widget.flipStyle);
     _animFromPage = widget.page;
     _animToPage = toPage;

@@ -113,6 +113,10 @@ class SourceLoginCheckEvaluator {
           ? cookie
           : SourceCookieStore.getCookie(url);
       final resultMap = {'url': url, 'body': body, 'cookie': effectiveCookie};
+      LogHelper.debug(
+        '[登录] 开始 loginCheckJs: source=${source.bookSourceName}, url=$url, bodyLength=${body.length}, cookieLength=${effectiveCookie.length}',
+        module: DebugFlags.loginKey,
+      );
       final cookieJson = json.encode(effectiveCookie);
       final urlJson = json.encode(url);
       final prelude =
@@ -149,6 +153,10 @@ if (typeof java !== "undefined" && java !== null) {
         globals: {'source': sourceMap, 'result': resultMap},
         prelude: prelude,
       );
+      LogHelper.debug(
+        '[登录] loginCheckJs 结果: ${_normalizeResult(result)}',
+        module: DebugFlags.loginKey,
+      );
       return parseResult(result);
     } catch (e, stackTrace) {
       LogHelper.warning(
@@ -182,6 +190,10 @@ if (typeof java !== "undefined" && java !== null) {
       );
       return true;
     }
+    LogHelper.debug(
+      '[登录] loginCheckJs 判定无需登录: source=${source.bookSourceName}, url=$url, result=$checked',
+      module: DebugFlags.loginKey,
+    );
     return false;
   }
 

@@ -136,19 +136,21 @@ class WebBook {
 
       // 调试：保存响应到文件，便于对比分析
       try {
-        final debugDir = 'debug_search';
-        if (!Directory(debugDir).existsSync()) {
-          Directory(debugDir).createSync(recursive: true);
+        if (LogConfig.isDebugEnabled(DebugFlags.webHtmlKey)) {
+          final debugDir = 'debug_web_html';
+          if (!Directory(debugDir).existsSync()) {
+            Directory(debugDir).createSync(recursive: true);
+          }
+          // 用书源名称和关键词命名，避免覆盖
+          final safeName = source.bookSourceName.replaceAll(
+            RegExp(r'[^\w]'),
+            '_',
+          );
+          final safeKeyword = keyword.replaceAll(RegExp(r'[^\w]'), '_');
+          final fileName = '$debugDir/${safeName}_$safeKeyword.html';
+          File(fileName).writeAsStringSync(response);
+          LogHelper.debug('[搜索] 响应已保存到: $fileName');
         }
-        // 用书源名称和关键词命名，避免覆盖
-        final safeName = source.bookSourceName.replaceAll(
-          RegExp(r'[^\w]'),
-          '_',
-        );
-        final safeKeyword = keyword.replaceAll(RegExp(r'[^\w]'), '_');
-        final fileName = '$debugDir/${safeName}_$safeKeyword.html';
-        File(fileName).writeAsStringSync(response);
-        LogHelper.debug('[搜索] 响应已保存到: $fileName');
       } catch (e) {
         LogHelper.debug('[搜索] 保存响应失败: $e');
       }
@@ -953,6 +955,27 @@ class WebBook {
       LogHelper.info(
         '[发现] ${source.bookSourceName}: 获取HTML ${response.length}字符',
       );
+
+      if (LogConfig.isDebugEnabled(DebugFlags.webHtmlKey)) {
+        try {
+          final debugDir = 'debug_web_html';
+          if (!Directory(debugDir).existsSync()) {
+            Directory(debugDir).createSync(recursive: true);
+          }
+          final safeName = source.bookSourceName.replaceAll(
+            RegExp(r'[^\w]'),
+            '_',
+          );
+          final fileName = '$debugDir/${safeName}_explore_$page.html';
+          File(fileName).writeAsStringSync(response);
+          LogHelper.debug(
+            '[发现] HTML响应已保存到: $fileName',
+            module: DebugFlags.webHtmlKey,
+          );
+        } catch (e) {
+          LogHelper.debug('[发现] 保存HTML响应失败: $e', module: DebugFlags.webHtmlKey);
+        }
+      }
 
       if (_isLoginRequiredResponse(source: source, url: url, body: response)) {
         return [];

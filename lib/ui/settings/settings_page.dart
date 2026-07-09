@@ -433,16 +433,35 @@ class _SettingsPageState extends State<SettingsPage> {
               SwitchListTile(
                 secondary: const Icon(Icons.bug_report),
                 title: const Text('调试模式'),
-                subtitle: const Text('开启后显示详细日志，用于调试书源规则'),
+                subtitle: const Text('开启后按下方细分开关输出 debug 日志'),
                 value: LogConfig.isDebugMode,
-                onChanged: (value) {
-                  LogConfig.setDebugMode(value);
+                onChanged: (value) async {
+                  await LogConfig.setDebugMode(value);
+                  if (!context.mounted) return;
                   setState(() {});
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(value ? '调试模式已开启' : '调试模式已关闭')),
                   );
                 },
               ),
+              if (LogConfig.isDebugMode) ...[
+                const Divider(height: 1),
+                ..._buildDebugFlagTiles(),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.restart_alt),
+                  title: const Text('恢复默认调试开关'),
+                  subtitle: const Text('保留搜索和阅读器基础日志，关闭高噪声 HTML/网络/JS 开关'),
+                  onTap: () async {
+                    await LogConfig.resetDebugFlags();
+                    if (!context.mounted) return;
+                    setState(() {});
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('调试开关已恢复默认')));
+                  },
+                ),
+              ],
             ],
           ),
           _buildSection(
@@ -571,6 +590,46 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
+  }
+
+  List<Widget> _buildDebugFlagTiles() {
+    final tiles = <Widget>[];
+    String? currentCategory;
+    for (final option in DebugFlags.options) {
+      if (currentCategory != option.category) {
+        currentCategory = option.category;
+        tiles.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              currentCategory,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[700],
+              ),
+            ),
+          ),
+        );
+      }
+      tiles.add(
+        SwitchListTile(
+          dense: true,
+          secondary: Tooltip(
+            message: option.tip,
+            child: const Icon(Icons.tune, size: 20),
+          ),
+          title: Text(option.title),
+          subtitle: Text(option.tip),
+          value: DebugFlags.valueOf(option.key),
+          onChanged: (value) async {
+            await LogConfig.setDebugFlag(option.key, value);
+            if (mounted) setState(() {});
+          },
+        ),
+      );
+    }
+    return tiles;
   }
 
   void _showFontSizeDialog(BuildContext context) {

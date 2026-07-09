@@ -183,6 +183,8 @@ class _ReadPageState extends State<ReadPage> {
   late LocalBookReaderService _readerService;
   late AppDatabase _db; // 保存引用，dispose 中不能用 context.read
   late BookshelfProvider _bookshelfProvider; // 同上
+  late TtsProvider _ttsProvider;
+  late ReadConfigProvider _readConfigProvider;
   final FocusNode _focusNode = FocusNode();
   final ChapterPreloader _preloader = ChapterPreloader();
   CacheDao? _cacheDao;
@@ -393,13 +395,17 @@ class _ReadPageState extends State<ReadPage> {
         // 在书架中，从 book 的阅读进度恢复
         _currentChapterIndex = widget.book.durChapterIndex;
       }
-      if (_currentChapterIndex < 0) _currentChapterIndex = 0;
+      if (_currentChapterIndex < 0) {
+        _currentChapterIndex = 0;
+      }
     }
 
     _currentCharset = widget.book.charset;
     // 保存 Provider 引用，dispose 中不能使用 context.read
     _db = context.read<AppDatabase>();
     _bookshelfProvider = context.read<BookshelfProvider>();
+    _ttsProvider = context.read<TtsProvider>();
+    _readConfigProvider = context.read<ReadConfigProvider>();
     _pageProvider = page.PageProvider(
       config: _config,
       pageWidth: 0,
@@ -408,30 +414,30 @@ class _ReadPageState extends State<ReadPage> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // 从全局配置读取
-      final configProvider = context.read<ReadConfigProvider>();
-      if (configProvider.useGlobalConfig) {
+      if (_readConfigProvider.useGlobalConfig) {
         setState(() {
-          _config = configProvider.globalConfig;
+          _config = _readConfigProvider.globalConfig;
         });
       } else {
         // 全局关闭时加载单书配置
-        final bookConfig = await configProvider.getBookConfig(
+        final bookConfig = await _readConfigProvider.getBookConfig(
           widget.book.bookUrl,
         );
         if (mounted) {
           setState(() {
             _config = bookConfig.copyWith(
-              showNightModeColors: configProvider.isNightMode,
+              showNightModeColors: _readConfigProvider.isNightMode,
             );
           });
         }
       }
+      if (!mounted) return;
       _focusNode.requestFocus();
       _initReader();
       // 监听 TTS 状态变化以实现连续朗读
-      context.read<TtsProvider>().addListener(_onTtsStateChanged);
+      _ttsProvider.addListener(_onTtsStateChanged);
       // 监听全局配置变化
-      context.read<ReadConfigProvider>().addListener(_onGlobalConfigChanged);
+      _readConfigProvider.addListener(_onGlobalConfigChanged);
       // 注册悬浮窗控制命令处理器
       DesktopMultiWindow.setMethodHandler(_onLyricsWindowCommand);
     });
@@ -444,18 +450,17 @@ class _ReadPageState extends State<ReadPage> {
   ) async {
     LogHelper.debug('[主窗口] 收到悬浮窗命令: ${call.method}, from=$fromWindowId');
     if (!mounted) return null;
-    final tts = context.read<TtsProvider>();
     switch (call.method) {
       case 'tts_play':
-        if (tts.isPaused) {
-          await tts.resume();
-        } else if (!tts.isPlaying) {
+        if (_ttsProvider.isPaused) {
+          await _ttsProvider.resume();
+        } else if (!_ttsProvider.isPlaying) {
           _startTts();
         }
         break;
       case 'tts_pause':
-        if (tts.isPlaying) {
-          await tts.pause();
+        if (_ttsProvider.isPlaying) {
+          await _ttsProvider.pause();
         }
         break;
       case 'tts_stop':
@@ -493,13 +498,13 @@ class _ReadPageState extends State<ReadPage> {
 
     _preloader.clearCache();
     try {
-      context.read<TtsProvider>().removeListener(_onTtsStateChanged);
+      _ttsProvider.removeListener(_onTtsStateChanged);
     } catch (_) {}
     try {
-      context.read<TtsProvider>().stop();
+      _ttsProvider.stop();
     } catch (_) {}
     try {
-      context.read<ReadConfigProvider>().removeListener(_onGlobalConfigChanged);
+      _readConfigProvider.removeListener(_onGlobalConfigChanged);
     } catch (_) {}
     try {
       DesktopMultiWindow.setMethodHandler(null);
@@ -582,11 +587,12 @@ class _ReadPageState extends State<ReadPage> {
         }
 
         if (_onlineChapters == null || _onlineChapters!.isEmpty) {
-          if (mounted)
+          if (mounted) {
             setState(() {
               _isLoading = false;
               _loadingMessage = '获取目录失败，请检查书源配置或网络连接';
             });
+          }
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -623,10 +629,11 @@ class _ReadPageState extends State<ReadPage> {
             );
           }
         }
-        if (mounted)
+        if (mounted) {
           setState(() {
             _isLoading = false;
           });
+        }
         await _loadChapterContent();
         return;
       }
@@ -695,6 +702,7 @@ class _ReadPageState extends State<ReadPage> {
         // 记录快速扫描内容的起始偏移，用于后续匹配
         _quickScanStartByte = _chapters.isNotEmpty ? _chapters[0].startByte : 0;
 
+        if (!mounted) return;
         final size = MediaQuery.of(context).size;
         _lastPageWidth = size.width;
         _lastPageHeight = size.height;
@@ -708,11 +716,12 @@ class _ReadPageState extends State<ReadPage> {
           chapterIndex: 0,
           chapterTitle: _chapters[0].title,
         );
-        if (mounted)
+        if (mounted) {
           setState(() {
             _pages = pages;
             _isLoading = false;
           });
+        }
 
         if (_needsBackgroundScan) {
           _backgroundScanChapters();
@@ -776,10 +785,11 @@ class _ReadPageState extends State<ReadPage> {
       }
     } catch (e, stackTrace) {
       LogHelper.error('[Reader] 初始化失败', error: e, stackTrace: stackTrace);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _isLoading = false;
         });
+      }
     }
   }
 
@@ -902,7 +912,7 @@ class _ReadPageState extends State<ReadPage> {
       _chapterWordCounts.clear();
       await _clearWordCountCache(widget.book.bookUrl); // 等待数据库缓存清除完成
       LogHelper.debug(
-        '[Reader] 已清空字数缓存: ${oldChapterCount} → ${chapters.length} 章',
+        '[Reader] 已清空字数缓存: $oldChapterCount → ${chapters.length} 章',
       );
 
       // 更新加载状态
@@ -966,8 +976,9 @@ class _ReadPageState extends State<ReadPage> {
   /// 刷新正文：清除所有缓存（内存+持久化），重新从网络获取
   Future<void> _refreshCurrentChapter() async {
     if (_onlineChapters == null ||
-        _currentChapterIndex >= _onlineChapters!.length)
+        _currentChapterIndex >= _onlineChapters!.length) {
       return;
+    }
     if (_cacheDao == null) return;
     final chapter = _onlineChapters![_currentChapterIndex];
     // 1. 清除内存预加载缓存
@@ -1103,8 +1114,9 @@ class _ReadPageState extends State<ReadPage> {
   /// 重新解析正文：不重新请求网络，直接对已缓存 HTML 重新应用书源规则
   Future<void> _reparseCurrentChapter() async {
     if (_onlineChapters == null ||
-        _currentChapterIndex >= _onlineChapters!.length)
+        _currentChapterIndex >= _onlineChapters!.length) {
       return;
+    }
     final source = _activeSource;
     if (source == null || _cacheDao == null) return;
     final chapter = _onlineChapters![_currentChapterIndex];
@@ -1137,6 +1149,7 @@ class _ReadPageState extends State<ReadPage> {
       var cleanedContent = _sanitizeText(
         _stripDuplicateTitle(parsed, chapterTitle),
       );
+      if (!mounted) return;
       final replaceProvider = context.read<ReplaceRuleProvider>();
       final bodyRules = ContentProcessor.filterReplaceRules(
         rules: replaceProvider.allEnabledRules,
@@ -1166,7 +1179,7 @@ class _ReadPageState extends State<ReadPage> {
         chapterIndex: _currentChapterIndex,
         chapterTitle: chapterTitle,
       );
-      if (mounted)
+      if (mounted) {
         setState(() {
           _pages = pages;
           _currentPageIndex = _getRestoredPageIndex().clamp(
@@ -1175,12 +1188,14 @@ class _ReadPageState extends State<ReadPage> {
           );
           _isLoading = false;
         });
+      }
     } catch (e) {
       LogHelper.error('[Reader] 重新解析失败', error: e);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _isLoading = false;
         });
+      }
     }
   }
 
@@ -1300,6 +1315,7 @@ class _ReadPageState extends State<ReadPage> {
       // 首次加载时获取书签
       if (!_hasLoadedBookmarks) {
         _hasLoadedBookmarks = true;
+        if (!mounted) return;
         final provider = context.read<BookmarkProvider>();
         await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
         _bookmarks = provider.bookmarks;
@@ -1319,7 +1335,7 @@ class _ReadPageState extends State<ReadPage> {
         chapterTitle: chapterTitle,
       );
 
-      if (mounted)
+      if (mounted) {
         setState(() {
           _pages = pages;
           // 优先处理书签跳转
@@ -1350,6 +1366,7 @@ class _ReadPageState extends State<ReadPage> {
           _isLoading = false;
           _updateBookmarkState();
         });
+      }
 
       _startReadingSession();
 
@@ -1361,15 +1378,18 @@ class _ReadPageState extends State<ReadPage> {
         _startTtsAfterChapterLoad = false;
         // 简短延迟让 UI 完成渲染再启动 TTS
         Future.delayed(const Duration(milliseconds: 100), () {
-          if (mounted) _startTts();
+          if (mounted) {
+            _startTts();
+          }
         });
       }
     } catch (e) {
       LogHelper.error('[Reader] 加载内容失败', error: e);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _isLoading = false;
         });
+      }
     }
   }
 
@@ -1959,8 +1979,7 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     try {
-      final db = context.read<AppDatabase>();
-      final bookDao = BookDao(db);
+      final bookDao = BookDao(_db);
       // 优先使用在线书源章节标题
       String? title;
       if (_onlineChapters != null &&
@@ -1978,7 +1997,7 @@ class _ReadPageState extends State<ReadPage> {
       );
       // 同步更新书架 Provider 中的内存 Book 对象，确保返回时位置正确
       try {
-        context.read<BookshelfProvider>().updateBookProgress(
+        _bookshelfProvider.updateBookProgress(
           widget.book.bookUrl,
           _currentChapterIndex,
           _currentPageIndex,
@@ -2922,8 +2941,9 @@ class _ReadPageState extends State<ReadPage> {
       if ((r >= 0x4E00 && r <= 0x9FFF) ||
           (r >= 0x3400 && r <= 0x4DBF) ||
           (r >= 0x3000 && r <= 0x303F) ||
-          (r >= 0xFF00 && r <= 0xFFEF))
+          (r >= 0xFF00 && r <= 0xFFEF)) {
         c++;
+      }
     }
     return c;
   }
@@ -3101,23 +3121,22 @@ class _ReadPageState extends State<ReadPage> {
     if (text.trim().isEmpty) return;
 
     _hideMenu();
-    final tts = context.read<TtsProvider>();
-    if (tts.availableVoices.isEmpty) {
-      await tts.loadVoices();
+    if (_ttsProvider.availableVoices.isEmpty) {
+      await _ttsProvider.loadVoices();
     }
-    await tts.speakText(text);
+    await _ttsProvider.speakText(text);
   }
 
   /// 停止 TTS（先保存当前阅读进度）
   void _stopTts() {
     _saveCurrentPosition();
-    context.read<TtsProvider>().stop();
+    _ttsProvider.stop();
   }
 
   /// TTS 状态变化回调：自然完成时自动切换到下一章 + 同步悬浮窗
   void _onTtsStateChanged() {
     if (!mounted) return;
-    final tts = context.read<TtsProvider>();
+    final tts = _ttsProvider;
     final overlayVisible = LyricsOverlayService.isVisible;
 
     // 同步当前朗读句子到悬浮窗
@@ -3157,7 +3176,7 @@ class _ReadPageState extends State<ReadPage> {
     } else {
       await LyricsOverlayService.show();
       // 立即同步当前 TTS 状态
-      final tts = context.read<TtsProvider>();
+      final tts = _ttsProvider;
       final idx = tts.currentSentenceIndex;
       final sentencesLen = tts.sentences.length;
       await LyricsOverlayService.setPlaying(tts.isPlaying);
@@ -3172,7 +3191,7 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 全局配置变化回调
   void _onGlobalConfigChanged() {
-    final provider = context.read<ReadConfigProvider>();
+    final provider = _readConfigProvider;
     if (!mounted) return;
     if (provider.useGlobalConfig) {
       setState(() {
@@ -3259,12 +3278,13 @@ class _ReadPageState extends State<ReadPage> {
                     widget.book.bookUrl,
                     newCharset,
                   );
-                  if (mounted)
+                  if (mounted) {
                     setState(() {
                       _currentCharset = newCharset.isEmpty ? null : newCharset;
                       _isLoading = true;
                       _loadingMessage = '正在重新扫描章节...';
                     });
+                  }
                   await chapterDao.deleteChaptersByBookUrl(widget.book.bookUrl);
                   _readerService.detectedEncoding = null;
                   final ruleDao = BookTocRuleDao(db);
@@ -3599,7 +3619,7 @@ class _ReadPageState extends State<ReadPage> {
                             },
                           )
                           .then((_) {
-                            if (mounted) {
+                            if (mounted && dialogContext.mounted) {
                               Navigator.pop(dialogContext);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -3911,8 +3931,8 @@ class _ReadPageState extends State<ReadPage> {
               const SizedBox(width: 4),
               Text(
                 _searchSession != null && _searchSession!.totalCount > 0
-                    ? '"${_currentSearchKeyword}"  ${_searchSession!.counterText}'
-                    : '"${_currentSearchKeyword}"',
+                    ? '"$_currentSearchKeyword"  ${_searchSession!.counterText}'
+                    : '"$_currentSearchKeyword"',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 13,
@@ -4010,8 +4030,9 @@ class _ReadPageState extends State<ReadPage> {
           duration: const Duration(milliseconds: 2000),
           onEnd: () {
             entry.remove();
-            if (_activeHighlightOverlay == entry)
+            if (_activeHighlightOverlay == entry) {
               _activeHighlightOverlay = null;
+            }
           },
           builder: (ctx, opacity, child) {
             return IgnorePointer(

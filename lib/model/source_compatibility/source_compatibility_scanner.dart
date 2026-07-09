@@ -396,13 +396,13 @@ class SourceCompatibilityScanner {
       id: 'login_check_runtime',
       title: 'loginCheckJs request lifecycle',
       area: SourceCompatibilityArea.login,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: const ['loginCheckJs'],
       patterns: [RegExp(r'\S')],
       detail:
-          'The login page can execute loginCheckJs, but source-project behavior also runs it after search, explore, info, toc and content requests.',
+          'loginCheckJs is executed on the login WebView and against search, explore, info, toc and content responses before parsing.',
       suggestion:
-          'Run loginCheckJs against every HTTP response before parsing and surface login-required states instead of parsing protected pages.',
+          'Keep testing protected sources because individual login scripts may still depend on source-project-only bridge helpers.',
     );
 
     addForFields(

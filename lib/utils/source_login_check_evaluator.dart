@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import '../analyzer/js_runtime.dart';
 import '../data/entities/book_source.dart';
+import 'logger.dart';
+import 'source_cookie_store.dart';
 import 'text_sanitizer.dart';
 
 class SourceLoginCheckEvaluator {
@@ -83,6 +86,103 @@ class SourceLoginCheckEvaluator {
     if (lower.contains('true')) return true;
     if (lower.contains('false')) return false;
     return null;
+  }
+
+  static bool? evaluateHttpResponse({
+    required BookSource source,
+    required String url,
+    required String body,
+    String cookie = '',
+  }) {
+    final js = _unwrapJs(source.loginCheckJs).trim();
+    if (js.isEmpty) return null;
+
+    JsRuntime? runtime;
+    try {
+      runtime = JsRuntime.acquire();
+      final sourceMap = {
+        'bookSourceUrl': source.bookSourceUrl,
+        'sourceUrl': source.bookSourceUrl,
+        'bookSourceName': source.bookSourceName,
+        'sourceName': source.bookSourceName,
+        'loginUrl': source.loginUrl ?? '',
+        'header': source.header ?? '',
+        'variable': source.variable ?? '',
+      };
+      final effectiveCookie = cookie.isNotEmpty
+          ? cookie
+          : SourceCookieStore.getCookie(url);
+      final resultMap = {'url': url, 'body': body, 'cookie': effectiveCookie};
+      final cookieJson = json.encode(effectiveCookie);
+      final urlJson = json.encode(url);
+      final prelude =
+          '''
+var document = {
+  cookie: $cookieJson,
+  documentElement: { outerHTML: result.body || "" }
+};
+var location = { href: result.url || $urlJson };
+var __loginCheckCookie = $cookieJson;
+if (typeof java !== "undefined" && java !== null) {
+  var __oldLoginCheckGetCookie = java.getCookie;
+  java.getCookie = function(url, key) {
+    var cookie = __loginCheckCookie || "";
+    if (!cookie && typeof __oldLoginCheckGetCookie === "function") {
+      cookie = __oldLoginCheckGetCookie(url || result.url || "", key) || "";
+    }
+    if (!key) return cookie;
+    var parts = String(cookie || "").split(";");
+    for (var i = 0; i < parts.length; i++) {
+      var item = parts[i].trim();
+      var index = item.indexOf("=");
+      if (index > 0 && item.substring(0, index).trim() === String(key)) {
+        return item.substring(index + 1).trim();
+      }
+    }
+    return "";
+  };
+}
+''';
+      final script = '(function(){ ${_wrapJsBody(js)} })()';
+      final result = runtime.evaluateWithContext(
+        script,
+        globals: {'source': sourceMap, 'result': resultMap},
+        prelude: prelude,
+      );
+      return parseResult(result);
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[登录] loginCheckJs 响应校验失败: ${source.bookSourceName}',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return null;
+    } finally {
+      if (runtime != null) {
+        JsRuntime.release(runtime);
+      }
+    }
+  }
+
+  static bool isLoginRequiredHttpResponse({
+    required BookSource source,
+    required String url,
+    required String body,
+    String cookie = '',
+  }) {
+    final checked = evaluateHttpResponse(
+      source: source,
+      url: url,
+      body: body,
+      cookie: cookie,
+    );
+    if (checked == false) {
+      LogHelper.warning(
+        '[登录] loginCheckJs 判定需要登录: source=${source.bookSourceName}, url=$url',
+      );
+      return true;
+    }
+    return false;
   }
 
   static String _unwrapJs(String? text) {

@@ -9,6 +9,7 @@ import '../utils/url_utils.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import 'dio_helper.dart';
 
@@ -48,6 +49,14 @@ class BookInfoService {
 
       if (response == null) {
         LogHelper.bookInfoFetchFailed(bookUrl, 'Response is null');
+        return null;
+      }
+      if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
+        source: source,
+        url: bookUrl,
+        body: response,
+      )) {
+        LogHelper.bookInfoFetchFailed(bookUrl, 'loginCheckJs returned false');
         return null;
       }
 

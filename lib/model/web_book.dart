@@ -11,6 +11,7 @@ import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_runtime.dart';
 import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import 'concurrent_rate_limiter.dart';
 import 'dio_helper.dart';
@@ -162,6 +163,14 @@ class WebBook {
           '书源 ${source.bookSourceName}: searchRule为null',
           tag: 'Search',
         );
+        return [];
+      }
+
+      if (_isLoginRequiredResponse(
+        source: source,
+        url: fullUrl,
+        body: response,
+      )) {
         return [];
       }
 
@@ -943,6 +952,10 @@ class WebBook {
         '[发现] ${source.bookSourceName}: 获取HTML ${response.length}字符',
       );
 
+      if (_isLoginRequiredResponse(source: source, url: url, body: response)) {
+        return [];
+      }
+
       return _parseExploreResults(
         content: response,
         source: source,
@@ -1052,5 +1065,17 @@ class WebBook {
       }
     }
     return results;
+  }
+
+  static bool _isLoginRequiredResponse({
+    required BookSource source,
+    required String url,
+    required String body,
+  }) {
+    return SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
+      source: source,
+      url: url,
+      body: body,
+    );
   }
 }

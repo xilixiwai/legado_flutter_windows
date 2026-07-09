@@ -104,7 +104,7 @@ void main() {
 
       expect(
         find(report, 'login_check_runtime')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'toc_pre_update_js')?.status,

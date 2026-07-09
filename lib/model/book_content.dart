@@ -12,6 +12,7 @@ import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../utils/logger.dart';
 import '../utils/image_url_extractor.dart';
+import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/source_type_utils.dart';
 import '../utils/text_sanitizer.dart';
@@ -288,6 +289,14 @@ class BookContentService {
         if (debugHtmlFile != null) {
           debugHtmlFiles.add(debugHtmlFile);
         }
+        if (_isLoginRequiredResponse(
+          source: source,
+          url: currentAnalyzeUrl.url,
+          body: response,
+          headers: currentAnalyzeUrl.headers,
+        )) {
+          break;
+        }
 
         Logger.module(
           'network',
@@ -371,6 +380,14 @@ class BookContentService {
                 );
                 if (debugHtmlFile != null) {
                   debugHtmlFiles.add(debugHtmlFile);
+                }
+                if (_isLoginRequiredResponse(
+                  source: source,
+                  url: nextAnalyzeUrl.url,
+                  body: extraResponse,
+                  headers: nextAnalyzeUrl.headers,
+                )) {
+                  continue;
                 }
 
                 final parsedExtraContent = _parseContentResult(
@@ -600,6 +617,27 @@ class BookContentService {
       url: url,
       enabledCookieJar: source.enabledCookieJar == true,
     ).map((key, value) => MapEntry(key, value.toString()));
+  }
+
+  static bool _isLoginRequiredResponse({
+    required BookSource source,
+    required String url,
+    required String body,
+    required Map<String, String> headers,
+  }) {
+    return SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
+      source: source,
+      url: url,
+      body: body,
+      cookie: _cookieFromHeaders(headers),
+    );
+  }
+
+  static String _cookieFromHeaders(Map<String, String> headers) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'cookie') return entry.value;
+    }
+    return '';
   }
 
   static String _applyReplaceRegex(
@@ -1019,6 +1057,15 @@ class BookContentService {
       }
 
       // 使用内容规则提取内容（保留 HTML）
+      if (_isLoginRequiredResponse(
+        source: source,
+        url: analyzeUrl.url,
+        body: response,
+        headers: analyzeUrl.headers,
+      )) {
+        return [];
+      }
+
       final rule = AnalyzeRule(baseUrl: analyzeUrl.url);
       rule.setContent(response);
 

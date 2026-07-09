@@ -10,6 +10,7 @@ import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
@@ -180,6 +181,15 @@ class BookChapterListService {
 
         if (response == null) {
           LogHelper.warning('目录页面响应为空: $currentUrl');
+          break;
+        }
+
+        if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
+          source: source,
+          url: requestUrl,
+          body: response,
+          cookie: _cookieFromHeaders(analyzeUrl.headers),
+        )) {
           break;
         }
 
@@ -909,6 +919,13 @@ class BookChapterListService {
       'loginCheckJs': source.loginCheckJs ?? '',
       'variable': source.variable ?? '',
     };
+  }
+
+  static String _cookieFromHeaders(Map<String, String> headers) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'cookie') return entry.value;
+    }
+    return '';
   }
 
   static Map<String, String> _chapterToJsMap(

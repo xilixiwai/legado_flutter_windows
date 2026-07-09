@@ -49,5 +49,59 @@ void main() {
       expect(SourceLoginCheckEvaluator.parseResult('"need_login"'), isFalse);
       expect(SourceLoginCheckEvaluator.parseResult('undefined'), isNull);
     });
+
+    test('evaluates HTTP response body loginCheckJs', () {
+      final loggedIn = source.copyWith(
+        loginCheckJs: 'result.body.indexOf("logout") >= 0',
+      );
+      final loggedInResult = SourceLoginCheckEvaluator.evaluateHttpResponse(
+        source: loggedIn,
+        url: 'https://example.com/books',
+        body: '<a href="/logout">logout</a>',
+      );
+      if (loggedInResult == null) {
+        markTestSkipped('JS runtime is unavailable in this test environment');
+        return;
+      }
+
+      expect(loggedInResult, isTrue);
+      expect(
+        SourceLoginCheckEvaluator.evaluateHttpResponse(
+          source: loggedIn,
+          url: 'https://example.com/books',
+          body: '<form action="/login"></form>',
+        ),
+        isFalse,
+      );
+    });
+
+    test('evaluates HTTP response cookie bridge', () {
+      final cookieSource = source.copyWith(
+        loginCheckJs: 'java.getCookie(result.url, "sid") == "abc"',
+      );
+      final result = SourceLoginCheckEvaluator.evaluateHttpResponse(
+        source: cookieSource,
+        url: 'https://example.com/books',
+        body: '<html></html>',
+        cookie: 'sid=abc; theme=dark',
+      );
+      if (result == null) {
+        markTestSkipped('JS runtime is unavailable in this test environment');
+        return;
+      }
+
+      expect(result, isTrue);
+    });
+
+    test('returns null for empty HTTP loginCheckJs', () {
+      expect(
+        SourceLoginCheckEvaluator.evaluateHttpResponse(
+          source: source.copyWith(loginCheckJs: ''),
+          url: 'https://example.com/books',
+          body: '<html></html>',
+        ),
+        isNull,
+      );
+    });
   });
 }

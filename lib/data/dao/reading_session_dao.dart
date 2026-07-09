@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
 import '../database/app_database.dart';
 
 class ReadingSessionDao {
@@ -6,6 +7,26 @@ class ReadingSessionDao {
   bool _tableEnsured = false;
 
   ReadingSessionDao(this._db);
+
+  @visibleForTesting
+  static const statsPerBookSql = '''
+    SELECT
+      s.book_url,
+      COALESCE((
+        SELECT s2.book_name
+        FROM reading_sessions s2
+        WHERE s2.book_url = s.book_url
+          AND NULLIF(TRIM(s2.book_name), '') IS NOT NULL
+        ORDER BY s2.id DESC
+        LIMIT 1
+      ), '') as book_name,
+      COALESCE(SUM(s.duration_ms), 0) as d,
+      COALESCE(SUM(s.words_read), 0) as w
+    FROM reading_sessions s
+    WHERE s.is_visible = 1
+    GROUP BY s.book_url
+    ORDER BY d DESC, w DESC
+  ''';
 
   Future<void> _ensureTable() async {
     if (_tableEnsured) return;
@@ -114,11 +135,7 @@ class ReadingSessionDao {
 
   Future<List<Map<String, dynamic>>> getStatsPerBook() async {
     await _ensureTable();
-    final rows = await _db
-        .customSelect(
-          'SELECT book_url, COALESCE(MAX(NULLIF(book_name, \'\')), \'\') as book_name, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE is_visible = 1 GROUP BY book_url ORDER BY d DESC, w DESC',
-        )
-        .get();
+    final rows = await _db.customSelect(statsPerBookSql).get();
     return rows
         .map(
           (r) => {

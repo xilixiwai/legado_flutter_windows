@@ -430,6 +430,24 @@ list
         },
         skip: !jsRuntimeAvailable,
       );
+
+      test(
+        'JS args API keeps values during AnalyzeRule lifecycle',
+        () {
+          rule.setContent('');
+
+          final saved = rule.getString(
+            '@js:java.saveArgs("token", "abc"); java.saveArgs({page:"2"}); return java.getArgs("token") + ":" + java.getArgs("page");',
+          );
+          final loaded = rule.getString(
+            '@js:return getArgs("token") + ":" + java.getArgs("page");',
+          );
+
+          expect(saved, 'abc:2');
+          expect(loaded, 'abc:2');
+        },
+        skip: !jsRuntimeAvailable,
+      );
     });
   });
 }

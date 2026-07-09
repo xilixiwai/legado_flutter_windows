@@ -84,7 +84,7 @@ void main() {
       );
       expect(
         find(report, 'args_api')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.partial,
       );
       expect(report.actionItemCount, greaterThanOrEqualTo(3));
     });

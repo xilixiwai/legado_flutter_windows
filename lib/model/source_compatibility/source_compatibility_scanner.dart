@@ -382,14 +382,15 @@ class SourceCompatibilityScanner {
       id: 'args_api',
       title: 'Source args API',
       area: SourceCompatibilityArea.storage,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.partial,
       patterns: [
         RegExp(r'(java\.)?getArgs\s*\(', caseSensitive: false),
         RegExp(r'(java\.)?saveArgs\s*\(', caseSensitive: false),
       ],
-      detail: 'getArgs/saveArgs are not implemented yet.',
+      detail:
+          'getArgs/saveArgs are available during an AnalyzeRule lifecycle through an in-memory args store, but values are not persisted across app restarts.',
       suggestion:
-          'Add a source-scoped argument store before enabling sources that depend on these helpers.',
+          'Persist args in a source-scoped store if a source relies on these helpers across sessions.',
     );
 
     addForFields(
@@ -722,6 +723,7 @@ class SourceCompatibilityScanner {
       'encodeURI',
       'get',
       'getCookie',
+      'getArgs',
       'getHostUrl',
       'getString',
       'hexDecode',
@@ -740,6 +742,7 @@ class SourceCompatibilityScanner {
       'pushUI',
       'putCookie',
       'refreshExplore',
+      'saveArgs',
       'sha1Encode',
       'sha256Encode',
       'startBrowser',

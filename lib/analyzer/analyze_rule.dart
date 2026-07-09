@@ -42,6 +42,7 @@ class AnalyzeRule {
   bool _isJson = false;
   final Map<String, String> _variables = {};
   final Map<String, String> _storedVariables = {};
+  final Map<String, String> _args = {};
   final Map<String, String> _bookInfo = {};
   final Map<String, String> _chapterInfo = {};
   final Map<String, String> _sourceInfo = {};
@@ -1470,6 +1471,7 @@ class AnalyzeRule {
       var __bookVariables = ${_mapToJsObject(bookVars)};
       var __chapterVariables = ${_mapToJsObject(chapterVars)};
       var __sourceVariables = ${_mapToJsObject(sourceVars)};
+      var __sourceArgs = ${_mapToJsObject(_args)};
       var __javaPutVariables = {};
       var __startBrowserRequests = [];
       var __toastMessages = [];
@@ -1538,9 +1540,28 @@ class AnalyzeRule {
           else if (source && source.__variables) putTo(source.__variables, key, value, false);
           return stored;
         };
+        java.getArgs = function(key) {
+          if (arguments.length === 0 || key === undefined || key === null) {
+            return __sourceArgs;
+          }
+          return getFrom(__sourceArgs, key);
+        };
+        java.saveArgs = function(key, value) {
+          if (key && typeof key === 'object') {
+            for (var itemKey in key) {
+              if (Object.prototype.hasOwnProperty.call(key, itemKey)) {
+                putTo(__sourceArgs, itemKey, key[itemKey], false);
+              }
+            }
+            return __sourceArgs;
+          }
+          return putTo(__sourceArgs, key, value, false);
+        };
         java.getVariable = java.get;
         java.putVariable = java.put;
         java.getVariables = function() { return __ruleVariables; };
+        var getArgs = java.getArgs;
+        var saveArgs = java.saveArgs;
         java.toast = function(msg) {
           __toastMessages.push(asString(msg));
           return asString(msg);
@@ -1567,6 +1588,7 @@ class AnalyzeRule {
         JSON.stringify({
           vars: typeof __ruleVariables === 'undefined' ? {} : __ruleVariables,
           putVars: typeof __javaPutVariables === 'undefined' ? {} : __javaPutVariables,
+          args: typeof __sourceArgs === 'undefined' ? {} : __sourceArgs,
           startBrowser: typeof __startBrowserRequests === 'undefined' ? [] : __startBrowserRequests
         })
       ''');
@@ -1588,6 +1610,13 @@ class AnalyzeRule {
           final value = entry.value?.toString() ?? '';
           _variables[key] = value;
           _storedVariables[key] = value;
+        }
+      }
+
+      final args = decoded['args'];
+      if (args is Map) {
+        for (final entry in args.entries) {
+          _args[entry.key.toString()] = entry.value?.toString() ?? '';
         }
       }
 

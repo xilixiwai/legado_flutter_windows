@@ -596,13 +596,13 @@ class SourceCompatibilityScanner {
       id: 'content_image_decode',
       title: 'Content imageDecode',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.partial,
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?imageDecode"?\s*:', caseSensitive: false)],
       detail:
-          'Source project can run imageDecode JavaScript to transform image bytes, but the current ContentRule entity and image pipeline do not expose it.',
+          'ContentRule.imageDecode is parsed and applied to manga content image bytes before rendering, while cover/RSS image decode paths are not mirrored yet.',
       suggestion:
-          'Add ContentRule.imageDecode and apply it in the image loading/cache path before decoding image bytes.',
+          'Extend the same byte decode path to cover images and RSS images if those source types rely on encrypted images.',
     );
 
     add(

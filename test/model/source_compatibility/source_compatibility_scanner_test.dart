@@ -172,7 +172,7 @@ void main() {
       );
       expect(
         find(report, 'content_image_decode')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.partial,
       );
     });
 

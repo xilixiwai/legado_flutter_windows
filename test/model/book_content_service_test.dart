@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:typed_data';
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
@@ -25,6 +26,55 @@ void main() {
   final jsRuntimeAvailable = canRunJsRuntime();
 
   group('BookContentService', () {
+    test('parses and serializes ContentRule.imageDecode', () {
+      final rule = ContentRule.fromJsonString(
+        r'{"content":"#content@text","imageDecode":"return result;"}',
+      );
+
+      expect(rule.imageDecode, 'return result;');
+      expect(rule.toJson()['imageDecode'], 'return result;');
+    });
+
+    test('keeps original image bytes when imageDecode is absent', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        ruleContent: r'{"content":"#content@text"}',
+      );
+      const book = Book(bookUrl: 'https://example.com/book/1');
+      final bytes = Uint8List.fromList([1, 2, 3]);
+
+      final decoded = BookContentService.decodeImageBytesForTest(
+        source: source,
+        book: book,
+        imageUrl: 'https://example.com/1.jpg',
+        bytes: bytes,
+      );
+
+      expect(decoded, bytes);
+    });
+
+    test(
+      'decodes image bytes through ContentRule.imageDecode JS',
+      () {
+        const source = BookSource(
+          bookSourceUrl: 'https://example.com',
+          ruleContent:
+              r'{"content":"#content@text","imageDecode":"return [3,2,1];"}',
+        );
+        const book = Book(bookUrl: 'https://example.com/book/1');
+
+        final decoded = BookContentService.decodeImageBytesForTest(
+          source: source,
+          book: book,
+          imageUrl: 'https://example.com/1.jpg',
+          bytes: Uint8List.fromList([1, 2, 3]),
+        );
+
+        expect(decoded, [3, 2, 1]);
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
     test('applies simple replaceRegex after content join', () {
       final result = BookContentService.applyReplaceRegexForTest(
         '正文\n广告内容\n下一段',

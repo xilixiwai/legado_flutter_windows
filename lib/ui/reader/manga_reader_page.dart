@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
 import 'dart:async';
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
@@ -11,6 +12,7 @@ import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
 import '../../model/book_content.dart';
+import '../../model/dio_helper.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/chapter_provider.dart';
 import '../../providers/read_config_provider.dart';
@@ -70,6 +72,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // 章节图片缓存
   final Map<int, List<String>> _chapterImageCache = {};
+  final Map<String, Uint8List> _decodedImageCache = {};
+  final Map<String, Future<Uint8List?>> _decodedImageFutureCache = {};
 
   // 菜单显示状态
   bool _showMenu = false;
@@ -797,10 +801,15 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
     for (final url in _imageUrls) {
       final encodedUrl = _encodeImageUrl(url);
-      await CachedNetworkImageProvider(
-        encodedUrl,
-        headers: _getHeadersForUrl(encodedUrl),
-      ).evict();
+      if (_hasImageDecode) {
+        _decodedImageCache.remove(encodedUrl);
+        _decodedImageFutureCache.remove(encodedUrl);
+      } else {
+        await CachedNetworkImageProvider(
+          encodedUrl,
+          headers: _getHeadersForUrl(encodedUrl),
+        ).evict();
+      }
     }
 
     await _loadChapterImages(
@@ -812,6 +821,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   void _preloadImagesAroundCurrentPage(int currentIndex) {
     if (_imageUrls.isEmpty || !mounted) return;
+    if (_hasImageDecode) return;
 
     final start = (currentIndex - _preloadCount).clamp(
       0,
@@ -1459,39 +1469,41 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           child: Transform.scale(
             scale: _imageScale,
             alignment: Alignment.center,
-            child: CachedNetworkImage(
-              imageUrl: encodedUrl,
-              fit: BoxFit.contain,
-              placeholder: (context, url) => const Center(
-                child: CircularProgressIndicator(color: Colors.white54),
-              ),
-              errorWidget: (context, url, error) {
-                LogHelper.warning('[漫画阅读器] 图片加载失败: $url, error: $error');
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.broken_image,
-                        size: 48,
-                        color: Colors.white54,
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        '图片加载失败',
-                        style: TextStyle(color: Colors.white54),
-                      ),
-                      const SizedBox(height: 8),
-                      ElevatedButton(
-                        onPressed: () => setState(() {}),
-                        child: const Text('重试'),
-                      ),
-                    ],
+            child: _hasImageDecode
+                ? _buildDecodedImage(encodedUrl, brokenIconSize: 48)
+                : CachedNetworkImage(
+                    imageUrl: encodedUrl,
+                    fit: BoxFit.contain,
+                    placeholder: (context, url) => const Center(
+                      child: CircularProgressIndicator(color: Colors.white54),
+                    ),
+                    errorWidget: (context, url, error) {
+                      LogHelper.warning('[漫画阅读器] 图片加载失败: $url, error: $error');
+                      return Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.broken_image,
+                              size: 48,
+                              color: Colors.white54,
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              '图片加载失败',
+                              style: TextStyle(color: Colors.white54),
+                            ),
+                            const SizedBox(height: 8),
+                            ElevatedButton(
+                              onPressed: () => setState(() {}),
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    httpHeaders: _getHeadersForUrl(encodedUrl),
                   ),
-                );
-              },
-              httpHeaders: _getHeadersForUrl(encodedUrl),
-            ),
           ),
         ),
       ),
@@ -1507,45 +1519,142 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         scale: _imageScale,
         alignment: Alignment.center,
         child: Center(
-          child: CachedNetworkImage(
-            imageUrl: encodedUrl,
-            fit: BoxFit.contain,
-            placeholder: (context, url) => const Center(
-              child: CircularProgressIndicator(color: Colors.white54),
-            ),
-            errorWidget: (context, url, error) {
-              LogHelper.warning('[漫画阅读器] 图片加载失败: $url, error: $error');
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.broken_image,
-                      size: 64,
-                      color: Colors.white54,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      '图片加载失败',
-                      style: TextStyle(color: Colors.white54),
-                    ),
-                    const SizedBox(height: 8),
-                    ElevatedButton(
-                      onPressed: () => setState(() {}),
-                      child: const Text('重试'),
-                    ),
-                  ],
+          child: _hasImageDecode
+              ? _buildDecodedImage(encodedUrl, brokenIconSize: 64)
+              : CachedNetworkImage(
+                  imageUrl: encodedUrl,
+                  fit: BoxFit.contain,
+                  placeholder: (context, url) => const Center(
+                    child: CircularProgressIndicator(color: Colors.white54),
+                  ),
+                  errorWidget: (context, url, error) {
+                    LogHelper.warning('[漫画阅读器] 图片加载失败: $url, error: $error');
+                    return Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.broken_image,
+                            size: 64,
+                            color: Colors.white54,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            '图片加载失败',
+                            style: TextStyle(color: Colors.white54),
+                          ),
+                          const SizedBox(height: 8),
+                          ElevatedButton(
+                            onPressed: () => setState(() {}),
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                  httpHeaders: _getHeadersForUrl(encodedUrl),
                 ),
-              );
-            },
-            httpHeaders: _getHeadersForUrl(encodedUrl),
-          ),
         ),
       ),
     );
   }
 
   /// 编码图片 URL 中的特殊字符
+  bool get _hasImageDecode =>
+      (widget.source?.contentRule?.imageDecode ?? '').trim().isNotEmpty;
+
+  Widget _buildDecodedImage(
+    String encodedUrl, {
+    required double brokenIconSize,
+  }) {
+    return FutureBuilder<Uint8List?>(
+      future: _loadDecodedImage(encodedUrl),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: CircularProgressIndicator(color: Colors.white54),
+          );
+        }
+        final bytes = snapshot.data;
+        if (bytes == null || bytes.isEmpty || snapshot.hasError) {
+          LogHelper.warning(
+            '[漫画阅读器] imageDecode 图片加载失败: $encodedUrl, error=${snapshot.error}',
+          );
+          return _buildImageError(brokenIconSize);
+        }
+        return Image.memory(
+          bytes,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (context, error, stackTrace) {
+            LogHelper.warning(
+              '[漫画阅读器] imageDecode 图片渲染失败: $encodedUrl',
+              error: error,
+              stackTrace: stackTrace,
+            );
+            return _buildImageError(brokenIconSize);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildImageError(double brokenIconSize) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.broken_image, size: brokenIconSize, color: Colors.white54),
+          const SizedBox(height: 8),
+          const Text('图片加载失败', style: TextStyle(color: Colors.white54)),
+          const SizedBox(height: 8),
+          ElevatedButton(
+            onPressed: () => setState(() {}),
+            child: const Text('重试'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<Uint8List?> _loadDecodedImage(String encodedUrl) {
+    final cached = _decodedImageCache[encodedUrl];
+    if (cached != null) return Future.value(cached);
+
+    return _decodedImageFutureCache.putIfAbsent(encodedUrl, () async {
+      try {
+        final dio = DioHelper.create();
+        final response = await dio.get<List<int>>(
+          encodedUrl,
+          options: Options(
+            responseType: ResponseType.bytes,
+            headers: _getHeadersForUrl(encodedUrl),
+          ),
+        );
+        final data = response.data;
+        if (data == null || data.isEmpty) return null;
+        final decoded = BookContentService.decodeImageBytes(
+          source: widget.source,
+          book: widget.book,
+          imageUrl: encodedUrl,
+          bytes: Uint8List.fromList(data),
+        );
+        if (decoded != null && decoded.isNotEmpty) {
+          _decodedImageCache[encodedUrl] = decoded;
+        }
+        return decoded;
+      } catch (e, stackTrace) {
+        LogHelper.warning(
+          '[漫画阅读器] imageDecode 图片请求失败: $encodedUrl',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        _decodedImageFutureCache.remove(encodedUrl);
+        return null;
+      }
+    });
+  }
+
   String _encodeImageUrl(String url) {
     if (url.isEmpty) return url;
     if (url.startsWith('data:')) return url;

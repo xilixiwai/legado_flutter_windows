@@ -11,6 +11,7 @@ class ContentRule {
   final String? image;
   final String? replaceRegex;
   final String? imageStyle;
+  final String? imageDecode;
   final String? payAction;
   final String? sourceRegex;
   final String? webJs;
@@ -22,14 +23,19 @@ class ContentRule {
     this.image,
     this.replaceRegex,
     this.imageStyle,
+    this.imageDecode,
     this.payAction,
     this.sourceRegex,
     this.webJs,
   });
 
-  factory ContentRule.fromJson(Map<String, dynamic> json) => _$ContentRuleFromJson(json);
+  factory ContentRule.fromJson(Map<String, dynamic> json) {
+    final generated = _$ContentRuleFromJson(json);
+    return generated.copyWith(imageDecode: json['imageDecode'] as String?);
+  }
 
-  Map<String, dynamic> toJson() => _$ContentRuleToJson(this);
+  Map<String, dynamic> toJson() =>
+      _$ContentRuleToJson(this)..['imageDecode'] = imageDecode;
 
   factory ContentRule.fromJsonString(String jsonString) {
     if (jsonString.isEmpty) return const ContentRule();
@@ -48,6 +54,7 @@ class ContentRule {
     String? image,
     String? replaceRegex,
     String? imageStyle,
+    String? imageDecode,
     String? payAction,
     String? sourceRegex,
     String? webJs,
@@ -59,6 +66,7 @@ class ContentRule {
       image: image ?? this.image,
       replaceRegex: replaceRegex ?? this.replaceRegex,
       imageStyle: imageStyle ?? this.imageStyle,
+      imageDecode: imageDecode ?? this.imageDecode,
       payAction: payAction ?? this.payAction,
       sourceRegex: sourceRegex ?? this.sourceRegex,
       webJs: webJs ?? this.webJs,

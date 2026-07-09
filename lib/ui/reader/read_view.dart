@@ -69,6 +69,9 @@ class _ReadViewState extends State<ReadView>
   final int _currentLineIndex = -1;
   bool _selectionActive = false; // 按住延迟后激活
   DateTime? _panStartTime; // 拖动开始时间
+  Offset? _panStartLocalPosition;
+  Offset _panTotalDelta = Offset.zero;
+  bool _isPageSwipe = false;
   int? _panAnchorLine; // 按住时的起始行
   int? _panAnchorChar; // 按住时的起始字符
   int? _selStartLine;
@@ -98,6 +101,10 @@ class _ReadViewState extends State<ReadView>
 
   // 选中按住延迟
   static const Duration _holdDuration = Duration(milliseconds: 150);
+  static const double _swipeMinDistance = 72;
+  static const double _swipeMinVelocity = 520;
+  static const double _swipeLockDistance = 18;
+  static const double _swipeAxisRatio = 1.2;
 
   @override
   void initState() {
@@ -137,12 +144,17 @@ class _ReadViewState extends State<ReadView>
       onPointerSignal: _handlePointerSignal,
       child: Stack(
         children: [
-          GestureDetector(
-            onTapUp: _handleTapUp,
-            onPanStart: _handlePanStart,
-            onPanUpdate: _handlePanUpdate,
-            onPanEnd: _handlePanEnd,
-            child: CustomPaint(painter: _buildPainter(), size: Size.infinite),
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: _handleTapUp,
+              onPanDown: _handlePanDown,
+              onPanStart: _handlePanStart,
+              onPanUpdate: _handlePanUpdate,
+              onPanEnd: _handlePanEnd,
+              onPanCancel: _resetPanTracking,
+              child: CustomPaint(painter: _buildPainter()),
+            ),
           ),
           if (_showToolbar) _buildToolbar(),
         ],
@@ -308,6 +320,13 @@ class _ReadViewState extends State<ReadView>
     widget.onToggleMenu?.call();
   }
 
+  void _handlePanDown(DragDownDetails details) {
+    if (_isAnimating || _isResolvingTurn) return;
+    _panStartLocalPosition = details.localPosition;
+    _panTotalDelta = Offset.zero;
+    _isPageSwipe = false;
+  }
+
   Future<void> _turnPage({required bool forward}) async {
     if (_isAnimating || _isResolvingTurn) return;
     final toPage = forward ? widget.nextPage : widget.previousPage;
@@ -391,6 +410,7 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handlePanStart(DragStartDetails details) {
+    if (_isAnimating || _isResolvingTurn) return;
     // 有新拖动时先隐藏工具条
     if (_showToolbar) {
       setState(() {
@@ -402,6 +422,9 @@ class _ReadViewState extends State<ReadView>
     // 记录起始位置但不立即激活选中
     _selectionActive = false;
     _panStartTime = DateTime.now();
+    _panStartLocalPosition ??= details.localPosition;
+    _panTotalDelta = Offset.zero;
+    _isPageSwipe = false;
     _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
     if (_panAnchorLine != null && _panAnchorLine! >= 0) {
       _panAnchorChar = _getCharIndexAtPosition(
@@ -412,6 +435,25 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handlePanUpdate(DragUpdateDetails details) {
+    if (_isAnimating || _isResolvingTurn) return;
+    if (_panStartLocalPosition != null) {
+      _panTotalDelta = details.localPosition - _panStartLocalPosition!;
+    } else {
+      _panTotalDelta += details.delta;
+    }
+
+    final horizontal = _panTotalDelta.dx.abs();
+    final vertical = _panTotalDelta.dy.abs();
+    if (!_selectionActive &&
+        (horizontal >= _swipeLockDistance || _isPageSwipe) &&
+        horizontal > vertical * _swipeAxisRatio) {
+      _isPageSwipe = true;
+      _panAnchorLine = null;
+      _panAnchorChar = null;
+      return;
+    }
+
+    if (_isPageSwipe) return;
     if (_panAnchorLine == null || _panAnchorLine! < 0) return;
 
     if (!_selectionActive) {
@@ -439,10 +481,28 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handlePanEnd(DragEndDetails details) {
+    if (_isAnimating || _isResolvingTurn) {
+      _resetPanTracking();
+      return;
+    }
+    final velocity = details.velocity.pixelsPerSecond;
+    if (_shouldTurnPageBySwipe(velocity)) {
+      final dx = velocity.dx.abs() >= _swipeMinVelocity
+          ? velocity.dx
+          : _panTotalDelta.dx;
+      final forward = dx < 0;
+      LogHelper.debug(
+        '[翻页] 横向滑动触发: dx=${_panTotalDelta.dx}, velocity=${velocity.dx}, forward=$forward',
+        module: DebugFlags.pageFlipKey,
+      );
+      _resetPanTracking();
+      _turnPage(forward: forward);
+      return;
+    }
+
     if (!_selectionActive || _selStartLine == null || _selEndLine == null) {
       // 按住时间不足就松开了，清除临时状态
-      _selectionActive = false;
-      _panAnchorLine = null;
+      _resetPanTracking();
       return;
     }
     final selectedText = _getSelectedText();
@@ -453,8 +513,30 @@ class _ReadViewState extends State<ReadView>
         _showToolbar = true;
       });
     }
+    _resetPanTracking();
+  }
+
+  bool _shouldTurnPageBySwipe(Offset velocity) {
+    final horizontal = _panTotalDelta.dx.abs();
+    final vertical = _panTotalDelta.dy.abs();
+    final velocityX = velocity.dx.abs();
+    final velocityY = velocity.dy.abs();
+    final distanceTriggered =
+        horizontal >= _swipeMinDistance &&
+        horizontal > vertical * _swipeAxisRatio;
+    final velocityTriggered =
+        velocityX >= _swipeMinVelocity && velocityX > velocityY;
+    return distanceTriggered || velocityTriggered;
+  }
+
+  void _resetPanTracking() {
     _selectionActive = false;
+    _panStartTime = null;
+    _panStartLocalPosition = null;
+    _panTotalDelta = Offset.zero;
+    _isPageSwipe = false;
     _panAnchorLine = null;
+    _panAnchorChar = null;
   }
 
   String _getSelectedText() {

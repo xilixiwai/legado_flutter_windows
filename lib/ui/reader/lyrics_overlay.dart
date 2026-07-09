@@ -1,12 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
-import 'package:win32/win32.dart' show
-    GetForegroundWindow, SetWindowPos, HWND_TOPMOST,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_FRAMECHANGED,
-    GetWindowLongPtr, SetWindowLongPtr, SetLayeredWindowAttributes,
-    GWL_STYLE, GWL_EXSTYLE, WS_CAPTION, WS_THICKFRAME, WS_EX_LAYERED, LWA_ALPHA,
-    GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN;
+import 'package:win32/win32.dart'
+    show
+        GetForegroundWindow,
+        SetWindowPos,
+        HWND_TOPMOST,
+        SWP_NOMOVE,
+        SWP_NOSIZE,
+        SWP_FRAMECHANGED,
+        GetWindowLongPtr,
+        SetWindowLongPtr,
+        SetLayeredWindowAttributes,
+        GWL_STYLE,
+        GWL_EXSTYLE,
+        WS_CAPTION,
+        WS_THICKFRAME,
+        WS_EX_LAYERED,
+        LWA_ALPHA,
+        GetSystemMetrics,
+        SM_CXSCREEN,
+        SM_CYSCREEN;
+
+import '../../utils/logger.dart';
+
+const _lyricsOverlayTag = 'LyricsOverlay';
+
+void _logOverlayDebug(String message) {
+  LogHelper.debug(message, tag: _lyricsOverlayTag);
+}
+
+void _logOverlayWarning(String message, {Object? error}) {
+  LogHelper.warning(message, tag: _lyricsOverlayTag, error: error);
+}
 
 /// 获取屏幕尺寸
 Size _getScreenSize() {
@@ -28,7 +54,7 @@ class LyricsOverlayService {
   /// 创建并显示悬浮窗
   static Future<void> show() async {
     if (_isVisible) {
-      print('[悬浮窗服务] show 跳过: 已显示');
+      _logOverlayDebug('[悬浮窗服务] show 跳过: 已显示');
       return;
     }
 
@@ -37,9 +63,9 @@ class LyricsOverlayService {
       _windowId = _window!.windowId;
       _isVisible = true;
       _isReady = false;
-      print('[悬浮窗服务] 窗口创建成功: windowId=$_windowId');
+      _logOverlayDebug('[悬浮窗服务] 窗口创建成功: windowId=$_windowId');
     } catch (e) {
-      print('[悬浮窗服务] 窗口创建失败: $e');
+      _logOverlayWarning('[悬浮窗服务] 窗口创建失败', error: e);
       return;
     }
 
@@ -52,15 +78,33 @@ class LyricsOverlayService {
     final frame = Offset(x, y) & Size(defaultWidth, defaultHeight);
 
     // 逐个设置窗口属性，某个失败不影响其他
-    try { _window!.setFrame(frame); } catch (e) { print('[悬浮窗服务] setFrame 失败: $e'); }
-    try { _window!.setTitle('听书悬浮窗'); } catch (e) { print('[悬浮窗服务] setTitle 失败: $e'); }
-    try { _window!.resizable(true); } catch (e) { print('[悬浮窗服务] resizable 失败: $e'); }
-    try { _window!.show(); } catch (e) { print('[悬浮窗服务] show 失败: $e'); }
+    try {
+      _window!.setFrame(frame);
+    } catch (e) {
+      _logOverlayWarning('[悬浮窗服务] setFrame 失败', error: e);
+    }
+    try {
+      _window!.setTitle('听书悬浮窗');
+    } catch (e) {
+      _logOverlayWarning('[悬浮窗服务] setTitle 失败', error: e);
+    }
+    try {
+      _window!.resizable(true);
+    } catch (e) {
+      _logOverlayWarning('[悬浮窗服务] resizable 失败', error: e);
+    }
+    try {
+      _window!.show();
+    } catch (e) {
+      _logOverlayWarning('[悬浮窗服务] show 失败', error: e);
+    }
 
     // 等待子窗口初始化并注册消息处理器
     await _waitForReady();
 
-    print('[悬浮窗服务] show 完成: windowId=$_windowId, _isVisible=$_isVisible, _isReady=$_isReady');
+    _logOverlayDebug(
+      '[悬浮窗服务] show 完成: windowId=$_windowId, _isVisible=$_isVisible, _isReady=$_isReady',
+    );
   }
 
   /// 等待子窗口就绪（通过 ping 探测）
@@ -68,22 +112,28 @@ class LyricsOverlayService {
     for (int i = 0; i < 10; i++) {
       await Future.delayed(const Duration(milliseconds: 300));
       try {
-        final result = await DesktopMultiWindow.invokeMethod(_windowId, 'ping', null);
+        final result = await DesktopMultiWindow.invokeMethod(
+          _windowId,
+          'ping',
+          null,
+        );
         if (result == 'pong') {
           _isReady = true;
-          print('[悬浮窗服务] 子窗口就绪: ping 成功 (第${i + 1}次)');
+          _logOverlayDebug('[悬浮窗服务] 子窗口就绪: ping 成功 (第${i + 1}次)');
           return;
         }
       } catch (e) {
-        print('[悬浮窗服务] ping 等待中: 第${i + 1}次, $e');
+        _logOverlayDebug('[悬浮窗服务] ping 等待中: 第${i + 1}次, $e');
       }
     }
-    print('[悬浮窗服务] 警告: 子窗口 ping 超时，但继续尝试发送消息');
+    _logOverlayWarning('[悬浮窗服务] 子窗口 ping 超时，但继续尝试发送消息');
   }
 
   /// 关闭悬浮窗
   static Future<void> hide() async {
-    print('[悬浮窗服务] hide: _isVisible=$_isVisible, windowId=$_windowId');
+    _logOverlayDebug(
+      '[悬浮窗服务] hide: _isVisible=$_isVisible, windowId=$_windowId',
+    );
     if (_window == null) {
       _isVisible = false;
       return;
@@ -91,7 +141,7 @@ class LyricsOverlayService {
     try {
       await _window!.close();
     } catch (e) {
-      print('[悬浮窗服务] close 失败: $e');
+      _logOverlayWarning('[悬浮窗服务] close 失败', error: e);
     }
     _window = null;
     _windowId = -1;
@@ -105,7 +155,7 @@ class LyricsOverlayService {
     try {
       await DesktopMultiWindow.invokeMethod(_windowId, 'updateText', text);
     } catch (e) {
-      print('[悬浮窗服务] updateText 失败: $e');
+      _logOverlayWarning('[悬浮窗服务] updateText 失败', error: e);
     }
   }
 
@@ -115,7 +165,7 @@ class LyricsOverlayService {
     try {
       await DesktopMultiWindow.invokeMethod(_windowId, 'setPlaying', playing);
     } catch (e) {
-      print('[悬浮窗服务] setPlaying 失败: $e');
+      _logOverlayWarning('[悬浮窗服务] setPlaying 失败', error: e);
     }
   }
 }
@@ -165,7 +215,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
     const y = 50.0;
     _frame = Offset(x, y) & Size(defaultWidth, defaultHeight);
     super.initState();
-    print('[悬浮窗子窗口] initState: 注册消息处理器');
+    _logOverlayDebug('[悬浮窗子窗口] initState: 注册消息处理器');
     // 注册消息处理器（接收主窗口发来的消息）
     DesktopMultiWindow.setMethodHandler(_handleMessage);
     // 设置窗口置顶
@@ -180,18 +230,29 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
       if (_hwnd != 0) {
         // 隐藏标题栏和边框
         final style = GetWindowLongPtr(_hwnd, GWL_STYLE);
-        SetWindowLongPtr(_hwnd, GWL_STYLE, style & ~WS_CAPTION & ~WS_THICKFRAME);
+        SetWindowLongPtr(
+          _hwnd,
+          GWL_STYLE,
+          style & ~WS_CAPTION & ~WS_THICKFRAME,
+        );
         // 置顶 + 刷新窗口框架
-        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+        SetWindowPos(
+          _hwnd,
+          HWND_TOPMOST,
+          0,
+          0,
+          0,
+          0,
+          SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
+        );
         // 设置初始透明度
         _applyOpacity(_opacity);
-        print('[悬浮窗子窗口] setupWindow 完成: hwnd=$_hwnd');
+        _logOverlayDebug('[悬浮窗子窗口] setupWindow 完成: hwnd=$_hwnd');
       } else {
-        print('[悬浮窗子窗口] setupWindow 警告: GetForegroundWindow 返回 0');
+        _logOverlayWarning('[悬浮窗子窗口] setupWindow 警告: GetForegroundWindow 返回 0');
       }
     } catch (e) {
-      print('[悬浮窗子窗口] setupWindow 失败: $e');
+      _logOverlayWarning('[悬浮窗子窗口] setupWindow 失败', error: e);
     }
   }
 
@@ -203,38 +264,42 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
       final exStyle = GetWindowLongPtr(_hwnd, GWL_EXSTYLE);
       SetWindowLongPtr(_hwnd, GWL_EXSTYLE, exStyle | WS_EX_LAYERED);
       SetLayeredWindowAttributes(_hwnd, 0, alpha, LWA_ALPHA);
-      print('[悬浮窗子窗口] 透明度设置: $opacity (alpha=$alpha)');
+      _logOverlayDebug('[悬浮窗子窗口] 透明度设置: $opacity (alpha=$alpha)');
     } catch (e) {
-      print('[悬浮窗子窗口] 透明度设置失败: $e');
+      _logOverlayWarning('[悬浮窗子窗口] 透明度设置失败', error: e);
     }
   }
 
   Future<dynamic> _handleMessage(MethodCall call, int fromWindowId) async {
-    print('[悬浮窗子窗口] 收到消息: method=${call.method}, fromWindowId=$fromWindowId, arguments=${call.arguments}, mounted=$mounted');
+    _logOverlayDebug(
+      '[悬浮窗子窗口] 收到消息: method=${call.method}, fromWindowId=$fromWindowId, arguments=${call.arguments}, mounted=$mounted',
+    );
 
     // ping 响应（不需要 mounted）
     if (call.method == 'ping') {
-      print('[悬浮窗子窗口] 响应 ping -> pong');
+      _logOverlayDebug('[悬浮窗子窗口] 响应 ping -> pong');
       return 'pong';
     }
 
     if (!mounted) {
-      print('[悬浮窗子窗口] 跳过: mounted=false');
+      _logOverlayDebug('[悬浮窗子窗口] 跳过: mounted=false');
       return;
     }
     switch (call.method) {
       case 'updateText':
         final text = call.arguments as String? ?? '';
-        print('[悬浮窗子窗口] updateText: textLen=${text.length}, text="${text.length > 30 ? text.substring(0, 30) : text}"');
+        _logOverlayDebug(
+          '[悬浮窗子窗口] updateText: textLen=${text.length}, text="${text.length > 30 ? text.substring(0, 30) : text}"',
+        );
         setState(() => _currentText = text);
         break;
       case 'setPlaying':
         final playing = call.arguments as bool? ?? false;
-        print('[悬浮窗子窗口] setPlaying: $_isPlaying -> $playing');
+        _logOverlayDebug('[悬浮窗子窗口] setPlaying: $_isPlaying -> $playing');
         setState(() => _isPlaying = playing);
         break;
       default:
-        print('[悬浮窗子窗口] 未知方法: ${call.method}');
+        _logOverlayWarning('[悬浮窗子窗口] 未知方法: ${call.method}');
     }
   }
 
@@ -273,7 +338,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.15),
+                  color: Colors.black.withValues(alpha: 0.15),
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -297,7 +362,10 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: Colors.black.withOpacity(0.08), width: 1),
+          bottom: BorderSide(
+            color: Colors.black.withValues(alpha: 0.08),
+            width: 1,
+          ),
         ),
       ),
       child: Row(
@@ -306,7 +374,8 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
           _iconBtn(
             icon: _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
             color: _accentColor,
-            onPressed: () => _sendControl(_isPlaying ? 'tts_pause' : 'tts_play'),
+            onPressed: () =>
+                _sendControl(_isPlaying ? 'tts_pause' : 'tts_play'),
           ),
           // 停止按钮
           _iconBtn(
@@ -350,15 +419,19 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
 
   /// 发送控制命令到主窗口（主窗口 ID 固定为 0）
   void _sendControl(String action) {
-    print('[悬浮窗子窗口] 发送控制: $action');
+    _logOverlayDebug('[悬浮窗子窗口] 发送控制: $action');
     try {
       DesktopMultiWindow.invokeMethod(0, action, null);
     } catch (e) {
-      print('[悬浮窗子窗口] 发送控制失败: $e');
+      _logOverlayWarning('[悬浮窗子窗口] 发送控制失败', error: e);
     }
   }
 
-  Widget _iconBtn({required IconData icon, required VoidCallback onPressed, Color? color}) {
+  Widget _iconBtn({
+    required IconData icon,
+    required VoidCallback onPressed,
+    Color? color,
+  }) {
     return SizedBox(
       width: 28,
       height: 28,
@@ -376,7 +449,11 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
       return const Center(
         child: Text(
           '等待听书开始...',
-          style: TextStyle(color: _textSecondary, fontSize: 13, fontStyle: FontStyle.italic),
+          style: TextStyle(
+            color: _textSecondary,
+            fontSize: 13,
+            fontStyle: FontStyle.italic,
+          ),
         ),
       );
     }
@@ -386,7 +463,11 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         child: SingleChildScrollView(
           child: Text(
             _currentText,
-            style: const TextStyle(color: _textPrimary, fontSize: 13, height: 1.5),
+            style: const TextStyle(
+              color: _textPrimary,
+              fontSize: 13,
+              height: 1.5,
+            ),
             textAlign: TextAlign.center,
           ),
         ),
@@ -399,9 +480,9 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
       margin: const EdgeInsets.only(bottom: 8, left: 8, right: 8),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.06),
+        color: Colors.black.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.black.withOpacity(0.08)),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -415,24 +496,38 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
     );
   }
 
-  Widget _sliderRow(String label, double value, double min, double max, ValueChanged<double> onChanged) {
+  Widget _sliderRow(
+    String label,
+    double value,
+    double min,
+    double max,
+    ValueChanged<double> onChanged,
+  ) {
     return Row(
       children: [
         SizedBox(
           width: 40,
-          child: Text(label, style: const TextStyle(color: _textSecondary, fontSize: 11)),
+          child: Text(
+            label,
+            style: const TextStyle(color: _textSecondary, fontSize: 11),
+          ),
         ),
         Expanded(
           child: SliderTheme(
             data: SliderThemeData(
               thumbColor: _accentColor,
               activeTrackColor: _accentColor,
-              inactiveTrackColor: Colors.black.withOpacity(0.15),
+              inactiveTrackColor: Colors.black.withValues(alpha: 0.15),
               trackHeight: 2,
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
             ),
-            child: Slider(value: value, min: min, max: max, onChanged: onChanged),
+            child: Slider(
+              value: value,
+              min: min,
+              max: max,
+              onChanged: onChanged,
+            ),
           ),
         ),
         SizedBox(

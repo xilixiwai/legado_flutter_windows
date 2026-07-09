@@ -2367,6 +2367,17 @@ class $BookSourcesTable extends BookSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _variableMeta = const VerificationMeta(
+    'variable',
+  );
+  @override
+  late final GeneratedColumn<String> variable = GeneratedColumn<String>(
+    'variable',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _lastUpdateTimeMeta = const VerificationMeta(
     'lastUpdateTime',
   );
@@ -2531,6 +2542,7 @@ class $BookSourcesTable extends BookSources
     coverDecodeJs,
     bookSourceComment,
     variableComment,
+    variable,
     lastUpdateTime,
     respondTime,
     weight,
@@ -2706,6 +2718,12 @@ class $BookSourcesTable extends BookSources
           data['variable_comment']!,
           _variableCommentMeta,
         ),
+      );
+    }
+    if (data.containsKey('variable')) {
+      context.handle(
+        _variableMeta,
+        variable.isAcceptableOrUnknown(data['variable']!, _variableMeta),
       );
     }
     if (data.containsKey('last_update_time')) {
@@ -2885,6 +2903,10 @@ class $BookSourcesTable extends BookSources
         DriftSqlType.string,
         data['${effectivePrefix}variable_comment'],
       ),
+      variable: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}variable'],
+      ),
       lastUpdateTime: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}last_update_time'],
@@ -2965,6 +2987,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
   final String? coverDecodeJs;
   final String? bookSourceComment;
   final String? variableComment;
+  final String? variable;
   final int lastUpdateTime;
   final int respondTime;
   final int weight;
@@ -2997,6 +3020,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
     this.coverDecodeJs,
     this.bookSourceComment,
     this.variableComment,
+    this.variable,
     required this.lastUpdateTime,
     required this.respondTime,
     required this.weight,
@@ -3055,6 +3079,9 @@ class BookSource extends DataClass implements Insertable<BookSource> {
     }
     if (!nullToAbsent || variableComment != null) {
       map['variable_comment'] = Variable<String>(variableComment);
+    }
+    if (!nullToAbsent || variable != null) {
+      map['variable'] = Variable<String>(variable);
     }
     map['last_update_time'] = Variable<int>(lastUpdateTime);
     map['respond_time'] = Variable<int>(respondTime);
@@ -3136,6 +3163,9 @@ class BookSource extends DataClass implements Insertable<BookSource> {
       variableComment: variableComment == null && nullToAbsent
           ? const Value.absent()
           : Value(variableComment),
+      variable: variable == null && nullToAbsent
+          ? const Value.absent()
+          : Value(variable),
       lastUpdateTime: Value(lastUpdateTime),
       respondTime: Value(respondTime),
       weight: Value(weight),
@@ -3198,6 +3228,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
         json['bookSourceComment'],
       ),
       variableComment: serializer.fromJson<String?>(json['variableComment']),
+      variable: serializer.fromJson<String?>(json['variable']),
       lastUpdateTime: serializer.fromJson<int>(json['lastUpdateTime']),
       respondTime: serializer.fromJson<int>(json['respondTime']),
       weight: serializer.fromJson<int>(json['weight']),
@@ -3235,6 +3266,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
       'coverDecodeJs': serializer.toJson<String?>(coverDecodeJs),
       'bookSourceComment': serializer.toJson<String?>(bookSourceComment),
       'variableComment': serializer.toJson<String?>(variableComment),
+      'variable': serializer.toJson<String?>(variable),
       'lastUpdateTime': serializer.toJson<int>(lastUpdateTime),
       'respondTime': serializer.toJson<int>(respondTime),
       'weight': serializer.toJson<int>(weight),
@@ -3270,6 +3302,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
     Value<String?> coverDecodeJs = const Value.absent(),
     Value<String?> bookSourceComment = const Value.absent(),
     Value<String?> variableComment = const Value.absent(),
+    Value<String?> variable = const Value.absent(),
     int? lastUpdateTime,
     int? respondTime,
     int? weight,
@@ -3316,6 +3349,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
     variableComment: variableComment.present
         ? variableComment.value
         : this.variableComment,
+    variable: variable.present ? variable.value : this.variable,
     lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
     respondTime: respondTime ?? this.respondTime,
     weight: weight ?? this.weight,
@@ -3378,6 +3412,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
       variableComment: data.variableComment.present
           ? data.variableComment.value
           : this.variableComment,
+      variable: data.variable.present ? data.variable.value : this.variable,
       lastUpdateTime: data.lastUpdateTime.present
           ? data.lastUpdateTime.value
           : this.lastUpdateTime,
@@ -3433,6 +3468,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
           ..write('coverDecodeJs: $coverDecodeJs, ')
           ..write('bookSourceComment: $bookSourceComment, ')
           ..write('variableComment: $variableComment, ')
+          ..write('variable: $variable, ')
           ..write('lastUpdateTime: $lastUpdateTime, ')
           ..write('respondTime: $respondTime, ')
           ..write('weight: $weight, ')
@@ -3470,6 +3506,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
     coverDecodeJs,
     bookSourceComment,
     variableComment,
+    variable,
     lastUpdateTime,
     respondTime,
     weight,
@@ -3506,6 +3543,7 @@ class BookSource extends DataClass implements Insertable<BookSource> {
           other.coverDecodeJs == this.coverDecodeJs &&
           other.bookSourceComment == this.bookSourceComment &&
           other.variableComment == this.variableComment &&
+          other.variable == this.variable &&
           other.lastUpdateTime == this.lastUpdateTime &&
           other.respondTime == this.respondTime &&
           other.weight == this.weight &&
@@ -3540,6 +3578,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
   final Value<String?> coverDecodeJs;
   final Value<String?> bookSourceComment;
   final Value<String?> variableComment;
+  final Value<String?> variable;
   final Value<int> lastUpdateTime;
   final Value<int> respondTime;
   final Value<int> weight;
@@ -3573,6 +3612,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
     this.coverDecodeJs = const Value.absent(),
     this.bookSourceComment = const Value.absent(),
     this.variableComment = const Value.absent(),
+    this.variable = const Value.absent(),
     this.lastUpdateTime = const Value.absent(),
     this.respondTime = const Value.absent(),
     this.weight = const Value.absent(),
@@ -3607,6 +3647,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
     this.coverDecodeJs = const Value.absent(),
     this.bookSourceComment = const Value.absent(),
     this.variableComment = const Value.absent(),
+    this.variable = const Value.absent(),
     this.lastUpdateTime = const Value.absent(),
     this.respondTime = const Value.absent(),
     this.weight = const Value.absent(),
@@ -3642,6 +3683,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
     Expression<String>? coverDecodeJs,
     Expression<String>? bookSourceComment,
     Expression<String>? variableComment,
+    Expression<String>? variable,
     Expression<int>? lastUpdateTime,
     Expression<int>? respondTime,
     Expression<int>? weight,
@@ -3676,6 +3718,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
       if (coverDecodeJs != null) 'cover_decode_js': coverDecodeJs,
       if (bookSourceComment != null) 'book_source_comment': bookSourceComment,
       if (variableComment != null) 'variable_comment': variableComment,
+      if (variable != null) 'variable': variable,
       if (lastUpdateTime != null) 'last_update_time': lastUpdateTime,
       if (respondTime != null) 'respond_time': respondTime,
       if (weight != null) 'weight': weight,
@@ -3712,6 +3755,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
     Value<String?>? coverDecodeJs,
     Value<String?>? bookSourceComment,
     Value<String?>? variableComment,
+    Value<String?>? variable,
     Value<int>? lastUpdateTime,
     Value<int>? respondTime,
     Value<int>? weight,
@@ -3746,6 +3790,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
       coverDecodeJs: coverDecodeJs ?? this.coverDecodeJs,
       bookSourceComment: bookSourceComment ?? this.bookSourceComment,
       variableComment: variableComment ?? this.variableComment,
+      variable: variable ?? this.variable,
       lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
       respondTime: respondTime ?? this.respondTime,
       weight: weight ?? this.weight,
@@ -3820,6 +3865,9 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
     if (variableComment.present) {
       map['variable_comment'] = Variable<String>(variableComment.value);
     }
+    if (variable.present) {
+      map['variable'] = Variable<String>(variable.value);
+    }
     if (lastUpdateTime.present) {
       map['last_update_time'] = Variable<int>(lastUpdateTime.value);
     }
@@ -3886,6 +3934,7 @@ class BookSourcesCompanion extends UpdateCompanion<BookSource> {
           ..write('coverDecodeJs: $coverDecodeJs, ')
           ..write('bookSourceComment: $bookSourceComment, ')
           ..write('variableComment: $variableComment, ')
+          ..write('variable: $variable, ')
           ..write('lastUpdateTime: $lastUpdateTime, ')
           ..write('respondTime: $respondTime, ')
           ..write('weight: $weight, ')
@@ -16993,6 +17042,7 @@ typedef $$BookSourcesTableCreateCompanionBuilder =
       Value<String?> coverDecodeJs,
       Value<String?> bookSourceComment,
       Value<String?> variableComment,
+      Value<String?> variable,
       Value<int> lastUpdateTime,
       Value<int> respondTime,
       Value<int> weight,
@@ -17028,6 +17078,7 @@ typedef $$BookSourcesTableUpdateCompanionBuilder =
       Value<String?> coverDecodeJs,
       Value<String?> bookSourceComment,
       Value<String?> variableComment,
+      Value<String?> variable,
       Value<int> lastUpdateTime,
       Value<int> respondTime,
       Value<int> weight,
@@ -17140,6 +17191,11 @@ class $$BookSourcesTableFilterComposer
 
   ColumnFilters<String> get variableComment => $composableBuilder(
     column: $table.variableComment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get variable => $composableBuilder(
+    column: $table.variable,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17308,6 +17364,11 @@ class $$BookSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get variable => $composableBuilder(
+    column: $table.variable,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get lastUpdateTime => $composableBuilder(
     column: $table.lastUpdateTime,
     builder: (column) => ColumnOrderings(column),
@@ -17463,6 +17524,9 @@ class $$BookSourcesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get variable =>
+      $composableBuilder(column: $table.variable, builder: (column) => column);
+
   GeneratedColumn<int> get lastUpdateTime => $composableBuilder(
     column: $table.lastUpdateTime,
     builder: (column) => column,
@@ -17570,6 +17634,7 @@ class $$BookSourcesTableTableManager
                 Value<String?> coverDecodeJs = const Value.absent(),
                 Value<String?> bookSourceComment = const Value.absent(),
                 Value<String?> variableComment = const Value.absent(),
+                Value<String?> variable = const Value.absent(),
                 Value<int> lastUpdateTime = const Value.absent(),
                 Value<int> respondTime = const Value.absent(),
                 Value<int> weight = const Value.absent(),
@@ -17603,6 +17668,7 @@ class $$BookSourcesTableTableManager
                 coverDecodeJs: coverDecodeJs,
                 bookSourceComment: bookSourceComment,
                 variableComment: variableComment,
+                variable: variable,
                 lastUpdateTime: lastUpdateTime,
                 respondTime: respondTime,
                 weight: weight,
@@ -17638,6 +17704,7 @@ class $$BookSourcesTableTableManager
                 Value<String?> coverDecodeJs = const Value.absent(),
                 Value<String?> bookSourceComment = const Value.absent(),
                 Value<String?> variableComment = const Value.absent(),
+                Value<String?> variable = const Value.absent(),
                 Value<int> lastUpdateTime = const Value.absent(),
                 Value<int> respondTime = const Value.absent(),
                 Value<int> weight = const Value.absent(),
@@ -17671,6 +17738,7 @@ class $$BookSourcesTableTableManager
                 coverDecodeJs: coverDecodeJs,
                 bookSourceComment: bookSourceComment,
                 variableComment: variableComment,
+                variable: variable,
                 lastUpdateTime: lastUpdateTime,
                 respondTime: respondTime,
                 weight: weight,

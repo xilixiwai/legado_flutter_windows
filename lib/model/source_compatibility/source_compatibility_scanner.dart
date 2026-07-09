@@ -358,9 +358,9 @@ class SourceCompatibilityScanner {
         RegExp(r'(java\.)?getVariables\s*\(', caseSensitive: false),
       ],
       detail:
-          'Source project variable helpers are bridged for AnalyzeRule execution, including book/chapter/source variable reads and java.put writes.',
+          'Source project variable helpers are bridged for AnalyzeRule execution, imported source.variable is persisted, and java.put writes are exposed to callers. Automatic database writeback from every runtime path is still incomplete.',
       suggestion:
-          'Persist source-scoped variable updates through BookSourceProvider/DAO if a source depends on values surviving app restarts.',
+          'Save AnalyzeRule.storedVariables through the relevant book/source DAO in flows that need java.putVariable values to survive app restarts.',
     );
 
     add(

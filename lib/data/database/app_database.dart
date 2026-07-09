@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -164,6 +164,9 @@ class AppDatabase extends _$AppDatabase {
           if (from < 11) {
             await _migrateToV11(m);
           }
+          if (from < 12) {
+            await _migrateToV12(m);
+          }
         },
         beforeOpen: (details) async {
           await _insertDefaultGroups();
@@ -171,6 +174,7 @@ class AppDatabase extends _$AppDatabase {
           await _createBookGroupRelationsTable();
           await _ensureGroupRelationIndexes();
           await _ensureV11Columns();
+          await _ensureV12Columns();
         },
       );
 
@@ -208,6 +212,22 @@ class AppDatabase extends _$AppDatabase {
       } catch (e) {
         if (!e.toString().contains('duplicate column')) rethrow;
       }
+    }
+  }
+
+  Future<void> _migrateToV12(Migrator m) async {
+    try {
+      await m.addColumn(bookSources, bookSources.variable);
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  Future<void> _ensureV12Columns() async {
+    try {
+      await customStatement('ALTER TABLE book_sources ADD COLUMN variable TEXT');
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
     }
   }
 

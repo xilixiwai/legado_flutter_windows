@@ -1,8 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/data/entities/book.dart';
+import 'package:legado_windows/data/entities/book_chapter.dart';
+import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/data/entities/rule/content_rule.dart';
+import 'package:legado_windows/analyzer/js_runtime.dart';
 import 'package:legado_windows/model/book_content.dart';
 
+bool canRunJsRuntime() {
+  JsRuntime? runtime;
+  try {
+    runtime = JsRuntime.acquire();
+    runtime.evaluate('1 + 1');
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (runtime != null) {
+      JsRuntime.release(runtime);
+    }
+  }
+}
+
 void main() {
+  final jsRuntimeAvailable = canRunJsRuntime();
+
   group('BookContentService', () {
     test('applies simple replaceRegex after content join', () {
       final result = BookContentService.applyReplaceRegexForTest(
@@ -120,5 +141,89 @@ result''',
         'https://www.banzhu66666666.net/55/55057/9554_3.html',
       ]);
     });
+
+    test('normalizes direct relative payAction URL', () async {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'pay source',
+        ruleContent: r'{"content":"#content@text","payAction":"/pay/9"}',
+      );
+      const book = Book(bookUrl: 'https://example.com/book/1', name: 'Demo');
+      const chapter = BookChapter(
+        url: 'https://example.com/chapter/9',
+        title: 'VIP 9',
+        baseUrl: 'https://example.com/book/1',
+        bookUrl: 'https://example.com/book/1',
+        index: 9,
+        isVip: true,
+      );
+
+      final result = await BookContentService.evaluatePayActionForTest(
+        source: source,
+        book: book,
+        chapter: chapter,
+      );
+
+      expect(result.isUrl, isTrue);
+      expect(result.value, 'https://example.com/pay/9');
+    });
+
+    test(
+      'evaluates payAction URL template against chapter context',
+      () async {
+        const source = BookSource(
+          bookSourceUrl: 'https://example.com',
+          bookSourceName: 'pay source',
+          ruleContent:
+              r'{"content":"#content@text","payAction":"/pay/{{chapter.url.match(/chapter\\/(\\d+)/)[1]}}"}',
+        );
+        const book = Book(bookUrl: 'https://example.com/book/1', name: 'Demo');
+        const chapter = BookChapter(
+          url: 'https://example.com/chapter/9',
+          title: 'VIP 9',
+          baseUrl: 'https://example.com/book/1',
+          bookUrl: 'https://example.com/book/1',
+          index: 9,
+          isVip: true,
+        );
+
+        final result = await BookContentService.evaluatePayActionForTest(
+          source: source,
+          book: book,
+          chapter: chapter,
+        );
+
+        expect(result.isUrl, isTrue);
+        expect(result.value, 'https://example.com/pay/9');
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
+    test('evaluates truthy payAction JS result', () async {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'pay source',
+        ruleContent:
+            '''{"content":"#content@text","payAction":"return chapter.isVip === 'true' && source.bookSourceName === 'pay source';"}''',
+      );
+      const book = Book(bookUrl: 'https://example.com/book/1', name: 'Demo');
+      const chapter = BookChapter(
+        url: 'https://example.com/chapter/9',
+        title: 'VIP 9',
+        baseUrl: 'https://example.com/book/1',
+        bookUrl: 'https://example.com/book/1',
+        index: 9,
+        isVip: true,
+      );
+
+      final result = await BookContentService.evaluatePayActionForTest(
+        source: source,
+        book: book,
+        chapter: chapter,
+      );
+
+      expect(result.isTruthy, isTrue);
+      expect(result.value, 'true');
+    }, skip: !jsRuntimeAvailable);
   });
 }

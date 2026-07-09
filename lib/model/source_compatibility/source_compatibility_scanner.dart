@@ -488,12 +488,13 @@ class SourceCompatibilityScanner {
       id: 'content_pay_action',
       title: 'Content payAction',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.partial,
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?payAction"?\s*:', caseSensitive: false)],
-      detail: 'Paid-content action hooks are not implemented.',
+      detail:
+          'Reader can execute content payAction with book/source/chapter JS context, open returned payment URLs and refresh chapter/content caches for truthy results.',
       suggestion:
-          'Add explicit unsupported UI feedback or implement payAction before enabling paid-content sources.',
+          'Complete in-app payment WebView lifecycle parity for sources that require source-project WebView callbacks after opening the pay URL.',
     );
 
     const ruleFieldNames = [

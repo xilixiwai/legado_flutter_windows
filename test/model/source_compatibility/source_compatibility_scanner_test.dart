@@ -132,7 +132,7 @@ void main() {
       );
       expect(
         find(report, 'content_pay_action')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.partial,
       );
     });
 

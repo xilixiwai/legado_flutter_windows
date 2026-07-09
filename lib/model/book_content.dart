@@ -30,6 +30,20 @@ class _ParsedContent {
   });
 }
 
+class PayActionResult {
+  final String value;
+  final bool isUrl;
+  final bool isTruthy;
+
+  const PayActionResult({
+    required this.value,
+    required this.isUrl,
+    required this.isTruthy,
+  });
+
+  bool get handled => value.isNotEmpty || isTruthy;
+}
+
 class BookContentService {
   /// 正在进行中的请求（防止同一章节并发重复请求）
   static final Map<String, Future<String?>> _inflightRequests = {};
@@ -83,6 +97,63 @@ class BookContentService {
   }
 
   /// 生成正文缓存 key
+  @visibleForTesting
+  static Future<PayActionResult> evaluatePayActionForTest({
+    required BookSource source,
+    required Book book,
+    required BookChapter chapter,
+  }) {
+    return evaluatePayAction(source: source, book: book, chapter: chapter);
+  }
+
+  static Future<PayActionResult> evaluatePayAction({
+    required BookSource source,
+    required Book book,
+    required BookChapter chapter,
+  }) async {
+    final action = source.contentRule?.payAction?.trim() ?? '';
+    if (action.isEmpty) {
+      return const PayActionResult(value: '', isUrl: false, isTruthy: false);
+    }
+
+    final rule = AnalyzeRule(baseUrl: chapter.url)
+      ..setContent('')
+      ..setBook(_bookToJsMap(book))
+      ..setChapter(_chapterToJsMap(chapter))
+      ..setSource(_sourceToJsMap(source));
+
+    try {
+      final templated = action.contains('{{')
+          ? _renderPayActionTemplate(action, rule)
+          : action;
+      var result = '';
+
+      if (_looksLikeNavigableUrl(templated)) {
+        result = _getAbsoluteUrl(templated, chapter.url);
+      } else {
+        result = rule.evalJS(templated).trim();
+        if (result.isEmpty && templated != action) {
+          result = templated.trim();
+        }
+      }
+
+      final isUrl = _looksLikeAbsoluteUrl(result);
+      return PayActionResult(
+        value: result,
+        isUrl: isUrl,
+        isTruthy: !isUrl && _isTruthyPayActionResult(result),
+      );
+    } catch (e, stackTrace) {
+      Logger.error(
+        'ContentRule.payAction execution failed',
+        tag: 'Parser',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return const PayActionResult(value: '', isUrl: false, isTruthy: false);
+    }
+  }
+
   static String contentCacheKey(String bookUrl, String chapterUrl) {
     final hash = md5
         .convert(utf8.encode('$bookUrl|$chapterUrl'))
@@ -686,6 +757,39 @@ class BookContentService {
     ).map((key, value) => MapEntry(key, value.toString()));
   }
 
+  static String _renderPayActionTemplate(String template, AnalyzeRule rule) {
+    return template.replaceAllMapped(RegExp(r'\{\{([\s\S]*?)\}\}'), (match) {
+      var inner = match.group(1)?.trim() ?? '';
+      if (inner.isEmpty) return '';
+      if (inner.startsWith('@@')) {
+        inner = inner.substring(2);
+        return rule.getString(inner);
+      }
+      final jsResult = rule.evalJS(inner).trim();
+      if (jsResult.isNotEmpty) return jsResult;
+      return rule.getString(inner);
+    });
+  }
+
+  static bool _looksLikeNavigableUrl(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || trimmed.contains('\n')) return false;
+    return _looksLikeAbsoluteUrl(trimmed) ||
+        trimmed.startsWith('/') ||
+        trimmed.startsWith('./') ||
+        trimmed.startsWith('../');
+  }
+
+  static bool _looksLikeAbsoluteUrl(String value) {
+    final uri = Uri.tryParse(value.trim());
+    return uri != null && uri.hasScheme && uri.host.isNotEmpty;
+  }
+
+  static bool _isTruthyPayActionResult(String value) {
+    final normalized = value.trim().toLowerCase();
+    return normalized == 'true' || normalized == '1' || normalized == 'success';
+  }
+
   static bool _isLoginRequiredResponse({
     required BookSource source,
     required String url,
@@ -1159,6 +1263,9 @@ class BookContentService {
       'baseUrl': chapter.baseUrl,
       'bookUrl': chapter.bookUrl,
       'index': '${chapter.index}',
+      'isVolume': '${chapter.isVolume}',
+      'isVip': '${chapter.isVip}',
+      'isPay': '${chapter.isPay}',
       'resourceUrl': chapter.resourceUrl ?? '',
       'tag': chapter.tag ?? '',
       'start': chapter.start != null ? '${chapter.start}' : '',
@@ -1168,6 +1275,21 @@ class BookContentService {
   }
 
   /// 清理 HTML 标签，保留纯文本
+  static Map<String, String> _sourceToJsMap(BookSource source) {
+    return {
+      'bookSourceUrl': source.bookSourceUrl,
+      'bookSourceName': source.bookSourceName,
+      'bookSourceGroup': source.bookSourceGroup ?? '',
+      'bookSourceType': '${source.bookSourceType}',
+      'bookUrlPattern': source.bookUrlPattern ?? '',
+      'header': source.header ?? '',
+      'loginUrl': source.loginUrl ?? '',
+      'loginUi': source.loginUi ?? '',
+      'loginCheckJs': source.loginCheckJs ?? '',
+      'variable': source.variable ?? '',
+    };
+  }
+
   static String _stripHtmlTags(String html) {
     try {
       final document = html_parser.parse(html);

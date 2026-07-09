@@ -78,6 +78,15 @@ class AnalyzeRule {
   List<JsStartBrowserRequest> get startBrowserRequests =>
       List<JsStartBrowserRequest>.unmodifiable(_startBrowserRequests);
 
+  String evalJS(String code, {dynamic content, dynamic result}) {
+    if (code.trim().isEmpty) return '';
+    return _evalJS(
+      _stripModePrefix(code.trim()),
+      content ?? _content ?? '',
+      result: result,
+    );
+  }
+
   String getString(String? rule, {bool isUrl = false}) {
     if (rule == null || rule.isEmpty) return '';
     final ruleList = _splitSourceRule(rule);

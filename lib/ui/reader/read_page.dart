@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
@@ -946,6 +947,122 @@ class _ReadPageState extends State<ReadPage> {
       cacheDao: _cacheDao!,
     );
     // 3. 重新加载（forceRefresh 跳过持久化缓存检查）
+    await _loadChapterContent(forceRefresh: true);
+  }
+
+  /// 当前章节是否需要显示书源付费动作入口
+  bool get _canRunCurrentChapterPayAction {
+    final source = widget.source;
+    final chapters = _onlineChapters;
+    if (source == null || chapters == null) return false;
+    if (_currentChapterIndex < 0 || _currentChapterIndex >= chapters.length) {
+      return false;
+    }
+    final hasLogin = (source.loginUrl ?? '').trim().isNotEmpty;
+    final hasAction = (source.contentRule?.payAction ?? '').trim().isNotEmpty;
+    final chapter = chapters[_currentChapterIndex];
+    return hasLogin && hasAction && chapter.isVip && !chapter.isPay;
+  }
+
+  Future<void> _runCurrentChapterPayAction() async {
+    final source = widget.source;
+    final chapters = _onlineChapters;
+    if (source == null || chapters == null || !_canRunCurrentChapterPayAction) {
+      return;
+    }
+    final chapter = chapters[_currentChapterIndex];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('购买章节'),
+        content: Text('确认执行“${chapter.title}”的购买/解锁操作？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('继续'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isLoading = true;
+      _loadingMessage = '正在执行购买操作...';
+    });
+
+    try {
+      final result = await BookContentService.evaluatePayAction(
+        source: source,
+        book: widget.book,
+        chapter: chapter,
+      );
+      if (!mounted) return;
+
+      if (result.isUrl) {
+        final uri = Uri.parse(result.value);
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!mounted) return;
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('已打开购买页面，完成后请刷新正文或目录')));
+        return;
+      }
+
+      if (result.isTruthy) {
+        await _refreshChapterListAfterPayAction(chapter);
+        if (!mounted) return;
+        return;
+      }
+
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.value.isEmpty ? '购买操作未返回有效结果' : '购买操作返回：${result.value}',
+          ),
+        ),
+      );
+    } catch (e, stackTrace) {
+      LogHelper.error(
+        '[Reader] payAction 执行失败',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('购买操作失败: $e')));
+    }
+  }
+
+  Future<void> _refreshChapterListAfterPayAction(BookChapter chapter) async {
+    if (widget.source == null) return;
+    _preloader.invalidate(chapter);
+    if (_cacheDao != null) {
+      await BookContentService.deleteContentCache(
+        bookUrl: widget.book.bookUrl,
+        chapterUrl: chapter.url,
+        cacheDao: _cacheDao!,
+      );
+    }
+    BookChapterListService.clearCache(widget.book.bookUrl);
+    _onlineChapters = await BookChapterListService.getChapterList(
+      source: widget.source!,
+      book: widget.book,
+      cacheDao: _cacheDao,
+      forceRefresh: true,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('购买操作完成，已刷新目录和正文')));
     await _loadChapterContent(forceRefresh: true);
   }
 
@@ -3268,6 +3385,16 @@ class _ReadPageState extends State<ReadPage> {
                   _toggleLyricsOverlay();
                 },
               ),
+              if (_canRunCurrentChapterPayAction)
+                ListTile(
+                  leading: const Icon(Icons.lock_open),
+                  title: const Text('购买章节'),
+                  subtitle: const Text('执行书源 payAction 解锁当前章节'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _runCurrentChapterPayAction();
+                  },
+                ),
               ListTile(
                 leading: const Icon(Icons.rule),
                 title: const Text('章节规则'),

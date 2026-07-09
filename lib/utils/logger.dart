@@ -24,6 +24,8 @@ class DebugFlagInfo {
 /// 只有 LogConfig.isDebugMode=true 时，debug 级日志才会输出。
 class DebugFlags {
   static const searchKey = 'search';
+  static const bookInfoKey = 'bookInfo';
+  static const tocKey = 'toc';
   static const readerKey = 'reader';
   static const pageFlipKey = 'pageFlip';
   static const preloadKey = 'preload';
@@ -34,6 +36,7 @@ class DebugFlags {
   static const webHtmlKey = 'webHtml';
   static const contentHtmlKey = 'contentHtml';
   static const rawHtmlKey = 'rawHtml';
+  static const webViewKey = 'webView';
   static const loginKey = 'login';
   static const jsKey = 'js';
   static const ttsKey = 'tts';
@@ -43,6 +46,18 @@ class DebugFlags {
       key: searchKey,
       title: '搜索/发现流程',
       tip: '记录搜索 URL、规则继承、bookList 匹配和前几条解析结果。',
+      category: '书源调试',
+    ),
+    DebugFlagInfo(
+      key: bookInfoKey,
+      title: '书籍详情',
+      tip: '记录详情页请求、BookInfoRule 字段解析、额外变量和详情合并结果。',
+      category: '书源调试',
+    ),
+    DebugFlagInfo(
+      key: tocKey,
+      title: '目录加载',
+      tip: '记录目录请求、分页目录、chapterList 匹配、preUpdateJs 和章节字段解析。',
       category: '书源调试',
     ),
     DebugFlagInfo(
@@ -88,6 +103,12 @@ class DebugFlags {
       category: '解析引擎',
     ),
     DebugFlagInfo(
+      key: webViewKey,
+      title: 'WebView 加载',
+      tip: '记录 WebView 加载、webJs 执行、Cookie 同步和页面资源捕获。',
+      category: '解析引擎',
+    ),
+    DebugFlagInfo(
       key: loginKey,
       title: '登录/Cookie',
       tip: '记录 loginCheckJs、Cookie 长度和登录态判定结果。',
@@ -127,6 +148,8 @@ class DebugFlags {
 
   // ===== 模块开关 =====
   static bool search = true;
+  static bool bookInfo = false;
+  static bool toc = false;
   static bool reader = true;
   static bool pageFlip = false;
   static bool preload = false;
@@ -136,6 +159,7 @@ class DebugFlags {
   static bool rule = false;
   static bool js = false;
   static bool rawHtml = false;
+  static bool webView = false;
   static bool webHtml = false;
   static bool contentHtml = false;
   static bool login = false;
@@ -151,6 +175,8 @@ class DebugFlags {
   /// 恢复默认
   static void resetDefaults() {
     search = true;
+    bookInfo = false;
+    toc = false;
     reader = true;
     pageFlip = false;
     preload = false;
@@ -160,6 +186,7 @@ class DebugFlags {
     rule = false;
     js = false;
     rawHtml = false;
+    webView = false;
     webHtml = false;
     contentHtml = false;
     login = false;
@@ -169,6 +196,8 @@ class DebugFlags {
   static Map<String, bool> values() {
     return {
       searchKey: search,
+      bookInfoKey: bookInfo,
+      tocKey: toc,
       readerKey: reader,
       pageFlipKey: pageFlip,
       preloadKey: preload,
@@ -178,6 +207,7 @@ class DebugFlags {
       ruleKey: rule,
       jsKey: js,
       rawHtmlKey: rawHtml,
+      webViewKey: webView,
       webHtmlKey: webHtml,
       contentHtmlKey: contentHtml,
       loginKey: login,
@@ -193,6 +223,12 @@ class DebugFlags {
     switch (module) {
       case searchKey:
         search = enabled;
+        break;
+      case bookInfoKey:
+        bookInfo = enabled;
+        break;
+      case tocKey:
+        toc = enabled;
         break;
       case readerKey:
         reader = enabled;
@@ -221,6 +257,9 @@ class DebugFlags {
       case rawHtmlKey:
         rawHtml = enabled;
         break;
+      case webViewKey:
+        webView = enabled;
+        break;
       case webHtmlKey:
         webHtml = enabled;
         break;
@@ -241,6 +280,10 @@ class DebugFlags {
     switch (module) {
       case searchKey:
         return search;
+      case bookInfoKey:
+        return bookInfo;
+      case tocKey:
+        return toc;
       case readerKey:
         return reader;
       case pageFlipKey:
@@ -259,6 +302,8 @@ class DebugFlags {
         return js;
       case rawHtmlKey:
         return rawHtml;
+      case webViewKey:
+        return webView;
       case webHtmlKey:
         return webHtml;
       case contentHtmlKey:
@@ -631,6 +676,20 @@ class LogHelper {
     if (lowerTag.startsWith('search') || message.contains('[搜索]')) {
       return DebugFlags.searchKey;
     }
+    if (lowerTag == 'bookinfo' ||
+        message.contains('[BookInfo]') ||
+        message.contains('BookInfoRule')) {
+      return DebugFlags.bookInfoKey;
+    }
+    if (message.contains('[目录]') ||
+        message.contains('[TOC]') ||
+        message.contains('[ChapterProvider]') ||
+        message.contains('[ChapterListPage]')) {
+      return DebugFlags.tocKey;
+    }
+    if (message.contains('[WebView]')) {
+      return DebugFlags.webViewKey;
+    }
     if (lowerTag == 'network' || message.contains('[HTTP]')) {
       return DebugFlags.networkKey;
     }
@@ -682,11 +741,19 @@ class LogHelper {
   }
 
   static void bookInfoParseStart(String ruleName) {
-    Logger.debug('开始解析书籍信息: rule=$ruleName', tag: _bookInfoTag);
+    Logger.module(
+      DebugFlags.bookInfoKey,
+      '开始解析书籍信息: rule=$ruleName',
+      tag: _bookInfoTag,
+    );
   }
 
   static void bookInfoFieldParsed(String fieldName, String value) {
-    Logger.debug('解析字段: $fieldName=$value', tag: _bookInfoTag);
+    Logger.module(
+      DebugFlags.bookInfoKey,
+      '解析字段: $fieldName=$value',
+      tag: _bookInfoTag,
+    );
   }
 
   static void bookInfoFieldEmpty(String fieldName) {
@@ -719,14 +786,16 @@ class LogHelper {
   }
 
   static void searchSourceStart(String sourceName, String url) {
-    Logger.debug(
+    Logger.module(
+      DebugFlags.searchKey,
       '搜索书源: source=$sourceName, url=${_truncate(url)}',
       tag: _webBookTag,
     );
   }
 
   static void searchSourceComplete(String sourceName, int resultCount) {
-    Logger.debug(
+    Logger.module(
+      DebugFlags.searchKey,
       '书源搜索完成: source=$sourceName, results=$resultCount',
       tag: _webBookTag,
     );
@@ -746,15 +815,23 @@ class LogHelper {
 
   // Analyzer 相关日志
   static void analyzerSetContent(String type, int length) {
-    Logger.debug('设置解析内容: type=$type, length=$length', tag: _analyzerTag);
+    Logger.module(
+      DebugFlags.ruleKey,
+      '设置解析内容: type=$type, length=$length',
+      tag: _analyzerTag,
+    );
   }
 
   static void analyzerParseRule(String mode, String rule) {
-    Logger.debug('解析规则: mode=$mode, rule=$rule', tag: _analyzerTag);
+    Logger.module(
+      DebugFlags.ruleKey,
+      '解析规则: mode=$mode, rule=$rule',
+      tag: _analyzerTag,
+    );
   }
 
   static void analyzerParseResult(String result) {
-    Logger.debug('解析结果: $result', tag: _analyzerTag);
+    Logger.module(DebugFlags.ruleKey, '解析结果: $result', tag: _analyzerTag);
   }
 
   static void analyzerParseError(String rule, Object error) {
@@ -763,18 +840,27 @@ class LogHelper {
 
   // Database 相关日志
   static void dbQueryStart(String table, String operation) {
-    Logger.debug(
+    Logger.module(
+      DebugFlags.cacheKey,
       '数据库查询: table=$table, operation=$operation',
       tag: _databaseTag,
     );
   }
 
   static void dbQuerySuccess(String table, int count) {
-    Logger.debug('查询成功: table=$table, count=$count', tag: _databaseTag);
+    Logger.module(
+      DebugFlags.cacheKey,
+      '查询成功: table=$table, count=$count',
+      tag: _databaseTag,
+    );
   }
 
   static void dbInsertSuccess(String table, String id) {
-    Logger.debug('插入成功: table=$table, id=$id', tag: _databaseTag);
+    Logger.module(
+      DebugFlags.cacheKey,
+      '插入成功: table=$table, id=$id',
+      tag: _databaseTag,
+    );
   }
 
   static void dbError(String operation, Object error) {

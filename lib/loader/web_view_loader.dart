@@ -281,12 +281,12 @@ class WebViewLoader {
       if (urls.isNotEmpty) {
         LogHelper.debug(
           '[WebView] 捕获页面资源 ${urls.length} 个',
-          module: DebugFlags.rawHtmlKey,
+          module: DebugFlags.webViewKey,
         );
       }
       return urls;
     } catch (e) {
-      LogHelper.debug('[WebView] 捕获页面资源失败: $e', module: DebugFlags.rawHtmlKey);
+      LogHelper.debug('[WebView] 捕获页面资源失败: $e', module: DebugFlags.webViewKey);
       return const [];
     }
   }

@@ -449,7 +449,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ExpansionTile(
                   leading: const Icon(Icons.tune),
                   title: const Text('细分调试开关'),
-                  subtitle: const Text('按场景开启登录、网页 HTML、目录正文、翻页等调试信息'),
+                  subtitle: Text(
+                    '已开启 ${DebugFlags.values().values.where((v) => v).length}/${DebugFlags.options.length} 项，按场景开启登录、网页 HTML、目录、正文、翻页等调试信息',
+                  ),
                   initiallyExpanded: false,
                   childrenPadding: const EdgeInsets.only(bottom: 8),
                   children: [
@@ -626,7 +628,7 @@ class _SettingsPageState extends State<SettingsPage> {
           dense: true,
           secondary: Tooltip(
             message: option.tip,
-            child: const Icon(Icons.tune, size: 20),
+            child: Icon(_debugFlagIcon(option.key), size: 20),
           ),
           title: Text(option.title),
           subtitle: Text(option.tip),
@@ -639,6 +641,29 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     }
     return tiles;
+  }
+
+  IconData _debugFlagIcon(String key) {
+    return switch (key) {
+      DebugFlags.searchKey => Icons.search,
+      DebugFlags.bookInfoKey => Icons.menu_book,
+      DebugFlags.tocKey => Icons.list_alt,
+      DebugFlags.networkKey => Icons.public,
+      DebugFlags.webHtmlKey => Icons.html,
+      DebugFlags.parserKey => Icons.article,
+      DebugFlags.contentHtmlKey => Icons.description,
+      DebugFlags.rawHtmlKey => Icons.storage,
+      DebugFlags.ruleKey => Icons.rule,
+      DebugFlags.jsKey => Icons.code,
+      DebugFlags.webViewKey => Icons.web_asset,
+      DebugFlags.loginKey => Icons.login,
+      DebugFlags.readerKey => Icons.chrome_reader_mode,
+      DebugFlags.pageFlipKey => Icons.swipe,
+      DebugFlags.preloadKey => Icons.download_for_offline,
+      DebugFlags.ttsKey => Icons.record_voice_over,
+      DebugFlags.cacheKey => Icons.cached,
+      _ => Icons.tune,
+    };
   }
 
   void _showFontSizeDialog(BuildContext context) {

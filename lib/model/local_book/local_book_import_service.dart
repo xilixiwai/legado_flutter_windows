@@ -5,19 +5,15 @@ import 'package:path/path.dart' as p;
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../data/dao/book_dao.dart';
-import '../../data/dao/book_chapter_dao.dart';
 import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
-import '../../utils/path_utils.dart';
 
 class LocalBookImportService {
   final AppDatabase _db;
   late final BookDao _bookDao;
-  late final BookChapterDao _chapterDao;
 
   LocalBookImportService(this._db) {
     _bookDao = BookDao(_db);
-    _chapterDao = BookChapterDao(_db);
   }
 
   /// 选择并添加本地书籍（只保存文件路径，不做解析）

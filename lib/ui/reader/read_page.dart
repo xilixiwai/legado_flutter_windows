@@ -492,11 +492,13 @@ class _ReadPageState extends State<ReadPage> {
     } catch (_) {}
 
     _preloader.clearCache();
+    final shouldStopTts =
+        _ttsProvider.isPlaying ||
+        _ttsProvider.isPaused ||
+        _ttsProvider.isPreparing;
+    final shouldHideOverlay = LyricsOverlayService.isVisible;
     try {
       _ttsProvider.removeListener(_onTtsStateChanged);
-    } catch (_) {}
-    try {
-      _ttsProvider.stop();
     } catch (_) {}
     try {
       _readConfigProvider.removeListener(_onGlobalConfigChanged);
@@ -504,10 +506,38 @@ class _ReadPageState extends State<ReadPage> {
     try {
       DesktopMultiWindow.setMethodHandler(null);
     } catch (_) {}
-    if (LyricsOverlayService.isVisible) LyricsOverlayService.hide();
+    _cleanupNativeReaderResources(
+      stopTts: shouldStopTts,
+      hideOverlay: shouldHideOverlay,
+    );
     _focusNode.dispose();
     super.dispose();
     LogHelper.debug('[Reader] dispose 完成');
+  }
+
+  void _cleanupNativeReaderResources({
+    required bool stopTts,
+    required bool hideOverlay,
+  }) {
+    if (!stopTts && !hideOverlay) return;
+    unawaited(
+      Future<void>.delayed(Duration.zero, () async {
+        if (stopTts) {
+          try {
+            await _ttsProvider.stop();
+          } catch (e) {
+            LogHelper.warning('[Reader] 延后停止 TTS 失败', error: e);
+          }
+        }
+        if (hideOverlay) {
+          try {
+            await LyricsOverlayService.hide();
+          } catch (e) {
+            LogHelper.warning('[Reader] 延后关闭悬浮窗失败', error: e);
+          }
+        }
+      }),
+    );
   }
 
   /// 同步保存进度（用于 dispose 中，确保保存完成）

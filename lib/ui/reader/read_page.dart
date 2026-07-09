@@ -2905,6 +2905,7 @@ class _ReadPageState extends State<ReadPage> {
     _sessionStart = DateTime.now();
     _sessionWords = 0;
     _sessionDb = _db;
+    ReadingSessionDao(_db).ensureReady().catchError((_) {});
     _sessionTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _saveSession(),

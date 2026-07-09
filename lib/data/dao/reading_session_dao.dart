@@ -4,7 +4,7 @@ import '../database/app_database.dart';
 
 class ReadingSessionDao {
   final AppDatabase _db;
-  bool _tableEnsured = false;
+  static final Expando<Future<void>> _ensureFutures = Expando<Future<void>>();
 
   ReadingSessionDao(this._db);
 
@@ -28,8 +28,25 @@ class ReadingSessionDao {
     ORDER BY d DESC, w DESC
   ''';
 
+  Future<void> ensureReady() => _ensureTable();
+
   Future<void> _ensureTable() async {
-    if (_tableEnsured) return;
+    final existing = _ensureFutures[_db];
+    if (existing != null) {
+      await existing;
+      return;
+    }
+    final future = _ensureTableInternal();
+    _ensureFutures[_db] = future;
+    try {
+      await future;
+    } catch (_) {
+      _ensureFutures[_db] = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _ensureTableInternal() async {
     await _db.customStatement('''
       CREATE TABLE IF NOT EXISTS reading_sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,7 +60,6 @@ class ReadingSessionDao {
     ''');
     await _ensureBookNameColumn();
     await _ensureIsVisibleColumn();
-    _tableEnsured = true;
   }
 
   Future<void> _ensureBookNameColumn() async {

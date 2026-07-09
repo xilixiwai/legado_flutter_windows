@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/database/app_database.dart';
 import '../data/dao/subscription_source_dao.dart';
 import '../data/dao/subscription_article_dao.dart';
@@ -13,6 +14,7 @@ class SubscriptionProvider extends ChangeNotifier {
   static const _builtInSourceName =
       '\u6e90\u4ed3\u5e93(\u5b98\u65b9\u7eaf\u51c0)';
   static const _builtInSourceGroup = '\u6e90\u4ed3\u5e93';
+  static const _builtInSuppressedKey = 'subscription_builtin_source_suppressed';
 
   final AppDatabase _database;
   late final SubscriptionSourceDao _sourceDao;
@@ -74,6 +76,9 @@ class SubscriptionProvider extends ChangeNotifier {
   /// 添加订阅源
 
   Future<void> _ensureBuiltInSources() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_builtInSuppressedKey) ?? false) return;
+
     final existing = await _sourceDao.getSourceByUrl(_builtInSourceUrl);
     if (existing != null) return;
 
@@ -215,6 +220,9 @@ class SubscriptionProvider extends ChangeNotifier {
     LogHelper.info('[订阅源] 删除: $sourceUrl');
 
     try {
+      if (sourceUrl == _builtInSourceUrl) {
+        await _setBuiltInSuppressed(true);
+      }
       // 同时删除关联的文章
       await _articleDao.deleteArticlesBySource(sourceUrl);
       await _sourceDao.deleteSource(sourceUrl);
@@ -235,6 +243,32 @@ class SubscriptionProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  Future<bool> deleteAllSources() async {
+    LogHelper.info('[订阅源] 清空所有订阅源');
+
+    try {
+      await _setBuiltInSuppressed(true);
+      await _articleDao.deleteAllArticles();
+      await _sourceDao.deleteAllSources();
+      _articles.clear();
+      _currentSourceUrl = null;
+      await loadSources();
+      LogHelper.info('[订阅源] 清空所有订阅源成功');
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = '清空订阅源失败: $e';
+      LogHelper.error('[订阅源] 清空所有订阅源失败', error: e);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> _setBuiltInSuppressed(bool suppressed) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_builtInSuppressedKey, suppressed);
   }
 
   /// 启用/禁用订阅源

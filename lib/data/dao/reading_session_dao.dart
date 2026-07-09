@@ -157,6 +157,13 @@ class ReadingSessionDao {
     await _db.customStatement('UPDATE reading_sessions SET duration_ms = 0');
   }
 
+  Future<void> purgeHiddenSessions() async {
+    await _ensureTable();
+    await _db.customStatement(
+      'DELETE FROM reading_sessions WHERE is_visible = 0',
+    );
+  }
+
   /// 获取最近 N 天的每日统计
   Future<List<Map<String, dynamic>>> getDailyStats(int days) async {
     await _ensureTable();

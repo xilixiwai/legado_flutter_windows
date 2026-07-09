@@ -116,6 +116,14 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
         );
         if (ok) await _runStatsAction(dao.deleteAllSessions, '全部阅读记录已删除');
         break;
+      case 'purge_hidden':
+        final ok = await _confirmAction(
+          title: '彻底清理隐藏记录',
+          message: '会永久删除已从记录列表中移除的历史统计行，当前可见记录不会受影响。',
+          actionLabel: '清理',
+        );
+        if (ok) await _runStatsAction(dao.purgeHiddenSessions, '隐藏记录已清理');
+        break;
     }
   }
 
@@ -241,6 +249,15 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                 child: ListTile(
                   leading: Icon(Icons.delete_sweep),
                   title: Text('删除全部记录'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem(
+                value: 'purge_hidden',
+                child: ListTile(
+                  leading: Icon(Icons.cleaning_services),
+                  title: Text('彻底清理隐藏记录'),
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                 ),

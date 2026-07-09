@@ -96,6 +96,19 @@ class BookContentService {
     );
   }
 
+  @visibleForTesting
+  static String parseContentForTest({
+    required String content,
+    required ContentRule contentRule,
+    required String baseUrl,
+  }) {
+    return _parseContent(
+      content: content,
+      contentRule: contentRule,
+      baseUrl: baseUrl,
+    );
+  }
+
   /// 生成正文缓存 key
   @visibleForTesting
   static Future<PayActionResult> evaluatePayActionForTest({
@@ -1172,12 +1185,20 @@ return __decodedImageBytes;
 
       // 清理 HTML 标签，保留纯文本
       var cleaned = result;
+      if (cleaned.trim().isEmpty) {
+        cleaned = _fallbackContentContainerHtml(content);
+        if (cleaned.isNotEmpty) {
+          Logger.module('parser', '正文规则未命中，使用常见正文容器兜底', tag: 'Parser');
+        }
+      }
       if (cleaned.contains('<') && cleaned.contains('>')) {
         cleaned = _stripHtmlTags(cleaned);
       }
 
       final startBrowserRequests = rule.startBrowserRequests;
-      cleaned = TextSanitizer.sourceDisplayText(cleaned).trim();
+      cleaned = _cleanParsedContentText(
+        TextSanitizer.sourceDisplayText(cleaned),
+      );
       if (cleaned.isEmpty && startBrowserRequests.isNotEmpty) {
         cleaned = _formatStartBrowserRequests(startBrowserRequests);
       }
@@ -1391,7 +1412,8 @@ return __decodedImageBytes;
 
   static String _stripHtmlTags(String html) {
     try {
-      final document = html_parser.parse(html);
+      final normalizedHtml = _normalizeHtmlLineBreaks(html);
+      final document = html_parser.parse(normalizedHtml);
       document
           .querySelectorAll('script, style, noscript')
           .forEach((e) => e.remove());
@@ -1452,6 +1474,110 @@ return __decodedImageBytes;
     // 清理多余空行
     final result = cleaned.replaceAll(RegExp(r'\n\s*\n'), '\n\n').trim();
     return result;
+  }
+
+  static String _normalizeHtmlLineBreaks(String html) {
+    return html
+        .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(
+          RegExp(
+            r'</(?:p|div|section|article|li|h[1-6]|tr|blockquote)>',
+            caseSensitive: false,
+          ),
+          '\n',
+        )
+        .replaceAll(
+          RegExp(
+            r'<(?:p|div|section|article|li|h[1-6]|tr|blockquote)(?:\s[^>]*)?>',
+            caseSensitive: false,
+          ),
+          '\n',
+        );
+  }
+
+  static String _fallbackContentContainerHtml(String html) {
+    if (html.trim().isEmpty) return '';
+    try {
+      final document = html_parser.parse(html);
+      const selectors = [
+        '#nr1',
+        '#nr',
+        '.nr_nr',
+        '#content',
+        '#chaptercontent',
+        '#chapter_content',
+        '.chapter-content',
+        '.chapterContent',
+        '.page-content',
+        '.read-content',
+        '.content',
+        'article',
+      ];
+      for (final selector in selectors) {
+        final element = document.querySelector(selector);
+        if (element == null) continue;
+        element.querySelectorAll('script, style, noscript').forEach((e) {
+          e.remove();
+        });
+        final text = element.text.replaceAll(RegExp(r'\s+'), '');
+        if (text.length >= 20) return element.innerHtml;
+      }
+    } catch (e) {
+      Logger.module('parser', '正文容器兜底解析失败: $e', tag: 'Parser');
+    }
+    return '';
+  }
+
+  static String _cleanParsedContentText(String text) {
+    final lines = text
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n');
+    final cleaned = <String>[];
+    var previousBlank = false;
+
+    for (final rawLine in lines) {
+      var line = rawLine
+          .replaceAll('\u00a0', ' ')
+          .replaceAll(RegExp(r'[ \t　]+'), ' ')
+          .trim();
+      line = line.replaceAll(
+        RegExp(r'\s*[\(（]第\s*\d+\s*/\s*\d+\s*页[\)）]\s*'),
+        '',
+      );
+      if (_isBoilerplateContentLine(line)) continue;
+
+      if (line.isEmpty) {
+        if (!previousBlank && cleaned.isNotEmpty) {
+          cleaned.add('');
+          previousBlank = true;
+        }
+        continue;
+      }
+
+      cleaned.add(line);
+      previousBlank = false;
+    }
+
+    while (cleaned.isNotEmpty && cleaned.last.isEmpty) {
+      cleaned.removeLast();
+    }
+    return cleaned.join('\n').trim();
+  }
+
+  static bool _isBoilerplateContentLine(String line) {
+    if (line.isEmpty) return false;
+    final compact = line.replaceAll(RegExp(r'\s+'), '');
+    if (compact.isEmpty) return false;
+    final boilerplatePatterns = [
+      RegExp(r'^最新网址[:：]', caseSensitive: false),
+      RegExp(r'加入书架.*看书不迷路'),
+      RegExp(r'标记书签.*方便阅读'),
+      RegExp(r'本章未完.*下一页继续阅读'),
+      RegExp(r'百度搜索.*全集.*下载'),
+      RegExp(r'佰度搜索.*全集.*下载'),
+    ];
+    return boilerplatePatterns.any((pattern) => pattern.hasMatch(compact));
   }
 
   /// 获取漫画章节图片列表

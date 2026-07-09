@@ -166,6 +166,78 @@ void main() {
       expect(title, '第十二章 新标题');
     });
 
+    test(
+      'preserves paragraph and br line breaks when parsing html content',
+      () {
+        final content = BookContentService.parseContentForTest(
+          content: '''
+          <div id="content">
+            <p>第一段正文。</p>
+            <p>第二段正文。<br>第三行正文。</p>
+            <script>window.ad = '广告';</script>
+          </div>
+        ''',
+          contentRule: const ContentRule(content: '#content@html'),
+          baseUrl: 'https://example.com/chapter.html',
+        );
+
+        expect(content, contains('第一段正文。'));
+        expect(content, contains('第二段正文。'));
+        expect(content, contains('第三行正文。'));
+        expect(content, isNot(contains('第一段正文。第二段正文。')));
+        expect(content, isNot(contains('广告')));
+      },
+    );
+
+    test('cleans common mobile novel boilerplate from content container', () {
+      final content = BookContentService.parseContentForTest(
+        content: '''
+          <div id="nr1">
+            <div style="text-align:center"><a>加入书架,看书不迷路(需注册)</a></div>
+            <div id="center_tip"><b>最新网址：wap.ujxsw.org</b></div>
+            &nbsp;&nbsp;&nbsp;&nbsp;第2章 惊动十八祖！ (第1/3页)<br /><br />
+            &nbsp;&nbsp;&nbsp;&nbsp;第一段正文。<br />
+            <br />&nbsp;&nbsp;&nbsp;&nbsp;第二段正文。<br /><br />
+            &nbsp;&nbsp;&nbsp;&nbsp;（本章未完，请点击下一页继续阅读）<br /><br />
+            &nbsp;&nbsp;&nbsp;&nbsp;佰度搜索 【悠久小說網 ＷＷＷ.ＵＪХＳw．ＮＥＴ】 全集TXT电子书免费下载！
+            <div style="text-align:center"><a>『&nbsp;标记书签，方便阅读&nbsp;』</a></div>
+          </div>
+        ''',
+        contentRule: const ContentRule(content: '#nr1@html'),
+        baseUrl: 'http://wap.ujxsw.org/read/27887/17364589.html',
+      );
+
+      expect(content, contains('第2章 惊动十八祖！'));
+      expect(content, contains('第一段正文。'));
+      expect(content, contains('第二段正文。'));
+      expect(content, isNot(contains('第1/3页')));
+      expect(content, isNot(contains('加入书架')));
+      expect(content, isNot(contains('最新网址')));
+      expect(content, isNot(contains('本章未完')));
+      expect(content, isNot(contains('佰度搜索')));
+      expect(content, isNot(contains('标记书签')));
+    });
+
+    test('falls back to common content container when rule misses', () {
+      final content = BookContentService.parseContentForTest(
+        content: '''
+          <html><body>
+            <div class="header">开局签到荒古圣体</div>
+            <div id="nr1">
+              <p>第一段有效正文，需要足够长才能通过兜底阈值。</p>
+              <p>第二段有效正文，继续补足字符长度。</p>
+            </div>
+          </body></html>
+        ''',
+        contentRule: const ContentRule(content: '.missing-content@html'),
+        baseUrl: 'http://wap.ujxsw.org/read/27887/17364589.html',
+      );
+
+      expect(content, contains('第一段有效正文'));
+      expect(content, contains('第二段有效正文'));
+      expect(content, isNot(contains('开局签到荒古圣体')));
+    });
+
     test('extracts multiple next content urls with inline js rule', () {
       final urls = BookContentService.nextContentUrlsForTest(
         content: '''
@@ -190,6 +262,23 @@ result''',
         'https://www.banzhu66666666.net/55/55057/9554_2.html',
         'https://www.banzhu66666666.net/55/55057/9554_3.html',
       ]);
+    });
+
+    test('extracts ujxsw mobile next page url from pb_next link', () {
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <div class="page">
+            <a href="/read/27887/17364589_2.html" id="pb_next">下一页</a>
+          </div>
+        ''',
+        contentRule: const ContentRule(
+          content: '#nr1@html',
+          nextContentUrl: '#pb_next@href',
+        ),
+        baseUrl: 'http://wap.ujxsw.org/read/27887/17364589.html',
+      );
+
+      expect(urls, ['http://wap.ujxsw.org/read/27887/17364589_2.html']);
     });
 
     test('normalizes direct relative payAction URL', () async {

@@ -306,12 +306,41 @@ class ChapterProvider extends ChangeNotifier {
   Future<dynamic> _findSource(String origin) async {
     try {
       final dao = BookSourceDao(_database);
-      return await dao.getBookSourceByUrl(origin);
+      final exact = await dao.getBookSourceByUrl(origin);
+      if (exact != null) return exact;
+
+      final originBaseUrl = _normalizeSourceLookupUrl(origin);
+      final sources = await dao.getAllBookSources();
+      for (final source in sources) {
+        if (_normalizeSourceLookupUrl(source.bookSourceUrl) == originBaseUrl) {
+          LogHelper.info(
+            '[ChapterProvider] 书源后缀兼容匹配: origin=$origin -> ${source.bookSourceUrl}',
+          );
+          return source;
+        }
+      }
+      return null;
     } catch (e) {
       LogHelper.error('[ChapterProvider] 查找书源失败: $origin', error: e);
       return null;
     }
   }
+
+  static String _normalizeSourceLookupUrl(String url) {
+    var value = url.trim();
+    final hashIndex = value.indexOf('##');
+    if (hashIndex > 0) {
+      value = value.substring(0, hashIndex).trim();
+    }
+    while (value.endsWith('/') && value.length > 1) {
+      value = value.substring(0, value.length - 1);
+    }
+    return value.toLowerCase();
+  }
+
+  @visibleForTesting
+  static String normalizeSourceLookupUrlForTest(String url) =>
+      _normalizeSourceLookupUrl(url);
 
   Future<void> _persistSourceVariables(
     BookSource source,

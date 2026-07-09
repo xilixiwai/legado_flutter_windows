@@ -18,6 +18,8 @@ class ChapterPreloader {
   BookSource? _source;
   Book? _book;
   CacheDao? _cacheDao;
+  Future<void> Function(Map<String, String> variables)?
+  _onSourceVariablesStored;
   bool _preloadDisabled = false;
 
   void configure({
@@ -25,10 +27,13 @@ class ChapterPreloader {
     required Book book,
     CacheDao? cacheDao,
     int preloadCount = 3,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) {
     _source = source;
     _book = book;
     _cacheDao = cacheDao;
+    _onSourceVariablesStored = onSourceVariablesStored;
     _maxPreloadCount = preloadCount.clamp(1, 10);
     _preloadDisabled = SourceTypeUtils.isVideoBook(book: book, source: source);
   }
@@ -61,6 +66,7 @@ class ChapterPreloader {
         book: _book!,
         chapter: chapter,
         cacheDao: _cacheDao,
+        onSourceVariablesStored: _onSourceVariablesStored,
       );
 
       if (content != null && content.isNotEmpty) {
@@ -254,6 +260,7 @@ class ChapterPreloader {
           book: _book!,
           chapter: chapter,
           cacheDao: cacheDao,
+          onSourceVariablesStored: _onSourceVariablesStored,
         );
         if (content != null && content.isNotEmpty) {
           downloaded++;

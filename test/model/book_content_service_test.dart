@@ -96,6 +96,31 @@ void main() {
     test('keeps content when replaceRegex is empty', () {
       expect(BookContentService.applyReplaceRegexForTest('正文', ''), '正文');
     });
+
+    test(
+      'captures source-scoped variables from content rule JS',
+      () {
+        const source = BookSource(
+          bookSourceUrl: 'https://example.com',
+          bookSourceName: 'content source',
+          variable: '{"token":"old"}',
+        );
+
+        final variables = BookContentService.parseContentSourceVariablesForTest(
+          content: '<html><body>demo</body></html>',
+          contentRule: const ContentRule(
+            content:
+                '@js:var old = source.getVariable("token"); source.putVariable("token", old + "-new"); return "正文";',
+          ),
+          baseUrl: 'https://example.com/chapter/1',
+          source: source,
+        );
+
+        expect(variables, {'token': 'old-new'});
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
     test('extracts video urls from formatted startBrowser content', () {
       final urls = BookContentService.extractVideoUrls(
         '视频地址：https://vod.example.com/episode/index.m3u8?token=abc',

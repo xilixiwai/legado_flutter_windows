@@ -16,6 +16,7 @@ import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/source_type_utils.dart';
+import '../utils/source_variable_utils.dart';
 import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
@@ -23,10 +24,22 @@ import 'analyze_url.dart';
 class _ParsedContent {
   final String text;
   final List<JsStartBrowserRequest> startBrowserRequests;
+  final Map<String, String> sourceVariables;
 
   const _ParsedContent({
     required this.text,
     required this.startBrowserRequests,
+    this.sourceVariables = const {},
+  });
+}
+
+class _NextContentUrls {
+  final List<String> urls;
+  final Map<String, String> sourceVariables;
+
+  const _NextContentUrls({
+    this.urls = const [],
+    this.sourceVariables = const {},
   });
 }
 
@@ -67,7 +80,7 @@ class BookContentService {
       content: content,
       contentRule: contentRule,
       baseUrl: baseUrl,
-    );
+    ).urls;
   }
 
   @visibleForTesting
@@ -107,6 +120,21 @@ class BookContentService {
       contentRule: contentRule,
       baseUrl: baseUrl,
     );
+  }
+
+  @visibleForTesting
+  static Map<String, String> parseContentSourceVariablesForTest({
+    required String content,
+    required ContentRule contentRule,
+    required String baseUrl,
+    required BookSource source,
+  }) {
+    return _parseContentResult(
+      content: content,
+      contentRule: contentRule,
+      baseUrl: baseUrl,
+      sourceMap: _sourceToJsMap(source),
+    ).sourceVariables;
   }
 
   /// 生成正文缓存 key
@@ -276,6 +304,8 @@ return __decodedImageBytes;
     required Book book,
     required BookChapter chapter,
     required CacheDao cacheDao,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     final rawHtml = await getCachedRawHtml(
       bookUrl: book.bookUrl,
@@ -289,19 +319,34 @@ return __decodedImageBytes;
 
     final bookMap = _bookToJsMap(book);
     final chapterMap = _chapterToJsMap(chapter);
+    var effectiveSource = source;
+    var sourceMap = _sourceToJsMap(effectiveSource);
+
+    Future<void> applySourceVariables(Map<String, String> variables) async {
+      if (variables.isEmpty) return;
+      final merged = SourceVariableUtils.merge(
+        effectiveSource.variable,
+        variables,
+      );
+      effectiveSource = effectiveSource.copyWith(variable: merged);
+      sourceMap = _sourceToJsMap(effectiveSource);
+      await onSourceVariablesStored?.call(variables);
+    }
 
     // 按分页符拆分，逐页重新解析
     final pages = rawHtml.split('\n<!--PAGE_BREAK-->\n');
     final contentParts = <String>[];
     for (final pageHtml in pages) {
-      final parsed = _parseContent(
+      final parsed = _parseContentResult(
         content: pageHtml,
         contentRule: contentRule,
         baseUrl: chapter.url,
         bookMap: bookMap,
         chapterMap: chapterMap,
+        sourceMap: sourceMap,
       );
-      if (parsed.isNotEmpty) contentParts.add(parsed);
+      await applySourceVariables(parsed.sourceVariables);
+      if (parsed.text.isNotEmpty) contentParts.add(parsed.text);
     }
 
     if (contentParts.isEmpty) return null;
@@ -317,6 +362,8 @@ return __decodedImageBytes;
     CacheDao? cacheDao,
     bool forceRefresh = false,
     ValueChanged<BookChapter>? onChapterUpdated,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     Logger.module('cache', '获取章节内容: ${chapter.title}', tag: 'Cache');
 
@@ -347,6 +394,7 @@ return __decodedImageBytes;
       chapter: chapter,
       cacheDao: cacheDao,
       onChapterUpdated: onChapterUpdated,
+      onSourceVariablesStored: onSourceVariablesStored,
     );
 
     _inflightRequests[inflightKey] = future;
@@ -363,6 +411,8 @@ return __decodedImageBytes;
     required BookChapter chapter,
     CacheDao? cacheDao,
     ValueChanged<BookChapter>? onChapterUpdated,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     final contentRule = source.contentRule;
     if (contentRule == null) {
@@ -396,6 +446,24 @@ return __decodedImageBytes;
     // 构建 book/chapter Map 供 JS 规则使用
     final bookMap = _bookToJsMap(book);
     final chapterMap = _chapterToJsMap(chapter);
+    var effectiveSource = source;
+    var sourceMap = _sourceToJsMap(effectiveSource);
+
+    Future<void> applySourceVariables(Map<String, String> variables) async {
+      if (variables.isEmpty) return;
+      final merged = SourceVariableUtils.merge(
+        effectiveSource.variable,
+        variables,
+      );
+      effectiveSource = effectiveSource.copyWith(variable: merged);
+      sourceMap = _sourceToJsMap(effectiveSource);
+      await onSourceVariablesStored?.call(variables);
+      Logger.module(
+        'parser',
+        'ContentRule stored source variables: ${variables.keys.toList()}',
+        tag: 'Parser',
+      );
+    }
 
     // 使用 AnalyzeUrl 解析章节 URL 配置
     final contentParts = <String>[];
@@ -418,7 +486,7 @@ return __decodedImageBytes;
         final currentAnalyzeUrl = AnalyzeUrl(
           rawUrl: currentUrl,
           baseUrl: book.bookUrl,
-          headerMap: _headersForRequest(source, currentUrl),
+          headerMap: _headersForRequest(effectiveSource, currentUrl),
           bookInfo: bookMap,
           chapterInfo: chapterMap,
         );
@@ -447,7 +515,7 @@ return __decodedImageBytes;
         }
 
         final debugHtmlFile = await _saveDebugHtml(
-          sourceName: source.bookSourceName,
+          sourceName: effectiveSource.bookSourceName,
           bookName: book.name,
           chapterTitle: chapter.title,
           requestUrl: currentUrl,
@@ -461,7 +529,7 @@ return __decodedImageBytes;
           debugHtmlFiles.add(debugHtmlFile);
         }
         if (_isLoginRequiredResponse(
-          source: source,
+          source: effectiveSource,
           url: currentAnalyzeUrl.url,
           body: response,
           headers: currentAnalyzeUrl.headers,
@@ -483,6 +551,7 @@ return __decodedImageBytes;
             baseUrl: currentAnalyzeUrl.url,
             bookMap: bookMap,
             chapterMap: chapterMap,
+            sourceMap: sourceMap,
           );
           if (parsedTitle.isNotEmpty && parsedTitle != chapter.title) {
             final updatedChapter = chapter.copyWith(title: parsedTitle);
@@ -518,7 +587,9 @@ return __decodedImageBytes;
           baseUrl: currentAnalyzeUrl.url,
           bookMap: bookMap,
           chapterMap: chapterMap,
+          sourceMap: sourceMap,
         );
+        await applySourceVariables(parsedContent.sourceVariables);
         final pageContent = parsedContent.text;
 
         if (pageContent.isNotEmpty) {
@@ -531,11 +602,16 @@ return __decodedImageBytes;
         }
 
         // 检查是否有下一页内容
-        final nextUrls = _getNextContentUrls(
+        final nextUrlsResult = _getNextContentUrls(
           content: response,
           contentRule: contentRule,
           baseUrl: currentAnalyzeUrl.url,
+          bookMap: bookMap,
+          chapterMap: chapterMap,
+          sourceMap: sourceMap,
         );
+        await applySourceVariables(nextUrlsResult.sourceVariables);
+        final nextUrls = nextUrlsResult.urls;
 
         if (nextUrls.isEmpty) {
           break;
@@ -561,7 +637,7 @@ return __decodedImageBytes;
               final nextAnalyzeUrl = AnalyzeUrl(
                 rawUrl: url,
                 baseUrl: book.bookUrl,
-                headerMap: _headersForRequest(source, url),
+                headerMap: _headersForRequest(effectiveSource, url),
                 bookInfo: bookMap,
                 chapterInfo: chapterMap,
               );
@@ -575,7 +651,7 @@ return __decodedImageBytes;
                   : await nextAnalyzeUrl.request();
               if (extraResponse != null) {
                 final debugHtmlFile = await _saveDebugHtml(
-                  sourceName: source.bookSourceName,
+                  sourceName: effectiveSource.bookSourceName,
                   bookName: book.name,
                   chapterTitle: chapter.title,
                   requestUrl: url,
@@ -589,7 +665,7 @@ return __decodedImageBytes;
                   debugHtmlFiles.add(debugHtmlFile);
                 }
                 if (_isLoginRequiredResponse(
-                  source: source,
+                  source: effectiveSource,
                   url: nextAnalyzeUrl.url,
                   body: extraResponse,
                   headers: nextAnalyzeUrl.headers,
@@ -603,7 +679,9 @@ return __decodedImageBytes;
                   baseUrl: nextAnalyzeUrl.url,
                   bookMap: bookMap,
                   chapterMap: chapterMap,
+                  sourceMap: sourceMap,
                 );
+                await applySourceVariables(parsedExtraContent.sourceVariables);
                 final extraContent = parsedExtraContent.text;
                 if (extraContent.isNotEmpty) {
                   contentParts.add(extraContent);
@@ -813,6 +891,7 @@ return __decodedImageBytes;
     required String baseUrl,
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
+    Map<String, String>? sourceMap,
   }) {
     return _parseContentResult(
       content: content,
@@ -820,6 +899,7 @@ return __decodedImageBytes;
       baseUrl: baseUrl,
       bookMap: bookMap,
       chapterMap: chapterMap,
+      sourceMap: sourceMap,
     ).text;
   }
 
@@ -1072,6 +1152,7 @@ return __decodedImageBytes;
     required String baseUrl,
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
+    Map<String, String>? sourceMap,
   }) {
     final titleRule = contentRule.title;
     if (content.isEmpty || titleRule == null || titleRule.trim().isEmpty) {
@@ -1082,6 +1163,7 @@ return __decodedImageBytes;
       rule.setContent(content);
       if (bookMap != null) rule.setBook(bookMap);
       if (chapterMap != null) rule.setChapter(chapterMap);
+      if (sourceMap != null) rule.setSource(sourceMap);
       return TextSanitizer.sourceDisplayText(rule.getString(titleRule)).trim();
     } catch (e, stackTrace) {
       Logger.warning(
@@ -1166,6 +1248,7 @@ return __decodedImageBytes;
     required String baseUrl,
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
+    Map<String, String>? sourceMap,
   }) {
     try {
       final rule = AnalyzeRule(baseUrl: baseUrl);
@@ -1174,6 +1257,7 @@ return __decodedImageBytes;
       // 注入 book/chapter 对象供 JS 规则使用
       if (bookMap != null) rule.setBook(bookMap);
       if (chapterMap != null) rule.setChapter(chapterMap);
+      if (sourceMap != null) rule.setSource(sourceMap);
 
       final contentRuleStr = contentRule.content;
       if (contentRuleStr == null || contentRuleStr.isEmpty) {
@@ -1207,6 +1291,7 @@ return __decodedImageBytes;
       return _ParsedContent(
         text: cleaned,
         startBrowserRequests: startBrowserRequests,
+        sourceVariables: rule.storedSourceVariables,
       );
     } catch (e, stackTrace) {
       Logger.error('解析内容失败', tag: 'Parser', error: e, stackTrace: stackTrace);
@@ -1256,14 +1341,17 @@ return __decodedImageBytes;
     }
   }
 
-  static List<String> _getNextContentUrls({
+  static _NextContentUrls _getNextContentUrls({
     required String content,
     required ContentRule contentRule,
     required String baseUrl,
+    Map<String, String>? bookMap,
+    Map<String, String>? chapterMap,
+    Map<String, String>? sourceMap,
   }) {
     if (contentRule.nextContentUrl == null ||
         contentRule.nextContentUrl!.isEmpty) {
-      return [];
+      return const _NextContentUrls();
     }
 
     final ruleStr = contentRule.nextContentUrl!;
@@ -1280,13 +1368,16 @@ return __decodedImageBytes;
               .where((u) => u.isNotEmpty)
               .map((u) => _getAbsoluteUrl(u, baseUrl))
               .toList();
-          return urls;
+          return _NextContentUrls(urls: urls);
         } catch (e) {
           Logger.warning('解析URL数组失败: $ruleStr', tag: 'Parser', error: e);
         }
       }
 
       // 单个URL
+      if (bookMap != null) rule.setBook(bookMap);
+      if (chapterMap != null) rule.setChapter(chapterMap);
+      if (sourceMap != null) rule.setSource(sourceMap);
       var listUrls = _normalizeNextContentUrls(
         rule.getStringList(ruleStr),
         baseUrl,
@@ -1302,18 +1393,26 @@ return __decodedImageBytes;
         }
       }
       if (listUrls.isNotEmpty) {
-        return listUrls;
+        return _NextContentUrls(
+          urls: listUrls,
+          sourceVariables: rule.storedSourceVariables,
+        );
       }
 
       final nextUrl = rule.getString(ruleStr, isUrl: true);
 
       if (nextUrl.isEmpty) {
-        return [];
+        return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
       }
 
       final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
-      if (absoluteUrl == baseUrl) return [];
-      return [absoluteUrl];
+      if (absoluteUrl == baseUrl) {
+        return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
+      }
+      return _NextContentUrls(
+        urls: [absoluteUrl],
+        sourceVariables: rule.storedSourceVariables,
+      );
     } catch (e, stackTrace) {
       Logger.error(
         '解析下一页内容URL失败',
@@ -1321,7 +1420,7 @@ return __decodedImageBytes;
         error: e,
         stackTrace: stackTrace,
       );
-      return [];
+      return const _NextContentUrls();
     }
   }
 

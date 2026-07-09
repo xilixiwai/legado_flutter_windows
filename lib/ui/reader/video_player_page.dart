@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:webview_windows/webview_windows.dart';
 
 import '../../data/dao/book_dao.dart';
+import '../../data/dao/book_source_dao.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/entities/book.dart';
@@ -18,6 +19,7 @@ import '../../providers/book_source_provider.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_type_utils.dart';
+import '../../utils/source_variable_utils.dart';
 import '../../utils/text_sanitizer.dart';
 
 class VideoPlayerPage extends StatefulWidget {
@@ -117,6 +119,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         source: source,
         book: widget.book,
         cacheDao: _cacheDao,
+        onSourceVariablesStored: _persistSourceVariables,
       );
       final validChapters = chapters
           .where((chapter) => !chapter.isVolume && chapter.url.isNotEmpty)
@@ -137,6 +140,28 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     } catch (e, stackTrace) {
       LogHelper.error('[Video] 初始化播放器失败', error: e, stackTrace: stackTrace);
       _setError('播放器初始化失败：$e');
+    }
+  }
+
+  Future<void> _persistSourceVariables(Map<String, String> variables) async {
+    if (variables.isEmpty) return;
+    final source = _source ?? widget.source;
+    final database = _database;
+    if (source == null || database == null) return;
+    try {
+      final dao = BookSourceDao(database);
+      final latest = await dao.getBookSourceByUrl(source.bookSourceUrl);
+      final merged = SourceVariableUtils.merge(
+        latest?.variable ?? source.variable,
+        variables,
+      );
+      await dao.updateBookSourceVariable(source.bookSourceUrl, merged);
+      _source = source.copyWith(variable: merged);
+      LogHelper.debug(
+        '[Video] 已持久化书源变量: ${source.bookSourceName}, keys=${variables.keys.toList()}',
+      );
+    } catch (e) {
+      LogHelper.warning('[Video] 持久化书源变量失败: ${source.bookSourceUrl}', error: e);
     }
   }
 
@@ -185,6 +210,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         chapter: chapter,
         cacheDao: _cacheDao,
         forceRefresh: forceRefresh,
+        onSourceVariablesStored: _persistSourceVariables,
       );
       final urls = BookContentService.extractVideoUrls(content);
       final fallback = SourceTypeUtils.looksLikeVideoUrl(chapter.url)

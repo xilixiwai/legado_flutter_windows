@@ -15,6 +15,7 @@ import '../../data/entities/book_chapter.dart';
 import '../../data/entities/replace_rule.dart';
 import '../../data/database/app_database.dart'
     hide Book, BookSource, Bookmark, ReplaceRule;
+import '../../data/dao/book_source_dao.dart';
 import '../../data/dao/book_toc_rule_dao.dart';
 import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_chapter_dao.dart';
@@ -45,6 +46,7 @@ import '../../model/temp_progress_manager.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
+import '../../utils/source_variable_utils.dart';
 import 'tts_control_bar.dart';
 import 'lyrics_overlay.dart';
 
@@ -184,6 +186,7 @@ class _ReadPageState extends State<ReadPage> {
   final FocusNode _focusNode = FocusNode();
   final ChapterPreloader _preloader = ChapterPreloader();
   CacheDao? _cacheDao;
+  BookSource? _runtimeSource;
   int _lastPreloadIndex = -1; // 上次触发预加载的章节索引，避免重复触发
 
   // ═══════════════════════════════════════════════════════════
@@ -288,9 +291,35 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   String? get _replaceRuleSourceUrl {
-    final sourceUrl = widget.source?.bookSourceUrl;
+    final sourceUrl = _activeSource?.bookSourceUrl;
     if (sourceUrl != null && sourceUrl.isNotEmpty) return sourceUrl;
     return widget.book.origin.isNotEmpty ? widget.book.origin : null;
+  }
+
+  BookSource? get _activeSource => _runtimeSource ?? widget.source;
+
+  Future<void> _persistSourceVariables(Map<String, String> variables) async {
+    if (variables.isEmpty) return;
+    final source = _activeSource;
+    if (source == null) return;
+    try {
+      final dao = BookSourceDao(_db);
+      final latest = await dao.getBookSourceByUrl(source.bookSourceUrl);
+      final merged = SourceVariableUtils.merge(
+        latest?.variable ?? source.variable,
+        variables,
+      );
+      await dao.updateBookSourceVariable(source.bookSourceUrl, merged);
+      _runtimeSource = source.copyWith(variable: merged);
+      LogHelper.debug(
+        '[Reader] 已持久化正文书源变量: ${source.bookSourceName}, keys=${variables.keys.toList()}',
+      );
+    } catch (e) {
+      LogHelper.warning(
+        '[Reader] 持久化正文书源变量失败: ${source.bookSourceUrl}',
+        error: e,
+      );
+    }
   }
 
   int _currentPageIndex = 0;
@@ -527,22 +556,25 @@ class _ReadPageState extends State<ReadPage> {
       _cacheDao = CacheDao(db);
 
       // 配置章节预加载器（仅在线书源生效）
-      if (widget.source != null) {
+      final initialSource = _activeSource;
+      if (initialSource != null) {
         _preloader.configure(
-          source: widget.source!,
+          source: initialSource,
           book: widget.book,
           cacheDao: _cacheDao,
           preloadCount: _config.preloadCount,
+          onSourceVariablesStored: _persistSourceVariables,
         );
       }
 
       // 在线书源：加载 BookChapter 列表
-      if (widget.source != null) {
+      if (initialSource != null) {
         try {
           _onlineChapters = await BookChapterListService.getChapterList(
-            source: widget.source!,
+            source: initialSource,
             book: widget.book,
             cacheDao: _cacheDao,
+            onSourceVariablesStored: _persistSourceVariables,
           );
         } catch (e) {
           LogHelper.error('[Reader] 获取目录失败', error: e);
@@ -952,7 +984,7 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 当前章节是否需要显示书源付费动作入口
   bool get _canRunCurrentChapterPayAction {
-    final source = widget.source;
+    final source = _activeSource;
     final chapters = _onlineChapters;
     if (source == null || chapters == null) return false;
     if (_currentChapterIndex < 0 || _currentChapterIndex >= chapters.length) {
@@ -965,7 +997,7 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   Future<void> _runCurrentChapterPayAction() async {
-    final source = widget.source;
+    final source = _activeSource;
     final chapters = _onlineChapters;
     if (source == null || chapters == null || !_canRunCurrentChapterPayAction) {
       return;
@@ -1043,7 +1075,8 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   Future<void> _refreshChapterListAfterPayAction(BookChapter chapter) async {
-    if (widget.source == null) return;
+    final source = _activeSource;
+    if (source == null) return;
     _preloader.invalidate(chapter);
     if (_cacheDao != null) {
       await BookContentService.deleteContentCache(
@@ -1054,10 +1087,11 @@ class _ReadPageState extends State<ReadPage> {
     }
     BookChapterListService.clearCache(widget.book.bookUrl);
     _onlineChapters = await BookChapterListService.getChapterList(
-      source: widget.source!,
+      source: source,
       book: widget.book,
       cacheDao: _cacheDao,
       forceRefresh: true,
+      onSourceVariablesStored: _persistSourceVariables,
     );
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -1071,7 +1105,8 @@ class _ReadPageState extends State<ReadPage> {
     if (_onlineChapters == null ||
         _currentChapterIndex >= _onlineChapters!.length)
       return;
-    if (widget.source == null || _cacheDao == null) return;
+    final source = _activeSource;
+    if (source == null || _cacheDao == null) return;
     final chapter = _onlineChapters![_currentChapterIndex];
 
     setState(() {
@@ -1080,10 +1115,11 @@ class _ReadPageState extends State<ReadPage> {
     });
     try {
       final parsed = await BookContentService.reparseFromRawHtml(
-        source: widget.source!,
+        source: source,
         book: widget.book,
         chapter: chapter,
         cacheDao: _cacheDao!,
+        onSourceVariablesStored: _persistSourceVariables,
       );
       if (parsed == null || parsed.isEmpty) {
         if (mounted) {
@@ -1221,12 +1257,13 @@ class _ReadPageState extends State<ReadPage> {
             );
             content =
                 await BookContentService.getContent(
-                  source: widget.source!,
+                  source: _activeSource!,
                   book: widget.book,
                   chapter: onlineChapter,
                   cacheDao: _cacheDao,
                   forceRefresh: forceRefresh,
                   onChapterUpdated: _applyOnlineChapterUpdate,
+                  onSourceVariablesStored: _persistSourceVariables,
                 ) ??
                 '';
           } catch (e) {
@@ -1629,15 +1666,17 @@ class _ReadPageState extends State<ReadPage> {
 
   Future<String> _readChapterContentForPreview(int chapterIndex) async {
     if (_onlineChapters != null && chapterIndex < _onlineChapters!.length) {
-      if (widget.source == null) return '';
+      final source = _activeSource;
+      if (source == null) return '';
       final onlineChapter = _onlineChapters![chapterIndex];
       final cached = _preloader.getCachedContent(onlineChapter);
       if (cached != null && cached.isNotEmpty) return cached;
       return await BookContentService.getContent(
-            source: widget.source!,
+            source: source,
             book: widget.book,
             chapter: onlineChapter,
             cacheDao: _cacheDao,
+            onSourceVariablesStored: _persistSourceVariables,
           ) ??
           '';
     }
@@ -1731,7 +1770,8 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 触发后续章节预加载（仅在线书源生效，内容写入持久化缓存）
   void _triggerPreload() {
-    if (widget.source == null) return;
+    final source = _activeSource;
+    if (source == null) return;
     if (_onlineChapters == null || _onlineChapters!.isEmpty) return;
 
     // 同一章节不重复触发预加载
@@ -1744,9 +1784,10 @@ class _ReadPageState extends State<ReadPage> {
     // 预加载在后台执行，不阻塞 UI
     Future.microtask(() {
       _preloader.configure(
-        source: widget.source!,
+        source: source,
         book: widget.book,
         cacheDao: _cacheDao,
+        onSourceVariablesStored: _persistSourceVariables,
       );
       _preloader.preloadNextChapters(_onlineChapters!, _currentChapterIndex);
     });
@@ -3656,10 +3697,11 @@ class _ReadPageState extends State<ReadPage> {
             } else {
               content =
                   await BookContentService.getContent(
-                    source: widget.source!,
+                    source: _activeSource!,
                     book: widget.book,
                     chapter: onlineChapter,
                     cacheDao: _cacheDao,
+                    onSourceVariablesStored: _persistSourceVariables,
                   ) ??
                   '';
               // 网络请求后立即检查取消，避免长时间等待
@@ -4022,7 +4064,7 @@ class _ReadPageState extends State<ReadPage> {
       context,
       MaterialPageRoute(
         builder: (context) =>
-            BookInfoPage(bookUrl: widget.book.bookUrl, source: widget.source),
+            BookInfoPage(bookUrl: widget.book.bookUrl, source: _activeSource),
       ),
     );
   }
@@ -4093,13 +4135,15 @@ class _ReadPageState extends State<ReadPage> {
           }
 
           // 预加载数量变化时重新配置预加载器
+          final source = _activeSource;
           if (originalConfig.preloadCount != newConfig.preloadCount &&
-              widget.source != null) {
+              source != null) {
             _preloader.configure(
-              source: widget.source!,
+              source: source,
               book: widget.book,
               cacheDao: _cacheDao,
               preloadCount: newConfig.preloadCount,
+              onSourceVariablesStored: _persistSourceVariables,
             );
           }
         },

@@ -120,7 +120,7 @@ void main() {
       );
       expect(
         find(report, 'content_source_regex')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.partial,
       );
       expect(
         find(report, 'content_replace_regex')?.status,

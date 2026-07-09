@@ -56,6 +56,19 @@ class BookContentService {
     );
   }
 
+  @visibleForTesting
+  static List<String> sourceRegexMatchesForTest({
+    required String content,
+    required String? sourceRegex,
+    required String baseUrl,
+  }) {
+    return _extractSourceRegexMatches(
+      content: content,
+      sourceRegex: sourceRegex,
+      baseUrl: baseUrl,
+    );
+  }
+
   /// 生成正文缓存 key
   static String contentCacheKey(String bookUrl, String chapterUrl) {
     final hash = md5
@@ -305,6 +318,22 @@ class BookContentService {
           tag: 'Network',
         );
         rawParts.add(response); // 保存原始 HTML
+
+        final sourceRegexMatches = _extractSourceRegexMatches(
+          content: response,
+          sourceRegex: contentRule.sourceRegex,
+          baseUrl: currentAnalyzeUrl.url,
+        );
+        if (sourceRegexMatches.isNotEmpty) {
+          final sourceContent = _formatSourceRegexContent(sourceRegexMatches);
+          contentParts.add(sourceContent);
+          Logger.module(
+            'parser',
+            'sourceRegex matched ${sourceRegexMatches.length} resource(s)',
+            tag: 'Parser',
+          );
+          break;
+        }
 
         final parsedContent = _parseContentResult(
           content: response,
@@ -640,6 +669,113 @@ class BookContentService {
       if (entry.key.toLowerCase() == 'cookie') return entry.value;
     }
     return '';
+  }
+
+  static List<String> _extractSourceRegexMatches({
+    required String content,
+    required String? sourceRegex,
+    required String baseUrl,
+  }) {
+    if (content.isEmpty || sourceRegex == null || sourceRegex.trim().isEmpty) {
+      return const [];
+    }
+
+    final result = <String>[];
+    final seen = <String>{};
+    for (final rawPattern in sourceRegex.split('\n')) {
+      final pattern = rawPattern.trim();
+      if (pattern.isEmpty) continue;
+      try {
+        final regex = RegExp(pattern, dotAll: true, multiLine: true);
+        for (final match in regex.allMatches(content)) {
+          final candidate = _sourceRegexCandidate(match);
+          final normalized = _normalizeSourceRegexValue(candidate, baseUrl);
+          if (normalized.isEmpty || !seen.add(normalized)) continue;
+          result.add(normalized);
+        }
+      } catch (e) {
+        Logger.warning(
+          'sourceRegex rule invalid: $pattern',
+          tag: 'Parser',
+          error: e,
+        );
+      }
+    }
+    return result;
+  }
+
+  static String _sourceRegexCandidate(RegExpMatch match) {
+    for (var i = 1; i <= match.groupCount; i++) {
+      final group = match.group(i)?.trim();
+      if (group != null && group.isNotEmpty) return group;
+    }
+    return match.group(0)?.trim() ?? '';
+  }
+
+  static String _normalizeSourceRegexValue(String value, String baseUrl) {
+    var result = value
+        .trim()
+        .replaceAll(r'\/', '/')
+        .replaceAll(r'\u002F', '/')
+        .replaceAll(r'\u002f', '/')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>');
+    result = result.replaceAll(RegExp(r'''^[\s"'`]+|[\s"'`,;)]+$'''), '');
+    try {
+      if (result.contains('%2F') ||
+          result.contains('%2f') ||
+          result.contains('%3A') ||
+          result.contains('%3a')) {
+        result = Uri.decodeFull(result);
+      }
+    } catch (_) {
+      // Keep the matched value if percent decoding is malformed.
+    }
+    if (result.startsWith('//') ||
+        result.startsWith('/') ||
+        result.startsWith('./') ||
+        result.startsWith('../')) {
+      return _getAbsoluteUrl(result, baseUrl);
+    }
+    return result;
+  }
+
+  static String _formatSourceRegexContent(List<String> matches) {
+    return matches
+        .map(
+          (url) => SourceTypeUtils.looksLikeVideoUrl(url) ? '视频地址：$url' : url,
+        )
+        .join('\n');
+  }
+
+  static List<String> _sourceRegexImageUrls(
+    List<String> matches,
+    String baseUrl,
+  ) {
+    final urls = <String>[];
+    final seen = <String>{};
+    for (final match in matches) {
+      final normalized = ImageUrlExtractor.normalizeUrl(match, baseUrl);
+      if (!_looksLikeImageUrl(normalized) || !seen.add(normalized)) continue;
+      urls.add(normalized);
+    }
+    return urls;
+  }
+
+  static bool _looksLikeImageUrl(String url) {
+    if (url.isEmpty) return false;
+    final lower = url.toLowerCase();
+    if (lower.startsWith('data:image/')) return true;
+    return lower.contains('.jpg') ||
+        lower.contains('.jpeg') ||
+        lower.contains('.png') ||
+        lower.contains('.gif') ||
+        lower.contains('.webp') ||
+        lower.contains('.bmp') ||
+        lower.contains('.avif');
   }
 
   static String _applyReplaceRegex(
@@ -1068,6 +1204,27 @@ class BookContentService {
         return [];
       }
 
+      final sourceRegexImageUrls = _sourceRegexImageUrls(
+        _extractSourceRegexMatches(
+          content: response,
+          sourceRegex: contentRule.sourceRegex,
+          baseUrl: analyzeUrl.url,
+        ),
+        analyzeUrl.url,
+      );
+      if (sourceRegexImageUrls.isNotEmpty) {
+        if (cacheDao != null) {
+          final key = imageCacheKey(book.bookUrl, chapter.url);
+          await cacheDao.saveCache(key, json.encode(sourceRegexImageUrls), 0);
+        }
+        Logger.module(
+          'parser',
+          'sourceRegex matched ${sourceRegexImageUrls.length} manga image(s)',
+          tag: 'Parser',
+        );
+        return sourceRegexImageUrls;
+      }
+
       final rule = AnalyzeRule(baseUrl: analyzeUrl.url);
       rule.setContent(response);
 
@@ -1081,6 +1238,31 @@ class BookContentService {
         htmlContent = rule.getString(contentRuleStr);
       } else {
         htmlContent = response;
+      }
+
+      final htmlSourceRegexImageUrls = _sourceRegexImageUrls(
+        _extractSourceRegexMatches(
+          content: htmlContent,
+          sourceRegex: contentRule.sourceRegex,
+          baseUrl: analyzeUrl.url,
+        ),
+        analyzeUrl.url,
+      );
+      if (htmlSourceRegexImageUrls.isNotEmpty) {
+        if (cacheDao != null) {
+          final key = imageCacheKey(book.bookUrl, chapter.url);
+          await cacheDao.saveCache(
+            key,
+            json.encode(htmlSourceRegexImageUrls),
+            0,
+          );
+        }
+        Logger.module(
+          'parser',
+          'sourceRegex matched ${htmlSourceRegexImageUrls.length} parsed manga image(s)',
+          tag: 'Parser',
+        );
+        return htmlSourceRegexImageUrls;
       }
 
       // 提取图片 URL

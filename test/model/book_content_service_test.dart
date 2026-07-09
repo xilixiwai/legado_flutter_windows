@@ -32,6 +32,31 @@ void main() {
 
       expect(urls, ['https://vod.example.com/episode/index.m3u8?token=abc']);
     });
+
+    test('extracts sourceRegex video URL from static response body', () {
+      final matches = BookContentService.sourceRegexMatchesForTest(
+        content:
+            r'''<script>var videoUrl='https:\/\/vod.example.com\/play\/index.m3u8?token=abc&from=web';</script>''',
+        sourceRegex: r'''videoUrl='(.*?)&''',
+        baseUrl: 'https://example.com/chapter.html',
+      );
+
+      expect(matches, ['https://vod.example.com/play/index.m3u8?token=abc']);
+      expect(BookContentService.extractVideoUrls(matches.join('\n')), [
+        'https://vod.example.com/play/index.m3u8?token=abc',
+      ]);
+    });
+
+    test('normalizes relative image URL captured by sourceRegex', () {
+      final matches = BookContentService.sourceRegexMatchesForTest(
+        content: r'''<script>window.img="/manga/001.webp";</script>''',
+        sourceRegex: r'''"(/manga/.*?\.webp)"''',
+        baseUrl: 'https://img.example.com/book/1.html',
+      );
+
+      expect(matches, ['https://img.example.com/manga/001.webp']);
+    });
+
     test('extracts multiple next content urls with inline js rule', () {
       final urls = BookContentService.nextContentUrlsForTest(
         content: '''

@@ -448,13 +448,13 @@ class SourceCompatibilityScanner {
       id: 'content_source_regex',
       title: 'Content sourceRegex sniffer',
       area: SourceCompatibilityArea.webView,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.partial,
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?sourceRegex"?\s*:', caseSensitive: false)],
       detail:
-          'Source project can use WebView sourceRegex to sniff media/resource URLs before content parsing.',
+          'Static response sourceRegex matching is supported for media and manga image URLs, while full WebView resource interception is not mirrored yet.',
       suggestion:
-          'Pass sourceRegex into WebViewLoader/AnalyzeUrl and return the matched resource when configured.',
+          'Pass sourceRegex into WebViewLoader resource callbacks to match source-project onLoadResource behavior for dynamically loaded resources.',
     );
 
     addForFields(

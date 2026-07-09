@@ -13,16 +13,33 @@ class ReadingSessionDao {
       CREATE TABLE IF NOT EXISTS reading_sessions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         book_url TEXT NOT NULL,
+        book_name TEXT,
         session_date TEXT NOT NULL,
         duration_ms INTEGER NOT NULL DEFAULT 0,
         words_read INTEGER NOT NULL DEFAULT 0
       )
     ''');
+    await _ensureBookNameColumn();
     _tableEnsured = true;
+  }
+
+  Future<void> _ensureBookNameColumn() async {
+    final columns = await _db
+        .customSelect('PRAGMA table_info(reading_sessions)')
+        .get();
+    final hasBookName = columns.any(
+      (row) => row.read<String>('name') == 'book_name',
+    );
+    if (!hasBookName) {
+      await _db.customStatement(
+        'ALTER TABLE reading_sessions ADD COLUMN book_name TEXT',
+      );
+    }
   }
 
   Future<void> insertSession({
     required String bookUrl,
+    String? bookName,
     required int durationMs,
     required int wordsRead,
   }) async {
@@ -30,72 +47,129 @@ class ReadingSessionDao {
     if (durationMs <= 0 && wordsRead <= 0) return;
     final today = _todayStr();
     await _db.customStatement(
-      'INSERT INTO reading_sessions (book_url, session_date, duration_ms, words_read) VALUES (?, ?, ?, ?)',
-      [bookUrl, today, durationMs, wordsRead],
+      'INSERT INTO reading_sessions (book_url, book_name, session_date, duration_ms, words_read) VALUES (?, ?, ?, ?, ?)',
+      [bookUrl, bookName, today, durationMs, wordsRead],
     );
   }
 
   Future<Map<String, int>> getTodayStats() async {
     await _ensureTable();
     final today = _todayStr();
-    final rows = await _db.customSelect(
-      'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date = ?',
-      variables: [Variable.withString(today)],
-    ).get();
-    return {'durationMs': rows.first.read<int>('d'), 'wordsRead': rows.first.read<int>('w')};
+    final rows = await _db
+        .customSelect(
+          'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date = ?',
+          variables: [Variable.withString(today)],
+        )
+        .get();
+    return {
+      'durationMs': rows.first.read<int>('d'),
+      'wordsRead': rows.first.read<int>('w'),
+    };
   }
 
   Future<Map<String, int>> getWeeklyStats() async {
     await _ensureTable();
-    final rows = await _db.customSelect(
-      'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ?',
-      variables: [Variable.withString(_weekStartStr())],
-    ).get();
-    return {'durationMs': rows.first.read<int>('d'), 'wordsRead': rows.first.read<int>('w')};
+    final rows = await _db
+        .customSelect(
+          'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ?',
+          variables: [Variable.withString(_weekStartStr())],
+        )
+        .get();
+    return {
+      'durationMs': rows.first.read<int>('d'),
+      'wordsRead': rows.first.read<int>('w'),
+    };
   }
 
   Future<Map<String, int>> getTotalStats() async {
     await _ensureTable();
-    final rows = await _db.customSelect(
-      'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions',
-    ).get();
-    return {'durationMs': rows.first.read<int>('d'), 'wordsRead': rows.first.read<int>('w')};
+    final rows = await _db
+        .customSelect(
+          'SELECT COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions',
+        )
+        .get();
+    return {
+      'durationMs': rows.first.read<int>('d'),
+      'wordsRead': rows.first.read<int>('w'),
+    };
   }
 
   Future<List<Map<String, dynamic>>> getStatsPerBook() async {
     await _ensureTable();
-    final rows = await _db.customSelect(
-      'SELECT book_url, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions GROUP BY book_url ORDER BY d DESC',
-    ).get();
-    return rows.map((r) => {
-      'bookUrl': r.read<String>('book_url'),
-      'durationMs': r.read<int>('d'),
-      'wordsRead': r.read<int>('w'),
-    }).toList();
+    final rows = await _db
+        .customSelect(
+          'SELECT book_url, COALESCE(MAX(NULLIF(book_name, \'\')), \'\') as book_name, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions GROUP BY book_url ORDER BY d DESC, w DESC',
+        )
+        .get();
+    return rows
+        .map(
+          (r) => {
+            'bookUrl': r.read<String>('book_url'),
+            'bookName': r.read<String>('book_name'),
+            'durationMs': r.read<int>('d'),
+            'wordsRead': r.read<int>('w'),
+          },
+        )
+        .toList();
+  }
+
+  Future<void> deleteBookSessions(String bookUrl) async {
+    await _ensureTable();
+    await _db.customStatement(
+      'DELETE FROM reading_sessions WHERE book_url = ?',
+      [bookUrl],
+    );
+  }
+
+  Future<void> deleteAllSessions() async {
+    await _ensureTable();
+    await _db.customStatement('DELETE FROM reading_sessions');
+  }
+
+  Future<void> clearBookDuration(String bookUrl) async {
+    await _ensureTable();
+    await _db.customStatement(
+      'UPDATE reading_sessions SET duration_ms = 0 WHERE book_url = ?',
+      [bookUrl],
+    );
+  }
+
+  Future<void> clearAllDuration() async {
+    await _ensureTable();
+    await _db.customStatement('UPDATE reading_sessions SET duration_ms = 0');
   }
 
   /// 获取最近 N 天的每日统计
   Future<List<Map<String, dynamic>>> getDailyStats(int days) async {
     await _ensureTable();
     final startDate = DateTime.now().subtract(Duration(days: days - 1));
-    final startStr = '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}';
-    final rows = await _db.customSelect(
-      'SELECT session_date, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ? GROUP BY session_date ORDER BY session_date',
-      variables: [Variable.withString(startStr)],
-    ).get();
-    return rows.map((r) => {
-      'date': r.read<String>('session_date'),
-      'durationMs': r.read<int>('d'),
-      'wordsRead': r.read<int>('w'),
-    }).toList();
+    final startStr =
+        '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}';
+    final rows = await _db
+        .customSelect(
+          'SELECT session_date, COALESCE(SUM(duration_ms),0) as d, COALESCE(SUM(words_read),0) as w FROM reading_sessions WHERE session_date >= ? GROUP BY session_date ORDER BY session_date',
+          variables: [Variable.withString(startStr)],
+        )
+        .get();
+    return rows
+        .map(
+          (r) => {
+            'date': r.read<String>('session_date'),
+            'durationMs': r.read<int>('d'),
+            'wordsRead': r.read<int>('w'),
+          },
+        )
+        .toList();
   }
 
   /// 获取连续阅读天数
   Future<int> getContinuousDays() async {
     await _ensureTable();
-    final rows = await _db.customSelect(
-      'SELECT DISTINCT session_date FROM reading_sessions ORDER BY session_date DESC',
-    ).get();
+    final rows = await _db
+        .customSelect(
+          'SELECT DISTINCT session_date FROM reading_sessions ORDER BY session_date DESC',
+        )
+        .get();
 
     if (rows.isEmpty) return 0;
 
@@ -104,7 +178,8 @@ class ReadingSessionDao {
     var checkDate = DateTime.now();
 
     for (final dateStr in dates) {
-      final expected = '${checkDate.year}-${checkDate.month.toString().padLeft(2, '0')}-${checkDate.day.toString().padLeft(2, '0')}';
+      final expected =
+          '${checkDate.year}-${checkDate.month.toString().padLeft(2, '0')}-${checkDate.day.toString().padLeft(2, '0')}';
       if (dateStr == expected) {
         streak++;
         checkDate = checkDate.subtract(const Duration(days: 1));

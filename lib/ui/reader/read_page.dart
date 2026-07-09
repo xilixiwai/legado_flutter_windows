@@ -2858,6 +2858,7 @@ class _ReadPageState extends State<ReadPage> {
     ReadingSessionDao(db)
         .insertSession(
           bookUrl: widget.book.bookUrl,
+          bookName: widget.book.name,
           durationMs: elapsed,
           wordsRead: words,
         )

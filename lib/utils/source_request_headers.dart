@@ -35,7 +35,7 @@ class SourceRequestHeaders {
     required String url,
     bool enabledCookieJar = false,
   }) {
-    final result = Map<String, dynamic>.from(headers);
+    final result = _withoutMetadataHeaders(headers);
     if (_hasHeader(result, 'cookie')) {
       return result;
     }
@@ -43,6 +43,18 @@ class SourceRequestHeaders {
     final cookie = SourceCookieStore.cookieForUrl(url);
     if (cookie != null && cookie.trim().isNotEmpty) {
       result['Cookie'] = cookie.trim();
+    }
+    return result;
+  }
+
+  static Map<String, dynamic> _withoutMetadataHeaders(
+    Map<String, dynamic> headers,
+  ) {
+    final result = <String, dynamic>{};
+    for (final entry in headers.entries) {
+      final key = entry.key.toString();
+      if (key.toLowerCase() == 'proxy') continue;
+      result[key] = entry.value;
     }
     return result;
   }

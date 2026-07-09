@@ -54,5 +54,15 @@ void main() {
 
       expect(headers['Cookie'], 'api=1');
     });
+
+    test('strips proxy metadata before sending HTTP headers', () {
+      final headers = SourceRequestHeaders.withCookie(
+        headers: const {'User-Agent': 'UA', 'proxy': 'http://127.0.0.1:7890'},
+        url: 'https://example.com/book',
+      );
+
+      expect(headers['User-Agent'], 'UA');
+      expect(headers.containsKey('proxy'), isFalse);
+    });
   });
 }

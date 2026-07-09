@@ -129,21 +129,36 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
+    final chapterCount = state.chapters?.length ?? 0;
     LogHelper.info(
-      '[目录预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}',
+      '[目录预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}, count=$chapterCount, error=${state.error ?? "无"}',
     );
     if (SourceTypeUtils.isVideoBook(book: book, source: widget.source)) {
       LogHelper.info('[目录预加载] 视频源仅加载目录，不预加载视频正文');
     }
 
-    // 仅在 idle 状态时触发（避免重复加载）
-    if (state.state != ChapterLoadState.idle) {
-      LogHelper.info('[目录预加载] state=${state.state}, 不是idle, 跳过');
+    if (state.state == ChapterLoadState.loading) {
+      LogHelper.info('[目录预加载] 目录正在加载中，跳过重复请求');
+      return;
+    }
+    if (state.isReady) {
+      LogHelper.info('[目录预加载] 目录已可用，跳过: count=$chapterCount');
+      return;
+    }
+    if (state.state == ChapterLoadState.failed) {
+      LogHelper.info('[目录预加载] 目录上次加载失败，等待用户手动重试: error=${state.error ?? "无"}');
       return;
     }
 
-    LogHelper.info('[目录预加载] 开始加载章节...');
-    await chapterProvider.loadChapters(book: book, source: widget.source);
+    final forceRefresh =
+        state.state == ChapterLoadState.success && chapterCount == 0;
+
+    LogHelper.info('[目录预加载] 开始加载章节: forceRefresh=$forceRefresh');
+    await chapterProvider.loadChapters(
+      book: book,
+      source: widget.source,
+      forceRefresh: forceRefresh,
+    );
     final newState = chapterProvider.getState(book.bookUrl);
     LogHelper.info(
       '[目录预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}',
@@ -1036,7 +1051,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
         ),
       );
       if (retry == true && mounted) {
-        await chapterProvider.retryChapters(book: book, source: widget.source);
+        await chapterProvider.retryChapters(book: book, source: source);
         // 重试后重新检查门禁
         final newState = chapterProvider.getState(book.bookUrl);
         if (!newState.isReady) {
@@ -1050,6 +1065,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
           }
           return;
         }
+        state = newState;
         // 重试成功 → 继续打开目录
       } else {
         return;

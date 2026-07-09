@@ -446,20 +446,29 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               if (LogConfig.isDebugMode) ...[
                 const Divider(height: 1),
-                ..._buildDebugFlagTiles(),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.restart_alt),
-                  title: const Text('恢复默认调试开关'),
-                  subtitle: const Text('保留搜索和阅读器基础日志，关闭高噪声 HTML/网络/JS 开关'),
-                  onTap: () async {
-                    await LogConfig.resetDebugFlags();
-                    if (!context.mounted) return;
-                    setState(() {});
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(const SnackBar(content: Text('调试开关已恢复默认')));
-                  },
+                ExpansionTile(
+                  leading: const Icon(Icons.tune),
+                  title: const Text('细分调试开关'),
+                  subtitle: const Text('按场景开启登录、网页 HTML、目录正文、翻页等调试信息'),
+                  initiallyExpanded: false,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  children: [
+                    ..._buildDebugFlagTiles(),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.restart_alt),
+                      title: const Text('恢复默认调试开关'),
+                      subtitle: const Text('保留搜索和阅读器基础日志，关闭高噪声 HTML/网络/JS 开关'),
+                      onTap: () async {
+                        await LogConfig.resetDebugFlags();
+                        if (!context.mounted) return;
+                        setState(() {});
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('调试开关已恢复默认')),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ],
             ],

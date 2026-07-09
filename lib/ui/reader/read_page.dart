@@ -486,15 +486,10 @@ class _ReadPageState extends State<ReadPage> {
     // 使用同步方式保存进度，确保退出时进度被持久化
     _saveProgressSync();
 
-    // 使用 addPostFrameCallback 延迟通知，避免在框架锁定时触发
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      try {
-        _bookshelfProvider.markNeedsRefresh();
-        LogHelper.debug('[Reader] 通知书架刷新');
-      } catch (e) {
-        // 忽略异常，书架会在下次可见时自动刷新
-      }
-    });
+    try {
+      _bookshelfProvider.markNeedsRefresh(refreshIfVisible: false);
+      LogHelper.debug('[Reader] 标记书架稍后刷新');
+    } catch (_) {}
 
     _preloader.clearCache();
     try {

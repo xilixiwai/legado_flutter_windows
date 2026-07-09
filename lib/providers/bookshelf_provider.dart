@@ -270,9 +270,6 @@ class BookshelfProvider extends ChangeNotifier {
               chapterPos,
               chapterTitle,
             );
-            if (_isBookshelfVisible) {
-              await loadBooks();
-            }
             LogHelper.info('[Bookshelf] 同步保存进度成功: $bookUrl, 章节=$chapterIndex');
           } catch (e) {
             LogHelper.error('[Bookshelf] 同步保存进度失败', error: e);
@@ -307,10 +304,10 @@ class BookshelfProvider extends ChangeNotifier {
   }
 
   /// 标记需要刷新（用于阅读器退出时）
-  void markNeedsRefresh() {
+  void markNeedsRefresh({bool refreshIfVisible = true}) {
     _needsRefresh = true;
     // 如果书架可见，立即刷新
-    if (_isBookshelfVisible) {
+    if (refreshIfVisible && _isBookshelfVisible) {
       loadBooks();
     }
   }

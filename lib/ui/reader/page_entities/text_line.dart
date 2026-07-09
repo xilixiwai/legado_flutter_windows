@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'text_char.dart';
 
 class TextLine {

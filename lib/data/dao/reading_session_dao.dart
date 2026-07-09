@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart';
-import '../../utils/logger.dart';
 import '../database/app_database.dart';
 
 class ReadingSessionDao {

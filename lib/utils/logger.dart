@@ -280,7 +280,6 @@ class LogHelper {
 
   // 日志去重：相同日志在时间窗口内只输出一次
   static final Map<String, int> _lastLogTime = {};
-  static const int _minIntervalMs = 2000;
 
   static String _truncate(String text) {
     if (text.length <= _maxLogLength) return text;

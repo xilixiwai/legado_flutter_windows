@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 class TextChar {
   final String char;
   final double width;

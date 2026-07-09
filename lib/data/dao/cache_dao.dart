@@ -1,7 +1,6 @@
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/caches_table.dart';
-import '../../utils/logger.dart';
 
 part 'cache_dao.g.dart';
 

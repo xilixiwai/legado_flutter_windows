@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/replace_rule_provider.dart';
 import '../../data/entities/replace_rule.dart';
@@ -308,8 +309,10 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
     );
   }
 
-  void _exportAllRules() {
+  Future<void> _exportAllRules() async {
     final json = context.read<ReplaceRuleProvider>().exportToJson();
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!mounted) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -325,8 +328,10 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
     );
   }
 
-  void _exportSingleRule(ReplaceRule rule) {
+  Future<void> _exportSingleRule(ReplaceRule rule) async {
     final json = context.read<ReplaceRuleProvider>().exportToJson(ids: [rule.id]);
+    await Clipboard.setData(ClipboardData(text: json));
+    if (!mounted) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

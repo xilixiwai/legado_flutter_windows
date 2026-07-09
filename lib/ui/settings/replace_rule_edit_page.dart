@@ -10,6 +10,21 @@ class ReplaceRuleEditPage extends StatefulWidget {
 
   const ReplaceRuleEditPage({super.key, this.rule, this.initialPattern});
 
+  @visibleForTesting
+  static String defaultRuleNameFromPattern(String pattern) {
+    final compact = pattern
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n')
+        .map((line) => line.replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((line) => line.isNotEmpty)
+        .join(' ');
+    if (compact.isEmpty) return '';
+    const maxLength = 40;
+    if (compact.length <= maxLength) return compact;
+    return '${compact.substring(0, maxLength)}...';
+  }
+
   @override
   State<ReplaceRuleEditPage> createState() => _ReplaceRuleEditPageState();
 }
@@ -36,7 +51,11 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
     super.initState();
     final rule = widget.rule;
     final initialPattern = widget.initialPattern ?? '';
-    _nameController = TextEditingController(text: rule?.name ?? initialPattern);
+    _nameController = TextEditingController(
+      text:
+          rule?.name ??
+          ReplaceRuleEditPage.defaultRuleNameFromPattern(initialPattern),
+    );
     _patternController = TextEditingController(
       text: rule?.pattern ?? initialPattern,
     );
@@ -293,14 +312,18 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
       return;
     }
 
+    final pattern = _patternController.text;
+    final name = _nameController.text.trim().isNotEmpty
+        ? _nameController.text.trim()
+        : ReplaceRuleEditPage.defaultRuleNameFromPattern(pattern);
     final rule = ReplaceRule(
       id: widget.rule?.id ?? 0,
       isEnabled: _isEnabled,
-      name: _nameController.text.trim(),
+      name: name,
       group: _groupController.text.trim().isNotEmpty
           ? _groupController.text.trim()
           : null,
-      pattern: _patternController.text,
+      pattern: pattern,
       replacement: _replacementController.text,
       isRegex: _isRegex,
       ignoreCase: _ignoreCase,

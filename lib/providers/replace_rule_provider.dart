@@ -101,7 +101,7 @@ class ReplaceRuleProvider extends ChangeNotifier {
 
   Future<void> addRule(ReplaceRule rule) async {
     try {
-      await _dao.insertReplaceRule(_toCompanion(rule));
+      await _dao.insertReplaceRule(_toCompanion(rule, includeId: false));
       await loadRules();
       LogHelper.info('添加替换规则: ${rule.name}');
     } catch (e) {
@@ -175,24 +175,26 @@ class ReplaceRuleProvider extends ChangeNotifier {
     // 构造 batch companions
     final changes = <ReplaceRulesCompanion>[];
     for (final rule in _rules.where((r) => filteredIds.contains(r.id))) {
-      changes.add(ReplaceRulesCompanion(
-        id: Value(rule.id),
-        order: Value(rule.order),
-        isEnabled: const Value.absent(),
-        name: const Value.absent(),
-        group: const Value.absent(),
-        pattern: const Value.absent(),
-        replacement: const Value.absent(),
-        isRegex: const Value.absent(),
-        ignoreCase: const Value.absent(),
-        bookSourceUrl: const Value.absent(),
-        scope: const Value.absent(),
-        scopeTitle: const Value.absent(),
-        scopeContent: const Value.absent(),
-        excludeScope: const Value.absent(),
-        timeoutMillisecond: const Value.absent(),
-        scopeType: const Value.absent(),
-      ));
+      changes.add(
+        ReplaceRulesCompanion(
+          id: Value(rule.id),
+          order: Value(rule.order),
+          isEnabled: const Value.absent(),
+          name: const Value.absent(),
+          group: const Value.absent(),
+          pattern: const Value.absent(),
+          replacement: const Value.absent(),
+          isRegex: const Value.absent(),
+          ignoreCase: const Value.absent(),
+          bookSourceUrl: const Value.absent(),
+          scope: const Value.absent(),
+          scopeTitle: const Value.absent(),
+          scopeContent: const Value.absent(),
+          excludeScope: const Value.absent(),
+          timeoutMillisecond: const Value.absent(),
+          scopeType: const Value.absent(),
+        ),
+      );
     }
 
     try {
@@ -212,7 +214,11 @@ class ReplaceRuleProvider extends ChangeNotifier {
           .toList();
 
       // 批量导入，使用 DAO 已有的 batch 方法
-      await _dao.importReplaceRules(rules.map(_toCompanion).toList());
+      await _dao.importReplaceRules(
+        rules
+            .map((rule) => _toCompanion(rule, includeId: rule.id > 0))
+            .toList(),
+      );
 
       await loadRules();
       LogHelper.info('导入替换规则: ${rules.length} 条');
@@ -243,9 +249,12 @@ class ReplaceRuleProvider extends ChangeNotifier {
     return groups;
   }
 
-  ReplaceRulesCompanion _toCompanion(ReplaceRule rule) {
+  ReplaceRulesCompanion _toCompanion(
+    ReplaceRule rule, {
+    bool includeId = true,
+  }) {
     return ReplaceRulesCompanion(
-      id: Value(rule.id),
+      id: includeId ? Value(rule.id) : const Value.absent(),
       isEnabled: Value(rule.isEnabled),
       name: Value(rule.name),
       group: Value(rule.group),

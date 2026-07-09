@@ -29,11 +29,11 @@ class RuleSubProvider extends ChangeNotifier {
     final dbSubs = await _subDao.getAllRuleSubs();
     _subs = dbSubs.map((db) => RuleSub(
       sourceUrl: db.sourceUrl,
-      sourceName: db.sourceName ?? '',
+      sourceName: db.sourceName,
       sourceIcon: db.sourceIcon,
       sourceGroup: db.sourceGroup,
-      customOrder: db.customOrder ?? 0,
-      enabled: db.enabled ?? true,
+      customOrder: db.customOrder,
+      enabled: db.enabled,
       concurrentRate: db.concurrentRate,
       header: db.header,
       loginUrl: db.loginUrl,

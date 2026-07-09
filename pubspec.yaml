@@ -59,6 +59,7 @@ dependencies:
   sherpa_onnx: ^1.12.32
   window_manager: ^0.4.3
   desktop_multi_window: ^0.2.0
+  win32: ^5.15.0
   charset: ^2.0.1
   json5: ^0.8.2
 

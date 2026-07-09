@@ -1,4 +1,3 @@
-import 'dart:ffi' hide Size, Offset;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';

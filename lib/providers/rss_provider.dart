@@ -39,14 +39,14 @@ class RssProvider extends ChangeNotifier {
     final dbSources = await _sourceDao.getAllRssSources();
     _sources = dbSources.map((db) => RssSource(
       sourceUrl: db.sourceUrl,
-      sourceName: db.sourceName ?? '',
+      sourceName: db.sourceName,
       sourceIcon: db.sourceIcon,
       sourceGroup: db.sourceGroup,
-      customOrder: db.customOrder ?? 0,
-      enabled: db.enabled ?? true,
+      customOrder: db.customOrder,
+      enabled: db.enabled,
       singleUrl: db.singleUrl,
-      lastUpdateTime: db.lastUpdateTime ?? 0,
-      sort: db.sort ?? 0,
+      lastUpdateTime: db.lastUpdateTime,
+      sort: db.sort,
       concurrentRate: db.concurrentRate,
       header: db.header,
       loginUrl: db.loginUrl,
@@ -188,7 +188,7 @@ class RssProvider extends ChangeNotifier {
       content: db.content,
       sort: db.sort,
       variable: db.variable,
-      pubDate: db.pubDate ?? 0,
+      pubDate: db.pubDate,
     )).toList();
   }
 

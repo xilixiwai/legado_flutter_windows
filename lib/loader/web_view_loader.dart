@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:webview_windows/webview_windows.dart';
 import '../utils/logger.dart';
@@ -79,11 +80,12 @@ class WebViewLoader {
       final html = await _waitForStableHtml(controller, url, timeout: timeout);
 
       final webJsResult = await _executeWebJs(controller, webJs);
+      final resourceHints = await _collectPageResourceUrls(controller);
       if (webJsResult != null && webJsResult.isNotEmpty) {
         LogHelper.info(
           '[WebView] webJs executed, length=${webJsResult.length}',
         );
-        return webJsResult;
+        return _appendResourceHints(webJsResult, resourceHints);
       }
 
       if (html != null && html.isNotEmpty) {
@@ -92,7 +94,7 @@ class WebViewLoader {
         LogHelper.warning('[WebView] 获取 HTML 失败或为空');
       }
 
-      return html;
+      return html == null ? null : _appendResourceHints(html, resourceHints);
     } catch (e, stackTrace) {
       LogHelper.error('[WebView] 加载失败: $url', error: e, stackTrace: stackTrace);
       return null;
@@ -269,6 +271,131 @@ class WebViewLoader {
       return null;
     }
   }
+
+  static Future<List<String>> _collectPageResourceUrls(
+    WebviewController controller,
+  ) async {
+    try {
+      final result = await controller.executeScript(_resourceCollectorScript);
+      final urls = _normalizeResourceUrlResult(result);
+      if (urls.isNotEmpty) {
+        LogHelper.debug(
+          '[WebView] 捕获页面资源 ${urls.length} 个',
+          module: DebugFlags.rawHtmlKey,
+        );
+      }
+      return urls;
+    } catch (e) {
+      LogHelper.debug('[WebView] 捕获页面资源失败: $e', module: DebugFlags.rawHtmlKey);
+      return const [];
+    }
+  }
+
+  @visibleForTesting
+  static List<String> normalizeResourceUrlResultForTest(dynamic result) {
+    return _normalizeResourceUrlResult(result);
+  }
+
+  static List<String> _normalizeResourceUrlResult(dynamic result) {
+    if (result == null) return const [];
+    final rawItems = <dynamic>[];
+    if (result is Iterable) {
+      rawItems.addAll(result);
+    } else {
+      final normalized = _normalizeScriptResult(result);
+      if (normalized == null || normalized.isEmpty) return const [];
+      try {
+        final decoded = json.decode(normalized);
+        if (decoded is Iterable) {
+          rawItems.addAll(decoded);
+        } else {
+          rawItems.add(normalized);
+        }
+      } catch (_) {
+        rawItems.addAll(normalized.split(RegExp(r'[\r\n]+')));
+      }
+    }
+
+    final urls = <String>[];
+    final seen = <String>{};
+    for (final item in rawItems) {
+      final url = item?.toString().trim() ?? '';
+      if (url.isEmpty) continue;
+      if (!_looksLikeResourceUrl(url)) continue;
+      if (seen.add(url)) urls.add(url);
+      if (urls.length >= 200) break;
+    }
+    return urls;
+  }
+
+  static bool _looksLikeResourceUrl(String url) {
+    final lower = url.toLowerCase();
+    if (lower.startsWith('data:')) return true;
+    if (!lower.startsWith('http://') &&
+        !lower.startsWith('https://') &&
+        !lower.startsWith('//') &&
+        !lower.startsWith('/') &&
+        !lower.startsWith('./') &&
+        !lower.startsWith('../')) {
+      return false;
+    }
+    return RegExp(
+      r'\.(?:m3u8|mpd|mp4|m4v|flv|webm|mkv|avi|mov|ts|jpg|jpeg|png|gif|webp|bmp|avif|svg)(?:[?#].*)?$',
+      caseSensitive: false,
+    ).hasMatch(lower);
+  }
+
+  @visibleForTesting
+  static String appendResourceHintsForTest(
+    String content,
+    List<String> resourceUrls,
+  ) {
+    return _appendResourceHints(content, resourceUrls);
+  }
+
+  static String _appendResourceHints(
+    String content,
+    List<String> resourceUrls,
+  ) {
+    if (resourceUrls.isEmpty) return content;
+    final sanitized = resourceUrls
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty)
+        .map((url) => url.replaceAll('-->', '-- >'))
+        .toSet()
+        .toList();
+    if (sanitized.isEmpty) return content;
+    return '$content\n<!--LEGADO_WEBVIEW_RESOURCES\n${sanitized.join('\n')}\n-->';
+  }
+
+  static const String _resourceCollectorScript = r'''
+(function() {
+  const result = new Set();
+  const add = function(value) {
+    if (!value) return;
+    if (Array.isArray(value)) {
+      value.forEach(add);
+      return;
+    }
+    const text = String(value).trim();
+    if (text) result.add(text);
+  };
+  const attrs = ['src', 'href', 'poster', 'data-src', 'data-original', 'data-url'];
+  document.querySelectorAll('img,video,audio,source,track,script,link,iframe,embed,object,[data-src],[data-original],[data-url]').forEach(function(el) {
+    attrs.forEach(function(attr) { add(el.getAttribute(attr)); });
+    add(el.currentSrc);
+    add(el.src);
+    add(el.href);
+    add(el.poster);
+  });
+  if (window.performance && performance.getEntriesByType) {
+    performance.getEntriesByType('resource').forEach(function(entry) {
+      add(entry && entry.name);
+    });
+  }
+  return Array.from(result);
+})()
+''';
 
   static String _wrapWebJs(String script) {
     final trimmed = script.trim();

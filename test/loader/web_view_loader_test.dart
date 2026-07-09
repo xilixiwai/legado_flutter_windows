@@ -47,4 +47,42 @@ void main() {
       expect(WebViewLoader.hasUsablePageContentForTest(html), isFalse);
     });
   });
+
+  group('WebViewLoader resource hints', () {
+    test('normalizes and filters collected resource urls', () {
+      final urls = WebViewLoader.normalizeResourceUrlResultForTest([
+        'https://cdn.example.com/video/1.m3u8',
+        ' https://cdn.example.com/video/1.m3u8 ',
+        '/images/page-1.webp?token=1',
+        'javascript:void(0)',
+        'https://cdn.example.com/app.js',
+        'data:image/png;base64,AAAA',
+      ]);
+
+      expect(urls, [
+        'https://cdn.example.com/video/1.m3u8',
+        '/images/page-1.webp?token=1',
+        'data:image/png;base64,AAAA',
+      ]);
+    });
+
+    test('normalizes JSON string resource results', () {
+      final urls = WebViewLoader.normalizeResourceUrlResultForTest(
+        '["//cdn.example.com/a.mp4","../image/002.avif"]',
+      );
+
+      expect(urls, ['//cdn.example.com/a.mp4', '../image/002.avif']);
+    });
+
+    test('appends resource hints as invisible html comment', () {
+      final content = WebViewLoader.appendResourceHintsForTest(
+        '<html><body><p>正文</p></body></html>',
+        ['https://cdn.example.com/video/1.m3u8'],
+      );
+
+      expect(content, contains('LEGADO_WEBVIEW_RESOURCES'));
+      expect(content, contains('https://cdn.example.com/video/1.m3u8'));
+      expect(content, contains('<p>正文</p>'));
+    });
+  });
 }

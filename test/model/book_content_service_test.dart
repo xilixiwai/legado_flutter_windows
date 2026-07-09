@@ -153,6 +153,22 @@ void main() {
       ]);
     });
 
+    test('extracts sourceRegex resources appended by WebView hints', () {
+      final matches = BookContentService.sourceRegexMatchesForTest(
+        content: '''
+          <html><body><p>Dynamic chapter page</p></body></html>
+          <!--LEGADO_WEBVIEW_RESOURCES
+          https://cdn.example.com/video/chapter-1.m3u8
+          https://cdn.example.com/video/chapter-1.ts
+          -->
+        ''',
+        sourceRegex: r'''(https://cdn\.example\.com/video/.*?\.m3u8)''',
+        baseUrl: 'https://example.com/read/1.html',
+      );
+
+      expect(matches, ['https://cdn.example.com/video/chapter-1.m3u8']);
+    });
+
     test('extracts chapter title with ContentRule.title', () {
       final title = BookContentService.contentTitleForTest(
         content: '<html><body><h1>第十二章 新标题</h1></body></html>',

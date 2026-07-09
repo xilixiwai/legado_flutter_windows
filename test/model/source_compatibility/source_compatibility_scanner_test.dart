@@ -194,7 +194,7 @@ void main() {
       );
       expect(
         find(report, 'header_proxy_option')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.partial,
       );
       expect(
         find(report, 'rule_put_get')?.status,

@@ -32,6 +32,7 @@ class AnalyzeUrl {
   int retry = 0;
   bool useWebView = false;
   String? webJs;
+  String? proxy;
 
   AnalyzeUrl({
     required this.rawUrl,
@@ -50,7 +51,8 @@ class AnalyzeUrl {
       (key, value) => MapEntry(key, value.toString()),
     );
     if (headerMap != null) {
-      headers.addAll(headerMap!);
+      headers.addAll(_withoutProxyHeader(headerMap!));
+      proxy = _proxyFromHeaders(headerMap!);
     }
 
     // 2. 解析 URL 配置
@@ -78,7 +80,11 @@ class AnalyzeUrl {
 
     if (option.headers != null) {
       option.headers!.forEach((key, value) {
-        headers[key] = value.toString();
+        if (_isProxyHeader(key)) {
+          proxy = value.toString();
+        } else {
+          headers[key] = value.toString();
+        }
       });
     }
 
@@ -87,6 +93,7 @@ class AnalyzeUrl {
     retry = option.retry;
     useWebView = option.useWebView;
     webJs = option.webJs;
+    proxy = option.proxy ?? proxy;
 
     if (method == RequestMethod.POST && body != null) {
       final contentType = headers['Content-Type'];
@@ -108,7 +115,7 @@ class AnalyzeUrl {
       return null;
     }
 
-    final dio = DioHelper.create();
+    final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {
       try {
@@ -161,7 +168,7 @@ class AnalyzeUrl {
       return null;
     }
 
-    final dio = DioHelper.create();
+    final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {
       try {
@@ -269,4 +276,22 @@ class AnalyzeUrl {
   bool isPost() {
     return method == RequestMethod.POST;
   }
+
+  static Map<String, String> _withoutProxyHeader(Map<String, String> values) {
+    final result = <String, String>{};
+    for (final entry in values.entries) {
+      if (_isProxyHeader(entry.key)) continue;
+      result[entry.key] = entry.value;
+    }
+    return result;
+  }
+
+  static String? _proxyFromHeaders(Map<String, String> values) {
+    for (final entry in values.entries) {
+      if (_isProxyHeader(entry.key)) return entry.value;
+    }
+    return null;
+  }
+
+  static bool _isProxyHeader(String key) => key.toLowerCase() == 'proxy';
 }

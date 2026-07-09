@@ -24,6 +24,7 @@ class LegadoUrlRequest {
   final String? webJs;
   final String? bodyJs;
   final String? type;
+  final String? proxy;
 
   const LegadoUrlRequest({
     required this.url,
@@ -36,6 +37,7 @@ class LegadoUrlRequest {
     this.webJs,
     this.bodyJs,
     this.type,
+    this.proxy,
   });
 
   Map<String, dynamic> toMap() {
@@ -50,6 +52,7 @@ class LegadoUrlRequest {
       'webJs': webJs,
       'bodyJs': bodyJs,
       'type': type,
+      'proxy': proxy,
     };
   }
 }
@@ -86,6 +89,7 @@ class LegadoUrlParser {
     final useWebView = _parseBool(options['webView']) || webJs != null;
     final bodyJs = _stringOrNull(options['bodyJs']);
     final type = _stringOrNull(options['type']);
+    final proxy = _stringOrNull(options['proxy']);
 
     if (!UrlUtils.isHttpUrl(url) && !UrlUtils.isSpecialRuleOrScheme(url)) {
       url = UrlUtils.absolute(url, cleanBaseUrl);
@@ -116,6 +120,7 @@ class LegadoUrlParser {
       webJs: webJs,
       bodyJs: bodyJs,
       type: type,
+      proxy: proxy,
     );
   }
 

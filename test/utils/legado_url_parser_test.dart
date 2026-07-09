@@ -94,6 +94,17 @@ void main() {
       expect(request.bodyJs, 'return result');
     });
 
+    test('parses proxy url option', () {
+      final request = LegadoUrlParser.parse('''/api,{
+          "proxy":"http://127.0.0.1:7890",
+          "headers":{"X-From":"test"}
+        }''', baseUrl: 'https://example.com');
+
+      expect(request.url, 'https://example.com/api');
+      expect(request.proxy, 'http://127.0.0.1:7890');
+      expect(request.headers?['X-From'], 'test');
+    });
+
     test('parses encoded url options from resolved explore urls', () {
       final request = LegadoUrlParser.parse(
         'https://example.com/api/cate/,%7B%22method%22%3A%22POST%22%2C%22body%22%3A%7B%22page%22%3A%22%7B%7Bpage%7D%7D%22%7D%7D',

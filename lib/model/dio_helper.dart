@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import '../utils/source_cookie_store.dart';
 import '../utils/source_login_header_store.dart';
 
@@ -17,6 +20,7 @@ class DioHelper {
     Duration? connectTimeout,
     Duration? receiveTimeout,
     Duration? sendTimeout,
+    String? proxy,
   }) {
     final dio = Dio(
       BaseOptions(
@@ -25,6 +29,17 @@ class DioHelper {
         sendTimeout: sendTimeout ?? defaultSendTimeout,
       ),
     );
+
+    final proxyConfig = _proxyConfig(proxy);
+    if (proxyConfig != null) {
+      dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () {
+          final client = HttpClient();
+          client.findProxy = (_) => proxyConfig;
+          return client;
+        },
+      );
+    }
 
     // 添加请求频率控制拦截器
     dio.interceptors.add(
@@ -63,6 +78,21 @@ class DioHelper {
     );
 
     return dio;
+  }
+
+  static String? proxyConfigForTest(String? proxy) => _proxyConfig(proxy);
+
+  static String? _proxyConfig(String? proxy) {
+    final raw = proxy?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    if (raw.toLowerCase() == 'direct') return 'DIRECT';
+
+    final normalized = raw.contains('://') ? raw : 'http://$raw';
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || uri.host.isEmpty || uri.port <= 0) return null;
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') return null;
+    return 'PROXY ${uri.host}:${uri.port}';
   }
 
   static void _saveResponseCookies(Response response) {

@@ -223,13 +223,13 @@ class SourceCompatibilityScanner {
       id: 'header_proxy_option',
       title: 'Header proxy option',
       area: SourceCompatibilityArea.http,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.partial,
       fieldNames: const ['header'],
       patterns: [RegExp(r'"?proxy"?\s*:', caseSensitive: false)],
       detail:
-          'The source rule documentation supports proxy configuration in request metadata, while current source.header parsing does not apply per-source proxy routing.',
+          'HTTP/HTTPS proxy metadata is removed from request headers and applied to AnalyzeUrl HTTP requests through Dio, while WebView and a few direct legacy request paths are not fully mirrored yet.',
       suggestion:
-          'Parse proxy separately from HTTP headers and pass it into Dio/HTTP client configuration instead of sending it as a normal header.',
+          'Route remaining direct Dio/WebView paths through the same proxy extraction when a real source needs proxy there.',
     );
 
     add(

@@ -57,7 +57,6 @@ class ContentProcessor {
   }
 
   static String _applyReplaceRules(String content, List<ReplaceRule> rules) {
-
     final original = content;
     var result = content;
 
@@ -79,8 +78,11 @@ class ContentProcessor {
             result = result.replaceAll(regex, rule.replacement);
           }
         } else {
-          if (rule.replacement.isEmpty) {
-            result = result.replaceAll(rule.pattern, '');
+          if (rule.ignoreCase) {
+            result = result.replaceAll(
+              RegExp(RegExp.escape(rule.pattern), caseSensitive: false),
+              rule.replacement,
+            );
           } else {
             result = result.replaceAll(rule.pattern, rule.replacement);
           }
@@ -92,7 +94,9 @@ class ContentProcessor {
 
     // 保护机制：替换后内容过短则保留原始内容
     if (result.length < original.length * 0.1 && original.length > 100) {
-      LogHelper.warning('[替换规则] 替换后内容过短 (${result.length} vs ${original.length})，保留原始内容');
+      LogHelper.warning(
+        '[替换规则] 替换后内容过短 (${result.length} vs ${original.length})，保留原始内容',
+      );
       return original;
     }
 
@@ -100,7 +104,6 @@ class ContentProcessor {
   }
 
   static String _normalizeWhitespace(String content) {
-
     // 将连续的空白字符替换为单个空格
     var result = content.replaceAll(RegExp(r'[ \t]+'), ' ');
 
@@ -112,7 +115,6 @@ class ContentProcessor {
   }
 
   static String _removeEmptyLines(String content) {
-
     final lines = content.split('\n');
     final result = <String>[];
     var lastWasEmpty = false;
@@ -181,8 +183,9 @@ class ContentProcessor {
       }
 
       // 检查书源
-      if (bookSourceUrl != null && rule.bookSourceUrl.isNotEmpty) {
-        if (rule.bookSourceUrl != bookSourceUrl) return false;
+      final ruleBookSourceUrl = rule.bookSourceUrl.trim();
+      if (bookSourceUrl != null && ruleBookSourceUrl.isNotEmpty) {
+        if (ruleBookSourceUrl != bookSourceUrl.trim()) return false;
       }
 
       if (!_matchesScope(rule.scope, candidates, emptyMatches: true)) {
@@ -223,6 +226,35 @@ class ContentProcessor {
     final value = scope?.trim();
     if (value == null || value.isEmpty) return emptyMatches;
     if (candidates.isEmpty) return false;
-    return candidates.any(value.contains);
+
+    final normalizedTokens = _scopeTokens(value);
+    if (normalizedTokens.any(_isMatchAllScope)) return true;
+
+    final normalizedCandidates = candidates
+        .map(_normalizeScopeValue)
+        .where((value) => value.isNotEmpty)
+        .toList();
+
+    return normalizedTokens.any(
+      (token) => normalizedCandidates.any(
+        (candidate) => candidate.contains(token) || token.contains(candidate),
+      ),
+    );
+  }
+
+  static List<String> _scopeTokens(String value) {
+    return value
+        .split(RegExp(r'[\r\n,，;；|]+'))
+        .map(_normalizeScopeValue)
+        .where((value) => value.isNotEmpty)
+        .toList();
+  }
+
+  static String _normalizeScopeValue(String value) {
+    return value.trim().toLowerCase();
+  }
+
+  static bool _isMatchAllScope(String value) {
+    return value == '*' || value == 'all' || value == '全部';
   }
 }

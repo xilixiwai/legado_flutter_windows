@@ -228,7 +228,8 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
             DropdownButtonFormField<int>(
               initialValue: _scopeType,
               decoration: const InputDecoration(
-                labelText: '作用范围',
+                labelText: '应用位置',
+                helperText: '选择规则用于正文、标题或目录；通常保持“全部”即可',
                 border: OutlineInputBorder(),
               ),
               items: const [
@@ -254,8 +255,9 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
               minLines: 1,
               maxLines: 3,
               decoration: const InputDecoration(
-                labelText: '作用范围',
-                hintText: '留空表示全部；填写书名或书源地址可限定生效范围',
+                labelText: '限定范围',
+                hintText: '留空表示全部；可填写书名、作者或书源地址',
+                helperText: '多项可用换行、逗号或分号分隔',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -266,7 +268,8 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
               maxLines: 3,
               decoration: const InputDecoration(
                 labelText: '排除范围',
-                hintText: '填写书名或书源地址，匹配时不应用此规则',
+                hintText: '填写书名、作者或书源地址，匹配时不应用此规则',
+                helperText: '多项可用换行、逗号或分号分隔',
                 border: OutlineInputBorder(),
               ),
             ),

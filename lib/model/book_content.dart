@@ -688,10 +688,16 @@ class BookContentService {
       try {
         final regex = RegExp(pattern, dotAll: true, multiLine: true);
         for (final match in regex.allMatches(content)) {
-          final candidate = _sourceRegexCandidate(match);
-          final normalized = _normalizeSourceRegexValue(candidate, baseUrl);
-          if (normalized.isEmpty || !seen.add(normalized)) continue;
-          result.add(normalized);
+          for (final candidate in _sourceRegexCandidates(match)) {
+            for (final normalized in _normalizeSourceRegexValues(
+              candidate,
+              baseUrl,
+            )) {
+              if (normalized.isEmpty || !seen.add(normalized)) continue;
+              result.add(normalized);
+              if (result.length >= 50) return result;
+            }
+          }
         }
       } catch (e) {
         Logger.warning(
@@ -704,15 +710,21 @@ class BookContentService {
     return result;
   }
 
-  static String _sourceRegexCandidate(RegExpMatch match) {
+  static List<String> _sourceRegexCandidates(RegExpMatch match) {
+    final groups = <String>[];
     for (var i = 1; i <= match.groupCount; i++) {
       final group = match.group(i)?.trim();
-      if (group != null && group.isNotEmpty) return group;
+      if (group != null && group.isNotEmpty) groups.add(group);
     }
-    return match.group(0)?.trim() ?? '';
+    if (groups.isNotEmpty) return groups;
+    final fullMatch = match.group(0)?.trim();
+    return fullMatch == null || fullMatch.isEmpty ? const [] : [fullMatch];
   }
 
-  static String _normalizeSourceRegexValue(String value, String baseUrl) {
+  static List<String> _normalizeSourceRegexValues(
+    String value,
+    String baseUrl,
+  ) {
     var result = value
         .trim()
         .replaceAll(r'\/', '/')
@@ -734,13 +746,64 @@ class BookContentService {
     } catch (_) {
       // Keep the matched value if percent decoding is malformed.
     }
+    final direct = _normalizeDirectSourceRegexValue(result, baseUrl);
+    if (direct.isNotEmpty) return [direct];
+
+    final nested = <String>[];
+    final seen = <String>{};
+    for (final url in SourceTypeUtils.extractVideoUrls(result)) {
+      if (seen.add(url)) nested.add(url);
+    }
+    for (final url in ImageUrlExtractor.extractFromHtml(result, baseUrl)) {
+      if (seen.add(url)) nested.add(url);
+    }
+    for (final url in _extractInlineResourceUrls(result, baseUrl)) {
+      if (seen.add(url)) nested.add(url);
+    }
+    return nested;
+  }
+
+  static String _normalizeDirectSourceRegexValue(
+    String result,
+    String baseUrl,
+  ) {
+    if (result.isEmpty) return '';
+    if (result.startsWith('data:image/')) return result;
+    final isBareValue = !RegExp(r'''[\s"'`<>]''').hasMatch(result);
+    if (!isBareValue) return '';
     if (result.startsWith('//') ||
         result.startsWith('/') ||
         result.startsWith('./') ||
         result.startsWith('../')) {
       return _getAbsoluteUrl(result, baseUrl);
     }
-    return result;
+    if (SourceTypeUtils.looksLikeVideoUrl(result) ||
+        _looksLikeImageUrl(result)) {
+      return result;
+    }
+    final uri = Uri.tryParse(result);
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      return result;
+    }
+    return '';
+  }
+
+  static List<String> _extractInlineResourceUrls(String value, String baseUrl) {
+    final urls = <String>[];
+    final seen = <String>{};
+    final pattern = RegExp(
+      r'''(?:(?:https?:)?//|/|\./|\.\./)[^\s"'`<>]+?\.(?:m3u8|mp4|flv|webm|mkv|avi|jpg|jpeg|png|gif|webp|bmp|avif)(?:\?[^\s"'`<>]*)?''',
+      caseSensitive: false,
+    );
+    for (final match in pattern.allMatches(value)) {
+      final raw = match.group(0);
+      if (raw == null || raw.isEmpty) continue;
+      final normalized = _normalizeDirectSourceRegexValue(raw, baseUrl);
+      if (normalized.isNotEmpty && seen.add(normalized)) {
+        urls.add(normalized);
+      }
+    }
+    return urls;
   }
 
   static String _formatSourceRegexContent(List<String> matches) {

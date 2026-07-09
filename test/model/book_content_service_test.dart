@@ -57,6 +57,31 @@ void main() {
       expect(matches, ['https://img.example.com/manga/001.webp']);
     });
 
+    test('extracts nested URL when sourceRegex matches a large script block', () {
+      final matches = BookContentService.sourceRegexMatchesForTest(
+        content:
+            r'''<script>window.player={url:"https:\/\/vod.example.com\/play\/index.m3u8?token=abc"};</script>''',
+        sourceRegex: r'''.*m3u8.*''',
+        baseUrl: 'https://example.com/chapter.html',
+      );
+
+      expect(matches, ['https://vod.example.com/play/index.m3u8?token=abc']);
+    });
+
+    test('keeps all non-empty sourceRegex capture groups', () {
+      final matches = BookContentService.sourceRegexMatchesForTest(
+        content:
+            r'''<script>imgs=["/manga/001.webp","/manga/002.webp"];</script>''',
+        sourceRegex: r'''"(/manga/001\.webp)","(/manga/002\.webp)"''',
+        baseUrl: 'https://img.example.com/book/1.html',
+      );
+
+      expect(matches, [
+        'https://img.example.com/manga/001.webp',
+        'https://img.example.com/manga/002.webp',
+      ]);
+    });
+
     test('extracts multiple next content urls with inline js rule', () {
       final urls = BookContentService.nextContentUrlsForTest(
         content: '''

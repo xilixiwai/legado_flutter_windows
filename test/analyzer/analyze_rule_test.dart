@@ -87,6 +87,26 @@ void main() {
 
         expect(result, 'Free Chapter');
       });
+
+      test('replacement regex does not consume content across lines', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <div id="nr">
+                正文第一段<br />
+                免费小说广告<br />
+                正文第二段
+              </div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getString(r'#nr@html##.*免费小说.*');
+
+        expect(result, contains('正文第一段'));
+        expect(result, contains('正文第二段'));
+        expect(result, isNot(contains('免费小说广告')));
+      });
     });
 
     group('getStringList', () {

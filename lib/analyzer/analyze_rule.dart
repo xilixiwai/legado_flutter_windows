@@ -1202,7 +1202,7 @@ class AnalyzeRule {
       final pattern = rule.replaceRegex!;
       final replacement = rule.replacement ?? '';
       try {
-        final regex = RegExp(pattern, multiLine: true, dotAll: true);
+        final regex = RegExp(pattern, multiLine: true);
         return result.replaceAll(regex, replacement);
       } catch (_) {
         return result.replaceAll(pattern, replacement);

@@ -8,6 +8,7 @@ book_cache/
 data/
 debug_search/
 debug_content_html/
+debug_web_html/
 .codex_tmp/
 
 

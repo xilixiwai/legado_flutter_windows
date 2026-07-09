@@ -537,20 +537,20 @@ class SourceCompatibilityScanner {
       id: 'jsoup_legacy_exclude_index',
       title: 'JSoup legacy exclude index selector',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: ruleFieldNames,
       patterns: [RegExp(r'[.#]?[A-Za-z][A-Za-z0-9_.#-]*!-?\d+')],
       detail:
-          'Source project supports rules like tag.div!0 to exclude indexed elements, but current JSoup compatibility only supports ! as a child selector exclusion.',
+          'Legacy exclude-index selectors such as tag.div!0 and tag.div!0:3 are supported before normal CSS parsing.',
       suggestion:
-          'Port the source project ElementsSingle exclude-index behavior and cover tag/class/id/text variants.',
+          'Keep regression tests for indexed tag/class/id/text and CSS selector variants.',
     );
 
     addForFields(
       id: 'jsoup_legacy_colon_index',
       title: 'JSoup legacy colon index selector',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.unsupported,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: ruleFieldNames,
       patterns: [
         RegExp(
@@ -559,35 +559,35 @@ class SourceCompatibilityScanner {
         ),
       ],
       detail:
-          'Source project supports legacy colon indexes and ranges such as tag.div:0:3, which are not fully implemented in the current JSoup analyzer.',
+          'Legacy colon index lists such as tag.div:0:3 are supported before normal CSS parsing.',
       suggestion:
-          'Add colon-index parsing with negative indexes, inclusive ranges and step support.',
+          'Use bracket ranges for source-project range semantics such as tag.div[0:3:2].',
     );
 
     addForFields(
       id: 'jsoup_bracket_multi_index',
       title: 'JSoup bracket multi-index selector',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: ruleFieldNames,
       patterns: [RegExp(r'\[[^\]]*,[^\]]*\]')],
       detail:
-          'Single bracket indexes and simple ranges exist, but comma-separated multi-index lists such as tag.div[0,2,-1] are not source-project equivalent yet.',
+          'Bracket indexes support comma-separated lists, inclusive ranges, negative indexes, exclusion and reverse ranges.',
       suggestion:
-          'Extend bracket index parsing to comma lists and preserve source-project ordering rules.',
+          'Keep coverage for mixed single indexes, ranges and exclusion lists.',
     );
 
     addForFields(
       id: 'jsoup_root_index_selector',
       title: 'JSoup root index selector',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: ruleFieldNames,
       patterns: [RegExp(r'(^|["\s:@])\[[!:\d,-]')],
       detail:
-          'Source project allows indexes without a preceding selector to mean current children; the current document-level fallback is not fully equivalent.',
+          'Indexes without a preceding selector are treated as current children, including document body children at the root.',
       suggestion:
-          'Align empty-beforeRule handling with ElementsSingle so [0], [!0] and ranges work at root and nested levels.',
+          'Keep root and nested [0]/[!0]/range regression tests with real source rules.',
     );
 
     addForFields(

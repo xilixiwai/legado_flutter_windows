@@ -156,19 +156,19 @@ void main() {
       );
       expect(
         find(report, 'jsoup_legacy_exclude_index')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'jsoup_legacy_colon_index')?.status,
-        SourceCompatibilityStatus.unsupported,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'jsoup_bracket_multi_index')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'jsoup_root_index_selector')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'content_image_decode')?.status,

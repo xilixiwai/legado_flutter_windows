@@ -156,9 +156,52 @@ void main() {
       test('range [0:2]', () {
         final analyzer = AnalyzeByJSoup(html);
         final result = analyzer.getStringList('li[0:2]');
-        expect(result.length, 2);
+        expect(result.length, 3);
         expect(result[0], 'Item 1');
         expect(result[1], 'Item 2');
+        expect(result[2], 'Item 3');
+      });
+
+      test('bracket multi-index preserves requested order', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[0,2,-1]');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('bracket exclude index filters selected elements', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[!1]');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('root index selects current children before chained rule', () {
+        const sourceHtml = '''
+        <section><li>Ignored</li></section>
+        <section><li>Chapter A</li><li>Chapter B</li></section>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        final result = analyzer.getStringList('[1]@li@text');
+
+        expect(result, ['Chapter A', 'Chapter B']);
+      });
+
+      test('legacy exclude index selector supports tag rules', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('tag.li!1@text');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('legacy colon index selector supports multiple indexes', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('tag.li:0:2@text');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('bracket range can reverse element order', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[-1:0]');
+        expect(result, ['Item 3', 'Item 2', 'Item 1']);
       });
     });
 

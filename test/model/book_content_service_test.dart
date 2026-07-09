@@ -98,6 +98,77 @@ void main() {
     });
 
     test(
+      'returns chapter url when content rule is absent like source project',
+      () async {
+        const source = BookSource(bookSourceUrl: 'https://example.com');
+        const book = Book(bookUrl: 'https://example.com/book/1');
+        const chapter = BookChapter(
+          url: 'https://example.com/chapter/1',
+          title: '第1章',
+          baseUrl: 'https://example.com/book/1',
+          bookUrl: 'https://example.com/book/1',
+          index: 0,
+        );
+
+        final content = await BookContentService.getContent(
+          source: source,
+          book: book,
+          chapter: chapter,
+        );
+
+        expect(content, chapter.url);
+      },
+    );
+
+    test('returns chapter url when ContentRule.content is empty', () async {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        ruleContent: r'{"title":"h1@text"}',
+      );
+      const book = Book(bookUrl: 'https://example.com/book/1');
+      const chapter = BookChapter(
+        url: 'https://example.com/chapter/1',
+        title: '第1章',
+        baseUrl: 'https://example.com/book/1',
+        bookUrl: 'https://example.com/book/1',
+        index: 0,
+      );
+
+      final content = await BookContentService.getContent(
+        source: source,
+        book: book,
+        chapter: chapter,
+      );
+
+      expect(content, chapter.url);
+    });
+
+    test('returns volume tag without parsing first-level toc body', () async {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        ruleContent: r'{"content":"#content@text"}',
+      );
+      const book = Book(bookUrl: 'https://example.com/book/1');
+      const chapter = BookChapter(
+        url: '第一卷 风起',
+        title: '第一卷 风起',
+        isVolume: true,
+        tag: '卷简介',
+        baseUrl: 'https://example.com/book/1',
+        bookUrl: 'https://example.com/book/1',
+        index: 0,
+      );
+
+      final content = await BookContentService.getContent(
+        source: source,
+        book: book,
+        chapter: chapter,
+      );
+
+      expect(content, '卷简介');
+    });
+
+    test(
       'captures source-scoped variables from content rule JS',
       () {
         const source = BookSource(

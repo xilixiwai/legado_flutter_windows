@@ -414,15 +414,6 @@ return __decodedImageBytes;
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) async {
-    final contentRule = source.contentRule;
-    if (contentRule == null) {
-      Logger.warning(
-        '书源未配置 ContentRule: ${source.bookSourceUrl}',
-        tag: 'Parser',
-      );
-      return null;
-    }
-
     // URL 有效性验证
     if (chapter.url.isEmpty || chapter.url.contains('/null')) {
       Logger.error(
@@ -430,6 +421,17 @@ return __decodedImageBytes;
         tag: 'Parser',
       );
       return null;
+    }
+
+    final contentRule = source.contentRule ?? const ContentRule();
+    if (contentRule.content == null || contentRule.content!.trim().isEmpty) {
+      Logger.module('parser', '正文规则为空，使用章节链接: ${chapter.url}', tag: 'Parser');
+      return chapter.url;
+    }
+
+    if (chapter.isVolume && chapter.url.startsWith(chapter.title)) {
+      Logger.module('parser', '一级目录正文不解析规则: ${chapter.title}', tag: 'Parser');
+      return chapter.tag ?? '';
     }
 
     Logger.module(

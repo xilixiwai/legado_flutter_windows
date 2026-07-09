@@ -10,6 +10,7 @@ import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/text_sanitizer.dart';
@@ -338,7 +339,12 @@ class BookChapterListService {
     return AnalyzeUrl(
       rawUrl: url,
       baseUrl: book.bookUrl,
-      headerMap: _headersForRequest(source, url, referer: book.bookUrl),
+      headerMap: _headersForRequest(
+        source,
+        url,
+        referer: book.bookUrl,
+        variables: _bookToJsMap(book, extraVariables: bookVariables),
+      ),
       bookInfo: _bookToJsMap(book, extraVariables: bookVariables),
     );
   }
@@ -347,9 +353,16 @@ class BookChapterListService {
     BookSource source,
     String url, {
     String? referer,
+    Map<String, dynamic> variables = const {},
   }) {
     final headers = SourceRequestHeaders.defaultHtml();
-    headers.addAll(_parseHeaders(source.header));
+    headers.addAll(
+      SourceHeaderResolver.parse(
+        source.header,
+        baseUrl: url,
+        variables: variables,
+      ),
+    );
     if (referer != null && referer.isNotEmpty) {
       headers['Referer'] = referer;
     }
@@ -360,6 +373,7 @@ class BookChapterListService {
     ).map((key, value) => MapEntry(key, value.toString()));
   }
 
+  // ignore: unused_element
   static Map<String, dynamic> _parseHeaders(String? header) {
     if (header == null || header.isEmpty) {
       LogHelper.debug('请求头为空');

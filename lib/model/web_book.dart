@@ -11,6 +11,7 @@ import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_runtime.dart';
 import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import 'concurrent_rate_limiter.dart';
@@ -305,7 +306,7 @@ class WebBook {
     }
 
     try {
-      final headers = _parseHeaders(header);
+      final headers = SourceHeaderResolver.parse(header, baseUrl: url);
       // 合并 URL 级别 headers（优先级高于书源 headers）
       if (urlHeaders != null) {
         headers.addAll(urlHeaders);
@@ -493,6 +494,7 @@ class WebBook {
     return normalized;
   }
 
+  // ignore: unused_element
   static Map<String, dynamic> _parseHeaders(String? header) {
     if (header == null || header.isEmpty) {
       return {};

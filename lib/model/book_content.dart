@@ -12,6 +12,7 @@ import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../utils/logger.dart';
 import '../utils/image_url_extractor.dart';
+import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/source_type_utils.dart';
@@ -564,6 +565,7 @@ class BookContentService {
     return '${normalized.substring(0, maxLength)}...';
   }
 
+  // ignore: unused_element
   static Map<String, String> _parseHeaders(String? header) {
     if (header == null || header.isEmpty) {
       return {};
@@ -613,7 +615,7 @@ class BookContentService {
 
   static Map<String, String> _headersForRequest(BookSource source, String url) {
     return SourceRequestHeaders.withCookie(
-      headers: _parseHeaders(source.header),
+      headers: SourceHeaderResolver.parse(source.header, baseUrl: url),
       url: url,
       enabledCookieJar: source.enabledCookieJar == true,
     ).map((key, value) => MapEntry(key, value.toString()));

@@ -190,7 +190,7 @@ void main() {
 
       expect(
         find(report, 'header_js_rule')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'header_proxy_option')?.status,

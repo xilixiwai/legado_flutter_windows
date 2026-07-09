@@ -119,6 +119,21 @@ class LegadoUrlParser {
     );
   }
 
+  static String resolveText(
+    String raw, {
+    required String baseUrl,
+    Map<String, dynamic> variables = const {},
+    LegadoJsEvaluator? jsEvaluator,
+  }) {
+    final cleanBaseUrl = _cleanBaseUrl(baseUrl);
+    var text = raw;
+    text = _analyzeJs(text, variables, cleanBaseUrl, jsEvaluator);
+    text = _restoreEncodedTemplateMarkers(text);
+    text = _replaceTemplates(text, variables, cleanBaseUrl, jsEvaluator);
+    text = _replaceLegacyPlaceholders(text, variables);
+    return _restoreEncodedTemplateMarkers(text);
+  }
+
   static _ParsedUrl _splitOptions(String raw) {
     final matcher = RegExp(
       r'\s*,\s*(?=(?:\{|%7b))',

@@ -205,7 +205,7 @@ class SourceCompatibilityScanner {
       id: 'header_js_rule',
       title: 'Header JavaScript rule',
       area: SourceCompatibilityArea.http,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: const ['header'],
       patterns: [
         RegExp(r'@js:', caseSensitive: false),
@@ -214,9 +214,9 @@ class SourceCompatibilityScanner {
         RegExp(r'\{\{[\s\S]+?\}\}'),
       ],
       detail:
-          'The source rule documentation allows dynamic header values, but current request paths mostly parse header as JSON or plain key/value text.',
+          'Book-source request paths resolve source.header through JSON/JS-object/plain text parsing and template/JS value evaluation before merging request headers.',
       suggestion:
-          'Route source.header through AnalyzeRule/LegadoUrlParser style evaluation before merging request headers.',
+          'Keep new request paths routed through SourceHeaderResolver before merging request headers.',
     );
 
     addForFields(

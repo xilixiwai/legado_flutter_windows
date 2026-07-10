@@ -203,7 +203,7 @@ void main() {
       );
       expect(
         find(report, 'rule_put_get')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
     });
 

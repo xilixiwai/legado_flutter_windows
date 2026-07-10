@@ -39,6 +39,13 @@ class SourceRule {
   });
 }
 
+class _PutRuleExtraction {
+  final String rule;
+  final Map<String, String> putMap;
+
+  const _PutRuleExtraction({required this.rule, required this.putMap});
+}
+
 class AnalyzeRule {
   dynamic _content;
   String? _baseUrl;
@@ -135,23 +142,29 @@ class AnalyzeRule {
     for (var i = 0; i < ruleList.length; i++) {
       final sourceRule = ruleList[i];
       _putRule(sourceRule.putMap);
+      final madeUpSourceRule = _makeUpSourceRule(sourceRule, result);
 
       // 检查是否包含模板语法 {{...}}
       if (sourceRule.rule.contains('{{')) {
         final templateResult = _processTemplate(sourceRule.rule, result);
-        if (templateResult.isNotEmpty) {
+        if (templateResult.isNotEmpty &&
+            !_templateLooksLikeDynamicRule(sourceRule.rule)) {
           return templateResult;
         }
-        continue;
+        if (templateResult.isNotEmpty) {
+          // Let selector-like templates continue through the normal rule path.
+        } else {
+          continue;
+        }
       }
 
       // 正则 OnlyOne 模式
-      if (sourceRule.isOnlyOne && sourceRule.replaceRegex != null) {
+      if (madeUpSourceRule.isOnlyOne && madeUpSourceRule.replaceRegex != null) {
         final contentStr = result.toString();
-        final regex = RegExp(sourceRule.replaceRegex!, dotAll: true);
+        final regex = RegExp(madeUpSourceRule.replaceRegex!, dotAll: true);
         final match = regex.firstMatch(contentStr);
         if (match != null) {
-          var replacement = sourceRule.replacement ?? '';
+          var replacement = madeUpSourceRule.replacement ?? '';
           for (var i = 0; i <= match.groupCount; i++) {
             replacement = replacement.replaceAll('\$$i', match.group(i) ?? '');
           }
@@ -187,8 +200,8 @@ class AnalyzeRule {
 
       if (ruleResult != null && ruleResult.toString().isNotEmpty) {
         var finalResult = ruleResult;
-        if (sourceRule.replaceRegex != null) {
-          finalResult = _replaceRegex(finalResult.toString(), sourceRule);
+        if (madeUpSourceRule.replaceRegex != null) {
+          finalResult = _replaceRegex(finalResult.toString(), madeUpSourceRule);
         }
         final resultStr = finalResult.toString();
 
@@ -341,6 +354,7 @@ class AnalyzeRule {
       for (var i = 0; i < ruleList.length; i++) {
         final sourceRule = ruleList[i];
         _putRule(sourceRule.putMap);
+        final madeUpSourceRule = _makeUpSourceRule(sourceRule, result);
         final ruleResult = _applyRuleList(
           result,
           sourceRule,
@@ -348,9 +362,9 @@ class AnalyzeRule {
         );
         if (ruleResult == null) return [];
         var finalResult = ruleResult;
-        if (sourceRule.replaceRegex != null && finalResult is List) {
+        if (madeUpSourceRule.replaceRegex != null && finalResult is List) {
           finalResult = finalResult
-              .map((e) => _replaceRegex(e.toString(), sourceRule))
+              .map((e) => _replaceRegex(e.toString(), madeUpSourceRule))
               .toList();
         }
         if (i < ruleList.length - 1) {
@@ -368,12 +382,13 @@ class AnalyzeRule {
     // 处理 || 备用规则：如果第一个规则返回空列表，尝试下一个
     for (final sourceRule in ruleList) {
       _putRule(sourceRule.putMap);
+      final madeUpSourceRule = _makeUpSourceRule(sourceRule, result);
       final ruleResult = _applyRuleList(result, sourceRule);
       if (ruleResult != null) {
         var finalResult = ruleResult;
-        if (sourceRule.replaceRegex != null && finalResult is List) {
+        if (madeUpSourceRule.replaceRegex != null && finalResult is List) {
           finalResult = finalResult
-              .map((e) => _replaceRegex(e.toString(), sourceRule))
+              .map((e) => _replaceRegex(e.toString(), madeUpSourceRule))
               .toList();
         }
         if (finalResult is List && finalResult.isNotEmpty) {
@@ -391,12 +406,13 @@ class AnalyzeRule {
 
     for (final sourceRule in ruleList) {
       _putRule(sourceRule.putMap);
+      final madeUpSourceRule = _makeUpSourceRule(sourceRule, result);
       final ruleResult = _applyRuleElementHtmlList(result, sourceRule);
       if (ruleResult != null) {
         var finalResult = ruleResult;
-        if (sourceRule.replaceRegex != null && finalResult is List) {
+        if (madeUpSourceRule.replaceRegex != null && finalResult is List) {
           finalResult = finalResult
-              .map((e) => _replaceRegex(e.toString(), sourceRule))
+              .map((e) => _replaceRegex(e.toString(), madeUpSourceRule))
               .toList();
         }
         if (finalResult is List && finalResult.isNotEmpty) {
@@ -414,9 +430,22 @@ class AnalyzeRule {
     dynamic previousResult,
   }) {
     try {
-      // 处理 @put: 变量存储
-      if (rule.rule.startsWith('@put:')) {
-        final jsonStr = rule.rule.substring(5);
+      if (_isWholeGetRule(rule.rule)) {
+        final key = _wholeGetRuleKey(rule.rule);
+        final value = _variables[key] ?? '';
+        Logger.module('rule', '@get: $key = $value', tag: 'Rule');
+        return value;
+      }
+      final effectiveRule = _makeUpSourceRule(rule, content);
+      if (_isWholeGetRule(effectiveRule.rule)) {
+        final key = _wholeGetRuleKey(effectiveRule.rule);
+        final value = _variables[key] ?? '';
+        Logger.module('rule', '@get: $key = $value', tag: 'Rule');
+        return value;
+      }
+
+      if (effectiveRule.rule.startsWith('@put:')) {
+        final jsonStr = effectiveRule.rule.substring(5);
         try {
           final Map<String, dynamic> vars = json.decode(jsonStr);
           vars.forEach((key, value) {
@@ -430,21 +459,21 @@ class AnalyzeRule {
       }
 
       // 处理 @get: 变量获取
-      if (rule.rule.startsWith('@get:')) {
-        final key = rule.rule.substring(5);
+      if (effectiveRule.rule.startsWith('@get:')) {
+        final key = effectiveRule.rule.substring(5);
         final value = _variables[key] ?? '';
         Logger.module('rule', '@get: $key = $value', tag: 'Rule');
         return value;
       }
 
       // 先处理规则中的 <js></js> 标签
-      final processedRule = _processJsTags(rule.rule, content);
-      if (_isPureJsTagRule(rule.rule)) {
+      final processedRule = _processJsTags(effectiveRule.rule, content);
+      if (_isPureJsTagRule(effectiveRule.rule)) {
         return processedRule;
       }
 
       dynamic result;
-      switch (rule.mode) {
+      switch (effectiveRule.mode) {
         case AnalyzeMode.js:
           result = _evalJS(processedRule, content, result: previousResult);
           break;
@@ -477,40 +506,58 @@ class AnalyzeRule {
     SourceRule rule, {
     dynamic previousResult,
   }) {
-    switch (rule.mode) {
+    if (_isWholeGetRule(rule.rule)) {
+      final value = _variables[_wholeGetRuleKey(rule.rule)] ?? '';
+      return value.isEmpty ? <String>[] : [value];
+    }
+    final effectiveRule = _makeUpSourceRule(rule, content);
+    if (_isWholeGetRule(effectiveRule.rule)) {
+      final value = _variables[_wholeGetRuleKey(effectiveRule.rule)] ?? '';
+      return value.isEmpty ? <String>[] : [value];
+    }
+    switch (effectiveRule.mode) {
       case AnalyzeMode.js:
-        return _evalJSList(rule.rule, content, result: previousResult);
+        return _evalJSList(effectiveRule.rule, content, result: previousResult);
       case AnalyzeMode.json:
-        return _getJsonStringList(content, rule.rule);
+        return _getJsonStringList(content, effectiveRule.rule);
       case AnalyzeMode.xpath:
-        return _getXPathStringList(content, rule.rule);
+        return _getXPathStringList(content, effectiveRule.rule);
       case AnalyzeMode.regex:
-        return _getRegexStringList(content, rule.rule);
+        return _getRegexStringList(content, effectiveRule.rule);
       case AnalyzeMode.css:
         return _checkIsJson(content)
-            ? _getJsonStringList(content, rule.rule)
-            : _getCssStringList(content, rule.rule);
+            ? _getJsonStringList(content, effectiveRule.rule)
+            : _getCssStringList(content, effectiveRule.rule);
       default:
-        return _autoDetectAndGetStringList(content, rule.rule);
+        return _autoDetectAndGetStringList(content, effectiveRule.rule);
     }
   }
 
   dynamic _applyRuleElementHtmlList(dynamic content, SourceRule rule) {
-    switch (rule.mode) {
+    if (_isWholeGetRule(rule.rule)) {
+      final value = _variables[_wholeGetRuleKey(rule.rule)] ?? '';
+      return value.isEmpty ? <String>[] : [value];
+    }
+    final effectiveRule = _makeUpSourceRule(rule, content);
+    if (_isWholeGetRule(effectiveRule.rule)) {
+      final value = _variables[_wholeGetRuleKey(effectiveRule.rule)] ?? '';
+      return value.isEmpty ? <String>[] : [value];
+    }
+    switch (effectiveRule.mode) {
       case AnalyzeMode.js:
-        return _evalJSList(rule.rule, content);
+        return _evalJSList(effectiveRule.rule, content);
       case AnalyzeMode.json:
-        return _getJsonElementList(content, rule.rule);
+        return _getJsonElementList(content, effectiveRule.rule);
       case AnalyzeMode.xpath:
-        return _getXPathElementHtmlList(content, rule.rule);
+        return _getXPathElementHtmlList(content, effectiveRule.rule);
       case AnalyzeMode.regex:
-        return _getRegexStringList(content, rule.rule);
+        return _getRegexStringList(content, effectiveRule.rule);
       case AnalyzeMode.css:
         return _checkIsJson(content)
-            ? _getJsonElementList(content, rule.rule)
-            : _getCssElementHtmlList(content, rule.rule);
+            ? _getJsonElementList(content, effectiveRule.rule)
+            : _getCssElementHtmlList(content, effectiveRule.rule);
       default:
-        return _autoDetectAndGetElementHtmlList(content, rule.rule);
+        return _autoDetectAndGetElementHtmlList(content, effectiveRule.rule);
     }
   }
 
@@ -1080,6 +1127,101 @@ class AnalyzeRule {
 
   /// 处理规则中的 `<js></js>` 标签
   /// 例如: `tag.li<js></js>//a`  →  先执行 JS，再用结果继续解析
+  SourceRule _makeUpSourceRule(SourceRule rule, dynamic content) {
+    final effectiveRule = _makeUpRuleText(rule.rule, content);
+    final effectiveReplaceRegex = _makeUpRuleText(rule.replaceRegex, content);
+    final effectiveReplacement = _makeUpRuleText(rule.replacement, content);
+    if (effectiveRule == rule.rule &&
+        effectiveReplaceRegex == rule.replaceRegex &&
+        effectiveReplacement == rule.replacement) {
+      return rule;
+    }
+    final strippedRule = _stripModePrefix((effectiveRule ?? '').trim());
+    return SourceRule(
+      rule: strippedRule,
+      mode: _detectMode(effectiveRule ?? ''),
+      replaceRegex: effectiveReplaceRegex,
+      replacement: effectiveReplacement,
+      replaceFirst: rule.replaceFirst,
+      isOnlyOne: rule.isOnlyOne,
+      putMap: rule.putMap,
+    );
+  }
+
+  String? _makeUpRuleText(String? value, dynamic content) {
+    if (value == null || value.isEmpty) return value;
+    var result = value.replaceAllMapped(
+      RegExp(r'@get:\{([^}]+)\}', caseSensitive: false),
+      (match) => _variables[match.group(1)?.trim() ?? ''] ?? '',
+    );
+    if (!result.contains('{{')) return result;
+
+    result = result.replaceAllMapped(RegExp(r'\{\{([\s\S]*?)\}\}'), (match) {
+      var inner = match.group(1)?.trim() ?? '';
+      if (inner.isEmpty) return '';
+      if (inner.startsWith('@@')) {
+        inner = inner.substring(2);
+        return getString(inner);
+      }
+      if (_looksLikeNestedRule(inner)) {
+        return getString(inner);
+      }
+      return _evalJS(inner, content);
+    });
+    return result;
+  }
+
+  bool _looksLikeNestedRule(String rule) {
+    final lower = rule.toLowerCase();
+    return rule.startsWith('@') ||
+        rule.startsWith(r'$.') ||
+        rule.startsWith(r'$[') ||
+        rule.startsWith('//') ||
+        rule.startsWith('./') ||
+        lower.startsWith('css:') ||
+        lower.startsWith('xpath:') ||
+        lower.startsWith('json:') ||
+        lower.startsWith('regex:');
+  }
+
+  bool _templateLooksLikeDynamicRule(String rule) {
+    final trimmed = rule.trimLeft();
+    final lower = trimmed.toLowerCase();
+    return trimmed.startsWith('#') ||
+        trimmed.startsWith('.') ||
+        trimmed.startsWith('//') ||
+        trimmed.startsWith('./') ||
+        trimmed.startsWith(r'$.') ||
+        trimmed.startsWith(r'$[') ||
+        lower.startsWith('@css:') ||
+        lower.startsWith('css:') ||
+        lower.startsWith('@xpath:') ||
+        lower.startsWith('xpath:') ||
+        lower.startsWith('@json:') ||
+        lower.startsWith('json:') ||
+        lower.startsWith('@regex:') ||
+        lower.startsWith('regex:') ||
+        lower.startsWith('tag.') ||
+        lower.startsWith('class.') ||
+        lower.startsWith('id.') ||
+        lower.startsWith('text');
+  }
+
+  bool _isWholeGetRule(String rule) {
+    return RegExp(
+      r'^@get:\{?([^}]+)\}?$',
+      caseSensitive: false,
+    ).hasMatch(rule.trim());
+  }
+
+  String _wholeGetRuleKey(String rule) {
+    final match = RegExp(
+      r'^@get:\{?([^}]+)\}?$',
+      caseSensitive: false,
+    ).firstMatch(rule.trim());
+    return match?.group(1)?.trim() ?? '';
+  }
+
   String _processJsTags(String rule, dynamic content) {
     final jsPattern = RegExp(r'<js>(.*?)</js>', dotAll: true);
     if (!jsPattern.hasMatch(rule)) return rule;
@@ -1213,6 +1355,52 @@ class AnalyzeRule {
     }
   }
 
+  _PutRuleExtraction _extractPutRules(String rule) {
+    final putMap = <String, String>{};
+    final cleanRule = rule.replaceAllMapped(
+      RegExp(r'@put:(\{[^}]+?\})', caseSensitive: false),
+      (match) {
+        final jsonStr = match.group(1) ?? '';
+        try {
+          final decoded = json.decode(jsonStr);
+          if (decoded is Map) {
+            for (final entry in decoded.entries) {
+              putMap[entry.key.toString()] = entry.value?.toString() ?? '';
+            }
+          }
+        } catch (e) {
+          Logger.warning('@put 解析失败: $jsonStr', tag: 'Rule', error: e);
+        }
+        return '';
+      },
+    );
+    return _PutRuleExtraction(rule: cleanRule, putMap: putMap);
+  }
+
+  SourceRule _sourceRule({
+    required String rule,
+    required AnalyzeMode mode,
+    String? replaceRegex,
+    String? replacement,
+    bool replaceFirst = false,
+    bool isOnlyOne = false,
+  }) {
+    final extracted = _extractPutRules(rule);
+    final cleanRule = _stripModePrefix(extracted.rule.trim());
+    final cleanMode = rule.trimLeft().startsWith('@put:')
+        ? _detectMode(extracted.rule)
+        : mode;
+    return SourceRule(
+      rule: cleanRule,
+      mode: cleanMode,
+      replaceRegex: replaceRegex,
+      replacement: replacement,
+      replaceFirst: replaceFirst,
+      isOnlyOne: isOnlyOne,
+      putMap: extracted.putMap,
+    );
+  }
+
   String _replaceRegex(String result, SourceRule rule) {
     if (rule.replaceRegex == null) return result;
     try {
@@ -1243,7 +1431,7 @@ class AnalyzeRule {
 
     if (_isWholeJsRule(ruleStr)) {
       rules.add(
-        SourceRule(
+        _sourceRule(
           rule: _stripModePrefix(ruleStr.trim()),
           mode: AnalyzeMode.js,
         ),
@@ -1278,14 +1466,14 @@ class AnalyzeRule {
         // 添加 JSONPath 规则
         final jsonMode = _detectMode(jsonPathPart);
         rules.add(
-          SourceRule(rule: _stripModePrefix(jsonPathPart), mode: jsonMode),
+          _sourceRule(rule: _stripModePrefix(jsonPathPart), mode: jsonMode),
         );
       }
 
       if (jsPart.isNotEmpty) {
         // 添加 JS 规则
         rules.add(
-          SourceRule(rule: _stripModePrefix(jsPart), mode: AnalyzeMode.js),
+          _sourceRule(rule: _stripModePrefix(jsPart), mode: AnalyzeMode.js),
         );
       }
 
@@ -1301,7 +1489,7 @@ class AnalyzeRule {
       final jsPart = ruleStr.substring(inlineJsIndex).trim();
       if (selectorPart.isNotEmpty) {
         rules.add(
-          SourceRule(
+          _sourceRule(
             rule: _stripModePrefix(selectorPart),
             mode: _detectMode(selectorPart),
           ),
@@ -1309,7 +1497,7 @@ class AnalyzeRule {
       }
       if (jsPart.isNotEmpty) {
         rules.add(
-          SourceRule(rule: _stripModePrefix(jsPart), mode: AnalyzeMode.js),
+          _sourceRule(rule: _stripModePrefix(jsPart), mode: AnalyzeMode.js),
         );
       }
       _ruleCache[ruleStr] = rules;
@@ -1331,7 +1519,7 @@ class AnalyzeRule {
       if (matches.isNotEmpty) {
         // 包含模板，整体作为一个规则，不分割 ##
         Logger.module('rule', '检测到模板语法，不分割 ##', tag: 'Rule');
-        rules.add(SourceRule(rule: ruleStr, mode: AnalyzeMode.css));
+        rules.add(_sourceRule(rule: ruleStr, mode: AnalyzeMode.css));
         _ruleCache[ruleStr] = rules;
         return rules;
       }
@@ -1363,7 +1551,7 @@ class AnalyzeRule {
     final finalRule = _stripModePrefix(cleanRule);
 
     rules.add(
-      SourceRule(
+      _sourceRule(
         rule: finalRule,
         mode: mode,
         replaceRegex: replaceRegex,

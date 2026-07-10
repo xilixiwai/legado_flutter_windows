@@ -510,16 +510,16 @@ class SourceCompatibilityScanner {
       id: 'rule_put_get',
       title: '@put/@get rule variables',
       area: SourceCompatibilityArea.rule,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       fieldNames: ruleFieldNames,
       patterns: [
         RegExp(r'@put\s*:', caseSensitive: false),
         RegExp(r'@get\s*:', caseSensitive: false),
       ],
       detail:
-          'Whole @put/@get rules have a compatibility path, but source-project inline @put maps and chained variable substitution are not fully equivalent yet.',
+          '@put maps are extracted from inline rules before parsing, and @get:{key}/{{...}} substitutions are resolved before selector, regex and JS rules execute.',
       suggestion:
-          'Port splitPutRule/makeUpRule behavior from source AnalyzeRule and add chained-rule regression tests.',
+          'Keep new rule entry points routed through AnalyzeRule so inline rule variables stay consistent.',
     );
 
     addForFields(

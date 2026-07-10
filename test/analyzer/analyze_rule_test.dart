@@ -240,6 +240,33 @@ void main() {
         expect(rule.get('nonExistent'), '');
       });
 
+      test('inline @put stores rule result before parsing remaining rule', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <span id="token">VIP</span>
+              <div class="name">Book VIP</div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getString(
+          r'@put:{"token":"#token@text"}.name@text##@get:{token}##',
+        );
+
+        expect(result, 'Book ');
+        expect(rule.get('token'), 'VIP');
+      });
+
+      test('whole @get brace rule reads stored variable', () {
+        rule
+          ..setContent('<html></html>')
+          ..put('token', 'abc');
+
+        expect(rule.getString('@get:{token}'), 'abc');
+        expect(rule.getStringList('@get:{token}'), ['abc']);
+      });
+
       test(
         'JS can read book variables and persist java.put values',
         () {

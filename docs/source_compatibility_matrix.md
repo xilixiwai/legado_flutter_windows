@@ -17,6 +17,7 @@
 | Cookie | CookieJar、`java.getCookie/putCookie` | 已支持 | 已接入 `SourceCookieStore`，HTTP/WebView/JS 写入可通过 `CookieDao` 持久化，主请求链路自动复用 | 新增 Cookie 写入路径需统一走 `SourceCookieStore` |
 | 变量 | `getVariable/putVariable/getVariables` | 已支持 | 已接入 `SourceVariableStore`，规则执行间按书源共享，并可通过 `BookSourceDao` 持久化 | 新增规则入口需调用 `setSource` 以自动加载和保存变量 |
 | Args | `getArgs/saveArgs` | 已支持 | 已接入 `SourceArgsStore`，规则执行间按书源共享，并可通过 `CacheDao` 持久化 | 新增规则入口需调用 `setSource` 以自动加载和保存 args |
+| 规则变量 | `@put/@get`、`{{...}}` 动态补齐 | 已支持 | `@put:{...}` 可嵌入普通规则并在执行前保存变量，`@get:{key}` 和 `{{...}}` 会在选择器、正则、JS 执行前补齐 | 新增规则入口需继续统一走 `AnalyzeRule` |
 | 导入协议 | `yuedu://booksource/importonline`、`legado://booksource/importonline` | 已支持 | 已有 `SourceImportLinkResolver` | 确保 WebView 导航委托统一拦截 |
 
 ## 扫描器

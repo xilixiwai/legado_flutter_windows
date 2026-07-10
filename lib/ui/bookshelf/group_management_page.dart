@@ -8,6 +8,7 @@ import '../../data/entities/book_group.dart';
 import '../../data/entities/book.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/book_source_provider.dart';
+import '../../utils/source_url_utils.dart';
 import '../../utils/source_type_utils.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/read_page.dart';
@@ -387,14 +388,18 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
     if (book.origin != AppConstants.localOrigin &&
         book.origin != AppConstants.localBookOrigin) {
       final sourceProvider = context.read<BookSourceProvider>();
-      source = sourceProvider.sources
-          .where((s) => s.bookSourceUrl == book.origin)
-          .firstOrNull;
+      source = SourceUrlUtils.findByOrigin(
+        sourceProvider.sources,
+        book.origin,
+        (s) => s.bookSourceUrl,
+      );
       if (source == null) {
         await sourceProvider.loadSources();
-        source = sourceProvider.sources
-            .where((s) => s.bookSourceUrl == book.origin)
-            .firstOrNull;
+        source = SourceUrlUtils.findByOrigin(
+          sourceProvider.sources,
+          book.origin,
+          (s) => s.bookSourceUrl,
+        );
       }
     }
     if (!mounted) return;

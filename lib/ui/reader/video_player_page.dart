@@ -18,6 +18,7 @@ import '../../model/book_content.dart';
 import '../../providers/book_source_provider.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_url_utils.dart';
 import '../../utils/source_type_utils.dart';
 import '../../utils/source_variable_utils.dart';
 import '../../utils/text_sanitizer.dart';
@@ -171,16 +172,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
     try {
       final provider = context.read<BookSourceProvider>();
-      BookSource? source = provider.sources
-          .where((s) => s.bookSourceUrl == widget.book.origin)
-          .firstOrNull;
+      BookSource? source = SourceUrlUtils.findByOrigin(
+        provider.sources,
+        widget.book.origin,
+        (s) => s.bookSourceUrl,
+      );
       if (source != null) return source;
 
       await provider.loadSources();
       if (!mounted) return null;
-      return provider.sources
-          .where((s) => s.bookSourceUrl == widget.book.origin)
-          .firstOrNull;
+      return SourceUrlUtils.findByOrigin(
+        provider.sources,
+        widget.book.origin,
+        (s) => s.bookSourceUrl,
+      );
     } catch (e) {
       LogHelper.warning(
         '[Video] find source failed: ${widget.book.origin}',

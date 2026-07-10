@@ -10,6 +10,7 @@ import '../data/database/app_database.dart' hide Book, BookSource;
 import '../model/chapter_service.dart';
 import '../model/memory_store.dart';
 import '../utils/logger.dart';
+import '../utils/source_url_utils.dart';
 import '../utils/source_variable_utils.dart';
 
 // ============================================================
@@ -309,10 +310,11 @@ class ChapterProvider extends ChangeNotifier {
       final exact = await dao.getBookSourceByUrl(origin);
       if (exact != null) return exact;
 
-      final originBaseUrl = _normalizeSourceLookupUrl(origin);
+      final originBaseUrl = SourceUrlUtils.normalizeSourceLookupUrl(origin);
       final sources = await dao.getAllBookSources();
       for (final source in sources) {
-        if (_normalizeSourceLookupUrl(source.bookSourceUrl) == originBaseUrl) {
+        if (SourceUrlUtils.normalizeSourceLookupUrl(source.bookSourceUrl) ==
+            originBaseUrl) {
           LogHelper.info(
             '[ChapterProvider] 书源后缀兼容匹配: origin=$origin -> ${source.bookSourceUrl}',
           );
@@ -326,21 +328,9 @@ class ChapterProvider extends ChangeNotifier {
     }
   }
 
-  static String _normalizeSourceLookupUrl(String url) {
-    var value = url.trim();
-    final hashIndex = value.indexOf('##');
-    if (hashIndex > 0) {
-      value = value.substring(0, hashIndex).trim();
-    }
-    while (value.endsWith('/') && value.length > 1) {
-      value = value.substring(0, value.length - 1);
-    }
-    return value.toLowerCase();
-  }
-
   @visibleForTesting
   static String normalizeSourceLookupUrlForTest(String url) =>
-      _normalizeSourceLookupUrl(url);
+      SourceUrlUtils.normalizeSourceLookupUrl(url);
 
   Future<void> _persistSourceVariables(
     BookSource source,

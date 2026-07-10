@@ -10,6 +10,7 @@ import '../../data/database/app_database.dart' hide Book, BookGroup;
 import '../../data/entities/book.dart';
 import '../../data/entities/book_group.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_url_utils.dart';
 import '../../utils/source_type_utils.dart';
 import '../book_info/book_info_page.dart';
 import '../book_info/chapter_list_page.dart';
@@ -775,14 +776,18 @@ class _BookshelfPageState extends State<BookshelfPage> {
     dynamic source;
     if (bookToUse.origin != AppConstants.localOrigin &&
         bookToUse.origin != AppConstants.localBookOrigin) {
-      source = sourceProvider.sources
-          .where((s) => s.bookSourceUrl == bookToUse.origin)
-          .firstOrNull;
+      source = SourceUrlUtils.findByOrigin(
+        sourceProvider.sources,
+        bookToUse.origin,
+        (s) => s.bookSourceUrl,
+      );
       if (source == null) {
         await sourceProvider.loadSources();
-        source = sourceProvider.sources
-            .where((s) => s.bookSourceUrl == bookToUse.origin)
-            .firstOrNull;
+        source = SourceUrlUtils.findByOrigin(
+          sourceProvider.sources,
+          bookToUse.origin,
+          (s) => s.bookSourceUrl,
+        );
       }
     }
 
@@ -856,9 +861,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
     if (book.origin != AppConstants.localOrigin &&
         book.origin != AppConstants.localBookOrigin) {
       final sourceProvider = context.read<BookSourceProvider>();
-      source = sourceProvider.sources
-          .where((s) => s.bookSourceUrl == book.origin)
-          .firstOrNull;
+      source = SourceUrlUtils.findByOrigin(
+        sourceProvider.sources,
+        book.origin,
+        (s) => s.bookSourceUrl,
+      );
     }
 
     // 传递 bookUrl，让详情页从数据库读取包含阅读进度的完整数据
@@ -1020,9 +1027,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
     }
 
     final sourceProvider = context.read<BookSourceProvider>();
-    final source = sourceProvider.sources
-        .where((s) => s.bookSourceUrl == book.origin)
-        .firstOrNull;
+    final source = SourceUrlUtils.findByOrigin(
+      sourceProvider.sources,
+      book.origin,
+      (s) => s.bookSourceUrl,
+    );
     if (source == null) {
       ScaffoldMessenger.of(
         context,

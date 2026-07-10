@@ -5,6 +5,7 @@ import '../../config/app_constants.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/search_result_aggregator.dart';
 import '../../providers/book_source_provider.dart';
+import '../../utils/source_url_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
 
@@ -279,9 +280,11 @@ class _SearchResultPageState extends State<SearchResultPage> {
 
   void _onBookTap(SearchBook book) {
     final sourceProvider = context.read<BookSourceProvider>();
-    final source = sourceProvider.sources
-        .where((s) => s.bookSourceUrl == book.origin)
-        .firstOrNull;
+    final source = SourceUrlUtils.findByOrigin(
+      sourceProvider.sources,
+      book.origin,
+      (s) => s.bookSourceUrl,
+    );
     if (source == null) {
       ScaffoldMessenger.of(
         context,

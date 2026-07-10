@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_runtime.dart';
 import '../utils/logger.dart';
+import '../utils/source_info_map_store.dart';
 import '../utils/url_utils.dart';
 
 /// 发现页 URL 条目，解析自 BookSource.exploreUrl。
@@ -102,6 +103,7 @@ class ExploreUrlItem {
       final items = <_DynamicExploreItem>[];
       final runtime = JsRuntime.acquire();
       try {
+        final infoMap = SourceInfoMapStore.infoMapForSourceUrl(baseUrl);
         final result = runtime.evaluateWithContext(
           jsCode,
           globals: {
@@ -114,8 +116,15 @@ class ExploreUrlItem {
               if (item != null) items.add(item);
               return '';
             },
+            'infoMap': (args) {
+              final updated = _decodeInfoMapMessage(args);
+              if (updated != null) {
+                SourceInfoMapStore.saveInMemory(baseUrl, updated);
+              }
+              return '';
+            },
           },
-          prelude: _dynamicExplorePrelude(baseUrl),
+          prelude: _dynamicExplorePrelude(baseUrl, infoMap),
         );
         if (items.isNotEmpty) {
           return _DynamicExploreResult(items: items);
@@ -188,8 +197,12 @@ class ExploreUrlItem {
     return UrlUtils.absolute(url, fallbackBase);
   }
 
-  static String _dynamicExplorePrelude(String baseUrl) {
+  static String _dynamicExplorePrelude(
+    String baseUrl,
+    Map<String, String> infoMap,
+  ) {
     final escapedBaseUrl = json.encode(baseUrl);
+    final encodedInfoMap = json.encode(infoMap);
     return '''
       function __emitExploreUi(item) {
         try {
@@ -231,11 +244,29 @@ class ExploreUrlItem {
       if (typeof source === 'undefined' || source === null) {
         var source = {bookSourceUrl: $escapedBaseUrl, sourceUrl: $escapedBaseUrl};
       }
+      var __infoMapData = $encodedInfoMap;
+      function __syncInfoMap() {
+        try {
+          if (typeof sendMessage === 'function' &&
+              typeof __dartChannels !== 'undefined' &&
+              __dartChannels.infoMap) {
+            sendMessage(__dartChannels.infoMap, JSON.stringify(__infoMapData || {}));
+          }
+        } catch(e) {}
+      }
       var infoMap = {
-        _data: {},
+        _data: __infoMapData,
         get: function(key) { return this._data[key] || ''; },
-        put: function(key, value) { this._data[key] = value; return value; },
-        save: function() { return true; }
+        put: function(key, value) {
+          key = String(key || '');
+          value = value === undefined || value === null ? '' : String(value);
+          if (key) this._data[key] = value;
+          __syncInfoMap();
+          return value;
+        },
+        save: function() { __syncInfoMap(); return true; },
+        clear: function() { this._data = {}; __infoMapData = this._data; __syncInfoMap(); return true; },
+        remove: function(key) { delete this._data[String(key || '')]; __syncInfoMap(); return true; }
       };
     ''';
   }
@@ -321,6 +352,22 @@ class ExploreUrlItem {
           ? json.decode(args)
           : json.decode(args.toString());
       if (decoded is Map) return _itemFromMap(decoded);
+    } catch (_) {}
+    return null;
+  }
+
+  static Map<String, String>? _decodeInfoMapMessage(dynamic args) {
+    try {
+      final decoded = args is Map
+          ? args
+          : args is String
+          ? json.decode(args)
+          : json.decode(args.toString());
+      if (decoded is Map) {
+        return decoded.map(
+          (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
+        );
+      }
     } catch (_) {}
     return null;
   }

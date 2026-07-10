@@ -1,7 +1,30 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/analyzer/js_runtime.dart';
 import 'package:legado_windows/model/explore_url_item.dart';
+import 'package:legado_windows/utils/source_info_map_store.dart';
+
+bool canRunJsRuntime() {
+  JsRuntime? runtime;
+  try {
+    runtime = JsRuntime.acquire();
+    runtime.evaluate('1 + 1');
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (runtime != null) {
+      JsRuntime.release(runtime);
+    }
+  }
+}
 
 void main() {
+  final jsRuntimeAvailable = canRunJsRuntime();
+
+  tearDown(() {
+    SourceInfoMapStore.replaceAll({});
+  });
+
   group('ExploreUrlItem', () {
     test('parses text categories compatible with upstream Legado', () {
       final result = ExploreUrlItem.parse(
@@ -90,5 +113,26 @@ void main() {
       expect(result.length, 2);
       expect(result[1].url, 'https://example.com/top/hot_{{page}}/');
     });
+
+    test(
+      'persists dynamic explore infoMap values across executions',
+      () {
+        const sourceUrl = 'https://example.com';
+        const saveRule =
+            '@js:infoMap.put("token", "abc"); infoMap.save(); return JSON.stringify([{title:"Save", url:"/save"}]);';
+        const loadRule =
+            '@js:return JSON.stringify([{title:"Token " + infoMap.get("token"), url:"/load"}]);';
+
+        final saved = ExploreUrlItem.parse(saveRule, sourceUrl);
+        final loaded = ExploreUrlItem.parse(loadRule, sourceUrl);
+
+        expect(saved.single.title, 'Save');
+        expect(SourceInfoMapStore.infoMapForSourceUrl(sourceUrl), {
+          'token': 'abc',
+        });
+        expect(loaded.single.title, 'Token abc');
+      },
+      skip: !jsRuntimeAvailable,
+    );
   });
 }

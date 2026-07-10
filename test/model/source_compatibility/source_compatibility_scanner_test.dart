@@ -70,6 +70,8 @@ void main() {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',
         bookSourceName: 'needs bridge',
+        exploreUrl:
+            '@js:infoMap.put("token", "1"); infoMap.save(); java.pushUI(java.newUrl("A", "/a"))',
         searchUrl:
             '/api,{"webJs":"return document.body.innerText","bodyJs":"return getVariable("token")"}',
         ruleContent:
@@ -85,6 +87,10 @@ void main() {
       );
       expect(
         find(report, 'args_api')?.status,
+        SourceCompatibilityStatus.supported,
+      );
+      expect(
+        find(report, 'info_map')?.status,
         SourceCompatibilityStatus.supported,
       );
       expect(

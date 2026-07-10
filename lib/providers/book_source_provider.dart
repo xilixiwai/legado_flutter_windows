@@ -12,6 +12,7 @@ import '../utils/source_import_link_resolver.dart';
 import '../utils/text_sanitizer.dart';
 import '../utils/source_args_store.dart';
 import '../utils/source_cookie_store.dart';
+import '../utils/source_info_map_store.dart';
 import '../utils/source_login_header_store.dart';
 import '../utils/source_variable_store.dart';
 import '../data/entities/book_source.dart';
@@ -85,6 +86,7 @@ class BookSourceProvider extends ChangeNotifier {
       for (final source in sources) {
         await SourceLoginHeaderStore.load(cacheDao, source.bookSourceUrl);
         await SourceArgsStore.load(cacheDao, source.bookSourceUrl);
+        await SourceInfoMapStore.load(cacheDao, source.bookSourceUrl);
         SourceVariableStore.saveInMemory(
           source.bookSourceUrl,
           source.variable,

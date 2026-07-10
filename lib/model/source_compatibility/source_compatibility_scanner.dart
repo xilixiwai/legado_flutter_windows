@@ -336,15 +336,16 @@ class SourceCompatibilityScanner {
       id: 'info_map',
       title: 'Explore infoMap',
       area: SourceCompatibilityArea.storage,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       patterns: [
         RegExp(r'infoMap\.get\s*\(', caseSensitive: false),
         RegExp(r'infoMap\.put\s*\(', caseSensitive: false),
         RegExp(r'infoMap\.save\s*\(', caseSensitive: false),
       ],
-      detail: 'Dynamic explore has an in-memory infoMap compatibility shim.',
+      detail:
+          'Dynamic explore infoMap values are source-scoped, reused across dynamic explore executions and persisted through CacheDao when saved source state is loaded.',
       suggestion:
-          'Persist infoMap values if sources rely on state across app restarts.',
+          'Keep dynamic explore execution routed through ExploreUrlItem so infoMap hydration and writeback stay active.',
     );
 
     add(

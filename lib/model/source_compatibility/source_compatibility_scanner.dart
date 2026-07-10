@@ -293,9 +293,9 @@ class SourceCompatibilityScanner {
           status: SourceCompatibilityStatus.partial,
           locations: loginLocations,
           detail:
-              'loginUrl/loginUi/loginCheckJs are present. The current app supports a WebView login page and cookie saving, but not every source-project login helper.',
+              'loginUrl/loginUi/loginCheckJs are present. The current app supports WebView login, cookie saving, loginUi form data, source.login(), multi-round JS HTTP requests and loginHeader writeback, but complex verification flows still need WebView lifecycle parity.',
           suggestion:
-              'Complete loginUi/loginCheckJs compatibility and verify cookie reuse after robot checks.',
+              'Verify complex captcha/robot-check sources against WebView lifecycle handling and add real-source regressions when failures appear.',
         ),
       );
     }

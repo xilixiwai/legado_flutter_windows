@@ -483,10 +483,12 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('${item.name} 已执行')));
-        if (result.savedLoginHeader) {
+        if (result.savedLoginHeader || result.savedLoginInfo) {
           setState(() {
             _loginVerified = true;
-            _loginCheckMessage = '登录请求头已保存，后续请求会自动携带';
+            _loginCheckMessage = result.savedLoginHeader
+                ? '登录请求头已保存，后续请求会自动携带'
+                : '登录信息已保存';
           });
         }
       }
@@ -910,9 +912,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         cacheDao: widget.cacheDao,
         currentUrl: _currentUrl,
         loginInfo: _loginUiData(),
-        script: _loginUiScript(
-          "if (typeof login === 'function') { login.apply(this); }",
-        ),
+        script: _loginUiScript('source.login();'),
       );
       if (mounted && result.savedLoginHeader) {
         setState(() {

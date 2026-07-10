@@ -142,7 +142,12 @@ class JsRuntime {
           }
           java.ajax = function(input) {
             if (input && typeof input === 'object') {
-              return __javaHttp(input.method || 'GET', input.url || input.href || '', input.body, input.headers);
+              return __javaHttp(
+                input.method || input.type || 'GET',
+                input.url || input.href || '',
+                input.body !== undefined ? input.body : input.data,
+                input.headers || input.header
+              );
             }
             return __javaHttp('GET', input, null, null);
           };

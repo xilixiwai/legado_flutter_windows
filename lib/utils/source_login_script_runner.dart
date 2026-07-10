@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../analyzer/js_runtime.dart';
 import '../data/dao/cache_dao.dart';
@@ -27,6 +28,8 @@ class SourceLoginScriptResult {
 class SourceLoginScriptRunner {
   SourceLoginScriptRunner._();
 
+  static const int _maxRequestRounds = 6;
+
   static Future<SourceLoginScriptResult> run({
     required BookSource source,
     required CacheDao cacheDao,
@@ -34,7 +37,51 @@ class SourceLoginScriptRunner {
     required Map<String, String> loginInfo,
     String? currentUrl,
   }) async {
-    await SourceLoginHeaderStore.load(cacheDao, source.bookSourceUrl);
+    return _runWithStores(
+      source: source,
+      script: script,
+      loginInfo: loginInfo,
+      currentUrl: currentUrl,
+      loadLoginHeader: () =>
+          SourceLoginHeaderStore.load(cacheDao, source.bookSourceUrl),
+      saveLoginInfo: (info) =>
+          SourceLoginInfoStore.save(cacheDao, source.bookSourceUrl, info),
+      saveLoginHeader: (header) =>
+          SourceLoginHeaderStore.save(cacheDao, source.bookSourceUrl, header),
+    );
+  }
+
+  @visibleForTesting
+  static Future<SourceLoginScriptResult> runForTest({
+    required BookSource source,
+    required String script,
+    required Map<String, String> loginInfo,
+    String? currentUrl,
+    Future<Map<String, String>> Function()? loadLoginHeader,
+    Future<void> Function(Map<String, String> info)? saveLoginInfo,
+    Future<void> Function(Map<String, String> header)? saveLoginHeader,
+  }) {
+    return _runWithStores(
+      source: source,
+      script: script,
+      loginInfo: loginInfo,
+      currentUrl: currentUrl,
+      loadLoginHeader: loadLoginHeader ?? () async => const {},
+      saveLoginInfo: saveLoginInfo ?? (_) async {},
+      saveLoginHeader: saveLoginHeader ?? (_) async {},
+    );
+  }
+
+  static Future<SourceLoginScriptResult> _runWithStores({
+    required BookSource source,
+    required String script,
+    required Map<String, String> loginInfo,
+    required Future<Map<String, String>> Function() loadLoginHeader,
+    required Future<void> Function(Map<String, String> info) saveLoginInfo,
+    required Future<void> Function(Map<String, String> header) saveLoginHeader,
+    String? currentUrl,
+  }) async {
+    await loadLoginHeader();
 
     final baseUrl = _baseUrl(
       currentUrl?.trim().isNotEmpty == true
@@ -57,6 +104,9 @@ class SourceLoginScriptRunner {
               'bookSourceUrl': source.bookSourceUrl,
               'sourceUrl': source.bookSourceUrl,
               'sourceName': source.bookSourceName,
+              'bookSourceName': source.bookSourceName,
+              'sourceGroup': source.bookSourceGroup,
+              'bookSourceGroup': source.bookSourceGroup,
             },
           },
           onHttp: (request) {
@@ -79,7 +129,7 @@ class SourceLoginScriptRunner {
                 pendingLoginInfo = const {};
                 return 'true';
               }
-              return json.encode(loginInfo);
+              return json.encode(pendingLoginInfo ?? loginInfo);
             },
             'loginHeader': (args) {
               final message = _BridgeMessage.from(args);
@@ -102,9 +152,10 @@ class SourceLoginScriptRunner {
                 return 'true';
               }
               return json.encode(
-                SourceLoginHeaderStore.headersForSourceUrl(
-                  source.bookSourceUrl,
-                ),
+                pendingLoginHeader ??
+                    SourceLoginHeaderStore.headersForSourceUrl(
+                      source.bookSourceUrl,
+                    ),
               );
             },
           },
@@ -116,35 +167,39 @@ class SourceLoginScriptRunner {
       }
     }
 
-    var value = runOnce();
-    for (final request in requestedHttp.values.toList()) {
-      if (httpCache.containsKey(request.cacheKey)) continue;
-      final response = await _fetch(request);
-      if (response != null) {
-        httpCache[request.cacheKey] = response;
+    String? value;
+    for (var round = 0; round < _maxRequestRounds; round++) {
+      value = runOnce();
+      final pendingRequests = requestedHttp.values
+          .where((request) => !httpCache.containsKey(request.cacheKey))
+          .toList(growable: false);
+      if (pendingRequests.isEmpty) {
+        break;
+      }
+      for (final request in pendingRequests) {
+        final response = await _fetch(request);
+        if (response != null) {
+          httpCache[request.cacheKey] = response;
+        }
       }
     }
-    if (httpCache.isNotEmpty) {
+    if (requestedHttp.values.any(
+      (request) => !httpCache.containsKey(request.cacheKey),
+    )) {
+      LogHelper.warning('[登录] loginUi JS 请求链超过 $_maxRequestRounds 轮，已停止继续回放');
+    } else if (httpCache.isNotEmpty) {
       value = runOnce();
     }
 
     var savedLoginInfo = false;
     if (pendingLoginInfo != null) {
-      await SourceLoginInfoStore.save(
-        cacheDao,
-        source.bookSourceUrl,
-        pendingLoginInfo!,
-      );
+      await saveLoginInfo(pendingLoginInfo!);
       savedLoginInfo = true;
     }
 
     var savedLoginHeader = false;
     if (pendingLoginHeader != null) {
-      await SourceLoginHeaderStore.save(
-        cacheDao,
-        source.bookSourceUrl,
-        pendingLoginHeader!,
-      );
+      await saveLoginHeader(pendingLoginHeader!);
       savedLoginHeader = true;
     }
 
@@ -221,17 +276,40 @@ class SourceLoginScriptRunner {
       function parseObject(text) {
         try { return JSON.parse(text || '{}'); } catch(e) { return {}; }
       }
+      function stringifyObject(value) {
+        return typeof value === 'string' ? value : JSON.stringify(value || {});
+      }
+      function replaceResult(value) {
+        var object = typeof value === 'string' ? parseObject(value) : (value || {});
+        if (typeof result !== 'object' || result === null) { result = {}; }
+        for (var oldKey in result) {
+          if (Object.prototype.hasOwnProperty.call(result, oldKey)) {
+            delete result[oldKey];
+          }
+        }
+        for (var key in object) {
+          if (Object.prototype.hasOwnProperty.call(object, key)) {
+            result[key] = object[key] == null ? '' : String(object[key]);
+          }
+        }
+        return result;
+      }
       java.getLoginInfo = function() {
-        return bridgeSend('loginInfo', { action: 'get' });
+        return bridgeSend('loginInfo', { action: 'get' }) || JSON.stringify(result || {});
       };
       java.getLoginInfoMap = function() {
         return parseObject(java.getLoginInfo());
       };
       java.putLoginInfo = function(info) {
-        return bridgeSend('loginInfo', { action: 'put', value: typeof info === 'string' ? info : JSON.stringify(info || {}) }) === 'true';
+        var text = stringifyObject(info);
+        var ok = bridgeSend('loginInfo', { action: 'put', value: text }) === 'true';
+        if (ok) { replaceResult(text); }
+        return ok;
       };
       java.removeLoginInfo = function() {
-        return bridgeSend('loginInfo', { action: 'remove' }) === 'true';
+        var ok = bridgeSend('loginInfo', { action: 'remove' }) === 'true';
+        if (ok) { replaceResult({}); }
+        return ok;
       };
       java.getLoginHeader = function() {
         return bridgeSend('loginHeader', { action: 'get' });
@@ -246,6 +324,8 @@ class SourceLoginScriptRunner {
         return bridgeSend('loginHeader', { action: 'remove' }) === 'true';
       };
       if (typeof source === 'object' && source !== null) {
+        source.getKey = function() { return source.bookSourceUrl || source.sourceUrl || ''; };
+        source.getTag = function() { return source.bookSourceName || source.sourceName || ''; };
         source.getLoginInfo = java.getLoginInfo;
         source.getLoginInfoMap = java.getLoginInfoMap;
         source.putLoginInfo = java.putLoginInfo;
@@ -254,6 +334,12 @@ class SourceLoginScriptRunner {
         source.getLoginHeaderMap = java.getLoginHeaderMap;
         source.putLoginHeader = java.putLoginHeader;
         source.removeLoginHeader = java.removeLoginHeader;
+        source.login = function() {
+          if (typeof login === 'function') {
+            return login.apply(this, arguments);
+          }
+          throw 'Function login not implements!!!';
+        };
       }
     })();
   ''';

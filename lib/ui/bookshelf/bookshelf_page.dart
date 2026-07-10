@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../config/app_constants.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_group_dao.dart';
-import '../../data/database/app_database.dart' hide Book, BookGroup;
+import '../../data/database/app_database.dart' hide Book, BookGroup, BookSource;
 import '../../data/entities/book.dart';
 import '../../data/entities/book_group.dart';
+import '../../data/entities/book_source.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_url_utils.dart';
 import '../../utils/source_type_utils.dart';
@@ -17,6 +17,7 @@ import '../book_info/chapter_list_page.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/read_page.dart';
 import '../reader/video_player_page.dart';
+import '../widgets/source_decoded_image.dart';
 
 class BookshelfPage extends StatefulWidget {
   const BookshelfPage({super.key});
@@ -339,12 +340,13 @@ class _BookshelfPageState extends State<BookshelfPage> {
       ),
       clipBehavior: Clip.antiAlias,
       child: hasCover
-          ? CachedNetworkImage(
+          ? SourceDecodedImage(
               imageUrl: book.coverUrl!,
+              book: book,
+              source: _findSourceForBook(book),
               fit: BoxFit.cover,
-              placeholder: (context, url) => _buildCoverPlaceholder(book),
-              errorWidget: (context, url, error) =>
-                  _buildCoverPlaceholder(book),
+              placeholder: (context) => _buildCoverPlaceholder(book),
+              errorWidget: (context, error) => _buildCoverPlaceholder(book),
             )
           : _buildCoverPlaceholder(book),
     );
@@ -406,6 +408,19 @@ class _BookshelfPageState extends State<BookshelfPage> {
   /// 判断是否为漫画书籍（type == 64 表示图片类型）
   bool _isMangaBook(Book book) {
     return book.type == 64; // BookType.image = 64
+  }
+
+  BookSource? _findSourceForBook(Book book) {
+    if (book.origin == AppConstants.localOrigin ||
+        book.origin == AppConstants.localBookOrigin) {
+      return null;
+    }
+    final sourceProvider = context.read<BookSourceProvider>();
+    return SourceUrlUtils.findByOrigin(
+      sourceProvider.sources,
+      book.origin,
+      (s) => s.bookSourceUrl,
+    );
   }
 
   Widget _buildBookGridItem(Book book) {

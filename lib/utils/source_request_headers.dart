@@ -1,4 +1,5 @@
 import 'source_cookie_store.dart';
+import 'source_login_header_store.dart';
 
 class SourceRequestHeaders {
   SourceRequestHeaders._();
@@ -36,6 +37,13 @@ class SourceRequestHeaders {
     bool enabledCookieJar = false,
   }) {
     final result = _withoutMetadataHeaders(headers);
+    final loginHeaders = SourceLoginHeaderStore.headersForUrl(url);
+    for (final entry in loginHeaders.entries) {
+      if (!_hasHeader(result, entry.key)) {
+        result[entry.key] = entry.value;
+      }
+    }
+
     if (_hasHeader(result, 'cookie')) {
       return result;
     }

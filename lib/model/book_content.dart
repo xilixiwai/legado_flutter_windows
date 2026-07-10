@@ -21,6 +21,13 @@ import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
 
+typedef ContentWebViewLoader =
+    Future<String?> Function(
+      String url, {
+      String? webJs,
+      Map<String, String>? headers,
+    });
+
 class _ParsedContent {
   final String text;
   final List<JsStartBrowserRequest> startBrowserRequests;
@@ -60,6 +67,9 @@ class PayActionResult {
 class BookContentService {
   /// 正在进行中的请求（防止同一章节并发重复请求）
   static final Map<String, Future<String?>> _inflightRequests = {};
+
+  @visibleForTesting
+  static ContentWebViewLoader? webViewLoaderOverride;
 
   @visibleForTesting
   static String applyReplaceRegexForTest(
@@ -506,7 +516,7 @@ return __decodedImageBytes;
             'WebView 加载: ${currentAnalyzeUrl.url}',
             tag: 'Network',
           );
-          response = await WebViewLoader.load(
+          response = await _loadWithWebView(
             currentAnalyzeUrl.url,
             webJs: currentAnalyzeUrl.webJs,
             headers: currentAnalyzeUrl.headers,
@@ -651,7 +661,7 @@ return __decodedImageBytes;
               );
 
               final extraResponse = nextAnalyzeUrl.useWebView
-                  ? await WebViewLoader.load(
+                  ? await _loadWithWebView(
                       nextAnalyzeUrl.url,
                       webJs: nextAnalyzeUrl.webJs,
                       headers: nextAnalyzeUrl.headers,
@@ -841,6 +851,26 @@ return __decodedImageBytes;
 
   static bool _hasCookieHeader(Map<String, String> headers) {
     return headers.keys.any((key) => key.toLowerCase() == 'cookie');
+  }
+
+  static Future<String?> _loadWithWebView(
+    String url, {
+    String? webJs,
+    Map<String, String>? headers,
+    Duration timeout = const Duration(seconds: 30),
+    Duration waitForJs = const Duration(seconds: 2),
+  }) {
+    final loader = webViewLoaderOverride;
+    if (loader != null) {
+      return loader(url, webJs: webJs, headers: headers);
+    }
+    return WebViewLoader.load(
+      url,
+      webJs: webJs,
+      headers: headers,
+      timeout: timeout,
+      waitForJs: waitForJs,
+    );
   }
 
   static String _safeFileName(String value, {int maxLength = 40}) {
@@ -1831,7 +1861,7 @@ return __decodedImageBytes;
           '漫画 WebView 加载: ${analyzeUrl.url}',
           tag: 'Network',
         );
-        response = await WebViewLoader.load(
+        response = await _loadWithWebView(
           analyzeUrl.url,
           webJs: analyzeUrl.webJs,
           headers: analyzeUrl.headers,

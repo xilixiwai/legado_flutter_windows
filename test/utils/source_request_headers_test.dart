@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/utils/source_cookie_store.dart';
+import 'package:legado_windows/utils/source_login_header_store.dart';
 import 'package:legado_windows/utils/source_request_headers.dart';
 
 void main() {
   group('SourceRequestHeaders', () {
     setUp(() {
       SourceCookieStore.replaceAll({});
+      SourceLoginHeaderStore.replaceAll({});
     });
 
     test('injects saved cookie regardless of cookie jar switch', () {
@@ -63,6 +65,21 @@ void main() {
 
       expect(headers['User-Agent'], 'UA');
       expect(headers.containsKey('proxy'), isFalse);
+    });
+
+    test('injects saved login headers without overriding explicit headers', () {
+      SourceLoginHeaderStore.saveInMemory('https://example.com', {
+        'Authorization': 'Bearer saved',
+        'X-Login-Token': 'saved-token',
+      });
+
+      final headers = SourceRequestHeaders.withCookie(
+        headers: const {'Authorization': 'Bearer manual'},
+        url: 'https://example.com/book',
+      );
+
+      expect(headers['Authorization'], 'Bearer manual');
+      expect(headers['X-Login-Token'], 'saved-token');
     });
   });
 }

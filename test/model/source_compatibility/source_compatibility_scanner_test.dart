@@ -66,7 +66,7 @@ void main() {
       expect(report.hasRisk, isTrue);
     });
 
-    test('marks webJs partial and source variable APIs partially supported', () {
+    test('marks webJs partial and source state APIs supported', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',
         bookSourceName: 'needs bridge',
@@ -80,7 +80,7 @@ void main() {
       expect(find(report, 'web_js')?.status, SourceCompatibilityStatus.partial);
       expect(
         find(report, 'variable_api')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
       expect(
         find(report, 'args_api')?.status,

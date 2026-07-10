@@ -351,16 +351,16 @@ class SourceCompatibilityScanner {
       id: 'variable_api',
       title: 'Source variable API',
       area: SourceCompatibilityArea.storage,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       patterns: [
         RegExp(r'(java\.)?getVariable\s*\(', caseSensitive: false),
         RegExp(r'(java\.)?putVariable\s*\(', caseSensitive: false),
         RegExp(r'(java\.)?getVariables\s*\(', caseSensitive: false),
       ],
       detail:
-          'Source project variable helpers are bridged for AnalyzeRule execution, imported source.variable is persisted, and java.put writes are exposed to callers. Automatic database writeback from every runtime path is still incomplete.',
+          'Source project variable helpers are bridged for AnalyzeRule execution, source variables are shared through SourceVariableStore, and writes can be persisted through BookSourceDao when saved source state is loaded at startup.',
       suggestion:
-          'Save AnalyzeRule.storedVariables through the relevant book/source DAO in flows that need java.putVariable values to survive app restarts.',
+          'Keep new AnalyzeRule entry points using setSource so they can hydrate and save source variables consistently.',
     );
 
     add(

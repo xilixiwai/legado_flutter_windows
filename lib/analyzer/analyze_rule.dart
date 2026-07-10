@@ -6,6 +6,8 @@ import 'analyze_by_regex.dart';
 import 'js_runtime.dart';
 import '../utils/logger.dart';
 import '../utils/source_args_store.dart';
+import '../utils/source_variable_store.dart';
+import '../utils/source_variable_utils.dart';
 import '../utils/url_utils.dart';
 
 enum AnalyzeMode { css, xpath, json, regex, js, unknown }
@@ -1485,6 +1487,15 @@ class AnalyzeRule {
     final sourceUrl =
         sourceInfo['bookSourceUrl'] ?? sourceInfo['sourceUrl'] ?? '';
     if (sourceUrl.trim().isEmpty) return;
+    final storedVariable = SourceVariableStore.variableForSourceUrl(sourceUrl);
+    if (storedVariable != null) {
+      _sourceInfo['variable'] =
+          SourceVariableUtils.merge(
+            sourceInfo['variable'],
+            SourceVariableUtils.decode(storedVariable),
+          ) ??
+          storedVariable;
+    }
     _args
       ..clear()
       ..addAll(SourceArgsStore.argsForSourceUrl(sourceUrl));
@@ -1663,6 +1674,18 @@ class AnalyzeRule {
       syncScopedVariables(decoded['bookVars'], _storedBookVariables);
       syncScopedVariables(decoded['chapterVars'], _storedChapterVariables);
       syncScopedVariables(decoded['sourceVars'], _storedSourceVariables);
+      if (_storedSourceVariables.isNotEmpty) {
+        final sourceUrl =
+            _sourceInfo['bookSourceUrl'] ?? _sourceInfo['sourceUrl'] ?? '';
+        if (sourceUrl.trim().isNotEmpty) {
+          final merged = SourceVariableStore.mergeInMemory(
+            sourceUrl,
+            _storedSourceVariables,
+            fallback: _sourceInfo['variable'],
+          );
+          if (merged != null) _sourceInfo['variable'] = merged;
+        }
+      }
 
       final args = decoded['args'];
       if (args is Map) {

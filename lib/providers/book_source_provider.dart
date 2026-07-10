@@ -13,6 +13,7 @@ import '../utils/text_sanitizer.dart';
 import '../utils/source_args_store.dart';
 import '../utils/source_cookie_store.dart';
 import '../utils/source_login_header_store.dart';
+import '../utils/source_variable_store.dart';
 import '../data/entities/book_source.dart';
 
 enum BookSourceSort { name, url, group, updateTime, custom }
@@ -73,9 +74,15 @@ class BookSourceProvider extends ChangeNotifier {
   Future<void> _syncSavedSourceState(List<BookSource> sources) async {
     try {
       final cacheDao = CacheDao(_database);
+      SourceVariableStore.attachDao(_dao);
       for (final source in sources) {
         await SourceLoginHeaderStore.load(cacheDao, source.bookSourceUrl);
         await SourceArgsStore.load(cacheDao, source.bookSourceUrl);
+        SourceVariableStore.saveInMemory(
+          source.bookSourceUrl,
+          source.variable,
+          persist: false,
+        );
       }
     } catch (e) {
       LogHelper.warning('同步已保存书源状态失败', error: e);

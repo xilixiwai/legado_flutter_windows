@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/analyzer/analyze_rule.dart';
 import 'package:legado_windows/analyzer/js_runtime.dart';
 import 'package:legado_windows/utils/source_args_store.dart';
+import 'package:legado_windows/utils/source_variable_store.dart';
 
 bool canRunJsRuntime() {
   JsRuntime? runtime;
@@ -257,6 +258,7 @@ void main() {
       );
 
       test('JS captures scoped source variable writes', () {
+        SourceVariableStore.replaceAll({});
         rule
           ..setContent('')
           ..setSource({'variable': '{"token":"old"}'});
@@ -269,6 +271,35 @@ void main() {
         expect(rule.storedSourceVariables['token'], 'new');
         expect(rule.storedVariables['token'], 'new');
       }, skip: !jsRuntimeAvailable);
+
+      test(
+        'JS source variables are shared across AnalyzeRule instances',
+        () {
+          SourceVariableStore.replaceAll({});
+          final first = AnalyzeRule()
+            ..setContent('')
+            ..setSource({
+              'bookSourceUrl': 'https://example.com',
+              'variable': '{"token":"old"}',
+            });
+
+          final saved = first.getString(
+            '@js:source.putVariable("token", "new"); return source.getVariable("token");',
+          );
+
+          final second = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': 'https://example.com'});
+          final loaded = second.getString(
+            '@js:return source.getVariable("token");',
+          );
+
+          expect(saved, 'new');
+          expect(first.storedSourceVariables, {'token': 'new'});
+          expect(loaded, 'new');
+        },
+        skip: !jsRuntimeAvailable,
+      );
 
       test(
         'JS content bridge exposes src and captures startBrowser',

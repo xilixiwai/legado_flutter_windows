@@ -6,6 +6,7 @@ import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/data/entities/rule/content_rule.dart';
 import 'package:legado_windows/analyzer/js_runtime.dart';
 import 'package:legado_windows/model/book_content.dart';
+import 'package:legado_windows/utils/source_image_decode.dart';
 
 bool canRunJsRuntime() {
   JsRuntime? runtime;
@@ -74,6 +75,64 @@ void main() {
       },
       skip: !jsRuntimeAvailable,
     );
+
+    test(
+      'decodes cover bytes through BookSource.coverDecodeJs',
+      () {
+        const source = BookSource(
+          bookSourceUrl: 'https://example.com',
+          coverDecodeJs: 'return [9,8,7];',
+        );
+        const book = Book(bookUrl: 'https://example.com/book/1');
+
+        final decoded = BookContentService.decodeCoverBytes(
+          source: source,
+          book: book,
+          imageUrl: 'https://example.com/cover.jpg',
+          bytes: Uint8List.fromList([1, 2, 3]),
+        );
+
+        expect(decoded, [9, 8, 7]);
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
+    test(
+      'decodes rss image bytes through shared source image decoder',
+      () {
+        final decoded = SourceImageDecode.decodeBytes(
+          script: 'return [result[2], result[1], result[0]];',
+          imageUrl: 'https://rss.example.com/image.jpg',
+          bytes: Uint8List.fromList([4, 5, 6]),
+          source: const {
+            'sourceUrl': 'https://rss.example.com',
+            'sourceName': 'RSS',
+          },
+          logLabel: 'RssSource.coverDecodeJs',
+        );
+
+        expect(decoded, [6, 5, 4]);
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
+    test('parses decoded image byte fallbacks consistently', () {
+      final fallback = Uint8List.fromList([1, 2, 3]);
+
+      expect(
+        SourceImageDecode.parseDecodedBytes('[300,-1,8]', fallback: fallback),
+        [255, 0, 8],
+      );
+      expect(SourceImageDecode.parseDecodedBytes('7,8,9', fallback: fallback), [
+        7,
+        8,
+        9,
+      ]);
+      expect(
+        SourceImageDecode.parseDecodedBytes('', fallback: fallback),
+        fallback,
+      );
+    });
 
     test('applies simple replaceRegex after content join', () {
       final result = BookContentService.applyReplaceRegexForTest(

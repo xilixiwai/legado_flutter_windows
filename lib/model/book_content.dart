@@ -17,6 +17,7 @@ import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/source_type_utils.dart';
 import '../utils/source_variable_utils.dart';
+import '../utils/source_image_decode.dart';
 import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
@@ -231,37 +232,32 @@ class BookContentService {
     final imageDecode = source?.contentRule?.imageDecode?.trim() ?? '';
     if (source == null || imageDecode.isEmpty || bytes.isEmpty) return bytes;
 
-    try {
-      final rule = AnalyzeRule(baseUrl: imageUrl)
-        ..setContent(imageUrl)
-        ..setBook(_bookToJsMap(book))
-        ..setSource(_sourceToJsMap(source));
-      final result = rule.evalJS(
-        '''
-(function() {
-var __decodedImageBytes = (function() { $imageDecode })();
-if (Array.isArray(__decodedImageBytes)) {
-  return JSON.stringify(__decodedImageBytes);
-}
-if (__decodedImageBytes && typeof __decodedImageBytes.length === 'number' && typeof __decodedImageBytes !== 'string') {
-  return JSON.stringify(Array.prototype.slice.call(__decodedImageBytes));
-}
-return __decodedImageBytes;
-})()
-''',
-        content: imageUrl,
-        result: bytes.toList(growable: false),
-      );
-      return _parseDecodedImageBytes(result, fallback: bytes);
-    } catch (e, stackTrace) {
-      Logger.warning(
-        'ContentRule.imageDecode failed: $imageUrl',
-        tag: 'Parser',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      return null;
-    }
+    return SourceImageDecode.decodeBytes(
+      script: imageDecode,
+      imageUrl: imageUrl,
+      bytes: bytes,
+      book: _bookToJsMap(book),
+      source: _sourceToJsMap(source),
+      logLabel: 'ContentRule.imageDecode',
+    );
+  }
+
+  static Uint8List? decodeCoverBytes({
+    required BookSource? source,
+    required Book book,
+    required String imageUrl,
+    required Uint8List bytes,
+  }) {
+    final coverDecodeJs = source?.coverDecodeJs?.trim() ?? '';
+    if (source == null || coverDecodeJs.isEmpty || bytes.isEmpty) return bytes;
+    return SourceImageDecode.decodeBytes(
+      script: coverDecodeJs,
+      imageUrl: imageUrl,
+      bytes: bytes,
+      book: _bookToJsMap(book),
+      source: _sourceToJsMap(source),
+      logLabel: 'BookSource.coverDecodeJs',
+    );
   }
 
   static String contentCacheKey(String bookUrl, String chapterUrl) {
@@ -988,44 +984,6 @@ return __decodedImageBytes;
   static bool _isTruthyPayActionResult(String value) {
     final normalized = value.trim().toLowerCase();
     return normalized == 'true' || normalized == '1' || normalized == 'success';
-  }
-
-  static Uint8List? _parseDecodedImageBytes(
-    String result, {
-    required Uint8List fallback,
-  }) {
-    final trimmed = result.trim();
-    if (trimmed.isEmpty || trimmed == 'null' || trimmed == 'undefined') {
-      return fallback;
-    }
-    try {
-      final decoded = json.decode(trimmed);
-      if (decoded is List) {
-        return Uint8List.fromList(
-          decoded
-              .map((value) => int.tryParse(value.toString()) ?? 0)
-              .map((value) => value.clamp(0, 255).toInt())
-              .toList(),
-        );
-      }
-    } catch (_) {}
-
-    try {
-      return Uint8List.fromList(base64.decode(trimmed));
-    } catch (_) {}
-
-    final commaParts = trimmed.split(',');
-    if (commaParts.length > 1) {
-      final values = <int>[];
-      for (final part in commaParts) {
-        final value = int.tryParse(part.trim());
-        if (value == null) return fallback;
-        values.add(value.clamp(0, 255).toInt());
-      }
-      return Uint8List.fromList(values);
-    }
-
-    return fallback;
   }
 
   static bool _isLoginRequiredResponse({

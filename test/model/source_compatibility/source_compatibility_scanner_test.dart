@@ -157,6 +157,7 @@ void main() {
             '{"chapterList":"[0]@li","chapterName":"tag.a:0:3@text","chapterUrl":"a@href"}',
         ruleContent:
             '{"content":"#content@html","imageDecode":"java.base64Decode(result)"}',
+        coverDecodeJs: 'return result;',
       );
 
       final report = scanner.scan(source);
@@ -183,6 +184,10 @@ void main() {
       );
       expect(
         find(report, 'content_image_decode')?.status,
+        SourceCompatibilityStatus.partial,
+      );
+      expect(
+        find(report, 'cover_decode_js')?.status,
         SourceCompatibilityStatus.partial,
       );
     });

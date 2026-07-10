@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/data/entities/search_book.dart';
+import 'package:legado_windows/data/database/app_database.dart'
+    show SubscriptionArticle, SubscriptionSource;
 import 'package:legado_windows/ui/widgets/source_decoded_image.dart';
 
 void main() {
@@ -54,4 +56,42 @@ void main() {
 
     expect(find.byType(CachedNetworkImage), findsOneWidget);
   });
+
+  testWidgets(
+    'uses cached network image for subscription images without decode JS',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SubscriptionDecodedImage(
+            imageUrl: 'https://example.com/article.jpg',
+            article: const SubscriptionArticle(
+              sourceUrl: 'https://example.com/feed',
+              title: 'Article',
+              articleUrl: 'https://example.com/article/1',
+              isRead: false,
+              isStarred: false,
+              publishTime: 0,
+            ),
+            source: const SubscriptionSource(
+              sourceUrl: 'https://example.com/feed',
+              sourceName: 'Example',
+              enabled: true,
+              lastUpdateTime: 0,
+              customOrder: 0,
+              singleUrl: false,
+              enableJs: false,
+              enabledCookieJar: false,
+              loadWithBaseUrl: false,
+              cacheFirst: false,
+              preload: false,
+              showWebLog: false,
+              articleStyle: 0,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(CachedNetworkImage), findsOneWidget);
+    },
+  );
 }

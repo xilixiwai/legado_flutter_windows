@@ -9,6 +9,7 @@ import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
 import '../../model/subscription/subscription_parser.dart';
+import '../widgets/source_decoded_image.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_import_link_resolver.dart';
 
@@ -801,47 +802,24 @@ class _ArticleListPageState extends State<ArticleListPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 标题行
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 未读标记
-                  if (!isRead)
-                    Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.only(top: 6, right: 8),
-                      decoration: const BoxDecoration(
-                        color: Colors.blue,
-                        shape: BoxShape.circle,
+                  if (article.imageUrl?.isNotEmpty == true) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: SubscriptionDecodedImage(
+                        imageUrl: article.imageUrl!,
+                        article: article,
+                        source: _source,
+                        width: 72,
+                        height: 72,
+                        errorWidget: (_, _) => _buildArticleImagePlaceholder(),
                       ),
                     ),
-                  // 标题
-                  Expanded(
-                    child: Text(
-                      article.title,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: isRead
-                            ? FontWeight.normal
-                            : FontWeight.w600,
-                        color: isRead ? Colors.grey[600] : null,
-                        height: 1.3,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  // 收藏图标
-                  if (article.isStarred)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Icon(
-                        Icons.star,
-                        size: 18,
-                        color: Colors.amber[600],
-                      ),
-                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(child: _buildArticleTitle(article, isRead)),
                 ],
               ),
               // 描述
@@ -892,6 +870,52 @@ class _ArticleListPageState extends State<ArticleListPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildArticleTitle(SubscriptionArticle article, bool isRead) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!isRead)
+          Container(
+            width: 8,
+            height: 8,
+            margin: const EdgeInsets.only(top: 6, right: 8),
+            decoration: const BoxDecoration(
+              color: Colors.blue,
+              shape: BoxShape.circle,
+            ),
+          ),
+        Expanded(
+          child: Text(
+            article.title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: isRead ? FontWeight.normal : FontWeight.w600,
+              color: isRead ? Colors.grey[600] : null,
+              height: 1.3,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (article.isStarred)
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Icon(Icons.star, size: 18, color: Colors.amber[600]),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildArticleImagePlaceholder() {
+    return Container(
+      width: 72,
+      height: 72,
+      color: Colors.grey[200],
+      alignment: Alignment.center,
+      child: Icon(Icons.article_outlined, color: Colors.grey[500]),
     );
   }
 

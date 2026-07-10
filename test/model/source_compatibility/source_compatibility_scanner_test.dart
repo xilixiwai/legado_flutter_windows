@@ -188,7 +188,7 @@ void main() {
       );
       expect(
         find(report, 'cover_decode_js')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
     });
 

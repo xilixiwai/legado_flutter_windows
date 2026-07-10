@@ -411,6 +411,23 @@ result''',
       expect(urls, isEmpty);
     });
 
+    test('ignores next-chapter text link even without nextChapterUrl', () {
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <div class="page">
+            <a href="/read/27887/17364590.html" id="pb_next">下一章</a>
+          </div>
+        ''',
+        contentRule: const ContentRule(
+          content: '#nr1@html',
+          nextContentUrl: '#pb_next@href',
+        ),
+        baseUrl: 'http://wap.ujxsw.org/read/27887/17364589_3.html',
+      );
+
+      expect(urls, isEmpty);
+    });
+
     test('filters next chapter from multiple content urls', () {
       final urls = BookContentService.nextContentUrlsForTest(
         content: '''

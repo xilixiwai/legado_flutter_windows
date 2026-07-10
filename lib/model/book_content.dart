@@ -1372,12 +1372,16 @@ return __decodedImageBytes;
       // 检查是否为 JSON 数组格式
       if (ruleStr.startsWith('[') && ruleStr.endsWith(']')) {
         try {
-          final urls = (json.decode(ruleStr) as List<dynamic>)
-              .map((e) => e.toString())
-              .where((u) => u.isNotEmpty)
-              .map((u) => _getAbsoluteUrl(u, baseUrl))
-              .where((u) => !_isSameContentUrl(u, nextChapterUrl, baseUrl))
-              .toList();
+          final urls = _filterNextChapterLikeUrls(
+            (json.decode(ruleStr) as List<dynamic>)
+                .map((e) => e.toString())
+                .where((u) => u.isNotEmpty)
+                .map((u) => _getAbsoluteUrl(u, baseUrl))
+                .where((u) => !_isSameContentUrl(u, nextChapterUrl, baseUrl))
+                .toList(),
+            content,
+            baseUrl,
+          );
           return _NextContentUrls(urls: urls);
         } catch (e) {
           Logger.warning('解析URL数组失败: $ruleStr', tag: 'Parser', error: e);
@@ -1391,6 +1395,7 @@ return __decodedImageBytes;
       var listUrls = _normalizeNextContentUrls(
         rule.getStringList(ruleStr),
         baseUrl,
+        content: content,
         nextChapterUrl: nextChapterUrl,
       );
       final inlineJsIndex = ruleStr.indexOf('@js:');
@@ -1398,6 +1403,7 @@ return __decodedImageBytes;
         final selectorUrls = _normalizeNextContentUrls(
           rule.getStringList(ruleStr.substring(0, inlineJsIndex)),
           baseUrl,
+          content: content,
           nextChapterUrl: nextChapterUrl,
         );
         if (selectorUrls.length > listUrls.length) {
@@ -1419,7 +1425,8 @@ return __decodedImageBytes;
 
       final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
       if (absoluteUrl == baseUrl ||
-          _isSameContentUrl(absoluteUrl, nextChapterUrl, baseUrl)) {
+          _isSameContentUrl(absoluteUrl, nextChapterUrl, baseUrl) ||
+          _isLikelyNextChapterLink(content, absoluteUrl, baseUrl)) {
         return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
       }
       return _NextContentUrls(
@@ -1444,15 +1451,58 @@ return __decodedImageBytes;
   static List<String> _normalizeNextContentUrls(
     Iterable<String> urls,
     String baseUrl, {
+    required String content,
     String? nextChapterUrl,
   }) {
-    return urls
+    final normalized = urls
         .where((url) => url.trim().isNotEmpty)
         .map((url) => _getAbsoluteUrl(url, baseUrl))
         .where((url) => url != baseUrl)
         .where((url) => !_isSameContentUrl(url, nextChapterUrl, baseUrl))
-        .toSet()
+        .toSet();
+    return _filterNextChapterLikeUrls(normalized, content, baseUrl);
+  }
+
+  static List<String> _filterNextChapterLikeUrls(
+    Iterable<String> urls,
+    String content,
+    String baseUrl,
+  ) {
+    final nextChapterUrls = _nextChapterLikeUrls(content, baseUrl);
+    return urls
+        .where((url) => !nextChapterUrls.contains(_normalizeComparableUrl(url)))
         .toList();
+  }
+
+  static bool _isLikelyNextChapterLink(
+    String content,
+    String url,
+    String baseUrl,
+  ) {
+    return _nextChapterLikeUrls(
+      content,
+      baseUrl,
+    ).contains(_normalizeComparableUrl(url));
+  }
+
+  static Set<String> _nextChapterLikeUrls(String content, String baseUrl) {
+    final urls = <String>{};
+    try {
+      final document = html_parser.parse(content);
+      for (final anchor in document.querySelectorAll('a[href]')) {
+        final href = anchor.attributes['href']?.trim();
+        if (href == null || href.isEmpty) continue;
+
+        final text = anchor.text.replaceAll(RegExp(r'\s+'), '');
+        if (text.isEmpty || text.contains('页')) continue;
+        if (RegExp(r'^(?:下一|下)(?:章|节|回|话|集|卷)$').hasMatch(text)) {
+          urls.add(_normalizeComparableUrl(_getAbsoluteUrl(href, baseUrl)));
+        }
+      }
+    } catch (_) {
+      return urls;
+    }
+    return urls;
   }
 
   static bool _isSameContentUrl(String url, String? otherUrl, String baseUrl) {

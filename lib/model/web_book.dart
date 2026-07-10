@@ -332,6 +332,7 @@ class WebBook {
       if (urlHeaders != null) {
         headers.addAll(urlHeaders);
       }
+      final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
       SourceRequestHeaders.applyDefaults(headers);
 
       // 如果是 POST 请求且未设置 Content-Type，自动设置为 form-urlencoded
@@ -388,10 +389,11 @@ class WebBook {
       }
 
       Response response;
+      final dio = proxy == null ? _dio : DioHelper.create(proxy: proxy);
       if (method == 'POST') {
-        response = await _dio.post(url, data: body, options: options);
+        response = await dio.post(url, data: body, options: options);
       } else {
-        response = await _dio.get(url, options: options);
+        response = await dio.get(url, options: options);
       }
 
       // 调试：打印HTTP响应详情

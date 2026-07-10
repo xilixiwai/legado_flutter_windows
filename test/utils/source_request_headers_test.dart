@@ -68,6 +68,24 @@ void main() {
       expect(headers.containsKey('proxy'), isFalse);
     });
 
+    test(
+      'extracts proxy metadata and strips it from direct request headers',
+      () {
+        const rawHeaders = {
+          'User-Agent': 'UA',
+          'proxy': 'http://127.0.0.1:7890',
+        };
+
+        final cleanHeaders = SourceRequestHeaders.withoutMetadata(rawHeaders);
+
+        expect(
+          SourceRequestHeaders.proxyFromMetadata(rawHeaders),
+          'http://127.0.0.1:7890',
+        );
+        expect(cleanHeaders, {'User-Agent': 'UA'});
+      },
+    );
+
     test('injects saved login headers without overriding explicit headers', () {
       SourceLoginHeaderStore.saveInMemory('https://example.com', {
         'Authorization': 'Bearer saved',

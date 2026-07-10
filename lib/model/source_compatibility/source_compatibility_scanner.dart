@@ -227,9 +227,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['header'],
       patterns: [RegExp(r'"?proxy"?\s*:', caseSensitive: false)],
       detail:
-          'HTTP/HTTPS proxy metadata is removed from request headers and applied to AnalyzeUrl HTTP requests through Dio, while WebView and a few direct legacy request paths are not fully mirrored yet.',
+          'HTTP/HTTPS proxy metadata is removed from request headers and applied to AnalyzeUrl, search, explore, info and login-script Dio requests. WebView loading is not fully mirrored yet.',
       suggestion:
-          'Route remaining direct Dio/WebView paths through the same proxy extraction when a real source needs proxy there.',
+          'Add WebView2 proxy support if a real source requires proxy during webView=true loading.',
     );
 
     add(

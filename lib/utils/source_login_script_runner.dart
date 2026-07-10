@@ -10,6 +10,7 @@ import '../model/dio_helper.dart';
 import 'logger.dart';
 import 'source_login_header_store.dart';
 import 'source_login_info_store.dart';
+import 'source_request_headers.dart';
 
 class SourceLoginScriptResult {
   final String? value;
@@ -213,10 +214,14 @@ class SourceLoginScriptRunner {
 
   static Future<String?> _fetch(_LoginHttpRequest request) async {
     try {
-      final dio = DioHelper.create();
+      final proxy = SourceRequestHeaders.proxyFromMetadata(request.headers);
+      final requestHeaders = SourceRequestHeaders.withoutMetadata(
+        request.headers,
+      );
+      final dio = DioHelper.create(proxy: proxy);
       final options = Options(
         method: request.method,
-        headers: request.headers,
+        headers: requestHeaders,
         responseType: ResponseType.bytes,
         validateStatus: (_) => true,
       );

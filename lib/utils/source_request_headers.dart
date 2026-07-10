@@ -55,6 +55,22 @@ class SourceRequestHeaders {
     return result;
   }
 
+  static String? proxyFromMetadata(Map<String, dynamic>? headers) {
+    if (headers == null || headers.isEmpty) return null;
+    for (final entry in headers.entries) {
+      if (entry.key.toString().toLowerCase() == 'proxy') {
+        final proxy = entry.value?.toString().trim() ?? '';
+        return proxy.isEmpty || proxy == 'null' ? null : proxy;
+      }
+    }
+    return null;
+  }
+
+  static Map<String, dynamic> withoutMetadata(Map<String, dynamic>? headers) {
+    if (headers == null || headers.isEmpty) return {};
+    return _withoutMetadataHeaders(headers);
+  }
+
   static Map<String, dynamic> _withoutMetadataHeaders(
     Map<String, dynamic> headers,
   ) {

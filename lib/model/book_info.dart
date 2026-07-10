@@ -357,6 +357,7 @@ class BookInfoService {
       // 合并书源自定义 headers
       final customHeaders = SourceHeaderResolver.parse(header, baseUrl: url);
       headers.addAll(customHeaders);
+      final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
       final requestHeaders = SourceRequestHeaders.withCookie(
         headers: headers,
         url: url,
@@ -371,7 +372,8 @@ class BookInfoService {
         validateStatus: (_) => true,
       );
 
-      final response = await _dio.get(url, options: options);
+      final dio = proxy == null ? _dio : DioHelper.create(proxy: proxy);
+      final response = await dio.get(url, options: options);
 
       final decoded = _decodeResponseData(
         response.data,

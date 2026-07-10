@@ -382,15 +382,15 @@ class SourceCompatibilityScanner {
       id: 'args_api',
       title: 'Source args API',
       area: SourceCompatibilityArea.storage,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       patterns: [
         RegExp(r'(java\.)?getArgs\s*\(', caseSensitive: false),
         RegExp(r'(java\.)?saveArgs\s*\(', caseSensitive: false),
       ],
       detail:
-          'getArgs/saveArgs are available during an AnalyzeRule lifecycle through an in-memory args store, but values are not persisted across app restarts.',
+          'getArgs/saveArgs are source-scoped through SourceArgsStore and can be persisted through CacheDao when saved source state is loaded at startup.',
       suggestion:
-          'Persist args in a source-scoped store if a source relies on these helpers across sessions.',
+          'Keep new AnalyzeRule entry points using setSource so they can hydrate and save source args consistently.',
     );
 
     addForFields(

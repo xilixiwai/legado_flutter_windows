@@ -5,6 +5,7 @@ import 'analyze_by_jsonpath.dart';
 import 'analyze_by_regex.dart';
 import 'js_runtime.dart';
 import '../utils/logger.dart';
+import '../utils/source_args_store.dart';
 import '../utils/url_utils.dart';
 
 enum AnalyzeMode { css, xpath, json, regex, js, unknown }
@@ -86,6 +87,8 @@ class AnalyzeRule {
 
   Map<String, String> get storedSourceVariables =>
       Map<String, String>.unmodifiable(_storedSourceVariables);
+
+  Map<String, String> get storedArgs => Map<String, String>.unmodifiable(_args);
 
   List<JsStartBrowserRequest> get startBrowserRequests =>
       List<JsStartBrowserRequest>.unmodifiable(_startBrowserRequests);
@@ -1479,6 +1482,12 @@ class AnalyzeRule {
   void setSource(Map<String, String> sourceInfo) {
     _sourceInfo.clear();
     _sourceInfo.addAll(sourceInfo);
+    final sourceUrl =
+        sourceInfo['bookSourceUrl'] ?? sourceInfo['sourceUrl'] ?? '';
+    if (sourceUrl.trim().isEmpty) return;
+    _args
+      ..clear()
+      ..addAll(SourceArgsStore.argsForSourceUrl(sourceUrl));
   }
 
   void _installVariableBridge(JsRuntime runtime) {
@@ -1657,8 +1666,14 @@ class AnalyzeRule {
 
       final args = decoded['args'];
       if (args is Map) {
+        _args.clear();
         for (final entry in args.entries) {
           _args[entry.key.toString()] = entry.value?.toString() ?? '';
+        }
+        final sourceUrl =
+            _sourceInfo['bookSourceUrl'] ?? _sourceInfo['sourceUrl'] ?? '';
+        if (sourceUrl.trim().isNotEmpty) {
+          SourceArgsStore.saveInMemory(sourceUrl, _args);
         }
       }
 

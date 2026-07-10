@@ -14,8 +14,8 @@
 | WebView 脚本 | `webJs` | 部分支持 | WebView 加载后会执行脚本，脚本返回字符串时作为响应内容 | 补真实书源回归测试，完善等待条件和 DOM 变更型脚本 |
 | 登录 | `loginUrl/loginUi/loginCheckJs` | 部分支持 | 登录 WebView 可保存 Cookie 并执行 `loginCheckJs`；`loginUi` 可显示 text/password/button 并保存表单输入 | 下一步补表单登录 JS 的网络请求闭环和 loginHeader 写入 |
 | Cookie | CookieJar、`java.getCookie/putCookie` | 部分支持 | 有数据库与内存 Cookie 存储，JS API 已桥接到内存 Cookie Store | 验证登录、搜索、发现、目录、正文请求都复用 Cookie，必要时持久化 JS 写入 |
-| 变量 | `getVariable/putVariable/getVariables` | 未支持 | 书源变量字段存在，但 JS helper 未桥接 | 接入 `BookSource.variable` 持久化 |
-| Args | `getArgs/saveArgs` | 未支持 | 尚无源级参数存储 | 建立 source-scoped args store |
+| 变量 | `getVariable/putVariable/getVariables` | 部分支持 | JS helper 已桥接，部分搜索/发现/详情/目录/正文路径可收集回写变量 | 补齐所有运行路径的自动持久化 |
+| Args | `getArgs/saveArgs` | 已支持 | 已接入 `SourceArgsStore`，规则执行间按书源共享，并可通过 `CacheDao` 持久化 | 新增规则入口需调用 `setSource` 以自动加载和保存 args |
 | 导入协议 | `yuedu://booksource/importonline`、`legado://booksource/importonline` | 已支持 | 已有 `SourceImportLinkResolver` | 确保 WebView 导航委托统一拦截 |
 
 ## 扫描器
@@ -36,5 +36,4 @@
 2. `loginUi` 登录 JS 闭环：影响账号密码/Token 类书源真正提交登录。
 3. `webJs` 等待条件和 DOM 变更型脚本：影响复杂动态渲染站点。
 4. `getVariable/putVariable`：影响需要源变量保存 token、配置或临时状态的书源。
-5. `getArgs/saveArgs`：影响复杂登录或交互式发现页。
-6. 未知 `java.*` API：通过扫描器按真实书源频率逐个补桥接。
+5. 未知 `java.*` API：通过扫描器按真实书源频率逐个补桥接。

@@ -84,9 +84,9 @@ void main() {
       );
       expect(
         find(report, 'args_api')?.status,
-        SourceCompatibilityStatus.partial,
+        SourceCompatibilityStatus.supported,
       );
-      expect(report.actionItemCount, greaterThanOrEqualTo(3));
+      expect(report.actionItemCount, greaterThanOrEqualTo(2));
     });
 
     test('detects source-project toc and content rule gaps precisely', () {

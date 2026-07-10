@@ -10,6 +10,7 @@ import '../data/dao/cookie_dao.dart';
 import '../utils/logger.dart';
 import '../utils/source_import_link_resolver.dart';
 import '../utils/text_sanitizer.dart';
+import '../utils/source_args_store.dart';
 import '../utils/source_cookie_store.dart';
 import '../utils/source_login_header_store.dart';
 import '../data/entities/book_source.dart';
@@ -59,7 +60,7 @@ class BookSourceProvider extends ChangeNotifier {
     try {
       final dbSources = await _dao.getAllBookSources();
       _sources = dbSources.map((db) => _fromDbModel(db)).toList();
-      await _syncSavedLoginHeaders(_sources);
+      await _syncSavedSourceState(_sources);
       _applyFilters();
     } catch (e) {
       LogHelper.error('加载书源列表失败', error: e);
@@ -69,14 +70,15 @@ class BookSourceProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _syncSavedLoginHeaders(List<BookSource> sources) async {
+  Future<void> _syncSavedSourceState(List<BookSource> sources) async {
     try {
       final cacheDao = CacheDao(_database);
       for (final source in sources) {
         await SourceLoginHeaderStore.load(cacheDao, source.bookSourceUrl);
+        await SourceArgsStore.load(cacheDao, source.bookSourceUrl);
       }
     } catch (e) {
-      LogHelper.warning('同步已保存登录请求头失败', error: e);
+      LogHelper.warning('同步已保存书源状态失败', error: e);
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/analyzer/analyze_rule.dart';
 import 'package:legado_windows/analyzer/js_runtime.dart';
+import 'package:legado_windows/utils/source_args_store.dart';
 
 bool canRunJsRuntime() {
   JsRuntime? runtime;
@@ -468,6 +469,7 @@ list
       test(
         'JS args API keeps values during AnalyzeRule lifecycle',
         () {
+          SourceArgsStore.replaceAll({});
           rule.setContent('');
 
           final saved = rule.getString(
@@ -479,6 +481,30 @@ list
 
           expect(saved, 'abc:2');
           expect(loaded, 'abc:2');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS args API shares source-scoped values across AnalyzeRule instances',
+        () {
+          SourceArgsStore.replaceAll({});
+          final first = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': 'https://example.com'});
+
+          final saved = first.getString(
+            '@js:java.saveArgs("token", "abc"); return java.getArgs("token");',
+          );
+
+          final second = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': 'https://example.com'});
+          final loaded = second.getString('@js:return getArgs("token");');
+
+          expect(saved, 'abc');
+          expect(first.storedArgs, {'token': 'abc'});
+          expect(loaded, 'abc');
         },
         skip: !jsRuntimeAvailable,
       );

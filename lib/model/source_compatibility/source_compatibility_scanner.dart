@@ -274,7 +274,7 @@ class SourceCompatibilityScanner {
         RegExp(r"'webJs'\s*:", caseSensitive: false),
       ],
       detail:
-          'webJs is executed after WebView loading. Returned strings are used as response content, and DOM-mutating scripts get a short post-execution stability wait before HTML is read again.',
+          'webJs is executed after WebView loading. Returned strings and Promise results are used as response content, and DOM-mutating scripts get a post-execution stability wait before HTML is read again.',
       suggestion:
           'Add real-source regression tests for verification pages and long asynchronous rendering chains.',
     );

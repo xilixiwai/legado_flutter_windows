@@ -153,5 +153,51 @@ void main() {
         const Duration(seconds: 1),
       );
     });
+
+    test('wraps webJs with promise-aware result capture', () {
+      final script = WebViewLoader.wrapWebJsForTest(
+        "return Promise.resolve('<main>正文</main>')",
+      );
+
+      expect(script, contains('__legadoWebJsResult'));
+      expect(script, contains('typeof value.then'));
+      expect(script, contains('value.then(function(resolved)'));
+      expect(script, contains('.catch(function(error)'));
+      expect(script, contains("return Promise.resolve('<main>正文</main>')"));
+    });
+
+    test('clamps webJs promise wait timeout', () {
+      expect(
+        WebViewLoader.webJsExecutionTimeoutForTest(
+          const Duration(milliseconds: 100),
+        ),
+        const Duration(seconds: 3),
+      );
+      expect(
+        WebViewLoader.webJsExecutionTimeoutForTest(const Duration(seconds: 20)),
+        const Duration(seconds: 8),
+      );
+      expect(
+        WebViewLoader.webJsExecutionTimeoutForTest(const Duration(seconds: 5)),
+        const Duration(seconds: 5),
+      );
+    });
+
+    test('decodes webJs async result state from script response', () {
+      final state = WebViewLoader.decodeWebJsResultStateForTest(
+        r'"{\"done\":true,\"value\":\"<p>正文</p>\",\"error\":null}"',
+      );
+
+      expect(state.done, isTrue);
+      expect(state.value, '<p>正文</p>');
+      expect(state.error, isNull);
+    });
+
+    test('falls back to raw value when webJs state is not JSON', () {
+      final state = WebViewLoader.decodeWebJsResultStateForTest('plain text');
+
+      expect(state.done, isTrue);
+      expect(state.value, 'plain text');
+    });
   });
 }

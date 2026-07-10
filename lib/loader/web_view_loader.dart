@@ -22,6 +22,15 @@ class _WebJsExecutionResult {
   const _WebJsExecutionResult({required this.executed, this.value});
 }
 
+@visibleForTesting
+class WebJsResultState {
+  final bool done;
+  final String? value;
+  final String? error;
+
+  const WebJsResultState({required this.done, this.value, this.error});
+}
+
 class _ResourceUrlEntry {
   final String url;
   final String? hint;
@@ -93,7 +102,11 @@ class WebViewLoader {
       // 获取 HTML 内容
       final html = await _waitForStableHtml(controller, url, timeout: timeout);
 
-      final webJsResult = await _executeWebJs(controller, webJs);
+      final webJsResult = await _executeWebJs(
+        controller,
+        webJs,
+        timeout: _webJsExecutionTimeout(waitForJs),
+      );
       final webJsValue = webJsResult.value;
       if (webJsValue != null && webJsValue.isNotEmpty) {
         final resourceHints = await _collectPageResourceUrls(controller);
@@ -276,20 +289,22 @@ class WebViewLoader {
 
   static Future<_WebJsExecutionResult> _executeWebJs(
     WebviewController controller,
-    String? webJs,
-  ) async {
+    String? webJs, {
+    required Duration timeout,
+  }) async {
     final script = webJs?.trim();
     if (script == null || script.isEmpty) {
       return const _WebJsExecutionResult(executed: false);
     }
 
     try {
-      final result = await controller.executeScript(_wrapWebJs(script));
-      final value = _normalizeScriptResult(result);
-      if (value == null ||
-          value.isEmpty ||
-          value == 'null' ||
-          value == 'undefined') {
+      await controller.executeScript(_wrapWebJs(script));
+      final result = await _waitForWebJsResult(controller, timeout: timeout);
+      if (result.error != null && result.error!.isNotEmpty) {
+        LogHelper.warning('[WebView] webJs failed: ${result.error}');
+      }
+      final value = result.value;
+      if (value == null || value.isEmpty || value == 'null') {
         return const _WebJsExecutionResult(executed: true);
       }
       return _WebJsExecutionResult(executed: true, value: value);
@@ -301,6 +316,24 @@ class WebViewLoader {
       );
       return const _WebJsExecutionResult(executed: true);
     }
+  }
+
+  static Future<WebJsResultState> _waitForWebJsResult(
+    WebviewController controller, {
+    required Duration timeout,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    WebJsResultState? latest;
+
+    while (DateTime.now().isBefore(deadline)) {
+      final raw = await controller.executeScript(_webJsResultStateScript);
+      final state = _decodeWebJsResultState(raw);
+      latest = state;
+      if (state.done) return state;
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+
+    return latest ?? const WebJsResultState(done: true);
   }
 
   static Future<String?> _waitForDomSettledAfterWebJs(
@@ -343,6 +376,16 @@ class WebViewLoader {
 
   static Duration _postWebJsSettleTimeout(Duration waitForJs) {
     final milliseconds = waitForJs.inMilliseconds.clamp(1500, 5000);
+    return Duration(milliseconds: milliseconds);
+  }
+
+  @visibleForTesting
+  static Duration webJsExecutionTimeoutForTest(Duration waitForJs) {
+    return _webJsExecutionTimeout(waitForJs);
+  }
+
+  static Duration _webJsExecutionTimeout(Duration waitForJs) {
+    final milliseconds = waitForJs.inMilliseconds.clamp(3000, 8000);
     return Duration(milliseconds: milliseconds);
   }
 
@@ -598,7 +641,50 @@ class WebViewLoader {
 })()
 ''';
 
+  @visibleForTesting
+  static String wrapWebJsForTest(String script) {
+    return _wrapWebJs(script);
+  }
+
   static String _wrapWebJs(String script) {
+    final invocation = _webJsInvocation(script);
+    return '''
+(function() {
+  var key = '__legadoWebJsResult';
+  var normalize = function(value) {
+    if (value === undefined || value === null) return null;
+    if (typeof value === 'string') return value;
+    try { return JSON.stringify(value); } catch (_) { return String(value); }
+  };
+  window[key] = { done: false, value: null, error: null };
+  try {
+    var value = $invocation;
+    if (value && typeof value.then === 'function') {
+      value.then(function(resolved) {
+        window[key] = { done: true, value: normalize(resolved), error: null };
+      }).catch(function(error) {
+        window[key] = {
+          done: true,
+          value: null,
+          error: error && (error.stack || error.message) ? (error.stack || error.message) : String(error)
+        };
+      });
+    } else {
+      window[key] = { done: true, value: normalize(value), error: null };
+    }
+  } catch (error) {
+    window[key] = {
+      done: true,
+      value: null,
+      error: error && (error.stack || error.message) ? (error.stack || error.message) : String(error)
+    };
+  }
+  return null;
+})()
+''';
+  }
+
+  static String _webJsInvocation(String script) {
     final trimmed = script.trim();
     if (trimmed.startsWith('(function') || trimmed.startsWith('function')) {
       return '($trimmed)()';
@@ -610,6 +696,41 @@ class WebViewLoader {
       return '(function(){ var __result = ($trimmed); return __result; })()';
     }
     return '(function(){ $trimmed; return null; })()';
+  }
+
+  static const String _webJsResultStateScript = r'''
+(function() {
+  var state = window.__legadoWebJsResult;
+  if (!state) return JSON.stringify({ done: true, value: null, error: null });
+  return JSON.stringify({
+    done: !!state.done,
+    value: state.value === undefined ? null : state.value,
+    error: state.error === undefined ? null : state.error
+  });
+})()
+''';
+
+  @visibleForTesting
+  static WebJsResultState decodeWebJsResultStateForTest(dynamic result) {
+    return _decodeWebJsResultState(result);
+  }
+
+  static WebJsResultState _decodeWebJsResultState(dynamic result) {
+    final normalized = _normalizeScriptResult(result);
+    if (normalized == null || normalized.isEmpty) {
+      return const WebJsResultState(done: false);
+    }
+    try {
+      final decoded = json.decode(normalized);
+      if (decoded is Map) {
+        return WebJsResultState(
+          done: decoded['done'] == true || decoded['done'].toString() == 'true',
+          value: decoded['value']?.toString(),
+          error: decoded['error']?.toString(),
+        );
+      }
+    } catch (_) {}
+    return WebJsResultState(done: true, value: normalized);
   }
 
   static bool _looksLikeExpression(String script) {

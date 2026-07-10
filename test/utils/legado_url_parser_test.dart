@@ -78,7 +78,7 @@ void main() {
 
     test('parses url options after template replacement', () {
       final request = LegadoUrlParser.parse(
-        '/api/search?q={{key}},{"method":"POST","headers":{"X-From":"test"},"body":{"page":"{{page}}"},"charset":"gbk","retry":2,"webView":true,"bodyJs":"return result"}',
+        '/api/search?q={{key}},{"method":"POST","headers":{"X-From":"test"},"body":{"page":"{{page}}"},"charset":"gbk","retry":2,"webView":true,"webViewDelayTime":1200,"bodyJs":"return result"}',
         baseUrl: 'https://example.com',
         variables: {'key': 'test query', 'page': 5},
         jsEvaluator: fakeJs,
@@ -91,6 +91,7 @@ void main() {
       expect(request.charset, 'gbk');
       expect(request.retry, 2);
       expect(request.useWebView, isTrue);
+      expect(request.webViewDelayTime, 1200);
       expect(request.bodyJs, 'return result');
     });
 

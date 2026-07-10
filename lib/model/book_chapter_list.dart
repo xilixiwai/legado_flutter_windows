@@ -196,6 +196,7 @@ class BookChapterListService {
                 requestUrl,
                 webJs: analyzeUrl.webJs,
                 headers: analyzeUrl.headers,
+                waitForJs: _webViewWaitForJs(analyzeUrl),
               )
             : await analyzeUrl.request();
 
@@ -999,6 +1000,12 @@ class BookChapterListService {
       'wordCount': chapter.wordCount ?? '',
       'variable': chapter.variable ?? '',
     };
+  }
+
+  static Duration _webViewWaitForJs(AnalyzeUrl analyzeUrl) {
+    final delay = analyzeUrl.webViewDelayTime;
+    if (delay <= 0) return const Duration(seconds: 2);
+    return Duration(milliseconds: 1000 + delay);
   }
 }
 

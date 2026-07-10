@@ -41,7 +41,7 @@ void main() {
         source: source,
         book: book,
         url:
-            '/api/toc,{"method":"POST","headers":{"X-Toc":"toc"},"body":{"id":"1"},"charset":"gbk","retry":2}',
+            '/api/toc,{"method":"POST","headers":{"X-Toc":"toc"},"body":{"id":"1"},"charset":"gbk","retry":2,"webView":true,"webViewDelayTime":1800}',
       );
 
       expect(analyzeUrl.url, 'https://example.com/api/toc');
@@ -49,6 +49,8 @@ void main() {
       expect(analyzeUrl.body, '{"id":"1"}');
       expect(analyzeUrl.charset, 'gbk');
       expect(analyzeUrl.retry, 2);
+      expect(analyzeUrl.useWebView, isTrue);
+      expect(analyzeUrl.webViewDelayTime, 1800);
       expect(analyzeUrl.headers['X-Source'], 'source');
       expect(analyzeUrl.headers['X-Toc'], 'toc');
       expect(analyzeUrl.headers['Referer'], 'https://example.com/book/1');

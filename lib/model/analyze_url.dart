@@ -32,6 +32,7 @@ class AnalyzeUrl {
   int retry = 0;
   bool useWebView = false;
   String? webJs;
+  int webViewDelayTime = 0;
   String? proxy;
 
   AnalyzeUrl({
@@ -93,6 +94,7 @@ class AnalyzeUrl {
     retry = option.retry;
     useWebView = option.useWebView;
     webJs = option.webJs;
+    webViewDelayTime = option.webViewDelayTime;
     proxy = option.proxy ?? proxy;
 
     if (method == RequestMethod.POST && body != null) {

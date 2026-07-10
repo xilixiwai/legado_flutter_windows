@@ -520,6 +520,7 @@ return __decodedImageBytes;
             currentAnalyzeUrl.url,
             webJs: currentAnalyzeUrl.webJs,
             headers: currentAnalyzeUrl.headers,
+            waitForJs: _webViewWaitForJs(currentAnalyzeUrl),
           );
         } else {
           // 使用 AnalyzeUrl 执行请求
@@ -665,6 +666,7 @@ return __decodedImageBytes;
                       nextAnalyzeUrl.url,
                       webJs: nextAnalyzeUrl.webJs,
                       headers: nextAnalyzeUrl.headers,
+                      waitForJs: _webViewWaitForJs(nextAnalyzeUrl),
                     )
                   : await nextAnalyzeUrl.request();
               if (extraResponse != null) {
@@ -871,6 +873,12 @@ return __decodedImageBytes;
       timeout: timeout,
       waitForJs: waitForJs,
     );
+  }
+
+  static Duration _webViewWaitForJs(AnalyzeUrl analyzeUrl) {
+    final delay = analyzeUrl.webViewDelayTime;
+    if (delay <= 0) return const Duration(seconds: 2);
+    return Duration(milliseconds: 1000 + delay);
   }
 
   static String _safeFileName(String value, {int maxLength = 40}) {

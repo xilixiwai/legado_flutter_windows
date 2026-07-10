@@ -25,6 +25,7 @@ class LegadoUrlRequest {
   final String? bodyJs;
   final String? type;
   final String? proxy;
+  final int webViewDelayTime;
 
   const LegadoUrlRequest({
     required this.url,
@@ -38,6 +39,7 @@ class LegadoUrlRequest {
     this.bodyJs,
     this.type,
     this.proxy,
+    this.webViewDelayTime = 0,
   });
 
   Map<String, dynamic> toMap() {
@@ -53,6 +55,7 @@ class LegadoUrlRequest {
       'bodyJs': bodyJs,
       'type': type,
       'proxy': proxy,
+      'webViewDelayTime': webViewDelayTime,
     };
   }
 }
@@ -90,6 +93,7 @@ class LegadoUrlParser {
     final bodyJs = _stringOrNull(options['bodyJs']);
     final type = _stringOrNull(options['type']);
     final proxy = _stringOrNull(options['proxy']);
+    final webViewDelayTime = _parseNonNegativeInt(options['webViewDelayTime']);
 
     if (!UrlUtils.isHttpUrl(url) && !UrlUtils.isSpecialRuleOrScheme(url)) {
       url = UrlUtils.absolute(url, cleanBaseUrl);
@@ -121,6 +125,7 @@ class LegadoUrlParser {
       bodyJs: bodyJs,
       type: type,
       proxy: proxy,
+      webViewDelayTime: webViewDelayTime,
     );
   }
 
@@ -410,9 +415,15 @@ class LegadoUrlParser {
   }
 
   static int _parseRetry(dynamic value) {
+    return _parseNonNegativeInt(value);
+  }
+
+  static int _parseNonNegativeInt(dynamic value) {
     if (value == null) return 0;
     if (value is int) return value < 0 ? 0 : value;
-    return int.tryParse(value.toString()) ?? 0;
+    final parsed = int.tryParse(value.toString());
+    if (parsed == null || parsed < 0) return 0;
+    return parsed;
   }
 
   static int? _toPage(dynamic value) {

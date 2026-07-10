@@ -15,6 +15,13 @@ class WebViewLoadResult {
   WebViewLoadResult({required this.success, this.html, this.error});
 }
 
+class _WebJsExecutionResult {
+  final bool executed;
+  final String? value;
+
+  const _WebJsExecutionResult({required this.executed, this.value});
+}
+
 /// 无头 WebView 加载器
 /// 用于加载 JS 动态生成的内容
 class WebViewLoader {
@@ -80,21 +87,36 @@ class WebViewLoader {
       final html = await _waitForStableHtml(controller, url, timeout: timeout);
 
       final webJsResult = await _executeWebJs(controller, webJs);
-      final resourceHints = await _collectPageResourceUrls(controller);
-      if (webJsResult != null && webJsResult.isNotEmpty) {
-        LogHelper.info(
-          '[WebView] webJs executed, length=${webJsResult.length}',
-        );
-        return _appendResourceHints(webJsResult, resourceHints);
+      final webJsValue = webJsResult.value;
+      if (webJsValue != null && webJsValue.isNotEmpty) {
+        final resourceHints = await _collectPageResourceUrls(controller);
+        LogHelper.info('[WebView] webJs executed, length=${webJsValue.length}');
+        return _appendResourceHints(webJsValue, resourceHints);
       }
 
-      if (html != null && html.isNotEmpty) {
-        LogHelper.info('[WebView] 获取 HTML 成功，长度: ${html.length}');
+      var effectiveHtml = html;
+      if (webJsResult.executed) {
+        final domHtml = await _waitForDomSettledAfterWebJs(
+          controller,
+          url,
+          timeout: _postWebJsSettleTimeout(waitForJs),
+        );
+        if (domHtml != null && domHtml.isNotEmpty) {
+          effectiveHtml = domHtml;
+          LogHelper.info('[WebView] webJs 后 DOM 已稳定，长度: ${domHtml.length}');
+        }
+      }
+
+      final resourceHints = await _collectPageResourceUrls(controller);
+      if (effectiveHtml != null && effectiveHtml.isNotEmpty) {
+        LogHelper.info('[WebView] 获取 HTML 成功，长度: ${effectiveHtml.length}');
       } else {
         LogHelper.warning('[WebView] 获取 HTML 失败或为空');
       }
 
-      return html == null ? null : _appendResourceHints(html, resourceHints);
+      return effectiveHtml == null
+          ? null
+          : _appendResourceHints(effectiveHtml, resourceHints);
     } catch (e, stackTrace) {
       LogHelper.error('[WebView] 加载失败: $url', error: e, stackTrace: stackTrace);
       return null;
@@ -245,12 +267,14 @@ class WebViewLoader {
     return null;
   }
 
-  static Future<String?> _executeWebJs(
+  static Future<_WebJsExecutionResult> _executeWebJs(
     WebviewController controller,
     String? webJs,
   ) async {
     final script = webJs?.trim();
-    if (script == null || script.isEmpty) return null;
+    if (script == null || script.isEmpty) {
+      return const _WebJsExecutionResult(executed: false);
+    }
 
     try {
       final result = await controller.executeScript(_wrapWebJs(script));
@@ -259,17 +283,70 @@ class WebViewLoader {
           value.isEmpty ||
           value == 'null' ||
           value == 'undefined') {
-        return null;
+        return const _WebJsExecutionResult(executed: true);
       }
-      return value;
+      return _WebJsExecutionResult(executed: true, value: value);
     } catch (e, stackTrace) {
       LogHelper.warning(
         '[WebView] webJs failed',
         error: e,
         stackTrace: stackTrace,
       );
-      return null;
+      return const _WebJsExecutionResult(executed: true);
     }
+  }
+
+  static Future<String?> _waitForDomSettledAfterWebJs(
+    WebviewController controller,
+    String url, {
+    required Duration timeout,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    final minObserveUntil = DateTime.now().add(_minDomObserveDuration(timeout));
+    String? lastHtml;
+    String? latestHtml;
+    var stableSamples = 0;
+
+    while (DateTime.now().isBefore(deadline)) {
+      await Future.delayed(const Duration(milliseconds: 250));
+      await _syncCookies(controller, url);
+
+      final html = await _getHtmlContent(controller);
+      if (html == null || html.isEmpty) continue;
+
+      latestHtml = html;
+      if (html == lastHtml) {
+        stableSamples++;
+      } else {
+        stableSamples = 0;
+        lastHtml = html;
+      }
+
+      if (stableSamples >= 2 && DateTime.now().isAfter(minObserveUntil)) {
+        return html;
+      }
+    }
+    return latestHtml;
+  }
+
+  @visibleForTesting
+  static Duration postWebJsSettleTimeoutForTest(Duration waitForJs) {
+    return _postWebJsSettleTimeout(waitForJs);
+  }
+
+  static Duration _postWebJsSettleTimeout(Duration waitForJs) {
+    final milliseconds = waitForJs.inMilliseconds.clamp(1500, 5000);
+    return Duration(milliseconds: milliseconds);
+  }
+
+  @visibleForTesting
+  static Duration minDomObserveDurationForTest(Duration timeout) {
+    return _minDomObserveDuration(timeout);
+  }
+
+  static Duration _minDomObserveDuration(Duration timeout) {
+    final milliseconds = timeout.inMilliseconds.clamp(500, 1000);
+    return Duration(milliseconds: milliseconds);
   }
 
   static Future<List<String>> _collectPageResourceUrls(

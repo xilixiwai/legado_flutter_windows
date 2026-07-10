@@ -10,8 +10,8 @@
 | 响应处理 | `bodyJs` | 已支持 | 支持二阶段执行，JS 可通过 HTTP 桥取额外数据 | 用真实失败书源补回归测试 |
 | JS HTTP | `java.ajax/get/post/ajaxAll` | 已支持 | JS 请求会转成 Dart HTTP 请求并缓存响应 | 扩展 uncommon ajax 参数 |
 | 发现页 | JSON、多行 `title::url`、`pushUI/newUrl/newButton/newToggle/newSelect/newTitle/newText` | 已支持 | 可生成基础发现页入口 | 表单型动态 UI 仍需进一步补齐 |
-| WebView | `webView: true` | 部分支持 | 能加载页面 HTML，但生命周期和脚本执行不完整 | 完善 `webJs`、等待条件、失败提示过滤 |
-| WebView 脚本 | `webJs` | 部分支持 | WebView 加载后会执行脚本，脚本返回字符串时作为响应内容 | 补真实书源回归测试，完善等待条件和 DOM 变更型脚本 |
+| WebView | `webView: true` | 部分支持 | 能加载页面 HTML，支持 `webViewDelayTime`，并会等待安全验证与脚本后 DOM 稳定 | 继续补失败提示过滤和完整生命周期 |
+| WebView 脚本 | `webJs` | 部分支持 | WebView 加载后会执行脚本；脚本返回字符串时作为响应内容，脚本只改 DOM 时会短暂等待稳定后返回新 HTML | 补真实书源回归测试，完善长链异步脚本 |
 | 登录 | `loginUrl/loginUi/loginCheckJs` | 部分支持 | 登录 WebView 可保存 Cookie 并执行 `loginCheckJs`；`loginUi` 可显示 text/password/button，保存表单输入，并通过 `source.login()`/`source.putLoginHeader()` 完成多轮 JS 请求闭环 | 继续补复杂验证码、状态确认和 WebView 登录生命周期 |
 | Cookie | CookieJar、`java.getCookie/putCookie` | 已支持 | 已接入 `SourceCookieStore`，HTTP/WebView/JS 写入可通过 `CookieDao` 持久化，主请求链路自动复用 | 新增 Cookie 写入路径需统一走 `SourceCookieStore` |
 | 变量 | `getVariable/putVariable/getVariables` | 已支持 | 已接入 `SourceVariableStore`，规则执行间按书源共享，并可通过 `BookSourceDao` 持久化 | 新增规则入口需调用 `setSource` 以自动加载和保存变量 |
@@ -32,6 +32,6 @@
 
 ## 修复顺序建议
 
-1. `webJs` 等待条件和 DOM 变更型脚本：影响复杂动态渲染站点。
+1. `webJs` 长链异步脚本和失败提示过滤：影响复杂动态渲染站点。
 2. `loginUi` 复杂验证码/状态确认：影响需要人工验证或二次确认的登录源。
 3. 未知 `java.*` API：通过扫描器按真实书源频率逐个补桥接。

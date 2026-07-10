@@ -85,4 +85,40 @@ void main() {
       expect(content, contains('<p>正文</p>'));
     });
   });
+
+  group('WebViewLoader webJs settling', () {
+    test('clamps post-webJs DOM settling timeout', () {
+      expect(
+        WebViewLoader.postWebJsSettleTimeoutForTest(
+          const Duration(milliseconds: 100),
+        ),
+        const Duration(milliseconds: 1500),
+      );
+      expect(
+        WebViewLoader.postWebJsSettleTimeoutForTest(
+          const Duration(seconds: 10),
+        ),
+        const Duration(seconds: 5),
+      );
+      expect(
+        WebViewLoader.postWebJsSettleTimeoutForTest(
+          const Duration(milliseconds: 2600),
+        ),
+        const Duration(milliseconds: 2600),
+      );
+    });
+
+    test('keeps a minimum DOM observation window', () {
+      expect(
+        WebViewLoader.minDomObserveDurationForTest(
+          const Duration(milliseconds: 100),
+        ),
+        const Duration(milliseconds: 500),
+      );
+      expect(
+        WebViewLoader.minDomObserveDurationForTest(const Duration(seconds: 5)),
+        const Duration(seconds: 1),
+      );
+    });
+  });
 }

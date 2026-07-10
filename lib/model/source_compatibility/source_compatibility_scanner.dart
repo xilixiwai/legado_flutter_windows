@@ -259,7 +259,7 @@ class SourceCompatibilityScanner {
       status: SourceCompatibilityStatus.partial,
       patterns: [RegExp(r'"webView"\s*:\s*true', caseSensitive: false)],
       detail:
-          'webView=true can load page HTML, but it does not yet fully mirror source project WebView scripts and lifecycle.',
+          'webView=true can load page HTML, reuse configured headers, honor webViewDelayTime and wait for common verification pages, but it does not yet fully mirror source project WebView lifecycle callbacks.',
       suggestion:
           'Prioritize this for sources protected by verification pages or heavy client-side rendering.',
     );
@@ -274,9 +274,9 @@ class SourceCompatibilityScanner {
         RegExp(r"'webJs'\s*:", caseSensitive: false),
       ],
       detail:
-          'webJs is executed after WebView loading and can return transformed content, but complex lifecycle hooks are not fully mirrored yet.',
+          'webJs is executed after WebView loading. Returned strings are used as response content, and DOM-mutating scripts get a short post-execution stability wait before HTML is read again.',
       suggestion:
-          'Add real-source regression tests for verification pages, delayed rendering and scripts that only mutate the DOM.',
+          'Add real-source regression tests for verification pages and long asynchronous rendering chains.',
     );
 
     final loginLocations = <String>[

@@ -110,6 +110,7 @@ class WebBook {
       final retry = parsed['retry'] as int? ?? 0;
       final webJs = parsed['webJs'] as String?;
       final bodyJs = parsed['bodyJs'] as String?;
+      final webViewDelayTime = parsed['webViewDelayTime'] as int? ?? 0;
 
       // 调试：打印请求详情
       LogHelper.debug('[搜索] 解析后URL: $fullUrl');
@@ -126,6 +127,7 @@ class WebBook {
         enabledCookieJar: source.enabledCookieJar == true,
         useWebView: useWebView,
         webJs: webJs,
+        webViewDelayTime: webViewDelayTime,
         retry: retry,
       );
       if (response != null) {
@@ -316,6 +318,7 @@ class WebBook {
     bool enabledCookieJar = false,
     bool useWebView = false, // 是否使用 WebView 加载
     String? webJs,
+    int webViewDelayTime = 0,
     int retry = 0,
   }) async {
     if (!UrlUtils.isHttpUrl(url)) {
@@ -356,6 +359,7 @@ class WebBook {
           headers: requestHeaders.map(
             (key, value) => MapEntry(key, value.toString()),
           ),
+          waitForJs: _webViewWaitForJs(webViewDelayTime),
         );
 
         if (result.success && result.html != null) {
@@ -422,6 +426,7 @@ class WebBook {
           enabledCookieJar: enabledCookieJar,
           useWebView: useWebView,
           webJs: webJs,
+          webViewDelayTime: webViewDelayTime,
           retry: retry - 1,
         );
       }
@@ -437,6 +442,11 @@ class WebBook {
       return 'application/json';
     }
     return 'application/x-www-form-urlencoded';
+  }
+
+  static Duration _webViewWaitForJs(int delayTimeMs) {
+    if (delayTimeMs <= 0) return const Duration(seconds: 2);
+    return Duration(milliseconds: 1000 + delayTimeMs);
   }
 
   static String? _decodeResponseData(
@@ -1005,6 +1015,7 @@ class WebBook {
       final retry = parsed['retry'] as int? ?? 0;
       final webJs = parsed['webJs'] as String?;
       final bodyJs = parsed['bodyJs'] as String?;
+      final webViewDelayTime = parsed['webViewDelayTime'] as int? ?? 0;
 
       final logUrl = url.length > 200 ? '${url.substring(0, 200)}...' : url;
       LogHelper.debug('发现页请求: $logUrl');
@@ -1018,6 +1029,7 @@ class WebBook {
         enabledCookieJar: source.enabledCookieJar == true,
         useWebView: useWebView,
         webJs: webJs,
+        webViewDelayTime: webViewDelayTime,
         retry: retry,
       );
       if (response != null) {

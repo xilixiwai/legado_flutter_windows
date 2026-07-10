@@ -74,6 +74,39 @@ void main() {
       expect(urls, ['//cdn.example.com/a.mp4', '../image/002.avif']);
     });
 
+    test('normalizes object resource entries from collector', () {
+      final urls = WebViewLoader.normalizeResourceUrlResultForTest([
+        {
+          'name': 'https://media.example.com/play?id=1&format=m3u8',
+          'initiatorType': 'fetch',
+        },
+        {
+          'url': 'https://api.example.com/chapter?id=1',
+          'initiatorType': 'fetch',
+        },
+        {'src': '//img.example.com/image?id=1&type=webp', 'tagName': 'img'},
+      ]);
+
+      expect(urls, [
+        'https://media.example.com/play?id=1&format=m3u8',
+        '//img.example.com/image?id=1&type=webp',
+      ]);
+    });
+
+    test('accepts extensionless media URLs and filters unrelated APIs', () {
+      final urls = WebViewLoader.normalizeResourceUrlResultForTest([
+        'https://vod.example.com/play?id=9',
+        'https://img.example.com/toimg?id=8',
+        'https://api.example.com/user?id=7',
+        'https://example.com/read/chapter.html',
+      ]);
+
+      expect(urls, [
+        'https://vod.example.com/play?id=9',
+        'https://img.example.com/toimg?id=8',
+      ]);
+    });
+
     test('appends resource hints as invisible html comment', () {
       final content = WebViewLoader.appendResourceHintsForTest(
         '<html><body><p>正文</p></body></html>',

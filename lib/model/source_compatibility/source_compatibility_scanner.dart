@@ -453,9 +453,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?sourceRegex"?\s*:', caseSensitive: false)],
       detail:
-          'Static response sourceRegex matching is supported, and WebView pages append DOM/performance resource hints for media and manga image URLs. Full WebView request interception is not mirrored yet.',
+          'Static response sourceRegex matching is supported, and WebView pages append DOM, srcset, script/style and performance resource hints for media and manga image URLs. Full WebView request interception is not mirrored yet.',
       suggestion:
-          'Add WebView2 network-resource interception if a source depends on onLoadResource URLs that are not visible in DOM or performance entries.',
+          'Add WebView2 network-resource interception if a source depends on onLoadResource URLs that are not visible in page-side DOM, script/style text or performance entries.',
     );
 
     addForFields(

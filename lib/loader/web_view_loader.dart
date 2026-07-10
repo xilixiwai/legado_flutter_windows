@@ -22,6 +22,13 @@ class _WebJsExecutionResult {
   const _WebJsExecutionResult({required this.executed, this.value});
 }
 
+class _ResourceUrlEntry {
+  final String url;
+  final String? hint;
+
+  const _ResourceUrlEntry({required this.url, this.hint});
+}
+
 /// 无头 WebView 加载器
 /// 用于加载 JS 动态生成的内容
 class WebViewLoader {
@@ -396,16 +403,48 @@ class WebViewLoader {
     final urls = <String>[];
     final seen = <String>{};
     for (final item in rawItems) {
-      final url = item?.toString().trim() ?? '';
+      final entry = _resourceEntryFromResult(item);
+      final url = entry.url;
       if (url.isEmpty) continue;
-      if (!_looksLikeResourceUrl(url)) continue;
+      if (!_looksLikeResourceUrl(url, hint: entry.hint)) continue;
       if (seen.add(url)) urls.add(url);
       if (urls.length >= 200) break;
     }
     return urls;
   }
 
-  static bool _looksLikeResourceUrl(String url) {
+  static _ResourceUrlEntry _resourceEntryFromResult(dynamic item) {
+    if (item is Map) {
+      final url =
+          _firstNonEmpty([
+            item['url'],
+            item['name'],
+            item['src'],
+            item['href'],
+            item['currentSrc'],
+            item['poster'],
+          ]) ??
+          '';
+      final hint = _firstNonEmpty([
+        item['initiatorType'],
+        item['type'],
+        item['tagName'],
+        item['source'],
+      ]);
+      return _ResourceUrlEntry(url: url, hint: hint);
+    }
+    return _ResourceUrlEntry(url: item?.toString().trim() ?? '');
+  }
+
+  static String? _firstNonEmpty(Iterable<dynamic> values) {
+    for (final value in values) {
+      final text = value?.toString().trim() ?? '';
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  static bool _looksLikeResourceUrl(String url, {String? hint}) {
     final lower = url.toLowerCase();
     if (lower.startsWith('data:')) return true;
     if (!lower.startsWith('http://') &&
@@ -416,8 +455,48 @@ class WebViewLoader {
         !lower.startsWith('../')) {
       return false;
     }
-    return RegExp(
+    if (RegExp(
       r'\.(?:m3u8|mpd|mp4|m4v|flv|webm|mkv|avi|mov|ts|jpg|jpeg|png|gif|webp|bmp|avif|svg)(?:[?#].*)?$',
+      caseSensitive: false,
+    ).hasMatch(lower)) {
+      return true;
+    }
+
+    final hintLower = hint?.toLowerCase() ?? '';
+    if (_resourceHintSuggestsMedia(hintLower) &&
+        _urlContainsResourceMarker(lower)) {
+      return true;
+    }
+    if (RegExp(
+      r'([?&](?:format|type|ext|mime|media|file|url|src|source)=)(?:[^&#]*)(?:m3u8|mpd|mp4|m4v|flv|webm|jpg|jpeg|png|gif|webp|avif|image|video|audio)',
+      caseSensitive: false,
+    ).hasMatch(lower)) {
+      return true;
+    }
+    return _urlContainsResourceMarker(lower) &&
+        RegExp(
+          r'/(?:video|vod|play|player|stream|media|hls|m3u8|mp4|image|img|manga|comic|pic|toimg)(?:[/_.-]|$|\?)',
+          caseSensitive: false,
+        ).hasMatch(lower);
+  }
+
+  static bool _resourceHintSuggestsMedia(String hint) {
+    return hint == 'img' ||
+        hint == 'image' ||
+        hint == 'video' ||
+        hint == 'audio' ||
+        hint == 'source' ||
+        hint == 'track' ||
+        hint == 'css' ||
+        hint == 'script' ||
+        hint == 'fetch' ||
+        hint == 'xmlhttprequest' ||
+        hint == 'beacon';
+  }
+
+  static bool _urlContainsResourceMarker(String lower) {
+    return RegExp(
+      r'(m3u8|mpd|mp4|m4v|flv|webm|hls|video|vod|play|player|stream|media|image|img|manga|comic|pic|toimg|format=|mime=)',
       caseSensitive: false,
     ).hasMatch(lower);
   }
@@ -447,30 +526,75 @@ class WebViewLoader {
 
   static const String _resourceCollectorScript = r'''
 (function() {
-  const result = new Set();
-  const add = function(value) {
+  const result = [];
+  const seen = new Set();
+  const add = function(value, type) {
     if (!value) return;
     if (Array.isArray(value)) {
-      value.forEach(add);
+      value.forEach(function(item) { add(item, type); });
+      return;
+    }
+    if (typeof value === 'object') {
+      const text = String(value.url || value.name || value.src || value.href || '').trim();
+      if (!text) return;
+      const objectType = value.type || value.initiatorType || value.tagName || type;
+      const key = objectType ? objectType + '\n' + text : text;
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(objectType ? { url: text, type: objectType } : text);
       return;
     }
     const text = String(value).trim();
-    if (text) result.add(text);
+    if (!text) return;
+    const key = type ? type + '\n' + text : text;
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(type ? { url: text, type: type } : text);
   };
-  const attrs = ['src', 'href', 'poster', 'data-src', 'data-original', 'data-url'];
-  document.querySelectorAll('img,video,audio,source,track,script,link,iframe,embed,object,[data-src],[data-original],[data-url]').forEach(function(el) {
-    attrs.forEach(function(attr) { add(el.getAttribute(attr)); });
-    add(el.currentSrc);
-    add(el.src);
-    add(el.href);
-    add(el.poster);
+  const extractFromText = function(text, type) {
+    if (!text) return;
+    String(text)
+      .replace(/\\\//g, '/')
+      .replace(/\\u0026/g, '&')
+      .replace(/&amp;/g, '&')
+      .replace(/(?:https?:)?\/\/[^\s"'<>\\)]+|(?:\.\.?\/|\/)[A-Za-z0-9_~.%/#?&=,:;+@!-]+/g, function(url) {
+        add(url, type);
+        return url;
+      });
+  };
+  const addSrcset = function(value, type) {
+    if (!value) return;
+    String(value).split(',').forEach(function(part) {
+      const url = part.trim().split(/\s+/)[0];
+      add(url, type);
+    });
+  };
+  const attrs = [
+    'src', 'href', 'poster', 'data-src', 'data-original', 'data-url',
+    'data-href', 'data-cover', 'data-poster', 'content'
+  ];
+  document.querySelectorAll('img,video,audio,source,track,script,link,iframe,embed,object,[srcset],[data-srcset],[style],[data-src],[data-original],[data-url]').forEach(function(el) {
+    const tag = (el.tagName || '').toLowerCase();
+    attrs.forEach(function(attr) { add(el.getAttribute(attr), tag); });
+    add(el.currentSrc, tag);
+    add(el.src, tag);
+    add(el.href, tag);
+    add(el.poster, tag);
+    addSrcset(el.getAttribute('srcset'), tag);
+    addSrcset(el.getAttribute('data-srcset'), tag);
+    extractFromText(el.getAttribute('style'), 'css');
+  });
+  document.querySelectorAll('script,style').forEach(function(el) {
+    const tag = (el.tagName || '').toLowerCase();
+    extractFromText(el.textContent || '', tag);
   });
   if (window.performance && performance.getEntriesByType) {
     performance.getEntriesByType('resource').forEach(function(entry) {
-      add(entry && entry.name);
+      if (!entry || !entry.name) return;
+      add({ url: entry.name, type: entry.initiatorType || 'resource' });
     });
   }
-  return Array.from(result);
+  return JSON.stringify(result);
 })()
 ''';
 

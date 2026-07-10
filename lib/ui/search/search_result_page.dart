@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
+import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/search_result_aggregator.dart';
 import '../../providers/book_source_provider.dart';
 import '../../utils/source_url_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
+import '../widgets/source_decoded_image.dart';
 
 class SearchResultPage extends StatefulWidget {
   final List<SearchBook> results;
@@ -252,12 +253,17 @@ class _SearchResultPageState extends State<SearchResultPage> {
     BoxFit? fit,
   }) {
     if (book.coverUrl != null && book.coverUrl!.isNotEmpty) {
-      return CachedNetworkImage(
+      final source = _findSource(book);
+      return SourceDecodedImage.fromSearchBook(
         imageUrl: book.coverUrl!,
+        searchBook: book,
+        source: source,
         width: width,
         height: height,
         fit: fit ?? BoxFit.cover,
-        errorWidget: (context, url, error) =>
+        placeholder: (context) =>
+            _buildPlaceholder(width: width, height: height),
+        errorWidget: (context, error) =>
             _buildPlaceholder(width: width, height: height),
       );
     }
@@ -279,12 +285,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
   }
 
   void _onBookTap(SearchBook book) {
-    final sourceProvider = context.read<BookSourceProvider>();
-    final source = SourceUrlUtils.findByOrigin(
-      sourceProvider.sources,
-      book.origin,
-      (s) => s.bookSourceUrl,
-    );
+    final source = _findSource(book);
     if (source == null) {
       ScaffoldMessenger.of(
         context,
@@ -297,6 +298,15 @@ class _SearchResultPageState extends State<SearchResultPage> {
       MaterialPageRoute(
         builder: (_) => BookInfoPage(searchBook: book, source: source),
       ),
+    );
+  }
+
+  BookSource? _findSource(SearchBook book) {
+    final sourceProvider = context.read<BookSourceProvider>();
+    return SourceUrlUtils.findByOrigin(
+      sourceProvider.sources,
+      book.origin,
+      (s) => s.bookSourceUrl,
     );
   }
 }

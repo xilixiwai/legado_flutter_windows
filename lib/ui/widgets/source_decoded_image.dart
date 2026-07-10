@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
+import '../../data/entities/search_book.dart';
 import '../../model/book_content.dart';
 import '../../model/dio_helper.dart';
 import '../../utils/logger.dart';
@@ -33,6 +34,45 @@ class SourceDecodedImage extends StatefulWidget {
     this.placeholder,
     this.errorWidget,
   });
+
+  factory SourceDecodedImage.fromSearchBook({
+    Key? key,
+    required String imageUrl,
+    required SearchBook searchBook,
+    BookSource? source,
+    BoxFit fit = BoxFit.cover,
+    double? width,
+    double? height,
+    Widget Function(BuildContext context)? placeholder,
+    Widget Function(BuildContext context, Object error)? errorWidget,
+  }) {
+    return SourceDecodedImage(
+      key: key,
+      imageUrl: imageUrl,
+      book: Book(
+        bookUrl: searchBook.bookUrl,
+        tocUrl: searchBook.bookUrl,
+        origin: searchBook.origin,
+        originName: searchBook.originName,
+        name: searchBook.name,
+        author: searchBook.author,
+        kind: searchBook.kind,
+        coverUrl: searchBook.coverUrl,
+        intro: searchBook.intro,
+        type: searchBook.type,
+        latestChapterTitle: searchBook.latestChapterTitle,
+        wordCount: searchBook.wordCount,
+        originOrder: searchBook.originOrder,
+        variable: searchBook.variable,
+      ),
+      source: source,
+      fit: fit,
+      width: width,
+      height: height,
+      placeholder: placeholder,
+      errorWidget: errorWidget,
+    );
+  }
 
   @override
   State<SourceDecodedImage> createState() => _SourceDecodedImageState();

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/dao/book_source_dao.dart';
@@ -11,6 +10,7 @@ import '../../utils/logger.dart';
 import '../../utils/source_variable_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
+import '../widgets/source_decoded_image.dart';
 
 class ExplorePage extends StatefulWidget {
   final BookSource source;
@@ -407,12 +407,15 @@ class _ExplorePageState extends State<ExplorePage> {
     if (book.coverUrl != null && book.coverUrl!.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(4),
-        child: CachedNetworkImage(
+        child: SourceDecodedImage.fromSearchBook(
           imageUrl: book.coverUrl!,
+          searchBook: book,
+          source: _activeSource,
           width: width,
           height: height,
           fit: BoxFit.cover,
-          errorWidget: (_, _, _) =>
+          placeholder: (_) => _buildPlaceholder(width: width, height: height),
+          errorWidget: (_, _) =>
               _buildPlaceholder(width: width, height: height),
         ),
       );

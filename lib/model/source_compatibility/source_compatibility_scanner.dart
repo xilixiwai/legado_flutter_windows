@@ -601,9 +601,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?imageDecode"?\s*:', caseSensitive: false)],
       detail:
-          'ContentRule.imageDecode is parsed and applied to manga content image bytes before rendering. The shared byte decoder also supports BookSource.coverDecodeJs and RssSource.coverDecodeJs callers, while cover/RSS UI widgets still need full wiring.',
+          'ContentRule.imageDecode is parsed and applied to manga content image bytes before rendering. The shared byte decoder also supports BookSource.coverDecodeJs and RssSource.coverDecodeJs callers, while bookshelf and RSS UI widgets still need full wiring.',
       suggestion:
-          'Route cover and RSS image widgets through the shared byte decode renderer when those source types rely on encrypted images.',
+          'Route bookshelf and RSS image widgets through the shared byte decode renderer when those source types rely on encrypted images.',
     );
 
     addForFields(
@@ -614,9 +614,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['coverDecodeJs'],
       patterns: [RegExp(r'\S')],
       detail:
-          'BookSource.coverDecodeJs is available through the shared image byte decoder and wired into the book detail cover. Bookshelf, search, explore and RSS image widgets are not all routed through this renderer yet.',
+          'BookSource.coverDecodeJs is available through the shared image byte decoder and wired into book detail, search result and explore covers. Bookshelf and RSS image widgets are not routed through this renderer yet.',
       suggestion:
-          'Wire bookshelf, search, explore and RSS image widgets through the shared byte decode renderer when encrypted cover sources are verified.',
+          'Wire bookshelf and RSS image widgets through the shared byte decode renderer when encrypted cover sources are verified.',
     );
 
     add(

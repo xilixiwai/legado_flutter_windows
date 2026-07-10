@@ -42,18 +42,42 @@ class ReplaceRule {
 
   factory ReplaceRule.fromJson(Map<String, dynamic> json) {
     final normalized = Map<String, dynamic>.from(json);
-    normalized['isEnabled'] = _readBool(normalized['isEnabled'], defaultValue: true);
-    normalized['isRegex'] = _readBool(normalized['isRegex'], defaultValue: false);
-    normalized['ignoreCase'] = _readBool(normalized['ignoreCase'], defaultValue: true);
-    normalized['scopeTitle'] = _readBool(normalized['scopeTitle'], defaultValue: false);
-    normalized['scopeContent'] = _readBool(normalized['scopeContent'], defaultValue: true);
+    normalized['isEnabled'] = _readBool(
+      normalized['isEnabled'] ?? normalized['is_enabled'],
+      defaultValue: true,
+    );
+    normalized['isRegex'] = _readBool(
+      normalized['isRegex'] ?? normalized['is_regex'],
+      defaultValue: false,
+    );
+    normalized['ignoreCase'] = _readBool(
+      normalized['ignoreCase'] ?? normalized['ignore_case'],
+      defaultValue: true,
+    );
+    normalized['bookSourceUrl'] =
+        normalized['bookSourceUrl'] ?? normalized['book_source_url'];
+    normalized['scopeTitle'] = _readBool(
+      normalized['scopeTitle'] ?? normalized['scope_title'],
+      defaultValue: false,
+    );
+    normalized['scopeContent'] = _readBool(
+      normalized['scopeContent'] ?? normalized['scope_content'],
+      defaultValue: true,
+    );
+    normalized['excludeScope'] =
+        normalized['excludeScope'] ?? normalized['exclude_scope'];
     normalized['order'] = _readInt(
-      normalized['order'] ?? normalized['sortOrder'],
+      normalized['order'] ??
+          normalized['sortOrder'] ??
+          normalized['sort_order'],
       defaultValue: 0,
     );
     normalized['timeoutMillisecond'] = _readInt(
-      normalized['timeoutMillisecond'],
+      normalized['timeoutMillisecond'] ?? normalized['timeout_millisecond'],
       defaultValue: 3000,
+    );
+    normalized['scopeType'] = _readNullableInt(
+      normalized['scopeType'] ?? normalized['scope_type'],
     );
     return _$ReplaceRuleFromJson(normalized);
   }
@@ -116,6 +140,14 @@ class ReplaceRule {
     if (value is num) return value.toInt();
     if (value is String) return int.tryParse(value) ?? defaultValue;
     return defaultValue;
+  }
+
+  static int? _readNullableInt(Object? value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
   }
 
   @override

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/dao/replace_rule_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart';
+import 'package:legado_windows/data/entities/replace_rule.dart' as entity;
 import 'package:legado_windows/ui/settings/replace_rule_edit_page.dart';
 
 void main() {
@@ -49,6 +50,38 @@ void main() {
 
       expect(name.endsWith('...'), isTrue);
       expect(name.length, 43);
+    });
+
+    test('imports snake_case replace rule fields from backups', () {
+      final rule = entity.ReplaceRule.fromJson({
+        'id': 0,
+        'is_enabled': 1,
+        'name': '正文广告',
+        'pattern': '【wwW.aiyouShen.cOm】',
+        'replacement': '',
+        'is_regex': 0,
+        'ignore_case': 1,
+        'book_source_url': 'http://wap.ujxsw.org/##@鱼',
+        'scope': '大奉打更人',
+        'scope_title': 0,
+        'scope_content': 1,
+        'exclude_scope': '番外',
+        'timeout_millisecond': 2500,
+        'sortOrder': 9,
+        'scope_type': 1,
+      });
+
+      expect(rule.id, 0);
+      expect(rule.isEnabled, isTrue);
+      expect(rule.isRegex, isFalse);
+      expect(rule.ignoreCase, isTrue);
+      expect(rule.bookSourceUrl, 'http://wap.ujxsw.org/##@鱼');
+      expect(rule.scopeTitle, isFalse);
+      expect(rule.scopeContent, isTrue);
+      expect(rule.excludeScope, '番外');
+      expect(rule.timeoutMillisecond, 2500);
+      expect(rule.order, 9);
+      expect(rule.scopeType, 1);
     });
   });
 }

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/data/entities/search_book.dart';
@@ -35,7 +34,7 @@ void main() {
         );
         expect(detailBook, isNotNull);
 
-        final book = _withKnownTocUrl(detailBook!);
+        final book = detailBook!;
         expect(book.name, contains('开局签到荒古圣体'));
         expect(book.author, contains('J'));
         expect(book.tocUrl, 'http://wap.ujxsw.org/read/27887/');
@@ -81,6 +80,49 @@ void main() {
           : 'Set RUN_LIVE_SOURCE_TESTS=true to run live source regression.',
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    test(
+      'explores rank page, loads detail, and parses toc',
+      () async {
+        final source = _ujxswSource();
+
+        final exploreResults = await WebBook.exploreBooks(
+          source: source,
+          exploreUrl: '/top/allvisit_1/',
+        );
+        expect(exploreResults, isNotEmpty);
+
+        final exploredBook = _firstBookWithDetailUrl(exploreResults);
+        expect(exploredBook.name, isNotEmpty);
+        expect(exploredBook.bookUrl, startsWith('http://wap.ujxsw.org/book/'));
+
+        final detailBook = await BookInfoService.getBookInfoFromSearchBook(
+          source: source,
+          searchBook: exploredBook,
+        );
+        expect(detailBook, isNotNull);
+
+        final book = detailBook!;
+        expect(book.name, isNotEmpty);
+        expect(
+          book.tocUrl,
+          matches(RegExp(r'^http://wap\.ujxsw\.org/read/\d+/$')),
+        );
+
+        final chapters = await BookChapterListService.getChapterList(
+          source: source,
+          book: book,
+          forceRefresh: true,
+        );
+        expect(chapters, isNotEmpty);
+        expect(chapters.first.url, startsWith(book.tocUrl));
+        expect(chapters.first.title, isNotEmpty);
+      },
+      skip: _runLiveSourceTests
+          ? false
+          : 'Set RUN_LIVE_SOURCE_TESTS=true to run live source regression.',
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
   });
 }
 
@@ -93,7 +135,15 @@ BookSource _ujxswSource() {
           'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 '
           'Chrome/120 Mobile Safari/537.36',
     }),
+    exploreUrl: '排行::/top/allvisit_1/',
     searchUrl: '/searchbooks.php,{"method":"POST","body":"searchkey={{key}}"}',
+    ruleExplore: jsonEncode({
+      'bookList': '.bookbox',
+      'name': '.bookname a@text',
+      'author': '.author a@text',
+      'bookUrl': '.bookname a@href',
+      'coverUrl': '.bookimg img@src',
+    }),
     ruleSearch: jsonEncode({
       'bookList': '.bookbox',
       'name': '.bookname a@text',
@@ -108,7 +158,7 @@ BookSource _ujxswSource() {
       'coverUrl': '.block_img2 img@src',
       'intro': '.bk-intro-bd@html',
       'lastChapter': '.block_txt2 tag.a.3@text',
-      'tocUrl': 'a[href="/read/27887/"]@href',
+      'tocUrl': r'a[href^="/read/"][href$="/"]@href',
     }),
     ruleToc: jsonEncode({
       'chapterList': '.chapter li',
@@ -132,17 +182,23 @@ SearchBook _findSearchBook(List<SearchBook> books, String urlPart) {
   );
 }
 
-Book _withKnownTocUrl(Book book) {
-  if (book.tocUrl == 'http://wap.ujxsw.org/read/27887/') return book;
-  return book.copyWith(tocUrl: 'http://wap.ujxsw.org/read/27887/');
-}
-
 BookChapter _findChapter(List<BookChapter> chapters, String urlPart) {
   return chapters.firstWhere(
     (chapter) => chapter.url.contains(urlPart),
     orElse: () => fail(
       'Chapter list did not contain $urlPart. '
       'First urls: ${chapters.map((chapter) => chapter.url).take(5).toList()}',
+    ),
+  );
+}
+
+SearchBook _firstBookWithDetailUrl(List<SearchBook> books) {
+  return books.firstWhere(
+    (book) =>
+        RegExp(r'^http://wap\.ujxsw\.org/book/\d+/$').hasMatch(book.bookUrl),
+    orElse: () => fail(
+      'Explore result did not contain a UJXSW book detail URL. '
+      'Actual urls: ${books.map((book) => book.bookUrl).take(5).toList()}',
     ),
   );
 }

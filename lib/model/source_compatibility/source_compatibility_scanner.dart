@@ -374,7 +374,7 @@ class SourceCompatibilityScanner {
         RegExp(r'java\.startBrowserAwait\s*\(', caseSensitive: false),
       ],
       detail:
-          'java.startBrowser is captured during content parsing and opened through the desktop external URL launcher.',
+          'java.startBrowser is captured during content parsing, and java.startBrowserAwait records await/refetch metadata while returning a StrResponse-like JS object for url/body/code/message access. Full in-app WebView verification callbacks are not mirrored yet.',
       suggestion:
           'Use a dedicated in-app verification/player page if a source requires source-project WebView callbacks instead of simple URL opening.',
     );

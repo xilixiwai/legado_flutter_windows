@@ -15,8 +15,15 @@ enum AnalyzeMode { css, xpath, json, regex, js, unknown }
 class JsStartBrowserRequest {
   final String url;
   final String title;
+  final bool awaitResult;
+  final bool refetchAfterSuccess;
 
-  const JsStartBrowserRequest({required this.url, required this.title});
+  const JsStartBrowserRequest({
+    required this.url,
+    required this.title,
+    this.awaitResult = false,
+    this.refetchAfterSuccess = true,
+  });
 }
 
 class SourceRule {
@@ -1800,13 +1807,46 @@ class AnalyzeRule {
           return asString(msg);
         };
         java.startBrowser = function(url, title) {
-          var item = {url: asString(url), title: asString(title)};
+          var item = {
+            url: asString(url),
+            title: asString(title),
+            awaitResult: false,
+            refetchAfterSuccess: false
+          };
           __startBrowserRequests.push(item);
           return item.url;
         };
-        java.startBrowserAwait = function(url, title) {
-          java.startBrowser(url, title);
-          return {url: asString(url), body: ''};
+        function callableValue(value) {
+          var text = asString(value);
+          var fn = function() { return text; };
+          fn.toString = function() { return text; };
+          fn.valueOf = function() { return text; };
+          return fn;
+        }
+        java.startBrowserAwait = function(url, title, refetchAfterSuccess) {
+          var item = {
+            url: asString(url),
+            title: asString(title),
+            awaitResult: true,
+            refetchAfterSuccess: refetchAfterSuccess !== false
+          };
+          __startBrowserRequests.push(item);
+          var body = '';
+          return {
+            raw: {
+              request: { url: item.url },
+              code: 200,
+              message: 'OK'
+            },
+            url: callableValue(item.url),
+            body: callableValue(body),
+            code: callableValue(200),
+            message: callableValue('OK'),
+            headers: function() { return {}; },
+            isSuccessful: callableValue(true),
+            errorBody: function() { return null; },
+            toString: function() { return 'Response{code=200, message=OK, url=' + item.url + '}'; }
+          };
         };
       })();
       var getVariable = java.getVariable;
@@ -1895,12 +1935,26 @@ class AnalyzeRule {
           final url = item['url']?.toString() ?? '';
           if (url.isEmpty) continue;
           final title = item['title']?.toString() ?? '';
+          final awaitResult =
+              item['awaitResult'] == true ||
+              item['awaitResult'].toString() == 'true';
+          final refetchAfterSuccess =
+              item['refetchAfterSuccess'] == true ||
+              item['refetchAfterSuccess'].toString() == 'true';
           final exists = _startBrowserRequests.any(
-            (request) => request.url == url && request.title == title,
+            (request) =>
+                request.url == url &&
+                request.title == title &&
+                request.awaitResult == awaitResult,
           );
           if (!exists) {
             _startBrowserRequests.add(
-              JsStartBrowserRequest(url: url, title: title),
+              JsStartBrowserRequest(
+                url: url,
+                title: title,
+                awaitResult: awaitResult,
+                refetchAfterSuccess: refetchAfterSuccess,
+              ),
             );
           }
         }

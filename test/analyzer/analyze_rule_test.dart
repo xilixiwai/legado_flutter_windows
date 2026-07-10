@@ -361,6 +361,29 @@ return '直链:' + videoUrl;
       );
 
       test(
+        'JS browser bridge exposes startBrowserAwait response shape',
+        () {
+          rule.setContent('');
+
+          final result = rule.getString(r'''@js:
+var res = java.startBrowserAwait('https://verify.example.com/captcha', 'Verify', false);
+return res.url + '|' + res.body() + '|' + res.code() + '|' + res.message() + '|' + res.isSuccessful();
+''');
+
+          expect(result, 'https://verify.example.com/captcha||200|OK|true');
+          expect(rule.startBrowserRequests, hasLength(1));
+          expect(
+            rule.startBrowserRequests.first.url,
+            'https://verify.example.com/captcha',
+          );
+          expect(rule.startBrowserRequests.first.title, 'Verify');
+          expect(rule.startBrowserRequests.first.awaitResult, isTrue);
+          expect(rule.startBrowserRequests.first.refetchAfterSuccess, isFalse);
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
         'pure js tag rule returns evaluated value directly',
         () {
           rule.setContent('<div>unused</div>');

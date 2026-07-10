@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../config/app_constants.dart';
 import '../../providers/book_detail_provider.dart';
 import '../../providers/bookshelf_provider.dart';
@@ -23,6 +22,7 @@ import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/video_player_page.dart';
+import '../widgets/source_decoded_image.dart';
 import 'chapter_list_page.dart';
 
 class BookInfoPage extends StatefulWidget {
@@ -552,7 +552,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     return CustomScrollView(
       slivers: [
-        _buildAppBar(book),
+        _buildAppBar(book, provider),
         SliverToBoxAdapter(child: _buildBookDetails(book)),
         SliverToBoxAdapter(child: _buildActionButtons(book, provider)),
         SliverToBoxAdapter(child: _buildBookIntro(book)),
@@ -561,7 +561,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
     );
   }
 
-  Widget _buildAppBar(Book book) {
+  Widget _buildAppBar(Book book, BookDetailProvider provider) {
     return SliverAppBar(
       expandedHeight: 300,
       pinned: true,
@@ -619,10 +619,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
           fit: StackFit.expand,
           children: [
             if (book.coverUrl != null && book.coverUrl!.isNotEmpty)
-              CachedNetworkImage(
+              SourceDecodedImage(
                 imageUrl: book.coverUrl!,
+                book: book,
+                source: widget.source ?? provider.source,
                 fit: BoxFit.cover,
-                errorWidget: (context, url, error) => _buildPlaceholderCover(),
+                placeholder: (_) => _buildPlaceholderCover(),
+                errorWidget: (_, _) => _buildPlaceholderCover(),
               )
             else
               _buildPlaceholderCover(),

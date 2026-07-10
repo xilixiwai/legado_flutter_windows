@@ -614,9 +614,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['coverDecodeJs'],
       patterns: [RegExp(r'\S')],
       detail:
-          'BookSource.coverDecodeJs is available through the shared image byte decoder, matching the source-project cover decode script context. Cover UI widgets are not all routed through this renderer yet.',
+          'BookSource.coverDecodeJs is available through the shared image byte decoder and wired into the book detail cover. Bookshelf, search, explore and RSS image widgets are not all routed through this renderer yet.',
       suggestion:
-          'Wire bookshelf, search, explore and detail cover widgets through the shared byte decode renderer when encrypted cover sources are verified.',
+          'Wire bookshelf, search, explore and RSS image widgets through the shared byte decode renderer when encrypted cover sources are verified.',
     );
 
     add(

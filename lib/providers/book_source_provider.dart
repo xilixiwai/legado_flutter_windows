@@ -38,7 +38,14 @@ class BookSourceProvider extends ChangeNotifier {
 
   Future<void> _syncSavedCookies() async {
     try {
-      final cookies = await CookieDao(_database).getAllCookies();
+      final cookieDao = CookieDao(_database);
+      SourceCookieStore.attachPersistence(
+        save: cookieDao.saveCookie,
+        delete: (host) async {
+          await cookieDao.deleteCookie(host);
+        },
+      );
+      final cookies = await cookieDao.getAllCookies();
       SourceCookieStore.replaceAll({
         for (final cookie in cookies) cookie.host: cookie.cookie,
       });

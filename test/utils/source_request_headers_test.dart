@@ -7,6 +7,7 @@ void main() {
   group('SourceRequestHeaders', () {
     setUp(() {
       SourceCookieStore.replaceAll({});
+      SourceCookieStore.clearPersistence();
       SourceLoginHeaderStore.replaceAll({});
     });
 

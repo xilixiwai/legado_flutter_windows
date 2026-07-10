@@ -4,6 +4,7 @@ import 'package:legado_windows/utils/source_cookie_store.dart';
 void main() {
   tearDown(() {
     SourceCookieStore.replaceAll({});
+    SourceCookieStore.clearPersistence();
   });
 
   test('returns exact host cookie', () {
@@ -50,5 +51,28 @@ void main() {
     SourceCookieStore.putCookie('https://example.com/book', 'token', '');
 
     expect(SourceCookieStore.cookieForUrl('https://example.com/book'), 'sid=1');
+  });
+
+  test('persists saved and removed cookies through callbacks', () async {
+    final saved = <String, String>{};
+    final deleted = <String>[];
+    SourceCookieStore.attachPersistence(
+      save: (host, cookie) async {
+        saved[host] = cookie;
+      },
+      delete: (host) async {
+        deleted.add(host);
+      },
+    );
+
+    SourceCookieStore.save('https://example.com', 'sid=1');
+    SourceCookieStore.putCookie('https://example.com/book', 'token', 'abc');
+    SourceCookieStore.putCookie('https://example.com/book', 'sid', '');
+    SourceCookieStore.putCookie('https://example.com/book', 'token', '');
+    await Future<void>.delayed(Duration.zero);
+
+    expect(saved['example.com'], 'token=abc');
+    expect(deleted, contains('example.com'));
+    expect(SourceCookieStore.cookieForUrl('https://example.com/book'), isNull);
   });
 }

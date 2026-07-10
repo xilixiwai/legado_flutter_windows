@@ -320,16 +320,16 @@ class SourceCompatibilityScanner {
       id: 'js_cookie_api',
       title: 'JavaScript cookie API',
       area: SourceCompatibilityArea.cookie,
-      status: SourceCompatibilityStatus.partial,
+      status: SourceCompatibilityStatus.supported,
       patterns: [
         RegExp(r'java\.getCookie\s*\(', caseSensitive: false),
         RegExp(r'java\.putCookie\s*\(', caseSensitive: false),
         RegExp(r'document\.cookie', caseSensitive: false),
       ],
       detail:
-          'JS cookie APIs are bridged to the in-memory source cookie store, while persistence and full request-flow reuse still need verification.',
+          'JS cookie APIs are bridged to SourceCookieStore, saved cookies are reused by HTTP/WebView request paths, and writes can be persisted through CookieDao after startup sync.',
       suggestion:
-          'Verify login, search, explore, toc and content requests reuse saved cookies; persist JS cookie updates when needed.',
+          'Keep new cookie-producing paths routed through SourceCookieStore so persistence remains centralized.',
     );
 
     add(

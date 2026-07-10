@@ -7,7 +7,7 @@ part 'cookie_dao.g.dart';
 
 @DriftAccessor(tables: [Cookies])
 class CookieDao extends DatabaseAccessor<AppDatabase> with _$CookieDaoMixin {
-  CookieDao(AppDatabase db) : super(db);
+  CookieDao(super.db);
 
   Future<List<Cooky>> getAllCookies() => select(cookies).get();
 
@@ -16,26 +16,28 @@ class CookieDao extends DatabaseAccessor<AppDatabase> with _$CookieDaoMixin {
   Future<Cooky?> getCookieByHost(String host) =>
       (select(cookies)..where((t) => t.host.equals(host))).getSingleOrNull();
 
-  Future<int> insertCookie(CookiesCompanion cookie) => into(cookies).insert(cookie);
+  Future<int> insertCookie(CookiesCompanion cookie) =>
+      into(cookies).insert(cookie);
 
-  Future<bool> updateCookie(CookiesCompanion cookie) => update(cookies).replace(cookie);
+  Future<bool> updateCookie(CookiesCompanion cookie) =>
+      update(cookies).replace(cookie);
 
   Future<int> deleteCookie(String host) {
-    SourceCookieStore.remove(host);
+    SourceCookieStore.remove(host, persist: false);
     return (delete(cookies)..where((t) => t.host.equals(host))).go();
   }
 
   Future<void> saveCookie(String host, String cookieStr) async {
-    SourceCookieStore.save(host, cookieStr);
+    SourceCookieStore.save(host, cookieStr, persist: false);
     final existing = await getCookieByHost(host);
     if (existing != null) {
-      await (update(cookies)..where((t) => t.host.equals(host)))
-          .write(CookiesCompanion(cookie: Value(cookieStr)));
+      await (update(cookies)..where((t) => t.host.equals(host))).write(
+        CookiesCompanion(cookie: Value(cookieStr)),
+      );
     } else {
-      await into(cookies).insert(CookiesCompanion.insert(
-        host: host,
-        cookie: Value(cookieStr),
-      ));
+      await into(
+        cookies,
+      ).insert(CookiesCompanion.insert(host: host, cookie: Value(cookieStr)));
     }
   }
 

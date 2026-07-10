@@ -8,6 +8,7 @@ import 'package:legado_windows/utils/source_cookie_store.dart';
 void main() {
   tearDown(() {
     SourceCookieStore.replaceAll({});
+    SourceCookieStore.clearPersistence();
   });
 
   test('saves response cookies with comma values', () async {

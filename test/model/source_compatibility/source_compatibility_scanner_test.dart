@@ -72,7 +72,8 @@ void main() {
         bookSourceName: 'needs bridge',
         searchUrl:
             '/api,{"webJs":"return document.body.innerText","bodyJs":"return getVariable("token")"}',
-        ruleContent: '@js:java.putVariable("token", "1"); java.saveArgs("a")',
+        ruleContent:
+            '@js:java.putVariable("token", "1"); java.saveArgs("a"); java.putCookie(source.bookSourceUrl, "sid", "1")',
       );
 
       final report = scanner.scan(source);
@@ -84,6 +85,10 @@ void main() {
       );
       expect(
         find(report, 'args_api')?.status,
+        SourceCompatibilityStatus.supported,
+      );
+      expect(
+        find(report, 'js_cookie_api')?.status,
         SourceCompatibilityStatus.supported,
       );
       expect(report.actionItemCount, greaterThanOrEqualTo(2));

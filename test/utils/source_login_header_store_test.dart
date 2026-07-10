@@ -5,6 +5,7 @@ import 'package:legado_windows/utils/source_login_header_store.dart';
 void main() {
   tearDown(() {
     SourceCookieStore.replaceAll({});
+    SourceCookieStore.clearPersistence();
     SourceLoginHeaderStore.replaceAll({});
   });
 

@@ -24,6 +24,7 @@ void main() {
 
     setUp(() async {
       SourceCookieStore.replaceAll({});
+      SourceCookieStore.clearPersistence();
       SourceLoginHeaderStore.replaceAll({});
       BookContentService.webViewLoaderOverride = null;
       requests = [];
@@ -35,6 +36,7 @@ void main() {
     tearDown(() async {
       BookContentService.webViewLoaderOverride = null;
       SourceCookieStore.replaceAll({});
+      SourceCookieStore.clearPersistence();
       SourceLoginHeaderStore.replaceAll({});
       await server.close(force: true);
     });

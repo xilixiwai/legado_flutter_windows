@@ -1,7 +1,29 @@
+import 'dart:async';
+
+import 'logger.dart';
+
+typedef SourceCookieSave = Future<void> Function(String host, String cookie);
+typedef SourceCookieDelete = Future<void> Function(String host);
+
 class SourceCookieStore {
   SourceCookieStore._();
 
   static final Map<String, String> _cookiesByHost = {};
+  static SourceCookieSave? _persistSave;
+  static SourceCookieDelete? _persistDelete;
+
+  static void attachPersistence({
+    SourceCookieSave? save,
+    SourceCookieDelete? delete,
+  }) {
+    _persistSave = save;
+    _persistDelete = delete;
+  }
+
+  static void clearPersistence() {
+    _persistSave = null;
+    _persistDelete = null;
+  }
 
   static void replaceAll(Map<String, String> cookies) {
     _cookiesByHost
@@ -13,15 +35,27 @@ class SourceCookieStore {
       );
   }
 
-  static void save(String host, String cookie) {
+  static void save(String host, String cookie, {bool persist = true}) {
     final cleanHost = _normalizeHost(host);
     final cleanCookie = cookie.trim();
-    if (cleanHost.isEmpty || cleanCookie.isEmpty) return;
+    if (cleanHost.isEmpty) return;
+    if (cleanCookie.isEmpty) {
+      remove(cleanHost, persist: persist);
+      return;
+    }
     _cookiesByHost[cleanHost] = cleanCookie;
+    if (persist) {
+      _persistCookie(cleanHost, cleanCookie);
+    }
   }
 
-  static void remove(String host) {
-    _cookiesByHost.remove(_normalizeHost(host));
+  static void remove(String host, {bool persist = true}) {
+    final cleanHost = _normalizeHost(host);
+    if (cleanHost.isEmpty) return;
+    _cookiesByHost.remove(cleanHost);
+    if (persist) {
+      _deleteCookie(cleanHost);
+    }
   }
 
   static String? cookieForUrl(String url) {
@@ -67,6 +101,29 @@ class SourceCookieStore {
     } else {
       save(host, formatted);
     }
+  }
+
+  static void _persistCookie(String host, String cookie) {
+    final persistSave = _persistSave;
+    if (persistSave == null) return;
+    unawaited(
+      persistSave(host, cookie).catchError((Object e) {
+        LogHelper.warning('[SourceCookieStore] 持久化 Cookie 失败: $host', error: e);
+      }),
+    );
+  }
+
+  static void _deleteCookie(String host) {
+    final persistDelete = _persistDelete;
+    if (persistDelete == null) return;
+    unawaited(
+      persistDelete(host).catchError((Object e) {
+        LogHelper.warning(
+          '[SourceCookieStore] 删除持久化 Cookie 失败: $host',
+          error: e,
+        );
+      }),
+    );
   }
 
   static Map<String, String> _parseCookie(String cookie) {

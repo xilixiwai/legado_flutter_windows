@@ -13,7 +13,7 @@
 | WebView | `webView: true` | 部分支持 | 能加载页面 HTML，但生命周期和脚本执行不完整 | 完善 `webJs`、等待条件、失败提示过滤 |
 | WebView 脚本 | `webJs` | 部分支持 | WebView 加载后会执行脚本，脚本返回字符串时作为响应内容 | 补真实书源回归测试，完善等待条件和 DOM 变更型脚本 |
 | 登录 | `loginUrl/loginUi/loginCheckJs` | 部分支持 | 登录 WebView 可保存 Cookie 并执行 `loginCheckJs`；`loginUi` 可显示 text/password/button 并保存表单输入 | 下一步补表单登录 JS 的网络请求闭环和 loginHeader 写入 |
-| Cookie | CookieJar、`java.getCookie/putCookie` | 部分支持 | 有数据库与内存 Cookie 存储，JS API 已桥接到内存 Cookie Store | 验证登录、搜索、发现、目录、正文请求都复用 Cookie，必要时持久化 JS 写入 |
+| Cookie | CookieJar、`java.getCookie/putCookie` | 已支持 | 已接入 `SourceCookieStore`，HTTP/WebView/JS 写入可通过 `CookieDao` 持久化，主请求链路自动复用 | 新增 Cookie 写入路径需统一走 `SourceCookieStore` |
 | 变量 | `getVariable/putVariable/getVariables` | 已支持 | 已接入 `SourceVariableStore`，规则执行间按书源共享，并可通过 `BookSourceDao` 持久化 | 新增规则入口需调用 `setSource` 以自动加载和保存变量 |
 | Args | `getArgs/saveArgs` | 已支持 | 已接入 `SourceArgsStore`，规则执行间按书源共享，并可通过 `CacheDao` 持久化 | 新增规则入口需调用 `setSource` 以自动加载和保存 args |
 | 导入协议 | `yuedu://booksource/importonline`、`legado://booksource/importonline` | 已支持 | 已有 `SourceImportLinkResolver` | 确保 WebView 导航委托统一拦截 |
@@ -32,7 +32,6 @@
 
 ## 修复顺序建议
 
-1. Cookie 自动注入和 JS Cookie API：影响登录后仍反复验证、搜索/目录/正文请求未带 Cookie。
-2. `loginUi` 登录 JS 闭环：影响账号密码/Token 类书源真正提交登录。
-3. `webJs` 等待条件和 DOM 变更型脚本：影响复杂动态渲染站点。
-4. 未知 `java.*` API：通过扫描器按真实书源频率逐个补桥接。
+1. `loginUi` 登录 JS 闭环：影响账号密码/Token 类书源真正提交登录。
+2. `webJs` 等待条件和 DOM 变更型脚本：影响复杂动态渲染站点。
+3. 未知 `java.*` API：通过扫描器按真实书源频率逐个补桥接。

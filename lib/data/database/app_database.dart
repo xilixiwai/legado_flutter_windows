@@ -61,12 +61,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
+          await _ensureBookGroupsIsSystemColumn();
           await _insertDefaultGroups();
           await _createBookTocRulesTable();
           await _createBookGroupRelationsTable();
@@ -167,14 +168,19 @@ class AppDatabase extends _$AppDatabase {
           if (from < 12) {
             await _migrateToV12(m);
           }
+          if (from < 13) {
+            await _migrateToV13();
+          }
         },
         beforeOpen: (details) async {
+          await _ensureBookGroupsIsSystemColumn();
           await _insertDefaultGroups();
           await _createBookTocRulesTable();
           await _createBookGroupRelationsTable();
           await _ensureGroupRelationIndexes();
           await _ensureV11Columns();
           await _ensureV12Columns();
+          await _ensureV13Columns();
         },
       );
 
@@ -223,9 +229,27 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
+  Future<void> _migrateToV13() async {
+    await _ensureBookGroupsIsSystemColumn();
+  }
+
   Future<void> _ensureV12Columns() async {
     try {
       await customStatement('ALTER TABLE book_sources ADD COLUMN variable TEXT');
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  Future<void> _ensureV13Columns() async {
+    await _ensureBookGroupsIsSystemColumn();
+  }
+
+  Future<void> _ensureBookGroupsIsSystemColumn() async {
+    try {
+      await customStatement(
+        'ALTER TABLE book_groups ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0'
+      );
     } catch (e) {
       if (!e.toString().contains('duplicate column')) rethrow;
     }

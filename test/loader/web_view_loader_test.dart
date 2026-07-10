@@ -117,6 +117,53 @@ void main() {
       expect(content, contains('https://cdn.example.com/video/1.m3u8'));
       expect(content, contains('<p>正文</p>'));
     });
+
+    test('normalizes injected request sniffer entries', () {
+      final urls = WebViewLoader.normalizeResourceUrlResultForTest([
+        {'url': 'https://cdn.example.com/hls/play?id=1', 'type': 'fetch'},
+        {
+          'url': 'https://api.example.com/profile?id=1',
+          'type': 'xmlhttprequest',
+        },
+        {'url': 'https://img.example.com/toimg/001', 'type': 'image'},
+      ]);
+
+      expect(urls, [
+        'https://cdn.example.com/hls/play?id=1',
+        'https://img.example.com/toimg/001',
+      ]);
+    });
+  });
+
+  group('WebViewLoader proxy arguments', () {
+    test('builds safe WebView2 proxy arguments', () {
+      expect(
+        WebViewLoader.proxyArgumentsForTest('127.0.0.1:7890'),
+        '--proxy-server=http://127.0.0.1:7890',
+      );
+      expect(
+        WebViewLoader.proxyArgumentsForTest('socks5://127.0.0.1:1080'),
+        '--proxy-server=socks5://127.0.0.1:1080',
+      );
+      expect(
+        WebViewLoader.proxyArgumentsForTest('direct'),
+        '--no-proxy-server',
+      );
+    });
+
+    test('rejects unsafe or unsupported proxy arguments', () {
+      expect(
+        WebViewLoader.proxyArgumentsForTest(
+          '127.0.0.1:7890 --disable-web-security',
+        ),
+        isNull,
+      );
+      expect(WebViewLoader.proxyArgumentsForTest('ftp://127.0.0.1:21'), isNull);
+      expect(
+        WebViewLoader.proxyArgumentsForTest('http://user@127.0.0.1:7890'),
+        isNull,
+      );
+    });
   });
 
   group('WebViewLoader webJs settling', () {

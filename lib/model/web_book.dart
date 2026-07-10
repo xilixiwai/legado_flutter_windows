@@ -360,6 +360,7 @@ class WebBook {
           headers: requestHeaders.map(
             (key, value) => MapEntry(key, value.toString()),
           ),
+          proxy: proxy,
           waitForJs: _webViewWaitForJs(webViewDelayTime),
         );
 

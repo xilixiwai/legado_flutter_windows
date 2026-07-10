@@ -27,6 +27,7 @@ typedef ContentWebViewLoader =
       String url, {
       String? webJs,
       Map<String, String>? headers,
+      String? proxy,
     });
 
 class _ParsedContent {
@@ -516,6 +517,7 @@ class BookContentService {
             currentAnalyzeUrl.url,
             webJs: currentAnalyzeUrl.webJs,
             headers: currentAnalyzeUrl.headers,
+            proxy: currentAnalyzeUrl.proxy,
             waitForJs: _webViewWaitForJs(currentAnalyzeUrl),
           );
         } else {
@@ -662,6 +664,7 @@ class BookContentService {
                       nextAnalyzeUrl.url,
                       webJs: nextAnalyzeUrl.webJs,
                       headers: nextAnalyzeUrl.headers,
+                      proxy: nextAnalyzeUrl.proxy,
                       waitForJs: _webViewWaitForJs(nextAnalyzeUrl),
                     )
                   : await nextAnalyzeUrl.request();
@@ -855,17 +858,19 @@ class BookContentService {
     String url, {
     String? webJs,
     Map<String, String>? headers,
+    String? proxy,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) {
     final loader = webViewLoaderOverride;
     if (loader != null) {
-      return loader(url, webJs: webJs, headers: headers);
+      return loader(url, webJs: webJs, headers: headers, proxy: proxy);
     }
     return WebViewLoader.load(
       url,
       webJs: webJs,
       headers: headers,
+      proxy: proxy,
       timeout: timeout,
       waitForJs: waitForJs,
     );
@@ -1831,6 +1836,7 @@ class BookContentService {
           analyzeUrl.url,
           webJs: analyzeUrl.webJs,
           headers: analyzeUrl.headers,
+          proxy: analyzeUrl.proxy,
         );
       } else {
         response = await analyzeUrl.request();

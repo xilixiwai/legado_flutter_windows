@@ -196,6 +196,7 @@ class BookChapterListService {
                 requestUrl,
                 webJs: analyzeUrl.webJs,
                 headers: analyzeUrl.headers,
+                proxy: analyzeUrl.proxy,
                 waitForJs: _webViewWaitForJs(analyzeUrl),
               )
             : await analyzeUrl.request();

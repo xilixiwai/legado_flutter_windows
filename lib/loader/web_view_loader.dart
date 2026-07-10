@@ -50,6 +50,7 @@ class WebViewLoader {
     String url, {
     String? webJs,
     Map<String, String>? headers,
+    String? proxy,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
@@ -58,6 +59,7 @@ class WebViewLoader {
         url,
         webJs: webJs,
         headers: headers,
+        proxy: proxy,
         timeout: timeout,
         waitForJs: waitForJs,
       );
@@ -79,6 +81,7 @@ class WebViewLoader {
     String url, {
     String? webJs,
     Map<String, String>? headers,
+    String? proxy,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
@@ -86,11 +89,13 @@ class WebViewLoader {
 
     try {
       LogHelper.info('[WebView] 开始加载: $url');
+      await _ensureProxyEnvironment(proxy);
 
       // 创建 WebView 控制器
       controller = WebviewController();
       await controller.initialize();
       await _configureController(controller, headers);
+      await _installResourceSniffer(controller);
 
       // 加载 URL
       await controller.loadUrl(url);
@@ -160,6 +165,76 @@ class WebViewLoader {
       await controller.setUserAgent(userAgent);
     } catch (e) {
       LogHelper.debug('[WebView] 设置 User-Agent 失败: $e');
+    }
+  }
+
+  static String? _environmentArguments;
+  static bool _environmentUnavailable = false;
+
+  static Future<void> _ensureProxyEnvironment(String? proxy) async {
+    final arguments = _proxyArguments(proxy);
+    if (arguments == null || _environmentUnavailable) return;
+    if (_environmentArguments == arguments) return;
+    if (_environmentArguments != null && _environmentArguments != arguments) {
+      LogHelper.warning('[WebView] WebView2 环境已使用其他代理参数初始化，忽略当前代理: $proxy');
+      return;
+    }
+
+    try {
+      await WebviewController.initializeEnvironment(
+        additionalArguments: arguments,
+      );
+      _environmentArguments = arguments;
+      LogHelper.info('[WebView] WebView2 代理参数已初始化: $arguments');
+    } catch (e) {
+      _environmentUnavailable = true;
+      LogHelper.warning(
+        '[WebView] WebView2 代理初始化失败，可能已有 WebView 环境: $proxy',
+        error: e,
+      );
+    }
+  }
+
+  @visibleForTesting
+  static String? proxyArgumentsForTest(String? proxy) => _proxyArguments(proxy);
+
+  static String? _proxyArguments(String? proxy) {
+    final raw = proxy?.trim() ?? '';
+    if (raw.isEmpty || raw == 'null') return null;
+    final lower = raw.toLowerCase();
+    if (lower == 'direct' || lower == 'none' || lower == 'no_proxy') {
+      return '--no-proxy-server';
+    }
+    if (RegExp(r'''[\s"'`]''').hasMatch(raw)) return null;
+
+    final normalized = raw.contains('://') ? raw : 'http://$raw';
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || uri.host.isEmpty) return null;
+    if (uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      return null;
+    }
+    if (uri.path.isNotEmpty && uri.path != '/') return null;
+    const allowedSchemes = {'http', 'https', 'socks', 'socks4', 'socks5'};
+    final scheme = uri.scheme.toLowerCase();
+    if (!allowedSchemes.contains(scheme)) return null;
+
+    final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
+    final port = uri.hasPort ? ':${uri.port}' : '';
+    return '--proxy-server=$scheme://$host$port';
+  }
+
+  static Future<void> _installResourceSniffer(
+    WebviewController controller,
+  ) async {
+    try {
+      await controller.addScriptToExecuteOnDocumentCreated(
+        _resourceSnifferInstallScript,
+      );
+    } catch (e) {
+      LogHelper.debug(
+        '[WebView] 注入资源嗅探脚本失败: $e',
+        module: DebugFlags.webViewKey,
+      );
     }
   }
 
@@ -637,7 +712,79 @@ class WebViewLoader {
       add({ url: entry.name, type: entry.initiatorType || 'resource' });
     });
   }
+  if (Array.isArray(window.__legadoResourceUrls)) {
+    window.__legadoResourceUrls.forEach(function(entry) { add(entry, 'request'); });
+  }
   return JSON.stringify(result);
+})()
+''';
+
+  static const String _resourceSnifferInstallScript = r'''
+(function() {
+  if (window.__legadoResourceSnifferInstalled) return;
+  window.__legadoResourceSnifferInstalled = true;
+  var urls = window.__legadoResourceUrls = window.__legadoResourceUrls || [];
+  var seen = new Set();
+  var add = function(value, type) {
+    if (!value) return;
+    var text = '';
+    try {
+      if (typeof value === 'string') {
+        text = value;
+      } else if (value && typeof value.url === 'string') {
+        text = value.url;
+      } else if (value && typeof value.toString === 'function') {
+        text = value.toString();
+      }
+    } catch (_) {}
+    text = String(text || '').trim();
+    if (!text || seen.has(text)) return;
+    seen.add(text);
+    urls.push(type ? { url: text, type: type } : text);
+  };
+
+  try {
+    var nativeFetch = window.fetch;
+    if (typeof nativeFetch === 'function') {
+      window.fetch = function(input, init) {
+        add(input, 'fetch');
+        return nativeFetch.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+
+  try {
+    var nativeOpen = XMLHttpRequest && XMLHttpRequest.prototype.open;
+    if (typeof nativeOpen === 'function') {
+      XMLHttpRequest.prototype.open = function(method, url) {
+        add(url, 'xmlhttprequest');
+        return nativeOpen.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+
+  try {
+    var nativeSendBeacon = navigator && navigator.sendBeacon;
+    if (typeof nativeSendBeacon === 'function') {
+      navigator.sendBeacon = function(url, data) {
+        add(url, 'beacon');
+        return nativeSendBeacon.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+
+  try {
+    var imageSrc = Object.getOwnPropertyDescriptor(Image.prototype, 'src');
+    if (imageSrc && imageSrc.set) {
+      Object.defineProperty(Image.prototype, 'src', {
+        get: imageSrc.get,
+        set: function(value) {
+          add(value, 'image');
+          return imageSrc.set.call(this, value);
+        }
+      });
+    }
+  } catch (_) {}
 })()
 ''';
 

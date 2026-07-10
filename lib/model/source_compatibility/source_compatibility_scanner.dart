@@ -227,9 +227,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['header'],
       patterns: [RegExp(r'"?proxy"?\s*:', caseSensitive: false)],
       detail:
-          'HTTP/HTTPS proxy metadata is removed from request headers and applied to AnalyzeUrl, search, explore, info and login-script Dio requests. WebView loading is not fully mirrored yet.',
+          'HTTP/HTTPS proxy metadata is removed from request headers and applied to AnalyzeUrl, search, explore, info and login-script Dio requests. WebView2 loading now applies safe proxy arguments before environment creation when possible, but WebView2 only supports environment-level proxy initialization.',
       suggestion:
-          'Add WebView2 proxy support if a real source requires proxy during webView=true loading.',
+          'Open proxy-dependent WebView sources before any other WebView is created, or add a dedicated isolated WebView environment if per-source proxy switching is required.',
     );
 
     add(
@@ -259,7 +259,7 @@ class SourceCompatibilityScanner {
       status: SourceCompatibilityStatus.partial,
       patterns: [RegExp(r'"webView"\s*:\s*true', caseSensitive: false)],
       detail:
-          'webView=true can load page HTML, reuse configured headers, honor webViewDelayTime and wait for common verification pages, but it does not yet fully mirror source project WebView lifecycle callbacks.',
+          'webView=true can load page HTML, reuse configured headers, honor webViewDelayTime, apply best-effort WebView2 proxy arguments and wait for common verification pages, but it does not yet fully mirror source project WebView lifecycle callbacks.',
       suggestion:
           'Prioritize this for sources protected by verification pages or heavy client-side rendering.',
     );
@@ -454,9 +454,9 @@ class SourceCompatibilityScanner {
       fieldNames: const ['ruleContent'],
       patterns: [RegExp(r'"?sourceRegex"?\s*:', caseSensitive: false)],
       detail:
-          'Static response sourceRegex matching is supported, and WebView pages append DOM, srcset, script/style and performance resource hints for media and manga image URLs. Full WebView request interception is not mirrored yet.',
+          'Static response sourceRegex matching is supported, and WebView pages append DOM, srcset, script/style, performance and injected fetch/XHR/image request hints for media and manga image URLs. Full native WebView request interception is not mirrored yet.',
       suggestion:
-          'Add WebView2 network-resource interception if a source depends on onLoadResource URLs that are not visible in page-side DOM, script/style text or performance entries.',
+          'Add native WebView2 WebResourceRequested interception if a source depends on URLs that are not visible to page-side instrumentation.',
     );
 
     addForFields(

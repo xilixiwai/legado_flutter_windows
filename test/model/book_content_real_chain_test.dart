@@ -120,11 +120,13 @@ void main() {
         String? capturedUrl;
         String? capturedWebJs;
         Map<String, String>? capturedHeaders;
+        String? capturedProxy;
         BookContentService.webViewLoaderOverride =
-            (url, {webJs, headers}) async {
+            (url, {webJs, headers, proxy}) async {
               capturedUrl = url;
               capturedWebJs = webJs;
               capturedHeaders = headers;
+              capturedProxy = proxy;
               return '''
           <html><body>
             <div id="content">
@@ -147,6 +149,7 @@ void main() {
         expect(capturedWebJs, webJs);
         expect(capturedHeaders?['Cookie'], contains('auth=ok'));
         expect(capturedHeaders?['X-Login-Token'], 'header-ok');
+        expect(capturedProxy, isNull);
         expect(content, contains('动态渲染正文'));
         expect(content, contains('动态第二段'));
         expect(content, isNot(contains('动态广告')));

@@ -81,6 +81,7 @@ class RssProvider extends ChangeNotifier {
   Future<void> deleteSource(String url) async {
     await _sourceDao.deleteRssSource(url);
     await _articleDao.deleteRssArticlesByOrigin(url);
+    await _recordDao.deleteRssReadRecordsByOrigin(url);
     LogHelper.info('[RSS] 删除源: $url');
     if (_currentSourceUrl == url) {
       _currentSourceUrl = null;
@@ -191,6 +192,21 @@ class RssProvider extends ChangeNotifier {
 
   Future<void> markAsRead(String origin, String link) async {
     await _recordDao.markRssArticleAsRead(origin, link);
+    notifyListeners();
+  }
+
+  Future<void> markAsUnread(String origin, String link) async {
+    await _recordDao.deleteRssReadRecord(origin, link);
+    notifyListeners();
+  }
+
+  Future<void> clearReadRecordsByOrigin(String origin) async {
+    await _recordDao.deleteRssReadRecordsByOrigin(origin);
+    notifyListeners();
+  }
+
+  Future<void> clearAllReadRecords() async {
+    await _recordDao.deleteAllRssReadRecords();
     notifyListeners();
   }
 

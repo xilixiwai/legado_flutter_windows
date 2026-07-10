@@ -121,6 +121,31 @@ class _RssPageState extends State<RssPage> {
               ? null
               : () => _refreshSource(provider, provider.currentSourceUrl!),
         ),
+        PopupMenuButton<String>(
+          tooltip: '已读记录管理',
+          icon: const Icon(Icons.more_vert),
+          onSelected: (action) => _handleArticleListAction(provider, action),
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: 'clear_current_read',
+              child: ListTile(
+                leading: Icon(Icons.visibility_off_outlined),
+                title: Text('清空本源已读记录'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            PopupMenuItem(
+              value: 'clear_all_read',
+              child: ListTile(
+                leading: Icon(Icons.clear_all),
+                title: Text('清空全部已读记录'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -245,6 +270,26 @@ class _RssPageState extends State<RssPage> {
                     style: TextStyle(fontSize: 12, color: Colors.grey[500]),
                   )
                 : null,
+            trailing: PopupMenuButton<String>(
+              tooltip: '文章操作',
+              onSelected: (action) =>
+                  _handleArticleAction(provider, article, action),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: isRead ? 'mark_unread' : 'mark_read',
+                  child: ListTile(
+                    leading: Icon(
+                      isRead
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
+                    title: Text(isRead ? '标记未读' : '标记已读'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
+            ),
             onTap: () {
               provider.markAsRead(article.origin, article.link);
               _openArticle(article);
@@ -350,6 +395,85 @@ class _RssPageState extends State<RssPage> {
         context,
       ).showSnackBar(SnackBar(content: Text('全部刷新完成，$count 篇文章')));
     }
+  }
+
+  Future<void> _handleArticleListAction(
+    RssProvider provider,
+    String action,
+  ) async {
+    switch (action) {
+      case 'clear_current_read':
+        final sourceUrl = provider.currentSourceUrl;
+        if (sourceUrl == null) return;
+        final ok = await _confirmAction(
+          title: '清空本源已读记录',
+          message: '只会清除当前 RSS 源的已读状态，文章内容和源不会删除。',
+          actionLabel: '清空',
+        );
+        if (!ok) return;
+        await provider.clearReadRecordsByOrigin(sourceUrl);
+        _showSnackBar('本源已读记录已清空');
+        break;
+      case 'clear_all_read':
+        final ok = await _confirmAction(
+          title: '清空全部已读记录',
+          message: '只会清除所有 RSS 文章的已读状态，文章内容和源不会删除。',
+          actionLabel: '全部清空',
+        );
+        if (!ok) return;
+        await provider.clearAllReadRecords();
+        _showSnackBar('全部已读记录已清空');
+        break;
+    }
+  }
+
+  Future<void> _handleArticleAction(
+    RssProvider provider,
+    RssArticle article,
+    String action,
+  ) async {
+    switch (action) {
+      case 'mark_read':
+        await provider.markAsRead(article.origin, article.link);
+        _showSnackBar('已标记为已读');
+        break;
+      case 'mark_unread':
+        await provider.markAsUnread(article.origin, article.link);
+        _showSnackBar('已标记为未读');
+        break;
+    }
+  }
+
+  Future<bool> _confirmAction({
+    required String title,
+    required String message,
+    required String actionLabel,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  void _showSnackBar(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _confirmDelete(RssProvider provider, RssSource source) {

@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
@@ -44,11 +43,13 @@ import '../../model/chapter_preloader.dart';
 import '../../model/book_content.dart';
 import '../../model/temp_progress_manager.dart';
 import '../../data/dao/cache_dao.dart';
+import '../../data/dao/cookie_dao.dart';
 import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/source_variable_utils.dart';
 import 'tts_control_bar.dart';
 import 'lyrics_overlay.dart';
+import '../source/book_source_login_page.dart';
 
 // 顶层跟踪函数，供 _quickInitInIsolate（顶层函数） 使用
 // args[0] = bookUrl, args[1] = extraPatterns (List<String>), args[2] = charsetName (可选)
@@ -1072,13 +1073,27 @@ class _ReadPageState extends State<ReadPage> {
       if (!mounted) return;
 
       if (result.isUrl) {
-        final uri = Uri.parse(result.value);
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        final cacheDao = _cacheDao;
+        if (cacheDao == null) {
+          throw StateError('正文缓存尚未初始化');
+        }
+        final completed = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => BookSourceLoginPage(
+              source: source,
+              cacheDao: cacheDao,
+              cookieDao: CookieDao(context.read<AppDatabase>()),
+              initialUrl: result.value,
+              pageTitle: '购买章节',
+            ),
+          ),
+        );
         if (!mounted) return;
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('已打开购买页面，完成后请刷新正文或目录')));
+        if (completed == true) {
+          await _refreshChapterListAfterPayAction(chapter);
+        } else {
+          setState(() => _isLoading = false);
+        }
         return;
       }
 

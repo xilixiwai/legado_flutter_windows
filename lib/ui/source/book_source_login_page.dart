@@ -17,12 +17,16 @@ class BookSourceLoginPage extends StatefulWidget {
   final BookSource source;
   final CookieDao cookieDao;
   final CacheDao cacheDao;
+  final String? initialUrl;
+  final String? pageTitle;
 
   const BookSourceLoginPage({
     super.key,
     required this.source,
     required this.cookieDao,
     required this.cacheDao,
+    this.initialUrl,
+    this.pageTitle,
   });
 
   @override
@@ -51,6 +55,11 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   late final List<SourceLoginUiItem> _loginUiItems;
   final Map<String, TextEditingController> _loginInputControllers = {};
 
+  bool get _isPaymentFlow => widget.initialUrl?.trim().isNotEmpty == true;
+
+  String? get _webViewEntryUrl =>
+      _isPaymentFlow ? widget.initialUrl!.trim() : _resolveLoginUrl();
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +71,10 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   void _initLoginUi() {
+    if (_isPaymentFlow) {
+      _loginUiItems = const [];
+      return;
+    }
     _loginUiItems = SourceLoginUiItem.parseList(widget.source.loginUi);
     for (final item in _loginUiItems.where((item) => item.isInput)) {
       _loginInputControllers[item.name] = TextEditingController();
@@ -95,8 +108,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<void> _initWebView() async {
-    final loginUrl = _resolveLoginUrl();
-    if (loginUrl == null) {
+    final entryUrl = _webViewEntryUrl;
+    if (entryUrl == null) {
       if (_loginUiItems.isNotEmpty) {
         if (mounted) {
           setState(() {
@@ -110,7 +123,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       if (mounted) {
         setState(() {
           _hasError = true;
-          _errorMessage = '该书源未配置有效登录地址';
+          _errorMessage = _isPaymentFlow ? '未配置有效支付地址' : '该书源未配置有效登录地址';
         });
       }
       return;
@@ -139,7 +152,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
             _isInitialized = true;
             _loadErrorMessage = null;
             unawaited(_cacheCurrentWebViewCookies());
-            unawaited(_checkLoginStatus(silent: true));
+            if (!_isPaymentFlow) {
+              unawaited(_checkLoginStatus(silent: true));
+            }
           }
         });
       });
@@ -169,10 +184,10 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         });
       });
 
-      await _controller.loadUrl(loginUrl);
+      await _controller.loadUrl(entryUrl);
       if (mounted) {
         setState(() {
-          _currentUrl = loginUrl;
+          _currentUrl = entryUrl;
           _isInitialized = true;
           _isLoadingPage = true;
           _loadErrorMessage = null;
@@ -208,12 +223,13 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          '登录 - ${TextSanitizer.wellFormedUtf16(widget.source.bookSourceName)}',
+          widget.pageTitle ??
+              '登录 - ${TextSanitizer.wellFormedUtf16(widget.source.bookSourceName)}',
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: '返回',
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.pop(context, false),
         ),
         actions: [
           if (_isInitialized && _hasWebViewLogin)
@@ -252,9 +268,11 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.save),
-              tooltip: '保存登录状态',
-              onPressed: _isSaving || _isCheckingLogin ? null : _saveCookies,
+                  : Icon(_isPaymentFlow ? Icons.check : Icons.save),
+              tooltip: _isPaymentFlow ? '完成并刷新正文' : '保存登录状态',
+              onPressed: _isSaving || _isCheckingLogin
+                  ? null
+                  : (_isPaymentFlow ? _completePayment : _saveCookies),
             ),
         ],
       ),
@@ -316,7 +334,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                 child: Text(
                   _currentUrl.isNotEmpty
                       ? _currentUrl
-                      : (_resolveLoginUrl() ?? ''),
+                      : (_webViewEntryUrl ?? ''),
                   style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -403,22 +421,23 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
               ],
             ),
           ),
-        Container(
-          padding: const EdgeInsets.all(12),
-          color: Colors.blue[50],
-          child: Row(
-            children: [
-              Icon(Icons.info_outline, size: 16, color: Colors.blue[700]),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '完成登录后，点击右上角保存按钮保存登录状态',
-                  style: TextStyle(fontSize: 12, color: Colors.blue[700]),
+        if (!_isPaymentFlow)
+          Container(
+            padding: const EdgeInsets.all(12),
+            color: Colors.blue[50],
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, size: 16, color: Colors.blue[700]),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '完成登录后，点击右上角保存按钮保存登录状态',
+                    style: TextStyle(fontSize: 12, color: Colors.blue[700]),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
     );
   }
@@ -579,7 +598,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<void> _openInBrowser() async {
-    final url = _resolveLoginUrl();
+    final url = _webViewEntryUrl;
     if (url == null) return;
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
@@ -719,7 +738,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     }
 
     addUrl(_currentUrl);
-    addUrl(_resolveLoginUrl());
+    addUrl(_webViewEntryUrl);
     addUrl(widget.source.bookSourceUrl);
     return urls;
   }
@@ -897,6 +916,27 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('保存失败: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _completePayment() async {
+    setState(() => _isSaving = true);
+    try {
+      final cookiesByHost = await _readWebViewCookiesByHost();
+      for (final entry in cookiesByHost.entries) {
+        await widget.cookieDao.saveCookie(entry.key, entry.value);
+      }
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      LogHelper.error('[支付] 保存 WebView Cookie 失败', error: e);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('完成操作失败: $e')));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);

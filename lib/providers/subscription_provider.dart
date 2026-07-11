@@ -6,8 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/database/app_database.dart';
 import '../data/dao/subscription_source_dao.dart';
 import '../data/dao/subscription_article_dao.dart';
+import '../data/dao/cache_dao.dart';
 import '../model/subscription/subscription_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_login_header_store.dart';
 
 class SubscriptionProvider extends ChangeNotifier {
   static const _builtInSourceUrl = 'http://yckceo.vip';
@@ -19,6 +21,7 @@ class SubscriptionProvider extends ChangeNotifier {
   final AppDatabase _database;
   late final SubscriptionSourceDao _sourceDao;
   late final SubscriptionArticleDao _articleDao;
+  late final CacheDao _cacheDao;
 
   List<SubscriptionSource> _sources = [];
   List<SubscriptionArticle> _articles = [];
@@ -42,6 +45,7 @@ class SubscriptionProvider extends ChangeNotifier {
   SubscriptionProvider(this._database) {
     _sourceDao = SubscriptionSourceDao(_database);
     _articleDao = SubscriptionArticleDao(_database);
+    _cacheDao = CacheDao(_database);
     loadSources();
   }
 
@@ -338,6 +342,7 @@ class SubscriptionProvider extends ChangeNotifier {
       final storageSourceUrl = articleSourceUrl ?? sourceUrl;
       final pageUrl = requestUrl ?? sourceUrl;
       _articleSourceRules[storageSourceUrl] = sourceUrl;
+      await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
 
       // 抓取第一页
       final result = await SubscriptionParser.fetchArticlesPage(
@@ -424,6 +429,7 @@ class SubscriptionProvider extends ChangeNotifier {
 
       final storageSourceUrl = articleSourceUrl ?? sourceUrl;
       _articleSourceRules[storageSourceUrl] = sourceUrl;
+      await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
       final nextPage = _currentPage + 1;
       final nextUrl = _nextPageUrl!;
       final requestUrl = SubscriptionParser.resolveRequestUrl(
@@ -544,10 +550,11 @@ class SubscriptionProvider extends ChangeNotifier {
     final key = '${article.sourceUrl}|${article.articleUrl}';
     return _contentLoads.putIfAbsent(key, () async {
       try {
-        final source = await _sourceDao.getSourceByUrl(
-          _articleSourceRules[article.sourceUrl] ?? article.sourceUrl,
-        );
+        final sourceUrl =
+            _articleSourceRules[article.sourceUrl] ?? article.sourceUrl;
+        final source = await _sourceDao.getSourceByUrl(sourceUrl);
         if (source == null) return article;
+        await SourceLoginHeaderStore.load(_cacheDao, sourceUrl);
         final content = await SubscriptionParser.fetchArticleContent(
           articleUrl: article.articleUrl,
           source: source,

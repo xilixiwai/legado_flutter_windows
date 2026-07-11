@@ -4,6 +4,7 @@ import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/model/subscription/subscription_parser.dart';
 import 'package:legado_windows/model/subscription/subscription_webview_rules.dart';
 import 'package:legado_windows/utils/source_cookie_store.dart';
+import 'package:legado_windows/utils/source_login_header_store.dart';
 
 bool canRunJsRuntime() {
   JsRuntime? runtime;
@@ -24,6 +25,7 @@ void main() {
   group('SubscriptionParser', () {
     setUp(() {
       SourceCookieStore.replaceAll({});
+      SourceLoginHeaderStore.replaceAll({});
     });
 
     test('parses article rules through AnalyzeRule for HTML sources', () {
@@ -194,6 +196,23 @@ void main() {
       expect(requestConfig.headers['Cookie'], 'sid=abc');
       expect(requestConfig.headers.containsKey('proxy'), isFalse);
       expect(requestConfig.proxy, 'http://127.0.0.1:7890');
+    });
+
+    test('merges saved login headers into subscription requests', () {
+      SourceLoginHeaderStore.replaceAll({
+        'https://example.com/feed': {
+          'Authorization': 'Bearer token',
+          'Cookie': 'session=abc',
+        },
+      });
+
+      final requestConfig = SubscriptionParser.requestConfigFor(
+        sourceUrl: 'https://example.com/article/1',
+        enabledCookieJar: false,
+      );
+
+      expect(requestConfig.headers['Authorization'], 'Bearer token');
+      expect(requestConfig.headers['Cookie'], 'session=abc');
     });
 
     test(

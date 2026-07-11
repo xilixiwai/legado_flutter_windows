@@ -8,6 +8,9 @@ import '../../providers/book_source_provider.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
+import '../../data/dao/cache_dao.dart';
+import '../../data/dao/cookie_dao.dart';
+import '../../model/subscription/subscription_login_support.dart';
 import '../../model/subscription/subscription_parser.dart';
 import '../../model/subscription/subscription_article_layout.dart';
 import '../../model/subscription/subscription_content_document.dart';
@@ -18,6 +21,7 @@ import '../../utils/source_cookie_store.dart';
 import '../../utils/source_header_resolver.dart';
 import '../../utils/source_import_link_resolver.dart';
 import '../../utils/source_request_headers.dart';
+import '../source/book_source_login_page.dart';
 
 /// 订阅源内容展示模式
 enum SourceMode {
@@ -706,7 +710,8 @@ class _ArticleListPageState extends State<ArticleListPage> {
     return AppBar(
       title: Text(widget.sourceName),
       actions: [
-        if ((_source?.loginUrl ?? '').trim().isNotEmpty)
+        if ((_source?.loginUrl ?? '').trim().isNotEmpty ||
+            (_source?.loginUi ?? '').trim().isNotEmpty)
           IconButton(
             icon: const Icon(Icons.login),
             tooltip: '登录',
@@ -774,18 +779,24 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   Future<void> _openLogin() async {
-    final rawUrl = _source?.loginUrl?.trim() ?? '';
-    if (rawUrl.isEmpty) return;
-    final loginUrl = SubscriptionParser.parseUrlWithConfig(rawUrl).url;
-    if (loginUrl.trim().isEmpty) return;
-    _disposeWebView();
-    if (!mounted) return;
-    setState(() {
-      _mode = SourceMode.webView;
-      _isLoadingPage = true;
-      _hasWebError = false;
-    });
-    await _initWebView(loginUrl);
+    final source = _source;
+    if (source == null) return;
+    final database = context.read<AppDatabase>();
+    final completed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BookSourceLoginPage(
+          source: source.toLoginBookSource(),
+          cacheDao: CacheDao(database),
+          cookieDao: CookieDao(database),
+        ),
+      ),
+    );
+    if (completed != true || !mounted || _mode != SourceMode.articles) return;
+    await context.read<SubscriptionProvider>().refreshSource(
+      widget.sourceUrl,
+      requestUrl: _currentEntry.url,
+      articleSourceUrl: _currentEntry.url,
+    );
   }
 
   /// 在系统浏览器中打开

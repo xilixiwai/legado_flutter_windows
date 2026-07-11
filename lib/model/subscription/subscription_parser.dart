@@ -8,6 +8,7 @@ import '../../analyzer/analyze_rule.dart';
 import '../../analyzer/analyze_url.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_header_resolver.dart';
+import '../../utils/source_login_header_store.dart';
 import '../../utils/source_request_headers.dart';
 import '../../utils/url_utils.dart';
 import '../dio_helper.dart';
@@ -998,6 +999,7 @@ class SubscriptionParser {
     bool enabledCookieJar = false,
   }) {
     final headers = SourceHeaderResolver.parse(header, baseUrl: sourceUrl);
+    headers.addAll(SourceLoginHeaderStore.headersForUrl(sourceUrl));
     SourceRequestHeaders.applyDefaults(headers);
     final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
     return SubscriptionRequestConfig(

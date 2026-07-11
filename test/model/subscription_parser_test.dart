@@ -117,6 +117,56 @@ void main() {
       expect(content, '<p>Full content</p>');
     });
 
+    test('resolves a relative next-page rule against the fetched page', () {
+      final page = SubscriptionParser.parseArticlePageForTest(
+        content:
+            '<article class="item"><a href="/post/1">Post</a></article><a class="next" href="page/2">Next</a>',
+        pageUrl: 'https://example.com/archive/index.html',
+        source: _source(
+          articleListRule: '.item',
+          articleTitleRule: 'a@text',
+          articleUrlRule: 'a@href',
+          articleNextPageRule: 'a.next@href',
+        ),
+      );
+
+      expect(page.nextPageUrl, 'https://example.com/archive/page/2');
+    });
+
+    test('keeps the page template for PAGE pagination rules', () {
+      final page = SubscriptionParser.parseArticlePageForTest(
+        content: '<article class="item"><a href="/post/1">Post</a></article>',
+        pageUrl: 'https://example.com/feed?page=1',
+        pageTemplateUrl: 'https://example.com/feed?page={{page}}',
+        source: _source(
+          articleListRule: '.item',
+          articleTitleRule: 'a@text',
+          articleUrlRule: 'a@href',
+          articleNextPageRule: 'PAGE',
+        ),
+      );
+
+      expect(page.nextPageUrl, 'https://example.com/feed?page={{page}}');
+      expect(
+        SubscriptionParser.resolveRequestUrl(page.nextPageUrl!, page: 2),
+        'https://example.com/feed?page=2',
+      );
+    });
+
+    test('does not expose a next page when the rule is empty', () {
+      final page = SubscriptionParser.parseArticlePageForTest(
+        content: '<article class="item"><a href="/post/1">Post</a></article>',
+        pageUrl: 'https://example.com/feed',
+        source: _source(
+          articleListRule: '.item',
+          articleTitleRule: 'a@text',
+          articleUrlRule: 'a@href',
+        ),
+      );
+
+      expect(page.nextPageUrl, isNull);
+    });
+
     test('imports source-project URL interception field alias', () {
       final configs = SubscriptionParser.parseSourceJson(
         '''{"sourceUrl":"https://example.com/feed","shouldOverrideUrlLoading":"return url.includes('blocked');"}''',
@@ -172,6 +222,7 @@ SubscriptionSource _source({
   String? articleUrlRule,
   String? articleImageRule,
   String? articleTimeRule,
+  String? articleNextPageRule,
   String? jsUrlInterceptor,
 }) {
   return SubscriptionSource(
@@ -195,6 +246,7 @@ SubscriptionSource _source({
     articleUrlRule: articleUrlRule,
     articleImageRule: articleImageRule,
     articleTimeRule: articleTimeRule,
+    articleNextPageRule: articleNextPageRule,
     jsUrlInterceptor: jsUrlInterceptor,
   );
 }

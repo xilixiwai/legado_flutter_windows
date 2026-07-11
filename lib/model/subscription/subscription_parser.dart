@@ -5,6 +5,7 @@ import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../analyzer/analyze_rule.dart';
+import '../../analyzer/analyze_url.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_header_resolver.dart';
 import '../../utils/source_request_headers.dart';
@@ -160,11 +161,28 @@ class SubscriptionParser {
     String? header,
     SubscriptionSource? sourceRule,
   }) async {
-    LogHelper.info('[订阅源] 抓取内容: $sourceUrl');
+    return (await fetchArticlesPage(
+      sourceUrl: sourceUrl,
+      header: header,
+      sourceRule: sourceRule,
+    )).articles;
+  }
+
+  /// 抓取订阅源的一页文章，并解析下一页地址。
+  static Future<SubscriptionArticlePageResult> fetchArticlesPage({
+    required String sourceUrl,
+    String? header,
+    SubscriptionSource? sourceRule,
+    int page = 1,
+    String? articleSourceUrl,
+    String? pageTemplateUrl,
+  }) async {
+    final requestUrl = resolveRequestUrl(sourceUrl, page: page);
+    LogHelper.info('[订阅源] 抓取内容: $requestUrl');
 
     try {
       final requestConfig = requestConfigFor(
-        sourceUrl: sourceUrl,
+        sourceUrl: requestUrl,
         header: header ?? sourceRule?.header,
         enabledCookieJar: sourceRule?.enabledCookieJar == true,
       );
@@ -172,7 +190,7 @@ class SubscriptionParser {
           ? DioHelper.create()
           : DioHelper.create(proxy: requestConfig.proxy);
       final response = await dio.get(
-        sourceUrl,
+        requestUrl,
         options: Options(
           headers: requestConfig.headers,
           receiveTimeout: const Duration(seconds: 30),
@@ -182,14 +200,14 @@ class SubscriptionParser {
 
       var content = response.data?.toString();
       if (content == null || content.isEmpty) {
-        LogHelper.warning('[订阅源] 内容为空: $sourceUrl');
-        return [];
+        LogHelper.warning('[订阅源] 内容为空: $requestUrl');
+        return SubscriptionArticlePageResult.empty(requestUrl: requestUrl);
       }
 
       // 检测并处理加密内容
       if (_isEncryptedPage(content)) {
         LogHelper.info('[订阅源] 检测到加密页面，尝试解密...');
-        final decrypted = await _decryptPage(content, sourceUrl);
+        final decrypted = await _decryptPage(content, requestUrl);
         if (decrypted != null && decrypted.isNotEmpty) {
           content = decrypted;
           LogHelper.info('[订阅源] 解密成功');
@@ -200,21 +218,37 @@ class SubscriptionParser {
         // JS 重定向页面需要 WebView 执行
         LogHelper.warning('[订阅源] 检测到 JS 重定向页面，需要使用 WebView 模式');
         LogHelper.info('[订阅源] 建议：在订阅源配置中启用 WebView 模式（添加 {"webView": true}）');
-        return [];
+        return SubscriptionArticlePageResult.empty(requestUrl: requestUrl);
       }
 
-      // 如果有规则，使用规则解析
-      if (sourceRule != null &&
-          sourceRule.articleListRule != null &&
-          sourceRule.articleListRule!.isNotEmpty) {
-        return _parseWithRules(content, sourceUrl, sourceRule);
-      }
+      final articles =
+          sourceRule != null &&
+              sourceRule.articleListRule != null &&
+              sourceRule.articleListRule!.isNotEmpty
+          ? _parseWithRules(content, requestUrl, sourceRule)
+          : _parseContent(content, requestUrl);
+      final storedArticles = articleSourceUrl == null
+          ? articles
+          : articles
+                .map((article) => article.withSourceUrl(articleSourceUrl))
+                .toList();
 
-      // 否则自动检测格式
-      return _parseContent(content, sourceUrl);
+      final nextPageUrl = sourceRule == null
+          ? null
+          : _parseNextPageUrl(
+              content,
+              requestUrl,
+              sourceRule,
+              pageTemplateUrl: pageTemplateUrl ?? sourceUrl,
+            );
+      return SubscriptionArticlePageResult(
+        articles: storedArticles,
+        nextPageUrl: nextPageUrl,
+        requestUrl: requestUrl,
+      );
     } catch (e, stackTrace) {
       LogHelper.error(
-        '[订阅源] 抓取失败: $sourceUrl',
+        '[订阅源] 抓取失败: $requestUrl',
         error: e,
         stackTrace: stackTrace,
       );
@@ -310,6 +344,41 @@ class SubscriptionParser {
     SubscriptionSource rule,
   ) {
     return _parseWithRules(content, sourceUrl, rule);
+  }
+
+  static SubscriptionArticlePageResult parseArticlePageForTest({
+    required String content,
+    required String pageUrl,
+    required SubscriptionSource source,
+    String? pageTemplateUrl,
+  }) {
+    return SubscriptionArticlePageResult(
+      articles: _parseWithRules(content, pageUrl, source),
+      nextPageUrl: _parseNextPageUrl(
+        content,
+        pageUrl,
+        source,
+        pageTemplateUrl: pageTemplateUrl ?? pageUrl,
+      ),
+      requestUrl: pageUrl,
+    );
+  }
+
+  static String? _parseNextPageUrl(
+    String content,
+    String pageUrl,
+    SubscriptionSource source, {
+    required String pageTemplateUrl,
+  }) {
+    final rule = source.articleNextPageRule?.trim() ?? '';
+    if (rule.isEmpty) return null;
+    if (rule.toUpperCase() == 'PAGE') return pageTemplateUrl;
+
+    final analyzer = AnalyzeRule(baseUrl: pageUrl)
+      ..setContent(content)
+      ..setSource(_sourceRuleContext(source));
+    final value = analyzer.getString(rule, isUrl: true).trim();
+    return value.isEmpty ? null : _resolveUrl(value, pageUrl);
   }
 
   static List<SubscriptionArticleData> _parseWithAnalyzeRule(
@@ -907,6 +976,12 @@ class SubscriptionParser {
     return UrlUtils.absolute(url, baseUrl);
   }
 
+  /// 将书源 URL 中的分页模板替换为实际请求地址。
+  static String resolveRequestUrl(String sourceUrl, {int page = 1}) {
+    final url = parseUrlWithConfig(sourceUrl).url;
+    return AnalyzeUrl(url, page: page).url;
+  }
+
   /// 解析时间戳
   static int _parseTimestamp(dynamic value) {
     if (value == null) return 0;
@@ -1036,6 +1111,33 @@ class SubscriptionArticleData {
     this.imageUrl,
     this.publishTime = 0,
   });
+
+  SubscriptionArticleData withSourceUrl(String sourceUrl) =>
+      SubscriptionArticleData(
+        sourceUrl: sourceUrl,
+        title: title,
+        articleUrl: articleUrl,
+        description: description,
+        content: content,
+        imageUrl: imageUrl,
+        publishTime: publishTime,
+      );
+}
+
+/// 一页订阅文章及其分页状态。
+class SubscriptionArticlePageResult {
+  final List<SubscriptionArticleData> articles;
+  final String? nextPageUrl;
+  final String requestUrl;
+
+  const SubscriptionArticlePageResult({
+    required this.articles,
+    required this.requestUrl,
+    this.nextPageUrl,
+  });
+
+  factory SubscriptionArticlePageResult.empty({required String requestUrl}) =>
+      SubscriptionArticlePageResult(articles: const [], requestUrl: requestUrl);
 }
 
 /// URL 解析结果

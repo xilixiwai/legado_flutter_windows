@@ -30,7 +30,10 @@ class SubscriptionProvider extends ChangeNotifier {
   // 分页相关
   String? _nextPageUrl;
   bool _isLoadingMore = false;
-  bool _hasMore = true;
+  bool _hasMore = false;
+  int _currentPage = 1;
+  final Set<String> _loadedPageUrls = {};
+  final Map<String, String> _articleSourceRules = {};
 
   // 请求取消
   CancelToken? _refreshCancelToken;
@@ -281,8 +284,16 @@ class SubscriptionProvider extends ChangeNotifier {
   // ========== 文章管理 ==========
 
   /// 加载指定订阅源的文章
-  Future<void> loadArticles(String sourceUrl) async {
+  Future<void> loadArticles(
+    String sourceUrl, {
+    String? sourceRuleUrl,
+    bool resetPagination = true,
+  }) async {
     _currentSourceUrl = sourceUrl;
+    if (sourceRuleUrl != null) {
+      _articleSourceRules[sourceUrl] = sourceRuleUrl;
+    }
+    if (resetPagination) _resetPagination();
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -300,13 +311,18 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 刷新订阅源（抓取新文章）
-  Future<void> refreshSource(String sourceUrl) async {
+  Future<void> refreshSource(
+    String sourceUrl, {
+    String? requestUrl,
+    String? articleSourceUrl,
+  }) async {
     // 取消之前的请求
     _refreshCancelToken?.cancel('用户取消');
     _refreshCancelToken = CancelToken();
 
     _isRefreshing = true;
     _errorMessage = null;
+    _resetPagination();
     notifyListeners();
 
     try {
@@ -319,18 +335,30 @@ class SubscriptionProvider extends ChangeNotifier {
         return;
       }
 
-      // 抓取新文章
-      final articles = await SubscriptionParser.fetchArticles(
-        sourceUrl: sourceUrl,
+      final storageSourceUrl = articleSourceUrl ?? sourceUrl;
+      final pageUrl = requestUrl ?? sourceUrl;
+      _articleSourceRules[storageSourceUrl] = sourceUrl;
+
+      // 抓取第一页
+      final result = await SubscriptionParser.fetchArticlesPage(
+        sourceUrl: pageUrl,
         header: source.header,
         sourceRule: source,
+        page: _currentPage,
+        articleSourceUrl: storageSourceUrl,
+        pageTemplateUrl: pageUrl,
       );
+      final articles = result.articles;
 
       // 检查是否被取消
       if (_refreshCancelToken?.isCancelled ?? false) {
         LogHelper.debug('[订阅源] 请求已取消');
         return;
       }
+
+      _loadedPageUrls.add(result.requestUrl);
+      _nextPageUrl = result.nextPageUrl;
+      _hasMore = articles.isNotEmpty && _hasUsableNextPage();
 
       if (articles.isEmpty) {
         LogHelper.info('[订阅源] 未发现新文章');
@@ -360,7 +388,11 @@ class SubscriptionProvider extends ChangeNotifier {
       await _sourceDao.updateLastUpdateTime(sourceUrl);
 
       // 重新加载文章列表
-      await loadArticles(sourceUrl);
+      await loadArticles(
+        storageSourceUrl,
+        sourceRuleUrl: sourceUrl,
+        resetPagination: false,
+      );
 
       LogHelper.info('[订阅源] 刷新完成: ${articles.length} 篇文章');
     } catch (e) {
@@ -373,7 +405,7 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 加载更多文章（分页）
-  Future<void> loadMore(String sourceUrl) async {
+  Future<void> loadMore(String sourceUrl, {String? articleSourceUrl}) async {
     if (_nextPageUrl == null || _isLoadingMore) return;
 
     _isLoadingMore = true;
@@ -383,22 +415,43 @@ class SubscriptionProvider extends ChangeNotifier {
       // 获取订阅源信息
       final source = await _sourceDao.getSourceByUrl(sourceUrl);
       if (source == null) {
+        _hasMore = false;
+        _errorMessage = '订阅源不存在';
         _isLoadingMore = false;
         notifyListeners();
         return;
       }
 
+      final storageSourceUrl = articleSourceUrl ?? sourceUrl;
+      _articleSourceRules[storageSourceUrl] = sourceUrl;
+      final nextPage = _currentPage + 1;
+      final nextUrl = _nextPageUrl!;
+      final requestUrl = SubscriptionParser.resolveRequestUrl(
+        nextUrl,
+        page: nextPage,
+      );
+      if (_loadedPageUrls.contains(requestUrl)) {
+        _hasMore = false;
+        return;
+      }
+
       // 抓取下一页
-      final articles = await SubscriptionParser.fetchArticles(
-        sourceUrl: _nextPageUrl!,
+      final result = await SubscriptionParser.fetchArticlesPage(
+        sourceUrl: nextUrl,
         header: source.header,
         sourceRule: source,
+        page: nextPage,
+        articleSourceUrl: storageSourceUrl,
+        pageTemplateUrl: nextUrl,
       );
+      final articles = result.articles;
+      _currentPage = nextPage;
+      _loadedPageUrls.add(result.requestUrl);
+      _nextPageUrl = result.nextPageUrl;
+      _hasMore = articles.isNotEmpty && _hasUsableNextPage();
 
       if (articles.isEmpty) {
         _hasMore = false;
-        _isLoadingMore = false;
-        notifyListeners();
         return;
       }
 
@@ -420,10 +473,15 @@ class SubscriptionProvider extends ChangeNotifier {
       await _articleDao.importArticles(companions);
 
       // 重新加载文章列表
-      await loadArticles(sourceUrl);
+      await loadArticles(
+        storageSourceUrl,
+        sourceRuleUrl: sourceUrl,
+        resetPagination: false,
+      );
 
       LogHelper.info('[订阅源] 加载更多: ${articles.length} 篇文章');
     } catch (e) {
+      _errorMessage = '加载更多失败: $e';
       LogHelper.error('[订阅源] 加载更多失败', error: e);
     } finally {
       _isLoadingMore = false;
@@ -435,6 +493,23 @@ class SubscriptionProvider extends ChangeNotifier {
   void setNextPageUrl(String? url) {
     _nextPageUrl = url;
     _hasMore = url != null && url.isNotEmpty;
+  }
+
+  void _resetPagination() {
+    _nextPageUrl = null;
+    _hasMore = false;
+    _currentPage = 1;
+    _loadedPageUrls.clear();
+  }
+
+  bool _hasUsableNextPage() {
+    final nextPageUrl = _nextPageUrl;
+    if (nextPageUrl == null || nextPageUrl.trim().isEmpty) return false;
+    final requestUrl = SubscriptionParser.resolveRequestUrl(
+      nextPageUrl,
+      page: _currentPage + 1,
+    );
+    return !_loadedPageUrls.contains(requestUrl);
   }
 
   /// 标记文章已读
@@ -469,7 +544,9 @@ class SubscriptionProvider extends ChangeNotifier {
     final key = '${article.sourceUrl}|${article.articleUrl}';
     return _contentLoads.putIfAbsent(key, () async {
       try {
-        final source = await _sourceDao.getSourceByUrl(article.sourceUrl);
+        final source = await _sourceDao.getSourceByUrl(
+          _articleSourceRules[article.sourceUrl] ?? article.sourceUrl,
+        );
         if (source == null) return article;
         final content = await SubscriptionParser.fetchArticleContent(
           articleUrl: article.articleUrl,

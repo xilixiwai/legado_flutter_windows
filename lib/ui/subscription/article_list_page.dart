@@ -137,7 +137,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
     } else {
       setState(() => _mode = SourceMode.articles);
       final provider = context.read<SubscriptionProvider>();
-      provider.loadArticles(entry.url);
+      provider.loadArticles(entry.url, sourceRuleUrl: widget.sourceUrl);
     }
   }
 
@@ -628,7 +628,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
       if (_mode == SourceMode.webView) {
         _mode = SourceMode.articles;
         final provider = context.read<SubscriptionProvider>();
-        provider.loadArticles(_currentEntry.url);
+        provider.loadArticles(
+          _currentEntry.url,
+          sourceRuleUrl: widget.sourceUrl,
+        );
       } else {
         _mode = SourceMode.webView;
         _isLoadingPage = true;
@@ -752,7 +755,11 @@ class _ArticleListPageState extends State<ArticleListPage> {
               _webController?.reload();
             } else if (_mode == SourceMode.articles) {
               final provider = context.read<SubscriptionProvider>();
-              provider.refreshSource(_currentEntry.url);
+              provider.refreshSource(
+                widget.sourceUrl,
+                requestUrl: _currentEntry.url,
+                articleSourceUrl: _currentEntry.url,
+              );
             }
           },
         ),
@@ -809,14 +816,21 @@ class _ArticleListPageState extends State<ArticleListPage> {
         // 错误状态
         if (provider.errorMessage != null && provider.articles.isEmpty) {
           return _buildErrorState(provider.errorMessage!, () {
-            provider.loadArticles(_currentEntry.url);
+            provider.loadArticles(
+              _currentEntry.url,
+              sourceRuleUrl: widget.sourceUrl,
+            );
           });
         }
 
         // 空状态
         if (provider.articles.isEmpty) {
           return _buildEmptyState(() {
-            provider.refreshSource(_currentEntry.url);
+            provider.refreshSource(
+              widget.sourceUrl,
+              requestUrl: _currentEntry.url,
+              articleSourceUrl: _currentEntry.url,
+            );
           });
         }
 
@@ -830,7 +844,11 @@ class _ArticleListPageState extends State<ArticleListPage> {
     if (layout == SubscriptionArticleLayout.grid) {
       final showFooter = provider.hasMore || provider.isLoadingMore;
       return RefreshIndicator(
-        onRefresh: () => provider.refreshSource(_currentEntry.url),
+        onRefresh: () => provider.refreshSource(
+          widget.sourceUrl,
+          requestUrl: _currentEntry.url,
+          articleSourceUrl: _currentEntry.url,
+        ),
         child: GridView.builder(
           padding: const EdgeInsets.all(12),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -851,7 +869,11 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => provider.refreshSource(_currentEntry.url),
+      onRefresh: () => provider.refreshSource(
+        widget.sourceUrl,
+        requestUrl: _currentEntry.url,
+        articleSourceUrl: _currentEntry.url,
+      ),
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(vertical: 8),
         itemCount: provider.articles.length + 1,
@@ -977,7 +999,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Center(
           child: TextButton.icon(
-            onPressed: () => provider.loadMore(_currentEntry.url),
+            onPressed: () => provider.loadMore(
+              widget.sourceUrl,
+              articleSourceUrl: _currentEntry.url,
+            ),
             icon: const Icon(Icons.expand_more, size: 20),
             label: const Text('加载更多'),
             style: TextButton.styleFrom(foregroundColor: Colors.blue),
@@ -1208,7 +1233,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : OutlinedButton.icon(
-              onPressed: () => provider.loadMore(_currentEntry.url),
+              onPressed: () => provider.loadMore(
+                widget.sourceUrl,
+                articleSourceUrl: _currentEntry.url,
+              ),
               icon: const Icon(Icons.expand_more, size: 18),
               label: const Text('加载更多'),
             ),

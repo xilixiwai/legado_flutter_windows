@@ -33,46 +33,30 @@ void main() {
       final oldUrl = 'https://old-source.com';
       final newUrl = 'https://new-source.com';
 
-      await db
-          .into(db.bookSources)
-          .insert(
-            BookSourcesCompanion.insert(
-              bookSourceUrl: oldUrl,
-              bookSourceName: 'Test Source',
-            ),
-          );
+      await db.into(db.bookSources).insert(BookSourcesCompanion.insert(
+        bookSourceUrl: oldUrl,
+        bookSourceName: 'Test Source',
+      ));
 
-      await db
-          .into(db.books)
-          .insert(
-            BooksCompanion.insert(
-              bookUrl: Value('$oldUrl/book1'),
-              name: const Value('Test Book'),
-              author: const Value('Test Author'),
-            ),
-          );
+      await db.into(db.books).insert(BooksCompanion.insert(
+        bookUrl: Value('$oldUrl/book1'),
+        name: const Value('Test Book'),
+        author: const Value('Test Author'),
+      ));
 
-      await db
-          .into(db.chapters)
-          .insert(
-            ChaptersCompanion.insert(
-              url: '$oldUrl/book1/chapter1',
-              title: 'Chapter 1',
-              baseUrl: '$oldUrl/book1',
-              bookUrl: '$oldUrl/book1',
-              index: 0,
-            ),
-          );
+      await db.into(db.chapters).insert(ChaptersCompanion.insert(
+        url: '$oldUrl/book1/chapter1',
+        title: 'Chapter 1',
+        baseUrl: '$oldUrl/book1',
+        bookUrl: '$oldUrl/book1',
+        index: 0,
+      ));
 
-      await db
-          .into(db.searchBooks)
-          .insert(
-            SearchBooksCompanion.insert(
-              bookUrl: '$oldUrl/book1',
-              origin: oldUrl,
-              originName: 'Test Source',
-            ),
-          );
+      await db.into(db.searchBooks).insert(SearchBooksCompanion.insert(
+        bookUrl: '$oldUrl/book1',
+        origin: oldUrl,
+        originName: 'Test Source',
+      ));
 
       await migration.migrateBookSourceUrl(oldUrl, newUrl);
 
@@ -90,39 +74,29 @@ void main() {
       expect(searchBook.origin, newUrl);
     });
 
-    test(
-      'migrateBookSourceUrl should not update if old and new are same',
-      () async {
-        final url = 'https://source.com';
+    test('migrateBookSourceUrl should not update if old and new are same', () async {
+      final url = 'https://source.com';
 
-        await db
-            .into(db.bookSources)
-            .insert(
-              BookSourcesCompanion.insert(
-                bookSourceUrl: url,
-                bookSourceName: 'Test Source',
-              ),
-            );
+      await db.into(db.bookSources).insert(BookSourcesCompanion.insert(
+        bookSourceUrl: url,
+        bookSourceName: 'Test Source',
+      ));
 
-        await migration.migrateBookSourceUrl(url, url);
+      await migration.migrateBookSourceUrl(url, url);
 
-        final bookSource = await db.select(db.bookSources).getSingle();
-        expect(bookSource.bookSourceUrl, url);
-      },
-    );
+      final bookSource = await db.select(db.bookSources).getSingle();
+      expect(bookSource.bookSourceUrl, url);
+    });
 
-    test(
-      'migrateBookSourceUrl should handle non-existent source gracefully',
-      () async {
-        final oldUrl = 'https://non-existent.com';
-        final newUrl = 'https://new-source.com';
+    test('migrateBookSourceUrl should handle non-existent source gracefully', () async {
+      final oldUrl = 'https://non-existent.com';
+      final newUrl = 'https://new-source.com';
 
-        await migration.migrateBookSourceUrl(oldUrl, newUrl);
+      await migration.migrateBookSourceUrl(oldUrl, newUrl);
 
-        final count = await db.select(db.bookSources).get();
-        expect(count.length, 0);
-      },
-    );
+      final count = await db.select(db.bookSources).get();
+      expect(count.length, 0);
+    });
 
     test('migrateBookSourceUrl should rename source cache directory', () async {
       const oldUrl = 'https://old-source.com';
@@ -145,70 +119,49 @@ void main() {
       );
     });
 
-    test(
-      'cleanSourceConfig should clean empty strings and empty JSON',
-      () async {
-        await db
-            .into(db.bookSources)
-            .insert(
-              BookSourcesCompanion.insert(
-                bookSourceUrl: 'https://source1.com',
-                bookSourceName: 'Source 1',
-                header: const Value(''),
-                loginUrl: const Value(''),
-              ),
-            );
+    test('cleanSourceConfig should clean empty strings and empty JSON', () async {
+      await db.into(db.bookSources).insert(BookSourcesCompanion.insert(
+        bookSourceUrl: 'https://source1.com',
+        bookSourceName: 'Source 1',
+        header: const Value(''),
+        loginUrl: const Value(''),
+      ));
 
-        await db
-            .into(db.bookSources)
-            .insert(
-              BookSourcesCompanion.insert(
-                bookSourceUrl: 'https://source2.com',
-                bookSourceName: 'Source 2',
-                header: const Value('{}'),
-                loginUrl: const Value('https://login.com'),
-              ),
-            );
+      await db.into(db.bookSources).insert(BookSourcesCompanion.insert(
+        bookSourceUrl: 'https://source2.com',
+        bookSourceName: 'Source 2',
+        header: const Value('{}'),
+        loginUrl: const Value('https://login.com'),
+      ));
 
-        await migration.cleanSourceConfig();
+      await migration.cleanSourceConfig();
 
-        final source1 =
-            await (db.select(db.bookSources)
-                  ..where((t) => t.bookSourceUrl.equals('https://source1.com')))
-                .getSingle();
-        expect(source1.header, isNull);
-        expect(source1.loginUrl, isNull);
+      final source1 = await (db.select(db.bookSources)
+            ..where((t) => t.bookSourceUrl.equals('https://source1.com')))
+          .getSingle();
+      expect(source1.header, isNull);
+      expect(source1.loginUrl, isNull);
 
-        final source2 =
-            await (db.select(db.bookSources)
-                  ..where((t) => t.bookSourceUrl.equals('https://source2.com')))
-                .getSingle();
-        expect(source2.header, isNull);
-        expect(source2.loginUrl, 'https://login.com');
-      },
-    );
+      final source2 = await (db.select(db.bookSources)
+            ..where((t) => t.bookSourceUrl.equals('https://source2.com')))
+          .getSingle();
+      expect(source2.header, isNull);
+      expect(source2.loginUrl, 'https://login.com');
+    });
 
     test('fixBookSourceData should fix null values', () async {
-      await db
-          .into(db.bookSources)
-          .insert(
-            BookSourcesCompanion.insert(
-              bookSourceUrl: 'https://source.com',
-              bookSourceName: 'Source',
-              bookSourceGroup: const Value(null),
-            ),
-          );
+      await db.into(db.bookSources).insert(BookSourcesCompanion.insert(
+        bookSourceUrl: 'https://source.com',
+        bookSourceName: 'Source',
+        bookSourceGroup: const Value(null),
+      ));
 
-      await db
-          .into(db.books)
-          .insert(
-            BooksCompanion.insert(
-              bookUrl: Value('https://source.com/book1'),
-              name: const Value('Book 1'),
-              author: const Value('Author'),
-              kind: const Value(null),
-            ),
-          );
+      await db.into(db.books).insert(BooksCompanion.insert(
+        bookUrl: Value('https://source.com/book1'),
+        name: const Value('Book 1'),
+        author: const Value('Author'),
+        kind: const Value(null),
+      ));
 
       await migration.fixBookSourceData();
 

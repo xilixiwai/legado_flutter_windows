@@ -89,6 +89,7 @@ class SubscriptionParser {
       sortUrl: json['sortUrl']?.toString(),
       loginUrl: json['loginUrl']?.toString(),
       loginUi: json['loginUi']?.toString(),
+      loginCheckJs: json['loginCheckJs']?.toString(),
       injectJs: json['injectJs']?.toString(),
       jsUrlInterceptor:
           json['jsUrlInterceptor']?.toString() ??
@@ -137,6 +138,7 @@ class SubscriptionParser {
       sortUrl: Value(config.sortUrl),
       loginUrl: Value(config.loginUrl),
       loginUi: Value(config.loginUi),
+      loginCheckJs: Value(config.loginCheckJs),
       injectJs: Value(config.injectJs),
       jsUrlInterceptor: Value(config.jsUrlInterceptor),
       style: Value(config.style),
@@ -1037,6 +1039,7 @@ class SubscriptionSourceConfig {
   final String? sortUrl;
   final String? loginUrl;
   final String? loginUi;
+  final String? loginCheckJs;
   final String? injectJs;
   final String? jsUrlInterceptor;
   final String? style;
@@ -1077,6 +1080,7 @@ class SubscriptionSourceConfig {
     this.sortUrl,
     this.loginUrl,
     this.loginUi,
+    this.loginCheckJs,
     this.injectJs,
     this.jsUrlInterceptor,
     this.style,

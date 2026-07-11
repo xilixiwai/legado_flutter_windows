@@ -12,6 +12,7 @@ extension SubscriptionSourceLoginSupport on SubscriptionSource {
     header: header,
     loginUrl: loginUrl,
     loginUi: loginUi,
+    loginCheckJs: loginCheckJs,
     variable: variable,
   );
 }

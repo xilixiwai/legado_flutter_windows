@@ -55,6 +55,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
   late int _articleStyle;
   late final TextEditingController _loginUrlController;
   late final TextEditingController _loginUiController;
+  late final TextEditingController _loginCheckJsController;
   late final TextEditingController _coverDecodeJsController;
   late final TextEditingController _contentWhitelistController;
   late final TextEditingController _contentBlacklistController;
@@ -99,6 +100,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
     _articleStyle = s?.articleStyle ?? 0;
     _loginUrlController = TextEditingController(text: s?.loginUrl ?? '');
     _loginUiController = TextEditingController(text: s?.loginUi ?? '');
+    _loginCheckJsController = TextEditingController(text: s?.loginCheckJs ?? '');
     _coverDecodeJsController = TextEditingController(text: s?.coverDecodeJs ?? '');
     _contentWhitelistController = TextEditingController(text: s?.contentWhitelist ?? '');
     _contentBlacklistController = TextEditingController(text: s?.contentBlacklist ?? '');
@@ -126,6 +128,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
     _articleNextPageRuleController.dispose();
     _loginUrlController.dispose();
     _loginUiController.dispose();
+    _loginCheckJsController.dispose();
     _coverDecodeJsController.dispose();
     _contentWhitelistController.dispose();
     _contentBlacklistController.dispose();
@@ -380,6 +383,8 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
           _buildTextField(_loginUrlController, '登录 URL', '需要登录的网站地址'),
           const SizedBox(height: 12),
           _buildTextField(_loginUiController, '登录界面配置', '登录表单配置（JSON 格式）', maxLines: 3),
+          const SizedBox(height: 12),
+          _buildTextField(_loginCheckJsController, '登录状态检查 JS', '返回 true 表示已登录，false 表示需要登录', maxLines: 3),
           const SizedBox(height: 16),
           _buildSectionHeader('文章样式'),
           DropdownButtonFormField<int>(
@@ -491,6 +496,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
       articleNextPageRule: Value(_articleNextPageRuleController.text.trim().isEmpty ? null : _articleNextPageRuleController.text.trim()),
       loginUrl: Value(_loginUrlController.text.trim().isEmpty ? null : _loginUrlController.text.trim()),
       loginUi: Value(_loginUiController.text.trim().isEmpty ? null : _loginUiController.text.trim()),
+      loginCheckJs: Value(_loginCheckJsController.text.trim().isEmpty ? null : _loginCheckJsController.text.trim()),
       coverDecodeJs: Value(_coverDecodeJsController.text.trim().isEmpty ? null : _coverDecodeJsController.text.trim()),
       contentWhitelist: Value(_contentWhitelistController.text.trim().isEmpty ? null : _contentWhitelistController.text.trim()),
       contentBlacklist: Value(_contentBlacklistController.text.trim().isEmpty ? null : _contentBlacklistController.text.trim()),

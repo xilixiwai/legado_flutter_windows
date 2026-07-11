@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -171,6 +171,9 @@ class AppDatabase extends _$AppDatabase {
           if (from < 13) {
             await _migrateToV13();
           }
+          if (from < 14) {
+            await _ensureV14Columns();
+          }
         },
         beforeOpen: (details) async {
           await _ensureBookGroupsIsSystemColumn();
@@ -181,6 +184,7 @@ class AppDatabase extends _$AppDatabase {
           await _ensureV11Columns();
           await _ensureV12Columns();
           await _ensureV13Columns();
+          await _ensureV14Columns();
         },
       );
 
@@ -243,6 +247,16 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> _ensureV13Columns() async {
     await _ensureBookGroupsIsSystemColumn();
+  }
+
+  Future<void> _ensureV14Columns() async {
+    try {
+      await customStatement(
+        'ALTER TABLE subscription_sources ADD COLUMN login_check_js TEXT',
+      );
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
   }
 
   Future<void> _ensureBookGroupsIsSystemColumn() async {

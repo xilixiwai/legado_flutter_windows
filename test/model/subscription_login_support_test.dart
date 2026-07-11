@@ -20,6 +20,7 @@ void main() {
       articleStyle: 0,
       loginUrl: '/login',
       loginUi: '[{"name":"账号","type":"text"}]',
+      loginCheckJs: 'return true;',
     );
 
     final loginSource = source.toLoginBookSource();
@@ -27,6 +28,7 @@ void main() {
     expect(loginSource.bookSourceUrl, source.sourceUrl);
     expect(loginSource.loginUrl, '/login');
     expect(loginSource.loginUi, contains('账号'));
+    expect(loginSource.loginCheckJs, 'return true;');
     expect(loginSource.enabledCookieJar, isTrue);
   });
 }

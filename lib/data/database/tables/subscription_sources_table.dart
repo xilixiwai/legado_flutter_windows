@@ -19,6 +19,7 @@ class SubscriptionSources extends Table {
   // ===== 登录认证 =====
   TextColumn get loginUrl => text().nullable()();
   TextColumn get loginUi => text().nullable()();
+  TextColumn get loginCheckJs => text().nullable()();
 
   // ===== WebView 配置 =====
   BoolColumn get singleUrl => boolean().withDefault(const Constant(false))();

@@ -181,6 +181,17 @@ void main() {
       );
     });
 
+    test('imports subscription login status check script', () {
+      final configs = SubscriptionParser.parseSourceJson(
+        '''{"sourceUrl":"https://example.com/feed","loginCheckJs":"return document.cookie.includes('sid=');"}''',
+      );
+
+      expect(
+        configs.single.loginCheckJs,
+        "return document.cookie.includes('sid=');",
+      );
+    });
+
     test('resolves source headers and shared login cookie for feed requests', () {
       SourceCookieStore.save('example.com', 'sid=abc', persist: false);
 

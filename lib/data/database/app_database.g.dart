@@ -13498,6 +13498,17 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _loginCheckJsMeta = const VerificationMeta(
+    'loginCheckJs',
+  );
+  @override
+  late final GeneratedColumn<String> loginCheckJs = GeneratedColumn<String>(
+    'login_check_js',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _singleUrlMeta = const VerificationMeta(
     'singleUrl',
   );
@@ -13783,6 +13794,7 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     sortUrl,
     loginUrl,
     loginUi,
+    loginCheckJs,
     singleUrl,
     enableJs,
     enabledCookieJar,
@@ -13917,6 +13929,15 @@ class $SubscriptionSourcesTable extends SubscriptionSources
       context.handle(
         _loginUiMeta,
         loginUi.isAcceptableOrUnknown(data['login_ui']!, _loginUiMeta),
+      );
+    }
+    if (data.containsKey('login_check_js')) {
+      context.handle(
+        _loginCheckJsMeta,
+        loginCheckJs.isAcceptableOrUnknown(
+          data['login_check_js']!,
+          _loginCheckJsMeta,
+        ),
       );
     }
     if (data.containsKey('single_url')) {
@@ -14164,6 +14185,10 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         DriftSqlType.string,
         data['${effectivePrefix}login_ui'],
       ),
+      loginCheckJs: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}login_check_js'],
+      ),
       singleUrl: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}single_url'],
@@ -14277,6 +14302,7 @@ class SubscriptionSource extends DataClass
   final String? sortUrl;
   final String? loginUrl;
   final String? loginUi;
+  final String? loginCheckJs;
   final bool singleUrl;
   final bool enableJs;
   final bool enabledCookieJar;
@@ -14314,6 +14340,7 @@ class SubscriptionSource extends DataClass
     this.sortUrl,
     this.loginUrl,
     this.loginUi,
+    this.loginCheckJs,
     required this.singleUrl,
     required this.enableJs,
     required this.enabledCookieJar,
@@ -14371,6 +14398,9 @@ class SubscriptionSource extends DataClass
     }
     if (!nullToAbsent || loginUi != null) {
       map['login_ui'] = Variable<String>(loginUi);
+    }
+    if (!nullToAbsent || loginCheckJs != null) {
+      map['login_check_js'] = Variable<String>(loginCheckJs);
     }
     map['single_url'] = Variable<bool>(singleUrl);
     map['enable_js'] = Variable<bool>(enableJs);
@@ -14461,6 +14491,9 @@ class SubscriptionSource extends DataClass
       loginUi: loginUi == null && nullToAbsent
           ? const Value.absent()
           : Value(loginUi),
+      loginCheckJs: loginCheckJs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(loginCheckJs),
       singleUrl: Value(singleUrl),
       enableJs: Value(enableJs),
       enabledCookieJar: Value(enabledCookieJar),
@@ -14534,6 +14567,7 @@ class SubscriptionSource extends DataClass
       sortUrl: serializer.fromJson<String?>(json['sortUrl']),
       loginUrl: serializer.fromJson<String?>(json['loginUrl']),
       loginUi: serializer.fromJson<String?>(json['loginUi']),
+      loginCheckJs: serializer.fromJson<String?>(json['loginCheckJs']),
       singleUrl: serializer.fromJson<bool>(json['singleUrl']),
       enableJs: serializer.fromJson<bool>(json['enableJs']),
       enabledCookieJar: serializer.fromJson<bool>(json['enabledCookieJar']),
@@ -14582,6 +14616,7 @@ class SubscriptionSource extends DataClass
       'sortUrl': serializer.toJson<String?>(sortUrl),
       'loginUrl': serializer.toJson<String?>(loginUrl),
       'loginUi': serializer.toJson<String?>(loginUi),
+      'loginCheckJs': serializer.toJson<String?>(loginCheckJs),
       'singleUrl': serializer.toJson<bool>(singleUrl),
       'enableJs': serializer.toJson<bool>(enableJs),
       'enabledCookieJar': serializer.toJson<bool>(enabledCookieJar),
@@ -14624,6 +14659,7 @@ class SubscriptionSource extends DataClass
     Value<String?> sortUrl = const Value.absent(),
     Value<String?> loginUrl = const Value.absent(),
     Value<String?> loginUi = const Value.absent(),
+    Value<String?> loginCheckJs = const Value.absent(),
     bool? singleUrl,
     bool? enableJs,
     bool? enabledCookieJar,
@@ -14665,6 +14701,7 @@ class SubscriptionSource extends DataClass
     sortUrl: sortUrl.present ? sortUrl.value : this.sortUrl,
     loginUrl: loginUrl.present ? loginUrl.value : this.loginUrl,
     loginUi: loginUi.present ? loginUi.value : this.loginUi,
+    loginCheckJs: loginCheckJs.present ? loginCheckJs.value : this.loginCheckJs,
     singleUrl: singleUrl ?? this.singleUrl,
     enableJs: enableJs ?? this.enableJs,
     enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
@@ -14742,6 +14779,9 @@ class SubscriptionSource extends DataClass
       sortUrl: data.sortUrl.present ? data.sortUrl.value : this.sortUrl,
       loginUrl: data.loginUrl.present ? data.loginUrl.value : this.loginUrl,
       loginUi: data.loginUi.present ? data.loginUi.value : this.loginUi,
+      loginCheckJs: data.loginCheckJs.present
+          ? data.loginCheckJs.value
+          : this.loginCheckJs,
       singleUrl: data.singleUrl.present ? data.singleUrl.value : this.singleUrl,
       enableJs: data.enableJs.present ? data.enableJs.value : this.enableJs,
       enabledCookieJar: data.enabledCookieJar.present
@@ -14818,6 +14858,7 @@ class SubscriptionSource extends DataClass
           ..write('sortUrl: $sortUrl, ')
           ..write('loginUrl: $loginUrl, ')
           ..write('loginUi: $loginUi, ')
+          ..write('loginCheckJs: $loginCheckJs, ')
           ..write('singleUrl: $singleUrl, ')
           ..write('enableJs: $enableJs, ')
           ..write('enabledCookieJar: $enabledCookieJar, ')
@@ -14860,6 +14901,7 @@ class SubscriptionSource extends DataClass
     sortUrl,
     loginUrl,
     loginUi,
+    loginCheckJs,
     singleUrl,
     enableJs,
     enabledCookieJar,
@@ -14901,6 +14943,7 @@ class SubscriptionSource extends DataClass
           other.sortUrl == this.sortUrl &&
           other.loginUrl == this.loginUrl &&
           other.loginUi == this.loginUi &&
+          other.loginCheckJs == this.loginCheckJs &&
           other.singleUrl == this.singleUrl &&
           other.enableJs == this.enableJs &&
           other.enabledCookieJar == this.enabledCookieJar &&
@@ -14940,6 +14983,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
   final Value<String?> sortUrl;
   final Value<String?> loginUrl;
   final Value<String?> loginUi;
+  final Value<String?> loginCheckJs;
   final Value<bool> singleUrl;
   final Value<bool> enableJs;
   final Value<bool> enabledCookieJar;
@@ -14978,6 +15022,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     this.sortUrl = const Value.absent(),
     this.loginUrl = const Value.absent(),
     this.loginUi = const Value.absent(),
+    this.loginCheckJs = const Value.absent(),
     this.singleUrl = const Value.absent(),
     this.enableJs = const Value.absent(),
     this.enabledCookieJar = const Value.absent(),
@@ -15017,6 +15062,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     this.sortUrl = const Value.absent(),
     this.loginUrl = const Value.absent(),
     this.loginUi = const Value.absent(),
+    this.loginCheckJs = const Value.absent(),
     this.singleUrl = const Value.absent(),
     this.enableJs = const Value.absent(),
     this.enabledCookieJar = const Value.absent(),
@@ -15056,6 +15102,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Expression<String>? sortUrl,
     Expression<String>? loginUrl,
     Expression<String>? loginUi,
+    Expression<String>? loginCheckJs,
     Expression<bool>? singleUrl,
     Expression<bool>? enableJs,
     Expression<bool>? enabledCookieJar,
@@ -15095,6 +15142,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       if (sortUrl != null) 'sort_url': sortUrl,
       if (loginUrl != null) 'login_url': loginUrl,
       if (loginUi != null) 'login_ui': loginUi,
+      if (loginCheckJs != null) 'login_check_js': loginCheckJs,
       if (singleUrl != null) 'single_url': singleUrl,
       if (enableJs != null) 'enable_js': enableJs,
       if (enabledCookieJar != null) 'enabled_cookie_jar': enabledCookieJar,
@@ -15139,6 +15187,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Value<String?>? sortUrl,
     Value<String?>? loginUrl,
     Value<String?>? loginUi,
+    Value<String?>? loginCheckJs,
     Value<bool>? singleUrl,
     Value<bool>? enableJs,
     Value<bool>? enabledCookieJar,
@@ -15178,6 +15227,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       sortUrl: sortUrl ?? this.sortUrl,
       loginUrl: loginUrl ?? this.loginUrl,
       loginUi: loginUi ?? this.loginUi,
+      loginCheckJs: loginCheckJs ?? this.loginCheckJs,
       singleUrl: singleUrl ?? this.singleUrl,
       enableJs: enableJs ?? this.enableJs,
       enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
@@ -15249,6 +15299,9 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     }
     if (loginUi.present) {
       map['login_ui'] = Variable<String>(loginUi.value);
+    }
+    if (loginCheckJs.present) {
+      map['login_check_js'] = Variable<String>(loginCheckJs.value);
     }
     if (singleUrl.present) {
       map['single_url'] = Variable<bool>(singleUrl.value);
@@ -15343,6 +15396,7 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
           ..write('sortUrl: $sortUrl, ')
           ..write('loginUrl: $loginUrl, ')
           ..write('loginUi: $loginUi, ')
+          ..write('loginCheckJs: $loginCheckJs, ')
           ..write('singleUrl: $singleUrl, ')
           ..write('enableJs: $enableJs, ')
           ..write('enabledCookieJar: $enabledCookieJar, ')
@@ -22506,6 +22560,7 @@ typedef $$SubscriptionSourcesTableCreateCompanionBuilder =
       Value<String?> sortUrl,
       Value<String?> loginUrl,
       Value<String?> loginUi,
+      Value<String?> loginCheckJs,
       Value<bool> singleUrl,
       Value<bool> enableJs,
       Value<bool> enabledCookieJar,
@@ -22546,6 +22601,7 @@ typedef $$SubscriptionSourcesTableUpdateCompanionBuilder =
       Value<String?> sortUrl,
       Value<String?> loginUrl,
       Value<String?> loginUi,
+      Value<String?> loginCheckJs,
       Value<bool> singleUrl,
       Value<bool> enableJs,
       Value<bool> enabledCookieJar,
@@ -22647,6 +22703,11 @@ class $$SubscriptionSourcesTableFilterComposer
 
   ColumnFilters<String> get loginUi => $composableBuilder(
     column: $table.loginUi,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get loginCheckJs => $composableBuilder(
+    column: $table.loginCheckJs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -22840,6 +22901,11 @@ class $$SubscriptionSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get loginCheckJs => $composableBuilder(
+    column: $table.loginCheckJs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get singleUrl => $composableBuilder(
     column: $table.singleUrl,
     builder: (column) => ColumnOrderings(column),
@@ -23016,6 +23082,11 @@ class $$SubscriptionSourcesTableAnnotationComposer
   GeneratedColumn<String> get loginUi =>
       $composableBuilder(column: $table.loginUi, builder: (column) => column);
 
+  GeneratedColumn<String> get loginCheckJs => $composableBuilder(
+    column: $table.loginCheckJs,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get singleUrl =>
       $composableBuilder(column: $table.singleUrl, builder: (column) => column);
 
@@ -23174,6 +23245,7 @@ class $$SubscriptionSourcesTableTableManager
                 Value<String?> sortUrl = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
                 Value<String?> loginUi = const Value.absent(),
+                Value<String?> loginCheckJs = const Value.absent(),
                 Value<bool> singleUrl = const Value.absent(),
                 Value<bool> enableJs = const Value.absent(),
                 Value<bool> enabledCookieJar = const Value.absent(),
@@ -23212,6 +23284,7 @@ class $$SubscriptionSourcesTableTableManager
                 sortUrl: sortUrl,
                 loginUrl: loginUrl,
                 loginUi: loginUi,
+                loginCheckJs: loginCheckJs,
                 singleUrl: singleUrl,
                 enableJs: enableJs,
                 enabledCookieJar: enabledCookieJar,
@@ -23252,6 +23325,7 @@ class $$SubscriptionSourcesTableTableManager
                 Value<String?> sortUrl = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
                 Value<String?> loginUi = const Value.absent(),
+                Value<String?> loginCheckJs = const Value.absent(),
                 Value<bool> singleUrl = const Value.absent(),
                 Value<bool> enableJs = const Value.absent(),
                 Value<bool> enabledCookieJar = const Value.absent(),
@@ -23290,6 +23364,7 @@ class $$SubscriptionSourcesTableTableManager
                 sortUrl: sortUrl,
                 loginUrl: loginUrl,
                 loginUi: loginUi,
+                loginCheckJs: loginCheckJs,
                 singleUrl: singleUrl,
                 enableJs: enableJs,
                 enabledCookieJar: enabledCookieJar,

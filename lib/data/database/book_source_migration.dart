@@ -2,12 +2,20 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import '../../utils/logger.dart';
 import 'app_database.dart';
+
+typedef DocumentsDirectoryProvider = Future<Directory> Function();
 
 class BookSourceMigration {
   final AppDatabase _db;
+  final DocumentsDirectoryProvider _documentsDirectoryProvider;
 
-  BookSourceMigration(this._db);
+  BookSourceMigration(
+    this._db, {
+    DocumentsDirectoryProvider? documentsDirectoryProvider,
+  }) : _documentsDirectoryProvider =
+           documentsDirectoryProvider ?? getApplicationDocumentsDirectory;
 
   Future<void> migrateBookSourceUrl(String oldUrl, String newUrl) async {
     if (oldUrl == newUrl) return;
@@ -75,26 +83,20 @@ class BookSourceMigration {
   Future<void> _updateSearchBooksOrigin(String oldUrl, String newUrl) async {
     await _db.customUpdate(
       'UPDATE search_books SET origin = ? WHERE origin = ?',
-      variables: [
-        Variable.withString(newUrl),
-        Variable.withString(oldUrl),
-      ],
+      variables: [Variable.withString(newUrl), Variable.withString(oldUrl)],
     );
   }
 
   Future<void> _updateBookSource(String oldUrl, String newUrl) async {
     await _db.customUpdate(
       'UPDATE book_sources SET book_source_url = ? WHERE book_source_url = ?',
-      variables: [
-        Variable.withString(newUrl),
-        Variable.withString(oldUrl),
-      ],
+      variables: [Variable.withString(newUrl), Variable.withString(oldUrl)],
     );
   }
 
   Future<void> _migrateCacheDirectory(String oldUrl, String newUrl) async {
     try {
-      final appDir = await getApplicationDocumentsDirectory();
+      final appDir = await _documentsDirectoryProvider();
       final cacheDir = Directory(p.join(appDir.path, 'book_cache'));
 
       if (!await cacheDir.exists()) return;
@@ -112,7 +114,7 @@ class BookSourceMigration {
         await oldDir.rename(newDir.path);
       }
     } catch (e) {
-      print('Cache directory migration failed: $e');
+      LogHelper.warning('[书源迁移] 缓存目录迁移失败', error: e);
     }
   }
 
@@ -156,9 +158,7 @@ class BookSourceMigration {
     await _db.customUpdate(
       "UPDATE book_sources SET concurrent_rate = '' WHERE concurrent_rate IS NULL",
     );
-    await _db.customUpdate(
-      "UPDATE books SET kind = '' WHERE kind IS NULL",
-    );
+    await _db.customUpdate("UPDATE books SET kind = '' WHERE kind IS NULL");
     await _db.customUpdate(
       "UPDATE books SET custom_tag = '' WHERE custom_tag IS NULL",
     );

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
@@ -50,6 +53,35 @@ void main() {
 
       expect(nextCount, 0);
     });
+
+    testWidgets('scroll turn waits for an asynchronous chapter transition', (
+      tester,
+    ) async {
+      final transition = Completer<void>();
+      var nextCount = 0;
+
+      await tester.pumpWidget(
+        _buildReadView(
+          onNextPage: () {
+            nextCount++;
+            return transition.future;
+          },
+          nextPage: _page('next'),
+          flipStyle: PageFlipStyle.scroll,
+        ),
+      );
+
+      await _scrollReadView(tester, 600);
+      await _scrollReadView(tester, 600);
+      await _scrollReadView(tester, 600);
+      expect(nextCount, 1);
+
+      await _scrollReadView(tester, 600);
+      expect(nextCount, 1);
+
+      transition.complete();
+      await tester.pump();
+    });
   });
 }
 
@@ -66,11 +98,20 @@ Future<void> _dragReadView(WidgetTester tester, Offset offset) async {
   await gesture.up();
 }
 
+Future<void> _scrollReadView(WidgetTester tester, double deltaY) async {
+  final center = tester.getCenter(find.byType(ReadView));
+  await tester.sendEventToBinding(
+    PointerScrollEvent(position: center, scrollDelta: Offset(0, deltaY)),
+  );
+  await tester.pump();
+}
+
 Widget _buildReadView({
-  VoidCallback? onNextPage,
-  VoidCallback? onPreviousPage,
+  PageTurnCallback? onNextPage,
+  PageTurnCallback? onPreviousPage,
   TextPage? nextPage,
   TextPage? previousPage,
+  PageFlipStyle flipStyle = PageFlipStyle.slide,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -81,8 +122,8 @@ Widget _buildReadView({
           page: _page('current'),
           nextPage: nextPage,
           previousPage: previousPage,
-          config: const ReadConfig(flipStyle: PageFlipStyle.slide),
-          flipStyle: PageFlipStyle.slide,
+          config: ReadConfig(flipStyle: flipStyle),
+          flipStyle: flipStyle,
           onNextPage: onNextPage,
           onPreviousPage: onPreviousPage,
         ),

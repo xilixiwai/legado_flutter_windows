@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -11,6 +12,7 @@ import '../../utils/logger.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 typedef BoundaryPageResolver = Future<TextPage?> Function();
+typedef PageTurnCallback = FutureOr<void> Function();
 
 class ReadView extends StatefulWidget {
   final TextPage page;
@@ -21,8 +23,8 @@ class ReadView extends StatefulWidget {
   final BoundaryPageResolver? resolveNextBoundaryPage;
   final BoundaryPageResolver? resolvePreviousBoundaryPage;
   final PageFlipStyle flipStyle;
-  final VoidCallback? onNextPage;
-  final VoidCallback? onPreviousPage;
+  final PageTurnCallback? onNextPage;
+  final PageTurnCallback? onPreviousPage;
   final VoidCallback? onToggleMenu;
   final Function(int lineIndex)? onLineTap;
   final Function(String selectedText)? onSearch;
@@ -245,7 +247,7 @@ class _ReadViewState extends State<ReadView>
         '[翻页] 滚动翻页提交: forward=$forward, offset=$_scrollVisualOffset, pageHeight=$pageHeight',
         module: DebugFlags.pageFlipKey,
       );
-      _commitScrollTurn(forward);
+      unawaited(_commitScrollTurn(forward));
     }
   }
 
@@ -276,12 +278,19 @@ class _ReadViewState extends State<ReadView>
     }
   }
 
-  void _commitScrollTurn(bool forward) {
-    _resetScrollPreview();
-    if (forward) {
-      widget.onNextPage?.call();
-    } else {
-      widget.onPreviousPage?.call();
+  Future<void> _commitScrollTurn(bool forward) async {
+    if (_isResolvingTurn) return;
+    _isResolvingTurn = true;
+    try {
+      final callback = forward ? widget.onNextPage : widget.onPreviousPage;
+      if (callback != null) await callback();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isResolvingTurn = false;
+          _resetScrollPreview();
+        });
+      }
     }
   }
 
@@ -359,9 +368,11 @@ class _ReadViewState extends State<ReadView>
       }
     }
     if (forward) {
-      widget.onNextPage?.call();
+      final callback = widget.onNextPage;
+      if (callback != null) unawaited(Future.sync(callback));
     } else {
-      widget.onPreviousPage?.call();
+      final callback = widget.onPreviousPage;
+      if (callback != null) unawaited(Future.sync(callback));
     }
   }
 
@@ -610,9 +621,11 @@ class _ReadViewState extends State<ReadView>
     _animFromPage = null;
     _animToPage = null;
     if (_isForward) {
-      widget.onNextPage?.call();
+      final callback = widget.onNextPage;
+      if (callback != null) unawaited(Future.sync(callback));
     } else {
-      widget.onPreviousPage?.call();
+      final callback = widget.onPreviousPage;
+      if (callback != null) unawaited(Future.sync(callback));
     }
   }
 

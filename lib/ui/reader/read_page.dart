@@ -101,6 +101,13 @@ class _QuickInitResult {
   const _QuickInitResult(this.chapters, this.content, this.encoding);
 }
 
+class _BoundaryPreview {
+  final String content;
+  final List<TextPage> pages;
+
+  const _BoundaryPreview({required this.content, required this.pages});
+}
+
 // args[0] = bookUrl, args[1] = extraPatterns (List<String>)
 Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
   TextEncodingDecode.resetErrorFlags();
@@ -340,7 +347,8 @@ class _ReadPageState extends State<ReadPage> {
   bool _pendingReflow = false; // 防止重复排版的标记
   final Map<int, int> _chapterPagePositions = {};
   final Map<int, int> _chapterStartOffsets = {};
-  final Map<String, List<TextPage>> _boundaryPreviewPages = {};
+  final Map<String, _BoundaryPreview> _boundaryPreviewPages = {};
+  bool _isChapterTransitioning = false;
   List<Bookmark> _bookmarks = [];
   bool _isCurrentPageBookmarked = false;
   bool _hasLoadedBookmarks = false;
@@ -1783,7 +1791,7 @@ class _ReadPageState extends State<ReadPage> {
 
     final cacheKey = _boundaryPreviewKey(chapterIndex, size);
     final cached = _boundaryPreviewPages[cacheKey];
-    if (cached != null) return cached;
+    if (cached != null) return cached.pages;
 
     final title = _chapterTitle(chapterIndex);
     final bodyRules = _enabledBodyReplaceRules();
@@ -1805,9 +1813,21 @@ class _ReadPageState extends State<ReadPage> {
       chapterTitle: title,
     );
     if (pages.isNotEmpty) {
-      _boundaryPreviewPages[cacheKey] = pages;
+      _boundaryPreviewPages[cacheKey] = _BoundaryPreview(
+        content: cleanedContent,
+        pages: pages,
+      );
     }
     return pages;
+  }
+
+  _BoundaryPreview? _cachedBoundaryPreview(int chapterIndex) {
+    if (!mounted || chapterIndex < 0 || chapterIndex >= _chapterCount) {
+      return null;
+    }
+    final size = MediaQuery.of(context).size;
+    if (size.width <= 0 || size.height <= 0) return null;
+    return _boundaryPreviewPages[_boundaryPreviewKey(chapterIndex, size)];
   }
 
   Future<TextPage?> _resolveNextBoundaryPage() async {
@@ -2093,7 +2113,7 @@ class _ReadPageState extends State<ReadPage> {
     return 0;
   }
 
-  void _nextPage() {
+  Future<void> _nextPage() async {
     if (_showMenu) {
       _hideMenu();
       return;
@@ -2108,11 +2128,13 @@ class _ReadPageState extends State<ReadPage> {
       // 先 setState 确保 _currentPageIndex 已递增，再持久化
       _saveCurrentPosition();
     } else {
-      _nextChapter();
+      await _nextChapter(
+        useBoundaryPreview: _config.flipStyle == PageFlipStyle.scroll,
+      );
     }
   }
 
-  void _previousPage() {
+  Future<void> _previousPage() async {
     if (_showMenu) {
       _hideMenu();
       return;
@@ -2127,7 +2149,10 @@ class _ReadPageState extends State<ReadPage> {
       // 先 setState 确保 _currentPageIndex 已递减，再持久化
       _saveCurrentPosition();
     } else {
-      _previousChapter(goToLastPage: true);
+      await _previousChapter(
+        goToLastPage: true,
+        useBoundaryPreview: _config.flipStyle == PageFlipStyle.scroll,
+      );
     }
   }
 
@@ -2224,35 +2249,95 @@ class _ReadPageState extends State<ReadPage> {
     return targetIndex;
   }
 
-  void _nextChapter() {
+  Future<void> _nextChapter({bool useBoundaryPreview = false}) async {
+    if (_isChapterTransitioning) return;
     LogHelper.debug(
       '[Reader] 下一章: 当前=$_currentChapterIndex, 总数=$_chapterCount',
     );
     final targetIndex = _nextChapterTargetIndex(consumeBackgroundScan: true);
     if (targetIndex == null) return;
 
-    _saveCurrentPosition();
-    setState(() {
-      _currentChapterIndex = targetIndex;
-    });
-    _loadChapterContent();
+    _isChapterTransitioning = true;
+    try {
+      _BoundaryPreview? preview;
+      if (useBoundaryPreview) {
+        preview = _cachedBoundaryPreview(targetIndex);
+        if (preview == null) {
+          await _loadBoundaryPreviewPages(targetIndex);
+          preview = _cachedBoundaryPreview(targetIndex);
+        }
+      }
+      if (!mounted) return;
+
+      await _saveCurrentPosition();
+      if (preview != null) {
+        setState(() {
+          _currentChapterIndex = targetIndex;
+          _currentContent = preview!.content;
+          _pages = preview.pages;
+          _currentPageIndex = 0;
+          _isLoading = false;
+          _updateBookmarkState();
+        });
+        _triggerPreload();
+        return;
+      }
+
+      setState(() {
+        _currentChapterIndex = targetIndex;
+      });
+      await _loadChapterContent();
+    } finally {
+      _isChapterTransitioning = false;
+    }
   }
 
-  void _previousChapter({bool goToLastPage = false}) {
+  Future<void> _previousChapter({
+    bool goToLastPage = false,
+    bool useBoundaryPreview = false,
+  }) async {
+    if (_isChapterTransitioning) return;
     final prevIdx = _findPreviousChapterIndex(_currentChapterIndex);
     if (prevIdx == null) return;
 
-    _saveCurrentPosition();
-    setState(() {
-      _currentChapterIndex = prevIdx;
-    });
-    _loadChapterContent().then((_) {
+    _isChapterTransitioning = true;
+    try {
+      _BoundaryPreview? preview;
+      if (useBoundaryPreview) {
+        preview = _cachedBoundaryPreview(prevIdx);
+        if (preview == null) {
+          await _loadBoundaryPreviewPages(prevIdx);
+          preview = _cachedBoundaryPreview(prevIdx);
+        }
+      }
+      if (!mounted) return;
+
+      await _saveCurrentPosition();
+      if (preview != null) {
+        setState(() {
+          _currentChapterIndex = prevIdx;
+          _currentContent = preview!.content;
+          _pages = preview.pages;
+          _currentPageIndex = goToLastPage ? _pages.length - 1 : 0;
+          _isLoading = false;
+          _updateBookmarkState();
+        });
+        _triggerPreload();
+        return;
+      }
+
+      setState(() {
+        _currentChapterIndex = prevIdx;
+      });
+      await _loadChapterContent();
       if (goToLastPage && mounted && _pages.isNotEmpty) {
         setState(() {
           _currentPageIndex = _pages.length - 1;
         });
       }
-    });
+    } finally {
+      _isChapterTransitioning = false;
+    }
   }
 
   void _toggleMenu() {

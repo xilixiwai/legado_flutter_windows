@@ -43,12 +43,29 @@ class JsHttpRequest {
 }
 
 class JsRuntime {
+  static bool _enableFetchPolyfill = true;
+  static bool _enablePooling = true;
   late final JavascriptRuntime _runtime;
   final Map<String, dynamic> _globalVars = {};
   bool _initialized = false;
 
   JsRuntime() {
-    _runtime = getJavascriptRuntime();
+    _runtime = getJavascriptRuntime(xhr: _enableFetchPolyfill);
+  }
+
+  /// Test processes do not provide a safe top-level HTTP client for flutter_js.
+  static void configureForTesting({
+    required bool enableFetchPolyfill,
+    bool enablePooling = false,
+  }) {
+    _enableFetchPolyfill = enableFetchPolyfill;
+    _enablePooling = enablePooling;
+    if (!enablePooling) {
+      for (final runtime in _pool) {
+        runtime.dispose();
+      }
+      _pool.clear();
+    }
   }
 
   void init() {
@@ -287,7 +304,7 @@ class JsRuntime {
 
   /// 从池中获取一个已初始化的 JsRuntime
   static JsRuntime acquire() {
-    if (_pool.isNotEmpty) {
+    if (_enablePooling && _pool.isNotEmpty) {
       final runtime = _pool.removeLast();
       runtime.clearGlobals();
       return runtime;
@@ -298,7 +315,7 @@ class JsRuntime {
 
   /// 归还 JsRuntime 到池中
   static void release(JsRuntime runtime) {
-    if (_pool.length < _maxPoolSize) {
+    if (_enablePooling && _pool.length < _maxPoolSize) {
       runtime.clearGlobals();
       _pool.add(runtime);
     } else {

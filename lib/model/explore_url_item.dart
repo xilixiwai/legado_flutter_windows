@@ -105,7 +105,7 @@ class ExploreUrlItem {
       try {
         final infoMap = SourceInfoMapStore.infoMapForSourceUrl(baseUrl);
         final result = runtime.evaluateWithContext(
-          jsCode,
+          _wrapDynamicScript(jsCode),
           globals: {
             'baseUrl': baseUrl,
             'source': {'bookSourceUrl': baseUrl, 'sourceUrl': baseUrl},
@@ -139,7 +139,7 @@ class ExploreUrlItem {
           if (resultItems.isNotEmpty) {
             return _DynamicExploreResult(items: resultItems);
           }
-          return _DynamicExploreResult(text: value);
+          return _DynamicExploreResult(text: exploreUrl);
         }
       } finally {
         JsRuntime.release(runtime);
@@ -152,7 +152,7 @@ class ExploreUrlItem {
         if (resultItems.isNotEmpty) {
           return _DynamicExploreResult(items: resultItems);
         }
-        return _DynamicExploreResult(text: result);
+        return _DynamicExploreResult(text: exploreUrl);
       }
     } catch (e) {
       LogHelper.warning('[发现] 动态发现页脚本执行失败，使用原始规则兜底', error: e);
@@ -189,6 +189,14 @@ class ExploreUrlItem {
       );
     }
     return items;
+  }
+
+  static String _wrapDynamicScript(String script) {
+    final trimmed = script.trim();
+    if (trimmed.startsWith('(function') && trimmed.endsWith(')()')) {
+      return trimmed;
+    }
+    return '(function() { $trimmed })()';
   }
 
   static String _resolveUrl(String url, Uri? baseUri, String fallbackBase) {

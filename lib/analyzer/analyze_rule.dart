@@ -1115,20 +1115,22 @@ class AnalyzeRule {
       lastIdx--;
     }
     final lastLine = lines[lastIdx].trim();
-    if (lastLine.isEmpty ||
-        lastLine.startsWith('var ') ||
-        lastLine.startsWith('let ') ||
-        lastLine.startsWith('const ') ||
-        lastLine.startsWith('if ') ||
-        lastLine.startsWith('for ') ||
-        lastLine.startsWith('while ')) {
+    final lastStatementStart = lastLine.lastIndexOf(';') + 1;
+    final prefix = lastLine.substring(0, lastStatementStart);
+    var expression = lastLine.substring(lastStatementStart).trim();
+    if (expression.endsWith(';')) {
+      expression = expression.substring(0, expression.length - 1).trim();
+    }
+    if (expression.isEmpty) return trimmedCode;
+    if (expression.startsWith('var ') ||
+        expression.startsWith('let ') ||
+        expression.startsWith('const ') ||
+        expression.startsWith('if ') ||
+        expression.startsWith('for ') ||
+        expression.startsWith('while ')) {
       return trimmedCode;
     }
-
-    final expression = lastLine.endsWith(';')
-        ? lastLine.substring(0, lastLine.length - 1)
-        : lastLine;
-    lines[lastIdx] = 'return $expression;';
+    lines[lastIdx] = '$prefix return $expression;';
     return lines.join('\n');
   }
 
@@ -1800,8 +1802,8 @@ class AnalyzeRule {
         java.getVariable = java.get;
         java.putVariable = java.put;
         java.getVariables = function() { return __ruleVariables; };
-        var getArgs = java.getArgs;
-        var saveArgs = java.saveArgs;
+        globalThis.getArgs = java.getArgs;
+        globalThis.saveArgs = java.saveArgs;
         java.toast = function(msg) {
           __toastMessages.push(asString(msg));
           return asString(msg);

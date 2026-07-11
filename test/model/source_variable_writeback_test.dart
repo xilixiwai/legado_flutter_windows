@@ -6,6 +6,7 @@ import 'package:legado_windows/data/entities/rule/explore_rule.dart';
 import 'package:legado_windows/data/entities/rule/search_rule.dart';
 import 'package:legado_windows/model/book_info.dart';
 import 'package:legado_windows/model/web_book.dart';
+import 'package:legado_windows/utils/source_variable_store.dart';
 
 bool canRunJsRuntime() {
   JsRuntime? runtime;
@@ -31,6 +32,10 @@ void main() {
       bookSourceName: 'variable source',
       variable: '{"token":"old"}',
     );
+
+    setUp(() {
+      SourceVariableStore.replaceAll({});
+    });
 
     test('captures source variables from book info rules', () {
       final variables = BookInfoService.parseBookInfoSourceVariablesForTest(

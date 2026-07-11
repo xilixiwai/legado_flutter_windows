@@ -74,6 +74,24 @@ void main() {
         expect(chapter3Content, isNotNull);
         expect(chapter3Content!.length, greaterThan(1000));
         _expectContainsAny(chapter3Content, const ['强大的肾之神藏', '古碑签到地']);
+
+        final sourceWithContentReplacement = source.copyWith(
+          ruleContent: jsonEncode({
+            'content': '#nr1@html',
+            'nextContentUrl': '#pb_next@href',
+            'replaceRegex': '##强大的肾之神藏##',
+          }),
+        );
+        final replacedContent = await BookContentService.getContent(
+          source: sourceWithContentReplacement,
+          book: book,
+          chapter: chapter3,
+          forceRefresh: true,
+          nextChapterUrl: chapter4.url,
+        );
+        expect(replacedContent, isNotNull);
+        expect(replacedContent, contains('古碑签到地'));
+        expect(replacedContent, isNot(contains('强大的肾之神藏')));
       },
       skip: _runLiveSourceTests
           ? false

@@ -83,7 +83,9 @@ class SubscriptionParser {
       loginUrl: json['loginUrl']?.toString(),
       loginUi: json['loginUi']?.toString(),
       injectJs: json['injectJs']?.toString(),
-      jsUrlInterceptor: json['jsUrlInterceptor']?.toString(),
+      jsUrlInterceptor:
+          json['jsUrlInterceptor']?.toString() ??
+          json['shouldOverrideUrlLoading']?.toString(),
       style: json['style']?.toString(),
       // 解析规则（兼容两种命名）
       articleListRule: rule('articleListRule', 'ruleArticles'),

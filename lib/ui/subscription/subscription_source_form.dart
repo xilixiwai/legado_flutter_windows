@@ -38,6 +38,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
   late bool _preload;
   late bool _showWebLog;
   late final TextEditingController _injectJsController;
+  late final TextEditingController _jsUrlInterceptorController;
   late final TextEditingController _styleController;
 
   // 文章规则
@@ -81,6 +82,9 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
     _preload = s?.preload ?? false;
     _showWebLog = s?.showWebLog ?? false;
     _injectJsController = TextEditingController(text: s?.injectJs ?? '');
+    _jsUrlInterceptorController = TextEditingController(
+      text: s?.jsUrlInterceptor ?? '',
+    );
     _styleController = TextEditingController(text: s?.style ?? '');
 
     _articleListRuleController = TextEditingController(text: s?.articleListRule ?? '');
@@ -110,6 +114,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
     _headerController.dispose();
     _sortUrlController.dispose();
     _injectJsController.dispose();
+    _jsUrlInterceptorController.dispose();
     _styleController.dispose();
     _articleListRuleController.dispose();
     _articleTitleRuleController.dispose();
@@ -319,6 +324,13 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
           _buildSectionHeader('JavaScript 注入'),
           _buildTextField(_injectJsController, '注入 JS', '页面加载后执行的 JavaScript 代码', maxLines: 5),
           const SizedBox(height: 12),
+          _buildTextField(
+            _jsUrlInterceptorController,
+            '跳转拦截 JS',
+            '变量 url，返回 true 阻止跳转',
+            maxLines: 4,
+          ),
+          const SizedBox(height: 12),
           _buildTextField(_styleController, '样式', '自定义 CSS 样式', maxLines: 3),
         ],
       ),
@@ -466,6 +478,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
       preload: Value(_preload),
       showWebLog: Value(_showWebLog),
       injectJs: Value(_injectJsController.text.trim().isEmpty ? null : _injectJsController.text.trim()),
+      jsUrlInterceptor: Value(_jsUrlInterceptorController.text.trim().isEmpty ? null : _jsUrlInterceptorController.text.trim()),
       style: Value(_styleController.text.trim().isEmpty ? null : _styleController.text.trim()),
       articleStyle: Value(_articleStyle),
       articleListRule: Value(_articleListRuleController.text.trim().isEmpty ? null : _articleListRuleController.text.trim()),

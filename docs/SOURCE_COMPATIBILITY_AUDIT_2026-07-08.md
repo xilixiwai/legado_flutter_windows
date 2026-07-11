@@ -35,7 +35,7 @@
 | --- | --- | --- | --- |
 | P0 | 订阅源规则解析 | `_parseWithRules` 主要按正则 `RegExp` 处理 `articleListRule`，没有接 `AnalyzeRule` | 使用 JSoup/JSONPath/XPath/JS 的订阅源规则会解析失败 |
 | P1 | 订阅源分页 | `articleNextPageRule/ruleNextArticles` 没形成完整翻页抓取循环 | 分页资讯源只能取第一页或取不到 |
-| P1 | 订阅源 WebView | `enableJs/loadWithBaseUrl/injectJs/jsUrlInterceptor` 字段存在，但运行链路未完全按源项目执行 | 动态渲染资讯源、需要注入脚本的源不稳定 |
+| P1 | 订阅源 WebView | `injectJs` 已在页面加载完成后执行，链接和 `window.open` 可通过 `jsUrlInterceptor` 拦截；原生重定向与带请求体的表单提交仍受 Windows WebView 插件导航 API 限制 | 需要完整导航回调的动态资讯源仍需实源验证 |
 | P1 | 订阅源登录/Cookie | `loginUrl/loginUi/enabledCookieJar/header` 需要和书源共用登录态、Cookie、动态 header 处理 | 登录后订阅源仍可能抓到验证页 |
 | P2 | 订阅源样式/内容过滤 | `style/contentWhitelist/contentBlacklist/articleStyle` 只部分保存，阅读展示和内容清洗未完全对齐 | 文章正文可能有广告、样式错乱或内容缺失 |
 

@@ -9,6 +9,7 @@ import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
 import '../../model/subscription/subscription_parser.dart';
+import '../../model/subscription/subscription_webview_rules.dart';
 import '../widgets/source_decoded_image.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_import_link_resolver.dart';
@@ -49,6 +50,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
   StreamSubscription<String>? _urlSubscription;
   StreamSubscription<dynamic>? _webMessageSubscription;
   StreamSubscription<HistoryChanged>? _webHistorySubscription;
+  StreamSubscription<LoadingState>? _webLoadingSubscription;
   bool _isWebInitialized = false;
   bool _hasWebError = false;
   String _webErrorMessage = '';
@@ -149,8 +151,15 @@ class _ArticleListPageState extends State<ArticleListPage> {
 
         // 监听 URL 变化
         await _installBookSourceImportBridge();
+        await _installSubscriptionNavigationBridge();
 
         _urlSubscription = _webController!.url.listen(_handleWebViewUrlChanged);
+        _webLoadingSubscription = _webController!.loadingState.listen(
+          _handleWebViewLoadingState,
+          onError: (Object error) {
+            LogHelper.warning('[订阅源] WebView 加载状态监听失败', error: error);
+          },
+        );
         _webMessageSubscription = _webController!.webMessage.listen(
           _handleWebViewMessage,
           onError: (Object error) {
@@ -187,6 +196,28 @@ class _ArticleListPageState extends State<ArticleListPage> {
           _isLoadingPage = false;
         });
       }
+    }
+  }
+
+  void _handleWebViewLoadingState(LoadingState state) {
+    if (!mounted) return;
+    setState(() => _isLoadingPage = state == LoadingState.loading);
+    if (state == LoadingState.navigationCompleted) {
+      unawaited(_runInjectJs());
+    }
+  }
+
+  Future<void> _runInjectJs() async {
+    final script = _source?.injectJs?.trim() ?? '';
+    if (script.isEmpty || _webController == null) return;
+    try {
+      await _webController!.executeScript(script);
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[订阅源] 注入 JS 执行失败: ${_currentUrl.isEmpty ? _currentEntry.url : _currentUrl}',
+        error: e,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -332,6 +363,44 @@ class _ArticleListPageState extends State<ArticleListPage> {
     await _webController?.addScriptToExecuteOnDocumentCreated(script);
   }
 
+  Future<void> _installSubscriptionNavigationBridge() async {
+    const script = r'''
+(() => {
+  if (window.__legadoSubscriptionNavigationBridge) return;
+  window.__legadoSubscriptionNavigationBridge = true;
+
+  const isImportLink = (url) => /(?:yuedu|legado):\/\/booksource\/importonline\?/i.test(url || '');
+  const send = (url) => {
+    if (!url || isImportLink(url)) return false;
+    try {
+      window.chrome.webview.postMessage(JSON.stringify({
+        type: 'subscriptionNavigation',
+        url: new URL(url, location.href).href
+      }));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+    if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+    if (send(anchor.href)) event.preventDefault();
+  }, true);
+
+  const originalOpen = window.open;
+  window.open = function(url) {
+    if (send(url)) return null;
+    return originalOpen.apply(window, arguments);
+  };
+})();
+''';
+
+    await _webController?.addScriptToExecuteOnDocumentCreated(script);
+  }
+
   /// 处理 WebView URL 变化
   void _handleWebViewUrlChanged(String url) {
     if (SourceImportLinkResolver.isBookSourceImportLink(url)) {
@@ -357,7 +426,15 @@ class _ArticleListPageState extends State<ArticleListPage> {
       }
     }
 
-    if (data == null || data['type'] != 'bookSourceImport') return;
+    if (data == null) return;
+
+    if (data['type'] == 'subscriptionNavigation') {
+      final url = data['url']?.toString();
+      if (url != null) unawaited(_handleSubscriptionNavigation(url));
+      return;
+    }
+
+    if (data['type'] != 'bookSourceImport') return;
 
     final url = data['url']?.toString();
     if (url == null || !SourceImportLinkResolver.isBookSourceImportLink(url)) {
@@ -365,6 +442,55 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
 
     unawaited(_importBookSourceFromProtocol(url));
+  }
+
+  Future<void> _handleSubscriptionNavigation(String url) async {
+    final normalizedUrl = url.trim();
+    if (normalizedUrl.isEmpty) return;
+    if (SourceImportLinkResolver.isBookSourceImportLink(normalizedUrl)) {
+      await _importBookSourceFromProtocol(normalizedUrl);
+      return;
+    }
+
+    final source = _source;
+    final result = source == null
+        ? const SubscriptionUrlInterceptionResult(intercepted: false)
+        : SubscriptionWebViewRules.evaluateUrlInterceptor(
+            source: source,
+            url: normalizedUrl,
+          );
+    if (result.startBrowserRequests.isNotEmpty) {
+      final request = result.startBrowserRequests.first;
+      LogHelper.info('[订阅源] URL 拦截 JS 请求打开: ${request.url}');
+      await _openSubscriptionWebUrl(request.url);
+      return;
+    }
+    if (result.intercepted) {
+      LogHelper.info('[订阅源] URL 跳转已被 JS 拦截: $normalizedUrl');
+      return;
+    }
+    await _openSubscriptionWebUrl(normalizedUrl);
+  }
+
+  Future<void> _openSubscriptionWebUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) {
+      LogHelper.warning('[订阅源] 忽略无效跳转 URL: $url');
+      return;
+    }
+    if (uri.scheme == 'http' || uri.scheme == 'https') {
+      await _webController?.loadUrl(url);
+      return;
+    }
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[订阅源] 打开外部 URL 失败: $url',
+        error: e,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   Future<void> _importBookSourceFromProtocol(String link) async {
@@ -406,6 +532,8 @@ class _ArticleListPageState extends State<ArticleListPage> {
     _webMessageSubscription = null;
     _webHistorySubscription?.cancel();
     _webHistorySubscription = null;
+    _webLoadingSubscription?.cancel();
+    _webLoadingSubscription = null;
     _canWebGoBack = false;
     _canWebGoForward = false;
 

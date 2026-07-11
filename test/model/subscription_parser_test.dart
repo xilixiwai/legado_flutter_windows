@@ -1,8 +1,25 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/analyzer/js_runtime.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/model/subscription/subscription_parser.dart';
+import 'package:legado_windows/model/subscription/subscription_webview_rules.dart';
+
+bool canRunJsRuntime() {
+  JsRuntime? runtime;
+  try {
+    runtime = JsRuntime.acquire();
+    runtime.evaluate('1 + 1');
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (runtime != null) JsRuntime.release(runtime);
+  }
+}
 
 void main() {
+  final jsRuntimeAvailable = canRunJsRuntime();
+
   group('SubscriptionParser', () {
     test('parses article rules through AnalyzeRule for HTML sources', () {
       final articles = SubscriptionParser.parseWithRulesForTest(
@@ -83,6 +100,34 @@ void main() {
       expect(articles.single.articleUrl, 'https://example.com/legacy/1');
       expect(articles.single.publishTime, 123);
     });
+
+    test('imports source-project URL interception field alias', () {
+      final configs = SubscriptionParser.parseSourceJson(
+        '''{"sourceUrl":"https://example.com/feed","shouldOverrideUrlLoading":"return url.includes('blocked');"}''',
+      );
+
+      expect(configs, hasLength(1));
+      expect(
+        configs.single.jsUrlInterceptor,
+        "return url.includes('blocked');",
+      );
+    });
+
+    test(
+      'evaluates URL interception JS with url and source context',
+      () {
+        final result = SubscriptionWebViewRules.evaluateUrlInterceptor(
+          source: _source(
+            jsUrlInterceptor:
+                "return url.includes('blocked') && source.sourceName === 'Example';",
+          ),
+          url: 'https://example.com/blocked',
+        );
+
+        expect(result.intercepted, isTrue);
+      },
+      skip: !jsRuntimeAvailable,
+    );
   });
 }
 
@@ -94,6 +139,7 @@ SubscriptionSource _source({
   String? articleUrlRule,
   String? articleImageRule,
   String? articleTimeRule,
+  String? jsUrlInterceptor,
 }) {
   return SubscriptionSource(
     sourceUrl: 'https://example.com/feed',
@@ -116,5 +162,6 @@ SubscriptionSource _source({
     articleUrlRule: articleUrlRule,
     articleImageRule: articleImageRule,
     articleTimeRule: articleTimeRule,
+    jsUrlInterceptor: jsUrlInterceptor,
   );
 }

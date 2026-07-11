@@ -106,6 +106,17 @@ void main() {
       expect(articles.single.publishTime, 123);
     });
 
+    test('parses article content after fetching an article detail page', () {
+      final content = SubscriptionParser.parseArticleContentForTest(
+        content:
+            '<main><article id="body"><p>Full content</p></article></main>',
+        articleUrl: 'https://example.com/article/1',
+        source: _source(articleContentRule: '#body@html'),
+      );
+
+      expect(content, '<p>Full content</p>');
+    });
+
     test('imports source-project URL interception field alias', () {
       final configs = SubscriptionParser.parseSourceJson(
         '''{"sourceUrl":"https://example.com/feed","shouldOverrideUrlLoading":"return url.includes('blocked');"}''',

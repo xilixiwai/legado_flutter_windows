@@ -1288,17 +1288,25 @@ class _ArticleListPageState extends State<ArticleListPage> {
     SubscriptionProvider provider,
   ) {
     if (!article.isRead) {
-      provider.markAsRead(article.sourceUrl, article.articleUrl, true);
+      unawaited(
+        provider.markAsRead(article.sourceUrl, article.articleUrl, true),
+      );
     }
-    _showArticleContent(article);
+    _showArticleContent(article, provider);
   }
 
-  void _showArticleContent(SubscriptionArticle article) {
+  void _showArticleContent(
+    SubscriptionArticle article,
+    SubscriptionProvider provider,
+  ) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            _SubscriptionArticleContentPage(article: article, source: _source),
+        builder: (_) => _SubscriptionArticleContentPage(
+          article: article,
+          source: _source,
+          contentLoader: () => provider.loadArticleContent(article),
+        ),
       ),
     );
   }
@@ -1451,10 +1459,12 @@ class _ArticleListPageState extends State<ArticleListPage> {
 class _SubscriptionArticleContentPage extends StatefulWidget {
   final SubscriptionArticle article;
   final SubscriptionSource? source;
+  final Future<SubscriptionArticle> Function() contentLoader;
 
   const _SubscriptionArticleContentPage({
     required this.article,
     required this.source,
+    required this.contentLoader,
   });
 
   @override
@@ -1466,25 +1476,29 @@ class _SubscriptionArticleContentPageState
     extends State<_SubscriptionArticleContentPage> {
   late final WebviewController _controller;
   StreamSubscription<LoadingState>? _loadingSubscription;
+  late SubscriptionArticle _article;
   bool _isLoading = true;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    _article = widget.article;
     _controller = WebviewController();
     unawaited(_initialize());
   }
 
   Future<void> _initialize() async {
     try {
+      _article = await widget.contentLoader();
+      if (!mounted) return;
       await _controller.initialize();
       await _controller.setPopupWindowPolicy(
         WebviewPopupWindowPolicy.sameWindow,
       );
       final headers = SourceHeaderResolver.parse(
         widget.source?.header,
-        baseUrl: widget.article.articleUrl,
+        baseUrl: _article.articleUrl,
       );
       SourceRequestHeaders.applyDefaults(headers);
       final userAgent = headers.entries
@@ -1501,19 +1515,19 @@ class _SubscriptionArticleContentPageState
       _loadingSubscription = _controller.loadingState.listen((state) {
         if (mounted) setState(() => _isLoading = state == LoadingState.loading);
       });
-      final content = widget.article.content?.trim();
+      final content = _article.content?.trim();
       if (content == null || content.isEmpty) {
         if (mounted) setState(() => _isLoading = false);
         return;
       }
-      final description = widget.article.description?.trim() ?? '';
+      final description = _article.description?.trim() ?? '';
       final documentContent = description.isEmpty
           ? content
           : '<p class="subscription-summary">${htmlEscape.convert(description)}</p>$content';
       await _controller.loadStringContent(
         SubscriptionContentDocument.build(
           content: documentContent,
-          baseUrl: widget.article.articleUrl,
+          baseUrl: _article.articleUrl,
           style: widget.source?.style,
           contentWhitelist: widget.source?.contentWhitelist,
           contentBlacklist: widget.source?.contentBlacklist,
@@ -1534,9 +1548,9 @@ class _SubscriptionArticleContentPageState
 
   @override
   Widget build(BuildContext context) {
-    final content = widget.article.content?.trim() ?? '';
+    final content = _article.content?.trim() ?? '';
     return Scaffold(
-      appBar: AppBar(title: Text(widget.article.title)),
+      appBar: AppBar(title: Text(_article.title)),
       body: content.isEmpty
           ? Center(
               child: Text('暂无详细内容', style: TextStyle(color: Colors.grey[400])),

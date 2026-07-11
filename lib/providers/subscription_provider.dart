@@ -34,6 +34,7 @@ class SubscriptionProvider extends ChangeNotifier {
 
   // 请求取消
   CancelToken? _refreshCancelToken;
+  final Map<String, Future<SubscriptionArticle>> _contentLoads = {};
 
   SubscriptionProvider(this._database) {
     _sourceDao = SubscriptionSourceDao(_database);
@@ -459,6 +460,46 @@ class SubscriptionProvider extends ChangeNotifier {
   ) async {
     await _articleDao.toggleStar(sourceUrl, articleUrl, isStarred);
     await loadArticles(sourceUrl);
+  }
+
+  Future<SubscriptionArticle> loadArticleContent(SubscriptionArticle article) {
+    if (article.content?.trim().isNotEmpty == true) {
+      return Future.value(article);
+    }
+    final key = '${article.sourceUrl}|${article.articleUrl}';
+    return _contentLoads.putIfAbsent(key, () async {
+      try {
+        final source = await _sourceDao.getSourceByUrl(article.sourceUrl);
+        if (source == null) return article;
+        final content = await SubscriptionParser.fetchArticleContent(
+          articleUrl: article.articleUrl,
+          source: source,
+        );
+        if (content.isEmpty) return article;
+        await _articleDao.updateContent(
+          article.sourceUrl,
+          article.articleUrl,
+          content,
+        );
+        final updated = await _articleDao.getArticleByUrl(
+          article.sourceUrl,
+          article.articleUrl,
+        );
+        if (updated == null) return article;
+        final index = _articles.indexWhere(
+          (item) =>
+              item.sourceUrl == article.sourceUrl &&
+              item.articleUrl == article.articleUrl,
+        );
+        if (index >= 0) {
+          _articles[index] = updated;
+          notifyListeners();
+        }
+        return updated;
+      } finally {
+        _contentLoads.remove(key);
+      }
+    });
   }
 
   /// 获取未读文章数

@@ -222,6 +222,42 @@ class SubscriptionParser {
     }
   }
 
+  static Future<String> fetchArticleContent({
+    required String articleUrl,
+    required SubscriptionSource source,
+  }) async {
+    LogHelper.info('[订阅源] 抓取文章正文: $articleUrl');
+    final requestConfig = requestConfigFor(
+      sourceUrl: articleUrl,
+      header: source.header,
+      enabledCookieJar: source.enabledCookieJar,
+    );
+    final dio = requestConfig.proxy == null
+        ? DioHelper.create()
+        : DioHelper.create(proxy: requestConfig.proxy);
+    final response = await dio.get(
+      articleUrl,
+      options: Options(
+        headers: requestConfig.headers,
+        receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.plain,
+      ),
+    );
+    var content = response.data?.toString() ?? '';
+    if (content.trim().isEmpty) return '';
+
+    if (_isEncryptedPage(content)) {
+      content = await _decryptPage(content, articleUrl) ?? content;
+    }
+    final rule = source.articleContentRule?.trim() ?? '';
+    if (rule.isEmpty) return content;
+
+    final analyzer = AnalyzeRule(baseUrl: articleUrl)
+      ..setContent(content)
+      ..setSource(_sourceRuleContext(source));
+    return analyzer.getString(rule).trim();
+  }
+
   /// 使用规则解析文章列表
   static List<SubscriptionArticleData> _parseWithRules(
     String content,
@@ -285,13 +321,17 @@ class SubscriptionParser {
     if (listRule == null || listRule.isEmpty) return [];
 
     try {
-      final analyzer = AnalyzeRule(baseUrl: sourceUrl)..setContent(content);
+      final analyzer = AnalyzeRule(baseUrl: sourceUrl)
+        ..setContent(content)
+        ..setSource(_sourceRuleContext(rule));
       final elements = analyzer.getElementHtmlList(listRule);
       if (elements.isEmpty) return [];
 
       final articles = <SubscriptionArticleData>[];
       for (final item in elements) {
-        final itemRule = AnalyzeRule(baseUrl: sourceUrl)..setContent(item);
+        final itemRule = AnalyzeRule(baseUrl: sourceUrl)
+          ..setContent(item)
+          ..setSource(_sourceRuleContext(rule));
         final title = _extractArticleField(itemRule, rule.articleTitleRule);
         final url = _extractArticleField(
           itemRule,
@@ -344,6 +384,27 @@ class SubscriptionParser {
     if (ruleStr == null || ruleStr.isEmpty) return '';
     return rule.getString(ruleStr, isUrl: isUrl).trim();
   }
+
+  static String parseArticleContentForTest({
+    required String content,
+    required String articleUrl,
+    required SubscriptionSource source,
+  }) {
+    final rule = source.articleContentRule?.trim() ?? '';
+    if (rule.isEmpty) return content;
+    final analyzer = AnalyzeRule(baseUrl: articleUrl)
+      ..setContent(content)
+      ..setSource(_sourceRuleContext(source));
+    return analyzer.getString(rule).trim();
+  }
+
+  static Map<String, String> _sourceRuleContext(SubscriptionSource source) => {
+    'sourceUrl': source.sourceUrl,
+    'sourceName': source.sourceName,
+    'header': source.header ?? '',
+    'variable': source.variable ?? '',
+    'articleContentRule': source.articleContentRule ?? '',
+  };
 
   static String? _extractByRule(RegExpMatch match, String? rule) {
     if (rule == null || rule.isEmpty) return null;

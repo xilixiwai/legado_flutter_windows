@@ -5,7 +5,7 @@ tasks.md
 
 # 缓存与数据
 book_cache/
-data/
+/data/
 debug_search/
 debug_content_html/
 debug_web_html/

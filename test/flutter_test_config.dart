@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:legado_windows/analyzer/js_runtime.dart';
 
 const _quickJsDllName = 'quickjs_c_bridge.dll';
+const _sqlite3DllName = 'sqlite3.dll';
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   JsRuntime.configureForTesting(enableFetchPolyfill: false);
@@ -18,6 +19,15 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
       );
     }
     DynamicLibrary.open(dll.path);
+
+    final sqliteDll = await _findSqlite3Dll();
+    if (sqliteDll == null) {
+      throw StateError(
+        'Unable to locate $_sqlite3DllName from the Windows runner. '
+        'Run flutter pub get or restore windows/runner/$_sqlite3DllName.',
+      );
+    }
+    DynamicLibrary.open(sqliteDll.path);
   }
   await testMain();
 }
@@ -48,4 +58,15 @@ Future<File?> _findQuickJsDll() async {
     'build/windows/x64/runner/Debug/$_quickJsDllName',
   );
   return await buildCandidate.exists() ? buildCandidate : null;
+}
+
+Future<File?> _findSqlite3Dll() async {
+  final candidates = [
+    File('windows/runner/$_sqlite3DllName'),
+    File('build/windows/x64/runner/Debug/$_sqlite3DllName'),
+  ];
+  for (final candidate in candidates) {
+    if (await candidate.exists()) return candidate;
+  }
+  return null;
 }

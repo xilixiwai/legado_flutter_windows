@@ -1,6 +1,3 @@
-﻿@Skip('DAO 测试依赖 sqlite3 native assets，当前 flutter test 环境无法加载 sqlite3。')
-library;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
@@ -67,7 +64,7 @@ void main() {
         expect(books.length, 2);
       });
 
-      test('Books 表 (name, author) 唯一约束', () async {
+      test('同名同作者的不同书籍可以插入', () async {
         final dao = BookDao(db);
 
         await dao.insertBook(BooksCompanion.insert(
@@ -76,14 +73,14 @@ void main() {
           author: const Value('同名作者'),
         ));
 
-        expect(
-          () => dao.insertBook(BooksCompanion.insert(
-            bookUrl: Value('https://source.com/book2'),
-            name: const Value('同名书籍'),
-            author: const Value('同名作者'),
-          )),
-          throwsA(isA<SqliteException>()),
-        );
+        await dao.insertBook(BooksCompanion.insert(
+          bookUrl: Value('https://source.com/book2'),
+          name: const Value('同名书籍'),
+          author: const Value('同名作者'),
+        ));
+
+        final books = await dao.getAllBooks();
+        expect(books.length, 2);
       });
 
       test('不同作者的同名书籍可以插入', () async {

@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
 import '../database/app_database.dart';
 import '../database/tables/subscription_articles_table.dart';
 
@@ -33,7 +34,7 @@ class SubscriptionArticleDao extends DatabaseAccessor<AppDatabase>
 
   Future<int> insertArticle(SubscriptionArticlesCompanion article) => into(
     subscriptionArticles,
-  ).insert(article, mode: InsertMode.insertOrReplace);
+  ).insert(article, onConflict: _refreshUpsert(article));
 
   Future<bool> updateArticle(SubscriptionArticlesCompanion article) =>
       update(subscriptionArticles).replace(article);
@@ -95,12 +96,40 @@ class SubscriptionArticleDao extends DatabaseAccessor<AppDatabase>
     List<SubscriptionArticlesCompanion> articles,
   ) async {
     await batch((batch) {
-      batch.insertAll(
-        subscriptionArticles,
-        articles,
-        mode: InsertMode.insertOrReplace,
-      );
+      for (final article in articles) {
+        batch.insert(
+          subscriptionArticles,
+          article,
+          onConflict: _refreshUpsert(article),
+        );
+      }
     });
+  }
+
+  /// Merges a refreshed feed item without discarding locally fetched state.
+  static DoUpdate<$SubscriptionArticlesTable, SubscriptionArticle>
+  _refreshUpsert(SubscriptionArticlesCompanion article) {
+    final keepExistingContent = shouldKeepExistingContentForRefresh(
+      article.content,
+    );
+
+    return DoUpdate.withExcluded(
+      (old, excluded) => SubscriptionArticlesCompanion.custom(
+        title: excluded.title,
+        description: excluded.description,
+        content: keepExistingContent ? old.content : excluded.content,
+        imageUrl: excluded.imageUrl,
+        publishTime: excluded.publishTime,
+        isRead: old.isRead,
+        isStarred: old.isStarred,
+        variable: coalesce([excluded.variable, old.variable]),
+      ),
+    );
+  }
+
+  @visibleForTesting
+  static bool shouldKeepExistingContentForRefresh(Value<String?> content) {
+    return !content.present || content.value?.trim().isEmpty != false;
   }
 
   Future<void> deleteArticlesBySource(String sourceUrl) => (delete(

@@ -322,6 +322,7 @@ class SubscriptionProvider extends ChangeNotifier {
       final articles = await SubscriptionParser.fetchArticles(
         sourceUrl: sourceUrl,
         header: source.header,
+        sourceRule: source,
       );
 
       // 检查是否被取消
@@ -390,6 +391,7 @@ class SubscriptionProvider extends ChangeNotifier {
       final articles = await SubscriptionParser.fetchArticles(
         sourceUrl: _nextPageUrl!,
         header: source.header,
+        sourceRule: source,
       );
 
       if (articles.isEmpty) {

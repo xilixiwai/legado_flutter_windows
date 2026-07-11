@@ -6,16 +6,21 @@ import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../analyzer/analyze_rule.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_header_resolver.dart';
+import '../../utils/source_request_headers.dart';
 import '../../utils/url_utils.dart';
 import '../dio_helper.dart';
 
 /// 订阅源解析服务
 /// 支持从源仓库网站抓取并解析书源列表
-class SubscriptionParser {
-  static final Dio _dio = DioHelper.create(
-    receiveTimeout: const Duration(seconds: 30),
-  );
+class SubscriptionRequestConfig {
+  final Map<String, dynamic> headers;
+  final String? proxy;
 
+  const SubscriptionRequestConfig({required this.headers, this.proxy});
+}
+
+class SubscriptionParser {
   // ========== 订阅源 JSON 导入 ==========
 
   /// 从 JSON 字符串解析订阅源配置（支持单个或数组）
@@ -158,11 +163,18 @@ class SubscriptionParser {
     LogHelper.info('[订阅源] 抓取内容: $sourceUrl');
 
     try {
-      final headers = _parseHeaders(header);
-      final response = await _dio.get(
+      final requestConfig = requestConfigFor(
+        sourceUrl: sourceUrl,
+        header: header ?? sourceRule?.header,
+        enabledCookieJar: sourceRule?.enabledCookieJar == true,
+      );
+      final dio = requestConfig.proxy == null
+          ? DioHelper.create()
+          : DioHelper.create(proxy: requestConfig.proxy);
+      final response = await dio.get(
         sourceUrl,
         options: Options(
-          headers: headers,
+          headers: requestConfig.headers,
           receiveTimeout: const Duration(seconds: 30),
           responseType: ResponseType.plain,
         ),
@@ -844,17 +856,22 @@ class SubscriptionParser {
     return 0;
   }
 
-  /// 解析自定义请求头
-  static Map<String, String>? _parseHeaders(String? header) {
-    if (header == null || header.isEmpty) return null;
-    final headers = <String, String>{};
-    for (final line in header.split('\n')) {
-      final parts = line.split(':');
-      if (parts.length >= 2) {
-        headers[parts[0].trim()] = parts.sublist(1).join(':').trim();
-      }
-    }
-    return headers.isEmpty ? null : headers;
+  static SubscriptionRequestConfig requestConfigFor({
+    required String sourceUrl,
+    String? header,
+    bool enabledCookieJar = false,
+  }) {
+    final headers = SourceHeaderResolver.parse(header, baseUrl: sourceUrl);
+    SourceRequestHeaders.applyDefaults(headers);
+    final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
+    return SubscriptionRequestConfig(
+      headers: SourceRequestHeaders.withCookie(
+        headers: headers,
+        url: sourceUrl,
+        enabledCookieJar: enabledCookieJar,
+      ),
+      proxy: proxy,
+    );
   }
 }
 

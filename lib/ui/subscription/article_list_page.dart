@@ -12,7 +12,10 @@ import '../../model/subscription/subscription_parser.dart';
 import '../../model/subscription/subscription_webview_rules.dart';
 import '../widgets/source_decoded_image.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_cookie_store.dart';
+import '../../utils/source_header_resolver.dart';
 import '../../utils/source_import_link_resolver.dart';
+import '../../utils/source_request_headers.dart';
 
 /// 订阅源内容展示模式
 enum SourceMode {
@@ -143,6 +146,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
       if (_webController == null) {
         _webController = WebviewController();
         await _webController!.initialize();
+        await _configureSubscriptionWebView(url);
 
         // 设置弹窗策略：在同一窗口中打开（避免新窗口）
         await _webController!.setPopupWindowPolicy(
@@ -199,11 +203,54 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
   }
 
+  Future<void> _configureSubscriptionWebView(String url) async {
+    final headers = SourceHeaderResolver.parse(_source?.header, baseUrl: url);
+    SourceRequestHeaders.applyDefaults(headers);
+    final userAgent = headers.entries
+        .firstWhere(
+          (entry) => entry.key.toLowerCase() == 'user-agent',
+          orElse: () => const MapEntry(
+            'User-Agent',
+            SourceRequestHeaders.defaultUserAgent,
+          ),
+        )
+        .value
+        .toString();
+    try {
+      await _webController?.setUserAgent(userAgent);
+    } catch (e) {
+      LogHelper.debug('[订阅源] WebView 设置 User-Agent 失败: $e');
+    }
+  }
+
   void _handleWebViewLoadingState(LoadingState state) {
     if (!mounted) return;
     setState(() => _isLoadingPage = state == LoadingState.loading);
     if (state == LoadingState.navigationCompleted) {
       unawaited(_runInjectJs());
+      unawaited(_syncWebViewCookies());
+    }
+  }
+
+  Future<void> _syncWebViewCookies() async {
+    if (_source?.enabledCookieJar != true || _webController == null) return;
+    final urls = <String>{
+      if (_currentUrl.isNotEmpty) _currentUrl,
+      _currentEntry.url,
+      if ((_source?.loginUrl ?? '').trim().isNotEmpty)
+        SubscriptionParser.parseUrlWithConfig(_source!.loginUrl!).url,
+    };
+    for (final url in urls) {
+      final host = Uri.tryParse(url)?.host;
+      if (host == null || host.isEmpty) continue;
+      try {
+        final cookie = await _webController!.getCookies(url);
+        if (cookie.trim().isEmpty) continue;
+        SourceCookieStore.save(host, cookie);
+        LogHelper.debug('[订阅源] 已同步 WebView Cookie: $host');
+      } catch (e) {
+        LogHelper.debug('[订阅源] 同步 WebView Cookie 失败: $e');
+      }
     }
   }
 
@@ -654,6 +701,12 @@ class _ArticleListPageState extends State<ArticleListPage> {
     return AppBar(
       title: Text(widget.sourceName),
       actions: [
+        if ((_source?.loginUrl ?? '').trim().isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.login),
+            tooltip: '登录',
+            onPressed: _openLogin,
+          ),
         if (_mode == SourceMode.webView) ...[
           IconButton(
             icon: const Icon(Icons.arrow_back),
@@ -709,6 +762,21 @@ class _ArticleListPageState extends State<ArticleListPage> {
         ),
       ],
     );
+  }
+
+  Future<void> _openLogin() async {
+    final rawUrl = _source?.loginUrl?.trim() ?? '';
+    if (rawUrl.isEmpty) return;
+    final loginUrl = SubscriptionParser.parseUrlWithConfig(rawUrl).url;
+    if (loginUrl.trim().isEmpty) return;
+    _disposeWebView();
+    if (!mounted) return;
+    setState(() {
+      _mode = SourceMode.webView;
+      _isLoadingPage = true;
+      _hasWebError = false;
+    });
+    await _initWebView(loginUrl);
   }
 
   /// 在系统浏览器中打开

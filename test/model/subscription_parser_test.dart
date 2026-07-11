@@ -3,6 +3,7 @@ import 'package:legado_windows/analyzer/js_runtime.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/model/subscription/subscription_parser.dart';
 import 'package:legado_windows/model/subscription/subscription_webview_rules.dart';
+import 'package:legado_windows/utils/source_cookie_store.dart';
 
 bool canRunJsRuntime() {
   JsRuntime? runtime;
@@ -21,6 +22,10 @@ void main() {
   final jsRuntimeAvailable = canRunJsRuntime();
 
   group('SubscriptionParser', () {
+    setUp(() {
+      SourceCookieStore.replaceAll({});
+    });
+
     test('parses article rules through AnalyzeRule for HTML sources', () {
       final articles = SubscriptionParser.parseWithRulesForTest(
         '''
@@ -111,6 +116,23 @@ void main() {
         configs.single.jsUrlInterceptor,
         "return url.includes('blocked');",
       );
+    });
+
+    test('resolves source headers and shared login cookie for feed requests', () {
+      SourceCookieStore.save('example.com', 'sid=abc', persist: false);
+
+      final requestConfig = SubscriptionParser.requestConfigFor(
+        sourceUrl: 'https://example.com/feed',
+        header:
+            '{"User-Agent":"Subscription UA","X-Mode":"rss","proxy":"http://127.0.0.1:7890"}',
+        enabledCookieJar: true,
+      );
+
+      expect(requestConfig.headers['User-Agent'], 'Subscription UA');
+      expect(requestConfig.headers['X-Mode'], 'rss');
+      expect(requestConfig.headers['Cookie'], 'sid=abc');
+      expect(requestConfig.headers.containsKey('proxy'), isFalse);
+      expect(requestConfig.proxy, 'http://127.0.0.1:7890');
     });
 
     test(

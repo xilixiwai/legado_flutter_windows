@@ -9,6 +9,7 @@ import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
 import '../../model/subscription/subscription_parser.dart';
+import '../../model/subscription/subscription_article_layout.dart';
 import '../../model/subscription/subscription_content_document.dart';
 import '../../model/subscription/subscription_webview_rules.dart';
 import '../widgets/source_decoded_image.dart';
@@ -819,22 +820,51 @@ class _ArticleListPageState extends State<ArticleListPage> {
           });
         }
 
-        // 文章列表
-        return RefreshIndicator(
-          onRefresh: () => provider.refreshSource(_currentEntry.url),
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: provider.articles.length + 1,
-            itemBuilder: (context, index) {
-              if (index == provider.articles.length) {
-                return _buildListFooter(provider);
-              }
-              final article = provider.articles[index];
-              return _buildArticleCard(article, provider);
-            },
-          ),
-        );
+        return _buildArticleCollection(provider);
       },
+    );
+  }
+
+  Widget _buildArticleCollection(SubscriptionProvider provider) {
+    final layout = subscriptionArticleLayoutFor(_source?.articleStyle ?? 0);
+    if (layout == SubscriptionArticleLayout.grid) {
+      final showFooter = provider.hasMore || provider.isLoadingMore;
+      return RefreshIndicator(
+        onRefresh: () => provider.refreshSource(_currentEntry.url),
+        child: GridView.builder(
+          padding: const EdgeInsets.all(12),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 260,
+            mainAxisExtent: 286,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+          ),
+          itemCount: provider.articles.length + (showFooter ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (index == provider.articles.length) {
+              return _buildGridFooter(provider);
+            }
+            return _buildGridArticleCard(provider.articles[index], provider);
+          },
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => provider.refreshSource(_currentEntry.url),
+      child: ListView.builder(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        itemCount: provider.articles.length + 1,
+        itemBuilder: (context, index) {
+          if (index == provider.articles.length) {
+            return _buildListFooter(provider);
+          }
+          final article = provider.articles[index];
+          return layout == SubscriptionArticleLayout.featured
+              ? _buildFeaturedArticleCard(article, provider)
+              : _buildArticleCard(article, provider);
+        },
+      ),
     );
   }
 
@@ -1070,6 +1100,121 @@ class _ArticleListPageState extends State<ArticleListPage> {
     );
   }
 
+  Widget _buildFeaturedArticleCard(
+    SubscriptionArticle article,
+    SubscriptionProvider provider,
+  ) {
+    final isRead = article.isRead;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openArticle(article, provider),
+        onLongPress: () => _showArticleActions(article, provider),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (article.imageUrl?.isNotEmpty == true)
+              AspectRatio(
+                aspectRatio: 16 / 7,
+                child: SubscriptionDecodedImage(
+                  imageUrl: article.imageUrl!,
+                  article: article,
+                  source: _source,
+                  errorWidget: (_, _) => _buildFeaturedImagePlaceholder(),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+              child: _buildArticleTitle(article, isRead),
+            ),
+            if (article.description?.isNotEmpty == true)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                child: Text(
+                  article.description!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+              child: _buildArticleTime(article),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGridArticleCard(
+    SubscriptionArticle article,
+    SubscriptionProvider provider,
+  ) {
+    final isRead = article.isRead;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openArticle(article, provider),
+        onLongPress: () => _showArticleActions(article, provider),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 4 / 3,
+              child: article.imageUrl?.isNotEmpty == true
+                  ? SubscriptionDecodedImage(
+                      imageUrl: article.imageUrl!,
+                      article: article,
+                      source: _source,
+                      errorWidget: (_, _) => _buildFeaturedImagePlaceholder(),
+                    )
+                  : _buildFeaturedImagePlaceholder(),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+                child: Text(
+                  article.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: isRead ? FontWeight.normal : FontWeight.w600,
+                    color: isRead ? Colors.grey[600] : null,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: _buildArticleTime(article),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGridFooter(SubscriptionProvider provider) {
+    return Center(
+      child: provider.isLoadingMore
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : OutlinedButton.icon(
+              onPressed: () => provider.loadMore(_currentEntry.url),
+              icon: const Icon(Icons.expand_more, size: 18),
+              label: const Text('加载更多'),
+            ),
+    );
+  }
+
   Widget _buildArticleTitle(SubscriptionArticle article, bool isRead) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1113,6 +1258,28 @@ class _ArticleListPageState extends State<ArticleListPage> {
       color: Colors.grey[200],
       alignment: Alignment.center,
       child: Icon(Icons.article_outlined, color: Colors.grey[500]),
+    );
+  }
+
+  Widget _buildFeaturedImagePlaceholder() {
+    return Container(
+      color: Colors.grey[200],
+      alignment: Alignment.center,
+      child: Icon(Icons.article_outlined, color: Colors.grey[500], size: 32),
+    );
+  }
+
+  Widget _buildArticleTime(SubscriptionArticle article) {
+    if (article.publishTime <= 0) return const SizedBox.shrink();
+    return Row(
+      children: [
+        Icon(Icons.access_time, size: 13, color: Colors.grey[400]),
+        const SizedBox(width: 4),
+        Text(
+          _formatTime(article.publishTime),
+          style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+        ),
+      ],
     );
   }
 

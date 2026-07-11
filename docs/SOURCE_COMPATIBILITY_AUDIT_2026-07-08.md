@@ -37,7 +37,7 @@
 | P1 | 订阅源分页 | `articleNextPageRule/ruleNextArticles` 没形成完整翻页抓取循环 | 分页资讯源只能取第一页或取不到 |
 | P1 | 订阅源 WebView | `injectJs` 已在页面加载完成后执行，链接和 `window.open` 可通过 `jsUrlInterceptor` 拦截；原生重定向与带请求体的表单提交仍受 Windows WebView 插件导航 API 限制 | 需要完整导航回调的动态资讯源仍需实源验证 |
 | P1 | 订阅源登录/Cookie | HTTP 刷新与分页已复用动态 header、代理和共享 Cookie，WebView 登录完成后会回写 Cookie；`loginUi` 表单自动登录与完整登录态检查尚未单独实现 | 复杂登录源仍需手动完成 WebView 登录并实源验证 |
-| P2 | 订阅源样式/内容过滤 | `style/contentWhitelist/contentBlacklist/articleStyle` 只部分保存，阅读展示和内容清洗未完全对齐 | 文章正文可能有广告、样式错乱或内容缺失 |
+| P2 | 订阅源样式/内容过滤 | 文章详情已通过本地 HTML WebView 应用 `style`，并按黑名单优先、白名单兜底过滤正文资源 URL；`articleStyle` 的三种列表布局尚未对齐 | 富文本正文与资源过滤可用，列表外观仍需后续完善 |
 
 ## 已确认较稳的能力
 

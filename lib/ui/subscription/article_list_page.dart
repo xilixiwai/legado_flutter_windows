@@ -9,6 +9,7 @@ import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
 import '../../model/subscription/subscription_parser.dart';
+import '../../model/subscription/subscription_content_document.dart';
 import '../../model/subscription/subscription_webview_rules.dart';
 import '../widgets/source_decoded_image.dart';
 import '../../utils/logger.dart';
@@ -1126,79 +1127,11 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   void _showArticleContent(SubscriptionArticle article) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.7,
-        minChildSize: 0.3,
-        maxChildSize: 0.95,
-        expand: false,
-        builder: (ctx, scrollController) => Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: Colors.grey[200]!)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      article.title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                controller: scrollController,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (article.description != null &&
-                        article.description!.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Text(
-                          article.description!,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ),
-                    if (article.content != null && article.content!.isNotEmpty)
-                      SelectableText(
-                        article.content!,
-                        style: const TextStyle(fontSize: 15, height: 1.6),
-                      )
-                    else
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Text(
-                            '暂无详细内容',
-                            style: TextStyle(color: Colors.grey[400]),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            _SubscriptionArticleContentPage(article: article, source: _source),
       ),
     );
   }
@@ -1345,5 +1278,111 @@ class _ArticleListPageState extends State<ArticleListPage> {
     if (diff.inDays < 1) return '${diff.inHours} 小时前';
     if (diff.inDays < 30) return '${diff.inDays} 天前';
     return '${dt.month}-${dt.day}';
+  }
+}
+
+class _SubscriptionArticleContentPage extends StatefulWidget {
+  final SubscriptionArticle article;
+  final SubscriptionSource? source;
+
+  const _SubscriptionArticleContentPage({
+    required this.article,
+    required this.source,
+  });
+
+  @override
+  State<_SubscriptionArticleContentPage> createState() =>
+      _SubscriptionArticleContentPageState();
+}
+
+class _SubscriptionArticleContentPageState
+    extends State<_SubscriptionArticleContentPage> {
+  late final WebviewController _controller;
+  StreamSubscription<LoadingState>? _loadingSubscription;
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = WebviewController();
+    unawaited(_initialize());
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await _controller.initialize();
+      await _controller.setPopupWindowPolicy(
+        WebviewPopupWindowPolicy.sameWindow,
+      );
+      final headers = SourceHeaderResolver.parse(
+        widget.source?.header,
+        baseUrl: widget.article.articleUrl,
+      );
+      SourceRequestHeaders.applyDefaults(headers);
+      final userAgent = headers.entries
+          .firstWhere(
+            (entry) => entry.key.toLowerCase() == 'user-agent',
+            orElse: () => const MapEntry(
+              'User-Agent',
+              SourceRequestHeaders.defaultUserAgent,
+            ),
+          )
+          .value
+          .toString();
+      await _controller.setUserAgent(userAgent);
+      _loadingSubscription = _controller.loadingState.listen((state) {
+        if (mounted) setState(() => _isLoading = state == LoadingState.loading);
+      });
+      final content = widget.article.content?.trim();
+      if (content == null || content.isEmpty) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
+      final description = widget.article.description?.trim() ?? '';
+      final documentContent = description.isEmpty
+          ? content
+          : '<p class="subscription-summary">${htmlEscape.convert(description)}</p>$content';
+      await _controller.loadStringContent(
+        SubscriptionContentDocument.build(
+          content: documentContent,
+          baseUrl: widget.article.articleUrl,
+          style: widget.source?.style,
+          contentWhitelist: widget.source?.contentWhitelist,
+          contentBlacklist: widget.source?.contentBlacklist,
+        ),
+      );
+    } catch (e, stackTrace) {
+      LogHelper.warning('[订阅源] 加载文章内容失败', error: e, stackTrace: stackTrace);
+      if (mounted) setState(() => _errorMessage = e.toString());
+    }
+  }
+
+  @override
+  void dispose() {
+    _loadingSubscription?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = widget.article.content?.trim() ?? '';
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.article.title)),
+      body: content.isEmpty
+          ? Center(
+              child: Text('暂无详细内容', style: TextStyle(color: Colors.grey[400])),
+            )
+          : _errorMessage != null
+          ? Center(child: Text('内容加载失败: $_errorMessage'))
+          : Stack(
+              children: [
+                Webview(_controller),
+                if (_isLoading)
+                  const Center(child: CircularProgressIndicator()),
+              ],
+            ),
+    );
   }
 }

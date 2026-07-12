@@ -191,6 +191,34 @@ void main() {
       expect(ch1.title, '更新标题');
     });
 
+    test('replaceChapterUrls updates only matching URL prefixes', () async {
+      await dao.insertChapter(createChapter(
+        url: 'https://source.com/book1/chapter1',
+        bookUrl: 'https://source.com/book1',
+        baseUrl: 'https://source.com/book1',
+      ));
+      await dao.insertChapter(createChapter(
+        url: 'https://source.com.example/book1/chapter1',
+        bookUrl: 'https://source.com.example/book1',
+        baseUrl: 'https://source.com.example/book1',
+        index: 1,
+      ));
+
+      await dao.replaceChapterUrls('https://source.com', 'https://new.com');
+
+      final migrated = await dao.getChapterByUrl(
+        'https://new.com/book1/chapter1',
+        'https://new.com/book1',
+      );
+      expect(migrated, isNotNull);
+      expect(migrated!.bookUrl, 'https://new.com/book1');
+
+      final untouched = await dao.getChapterByUrl(
+        'https://source.com.example/book1/chapter1',
+        'https://source.com.example/book1',
+      );
+      expect(untouched, isNotNull);
+    });
     test('searchChapters finds by title keyword', () async {
       await dao.insertChapter(createChapter(
         url: 'https://a.com/book1/ch1',

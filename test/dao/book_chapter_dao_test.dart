@@ -219,6 +219,38 @@ void main() {
       );
       expect(untouched, isNotNull);
     });
+    test('replaceChapterUrls supports delimiter-terminated prefixes', () async {
+      final cases = [
+        ['https://source.com/books/', 'https://new.com/books/', 'book1'],
+        ['https://source.com/books?', 'https://new.com/books?', 'id=1'],
+        [
+          'https://source.com/books?type=novel&',
+          'https://new.com/books?type=novel&',
+          'page=1',
+        ],
+        ['https://source.com/books#', 'https://new.com/books#', 'chapter-1'],
+        ['https://source.com/books,', 'https://new.com/books,', 'book1'],
+      ];
+
+      for (var index = 0; index < cases.length; index++) {
+        final oldPrefix = cases[index][0];
+        final newPrefix = cases[index][1];
+        final suffix = cases[index][2];
+        final oldUrl = '$oldPrefix$suffix';
+        final newUrl = '$newPrefix$suffix';
+
+        await dao.insertChapter(createChapter(
+          url: oldUrl,
+          bookUrl: oldUrl,
+          baseUrl: oldUrl,
+          index: index,
+        ));
+        await dao.replaceChapterUrls(oldPrefix, newPrefix);
+
+        expect(await dao.getChapterByUrl(newUrl, newUrl), isNotNull);
+      }
+    });
+
     test('searchChapters finds by title keyword', () async {
       await dao.insertChapter(createChapter(
         url: 'https://a.com/book1/ch1',

@@ -119,6 +119,110 @@ void main() {
       );
     });
 
+    test('migrateBookSourceUrl should not update URLs with a shared prefix', () async {
+      const oldUrl = 'https://source.com';
+      const newUrl = 'https://new-source.com';
+      const unrelatedUrl = 'https://source.com.example/book1';
+
+      await db.into(db.bookSources).insert(BookSourcesCompanion.insert(
+        bookSourceUrl: oldUrl,
+        bookSourceName: 'Source',
+      ));
+      await db.into(db.books).insert(BooksCompanion.insert(
+        bookUrl: Value('$oldUrl/book1'),
+        name: const Value('Migrated Book'),
+        author: const Value('Author'),
+        tocUrl: Value('$oldUrl/toc'),
+      ));
+      await db.into(db.books).insert(BooksCompanion.insert(
+        bookUrl: const Value(unrelatedUrl),
+        name: const Value('Unrelated Book'),
+        author: const Value('Author'),
+        tocUrl: const Value('$unrelatedUrl/toc'),
+      ));
+      await db.into(db.chapters).insert(ChaptersCompanion.insert(
+        url: '$oldUrl/book1/chapter1',
+        title: 'Migrated Chapter',
+        baseUrl: '$oldUrl/book1',
+        bookUrl: '$oldUrl/book1',
+        index: 0,
+      ));
+      await db.into(db.chapters).insert(ChaptersCompanion.insert(
+        url: '$unrelatedUrl/chapter1',
+        title: 'Unrelated Chapter',
+        baseUrl: unrelatedUrl,
+        bookUrl: unrelatedUrl,
+        index: 0,
+      ));
+
+      await migration.migrateBookSourceUrl(oldUrl, newUrl);
+
+      final books = await db.select(db.books).get();
+      expect(books.map((book) => book.bookUrl), contains('$newUrl/book1'));
+      expect(books.map((book) => book.bookUrl), contains(unrelatedUrl));
+      expect(
+        books.singleWhere((book) => book.name == 'Unrelated Book').tocUrl,
+        '$unrelatedUrl/toc',
+      );
+
+      final chapters = await db.select(db.chapters).get();
+      expect(
+        chapters.map((chapter) => chapter.url),
+        contains('$newUrl/book1/chapter1'),
+      );
+      expect(
+        chapters.map((chapter) => chapter.url), contains('$unrelatedUrl/chapter1'));
+      expect(
+        chapters.singleWhere((chapter) => chapter.title == 'Unrelated Chapter').bookUrl,
+        unrelatedUrl,
+      );
+    });
+
+    test('migrateBookSourceUrl should merge existing source cache safely', () async {
+      const oldUrl = 'https://old-source.com';
+      const newUrl = 'https://new-source.com';
+      final cacheRoot = Directory(
+        p.join(documentsDirectory.path, 'book_cache'),
+      );
+      final oldCache = Directory(p.join(cacheRoot.path, 'old-source_com_'));
+      final newCache = Directory(p.join(cacheRoot.path, 'new-source_com_'));
+      await oldCache.create(recursive: true);
+      await newCache.create(recursive: true);
+      await File(p.join(oldCache.path, 'old-only.txt')).writeAsString('old');
+      await File(p.join(oldCache.path, 'shared.txt')).writeAsString('old');
+      await File(p.join(newCache.path, 'new-only.txt')).writeAsString('new');
+      await File(p.join(newCache.path, 'shared.txt')).writeAsString('new');
+
+      await migration.migrateBookSourceUrl(oldUrl, newUrl);
+
+      expect(await oldCache.exists(), isFalse);
+      expect(await File(p.join(newCache.path, 'old-only.txt')).readAsString(), 'old');
+      expect(await File(p.join(newCache.path, 'new-only.txt')).readAsString(), 'new');
+      expect(await File(p.join(newCache.path, 'shared.txt')).readAsString(), 'new');
+      expect(
+        await File(p.join(newCache.path, 'shared.migrated-1.txt')).readAsString(),
+        'old',
+      );
+    });
+
+    test('migrateBookSourceUrl should keep a cache directory shared by both URLs', () async {
+      final repeatedPath = List.filled(60, 'a').join();
+      final oldUrl = 'https://source.com/$repeatedPath-old';
+      final newUrl = 'https://source.com/$repeatedPath-new';
+      final cacheDirectoryName =
+          'source_com__${repeatedPath.substring(0, 38)}';
+      final cache = Directory(
+        p.join(documentsDirectory.path, 'book_cache', cacheDirectoryName),
+      );
+      await cache.create(recursive: true);
+      await File(p.join(cache.path, 'content.txt')).writeAsString('cached');
+
+      await migration.migrateBookSourceUrl(oldUrl, newUrl);
+
+      expect(await cache.exists(), isTrue);
+      expect(await File(p.join(cache.path, 'content.txt')).readAsString(), 'cached');
+    });
+
     test('cleanSourceConfig should clean empty strings and empty JSON', () async {
       await db.into(db.bookSources).insert(BookSourcesCompanion.insert(
         bookSourceUrl: 'https://source1.com',

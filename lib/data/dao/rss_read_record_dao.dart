@@ -6,7 +6,7 @@ part 'rss_read_record_dao.g.dart';
 
 @DriftAccessor(tables: [RssReadRecords])
 class RssReadRecordDao extends DatabaseAccessor<AppDatabase> with _$RssReadRecordDaoMixin {
-  RssReadRecordDao(AppDatabase db) : super(db);
+  RssReadRecordDao(super.db);
 
   Future<List<RssReadRecord>> getAllRssReadRecords() => select(rssReadRecords).get();
 

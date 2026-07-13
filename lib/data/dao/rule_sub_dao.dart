@@ -6,7 +6,7 @@ part 'rule_sub_dao.g.dart';
 
 @DriftAccessor(tables: [RuleSubs])
 class RuleSubDao extends DatabaseAccessor<AppDatabase> with _$RuleSubDaoMixin {
-  RuleSubDao(AppDatabase db) : super(db);
+  RuleSubDao(super.db);
 
   Future<List<RuleSub>> getAllRuleSubs() =>
       (select(ruleSubs)..orderBy([(t) => OrderingTerm.asc(t.customOrder)])).get();

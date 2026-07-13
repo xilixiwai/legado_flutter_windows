@@ -1,5 +1,5 @@
 class RuleAnalyzer {
-  String _queue;
+  final String _queue;
   int _pos = 0;
   int _start = 0;
   int _startX = 0;
@@ -8,7 +8,7 @@ class RuleAnalyzer {
   String elementsType = '';
   final bool _code;
 
-  RuleAnalyzer(this._queue, {bool code = false}) : _code = code;
+  RuleAnalyzer(this._queue, {this._code = false});
 
   void trim() {
     if (_pos < _queue.length &&

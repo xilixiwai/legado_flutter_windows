@@ -7,7 +7,7 @@ part 'book_chapter_dao.g.dart';
 @DriftAccessor(tables: [Chapters])
 class BookChapterDao extends DatabaseAccessor<AppDatabase>
     with _$BookChapterDaoMixin {
-  BookChapterDao(AppDatabase db) : super(db);
+  BookChapterDao(super.db);
 
   Future<List<BookChapterData>> getChaptersByBookUrl(String bookUrl) =>
       (select(chapters)

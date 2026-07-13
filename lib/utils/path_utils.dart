@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
+import 'logger.dart';
 
 class PathUtils {
   static String? _projectRoot;
@@ -7,7 +8,7 @@ class PathUtils {
 
   static void init() {
     _projectRoot = Directory.current.path;
-    print('[PathUtils] 项目根目录: $_projectRoot');
+    LogHelper.debug('[PathUtils] 项目根目录: $_projectRoot');
   }
 
   static String get projectRoot {
@@ -26,7 +27,9 @@ class PathUtils {
     await Directory(cacheDir).create(recursive: true);
     await Directory(logDir).create(recursive: true);
     _directoriesReady = true;
-    print('[PathUtils] 目录已创建: data=$dataDir, cache=$cacheDir, logs=$logDir');
+    LogHelper.debug(
+      '[PathUtils] 目录已创建: data=$dataDir, cache=$cacheDir, logs=$logDir',
+    );
   }
 
   static String getBookCachePath(String bookUrl) {

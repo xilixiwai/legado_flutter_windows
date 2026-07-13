@@ -291,7 +291,7 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
     setState(() {
       _isLoading = true;
@@ -302,23 +302,23 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
       final db = context.read<AppDatabase>();
       final migration = BookSourceMigration(db);
       await migration.migrateBookSourceUrl(oldUrl, newUrl);
+      if (!mounted) return;
 
       // 刷新书源列表
-      if (mounted) {
-        context.read<BookSourceProvider>().loadSources();
-      }
+      context.read<BookSourceProvider>().loadSources();
 
       setState(() {
         _statusMessage = '迁移完成！已更新书源 URL 及所有相关数据。';
         _isSuccess = true;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _statusMessage = '迁移失败: $e';
         _isSuccess = false;
       });
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 

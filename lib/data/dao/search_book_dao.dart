@@ -6,7 +6,7 @@ part 'search_book_dao.g.dart';
 
 @DriftAccessor(tables: [SearchBooks])
 class SearchBookDao extends DatabaseAccessor<AppDatabase> with _$SearchBookDaoMixin {
-  SearchBookDao(AppDatabase db) : super(db);
+  SearchBookDao(super.db);
 
   Future<List<SearchBookData>> getAllSearchBooks() => select(searchBooks).get();
 

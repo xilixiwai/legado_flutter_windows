@@ -6,7 +6,7 @@ part 'cache_dao.g.dart';
 
 @DriftAccessor(tables: [Caches])
 class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
-  CacheDao(AppDatabase db) : super(db);
+  CacheDao(super.db);
 
   Future<List<Cache>> getAllCaches() => select(caches).get();
 

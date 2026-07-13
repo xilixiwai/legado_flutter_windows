@@ -6,7 +6,7 @@ part 'rss_article_dao.g.dart';
 
 @DriftAccessor(tables: [RssArticles])
 class RssArticleDao extends DatabaseAccessor<AppDatabase> with _$RssArticleDaoMixin {
-  RssArticleDao(AppDatabase db) : super(db);
+  RssArticleDao(super.db);
 
   Future<List<RssArticle>> getAllRssArticles() =>
       (select(rssArticles)..orderBy([(t) => OrderingTerm.desc(t.pubDate)])).get();

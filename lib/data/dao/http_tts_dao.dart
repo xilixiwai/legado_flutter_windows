@@ -6,7 +6,7 @@ part 'http_tts_dao.g.dart';
 
 @DriftAccessor(tables: [HttpTTS])
 class HttpTtsDao extends DatabaseAccessor<AppDatabase> with _$HttpTtsDaoMixin {
-  HttpTtsDao(AppDatabase db) : super(db);
+  HttpTtsDao(super.db);
 
   Future<List<HttpTtsData>> getAllHttpTts() => select(httpTTS).get();
 

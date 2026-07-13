@@ -333,8 +333,9 @@ class _ReaderDrawerState extends State<ReaderDrawer>
     final viewport = _searchScrollController.position.viewportDimension;
     final offset = _searchScrollController.offset;
     if (target >= offset &&
-        target <= offset + viewport - _searchResultTileHeight)
+        target <= offset + viewport - _searchResultTileHeight) {
       return;
+    }
 
     _searchScrollController.animateTo(
       target,
@@ -410,11 +411,14 @@ class _ReaderDrawerState extends State<ReaderDrawer>
 
   /// 检查章节是否已缓存
   Future<bool> _isChapterCached(dynamic chapter) async {
-    if (widget.book == null || widget.cacheDao == null) return true;
+    if (widget.book == null || widget.cacheDao == null) {
+      return true;
+    }
     // 本地书籍默认已缓存
     if (widget.book!.origin == AppConstants.localOrigin ||
-        widget.book!.origin == AppConstants.localBookOrigin)
+        widget.book!.origin == AppConstants.localBookOrigin) {
       return true;
+    }
     // 在线书籍检查缓存（使用与 BookContentService 相同的 key 生成逻辑）
     final hash = md5
         .convert(utf8.encode('${widget.book!.bookUrl}|${chapter.url}'))

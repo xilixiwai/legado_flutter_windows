@@ -118,8 +118,14 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
           child: Text('选择一条规则用于本章节识别', style: TextStyle(fontSize: 13, color: Colors.grey[600])),
         ),
         Expanded(
-          child: ListView(
-            children: [
+          child: RadioGroup<String>(
+            groupValue: _activeRuleName,
+            onChanged: (name) {
+              if (name == null) return;
+              _selectRule(_globalRules.firstWhere((rule) => rule.name == name));
+            },
+            child: ListView(
+              children: [
               ..._globalRules.map((rule) => RadioListTile<String>(
                 title: Text(rule.name),
                 subtitle: rule.rule != null && rule.rule!.isNotEmpty
@@ -127,8 +133,6 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
                         style: const TextStyle(fontSize: 12, fontFamily: 'monospace'))
                     : null,
                 value: rule.name,
-                groupValue: _activeRuleName,
-                onChanged: (_) => _selectRule(rule),
                 secondary: Icon(
                   _activeRuleName == rule.name ? Icons.check_circle : Icons.circle_outlined,
                   color: _activeRuleName == rule.name ? Colors.green : Colors.grey,
@@ -150,7 +154,8 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
                 ),
               ),
               const SizedBox(height: 32),
-            ],
+              ],
+            ),
           ),
         ),
       ],

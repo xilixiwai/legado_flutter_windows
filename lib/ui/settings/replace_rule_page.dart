@@ -52,8 +52,8 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
       floatingActionButton: FloatingActionButton(
         heroTag: 'replace_rule_fab',
         onPressed: () => _addRule(),
-        child: const Icon(Icons.add),
         tooltip: '添加规则',
+        child: const Icon(Icons.add),
       ),
     );
   }
@@ -148,7 +148,7 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
 
         return ReorderableListView.builder(
           itemCount: provider.rules.length,
-          onReorder: (oldIndex, newIndex) {
+          onReorderItem: (oldIndex, newIndex) {
             context.read<ReplaceRuleProvider>().reorder(oldIndex, newIndex);
           },
           itemBuilder: (context, index) {
@@ -221,9 +221,9 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
       margin: const EdgeInsets.only(right: 4, top: 4),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Text(
         label,
@@ -264,6 +264,7 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
         builder: (_) => const ReplaceRuleEditPage(),
       ),
     ).then((_) {
+      if (!mounted) return;
       context.read<ReplaceRuleProvider>().loadRules();
     });
   }
@@ -275,6 +276,7 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
         builder: (_) => ReplaceRuleEditPage(rule: rule),
       ),
     ).then((_) {
+      if (!mounted) return;
       context.read<ReplaceRuleProvider>().loadRules();
     });
   }

@@ -281,8 +281,8 @@ class _ChapterListPageState extends State<ChapterListPage> {
       floatingActionButton: FloatingActionButton(
         heroTag: 'chapter_list_fab',
         onPressed: _scrollToCurrentChapter,
-        child: const Icon(Icons.my_location),
         tooltip: '跳转到当前章节',
+        child: const Icon(Icons.my_location),
       ),
     );
   }
@@ -406,7 +406,7 @@ class _ChapterListPageState extends State<ChapterListPage> {
     // 章标题：缩进显示
     return Container(
       color: isCurrent
-          ? Theme.of(context).primaryColor.withOpacity(0.08)
+          ? Theme.of(context).primaryColor.withValues(alpha: 0.08)
           : null,
       child: Material(
         color: Colors.transparent,

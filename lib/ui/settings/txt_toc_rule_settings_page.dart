@@ -442,9 +442,8 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
         Expanded(
           child: ReorderableListView.builder(
             itemCount: _rules.length,
-            onReorder: (oldIndex, newIndex) {
+            onReorderItem: (oldIndex, newIndex) {
               setState(() {
-                if (newIndex > oldIndex) newIndex--;
                 final item = _rules.removeAt(oldIndex);
                 _rules.insert(newIndex, item);
               });
@@ -504,7 +503,7 @@ class _RuleListTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontFamily: 'monospace',
-                  color: theme.colorScheme.primary.withOpacity(0.7),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.7),
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

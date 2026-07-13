@@ -3616,17 +3616,38 @@ class _ReadPageState extends State<ReadPage> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.share),
-                title: const Text('分享'),
-                onTap: () {
+                leading: const Icon(Icons.copy),
+                title: const Text('复制分享信息'),
+                onTap: () async {
                   Navigator.pop(context);
-                  // TODO: 分享功能
+                  await _copyShareInfo();
                 },
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _copyShareInfo() async {
+    final chapterTitle = _chapterCount > 0
+        ? _chapterTitle(_currentChapterIndex)
+        : '';
+    final chapterUrl = _onlineChapters != null &&
+            _currentChapterIndex < _onlineChapters!.length
+        ? _onlineChapters![_currentChapterIndex].url
+        : null;
+    final lines = [
+      widget.book.name,
+      if (chapterTitle.isNotEmpty) chapterTitle,
+      if (chapterUrl != null && chapterUrl.isNotEmpty) chapterUrl,
+    ];
+
+    await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已复制书籍与章节信息')),
     );
   }
 

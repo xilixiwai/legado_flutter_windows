@@ -30,12 +30,16 @@ if(NOT NUGET)
   endif()
 endif()
 
-add_custom_target(${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD ALL)
+set(WIL_TARGETS ${CMAKE_BINARY_DIR}/packages/Microsoft.Windows.ImplementationLibrary/build/native/Microsoft.Windows.ImplementationLibrary.targets)
+set(WEBVIEW_TARGETS ${CMAKE_BINARY_DIR}/packages/Microsoft.Web.WebView2/build/native/Microsoft.Web.WebView2.targets)
 add_custom_command(
-  TARGET ${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD PRE_BUILD
+  OUTPUT ${WIL_TARGETS} ${WEBVIEW_TARGETS}
   COMMAND ${NUGET} install Microsoft.Windows.ImplementationLibrary -Version ${WIL_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
   COMMAND ${NUGET} install Microsoft.Web.WebView2 -Version ${WEBVIEW_VERSION} -ExcludeVersion -OutputDirectory ${CMAKE_BINARY_DIR}/packages
   DEPENDS ${NUGET}
+)
+add_custom_target(${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD ALL
+  DEPENDS ${WIL_TARGETS} ${WEBVIEW_TARGETS}
 )
 
 add_library(${PLUGIN_NAME} SHARED
@@ -50,6 +54,7 @@ add_library(${PLUGIN_NAME} SHARED
   "util/rohelper.cc"
   "util/string_converter.cc"
 )
+add_dependencies(${PLUGIN_NAME} ${PROJECT_NAME}_DEPENDENCIES_DOWNLOAD)
 
 if(MSVC)
     target_compile_options(${PLUGIN_NAME} PRIVATE "/await")
@@ -80,8 +85,8 @@ target_compile_features(${PLUGIN_NAME} PUBLIC cxx_std_20) # For std::format supp
 
 set_target_properties(${PLUGIN_NAME} PROPERTIES CXX_VISIBILITY_PRESET hidden)
 
-target_link_libraries(${PLUGIN_NAME} PRIVATE ${CMAKE_BINARY_DIR}/packages/Microsoft.Web.WebView2/build/native/Microsoft.Web.WebView2.targets)
-target_link_libraries(${PLUGIN_NAME} PRIVATE ${CMAKE_BINARY_DIR}/packages/Microsoft.Windows.ImplementationLibrary/build/native/Microsoft.Windows.ImplementationLibrary.targets)
+target_link_libraries(${PLUGIN_NAME} PRIVATE ${WEBVIEW_TARGETS})
+target_link_libraries(${PLUGIN_NAME} PRIVATE ${WIL_TARGETS})
 
 target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
 target_include_directories(${PLUGIN_NAME} INTERFACE

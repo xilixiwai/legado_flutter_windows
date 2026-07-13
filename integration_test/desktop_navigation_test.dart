@@ -1,10 +1,12 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:legado_windows/config/app_constants.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/main.dart';
 import 'package:legado_windows/providers/book_detail_provider.dart';
@@ -37,6 +39,8 @@ void main() {
   testWidgets('starts and switches primary navigation sections', (tester) async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(database.close);
+    final localBook = await _insertLocalBook(database);
+    addTearDown(() => localBook.parent.delete(recursive: true));
 
     await tester.pumpWidget(
       MultiProvider(
@@ -63,6 +67,7 @@ void main() {
 
     expect(find.byType(BookshelfPage), findsOneWidget);
     expect(_navigationBar(tester).selectedIndex, 0);
+    expect(find.text('集成测试本地书'), findsOneWidget);
 
     await _selectDestination(tester, '发现');
     expect(find.byType(SearchPage), findsOneWidget);
@@ -85,3 +90,18 @@ Future<void> _selectDestination(WidgetTester tester, String label) async {
 
 NavigationBar _navigationBar(WidgetTester tester) =>
     tester.widget<NavigationBar>(find.byType(NavigationBar));
+
+Future<File> _insertLocalBook(AppDatabase database) async {
+  final directory = await Directory.systemTemp.createTemp('legado_integration_');
+  final file = File('${directory.path}${Platform.pathSeparator}sample.txt');
+  await file.writeAsString('第一章 开始\n这是集成测试正文。\n第二章 继续\n更多测试正文。');
+  await database.into(database.books).insert(
+    BooksCompanion.insert(
+      bookUrl: Value('${AppConstants.localScheme}${file.path}'),
+      name: const Value('集成测试本地书'),
+      author: const Value('测试作者'),
+      origin: const Value(AppConstants.localBookOrigin),
+    ),
+  );
+  return file;
+}

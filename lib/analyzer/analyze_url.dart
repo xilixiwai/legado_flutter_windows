@@ -30,8 +30,21 @@ class AnalyzeUrl {
     Map<String, String>? headers,
     int? page,
     Map<String, String>? searchParams,
+  }) : this._(
+         ruleUrl,
+         baseUrl: baseUrl,
+         headers: headers,
+         page: page,
+         searchParams: searchParams,
+       );
+
+  AnalyzeUrl._(
+    String ruleUrl, {
+    this._baseUrl,
+    Map<String, String>? headers,
+    int? page,
+    Map<String, String>? searchParams,
   }) : _url = ruleUrl,
-       _baseUrl = baseUrl,
        _headers = headers ?? {},
        _method = 'GET' {
     _parseUrl(page: page, searchParams: searchParams);

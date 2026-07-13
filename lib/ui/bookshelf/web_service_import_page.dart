@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:collection/collection.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/entities/book.dart';
@@ -18,7 +19,11 @@ class WebServiceImportPage extends StatefulWidget {
 }
 
 class _WebServiceImportPageState extends State<WebServiceImportPage> {
-  final _serverController = TextEditingController();
+  static const _defaultServerUrl = 'http://192.168.5.2:1122';
+  static const _serverUrlPreferenceKey = 'web_service_import_server_url';
+
+  final _serverController = TextEditingController(text: _defaultServerUrl);
+  final _bookSearchController = TextEditingController();
   WebServiceSnapshot? _snapshot;
   Set<String> _selectedSourceUrls = {};
   Set<int> _selectedBookIndexes = {};
@@ -26,21 +31,47 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
   bool _loading = false;
   bool _importing = false;
   String? _error;
+  String _bookQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreServerUrl();
+  }
 
   @override
   void dispose() {
     _serverController.dispose();
+    _bookSearchController.dispose();
     super.dispose();
   }
 
+  Future<void> _restoreServerUrl() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final savedUrl = preferences.getString(_serverUrlPreferenceKey);
+      if (!mounted || savedUrl == null || savedUrl.trim().isEmpty) return;
+      _serverController.text = savedUrl;
+    } catch (_) {}
+  }
+
+  Future<void> _saveServerUrl(String value) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_serverUrlPreferenceKey, value);
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
+    final database = context.read<AppDatabase>();
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final service = WebServiceImportService(context.read<AppDatabase>());
+      final service = WebServiceImportService(database);
       final snapshot = await service.fetchSnapshot(_serverController.text);
+      await _saveServerUrl(snapshot.serverUrl);
       if (!mounted) return;
       setState(() {
         _snapshot = snapshot;
@@ -53,6 +84,8 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
               index,
         };
         _sourceOverrides = {};
+        _bookQuery = '';
+        _bookSearchController.clear();
       });
     } catch (e, st) {
       LogHelper.error('读取 Web Service 失败', error: e, stackTrace: st);
@@ -73,6 +106,47 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
       }
     }
     return result.values.toList();
+  }
+
+  List<int> _onlineBookIndexes(WebServiceSnapshot snapshot) => [
+    for (var index = 0; index < snapshot.books.length; index++)
+      if (!WebServiceImportService.isLocalBook(snapshot.books[index])) index,
+  ];
+
+  List<int> _visibleBookIndexes(WebServiceSnapshot snapshot) {
+    final query = _bookQuery.trim().toLowerCase();
+    final indexes = _onlineBookIndexes(snapshot);
+    if (query.isEmpty) return indexes;
+    return indexes.where((index) {
+      final book = snapshot.books[index];
+      return book.name.toLowerCase().contains(query) ||
+          book.author.toLowerCase().contains(query) ||
+          book.bookUrl.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  void _toggleSources(WebServiceSnapshot snapshot) {
+    final urls = snapshot.sources.map((source) => source.bookSourceUrl).toSet();
+    final allSelected = urls.every(_selectedSourceUrls.contains);
+    setState(() {
+      if (allSelected) {
+        _selectedSourceUrls.removeAll(urls);
+      } else {
+        _selectedSourceUrls.addAll(urls);
+      }
+    });
+  }
+
+  void _toggleBooks(WebServiceSnapshot snapshot) {
+    final indexes = _onlineBookIndexes(snapshot);
+    final allSelected = indexes.every(_selectedBookIndexes.contains);
+    setState(() {
+      if (allSelected) {
+        _selectedBookIndexes.removeAll(indexes);
+      } else {
+        _selectedBookIndexes.addAll(indexes);
+      }
+    });
   }
 
   Future<void> _import() async {
@@ -198,61 +272,150 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
 
   Widget _buildSnapshot(WebServiceSnapshot snapshot) {
     final sources = _availableSources(snapshot);
-    return ListView(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Text(
-            '读取到 ${snapshot.sources.length} 个书源、${snapshot.books.length} 本书；本地文件 ${snapshot.localBookCount} 本将跳过',
+    final onlineIndexes = _onlineBookIndexes(snapshot);
+    final visibleIndexes = _visibleBookIndexes(snapshot);
+    final selectedSourceCount = snapshot.sources
+        .where((source) => _selectedSourceUrls.contains(source.bookSourceUrl))
+        .length;
+    final selectedBookCount = onlineIndexes
+        .where(_selectedBookIndexes.contains)
+        .length;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              '读取到 ${snapshot.sources.length} 个书源、${snapshot.books.length} 本书；本地文件 ${snapshot.localBookCount} 本将跳过',
+            ),
           ),
         ),
         if (snapshot.skippedSourceCount > 0 || snapshot.skippedBookCount > 0)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                '忽略无效记录：书源 ${snapshot.skippedSourceCount}，书籍 ${snapshot.skippedBookCount}',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ),
+        const SliverToBoxAdapter(child: Divider()),
+        SliverToBoxAdapter(
+          child: _buildSelectionHeader(
+            title: '书源',
+            selectedCount: selectedSourceCount,
+            totalCount: snapshot.sources.length,
+            onToggle: () => _toggleSources(snapshot),
+          ),
+        ),
+        SliverList.builder(
+          itemCount: snapshot.sources.length,
+          itemBuilder: (context, index) {
+            final source = snapshot.sources[index];
+            return CheckboxListTile(
+              value: _selectedSourceUrls.contains(source.bookSourceUrl),
+              onChanged: _importing
+                  ? null
+                  : (selected) {
+                      setState(() {
+                        if (selected ?? false) {
+                          _selectedSourceUrls.add(source.bookSourceUrl);
+                        } else {
+                          _selectedSourceUrls.remove(source.bookSourceUrl);
+                        }
+                      });
+                    },
+              title: Text(
+                source.bookSourceName.isEmpty
+                    ? source.bookSourceUrl
+                    : source.bookSourceName,
+              ),
+              subtitle: Text(
+                source.bookSourceUrl,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            );
+          },
+        ),
+        const SliverToBoxAdapter(child: Divider()),
+        SliverToBoxAdapter(
+          child: _buildSelectionHeader(
+            title: '在线书籍',
+            selectedCount: selectedBookCount,
+            totalCount: onlineIndexes.length,
+            onToggle: () => _toggleBooks(snapshot),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              controller: _bookSearchController,
+              enabled: !_importing,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: '筛选书名、作者或地址',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) => setState(() => _bookQuery = value),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Text(
-              '忽略无效记录：书源 ${snapshot.skippedSourceCount}，书籍 ${snapshot.skippedBookCount}',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              '显示 ${visibleIndexes.length} / ${onlineIndexes.length} 本在线书',
             ),
           ),
-        const Divider(),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Text('书源', style: TextStyle(fontWeight: FontWeight.bold)),
         ),
-        for (final source in snapshot.sources)
-          CheckboxListTile(
-            value: _selectedSourceUrls.contains(source.bookSourceUrl),
-            onChanged: _importing
-                ? null
-                : (selected) {
-                    setState(() {
-                      if (selected ?? false) {
-                        _selectedSourceUrls.add(source.bookSourceUrl);
-                      } else {
-                        _selectedSourceUrls.remove(source.bookSourceUrl);
-                      }
-                    });
-                  },
-            title: Text(
-              source.bookSourceName.isEmpty
-                  ? source.bookSourceUrl
-                  : source.bookSourceName,
-            ),
-            subtitle: Text(
-              source.bookSourceUrl,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            controlAffinity: ListTileControlAffinity.leading,
-          ),
-        const Divider(),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Text('在线书籍', style: TextStyle(fontWeight: FontWeight.bold)),
+        SliverList.builder(
+          itemCount: visibleIndexes.length,
+          itemBuilder: (context, listIndex) {
+            final index = visibleIndexes[listIndex];
+            return _buildBookTile(index, snapshot.books[index], sources);
+          },
         ),
-        for (var index = 0; index < snapshot.books.length; index++)
-          _buildBookTile(index, snapshot.books[index], sources),
       ],
+    );
+  }
+
+  Widget _buildSelectionHeader({
+    required String title,
+    required int selectedCount,
+    required int totalCount,
+    required VoidCallback onToggle,
+  }) {
+    final allSelected = totalCount > 0 && selectedCount == totalCount;
+    final partiallySelected = selectedCount > 0 && !allSelected;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '$title（已选 $selectedCount / $totalCount）',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          Checkbox(
+            value: allSelected
+                ? true
+                : partiallySelected
+                ? null
+                : false,
+            tristate: true,
+            onChanged: _importing || totalCount == 0 ? null : (_) => onToggle(),
+          ),
+          TextButton(
+            onPressed: _importing || totalCount == 0 ? null : onToggle,
+            child: Text(allSelected ? '取消全选' : '全选'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -300,7 +463,8 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
       ),
       isThreeLine: true,
       controlAffinity: ListTileControlAffinity.leading,
-      secondary: !local &&
+      secondary:
+          !local &&
               (match!.kind == WebServiceSourceMatchKind.ambiguous ||
                   override != null)
           ? IconButton(
@@ -350,7 +514,12 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
         _sourceOverrides.remove(index);
       } else {
         _sourceOverrides[index] = selected;
-        _selectedSourceUrls.add(selected);
+        if (_snapshot?.sources.any(
+              (source) => source.bookSourceUrl == selected,
+            ) ??
+            false) {
+          _selectedSourceUrls.add(selected);
+        }
       }
     });
   }

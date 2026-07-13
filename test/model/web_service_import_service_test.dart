@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/data/database/app_database.dart'
+    hide Book, BookSource;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/model/web_service_import_service.dart';
@@ -13,6 +17,22 @@ void main() {
       });
 
       expect(items.single['bookUrl'], 'https://example.com/book/1');
+    });
+
+    test('converts Android structured source rules and read config', () {
+      final source = WebServiceImportService.parseSourceItem({
+        'bookSourceUrl': 'https://example.com',
+        'ruleSearch': {'bookList': '.book'},
+        'ruleToc': {'chapterList': '.chapter'},
+      });
+      final book = WebServiceImportService.parseBookItem({
+        'bookUrl': 'https://example.com/book/1',
+        'readConfig': {'dailyChapters': 3, 'reverseToc': false},
+      });
+
+      expect(source.ruleSearch, contains('"bookList":".book"'));
+      expect(source.ruleToc, contains('"chapterList":".chapter"'));
+      expect(book.readConfig, contains('"dailyChapters":3'));
     });
 
     test('matches book source by bookUrlPattern before host', () {
@@ -68,5 +88,29 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'reads an enabled Web Service endpoint',
+      () async {
+        final serverUrl = Platform.environment['LEGADO_WEB_SERVICE_URL'];
+        final database = AppDatabase();
+        try {
+          final snapshot = await WebServiceImportService(
+            database,
+          ).fetchSnapshot(serverUrl!);
+
+          expect(snapshot.sources, isNotEmpty);
+          expect(snapshot.books, isNotEmpty);
+          expect(snapshot.skippedSourceCount, 0);
+          expect(snapshot.skippedBookCount, 0);
+        } finally {
+          await database.close();
+        }
+      },
+      skip: Platform.environment['LEGADO_WEB_SERVICE_URL'] == null
+          ? 'Set LEGADO_WEB_SERVICE_URL to enable Web Service regression.'
+          : false,
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
   });
 }

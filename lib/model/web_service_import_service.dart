@@ -57,7 +57,14 @@ class WebServiceImportResult {
 class WebServiceImportService {
   WebServiceImportService(this._database, {Dio? dio})
     : _bookDao = BookDao(_database),
-      _dio = dio ?? Dio();
+      _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 30),
+            ),
+          );
 
   final AppDatabase _database;
   final BookDao _bookDao;
@@ -79,7 +86,7 @@ class WebServiceImportService {
 
     for (final item in sourceItems) {
       try {
-        sources.add(_parseSource(item));
+        sources.add(parseSourceItem(item));
       } catch (e) {
         skippedSourceCount++;
         LogHelper.warning('Web Service 书源记录无效', error: e);
@@ -87,7 +94,7 @@ class WebServiceImportService {
     }
     for (final item in bookItems) {
       try {
-        books.add(_parseBook(item));
+        books.add(parseBookItem(item));
       } catch (e) {
         skippedBookCount++;
         LogHelper.warning('Web Service 书籍记录无效', error: e);
@@ -309,20 +316,32 @@ class WebServiceImportService {
     return host == null || host.isEmpty ? null : host;
   }
 
-  static Book _parseBook(Map<String, dynamic> json) {
+  static Book parseBookItem(Map<String, dynamic> json) {
     final value = Map<String, dynamic>.from(json);
     _normalizeInts(value, _bookIntFields);
     _normalizeBools(value, _bookBoolFields);
+    _encodeStructuredFields(value, _bookStructuredFields);
     value['bookUrl'] = value['bookUrl']?.toString() ?? '';
     return Book.fromJson(value);
   }
 
-  static BookSource _parseSource(Map<String, dynamic> json) {
+  static BookSource parseSourceItem(Map<String, dynamic> json) {
     final value = Map<String, dynamic>.from(json);
     _normalizeInts(value, _sourceIntFields);
     _normalizeBools(value, _sourceBoolFields);
+    _encodeStructuredFields(value, _sourceStructuredFields);
     value['bookSourceUrl'] = value['bookSourceUrl']?.toString() ?? '';
     return BookSource.fromJson(value);
+  }
+
+  static void _encodeStructuredFields(
+    Map<String, dynamic> value,
+    Set<String> keys,
+  ) {
+    for (final key in keys) {
+      final raw = value[key];
+      if (raw is Map || raw is List) value[key] = jsonEncode(raw);
+    }
   }
 
   static void _normalizeInts(Map<String, dynamic> value, Set<String> keys) {
@@ -395,6 +414,7 @@ class WebServiceImportService {
     'syncTime',
   };
   static const _bookBoolFields = {'canUpdate'};
+  static const _bookStructuredFields = {'readConfig', 'variable'};
   static const _sourceIntFields = {
     'bookSourceType',
     'customOrder',
@@ -406,5 +426,14 @@ class WebServiceImportService {
     'enabled',
     'enabledExplore',
     'enabledCookieJar',
+  };
+  static const _sourceStructuredFields = {
+    'ruleExplore',
+    'ruleSearch',
+    'ruleBookInfo',
+    'ruleToc',
+    'ruleContent',
+    'ruleReview',
+    'variable',
   };
 }

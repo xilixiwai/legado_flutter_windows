@@ -73,45 +73,6 @@ class BookChapterDao extends DatabaseAccessor<AppDatabase>
     });
   }
 
-  Future<void> replaceChapterUrls(String oldPrefix, String newPrefix) async {
-    final canContinueWithoutBoundary =
-        oldPrefix.endsWith('/') ||
-        oldPrefix.endsWith('?') ||
-        oldPrefix.endsWith('&') ||
-        oldPrefix.endsWith('#') ||
-        oldPrefix.endsWith(',');
-    final prefixMatch = canContinueWithoutBoundary
-        ? 'SUBSTR(%s, 1, LENGTH(?)) = ?'
-        : '''(%s = ? OR
-            (SUBSTR(%s, 1, LENGTH(?)) = ? AND
-             INSTR('/?#&,', SUBSTR(%s, LENGTH(?) + 1, 1)) > 0))''';
-    final bookUrlMatch = prefixMatch.replaceAll('%s', 'book_url');
-    final urlMatch = prefixMatch.replaceAll('%s', 'url');
-    final prefixVariables = canContinueWithoutBoundary
-        ? [Variable.withString(oldPrefix), Variable.withString(oldPrefix)]
-        : [
-            Variable.withString(oldPrefix),
-            Variable.withString(oldPrefix),
-            Variable.withString(oldPrefix),
-            Variable.withString(oldPrefix),
-          ];
-
-    await customUpdate(
-      'UPDATE chapters SET '
-      'url = CASE WHEN $urlMatch THEN ? || SUBSTR(url, LENGTH(?) + 1) ELSE url END, '
-      'book_url = ? || SUBSTR(book_url, LENGTH(?) + 1) '
-      'WHERE $bookUrlMatch',
-      variables: [
-        ...prefixVariables,
-        Variable.withString(newPrefix),
-        Variable.withString(oldPrefix),
-        Variable.withString(newPrefix),
-        Variable.withString(oldPrefix),
-        ...prefixVariables,
-      ],
-    );
-  }
-
   Future<List<BookChapterData>> searchChapters(
     String bookUrl,
     String keyword,

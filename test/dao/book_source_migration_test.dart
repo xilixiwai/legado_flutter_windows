@@ -178,6 +178,56 @@ void main() {
       );
     });
 
+    test('migrateBookSourceUrl supports delimiter-terminated prefixes', () async {
+      final cases = [
+        ['https://source.com/books/', 'https://new.com/books/', 'book1'],
+        ['https://source.com/books?', 'https://new.com/books?', 'id=1'],
+        [
+          'https://source.com/books?type=novel&',
+          'https://new.com/books?type=novel&',
+          'page=1',
+        ],
+        ['https://source.com/books#', 'https://new.com/books#', 'chapter-1'],
+        ['https://source.com/books,', 'https://new.com/books,', 'book1'],
+      ];
+
+      for (var index = 0; index < cases.length; index++) {
+        final oldPrefix = cases[index][0];
+        final newPrefix = cases[index][1];
+        final suffix = cases[index][2];
+        final oldUrl = '$oldPrefix$suffix';
+        final newUrl = '$newPrefix$suffix';
+
+        await db.into(db.books).insert(BooksCompanion.insert(
+          bookUrl: Value(oldUrl),
+          name: Value('Book $index'),
+          author: const Value('Author'),
+          tocUrl: Value(oldUrl),
+        ));
+        await db.into(db.chapters).insert(ChaptersCompanion.insert(
+          url: oldUrl,
+          title: 'Chapter $index',
+          baseUrl: oldUrl,
+          bookUrl: oldUrl,
+          index: index,
+        ));
+
+        await migration.migrateBookSourceUrl(oldPrefix, newPrefix);
+
+        final book = await (db.select(db.books)
+              ..where((table) => table.name.equals('Book $index')))
+            .getSingle();
+        expect(book.bookUrl, newUrl);
+        expect(book.tocUrl, newUrl);
+
+        final chapter = await (db.select(db.chapters)
+              ..where((table) => table.title.equals('Chapter $index')))
+            .getSingle();
+        expect(chapter.url, newUrl);
+        expect(chapter.bookUrl, newUrl);
+      }
+    });
+
     test('migrateBookSourceUrl should merge existing source cache safely', () async {
       const oldUrl = 'https://old-source.com';
       const newUrl = 'https://new-source.com';

@@ -67,5 +67,33 @@ void main() {
 
       expect(source, isNull);
     });
+
+    test('matches a single same-host source after exact checks', () {
+      final source = SourceUrlUtils.findByOrigin(
+        [
+          const BookSource(
+            bookSourceUrl: 'https://example.com/source',
+            bookSourceName: 'example',
+          ),
+        ],
+        'https://example.com/old-source',
+        (source) => source.bookSourceUrl,
+      );
+
+      expect(source?.bookSourceName, 'example');
+    });
+
+    test('does not guess when multiple same-host sources exist', () {
+      final source = SourceUrlUtils.findByOrigin(
+        [
+          const BookSource(bookSourceUrl: 'https://example.com/a'),
+          const BookSource(bookSourceUrl: 'https://example.com/b'),
+        ],
+        'https://example.com/old-source',
+        (source) => source.bookSourceUrl,
+      );
+
+      expect(source, isNull);
+    });
   });
 }

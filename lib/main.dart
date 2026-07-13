@@ -27,6 +27,7 @@ import 'providers/subscription_provider.dart';
 import 'ui/bookshelf/bookshelf_page.dart';
 import 'ui/bookshelf/batch_source_change_page.dart';
 import 'ui/bookshelf/group_management_page.dart';
+import 'ui/bookshelf/web_service_import_page.dart';
 import 'ui/search/search_page.dart';
 import 'ui/source/book_source_page.dart';
 import 'ui/settings/replace_rule_page.dart';
@@ -400,6 +401,19 @@ class _MainPageState extends State<MainPage> {
               onTap: () {
                 Navigator.pop(context);
                 _importFolder();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.lan),
+              title: const Text('导入 Web Service 数据'),
+              subtitle: const Text('书源、在线书籍和阅读进度'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const WebServiceImportPage(),
+                  ),
+                );
               },
             ),
             const SizedBox(height: 16),

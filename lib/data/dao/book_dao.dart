@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/books_table.dart';
+import '../entities/book.dart' as entity;
 
 part 'book_dao.g.dart';
 
@@ -23,6 +24,12 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   Future<void> insertOrUpdateBook(BooksCompanion book) async {
     await into(books).insertOnConflictUpdate(book);
   }
+
+  Future<void> insertOrUpdateEntity(entity.Book book) =>
+      insertOrUpdateBook(_toCompanion(book));
+
+  Future<List<entity.Book>> getAllBookEntities() async =>
+      (await getAllBooks()).map(_fromDbModel).toList();
 
   Future<bool> updateBook(BooksCompanion book) => update(books).replace(book);
 
@@ -94,4 +101,72 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     if (bookUrls.isEmpty) return [];
     return (select(books)..where((t) => t.bookUrl.isIn(bookUrls))).get();
   }
+
+  entity.Book _fromDbModel(Book book) => entity.Book(
+    bookUrl: book.bookUrl,
+    tocUrl: book.tocUrl,
+    origin: book.origin,
+    originName: book.originName,
+    name: book.name,
+    author: book.author,
+    kind: book.kind,
+    customTag: book.customTag,
+    coverUrl: book.coverUrl,
+    customCoverUrl: book.customCoverUrl,
+    intro: book.intro,
+    customIntro: book.customIntro,
+    charset: book.charset,
+    type: book.type,
+    group: book.group,
+    latestChapterTitle: book.latestChapterTitle,
+    latestChapterTime: book.latestChapterTime,
+    lastCheckTime: book.lastCheckTime,
+    lastCheckCount: book.lastCheckCount,
+    totalChapterNum: book.totalChapterNum,
+    durChapterTitle: book.durChapterTitle,
+    durChapterIndex: book.durChapterIndex,
+    durChapterPos: book.durChapterPos,
+    durChapterTime: book.durChapterTime,
+    wordCount: book.wordCount,
+    canUpdate: book.canUpdate,
+    order: book.order,
+    originOrder: book.originOrder,
+    variable: book.variable,
+    readConfig: book.readConfig,
+    syncTime: book.syncTime,
+  );
+
+  BooksCompanion _toCompanion(entity.Book book) => BooksCompanion.insert(
+    bookUrl: Value(book.bookUrl),
+    tocUrl: Value(book.tocUrl),
+    origin: Value(book.origin),
+    originName: Value(book.originName),
+    name: Value(book.name),
+    author: Value(book.author),
+    kind: Value(book.kind),
+    customTag: Value(book.customTag),
+    coverUrl: Value(book.coverUrl),
+    customCoverUrl: Value(book.customCoverUrl),
+    intro: Value(book.intro),
+    customIntro: Value(book.customIntro),
+    charset: Value(book.charset),
+    type: Value(book.type),
+    group: Value(book.group),
+    latestChapterTitle: Value(book.latestChapterTitle),
+    latestChapterTime: Value(book.latestChapterTime),
+    lastCheckTime: Value(book.lastCheckTime),
+    lastCheckCount: Value(book.lastCheckCount),
+    totalChapterNum: Value(book.totalChapterNum),
+    durChapterTitle: Value(book.durChapterTitle),
+    durChapterIndex: Value(book.durChapterIndex),
+    durChapterPos: Value(book.durChapterPos),
+    durChapterTime: Value(book.durChapterTime),
+    wordCount: Value(book.wordCount),
+    canUpdate: Value(book.canUpdate),
+    order: Value(book.order),
+    originOrder: Value(book.originOrder),
+    variable: Value(book.variable),
+    readConfig: Value(book.readConfig),
+    syncTime: Value(book.syncTime),
+  );
 }

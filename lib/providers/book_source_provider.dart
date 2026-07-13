@@ -56,6 +56,7 @@ class BookSourceProvider extends ChangeNotifier {
   }
 
   List<BookSource> get sources => _filteredSources;
+  List<BookSource> get allSources => List.unmodifiable(_sources);
   bool get isLoading => _isLoading;
   String get searchQuery => _searchQuery;
   String? get filterGroup => _filterGroup;
@@ -308,6 +309,19 @@ class BookSourceProvider extends ChangeNotifier {
       );
       await loadSources();
       return sources.length;
+    } catch (e) {
+      LogHelper.error('导入书源失败', error: e);
+      rethrow;
+    }
+  }
+
+  Future<int> importSources(List<BookSource> sources) async {
+    if (sources.isEmpty) return 0;
+    try {
+      final cleanSources = sources.map(_sanitizeSource).toList();
+      await _dao.importBookSources(cleanSources.map(_toCompanion).toList());
+      await loadSources();
+      return cleanSources.length;
     } catch (e) {
       LogHelper.error('导入书源失败', error: e);
       rethrow;

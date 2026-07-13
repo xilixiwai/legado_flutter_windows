@@ -41,6 +41,22 @@ class _ResourceUrlEntry {
 /// 无头 WebView 加载器
 /// 用于加载 JS 动态生成的内容
 class WebViewLoader {
+  static final Set<WebviewController> _activeControllers =
+      <WebviewController>{};
+  static int _cancelGeneration = 0;
+
+  /// 取消当前所有无头 WebView 请求。
+  static void cancelAll() {
+    _cancelGeneration++;
+    for (final controller in List<WebviewController>.of(_activeControllers)) {
+      try {
+        controller.dispose();
+      } catch (_) {}
+    }
+    _activeControllers.clear();
+    LogHelper.debug('[WebView] 已取消所有后台加载');
+  }
+
   /// 尝试使用 WebView 加载页面，失败时返回错误信息
   ///
   /// [url] - 要加载的 URL
@@ -93,7 +109,10 @@ class WebViewLoader {
 
       // 创建 WebView 控制器
       controller = WebviewController();
+      final generation = _cancelGeneration;
+      _activeControllers.add(controller);
       await controller.initialize();
+      if (_isCancelled(generation)) return null;
       await _configureController(controller, headers);
       await _installResourceSniffer(controller);
 
@@ -102,16 +121,24 @@ class WebViewLoader {
 
       // 等待页面加载完成
       await Future.delayed(waitForJs);
+      if (_isCancelled(generation)) return null;
       await _syncCookies(controller, url);
 
       // 获取 HTML 内容
-      final html = await _waitForStableHtml(controller, url, timeout: timeout);
+      final html = await _waitForStableHtml(
+        controller,
+        url,
+        timeout: timeout,
+        isCancelled: () => _isCancelled(generation),
+      );
+      if (_isCancelled(generation)) return null;
 
       final webJsResult = await _executeWebJs(
         controller,
         webJs,
         timeout: _webJsExecutionTimeout(waitForJs),
       );
+      if (_isCancelled(generation)) return null;
       final webJsValue = webJsResult.value;
       if (webJsValue != null && webJsValue.isNotEmpty) {
         final resourceHints = await _collectPageResourceUrls(controller);
@@ -125,7 +152,9 @@ class WebViewLoader {
           controller,
           url,
           timeout: _postWebJsSettleTimeout(waitForJs),
+          isCancelled: () => _isCancelled(generation),
         );
+        if (_isCancelled(generation)) return null;
         if (domHtml != null && domHtml.isNotEmpty) {
           effectiveHtml = domHtml;
           LogHelper.info('[WebView] webJs 后 DOM 已稳定，长度: ${domHtml.length}');
@@ -146,6 +175,7 @@ class WebViewLoader {
       LogHelper.error('[WebView] 加载失败: $url', error: e, stackTrace: stackTrace);
       return null;
     } finally {
+      if (controller != null) _activeControllers.remove(controller);
       // 清理资源
       try {
         controller?.dispose();
@@ -242,6 +272,7 @@ class WebViewLoader {
     WebviewController controller,
     String url, {
     required Duration timeout,
+    required bool Function() isCancelled,
   }) async {
     final deadline = DateTime.now().add(timeout);
     String? lastHtml;
@@ -249,6 +280,7 @@ class WebViewLoader {
     var attempt = 0;
 
     while (DateTime.now().isBefore(deadline)) {
+      if (isCancelled()) return lastHtml;
       attempt++;
       await _syncCookies(controller, url);
 
@@ -256,6 +288,7 @@ class WebViewLoader {
       if (html != null && html.isNotEmpty) {
         lastHtml = html;
         final challenge = await _isChallengePage(controller, html);
+        if (isCancelled()) return lastHtml;
         if (challenge && _hasUsablePageContent(html)) {
           LogHelper.info('[WebView] 检测到正文DOM，提前结束安全验证等待: $url');
           return html;
@@ -415,6 +448,7 @@ class WebViewLoader {
     WebviewController controller,
     String url, {
     required Duration timeout,
+    required bool Function() isCancelled,
   }) async {
     final deadline = DateTime.now().add(timeout);
     final minObserveUntil = DateTime.now().add(_minDomObserveDuration(timeout));
@@ -423,7 +457,9 @@ class WebViewLoader {
     var stableSamples = 0;
 
     while (DateTime.now().isBefore(deadline)) {
+      if (isCancelled()) return latestHtml;
       await Future.delayed(const Duration(milliseconds: 250));
+      if (isCancelled()) return latestHtml;
       await _syncCookies(controller, url);
 
       final html = await _getHtmlContent(controller);
@@ -443,6 +479,8 @@ class WebViewLoader {
     }
     return latestHtml;
   }
+
+  static bool _isCancelled(int generation) => generation != _cancelGeneration;
 
   @visibleForTesting
   static Duration postWebJsSettleTimeoutForTest(Duration waitForJs) {

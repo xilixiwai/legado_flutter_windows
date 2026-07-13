@@ -41,6 +41,7 @@ import '../../providers/replace_rule_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../model/chapter_preloader.dart';
 import '../../model/book_content.dart';
+import '../../loader/web_view_loader.dart';
 import '../../model/temp_progress_manager.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
@@ -501,6 +502,7 @@ class _ReadPageState extends State<ReadPage> {
     } catch (_) {}
 
     _preloader.clearCache();
+    WebViewLoader.cancelAll();
     final shouldStopTts =
         _ttsProvider.isPlaying ||
         _ttsProvider.isPaused ||

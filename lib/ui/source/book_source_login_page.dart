@@ -11,6 +11,7 @@ import '../../utils/source_login_info_store.dart';
 import '../../utils/source_login_script_runner.dart';
 import '../../utils/source_login_check_evaluator.dart';
 import '../../utils/source_login_url_resolver.dart';
+import '../../utils/source_login_header_store.dart';
 import '../../utils/text_sanitizer.dart';
 
 class BookSourceLoginPage extends StatefulWidget {
@@ -48,6 +49,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   String _currentUrl = '';
   bool _isSaving = false;
   bool _isCheckingLogin = false;
+  Future<bool?>? _loginCheckFuture;
   bool? _loginVerified;
   String? _loginCheckMessage;
   bool _canGoBack = false;
@@ -675,8 +677,22 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   Future<bool?> _checkLoginStatus({bool silent = false}) async {
     if (!SourceLoginCheckEvaluator.hasCheck(widget.source)) return null;
     if (!_hasWebViewLogin) return null;
-    if (!mounted || _isCheckingLogin) return _loginVerified;
+    if (!mounted) return _loginVerified;
+    final runningCheck = _loginCheckFuture;
+    if (_isCheckingLogin && runningCheck != null) {
+      return runningCheck;
+    }
 
+    final future = _performLoginStatusCheck(silent: silent);
+    _loginCheckFuture = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_loginCheckFuture, future)) _loginCheckFuture = null;
+    }
+  }
+
+  Future<bool?> _performLoginStatusCheck({required bool silent}) async {
     setState(() => _isCheckingLogin = true);
     try {
       final cookiesByHost = await _readWebViewCookiesByHost();
@@ -684,10 +700,17 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         cookiesByHost[_sourceHost()],
         cookiesByHost[_currentHost()],
       );
+      final savedHeaders = SourceLoginHeaderStore.headersForSourceUrl(
+        widget.source.bookSourceUrl,
+      );
+      final savedCookie = savedHeaders.entries
+          .where((entry) => entry.key.toLowerCase() == 'cookie')
+          .map((entry) => entry.value)
+          .firstWhere((value) => value.trim().isNotEmpty, orElse: () => '');
       final script = SourceLoginCheckEvaluator.buildWebViewScript(
         source: widget.source,
         currentUrl: _currentUrl,
-        cookie: cookie,
+        cookie: _mergeCookieStrings(cookie, savedCookie),
       );
       final result = await _controller.executeScript(script);
       final verified = SourceLoginCheckEvaluator.parseResult(result);
@@ -851,6 +874,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           final checkResult = await _checkLoginStatus(silent: false);
           if (_hasWebViewLogin &&
               SourceLoginCheckEvaluator.hasCheck(widget.source) &&
+              !_loginScriptAuthenticated(loginScriptResult) &&
               checkResult != true) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -863,7 +887,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  loginScriptResult?.savedLoginHeader == true
+                  _loginScriptAuthenticated(loginScriptResult)
                       ? '登录信息和请求头已保存'
                       : '登录表单已保存',
                 ),
@@ -891,6 +915,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       final checkResult = await _checkLoginStatus(silent: false);
       if (_hasWebViewLogin &&
           SourceLoginCheckEvaluator.hasCheck(widget.source) &&
+          !_loginScriptAuthenticated(loginScriptResult) &&
           checkResult != true) {
         if (mounted) {
           ScaffoldMessenger.of(
@@ -965,5 +990,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       LogHelper.warning('[登录] loginUi 保存时执行 login() 失败', error: e);
       return null;
     }
+  }
+
+  bool _loginScriptAuthenticated(SourceLoginScriptResult? result) {
+    return result?.savedLoginHeader == true || result?.savedLoginInfo == true;
   }
 }

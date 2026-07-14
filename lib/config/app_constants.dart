@@ -191,6 +191,7 @@ class BookshelfGrid {
 
   static const double aspectRatio = 0.7;
   static const double spacing = 8.0;
+  static const double minItemWidth = 120.0;
   static const int minColumns = 3;
   static const int maxColumns = 10;
 }

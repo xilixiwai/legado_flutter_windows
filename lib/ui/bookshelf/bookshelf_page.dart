@@ -173,18 +173,33 @@ class _BookshelfPageState extends State<BookshelfPage> {
 
   Widget _buildBookList(BookshelfProvider provider) {
     if (provider.viewMode == BookshelfView.grid) {
-      return GridView.builder(
-        padding: const EdgeInsets.all(8),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: provider.gridColumnCount,
-          childAspectRatio: BookshelfGrid.aspectRatio,
-          crossAxisSpacing: BookshelfGrid.spacing,
-          mainAxisSpacing: BookshelfGrid.spacing,
-        ),
-        itemCount: provider.books.length,
-        itemBuilder: (context, index) {
-          final book = provider.books[index];
-          return _buildBookGridItem(book);
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final contentWidth = (constraints.maxWidth - 16).clamp(
+            0.0,
+            double.infinity,
+          );
+          final maxColumnsByWidth =
+              ((contentWidth + BookshelfGrid.spacing) /
+                      (BookshelfGrid.minItemWidth + BookshelfGrid.spacing))
+                  .floor()
+                  .clamp(1, provider.gridColumnCount)
+                  .toInt();
+
+          return GridView.builder(
+            padding: const EdgeInsets.all(8),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: maxColumnsByWidth,
+              childAspectRatio: BookshelfGrid.aspectRatio,
+              crossAxisSpacing: BookshelfGrid.spacing,
+              mainAxisSpacing: BookshelfGrid.spacing,
+            ),
+            itemCount: provider.books.length,
+            itemBuilder: (context, index) {
+              final book = provider.books[index];
+              return _buildBookGridItem(book);
+            },
+          );
         },
       );
     }

@@ -79,6 +79,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   final Set<int> _preloadingChapterIndices = {};
   final Map<String, Uint8List> _decodedImageCache = {};
   final Map<String, Future<Uint8List?>> _decodedImageFutureCache = {};
+  static const int _maxDecodedImageCacheEntries = 24;
 
   // 菜单显示状态
   bool _showMenu = false;
@@ -1654,46 +1655,66 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   Future<Uint8List?> _loadDecodedImage(String encodedUrl) {
-    final cached = _decodedImageCache[encodedUrl];
-    if (cached != null) return Future.value(cached);
+    final cached = _decodedImageCache.remove(encodedUrl);
+    if (cached != null) {
+      _decodedImageCache[encodedUrl] = cached;
+      return Future.value(cached);
+    }
 
-    return _decodedImageFutureCache.putIfAbsent(encodedUrl, () async {
-      try {
-        final dio = DioHelper.create();
-        final response = await dio.get<List<int>>(
-          encodedUrl,
-          options: Options(
-            responseType: ResponseType.bytes,
-            headers: _getHeadersForUrl(encodedUrl),
-          ),
-        );
-        final data = response.data;
-        if (data == null || data.isEmpty) {
-          _decodedImageFutureCache.remove(encodedUrl);
-          return null;
-        }
-        final decoded = BookContentService.decodeImageBytes(
-          source: widget.source,
-          book: widget.book,
-          imageUrl: encodedUrl,
-          bytes: Uint8List.fromList(data),
-        );
-        if (decoded != null && decoded.isNotEmpty) {
-          _decodedImageCache[encodedUrl] = decoded;
-        } else {
+    final inFlight = _decodedImageFutureCache[encodedUrl];
+    if (inFlight != null) return inFlight;
+
+    final request = _fetchDecodedImage(encodedUrl);
+    _decodedImageFutureCache[encodedUrl] = request;
+    unawaited(
+      request.whenComplete(() {
+        if (identical(_decodedImageFutureCache[encodedUrl], request)) {
           _decodedImageFutureCache.remove(encodedUrl);
         }
-        return decoded;
-      } catch (e, stackTrace) {
-        LogHelper.warning(
-          '[漫画阅读器] imageDecode 图片请求失败: $encodedUrl',
-          error: e,
-          stackTrace: stackTrace,
-        );
-        _decodedImageFutureCache.remove(encodedUrl);
-        return null;
-      }
-    });
+      }),
+    );
+    return request;
+  }
+
+  Future<Uint8List?> _fetchDecodedImage(String encodedUrl) async {
+    try {
+      final dio = DioHelper.create();
+      final response = await dio.get<List<int>>(
+        encodedUrl,
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: _getHeadersForUrl(encodedUrl),
+        ),
+      );
+      final data = response.data;
+      if (data == null || data.isEmpty) return null;
+
+      final decoded = BookContentService.decodeImageBytes(
+        source: widget.source,
+        book: widget.book,
+        imageUrl: encodedUrl,
+        bytes: Uint8List.fromList(data),
+      );
+      if (decoded == null || decoded.isEmpty) return null;
+
+      _cacheDecodedImage(encodedUrl, decoded);
+      return decoded;
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[漫画阅读器] imageDecode 图片请求失败: $encodedUrl',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  void _cacheDecodedImage(String encodedUrl, Uint8List decoded) {
+    _decodedImageCache.remove(encodedUrl);
+    _decodedImageCache[encodedUrl] = decoded;
+    while (_decodedImageCache.length > _maxDecodedImageCacheEntries) {
+      _decodedImageCache.remove(_decodedImageCache.keys.first);
+    }
   }
 
   String _encodeImageUrl(String url) {

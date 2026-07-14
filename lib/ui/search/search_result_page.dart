@@ -13,12 +13,16 @@ import '../widgets/source_decoded_image.dart';
 class SearchResultPage extends StatefulWidget {
   final List<SearchBook> results;
   final bool isLoading;
+  final bool hasMore;
+  final String? errorMessage;
   final VoidCallback? onLoadMore;
 
   const SearchResultPage({
     super.key,
     required this.results,
     this.isLoading = false,
+    this.hasMore = true,
+    this.errorMessage,
     this.onLoadMore,
   });
 
@@ -46,7 +50,9 @@ class _SearchResultPageState extends State<SearchResultPage> {
     if (!_scrollController.hasClients) return;
     final maxExtent = _scrollController.position.maxScrollExtent;
     if (maxExtent <= 0) return; // 内容不足一屏，无需加载更多
-    if (_scrollController.position.pixels >= maxExtent - 200) {
+    if (!widget.isLoading &&
+        widget.hasMore &&
+        _scrollController.position.pixels >= maxExtent - 200) {
       widget.onLoadMore?.call();
     }
   }
@@ -56,7 +62,13 @@ class _SearchResultPageState extends State<SearchResultPage> {
     return Column(
       children: [
         _buildToolbar(),
-        Expanded(child: _isGridView ? _buildGridView() : _buildListView()),
+        Expanded(
+          child: widget.results.isEmpty && !widget.isLoading
+              ? _buildEmptyState()
+              : _isGridView
+              ? _buildGridView()
+              : _buildListView(),
+        ),
       ],
     );
   }
@@ -91,15 +103,10 @@ class _SearchResultPageState extends State<SearchResultPage> {
   Widget _buildListView() {
     return ListView.builder(
       controller: _scrollController,
-      itemCount: widget.results.length + (widget.isLoading ? 1 : 0),
+      itemCount: widget.results.length + _footerItemCount,
       itemBuilder: (context, index) {
         if (index == widget.results.length) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(AppSpacing.lg),
-              child: CircularProgressIndicator(),
-            ),
-          );
+          return _buildLoadMoreFooter();
         }
 
         return _buildListItem(widget.results[index]);
@@ -117,14 +124,73 @@ class _SearchResultPageState extends State<SearchResultPage> {
         crossAxisSpacing: BookshelfGrid.spacing,
         mainAxisSpacing: BookshelfGrid.spacing,
       ),
-      itemCount: widget.results.length + (widget.isLoading ? 1 : 0),
+      itemCount: widget.results.length + _footerItemCount,
       itemBuilder: (context, index) {
         if (index == widget.results.length) {
-          return const Center(child: CircularProgressIndicator());
+          return _buildLoadMoreFooter(compact: true);
         }
 
         return _buildGridItem(widget.results[index]);
       },
+    );
+  }
+
+  int get _footerItemCount =>
+      widget.isLoading || (!widget.hasMore && widget.results.isNotEmpty)
+      ? 1
+      : 0;
+
+  Widget _buildLoadMoreFooter({bool compact = false}) {
+    if (widget.isLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(AppSpacing.lg),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 8 : AppSpacing.lg),
+        child: Text(
+          '已加载全部结果',
+          style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    final hasError = widget.errorMessage != null;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            hasError ? Icons.error_outline : Icons.search_off,
+            size: 56,
+            color: Colors.grey,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            hasError ? '搜索失败' : '未找到匹配书籍',
+            style: const TextStyle(fontSize: 16, color: Colors.grey),
+          ),
+          if (hasError) ...[
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                widget.errorMessage!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

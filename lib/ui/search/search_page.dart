@@ -46,7 +46,7 @@ class _SearchPageState extends State<SearchPage> {
     return Consumer<SearchProvider>(
       builder: (context, provider, child) {
         // 有搜索结果时显示结果页
-        if (provider.searchResults.isNotEmpty || provider.isSearching) {
+        if (provider.currentKeyword.isNotEmpty || provider.isSearching) {
           if (provider.isSearching && provider.searchResults.isEmpty) {
             return const Center(
               child: Column(
@@ -63,6 +63,8 @@ class _SearchPageState extends State<SearchPage> {
           return SearchResultPage(
             results: provider.searchResults,
             isLoading: provider.isSearching,
+            hasMore: provider.hasMore,
+            errorMessage: provider.errorMessage,
             onLoadMore: () => _loadMore(),
           );
         }

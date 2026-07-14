@@ -68,7 +68,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // 防抖相关
   Timer? _debounceTimer;
+  Timer? _viewportReanchorTimer;
   bool _isDisposed = false;
+  double _lastViewportWidth = 0;
+
+  static const Duration _viewportReanchorDelay = Duration(milliseconds: 140);
 
   // 章节图片缓存
   final Map<int, List<String>> _chapterImageCache = {};
@@ -165,6 +169,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     _saveProgressSync();
     _isDisposed = true;
     _debounceTimer?.cancel();
+    _viewportReanchorTimer?.cancel();
     _autoPageTimer?.cancel();
     _progressSaveTimer?.cancel();
     final oldHorizontal = _horizontalPageController;
@@ -694,6 +699,38 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     );
   }
 
+  /// 垂直模式的图片项高度依赖窗口宽度；缩放完成后按当前页重新定位。
+  void _scheduleViewportReanchor(double viewportWidth) {
+    if (!viewportWidth.isFinite || viewportWidth <= 0) return;
+    if ((viewportWidth - _lastViewportWidth).abs() < 0.5) return;
+
+    _lastViewportWidth = viewportWidth;
+    if (_pageMode != MangaPageMode.verticalScroll || _imageUrls.isEmpty) {
+      return;
+    }
+
+    _viewportReanchorTimer?.cancel();
+    _viewportReanchorTimer = Timer(_viewportReanchorDelay, () {
+      if (_isDisposed ||
+          !mounted ||
+          _pageMode != MangaPageMode.verticalScroll ||
+          _imageUrls.isEmpty ||
+          _verticalScrollController?.hasClients != true) {
+        return;
+      }
+
+      final targetPage = _currentPageIndex.clamp(0, _imageUrls.length - 1);
+      final itemHeight = viewportWidth / MangaDefaults.imageAspectRatio + 4;
+      final controller = _verticalScrollController!;
+      controller.jumpTo(
+        (itemHeight * targetPage).clamp(
+          0.0,
+          controller.position.maxScrollExtent,
+        ),
+      );
+    });
+  }
+
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
       final delta = event.scrollDelta.dy;
@@ -987,17 +1024,22 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         onPointerSignal: _handlePointerSignal,
         child: Scaffold(
           backgroundColor: Colors.black,
-          body: Stack(
-            children: [
-              // 主内容区域
-              _buildBody(),
-              // 顶部菜单
-              if (_showMenu) _buildTopBar(),
-              if (_showMenu && !_isLoading && _errorMessage == null)
-                _buildZoomRail(),
-              // 底部菜单
-              if (_showMenu) _buildBottomBar(),
-            ],
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              _scheduleViewportReanchor(constraints.maxWidth);
+              return Stack(
+                children: [
+                  // 主内容区域
+                  _buildBody(),
+                  // 顶部菜单
+                  if (_showMenu) _buildTopBar(),
+                  if (_showMenu && !_isLoading && _errorMessage == null)
+                    _buildZoomRail(),
+                  // 底部菜单
+                  if (_showMenu) _buildBottomBar(),
+                ],
+              );
+            },
           ),
         ),
       ),

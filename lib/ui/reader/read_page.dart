@@ -348,7 +348,9 @@ class _ReadPageState extends State<ReadPage> {
   String _currentContent = ''; // 当前章节已清洗的文本（用于窗口缩放重排）
   double _lastPageWidth = 0; // 上次分页时的窗口宽度
   double _lastPageHeight = 0; // 上次分页时的窗口高度
-  bool _pendingReflow = false; // 防止重复排版的标记
+  Timer? _reflowDebounceTimer;
+  Size? _pendingReflowSize;
+  static const Duration _reflowDebounceDuration = Duration(milliseconds: 180);
   final Map<int, int> _chapterPagePositions = {};
   final Map<int, int> _chapterStartOffsets = {};
   final Map<String, _BoundaryPreview> _boundaryPreviewPages = {};
@@ -496,6 +498,7 @@ class _ReadPageState extends State<ReadPage> {
     _isBatchLoadingCancelled = true;
     _chapterLoadGeneration++;
     _batchLoadCanceller?.complete();
+    _cancelPendingReflow();
     _endReadingSession();
 
     // 使用同步方式保存进度，确保退出时进度被持久化
@@ -1329,7 +1332,7 @@ class _ReadPageState extends State<ReadPage> {
     });
 
     try {
-      _pendingReflow = false;
+      _cancelPendingReflow();
       _currentContent = '';
       final chapterTitle = _chapterTitle(_currentChapterIndex);
       final encoding = _encodingFromCharset(_currentCharset);
@@ -2086,52 +2089,86 @@ class _ReadPageState extends State<ReadPage> {
     });
   }
 
-  /// 窗口缩放时重新排版当前章节，保持阅读进度
-  void _reflowPages() {
-    if (_currentContent.isEmpty || _currentChapterIndex >= _chapterCount) {
-      _pendingReflow = false;
-      return;
-    }
-    if (_chapterCount == 0) {
-      _pendingReflow = false;
-      return;
-    }
-
-    final size = MediaQuery.of(context).size;
-    if (size.width == _lastPageWidth && size.height == _lastPageHeight) {
-      _pendingReflow = false;
+  /// 窗口缩放时延迟重新排版，避免拖动期间反复执行同步分页。
+  void _scheduleReflow(Size size) {
+    if (_isLoading ||
+        _currentContent.isEmpty ||
+        _pages.isEmpty ||
+        size.width <= 0 ||
+        size.height <= 0) {
       return;
     }
 
-    final anchorOffset = _currentPageStartOffset();
-    final chapterTitle = _chapterTitle(_currentChapterIndex);
-
-    _pageProvider = page.PageProvider(
-      config: _config,
-      pageWidth: size.width,
-      pageHeight: size.height,
-    );
-
-    final pages = _pageProvider.paginate(
-      content: _currentContent,
-      chapterIndex: _currentChapterIndex,
-      chapterTitle: chapterTitle,
-    );
-
-    if (!mounted) {
-      _pendingReflow = false;
+    if ((size.width - _lastPageWidth).abs() < 0.5 &&
+        (size.height - _lastPageHeight).abs() < 0.5) {
       return;
     }
 
-    setState(() {
-      _lastPageWidth = size.width;
-      _lastPageHeight = size.height;
-      _pages = pages;
-      _currentPageIndex = _pageIndexForOffset(anchorOffset, pages);
-      _updateBookmarkState();
+    if (_pendingReflowSize == size && _reflowDebounceTimer?.isActive == true) {
+      return;
+    }
 
-      _pendingReflow = false;
+    _pendingReflowSize = size;
+    _reflowDebounceTimer?.cancel();
+    _reflowDebounceTimer = Timer(_reflowDebounceDuration, () {
+      _reflowDebounceTimer = null;
+      if (!mounted) return;
+
+      final targetSize = _pendingReflowSize;
+      _pendingReflowSize = null;
+      if (targetSize == null) {
+        return;
+      }
+      _reflowPages(targetSize);
     });
+  }
+
+  void _cancelPendingReflow() {
+    _reflowDebounceTimer?.cancel();
+    _reflowDebounceTimer = null;
+    _pendingReflowSize = null;
+  }
+
+  /// 窗口缩放结束后重新排版当前章节，保持阅读进度。
+  void _reflowPages(Size size) {
+    try {
+      if (_currentContent.isEmpty ||
+          _chapterCount == 0 ||
+          _currentChapterIndex >= _chapterCount) {
+        return;
+      }
+
+      if ((size.width - _lastPageWidth).abs() < 0.5 &&
+          (size.height - _lastPageHeight).abs() < 0.5) {
+        return;
+      }
+
+      final anchorOffset = _currentPageStartOffset();
+      final chapterTitle = _chapterTitle(_currentChapterIndex);
+      final pageProvider = page.PageProvider(
+        config: _config,
+        pageWidth: size.width,
+        pageHeight: size.height,
+      );
+      final pages = pageProvider.paginate(
+        content: _currentContent,
+        chapterIndex: _currentChapterIndex,
+        chapterTitle: chapterTitle,
+      );
+
+      if (!mounted || pages.isEmpty) return;
+
+      setState(() {
+        _pageProvider = pageProvider;
+        _lastPageWidth = size.width;
+        _lastPageHeight = size.height;
+        _pages = pages;
+        _currentPageIndex = _pageIndexForOffset(anchorOffset, pages);
+        _updateBookmarkState();
+      });
+    } catch (e, stackTrace) {
+      LogHelper.warning('[Reader] 窗口缩放重排失败', error: e, stackTrace: stackTrace);
+    }
   }
 
   Future<void>? _pendingSave; // 用于串行化进度保存
@@ -2505,20 +2542,6 @@ class _ReadPageState extends State<ReadPage> {
 
   @override
   Widget build(BuildContext context) {
-    // 窗口尺寸变化时触发重新排版
-    if (!_isLoading &&
-        _currentContent.isNotEmpty &&
-        _pages.isNotEmpty &&
-        !_pendingReflow) {
-      final size = MediaQuery.of(context).size;
-      if (size.width != _lastPageWidth || size.height != _lastPageHeight) {
-        _pendingReflow = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _reflowPages();
-        });
-      }
-    }
-
     return Focus(
       focusNode: _focusNode,
       onKeyEvent: _handleKeyEvent,
@@ -2531,6 +2554,7 @@ class _ReadPageState extends State<ReadPage> {
             if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
               return const SizedBox.shrink();
             }
+            _scheduleReflow(Size(constraints.maxWidth, constraints.maxHeight));
             return GestureDetector(
               onTap: _toggleMenu,
               behavior: HitTestBehavior.translucent,

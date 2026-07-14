@@ -115,9 +115,6 @@ class _ReadViewState extends State<ReadView>
       vsync: this,
       duration: const Duration(milliseconds: 380),
     );
-    _animController!.addListener(() {
-      if (mounted) setState(() {});
-    });
     _animController!.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
         _onAnimComplete();
@@ -616,11 +613,16 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _onAnimComplete() {
-    _isAnimating = false;
-    _animController?.reset();
-    _animFromPage = null;
-    _animToPage = null;
-    if (_isForward) {
+    if (!mounted) return;
+
+    final forward = _isForward;
+    setState(() {
+      _isAnimating = false;
+      _animFromPage = null;
+      _animToPage = null;
+    });
+
+    if (forward) {
       final callback = widget.onNextPage;
       if (callback != null) unawaited(Future.sync(callback));
     } else {
@@ -630,17 +632,22 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _startAnimation(TextPage toPage, bool forward) {
+    final controller = _animController;
+    if (controller == null) return;
+
     LogHelper.debug(
       '[动画] 开始翻页动画: style=${widget.flipStyle}, forward=$forward',
       module: DebugFlags.pageFlipKey,
     );
-    _animController?.duration = _animationDuration(widget.flipStyle);
-    _animFromPage = widget.page;
-    _animToPage = toPage;
-    _isForward = forward;
-    _isAnimating = true;
-    _animController?.reset();
-    _animController?.forward();
+    controller.duration = _animationDuration(widget.flipStyle);
+    controller.reset();
+    setState(() {
+      _animFromPage = widget.page;
+      _animToPage = toPage;
+      _isForward = forward;
+      _isAnimating = true;
+    });
+    controller.forward();
   }
 
   Duration _animationDuration(PageFlipStyle style) {
@@ -686,7 +693,7 @@ class _ReadViewState extends State<ReadView>
         toPage: _animToPage!,
         config: widget.config,
         backgroundImage: widget.backgroundImage,
-        progress: _animController?.value ?? 0,
+        animation: _animController!,
         style: widget.flipStyle,
         isForward: _isForward,
         currentLineIndex: _currentLineIndex,
@@ -1009,7 +1016,7 @@ class _AnimationPainter extends CustomPainter {
   final TextPage toPage;
   final ReadConfig config;
   final ui.Image? backgroundImage;
-  final double progress;
+  final Animation<double> animation;
   final PageFlipStyle style;
   final bool isForward;
   final int currentLineIndex;
@@ -1024,12 +1031,12 @@ class _AnimationPainter extends CustomPainter {
   final int searchHighlightVersion;
   final int pageStartOffset;
 
-  const _AnimationPainter({
+  _AnimationPainter({
     required this.fromPage,
     required this.toPage,
     required this.config,
     this.backgroundImage,
-    required this.progress,
+    required this.animation,
     required this.style,
     required this.isForward,
     this.currentLineIndex = -1,
@@ -1043,7 +1050,9 @@ class _AnimationPainter extends CustomPainter {
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
-  });
+  }) : super(repaint: animation);
+
+  double get progress => animation.value;
 
   TextPagePainter _makePainter(TextPage page, {int lineIdx = -1}) {
     return TextPagePainter(
@@ -1328,9 +1337,23 @@ class _AnimationPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AnimationPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
+    return oldDelegate.animation != animation ||
         oldDelegate.fromPage != fromPage ||
         oldDelegate.toPage != toPage ||
-        oldDelegate.searchHighlightVersion != searchHighlightVersion;
+        oldDelegate.config != config ||
+        oldDelegate.backgroundImage != backgroundImage ||
+        oldDelegate.style != style ||
+        oldDelegate.isForward != isForward ||
+        oldDelegate.currentLineIndex != currentLineIndex ||
+        oldDelegate.selectionStartLine != selectionStartLine ||
+        oldDelegate.selectionStartChar != selectionStartChar ||
+        oldDelegate.selectionEndLine != selectionEndLine ||
+        oldDelegate.selectionEndChar != selectionEndChar ||
+        oldDelegate.selectionColor != selectionColor ||
+        oldDelegate.searchKeyword != searchKeyword ||
+        oldDelegate.searchHitStartOffset != searchHitStartOffset ||
+        oldDelegate.searchHitEndOffset != searchHitEndOffset ||
+        oldDelegate.searchHighlightVersion != searchHighlightVersion ||
+        oldDelegate.pageStartOffset != pageStartOffset;
   }
 }

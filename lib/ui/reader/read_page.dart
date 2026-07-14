@@ -3005,129 +3005,123 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 左侧导航面板覆盖层（半透明背景 + ReaderDrawer）
   Widget _buildNavigationOverlay() {
-    final drawerWidth = (MediaQuery.of(context).size.width * 0.82)
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final preferredDrawerWidth = (screenWidth * 0.82)
         .clamp(280.0, 420.0)
         .toDouble();
+    final drawerWidth = preferredDrawerWidth.clamp(0.0, screenWidth).toDouble();
 
-    return GestureDetector(
-      onTap: () => setState(() {
-        _showNavigationPanel = false;
-      }),
-      child: Container(
-        color: Colors.black26,
-        child: Row(
-          children: [
-            SizedBox(
-              width: drawerWidth,
-              child: ReaderDrawer(
-                key: _drawerKey,
-                chapters: _onlineChapters ?? _chapters,
-                currentChapterIndex: _currentChapterIndex,
-                bookmarks: _bookmarks,
-                book: widget.book,
-                chapterWordCounts: _chapterWordCounts,
-                cacheDao: _cacheDao,
-                initialTab: _navInitialTab,
-                initialSearchKeyword: _navSearchKeyword,
-                initialSearchResults: _searchSession?.hits ?? [],
-                initialSearchDone: _searchSession?.isDone ?? true,
-                onSearchResultsChanged: (results, isDone, keyword) {
-                  if (_searchSession == null ||
-                      _searchSession!.keyword != keyword) {
-                    _searchSession = SearchSession(keyword);
-                  }
-                  _searchSession!.hits.clear();
-                  _searchSession!.hits.addAll(results);
-                  if (isDone) _searchSession!.markDone();
-                  _navSearchKeyword = keyword;
-                },
-                onClose: () => setState(() {
-                  _showNavigationPanel = false;
-                }),
-                onChapterTap: (index) {
-                  _saveCurrentPosition();
-                  // 如果是卷标题，自动跳到该卷下的第一章
-                  int targetIndex = index;
-                  if (_onlineChapters != null) {
-                    // 在线书源
-                    if (index < _onlineChapters!.length &&
-                        _onlineChapters![index].isVolume) {
-                      for (
-                        int i = index + 1;
-                        i < _onlineChapters!.length;
-                        i++
-                      ) {
-                        if (!_onlineChapters![i].isVolume) {
-                          targetIndex = i;
-                          break;
-                        }
-                      }
-                    }
-                  } else {
-                    // 本地书籍
-                    if (index < _chapters.length && _chapters[index].isVolume) {
-                      for (int i = index + 1; i < _chapters.length; i++) {
-                        if (!_chapters[i].isVolume) {
-                          targetIndex = i;
-                          break;
-                        }
+    return Container(
+      color: Colors.black26,
+      child: Row(
+        children: [
+          SizedBox(
+            width: drawerWidth,
+            child: ReaderDrawer(
+              key: _drawerKey,
+              chapters: _onlineChapters ?? _chapters,
+              currentChapterIndex: _currentChapterIndex,
+              bookmarks: _bookmarks,
+              book: widget.book,
+              chapterWordCounts: _chapterWordCounts,
+              cacheDao: _cacheDao,
+              initialTab: _navInitialTab,
+              initialSearchKeyword: _navSearchKeyword,
+              initialSearchResults: _searchSession?.hits ?? [],
+              initialSearchDone: _searchSession?.isDone ?? true,
+              onSearchResultsChanged: (results, isDone, keyword) {
+                if (_searchSession == null ||
+                    _searchSession!.keyword != keyword) {
+                  _searchSession = SearchSession(keyword);
+                }
+                _searchSession!.hits.clear();
+                _searchSession!.hits.addAll(results);
+                if (isDone) _searchSession!.markDone();
+                _navSearchKeyword = keyword;
+              },
+              onClose: () => setState(() {
+                _showNavigationPanel = false;
+              }),
+              onChapterTap: (index) {
+                _saveCurrentPosition();
+                // 如果是卷标题，自动跳到该卷下的第一章
+                int targetIndex = index;
+                if (_onlineChapters != null) {
+                  // 在线书源
+                  if (index < _onlineChapters!.length &&
+                      _onlineChapters![index].isVolume) {
+                    for (int i = index + 1; i < _onlineChapters!.length; i++) {
+                      if (!_onlineChapters![i].isVolume) {
+                        targetIndex = i;
+                        break;
                       }
                     }
                   }
-                  // 延迟到下一帧执行，确保布局完成
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!mounted) return;
-                    setState(() {
-                      _showNavigationPanel = false;
-                      _currentChapterIndex = targetIndex;
-                      _currentPageIndex = 0;
-                    });
-                    _loadChapterContent();
-                  });
-                },
-                onBookmarkTap: _jumpToBookmark,
-                onBookmarkDelete: (int id) async {
-                  final provider = context.read<BookmarkProvider>();
-                  await provider.deleteBookmark(id);
-                  await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
-                  setState(() {
-                    _bookmarks = provider.bookmarks;
-                    _updateBookmarkState();
-                  });
-                },
-                onSearchIncremental:
-                    (keyword, onBatch, onDone, isCancelled) async {
-                      final tag = LogHelper.beginSearchSession(keyword);
-                      await _searchAllChaptersIncremental(
-                        keyword,
-                        onBatch,
-                        onDone,
-                        isCancelled,
-                        searchTag: tag,
-                      );
-                    },
-                onSearchHitTap: (hit, keyword) {
-                  setState(() {
-                    if (keyword.isNotEmpty) {
-                      _currentSearchKeyword = keyword;
+                } else {
+                  // 本地书籍
+                  if (index < _chapters.length && _chapters[index].isVolume) {
+                    for (int i = index + 1; i < _chapters.length; i++) {
+                      if (!_chapters[i].isVolume) {
+                        targetIndex = i;
+                        break;
+                      }
                     }
-                    _searchHighlightVersion++;
+                  }
+                }
+                // 延迟到下一帧执行，确保布局完成
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) return;
+                  setState(() {
+                    _showNavigationPanel = false;
+                    _currentChapterIndex = targetIndex;
+                    _currentPageIndex = 0;
                   });
-                  _jumpToSearchHit(hit);
-                },
-              ),
+                  _loadChapterContent();
+                });
+              },
+              onBookmarkTap: _jumpToBookmark,
+              onBookmarkDelete: (int id) async {
+                final provider = context.read<BookmarkProvider>();
+                await provider.deleteBookmark(id);
+                await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
+                setState(() {
+                  _bookmarks = provider.bookmarks;
+                  _updateBookmarkState();
+                });
+              },
+              onSearchIncremental:
+                  (keyword, onBatch, onDone, isCancelled) async {
+                    final tag = LogHelper.beginSearchSession(keyword);
+                    await _searchAllChaptersIncremental(
+                      keyword,
+                      onBatch,
+                      onDone,
+                      isCancelled,
+                      searchTag: tag,
+                    );
+                  },
+              onSearchHitTap: (hit, keyword) {
+                setState(() {
+                  if (keyword.isNotEmpty) {
+                    _currentSearchKeyword = keyword;
+                  }
+                  _searchHighlightVersion++;
+                });
+                _jumpToSearchHit(hit);
+              },
             ),
-            // 右侧剩余空间用于点击关闭
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() {
-                  _showNavigationPanel = false;
-                }),
-                child: Container(),
-              ),
+          ),
+          // 仅右侧遮罩区域用于点击关闭，避免抽屉内部空白点击被误判。
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() {
+                _showNavigationPanel = false;
+              }),
+              child: const SizedBox.expand(),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

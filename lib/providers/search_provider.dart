@@ -23,6 +23,7 @@ class SearchProvider extends ChangeNotifier {
   bool _isSearching = false;
   bool _hasMore = true;
   int _currentPage = 1;
+  int _searchGeneration = 0;
   String? _errorMessage;
 
   SearchProvider(this._database) {
@@ -58,6 +59,7 @@ class SearchProvider extends ChangeNotifier {
     LogHelper.info(
       '[SearchProvider] search called: keyword=$keyword, sources=${sources.length}, isNewSearch=$isNewSearch',
     );
+    final generation = ++_searchGeneration;
 
     if (isNewSearch) {
       _currentPage = 1;
@@ -74,8 +76,10 @@ class SearchProvider extends ChangeNotifier {
       // 保存搜索关键词
       await _keywordDao.updateSearchKeywordUsage(keyword);
       await _loadSearchHistory();
+      if (generation != _searchGeneration) return;
 
       final sourcesToUse = await _withLatestSourceVariables(sources);
+      if (generation != _searchGeneration) return;
 
       // 执行搜索
       final results = await WebBook.searchBookFromMultipleSources(
@@ -84,6 +88,7 @@ class SearchProvider extends ChangeNotifier {
         page: _currentPage,
         onSourceVariablesStored: _persistSourceVariables,
       );
+      if (generation != _searchGeneration) return;
 
       // 构建源权重映射
       final sourceWeights = <String, int>{};
@@ -107,11 +112,14 @@ class SearchProvider extends ChangeNotifier {
       _hasMore = results.isNotEmpty;
       _currentPage++;
     } catch (e) {
+      if (generation != _searchGeneration) return;
       _errorMessage = '搜索失败: $e';
       LogHelper.error('搜索失败', error: e);
     } finally {
-      _isSearching = false;
-      notifyListeners();
+      if (generation == _searchGeneration) {
+        _isSearching = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -126,8 +134,12 @@ class SearchProvider extends ChangeNotifier {
   }
 
   void clearResults() {
+    _searchGeneration++;
     _searchResults.clear();
     _currentKeyword = '';
+    _currentPage = 1;
+    _hasMore = true;
+    _isSearching = false;
     _errorMessage = null;
     notifyListeners();
   }

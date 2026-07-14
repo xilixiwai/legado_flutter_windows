@@ -32,11 +32,16 @@ class BookshelfProvider extends ChangeNotifier {
   BookshelfSort _sortBy = BookshelfSort.lastRead;
   BookshelfView _viewMode = BookshelfView.grid;
   bool _isLoading = false;
+  bool _isRefreshing = false;
+  bool _hasLoadedBooks = false;
   bool _isImporting = false;
   int _gridColumnCount = 4;
   String _searchKeyword = '';
   int _rebuildGeneration = 0;
   bool _needsRefresh = false; // 阅读中标记需要刷新
+  int _refreshRevision = 0;
+  Future<void>? _loadBooksTask;
+  bool _reloadAfterCurrentLoad = false;
   bool _isBookshelfVisible = false; // 书架页面是否可见
 
   BookshelfProvider(this._database) {
@@ -51,6 +56,7 @@ class BookshelfProvider extends ChangeNotifier {
 
   List<Book> get books => _books;
   bool get isLoading => _isLoading;
+  bool get isRefreshing => _isRefreshing;
   bool get isImporting => _isImporting;
   BookshelfSort get sortBy => _sortBy;
   BookshelfView get viewMode => _viewMode;
@@ -66,19 +72,49 @@ class BookshelfProvider extends ChangeNotifier {
     return [...system, ...user];
   }
 
-  /// 加载所有书籍
-  Future<void> loadBooks() async {
-    _isLoading = true;
+  /// 加载所有书籍；已有内容时保留列表，仅显示轻量刷新状态。
+  Future<void> loadBooks() {
+    final currentTask = _loadBooksTask;
+    if (currentTask != null) return currentTask;
+
+    late final Future<void> task;
+    task = _loadBooks().whenComplete(() {
+      if (!identical(_loadBooksTask, task)) return;
+
+      _loadBooksTask = null;
+      final shouldReload = _reloadAfterCurrentLoad;
+      _reloadAfterCurrentLoad = false;
+      if (shouldReload && _needsRefresh && _isBookshelfVisible) {
+        Future<void>.microtask(loadBooks);
+      }
+    });
+    _loadBooksTask = task;
+    return task;
+  }
+
+  Future<void> _loadBooks() async {
+    final refreshRevision = _refreshRevision;
+    final isInitialLoad = !_hasLoadedBooks;
+    if (isInitialLoad) {
+      _isLoading = true;
+    } else {
+      _isRefreshing = true;
+    }
     notifyListeners();
 
     try {
       final dbBooks = await _bookDao.getAllBooks();
       _allBooks = dbBooks.map((db) => _fromDbModel(db)).toList();
       await _applyGroupFilter();
+      _hasLoadedBooks = true;
+      if (refreshRevision == _refreshRevision) {
+        _needsRefresh = false;
+      }
     } catch (e) {
       LogHelper.error('[Bookshelf] 加载书架失败', error: e);
     } finally {
       _isLoading = false;
+      _isRefreshing = false;
       notifyListeners();
     }
   }
@@ -200,7 +236,7 @@ class BookshelfProvider extends ChangeNotifier {
       chapterPos,
       chapterTitle,
     )) {
-      _needsRefresh = true;
+      _markNeedsRefresh();
       notifyListeners();
     } else {
       // 不在书架中，保存到临时进度
@@ -234,7 +270,7 @@ class BookshelfProvider extends ChangeNotifier {
         chapterPos,
         chapterTitle,
       );
-      _needsRefresh = true;
+      _markNeedsRefresh();
       // 如果书架可见，立即刷新
       if (_isBookshelfVisible) {
         await loadBooks();
@@ -287,7 +323,7 @@ class BookshelfProvider extends ChangeNotifier {
         );
         LogHelper.info('[Bookshelf] 临时保存进度: $bookUrl, 章节=$chapterIndex');
       }
-      _needsRefresh = true;
+      _markNeedsRefresh();
     } catch (e) {
       LogHelper.error('[Bookshelf] updateBookProgressSync 失败', error: e);
     }
@@ -303,25 +339,35 @@ class BookshelfProvider extends ChangeNotifier {
     });
   }
 
-  /// 标记需要刷新（用于阅读器退出时）
-  void markNeedsRefresh({bool refreshIfVisible = true}) {
+  void _markNeedsRefresh() {
     _needsRefresh = true;
-    // 如果书架可见，立即刷新
+    _refreshRevision++;
+    if (_loadBooksTask != null) {
+      _reloadAfterCurrentLoad = true;
+    }
+  }
+
+  /// 标记书架需要从数据库刷新
+  void markNeedsRefresh({bool refreshIfVisible = true}) {
+    _markNeedsRefresh();
     if (refreshIfVisible && _isBookshelfVisible) {
       loadBooks();
     }
   }
 
-  /// 书架页面变为可见时调用
+  /// 书架标签页变为活跃时调用
   void onBookshelfVisible() {
+    if (_isBookshelfVisible) return;
+
     _isBookshelfVisible = true;
     if (_needsRefresh) {
       loadBooks();
     }
   }
 
-  /// 书架页面变为不可见时调用
+  /// 书架标签页变为非活跃时调用
   void onBookshelfHidden() {
+    if (!_isBookshelfVisible) return;
     _isBookshelfVisible = false;
   }
 

@@ -31,6 +31,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
   bool _isSelectionMode = false;
   final Set<String> _selectedUrls = {};
   BookshelfProvider? _bookshelfProvider;
+  bool? _wasActive;
 
   @override
   void didChangeDependencies() {
@@ -39,8 +40,18 @@ class _BookshelfPageState extends State<BookshelfPage> {
     if (!identical(_bookshelfProvider, provider)) {
       _bookshelfProvider?.onBookshelfHidden();
       _bookshelfProvider = provider;
+      _wasActive = null;
     }
-    provider.onBookshelfVisible();
+
+    final isActive = TickerMode.valuesOf(context).enabled;
+    if (_wasActive == isActive) return;
+
+    _wasActive = isActive;
+    if (isActive) {
+      provider.onBookshelfVisible();
+    } else {
+      provider.onBookshelfHidden();
+    }
   }
 
   @override
@@ -60,6 +71,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
         return Column(
           children: [
             _buildGroupBar(provider),
+            SizedBox(
+              height: 2,
+              child: provider.isRefreshing
+                  ? const LinearProgressIndicator(minHeight: 2)
+                  : const SizedBox.shrink(),
+            ),
             Expanded(
               child: provider.books.isEmpty
                   ? _buildEmptyView()

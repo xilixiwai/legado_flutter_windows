@@ -27,7 +27,11 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     super.initState();
-    _focusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _focusNode.requestFocus();
+      }
+    });
   }
 
   @override
@@ -84,7 +88,14 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _performSearch(String keyword) {
-    if (keyword.trim().isEmpty) return;
+    final normalizedKeyword = keyword.trim();
+    if (normalizedKeyword.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('请先输入搜索关键词')));
+      _focusNode.requestFocus();
+      return;
+    }
 
     final sourceProvider = context.read<BookSourceProvider>();
     final searchProvider = context.read<SearchProvider>();
@@ -93,7 +104,7 @@ class _SearchPageState extends State<SearchPage> {
     final enabledSources = allSources.where((s) => s.enabled).toList();
 
     Logger.info(
-      '搜索开始: keyword=$keyword, 总书源=${allSources.length}, 启用=${enabledSources.length}',
+      '搜索开始: keyword=$normalizedKeyword, 总书源=${allSources.length}, 启用=${enabledSources.length}',
       tag: 'Search',
     );
 
@@ -115,7 +126,7 @@ class _SearchPageState extends State<SearchPage> {
       tag: 'Network',
     );
 
-    searchProvider.search(sources: enabledSources, keyword: keyword.trim());
+    searchProvider.search(sources: enabledSources, keyword: normalizedKeyword);
 
     _focusNode.unfocus();
   }
@@ -166,6 +177,7 @@ class _SearchPageState extends State<SearchPage> {
               Expanded(
                 child: TextField(
                   controller: _searchController,
+                  focusNode: _focusNode,
                   decoration: InputDecoration(
                     hintText: '输入关键词搜索书源...',
                     prefixIcon: const Icon(Icons.search, size: 20),
@@ -174,6 +186,7 @@ class _SearchPageState extends State<SearchPage> {
                       onPressed: () {
                         _searchController.clear();
                         provider.clearResults();
+                        _focusNode.requestFocus();
                       },
                     ),
                     border: OutlineInputBorder(
@@ -249,7 +262,7 @@ class _SearchPageState extends State<SearchPage> {
               const Spacer(),
               TextButton(
                 onPressed: () => _performSearch(_searchController.text),
-                child: const Text('全部书源'),
+                child: const Text('搜索全部书源'),
               ),
             ],
           ),

@@ -3473,22 +3473,34 @@ class _ReadPageState extends State<ReadPage> {
     final provider = _readConfigProvider;
     if (!mounted) return;
     if (provider.useGlobalConfig) {
-      setState(() {
-        _config = provider.globalConfig;
-      });
-      _loadBackgroundImage();
+      _applyReaderConfig(provider.globalConfig);
     } else {
       // 切换到单书模式时加载单书配置
       provider.getBookConfig(widget.book.bookUrl).then((bookConfig) {
-        if (mounted) {
-          setState(() {
-            _config = bookConfig.copyWith(
-              showNightModeColors: provider.isNightMode,
-            );
-          });
-          _loadBackgroundImage();
-        }
+        if (!mounted || provider.useGlobalConfig) return;
+        _applyReaderConfig(
+          bookConfig.copyWith(showNightModeColors: provider.isNightMode),
+        );
       });
+    }
+  }
+
+  /// 应用外部配置变更，并仅在排版相关项变化时保持当前位置重排。
+  void _applyReaderConfig(ReadConfig newConfig) {
+    final oldConfig = _config;
+    final needsRepaginate = _requiresRepagination(oldConfig, newConfig);
+    final backgroundImageChanged =
+        oldConfig.backgroundImagePath != newConfig.backgroundImagePath;
+
+    setState(() {
+      _config = newConfig;
+    });
+
+    if (needsRepaginate) {
+      _repaginateForPreview();
+    }
+    if (backgroundImageChanged) {
+      _loadBackgroundImage();
     }
   }
 
@@ -4475,6 +4487,7 @@ class _ReadPageState extends State<ReadPage> {
         oldConfig.lineHeight != newConfig.lineHeight ||
         oldConfig.paragraphSpacing != newConfig.paragraphSpacing ||
         oldConfig.letterSpacing != newConfig.letterSpacing ||
+        oldConfig.fontFamily != newConfig.fontFamily ||
         oldConfig.pagePaddingHorizontal != newConfig.pagePaddingHorizontal ||
         oldConfig.pagePaddingVertical != newConfig.pagePaddingVertical ||
         oldConfig.enableJustify != newConfig.enableJustify ||

@@ -1537,7 +1537,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                             ),
                             const SizedBox(height: 8),
                             ElevatedButton(
-                              onPressed: () => setState(() {}),
+                              onPressed: () => _retryImage(encodedUrl),
                               child: const Text('重试'),
                             ),
                           ],
@@ -1587,7 +1587,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                           ),
                           const SizedBox(height: 8),
                           ElevatedButton(
-                            onPressed: () => setState(() {}),
+                            onPressed: () => _retryImage(encodedUrl),
                             child: const Text('重试'),
                           ),
                         ],
@@ -1622,7 +1622,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           LogHelper.warning(
             '[漫画阅读器] imageDecode 图片加载失败: $encodedUrl, error=${snapshot.error}',
           );
-          return _buildImageError(brokenIconSize);
+          return _buildImageError(encodedUrl, brokenIconSize);
         }
         return Image.memory(
           bytes,
@@ -1634,14 +1634,14 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               error: error,
               stackTrace: stackTrace,
             );
-            return _buildImageError(brokenIconSize);
+            return _buildImageError(encodedUrl, brokenIconSize);
           },
         );
       },
     );
   }
 
-  Widget _buildImageError(double brokenIconSize) {
+  Widget _buildImageError(String encodedUrl, double brokenIconSize) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1651,12 +1651,28 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           const Text('图片加载失败', style: TextStyle(color: Colors.white54)),
           const SizedBox(height: 8),
           ElevatedButton(
-            onPressed: () => setState(() {}),
+            onPressed: () => _retryImage(encodedUrl),
             child: const Text('重试'),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _retryImage(String encodedUrl) async {
+    if (_hasImageDecode) {
+      _decodedImageCache.remove(encodedUrl);
+      _decodedImageFutureCache.remove(encodedUrl);
+    } else {
+      await CachedNetworkImageProvider(
+        encodedUrl,
+        headers: _getHeadersForUrl(encodedUrl),
+      ).evict();
+    }
+
+    if (!_isDisposed && mounted) {
+      setState(() {});
+    }
   }
 
   Future<Uint8List?> _loadDecodedImage(String encodedUrl) {
@@ -1674,7 +1690,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           ),
         );
         final data = response.data;
-        if (data == null || data.isEmpty) return null;
+        if (data == null || data.isEmpty) {
+          _decodedImageFutureCache.remove(encodedUrl);
+          return null;
+        }
         final decoded = BookContentService.decodeImageBytes(
           source: widget.source,
           book: widget.book,
@@ -1683,6 +1702,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         );
         if (decoded != null && decoded.isNotEmpty) {
           _decodedImageCache[encodedUrl] = decoded;
+        } else {
+          _decodedImageFutureCache.remove(encodedUrl);
         }
         return decoded;
       } catch (e, stackTrace) {

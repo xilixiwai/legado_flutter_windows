@@ -4396,6 +4396,7 @@ class _ReadPageState extends State<ReadPage> {
     _saveCurrentPosition();
     // 保存面板打开时的原始配置，用于判断是否需要重新分页
     final originalConfig = _config;
+    ReadConfig? lastPreviewedConfig;
     final configProvider = context.read<ReadConfigProvider>();
     showModalBottomSheet(
       context: context,
@@ -4406,15 +4407,18 @@ class _ReadPageState extends State<ReadPage> {
         config: _config,
         onConfigPreview: (newConfig) {
           if (!mounted) return;
-          // 实时预览：滑块变化时立即更新配置并重新分页
           final oldBackgroundImagePath = _config.backgroundImagePath;
+          final needsRepaginate = _requiresRepagination(_config, newConfig);
           setState(() {
             _config = newConfig;
           });
-          _repaginateForPreview();
+          if (needsRepaginate) {
+            _repaginateForPreview();
+          }
           if (oldBackgroundImagePath != newConfig.backgroundImagePath) {
             _loadBackgroundImage();
           }
+          lastPreviewedConfig = newConfig;
         },
         onConfigSaved: (newConfig) {
           if (!mounted) return;
@@ -4426,29 +4430,21 @@ class _ReadPageState extends State<ReadPage> {
             configProvider.updateBookConfig(widget.book.bookUrl, newConfig);
           }
 
-          // 用原始配置判断是否需要重新分页
-          final needsRepaginate =
-              originalConfig.fontSize != newConfig.fontSize ||
-              originalConfig.lineHeight != newConfig.lineHeight ||
-              originalConfig.paragraphSpacing != newConfig.paragraphSpacing ||
-              originalConfig.letterSpacing != newConfig.letterSpacing ||
-              originalConfig.pagePaddingHorizontal !=
-                  newConfig.pagePaddingHorizontal ||
-              originalConfig.pagePaddingVertical !=
-                  newConfig.pagePaddingVertical ||
-              originalConfig.enableJustify != newConfig.enableJustify ||
-              originalConfig.enableIndent != newConfig.enableIndent ||
-              originalConfig.enableTextStyles != newConfig.enableTextStyles ||
-              originalConfig.fontBold != newConfig.fontBold ||
-              originalConfig.fontItalic != newConfig.fontItalic;
+          final needsRepaginate = _requiresRepagination(
+            originalConfig,
+            newConfig,
+          );
+          final previewIsCurrent =
+              lastPreviewedConfig != null &&
+              !_requiresRepagination(lastPreviewedConfig!, newConfig);
 
           setState(() {
             _config = newConfig;
           });
 
-          if (needsRepaginate) {
+          if (needsRepaginate && !previewIsCurrent) {
             _saveCurrentPosition(); // 重新分页前保存当前位置
-            _loadChapterContent();
+            _repaginateForPreview();
           }
 
           // 背景图片变化需要重新加载
@@ -4472,6 +4468,20 @@ class _ReadPageState extends State<ReadPage> {
         },
       ),
     );
+  }
+
+  bool _requiresRepagination(ReadConfig oldConfig, ReadConfig newConfig) {
+    return oldConfig.fontSize != newConfig.fontSize ||
+        oldConfig.lineHeight != newConfig.lineHeight ||
+        oldConfig.paragraphSpacing != newConfig.paragraphSpacing ||
+        oldConfig.letterSpacing != newConfig.letterSpacing ||
+        oldConfig.pagePaddingHorizontal != newConfig.pagePaddingHorizontal ||
+        oldConfig.pagePaddingVertical != newConfig.pagePaddingVertical ||
+        oldConfig.enableJustify != newConfig.enableJustify ||
+        oldConfig.enableIndent != newConfig.enableIndent ||
+        oldConfig.enableTextStyles != newConfig.enableTextStyles ||
+        oldConfig.fontBold != newConfig.fontBold ||
+        oldConfig.fontItalic != newConfig.fontItalic;
   }
 }
 
@@ -4522,7 +4532,11 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   late bool _fontBold;
   late bool _fontItalic;
   late int _preloadCount;
+  Timer? _previewDebounceTimer;
+  ReadConfig? _pendingPreviewConfig;
   bool _didSyncInitialImagePreset = false;
+
+  static const Duration _previewDebounceDuration = Duration(milliseconds: 140);
 
   @override
   void initState() {
@@ -4564,6 +4578,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
 
   @override
   void dispose() {
+    _previewDebounceTimer?.cancel();
+    _previewDebounceTimer = null;
+    _pendingPreviewConfig = null;
     final config = _buildConfig();
     final onConfigSaved = widget.onConfigSaved;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -4627,8 +4644,25 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     }
   }
 
-  void _notifyPreview() {
-    widget.onConfigPreview(_buildConfig());
+  void _notifyPreview({bool debounce = false}) {
+    final config = _buildConfig();
+    if (!debounce) {
+      _previewDebounceTimer?.cancel();
+      _previewDebounceTimer = null;
+      _pendingPreviewConfig = null;
+      widget.onConfigPreview(config);
+      return;
+    }
+
+    _pendingPreviewConfig = config;
+    _previewDebounceTimer?.cancel();
+    _previewDebounceTimer = Timer(_previewDebounceDuration, () {
+      final pendingConfig = _pendingPreviewConfig;
+      _previewDebounceTimer = null;
+      _pendingPreviewConfig = null;
+      if (!mounted || pendingConfig == null) return;
+      widget.onConfigPreview(pendingConfig);
+    });
   }
 
   void _applyThemePreset(ReadThemePreset preset) {
@@ -4721,6 +4755,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     required int divisions,
     required ValueChanged<double> onChanged,
     String Function(double value)? display,
+    bool debouncePreview = true,
   }) {
     final text = display?.call(value) ?? value.toStringAsFixed(1);
     return Row(
@@ -4738,7 +4773,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             label: text,
             onChanged: (v) {
               onChanged(v);
-              _notifyPreview();
+              _notifyPreview(debounce: debouncePreview);
             },
           ),
         ),
@@ -5091,6 +5126,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                   : ReaderDefaults.backgroundImageMaxReadableOpacity,
               divisions: _backgroundColor == Colors.transparent ? 15 : 10,
               display: (v) => '${(v * 100).round()}%',
+              debouncePreview: false,
               onChanged: (v) => setState(() => _backgroundImageOpacity = v),
             ),
           ]),

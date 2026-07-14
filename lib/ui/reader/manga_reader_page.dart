@@ -76,6 +76,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   // 章节图片缓存
   final Map<int, List<String>> _chapterImageCache = {};
+  final Set<int> _preloadingChapterIndices = {};
   final Map<String, Uint8List> _decodedImageCache = {};
   final Map<String, Future<Uint8List?>> _decodedImageFutureCache = {};
 
@@ -896,74 +897,51 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   }
 
   Future<void> _preloadNextChapter() async {
-    final nextIndex = _currentChapterIndex + 1;
-    if (nextIndex >= _chapters.length) return;
-    if (_chapterImageCache.containsKey(nextIndex)) return;
-
-    final generation = _chapterLoadGeneration;
-    final nextChapter = _chapters[nextIndex];
-    if (nextChapter.imageUrls.isNotEmpty) {
-      _chapterImageCache[nextIndex] = nextChapter.imageUrls;
-      return;
-    }
-
-    try {
-      if (widget.source != null) {
-        final imageUrls = await BookContentService.getChapterImages(
-          source: widget.source!,
-          book: widget.book,
-          chapter: nextChapter,
-          cacheDao: _cacheDao,
-        ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
-
-        // 检查是否已切换章节
-        if (imageUrls.isNotEmpty &&
-            !_isDisposed &&
-            generation == _chapterLoadGeneration) {
-          _chapterImageCache[nextIndex] = imageUrls;
-          setState(() {
-            _chapters[nextIndex] = nextChapter.copyWith(imageUrls: imageUrls);
-          });
-        }
-      }
-    } catch (e) {
-      LogHelper.debug('[漫画阅读器] 预加载下一章失败: $e');
-    }
+    await _preloadChapterImages(_currentChapterIndex + 1, label: '下一章');
   }
 
   Future<void> _preloadPreviousChapter() async {
-    final prevIndex = _currentChapterIndex - 1;
-    if (prevIndex < 0) return;
-    if (_chapterImageCache.containsKey(prevIndex)) return;
+    await _preloadChapterImages(_currentChapterIndex - 1, label: '上一章');
+  }
 
-    final generation = _chapterLoadGeneration;
-    final prevChapter = _chapters[prevIndex];
-    if (prevChapter.imageUrls.isNotEmpty) {
-      _chapterImageCache[prevIndex] = prevChapter.imageUrls;
+  Future<void> _preloadChapterImages(
+    int chapterIndex, {
+    required String label,
+  }) async {
+    if (chapterIndex < 0 || chapterIndex >= _chapters.length) return;
+    if (_chapterImageCache.containsKey(chapterIndex) ||
+        !_preloadingChapterIndices.add(chapterIndex)) {
       return;
     }
 
+    final generation = _chapterLoadGeneration;
+    final chapter = _chapters[chapterIndex];
     try {
-      if (widget.source != null) {
-        final imageUrls = await BookContentService.getChapterImages(
-          source: widget.source!,
-          book: widget.book,
-          chapter: prevChapter,
-          cacheDao: _cacheDao,
-        ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
+      if (chapter.imageUrls.isNotEmpty) {
+        _chapterImageCache[chapterIndex] = chapter.imageUrls;
+        return;
+      }
+      if (widget.source == null) return;
 
-        // 检查是否已切换章节
-        if (imageUrls.isNotEmpty &&
-            !_isDisposed &&
-            generation == _chapterLoadGeneration) {
-          _chapterImageCache[prevIndex] = imageUrls;
-          setState(() {
-            _chapters[prevIndex] = prevChapter.copyWith(imageUrls: imageUrls);
-          });
-        }
+      final imageUrls = await BookContentService.getChapterImages(
+        source: widget.source!,
+        book: widget.book,
+        chapter: chapter,
+        cacheDao: _cacheDao,
+      ).timeout(Duration(seconds: MangaDefaults.preloadTimeout));
+
+      if (imageUrls.isNotEmpty &&
+          !_isDisposed &&
+          generation == _chapterLoadGeneration) {
+        _chapterImageCache[chapterIndex] = imageUrls;
+        setState(() {
+          _chapters[chapterIndex] = chapter.copyWith(imageUrls: imageUrls);
+        });
       }
     } catch (e) {
-      LogHelper.debug('[漫画阅读器] 预加载上一章失败: $e');
+      LogHelper.debug('[漫画阅读器] 预加载$label失败: $e');
+    } finally {
+      _preloadingChapterIndices.remove(chapterIndex);
     }
   }
 

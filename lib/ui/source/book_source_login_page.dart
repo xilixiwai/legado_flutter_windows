@@ -476,7 +476,9 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                 );
               case SourceLoginUiType.button:
                 return FilledButton(
-                  onPressed: () => _handleLoginUiButton(item),
+                  onPressed: _isSaving || _isCheckingLogin
+                      ? null
+                      : () => _handleLoginUiButton(item),
                   child: Text(item.name),
                 );
               case SourceLoginUiType.unknown:
@@ -490,14 +492,26 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
   Future<void> _handleLoginUiButton(SourceLoginUiItem item) async {
     final action = item.action?.trim();
-    if (action == null || action.isEmpty) return;
-    await _saveLoginInfo();
-    if (action.startsWith('http://') || action.startsWith('https://')) {
-      await launchUrl(Uri.parse(action), mode: LaunchMode.externalApplication);
+    if (action == null ||
+        action.isEmpty ||
+        _disposed ||
+        !mounted ||
+        _isSaving ||
+        _isCheckingLogin) {
       return;
     }
+    setState(() => _isSaving = true);
 
     try {
+      await _saveLoginInfo();
+      if (action.startsWith('http://') || action.startsWith('https://')) {
+        await launchUrl(
+          Uri.parse(action),
+          mode: LaunchMode.externalApplication,
+        );
+        return;
+      }
+
       final result = await SourceLoginScriptRunner.run(
         source: widget.source,
         cacheDao: widget.cacheDao,
@@ -525,6 +539,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
           context,
         ).showSnackBar(SnackBar(content: Text('按钮执行失败: $e')));
       }
+    } finally {
+      if (!_disposed && mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -866,7 +882,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<void> _saveCookies() async {
-    if (_disposed || !mounted) return;
+    if (_disposed || !mounted || _isSaving || _isCheckingLogin) return;
     setState(() => _isSaving = true);
 
     try {
@@ -930,6 +946,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<void> _completePayment() async {
+    if (_disposed || !mounted || _isSaving || _isCheckingLogin) return;
     setState(() => _isSaving = true);
     try {
       final cookiesByHost = await _readWebViewCookiesByHost();
@@ -946,7 +963,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ).showSnackBar(SnackBar(content: Text('完成操作失败: $e')));
       }
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (!_disposed && mounted) setState(() => _isSaving = false);
     }
   }
 

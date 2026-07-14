@@ -8,6 +8,7 @@ import '../data/dao/book_source_dao.dart';
 import '../data/dao/cache_dao.dart';
 import '../data/dao/cookie_dao.dart';
 import '../utils/logger.dart';
+import '../utils/source_url_utils.dart';
 import '../utils/source_import_link_resolver.dart';
 import '../utils/text_sanitizer.dart';
 import '../utils/source_args_store.dart';
@@ -318,7 +319,22 @@ class BookSourceProvider extends ChangeNotifier {
   Future<int> importSources(List<BookSource> sources) async {
     if (sources.isEmpty) return 0;
     try {
-      final cleanSources = sources.map(_sanitizeSource).toList();
+      final existingByKey = <String, String>{
+        for (final source in _sources)
+          SourceUrlUtils.normalizeSourceLookupUrl(source.bookSourceUrl):
+              source.bookSourceUrl,
+      };
+      final deduped = <String, BookSource>{};
+      for (final source in sources.map(_sanitizeSource)) {
+        final key = SourceUrlUtils.normalizeSourceLookupUrl(
+          source.bookSourceUrl,
+        );
+        final existingUrl = existingByKey[key];
+        deduped[key] = existingUrl == null
+            ? source
+            : source.copyWith(bookSourceUrl: existingUrl);
+      }
+      final cleanSources = deduped.values.toList();
       await _dao.importBookSources(cleanSources.map(_toCompanion).toList());
       await loadSources();
       return cleanSources.length;

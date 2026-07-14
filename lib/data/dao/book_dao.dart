@@ -13,8 +13,9 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
 
   Stream<List<Book>> watchAllBooks() => select(books).watch();
 
-  Future<Book?> getBookByUrl(String bookUrl) =>
-      (select(books)..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
+  Future<Book?> getBookByUrl(String bookUrl) => (select(
+    books,
+  )..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
 
   Future<int> insertBook(BooksCompanion book) => into(books).insert(book);
 
@@ -27,6 +28,15 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
 
   Future<void> insertOrUpdateEntity(entity.Book book) =>
       insertOrUpdateBook(_toCompanion(book));
+
+  /// Batch upsert books to avoid one database round-trip per item during imports.
+  Future<void> insertOrUpdateEntities(Iterable<entity.Book> entities) async {
+    final companions = entities.map(_toCompanion).toList();
+    if (companions.isEmpty) return;
+    await batch((batch) {
+      batch.insertAll(books, companions, mode: InsertMode.insertOrReplace);
+    });
+  }
 
   Future<List<entity.Book>> getAllBookEntities() async =>
       (await getAllBooks()).map(_fromDbModel).toList();
@@ -62,37 +72,54 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   }
 
   Future<void> updateBookGroup(String bookUrl, int groupId) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(group: Value(groupId)));
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(group: Value(groupId)),
+    );
   }
 
-  Future<void> updateBookProgress(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(
-      durChapterIndex: Value(chapterIndex),
-      durChapterPos: Value(chapterPos),
-      durChapterTitle: Value(chapterTitle),
-      durChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
-    ));
+  Future<void> updateBookProgress(
+    String bookUrl,
+    int chapterIndex,
+    int chapterPos,
+    String? chapterTitle,
+  ) async {
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(
+        durChapterIndex: Value(chapterIndex),
+        durChapterPos: Value(chapterPos),
+        durChapterTitle: Value(chapterTitle),
+        durChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
+      ),
+    );
   }
 
-  Future<void> updateBookCheck(String bookUrl, int lastCheckTime, int lastCheckCount, String? latestChapterTitle) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(
-      lastCheckTime: Value(lastCheckTime),
-      lastCheckCount: Value(lastCheckCount),
-      latestChapterTitle: Value(latestChapterTitle),
-      latestChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
-    ));
+  Future<void> updateBookCheck(
+    String bookUrl,
+    int lastCheckTime,
+    int lastCheckCount,
+    String? latestChapterTitle,
+  ) async {
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(
+        lastCheckTime: Value(lastCheckTime),
+        lastCheckCount: Value(lastCheckCount),
+        latestChapterTitle: Value(latestChapterTitle),
+        latestChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
+      ),
+    );
   }
 
   Future<void> updateBookCharset(String bookUrl, String? charset) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(charset: Value(charset)));
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(charset: Value(charset)),
+    );
   }
 
   Future<List<Book>> searchBooks(String keyword) =>
-      (select(books)..where((t) => t.name.like('%$keyword%') | t.author.like('%$keyword%'))).get();
+      (select(books)..where(
+            (t) => t.name.like('%$keyword%') | t.author.like('%$keyword%'),
+          ))
+          .get();
 
   Future<void> clearAllBooks() => delete(books).go();
 

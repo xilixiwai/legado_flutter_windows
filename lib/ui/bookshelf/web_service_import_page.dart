@@ -30,6 +30,8 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
   Map<int, String> _sourceOverrides = {};
   bool _loading = false;
   bool _importing = false;
+  int _importProcessed = 0;
+  int _importTotal = 0;
   String? _error;
   String _bookQuery = '';
 
@@ -153,7 +155,11 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
     final snapshot = _snapshot;
     if (snapshot == null) return;
     final database = context.read<AppDatabase>();
-    setState(() => _importing = true);
+    setState(() {
+      _importing = true;
+      _importProcessed = 0;
+      _importTotal = _selectedBookIndexes.length;
+    });
     try {
       final sourceProvider = context.read<BookSourceProvider>();
       final bookshelfProvider = context.read<BookshelfProvider>();
@@ -175,6 +181,14 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
         selectedBooks,
         sourceProvider.allSources,
         sourceOverrides: sourceOverrides,
+        serverUrl: snapshot.serverUrl,
+        onProgress: (processed, total) async {
+          if (!mounted) return;
+          setState(() {
+            _importProcessed = processed;
+            _importTotal = total;
+          });
+        },
       );
       await bookshelfProvider.refreshBooks();
       if (!mounted) return;
@@ -194,7 +208,13 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _importing = false);
+      if (mounted) {
+        setState(() {
+          _importing = false;
+          _importProcessed = 0;
+          _importTotal = 0;
+        });
+      }
     }
   }
 
@@ -262,7 +282,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
                     : const Icon(Icons.download),
                 label: Text(
                   _importing
-                      ? '正在导入'
+                      ? '正在导入 ${_importProcessed}/${_importTotal}'
                       : '导入 ${_selectedSourceUrls.length} 个书源、${_selectedBookIndexes.length} 本书',
                 ),
               ),

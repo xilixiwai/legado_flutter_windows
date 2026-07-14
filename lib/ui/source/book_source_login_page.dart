@@ -54,6 +54,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   String? _loginCheckMessage;
   bool _canGoBack = false;
   bool _canGoForward = false;
+  bool _disposed = false;
   late final List<SourceLoginUiItem> _loginUiItems;
   final Map<String, TextEditingController> _loginInputControllers = {};
 
@@ -110,6 +111,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<void> _initWebView() async {
+    if (_disposed || !mounted) return;
     final entryUrl = _webViewEntryUrl;
     if (entryUrl == null) {
       if (_loginUiItems.isNotEmpty) {
@@ -133,10 +135,12 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
     try {
       await _controller.initialize();
+      if (_disposed || !mounted) return;
       await _controller.setPopupWindowPolicy(
         WebviewPopupWindowPolicy.sameWindow,
       );
       await _controller.setUserAgent(_loginUserAgent());
+      if (_disposed || !mounted) return;
 
       _urlSubscription = _controller.url.listen((url) {
         if (mounted) {
@@ -209,6 +213,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
   @override
   void dispose() {
+    _disposed = true;
     _urlSubscription?.cancel();
     _loadingSubscription?.cancel();
     _loadErrorSubscription?.cancel();
@@ -693,6 +698,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<bool?> _performLoginStatusCheck({required bool silent}) async {
+    if (_disposed || !mounted) return _loginVerified;
     setState(() => _isCheckingLogin = true);
     try {
       final cookiesByHost = await _readWebViewCookiesByHost();
@@ -714,7 +720,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       );
       final result = await _controller.executeScript(script);
       final verified = SourceLoginCheckEvaluator.parseResult(result);
-      if (!mounted) return verified;
+      if (_disposed || !mounted) return verified;
       setState(() {
         _loginVerified = verified;
         if (verified == true) {
@@ -728,7 +734,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       return verified;
     } catch (e) {
       LogHelper.warning('[登录] loginCheckJs 执行失败', error: e);
-      if (mounted && !silent) {
+      if (!_disposed && mounted && !silent) {
         setState(() {
           _loginVerified = null;
           _loginCheckMessage = '登录状态检查失败，请确认页面已完成登录';
@@ -736,7 +742,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       }
       return null;
     } finally {
-      if (mounted) setState(() => _isCheckingLogin = false);
+      if (!_disposed && mounted) setState(() => _isCheckingLogin = false);
     }
   }
 
@@ -860,49 +866,30 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<void> _saveCookies() async {
+    if (_disposed || !mounted) return;
     setState(() => _isSaving = true);
 
     try {
       await _saveLoginInfo();
       final loginScriptResult = await _runSourceLoginScriptIfAvailable();
-
       LogHelper.info('[登录] 保存时读取当前 WebView Cookie');
       final cookiesByHost = await _readWebViewCookiesByHost();
 
       if (cookiesByHost.isEmpty) {
-        if (_loginUiItems.isNotEmpty) {
-          final checkResult = await _checkLoginStatus(silent: false);
-          if (_hasWebViewLogin &&
-              SourceLoginCheckEvaluator.hasCheck(widget.source) &&
-              !_loginScriptAuthenticated(loginScriptResult) &&
-              checkResult != true) {
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('登录表单已保存，请完成验证后再保存登录状态')),
-              );
-            }
-            return;
-          }
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  _loginScriptAuthenticated(loginScriptResult)
-                      ? '登录信息和请求头已保存'
-                      : '登录表单已保存',
-                ),
-              ),
-            );
+        if (mounted) {
+          final message = _loginUiItems.isNotEmpty
+              ? (_loginScriptAuthenticated(loginScriptResult)
+                    ? '登录信息和请求头已保存'
+                    : '登录表单已保存；未读取到 Cookie')
+              : '未获取到 Cookie，请先完成登录';
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
+          if (_loginUiItems.isNotEmpty) {
             Future.delayed(const Duration(seconds: 1), () {
               if (mounted) Navigator.pop(context, true);
             });
           }
-          return;
-        }
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('未获取到 Cookie，请先完成登录')));
         }
         return;
       }
@@ -913,24 +900,19 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
       }
 
       final checkResult = await _checkLoginStatus(silent: false);
-      if (_hasWebViewLogin &&
-          SourceLoginCheckEvaluator.hasCheck(widget.source) &&
-          !_loginScriptAuthenticated(loginScriptResult) &&
-          checkResult != true) {
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('登录状态检查未通过，请完成验证后再保存')));
-        }
-        return;
-      }
-
       if (mounted) {
         final hostText = cookiesByHost.keys.join(', ');
+        final checkFailed =
+            _hasWebViewLogin &&
+            SourceLoginCheckEvaluator.hasCheck(widget.source) &&
+            !_loginScriptAuthenticated(loginScriptResult) &&
+            checkResult != true;
+        final message = checkFailed
+            ? 'Cookie 已保存 ($hostText)，但自动登录校验未通过；后续请求仍会携带 Cookie'
+            : '登录状态已保存 ($hostText)';
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('登录状态已保存 ($hostText)')));
-        // 延迟关闭，让用户看到提示
+        ).showSnackBar(SnackBar(content: Text(message)));
         Future.delayed(const Duration(seconds: 1), () {
           if (mounted) Navigator.pop(context, true);
         });
@@ -943,7 +925,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         ).showSnackBar(SnackBar(content: Text('保存失败: $e')));
       }
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (!_disposed && mounted) setState(() => _isSaving = false);
     }
   }
 

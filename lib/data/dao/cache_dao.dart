@@ -17,7 +17,8 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
 
   Future<int> insertCache(CachesCompanion cache) => into(caches).insert(cache);
 
-  Future<bool> updateCache(CachesCompanion cache) => update(caches).replace(cache);
+  Future<bool> updateCache(CachesCompanion cache) =>
+      update(caches).replace(cache);
 
   Future<int> deleteCache(String key) =>
       (delete(caches)..where((t) => t.key.equals(key))).go();
@@ -33,10 +34,29 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
     );
   }
 
+  /// Save multiple cache entries in one Drift batch.
+  Future<void> saveCaches(
+    Map<String, String> values, {
+    int deadline = 0,
+  }) async {
+    if (values.isEmpty) return;
+    await batch((batch) {
+      batch.insertAll(caches, [
+        for (final entry in values.entries)
+          CachesCompanion.insert(
+            key: entry.key,
+            value: Value(entry.value),
+            deadline: Value(deadline),
+          ),
+      ], mode: InsertMode.insertOrReplace);
+    });
+  }
+
   Future<String?> getCacheValue(String key) async {
     final cache = await getCacheByKey(key);
     if (cache != null) {
-      if (cache.deadline > 0 && cache.deadline < DateTime.now().millisecondsSinceEpoch) {
+      if (cache.deadline > 0 &&
+          cache.deadline < DateTime.now().millisecondsSinceEpoch) {
         await deleteCache(key);
         return null;
       }
@@ -46,7 +66,14 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
   }
 
   Future<void> deleteExpiredCaches() async {
-    await (delete(caches)..where((t) => t.deadline.isSmallerThanValue(DateTime.now().millisecondsSinceEpoch) & t.deadline.isBiggerThanValue(0))).go();
+    await (delete(caches)..where(
+          (t) =>
+              t.deadline.isSmallerThanValue(
+                DateTime.now().millisecondsSinceEpoch,
+              ) &
+              t.deadline.isBiggerThanValue(0),
+        ))
+        .go();
   }
 
   Future<void> deleteAllCaches() => delete(caches).go();

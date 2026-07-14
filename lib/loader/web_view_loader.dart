@@ -43,17 +43,27 @@ class _ResourceUrlEntry {
 class WebViewLoader {
   static final Set<WebviewController> _activeControllers =
       <WebviewController>{};
+  static final Set<WebviewController> _disposedControllers =
+      <WebviewController>{};
   static int _cancelGeneration = 0;
+
+  static void _disposeController(WebviewController controller) {
+    if (!_disposedControllers.add(controller)) return;
+    unawaited(
+      controller.dispose().catchError((Object _) {
+        // cancelAll() 与 load() 的 finally 可能竞态，释放必须幂等。
+      }),
+    );
+  }
 
   /// 取消当前所有无头 WebView 请求。
   static void cancelAll() {
     _cancelGeneration++;
-    for (final controller in List<WebviewController>.of(_activeControllers)) {
-      try {
-        controller.dispose();
-      } catch (_) {}
-    }
+    final controllers = List<WebviewController>.of(_activeControllers);
     _activeControllers.clear();
+    for (final controller in controllers) {
+      _disposeController(controller);
+    }
     LogHelper.debug('[WebView] 已取消所有后台加载');
   }
 
@@ -114,10 +124,13 @@ class WebViewLoader {
       await controller.initialize();
       if (_isCancelled(generation)) return null;
       await _configureController(controller, headers);
+      if (_isCancelled(generation)) return null;
       await _installResourceSniffer(controller);
+      if (_isCancelled(generation)) return null;
 
       // 加载 URL
       await controller.loadUrl(url);
+      if (_isCancelled(generation)) return null;
 
       // 等待页面加载完成
       await Future.delayed(waitForJs);
@@ -175,11 +188,9 @@ class WebViewLoader {
       LogHelper.error('[WebView] 加载失败: $url', error: e, stackTrace: stackTrace);
       return null;
     } finally {
-      if (controller != null) _activeControllers.remove(controller);
-      // 清理资源
-      try {
-        controller?.dispose();
-      } catch (_) {}
+      if (controller != null && _activeControllers.remove(controller)) {
+        _disposeController(controller);
+      }
     }
   }
 

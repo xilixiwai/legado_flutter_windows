@@ -4,11 +4,13 @@ import 'package:dio/dio.dart';
 import 'package:collection/collection.dart';
 
 import '../data/dao/book_dao.dart';
+import '../data/dao/cache_dao.dart';
 import '../data/database/app_database.dart' hide Book, BookSource;
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
 import '../utils/logger.dart';
 import '../utils/source_url_utils.dart';
+import 'web_service_reader_service.dart';
 
 enum WebServiceSourceMatchKind { exact, pattern, host, unmatched, ambiguous }
 
@@ -84,14 +86,20 @@ class WebServiceImportService {
     final sources = <BookSource>[];
     final books = <Book>[];
 
+    final sourceByUrl = <String, BookSource>{};
     for (final item in sourceItems) {
       try {
-        sources.add(parseSourceItem(item));
+        final source = parseSourceItem(item);
+        final key = SourceUrlUtils.normalizeSourceLookupUrl(
+          source.bookSourceUrl,
+        );
+        sourceByUrl[key] = source;
       } catch (e) {
         skippedSourceCount++;
-        LogHelper.warning('Web Service 书源记录无效', error: e);
+        LogHelper.warning('Web Service source record invalid', error: e);
       }
     }
+    sources.addAll(sourceByUrl.values);
     for (final item in bookItems) {
       try {
         books.add(parseBookItem(item));
@@ -114,16 +122,22 @@ class WebServiceImportService {
     Iterable<Book> selectedBooks,
     Iterable<BookSource> sources, {
     Map<String, String> sourceOverrides = const {},
+    String? serverUrl,
+    Future<void> Function(int processed, int total)? onProgress,
   }) async {
+    final books = selectedBooks.toList(growable: false);
     final existingBooks = await _bookDao.getAllBookEntities();
     final byUrl = {for (final book in existingBooks) book.bookUrl: book};
     var imported = 0;
     var merged = 0;
     var skippedLocal = 0;
     var unmatched = 0;
+    final booksToSave = <Book>[];
+    final boundBookUrls = <String>[];
 
     await _database.transaction(() async {
-      for (final importedBook in selectedBooks) {
+      for (var i = 0; i < books.length; i++) {
+        final importedBook = books[i];
         if (isLocalBook(importedBook)) {
           skippedLocal++;
           continue;
@@ -159,13 +173,26 @@ class WebServiceImportService {
         final bookToSave = existing == null
             ? incoming
             : _mergeBook(existing, incoming);
-        await _bookDao.insertOrUpdateEntity(bookToSave);
+        booksToSave.add(bookToSave);
+        boundBookUrls.add(bookToSave.bookUrl);
         byUrl[bookToSave.bookUrl] = bookToSave;
         if (existing == null) {
           imported++;
         } else {
           merged++;
         }
+        if ((i + 1) % 50 == 0 || i + 1 == books.length) {
+          await onProgress?.call(i + 1, books.length);
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+      await _bookDao.insertOrUpdateEntities(booksToSave);
+      if (serverUrl != null && serverUrl.trim().isNotEmpty) {
+        await WebServiceReaderService.bindBooks(
+          CacheDao(_database),
+          bookUrls: boundBookUrls,
+          serverUrl: serverUrl,
+        );
       }
     });
 
@@ -370,8 +397,13 @@ class WebServiceImportService {
     final name = target.name.trim();
     final author = target.author.trim();
     if (name.isEmpty || author.isEmpty) return null;
+    final targetHost = _hostOf(target.origin);
     for (final book in books) {
-      if (book.name.trim() == name && book.author.trim() == author) return book;
+      if (book.name.trim() != name || book.author.trim() != author) continue;
+      final bookHost = _hostOf(book.origin);
+      if (targetHost != null && bookHost != null && targetHost == bookHost) {
+        return book;
+      }
     }
     return null;
   }

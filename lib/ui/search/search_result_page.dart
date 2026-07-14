@@ -76,6 +76,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
           ),
           const Spacer(),
           IconButton(
+            tooltip: _isGridView ? '切换为列表视图' : '切换为网格视图',
             icon: Icon(
               _isGridView ? Icons.view_list : Icons.grid_view,
               size: 20,
@@ -110,8 +111,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
     return GridView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.all(8),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 180,
         childAspectRatio: BookshelfGrid.aspectRatio,
         crossAxisSpacing: BookshelfGrid.spacing,
         mainAxisSpacing: BookshelfGrid.spacing,

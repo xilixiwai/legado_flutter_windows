@@ -106,7 +106,11 @@ class SearchProvider extends ChangeNotifier {
       if (isNewSearch) {
         _searchResults = aggregated;
       } else {
-        _searchResults.addAll(aggregated);
+        _searchResults = SearchResultAggregator.mergePages(
+          _searchResults,
+          aggregated,
+          sourceWeights: sourceWeights,
+        );
       }
 
       _hasMore = results.isNotEmpty;

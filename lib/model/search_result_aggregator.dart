@@ -24,6 +24,25 @@ class SearchResultAggregator {
     return aggregated;
   }
 
+  /// 合并翻页结果，保留既有顺序并去除与新页重复的书籍。
+  static List<SearchBook> mergePages(
+    List<SearchBook> existing,
+    List<SearchBook> incoming, {
+    Map<String, int> sourceWeights = const {},
+  }) {
+    if (existing.isEmpty) return incoming;
+    if (incoming.isEmpty) return existing;
+
+    final groups = <String, List<SearchBook>>{};
+    for (final book in [...existing, ...incoming]) {
+      groups.putIfAbsent(_dedupKey(book), () => []).add(book);
+    }
+
+    return [
+      for (final group in groups.values) _selectBest(group, sourceWeights),
+    ];
+  }
+
   static String _dedupKey(SearchBook book) {
     final name = _normalize(book.name);
     final author = _normalize(book.author);
@@ -132,7 +151,11 @@ class SearchResultAggregator {
       }
     }
 
-    final srcCountStr = 'src:${group.length}';
+    final sourceCount = group.fold<int>(
+      0,
+      (sum, book) => sum + _extractSourceCount(book.wordCount),
+    );
+    final srcCountStr = 'src:$sourceCount';
     return best.copyWith(
       coverUrl: bestCover,
       intro: bestIntro,
@@ -148,9 +171,12 @@ class SearchResultAggregator {
   }
 
   static String? _composeWordCount(String? current, String srcCount) {
-    if (current == null || current.isEmpty) return srcCount;
-    if (current.contains('src:')) return current;
-    return '$current|$srcCount';
+    final parts = (current ?? '')
+        .split('|')
+        .where((part) => part.isNotEmpty && !part.startsWith('src:'))
+        .toList();
+    parts.add(srcCount);
+    return parts.join('|');
   }
 
   static bool _hasText(String? value) {

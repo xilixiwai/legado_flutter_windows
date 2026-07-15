@@ -170,12 +170,16 @@ class BookInfoService {
   /// 详情页数据优先，但如果字段无效则使用搜索结果数据
   static Book _mergeBookData(Book detailBook, SearchBook searchBook) {
     // 验证并合并各个字段
-    final name =
-        _getValidValue(detailBook.name, searchBook.name, _isValidBookName) ??
-        '';
-    final author =
-        _getValidValue(detailBook.author, searchBook.author, _isValidAuthor) ??
-        '';
+    final name = _mergeIdentityValue(
+      detailBook.name,
+      searchBook.name,
+      _isValidBookName,
+    );
+    final author = _mergeIdentityValue(
+      detailBook.author,
+      searchBook.author,
+      _isValidAuthor,
+    );
     final kind = _getValidValue(detailBook.kind, searchBook.kind, _isValidKind);
     final intro = _getValidValue(
       detailBook.intro,
@@ -243,9 +247,27 @@ class BookInfoService {
     return primary ?? fallback; // 都无效时返回主值（可能是 null）
   }
 
+  /// Discovery results already contain the identity shown to the user. Keep a
+  /// non-empty result when the detail rule only produced a placeholder or an
+  /// invalid field, including short but legitimate book names.
+  static String _mergeIdentityValue(
+    String? primary,
+    String? fallback,
+    bool Function(String?) validator,
+  ) {
+    if (validator(primary)) return primary!.trim();
+    final fallbackValue = fallback?.trim() ?? '';
+    if (fallbackValue.isNotEmpty) return fallbackValue;
+    return primary?.trim() ?? '';
+  }
+
   /// 验证作者名是否有效
   static bool _isValidAuthor(String? author) {
     if (author == null || author.isEmpty) return false;
+    final normalized = author.trim().toLowerCase();
+    if (normalized == '未知作者' || normalized == 'unknown author') {
+      return false;
+    }
     if (author.length < 2 || author.length > 20) return false;
 
     // 排除常见的错误匹配

@@ -41,23 +41,45 @@ class RuleFormEditor extends StatefulWidget {
 class _RuleFormEditorState extends State<RuleFormEditor> {
   late Map<String, TextEditingController> _controllers;
   late TextEditingController _jsonController;
+  final Map<String, dynamic> _extraFields = {};
   bool _showJson = false; // 是否显示原始 JSON
+  bool _hasValidJson = true;
+  String _lastEmittedJson = '';
+  String? _jsonError;
 
   @override
   void initState() {
     super.initState();
     _controllers = {};
     _jsonController = TextEditingController();
-    _initFromJson(widget.jsonString);
+    _loadJson(widget.jsonString);
   }
 
-  void _initFromJson(String jsonStr) {
-    Map<String, dynamic> data = {};
-    if (jsonStr.isNotEmpty) {
-      try {
-        data = jsonDecode(jsonStr) as Map<String, dynamic>;
-      } catch (_) {}
+  void _loadJson(String jsonStr) {
+    _lastEmittedJson = jsonStr;
+    _jsonController.text = _formatJson(jsonStr);
+    final isJsonObject = _applyJsonToForm(jsonStr);
+    _showJson = jsonStr.trim().isNotEmpty && !isJsonObject;
+  }
+
+  bool _applyJsonToForm(String jsonStr) {
+    final data = _decodeJsonObject(jsonStr);
+    if (data == null) {
+      _hasValidJson = jsonStr.trim().isEmpty;
+      for (final field in widget.fields) {
+        _controllers.putIfAbsent(field.key, TextEditingController.new);
+      }
+      return _hasValidJson;
     }
+
+    _hasValidJson = true;
+    _extraFields
+      ..clear()
+      ..addEntries(
+        data.entries.where(
+          (entry) => !widget.fields.any((field) => field.key == entry.key),
+        ),
+      );
 
     for (final field in widget.fields) {
       final value = data[field.key]?.toString() ?? '';
@@ -67,13 +89,24 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
         _controllers[field.key] = TextEditingController(text: value);
       }
     }
+    return true;
+  }
+
+  Map<String, dynamic>? _decodeJsonObject(String jsonStr) {
+    if (jsonStr.trim().isEmpty) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return null;
   }
 
   @override
   void didUpdateWidget(RuleFormEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.jsonString != widget.jsonString) {
-      _initFromJson(widget.jsonString);
+    if (oldWidget.jsonString != widget.jsonString &&
+        widget.jsonString != _lastEmittedJson) {
+      _loadJson(widget.jsonString);
     }
   }
 
@@ -87,11 +120,13 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   }
 
   String _buildJson() {
-    final data = <String, dynamic>{};
+    final data = Map<String, dynamic>.from(_extraFields);
     for (final field in widget.fields) {
       final value = _controllers[field.key]?.text.trim() ?? '';
       if (value.isNotEmpty) {
         data[field.key] = value;
+      } else {
+        data.remove(field.key);
       }
     }
     if (data.isEmpty) return '';
@@ -99,7 +134,43 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   }
 
   void _notifyChange() {
-    widget.onChanged(_buildJson());
+    final json = _buildJson();
+    _lastEmittedJson = json;
+    widget.onChanged(json);
+  }
+
+  void _handleJsonChanged(String value) {
+    _lastEmittedJson = value;
+    _jsonError = null;
+    widget.onChanged(value);
+  }
+
+  void _switchEditorMode(bool showJson) {
+    if (showJson) {
+      if (_hasValidJson) {
+        _jsonController.text = _formatJson(_buildJson());
+      }
+      setState(() {
+        _showJson = true;
+        _jsonError = null;
+      });
+      return;
+    }
+
+    if (!_applyJsonToForm(_jsonController.text)) {
+      setState(() {
+        _showJson = true;
+        _jsonError = 'JSON 格式无效，请修正后再切换到表单编辑';
+      });
+      return;
+    }
+
+    _lastEmittedJson = _jsonController.text;
+    widget.onChanged(_jsonController.text);
+    setState(() {
+      _showJson = false;
+      _jsonError = null;
+    });
   }
 
   @override
@@ -123,15 +194,7 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
                 borderRadius: BorderRadius.circular(4),
                 constraints: const BoxConstraints(minWidth: 40, minHeight: 28),
                 onPressed: (i) {
-                  if (i == 1) {
-                    // 切换到 JSON 模式：从表单生成 JSON
-                    _showJson = true;
-                  } else {
-                    // 切换到表单模式：从 JSON 解析
-                    _showJson = false;
-                    _initFromJson(_buildJson());
-                  }
-                  setState(() {});
+                  _switchEditorMode(i == 1);
                 },
                 children: const [
                   Padding(
@@ -216,20 +279,28 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   }
 
   Widget _buildJsonEditor() {
-    _jsonController.text = _formatJson(_buildJson());
-    return TextField(
-      controller: _jsonController,
-      maxLines: 8,
-      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-      decoration: const InputDecoration(
-        border: OutlineInputBorder(),
-        isDense: true,
-        contentPadding: EdgeInsets.all(10),
-      ),
-      onChanged: (value) {
-        _initFromJson(value);
-        _notifyChange();
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _jsonController,
+          maxLines: 8,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            isDense: true,
+            contentPadding: EdgeInsets.all(10),
+          ),
+          onChanged: _handleJsonChanged,
+        ),
+        if (_jsonError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _jsonError!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+      ],
     );
   }
 

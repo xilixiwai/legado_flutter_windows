@@ -69,7 +69,7 @@ void main() {
     expect(decoded['kind'], '#new-kind');
   });
 
-  testWidgets('does not overwrite a focused field during an external refresh', (
+  testWidgets('keeps a focused field editable when the host rebuilds', (
     tester,
   ) async {
     final value = ValueNotifier(jsonEncode({'lastChapter': r'$.lastChapter'}));
@@ -83,17 +83,17 @@ void main() {
     );
 
     await tester.tap(find.byType(TextField));
-    value.value = jsonEncode({'lastChapter': '#external'});
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: r'$.lastChapterx',
+        selection: TextSelection.collapsed(offset: 14),
+      ),
+    );
     await tester.pump();
 
-    var editor = tester.widget<EditableText>(find.byType(EditableText));
-    expect(editor.controller.text, r'$.lastChapter');
-
-    FocusManager.instance.primaryFocus!.unfocus();
-    await tester.pump();
-
-    editor = tester.widget<EditableText>(find.byType(EditableText));
-    expect(editor.controller.text, '#external');
+    final editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editor.controller.text, r'$.lastChapterx');
+    expect(value.value, jsonEncode({'lastChapter': r'$.lastChapterx'}));
   });
 
   test('exposes every modeled rule field in its matching editor', () {

@@ -39,27 +39,23 @@ class RuleFormEditor extends StatefulWidget {
 }
 
 class _RuleFormEditorState extends State<RuleFormEditor> {
-  late Map<String, TextEditingController> _controllers;
-  late Map<String, FocusNode> _focusNodes;
+  late Map<String, String> _fieldValues;
   late TextEditingController _jsonController;
   final Map<String, dynamic> _extraFields = {};
   bool _showJson = false; // 是否显示原始 JSON
   bool _hasValidJson = true;
-  String _lastEmittedJson = '';
   String? _jsonError;
-  String? _pendingExternalJson;
+  int _formVersion = 0;
 
   @override
   void initState() {
     super.initState();
-    _controllers = {};
-    _focusNodes = {};
+    _fieldValues = {};
     _jsonController = TextEditingController();
     _loadJson(widget.jsonString);
   }
 
   void _loadJson(String jsonStr) {
-    _lastEmittedJson = jsonStr;
     _jsonController.text = _formatJson(jsonStr);
     final isJsonObject = _applyJsonToForm(jsonStr);
     _showJson = jsonStr.trim().isNotEmpty && !isJsonObject;
@@ -70,7 +66,7 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
     if (data == null) {
       _hasValidJson = jsonStr.trim().isEmpty;
       for (final field in widget.fields) {
-        _ensureFieldState(field);
+        _fieldValues.putIfAbsent(field.key, () => '');
       }
       return _hasValidJson;
     }
@@ -85,35 +81,10 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
       );
 
     for (final field in widget.fields) {
-      final value = data[field.key]?.toString() ?? '';
-      _ensureFieldState(field, value: value);
-      _controllers[field.key]!.text = value;
+      _fieldValues[field.key] = data[field.key]?.toString() ?? '';
     }
+    _formVersion++;
     return true;
-  }
-
-  void _ensureFieldState(RuleFieldDef field, {String? value}) {
-    _controllers.putIfAbsent(
-      field.key,
-      () => TextEditingController(text: value),
-    );
-    _focusNodes.putIfAbsent(field.key, () {
-      final node = FocusNode();
-      node.addListener(_handleFocusChanged);
-      return node;
-    });
-  }
-
-  bool get _hasFocusedFormField =>
-      _focusNodes.values.any((node) => node.hasFocus);
-
-  void _handleFocusChanged() {
-    if (_hasFocusedFormField || _pendingExternalJson == null || !mounted) {
-      return;
-    }
-    final externalJson = _pendingExternalJson!;
-    _pendingExternalJson = null;
-    setState(() => _loadJson(externalJson));
   }
 
   Map<String, dynamic>? _decodeJsonObject(String jsonStr) {
@@ -126,26 +97,7 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   }
 
   @override
-  void didUpdateWidget(RuleFormEditor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.jsonString != widget.jsonString &&
-        widget.jsonString != _lastEmittedJson) {
-      if (_hasFocusedFormField) {
-        _pendingExternalJson = widget.jsonString;
-        return;
-      }
-      _loadJson(widget.jsonString);
-    }
-  }
-
-  @override
   void dispose() {
-    for (final c in _controllers.values) {
-      c.dispose();
-    }
-    for (final node in _focusNodes.values) {
-      node.dispose();
-    }
     _jsonController.dispose();
     super.dispose();
   }
@@ -153,7 +105,7 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   String _buildJson() {
     final data = Map<String, dynamic>.from(_extraFields);
     for (final field in widget.fields) {
-      final value = _controllers[field.key]?.text.trim() ?? '';
+      final value = _fieldValues[field.key]?.trim() ?? '';
       if (value.isNotEmpty) {
         data[field.key] = value;
       } else {
@@ -165,13 +117,10 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   }
 
   void _notifyChange() {
-    final json = _buildJson();
-    _lastEmittedJson = json;
-    widget.onChanged(json);
+    widget.onChanged(_buildJson());
   }
 
   void _handleJsonChanged(String value) {
-    _lastEmittedJson = value;
     _jsonError = null;
     widget.onChanged(value);
   }
@@ -196,7 +145,6 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
       return;
     }
 
-    _lastEmittedJson = _jsonController.text;
     widget.onChanged(_jsonController.text);
     setState(() {
       _showJson = false;
@@ -270,8 +218,7 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   Widget _buildFormFields() {
     return Column(
       children: widget.fields.map((field) {
-        final controller = _controllers[field.key]!;
-        final focusNode = _focusNodes[field.key]!;
+        final initialValue = _fieldValues[field.key] ?? '';
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(
@@ -286,9 +233,9 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
                 ),
               ),
               const SizedBox(height: 6),
-              TextField(
-                controller: controller,
-                focusNode: focusNode,
+              TextFormField(
+                key: ValueKey('${field.key}-$_formVersion'),
+                initialValue: initialValue,
                 minLines: field.multiline ? 4 : 1,
                 maxLines: field.multiline ? 6 : 1,
                 scrollPadding: const EdgeInsets.only(bottom: 80),
@@ -302,7 +249,10 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
                     vertical: 12,
                   ),
                 ),
-                onChanged: (_) => _notifyChange(),
+                onChanged: (value) {
+                  _fieldValues[field.key] = value;
+                  _notifyChange();
+                },
               ),
             ],
           ),

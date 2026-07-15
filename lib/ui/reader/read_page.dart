@@ -349,8 +349,11 @@ class _ReadPageState extends State<ReadPage> {
   double _lastPageWidth = 0; // 上次分页时的窗口宽度
   double _lastPageHeight = 0; // 上次分页时的窗口高度
   Timer? _reflowDebounceTimer;
+  Timer? _preloadStartTimer;
   Size? _pendingReflowSize;
   static const Duration _reflowDebounceDuration = Duration(milliseconds: 180);
+  static const Duration _preloadStartDelay = Duration(milliseconds: 350);
+  static const Duration _preloadResumeDelay = Duration(milliseconds: 900);
   final Map<int, int> _chapterPagePositions = {};
   final Map<int, int> _chapterStartOffsets = {};
   final Map<String, _BoundaryPreview> _boundaryPreviewPages = {};
@@ -499,6 +502,7 @@ class _ReadPageState extends State<ReadPage> {
     _chapterLoadGeneration++;
     _batchLoadCanceller?.complete();
     _cancelPendingReflow();
+    _preloadStartTimer?.cancel();
     _endReadingSession();
 
     // 使用同步方式保存进度，确保退出时进度被持久化
@@ -1307,6 +1311,7 @@ class _ReadPageState extends State<ReadPage> {
     if (!mounted) return;
     final loadGeneration = ++_chapterLoadGeneration;
     _preloader.cancelPendingPreloads();
+    _preloadStartTimer?.cancel();
     bool isLoadActive() => mounted && loadGeneration == _chapterLoadGeneration;
 
     final chapterTitle = _currentChapterIndex < _chapterCount
@@ -1983,9 +1988,12 @@ class _ReadPageState extends State<ReadPage> {
       return;
     }
     _lastPreloadIndex = _currentChapterIndex;
+    final targetIndex = _currentChapterIndex;
 
-    // 预加载在后台执行，不阻塞 UI
-    Future.microtask(() {
+    // 留出首帧时间，避免 WebView 初始化与阅读器绘制争用主窗口资源。
+    _preloadStartTimer?.cancel();
+    _preloadStartTimer = Timer(_preloadStartDelay, () {
+      if (!mounted || _currentChapterIndex != targetIndex) return;
       _preloader.configure(
         source: source,
         book: widget.book,
@@ -1993,7 +2001,16 @@ class _ReadPageState extends State<ReadPage> {
         preloadCount: _config.preloadCount,
         onSourceVariablesStored: _persistSourceVariables,
       );
-      _preloader.preloadNextChapters(_onlineChapters!, _currentChapterIndex);
+      unawaited(_preloader.preloadNextChapters(_onlineChapters!, targetIndex));
+    });
+  }
+
+  void _pausePreloadingForInteraction() {
+    _preloader.cancelPendingPreloads();
+    _preloadStartTimer?.cancel();
+    _lastPreloadIndex = -1;
+    _preloadStartTimer = Timer(_preloadResumeDelay, () {
+      if (mounted) _triggerPreload();
     });
   }
 
@@ -2750,6 +2767,7 @@ class _ReadPageState extends State<ReadPage> {
       onNextPage: _nextPage,
       onPreviousPage: _previousPage,
       onToggleMenu: _toggleMenu,
+      onUserInteraction: _pausePreloadingForInteraction,
       searchKeyword: _currentSearchKeyword.isNotEmpty
           ? _currentSearchKeyword
           : null,

@@ -26,6 +26,7 @@ class ReadView extends StatefulWidget {
   final PageTurnCallback? onNextPage;
   final PageTurnCallback? onPreviousPage;
   final VoidCallback? onToggleMenu;
+  final VoidCallback? onUserInteraction;
   final Function(int lineIndex)? onLineTap;
   final Function(String selectedText)? onSearch;
 
@@ -53,6 +54,7 @@ class ReadView extends StatefulWidget {
     this.onNextPage,
     this.onPreviousPage,
     this.onToggleMenu,
+    this.onUserInteraction,
     this.onLineTap,
     this.onSearch,
     this.searchKeyword,
@@ -163,6 +165,7 @@ class _ReadViewState extends State<ReadView>
 
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
+      widget.onUserInteraction?.call();
       _handleMouseScroll(event);
     }
   }
@@ -419,6 +422,7 @@ class _ReadViewState extends State<ReadView>
 
   void _handlePanStart(DragStartDetails details) {
     if (_isAnimating || _isResolvingTurn) return;
+    widget.onUserInteraction?.call();
     // 有新拖动时先隐藏工具条
     if (_showToolbar) {
       setState(() {

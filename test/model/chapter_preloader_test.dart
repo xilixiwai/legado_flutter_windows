@@ -37,6 +37,26 @@ void main() {
       expect(preloader.cacheSize, 3);
     });
 
+    test('allows a reader setting of zero to disable preloading', () async {
+      final loadedIndexes = <int>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      ) async {
+        loadedIndexes.add(chapter.index);
+        return 'content ${chapter.index}';
+      });
+      preloader.configure(source: _source, book: _book, preloadCount: 0);
+
+      await preloader.preloadNextChapters(_chapters(4), 0);
+
+      expect(loadedIndexes, isEmpty);
+      expect(preloader.cacheSize, 0);
+    });
+
     test(
       'drops stale queued chapters after the reading position changes',
       () async {

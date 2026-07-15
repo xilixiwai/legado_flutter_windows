@@ -54,6 +54,21 @@ void main() {
       expect(nextCount, 0);
     });
 
+    testWidgets('drag and mouse scroll report user interaction', (
+      tester,
+    ) async {
+      var interactionCount = 0;
+
+      await tester.pumpWidget(
+        _buildReadView(onUserInteraction: () => interactionCount++),
+      );
+
+      await _dragReadView(tester, const Offset(-32, 0));
+      await _scrollReadView(tester, 80);
+
+      expect(interactionCount, 2);
+    });
+
     testWidgets('scroll turn waits for an asynchronous chapter transition', (
       tester,
     ) async {
@@ -112,6 +127,7 @@ Widget _buildReadView({
   TextPage? nextPage,
   TextPage? previousPage,
   PageFlipStyle flipStyle = PageFlipStyle.slide,
+  VoidCallback? onUserInteraction,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -126,6 +142,7 @@ Widget _buildReadView({
           flipStyle: flipStyle,
           onNextPage: onNextPage,
           onPreviousPage: onPreviousPage,
+          onUserInteraction: onUserInteraction,
         ),
       ),
     ),

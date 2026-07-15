@@ -47,7 +47,7 @@ class ChapterPreloader {
     _book = book;
     _cacheDao = cacheDao;
     _onSourceVariablesStored = onSourceVariablesStored;
-    _maxPreloadCount = preloadCount.clamp(1, 10);
+    _maxPreloadCount = preloadCount.clamp(0, 10);
     _preloadDisabled = SourceTypeUtils.isVideoBook(book: book, source: source);
   }
 

@@ -572,6 +572,19 @@ class WebBook {
   }
 
   @visibleForTesting
+  static List<SearchBook> parseSearchBooksForTest({
+    required String content,
+    required BookSource source,
+    required SearchRule searchRule,
+  }) {
+    return _parseSearchResults(
+      content: content,
+      source: source,
+      searchRule: searchRule,
+    ).books;
+  }
+
+  @visibleForTesting
   static Map<String, String> parseSearchSourceVariablesForTest({
     required String content,
     required BookSource source,
@@ -582,6 +595,19 @@ class WebBook {
       source: source,
       searchRule: searchRule,
     ).sourceVariables;
+  }
+
+  @visibleForTesting
+  static List<SearchBook> parseExploreBooksForTest({
+    required String content,
+    required BookSource source,
+    required ExploreRule exploreRule,
+  }) {
+    return _parseExploreResults(
+      content: content,
+      source: source,
+      exploreRule: exploreRule,
+    ).books;
   }
 
   @visibleForTesting
@@ -737,140 +763,93 @@ class WebBook {
         return _ParsedSearchBooks(sourceVariables: sourceVariables);
       }
 
-      final bookListElements = rule.getElementHtmlList(bookListRule);
-      collectSourceVariables(rule);
-      if (bookListElements.isEmpty) {
-        LogHelper.warning(
-          '[搜索] ${source.bookSourceName}: bookList规则未匹配 ($bookListRule), HTML长度=${content.length}',
-        );
+      final bookListCandidates = bookListRule.contains('||')
+          ? bookListRule
+                .split('||')
+                .map((candidate) => candidate.trim())
+                .where((candidate) => candidate.isNotEmpty)
+                .toList()
+          : <String>[bookListRule];
+      var hasMatchedElements = false;
 
-        // 调试：检查是否是JSON格式
-        final trimmedContent = content.trim();
-        if (trimmedContent.startsWith('{') || trimmedContent.startsWith('[')) {
-          LogHelper.debug('[搜索] 内容是JSON格式，bookList规则: $bookListRule');
-        }
-
-        // 调试：检查HTML中的目标元素
-        if (trimmedContent.startsWith('<')) {
-          LogHelper.debug('[搜索] 内容是HTML格式');
-
-          // 检查规则中的class是否存在
-          final classMatch = RegExp(r'\.(\w+)').firstMatch(bookListRule);
-          if (classMatch != null) {
-            final className = classMatch.group(1)!;
-            final exists = content.contains(className);
-            LogHelper.debug('[搜索] 规则中的class "$className" 是否存在: $exists');
-
-            // 统计出现次数
-            if (exists) {
-              final count = RegExp(className).allMatches(content).length;
-              LogHelper.debug('[搜索] class "$className" 出现次数: $count');
-            }
-          }
-
-          // 打印页面中所有class（便于对比）
-          final classRegex = RegExp(r'class="([^"]*)"');
-          final allClasses = classRegex
-              .allMatches(content)
-              .map((m) => m.group(1))
-              .where((c) => c != null && c.isNotEmpty)
-              .toSet()
-              .take(30)
-              .toList();
-          LogHelper.debug('[搜索] 页面中的class列表: $allClasses');
-
-          // 打印HTML尾部内容（看搜索结果区域）
-          final tailLength = content.length > 1000 ? 1000 : content.length;
-          LogHelper.debug(
-            '[搜索] HTML尾部$tailLength字符:\n${content.substring(content.length - tailLength)}',
-          );
-        }
-      } else {
+      for (final candidate in bookListCandidates) {
+        final bookListElements = rule.getElementHtmlList(candidate);
+        collectSourceVariables(rule);
+        hasMatchedElements = hasMatchedElements || bookListElements.isNotEmpty;
         LogHelper.info(
-          '[搜索] ${source.bookSourceName}: bookList匹配 ${bookListElements.length} 个元素',
+          '[搜索] bookList候选 "$candidate" 匹配: ${bookListElements.length}个元素',
         );
-        // 调试：打印第一个匹配元素的内容
-        if (bookListElements.isNotEmpty) {
-          final firstElement = bookListElements.first;
-          LogHelper.debug(
-            '[搜索] bookList[0]内容: ${firstElement.length > 300 ? firstElement.substring(0, 300) : firstElement}',
-          );
+        if (bookListElements.isEmpty) continue;
 
-          // 尝试解析为JSON，打印keys和items长度
+        final candidateResults = <SearchBook>[];
+        for (var i = 0; i < bookListElements.length; i++) {
           try {
-            final jsonObj = json.decode(firstElement);
-            if (jsonObj is Map) {
+            final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
+            bookRule.setContent(bookListElements[i]);
+            bookRule.setSource(sourceMap);
+
+            final bookUrl = _extractField(bookRule, bookUrlRule, 'bookUrl');
+            final name = _extractField(bookRule, nameRule, 'name');
+            final author = _extractField(bookRule, authorRule, 'author');
+            final coverUrl = _extractField(bookRule, coverUrlRule, 'coverUrl');
+            final intro = _extractField(bookRule, introRule, 'intro');
+            final kind = _extractField(bookRule, searchRule.kind, 'kind');
+            final lastChapter = _extractField(
+              bookRule,
+              searchRule.lastChapter,
+              'lastChapter',
+            );
+            collectSourceVariables(bookRule);
+
+            if (i < 3) {
               LogHelper.debug(
-                '[搜索] bookList[0] keys: ${jsonObj.keys.toList()}',
+                '[搜索] #$i: bookUrl=$bookUrl, name=$name, author=$author',
               );
-              // 检查是否有items字段
-              for (final key in [
-                'items',
-                'books',
-                'rows',
-                'list',
-                'dataList',
-              ]) {
-                if (jsonObj.containsKey(key) && jsonObj[key] is List) {
-                  LogHelper.debug(
-                    '[搜索] bookList[0].$key 长度: ${(jsonObj[key] as List).length}',
-                  );
-                }
-              }
             }
-          } catch (e) {
-            // 不是JSON格式，忽略
+
+            if (bookUrl.isNotEmpty && name.isNotEmpty) {
+              final absoluteBookUrl = UrlUtils.absolute(bookUrl, cleanBaseUrl);
+              final absoluteCoverUrl = UrlUtils.absolute(
+                coverUrl,
+                cleanBaseUrl,
+              );
+
+              candidateResults.add(
+                SearchBook(
+                  bookUrl: absoluteBookUrl,
+                  origin: source.bookSourceUrl,
+                  originName: source.bookSourceName,
+                  name: name,
+                  author: author,
+                  coverUrl: absoluteCoverUrl.isNotEmpty
+                      ? absoluteCoverUrl
+                      : null,
+                  intro: intro.isNotEmpty ? intro : null,
+                  kind: kind.isNotEmpty ? kind : null,
+                  latestChapterTitle: lastChapter.isNotEmpty
+                      ? lastChapter
+                      : null,
+                ),
+              );
+            }
+          } catch (_) {}
+        }
+
+        if (candidateResults.isNotEmpty) {
+          results.addAll(candidateResults);
+          if (candidate != bookListRule) {
+            LogHelper.info('[搜索] 使用有效的 bookList 候选规则: $candidate');
           }
+          break;
         }
       }
 
-      for (var i = 0; i < bookListElements.length; i++) {
-        try {
-          final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
-          bookRule.setContent(bookListElements[i]);
-          bookRule.setSource(sourceMap);
-
-          // 使用继承后的规则
-          final bookUrl = _extractField(bookRule, bookUrlRule, 'bookUrl');
-          final name = _extractField(bookRule, nameRule, 'name');
-          final author = _extractField(bookRule, authorRule, 'author');
-          final coverUrl = _extractField(bookRule, coverUrlRule, 'coverUrl');
-          final intro = _extractField(bookRule, introRule, 'intro');
-          final kind = _extractField(bookRule, searchRule.kind, 'kind');
-          final lastChapter = _extractField(
-            bookRule,
-            searchRule.lastChapter,
-            'lastChapter',
-          );
-          collectSourceVariables(bookRule);
-
-          // 前3条详细日志，帮助定位解析问题
-          if (i < 3) {
-            LogHelper.debug(
-              '[搜索] #$i: bookUrl=$bookUrl, name=$name, author=$author',
-            );
-          }
-
-          if (bookUrl.isNotEmpty && name.isNotEmpty) {
-            // 补全相对 URL
-            final absoluteBookUrl = UrlUtils.absolute(bookUrl, cleanBaseUrl);
-            final absoluteCoverUrl = UrlUtils.absolute(coverUrl, cleanBaseUrl);
-
-            results.add(
-              SearchBook(
-                bookUrl: absoluteBookUrl,
-                origin: source.bookSourceUrl,
-                originName: source.bookSourceName,
-                name: name,
-                author: author,
-                coverUrl: absoluteCoverUrl.isNotEmpty ? absoluteCoverUrl : null,
-                intro: intro.isNotEmpty ? intro : null,
-                kind: kind.isNotEmpty ? kind : null,
-                latestChapterTitle: lastChapter.isNotEmpty ? lastChapter : null,
-              ),
-            );
-          }
-        } catch (_) {}
+      if (results.isEmpty) {
+        LogHelper.warning(
+          !hasMatchedElements
+              ? '[搜索] ${source.bookSourceName}: bookList规则未匹配 ($bookListRule), HTML长度=${content.length}'
+              : '[搜索] bookList已匹配元素，但未解析出有效书名和详情地址',
+        );
       }
     } catch (e) {
       LogHelper.error('搜索解析失败: ${source.bookSourceName}', error: e);
@@ -1127,71 +1106,106 @@ class WebBook {
       }
       LogHelper.info('[发现] bookList规则: $bookListRule');
 
-      final bookListElements = rule.getElementHtmlList(bookListRule);
-      collectSourceVariables(rule);
-      LogHelper.info('[发现] bookList匹配: ${bookListElements.length}个元素');
-      if (bookListElements.isEmpty) {
-        LogHelper.warning(
-          '[发现] bookList未匹配, HTML前200字符: ${content.length > 200 ? content.substring(0, 200) : content}',
+      final bookListCandidates = bookListRule.contains('||')
+          ? bookListRule
+                .split('||')
+                .map((candidate) => candidate.trim())
+                .where((candidate) => candidate.isNotEmpty)
+                .toList()
+          : <String>[bookListRule];
+      var hasMatchedElements = false;
+
+      for (final candidate in bookListCandidates) {
+        final bookListElements = rule.getElementHtmlList(candidate);
+        collectSourceVariables(rule);
+        hasMatchedElements = hasMatchedElements || bookListElements.isNotEmpty;
+        LogHelper.info(
+          '[发现] bookList候选 "$candidate" 匹配: ${bookListElements.length}个元素',
         );
-        return _ParsedSearchBooks(sourceVariables: sourceVariables);
+        if (bookListElements.isEmpty) continue;
+
+        final candidateResults = <SearchBook>[];
+        for (var i = 0; i < bookListElements.length; i++) {
+          final bookElement = bookListElements[i];
+          try {
+            final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
+            bookRule.setContent(bookElement);
+            bookRule.setSource(sourceMap);
+
+            final bookUrl = _extractField(
+              bookRule,
+              exploreRule.bookUrl,
+              'bookUrl',
+            );
+            final name = _extractField(bookRule, exploreRule.name, 'name');
+            final author = _extractField(
+              bookRule,
+              exploreRule.author,
+              'author',
+            );
+            final coverUrl = _extractField(
+              bookRule,
+              exploreRule.coverUrl,
+              'coverUrl',
+            );
+            final intro = _extractField(bookRule, exploreRule.intro, 'intro');
+            final kind = _extractField(bookRule, exploreRule.kind, 'kind');
+            final lastChapter = _extractField(
+              bookRule,
+              exploreRule.lastChapter,
+              'lastChapter',
+            );
+            collectSourceVariables(bookRule);
+
+            if (i < 3) {
+              LogHelper.info(
+                '[发现] #${i + 1}: name="$name" | author="$author" | url="$bookUrl"',
+              );
+            }
+
+            if (bookUrl.isNotEmpty && name.isNotEmpty) {
+              final absoluteBookUrl = UrlUtils.absolute(bookUrl, cleanBaseUrl);
+              final absoluteCoverUrl = UrlUtils.absolute(
+                coverUrl,
+                cleanBaseUrl,
+              );
+
+              candidateResults.add(
+                SearchBook(
+                  bookUrl: absoluteBookUrl,
+                  origin: source.bookSourceUrl,
+                  originName: source.bookSourceName,
+                  name: name,
+                  author: author,
+                  coverUrl: absoluteCoverUrl.isNotEmpty
+                      ? absoluteCoverUrl
+                      : null,
+                  intro: intro.isNotEmpty ? intro : null,
+                  kind: kind.isNotEmpty ? kind : null,
+                  latestChapterTitle: lastChapter.isNotEmpty
+                      ? lastChapter
+                      : null,
+                ),
+              );
+            }
+          } catch (_) {}
+        }
+
+        if (candidateResults.isNotEmpty) {
+          results.addAll(candidateResults);
+          if (candidate != bookListRule) {
+            LogHelper.info('[发现] 使用有效的 bookList 候选规则: $candidate');
+          }
+          break;
+        }
       }
 
-      for (var i = 0; i < bookListElements.length; i++) {
-        final bookElement = bookListElements[i];
-        try {
-          final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
-          bookRule.setContent(bookElement);
-          bookRule.setSource(sourceMap);
-
-          final bookUrl = _extractField(
-            bookRule,
-            exploreRule.bookUrl,
-            'bookUrl',
-          );
-          final name = _extractField(bookRule, exploreRule.name, 'name');
-          final author = _extractField(bookRule, exploreRule.author, 'author');
-          final coverUrl = _extractField(
-            bookRule,
-            exploreRule.coverUrl,
-            'coverUrl',
-          );
-          final intro = _extractField(bookRule, exploreRule.intro, 'intro');
-          final kind = _extractField(bookRule, exploreRule.kind, 'kind');
-          final lastChapter = _extractField(
-            bookRule,
-            exploreRule.lastChapter,
-            'lastChapter',
-          );
-          collectSourceVariables(bookRule);
-
-          // 前3条打印详细日志
-          if (i < 3) {
-            LogHelper.info(
-              '[发现] #${i + 1}: name="$name" | author="$author" | url="$bookUrl"',
-            );
-          }
-
-          if (bookUrl.isNotEmpty && name.isNotEmpty) {
-            // 补全相对 URL
-            final absoluteBookUrl = UrlUtils.absolute(bookUrl, cleanBaseUrl);
-            final absoluteCoverUrl = UrlUtils.absolute(coverUrl, cleanBaseUrl);
-
-            results.add(
-              SearchBook(
-                bookUrl: absoluteBookUrl,
-                origin: source.bookSourceUrl,
-                originName: source.bookSourceName,
-                name: name,
-                author: author,
-                coverUrl: absoluteCoverUrl.isNotEmpty ? absoluteCoverUrl : null,
-                intro: intro.isNotEmpty ? intro : null,
-                kind: kind.isNotEmpty ? kind : null,
-                latestChapterTitle: lastChapter.isNotEmpty ? lastChapter : null,
-              ),
-            );
-          }
-        } catch (_) {}
+      if (results.isEmpty) {
+        LogHelper.warning(
+          !hasMatchedElements
+              ? '[发现] bookList未匹配, HTML前200字符: ${content.length > 200 ? content.substring(0, 200) : content}'
+              : '[发现] bookList已匹配元素，但未解析出有效书名和详情地址',
+        );
       }
     } catch (e) {
       LogHelper.error('发现页解析失败: ${source.bookSourceName}', error: e);

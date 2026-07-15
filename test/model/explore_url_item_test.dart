@@ -115,6 +115,49 @@ void main() {
     });
 
     test(
+      'parses dynamic comic categories from the final expression',
+      () {
+        const rule = r'''
+@js:
+var result = [];
+var push = (title, url, size) => result.push({
+  title: title,
+  url: url,
+  style: {
+    layout_flexGrow: 1,
+    layout_flexBasisPercent: size
+  }
+});
+push("Categories", null, 1);
+const cats = [
+  ["Completed", "comic_sort=wanjie"],
+  ["Ongoing", "comic_sort=lianzai"]
+];
+cats.forEach(c => push(
+  c[0],
+  "/api/getsortlist?" + c[1] + "&page={{page}}&size=20",
+  0.25
+));
+JSON.stringify(result);
+''';
+
+        final result = ExploreUrlItem.parse(rule, 'https://www.kanman.com');
+
+        expect(result.length, 3);
+        expect(result.first.title, 'Categories');
+        expect(result.first.isHeader, isTrue);
+        expect(result[1].title, 'Completed');
+        expect(
+          result[1].url,
+          'https://www.kanman.com/api/getsortlist?comic_sort=wanjie&page={{page}}&size=20',
+        );
+        expect(result[1].flexBasisPercent, 0.25);
+        expect(result[2].title, 'Ongoing');
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
+    test(
       'persists dynamic explore infoMap values across executions',
       () {
         const sourceUrl = 'https://example.com';

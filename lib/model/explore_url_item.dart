@@ -82,11 +82,6 @@ class ExploreUrlItem {
     String exploreUrl,
     String baseUrl,
   ) {
-    final staticItems = _parseStaticDynamicUi(exploreUrl);
-    if (staticItems.isNotEmpty) {
-      return _DynamicExploreResult(items: staticItems);
-    }
-
     try {
       String? jsCode;
       final lowerExploreUrl = exploreUrl.toLowerCase();
@@ -104,33 +99,50 @@ class ExploreUrlItem {
       final runtime = JsRuntime.acquire();
       try {
         final infoMap = SourceInfoMapStore.infoMapForSourceUrl(baseUrl);
-        final result = runtime.evaluateWithContext(
-          _wrapDynamicScript(jsCode),
-          globals: {
-            'baseUrl': baseUrl,
-            'source': {'bookSourceUrl': baseUrl, 'sourceUrl': baseUrl},
+        final globals = {
+          'baseUrl': baseUrl,
+          'source': {'bookSourceUrl': baseUrl, 'sourceUrl': baseUrl},
+        };
+        final messageHandlers = <String, String Function(dynamic)>{
+          'exploreUi': (args) {
+            final item = _decodeUiMessage(args);
+            if (item != null) items.add(item);
+            return '';
           },
-          messageHandlers: {
-            'exploreUi': (args) {
-              final item = _decodeUiMessage(args);
-              if (item != null) items.add(item);
-              return '';
-            },
-            'infoMap': (args) {
-              final updated = _decodeInfoMapMessage(args);
-              if (updated != null) {
-                SourceInfoMapStore.saveInMemory(baseUrl, updated);
-              }
-              return '';
-            },
+          'infoMap': (args) {
+            final updated = _decodeInfoMapMessage(args);
+            if (updated != null) {
+              SourceInfoMapStore.saveInMemory(baseUrl, updated);
+            }
+            return '';
           },
+        };
+
+        var result = runtime.evaluateWithContext(
+          _wrapDynamicExpressionScript(jsCode),
+          globals: globals,
+          messageHandlers: messageHandlers,
           prelude: _dynamicExplorePrelude(baseUrl, infoMap),
         );
         if (items.isNotEmpty) {
           return _DynamicExploreResult(items: items);
         }
 
-        final value = result?.toString().trim() ?? '';
+        var value = result?.toString().trim() ?? '';
+        if (_isJsError(value)) {
+          items.clear();
+          result = runtime.evaluateWithContext(
+            _wrapDynamicScript(jsCode),
+            globals: globals,
+            messageHandlers: messageHandlers,
+            prelude: _dynamicExplorePrelude(baseUrl, infoMap),
+          );
+          if (items.isNotEmpty) {
+            return _DynamicExploreResult(items: items);
+          }
+          value = result?.toString().trim() ?? '';
+        }
+
         if (value.isNotEmpty &&
             value != 'null' &&
             value != 'undefined' &&
@@ -139,7 +151,6 @@ class ExploreUrlItem {
           if (resultItems.isNotEmpty) {
             return _DynamicExploreResult(items: resultItems);
           }
-          return _DynamicExploreResult(text: exploreUrl);
         }
       } finally {
         JsRuntime.release(runtime);
@@ -152,10 +163,14 @@ class ExploreUrlItem {
         if (resultItems.isNotEmpty) {
           return _DynamicExploreResult(items: resultItems);
         }
-        return _DynamicExploreResult(text: exploreUrl);
       }
     } catch (e) {
       LogHelper.warning('[发现] 动态发现页脚本执行失败，使用原始规则兜底', error: e);
+    }
+
+    final staticItems = _parseStaticDynamicUi(exploreUrl);
+    if (staticItems.isNotEmpty) {
+      return _DynamicExploreResult(items: staticItems);
     }
     return _DynamicExploreResult(text: exploreUrl);
   }
@@ -189,6 +204,11 @@ class ExploreUrlItem {
       );
     }
     return items;
+  }
+
+  static String _wrapDynamicExpressionScript(String script) {
+    final encoded = json.encode(script.trim());
+    return '(function() { return eval($encoded); })()';
   }
 
   static String _wrapDynamicScript(String script) {

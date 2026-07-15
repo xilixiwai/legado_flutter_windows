@@ -310,6 +310,11 @@ class AnalyzeByJSoup {
   }
 
   Map<String, dynamic> _preprocessLegadoRuleWithXPath(String rule) {
+    final idMatch = RegExp(r'(?<![.#\w-])id\.([\w-]+)').firstMatch(rule);
+    if (idMatch != null) {
+      rule = rule.replaceFirst(idMatch.group(0)!, '#${idMatch.group(1)!}');
+    }
+
     final tagMatch = RegExp(r'tag\.(\w+)(?:\.(-?\d+))?').firstMatch(rule);
     if (tagMatch != null) {
       final tagName = tagMatch.group(1)!;

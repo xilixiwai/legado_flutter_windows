@@ -98,6 +98,14 @@ void main() {
         expect(result[0], 'Item 1');
       });
 
+      test('Legado id selector works before chained rules', () {
+        final analyzer = AnalyzeByJSoup(html);
+
+        final result = analyzer.getStringList('id.content@li');
+
+        expect(result, ['Item 1', 'Item 2', 'Item 3']);
+      });
+
       test('chained multiple levels', () {
         final analyzer = AnalyzeByJSoup(html);
         final result = analyzer.getStringList('div@p.text');

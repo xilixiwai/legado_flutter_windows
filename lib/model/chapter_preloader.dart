@@ -1,4 +1,3 @@
-import 'dart:async';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../data/entities/book_source.dart';
@@ -7,13 +6,27 @@ import '../model/book_content.dart';
 import '../utils/logger.dart';
 import '../utils/source_type_utils.dart';
 
+typedef ChapterContentLoader =
+    Future<String?> Function(
+      BookSource source,
+      Book book,
+      BookChapter chapter,
+      CacheDao? cacheDao,
+      String? nextChapterUrl,
+    );
+
 class ChapterPreloader {
+  ChapterPreloader([this._contentLoader]);
+
   int _maxPreloadCount = 3;
   static const int _maxCacheSize = 10;
 
   final Map<String, String> _contentCache = {};
   final Map<String, DateTime> _cacheTimestamps = {};
   final Set<String> _loadingUrls = {};
+  final ChapterContentLoader? _contentLoader;
+  Future<void> _preloadQueue = Future<void>.value();
+  int _preloadGeneration = 0;
 
   BookSource? _source;
   Book? _book;
@@ -64,14 +77,22 @@ class ChapterPreloader {
     _loadingUrls.add(cacheKey);
 
     try {
-      final content = await BookContentService.getContent(
-        source: _source!,
-        book: _book!,
-        chapter: chapter,
-        cacheDao: _cacheDao,
-        nextChapterUrl: nextChapterUrl,
-        onSourceVariablesStored: _onSourceVariablesStored,
-      );
+      final content = _contentLoader != null
+          ? await _contentLoader(
+              _source!,
+              _book!,
+              chapter,
+              _cacheDao,
+              nextChapterUrl,
+            )
+          : await BookContentService.getContent(
+              source: _source!,
+              book: _book!,
+              chapter: chapter,
+              cacheDao: _cacheDao,
+              nextChapterUrl: nextChapterUrl,
+              onSourceVariablesStored: _onSourceVariablesStored,
+            );
 
       if (content != null && content.isNotEmpty) {
         _addToCache(cacheKey, content);
@@ -110,6 +131,26 @@ class ChapterPreloader {
   Future<void> preloadNextChapters(
     List<BookChapter> chapters,
     int currentIndex,
+  ) {
+    final generation = ++_preloadGeneration;
+    final previousTask = _preloadQueue;
+    final task = () async {
+      try {
+        await previousTask;
+      } catch (e) {
+        Logger.warning('等待上一批预加载任务失败', tag: 'Preload', error: e);
+      }
+      if (generation != _preloadGeneration) return;
+      await _runPreloadNextChapters(chapters, currentIndex, generation);
+    }();
+    _preloadQueue = task;
+    return task;
+  }
+
+  Future<void> _runPreloadNextChapters(
+    List<BookChapter> chapters,
+    int currentIndex,
+    int generation,
   ) async {
     if (_source == null || _book == null) return;
     if (_preloadDisabled ||
@@ -136,6 +177,10 @@ class ChapterPreloader {
     int loadingCount = 0;
 
     for (var i = startIndex; i < endIndex; i++) {
+      if (generation != _preloadGeneration) {
+        Logger.module('preload', '停止过期的章节预加载任务', tag: 'Preload');
+        break;
+      }
       final chapter = chapters[i];
       if (chapter.isVolume) continue; // 跳过卷标题
 
@@ -147,11 +192,9 @@ class ChapterPreloader {
         loadingCount++;
       } else {
         newCount++;
-        unawaited(
-          _fetchAndCache(
-            chapter,
-            nextChapterUrl: _nextReadableChapterUrl(chapters, i),
-          ),
+        await _fetchAndCache(
+          chapter,
+          nextChapterUrl: _nextReadableChapterUrl(chapters, i),
         );
       }
     }
@@ -163,7 +206,12 @@ class ChapterPreloader {
     );
   }
 
+  void cancelPendingPreloads() {
+    _preloadGeneration++;
+  }
+
   void clearCache() {
+    cancelPendingPreloads();
     _contentCache.clear();
     _cacheTimestamps.clear();
     _loadingUrls.clear();

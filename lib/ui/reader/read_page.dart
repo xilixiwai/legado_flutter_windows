@@ -1306,6 +1306,7 @@ class _ReadPageState extends State<ReadPage> {
     await Future.delayed(Duration.zero);
     if (!mounted) return;
     final loadGeneration = ++_chapterLoadGeneration;
+    _preloader.cancelPendingPreloads();
     bool isLoadActive() => mounted && loadGeneration == _chapterLoadGeneration;
 
     final chapterTitle = _currentChapterIndex < _chapterCount
@@ -1989,6 +1990,7 @@ class _ReadPageState extends State<ReadPage> {
         source: source,
         book: widget.book,
         cacheDao: _cacheDao,
+        preloadCount: _config.preloadCount,
         onSourceVariablesStored: _persistSourceVariables,
       );
       _preloader.preloadNextChapters(_onlineChapters!, _currentChapterIndex);

@@ -29,6 +29,23 @@ void main() {
         exploreUrl: completed.url,
       );
       expect(books, isNotEmpty);
+
+      final secondPageBooks = await WebBook.exploreBooks(
+        source: source,
+        exploreUrl: completed.url,
+        page: 2,
+      );
+      expect(secondPageBooks, isNotEmpty);
+      expect(
+        secondPageBooks.any(
+          (book) => !books.any(
+            (firstPageBook) => firstPageBook.bookUrl == book.bookUrl,
+          ),
+        ),
+        isTrue,
+        reason: '第 2 页应替换 {{page}} 并返回至少一本不同的漫画',
+      );
+
       final searchBook = books.firstWhere(
         (book) => book.bookUrl.endsWith('/5754/'),
         orElse: () => books.first,

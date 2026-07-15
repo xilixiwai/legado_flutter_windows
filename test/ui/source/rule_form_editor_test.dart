@@ -83,6 +83,10 @@ void main() {
     );
 
     await tester.tap(find.byType(TextField));
+    await tester.pump();
+    var editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editor.controller.selection.baseOffset, r'$.lastChapter'.length);
+
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
         text: r'$.lastChapterx',
@@ -91,7 +95,7 @@ void main() {
     );
     await tester.pump();
 
-    final editor = tester.widget<EditableText>(find.byType(EditableText));
+    editor = tester.widget<EditableText>(find.byType(EditableText));
     expect(editor.controller.text, r'$.lastChapterx');
     expect(value.value, jsonEncode({'lastChapter': r'$.lastChapterx'}));
   });

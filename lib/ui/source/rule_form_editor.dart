@@ -40,17 +40,20 @@ class RuleFormEditor extends StatefulWidget {
 
 class _RuleFormEditorState extends State<RuleFormEditor> {
   late Map<String, String> _fieldValues;
+  late Map<String, TextEditingController> _fieldControllers;
+  late Map<String, FocusNode> _fieldFocusNodes;
   late TextEditingController _jsonController;
   final Map<String, dynamic> _extraFields = {};
   bool _showJson = false; // 是否显示原始 JSON
   bool _hasValidJson = true;
   String? _jsonError;
-  int _formVersion = 0;
 
   @override
   void initState() {
     super.initState();
     _fieldValues = {};
+    _fieldControllers = {};
+    _fieldFocusNodes = {};
     _jsonController = TextEditingController();
     _loadJson(widget.jsonString);
   }
@@ -66,7 +69,7 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
     if (data == null) {
       _hasValidJson = jsonStr.trim().isEmpty;
       for (final field in widget.fields) {
-        _fieldValues.putIfAbsent(field.key, () => '');
+        _setFieldValue(field.key, _fieldValues[field.key] ?? '');
       }
       return _hasValidJson;
     }
@@ -81,10 +84,38 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
       );
 
     for (final field in widget.fields) {
-      _fieldValues[field.key] = data[field.key]?.toString() ?? '';
+      _setFieldValue(field.key, data[field.key]?.toString() ?? '');
     }
-    _formVersion++;
     return true;
+  }
+
+  void _setFieldValue(String key, String value) {
+    _fieldValues[key] = value;
+    final controller = _fieldControllers.putIfAbsent(
+      key,
+      () => TextEditingController(text: value),
+    );
+    _fieldFocusNodes.putIfAbsent(key, () {
+      final node = FocusNode();
+      node.addListener(() {
+        if (node.hasFocus) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (node.hasFocus) {
+              controller.selection = TextSelection.collapsed(
+                offset: controller.text.length,
+              );
+            }
+          });
+        }
+      });
+      return node;
+    });
+    if (controller.text != value) {
+      controller.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+    }
   }
 
   Map<String, dynamic>? _decodeJsonObject(String jsonStr) {
@@ -98,6 +129,12 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
 
   @override
   void dispose() {
+    for (final controller in _fieldControllers.values) {
+      controller.dispose();
+    }
+    for (final focusNode in _fieldFocusNodes.values) {
+      focusNode.dispose();
+    }
     _jsonController.dispose();
     super.dispose();
   }
@@ -218,7 +255,8 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
   Widget _buildFormFields() {
     return Column(
       children: widget.fields.map((field) {
-        final initialValue = _fieldValues[field.key] ?? '';
+        final controller = _fieldControllers[field.key]!;
+        final focusNode = _fieldFocusNodes[field.key]!;
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(
@@ -233,9 +271,9 @@ class _RuleFormEditorState extends State<RuleFormEditor> {
                 ),
               ),
               const SizedBox(height: 6),
-              TextFormField(
-                key: ValueKey('${field.key}-$_formVersion'),
-                initialValue: initialValue,
+              TextField(
+                controller: controller,
+                focusNode: focusNode,
                 minLines: field.multiline ? 4 : 1,
                 maxLines: field.multiline ? 6 : 1,
                 scrollPadding: const EdgeInsets.only(bottom: 80),

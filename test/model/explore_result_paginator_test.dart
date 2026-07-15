@@ -49,4 +49,34 @@ void main() {
       expect(merged.hasNewBooks, isFalse);
     });
   });
+
+  group('ExplorePaginationState', () {
+    test('only advances after a page loads successfully', () {
+      final state = ExplorePaginationState();
+
+      expect(state.currentPage, 1);
+      expect(state.nextPage, 2);
+
+      state.markFailed(2);
+      expect(state.currentPage, 1);
+      expect(state.retryPage, 2);
+      expect(state.nextPage, 2);
+
+      state.markLoaded(2);
+      expect(state.currentPage, 2);
+      expect(state.nextPage, 3);
+    });
+
+    test('resets a failed refresh back to the first page', () {
+      final state = ExplorePaginationState();
+      state.markLoaded(3);
+      state.markFailed(4);
+
+      state.reset();
+
+      expect(state.currentPage, 1);
+      expect(state.retryPage, 1);
+      expect(state.nextPage, 2);
+    });
+  });
 }

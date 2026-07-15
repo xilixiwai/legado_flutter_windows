@@ -34,9 +34,11 @@ class _ExplorePageState extends State<ExplorePage> {
   bool _isLoading = true;
   bool _hasError = false;
   String _errorMsg = '';
-  int _page = 1;
+  final ExplorePaginationState _pagination = ExplorePaginationState();
+  int _requestGeneration = 0;
   bool _hasMore = true;
   bool _isLargeCoverView = false;
+  bool _isLoadMoreScheduled = false;
   BookSource? _runtimeSource;
 
   BookSource get _activeSource => _runtimeSource ?? widget.source;
@@ -46,32 +48,35 @@ class _ExplorePageState extends State<ExplorePage> {
     super.initState();
     _isLargeCoverView = widget.source.bookSourceType == 2;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadBooks();
+      if (mounted) _loadBooks(page: _pagination.currentPage);
     });
   }
 
-  Future<void> _loadBooks() async {
+  Future<void> _loadBooks({required int page}) async {
+    final requestGeneration = ++_requestGeneration;
     setState(() {
       _isLoading = true;
       _hasError = false;
+      _errorMsg = '';
     });
 
     try {
       final source = _activeSource;
       final results = await WebBook.exploreBooks(
         source: source,
-        page: _page,
+        page: page,
         exploreUrl: widget.exploreUrl,
         onSourceVariablesStored: (variables) =>
             _persistSourceVariables(source, variables),
       );
 
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _requestGeneration) return;
 
       final mergedPage = ExploreResultPaginator.merge(
-        _page == 1 ? const <SearchBook>[] : _books,
+        page == 1 ? const <SearchBook>[] : _books,
         results,
       );
+      _pagination.markLoaded(page);
       setState(() {
         _books
           ..clear()
@@ -80,7 +85,8 @@ class _ExplorePageState extends State<ExplorePage> {
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _requestGeneration) return;
+      _pagination.markFailed(page);
       setState(() {
         _isLoading = false;
         _hasError = true;
@@ -89,12 +95,26 @@ class _ExplorePageState extends State<ExplorePage> {
     }
   }
 
+  void _refresh() {
+    _pagination.reset();
+    _isLoadMoreScheduled = false;
+    _loadBooks(page: _pagination.currentPage);
+  }
+
+  void _retryFailedPage() {
+    _isLoadMoreScheduled = false;
+    _loadBooks(page: _pagination.retryPage);
+  }
+
   void _loadMore() {
-    if (_isLoading || !_hasMore) return;
-    _page++;
-    _isLoading = true;
+    if (_isLoading || _hasError || !_hasMore || _isLoadMoreScheduled) return;
+    final page = _pagination.nextPage;
+    _isLoadMoreScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadBooks();
+      _isLoadMoreScheduled = false;
+      if (mounted && !_isLoading && !_hasError && _hasMore) {
+        _loadBooks(page: page);
+      }
     });
   }
 
@@ -111,10 +131,7 @@ class _ExplorePageState extends State<ExplorePage> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: '刷新',
-            onPressed: () {
-              _page = 1;
-              _loadBooks();
-            },
+            onPressed: _refresh,
           ),
           IconButton(
             icon: Icon(_isLargeCoverView ? Icons.view_list : Icons.view_agenda),
@@ -158,10 +175,7 @@ class _ExplorePageState extends State<ExplorePage> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () {
-                _page = 1;
-                _loadBooks();
-              },
+              onPressed: _retryFailedPage,
               child: const Text('重试'),
             ),
           ],
@@ -221,9 +235,10 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _buildListView() {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: _books.length + (_hasMore ? 1 : 0),
+      itemCount: _books.length + ((_hasMore || _hasError) ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == _books.length) {
+          if (_hasError) return _buildLoadMoreError();
           if (!_isLoading) _loadMore();
           return _buildLoadingMore();
         }
@@ -235,9 +250,10 @@ class _ExplorePageState extends State<ExplorePage> {
   Widget _buildLargeCoverView() {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      itemCount: _books.length + (_hasMore ? 1 : 0),
+      itemCount: _books.length + ((_hasMore || _hasError) ? 1 : 0),
       itemBuilder: (context, index) {
         if (index == _books.length) {
+          if (_hasError) return _buildLoadMoreError();
           if (!_isLoading) _loadMore();
           return _buildLoadingMore();
         }
@@ -251,6 +267,19 @@ class _ExplorePageState extends State<ExplorePage> {
       child: Padding(
         padding: EdgeInsets.all(AppSpacing.lg),
         child: CircularProgressIndicator(),
+      ),
+    );
+  }
+
+  Widget _buildLoadMoreError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: TextButton.icon(
+          onPressed: _retryFailedPage,
+          icon: const Icon(Icons.refresh),
+          label: const Text('加载失败，点击重试'),
+        ),
       ),
     );
   }

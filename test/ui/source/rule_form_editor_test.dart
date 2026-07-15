@@ -69,6 +69,33 @@ void main() {
     expect(decoded['kind'], '#new-kind');
   });
 
+  testWidgets('does not overwrite a focused field during an external refresh', (
+    tester,
+  ) async {
+    final value = ValueNotifier(jsonEncode({'lastChapter': r'$.lastChapter'}));
+    addTearDown(value.dispose);
+
+    await tester.pumpWidget(
+      _EditorHost(
+        value: value,
+        fields: const [RuleFieldDef(key: 'lastChapter', label: 'Last chapter')],
+      ),
+    );
+
+    await tester.tap(find.byType(TextField));
+    value.value = jsonEncode({'lastChapter': '#external'});
+    await tester.pump();
+
+    var editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editor.controller.text, r'$.lastChapter');
+
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pump();
+
+    editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editor.controller.text, '#external');
+  });
+
   test('exposes every modeled rule field in its matching editor', () {
     expect(
       _fieldKeys(searchRuleFields),

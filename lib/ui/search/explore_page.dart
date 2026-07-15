@@ -5,6 +5,7 @@ import '../../data/dao/book_source_dao.dart';
 import '../../data/database/app_database.dart' hide BookSource;
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
+import '../../model/explore_result_paginator.dart';
 import '../../model/web_book.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_variable_utils.dart';
@@ -67,12 +68,15 @@ class _ExplorePageState extends State<ExplorePage> {
 
       if (!mounted) return;
 
+      final mergedPage = ExploreResultPaginator.merge(
+        _page == 1 ? const <SearchBook>[] : _books,
+        results,
+      );
       setState(() {
-        if (_page == 1) {
-          _books.clear();
-        }
-        _books.addAll(results);
-        _hasMore = results.isNotEmpty;
+        _books
+          ..clear()
+          ..addAll(mergedPage.books);
+        _hasMore = mergedPage.hasNewBooks;
         _isLoading = false;
       });
     } catch (e) {

@@ -331,6 +331,26 @@ const searchRuleFields = [
   RuleFieldDef(key: 'wordCount', label: '字数', hint: r'$.wordCount'),
   RuleFieldDef(key: 'lastChapter', label: '最新章节', hint: r'$.lastChapter'),
   RuleFieldDef(key: 'tocUrl', label: '目录页', hint: r'$.tocUrl'),
+  RuleFieldDef(key: 'tag', label: '标签', hint: r'$.tag'),
+  RuleFieldDef(key: 'bookSourceUrl', label: '指定书源', hint: r'$.bookSourceUrl'),
+];
+
+// === 发现规则字段定义 ===
+const exploreRuleFields = [
+  RuleFieldDef(
+    key: 'bookList',
+    label: '结果列表',
+    hint: r'$.data.list 或 //div[@class="book"]',
+  ),
+  RuleFieldDef(key: 'name', label: '书名', hint: r'$.title'),
+  RuleFieldDef(key: 'author', label: '作者', hint: r'$.author'),
+  RuleFieldDef(key: 'bookUrl', label: '详情页', hint: r'$.detailUrl'),
+  RuleFieldDef(key: 'coverUrl', label: '封面', hint: r'$.cover'),
+  RuleFieldDef(key: 'intro', label: '简介', hint: r'$.description'),
+  RuleFieldDef(key: 'kind', label: '分类', hint: r'$.category'),
+  RuleFieldDef(key: 'wordCount', label: '字数', hint: r'$.wordCount'),
+  RuleFieldDef(key: 'lastChapter', label: '最新章节', hint: r'$.lastChapter'),
+  RuleFieldDef(key: 'tag', label: '标签', hint: r'$.tag'),
 ];
 
 // === 目录规则字段定义 ===
@@ -345,6 +365,22 @@ const tocRuleFields = [
   RuleFieldDef(key: 'nextTocUrl', label: '下一页', hint: r'$.nextPage'),
   RuleFieldDef(key: 'updateTime', label: '更新时间', hint: r'$.updateTime'),
   RuleFieldDef(key: 'wordCount', label: '字数', hint: r'$.wordCount'),
+  RuleFieldDef(key: 'tag', label: '标签', hint: r'$.tag'),
+  RuleFieldDef(key: 'isVolume', label: '卷标题判断', hint: r'@js: ...'),
+  RuleFieldDef(key: 'isVip', label: 'VIP 判断', hint: r'@js: ...'),
+  RuleFieldDef(key: 'isPay', label: '付费判断', hint: r'@js: ...'),
+  RuleFieldDef(
+    key: 'preUpdateJs',
+    label: '目录预处理 JS',
+    hint: r'@js: ...',
+    multiline: true,
+  ),
+  RuleFieldDef(
+    key: 'formatJs',
+    label: '目录格式化 JS',
+    hint: r'@js: ...',
+    multiline: true,
+  ),
 ];
 
 // === 正文规则字段定义 ===
@@ -363,6 +399,17 @@ const contentRuleFields = [
     hint: r'正则替换',
     multiline: true,
   ),
+  RuleFieldDef(key: 'image', label: '图片规则', hint: r'$.image'),
+  RuleFieldDef(key: 'imageStyle', label: '图片样式', hint: r'width:100%'),
+  RuleFieldDef(key: 'imageDecode', label: '图片解码', hint: r'@js: ...'),
+  RuleFieldDef(key: 'payAction', label: '付费操作', hint: r'@js: ...'),
+  RuleFieldDef(key: 'sourceRegex', label: '源码替换规则', hint: r'正则替换'),
+  RuleFieldDef(
+    key: 'webJs',
+    label: '网页 JS',
+    hint: r'@js: ...',
+    multiline: true,
+  ),
 ];
 
 // === 书籍详情规则字段定义 ===
@@ -375,4 +422,6 @@ const bookInfoRuleFields = [
   RuleFieldDef(key: 'wordCount', label: '字数', hint: r'$.wordCount'),
   RuleFieldDef(key: 'latestChapter', label: '最新章节', hint: r'$.latestChapter'),
   RuleFieldDef(key: 'tocUrl', label: '目录页', hint: r'$.tocUrl'),
+  RuleFieldDef(key: 'tag', label: '标签', hint: r'$.tag'),
+  RuleFieldDef(key: 'canUpdate', label: '可更新判断', hint: r'@js: ...'),
 ];

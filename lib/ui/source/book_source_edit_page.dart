@@ -512,7 +512,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         RuleFormEditor(
           title: '发现规则',
           jsonString: _ruleExploreController.text,
-          fields: searchRuleFields, // 发现规则复用搜索规则字段
+          fields: exploreRuleFields,
           onChanged: (json) => _ruleExploreController.text = json,
         ),
         const SizedBox(height: 12),

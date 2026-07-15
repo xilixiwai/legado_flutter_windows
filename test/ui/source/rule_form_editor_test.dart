@@ -48,27 +48,117 @@ void main() {
     expect(editor.controller.text, '{');
     expect(value.value, '{');
   });
+
+  testWidgets('edits search author and kind without dropping either value', (
+    tester,
+  ) async {
+    final value = ValueNotifier(
+      jsonEncode({'author': '#old-author', 'kind': '#old-kind'}),
+    );
+    addTearDown(value.dispose);
+
+    await tester.pumpWidget(
+      _EditorHost(value: value, fields: searchRuleFields),
+    );
+
+    await tester.enterText(find.byType(TextField).at(2), '#new-author');
+    await tester.enterText(find.byType(TextField).at(6), '#new-kind');
+
+    final decoded = jsonDecode(value.value) as Map<String, dynamic>;
+    expect(decoded['author'], '#new-author');
+    expect(decoded['kind'], '#new-kind');
+  });
+
+  test('exposes every modeled rule field in its matching editor', () {
+    expect(
+      _fieldKeys(searchRuleFields),
+      containsAll(<String>[
+        'bookList',
+        'name',
+        'author',
+        'bookUrl',
+        'coverUrl',
+        'intro',
+        'kind',
+        'wordCount',
+        'lastChapter',
+        'tocUrl',
+        'tag',
+        'bookSourceUrl',
+      ]),
+    );
+    expect(
+      _fieldKeys(exploreRuleFields),
+      containsAll(<String>[
+        'bookList',
+        'name',
+        'author',
+        'bookUrl',
+        'coverUrl',
+        'intro',
+        'kind',
+        'wordCount',
+        'lastChapter',
+        'tag',
+      ]),
+    );
+    expect(
+      _fieldKeys(bookInfoRuleFields),
+      containsAll(<String>['tag', 'canUpdate']),
+    );
+    expect(
+      _fieldKeys(tocRuleFields),
+      containsAll(<String>[
+        'preUpdateJs',
+        'formatJs',
+        'isVolume',
+        'isVip',
+        'isPay',
+        'tag',
+      ]),
+    );
+    expect(
+      _fieldKeys(contentRuleFields),
+      containsAll(<String>[
+        'image',
+        'imageStyle',
+        'imageDecode',
+        'payAction',
+        'sourceRegex',
+        'webJs',
+      ]),
+    );
+  });
 }
+
+Set<String> _fieldKeys(List<RuleFieldDef> fields) =>
+    fields.map((field) => field.key).toSet();
 
 class _EditorHost extends StatelessWidget {
   final ValueNotifier<String> value;
+  final List<RuleFieldDef> fields;
 
-  const _EditorHost({required this.value});
+  const _EditorHost({
+    required this.value,
+    this.fields = const [RuleFieldDef(key: 'content', label: 'Content')],
+  });
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       home: Scaffold(
-        body: ValueListenableBuilder<String>(
-          valueListenable: value,
-          builder: (context, json, _) {
-            return RuleFormEditor(
-              title: 'Rule',
-              jsonString: json,
-              fields: const [RuleFieldDef(key: 'content', label: 'Content')],
-              onChanged: (next) => value.value = next,
-            );
-          },
+        body: SingleChildScrollView(
+          child: ValueListenableBuilder<String>(
+            valueListenable: value,
+            builder: (context, json, _) {
+              return RuleFormEditor(
+                title: 'Rule',
+                jsonString: json,
+                fields: fields,
+                onChanged: (next) => value.value = next,
+              );
+            },
+          ),
         ),
       ),
     );

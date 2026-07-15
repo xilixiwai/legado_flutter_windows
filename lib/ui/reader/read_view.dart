@@ -332,8 +332,14 @@ class _ReadViewState extends State<ReadView>
   void _handlePanDown(DragDownDetails details) {
     if (_isAnimating || _isResolvingTurn) return;
     _panStartLocalPosition = details.localPosition;
+    _panStartTime = DateTime.now();
     _panTotalDelta = Offset.zero;
     _isPageSwipe = false;
+    _selectionActive = false;
+    _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
+    _panAnchorChar = _panAnchorLine == null || _panAnchorLine! < 0
+        ? null
+        : _getCharIndexAtPosition(_panAnchorLine!, details.localPosition.dx);
   }
 
   Future<void> _turnPage({required bool forward}) async {
@@ -433,12 +439,14 @@ class _ReadViewState extends State<ReadView>
     }
     // 记录起始位置但不立即激活选中
     _selectionActive = false;
-    _panStartTime = DateTime.now();
+    _panStartTime ??= DateTime.now();
     _panStartLocalPosition ??= details.localPosition;
     _panTotalDelta = Offset.zero;
     _isPageSwipe = false;
-    _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
-    if (_panAnchorLine != null && _panAnchorLine! >= 0) {
+    _panAnchorLine ??= _getLineIndexAtPosition(details.localPosition.dy);
+    if (_panAnchorChar == null &&
+        _panAnchorLine != null &&
+        _panAnchorLine! >= 0) {
       _panAnchorChar = _getCharIndexAtPosition(
         _panAnchorLine!,
         details.localPosition.dx,

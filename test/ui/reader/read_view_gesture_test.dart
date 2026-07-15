@@ -54,6 +54,27 @@ void main() {
       expect(nextCount, 0);
     });
 
+    testWidgets('long press then drag selects text and shows actions', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildReadView(page: _selectionPage()));
+
+      final origin = tester.getTopLeft(find.byType(ReadView));
+      final gesture = await tester.startGesture(origin + const Offset(44, 50));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 180)),
+      );
+      await tester.pump();
+      await gesture.moveBy(const Offset(24, 30));
+      await tester.pump(const Duration(milliseconds: 16));
+      await gesture.moveBy(const Offset(8, 1));
+      await tester.pump(const Duration(milliseconds: 16));
+      await gesture.up();
+      await tester.pump();
+
+      expect(find.byIcon(Icons.copy), findsOneWidget);
+    });
+
     testWidgets('drag and mouse scroll report user interaction', (
       tester,
     ) async {
@@ -128,6 +149,7 @@ Widget _buildReadView({
   TextPage? previousPage,
   PageFlipStyle flipStyle = PageFlipStyle.slide,
   VoidCallback? onUserInteraction,
+  TextPage? page,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -135,7 +157,7 @@ Widget _buildReadView({
         width: 800,
         height: 600,
         child: ReadView(
-          page: _page('current'),
+          page: page ?? _page('current'),
           nextPage: nextPage,
           previousPage: previousPage,
           config: ReadConfig(flipStyle: flipStyle),
@@ -160,6 +182,26 @@ TextPage _page(String text) {
         lineHeight: 24,
         lineWidth: text.length * 12,
       ),
+    ],
+    pageIndex: 0,
+    chapterIndex: 0,
+    pageHeight: 600,
+    pageWidth: 800,
+  );
+}
+
+TextPage _selectionPage() {
+  return TextPage(
+    lines: [
+      for (final text in ['first line', 'second line'])
+        TextLine(
+          chars: text
+              .split('')
+              .map((char) => TextChar.fromChar(char, width: 12, height: 18))
+              .toList(),
+          lineHeight: 24,
+          lineWidth: text.length * 12,
+        ),
     ],
     pageIndex: 0,
     chapterIndex: 0,

@@ -467,6 +467,7 @@ class _ReadViewState extends State<ReadView>
     _activateSelectionIfLongPressed();
 
     if (!_selectionActive &&
+        _isPanInPageTurnZone() &&
         (horizontal >= _swipeLockDistance || _isPageSwipe) &&
         horizontal > vertical * _swipeAxisRatio) {
       _isPageSwipe = true;
@@ -516,7 +517,9 @@ class _ReadViewState extends State<ReadView>
       return;
     }
     final velocity = details.velocity.pixelsPerSecond;
-    if (!_selectionActive && _shouldTurnPageBySwipe(velocity)) {
+    if (!_selectionActive &&
+        _isPanInPageTurnZone() &&
+        _shouldTurnPageBySwipe(velocity)) {
       final dx = velocity.dx.abs() >= _swipeMinVelocity
           ? velocity.dx
           : _panTotalDelta.dx;
@@ -557,6 +560,14 @@ class _ReadViewState extends State<ReadView>
     final velocityTriggered =
         velocityX >= _swipeMinVelocity && velocityX > velocityY;
     return distanceTriggered || velocityTriggered;
+  }
+
+  bool _isPanInPageTurnZone() {
+    final start = _panStartLocalPosition;
+    if (start == null) return false;
+    final width = (context.findRenderObject() as RenderBox?)?.size.width ?? 0;
+    if (width <= 0) return false;
+    return start.dx < width / 3 || start.dx > width * 2 / 3;
   }
 
   void _resetPanTracking() {

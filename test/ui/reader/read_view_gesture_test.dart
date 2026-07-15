@@ -19,7 +19,7 @@ void main() {
         _buildReadView(onNextPage: () => nextCount++, nextPage: _page('next')),
       );
 
-      await _dragReadView(tester, const Offset(-180, 0));
+      await _dragReadView(tester, const Offset(-180, 0), startXFactor: 0.8);
       await tester.pumpAndSettle();
 
       expect(nextCount, 1);
@@ -35,7 +35,7 @@ void main() {
         ),
       );
 
-      await _dragReadView(tester, const Offset(180, 0));
+      await _dragReadView(tester, const Offset(180, 0), startXFactor: 0.2);
       await tester.pumpAndSettle();
 
       expect(previousCount, 1);
@@ -49,6 +49,19 @@ void main() {
       );
 
       await _dragReadView(tester, const Offset(-32, 0));
+      await tester.pumpAndSettle();
+
+      expect(nextCount, 0);
+    });
+
+    testWidgets('center horizontal drag does not turn page', (tester) async {
+      var nextCount = 0;
+
+      await tester.pumpWidget(
+        _buildReadView(onNextPage: () => nextCount++, nextPage: _page('next')),
+      );
+
+      await _dragReadView(tester, const Offset(-180, 0));
       await tester.pumpAndSettle();
 
       expect(nextCount, 0);
@@ -153,9 +166,17 @@ void main() {
   });
 }
 
-Future<void> _dragReadView(WidgetTester tester, Offset offset) async {
-  final center = tester.getCenter(find.byType(ReadView));
-  final gesture = await tester.startGesture(center);
+Future<void> _dragReadView(
+  WidgetTester tester,
+  Offset offset, {
+  double startXFactor = 0.5,
+}) async {
+  final rect = tester.getRect(find.byType(ReadView));
+  final start = Offset(
+    rect.left + rect.width * startXFactor,
+    rect.top + rect.height / 2,
+  );
+  final gesture = await tester.startGesture(start);
   await tester.pump(const Duration(milliseconds: 16));
   await gesture.moveBy(offset / 3);
   await tester.pump(const Duration(milliseconds: 16));

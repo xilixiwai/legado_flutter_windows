@@ -464,6 +464,8 @@ class _ReadViewState extends State<ReadView>
 
     final horizontal = _panTotalDelta.dx.abs();
     final vertical = _panTotalDelta.dy.abs();
+    _activateSelectionIfLongPressed();
+
     if (!_selectionActive &&
         (horizontal >= _swipeLockDistance || _isPageSwipe) &&
         horizontal > vertical * _swipeAxisRatio) {
@@ -476,17 +478,7 @@ class _ReadViewState extends State<ReadView>
     if (_isPageSwipe) return;
     if (_panAnchorLine == null || _panAnchorLine! < 0) return;
 
-    if (!_selectionActive) {
-      // 按住不足 150ms 不激活选中（防误触）
-      final elapsed = DateTime.now().difference(_panStartTime!).inMilliseconds;
-      if (elapsed < _holdDuration.inMilliseconds) return;
-      // 激活选中，从按下的起始位置开始
-      _selectionActive = true;
-      _selStartLine = _panAnchorLine;
-      _selStartChar = _panAnchorChar ?? 0;
-      _selEndLine = _panAnchorLine;
-      _selEndChar = _panAnchorChar ?? 0;
-    }
+    if (!_selectionActive) return;
 
     final lineIndex = _getLineIndexAtPosition(details.localPosition.dy);
     if (lineIndex < 0) return;
@@ -500,13 +492,31 @@ class _ReadViewState extends State<ReadView>
     });
   }
 
+  void _activateSelectionIfLongPressed() {
+    if (_selectionActive ||
+        _panStartTime == null ||
+        _panAnchorLine == null ||
+        _panAnchorLine! < 0) {
+      return;
+    }
+    final elapsed = DateTime.now().difference(_panStartTime!).inMilliseconds;
+    if (elapsed < _holdDuration.inMilliseconds) return;
+
+    // 长按优先于水平翻页，避免选中文字时触发翻页。
+    _selectionActive = true;
+    _selStartLine = _panAnchorLine;
+    _selStartChar = _panAnchorChar ?? 0;
+    _selEndLine = _panAnchorLine;
+    _selEndChar = _panAnchorChar ?? 0;
+  }
+
   void _handlePanEnd(DragEndDetails details) {
     if (_isAnimating || _isResolvingTurn) {
       _resetPanTracking();
       return;
     }
     final velocity = details.velocity.pixelsPerSecond;
-    if (_shouldTurnPageBySwipe(velocity)) {
+    if (!_selectionActive && _shouldTurnPageBySwipe(velocity)) {
       final dx = velocity.dx.abs() >= _swipeMinVelocity
           ? velocity.dx
           : _panTotalDelta.dx;

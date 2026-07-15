@@ -75,6 +75,38 @@ void main() {
       expect(find.byIcon(Icons.copy), findsOneWidget);
     });
 
+    testWidgets(
+      'long press horizontal drag selects text instead of turning page',
+      (tester) async {
+        var nextCount = 0;
+        await tester.pumpWidget(
+          _buildReadView(
+            page: _selectionPage(),
+            nextPage: _page('next'),
+            onNextPage: () => nextCount++,
+          ),
+        );
+
+        final origin = tester.getTopLeft(find.byType(ReadView));
+        final gesture = await tester.startGesture(
+          origin + const Offset(44, 50),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 180)),
+        );
+        await tester.pump();
+        await gesture.moveBy(const Offset(120, 2));
+        await tester.pump(const Duration(milliseconds: 16));
+        await gesture.moveBy(const Offset(8, 1));
+        await tester.pump(const Duration(milliseconds: 16));
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(nextCount, 0);
+        expect(find.byIcon(Icons.copy), findsOneWidget);
+      },
+    );
+
     testWidgets('drag and mouse scroll report user interaction', (
       tester,
     ) async {

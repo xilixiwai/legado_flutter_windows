@@ -32,6 +32,39 @@ void main() {
       expect(books.single.bookUrl, 'https://www.kanman.com/5754/');
     });
 
+    test('keeps logical OR inside dynamic search and explore list rules', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'Dynamic source',
+      );
+      const dynamicListRule =
+          r'@js:var enabled = false || true; [{name: "JS Book", href: "/book/js"}]';
+
+      final searchBooks = WebBook.parseSearchBooksForTest(
+        content: '<html></html>',
+        source: source,
+        searchRule: const SearchRule(
+          bookList: dynamicListRule,
+          name: 'name',
+          bookUrl: 'href',
+        ),
+      );
+      final exploreBooks = WebBook.parseExploreBooksForTest(
+        content: '<html></html>',
+        source: source,
+        exploreRule: const ExploreRule(
+          bookList: dynamicListRule,
+          name: 'name',
+          bookUrl: 'href',
+        ),
+      );
+
+      expect(searchBooks.single.name, 'JS Book');
+      expect(searchBooks.single.bookUrl, 'https://example.com/book/js');
+      expect(exploreBooks.single.name, 'JS Book');
+      expect(exploreBooks.single.bookUrl, 'https://example.com/book/js');
+    });
+
     test('parses a comic list from fallback JSONPath candidates', () {
       const content = r'''
 {

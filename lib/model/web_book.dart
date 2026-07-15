@@ -623,6 +623,21 @@ class WebBook {
     ).sourceVariables;
   }
 
+  static List<String> _bookListCandidates(String bookListRule) {
+    final trimmed = bookListRule.trimLeft();
+    final isWholeJsRule =
+        UrlUtils.isDynamicScriptRule(trimmed) || trimmed.startsWith('+');
+    if (isWholeJsRule || !bookListRule.contains('||')) {
+      return <String>[bookListRule];
+    }
+
+    return bookListRule
+        .split('||')
+        .map((candidate) => candidate.trim())
+        .where((candidate) => candidate.isNotEmpty)
+        .toList();
+  }
+
   static _ParsedSearchBooks _parseSearchResults({
     required String content,
     required BookSource source,
@@ -763,13 +778,7 @@ class WebBook {
         return _ParsedSearchBooks(sourceVariables: sourceVariables);
       }
 
-      final bookListCandidates = bookListRule.contains('||')
-          ? bookListRule
-                .split('||')
-                .map((candidate) => candidate.trim())
-                .where((candidate) => candidate.isNotEmpty)
-                .toList()
-          : <String>[bookListRule];
+      final bookListCandidates = _bookListCandidates(bookListRule);
       var hasMatchedElements = false;
 
       for (final candidate in bookListCandidates) {
@@ -1106,13 +1115,7 @@ class WebBook {
       }
       LogHelper.info('[发现] bookList规则: $bookListRule');
 
-      final bookListCandidates = bookListRule.contains('||')
-          ? bookListRule
-                .split('||')
-                .map((candidate) => candidate.trim())
-                .where((candidate) => candidate.isNotEmpty)
-                .toList()
-          : <String>[bookListRule];
+      final bookListCandidates = _bookListCandidates(bookListRule);
       var hasMatchedElements = false;
 
       for (final candidate in bookListCandidates) {

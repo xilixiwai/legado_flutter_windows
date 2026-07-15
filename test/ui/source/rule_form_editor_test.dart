@@ -34,6 +34,22 @@ void main() {
     expect(editor.controller.text, '@js:return result.trim();');
   });
 
+  testWidgets('leaves a missing rule field blank', (tester) async {
+    final value = ValueNotifier(jsonEncode(<String, String>{}));
+    addTearDown(value.dispose);
+
+    await tester.pumpWidget(
+      _EditorHost(
+        value: value,
+        fields: const [RuleFieldDef(key: 'lastChapter', label: 'Last chapter')],
+      ),
+    );
+
+    final editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editor.controller.text, isEmpty);
+    expect(find.text(r'$.lastChapter'), findsNothing);
+  });
+
   testWidgets('does not erase an incomplete JSON edit', (tester) async {
     final value = ValueNotifier(jsonEncode({'content': '#old'}));
     addTearDown(value.dispose);
@@ -83,10 +99,6 @@ void main() {
     );
 
     await tester.tap(find.byType(TextField));
-    await tester.pump();
-    var editor = tester.widget<EditableText>(find.byType(EditableText));
-    expect(editor.controller.selection.baseOffset, r'$.lastChapter'.length);
-
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
         text: r'$.lastChapterx',
@@ -95,7 +107,7 @@ void main() {
     );
     await tester.pump();
 
-    editor = tester.widget<EditableText>(find.byType(EditableText));
+    final editor = tester.widget<EditableText>(find.byType(EditableText));
     expect(editor.controller.text, r'$.lastChapterx');
     expect(value.value, jsonEncode({'lastChapter': r'$.lastChapterx'}));
   });

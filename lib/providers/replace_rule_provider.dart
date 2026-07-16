@@ -60,6 +60,10 @@ class ReplaceRuleProvider extends ChangeNotifier {
       ignoreCase: dbRule.ignoreCase ?? true,
       bookSourceUrl: dbRule.bookSourceUrl ?? '',
       scope: dbRule.scope,
+      scopeTitle: dbRule.scopeTitle ?? false,
+      scopeContent: dbRule.scopeContent ?? true,
+      excludeScope: dbRule.excludeScope,
+      timeoutMillisecond: dbRule.timeoutMillisecond ?? 3000,
       order: dbRule.order ?? 0,
       scopeType: dbRule.scopeType,
     );
@@ -97,9 +101,10 @@ class ReplaceRuleProvider extends ChangeNotifier {
 
   Future<void> addRule(ReplaceRule rule) async {
     try {
-      await _dao.insertReplaceRule(_toCompanion(rule));
+      final ruleToAdd = rule.copyWith(order: await _nextOrder(rule.order));
+      await _dao.insertReplaceRule(_toCompanion(ruleToAdd, includeId: false));
       await loadRules();
-      LogHelper.info('添加替换规则: ${rule.name}');
+      LogHelper.info('添加替换规则: ${ruleToAdd.name}');
     } catch (e) {
       LogHelper.error('添加替换规则失败', error: e);
       rethrow;
@@ -171,20 +176,26 @@ class ReplaceRuleProvider extends ChangeNotifier {
     // 构造 batch companions
     final changes = <ReplaceRulesCompanion>[];
     for (final rule in _rules.where((r) => filteredIds.contains(r.id))) {
-      changes.add(ReplaceRulesCompanion(
-        id: Value(rule.id),
-        order: Value(rule.order),
-        isEnabled: const Value.absent(),
-        name: const Value.absent(),
-        group: const Value.absent(),
-        pattern: const Value.absent(),
-        replacement: const Value.absent(),
-        isRegex: const Value.absent(),
-        ignoreCase: const Value.absent(),
-        bookSourceUrl: const Value.absent(),
-        scope: const Value.absent(),
-        scopeType: const Value.absent(),
-      ));
+      changes.add(
+        ReplaceRulesCompanion(
+          id: Value(rule.id),
+          order: Value(rule.order),
+          isEnabled: const Value.absent(),
+          name: const Value.absent(),
+          group: const Value.absent(),
+          pattern: const Value.absent(),
+          replacement: const Value.absent(),
+          isRegex: const Value.absent(),
+          ignoreCase: const Value.absent(),
+          bookSourceUrl: const Value.absent(),
+          scope: const Value.absent(),
+          scopeTitle: const Value.absent(),
+          scopeContent: const Value.absent(),
+          excludeScope: const Value.absent(),
+          timeoutMillisecond: const Value.absent(),
+          scopeType: const Value.absent(),
+        ),
+      );
     }
 
     try {
@@ -204,7 +215,11 @@ class ReplaceRuleProvider extends ChangeNotifier {
           .toList();
 
       // 批量导入，使用 DAO 已有的 batch 方法
-      await _dao.importReplaceRules(rules.map(_toCompanion).toList());
+      await _dao.importReplaceRules(
+        rules
+            .map((rule) => _toCompanion(rule, includeId: rule.id > 0))
+            .toList(),
+      );
 
       await loadRules();
       LogHelper.info('导入替换规则: ${rules.length} 条');
@@ -235,9 +250,24 @@ class ReplaceRuleProvider extends ChangeNotifier {
     return groups;
   }
 
-  ReplaceRulesCompanion _toCompanion(ReplaceRule rule) {
+  Future<int> _nextOrder(int currentOrder) async {
+    if (currentOrder != 0) return currentOrder;
+    final rules = _rules.isNotEmpty ? _rules : await _loadRulesSnapshot();
+    if (rules.isEmpty) return 0;
+    return rules.map((r) => r.order).reduce((a, b) => a > b ? a : b) + 1;
+  }
+
+  Future<List<ReplaceRule>> _loadRulesSnapshot() async {
+    final dbRules = await _dao.getAllReplaceRules();
+    return dbRules.map((db) => _fromDbModel(db)).toList();
+  }
+
+  ReplaceRulesCompanion _toCompanion(
+    ReplaceRule rule, {
+    bool includeId = true,
+  }) {
     return ReplaceRulesCompanion(
-      id: Value(rule.id),
+      id: includeId ? Value(rule.id) : const Value.absent(),
       isEnabled: Value(rule.isEnabled),
       name: Value(rule.name),
       group: Value(rule.group),
@@ -247,6 +277,10 @@ class ReplaceRuleProvider extends ChangeNotifier {
       ignoreCase: Value(rule.ignoreCase),
       bookSourceUrl: Value(rule.bookSourceUrl),
       scope: Value(rule.scope),
+      scopeTitle: Value(rule.scopeTitle),
+      scopeContent: Value(rule.scopeContent),
+      excludeScope: Value(rule.excludeScope),
+      timeoutMillisecond: Value(rule.timeoutMillisecond),
       order: Value(rule.order),
       scopeType: Value(rule.scopeType),
     );

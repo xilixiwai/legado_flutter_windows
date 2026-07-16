@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../config/app_constants.dart';
 import '../../providers/bookshelf_provider.dart';
-import '../../providers/replace_rule_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/cache_dao.dart';
@@ -54,27 +53,55 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const Divider(height: 1),
               ListTile(
+                leading: const Icon(Icons.palette_outlined),
+                title: const Text('\u9605\u8bfb\u4e3b\u9898\u9884\u8bbe'),
+                subtitle: const Text(
+                  '\u4e00\u952e\u5e94\u7528\u914d\u8272\u3001\u5b57\u53f7\u3001\u884c\u8ddd\u548c\u8fb9\u8ddd',
+                ),
+                onTap: () => _showReadThemePresetPicker(context),
+              ),
+              ListTile(
                 leading: const Icon(Icons.font_download),
                 title: const Text('字体大小'),
-                subtitle: Text('${context.watch<ReadConfigProvider>().globalConfig.fontSize.toInt()}'),
+                subtitle: Text(
+                  '${context.watch<ReadConfigProvider>().globalConfig.fontSize.toInt()}',
+                ),
                 onTap: () => _showFontSizeDialog(context),
               ),
               ListTile(
                 leading: const Icon(Icons.format_line_spacing),
                 title: const Text('行间距'),
-                subtitle: Text(context.watch<ReadConfigProvider>().globalConfig.lineHeight.toStringAsFixed(1)),
+                subtitle: Text(
+                  context
+                      .watch<ReadConfigProvider>()
+                      .globalConfig
+                      .lineHeight
+                      .toStringAsFixed(1),
+                ),
                 onTap: () => _showLineHeightDialog(context),
               ),
               ListTile(
                 leading: const Icon(Icons.space_bar),
                 title: const Text('段落间距'),
-                subtitle: Text(context.watch<ReadConfigProvider>().globalConfig.paragraphSpacing.toStringAsFixed(1)),
+                subtitle: Text(
+                  context
+                      .watch<ReadConfigProvider>()
+                      .globalConfig
+                      .paragraphSpacing
+                      .toStringAsFixed(1),
+                ),
                 onTap: () => _showParagraphSpacingDialog(context),
               ),
               ListTile(
                 leading: const Icon(Icons.text_fields),
                 title: const Text('字间距'),
-                subtitle: Text(context.watch<ReadConfigProvider>().globalConfig.letterSpacing.toStringAsFixed(1)),
+                subtitle: Text(
+                  context
+                      .watch<ReadConfigProvider>()
+                      .globalConfig
+                      .letterSpacing
+                      .toStringAsFixed(1),
+                ),
                 onTap: () => _showLetterSpacingDialog(context),
               ),
               const Divider(height: 1),
@@ -82,7 +109,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 secondary: const Icon(Icons.format_align_justify),
                 title: const Text('两端对齐'),
                 subtitle: const Text('文字左右对齐'),
-                value: context.watch<ReadConfigProvider>().globalConfig.enableJustify,
+                value: context
+                    .watch<ReadConfigProvider>()
+                    .globalConfig
+                    .enableJustify,
                 onChanged: (value) async {
                   final config = context.read<ReadConfigProvider>();
                   await config.updateGlobalConfig(
@@ -94,7 +124,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 secondary: const Icon(Icons.format_indent_increase),
                 title: const Text('首行缩进'),
                 subtitle: const Text('段落首行缩进两个字符'),
-                value: context.watch<ReadConfigProvider>().globalConfig.enableIndent,
+                value: context
+                    .watch<ReadConfigProvider>()
+                    .globalConfig
+                    .enableIndent,
                 onChanged: (value) async {
                   final config = context.read<ReadConfigProvider>();
                   await config.updateGlobalConfig(
@@ -106,7 +139,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 secondary: const Icon(Icons.bookmark),
                 title: const Text('记住阅读位置'),
                 subtitle: const Text('下次打开自动跳转到上次位置'),
-                value: context.watch<ReadConfigProvider>().globalConfig.rememberPosition,
+                value: context
+                    .watch<ReadConfigProvider>()
+                    .globalConfig
+                    .rememberPosition,
                 onChanged: (value) async {
                   final config = context.read<ReadConfigProvider>();
                   await config.updateGlobalConfig(
@@ -118,29 +154,52 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 leading: const Icon(Icons.color_lens),
                 title: const Text('阅读背景'),
-                subtitle: Text(_getBackgroundColorName(context.watch<ReadConfigProvider>().globalConfig.backgroundColor)),
+                subtitle: Text(
+                  _getBackgroundColorName(
+                    context
+                        .watch<ReadConfigProvider>()
+                        .globalConfig
+                        .backgroundColor,
+                  ),
+                ),
                 onTap: () => _showBackgroundPicker(context),
               ),
               ListTile(
                 leading: const Icon(Icons.image),
                 title: const Text('阅读背景图片'),
-                subtitle: Text(context.read<ReadConfigProvider>().globalConfig.backgroundImagePath != null
-                    ? '已设置'
-                    : '无'),
+                subtitle: Text(
+                  context
+                              .watch<ReadConfigProvider>()
+                              .globalConfig
+                              .backgroundImagePath !=
+                          null
+                      ? '已设置'
+                      : '无',
+                ),
                 onTap: () async {
                   final result = await FilePicker.platform.pickFiles(
                     type: FileType.custom,
                     allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
                   );
+                  if (!context.mounted) return;
                   if (result != null && result.files.single.path != null) {
-                    context.read<ReadConfigProvider>().setBackgroundImagePath(result.files.single.path);
+                    context.read<ReadConfigProvider>().setBackgroundImagePath(
+                      result.files.single.path,
+                    );
                   }
                 },
-                trailing: context.read<ReadConfigProvider>().globalConfig.backgroundImagePath != null
+                trailing:
+                    context
+                            .watch<ReadConfigProvider>()
+                            .globalConfig
+                            .backgroundImagePath !=
+                        null
                     ? IconButton(
                         icon: const Icon(Icons.clear),
                         onPressed: () {
-                          context.read<ReadConfigProvider>().clearBackgroundImage();
+                          context
+                              .read<ReadConfigProvider>()
+                              .clearBackgroundImage();
                         },
                       )
                     : null,
@@ -149,14 +208,34 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 leading: const Icon(Icons.animation),
                 title: const Text('翻页动画'),
-                subtitle: Text(_getFlipStyleName(context.watch<ReadConfigProvider>().globalConfig.flipStyle)),
+                subtitle: Text(
+                  _getFlipStyleName(
+                    context.watch<ReadConfigProvider>().globalConfig.flipStyle,
+                  ),
+                ),
                 onTap: () => _showFlipStylePicker(context),
               ),
               ListTile(
                 leading: const Icon(Icons.percent),
                 title: const Text('进度显示'),
-                subtitle: Text(_getProgressDisplayName(context.watch<ReadConfigProvider>().globalConfig.progressDisplay)),
+                subtitle: Text(
+                  _getProgressDisplayName(
+                    context
+                        .watch<ReadConfigProvider>()
+                        .globalConfig
+                        .progressDisplay,
+                  ),
+                ),
                 onTap: () => _showProgressDisplayPicker(context),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.image_search),
+                title: const Text('\u6f2b\u753b\u9884\u52a0\u8f7d'),
+                subtitle: Text(
+                  '${context.watch<ReadConfigProvider>().mangaPreloadCount} \u9875\u56fe\u7247',
+                ),
+                onTap: () => _showMangaPreloadDialog(context),
               ),
             ],
           ),
@@ -166,20 +245,29 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 leading: const Icon(Icons.view_module),
                 title: const Text('书架布局'),
-                subtitle: Text(context.read<BookshelfProvider>().viewMode == BookshelfView.grid ? '网格' : '列表'),
+                subtitle: Text(
+                  context.read<BookshelfProvider>().viewMode ==
+                          BookshelfView.grid
+                      ? '网格'
+                      : '列表',
+                ),
                 onTap: () => _showLayoutPicker(context),
               ),
               ListTile(
                 leading: const Icon(Icons.sort),
                 title: const Text('排序方式'),
-                subtitle: Text(_getSortName(context.watch<BookshelfProvider>().sortBy)),
+                subtitle: Text(
+                  _getSortName(context.watch<BookshelfProvider>().sortBy),
+                ),
                 onTap: () => _showSortPicker(context),
               ),
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.grid_on),
                 title: const Text('网格列数'),
-                subtitle: Text('${context.watch<BookshelfProvider>().gridColumnCount} 列'),
+                subtitle: Text(
+                  '${context.watch<BookshelfProvider>().gridColumnCount} 列',
+                ),
                 onTap: () => _showGridColumnDialog(context),
               ),
             ],
@@ -195,15 +283,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     final db = context.read<AppDatabase>();
                     final success = await BackupService.backupData(db);
                     if (success && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('备份成功')),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(const SnackBar(content: Text('备份成功')));
                     }
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('备份失败: $e')),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('备份失败: $e')));
                     }
                   }
                 },
@@ -225,12 +313,16 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         TextButton(
                           onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('确定', style: TextStyle(color: Colors.red)),
+                          child: const Text(
+                            '确定',
+                            style: TextStyle(color: Colors.red),
+                          ),
                         ),
                       ],
                     ),
                   );
                   if (confirm != true) return;
+                  if (!context.mounted) return;
 
                   try {
                     final db = context.read<AppDatabase>();
@@ -245,16 +337,16 @@ class _SettingsPageState extends State<SettingsPage> {
                           );
                         }
                       } else if (result != '已取消') {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(result)),
-                        );
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(result)));
                       }
                     }
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('恢复失败: $e')),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('恢复失败: $e')));
                     }
                   }
                 },
@@ -273,7 +365,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 leading: const Icon(Icons.storage),
                 title: const Text('缓存统计'),
                 subtitle: FutureBuilder<int>(
-                  future: CacheDao(context.read<AppDatabase>()).getCachesCount(),
+                  future: CacheDao(
+                    context.read<AppDatabase>(),
+                  ).getCachesCount(),
                   builder: (context, snapshot) {
                     final count = snapshot.data ?? 0;
                     return Text('$count 条缓存记录');
@@ -287,15 +381,18 @@ class _SettingsPageState extends State<SettingsPage> {
                   final db = context.read<AppDatabase>();
                   await CacheDao(db).deleteExpiredCaches();
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('过期缓存已清理')),
-                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('过期缓存已清理')));
                   }
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.delete_sweep, color: Colors.orange),
-                title: const Text('清除全部缓存', style: TextStyle(color: Colors.orange)),
+                title: const Text(
+                  '清除全部缓存',
+                  style: TextStyle(color: Colors.orange),
+                ),
                 onTap: () async {
                   final confirm = await showDialog<bool>(
                     context: context,
@@ -303,20 +400,27 @@ class _SettingsPageState extends State<SettingsPage> {
                       title: const Text('清除缓存'),
                       content: const Text('确定清除所有缓存？包括数据库缓存和文件缓存，下次阅读需要重新下载。'),
                       actions: [
-                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-                        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确定')),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('取消'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('确定'),
+                        ),
                       ],
                     ),
                   );
                   if (confirm == true) {
+                    if (!context.mounted) return;
                     final db = context.read<AppDatabase>();
                     await CacheDao(db).deleteAllCaches();
                     // 清理文件缓存
                     await _clearFileCache();
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('全部缓存已清除')),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(const SnackBar(content: Text('全部缓存已清除')));
                     }
                   }
                 },
@@ -329,16 +433,46 @@ class _SettingsPageState extends State<SettingsPage> {
               SwitchListTile(
                 secondary: const Icon(Icons.bug_report),
                 title: const Text('调试模式'),
-                subtitle: const Text('开启后显示详细日志，用于调试书源规则'),
+                subtitle: const Text('开启后按下方细分开关输出 debug 日志'),
                 value: LogConfig.isDebugMode,
-                onChanged: (value) {
-                  LogConfig.setDebugMode(value);
+                onChanged: (value) async {
+                  await LogConfig.setDebugMode(value);
+                  if (!context.mounted) return;
                   setState(() {});
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text(value ? '调试模式已开启' : '调试模式已关闭')),
                   );
                 },
               ),
+              if (LogConfig.isDebugMode) ...[
+                const Divider(height: 1),
+                ExpansionTile(
+                  leading: const Icon(Icons.tune),
+                  title: const Text('细分调试开关'),
+                  subtitle: Text(
+                    '已开启 ${DebugFlags.values().values.where((v) => v).length}/${DebugFlags.options.length} 项，按场景开启登录、网页 HTML、目录、正文、翻页等调试信息',
+                  ),
+                  initiallyExpanded: false,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  children: [
+                    ..._buildDebugFlagTiles(),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.restart_alt),
+                      title: const Text('恢复默认调试开关'),
+                      subtitle: const Text('保留搜索和阅读器基础日志，关闭高噪声 HTML/网络/JS 开关'),
+                      onTap: () async {
+                        await LogConfig.resetDebugFlags();
+                        if (!context.mounted) return;
+                        setState(() {});
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('调试开关已恢复默认')),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
           _buildSection(
@@ -361,7 +495,10 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _buildSection({required String title, required List<Widget> children}) {
+  Widget _buildSection({
+    required String title,
+    required List<Widget> children,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -383,6 +520,152 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   // 字体大小设置对话框
+  void _showReadThemePresetPicker(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('\u9605\u8bfb\u4e3b\u9898\u9884\u8bbe'),
+        content: SizedBox(
+          width: 460,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: ReadThemePreset.presets.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, index) {
+              final preset = ReadThemePreset.presets[index];
+              final isSelected =
+                  provider.globalConfig.backgroundColor ==
+                      preset.backgroundColor &&
+                  provider.globalConfig.textColor == preset.textColor;
+              return ListTile(
+                selected: isSelected,
+                selectedTileColor: Colors.blue[50],
+                leading: Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: preset.backgroundColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isSelected
+                          ? Theme.of(ctx).colorScheme.primary
+                          : Colors.grey.shade300,
+                      width: isSelected ? 2 : 1,
+                    ),
+                  ),
+                  child: Text(
+                    '\u6587',
+                    style: TextStyle(
+                      color: preset.textColor,
+                      fontWeight: preset.fontBold
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ),
+                title: Text(
+                  preset.name,
+                  style: TextStyle(
+                    color: isSelected
+                        ? Theme.of(ctx).colorScheme.primary
+                        : null,
+                    fontWeight: isSelected ? FontWeight.w600 : null,
+                  ),
+                ),
+                subtitle: Text(
+                  preset.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: isSelected
+                    ? Icon(
+                        Icons.check,
+                        color: Theme.of(ctx).colorScheme.primary,
+                      )
+                    : null,
+                onTap: () async {
+                  await provider.applyGlobalThemePreset(preset);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('\u53d6\u6d88'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildDebugFlagTiles() {
+    final tiles = <Widget>[];
+    String? currentCategory;
+    for (final option in DebugFlags.options) {
+      if (currentCategory != option.category) {
+        currentCategory = option.category;
+        tiles.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              currentCategory,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[700],
+              ),
+            ),
+          ),
+        );
+      }
+      tiles.add(
+        SwitchListTile(
+          dense: true,
+          secondary: Tooltip(
+            message: option.tip,
+            child: Icon(_debugFlagIcon(option.key), size: 20),
+          ),
+          title: Text(option.title),
+          subtitle: Text(option.tip),
+          value: DebugFlags.valueOf(option.key),
+          onChanged: (value) async {
+            await LogConfig.setDebugFlag(option.key, value);
+            if (mounted) setState(() {});
+          },
+        ),
+      );
+    }
+    return tiles;
+  }
+
+  IconData _debugFlagIcon(String key) {
+    return switch (key) {
+      DebugFlags.searchKey => Icons.search,
+      DebugFlags.bookInfoKey => Icons.menu_book,
+      DebugFlags.tocKey => Icons.list_alt,
+      DebugFlags.networkKey => Icons.public,
+      DebugFlags.webHtmlKey => Icons.html,
+      DebugFlags.parserKey => Icons.article,
+      DebugFlags.contentHtmlKey => Icons.description,
+      DebugFlags.rawHtmlKey => Icons.storage,
+      DebugFlags.ruleKey => Icons.rule,
+      DebugFlags.jsKey => Icons.code,
+      DebugFlags.webViewKey => Icons.web_asset,
+      DebugFlags.loginKey => Icons.login,
+      DebugFlags.readerKey => Icons.chrome_reader_mode,
+      DebugFlags.pageFlipKey => Icons.swipe,
+      DebugFlags.preloadKey => Icons.download_for_offline,
+      DebugFlags.ttsKey => Icons.record_voice_over,
+      DebugFlags.cacheKey => Icons.cached,
+      _ => Icons.tune,
+    };
+  }
+
   void _showFontSizeDialog(BuildContext context) {
     final provider = context.read<ReadConfigProvider>();
     double size = provider.globalConfig.fontSize;
@@ -609,18 +892,25 @@ class _SettingsPageState extends State<SettingsPage> {
         title: const Text('翻页动画'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: PageFlipStyle.values.map((style) {
-            return ListTile(
-              title: Text(_getFlipStyleName(style)),
-              onTap: () {
-                final config = context.read<ReadConfigProvider>();
-                config.updateGlobalConfig(
-                  config.globalConfig.copyWith(flipStyle: style),
+          children:
+              const [
+                PageFlipStyle.cover,
+                PageFlipStyle.slide,
+                PageFlipStyle.simulation,
+                PageFlipStyle.scroll,
+                PageFlipStyle.none,
+              ].map((style) {
+                return ListTile(
+                  title: Text(_getFlipStyleName(style)),
+                  onTap: () {
+                    final config = context.read<ReadConfigProvider>();
+                    config.updateGlobalConfig(
+                      config.globalConfig.copyWith(flipStyle: style),
+                    );
+                    Navigator.pop(ctx);
+                  },
                 );
-                Navigator.pop(ctx);
-              },
-            );
-          }).toList(),
+              }).toList(),
         ),
       ),
     );
@@ -651,6 +941,57 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  void _showMangaPreloadDialog(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    var count = provider.mangaPreloadCount.clamp(0, 20).toInt();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('\u6f2b\u753b\u9884\u52a0\u8f7d'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                count == 0
+                    ? '\u5173\u95ed\u9875\u5185\u9884\u52a0\u8f7d'
+                    : '\u5f53\u524d\u9875\u524d\u540e\u5404 $count \u9875\u56fe\u7247',
+              ),
+              Slider(
+                value: count.toDouble(),
+                min: 0,
+                max: 20,
+                divisions: 20,
+                label: '$count',
+                onChanged: (value) {
+                  setDialogState(() => count = value.round());
+                },
+              ),
+              const Text(
+                '\u8be5\u8bbe\u7f6e\u4ec5\u5f71\u54cd\u6f2b\u753b\u56fe\u7247\uff0c\u4e0d\u4f1a\u6539\u53d8\u5c0f\u8bf4\u6216\u89c6\u9891\u9884\u52a0\u8f7d\u3002',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('\u53d6\u6d88'),
+            ),
+            TextButton(
+              onPressed: () async {
+                await provider.setMangaPreloadCount(count);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('\u786e\u5b9a'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // 书架布局选择
   void _showLayoutPicker(BuildContext context) {
     showDialog(
@@ -664,7 +1005,9 @@ class _SettingsPageState extends State<SettingsPage> {
               leading: const Icon(Icons.view_list),
               title: const Text('列表'),
               onTap: () {
-                context.read<BookshelfProvider>().setViewMode(BookshelfView.list);
+                context.read<BookshelfProvider>().setViewMode(
+                  BookshelfView.list,
+                );
                 Navigator.pop(ctx);
               },
             ),
@@ -672,7 +1015,9 @@ class _SettingsPageState extends State<SettingsPage> {
               leading: const Icon(Icons.grid_view),
               title: const Text('网格'),
               onTap: () {
-                context.read<BookshelfProvider>().setViewMode(BookshelfView.grid);
+                context.read<BookshelfProvider>().setViewMode(
+                  BookshelfView.grid,
+                );
                 Navigator.pop(ctx);
               },
             ),
@@ -694,7 +1039,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               title: const Text('最近阅读'),
               onTap: () {
-                context.read<BookshelfProvider>().setSortBy(BookshelfSort.lastRead);
+                context.read<BookshelfProvider>().setSortBy(
+                  BookshelfSort.lastRead,
+                );
                 Navigator.pop(ctx);
               },
             ),
@@ -708,14 +1055,18 @@ class _SettingsPageState extends State<SettingsPage> {
             ListTile(
               title: const Text('添加时间'),
               onTap: () {
-                context.read<BookshelfProvider>().setSortBy(BookshelfSort.lastAdded);
+                context.read<BookshelfProvider>().setSortBy(
+                  BookshelfSort.lastAdded,
+                );
                 Navigator.pop(ctx);
               },
             ),
             ListTile(
               title: const Text('手动排序'),
               onTap: () {
-                context.read<BookshelfProvider>().setSortBy(BookshelfSort.manual);
+                context.read<BookshelfProvider>().setSortBy(
+                  BookshelfSort.manual,
+                );
                 Navigator.pop(ctx);
               },
             ),
@@ -828,15 +1179,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   await context.read<BookshelfProvider>().refreshBooks();
                 }
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('所有数据已清空')),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('所有数据已清空')));
                 }
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('清空失败: $e')),
-                  );
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('清空失败: $e')));
                 }
               }
             },

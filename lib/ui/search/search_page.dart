@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../providers/search_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../model/explore_url_item.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 import '../source/book_source_login_page.dart';
 import 'search_result_page.dart';
 import 'explore_page.dart';
@@ -25,7 +27,11 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     super.initState();
-    _focusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _focusNode.requestFocus();
+      }
+    });
   }
 
   @override
@@ -40,7 +46,7 @@ class _SearchPageState extends State<SearchPage> {
     return Consumer<SearchProvider>(
       builder: (context, provider, child) {
         // 有搜索结果时显示结果页
-        if (provider.searchResults.isNotEmpty || provider.isSearching) {
+        if (provider.currentKeyword.isNotEmpty || provider.isSearching) {
           if (provider.isSearching && provider.searchResults.isEmpty) {
             return const Center(
               child: Column(
@@ -57,6 +63,8 @@ class _SearchPageState extends State<SearchPage> {
           return SearchResultPage(
             results: provider.searchResults,
             isLoading: provider.isSearching,
+            hasMore: provider.hasMore,
+            errorMessage: provider.errorMessage,
             onLoadMore: () => _loadMore(),
           );
         }
@@ -72,14 +80,24 @@ class _SearchPageState extends State<SearchPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) =>
-            BookSourceLoginPage(source: source, cookieDao: CookieDao(db)),
+        builder: (context) => BookSourceLoginPage(
+          source: source,
+          cookieDao: CookieDao(db),
+          cacheDao: CacheDao(db),
+        ),
       ),
     );
   }
 
   void _performSearch(String keyword) {
-    if (keyword.trim().isEmpty) return;
+    final normalizedKeyword = keyword.trim();
+    if (normalizedKeyword.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('请先输入搜索关键词')));
+      _focusNode.requestFocus();
+      return;
+    }
 
     final sourceProvider = context.read<BookSourceProvider>();
     final searchProvider = context.read<SearchProvider>();
@@ -88,7 +106,7 @@ class _SearchPageState extends State<SearchPage> {
     final enabledSources = allSources.where((s) => s.enabled).toList();
 
     Logger.info(
-      '搜索开始: keyword=$keyword, 总书源=${allSources.length}, 启用=${enabledSources.length}',
+      '搜索开始: keyword=$normalizedKeyword, 总书源=${allSources.length}, 启用=${enabledSources.length}',
       tag: 'Search',
     );
 
@@ -110,7 +128,7 @@ class _SearchPageState extends State<SearchPage> {
       tag: 'Network',
     );
 
-    searchProvider.search(sources: enabledSources, keyword: keyword.trim());
+    searchProvider.search(sources: enabledSources, keyword: normalizedKeyword);
 
     _focusNode.unfocus();
   }
@@ -161,6 +179,7 @@ class _SearchPageState extends State<SearchPage> {
               Expanded(
                 child: TextField(
                   controller: _searchController,
+                  focusNode: _focusNode,
                   decoration: InputDecoration(
                     hintText: '输入关键词搜索书源...',
                     prefixIcon: const Icon(Icons.search, size: 20),
@@ -169,6 +188,7 @@ class _SearchPageState extends State<SearchPage> {
                       onPressed: () {
                         _searchController.clear();
                         provider.clearResults();
+                        _focusNode.requestFocus();
                       },
                     ),
                     border: OutlineInputBorder(
@@ -244,7 +264,7 @@ class _SearchPageState extends State<SearchPage> {
               const Spacer(),
               TextButton(
                 onPressed: () => _performSearch(_searchController.text),
-                child: const Text('全部书源'),
+                child: const Text('搜索全部书源'),
               ),
             ],
           ),
@@ -292,6 +312,12 @@ class _SearchPageState extends State<SearchPage> {
                 itemBuilder: (context, index) {
                   final source = sources[index];
                   final isExpanded = _expandedSourceUrl == source.bookSourceUrl;
+                  final sourceName = TextSanitizer.displayText(
+                    source.bookSourceName,
+                  );
+                  final sourceGroup = TextSanitizer.displayText(
+                    source.bookSourceGroup,
+                  );
                   final exploreItems = ExploreUrlItem.parse(
                     source.exploreUrl,
                     source.bookSourceUrl,
@@ -308,20 +334,20 @@ class _SearchPageState extends State<SearchPage> {
                           leading: CircleAvatar(
                             backgroundColor: Colors.blue[100],
                             child: Text(
-                              source.bookSourceName.isNotEmpty
-                                  ? source.bookSourceName[0]
+                              sourceName.isNotEmpty
+                                  ? String.fromCharCode(sourceName.runes.first)
                                   : '?',
                               style: TextStyle(color: Colors.blue[700]),
                             ),
                           ),
                           title: Text(
-                            source.bookSourceName,
+                            sourceName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: source.bookSourceGroup != null
+                          subtitle: sourceGroup.isNotEmpty
                               ? Text(
-                                  source.bookSourceGroup!,
+                                  sourceGroup,
                                   style: const TextStyle(fontSize: 12),
                                 )
                               : null,

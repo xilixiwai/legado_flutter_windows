@@ -6,7 +6,7 @@ part 'book_source_dao.g.dart';
 
 @DriftAccessor(tables: [BookSources])
 class BookSourceDao extends DatabaseAccessor<AppDatabase> with _$BookSourceDaoMixin {
-  BookSourceDao(AppDatabase db) : super(db);
+  BookSourceDao(super.db);
 
   Future<List<BookSource>> getAllBookSources() => select(bookSources).get();
 
@@ -98,5 +98,10 @@ class BookSourceDao extends DatabaseAccessor<AppDatabase> with _$BookSourceDaoMi
         .write(BookSourcesCompanion(
       lastUpdateTime: Value(DateTime.now().millisecondsSinceEpoch),
     ));
+  }
+
+  Future<void> updateBookSourceVariable(String bookSourceUrl, String? variable) async {
+    await (update(bookSources)..where((t) => t.bookSourceUrl.equals(bookSourceUrl)))
+        .write(BookSourcesCompanion(variable: Value(variable)));
   }
 }

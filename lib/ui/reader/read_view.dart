@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -10,16 +11,22 @@ import '../settings/replace_rule_edit_page.dart';
 import '../../utils/logger.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+typedef BoundaryPageResolver = Future<TextPage?> Function();
+typedef PageTurnCallback = FutureOr<void> Function();
+
 class ReadView extends StatefulWidget {
   final TextPage page;
   final ReadConfig config;
   final ui.Image? backgroundImage;
   final TextPage? nextPage;
   final TextPage? previousPage;
+  final BoundaryPageResolver? resolveNextBoundaryPage;
+  final BoundaryPageResolver? resolvePreviousBoundaryPage;
   final PageFlipStyle flipStyle;
-  final VoidCallback? onNextPage;
-  final VoidCallback? onPreviousPage;
+  final PageTurnCallback? onNextPage;
+  final PageTurnCallback? onPreviousPage;
   final VoidCallback? onToggleMenu;
+  final VoidCallback? onUserInteraction;
   final Function(int lineIndex)? onLineTap;
   final Function(String selectedText)? onSearch;
 
@@ -41,10 +48,13 @@ class ReadView extends StatefulWidget {
     this.backgroundImage,
     this.nextPage,
     this.previousPage,
+    this.resolveNextBoundaryPage,
+    this.resolvePreviousBoundaryPage,
     this.flipStyle = PageFlipStyle.none,
     this.onNextPage,
     this.onPreviousPage,
     this.onToggleMenu,
+    this.onUserInteraction,
     this.onLineTap,
     this.onSearch,
     this.searchKeyword,
@@ -63,6 +73,9 @@ class _ReadViewState extends State<ReadView>
   final int _currentLineIndex = -1;
   bool _selectionActive = false; // 按住延迟后激活
   DateTime? _panStartTime; // 拖动开始时间
+  Offset? _panStartLocalPosition;
+  Offset _panTotalDelta = Offset.zero;
+  bool _isPageSwipe = false;
   int? _panAnchorLine; // 按住时的起始行
   int? _panAnchorChar; // 按住时的起始字符
   int? _selStartLine;
@@ -75,10 +88,14 @@ class _ReadViewState extends State<ReadView>
 
   // 翻页动画相关
   bool _isAnimating = false;
+  bool _isResolvingTurn = false;
   AnimationController? _animController;
   TextPage? _animFromPage;
   TextPage? _animToPage;
   bool _isForward = true;
+  double _scrollVisualOffset = 0;
+  TextPage? _scrollPreviewPage;
+  bool _scrollPreviewForward = true;
 
   // 鼠标滚轮翻页相关
   DateTime _lastScrollTime = DateTime.now();
@@ -88,22 +105,23 @@ class _ReadViewState extends State<ReadView>
 
   // 选中按住延迟
   static const Duration _holdDuration = Duration(milliseconds: 150);
+  static const double _swipeMinDistance = 72;
+  static const double _swipeMinVelocity = 520;
+  static const double _swipeLockDistance = 18;
+  static const double _swipeAxisRatio = 1.2;
 
   @override
   void initState() {
     super.initState();
-    if (widget.flipStyle != PageFlipStyle.none) {
-      _animController = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 300),
-      );
-      _animController!.addListener(() => setState(() {}));
-      _animController!.addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          _onAnimComplete();
-        }
-      });
-    }
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
+    _animController!.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        _onAnimComplete();
+      }
+    });
   }
 
   @override
@@ -113,17 +131,31 @@ class _ReadViewState extends State<ReadView>
   }
 
   @override
+  void didUpdateWidget(covariant ReadView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page ||
+        oldWidget.flipStyle != widget.flipStyle) {
+      _resetScrollPreview();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Listener(
       onPointerSignal: _handlePointerSignal,
       child: Stack(
         children: [
-          GestureDetector(
-            onTapUp: _handleTapUp,
-            onPanStart: _handlePanStart,
-            onPanUpdate: _handlePanUpdate,
-            onPanEnd: _handlePanEnd,
-            child: CustomPaint(painter: _buildPainter(), size: Size.infinite),
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: _handleTapUp,
+              onPanDown: _handlePanDown,
+              onPanStart: _handlePanStart,
+              onPanUpdate: _handlePanUpdate,
+              onPanEnd: _handlePanEnd,
+              onPanCancel: _resetPanTracking,
+              child: CustomPaint(painter: _buildPainter()),
+            ),
           ),
           if (_showToolbar) _buildToolbar(),
         ],
@@ -133,29 +165,37 @@ class _ReadViewState extends State<ReadView>
 
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
+      widget.onUserInteraction?.call();
       _handleMouseScroll(event);
     }
   }
 
   void _handleMouseScroll(PointerScrollEvent event) {
-    if (_isAnimating) return;
+    if (_isAnimating || _isResolvingTurn) return;
+    if (widget.flipStyle == PageFlipStyle.scroll) {
+      _handleContinuousScroll(event);
+      return;
+    }
+
     final now = DateTime.now();
     final timeSinceLastScroll = now.difference(_lastScrollTime).inMilliseconds;
+    const triggerThreshold = _scrollThreshold;
+    const minInterval = _minScrollIntervalMs;
 
     // 累积滚动距离
     _scrollAccumulator += event.scrollDelta.dy;
 
     // 判断是否应该翻页
-    final shouldTurnPage = _scrollAccumulator.abs() >= _scrollThreshold;
-    final hasEnoughInterval = timeSinceLastScroll >= _minScrollIntervalMs;
+    final shouldTurnPage = _scrollAccumulator.abs() >= triggerThreshold;
+    final hasEnoughInterval = timeSinceLastScroll >= minInterval;
 
     if (shouldTurnPage && hasEnoughInterval) {
+      LogHelper.debug(
+        '[翻页] 鼠标滚轮触发: delta=${event.scrollDelta.dy}, accumulator=$_scrollAccumulator',
+        module: DebugFlags.pageFlipKey,
+      );
       // 确定翻页方向并执行
-      if (_scrollAccumulator > 0) {
-        widget.onNextPage?.call();
-      } else {
-        widget.onPreviousPage?.call();
-      }
+      _turnPage(forward: _scrollAccumulator > 0);
 
       // 重置状态
       _scrollAccumulator = 0;
@@ -163,18 +203,104 @@ class _ReadViewState extends State<ReadView>
     } else if (shouldTurnPage && !hasEnoughInterval) {
       // 达到阈值但时间间隔不够，保留部分累积值以便下次快速触发
       _scrollAccumulator = _scrollAccumulator > 0
-          ? _scrollAccumulator - _scrollThreshold
-          : _scrollAccumulator + _scrollThreshold;
+          ? _scrollAccumulator - triggerThreshold
+          : _scrollAccumulator + triggerThreshold;
     }
 
     // 防止累积值过大（超过3倍阈值时重置）
-    if (_scrollAccumulator.abs() > _scrollThreshold * 3) {
+    if (_scrollAccumulator.abs() > triggerThreshold * 3) {
       _scrollAccumulator = 0;
     }
   }
 
+  Future<void> _handleContinuousScroll(PointerScrollEvent event) async {
+    final delta = event.scrollDelta.dy;
+    if (delta == 0) return;
+
+    final forward = delta > 0;
+    final previewPage = await _resolveScrollPreview(forward);
+    if (!mounted || previewPage == null) return;
+
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final pageHeight =
+        renderBox?.size.height ?? MediaQuery.of(context).size.height;
+    if (pageHeight <= 0) return;
+
+    if (_scrollPreviewForward != forward) {
+      _scrollVisualOffset = 0;
+    }
+
+    final cappedDelta = delta.clamp(-pageHeight * 0.32, pageHeight * 0.32);
+    final nextOffset = (_scrollVisualOffset + cappedDelta).clamp(
+      -pageHeight,
+      pageHeight,
+    );
+
+    setState(() {
+      _scrollPreviewForward = forward;
+      _scrollPreviewPage = previewPage;
+      _scrollVisualOffset = nextOffset.toDouble();
+    });
+
+    if (_scrollVisualOffset.abs() >= pageHeight * 0.86) {
+      LogHelper.debug(
+        '[翻页] 滚动翻页提交: forward=$forward, offset=$_scrollVisualOffset, pageHeight=$pageHeight',
+        module: DebugFlags.pageFlipKey,
+      );
+      unawaited(_commitScrollTurn(forward));
+    }
+  }
+
+  Future<TextPage?> _resolveScrollPreview(bool forward) async {
+    final localPage = forward ? widget.nextPage : widget.previousPage;
+    if (localPage != null) return localPage;
+
+    final resolver = forward
+        ? widget.resolveNextBoundaryPage
+        : widget.resolvePreviousBoundaryPage;
+    if (resolver == null) return null;
+
+    _isResolvingTurn = true;
+    LogHelper.debug(
+      '[翻页] 边界页预览开始: forward=$forward',
+      module: DebugFlags.pageFlipKey,
+    );
+    try {
+      return await resolver().timeout(
+        const Duration(milliseconds: 1500),
+        onTimeout: () => null,
+      );
+    } catch (e) {
+      LogHelper.warning('[滚动] 边界页预览失败', error: e);
+      return null;
+    } finally {
+      _isResolvingTurn = false;
+    }
+  }
+
+  Future<void> _commitScrollTurn(bool forward) async {
+    if (_isResolvingTurn) return;
+    _isResolvingTurn = true;
+    try {
+      final callback = forward ? widget.onNextPage : widget.onPreviousPage;
+      if (callback != null) await callback();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isResolvingTurn = false;
+          _resetScrollPreview();
+        });
+      }
+    }
+  }
+
+  void _resetScrollPreview() {
+    _scrollVisualOffset = 0;
+    _scrollPreviewPage = null;
+  }
+
   void _handleTapUp(TapUpDetails details) {
-    if (_isAnimating) return;
+    if (_isAnimating || _isResolvingTurn) return;
 
     // 工具条显示时点击任意位置先消失工具条
     if (_showToolbar) {
@@ -187,27 +313,73 @@ class _ReadViewState extends State<ReadView>
 
     // 左侧 1/3 区域点击 - 上一页
     if (tapX < screenWidth / 3) {
-      if (widget.flipStyle != PageFlipStyle.none &&
-          widget.previousPage != null) {
-        _startAnimation(widget.previousPage!, false);
-      } else {
-        widget.onPreviousPage?.call();
-      }
+      LogHelper.debug('[翻页] 点击左侧上一页', module: DebugFlags.pageFlipKey);
+      _turnPage(forward: false);
       return;
     }
 
     // 右侧 1/3 区域点击 - 下一页
     if (tapX > screenWidth * 2 / 3) {
-      if (widget.flipStyle != PageFlipStyle.none && widget.nextPage != null) {
-        _startAnimation(widget.nextPage!, true);
-      } else {
-        widget.onNextPage?.call();
-      }
+      LogHelper.debug('[翻页] 点击右侧下一页', module: DebugFlags.pageFlipKey);
+      _turnPage(forward: true);
       return;
     }
 
     // 中间 1/3 区域点击 - 显示菜单
     widget.onToggleMenu?.call();
+  }
+
+  void _handlePanDown(DragDownDetails details) {
+    if (_isAnimating || _isResolvingTurn) return;
+    _panStartLocalPosition = details.localPosition;
+    _panStartTime = DateTime.now();
+    _panTotalDelta = Offset.zero;
+    _isPageSwipe = false;
+    _selectionActive = false;
+    _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
+    _panAnchorChar = _panAnchorLine == null || _panAnchorLine! < 0
+        ? null
+        : _getCharIndexAtPosition(_panAnchorLine!, details.localPosition.dx);
+  }
+
+  Future<void> _turnPage({required bool forward}) async {
+    if (_isAnimating || _isResolvingTurn) return;
+    final toPage = forward ? widget.nextPage : widget.previousPage;
+    if (widget.flipStyle != PageFlipStyle.none && toPage != null) {
+      _startAnimation(toPage, forward);
+      return;
+    }
+    if (widget.flipStyle != PageFlipStyle.none) {
+      final resolver = forward
+          ? widget.resolveNextBoundaryPage
+          : widget.resolvePreviousBoundaryPage;
+      if (resolver != null) {
+        _isResolvingTurn = true;
+        TextPage? boundaryPage;
+        try {
+          boundaryPage = await resolver().timeout(
+            const Duration(milliseconds: 1500),
+            onTimeout: () => null,
+          );
+        } catch (e) {
+          LogHelper.warning('[动画] 边界页预览失败', error: e);
+        } finally {
+          _isResolvingTurn = false;
+        }
+        if (!mounted) return;
+        if (boundaryPage != null) {
+          _startAnimation(boundaryPage, forward);
+          return;
+        }
+      }
+    }
+    if (forward) {
+      final callback = widget.onNextPage;
+      if (callback != null) unawaited(Future.sync(callback));
+    } else {
+      final callback = widget.onPreviousPage;
+      if (callback != null) unawaited(Future.sync(callback));
+    }
   }
 
   int _getLineIndexAtPosition(double y) {
@@ -255,6 +427,8 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handlePanStart(DragStartDetails details) {
+    if (_isAnimating || _isResolvingTurn) return;
+    widget.onUserInteraction?.call();
     // 有新拖动时先隐藏工具条
     if (_showToolbar) {
       setState(() {
@@ -265,9 +439,14 @@ class _ReadViewState extends State<ReadView>
     }
     // 记录起始位置但不立即激活选中
     _selectionActive = false;
-    _panStartTime = DateTime.now();
-    _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
-    if (_panAnchorLine != null && _panAnchorLine! >= 0) {
+    _panStartTime ??= DateTime.now();
+    _panStartLocalPosition ??= details.localPosition;
+    _panTotalDelta = Offset.zero;
+    _isPageSwipe = false;
+    _panAnchorLine ??= _getLineIndexAtPosition(details.localPosition.dy);
+    if (_panAnchorChar == null &&
+        _panAnchorLine != null &&
+        _panAnchorLine! >= 0) {
       _panAnchorChar = _getCharIndexAtPosition(
         _panAnchorLine!,
         details.localPosition.dx,
@@ -276,19 +455,31 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handlePanUpdate(DragUpdateDetails details) {
+    if (_isAnimating || _isResolvingTurn) return;
+    if (_panStartLocalPosition != null) {
+      _panTotalDelta = details.localPosition - _panStartLocalPosition!;
+    } else {
+      _panTotalDelta += details.delta;
+    }
+
+    final horizontal = _panTotalDelta.dx.abs();
+    final vertical = _panTotalDelta.dy.abs();
+    _activateSelectionIfLongPressed();
+
+    if (!_selectionActive &&
+        _isPanInPageTurnZone() &&
+        (horizontal >= _swipeLockDistance || _isPageSwipe) &&
+        horizontal > vertical * _swipeAxisRatio) {
+      _isPageSwipe = true;
+      _panAnchorLine = null;
+      _panAnchorChar = null;
+      return;
+    }
+
+    if (_isPageSwipe) return;
     if (_panAnchorLine == null || _panAnchorLine! < 0) return;
 
-    if (!_selectionActive) {
-      // 按住不足 150ms 不激活选中（防误触）
-      final elapsed = DateTime.now().difference(_panStartTime!).inMilliseconds;
-      if (elapsed < _holdDuration.inMilliseconds) return;
-      // 激活选中，从按下的起始位置开始
-      _selectionActive = true;
-      _selStartLine = _panAnchorLine;
-      _selStartChar = _panAnchorChar ?? 0;
-      _selEndLine = _panAnchorLine;
-      _selEndChar = _panAnchorChar ?? 0;
-    }
+    if (!_selectionActive) return;
 
     final lineIndex = _getLineIndexAtPosition(details.localPosition.dy);
     if (lineIndex < 0) return;
@@ -302,11 +493,49 @@ class _ReadViewState extends State<ReadView>
     });
   }
 
+  void _activateSelectionIfLongPressed() {
+    if (_selectionActive ||
+        _panStartTime == null ||
+        _panAnchorLine == null ||
+        _panAnchorLine! < 0) {
+      return;
+    }
+    final elapsed = DateTime.now().difference(_panStartTime!).inMilliseconds;
+    if (elapsed < _holdDuration.inMilliseconds) return;
+
+    // 长按优先于水平翻页，避免选中文字时触发翻页。
+    _selectionActive = true;
+    _selStartLine = _panAnchorLine;
+    _selStartChar = _panAnchorChar ?? 0;
+    _selEndLine = _panAnchorLine;
+    _selEndChar = _panAnchorChar ?? 0;
+  }
+
   void _handlePanEnd(DragEndDetails details) {
+    if (_isAnimating || _isResolvingTurn) {
+      _resetPanTracking();
+      return;
+    }
+    final velocity = details.velocity.pixelsPerSecond;
+    if (!_selectionActive &&
+        _isPanInPageTurnZone() &&
+        _shouldTurnPageBySwipe(velocity)) {
+      final dx = velocity.dx.abs() >= _swipeMinVelocity
+          ? velocity.dx
+          : _panTotalDelta.dx;
+      final forward = dx < 0;
+      LogHelper.debug(
+        '[翻页] 横向滑动触发: dx=${_panTotalDelta.dx}, velocity=${velocity.dx}, forward=$forward',
+        module: DebugFlags.pageFlipKey,
+      );
+      _resetPanTracking();
+      _turnPage(forward: forward);
+      return;
+    }
+
     if (!_selectionActive || _selStartLine == null || _selEndLine == null) {
       // 按住时间不足就松开了，清除临时状态
-      _selectionActive = false;
-      _panAnchorLine = null;
+      _resetPanTracking();
       return;
     }
     final selectedText = _getSelectedText();
@@ -317,8 +546,38 @@ class _ReadViewState extends State<ReadView>
         _showToolbar = true;
       });
     }
+    _resetPanTracking();
+  }
+
+  bool _shouldTurnPageBySwipe(Offset velocity) {
+    final horizontal = _panTotalDelta.dx.abs();
+    final vertical = _panTotalDelta.dy.abs();
+    final velocityX = velocity.dx.abs();
+    final velocityY = velocity.dy.abs();
+    final distanceTriggered =
+        horizontal >= _swipeMinDistance &&
+        horizontal > vertical * _swipeAxisRatio;
+    final velocityTriggered =
+        velocityX >= _swipeMinVelocity && velocityX > velocityY;
+    return distanceTriggered || velocityTriggered;
+  }
+
+  bool _isPanInPageTurnZone() {
+    final start = _panStartLocalPosition;
+    if (start == null) return false;
+    final width = (context.findRenderObject() as RenderBox?)?.size.width ?? 0;
+    if (width <= 0) return false;
+    return start.dx < width / 3 || start.dx > width * 2 / 3;
+  }
+
+  void _resetPanTracking() {
     _selectionActive = false;
+    _panStartTime = null;
+    _panStartLocalPosition = null;
+    _panTotalDelta = Offset.zero;
+    _isPageSwipe = false;
     _panAnchorLine = null;
+    _panAnchorChar = null;
   }
 
   String _getSelectedText() {
@@ -387,34 +646,87 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _onAnimComplete() {
-    _isAnimating = false;
-    _animController?.reset();
-    _animFromPage = null;
-    _animToPage = null;
-    if (_isForward) {
-      widget.onNextPage?.call();
+    if (!mounted) return;
+
+    final forward = _isForward;
+    setState(() {
+      _isAnimating = false;
+      _animFromPage = null;
+      _animToPage = null;
+    });
+
+    if (forward) {
+      final callback = widget.onNextPage;
+      if (callback != null) unawaited(Future.sync(callback));
     } else {
-      widget.onPreviousPage?.call();
+      final callback = widget.onPreviousPage;
+      if (callback != null) unawaited(Future.sync(callback));
     }
   }
 
   void _startAnimation(TextPage toPage, bool forward) {
-    LogHelper.info('[动画] 开始翻页动画: style=${widget.flipStyle}, forward=$forward');
-    _animFromPage = widget.page;
-    _animToPage = toPage;
-    _isForward = forward;
-    _isAnimating = true;
-    _animController?.forward();
+    final controller = _animController;
+    if (controller == null) return;
+
+    LogHelper.debug(
+      '[动画] 开始翻页动画: style=${widget.flipStyle}, forward=$forward',
+      module: DebugFlags.pageFlipKey,
+    );
+    controller.duration = _animationDuration(widget.flipStyle);
+    controller.reset();
+    setState(() {
+      _animFromPage = widget.page;
+      _animToPage = toPage;
+      _isForward = forward;
+      _isAnimating = true;
+    });
+    controller.forward();
+  }
+
+  Duration _animationDuration(PageFlipStyle style) {
+    return switch (style) {
+      PageFlipStyle.cover => const Duration(milliseconds: 420),
+      PageFlipStyle.slide => const Duration(milliseconds: 460),
+      PageFlipStyle.scroll => const Duration(milliseconds: 620),
+      PageFlipStyle.simulation => const Duration(milliseconds: 1040),
+      PageFlipStyle.none => Duration.zero,
+    };
   }
 
   CustomPainter _buildPainter() {
+    if (widget.flipStyle == PageFlipStyle.scroll &&
+        _scrollPreviewPage != null &&
+        _scrollVisualOffset != 0) {
+      return _ScrollPreviewPainter(
+        fromPage: widget.page,
+        toPage: _scrollPreviewPage!,
+        config: widget.config,
+        backgroundImage: widget.backgroundImage,
+        offset: _scrollVisualOffset,
+        isForward: _scrollPreviewForward,
+        currentLineIndex: _currentLineIndex,
+        searchKeyword: widget.searchKeyword,
+        searchHitStartOffset: widget.searchHitStartOffset,
+        searchHitEndOffset: widget.searchHitEndOffset,
+        pageStartOffset: widget.pageStartOffset,
+        selectionStartLine: _selStartLine,
+        selectionStartChar: _selStartChar,
+        selectionEndLine: _selEndLine,
+        selectionEndChar: _selEndChar,
+        selectionColor: (_selStartLine != null && _selEndLine != null)
+            ? Colors.blue.withValues(alpha: 0.3)
+            : null,
+        searchHighlightVersion: widget.searchHighlightVersion,
+      );
+    }
+
     if (_isAnimating && _animFromPage != null && _animToPage != null) {
       return _AnimationPainter(
         fromPage: _animFromPage!,
         toPage: _animToPage!,
         config: widget.config,
         backgroundImage: widget.backgroundImage,
-        progress: _animController?.value ?? 0,
+        animation: _animController!,
         style: widget.flipStyle,
         isForward: _isForward,
         currentLineIndex: _currentLineIndex,
@@ -594,12 +906,150 @@ class _ToolbarButton extends StatelessWidget {
   }
 }
 
+class _ScrollPreviewPainter extends CustomPainter {
+  final TextPage fromPage;
+  final TextPage toPage;
+  final ReadConfig config;
+  final ui.Image? backgroundImage;
+  final double offset;
+  final bool isForward;
+  final int currentLineIndex;
+  final int? selectionStartLine;
+  final int? selectionStartChar;
+  final int? selectionEndLine;
+  final int? selectionEndChar;
+  final Color? selectionColor;
+  final String? searchKeyword;
+  final int? searchHitStartOffset;
+  final int? searchHitEndOffset;
+  final int searchHighlightVersion;
+  final int pageStartOffset;
+
+  const _ScrollPreviewPainter({
+    required this.fromPage,
+    required this.toPage,
+    required this.config,
+    this.backgroundImage,
+    required this.offset,
+    required this.isForward,
+    this.currentLineIndex = -1,
+    this.selectionStartLine,
+    this.selectionStartChar,
+    this.selectionEndLine,
+    this.selectionEndChar,
+    this.selectionColor,
+    this.searchKeyword,
+    this.searchHitStartOffset,
+    this.searchHitEndOffset,
+    this.searchHighlightVersion = 0,
+    this.pageStartOffset = 0,
+  });
+
+  TextPagePainter _makePainter(
+    TextPage page, {
+    int lineIdx = -1,
+    bool drawBackground = false,
+    bool drawContent = true,
+  }) {
+    return TextPagePainter(
+      page: page,
+      config: config,
+      backgroundImage: backgroundImage,
+      drawBackground: drawBackground,
+      drawContent: drawContent,
+      currentLineIndex: lineIdx,
+      searchKeyword: searchKeyword,
+      searchHitStartOffset: searchHitStartOffset,
+      searchHitEndOffset: searchHitEndOffset,
+      searchHighlightVersion: searchHighlightVersion,
+      pageStartOffset: pageStartOffset,
+      selectionStartLine: selectionStartLine,
+      selectionStartChar: selectionStartChar,
+      selectionEndLine: selectionEndLine,
+      selectionEndChar: selectionEndChar,
+      selectionColor: selectionColor,
+    );
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final from = _makePainter(fromPage, lineIdx: currentLineIndex);
+    final to = _makePainter(toPage);
+
+    final dy = offset.clamp(-size.height, size.height).toDouble();
+
+    _makePainter(
+      fromPage,
+      drawBackground: true,
+      drawContent: false,
+    ).paint(canvas, size);
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+
+    canvas.save();
+    canvas.translate(0, -dy);
+    from.paint(canvas, size);
+    canvas.restore();
+
+    canvas.save();
+    canvas.translate(0, _stackedPageOffset(size, dy));
+    to.paint(canvas, size);
+    canvas.restore();
+
+    canvas.restore();
+  }
+
+  double _stackedPageOffset(Size size, double dy) {
+    final gap = config.actualLineHeight * 0.55;
+    if (isForward) {
+      final contentHeight = _pageContentHeight(fromPage);
+      return (contentHeight + gap - dy)
+          .clamp(-size.height, size.height)
+          .toDouble();
+    }
+    final previousHeight = _pageContentHeight(toPage);
+    return (-previousHeight - gap - dy)
+        .clamp(-size.height, size.height)
+        .toDouble();
+  }
+
+  double _pageContentHeight(TextPage page) {
+    if (page.lines.isEmpty) return 0;
+    return page.lines.fold<double>(
+      0,
+      (height, line) => height + line.topSpacing + line.lineHeight,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScrollPreviewPainter oldDelegate) {
+    return oldDelegate.fromPage != fromPage ||
+        oldDelegate.toPage != toPage ||
+        oldDelegate.config != config ||
+        oldDelegate.backgroundImage != backgroundImage ||
+        oldDelegate.offset != offset ||
+        oldDelegate.isForward != isForward ||
+        oldDelegate.currentLineIndex != currentLineIndex ||
+        oldDelegate.selectionStartLine != selectionStartLine ||
+        oldDelegate.selectionStartChar != selectionStartChar ||
+        oldDelegate.selectionEndLine != selectionEndLine ||
+        oldDelegate.selectionEndChar != selectionEndChar ||
+        oldDelegate.selectionColor != selectionColor ||
+        oldDelegate.searchKeyword != searchKeyword ||
+        oldDelegate.searchHitStartOffset != searchHitStartOffset ||
+        oldDelegate.searchHitEndOffset != searchHitEndOffset ||
+        oldDelegate.searchHighlightVersion != searchHighlightVersion ||
+        oldDelegate.pageStartOffset != pageStartOffset;
+  }
+}
+
 class _AnimationPainter extends CustomPainter {
   final TextPage fromPage;
   final TextPage toPage;
   final ReadConfig config;
   final ui.Image? backgroundImage;
-  final double progress;
+  final Animation<double> animation;
   final PageFlipStyle style;
   final bool isForward;
   final int currentLineIndex;
@@ -614,12 +1064,12 @@ class _AnimationPainter extends CustomPainter {
   final int searchHighlightVersion;
   final int pageStartOffset;
 
-  const _AnimationPainter({
+  _AnimationPainter({
     required this.fromPage,
     required this.toPage,
     required this.config,
     this.backgroundImage,
-    required this.progress,
+    required this.animation,
     required this.style,
     required this.isForward,
     this.currentLineIndex = -1,
@@ -633,7 +1083,9 @@ class _AnimationPainter extends CustomPainter {
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
-  });
+  }) : super(repaint: animation);
+
+  double get progress => animation.value;
 
   TextPagePainter _makePainter(TextPage page, {int lineIdx = -1}) {
     return TextPagePainter(
@@ -661,8 +1113,9 @@ class _AnimationPainter extends CustomPainter {
 
     switch (style) {
       case PageFlipStyle.slide:
-      case PageFlipStyle.simulation:
         _paintSlide(canvas, size, from, to);
+      case PageFlipStyle.simulation:
+        _paintSimulation(canvas, size, from, to);
       case PageFlipStyle.cover:
         _paintCover(canvas, size, from, to);
       case PageFlipStyle.scroll:
@@ -678,27 +1131,30 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    from.paint(canvas, size);
+    final eased = Curves.easeInOutCubic.transform(progress);
+    final direction = isForward ? 1.0 : -1.0;
+    final fromDx = -direction * size.width * eased;
+    final toDx = direction * size.width * (1 - eased);
 
     canvas.save();
-    if (isForward) {
-      // 下一页：新页从右侧滑入
-      canvas.translate(size.width * (1 - progress), 0);
-      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
-    } else {
-      // 上一页：新页从左侧滑入
-      canvas.translate(-size.width * (1 - progress), 0);
-      canvas.clipRect(
-        Rect.fromLTWH(
-          size.width * (1 - progress),
-          0,
-          size.width * progress,
-          size.height,
-        ),
-      );
-    }
+    canvas.translate(fromDx, 0);
+    from.paint(canvas, size);
+    canvas.restore();
+
+    canvas.save();
+    canvas.translate(toDx, 0);
     to.paint(canvas, size);
     canvas.restore();
+
+    final boundaryX = isForward ? toDx : fromDx + size.width;
+    _paintVerticalShadow(
+      canvas,
+      size,
+      boundaryX,
+      isForward,
+      opacity: 0.26 * (1 - (eased - 0.5).abs() * 1.2).clamp(0.0, 1.0),
+      widthFactor: 0.04,
+    );
   }
 
   void _paintCover(
@@ -707,25 +1163,33 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    from.paint(canvas, size);
+    final eased = Curves.easeInOutCubic.transform(progress);
 
-    canvas.save();
-    if (isForward) {
-      canvas.translate(size.width * (1 - progress), 0);
-      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * progress, size.height));
+    if (!isForward) {
+      to.paint(canvas, size);
     } else {
-      canvas.translate(-size.width * (1 - progress), 0);
-      canvas.clipRect(
-        Rect.fromLTWH(
-          size.width * (1 - progress),
-          0,
-          size.width * progress,
-          size.height,
-        ),
-      );
+      from.paint(canvas, size);
     }
-    to.paint(canvas, size);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      Paint()..color = Colors.black.withValues(alpha: 0.08 * eased),
+    );
+
+    final movingPage = isForward ? to : from;
+    canvas.save();
+    final dx = isForward ? size.width * (1 - eased) : size.width * eased;
+    canvas.translate(dx, 0);
+    movingPage.paint(canvas, size);
     canvas.restore();
+
+    _paintVerticalShadow(
+      canvas,
+      size,
+      dx,
+      isForward,
+      opacity: 0.36 * (1 - (eased - 0.35).abs()).clamp(0.0, 1.0),
+      widthFactor: 0.07,
+    );
   }
 
   void _paintScroll(
@@ -734,7 +1198,8 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    final dy = size.height * progress;
+    final eased = Curves.easeOutCubic.transform(progress);
+    final dy = size.height * eased;
     canvas.save();
     canvas.translate(0, isForward ? -dy : dy);
     from.paint(canvas, size);
@@ -744,13 +1209,184 @@ class _AnimationPainter extends CustomPainter {
     canvas.translate(0, isForward ? size.height - dy : -size.height + dy);
     to.paint(canvas, size);
     canvas.restore();
+
+    final boundaryY = isForward ? size.height - dy : dy;
+    _paintHorizontalShadow(
+      canvas,
+      size,
+      boundaryY,
+      forward: isForward,
+      opacity: 0.20 * (1 - (eased - 0.5).abs()).clamp(0.0, 1.0),
+    );
+  }
+
+  void _paintSimulation(
+    Canvas canvas,
+    Size size,
+    TextPagePainter from,
+    TextPagePainter to,
+  ) {
+    final eased = Curves.easeInOutCubic.transform(progress);
+    final turnWidth = size.width * eased;
+    final leadingX = isForward ? size.width - turnWidth : turnWidth;
+
+    if (isForward) {
+      to.paint(canvas, size);
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, leadingX, size.height));
+      from.paint(canvas, size);
+      canvas.restore();
+    } else {
+      to.paint(canvas, size);
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTWH(leadingX, 0, size.width - leadingX, size.height),
+      );
+      from.paint(canvas, size);
+      canvas.restore();
+    }
+
+    final foldWidth = (size.width * 0.16 * (1 - eased)).clamp(18.0, 90.0);
+    final foldRect = isForward
+        ? Rect.fromLTWH(
+            (leadingX - foldWidth).clamp(0.0, size.width),
+            0,
+            foldWidth,
+            size.height,
+          )
+        : Rect.fromLTWH(
+            leadingX.clamp(0.0, size.width),
+            0,
+            foldWidth,
+            size.height,
+          );
+
+    final highlight = Paint()
+      ..shader = LinearGradient(
+        begin: isForward ? Alignment.centerLeft : Alignment.centerRight,
+        end: isForward ? Alignment.centerRight : Alignment.centerLeft,
+        colors: [
+          Colors.white.withValues(alpha: 0.02),
+          Colors.white.withValues(alpha: 0.28 * (1 - eased)),
+          Colors.black.withValues(alpha: 0.18 * (1 - eased)),
+        ],
+      ).createShader(foldRect);
+    canvas.drawRect(foldRect, highlight);
+
+    _paintVerticalShadow(
+      canvas,
+      size,
+      leadingX,
+      isForward,
+      opacity: 0.38 * (1 - (eased - 0.4).abs()).clamp(0.0, 1.0),
+      widthFactor: 0.07,
+    );
+
+    final curlPath = Path();
+    if (isForward) {
+      curlPath
+        ..moveTo(leadingX, 0)
+        ..quadraticBezierTo(
+          leadingX + foldWidth * 0.7,
+          size.height / 2,
+          leadingX,
+          size.height,
+        );
+    } else {
+      curlPath
+        ..moveTo(leadingX, 0)
+        ..quadraticBezierTo(
+          leadingX - foldWidth * 0.7,
+          size.height / 2,
+          leadingX,
+          size.height,
+        );
+    }
+    canvas.drawPath(
+      curlPath,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.18 * (1 - eased))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  void _paintVerticalShadow(
+    Canvas canvas,
+    Size size,
+    double x,
+    bool forward, {
+    required double opacity,
+    double widthFactor = 0.055,
+  }) {
+    if (opacity <= 0) return;
+    final shadowWidth = (size.width * widthFactor).clamp(18.0, 72.0);
+    final rect = forward
+        ? Rect.fromLTWH(
+            (x - shadowWidth).clamp(0.0, size.width),
+            0,
+            shadowWidth,
+            size.height,
+          )
+        : Rect.fromLTWH(x.clamp(0.0, size.width), 0, shadowWidth, size.height);
+    final shader = LinearGradient(
+      begin: forward ? Alignment.centerLeft : Alignment.centerRight,
+      end: forward ? Alignment.centerRight : Alignment.centerLeft,
+      colors: [
+        Colors.black.withValues(alpha: 0),
+        Colors.black.withValues(alpha: opacity),
+      ],
+    ).createShader(rect);
+    canvas.drawRect(rect, Paint()..shader = shader);
+  }
+
+  void _paintHorizontalShadow(
+    Canvas canvas,
+    Size size,
+    double y, {
+    required bool forward,
+    required double opacity,
+  }) {
+    if (opacity <= 0) return;
+    final shadowHeight = (size.height * 0.045).clamp(18.0, 54.0);
+    final rect = forward
+        ? Rect.fromLTWH(
+            0,
+            (y - shadowHeight).clamp(0.0, size.height),
+            size.width,
+            shadowHeight,
+          )
+        : Rect.fromLTWH(0, y.clamp(0.0, size.height), size.width, shadowHeight);
+    final shader = LinearGradient(
+      begin: forward ? Alignment.topCenter : Alignment.bottomCenter,
+      end: forward ? Alignment.bottomCenter : Alignment.topCenter,
+      colors: [
+        Colors.black.withValues(alpha: 0),
+        Colors.black.withValues(alpha: opacity),
+      ],
+    ).createShader(rect);
+    canvas.drawRect(rect, Paint()..shader = shader);
   }
 
   @override
   bool shouldRepaint(covariant _AnimationPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
+    return oldDelegate.animation != animation ||
         oldDelegate.fromPage != fromPage ||
         oldDelegate.toPage != toPage ||
-        oldDelegate.searchHighlightVersion != searchHighlightVersion;
+        oldDelegate.config != config ||
+        oldDelegate.backgroundImage != backgroundImage ||
+        oldDelegate.style != style ||
+        oldDelegate.isForward != isForward ||
+        oldDelegate.currentLineIndex != currentLineIndex ||
+        oldDelegate.selectionStartLine != selectionStartLine ||
+        oldDelegate.selectionStartChar != selectionStartChar ||
+        oldDelegate.selectionEndLine != selectionEndLine ||
+        oldDelegate.selectionEndChar != selectionEndChar ||
+        oldDelegate.selectionColor != selectionColor ||
+        oldDelegate.searchKeyword != searchKeyword ||
+        oldDelegate.searchHitStartOffset != searchHitStartOffset ||
+        oldDelegate.searchHitEndOffset != searchHitEndOffset ||
+        oldDelegate.searchHighlightVersion != searchHighlightVersion ||
+        oldDelegate.pageStartOffset != pageStartOffset;
   }
 }

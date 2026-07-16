@@ -2,16 +2,26 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/database/app_database.dart';
 import '../data/dao/subscription_source_dao.dart';
 import '../data/dao/subscription_article_dao.dart';
+import '../data/dao/cache_dao.dart';
 import '../model/subscription/subscription_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_login_header_store.dart';
 
 class SubscriptionProvider extends ChangeNotifier {
+  static const _builtInSourceUrl = 'http://yckceo.vip';
+  static const _builtInSourceName =
+      '\u6e90\u4ed3\u5e93(\u5b98\u65b9\u7eaf\u51c0)';
+  static const _builtInSourceGroup = '\u6e90\u4ed3\u5e93';
+  static const _builtInSuppressedKey = 'subscription_builtin_source_suppressed';
+
   final AppDatabase _database;
   late final SubscriptionSourceDao _sourceDao;
   late final SubscriptionArticleDao _articleDao;
+  late final CacheDao _cacheDao;
 
   List<SubscriptionSource> _sources = [];
   List<SubscriptionArticle> _articles = [];
@@ -23,14 +33,19 @@ class SubscriptionProvider extends ChangeNotifier {
   // 分页相关
   String? _nextPageUrl;
   bool _isLoadingMore = false;
-  bool _hasMore = true;
+  bool _hasMore = false;
+  int _currentPage = 1;
+  final Set<String> _loadedPageUrls = {};
+  final Map<String, String> _articleSourceRules = {};
 
   // 请求取消
   CancelToken? _refreshCancelToken;
+  final Map<String, Future<SubscriptionArticle>> _contentLoads = {};
 
   SubscriptionProvider(this._database) {
     _sourceDao = SubscriptionSourceDao(_database);
     _articleDao = SubscriptionArticleDao(_database);
+    _cacheDao = CacheDao(_database);
     loadSources();
   }
 
@@ -54,6 +69,7 @@ class SubscriptionProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await _ensureBuiltInSources();
       _sources = await _sourceDao.getAllSources();
       LogHelper.info('[订阅源] 加载完成: ${_sources.length} 个');
     } catch (e) {
@@ -66,6 +82,28 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 添加订阅源
+
+  Future<void> _ensureBuiltInSources() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_builtInSuppressedKey) ?? false) return;
+
+    final existing = await _sourceDao.getSourceByUrl(_builtInSourceUrl);
+    if (existing != null) return;
+
+    await _sourceDao.insertSource(
+      SubscriptionSourcesCompanion.insert(
+        sourceUrl: _builtInSourceUrl,
+        sourceName: const Value(_builtInSourceName),
+        sourceGroup: const Value(_builtInSourceGroup),
+        enableJs: const Value(true),
+        singleUrl: const Value(true),
+        lastUpdateTime: Value(DateTime.now().millisecondsSinceEpoch),
+        customOrder: const Value(-1000),
+      ),
+    );
+    LogHelper.info('[Subscription] Built-in source repository added');
+  }
+
   Future<bool> addSource({
     required String name,
     required String url,
@@ -112,11 +150,17 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 从 Companion 直接添加订阅源（用于完整表单）
-  Future<bool> addSourceFromCompanion(SubscriptionSourcesCompanion companion) async {
-    LogHelper.info('[订阅源] 添加: ${companion.sourceName.value} (${companion.sourceUrl.value})');
+  Future<bool> addSourceFromCompanion(
+    SubscriptionSourcesCompanion companion,
+  ) async {
+    LogHelper.info(
+      '[订阅源] 添加: ${companion.sourceName.value} (${companion.sourceUrl.value})',
+    );
 
     try {
-      final existing = await _sourceDao.getSourceByUrl(companion.sourceUrl.value);
+      final existing = await _sourceDao.getSourceByUrl(
+        companion.sourceUrl.value,
+      );
       if (existing != null) {
         _errorMessage = '该订阅源已存在';
         notifyListeners();
@@ -184,6 +228,9 @@ class SubscriptionProvider extends ChangeNotifier {
     LogHelper.info('[订阅源] 删除: $sourceUrl');
 
     try {
+      if (sourceUrl == _builtInSourceUrl) {
+        await _setBuiltInSuppressed(true);
+      }
       // 同时删除关联的文章
       await _articleDao.deleteArticlesBySource(sourceUrl);
       await _sourceDao.deleteSource(sourceUrl);
@@ -206,6 +253,32 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> deleteAllSources() async {
+    LogHelper.info('[订阅源] 清空所有订阅源');
+
+    try {
+      await _setBuiltInSuppressed(true);
+      await _articleDao.deleteAllArticles();
+      await _sourceDao.deleteAllSources();
+      _articles.clear();
+      _currentSourceUrl = null;
+      await loadSources();
+      LogHelper.info('[订阅源] 清空所有订阅源成功');
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _errorMessage = '清空订阅源失败: $e';
+      LogHelper.error('[订阅源] 清空所有订阅源失败', error: e);
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> _setBuiltInSuppressed(bool suppressed) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_builtInSuppressedKey, suppressed);
+  }
+
   /// 启用/禁用订阅源
   Future<void> toggleSource(String sourceUrl, bool enabled) async {
     await _sourceDao.enableSource(sourceUrl, enabled);
@@ -215,8 +288,16 @@ class SubscriptionProvider extends ChangeNotifier {
   // ========== 文章管理 ==========
 
   /// 加载指定订阅源的文章
-  Future<void> loadArticles(String sourceUrl) async {
+  Future<void> loadArticles(
+    String sourceUrl, {
+    String? sourceRuleUrl,
+    bool resetPagination = true,
+  }) async {
     _currentSourceUrl = sourceUrl;
+    if (sourceRuleUrl != null) {
+      _articleSourceRules[sourceUrl] = sourceRuleUrl;
+    }
+    if (resetPagination) _resetPagination();
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -234,13 +315,18 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 刷新订阅源（抓取新文章）
-  Future<void> refreshSource(String sourceUrl) async {
+  Future<void> refreshSource(
+    String sourceUrl, {
+    String? requestUrl,
+    String? articleSourceUrl,
+  }) async {
     // 取消之前的请求
     _refreshCancelToken?.cancel('用户取消');
     _refreshCancelToken = CancelToken();
 
     _isRefreshing = true;
     _errorMessage = null;
+    _resetPagination();
     notifyListeners();
 
     try {
@@ -253,17 +339,31 @@ class SubscriptionProvider extends ChangeNotifier {
         return;
       }
 
-      // 抓取新文章
-      final articles = await SubscriptionParser.fetchArticles(
-        sourceUrl: sourceUrl,
+      final storageSourceUrl = articleSourceUrl ?? sourceUrl;
+      final pageUrl = requestUrl ?? sourceUrl;
+      _articleSourceRules[storageSourceUrl] = sourceUrl;
+      await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
+
+      // 抓取第一页
+      final result = await SubscriptionParser.fetchArticlesPage(
+        sourceUrl: pageUrl,
         header: source.header,
+        sourceRule: source,
+        page: _currentPage,
+        articleSourceUrl: storageSourceUrl,
+        pageTemplateUrl: pageUrl,
       );
+      final articles = result.articles;
 
       // 检查是否被取消
       if (_refreshCancelToken?.isCancelled ?? false) {
         LogHelper.debug('[订阅源] 请求已取消');
         return;
       }
+
+      _loadedPageUrls.add(result.requestUrl);
+      _nextPageUrl = result.nextPageUrl;
+      _hasMore = articles.isNotEmpty && _hasUsableNextPage();
 
       if (articles.isEmpty) {
         LogHelper.info('[订阅源] 未发现新文章');
@@ -273,15 +373,19 @@ class SubscriptionProvider extends ChangeNotifier {
       }
 
       // 保存到数据库
-      final companions = articles.map((a) => SubscriptionArticlesCompanion.insert(
-        sourceUrl: a.sourceUrl,
-        title: a.title,
-        articleUrl: a.articleUrl,
-        description: Value(a.description),
-        content: Value(a.content),
-        imageUrl: Value(a.imageUrl),
-        publishTime: Value(a.publishTime),
-      )).toList();
+      final companions = articles
+          .map(
+            (a) => SubscriptionArticlesCompanion.insert(
+              sourceUrl: a.sourceUrl,
+              title: a.title,
+              articleUrl: a.articleUrl,
+              description: Value(a.description),
+              content: Value(a.content),
+              imageUrl: Value(a.imageUrl),
+              publishTime: Value(a.publishTime),
+            ),
+          )
+          .toList();
 
       await _articleDao.importArticles(companions);
 
@@ -289,7 +393,11 @@ class SubscriptionProvider extends ChangeNotifier {
       await _sourceDao.updateLastUpdateTime(sourceUrl);
 
       // 重新加载文章列表
-      await loadArticles(sourceUrl);
+      await loadArticles(
+        storageSourceUrl,
+        sourceRuleUrl: sourceUrl,
+        resetPagination: false,
+      );
 
       LogHelper.info('[订阅源] 刷新完成: ${articles.length} 篇文章');
     } catch (e) {
@@ -302,7 +410,7 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 加载更多文章（分页）
-  Future<void> loadMore(String sourceUrl) async {
+  Future<void> loadMore(String sourceUrl, {String? articleSourceUrl}) async {
     if (_nextPageUrl == null || _isLoadingMore) return;
 
     _isLoadingMore = true;
@@ -312,42 +420,74 @@ class SubscriptionProvider extends ChangeNotifier {
       // 获取订阅源信息
       final source = await _sourceDao.getSourceByUrl(sourceUrl);
       if (source == null) {
+        _hasMore = false;
+        _errorMessage = '订阅源不存在';
         _isLoadingMore = false;
         notifyListeners();
+        return;
+      }
+
+      final storageSourceUrl = articleSourceUrl ?? sourceUrl;
+      _articleSourceRules[storageSourceUrl] = sourceUrl;
+      await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
+      final nextPage = _currentPage + 1;
+      final nextUrl = _nextPageUrl!;
+      final requestUrl = SubscriptionParser.resolveRequestUrl(
+        nextUrl,
+        page: nextPage,
+      );
+      if (_loadedPageUrls.contains(requestUrl)) {
+        _hasMore = false;
         return;
       }
 
       // 抓取下一页
-      final articles = await SubscriptionParser.fetchArticles(
-        sourceUrl: _nextPageUrl!,
+      final result = await SubscriptionParser.fetchArticlesPage(
+        sourceUrl: nextUrl,
         header: source.header,
+        sourceRule: source,
+        page: nextPage,
+        articleSourceUrl: storageSourceUrl,
+        pageTemplateUrl: nextUrl,
       );
+      final articles = result.articles;
+      _currentPage = nextPage;
+      _loadedPageUrls.add(result.requestUrl);
+      _nextPageUrl = result.nextPageUrl;
+      _hasMore = articles.isNotEmpty && _hasUsableNextPage();
 
       if (articles.isEmpty) {
         _hasMore = false;
-        _isLoadingMore = false;
-        notifyListeners();
         return;
       }
 
       // 保存到数据库
-      final companions = articles.map((a) => SubscriptionArticlesCompanion.insert(
-        sourceUrl: a.sourceUrl,
-        title: a.title,
-        articleUrl: a.articleUrl,
-        description: Value(a.description),
-        content: Value(a.content),
-        imageUrl: Value(a.imageUrl),
-        publishTime: Value(a.publishTime),
-      )).toList();
+      final companions = articles
+          .map(
+            (a) => SubscriptionArticlesCompanion.insert(
+              sourceUrl: a.sourceUrl,
+              title: a.title,
+              articleUrl: a.articleUrl,
+              description: Value(a.description),
+              content: Value(a.content),
+              imageUrl: Value(a.imageUrl),
+              publishTime: Value(a.publishTime),
+            ),
+          )
+          .toList();
 
       await _articleDao.importArticles(companions);
 
       // 重新加载文章列表
-      await loadArticles(sourceUrl);
+      await loadArticles(
+        storageSourceUrl,
+        sourceRuleUrl: sourceUrl,
+        resetPagination: false,
+      );
 
       LogHelper.info('[订阅源] 加载更多: ${articles.length} 篇文章');
     } catch (e) {
+      _errorMessage = '加载更多失败: $e';
       LogHelper.error('[订阅源] 加载更多失败', error: e);
     } finally {
       _isLoadingMore = false;
@@ -361,8 +501,29 @@ class SubscriptionProvider extends ChangeNotifier {
     _hasMore = url != null && url.isNotEmpty;
   }
 
+  void _resetPagination() {
+    _nextPageUrl = null;
+    _hasMore = false;
+    _currentPage = 1;
+    _loadedPageUrls.clear();
+  }
+
+  bool _hasUsableNextPage() {
+    final nextPageUrl = _nextPageUrl;
+    if (nextPageUrl == null || nextPageUrl.trim().isEmpty) return false;
+    final requestUrl = SubscriptionParser.resolveRequestUrl(
+      nextPageUrl,
+      page: _currentPage + 1,
+    );
+    return !_loadedPageUrls.contains(requestUrl);
+  }
+
   /// 标记文章已读
-  Future<void> markAsRead(String sourceUrl, String articleUrl, bool isRead) async {
+  Future<void> markAsRead(
+    String sourceUrl,
+    String articleUrl,
+    bool isRead,
+  ) async {
     await _articleDao.markAsRead(sourceUrl, articleUrl, isRead);
     // 更新本地列表
     final index = _articles.indexWhere((a) => a.articleUrl == articleUrl);
@@ -373,9 +534,56 @@ class SubscriptionProvider extends ChangeNotifier {
   }
 
   /// 切换收藏状态
-  Future<void> toggleStar(String sourceUrl, String articleUrl, bool isStarred) async {
+  Future<void> toggleStar(
+    String sourceUrl,
+    String articleUrl,
+    bool isStarred,
+  ) async {
     await _articleDao.toggleStar(sourceUrl, articleUrl, isStarred);
     await loadArticles(sourceUrl);
+  }
+
+  Future<SubscriptionArticle> loadArticleContent(SubscriptionArticle article) {
+    if (article.content?.trim().isNotEmpty == true) {
+      return Future.value(article);
+    }
+    final key = '${article.sourceUrl}|${article.articleUrl}';
+    return _contentLoads.putIfAbsent(key, () async {
+      try {
+        final sourceUrl =
+            _articleSourceRules[article.sourceUrl] ?? article.sourceUrl;
+        final source = await _sourceDao.getSourceByUrl(sourceUrl);
+        if (source == null) return article;
+        await SourceLoginHeaderStore.load(_cacheDao, sourceUrl);
+        final content = await SubscriptionParser.fetchArticleContent(
+          articleUrl: article.articleUrl,
+          source: source,
+        );
+        if (content.isEmpty) return article;
+        await _articleDao.updateContent(
+          article.sourceUrl,
+          article.articleUrl,
+          content,
+        );
+        final updated = await _articleDao.getArticleByUrl(
+          article.sourceUrl,
+          article.articleUrl,
+        );
+        if (updated == null) return article;
+        final index = _articles.indexWhere(
+          (item) =>
+              item.sourceUrl == article.sourceUrl &&
+              item.articleUrl == article.articleUrl,
+        );
+        if (index >= 0) {
+          _articles[index] = updated;
+          notifyListeners();
+        }
+        return updated;
+      } finally {
+        _contentLoads.remove(key);
+      }
+    });
   }
 
   /// 获取未读文章数

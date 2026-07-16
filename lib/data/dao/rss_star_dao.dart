@@ -6,7 +6,7 @@ part 'rss_star_dao.g.dart';
 
 @DriftAccessor(tables: [RssStars])
 class RssStarDao extends DatabaseAccessor<AppDatabase> with _$RssStarDaoMixin {
-  RssStarDao(AppDatabase db) : super(db);
+  RssStarDao(super.db);
 
   Future<List<RssStar>> getAllRssStars() =>
       (select(rssStars)..orderBy([(t) => OrderingTerm.desc(t.starDate)])).get();

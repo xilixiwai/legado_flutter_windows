@@ -21,6 +21,8 @@ class TextPagePainter extends CustomPainter {
   final int? searchHitEndOffset;
   final int searchHighlightVersion;
   final int pageStartOffset;
+  final bool drawBackground;
+  final bool drawContent;
 
   TextPagePainter({
     required this.page,
@@ -37,17 +39,34 @@ class TextPagePainter extends CustomPainter {
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
+    this.drawBackground = true,
+    this.drawContent = true,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    _drawBackground(canvas, size);
-    _drawPageContent(canvas, size);
+    if (drawBackground) {
+      _drawBackground(canvas, size);
+    }
+    if (drawContent) {
+      _drawPageContent(canvas, size);
+    }
   }
 
   void _drawBackground(Canvas canvas, Size size) {
+    final backgroundColor =
+        config.effectiveBackgroundColor == Colors.transparent &&
+            backgroundImage == null
+        ? Colors.white
+        : config.effectiveBackgroundColor;
+    if ((backgroundColor.a * 255).round() > 0 || backgroundImage == null) {
+      final paint = Paint()..color = backgroundColor;
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
+    }
+
     if (!config.showNightModeColors && backgroundImage != null) {
       final img = backgroundImage!;
+      final opacity = config.effectiveBackgroundImageOpacity;
       final scaleX = size.width / img.width;
       final scaleY = size.height / img.height;
       final scale = scaleX > scaleY ? scaleX : scaleY;
@@ -59,13 +78,13 @@ class TextPagePainter extends CustomPainter {
         img,
         Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
         Rect.fromLTWH(dstX, dstY, dstWidth, dstHeight),
-        Paint(),
+        Paint()
+          ..colorFilter = ColorFilter.mode(
+            Colors.white.withAlpha((opacity * 255).round()),
+            BlendMode.modulate,
+          ),
       );
-      return;
     }
-
-    final paint = Paint()..color = config.effectiveBackgroundColor;
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
   }
 
   void _drawPageContent(Canvas canvas, Size size) {
@@ -93,7 +112,12 @@ class TextPagePainter extends CustomPainter {
     }
   }
 
-  void _drawTitleLine(Canvas canvas, TextLine line, double y, double pageWidth) {
+  void _drawTitleLine(
+    Canvas canvas,
+    TextLine line,
+    double y,
+    double pageWidth,
+  ) {
     final lineWidth = line.lineWidth;
     final x = (pageWidth - lineWidth) / 2;
     _drawLineText(canvas, line, x, y, config.fontSize * 1.2, true);
@@ -147,10 +171,12 @@ class TextPagePainter extends CustomPainter {
             color: config.effectiveTextColor,
             fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
             letterSpacing: config.letterSpacing,
-            fontWeight:
-                (style.isBold || config.fontBold) ? FontWeight.bold : FontWeight.normal,
-            fontStyle:
-                (style.isItalic || config.fontItalic) ? FontStyle.italic : FontStyle.normal,
+            fontWeight: (style.isBold || config.fontBold)
+                ? FontWeight.bold
+                : FontWeight.normal,
+            fontStyle: (style.isItalic || config.fontItalic)
+                ? FontStyle.italic
+                : FontStyle.normal,
           ),
         ),
       );
@@ -191,13 +217,20 @@ class TextPagePainter extends CustomPainter {
       final lowerKey = searchKeyword!.toLowerCase();
 
       if (searchHitStartOffset != null && searchHitEndOffset != null) {
+        final syntheticIndentLength = _syntheticIndentLength(lineText);
         var searchStart = 0;
         while (true) {
           final idx = lowerLine.indexOf(lowerKey, searchStart);
           if (idx == -1) break;
-          final absStart = line.startOffset + idx;
+          final contentIndex = idx - syntheticIndentLength;
+          if (contentIndex < 0) {
+            searchStart = idx + searchKeyword!.length;
+            continue;
+          }
+          final absStart = line.startOffset + contentIndex;
           final absEnd = absStart + searchKeyword!.length;
-          if (absStart >= searchHitStartOffset! && absEnd <= searchHitEndOffset!) {
+          if (absStart >= searchHitStartOffset! &&
+              absEnd <= searchHitEndOffset!) {
             final sel = TextSelection(
               baseOffset: idx,
               extentOffset: idx + searchKeyword!.length,
@@ -247,11 +280,20 @@ class TextPagePainter extends CustomPainter {
     tp.paint(canvas, Offset(x, y));
   }
 
+  int _syntheticIndentLength(String text) {
+    var count = 0;
+    while (count < text.length && text[count] == '\u3000') {
+      count++;
+    }
+    return count >= 2 ? 2 : 0;
+  }
+
   bool _isLineInSelection(int lineIndex) {
     if (selectionStartLine == null || selectionEndLine == null) return false;
     final s = selectionStartLine!;
     final e = selectionEndLine!;
-    return (s <= lineIndex && lineIndex <= e) || (e <= lineIndex && lineIndex <= s);
+    return (s <= lineIndex && lineIndex <= e) ||
+        (e <= lineIndex && lineIndex <= s);
   }
 
   (int, int) _getSelectionForLine(int lineIndex) {
@@ -265,10 +307,14 @@ class TextPagePainter extends CustomPainter {
       return sChar < eChar ? (sChar, eChar) : (eChar, sChar);
     }
     if (lineIndex == sLine) {
-      return sChar < eChar ? (sChar, page.lines[lineIndex].charCount) : (0, sChar);
+      return sChar < eChar
+          ? (sChar, page.lines[lineIndex].charCount)
+          : (0, sChar);
     }
     if (lineIndex == eLine) {
-      return sChar < eChar ? (0, eChar) : (eChar, page.lines[lineIndex].charCount);
+      return sChar < eChar
+          ? (0, eChar)
+          : (eChar, page.lines[lineIndex].charCount);
     }
     return (0, page.lines[lineIndex].charCount);
   }
@@ -324,8 +370,12 @@ class TextPagePainter extends CustomPainter {
           color: config.effectiveTextColor,
           fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
           letterSpacing: config.letterSpacing,
-          fontWeight: (isBold || config.fontBold) ? FontWeight.bold : FontWeight.normal,
-          fontStyle: (isItalic || config.fontItalic) ? FontStyle.italic : FontStyle.normal,
+          fontWeight: (isBold || config.fontBold)
+              ? FontWeight.bold
+              : FontWeight.normal,
+          fontStyle: (isItalic || config.fontItalic)
+              ? FontStyle.italic
+              : FontStyle.normal,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -348,6 +398,8 @@ class TextPagePainter extends CustomPainter {
         oldDelegate.searchHitStartOffset != searchHitStartOffset ||
         oldDelegate.searchHitEndOffset != searchHitEndOffset ||
         oldDelegate.searchHighlightVersion != searchHighlightVersion ||
-        oldDelegate.pageStartOffset != pageStartOffset;
+        oldDelegate.pageStartOffset != pageStartOffset ||
+        oldDelegate.drawBackground != drawBackground ||
+        oldDelegate.drawContent != drawContent;
   }
 }

@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:webview_windows/webview_windows.dart';
 import '../utils/logger.dart';
+import '../utils/source_cookie_store.dart';
+import '../utils/source_request_headers.dart';
 
 /// WebView 加载结果
 class WebViewLoadResult {
@@ -11,9 +15,58 @@ class WebViewLoadResult {
   WebViewLoadResult({required this.success, this.html, this.error});
 }
 
+class _WebJsExecutionResult {
+  final bool executed;
+  final String? value;
+
+  const _WebJsExecutionResult({required this.executed, this.value});
+}
+
+@visibleForTesting
+class WebJsResultState {
+  final bool done;
+  final String? value;
+  final String? error;
+
+  const WebJsResultState({required this.done, this.value, this.error});
+}
+
+class _ResourceUrlEntry {
+  final String url;
+  final String? hint;
+
+  const _ResourceUrlEntry({required this.url, this.hint});
+}
+
 /// 无头 WebView 加载器
 /// 用于加载 JS 动态生成的内容
 class WebViewLoader {
+  static final Set<WebviewController> _activeControllers =
+      <WebviewController>{};
+  static final Set<WebviewController> _disposedControllers =
+      <WebviewController>{};
+  static int _cancelGeneration = 0;
+
+  static void _disposeController(WebviewController controller) {
+    if (!_disposedControllers.add(controller)) return;
+    unawaited(
+      controller.dispose().catchError((Object _) {
+        // cancelAll() 与 load() 的 finally 可能竞态，释放必须幂等。
+      }),
+    );
+  }
+
+  /// 取消当前所有无头 WebView 请求。
+  static void cancelAll() {
+    _cancelGeneration++;
+    final controllers = List<WebviewController>.of(_activeControllers);
+    _activeControllers.clear();
+    for (final controller in controllers) {
+      _disposeController(controller);
+    }
+    LogHelper.debug('[WebView] 已取消所有后台加载');
+  }
+
   /// 尝试使用 WebView 加载页面，失败时返回错误信息
   ///
   /// [url] - 要加载的 URL
@@ -21,11 +74,21 @@ class WebViewLoader {
   /// [waitForJs] - 等待 JS 执行的时间（默认 2 秒）
   static Future<WebViewLoadResult> tryLoad(
     String url, {
+    String? webJs,
+    Map<String, String>? headers,
+    String? proxy,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
     try {
-      final html = await load(url, timeout: timeout, waitForJs: waitForJs);
+      final html = await load(
+        url,
+        webJs: webJs,
+        headers: headers,
+        proxy: proxy,
+        timeout: timeout,
+        waitForJs: waitForJs,
+      );
       if (html != null && html.isNotEmpty) {
         return WebViewLoadResult(success: true, html: html);
       }
@@ -42,6 +105,9 @@ class WebViewLoader {
   /// [waitForJs] - 等待 JS 执行的时间（默认 2 秒）
   static Future<String?> load(
     String url, {
+    String? webJs,
+    Map<String, String>? headers,
+    String? proxy,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
   }) async {
@@ -49,39 +115,831 @@ class WebViewLoader {
 
     try {
       LogHelper.info('[WebView] 开始加载: $url');
+      await _ensureProxyEnvironment(proxy);
 
       // 创建 WebView 控制器
       controller = WebviewController();
+      final generation = _cancelGeneration;
+      _activeControllers.add(controller);
       await controller.initialize();
+      if (_isCancelled(generation)) return null;
+      await _configureController(controller, headers);
+      if (_isCancelled(generation)) return null;
+      await _installResourceSniffer(controller);
+      if (_isCancelled(generation)) return null;
 
       // 加载 URL
       await controller.loadUrl(url);
+      if (_isCancelled(generation)) return null;
 
       // 等待页面加载完成
       await Future.delayed(waitForJs);
+      if (_isCancelled(generation)) return null;
+      await _syncCookies(controller, url);
 
       // 获取 HTML 内容
-      final html = await _getHtmlContent(controller);
+      final html = await _waitForStableHtml(
+        controller,
+        url,
+        timeout: timeout,
+        isCancelled: () => _isCancelled(generation),
+      );
+      if (_isCancelled(generation)) return null;
 
-      if (html != null && html.isNotEmpty) {
-        LogHelper.info('[WebView] 获取 HTML 成功，长度: ${html.length}');
+      final webJsResult = await _executeWebJs(
+        controller,
+        webJs,
+        timeout: _webJsExecutionTimeout(waitForJs),
+      );
+      if (_isCancelled(generation)) return null;
+      final webJsValue = webJsResult.value;
+      if (webJsValue != null && webJsValue.isNotEmpty) {
+        final resourceHints = await _collectPageResourceUrls(controller);
+        LogHelper.info('[WebView] webJs executed, length=${webJsValue.length}');
+        return _appendResourceHints(webJsValue, resourceHints);
+      }
+
+      var effectiveHtml = html;
+      if (webJsResult.executed) {
+        final domHtml = await _waitForDomSettledAfterWebJs(
+          controller,
+          url,
+          timeout: _postWebJsSettleTimeout(waitForJs),
+          isCancelled: () => _isCancelled(generation),
+        );
+        if (_isCancelled(generation)) return null;
+        if (domHtml != null && domHtml.isNotEmpty) {
+          effectiveHtml = domHtml;
+          LogHelper.info('[WebView] webJs 后 DOM 已稳定，长度: ${domHtml.length}');
+        }
+      }
+
+      final resourceHints = await _collectPageResourceUrls(controller);
+      if (effectiveHtml != null && effectiveHtml.isNotEmpty) {
+        LogHelper.info('[WebView] 获取 HTML 成功，长度: ${effectiveHtml.length}');
       } else {
         LogHelper.warning('[WebView] 获取 HTML 失败或为空');
       }
 
-      return html;
+      return effectiveHtml == null
+          ? null
+          : _appendResourceHints(effectiveHtml, resourceHints);
     } catch (e, stackTrace) {
       LogHelper.error('[WebView] 加载失败: $url', error: e, stackTrace: stackTrace);
       return null;
     } finally {
-      // 清理资源
-      try {
-        controller?.dispose();
-      } catch (_) {}
+      if (controller != null && _activeControllers.remove(controller)) {
+        _disposeController(controller);
+      }
     }
   }
 
   /// 获取 WebView 中的 HTML 内容
+  static Future<void> _configureController(
+    WebviewController controller,
+    Map<String, String>? headers,
+  ) async {
+    final userAgent =
+        _headerValue(headers, 'User-Agent') ??
+        SourceRequestHeaders.defaultUserAgent;
+    try {
+      await controller.setUserAgent(userAgent);
+    } catch (e) {
+      LogHelper.debug('[WebView] 设置 User-Agent 失败: $e');
+    }
+  }
+
+  static String? _environmentArguments;
+  static bool _environmentUnavailable = false;
+
+  static Future<void> _ensureProxyEnvironment(String? proxy) async {
+    final arguments = _proxyArguments(proxy);
+    if (arguments == null || _environmentUnavailable) return;
+    if (_environmentArguments == arguments) return;
+    if (_environmentArguments != null && _environmentArguments != arguments) {
+      LogHelper.warning('[WebView] WebView2 环境已使用其他代理参数初始化，忽略当前代理: $proxy');
+      return;
+    }
+
+    try {
+      await WebviewController.initializeEnvironment(
+        additionalArguments: arguments,
+      );
+      _environmentArguments = arguments;
+      LogHelper.info('[WebView] WebView2 代理参数已初始化: $arguments');
+    } catch (e) {
+      _environmentUnavailable = true;
+      LogHelper.warning(
+        '[WebView] WebView2 代理初始化失败，可能已有 WebView 环境: $proxy',
+        error: e,
+      );
+    }
+  }
+
+  @visibleForTesting
+  static String? proxyArgumentsForTest(String? proxy) => _proxyArguments(proxy);
+
+  static String? _proxyArguments(String? proxy) {
+    final raw = proxy?.trim() ?? '';
+    if (raw.isEmpty || raw == 'null') return null;
+    final lower = raw.toLowerCase();
+    if (lower == 'direct' || lower == 'none' || lower == 'no_proxy') {
+      return '--no-proxy-server';
+    }
+    if (RegExp(r'''[\s"'`]''').hasMatch(raw)) return null;
+
+    final normalized = raw.contains('://') ? raw : 'http://$raw';
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || uri.host.isEmpty) return null;
+    if (uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      return null;
+    }
+    if (uri.path.isNotEmpty && uri.path != '/') return null;
+    const allowedSchemes = {'http', 'https', 'socks', 'socks4', 'socks5'};
+    final scheme = uri.scheme.toLowerCase();
+    if (!allowedSchemes.contains(scheme)) return null;
+
+    final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
+    final port = uri.hasPort ? ':${uri.port}' : '';
+    return '--proxy-server=$scheme://$host$port';
+  }
+
+  static Future<void> _installResourceSniffer(
+    WebviewController controller,
+  ) async {
+    try {
+      await controller.addScriptToExecuteOnDocumentCreated(
+        _resourceSnifferInstallScript,
+      );
+    } catch (e) {
+      LogHelper.debug(
+        '[WebView] 注入资源嗅探脚本失败: $e',
+        module: DebugFlags.webViewKey,
+      );
+    }
+  }
+
+  static Future<String?> _waitForStableHtml(
+    WebviewController controller,
+    String url, {
+    required Duration timeout,
+    required bool Function() isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    String? lastHtml;
+    var challengeSeen = false;
+    var attempt = 0;
+
+    while (DateTime.now().isBefore(deadline)) {
+      if (isCancelled()) return lastHtml;
+      attempt++;
+      await _syncCookies(controller, url);
+
+      final html = await _getHtmlContent(controller);
+      if (html != null && html.isNotEmpty) {
+        lastHtml = html;
+        final challenge = await _isChallengePage(controller, html);
+        if (isCancelled()) return lastHtml;
+        if (challenge && _hasUsablePageContent(html)) {
+          LogHelper.info('[WebView] 检测到正文DOM，提前结束安全验证等待: $url');
+          return html;
+        }
+        if (!challenge) {
+          if (challengeSeen) {
+            LogHelper.info('[WebView] 安全验证完成: $url');
+          }
+          return html;
+        }
+        challengeSeen = true;
+        LogHelper.info('[WebView] 检测到安全验证页，继续等待: $attempt');
+      }
+
+      await Future.delayed(const Duration(seconds: 1));
+    }
+
+    if (challengeSeen) {
+      LogHelper.warning('[WebView] 安全验证等待超时，返回最后 HTML: $url');
+    }
+    return lastHtml;
+  }
+
+  static Future<bool> _isChallengePage(
+    WebviewController controller,
+    String html,
+  ) async {
+    try {
+      final cf = await controller.executeScript('!!window._cf_chl_opt');
+      if (cf == true || cf.toString() == 'true') return true;
+    } catch (_) {}
+
+    final lower = html.toLowerCase();
+    return lower.contains('challenge-platform') ||
+        lower.contains('cf_chl') ||
+        lower.contains('turnstile') ||
+        (lower.contains('cloudflare') && lower.contains('安全验证')) ||
+        lower.contains('enable javascript and cookies to continue') ||
+        html.contains('正在进行安全验证') ||
+        html.contains('请稍候');
+  }
+
+  @visibleForTesting
+  static bool hasUsablePageContentForTest(String html) {
+    return _hasUsablePageContent(html);
+  }
+
+  static bool _hasUsablePageContent(String html) {
+    final lower = html.toLowerCase();
+    final contentIndex = lower.indexOf('page-content');
+    if (contentIndex < 0) return false;
+
+    final endCandidates = [
+      lower.indexOf('chapterpages', contentIndex),
+      lower.indexOf('page-control', contentIndex),
+      lower.indexOf('</body>', contentIndex),
+    ].where((index) => index > contentIndex).toList()..sort();
+
+    final endIndex = endCandidates.isNotEmpty
+        ? endCandidates.first
+        : (contentIndex + 12000).clamp(0, html.length);
+    final section = html.substring(contentIndex, endIndex);
+    final sectionLower = section.toLowerCase();
+
+    if (sectionLower.contains('/toimg/data/')) return true;
+
+    final text = section
+        .replaceAll(
+          RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll(RegExp(r'\s+'), '')
+        .trim();
+    return text.length >= 40;
+  }
+
+  static Future<void> _syncCookies(
+    WebviewController controller,
+    String url,
+  ) async {
+    try {
+      final cookie = await controller.getCookies(url);
+      if (cookie.trim().isEmpty) return;
+      final host = Uri.tryParse(url)?.host ?? url;
+      SourceCookieStore.save(host, cookie);
+      LogHelper.debug('[WebView] 已同步 Cookie: $host');
+    } catch (e) {
+      LogHelper.debug('[WebView] 同步 Cookie 失败: $e');
+    }
+  }
+
+  static String? _headerValue(Map<String, String>? headers, String name) {
+    if (headers == null || headers.isEmpty) return null;
+    final lowerName = name.toLowerCase();
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == lowerName) return entry.value;
+    }
+    return null;
+  }
+
+  static Future<_WebJsExecutionResult> _executeWebJs(
+    WebviewController controller,
+    String? webJs, {
+    required Duration timeout,
+  }) async {
+    final script = webJs?.trim();
+    if (script == null || script.isEmpty) {
+      return const _WebJsExecutionResult(executed: false);
+    }
+
+    try {
+      await controller.executeScript(_wrapWebJs(script));
+      final result = await _waitForWebJsResult(controller, timeout: timeout);
+      if (result.error != null && result.error!.isNotEmpty) {
+        LogHelper.warning('[WebView] webJs failed: ${result.error}');
+      }
+      final value = result.value;
+      if (value == null || value.isEmpty || value == 'null') {
+        return const _WebJsExecutionResult(executed: true);
+      }
+      return _WebJsExecutionResult(executed: true, value: value);
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[WebView] webJs failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return const _WebJsExecutionResult(executed: true);
+    }
+  }
+
+  static Future<WebJsResultState> _waitForWebJsResult(
+    WebviewController controller, {
+    required Duration timeout,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    WebJsResultState? latest;
+
+    while (DateTime.now().isBefore(deadline)) {
+      final raw = await controller.executeScript(_webJsResultStateScript);
+      final state = _decodeWebJsResultState(raw);
+      latest = state;
+      if (state.done) return state;
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+
+    return latest ?? const WebJsResultState(done: true);
+  }
+
+  static Future<String?> _waitForDomSettledAfterWebJs(
+    WebviewController controller,
+    String url, {
+    required Duration timeout,
+    required bool Function() isCancelled,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    final minObserveUntil = DateTime.now().add(_minDomObserveDuration(timeout));
+    String? lastHtml;
+    String? latestHtml;
+    var stableSamples = 0;
+
+    while (DateTime.now().isBefore(deadline)) {
+      if (isCancelled()) return latestHtml;
+      await Future.delayed(const Duration(milliseconds: 250));
+      if (isCancelled()) return latestHtml;
+      await _syncCookies(controller, url);
+
+      final html = await _getHtmlContent(controller);
+      if (html == null || html.isEmpty) continue;
+
+      latestHtml = html;
+      if (html == lastHtml) {
+        stableSamples++;
+      } else {
+        stableSamples = 0;
+        lastHtml = html;
+      }
+
+      if (stableSamples >= 2 && DateTime.now().isAfter(minObserveUntil)) {
+        return html;
+      }
+    }
+    return latestHtml;
+  }
+
+  static bool _isCancelled(int generation) => generation != _cancelGeneration;
+
+  @visibleForTesting
+  static Duration postWebJsSettleTimeoutForTest(Duration waitForJs) {
+    return _postWebJsSettleTimeout(waitForJs);
+  }
+
+  static Duration _postWebJsSettleTimeout(Duration waitForJs) {
+    final milliseconds = waitForJs.inMilliseconds.clamp(1500, 5000);
+    return Duration(milliseconds: milliseconds);
+  }
+
+  @visibleForTesting
+  static Duration webJsExecutionTimeoutForTest(Duration waitForJs) {
+    return _webJsExecutionTimeout(waitForJs);
+  }
+
+  static Duration _webJsExecutionTimeout(Duration waitForJs) {
+    final milliseconds = waitForJs.inMilliseconds.clamp(3000, 8000);
+    return Duration(milliseconds: milliseconds);
+  }
+
+  @visibleForTesting
+  static Duration minDomObserveDurationForTest(Duration timeout) {
+    return _minDomObserveDuration(timeout);
+  }
+
+  static Duration _minDomObserveDuration(Duration timeout) {
+    final milliseconds = timeout.inMilliseconds.clamp(500, 1000);
+    return Duration(milliseconds: milliseconds);
+  }
+
+  static Future<List<String>> _collectPageResourceUrls(
+    WebviewController controller,
+  ) async {
+    try {
+      final result = await controller.executeScript(_resourceCollectorScript);
+      final urls = _normalizeResourceUrlResult(result);
+      if (urls.isNotEmpty) {
+        LogHelper.debug(
+          '[WebView] 捕获页面资源 ${urls.length} 个',
+          module: DebugFlags.webViewKey,
+        );
+      }
+      return urls;
+    } catch (e) {
+      LogHelper.debug('[WebView] 捕获页面资源失败: $e', module: DebugFlags.webViewKey);
+      return const [];
+    }
+  }
+
+  @visibleForTesting
+  static List<String> normalizeResourceUrlResultForTest(dynamic result) {
+    return _normalizeResourceUrlResult(result);
+  }
+
+  static List<String> _normalizeResourceUrlResult(dynamic result) {
+    if (result == null) return const [];
+    final rawItems = <dynamic>[];
+    if (result is Iterable) {
+      rawItems.addAll(result);
+    } else {
+      final normalized = _normalizeScriptResult(result);
+      if (normalized == null || normalized.isEmpty) return const [];
+      try {
+        final decoded = json.decode(normalized);
+        if (decoded is Iterable) {
+          rawItems.addAll(decoded);
+        } else {
+          rawItems.add(normalized);
+        }
+      } catch (_) {
+        rawItems.addAll(normalized.split(RegExp(r'[\r\n]+')));
+      }
+    }
+
+    final urls = <String>[];
+    final seen = <String>{};
+    for (final item in rawItems) {
+      final entry = _resourceEntryFromResult(item);
+      final url = entry.url;
+      if (url.isEmpty) continue;
+      if (!_looksLikeResourceUrl(url, hint: entry.hint)) continue;
+      if (seen.add(url)) urls.add(url);
+      if (urls.length >= 200) break;
+    }
+    return urls;
+  }
+
+  static _ResourceUrlEntry _resourceEntryFromResult(dynamic item) {
+    if (item is Map) {
+      final url =
+          _firstNonEmpty([
+            item['url'],
+            item['name'],
+            item['src'],
+            item['href'],
+            item['currentSrc'],
+            item['poster'],
+          ]) ??
+          '';
+      final hint = _firstNonEmpty([
+        item['initiatorType'],
+        item['type'],
+        item['tagName'],
+        item['source'],
+      ]);
+      return _ResourceUrlEntry(url: url, hint: hint);
+    }
+    return _ResourceUrlEntry(url: item?.toString().trim() ?? '');
+  }
+
+  static String? _firstNonEmpty(Iterable<dynamic> values) {
+    for (final value in values) {
+      final text = value?.toString().trim() ?? '';
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  static bool _looksLikeResourceUrl(String url, {String? hint}) {
+    final lower = url.toLowerCase();
+    if (lower.startsWith('data:')) return true;
+    if (!lower.startsWith('http://') &&
+        !lower.startsWith('https://') &&
+        !lower.startsWith('//') &&
+        !lower.startsWith('/') &&
+        !lower.startsWith('./') &&
+        !lower.startsWith('../')) {
+      return false;
+    }
+    if (RegExp(
+      r'\.(?:m3u8|mpd|mp4|m4v|flv|webm|mkv|avi|mov|ts|jpg|jpeg|png|gif|webp|bmp|avif|svg)(?:[?#].*)?$',
+      caseSensitive: false,
+    ).hasMatch(lower)) {
+      return true;
+    }
+
+    final hintLower = hint?.toLowerCase() ?? '';
+    if (_resourceHintSuggestsMedia(hintLower) &&
+        _urlContainsResourceMarker(lower)) {
+      return true;
+    }
+    if (RegExp(
+      r'([?&](?:format|type|ext|mime|media|file|url|src|source)=)(?:[^&#]*)(?:m3u8|mpd|mp4|m4v|flv|webm|jpg|jpeg|png|gif|webp|avif|image|video|audio)',
+      caseSensitive: false,
+    ).hasMatch(lower)) {
+      return true;
+    }
+    return _urlContainsResourceMarker(lower) &&
+        RegExp(
+          r'/(?:video|vod|play|player|stream|media|hls|m3u8|mp4|image|img|manga|comic|pic|toimg)(?:[/_.-]|$|\?)',
+          caseSensitive: false,
+        ).hasMatch(lower);
+  }
+
+  static bool _resourceHintSuggestsMedia(String hint) {
+    return hint == 'img' ||
+        hint == 'image' ||
+        hint == 'video' ||
+        hint == 'audio' ||
+        hint == 'source' ||
+        hint == 'track' ||
+        hint == 'css' ||
+        hint == 'script' ||
+        hint == 'fetch' ||
+        hint == 'xmlhttprequest' ||
+        hint == 'beacon';
+  }
+
+  static bool _urlContainsResourceMarker(String lower) {
+    return RegExp(
+      r'(m3u8|mpd|mp4|m4v|flv|webm|hls|video|vod|play|player|stream|media|image|img|manga|comic|pic|toimg|format=|mime=)',
+      caseSensitive: false,
+    ).hasMatch(lower);
+  }
+
+  @visibleForTesting
+  static String appendResourceHintsForTest(
+    String content,
+    List<String> resourceUrls,
+  ) {
+    return _appendResourceHints(content, resourceUrls);
+  }
+
+  static String _appendResourceHints(
+    String content,
+    List<String> resourceUrls,
+  ) {
+    if (resourceUrls.isEmpty) return content;
+    final sanitized = resourceUrls
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty)
+        .map((url) => url.replaceAll('-->', '-- >'))
+        .toSet()
+        .toList();
+    if (sanitized.isEmpty) return content;
+    return '$content\n<!--LEGADO_WEBVIEW_RESOURCES\n${sanitized.join('\n')}\n-->';
+  }
+
+  static const String _resourceCollectorScript = r'''
+(function() {
+  const result = [];
+  const seen = new Set();
+  const add = function(value, type) {
+    if (!value) return;
+    if (Array.isArray(value)) {
+      value.forEach(function(item) { add(item, type); });
+      return;
+    }
+    if (typeof value === 'object') {
+      const text = String(value.url || value.name || value.src || value.href || '').trim();
+      if (!text) return;
+      const objectType = value.type || value.initiatorType || value.tagName || type;
+      const key = objectType ? objectType + '\n' + text : text;
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(objectType ? { url: text, type: objectType } : text);
+      return;
+    }
+    const text = String(value).trim();
+    if (!text) return;
+    const key = type ? type + '\n' + text : text;
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(type ? { url: text, type: type } : text);
+  };
+  const extractFromText = function(text, type) {
+    if (!text) return;
+    String(text)
+      .replace(/\\\//g, '/')
+      .replace(/\\u0026/g, '&')
+      .replace(/&amp;/g, '&')
+      .replace(/(?:https?:)?\/\/[^\s"'<>\\)]+|(?:\.\.?\/|\/)[A-Za-z0-9_~.%/#?&=,:;+@!-]+/g, function(url) {
+        add(url, type);
+        return url;
+      });
+  };
+  const addSrcset = function(value, type) {
+    if (!value) return;
+    String(value).split(',').forEach(function(part) {
+      const url = part.trim().split(/\s+/)[0];
+      add(url, type);
+    });
+  };
+  const attrs = [
+    'src', 'href', 'poster', 'data-src', 'data-original', 'data-url',
+    'data-href', 'data-cover', 'data-poster', 'content'
+  ];
+  document.querySelectorAll('img,video,audio,source,track,script,link,iframe,embed,object,[srcset],[data-srcset],[style],[data-src],[data-original],[data-url]').forEach(function(el) {
+    const tag = (el.tagName || '').toLowerCase();
+    attrs.forEach(function(attr) { add(el.getAttribute(attr), tag); });
+    add(el.currentSrc, tag);
+    add(el.src, tag);
+    add(el.href, tag);
+    add(el.poster, tag);
+    addSrcset(el.getAttribute('srcset'), tag);
+    addSrcset(el.getAttribute('data-srcset'), tag);
+    extractFromText(el.getAttribute('style'), 'css');
+  });
+  document.querySelectorAll('script,style').forEach(function(el) {
+    const tag = (el.tagName || '').toLowerCase();
+    extractFromText(el.textContent || '', tag);
+  });
+  if (window.performance && performance.getEntriesByType) {
+    performance.getEntriesByType('resource').forEach(function(entry) {
+      if (!entry || !entry.name) return;
+      add({ url: entry.name, type: entry.initiatorType || 'resource' });
+    });
+  }
+  if (Array.isArray(window.__legadoResourceUrls)) {
+    window.__legadoResourceUrls.forEach(function(entry) { add(entry, 'request'); });
+  }
+  return JSON.stringify(result);
+})()
+''';
+
+  static const String _resourceSnifferInstallScript = r'''
+(function() {
+  if (window.__legadoResourceSnifferInstalled) return;
+  window.__legadoResourceSnifferInstalled = true;
+  var urls = window.__legadoResourceUrls = window.__legadoResourceUrls || [];
+  var seen = new Set();
+  var add = function(value, type) {
+    if (!value) return;
+    var text = '';
+    try {
+      if (typeof value === 'string') {
+        text = value;
+      } else if (value && typeof value.url === 'string') {
+        text = value.url;
+      } else if (value && typeof value.toString === 'function') {
+        text = value.toString();
+      }
+    } catch (_) {}
+    text = String(text || '').trim();
+    if (!text || seen.has(text)) return;
+    seen.add(text);
+    urls.push(type ? { url: text, type: type } : text);
+  };
+
+  try {
+    var nativeFetch = window.fetch;
+    if (typeof nativeFetch === 'function') {
+      window.fetch = function(input, init) {
+        add(input, 'fetch');
+        return nativeFetch.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+
+  try {
+    var nativeOpen = XMLHttpRequest && XMLHttpRequest.prototype.open;
+    if (typeof nativeOpen === 'function') {
+      XMLHttpRequest.prototype.open = function(method, url) {
+        add(url, 'xmlhttprequest');
+        return nativeOpen.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+
+  try {
+    var nativeSendBeacon = navigator && navigator.sendBeacon;
+    if (typeof nativeSendBeacon === 'function') {
+      navigator.sendBeacon = function(url, data) {
+        add(url, 'beacon');
+        return nativeSendBeacon.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+
+  try {
+    var imageSrc = Object.getOwnPropertyDescriptor(Image.prototype, 'src');
+    if (imageSrc && imageSrc.set) {
+      Object.defineProperty(Image.prototype, 'src', {
+        get: imageSrc.get,
+        set: function(value) {
+          add(value, 'image');
+          return imageSrc.set.call(this, value);
+        }
+      });
+    }
+  } catch (_) {}
+})()
+''';
+
+  @visibleForTesting
+  static String wrapWebJsForTest(String script) {
+    return _wrapWebJs(script);
+  }
+
+  static String _wrapWebJs(String script) {
+    final invocation = _webJsInvocation(script);
+    return '''
+(function() {
+  var key = '__legadoWebJsResult';
+  var normalize = function(value) {
+    if (value === undefined || value === null) return null;
+    if (typeof value === 'string') return value;
+    try { return JSON.stringify(value); } catch (_) { return String(value); }
+  };
+  window[key] = { done: false, value: null, error: null };
+  try {
+    var value = $invocation;
+    if (value && typeof value.then === 'function') {
+      value.then(function(resolved) {
+        window[key] = { done: true, value: normalize(resolved), error: null };
+      }).catch(function(error) {
+        window[key] = {
+          done: true,
+          value: null,
+          error: error && (error.stack || error.message) ? (error.stack || error.message) : String(error)
+        };
+      });
+    } else {
+      window[key] = { done: true, value: normalize(value), error: null };
+    }
+  } catch (error) {
+    window[key] = {
+      done: true,
+      value: null,
+      error: error && (error.stack || error.message) ? (error.stack || error.message) : String(error)
+    };
+  }
+  return null;
+})()
+''';
+  }
+
+  static String _webJsInvocation(String script) {
+    final trimmed = script.trim();
+    if (trimmed.startsWith('(function') || trimmed.startsWith('function')) {
+      return '($trimmed)()';
+    }
+    if (trimmed.contains('return')) {
+      return '(function(){ $trimmed })()';
+    }
+    if (_looksLikeExpression(trimmed)) {
+      return '(function(){ var __result = ($trimmed); return __result; })()';
+    }
+    return '(function(){ $trimmed; return null; })()';
+  }
+
+  static const String _webJsResultStateScript = r'''
+(function() {
+  var state = window.__legadoWebJsResult;
+  if (!state) return JSON.stringify({ done: true, value: null, error: null });
+  return JSON.stringify({
+    done: !!state.done,
+    value: state.value === undefined ? null : state.value,
+    error: state.error === undefined ? null : state.error
+  });
+})()
+''';
+
+  @visibleForTesting
+  static WebJsResultState decodeWebJsResultStateForTest(dynamic result) {
+    return _decodeWebJsResultState(result);
+  }
+
+  static WebJsResultState _decodeWebJsResultState(dynamic result) {
+    final normalized = _normalizeScriptResult(result);
+    if (normalized == null || normalized.isEmpty) {
+      return const WebJsResultState(done: false);
+    }
+    try {
+      final decoded = json.decode(normalized);
+      if (decoded is Map) {
+        return WebJsResultState(
+          done: decoded['done'] == true || decoded['done'].toString() == 'true',
+          value: decoded['value']?.toString(),
+          error: decoded['error']?.toString(),
+        );
+      }
+    } catch (_) {}
+    return WebJsResultState(done: true, value: normalized);
+  }
+
+  static bool _looksLikeExpression(String script) {
+    if (script.contains(';')) return false;
+    final lower = script.trimLeft().toLowerCase();
+    return !lower.startsWith('var ') &&
+        !lower.startsWith('let ') &&
+        !lower.startsWith('const ') &&
+        !lower.startsWith('if ') &&
+        !lower.startsWith('for ') &&
+        !lower.startsWith('while ');
+  }
+
   static Future<String?> _getHtmlContent(WebviewController controller) async {
     try {
       // 通过 JavaScript 获取 HTML
@@ -90,7 +948,7 @@ class WebViewLoader {
       );
 
       if (result is String && result.isNotEmpty) {
-        return result;
+        return _normalizeScriptResult(result);
       }
 
       // 如果 executeScript 返回 null，尝试其他方法
@@ -98,10 +956,28 @@ class WebViewLoader {
         'document.body ? document.body.innerHTML : ""',
       );
 
-      return html?.toString();
+      return _normalizeScriptResult(html);
     } catch (e) {
       LogHelper.error('[WebView] 获取 HTML 失败', error: e);
       return null;
     }
+  }
+
+  static String? _normalizeScriptResult(dynamic result) {
+    if (result == null) return null;
+    var value = result.toString();
+    if (value.length >= 2 &&
+        ((value.startsWith('"') && value.endsWith('"')) ||
+            (value.startsWith("'") && value.endsWith("'")))) {
+      value = value.substring(1, value.length - 1);
+      value = value
+          .replaceAll(r'\"', '"')
+          .replaceAll(r"\'", "'")
+          .replaceAll(r'\n', '\n')
+          .replaceAll(r'\r', '\r')
+          .replaceAll(r'\t', '\t')
+          .replaceAll(r'\\', '\\');
+    }
+    return value;
   }
 }

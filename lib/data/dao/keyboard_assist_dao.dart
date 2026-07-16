@@ -6,7 +6,7 @@ part 'keyboard_assist_dao.g.dart';
 
 @DriftAccessor(tables: [KeyboardAssists])
 class KeyboardAssistDao extends DatabaseAccessor<AppDatabase> with _$KeyboardAssistDaoMixin {
-  KeyboardAssistDao(AppDatabase db) : super(db);
+  KeyboardAssistDao(super.db);
 
   Future<List<KeyboardAssist>> getAllKeyboardAssists() =>
       (select(keyboardAssists)..orderBy([(t) => OrderingTerm.asc(t.order)])).get();

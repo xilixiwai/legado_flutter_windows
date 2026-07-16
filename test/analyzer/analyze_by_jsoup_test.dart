@@ -65,6 +65,19 @@ void main() {
       });
     });
 
+    group('getElementHtmlList', () {
+      test('preserves matched element structure for nested parsing', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getElementHtmlList('#content');
+        expect(result.length, 1);
+        expect(result.first, contains('<h1 class="title">Main Title</h1>'));
+        expect(
+          result.first,
+          contains('<a href="https://example.com">Link</a>'),
+        );
+      });
+    });
+
     group('getStringFirst', () {
       test('returns first match', () {
         final analyzer = AnalyzeByJSoup(html);
@@ -85,10 +98,53 @@ void main() {
         expect(result[0], 'Item 1');
       });
 
+      test('Legado id selector works before chained rules', () {
+        final analyzer = AnalyzeByJSoup(html);
+
+        final result = analyzer.getStringList('id.content@li');
+
+        expect(result, ['Item 1', 'Item 2', 'Item 3']);
+      });
+
       test('chained multiple levels', () {
         final analyzer = AnalyzeByJSoup(html);
         final result = analyzer.getStringList('div@p.text');
         expect(result.length, 2);
+      });
+
+      test('chained class selector searches descendants like JSoup', () {
+        const sourceHtml = '''
+        <div class="bd">
+          <section>
+            <div class="column-2">Book A</div>
+          </section>
+          <article>
+            <div class="column-2">Book B</div>
+          </article>
+        </div>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        final result = analyzer.getElementHtmlList('.bd@.column-2');
+
+        expect(result, hasLength(2));
+        expect(result.first, contains('Book A'));
+        expect(result.last, contains('Book B'));
+      });
+
+      test('legacy dot index selector works before chained rule', () {
+        const sourceHtml = '''
+        <div class="chapter-list"><li>Ignored</li></div>
+        <div class="chapter-list">
+          <li><a href="/1">Chapter 1</a></li>
+          <li><a href="/2">Chapter 2</a></li>
+        </div>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        final result = analyzer.getStringList('.chapter-list.1@li@a@text');
+
+        expect(result, ['Chapter 1', 'Chapter 2']);
       });
     });
 
@@ -108,9 +164,52 @@ void main() {
       test('range [0:2]', () {
         final analyzer = AnalyzeByJSoup(html);
         final result = analyzer.getStringList('li[0:2]');
-        expect(result.length, 2);
+        expect(result.length, 3);
         expect(result[0], 'Item 1');
         expect(result[1], 'Item 2');
+        expect(result[2], 'Item 3');
+      });
+
+      test('bracket multi-index preserves requested order', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[0,2,-1]');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('bracket exclude index filters selected elements', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[!1]');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('root index selects current children before chained rule', () {
+        const sourceHtml = '''
+        <section><li>Ignored</li></section>
+        <section><li>Chapter A</li><li>Chapter B</li></section>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        final result = analyzer.getStringList('[1]@li@text');
+
+        expect(result, ['Chapter A', 'Chapter B']);
+      });
+
+      test('legacy exclude index selector supports tag rules', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('tag.li!1@text');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('legacy colon index selector supports multiple indexes', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('tag.li:0:2@text');
+        expect(result, ['Item 1', 'Item 3']);
+      });
+
+      test('bracket range can reverse element order', () {
+        final analyzer = AnalyzeByJSoup(html);
+        final result = analyzer.getStringList('li[-1:0]');
+        expect(result, ['Item 3', 'Item 2', 'Item 1']);
       });
     });
 
@@ -119,6 +218,52 @@ void main() {
         final analyzer = AnalyzeByJSoup(html);
         final result = analyzer.getStringList('div@.text');
         expect(result.length, 2);
+      });
+
+      test('Legado class rule with tag and class name', () {
+        const sourceHtml = '''
+        <ul>
+          <li class="gallary_item">Album A</li>
+          <li class="gallary_item">Album B</li>
+        </ul>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+        final result = analyzer.getStringList('class.li gallary_item');
+        expect(result, ['Album A', 'Album B']);
+      });
+
+      test('Legado class rule with multiple class tokens', () {
+        const sourceHtml = '''
+        <div class="li gallary_item">Album A</div>
+        <div class="li">Other</div>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+        final result = analyzer.getStringList('class.li gallary_item');
+        expect(result, ['Album A']);
+      });
+
+      test('Legado class rule with tag and descendant class', () {
+        const sourceHtml = '''
+        <li><a class="gallary_item">Album A</a></li>
+        <li><a class="other">Other</a></li>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+        final result = analyzer.getStringList('class.li gallary_item');
+        expect(result, ['Album A']);
+      });
+
+      test('legacy dot index selector supports normal CSS prefixes', () {
+        const sourceHtml = '''
+        <div class="bd">Summary A</div>
+        <div class="bd">Summary B</div>
+        <div class="bd">Summary C</div>
+        <ul class="list"><li>Latest</li></ul>
+        <ul class="list"><li>Other</li></ul>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        expect(analyzer.getStringList('.bd.2@text'), ['Summary C']);
+        expect(analyzer.getStringList('ul.list.0@li@text'), ['Latest']);
       });
     });
 

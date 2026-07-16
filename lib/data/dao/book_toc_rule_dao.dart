@@ -127,7 +127,7 @@ class BookTocRuleDao {
     LogHelper.debug('[BookTocRuleDao] setActiveRule: name=$name, rule=$rule');
 
     // 先确保该书有规则记录，没有则复制内置规则
-    final hasRules = await this.hasRulesForBook(bookUrl);
+    final hasRules = await hasRulesForBook(bookUrl);
     if (!hasRules) {
       await copyBuiltinToBook(bookUrl);
     }

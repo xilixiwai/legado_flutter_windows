@@ -35,7 +35,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                 tooltip: '更多操作',
                 onSelected: (action) => _handleMenuAction(action, provider),
                 itemBuilder: (context) => [
-                  const PopupMenuItem(value: 'refresh_all', child: Text('刷新全部')),
+                  const PopupMenuItem(
+                    value: 'refresh_all',
+                    child: Text('刷新全部'),
+                  ),
                   const PopupMenuItem(value: 'delete_all', child: Text('清空所有')),
                 ],
               ),
@@ -95,7 +98,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           children: [
             Icon(Icons.rss_feed, size: 80, color: Colors.grey[300]),
             const SizedBox(height: 16),
-            const Text('暂无订阅源', style: TextStyle(fontSize: 18, color: Colors.grey)),
+            const Text(
+              '暂无订阅源',
+              style: TextStyle(fontSize: 18, color: Colors.grey),
+            ),
             const SizedBox(height: 8),
             const Text('点击右下角 + 按钮添加订阅源', style: TextStyle(color: Colors.grey)),
           ],
@@ -116,7 +122,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     );
   }
 
-  Widget _buildSourceCard(SubscriptionSource source, SubscriptionProvider provider) {
+  Widget _buildSourceCard(
+    SubscriptionSource source,
+    SubscriptionProvider provider,
+  ) {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: InkWell(
@@ -169,7 +178,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           '更新于 ${_formatTime(source.lastUpdateTime)}',
-                          style: TextStyle(fontSize: 11, color: Colors.grey[400]),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey[400],
+                          ),
                         ),
                       ),
                   ],
@@ -178,7 +190,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
               // 操作
               PopupMenuButton<String>(
                 tooltip: '更多操作',
-                onSelected: (action) => _handleSourceAction(action, source, provider),
+                onSelected: (action) =>
+                    _handleSourceAction(action, source, provider),
                 itemBuilder: (context) => [
                   const PopupMenuItem(value: 'edit', child: Text('编辑')),
                   const PopupMenuItem(value: 'refresh', child: Text('刷新')),
@@ -186,7 +199,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     value: 'toggle',
                     child: Text(source.enabled ? '禁用' : '启用'),
                   ),
-                  const PopupMenuItem(value: 'delete', child: Text('删除', style: TextStyle(color: Colors.red))),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Text('删除', style: TextStyle(color: Colors.red)),
+                  ),
                 ],
               ),
             ],
@@ -198,16 +214,19 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
   void _openSource(SubscriptionSource source) {
     if (!source.enabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('该订阅源已禁用')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('该订阅源已禁用')));
       return;
     }
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ArticleListPage(sourceUrl: source.sourceUrl, sourceName: source.sourceName),
+        builder: (_) => ArticleListPage(
+          sourceUrl: source.sourceUrl,
+          sourceName: source.sourceName,
+        ),
       ),
     );
   }
@@ -218,11 +237,16 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       builder: (_) => SubscriptionSourceForm(
         onSave: (companion) async {
           // 检查是否已存在
-          final existing = provider.sources.where((s) => s.sourceUrl == companion.sourceUrl.value).isNotEmpty;
+          final existing = provider.sources
+              .where((s) => s.sourceUrl == companion.sourceUrl.value)
+              .isNotEmpty;
           if (existing) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('该订阅源已存在'), backgroundColor: Colors.orange),
+                const SnackBar(
+                  content: Text('该订阅源已存在'),
+                  backgroundColor: Colors.orange,
+                ),
               );
             }
             return;
@@ -231,9 +255,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           await provider.addSourceFromCompanion(companion);
           if (mounted) {
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('订阅源添加成功')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('订阅源添加成功')));
           }
         },
       ),
@@ -247,16 +271,19 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         onImportJson: (configs) async {
           final count = await provider.importFromJson(configs);
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('成功导入 $count 个订阅源')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('成功导入 $count 个订阅源')));
           }
         },
       ),
     );
   }
 
-  void _showSourceActions(SubscriptionSource source, SubscriptionProvider provider) {
+  void _showSourceActions(
+    SubscriptionSource source,
+    SubscriptionProvider provider,
+  ) {
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -277,7 +304,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
             Material(
               color: Colors.transparent,
               child: ListTile(
-                leading: Icon(source.enabled ? Icons.block : Icons.check_circle),
+                leading: Icon(
+                  source.enabled ? Icons.block : Icons.check_circle,
+                ),
                 title: Text(source.enabled ? '禁用' : '启用'),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -302,7 +331,11 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     );
   }
 
-  void _handleSourceAction(String action, SubscriptionSource source, SubscriptionProvider provider) {
+  void _handleSourceAction(
+    String action,
+    SubscriptionSource source,
+    SubscriptionProvider provider,
+  ) {
     switch (action) {
       case 'edit':
         _showEditDialog(source, provider);
@@ -319,7 +352,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     }
   }
 
-  void _showEditDialog(SubscriptionSource source, SubscriptionProvider provider) {
+  void _showEditDialog(
+    SubscriptionSource source,
+    SubscriptionProvider provider,
+  ) {
     showDialog(
       context: context,
       builder: (_) => SubscriptionSourceForm(
@@ -328,9 +364,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           await provider.updateSource(companion);
           if (mounted) {
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('订阅源已更新')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('订阅源已更新')));
           }
         },
       ),
@@ -351,35 +387,41 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   Future<void> _refreshAll(SubscriptionProvider provider) async {
     final sources = provider.sources.where((s) => s.enabled).toList();
     if (sources.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('没有启用的订阅源')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('没有启用的订阅源')));
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('正在刷新 ${sources.length} 个订阅源...')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('正在刷新 ${sources.length} 个订阅源...')));
 
     for (final source in sources) {
       await provider.refreshSource(source.sourceUrl);
     }
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('全部刷新完成')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('全部刷新完成')));
     }
   }
 
-  void _confirmDelete(SubscriptionSource source, SubscriptionProvider provider) {
+  void _confirmDelete(
+    SubscriptionSource source,
+    SubscriptionProvider provider,
+  ) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('删除订阅源'),
         content: Text('确定删除「${source.sourceName}」？\n\n关联的文章也会被删除。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -393,17 +435,25 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   }
 
   void _confirmDeleteAll(SubscriptionProvider provider) {
+    final count = provider.sources.length;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清空所有订阅源'),
-        content: const Text('确定删除所有订阅源？\n\n此操作不可撤销。'),
+        content: Text('确定删除全部 $count 个订阅源？\n\n关联的文章也会被删除，此操作不可撤销。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
           TextButton(
-            onPressed: () {
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () async {
               Navigator.pop(ctx);
-              // TODO: 实现批量删除
+              final ok = await provider.deleteAllSources();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(ok ? '已清空所有订阅源' : '清空订阅源失败')),
+              );
             },
             child: const Text('删除', style: TextStyle(color: Colors.red)),
           ),

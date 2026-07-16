@@ -8,7 +8,11 @@ import '../../data/entities/book_group.dart';
 import '../../data/entities/book.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/book_source_provider.dart';
+import '../../utils/source_url_utils.dart';
+import '../../utils/source_type_utils.dart';
+import '../reader/manga_reader_page.dart';
 import '../reader/read_page.dart';
+import '../reader/video_player_page.dart';
 
 class GroupManagementPage extends StatefulWidget {
   const GroupManagementPage({super.key});
@@ -26,10 +30,7 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
   bool _isLoading = true;
   bool _isLoadingBooks = false;
 
-  final Map<String, bool> _sectionExpanded = {
-    'system': true,
-    'user': true,
-  };
+  final Map<String, bool> _sectionExpanded = {'system': true, 'user': true};
 
   @override
   void initState() {
@@ -66,20 +67,24 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
     if (urls.isNotEmpty) {
       // 使用原始 SQL 查询，避免 Drift Book 与实体 Book 类型冲突
       for (final url in urls) {
-        final result = await db.customSelect(
-          'SELECT * FROM books WHERE book_url = ?',
-          variables: [Variable.withString(url)],
-        ).get();
+        final result = await db
+            .customSelect(
+              'SELECT * FROM books WHERE book_url = ?',
+              variables: [Variable.withString(url)],
+            )
+            .get();
         for (final row in result) {
-          books.add(Book(
-            bookUrl: row.read<String>('book_url'),
-            origin: row.read<String>('origin') ?? AppConstants.localBookOrigin,
-            originName: row.read<String>('origin_name') ?? '',
-            name: row.read<String>('name') ?? '',
-            author: row.read<String>('author') ?? '',
-            durChapterIndex: row.read<int>('dur_chapter_index') ?? 0,
-            durChapterTitle: row.read<String?>('dur_chapter_title'),
-          ));
+          books.add(
+            Book(
+              bookUrl: row.read<String>('book_url'),
+              origin: row.read<String>('origin'),
+              originName: row.read<String>('origin_name'),
+              name: row.read<String>('name'),
+              author: row.read<String>('author'),
+              durChapterIndex: row.read<int>('dur_chapter_index'),
+              durChapterTitle: row.read<String?>('dur_chapter_title'),
+            ),
+          );
         }
       }
     }
@@ -154,8 +159,14 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
                 if (_sectionExpanded['user'] ?? true)
                   if (_userGroups.isEmpty)
                     const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Text('暂无分组', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      child: Text(
+                        '暂无分组',
+                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
                     )
                   else
                     ReorderableListView.builder(
@@ -165,7 +176,11 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
                       onReorderItem: _onReorder,
                       itemBuilder: (context, index) {
                         final group = _userGroups[index];
-                        return _buildGroupTile(group, key: ValueKey(group.groupId), showDrag: true);
+                        return _buildGroupTile(
+                          group,
+                          key: ValueKey(group.groupId),
+                          showDrag: true,
+                        );
                       },
                     ),
               ],
@@ -198,9 +213,30 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
           color: isSelected ? Colors.blue : null,
         ),
       ),
-      trailing: showDrag
-          ? const Icon(Icons.drag_handle, size: 18, color: Colors.grey)
-          : null,
+      trailing: group.isSystem
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PopupMenuButton<String>(
+                  tooltip: '分组操作',
+                  icon: const Icon(Icons.more_vert, size: 18),
+                  onSelected: (value) {
+                    if (value == 'rename') {
+                      _showRenameDialog(group);
+                    } else if (value == 'delete') {
+                      _confirmDeleteGroup(group);
+                    }
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'rename', child: Text('重命名')),
+                    PopupMenuItem(value: 'delete', child: Text('删除')),
+                  ],
+                ),
+                if (showDrag)
+                  const Icon(Icons.drag_handle, size: 18, color: Colors.grey),
+              ],
+            ),
       onTap: () => _selectGroup(group),
       onLongPress: group.isSystem ? null : () => _showGroupOptions(group),
     );
@@ -216,9 +252,20 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
           children: [
             Icon(icon, size: 16, color: Colors.grey[600]),
             const SizedBox(width: 8),
-            Text(title, style: TextStyle(fontSize: 12, color: Colors.grey[600], fontWeight: FontWeight.bold)),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey[600],
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             const Spacer(),
-            Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18, color: Colors.grey[500]),
+            Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+              color: Colors.grey[500],
+            ),
           ],
         ),
       ),
@@ -243,7 +290,10 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
           children: [
             const Icon(Icons.library_books, size: 64, color: Colors.grey),
             const SizedBox(height: 16),
-            Text('「${_selectedGroup!.groupName}」暂无书籍', style: const TextStyle(color: Colors.grey)),
+            Text(
+              '「${_selectedGroup!.groupName}」暂无书籍',
+              style: const TextStyle(color: Colors.grey),
+            ),
           ],
         ),
       );
@@ -258,10 +308,30 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
             children: [
               Text(
                 _selectedGroup!.groupName,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
               const SizedBox(width: 12),
-              Text('${_groupBooks.length} 本书', style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+              Text(
+                '${_groupBooks.length} 本书',
+                style: TextStyle(color: Colors.grey[600], fontSize: 13),
+              ),
+              const Spacer(),
+              if (!_selectedGroup!.isSystem) ...[
+                IconButton(
+                  tooltip: '重命名分组',
+                  icon: const Icon(Icons.edit),
+                  onPressed: () => _showRenameDialog(_selectedGroup!),
+                ),
+                IconButton(
+                  tooltip: '删除分组',
+                  icon: const Icon(Icons.delete_outline),
+                  color: Colors.red,
+                  onPressed: () => _confirmDeleteGroup(_selectedGroup!),
+                ),
+              ],
             ],
           ),
         ),
@@ -278,7 +348,8 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
   Widget _buildBookItem(Book book) {
     return ListTile(
       leading: Container(
-        width: 40, height: 56,
+        width: 40,
+        height: 56,
         decoration: BoxDecoration(
           color: Colors.blue[100],
           borderRadius: BorderRadius.circular(4),
@@ -286,12 +357,24 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
         child: Center(
           child: Text(
             book.name.isNotEmpty ? book.name[0] : '?',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.blue[700]),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.blue[700],
+            ),
           ),
         ),
       ),
-      title: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: Text(book.author.isNotEmpty ? book.author : '未知作者', style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+      title: Text(
+        book.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      subtitle: Text(
+        book.author.isNotEmpty ? book.author : '未知作者',
+        style: TextStyle(color: Colors.grey[600], fontSize: 12),
+      ),
       onTap: () => _openBook(book),
     );
   }
@@ -300,13 +383,47 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
   // 操作方法
   // ═══════════════════════════════════════════════════
 
-  void _openBook(Book book) {
+  Future<void> _openBook(Book book) async {
     dynamic source;
-    if (book.origin != AppConstants.localOrigin && book.origin != AppConstants.localBookOrigin) {
+    if (book.origin != AppConstants.localOrigin &&
+        book.origin != AppConstants.localBookOrigin) {
       final sourceProvider = context.read<BookSourceProvider>();
-      source = sourceProvider.sources.where((s) => s.bookSourceUrl == book.origin).firstOrNull;
+      source = SourceUrlUtils.findByOrigin(
+        sourceProvider.sources,
+        book.origin,
+        (s) => s.bookSourceUrl,
+      );
+      if (source == null) {
+        await sourceProvider.loadSources();
+        source = SourceUrlUtils.findByOrigin(
+          sourceProvider.sources,
+          book.origin,
+          (s) => s.bookSourceUrl,
+        );
+      }
     }
-    Navigator.push(context, MaterialPageRoute(builder: (_) => ReadPage(book: book, source: source)));
+    if (!mounted) return;
+    final isVideo = SourceTypeUtils.isVideoBook(book: book, source: source);
+    final isManga = SourceTypeUtils.isMangaBook(book, source);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => isVideo
+            ? VideoPlayerPage(
+                book: book,
+                source: source,
+                initialChapterIndex: book.durChapterIndex,
+              )
+            : isManga
+            ? MangaReaderPage(
+                book: book,
+                source: source,
+                initialChapterIndex: book.durChapterIndex,
+                initialPageIndex: book.durChapterPos,
+              )
+            : ReadPage(book: book, source: source),
+      ),
+    );
   }
 
   void _showCreateGroupDialog() {
@@ -322,23 +439,32 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
             controller: controller,
             autofocus: true,
             maxLength: 20,
-            decoration: const InputDecoration(hintText: '分组名称', counterText: ''),
+            decoration: const InputDecoration(
+              hintText: '分组名称',
+              counterText: '',
+            ),
             validator: (value) {
               if (value == null || value.trim().isEmpty) return '请输入分组名称';
               if (value.trim().length > 20) return '名称不能超过20个字符';
-              if (_allGroups.any((g) => g.groupName == value.trim())) return '分组名称已存在';
+              if (_allGroups.any((g) => g.groupName == value.trim())) {
+                return '分组名称已存在';
+              }
               return null;
             },
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           ElevatedButton(
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
               final db = context.read<AppDatabase>();
               await BookGroupDao(db).createUserGroup(controller.text.trim());
               await _loadGroups();
+              await _refreshBookshelf();
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('创建'),
@@ -383,9 +509,16 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('重命名分组'),
-        content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(hintText: '新名称')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '新名称'),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           ElevatedButton(
             onPressed: () async {
               final name = controller.text.trim();
@@ -394,8 +527,13 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
                 await BookGroupDao(db).updateBookGroupName(group.groupId, name);
                 await _loadGroups();
                 if (_selectedGroup?.groupId == group.groupId) {
-                  setState(() => _selectedGroup = _selectedGroup!.copyWith(groupName: name));
+                  setState(
+                    () => _selectedGroup = _selectedGroup!.copyWith(
+                      groupName: name,
+                    ),
+                  );
                 }
+                await _refreshBookshelf();
               }
               if (ctx.mounted) Navigator.pop(ctx);
             },
@@ -413,7 +551,10 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
         title: const Text('删除分组'),
         content: Text('确定删除分组「${group.groupName}」？\n分组内的书籍不会被删除，将移到「未分组」。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           TextButton(
             onPressed: () async {
               try {
@@ -423,15 +564,22 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
                   _selectedGroup = null;
                 }
                 await _loadGroups();
+                await _refreshBookshelf();
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('分组已删除'), duration: Duration(seconds: 1)),
+                    const SnackBar(
+                      content: Text('分组已删除'),
+                      duration: Duration(seconds: 1),
+                    ),
                   );
                 }
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('删除失败: $e'), backgroundColor: Colors.red),
+                    SnackBar(
+                      content: Text('删除失败: $e'),
+                      backgroundColor: Colors.red,
+                    ),
                   );
                 }
               }
@@ -456,13 +604,21 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
     for (int i = 0; i < _userGroups.length; i++) {
       groupDao.updateBookGroupOrder(_userGroups[i].groupId, i);
     }
+    context.read<BookshelfProvider>().loadGroups();
+  }
+
+  Future<void> _refreshBookshelf() async {
+    if (!mounted) return;
+    await context.read<BookshelfProvider>().refreshBooks();
   }
 
   IconData _getGroupIcon(BookGroup group) {
     if (group.groupId == BookGroup.idAll) return Icons.library_books;
     if (group.groupId == BookGroup.idLocal) return Icons.computer;
-    if (group.groupId == BookGroup.idAudio) return Icons.headphones;
-    if (group.groupId == BookGroup.idOnlineUngrouped) return Icons.cloud_outlined;
+    if (group.groupId == BookGroup.idAudio) return Icons.video_library;
+    if (group.groupId == BookGroup.idOnlineUngrouped) {
+      return Icons.cloud_outlined;
+    }
     if (group.groupId == BookGroup.idLocalUngrouped) return Icons.folder_off;
     if (group.groupId == BookGroup.idUpdateFailed) return Icons.error_outline;
     return Icons.folder;

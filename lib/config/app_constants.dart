@@ -102,6 +102,8 @@ class ReaderDefaults {
   static const double letterSpacing = 0.0;
   static const double pagePaddingH = 20.0;
   static const double pagePaddingV = 40.0;
+  static const double backgroundImageOpacity = 0.58;
+  static const double backgroundImageMaxReadableOpacity = 0.72;
   static const int preloadCount = 3;
 }
 
@@ -189,6 +191,7 @@ class BookshelfGrid {
 
   static const double aspectRatio = 0.7;
   static const double spacing = 8.0;
+  static const double minItemWidth = 120.0;
   static const int minColumns = 3;
   static const int maxColumns = 10;
 }

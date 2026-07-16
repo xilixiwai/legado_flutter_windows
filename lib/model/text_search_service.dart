@@ -1,4 +1,5 @@
 import '../utils/logger.dart';
+import '../utils/text_sanitizer.dart';
 
 class SearchHit {
   final int chapterIndex;
@@ -20,7 +21,8 @@ class SearchHit {
   });
 
   @override
-  String toString() => 'SearchHit(ch$chapterIndex#$occurrenceIndex: "$matchedText")';
+  String toString() =>
+      'SearchHit(ch$chapterIndex#$occurrenceIndex: "$matchedText")';
 }
 
 class SearchSession {
@@ -41,7 +43,9 @@ class SearchSession {
 
   String get counterText => _activeIndex >= 0 && hits.isNotEmpty
       ? '${_activeIndex + 1}/${hits.length}'
-      : hits.isNotEmpty ? '0/${hits.length}' : '';
+      : hits.isNotEmpty
+      ? '0/${hits.length}'
+      : '';
 
   SearchHit? setActiveIndex(int index) {
     if (index >= 0 && index < hits.length) {
@@ -128,33 +132,39 @@ class TextSearchService {
           snippetOk++;
         }
 
-        final keywordIndex = contextPreview.toLowerCase().indexOf(
-          matchedText.toLowerCase(),
-        );
-        if (keywordIndex >= 0) {
-          final previewStart = (keywordIndex - contextLength).clamp(
+        final keywordIndex = start - ctxStart;
+        if (keywordIndex >= 0 && keywordIndex < contextPreview.length) {
+          final relativePreviewStart = (keywordIndex - contextLength).clamp(
             0,
             contextPreview.length,
           );
-          final previewEnd = (keywordIndex + matchedText.length + contextLength).clamp(
-            0,
-            contextPreview.length,
+          final relativePreviewEnd =
+              (keywordIndex + matchedText.length + contextLength).clamp(
+                0,
+                contextPreview.length,
+              );
+          contextPreview = contextPreview.substring(
+            relativePreviewStart,
+            relativePreviewEnd,
           );
-          contextPreview = contextPreview.substring(previewStart, previewEnd);
+          ctxStart += relativePreviewStart;
+          ctxEnd = ctxStart + contextPreview.length;
         }
 
         if (ctxStart > 0) contextPreview = '…$contextPreview';
         if (ctxEnd < content.length) contextPreview = '$contextPreview…';
 
-        hits.add(SearchHit(
-          chapterIndex: i,
-          chapterTitle: title,
-          startOffset: start,
-          endOffset: end,
-          matchedText: matchedText,
-          contextPreview: contextPreview,
-          occurrenceIndex: occurrence,
-        ));
+        hits.add(
+          SearchHit(
+            chapterIndex: i,
+            chapterTitle: TextSanitizer.displayText(title),
+            startOffset: start,
+            endOffset: end,
+            matchedText: TextSanitizer.displayText(matchedText),
+            contextPreview: TextSanitizer.displayText(contextPreview),
+            occurrenceIndex: occurrence,
+          ),
+        );
         occurrence++;
       }
     }
@@ -177,18 +187,23 @@ class TextSearchService {
     int contextLength = 30,
   }) {
     return searchInChapters(
-      chapterContents: [content],
-      chapterTitles: [chapterTitle],
-      keyword: keyword,
-      caseSensitive: caseSensitive,
-      contextLength: contextLength,
-    ).map((h) => SearchHit(
-          chapterIndex: chapterIndex,
-          chapterTitle: chapterTitle,
-          startOffset: h.startOffset,
-          endOffset: h.endOffset,
-          matchedText: h.matchedText,
-          contextPreview: h.contextPreview,
-        )).toList();
+          chapterContents: [content],
+          chapterTitles: [chapterTitle],
+          keyword: keyword,
+          caseSensitive: caseSensitive,
+          contextLength: contextLength,
+        )
+        .map(
+          (h) => SearchHit(
+            chapterIndex: chapterIndex,
+            chapterTitle: TextSanitizer.displayText(chapterTitle),
+            startOffset: h.startOffset,
+            endOffset: h.endOffset,
+            matchedText: TextSanitizer.displayText(h.matchedText),
+            contextPreview: TextSanitizer.displayText(h.contextPreview),
+            occurrenceIndex: h.occurrenceIndex,
+          ),
+        )
+        .toList();
   }
 }

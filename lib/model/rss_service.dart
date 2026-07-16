@@ -36,6 +36,11 @@ class RssService {
     }
   }
 
+  /// 解析 RSS/Atom XML 字符串，供测试和已获取内容的调用方复用。
+  static List<RssArticle> parseFeedXml(String xmlStr, String feedUrl) {
+    return _parseFeedXml(xmlStr, feedUrl);
+  }
+
   /// 解析 RSS/Atom XML
   static List<RssArticle> _parseFeedXml(String xmlStr, String feedUrl) {
     try {
@@ -74,7 +79,10 @@ class RssService {
         link: link,
         description: _getText(item, 'description'),
         image: _getImage(item),
-        content: _getText(item, 'content:encoded') ?? _getText(item, 'description'),
+        content: _firstNonEmpty([
+          _getText(item, 'content:encoded'),
+          _getText(item, 'description'),
+        ]),
         pubDate: _parseDate(_getText(item, 'pubDate')),
       ));
     }
@@ -99,8 +107,14 @@ class RssService {
         link: link,
         description: _getText(entry, 'summary'),
         image: _getImage(entry),
-        content: _getText(entry, 'content') ?? _getText(entry, 'summary'),
-        pubDate: _parseDate(_getText(entry, 'updated') ?? _getText(entry, 'published')),
+        content: _firstNonEmpty([
+          _getText(entry, 'content'),
+          _getText(entry, 'summary'),
+        ]),
+        pubDate: _parseDate(_firstNonEmpty([
+          _getText(entry, 'updated'),
+          _getText(entry, 'published'),
+        ])),
       ));
     }
 
@@ -110,6 +124,13 @@ class RssService {
 
   static String _getText(XmlElement parent, String tag) {
     return parent.findElements(tag).firstOrNull?.innerText.trim() ?? '';
+  }
+
+  static String _firstNonEmpty(List<String> values) {
+    for (final value in values) {
+      if (value.isNotEmpty) return value;
+    }
+    return '';
   }
 
   static String? _getImage(XmlElement item) {

@@ -1,19 +1,21 @@
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/books_table.dart';
+import '../entities/book.dart' as entity;
 
 part 'book_dao.g.dart';
 
 @DriftAccessor(tables: [Books])
 class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
-  BookDao(AppDatabase db) : super(db);
+  BookDao(super.db);
 
   Future<List<Book>> getAllBooks() => select(books).get();
 
   Stream<List<Book>> watchAllBooks() => select(books).watch();
 
-  Future<Book?> getBookByUrl(String bookUrl) =>
-      (select(books)..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
+  Future<Book?> getBookByUrl(String bookUrl) => (select(
+    books,
+  )..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
 
   Future<int> insertBook(BooksCompanion book) => into(books).insert(book);
 
@@ -23,6 +25,21 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   Future<void> insertOrUpdateBook(BooksCompanion book) async {
     await into(books).insertOnConflictUpdate(book);
   }
+
+  Future<void> insertOrUpdateEntity(entity.Book book) =>
+      insertOrUpdateBook(_toCompanion(book));
+
+  /// Batch upsert books to avoid one database round-trip per item during imports.
+  Future<void> insertOrUpdateEntities(Iterable<entity.Book> entities) async {
+    final companions = entities.map(_toCompanion).toList();
+    if (companions.isEmpty) return;
+    await batch((batch) {
+      batch.insertAll(books, companions, mode: InsertMode.insertOrReplace);
+    });
+  }
+
+  Future<List<entity.Book>> getAllBookEntities() async =>
+      (await getAllBooks()).map(_fromDbModel).toList();
 
   Future<bool> updateBook(BooksCompanion book) => update(books).replace(book);
 
@@ -55,37 +72,54 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   }
 
   Future<void> updateBookGroup(String bookUrl, int groupId) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(group: Value(groupId)));
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(group: Value(groupId)),
+    );
   }
 
-  Future<void> updateBookProgress(String bookUrl, int chapterIndex, int chapterPos, String? chapterTitle) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(
-      durChapterIndex: Value(chapterIndex),
-      durChapterPos: Value(chapterPos),
-      durChapterTitle: Value(chapterTitle),
-      durChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
-    ));
+  Future<void> updateBookProgress(
+    String bookUrl,
+    int chapterIndex,
+    int chapterPos,
+    String? chapterTitle,
+  ) async {
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(
+        durChapterIndex: Value(chapterIndex),
+        durChapterPos: Value(chapterPos),
+        durChapterTitle: Value(chapterTitle),
+        durChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
+      ),
+    );
   }
 
-  Future<void> updateBookCheck(String bookUrl, int lastCheckTime, int lastCheckCount, String? latestChapterTitle) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(
-      lastCheckTime: Value(lastCheckTime),
-      lastCheckCount: Value(lastCheckCount),
-      latestChapterTitle: Value(latestChapterTitle),
-      latestChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
-    ));
+  Future<void> updateBookCheck(
+    String bookUrl,
+    int lastCheckTime,
+    int lastCheckCount,
+    String? latestChapterTitle,
+  ) async {
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(
+        lastCheckTime: Value(lastCheckTime),
+        lastCheckCount: Value(lastCheckCount),
+        latestChapterTitle: Value(latestChapterTitle),
+        latestChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
+      ),
+    );
   }
 
   Future<void> updateBookCharset(String bookUrl, String? charset) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl)))
-        .write(BooksCompanion(charset: Value(charset)));
+    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+      BooksCompanion(charset: Value(charset)),
+    );
   }
 
   Future<List<Book>> searchBooks(String keyword) =>
-      (select(books)..where((t) => t.name.like('%$keyword%') | t.author.like('%$keyword%'))).get();
+      (select(books)..where(
+            (t) => t.name.like('%$keyword%') | t.author.like('%$keyword%'),
+          ))
+          .get();
 
   Future<void> clearAllBooks() => delete(books).go();
 
@@ -94,4 +128,72 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     if (bookUrls.isEmpty) return [];
     return (select(books)..where((t) => t.bookUrl.isIn(bookUrls))).get();
   }
+
+  entity.Book _fromDbModel(Book book) => entity.Book(
+    bookUrl: book.bookUrl,
+    tocUrl: book.tocUrl,
+    origin: book.origin,
+    originName: book.originName,
+    name: book.name,
+    author: book.author,
+    kind: book.kind,
+    customTag: book.customTag,
+    coverUrl: book.coverUrl,
+    customCoverUrl: book.customCoverUrl,
+    intro: book.intro,
+    customIntro: book.customIntro,
+    charset: book.charset,
+    type: book.type,
+    group: book.group,
+    latestChapterTitle: book.latestChapterTitle,
+    latestChapterTime: book.latestChapterTime,
+    lastCheckTime: book.lastCheckTime,
+    lastCheckCount: book.lastCheckCount,
+    totalChapterNum: book.totalChapterNum,
+    durChapterTitle: book.durChapterTitle,
+    durChapterIndex: book.durChapterIndex,
+    durChapterPos: book.durChapterPos,
+    durChapterTime: book.durChapterTime,
+    wordCount: book.wordCount,
+    canUpdate: book.canUpdate,
+    order: book.order,
+    originOrder: book.originOrder,
+    variable: book.variable,
+    readConfig: book.readConfig,
+    syncTime: book.syncTime,
+  );
+
+  BooksCompanion _toCompanion(entity.Book book) => BooksCompanion.insert(
+    bookUrl: Value(book.bookUrl),
+    tocUrl: Value(book.tocUrl),
+    origin: Value(book.origin),
+    originName: Value(book.originName),
+    name: Value(book.name),
+    author: Value(book.author),
+    kind: Value(book.kind),
+    customTag: Value(book.customTag),
+    coverUrl: Value(book.coverUrl),
+    customCoverUrl: Value(book.customCoverUrl),
+    intro: Value(book.intro),
+    customIntro: Value(book.customIntro),
+    charset: Value(book.charset),
+    type: Value(book.type),
+    group: Value(book.group),
+    latestChapterTitle: Value(book.latestChapterTitle),
+    latestChapterTime: Value(book.latestChapterTime),
+    lastCheckTime: Value(book.lastCheckTime),
+    lastCheckCount: Value(book.lastCheckCount),
+    totalChapterNum: Value(book.totalChapterNum),
+    durChapterTitle: Value(book.durChapterTitle),
+    durChapterIndex: Value(book.durChapterIndex),
+    durChapterPos: Value(book.durChapterPos),
+    durChapterTime: Value(book.durChapterTime),
+    wordCount: Value(book.wordCount),
+    canUpdate: Value(book.canUpdate),
+    order: Value(book.order),
+    originOrder: Value(book.originOrder),
+    variable: Value(book.variable),
+    readConfig: Value(book.readConfig),
+    syncTime: Value(book.syncTime),
+  );
 }

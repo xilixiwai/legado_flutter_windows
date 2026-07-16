@@ -1,20 +1,28 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../config/app_constants.dart';
 import '../../providers/book_detail_provider.dart';
-import '../../providers/book_source_provider.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/chapter_provider.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/dao/book_dao.dart';
+import '../../data/dao/book_chapter_dao.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../utils/logger.dart';
+import '../../utils/path_utils.dart';
+import '../../utils/source_type_utils.dart';
+import '../../utils/text_sanitizer.dart';
+import '../../model/local_book/txt_parser.dart';
 import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
+import '../reader/video_player_page.dart';
+import '../widgets/source_decoded_image.dart';
 import 'chapter_list_page.dart';
 
 class BookInfoPage extends StatefulWidget {
@@ -22,12 +30,7 @@ class BookInfoPage extends StatefulWidget {
   final BookSource? source;
   final String? bookUrl;
 
-  const BookInfoPage({
-    super.key,
-    this.searchBook,
-    this.source,
-    this.bookUrl,
-  });
+  const BookInfoPage({super.key, this.searchBook, this.source, this.bookUrl});
 
   @override
   State<BookInfoPage> createState() => _BookInfoPageState();
@@ -35,6 +38,8 @@ class BookInfoPage extends StatefulWidget {
 
 class _BookInfoPageState extends State<BookInfoPage> {
   Book? _dbBook; // 从数据库读取的书籍（包含阅读进度）
+  _LocalBookStats? _localBookStats;
+  String? _loadingLocalStatsBookUrl;
 
   @override
   void initState() {
@@ -64,7 +69,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         // 数据库中有 → 使用数据库数据（包含阅读进度）
         // 将数据库 Book 转换为实体 Book
         final book = _fromDbModel(dbBook);
-        LogHelper.info('[BookInfoPage] 从数据库读取书籍: ${book.name}, durChapterIndex=${book.durChapterIndex}');
+        LogHelper.info(
+          '[BookInfoPage] 从数据库读取书籍: ${book.name}, durChapterIndex=${book.durChapterIndex}',
+        );
         setState(() => _dbBook = book);
 
         // 同时更新 BookDetailProvider 的数据
@@ -104,37 +111,242 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     // 4. 预加载章节列表（门禁：确保进入目录页时数据已 ready）
     _preloadChapters();
+    if (!mounted) return;
+    _ensureLocalBookStats(context.read<BookDetailProvider>().book ?? _dbBook);
   }
 
   /// 预加载章节列表（不阻塞 UI，确保目录页数据 ready）
   void _preloadChapters() async {
     final book = _dbBook ?? context.read<BookDetailProvider>().book;
     if (book == null) {
-      LogHelper.warning('[预加载] book==null, 跳过');
+      LogHelper.warning('[目录预加载] book==null, 跳过');
       return;
     }
     if (!mounted) {
-      LogHelper.warning('[预加载] !mounted, 跳过');
+      LogHelper.warning('[目录预加载] !mounted, 跳过');
       return;
     }
 
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
-    LogHelper.info('[预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}');
+    final chapterCount = state.chapters?.length ?? 0;
+    LogHelper.info(
+      '[目录预加载] bookUrl=${book.bookUrl}, origin=${book.origin}, source=${widget.source?.bookSourceUrl ?? "null"}, state=${state.state}, count=$chapterCount, error=${state.error ?? "无"}',
+    );
+    if (SourceTypeUtils.isVideoBook(book: book, source: widget.source)) {
+      LogHelper.info('[目录预加载] 视频源仅加载目录，不预加载视频正文');
+    }
 
-    // 仅在 idle 状态时触发（避免重复加载）
-    if (state.state != ChapterLoadState.idle) {
-      LogHelper.info('[预加载] state=${state.state}, 不是idle, 跳过');
+    if (state.state == ChapterLoadState.loading) {
+      LogHelper.info('[目录预加载] 目录正在加载中，跳过重复请求');
+      return;
+    }
+    if (state.isReady) {
+      LogHelper.info('[目录预加载] 目录已可用，跳过: count=$chapterCount');
+      return;
+    }
+    if (state.state == ChapterLoadState.failed) {
+      LogHelper.info('[目录预加载] 目录上次加载失败，等待用户手动重试: error=${state.error ?? "无"}');
       return;
     }
 
-    LogHelper.info('[预加载] 开始加载章节...');
+    final forceRefresh =
+        state.state == ChapterLoadState.success && chapterCount == 0;
+
+    LogHelper.info('[目录预加载] 开始加载章节: forceRefresh=$forceRefresh');
     await chapterProvider.loadChapters(
       book: book,
       source: widget.source,
+      forceRefresh: forceRefresh,
     );
     final newState = chapterProvider.getState(book.bookUrl);
-    LogHelper.info('[预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}');
+    LogHelper.info(
+      '[目录预加载] 完成: state=${newState.state}, count=${newState.chapters?.length ?? 0}, error=${newState.error ?? "无"}',
+    );
+  }
+
+  bool _isLocalBook(Book book) {
+    return book.bookUrl.startsWith(AppConstants.localScheme) ||
+        book.origin == AppConstants.localOrigin ||
+        book.origin == AppConstants.localBookOrigin;
+  }
+
+  void _ensureLocalBookStats(Book? book) {
+    if (book == null || !_isLocalBook(book)) {
+      if (_localBookStats != null && mounted) {
+        setState(() {
+          _localBookStats = null;
+          _loadingLocalStatsBookUrl = null;
+        });
+      }
+      return;
+    }
+
+    if (_localBookStats?.bookUrl == book.bookUrl ||
+        _loadingLocalStatsBookUrl == book.bookUrl) {
+      return;
+    }
+
+    setState(() {
+      _localBookStats = null;
+      _loadingLocalStatsBookUrl = book.bookUrl;
+    });
+
+    _loadLocalBookStats(book).then((stats) {
+      if (!mounted || _loadingLocalStatsBookUrl != book.bookUrl) return;
+      setState(() {
+        _localBookStats = stats;
+        _loadingLocalStatsBookUrl = null;
+      });
+    });
+  }
+
+  Future<_LocalBookStats> _loadLocalBookStats(Book book) async {
+    final filePath = book.bookUrl.replaceFirst(AppConstants.localScheme, '');
+    final file = File(filePath);
+    if (!await file.exists()) {
+      return _LocalBookStats(
+        bookUrl: book.bookUrl,
+        filePath: filePath,
+        exists: false,
+      );
+    }
+
+    final fileSize = await file.length();
+    final cachedWordStats = await _loadCachedLocalWordStats(book.bookUrl);
+    final estimatedWordCount = cachedWordStats?.isComplete == true
+        ? cachedWordStats!.totalWordCount
+        : await _estimateLocalWordCount(book, file, fileSize);
+    return _LocalBookStats(
+      bookUrl: book.bookUrl,
+      filePath: filePath,
+      exists: true,
+      fileSizeBytes: fileSize,
+      estimatedWordCount: estimatedWordCount,
+      wordCountIsAccurate: cachedWordStats?.isComplete == true,
+      countedChapters: cachedWordStats?.countedChapters,
+      totalChapters: cachedWordStats?.totalChapters,
+    );
+  }
+
+  Future<_CachedWordStats?> _loadCachedLocalWordStats(String bookUrl) async {
+    try {
+      final db = context.read<AppDatabase>();
+      final chapterDao = BookChapterDao(db);
+      final cacheDao = CacheDao(db);
+      final chapters = await chapterDao.getChaptersByBookUrl(bookUrl);
+      final effectiveChapters = chapters
+          .where((chapter) => chapter.isVolume != true)
+          .toList();
+      if (effectiveChapters.isEmpty) return null;
+
+      var total = 0;
+      var counted = 0;
+      for (final chapter in effectiveChapters) {
+        final value = await cacheDao.getCacheValue(
+          'wordcount_${bookUrl}_${chapter.index}',
+        );
+        final wordCount = int.tryParse(value ?? '');
+        if (wordCount == null || wordCount <= 0) continue;
+        total += wordCount;
+        counted++;
+      }
+
+      return _CachedWordStats(
+        totalWordCount: total,
+        countedChapters: counted,
+        totalChapters: effectiveChapters.length,
+      );
+    } catch (e) {
+      LogHelper.warning('[BookInfoPage] 读取本地章节字数缓存失败', error: e);
+      return null;
+    }
+  }
+
+  Future<int?> _estimateLocalWordCount(
+    Book book,
+    File file,
+    int fileSize,
+  ) async {
+    if (fileSize <= 0) return 0;
+
+    final lowerPath = file.path.toLowerCase();
+    if (lowerPath.endsWith('.epub')) {
+      final cacheFile = File(PathUtils.getEpubCachePath(book.bookUrl));
+      if (await cacheFile.exists()) {
+        final text = await cacheFile.readAsString();
+        return _countReadableChars(text);
+      }
+      return (fileSize / 2.8).round();
+    }
+
+    const sampleLimit = 2 * 1024 * 1024;
+    final sampleSize = fileSize < sampleLimit ? fileSize : sampleLimit;
+    if (sampleSize <= 0) return 0;
+
+    final raf = await file.open(mode: FileMode.read);
+    List<int> bytes;
+    try {
+      bytes = await raf.read(sampleSize);
+    } finally {
+      await raf.close();
+    }
+    if (bytes.isEmpty) return 0;
+
+    final encoding = TxtParser.detectEncoding(bytes);
+    final text = encoding.decode(bytes);
+    final count = _countReadableChars(text);
+    if (bytes.length >= fileSize) return count;
+    return (count * fileSize / bytes.length).round();
+  }
+
+  int _countReadableChars(String text) {
+    if (text.isEmpty) return 0;
+    var count = 0;
+    final plainText = text.replaceAll(RegExp(r'<[^>]*>'), '');
+    for (final rune in plainText.runes) {
+      if ((rune >= 0x4E00 && rune <= 0x9FFF) ||
+          (rune >= 0x3400 && rune <= 0x4DBF) ||
+          (rune >= 0xF900 && rune <= 0xFAFF) ||
+          (rune >= 0x3040 && rune <= 0x30FF) ||
+          (rune >= 0xAC00 && rune <= 0xD7AF) ||
+          (rune >= 0x30 && rune <= 0x39) ||
+          (rune >= 0x41 && rune <= 0x5A) ||
+          (rune >= 0x61 && rune <= 0x7A)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    var value = bytes / 1024.0;
+    var unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex++;
+    }
+    final digits = value >= 100
+        ? 0
+        : value >= 10
+        ? 1
+        : 2;
+    return '${value.toStringAsFixed(digits)} ${units[unitIndex]}';
+  }
+
+  String _formatWordCount(int count) {
+    if (count >= 10000) {
+      final value = count / 10000.0;
+      final digits = value >= 100
+          ? 0
+          : value >= 10
+          ? 1
+          : 2;
+      return '${value.toStringAsFixed(digits)}万字';
+    }
+    return '$count字';
   }
 
   /// 刷新书籍信息（从源重新获取）
@@ -143,7 +355,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (provider.source == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('无书源，无法刷新'), backgroundColor: Colors.red),
+          const SnackBar(
+            content: Text('无书源，无法刷新'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       return;
@@ -155,9 +370,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (!mounted) return;
 
     if (changes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('书籍信息无变化')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('书籍信息无变化')));
     } else {
       final msg = changes.entries.map((e) => '${e.key}: ${e.value}').join('\n');
       ScaffoldMessenger.of(context).showSnackBar(
@@ -178,7 +393,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
     if (source == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('无书源，无法刷新'), backgroundColor: Colors.red),
+          const SnackBar(
+            content: Text('无书源，无法刷新'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
       return;
@@ -194,13 +412,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     final newCount = chapterProvider.rawChapters.length;
     if (newCount != oldCount) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('目录已更新: $oldCount → $newCount 章')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('目录已更新: $oldCount → $newCount 章')));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('目录无变化')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('目录无变化')));
     }
   }
 
@@ -279,9 +497,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
     final searchBook = widget.searchBook;
     if (searchBook != null) {
       await context.read<BookDetailProvider>().loadBookInfo(
-            searchBook: searchBook,
-            source: widget.source,
-          );
+        searchBook: searchBook,
+        source: widget.source,
+      );
     }
   }
 
@@ -301,7 +519,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 children: [
                   const Icon(Icons.error_outline, size: 64, color: Colors.red),
                   const SizedBox(height: 16),
-                  Text(provider.errorMessage!),
+                  Text(TextSanitizer.displayText(provider.errorMessage)),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _loadBookInfo,
@@ -324,26 +542,26 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildBookInfo(Book book, BookDetailProvider provider) {
+    if (_isLocalBook(book) &&
+        _localBookStats?.bookUrl != book.bookUrl &&
+        _loadingLocalStatsBookUrl != book.bookUrl) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureLocalBookStats(book);
+      });
+    }
+
     return CustomScrollView(
       slivers: [
-        _buildAppBar(book),
-        SliverToBoxAdapter(
-          child: _buildBookDetails(book),
-        ),
-        SliverToBoxAdapter(
-          child: _buildActionButtons(book, provider),
-        ),
-        SliverToBoxAdapter(
-          child: _buildBookIntro(book),
-        ),
-        SliverToBoxAdapter(
-          child: _buildSourceInfo(book, provider),
-        ),
+        _buildAppBar(book, provider),
+        SliverToBoxAdapter(child: _buildBookDetails(book)),
+        SliverToBoxAdapter(child: _buildActionButtons(book, provider)),
+        SliverToBoxAdapter(child: _buildBookIntro(book)),
+        SliverToBoxAdapter(child: _buildSourceInfo(book, provider)),
       ],
     );
   }
 
-  Widget _buildAppBar(Book book) {
+  Widget _buildAppBar(Book book, BookDetailProvider provider) {
     return SliverAppBar(
       expandedHeight: 300,
       pinned: true,
@@ -401,10 +619,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
           fit: StackFit.expand,
           children: [
             if (book.coverUrl != null && book.coverUrl!.isNotEmpty)
-              CachedNetworkImage(
+              SourceDecodedImage(
                 imageUrl: book.coverUrl!,
+                book: book,
+                source: widget.source ?? provider.source,
                 fit: BoxFit.cover,
-                errorWidget: (context, url, error) => _buildPlaceholderCover(),
+                placeholder: (_) => _buildPlaceholderCover(),
+                errorWidget: (_, _) => _buildPlaceholderCover(),
               )
             else
               _buildPlaceholderCover(),
@@ -415,7 +636,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   end: Alignment.bottomCenter,
                   colors: [
                     Colors.transparent,
-                    Colors.black.withOpacity(0.7),
+                    Colors.black.withValues(alpha: 0.7),
                   ],
                 ),
               ),
@@ -428,7 +649,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    book.name,
+                    TextSanitizer.displayText(book.name),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -437,11 +658,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    book.author,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 16,
-                    ),
+                    TextSanitizer.displayText(book.author),
+                    style: const TextStyle(color: Colors.white70, fontSize: 16),
                   ),
                 ],
               ),
@@ -455,11 +673,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
   Widget _buildPlaceholderCover() {
     return Container(
       color: Colors.grey[300],
-      child: const Icon(
-        Icons.book,
-        size: 80,
-        color: Colors.grey,
-      ),
+      child: const Icon(Icons.book, size: 80, color: Colors.grey),
     );
   }
 
@@ -473,31 +687,114 @@ class _BookInfoPageState extends State<BookInfoPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (book.kind != null && book.kind!.isNotEmpty)
-                _buildChip(book.kind!, Icons.category),
-              if (book.wordCount != null && book.wordCount!.isNotEmpty)
-                _buildChip(book.wordCount!, Icons.text_fields),
-              _buildChip(book.originName, Icons.source),
+              if (TextSanitizer.hasDisplayText(book.kind))
+                _buildChip(
+                  TextSanitizer.displayText(book.kind),
+                  Icons.category,
+                ),
+              if (!(_isLocalBook(book) &&
+                      _localBookStats?.bookUrl == book.bookUrl &&
+                      _localBookStats!.exists &&
+                      _localBookStats!.estimatedWordCount != null) &&
+                  TextSanitizer.hasDisplayText(book.wordCount))
+                _buildChip(
+                  TextSanitizer.displayText(book.wordCount),
+                  Icons.text_fields,
+                ),
+              if (_isLocalBook(book) &&
+                  _localBookStats?.bookUrl == book.bookUrl &&
+                  _localBookStats!.exists &&
+                  _localBookStats!.fileSizeBytes != null)
+                _buildChip(
+                  _formatFileSize(_localBookStats!.fileSizeBytes!),
+                  Icons.storage,
+                ),
+              if (_isLocalBook(book) &&
+                  _localBookStats?.bookUrl == book.bookUrl &&
+                  _localBookStats!.exists &&
+                  _localBookStats!.estimatedWordCount != null)
+                _buildChip(
+                  '${_localBookStats!.wordCountIsAccurate ? '' : '约'}${_formatWordCount(_localBookStats!.estimatedWordCount!)}',
+                  Icons.functions,
+                ),
+              _buildChip(
+                TextSanitizer.displayText(book.originName),
+                Icons.source,
+              ),
             ],
           ),
           const SizedBox(height: 16),
+          _buildLocalBookStatsSection(book),
           if (book.latestChapterTitle != null &&
               book.latestChapterTitle!.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.new_releases),
               title: const Text('最新章节'),
-              subtitle: Text(book.latestChapterTitle!),
+              subtitle: Text(
+                TextSanitizer.displayText(book.latestChapterTitle),
+              ),
               dense: true,
             ),
           if (book.durChapterTitle != null && book.durChapterTitle!.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.bookmark),
               title: const Text('阅读进度'),
-              subtitle: Text(book.durChapterTitle!),
+              subtitle: Text(TextSanitizer.displayText(book.durChapterTitle)),
               dense: true,
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLocalBookStatsSection(Book book) {
+    if (!_isLocalBook(book)) return const SizedBox.shrink();
+
+    final isLoading = _loadingLocalStatsBookUrl == book.bookUrl;
+    final stats = _localBookStats?.bookUrl == book.bookUrl
+        ? _localBookStats
+        : null;
+
+    if (isLoading && stats == null) {
+      return const ListTile(
+        leading: Icon(Icons.hourglass_empty),
+        title: Text('本地文件'),
+        subtitle: Text('正在统计文件大小和预计字数...'),
+        dense: true,
+      );
+    }
+
+    if (stats == null) return const SizedBox.shrink();
+
+    if (!stats.exists) {
+      return ListTile(
+        leading: const Icon(Icons.warning_amber),
+        title: const Text('本地文件'),
+        subtitle: Text('文件不存在：${stats.filePath}'),
+        dense: true,
+      );
+    }
+
+    return Column(
+      children: [
+        if (stats.fileSizeBytes != null)
+          ListTile(
+            leading: const Icon(Icons.storage),
+            title: const Text('文件大小'),
+            subtitle: Text(_formatFileSize(stats.fileSizeBytes!)),
+            dense: true,
+          ),
+        ListTile(
+          leading: const Icon(Icons.insert_drive_file),
+          title: const Text('文件路径'),
+          subtitle: Text(
+            stats.filePath,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          dense: true,
+        ),
+      ],
     );
   }
 
@@ -510,6 +807,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildActionButtons(Book book, BookDetailProvider provider) {
+    final source = widget.source ?? provider.source;
+    final canLoadToc =
+        book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
@@ -526,15 +826,34 @@ class _BookInfoPageState extends State<BookInfoPage> {
           ),
           const SizedBox(width: 8),
           // 目录按钮
-          if (book.tocUrl != null && book.tocUrl!.isNotEmpty)
+          if (canLoadToc)
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _showChapterList(book),
-                icon: const Icon(Icons.list),
-                label: const Text('目录'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
+              child: Consumer<ChapterProvider>(
+                builder: (context, chapterProvider, child) {
+                  final state = chapterProvider.getState(book.bookUrl);
+                  final count = state.chapters?.length ?? 0;
+                  final (icon, label) = switch (state.state) {
+                    ChapterLoadState.loading => (
+                      Icons.hourglass_empty,
+                      '目录加载中',
+                    ),
+                    ChapterLoadState.success when count > 0 => (
+                      Icons.list_alt,
+                      '目录 $count章',
+                    ),
+                    ChapterLoadState.success => (Icons.warning_amber, '目录 0章'),
+                    ChapterLoadState.failed => (Icons.error_outline, '目录失败'),
+                    ChapterLoadState.idle => (Icons.list, '目录'),
+                  };
+                  return OutlinedButton.icon(
+                    onPressed: () => _showChapterList(book),
+                    icon: Icon(icon),
+                    label: Text(label, overflow: TextOverflow.ellipsis),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  );
+                },
               ),
             ),
           const SizedBox(width: 8),
@@ -556,7 +875,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildBookIntro(Book book) {
-    if (book.intro == null || book.intro!.isEmpty) {
+    final intro = TextSanitizer.displayText(book.intro);
+    if (intro.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -567,16 +887,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
         children: [
           const Text(
             '书籍简介',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          Text(
-            book.intro!,
-            style: const TextStyle(fontSize: 14, height: 1.5),
-          ),
+          Text(intro, style: const TextStyle(fontSize: 14, height: 1.5)),
         ],
       ),
     );
@@ -593,16 +907,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
             children: [
               const Text(
                 '书源信息',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               ListTile(
                 leading: const Icon(Icons.source),
-                title: Text(book.originName),
-                subtitle: Text(book.origin),
+                title: Text(TextSanitizer.displayText(book.originName)),
+                subtitle: Text(TextSanitizer.displayText(book.origin)),
                 dense: true,
               ),
               const SizedBox(height: 8),
@@ -633,7 +944,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         final dbBook = await bookDao.getBookByUrl(url);
         if (dbBook != null) {
           bookToUse = _fromDbModel(dbBook);
-          LogHelper.info('[BookInfoPage] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}');
+          LogHelper.info(
+            '[BookInfoPage] 从数据库读取最新数据: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}',
+          );
         }
       } catch (e) {
         LogHelper.error('[BookInfoPage] 从数据库读取最新数据失败', error: e);
@@ -644,27 +957,38 @@ class _BookInfoPageState extends State<BookInfoPage> {
     bookToUse ??= _dbBook ?? provider.book;
     if (bookToUse == null) return;
 
-    LogHelper.info('[BookInfoPage] 进入阅读器: ${bookToUse.name}, type=${bookToUse.type}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}');
+    LogHelper.info(
+      '[BookInfoPage] 进入阅读器: ${bookToUse.name}, type=${bookToUse.type}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}',
+    );
 
     if (!mounted) return;
 
+    final source = provider.source ?? widget.source;
+
     // 根据书籍类型选择阅读器
-    final isManga = bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
+    final isVideo = SourceTypeUtils.isVideoBook(
+      book: bookToUse,
+      source: source,
+    );
+    final isManga = SourceTypeUtils.isMangaBook(bookToUse, source);
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => isManga
+        builder: (_) => isVideo
+            ? VideoPlayerPage(
+                book: bookToUse!,
+                source: source,
+                initialChapterIndex: bookToUse.durChapterIndex,
+              )
+            : isManga
             ? MangaReaderPage(
                 book: bookToUse!,
-                source: widget.source,
+                source: source,
                 initialChapterIndex: bookToUse.durChapterIndex,
                 initialPageIndex: bookToUse.durChapterPos,
               )
-            : ReadPage(
-                book: bookToUse!,
-                source: widget.source,
-              ),
+            : ReadPage(book: bookToUse!, source: source),
       ),
     ).then((_) {
       // 从正文页返回后，刷新书籍数据（阅读进度、目录等）
@@ -675,21 +999,38 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   void _showChapterList(Book book) async {
-    if (book.tocUrl == null || book.tocUrl!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('没有找到目录链接')),
-      );
+    final source = widget.source ?? context.read<BookDetailProvider>().source;
+    final canLoadToc =
+        book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
+    if (!canLoadToc) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('没有找到目录链接')));
       return;
     }
 
     // ===== 目录访问门禁 =====
     final chapterProvider = context.read<ChapterProvider>();
-    final state = chapterProvider.getState(book.bookUrl);
-    LogHelper.info('[目录门禁] state=${state.state} ready=${state.isReady} count=${state.chapters?.length ?? 0} error=${state.error ?? "无"}');
+    var state = chapterProvider.getState(book.bookUrl);
+    LogHelper.info(
+      '[目录门禁] state=${state.state} ready=${state.isReady} count=${state.chapters?.length ?? 0} error=${state.error ?? "无"}',
+    );
+
+    if (state.state == ChapterLoadState.idle) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('正在获取目录...')));
+      await chapterProvider.loadChapters(book: book, source: source);
+      if (!mounted) return;
+      state = chapterProvider.getState(book.bookUrl);
+    }
 
     if (state.state == ChapterLoadState.loading) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('目录加载中，请稍后'), backgroundColor: Colors.orange),
+        const SnackBar(
+          content: Text('目录加载中，请稍后'),
+          backgroundColor: Colors.orange,
+        ),
       );
       return;
     }
@@ -701,7 +1042,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('目录加载失败'),
-          content: Text(state.error ?? '未知错误'),
+          content: Text(TextSanitizer.displayText(state.error ?? '未知错误')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -715,26 +1056,63 @@ class _BookInfoPageState extends State<BookInfoPage> {
         ),
       );
       if (retry == true && mounted) {
-        await chapterProvider.retryChapters(book: book, source: widget.source);
+        await chapterProvider.retryChapters(book: book, source: source);
         // 重试后重新检查门禁
         final newState = chapterProvider.getState(book.bookUrl);
         if (!newState.isReady) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('重试失败，请稍后再试'), backgroundColor: Colors.red),
+              const SnackBar(
+                content: Text('重试失败，请稍后再试'),
+                backgroundColor: Colors.red,
+              ),
             );
           }
           return;
         }
+        state = newState;
         // 重试成功 → 继续打开目录
       } else {
         return;
       }
     }
 
-    if (!chapterProvider.canOpenChapterList) {
+    if (!mounted) return;
+
+    if (state.state == ChapterLoadState.success &&
+        (state.chapters == null || state.chapters!.isEmpty)) {
+      final retry = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('目录为空'),
+          content: const Text('目录页面已获取成功，但没有解析到章节。可能是目录规则不兼容，是否重新获取一次？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('重新获取'),
+            ),
+          ],
+        ),
+      );
+      if (retry == true && mounted) {
+        await chapterProvider.refreshChapters(book: book, source: source);
+        if (!mounted) return;
+        state = chapterProvider.getState(book.bookUrl);
+      } else {
+        return;
+      }
+    }
+
+    if (!state.isReady) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('目录数据未就绪'), backgroundColor: Colors.orange),
+        const SnackBar(
+          content: Text('目录还没有可用章节'),
+          backgroundColor: Colors.orange,
+        ),
       );
       return;
     }
@@ -760,7 +1138,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
       MaterialPageRoute(
         builder: (_) => ChapterListPage(
           book: bookToUse,
-          source: widget.source,
+          source: source,
           currentChapterIndex: bookToUse.durChapterIndex,
         ),
       ),
@@ -768,20 +1146,41 @@ class _BookInfoPageState extends State<BookInfoPage> {
       // 如果用户点击了章节，跳转到阅读器
       if (chapterIndex != null && mounted) {
         // 根据书籍类型选择阅读器
-        final isManga = bookToUse.type == 64 || (widget.source?.bookSourceType == 2);
+        final selectedChapters = state.chapters;
+        final selectedChapter =
+            selectedChapters != null &&
+                chapterIndex >= 0 &&
+                chapterIndex < selectedChapters.length
+            ? selectedChapters[chapterIndex]
+            : null;
+        final isVideo = SourceTypeUtils.isVideoBook(
+          book: bookToUse,
+          source: source,
+          chapter: selectedChapter,
+        );
+        final isManga = SourceTypeUtils.isMangaBook(bookToUse, source);
 
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => isManga
+            builder: (_) => isVideo
+                ? VideoPlayerPage(
+                    book: bookToUse,
+                    source: source,
+                    initialChapterIndex: chapterIndex,
+                  )
+                : isManga
                 ? MangaReaderPage(
                     book: bookToUse,
-                    source: widget.source,
+                    source: source,
                     initialChapterIndex: chapterIndex,
+                    initialPageIndex: chapterIndex == bookToUse.durChapterIndex
+                        ? bookToUse.durChapterPos
+                        : 0,
                   )
                 : ReadPage(
                     book: bookToUse,
-                    source: widget.source,
+                    source: source,
                     initialChapterIndex: chapterIndex,
                   ),
           ),
@@ -802,9 +1201,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         // 同步刷新书架
         await context.read<BookshelfProvider>().refreshBooks();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('已从书架移除')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('已从书架移除')));
         }
       }
     } else {
@@ -822,6 +1221,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
             tempProgress['chapterPos'] as int? ?? 0,
             tempProgress['chapterTitle'] as String?,
           );
+          if (!mounted) return;
           TempProgressManager().clear(bookUrl);
           LogHelper.info('[BookInfoPage] 临时进度已迁移到数据库: $bookUrl');
         }
@@ -830,9 +1230,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
         if (provider.book != null) {
           context.read<BookshelfProvider>().addBookToList(provider.book!);
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已加入书架')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('已加入书架')));
       }
     }
   }
@@ -860,8 +1260,12 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   itemBuilder: (context, index) {
                     final source = sources[index];
                     return ListTile(
-                      title: Text(source.bookSourceName),
-                      subtitle: Text(source.bookSourceUrl),
+                      title: Text(
+                        TextSanitizer.displayText(source.bookSourceName),
+                      ),
+                      subtitle: Text(
+                        TextSanitizer.displayText(source.bookSourceUrl),
+                      ),
                       onTap: () {
                         Navigator.pop(context);
                         // 创建新的 SearchBook 用于新书源
@@ -879,7 +1283,10 @@ class _BookInfoPageState extends State<BookInfoPage> {
                         Navigator.pushReplacement(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => BookInfoPage(searchBook: newSearchBook, source: source),
+                            builder: (_) => BookInfoPage(
+                              searchBook: newSearchBook,
+                              source: source,
+                            ),
                           ),
                         );
                       },
@@ -896,4 +1303,40 @@ class _BookInfoPageState extends State<BookInfoPage> {
       ),
     );
   }
+}
+
+class _LocalBookStats {
+  final String bookUrl;
+  final String filePath;
+  final bool exists;
+  final int? fileSizeBytes;
+  final int? estimatedWordCount;
+  final bool wordCountIsAccurate;
+  final int? countedChapters;
+  final int? totalChapters;
+
+  const _LocalBookStats({
+    required this.bookUrl,
+    required this.filePath,
+    required this.exists,
+    this.fileSizeBytes,
+    this.estimatedWordCount,
+    this.wordCountIsAccurate = false,
+    this.countedChapters,
+    this.totalChapters,
+  });
+}
+
+class _CachedWordStats {
+  final int totalWordCount;
+  final int countedChapters;
+  final int totalChapters;
+
+  const _CachedWordStats({
+    required this.totalWordCount,
+    required this.countedChapters,
+    required this.totalChapters,
+  });
+
+  bool get isComplete => totalChapters > 0 && countedChapters >= totalChapters;
 }

@@ -64,6 +64,8 @@ dart analyze lib/path/to/file.dart
 
 ## 开发规范
 
+固定协作流程、源项目兼容流程、UI 修改流程和 Git 备份流程见 `docs/DEVELOPMENT_LOOP.md`。后续代码修改应优先遵守该文档，再结合本文件的模块规范执行。
+
 ### 数据流架构
 
 ```

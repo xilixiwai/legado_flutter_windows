@@ -1,0 +1,37 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/ui/search/search_result_page.dart';
+
+void main() {
+  testWidgets('shows a clear empty state after a completed search', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: SearchResultPage(results: [], hasMore: false)),
+      ),
+    );
+
+    expect(find.text('未找到匹配书籍'), findsOneWidget);
+    expect(find.byIcon(Icons.search_off), findsOneWidget);
+  });
+
+  testWidgets('shows the search error without returning to discovery', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SearchResultPage(
+            results: [],
+            hasMore: false,
+            errorMessage: '搜索失败: 网络连接超时',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('搜索失败'), findsOneWidget);
+    expect(find.text('搜索失败: 网络连接超时'), findsOneWidget);
+  });
+}

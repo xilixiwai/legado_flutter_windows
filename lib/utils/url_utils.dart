@@ -1,82 +1,118 @@
-/// URL 工具类 - 统一处理 URL 补全和标准化
 class UrlUtils {
-  /// 将相对 URL 补全为绝对 URL
-  ///
-  /// [url] - 原始 URL（可能是相对路径）
-  /// [baseUrl] - 基础 URL（用于补全相对路径）
-  ///
-  /// 示例：
-  /// - absolute('/read/2904/', 'https://example.com/book/1') → 'https://example.com/read/2904/'
-  /// - absolute('cover.jpg', 'https://example.com/book/1') → 'https://example.com/book/cover.jpg'
-  /// - absolute('//cdn.example.com/img.jpg', 'https://example.com') → 'https://cdn.example.com/img.jpg'
-  /// - absolute('https://example.com/img.jpg', ...) → 'https://example.com/img.jpg' (不变)
   static String absolute(String? url, String baseUrl) {
     if (url == null || url.isEmpty) return '';
-    url = url.trim();
+    final value = url.trim();
+    if (value.isEmpty) return '';
 
-    // 已经是绝对 URL
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
+    final legadoUrl = _splitLegadoUrlOptions(value);
+    final urlPart = legadoUrl.url;
+    final optionSuffix = legadoUrl.optionSuffix;
+
+    if (isHttpUrl(urlPart) || isSpecialRuleOrScheme(urlPart)) {
+      return value;
     }
 
-    // 协议相对 URL
-    if (url.startsWith('//')) {
-      return 'https:$url';
+    if (isProtocolRelativeUrl(urlPart)) {
+      final baseScheme = Uri.tryParse(baseUrl)?.scheme;
+      final scheme = baseScheme == 'http' || baseScheme == 'https'
+          ? baseScheme
+          : 'https';
+      return '$scheme:$urlPart$optionSuffix';
     }
 
-    // 解析 baseUrl
+    final protectedUrl = _protectTemplate(urlPart);
     try {
       final baseUri = Uri.parse(baseUrl);
-
-      // 绝对路径（从根目录开始）
-      if (url.startsWith('/')) {
-        return '${baseUri.scheme}://${baseUri.host}${baseUri.hasPort ? ':${baseUri.port}' : ''}$url';
-      }
-
-      // 相对路径
-      return baseUri.resolve(url).toString();
-    } catch (e) {
-      // baseUrl 解析失败，返回原始 URL
-      return url;
+      return '${_restoreTemplate(baseUri.resolve(protectedUrl).toString())}$optionSuffix';
+    } catch (_) {
+      return '${_restoreTemplate(protectedUrl)}$optionSuffix';
     }
   }
 
-  /// 从 HTML 属性中提取并补全 URL
-  ///
-  /// [attrValue] - HTML 属性值
-  /// [baseUrl] - 基础 URL
-  ///
-  /// 处理常见的 URL 格式问题：
-  /// - 去除首尾空白
-  /// - 处理 &amp; 实体
-  /// - 补全相对路径
   static String fromAttribute(String? attrValue, String baseUrl) {
     if (attrValue == null || attrValue.isEmpty) return '';
-    var url = attrValue.trim();
-
-    // 处理 HTML 实体
-    url = url.replaceAll('&amp;', '&');
-
+    final url = attrValue.trim().replaceAll('&amp;', '&');
     return absolute(url, baseUrl);
   }
 
-  /// 提取 URL 中的域名
   static String? getHost(String url) {
     try {
       return Uri.parse(url).host;
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
 
-  /// 判断是否是有效的 URL
   static bool isValidUrl(String? url) {
     if (url == null || url.isEmpty) return false;
     try {
       final uri = Uri.parse(url);
       return uri.hasScheme && uri.hasAuthority;
-    } catch (e) {
+    } catch (_) {
       return false;
     }
   }
+
+  static bool isHttpUrl(String? url) {
+    if (url == null) return false;
+    final value = url.trimLeft().toLowerCase();
+    return value.startsWith('http://') || value.startsWith('https://');
+  }
+
+  static bool isProtocolRelativeUrl(String? url) {
+    return url?.trimLeft().startsWith('//') == true;
+  }
+
+  static bool isDynamicScriptRule(String? url) {
+    if (url == null) return false;
+    final value = url.trimLeft().toLowerCase();
+    return value.startsWith('@js:') ||
+        value.startsWith('js:') ||
+        value.startsWith('<js>');
+  }
+
+  static bool isSpecialRuleOrScheme(String? url) {
+    if (url == null) return false;
+    final value = url.trimLeft();
+    final lower = value.toLowerCase();
+    if (isDynamicScriptRule(value)) return true;
+    if (lower.startsWith('javascript:') || lower.startsWith('data:')) {
+      return true;
+    }
+    if (_hasExplicitScheme(value) && !isHttpUrl(value)) return true;
+    return false;
+  }
+
+  static bool _hasExplicitScheme(String url) {
+    if (RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(url)) return false;
+    return RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(url);
+  }
+
+  static String _protectTemplate(String url) => url
+      .replaceAll('{{', '__LEGADO_TEMPLATE_OPEN__')
+      .replaceAll('}}', '__LEGADO_TEMPLATE_CLOSE__');
+
+  static String _restoreTemplate(String url) => url
+      .replaceAll('__LEGADO_TEMPLATE_OPEN__', '{{')
+      .replaceAll('__LEGADO_TEMPLATE_CLOSE__', '}}');
+
+  static _LegadoUrlParts _splitLegadoUrlOptions(String raw) {
+    final matcher = RegExp(
+      r'\s*,\s*(?=(?:\{|%7b))',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (matcher == null) return _LegadoUrlParts(raw, '');
+
+    return _LegadoUrlParts(
+      raw.substring(0, matcher.start).trimRight(),
+      raw.substring(matcher.start),
+    );
+  }
+}
+
+class _LegadoUrlParts {
+  final String url;
+  final String optionSuffix;
+
+  const _LegadoUrlParts(this.url, this.optionSuffix);
 }

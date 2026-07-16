@@ -37,7 +37,7 @@ class CoverDelegate extends SlidePageDelegate {
 
     // 设置透明度
     final paint = Paint()
-      ..color = Colors.white.withOpacity(opacity)
+      ..color = Colors.white.withValues(alpha: opacity)
       ..blendMode = BlendMode.dstATop;
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paint);
 

@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_constants.dart';
@@ -12,11 +14,16 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyLineHeight = 'config_line_height';
   static const _keyParagraphSpacing = 'config_paragraph_spacing';
   static const _keyLetterSpacing = 'config_letter_spacing';
+  static const _keyFontFamily = 'config_font_family';
+  static const _keyTextColor = 'config_text_color';
+  static const _keyBackgroundColor = 'config_background_color';
   static const _keyJustify = 'config_enable_justify';
   static const _keyIndent = 'config_enable_indent';
   static const _keyPaddingH = 'config_padding_h';
   static const _keyPaddingV = 'config_padding_v';
   static const _keyBackgroundImagePath = 'config_bg_image_path';
+  static const _keyBackgroundImageOpacity = 'config_bg_image_opacity';
+  static const _keyBackgroundImagePresets = 'config_bg_image_presets';
   static const _keyFlipStyle = 'config_flip_style';
   static const _keyProgressDisplay = 'config_progress_display';
   static const _keyEnableTextStyles = 'config_enable_text_styles';
@@ -30,6 +37,7 @@ class ReadConfigProvider extends ChangeNotifier {
   bool _isNightMode = false;
   bool _useGlobalConfig = true;
   ReadConfig _globalConfig = const ReadConfig();
+  List<String> _backgroundImagePresets = [];
 
   // 漫画阅读器配置
   int _mangaPageMode = 0; // 0=垂直滚动, 1=水平翻页
@@ -39,11 +47,64 @@ class ReadConfigProvider extends ChangeNotifier {
   bool get isNightMode => _isNightMode;
   bool get useGlobalConfig => _useGlobalConfig;
   ReadConfig get globalConfig => _globalConfig;
+  List<String> get backgroundImagePresets =>
+      List.unmodifiable(_backgroundImagePresets);
+
+  int _colorToInt(Color color) => color.toARGB32();
+
+  String? _readOptionalString(SharedPreferences prefs, String key) {
+    final value = prefs.getString(key);
+    if (value == null || value.trim().isEmpty) return null;
+    return value;
+  }
+
+  Future<void> _writeOptionalString(
+    SharedPreferences prefs,
+    String key,
+    String? value,
+  ) async {
+    if (value == null || value.trim().isEmpty) {
+      await prefs.remove(key);
+      return;
+    }
+    await prefs.setString(key, value);
+  }
+
+  List<String> _normalizeImagePresets(List<String>? paths) {
+    final result = <String>[];
+    for (final path in paths ?? const <String>[]) {
+      final trimmed = path.trim();
+      if (trimmed.isEmpty || result.contains(trimmed)) continue;
+      result.add(trimmed);
+    }
+    return result;
+  }
+
+  bool _mergeBackgroundImagePreset(String? path) {
+    final normalizedPath = path == null || path.trim().isEmpty
+        ? null
+        : path.trim();
+    if (normalizedPath == null ||
+        _backgroundImagePresets.contains(normalizedPath)) {
+      return false;
+    }
+    _backgroundImagePresets = [..._backgroundImagePresets, normalizedPath];
+    return true;
+  }
+
+  Future<void> _saveBackgroundImagePresets(SharedPreferences prefs) async {
+    await prefs.setStringList(
+      _keyBackgroundImagePresets,
+      _normalizeImagePresets(_backgroundImagePresets),
+    );
+  }
 
   /// 漫画翻页模式：0=垂直滚动, 1=水平翻页
   int get mangaPageMode => _mangaPageMode;
+
   /// 漫画预加载图片数量
   int get mangaPreloadCount => _mangaPreloadCount;
+
   /// 漫画自动翻页间隔（秒）
   int get mangaAutoPageInterval => _mangaAutoPageInterval;
 
@@ -53,33 +114,61 @@ class ReadConfigProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       _isNightMode = prefs.getBool(_keyNightMode) ?? false;
       _useGlobalConfig = prefs.getBool(_keyUseGlobalConfig) ?? true;
+      _backgroundImagePresets = _normalizeImagePresets(
+        prefs.getStringList(_keyBackgroundImagePresets),
+      );
       _globalConfig = ReadConfig(
         fontSize: prefs.getDouble(_keyFontSize) ?? ReaderDefaults.fontSize,
-        lineHeight: prefs.getDouble(_keyLineHeight) ?? ReaderDefaults.lineHeight,
-        paragraphSpacing: prefs.getDouble(_keyParagraphSpacing) ?? ReaderDefaults.paragraphSpacing,
-        letterSpacing: prefs.getDouble(_keyLetterSpacing) ?? ReaderDefaults.letterSpacing,
+        lineHeight:
+            prefs.getDouble(_keyLineHeight) ?? ReaderDefaults.lineHeight,
+        paragraphSpacing:
+            prefs.getDouble(_keyParagraphSpacing) ??
+            ReaderDefaults.paragraphSpacing,
+        letterSpacing:
+            prefs.getDouble(_keyLetterSpacing) ?? ReaderDefaults.letterSpacing,
+        fontFamily: prefs.getString(_keyFontFamily) ?? '',
+        textColor: Color(
+          prefs.getInt(_keyTextColor) ?? _colorToInt(ReaderColors.defaultText),
+        ),
+        backgroundColor: Color(
+          prefs.getInt(_keyBackgroundColor) ?? _colorToInt(ReaderColors.beige),
+        ),
         enableJustify: prefs.getBool(_keyJustify) ?? true,
         enableIndent: prefs.getBool(_keyIndent) ?? true,
-        pagePaddingHorizontal: prefs.getDouble(_keyPaddingH) ?? ReaderDefaults.pagePaddingH,
-        pagePaddingVertical: prefs.getDouble(_keyPaddingV) ?? ReaderDefaults.pagePaddingV,
+        pagePaddingHorizontal:
+            prefs.getDouble(_keyPaddingH) ?? ReaderDefaults.pagePaddingH,
+        pagePaddingVertical:
+            prefs.getDouble(_keyPaddingV) ?? ReaderDefaults.pagePaddingV,
         showNightModeColors: _isNightMode,
-        backgroundImagePath: prefs.getString(_keyBackgroundImagePath),
-        flipStyle: PageFlipStyle.values[
-          (prefs.getInt(_keyFlipStyle) ?? 0)
-              .clamp(0, PageFlipStyle.values.length - 1)
-        ],
-        progressDisplay: ProgressDisplay.values[
-          (prefs.getInt(_keyProgressDisplay) ?? 0)
-              .clamp(0, ProgressDisplay.values.length - 1)
-        ],
+        backgroundImagePath: _readOptionalString(
+          prefs,
+          _keyBackgroundImagePath,
+        ),
+        backgroundImageOpacity:
+            prefs.getDouble(_keyBackgroundImageOpacity) ??
+            ReaderDefaults.backgroundImageOpacity,
+        flipStyle:
+            PageFlipStyle.values[(prefs.getInt(_keyFlipStyle) ?? 0).clamp(
+              0,
+              PageFlipStyle.values.length - 1,
+            )],
+        progressDisplay:
+            ProgressDisplay.values[(prefs.getInt(_keyProgressDisplay) ?? 0)
+                .clamp(0, ProgressDisplay.values.length - 1)],
         enableTextStyles: prefs.getBool(_keyEnableTextStyles) ?? true,
         fontBold: prefs.getBool(_keyFontBold) ?? false,
         fontItalic: prefs.getBool(_keyFontItalic) ?? false,
-        preloadCount: prefs.getInt(_keyPreloadCount) ?? ReaderDefaults.preloadCount,
+        preloadCount:
+            prefs.getInt(_keyPreloadCount) ?? ReaderDefaults.preloadCount,
       );
       _mangaPageMode = prefs.getInt(_keyMangaPageMode) ?? 0;
-      _mangaPreloadCount = prefs.getInt(_keyMangaPreloadCount) ?? MangaDefaults.preloadCount;
-      _mangaAutoPageInterval = prefs.getInt(_keyMangaAutoPageInterval) ?? MangaDefaults.autoPageInterval;
+      _mangaPreloadCount =
+          (prefs.getInt(_keyMangaPreloadCount) ?? MangaDefaults.preloadCount)
+              .clamp(0, 20)
+              .toInt();
+      _mangaAutoPageInterval =
+          prefs.getInt(_keyMangaAutoPageInterval) ??
+          MangaDefaults.autoPageInterval;
       LogHelper.info('[配置] 加载全局设置完成，夜间模式: $_isNightMode');
     } catch (e) {
       LogHelper.error('[配置] 加载设置失败', error: e);
@@ -93,15 +182,36 @@ class ReadConfigProvider extends ChangeNotifier {
       await prefs.setBool(_keyUseGlobalConfig, _useGlobalConfig);
       await prefs.setDouble(_keyFontSize, _globalConfig.fontSize);
       await prefs.setDouble(_keyLineHeight, _globalConfig.lineHeight);
-      await prefs.setDouble(_keyParagraphSpacing, _globalConfig.paragraphSpacing);
+      await prefs.setDouble(
+        _keyParagraphSpacing,
+        _globalConfig.paragraphSpacing,
+      );
       await prefs.setDouble(_keyLetterSpacing, _globalConfig.letterSpacing);
+      await prefs.setString(_keyFontFamily, _globalConfig.fontFamily);
+      await prefs.setInt(_keyTextColor, _colorToInt(_globalConfig.textColor));
+      await prefs.setInt(
+        _keyBackgroundColor,
+        _colorToInt(_globalConfig.backgroundColor),
+      );
       await prefs.setBool(_keyJustify, _globalConfig.enableJustify);
       await prefs.setBool(_keyIndent, _globalConfig.enableIndent);
       await prefs.setDouble(_keyPaddingH, _globalConfig.pagePaddingHorizontal);
       await prefs.setDouble(_keyPaddingV, _globalConfig.pagePaddingVertical);
-      await prefs.setString(_keyBackgroundImagePath, _globalConfig.backgroundImagePath ?? '');
+      await _writeOptionalString(
+        prefs,
+        _keyBackgroundImagePath,
+        _globalConfig.backgroundImagePath,
+      );
+      await prefs.setDouble(
+        _keyBackgroundImageOpacity,
+        _globalConfig.backgroundImageOpacity,
+      );
+      await _saveBackgroundImagePresets(prefs);
       await prefs.setInt(_keyFlipStyle, _globalConfig.flipStyle.index);
-      await prefs.setInt(_keyProgressDisplay, _globalConfig.progressDisplay.index);
+      await prefs.setInt(
+        _keyProgressDisplay,
+        _globalConfig.progressDisplay.index,
+      );
       await prefs.setBool(_keyEnableTextStyles, _globalConfig.enableTextStyles);
       await prefs.setBool(_keyFontBold, _globalConfig.fontBold);
       await prefs.setBool(_keyFontItalic, _globalConfig.fontItalic);
@@ -138,6 +248,10 @@ class ReadConfigProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> applyGlobalThemePreset(ReadThemePreset preset) async {
+    await updateGlobalConfig(preset.applyTo(_globalConfig));
+  }
+
   /// 切换是否使用全局配置
   Future<void> toggleUseGlobalConfig() async {
     _useGlobalConfig = !_useGlobalConfig;
@@ -147,7 +261,9 @@ class ReadConfigProvider extends ChangeNotifier {
 
   /// 设置背景图片路径
   Future<void> setBackgroundImagePath(String? path) async {
-    _globalConfig = _globalConfig.copyWith(backgroundImagePath: path);
+    final normalizedPath = path == null || path.trim().isEmpty ? null : path;
+    _mergeBackgroundImagePreset(normalizedPath);
+    _globalConfig = _globalConfig.copyWith(backgroundImagePath: normalizedPath);
     await _save();
     notifyListeners();
   }
@@ -155,6 +271,26 @@ class ReadConfigProvider extends ChangeNotifier {
   /// 清除背景图片
   Future<void> clearBackgroundImage() async {
     await setBackgroundImagePath(null);
+  }
+
+  Future<void> addBackgroundImagePreset(String path) async {
+    if (!_mergeBackgroundImagePreset(path)) return;
+    final prefs = await SharedPreferences.getInstance();
+    await _saveBackgroundImagePresets(prefs);
+    notifyListeners();
+  }
+
+  Future<void> removeBackgroundImagePreset(String path) async {
+    final normalizedPath = path.trim();
+    if (normalizedPath.isEmpty) return;
+    final next = _backgroundImagePresets
+        .where((preset) => preset != normalizedPath)
+        .toList();
+    if (next.length == _backgroundImagePresets.length) return;
+    _backgroundImagePresets = next;
+    final prefs = await SharedPreferences.getInstance();
+    await _saveBackgroundImagePresets(prefs);
+    notifyListeners();
   }
 
   // === 漫画阅读器配置 ===
@@ -169,8 +305,9 @@ class ReadConfigProvider extends ChangeNotifier {
 
   /// 设置漫画预加载图片数量
   Future<void> setMangaPreloadCount(int count) async {
-    if (_mangaPreloadCount == count) return;
-    _mangaPreloadCount = count;
+    final nextCount = count.clamp(0, 20).toInt();
+    if (_mangaPreloadCount == nextCount) return;
+    _mangaPreloadCount = nextCount;
     await _save();
     notifyListeners();
   }
@@ -199,27 +336,47 @@ class ReadConfigProvider extends ChangeNotifier {
       final p = _bookConfigPrefix(bookUrl);
       return ReadConfig(
         fontSize: prefs.getDouble('${p}fontSize') ?? ReaderDefaults.fontSize,
-        lineHeight: prefs.getDouble('${p}lineHeight') ?? ReaderDefaults.lineHeight,
-        paragraphSpacing: prefs.getDouble('${p}paraSpacing') ?? ReaderDefaults.paragraphSpacing,
-        letterSpacing: prefs.getDouble('${p}letterSpacing') ?? ReaderDefaults.letterSpacing,
+        lineHeight:
+            prefs.getDouble('${p}lineHeight') ?? ReaderDefaults.lineHeight,
+        paragraphSpacing:
+            prefs.getDouble('${p}paraSpacing') ??
+            ReaderDefaults.paragraphSpacing,
+        letterSpacing:
+            prefs.getDouble('${p}letterSpacing') ??
+            ReaderDefaults.letterSpacing,
+        fontFamily: prefs.getString('${p}fontFamily') ?? '',
+        textColor: Color(
+          prefs.getInt('${p}textColor') ??
+              _colorToInt(ReaderColors.defaultText),
+        ),
+        backgroundColor: Color(
+          prefs.getInt('${p}backgroundColor') ??
+              _colorToInt(ReaderColors.beige),
+        ),
         enableJustify: prefs.getBool('${p}justify') ?? true,
         enableIndent: prefs.getBool('${p}indent') ?? true,
-        pagePaddingHorizontal: prefs.getDouble('${p}padH') ?? ReaderDefaults.pagePaddingH,
-        pagePaddingVertical: prefs.getDouble('${p}padV') ?? ReaderDefaults.pagePaddingV,
+        pagePaddingHorizontal:
+            prefs.getDouble('${p}padH') ?? ReaderDefaults.pagePaddingH,
+        pagePaddingVertical:
+            prefs.getDouble('${p}padV') ?? ReaderDefaults.pagePaddingV,
         showNightModeColors: _isNightMode,
-        backgroundImagePath: prefs.getString('${p}bgImage'),
-        flipStyle: PageFlipStyle.values[
-          (prefs.getInt('${p}flipStyle') ?? 0)
-              .clamp(0, PageFlipStyle.values.length - 1)
-        ],
-        progressDisplay: ProgressDisplay.values[
-          (prefs.getInt('${p}progressDisplay') ?? 0)
-              .clamp(0, ProgressDisplay.values.length - 1)
-        ],
+        backgroundImagePath: _readOptionalString(prefs, '${p}bgImage'),
+        backgroundImageOpacity:
+            prefs.getDouble('${p}bgImageOpacity') ??
+            ReaderDefaults.backgroundImageOpacity,
+        flipStyle:
+            PageFlipStyle.values[(prefs.getInt('${p}flipStyle') ?? 0).clamp(
+              0,
+              PageFlipStyle.values.length - 1,
+            )],
+        progressDisplay:
+            ProgressDisplay.values[(prefs.getInt('${p}progressDisplay') ?? 0)
+                .clamp(0, ProgressDisplay.values.length - 1)],
         enableTextStyles: prefs.getBool('${p}enableTextStyles') ?? true,
         fontBold: prefs.getBool('${p}fontBold') ?? false,
         fontItalic: prefs.getBool('${p}fontItalic') ?? false,
-        preloadCount: prefs.getInt('${p}preloadCount') ?? ReaderDefaults.preloadCount,
+        preloadCount:
+            prefs.getInt('${p}preloadCount') ?? ReaderDefaults.preloadCount,
       );
     } catch (e) {
       LogHelper.error('[配置] 加载单书配置失败', error: e);
@@ -236,11 +393,27 @@ class ReadConfigProvider extends ChangeNotifier {
       await prefs.setDouble('${p}lineHeight', config.lineHeight);
       await prefs.setDouble('${p}paraSpacing', config.paragraphSpacing);
       await prefs.setDouble('${p}letterSpacing', config.letterSpacing);
+      await prefs.setString('${p}fontFamily', config.fontFamily);
+      await prefs.setInt('${p}textColor', _colorToInt(config.textColor));
+      await prefs.setInt(
+        '${p}backgroundColor',
+        _colorToInt(config.backgroundColor),
+      );
       await prefs.setBool('${p}justify', config.enableJustify);
       await prefs.setBool('${p}indent', config.enableIndent);
       await prefs.setDouble('${p}padH', config.pagePaddingHorizontal);
       await prefs.setDouble('${p}padV', config.pagePaddingVertical);
-      await prefs.setString('${p}bgImage', config.backgroundImagePath ?? '');
+      await _writeOptionalString(
+        prefs,
+        '${p}bgImage',
+        config.backgroundImagePath,
+      );
+      _mergeBackgroundImagePreset(config.backgroundImagePath);
+      await prefs.setDouble(
+        '${p}bgImageOpacity',
+        config.backgroundImageOpacity,
+      );
+      await _saveBackgroundImagePresets(prefs);
       await prefs.setInt('${p}flipStyle', config.flipStyle.index);
       await prefs.setInt('${p}progressDisplay', config.progressDisplay.index);
       await prefs.setBool('${p}enableTextStyles', config.enableTextStyles);

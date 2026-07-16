@@ -8,7 +8,8 @@ class BookSources extends Table {
   TextColumn get bookUrlPattern => text().nullable()();
   IntColumn get customOrder => integer().withDefault(const Constant(0))();
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
-  BoolColumn get enabledExplore => boolean().withDefault(const Constant(true))();
+  BoolColumn get enabledExplore =>
+      boolean().withDefault(const Constant(true))();
   TextColumn get jsLib => text().nullable()();
   BoolColumn get enabledCookieJar => boolean().nullable()();
   TextColumn get concurrentRate => text().nullable()();
@@ -19,6 +20,7 @@ class BookSources extends Table {
   TextColumn get coverDecodeJs => text().nullable()();
   TextColumn get bookSourceComment => text().nullable()();
   TextColumn get variableComment => text().nullable()();
+  TextColumn get variable => text().nullable()();
   IntColumn get lastUpdateTime => integer().withDefault(const Constant(0))();
   IntColumn get respondTime => integer().withDefault(const Constant(180000))();
   IntColumn get weight => integer().withDefault(const Constant(0))();

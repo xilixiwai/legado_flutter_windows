@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../config/app_constants.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_group_dao.dart';
-import '../../data/database/app_database.dart' hide Book, BookGroup;
+import '../../data/database/app_database.dart' hide Book, BookGroup, BookSource;
 import '../../data/entities/book.dart';
 import '../../data/entities/book_group.dart';
+import '../../data/entities/book_source.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_url_utils.dart';
+import '../../utils/source_type_utils.dart';
 import '../book_info/book_info_page.dart';
 import '../book_info/chapter_list_page.dart';
+import '../reader/manga_reader_page.dart';
 import '../reader/read_page.dart';
+import '../reader/video_player_page.dart';
+import '../widgets/source_decoded_image.dart';
 
 class BookshelfPage extends StatefulWidget {
   const BookshelfPage({super.key});
@@ -25,16 +30,33 @@ class _BookshelfPageState extends State<BookshelfPage> {
   // 多选模式状态
   bool _isSelectionMode = false;
   final Set<String> _selectedUrls = {};
+  BookshelfProvider? _bookshelfProvider;
+  bool? _wasActive;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    context.read<BookshelfProvider>().onBookshelfVisible();
+    final provider = context.read<BookshelfProvider>();
+    if (!identical(_bookshelfProvider, provider)) {
+      _bookshelfProvider?.onBookshelfHidden();
+      _bookshelfProvider = provider;
+      _wasActive = null;
+    }
+
+    final isActive = TickerMode.valuesOf(context).enabled;
+    if (_wasActive == isActive) return;
+
+    _wasActive = isActive;
+    if (isActive) {
+      provider.onBookshelfVisible();
+    } else {
+      provider.onBookshelfHidden();
+    }
   }
 
   @override
   void dispose() {
-    context.read<BookshelfProvider>().onBookshelfHidden();
+    _bookshelfProvider?.onBookshelfHidden();
     super.dispose();
   }
 
@@ -49,6 +71,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
         return Column(
           children: [
             _buildGroupBar(provider),
+            SizedBox(
+              height: 2,
+              child: provider.isRefreshing
+                  ? const LinearProgressIndicator(minHeight: 2)
+                  : const SizedBox.shrink(),
+            ),
             Expanded(
               child: provider.books.isEmpty
                   ? _buildEmptyView()
@@ -107,7 +135,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
       return Icons.computer;
     }
     if (group.groupId == BookGroup.idAudio) {
-      return Icons.headphones;
+      return Icons.video_library;
     }
     if (group.groupId == BookGroup.idOnlineUngrouped) {
       return Icons.cloud_outlined;
@@ -145,18 +173,33 @@ class _BookshelfPageState extends State<BookshelfPage> {
 
   Widget _buildBookList(BookshelfProvider provider) {
     if (provider.viewMode == BookshelfView.grid) {
-      return GridView.builder(
-        padding: const EdgeInsets.all(8),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: provider.gridColumnCount,
-          childAspectRatio: BookshelfGrid.aspectRatio,
-          crossAxisSpacing: BookshelfGrid.spacing,
-          mainAxisSpacing: BookshelfGrid.spacing,
-        ),
-        itemCount: provider.books.length,
-        itemBuilder: (context, index) {
-          final book = provider.books[index];
-          return _buildBookGridItem(book);
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final contentWidth = (constraints.maxWidth - 16).clamp(
+            0.0,
+            double.infinity,
+          );
+          final maxColumnsByWidth =
+              ((contentWidth + BookshelfGrid.spacing) /
+                      (BookshelfGrid.minItemWidth + BookshelfGrid.spacing))
+                  .floor()
+                  .clamp(1, provider.gridColumnCount)
+                  .toInt();
+
+          return GridView.builder(
+            padding: const EdgeInsets.all(8),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: maxColumnsByWidth,
+              childAspectRatio: BookshelfGrid.aspectRatio,
+              crossAxisSpacing: BookshelfGrid.spacing,
+              mainAxisSpacing: BookshelfGrid.spacing,
+            ),
+            itemCount: provider.books.length,
+            itemBuilder: (context, index) {
+              final book = provider.books[index];
+              return _buildBookGridItem(book);
+            },
+          );
         },
       );
     }
@@ -329,12 +372,13 @@ class _BookshelfPageState extends State<BookshelfPage> {
       ),
       clipBehavior: Clip.antiAlias,
       child: hasCover
-          ? CachedNetworkImage(
+          ? SourceDecodedImage(
               imageUrl: book.coverUrl!,
+              book: book,
+              source: _findSourceForBook(book),
               fit: BoxFit.cover,
-              placeholder: (context, url) => _buildCoverPlaceholder(book),
-              errorWidget: (context, url, error) =>
-                  _buildCoverPlaceholder(book),
+              placeholder: (context) => _buildCoverPlaceholder(book),
+              errorWidget: (context, error) => _buildCoverPlaceholder(book),
             )
           : _buildCoverPlaceholder(book),
     );
@@ -396,6 +440,19 @@ class _BookshelfPageState extends State<BookshelfPage> {
   /// 判断是否为漫画书籍（type == 64 表示图片类型）
   bool _isMangaBook(Book book) {
     return book.type == 64; // BookType.image = 64
+  }
+
+  BookSource? _findSourceForBook(Book book) {
+    if (book.origin == AppConstants.localOrigin ||
+        book.origin == AppConstants.localBookOrigin) {
+      return null;
+    }
+    final sourceProvider = context.read<BookSourceProvider>();
+    return SourceUrlUtils.findByOrigin(
+      sourceProvider.sources,
+      book.origin,
+      (s) => s.bookSourceUrl,
+    );
   }
 
   Widget _buildBookGridItem(Book book) {
@@ -736,6 +793,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
   void _openBook(Book book) async {
     final db = context.read<AppDatabase>();
     final sourceProvider = context.read<BookSourceProvider>();
+    final bookshelfProvider = context.read<BookshelfProvider>();
     final navigator = Navigator.of(context);
     // 从数据库重新读取最新数据（不直接使用传递的 book 对象）
     Book bookToUse = book;
@@ -753,18 +811,55 @@ class _BookshelfPageState extends State<BookshelfPage> {
       LogHelper.error('[Bookshelf] 从数据库读取最新数据失败', error: e);
     }
 
+    final cachedBook = bookshelfProvider.getCachedBook(book.bookUrl);
+    if (cachedBook != null &&
+        cachedBook.durChapterTime > bookToUse.durChapterTime) {
+      bookToUse = cachedBook;
+      LogHelper.info(
+        '[Bookshelf] 使用内存最新进度: ${bookToUse.name}, durChapterIndex=${bookToUse.durChapterIndex}, durChapterPos=${bookToUse.durChapterPos}',
+      );
+    }
+
     dynamic source;
     if (bookToUse.origin != AppConstants.localOrigin &&
         bookToUse.origin != AppConstants.localBookOrigin) {
-      source = sourceProvider.sources
-          .where((s) => s.bookSourceUrl == bookToUse.origin)
-          .firstOrNull;
+      source = SourceUrlUtils.findByOrigin(
+        sourceProvider.sources,
+        bookToUse.origin,
+        (s) => s.bookSourceUrl,
+      );
+      if (source == null) {
+        await sourceProvider.loadSources();
+        source = SourceUrlUtils.findByOrigin(
+          sourceProvider.sources,
+          bookToUse.origin,
+          (s) => s.bookSourceUrl,
+        );
+      }
     }
 
     if (!mounted) return;
+    final isVideo = SourceTypeUtils.isVideoBook(
+      book: bookToUse,
+      source: source,
+    );
+    final isManga = SourceTypeUtils.isMangaBook(bookToUse, source);
     navigator.push(
       MaterialPageRoute(
-        builder: (_) => ReadPage(book: bookToUse, source: source),
+        builder: (_) => isVideo
+            ? VideoPlayerPage(
+                book: bookToUse,
+                source: source,
+                initialChapterIndex: bookToUse.durChapterIndex,
+              )
+            : isManga
+            ? MangaReaderPage(
+                book: bookToUse,
+                source: source,
+                initialChapterIndex: bookToUse.durChapterIndex,
+                initialPageIndex: bookToUse.durChapterPos,
+              )
+            : ReadPage(book: bookToUse, source: source),
       ),
     );
   }
@@ -813,9 +908,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
     if (book.origin != AppConstants.localOrigin &&
         book.origin != AppConstants.localBookOrigin) {
       final sourceProvider = context.read<BookSourceProvider>();
-      source = sourceProvider.sources
-          .where((s) => s.bookSourceUrl == book.origin)
-          .firstOrNull;
+      source = SourceUrlUtils.findByOrigin(
+        sourceProvider.sources,
+        book.origin,
+        (s) => s.bookSourceUrl,
+      );
     }
 
     // 传递 bookUrl，让详情页从数据库读取包含阅读进度的完整数据
@@ -977,9 +1074,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
     }
 
     final sourceProvider = context.read<BookSourceProvider>();
-    final source = sourceProvider.sources
-        .where((s) => s.bookSourceUrl == book.origin)
-        .firstOrNull;
+    final source = SourceUrlUtils.findByOrigin(
+      sourceProvider.sources,
+      book.origin,
+      (s) => s.bookSourceUrl,
+    );
     if (source == null) {
       ScaffoldMessenger.of(
         context,
@@ -998,14 +1097,31 @@ class _BookshelfPageState extends State<BookshelfPage> {
       ),
     ).then((chapterIndex) {
       if (chapterIndex != null && mounted) {
+        final isVideo = SourceTypeUtils.isVideoBook(book: book, source: source);
+        final isManga = SourceTypeUtils.isMangaBook(book, source);
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => ReadPage(
-              book: book,
-              source: source,
-              initialChapterIndex: chapterIndex,
-            ),
+            builder: (_) => isVideo
+                ? VideoPlayerPage(
+                    book: book,
+                    source: source,
+                    initialChapterIndex: chapterIndex,
+                  )
+                : isManga
+                ? MangaReaderPage(
+                    book: book,
+                    source: source,
+                    initialChapterIndex: chapterIndex,
+                    initialPageIndex: chapterIndex == book.durChapterIndex
+                        ? book.durChapterPos
+                        : 0,
+                  )
+                : ReadPage(
+                    book: book,
+                    source: source,
+                    initialChapterIndex: chapterIndex,
+                  ),
           ),
         );
       }

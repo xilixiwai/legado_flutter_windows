@@ -11,6 +11,9 @@ TxtTocRule _$TxtTocRuleFromJson(Map<String, dynamic> json) => TxtTocRule(
   rule: json['rule'] as String?,
   isEnabled: json['isEnabled'] as bool? ?? true,
   scope: json['scope'] as String?,
+  sourceId: (json['sourceId'] as num?)?.toInt(),
+  example: json['example'] as String?,
+  serialNumber: (json['serialNumber'] as num?)?.toInt() ?? 0,
 );
 
 Map<String, dynamic> _$TxtTocRuleToJson(TxtTocRule instance) =>
@@ -19,4 +22,7 @@ Map<String, dynamic> _$TxtTocRuleToJson(TxtTocRule instance) =>
       'rule': instance.rule,
       'isEnabled': instance.isEnabled,
       'scope': instance.scope,
+      'sourceId': instance.sourceId,
+      'example': instance.example,
+      'serialNumber': instance.serialNumber,
     };

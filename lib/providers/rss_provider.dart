@@ -22,9 +22,9 @@ class RssProvider extends ChangeNotifier {
   String? _errorMessage;
 
   RssProvider(AppDatabase db)
-      : _sourceDao = RssSourceDao(db),
-        _articleDao = RssArticleDao(db),
-        _recordDao = RssReadRecordDao(db);
+    : _sourceDao = RssSourceDao(db),
+      _articleDao = RssArticleDao(db),
+      _recordDao = RssReadRecordDao(db);
 
   List<RssSource> get sources => _sources;
   List<RssArticle> get articles => _articles;
@@ -37,22 +37,32 @@ class RssProvider extends ChangeNotifier {
 
   Future<void> loadSources() async {
     final dbSources = await _sourceDao.getAllRssSources();
-    _sources = dbSources.map((db) => RssSource(
-      sourceUrl: db.sourceUrl,
-      sourceName: db.sourceName ?? '',
-      sourceIcon: db.sourceIcon,
-      sourceGroup: db.sourceGroup,
-      customOrder: db.customOrder ?? 0,
-      enabled: db.enabled ?? true,
-      singleUrl: db.singleUrl,
-      lastUpdateTime: db.lastUpdateTime ?? 0,
-      sort: db.sort ?? 0,
-      concurrentRate: db.concurrentRate,
-      header: db.header,
-      loginUrl: db.loginUrl,
-      variable: db.variable,
-    )).toList();
+    _sources = dbSources
+        .map(
+          (db) => RssSource(
+            sourceUrl: db.sourceUrl,
+            sourceName: db.sourceName,
+            sourceIcon: db.sourceIcon,
+            sourceGroup: db.sourceGroup,
+            customOrder: db.customOrder,
+            enabled: db.enabled,
+            singleUrl: db.singleUrl,
+            lastUpdateTime: db.lastUpdateTime,
+            sort: db.sort,
+            concurrentRate: db.concurrentRate,
+            header: db.header,
+            loginUrl: db.loginUrl,
+            variable: db.variable,
+          ),
+        )
+        .toList();
     notifyListeners();
+  }
+
+  Future<void> backToSourceList() async {
+    _currentSourceUrl = null;
+    _articles = [];
+    await loadSources();
   }
 
   Future<void> addSource(String url, {String? name}) async {
@@ -71,6 +81,7 @@ class RssProvider extends ChangeNotifier {
   Future<void> deleteSource(String url) async {
     await _sourceDao.deleteRssSource(url);
     await _articleDao.deleteRssArticlesByOrigin(url);
+    await _recordDao.deleteRssReadRecordsByOrigin(url);
     LogHelper.info('[RSS] 删除源: $url');
     if (_currentSourceUrl == url) {
       _currentSourceUrl = null;
@@ -92,7 +103,9 @@ class RssProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _articles = _convertArticles(await _articleDao.getRssArticlesByOrigin(sourceUrl));
+      _articles = _convertArticles(
+        await _articleDao.getRssArticlesByOrigin(sourceUrl),
+      );
     } catch (e) {
       _errorMessage = '加载文章失败: $e';
       LogHelper.error('[RSS] 加载文章失败', error: e);
@@ -119,22 +132,28 @@ class RssProvider extends ChangeNotifier {
 
       if (articles.isNotEmpty) {
         await _articleDao.importRssArticles(
-          articles.map((a) => RssArticlesCompanion.insert(
-            origin: a.origin,
-            title: a.title,
-            link: a.link,
-            description: Value(a.description),
-            image: Value(a.image),
-            content: Value(a.content),
-            pubDate: Value(a.pubDate),
-          )).toList(),
+          articles
+              .map(
+                (a) => RssArticlesCompanion.insert(
+                  origin: a.origin,
+                  title: a.title,
+                  link: a.link,
+                  description: Value(a.description),
+                  image: Value(a.image),
+                  content: Value(a.content),
+                  pubDate: Value(a.pubDate),
+                ),
+              )
+              .toList(),
         );
         await _sourceDao.updateLastUpdateTime(sourceUrl);
       }
 
       // 重新加载文章列表
       if (_currentSourceUrl == sourceUrl) {
-        _articles = _convertArticles(await _articleDao.getRssArticlesByOrigin(sourceUrl));
+        _articles = _convertArticles(
+          await _articleDao.getRssArticlesByOrigin(sourceUrl),
+        );
       }
 
       _isLoading = false;
@@ -176,20 +195,39 @@ class RssProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> markAsUnread(String origin, String link) async {
+    await _recordDao.deleteRssReadRecord(origin, link);
+    notifyListeners();
+  }
+
+  Future<void> clearReadRecordsByOrigin(String origin) async {
+    await _recordDao.deleteRssReadRecordsByOrigin(origin);
+    notifyListeners();
+  }
+
+  Future<void> clearAllReadRecords() async {
+    await _recordDao.deleteAllRssReadRecords();
+    notifyListeners();
+  }
+
   // === 工具方法 ===
 
   List<RssArticle> _convertArticles(List<dynamic> dbArticles) {
-    return dbArticles.map((db) => RssArticle(
-      origin: db.origin,
-      title: db.title,
-      link: db.link,
-      description: db.description,
-      image: db.image,
-      content: db.content,
-      sort: db.sort,
-      variable: db.variable,
-      pubDate: db.pubDate ?? 0,
-    )).toList();
+    return dbArticles
+        .map(
+          (db) => RssArticle(
+            origin: db.origin,
+            title: db.title,
+            link: db.link,
+            description: db.description,
+            image: db.image,
+            content: db.content,
+            sort: db.sort,
+            variable: db.variable,
+            pubDate: db.pubDate,
+          ),
+        )
+        .toList();
   }
 
   String _extractNameFromUrl(String url) {

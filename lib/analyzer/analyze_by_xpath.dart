@@ -8,7 +8,8 @@ class AnalyzeByXPath {
   final Element _root;
   late final HtmlXPath _xpath;
 
-  AnalyzeByXPath(String html) : _root = html_parser.parse(html).documentElement! {
+  AnalyzeByXPath(String html)
+    : _root = html_parser.parse(html).documentElement! {
     _xpath = HtmlXPath.node(_root);
   }
 
@@ -35,7 +36,9 @@ class AnalyzeByXPath {
 
     if (ruleAnalyzes.elementsType == '%%') {
       final result = <String>[];
-      final maxLength = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+      final maxLength = results
+          .map((r) => r.length)
+          .reduce((a, b) => a > b ? a : b);
       for (var i = 0; i < maxLength; i++) {
         for (final temp in results) {
           if (i < temp.length) result.add(temp[i]);
@@ -54,11 +57,11 @@ class AnalyzeByXPath {
   List<String> _getStringListSingle(String rule) {
     try {
       final result = _xpath.query(rule);
-      // 返回每个节点的 outerHTML，保留 HTML 结构供子规则解析
+      // XPath 字符串结果返回节点文本，避免搜索/目录预览带入 HTML 标签。
       return result.nodes
           .map((n) {
             final node = n.node;
-            if (node is Element) return node.outerHtml;
+            if (node is Element) return node.text.trim();
             return node.text ?? '';
           })
           .where((s) => s.isNotEmpty)
@@ -75,6 +78,59 @@ class AnalyzeByXPath {
 
   List<String> getString(String rule) {
     return getStringList(rule);
+  }
+
+  List<String> getElementHtmlList(String rule) {
+    if (rule.isEmpty) return [];
+
+    final ruleAnalyzes = RuleAnalyzer(rule, code: true);
+    final rules = ruleAnalyzes.splitRule(['&&', '||', '%%']);
+
+    if (rules.length == 1) {
+      return _getElementHtmlListSingle(rule);
+    }
+
+    final results = <List<String>>[];
+    for (final rl in rules) {
+      final temp = getElementHtmlList(rl);
+      if (temp.isNotEmpty) {
+        results.add(temp);
+        if (ruleAnalyzes.elementsType == '||') break;
+      }
+    }
+
+    if (results.isEmpty) return [];
+
+    if (ruleAnalyzes.elementsType == '%%') {
+      final result = <String>[];
+      final maxLength = results
+          .map((r) => r.length)
+          .reduce((a, b) => a > b ? a : b);
+      for (var i = 0; i < maxLength; i++) {
+        for (final temp in results) {
+          if (i < temp.length) result.add(temp[i]);
+        }
+      }
+      return result;
+    }
+
+    return results.expand((temp) => temp).toList();
+  }
+
+  List<String> _getElementHtmlListSingle(String rule) {
+    try {
+      final result = _xpath.query(rule);
+      return result.nodes
+          .map((n) {
+            final node = n.node;
+            if (node is Element) return node.outerHtml;
+            return node.text ?? '';
+          })
+          .where((s) => s.isNotEmpty)
+          .toList();
+    } catch (e) {
+      return [];
+    }
   }
 
   List<XPathNode> getElements(String rule) {
@@ -102,20 +158,25 @@ class AnalyzeByXPath {
           return node.attributes[attrName] ?? '';
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      return '';
+    }
     return '';
   }
 
   List<String> getAttrList(String rule, String attrName) {
     try {
       final result = _xpath.query(rule);
-      return result.nodes.map((e) {
-        final node = e.node;
-        if (node is Element) {
-          return node.attributes[attrName] ?? '';
-        }
-        return '';
-      }).where((a) => a.isNotEmpty).toList();
+      return result.nodes
+          .map((e) {
+            final node = e.node;
+            if (node is Element) {
+              return node.attributes[attrName] ?? '';
+            }
+            return '';
+          })
+          .where((a) => a.isNotEmpty)
+          .toList();
     } catch (e) {
       return [];
     }

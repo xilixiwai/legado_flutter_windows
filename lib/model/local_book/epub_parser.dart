@@ -54,7 +54,8 @@ class EpubParser extends BookFileParser {
       final plainText = _htmlToPlainText(xhtmlContent);
       if (plainText.trim().isEmpty) continue;
 
-      final title = item.title ?? _extractTitleFromXhtml(xhtmlContent) ?? '第${chapters.length + 1}章';
+      final title =
+          _extractTitleFromXhtml(xhtmlContent) ?? '第${chapters.length + 1}章';
       chapters.add(_EpubChapter(title: title, content: plainText));
     }
 
@@ -74,11 +75,13 @@ class EpubParser extends BookFileParser {
       buffer.write('\n\n');
       buffer.write(chapter.content);
       final endIndex = buffer.length;
-      localChapters.add(LocalChapter(
-        title: chapter.title,
-        startIndex: startIndex,
-        endIndex: endIndex,
-      ));
+      localChapters.add(
+        LocalChapter(
+          title: chapter.title,
+          startIndex: startIndex,
+          endIndex: endIndex,
+        ),
+      );
     }
 
     final fullContent = buffer.toString();
@@ -158,7 +161,8 @@ class EpubParser extends BookFileParser {
         }
         // 检测封面图
         if (mediaType.startsWith('image/') &&
-            (id.toLowerCase().contains('cover') || href.toLowerCase().contains('cover'))) {
+            (id.toLowerCase().contains('cover') ||
+                href.toLowerCase().contains('cover'))) {
           coverImagePath = opfDir.isNotEmpty ? '$opfDir/$href' : href;
         }
       }
@@ -173,7 +177,8 @@ class EpubParser extends BookFileParser {
         if (manifest.containsKey(idRef)) {
           final item = manifest[idRef]!;
           // 只包含 XHTML 内容文件
-          if (item.mediaType.contains('html') || item.mediaType.contains('xml')) {
+          if (item.mediaType.contains('html') ||
+              item.mediaType.contains('xml')) {
             spineItems.add(item);
           }
         }
@@ -199,7 +204,19 @@ class EpubParser extends BookFileParser {
         if (node is dom.Element) {
           final tag = node.localName?.toLowerCase() ?? '';
           // 块级标签前换行
-          if (['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'li', 'blockquote'].contains(tag)) {
+          if ([
+            'p',
+            'div',
+            'h1',
+            'h2',
+            'h3',
+            'h4',
+            'h5',
+            'h6',
+            'br',
+            'li',
+            'blockquote',
+          ].contains(tag)) {
             if (buffer.isNotEmpty && !buffer.toString().endsWith('\n')) {
               buffer.write('\n');
             }
@@ -213,7 +230,18 @@ class EpubParser extends BookFileParser {
             walkNode(child);
           }
           // 块级标签后换行
-          if (['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote'].contains(tag)) {
+          if ([
+            'p',
+            'div',
+            'h1',
+            'h2',
+            'h3',
+            'h4',
+            'h5',
+            'h6',
+            'li',
+            'blockquote',
+          ].contains(tag)) {
             if (!buffer.toString().endsWith('\n')) {
               buffer.write('\n');
             }
@@ -303,8 +331,11 @@ class _ManifestItem {
   final String id;
   final String href;
   final String mediaType;
-  final String? title;
-  const _ManifestItem({required this.id, required this.href, required this.mediaType, this.title});
+  const _ManifestItem({
+    required this.id,
+    required this.href,
+    required this.mediaType,
+  });
 }
 
 class _OpfMetadata {

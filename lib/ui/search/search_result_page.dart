@@ -1,21 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
+import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
 import '../../model/search_result_aggregator.dart';
 import '../../providers/book_source_provider.dart';
+import '../../utils/source_url_utils.dart';
+import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
+import '../widgets/source_decoded_image.dart';
 
 class SearchResultPage extends StatefulWidget {
   final List<SearchBook> results;
   final bool isLoading;
+  final bool hasMore;
+  final String? errorMessage;
   final VoidCallback? onLoadMore;
 
   const SearchResultPage({
     super.key,
     required this.results,
     this.isLoading = false,
+    this.hasMore = true,
+    this.errorMessage,
     this.onLoadMore,
   });
 
@@ -43,7 +50,9 @@ class _SearchResultPageState extends State<SearchResultPage> {
     if (!_scrollController.hasClients) return;
     final maxExtent = _scrollController.position.maxScrollExtent;
     if (maxExtent <= 0) return; // 内容不足一屏，无需加载更多
-    if (_scrollController.position.pixels >= maxExtent - 200) {
+    if (!widget.isLoading &&
+        widget.hasMore &&
+        _scrollController.position.pixels >= maxExtent - 200) {
       widget.onLoadMore?.call();
     }
   }
@@ -54,7 +63,11 @@ class _SearchResultPageState extends State<SearchResultPage> {
       children: [
         _buildToolbar(),
         Expanded(
-          child: _isGridView ? _buildGridView() : _buildListView(),
+          child: widget.results.isEmpty && !widget.isLoading
+              ? _buildEmptyState()
+              : _isGridView
+              ? _buildGridView()
+              : _buildListView(),
         ),
       ],
     );
@@ -75,6 +88,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
           ),
           const Spacer(),
           IconButton(
+            tooltip: _isGridView ? '切换为列表视图' : '切换为网格视图',
             icon: Icon(
               _isGridView ? Icons.view_list : Icons.grid_view,
               size: 20,
@@ -89,15 +103,10 @@ class _SearchResultPageState extends State<SearchResultPage> {
   Widget _buildListView() {
     return ListView.builder(
       controller: _scrollController,
-      itemCount: widget.results.length + (widget.isLoading ? 1 : 0),
+      itemCount: widget.results.length + _footerItemCount,
       itemBuilder: (context, index) {
         if (index == widget.results.length) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(AppSpacing.lg),
-              child: CircularProgressIndicator(),
-            ),
-          );
+          return _buildLoadMoreFooter();
         }
 
         return _buildListItem(widget.results[index]);
@@ -109,16 +118,16 @@ class _SearchResultPageState extends State<SearchResultPage> {
     return GridView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.all(8),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 180,
         childAspectRatio: BookshelfGrid.aspectRatio,
         crossAxisSpacing: BookshelfGrid.spacing,
         mainAxisSpacing: BookshelfGrid.spacing,
       ),
-      itemCount: widget.results.length + (widget.isLoading ? 1 : 0),
+      itemCount: widget.results.length + _footerItemCount,
       itemBuilder: (context, index) {
         if (index == widget.results.length) {
-          return const Center(child: CircularProgressIndicator());
+          return _buildLoadMoreFooter(compact: true);
         }
 
         return _buildGridItem(widget.results[index]);
@@ -126,8 +135,75 @@ class _SearchResultPageState extends State<SearchResultPage> {
     );
   }
 
+  int get _footerItemCount =>
+      widget.isLoading || (!widget.hasMore && widget.results.isNotEmpty)
+      ? 1
+      : 0;
+
+  Widget _buildLoadMoreFooter({bool compact = false}) {
+    if (widget.isLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(AppSpacing.lg),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 8 : AppSpacing.lg),
+        child: Text(
+          '已加载全部结果',
+          style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    final hasError = widget.errorMessage != null;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            hasError ? Icons.error_outline : Icons.search_off,
+            size: 56,
+            color: Colors.grey,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            hasError ? '搜索失败' : '未找到匹配书籍',
+            style: const TextStyle(fontSize: 16, color: Colors.grey),
+          ),
+          if (hasError) ...[
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                widget.errorMessage!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildListItem(SearchBook book) {
     final srcCount = SearchResultAggregator.getSourceCount(book);
+    final name = TextSanitizer.displayText(book.name);
+    final author = TextSanitizer.displayText(book.author);
+    final kind = TextSanitizer.displayText(book.kind);
+    final latestChapterTitle = TextSanitizer.displayText(
+      book.latestChapterTitle,
+    );
+    final originName = TextSanitizer.displayText(book.originName);
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: ListTile(
@@ -136,7 +212,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
           children: [
             Expanded(
               child: Text(
-                book.name,
+                name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.bold),
@@ -160,26 +236,25 @@ class _SearchResultPageState extends State<SearchResultPage> {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (book.author.isNotEmpty)
+            if (author.isNotEmpty)
               Text(
-                book.author,
+                author,
                 style: TextStyle(color: Colors.grey[600], fontSize: 12),
               ),
-            if (book.kind != null && book.kind!.isNotEmpty)
+            if (kind.isNotEmpty)
               Text(
-                book.kind!,
+                kind,
                 style: TextStyle(color: Colors.blue[600], fontSize: 11),
               ),
-            if (book.latestChapterTitle != null &&
-                book.latestChapterTitle!.isNotEmpty)
+            if (latestChapterTitle.isNotEmpty)
               Text(
-                '最新: ${book.latestChapterTitle}',
+                '最新: $latestChapterTitle',
                 style: TextStyle(color: Colors.grey[500], fontSize: 11),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             Text(
-              '来源: ${book.originName}${srcCount > 1 ? ' 等$srcCount个源' : ''}',
+              '来源: $originName${srcCount > 1 ? ' 等$srcCount个源' : ''}',
               style: TextStyle(color: Colors.grey[400], fontSize: 10),
             ),
           ],
@@ -190,6 +265,10 @@ class _SearchResultPageState extends State<SearchResultPage> {
   }
 
   Widget _buildGridItem(SearchBook book) {
+    final name = TextSanitizer.displayText(book.name);
+    final author = TextSanitizer.displayText(book.author);
+    final originName = TextSanitizer.displayText(book.originName);
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -197,16 +276,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: _buildCover(book, fit: BoxFit.cover),
-            ),
+            Expanded(child: _buildCover(book, fit: BoxFit.cover)),
             Padding(
               padding: const EdgeInsets.all(8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    book.name,
+                    name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -216,20 +293,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    book.author.isNotEmpty ? book.author : '未知作者',
-                    style: TextStyle(
-                      color: Colors.grey[600],
-                      fontSize: 11,
-                    ),
+                    author.isNotEmpty ? author : '未知作者',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 11),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    book.originName,
-                    style: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 10,
-                    ),
+                    originName,
+                    style: TextStyle(color: Colors.grey[400], fontSize: 10),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -242,18 +313,24 @@ class _SearchResultPageState extends State<SearchResultPage> {
     );
   }
 
-  Widget _buildCover(SearchBook book, {
+  Widget _buildCover(
+    SearchBook book, {
     double? width,
     double? height,
     BoxFit? fit,
   }) {
     if (book.coverUrl != null && book.coverUrl!.isNotEmpty) {
-      return CachedNetworkImage(
+      final source = _findSource(book);
+      return SourceDecodedImage.fromSearchBook(
         imageUrl: book.coverUrl!,
+        searchBook: book,
+        source: source,
         width: width,
         height: height,
         fit: fit ?? BoxFit.cover,
-        errorWidget: (context, url, error) =>
+        placeholder: (context) =>
+            _buildPlaceholder(width: width, height: height),
+        errorWidget: (context, error) =>
             _buildPlaceholder(width: width, height: height),
       );
     }
@@ -275,14 +352,11 @@ class _SearchResultPageState extends State<SearchResultPage> {
   }
 
   void _onBookTap(SearchBook book) {
-    final sourceProvider = context.read<BookSourceProvider>();
-    final source = sourceProvider.sources
-        .where((s) => s.bookSourceUrl == book.origin)
-        .firstOrNull;
+    final source = _findSource(book);
     if (source == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('未找到对应书源')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('未找到对应书源')));
       return;
     }
 
@@ -291,6 +365,15 @@ class _SearchResultPageState extends State<SearchResultPage> {
       MaterialPageRoute(
         builder: (_) => BookInfoPage(searchBook: book, source: source),
       ),
+    );
+  }
+
+  BookSource? _findSource(SearchBook book) {
+    final sourceProvider = context.read<BookSourceProvider>();
+    return SourceUrlUtils.findByOrigin(
+      sourceProvider.sources,
+      book.origin,
+      (s) => s.bookSourceUrl,
     );
   }
 }

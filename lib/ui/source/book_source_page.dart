@@ -6,8 +6,11 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:dio/dio.dart';
 import '../../providers/book_source_provider.dart';
 import '../../data/entities/book_source.dart';
+import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide BookSource;
+import '../../utils/source_import_link_resolver.dart';
+import '../../utils/text_sanitizer.dart';
 import 'book_source_edit_page.dart';
 import 'book_source_login_page.dart';
 
@@ -104,9 +107,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
                   },
                 )
               : null,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         ),
         onChanged: (value) {
           context.read<BookSourceProvider>().setSearchQuery(value);
@@ -142,16 +143,18 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 onSelected: (_) => provider.setFilterEnabled(false),
               ),
               const SizedBox(width: 16),
-              ...provider.getGroups().map((group) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(group),
-                      selected: provider.filterGroup == group,
-                      onSelected: (_) => provider.setFilterGroup(
-                        provider.filterGroup == group ? null : group,
-                      ),
+              ...provider.getGroups().map(
+                (group) => Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: Text(group),
+                    selected: provider.filterGroup == group,
+                    onSelected: (_) => provider.setFilterGroup(
+                      provider.filterGroup == group ? null : group,
                     ),
-                  )),
+                  ),
+                ),
+              ),
             ],
           ),
         );
@@ -197,6 +200,11 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   Widget _buildSourceItem(BookSource source) {
     final isSelected = _selectedUrls.contains(source.bookSourceUrl);
+    final sourceName = TextSanitizer.wellFormedUtf16(source.bookSourceName);
+    final sourceUrl = TextSanitizer.wellFormedUtf16(source.bookSourceUrl);
+    final sourceGroup = TextSanitizer.wellFormedUtf16OrNull(
+      source.bookSourceGroup,
+    );
 
     return ListTile(
       leading: _isMultiSelectMode
@@ -207,29 +215,25 @@ class _BookSourcePageState extends State<BookSourcePage> {
           : CircleAvatar(
               backgroundColor: source.enabled ? Colors.green : Colors.grey,
               child: Text(
-                source.bookSourceName.isNotEmpty
-                    ? source.bookSourceName[0]
+                sourceName.isNotEmpty
+                    ? String.fromCharCodes([sourceName.runes.first])
                     : '?',
                 style: const TextStyle(color: Colors.white),
               ),
             ),
-      title: Text(
-        source.bookSourceName,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      title: Text(sourceName, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            source.bookSourceUrl,
+            sourceUrl,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12),
           ),
-          if (source.bookSourceGroup != null && source.bookSourceGroup!.isNotEmpty)
+          if (sourceGroup != null && sourceGroup.isNotEmpty)
             Text(
-              source.bookSourceGroup!,
+              sourceGroup,
               style: TextStyle(fontSize: 11, color: Colors.grey[600]),
             ),
         ],
@@ -296,20 +300,20 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   void _toggleEnabled(BookSource source, bool enabled) {
     context.read<BookSourceProvider>().toggleEnabled(
-          source.bookSourceUrl,
-          enabled,
-        );
+      source.bookSourceUrl,
+      enabled,
+    );
   }
 
-  void _editSource(BookSource source) {
-    Navigator.push(
+  Future<void> _editSource(BookSource source) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => BookSourceEditPage(source: source),
       ),
-    ).then((_) {
-      context.read<BookSourceProvider>().loadSources();
-    });
+    );
+    if (!mounted) return;
+    context.read<BookSourceProvider>().loadSources();
   }
 
   void _loginSource(BookSource source) {
@@ -320,6 +324,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
         builder: (context) => BookSourceLoginPage(
           source: source,
           cookieDao: CookieDao(db),
+          cacheDao: CacheDao(db),
         ),
       ),
     );
@@ -365,15 +370,13 @@ class _BookSourcePageState extends State<BookSourcePage> {
     }
   }
 
-  void _addSource() {
-    Navigator.push(
+  Future<void> _addSource() async {
+    await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const BookSourceEditPage(),
-      ),
-    ).then((_) {
-      context.read<BookSourceProvider>().loadSources();
-    });
+      MaterialPageRoute(builder: (context) => const BookSourceEditPage()),
+    );
+    if (!mounted) return;
+    context.read<BookSourceProvider>().loadSources();
   }
 
   void _importSources() {
@@ -391,7 +394,10 @@ class _BookSourcePageState extends State<BookSourcePage> {
               Row(
                 children: [
                   ChoiceChip(
-                    label: const Text('粘贴 JSON', style: TextStyle(fontSize: 12)),
+                    label: const Text(
+                      '粘贴 JSON',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     selected: !isUrlMode,
                     onSelected: (_) => setDialogState(() => isUrlMode = false),
                   ),
@@ -410,14 +416,17 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 decoration: InputDecoration(
                   border: const OutlineInputBorder(),
                   hintText: isUrlMode
-                      ? 'https://example.com/booksource.json'
+                      ? 'https://example.com/booksource.json\n或 yuedu://booksource/importonline?src=...'
                       : '{"bookSourceUrl": "...", "bookSourceName": "...", ...}',
                 ),
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
             ElevatedButton(
               onPressed: () async {
                 final input = controller.text.trim();
@@ -432,16 +441,16 @@ class _BookSourcePageState extends State<BookSourcePage> {
                   jsonStr = input;
                 }
 
-                if (!ctx.mounted) return;
+                if (!mounted || !ctx.mounted) return;
                 Navigator.pop(ctx);
-                Navigator.push(
+                await Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => BookSourceEditPage(importJson: jsonStr),
                   ),
-                ).then((_) {
-                  context.read<BookSourceProvider>().loadSources();
-                });
+                );
+                if (!mounted) return;
+                context.read<BookSourceProvider>().loadSources();
               },
               child: const Text('确定'),
             ),
@@ -453,8 +462,18 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   Future<String> _fetchJsonFromUrl(BuildContext context, String url) async {
     try {
+      final importUrl = SourceImportLinkResolver.resolveBookSourceUrl(url);
+      if (importUrl == null || importUrl.isEmpty) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('无法解析导入链接')));
+        }
+        return '';
+      }
+
       final dio = Dio();
-      final response = await dio.get(url);
+      final response = await dio.get(importUrl);
       if (response.statusCode == 200) {
         final data = response.data;
         if (data is String) return data;
@@ -468,9 +487,9 @@ class _BookSourcePageState extends State<BookSourcePage> {
       return '';
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('下载失败: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('下载失败: $e')));
       }
       return '';
     }
@@ -505,8 +524,8 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   void _exportSingleSource(BookSource source) async {
     final json = context.read<BookSourceProvider>().exportToJson(
-          urls: [source.bookSourceUrl],
-        );
+      urls: [source.bookSourceUrl],
+    );
     await Clipboard.setData(ClipboardData(text: json));
     if (!mounted) return;
     showDialog(
@@ -527,10 +546,12 @@ class _BookSourcePageState extends State<BookSourcePage> {
   void _deleteSource(BookSource source) async {
     // 查询受影响的书籍数量
     final db = context.read<AppDatabase>();
-    final rows = await db.customSelect(
-      'SELECT COUNT(*) as cnt FROM books WHERE origin = ?',
-      variables: [Variable.withString(source.bookSourceUrl)],
-    ).get();
+    final rows = await db
+        .customSelect(
+          'SELECT COUNT(*) as cnt FROM books WHERE origin = ?',
+          variables: [Variable.withString(source.bookSourceUrl)],
+        )
+        .get();
     final bookCount = rows.first.read<int>('cnt');
 
     if (!mounted) return;
@@ -551,7 +572,9 @@ class _BookSourcePageState extends State<BookSourcePage> {
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              context.read<BookSourceProvider>().deleteSource(source.bookSourceUrl);
+              context.read<BookSourceProvider>().deleteSource(
+                source.bookSourceUrl,
+              );
             },
             child: const Text('删除', style: TextStyle(color: Colors.red)),
           ),
@@ -574,7 +597,9 @@ class _BookSourcePageState extends State<BookSourcePage> {
           TextButton(
             onPressed: () async {
               Navigator.pop(context);
-              await context.read<BookSourceProvider>().deleteSelected(_selectedUrls.toList());
+              await context.read<BookSourceProvider>().deleteSelected(
+                _selectedUrls.toList(),
+              );
               if (!mounted) return;
               setState(() {
                 _selectedUrls.clear();
@@ -590,7 +615,9 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   void _enableSelected() async {
     final provider = context.read<BookSourceProvider>();
-    await Future.wait(_selectedUrls.map((url) => provider.toggleEnabled(url, true)));
+    await Future.wait(
+      _selectedUrls.map((url) => provider.toggleEnabled(url, true)),
+    );
     if (!mounted) return;
     setState(() {
       _selectedUrls.clear();

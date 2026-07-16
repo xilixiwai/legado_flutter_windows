@@ -1,46 +1,16 @@
+// ignore_for_file: constant_identifier_names
+
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:charset/charset.dart';
+import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_request_headers.dart';
+import '../utils/url_utils.dart';
 import 'dio_helper.dart';
 
 /// URL 请求方法
 enum RequestMethod { GET, POST }
-
-/// URL 配置选项
-class UrlOption {
-  final String? method;
-  final String? charset;
-  final Map<String, dynamic>? headers;
-  final dynamic body;
-  final int retry;
-  final bool useWebView;
-  final String? webJs;
-  final String? js;
-
-  UrlOption({
-    this.method,
-    this.charset,
-    this.headers,
-    this.body,
-    this.retry = 0,
-    this.useWebView = false,
-    this.webJs,
-    this.js,
-  });
-
-  factory UrlOption.fromJson(Map<String, dynamic> json) {
-    return UrlOption(
-      method: json['method']?.toString().toUpperCase(),
-      charset: json['charset']?.toString(),
-      headers: json['headers'] as Map<String, dynamic>?,
-      body: json['body'],
-      retry: json['retry'] as int? ?? 0,
-      useWebView: json['webView'] == true || json['webView'] == 'true',
-      webJs: json['webJs']?.toString(),
-      js: json['js']?.toString(),
-    );
-  }
-}
 
 /// AnalyzeUrl - URL 规则引擎
 /// 解析 URL 配置，执行请求，返回响应
@@ -56,13 +26,14 @@ class AnalyzeUrl {
   late RequestMethod method;
   late Map<String, String> headers;
   String? body;
+  String? charset;
   String? encodedForm;
   String? encodedQuery;
   int retry = 0;
   bool useWebView = false;
   String? webJs;
-
-  static const _defaultUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+  int webViewDelayTime = 0;
+  String? proxy;
 
   AnalyzeUrl({
     required this.rawUrl,
@@ -77,15 +48,12 @@ class AnalyzeUrl {
   /// 初始化：解析 URL 和配置
   void _init() {
     // 1. 合并默认 headers
-    headers = {
-      'User-Agent': _defaultUA,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-      'Accept-Encoding': 'gzip, deflate',
-      'Connection': 'keep-alive',
-    };
+    headers = SourceRequestHeaders.defaultHtml().map(
+      (key, value) => MapEntry(key, value.toString()),
+    );
     if (headerMap != null) {
-      headers.addAll(headerMap!);
+      headers.addAll(_withoutProxyHeader(headerMap!));
+      proxy = _proxyFromHeaders(headerMap!);
     }
 
     // 2. 解析 URL 配置
@@ -95,65 +63,43 @@ class AnalyzeUrl {
   /// 解析 URL，提取基础 URL 和配置
   /// 格式: url,{"method":"POST","headers":{},"body":"..."}
   void _parseUrl() {
-    // 使用 indexOf 查找 ',{' 的位置，避免正则表达式的问题
-    final configStart = rawUrl.indexOf(',{');
-
-    String urlPart;
-    Map<String, dynamic> config = {};
-
-    if (configStart > 0) {
-      urlPart = rawUrl.substring(0, configStart).trim();
-      final configJson = rawUrl.substring(configStart + 1);
-      try {
-        config = json.decode(configJson) as Map<String, dynamic>;
-        LogHelper.debug('[AnalyzeUrl] 解析到 URL 配置: $config');
-      } catch (e) {
-        LogHelper.warning('[AnalyzeUrl] JSON 解析失败: $configJson');
-      }
-    } else {
-      urlPart = rawUrl.trim();
-    }
-
-    // 3. 处理相对 URL
-    url = _getAbsoluteUrl(urlPart);
+    final parsed = LegadoUrlParser.parse(
+      rawUrl,
+      baseUrl: baseUrl ?? '',
+      variables: {
+        if (bookInfo != null) 'book': bookInfo,
+        if (chapterInfo != null) 'chapter': chapterInfo,
+      },
+    );
+    url = parsed.url;
     urlNoQuery = url;
-
-    // 4. 应用配置
-    final option = UrlOption.fromJson(config);
-    _applyOption(option);
+    _applyParsedOption(parsed);
   }
 
-  /// 应用 URL 配置选项
-  void _applyOption(UrlOption option) {
-    // method
-    if (option.method == 'POST') {
-      method = RequestMethod.POST;
-    } else {
-      method = RequestMethod.GET;
-    }
+  void _applyParsedOption(LegadoUrlRequest option) {
+    method = option.method == 'POST' ? RequestMethod.POST : RequestMethod.GET;
 
-    // headers
     if (option.headers != null) {
       option.headers!.forEach((key, value) {
-        headers[key] = value.toString();
+        if (_isProxyHeader(key)) {
+          proxy = value.toString();
+        } else {
+          headers[key] = value.toString();
+        }
       });
     }
 
-    // body
-    body = option.body?.toString();
-
-    // retry
+    body = option.body;
+    charset = option.charset;
     retry = option.retry;
-
-    // webView
     useWebView = option.useWebView;
     webJs = option.webJs;
+    webViewDelayTime = option.webViewDelayTime;
+    proxy = option.proxy ?? proxy;
 
-    // 处理 POST body
     if (method == RequestMethod.POST && body != null) {
       final contentType = headers['Content-Type'];
       if (contentType == null || contentType.isEmpty) {
-        // 默认使用 JSON
         headers['Content-Type'] = 'application/json';
       }
     }
@@ -164,30 +110,22 @@ class AnalyzeUrl {
     }
   }
 
-  /// 获取绝对 URL
-  String _getAbsoluteUrl(String url) {
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    if (baseUrl == null) return url;
-    try {
-      final base = Uri.parse(baseUrl!);
-      return base.resolve(url).toString();
-    } catch (e) {
-      return url;
-    }
-  }
-
   /// 执行请求，返回响应字符串
   Future<String?> request() async {
-    final dio = DioHelper.create();
+    if (!UrlUtils.isHttpUrl(url)) {
+      LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
+      return null;
+    }
+
+    final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {
       try {
         final options = Options(
           headers: headers,
           receiveTimeout: const Duration(seconds: 30),
-          responseType: ResponseType.plain,  // 确保返回原始字符串
+          responseType: ResponseType.bytes,
+          validateStatus: (_) => true,
         );
 
         Response response;
@@ -199,8 +137,18 @@ class AnalyzeUrl {
           response = await dio.get(url, options: options);
         }
 
-        final responseStr = response.data?.toString() ?? '';
-        Logger.module('network', '响应: statusCode=${response.statusCode}, 长度=${responseStr.length}', tag: 'Network');
+        final responseStr =
+            _decodeResponseData(
+              response.data,
+              charset: charset,
+              contentType: response.headers.value(Headers.contentTypeHeader),
+            ) ??
+            '';
+        Logger.module(
+          'network',
+          '响应: statusCode=${response.statusCode}, 长度=${responseStr.length}',
+          tag: 'Network',
+        );
         return responseStr;
       } catch (e) {
         LogHelper.networkError(url, e);
@@ -217,7 +165,12 @@ class AnalyzeUrl {
 
   /// 执行请求，返回 Response 对象
   Future<Response?> requestResponse() async {
-    final dio = DioHelper.create();
+    if (!UrlUtils.isHttpUrl(url)) {
+      LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
+      return null;
+    }
+
+    final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {
       try {
@@ -249,13 +202,98 @@ class AnalyzeUrl {
     return null;
   }
 
+  static String? _decodeResponseData(
+    dynamic data, {
+    String? charset,
+    String? contentType,
+  }) {
+    if (data == null) return null;
+    if (data is String) return data;
+    if (data is Map) return json.encode(data);
+
+    final bytes = data is List<int>
+        ? data
+        : data is List
+        ? data.every((e) => e is int)
+              ? data.cast<int>()
+              : null
+        : null;
+    if (bytes == null && data is List) return json.encode(data);
+    if (bytes == null) return data.toString();
+    if (bytes.isEmpty) return '';
+
+    final charsetName =
+        _normalizeCharset(charset) ??
+        _charsetFromContentType(contentType) ??
+        _charsetFromHtml(bytes);
+    return _decodeBytes(bytes, charsetName);
+  }
+
+  static String _decodeBytes(List<int> bytes, String? charsetName) {
+    switch (_normalizeCharset(charsetName)) {
+      case 'gbk':
+      case 'gb2312':
+      case 'gb18030':
+        return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'latin1':
+      case 'iso-8859-1':
+        return latin1.decode(bytes, allowInvalid: true);
+      default:
+        return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
+  static String? _charsetFromContentType(String? contentType) {
+    if (contentType == null) return null;
+    final match = RegExp(
+      r"""charset\s*=\s*["']?([^;"']+)""",
+      caseSensitive: false,
+    ).firstMatch(contentType);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _charsetFromHtml(List<int> bytes) {
+    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
+    final match = RegExp(
+      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
+      caseSensitive: false,
+    ).firstMatch(sample);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _normalizeCharset(String? charset) {
+    final value = charset?.trim().toLowerCase();
+    if (value == null || value.isEmpty || value == 'auto' || value == '自动检测') {
+      return null;
+    }
+    return value.replaceAll('_', '-');
+  }
+
   /// 获取用户代理
   String getUserAgent() {
-    return headers['User-Agent'] ?? _defaultUA;
+    return headers['User-Agent'] ?? SourceRequestHeaders.defaultUserAgent;
   }
 
   /// 是否为 POST 请求
   bool isPost() {
     return method == RequestMethod.POST;
   }
+
+  static Map<String, String> _withoutProxyHeader(Map<String, String> values) {
+    final result = <String, String>{};
+    for (final entry in values.entries) {
+      if (_isProxyHeader(entry.key)) continue;
+      result[entry.key] = entry.value;
+    }
+    return result;
+  }
+
+  static String? _proxyFromHeaders(Map<String, String> values) {
+    for (final entry in values.entries) {
+      if (_isProxyHeader(entry.key)) return entry.value;
+    }
+    return null;
+  }
+
+  static bool _isProxyHeader(String key) => key.toLowerCase() == 'proxy';
 }

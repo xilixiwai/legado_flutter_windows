@@ -41,14 +41,18 @@ class LocalBookReaderService {
   Future<List<ChapterInfo>> getChaptersFromDb(Book book) async {
     final dbChapters = await _chapterDao.getChaptersByBookUrl(book.bookUrl);
     if (dbChapters.isNotEmpty) {
-      return dbChapters.map((c) => ChapterInfo(
-        title: c.title,
-        startByte: c.start ?? 0,
-        endByte: c.end ?? 0,
-        isVolume: c.isVolume,
-        level: c.level,
-        parentId: c.parentId,
-      )).toList();
+      return dbChapters
+          .map(
+            (c) => ChapterInfo(
+              title: c.title,
+              startByte: c.start ?? 0,
+              endByte: c.end ?? 0,
+              isVolume: c.isVolume,
+              level: c.level,
+              parentId: c.parentId,
+            ),
+          )
+          .toList();
     }
     return [];
   }
@@ -70,11 +74,13 @@ class LocalBookReaderService {
       detectedEncoding ??= TxtParser.detectEncoding(
         await _readSampleBytes(filePath),
       );
-      return [ChapterInfo(
-        title: firstChapter.title,
-        startByte: firstChapter.startByte,
-        endByte: firstChapter.endByte,
-      )];
+      return [
+        ChapterInfo(
+          title: firstChapter.title,
+          startByte: firstChapter.startByte,
+          endByte: firstChapter.endByte,
+        ),
+      ];
     }
 
     final fileSize = await File(filePath).length();
@@ -91,29 +97,42 @@ class LocalBookReaderService {
     if (_isEpub(filePath)) {
       final epubParser = EpubParser();
       final result = await epubParser.parse(File(filePath));
-      final chapters = result.chapters.map((c) => ChapterInfo(
-        title: c.title,
-        startByte: c.startIndex,
-        endByte: c.endIndex,
-      )).toList();
+      final chapters = result.chapters
+          .map(
+            (c) => ChapterInfo(
+              title: c.title,
+              startByte: c.startIndex,
+              endByte: c.endIndex,
+            ),
+          )
+          .toList();
       await _saveChapters(book.bookUrl, chapters);
       return chapters;
     }
 
     final offsets = await TxtParser.fullScanChapters(filePath);
-    final chapters = offsets.map((o) => ChapterInfo(
-      title: o.title,
-      startByte: o.startByte,
-      endByte: o.endByte,
-      isVolume: o.isVolume,
-      level: o.level,
-      parentId: o.parentId,
-    )).toList();
+    final chapters = offsets
+        .map(
+          (o) => ChapterInfo(
+            title: o.title,
+            startByte: o.startByte,
+            endByte: o.endByte,
+            isVolume: o.isVolume,
+            level: o.level,
+            parentId: o.parentId,
+          ),
+        )
+        .toList();
     await _saveChapters(book.bookUrl, chapters);
     return chapters;
   }
 
-  Future<String> readChapterContent(Book book, ChapterInfo chapter, {TextEncodingType? encoding, bool silent = false}) async {
+  Future<String> readChapterContent(
+    Book book,
+    ChapterInfo chapter, {
+    TextEncodingType? encoding,
+    bool silent = false,
+  }) async {
     final filePath = _getFilePath(book.bookUrl);
     if (!await File(filePath).exists()) {
       return 'file not found: $filePath';
@@ -134,7 +153,6 @@ class LocalBookReaderService {
         if (useEncoding != null) {
           final result = useEncoding.decode(bytes);
           if (!silent) {
-            final preview = result.length > 50 ? result.substring(0, 50) : result;
             LogHelper.debug('读取章节: ${chapter.title} (${useEncoding.name})');
           }
           return result;
@@ -156,12 +174,19 @@ class LocalBookReaderService {
     }
   }
 
-  Future<void> saveChaptersToDb(String bookUrl, List<ChapterInfo> chapters) async {
+  Future<void> saveChaptersToDb(
+    String bookUrl,
+    List<ChapterInfo> chapters,
+  ) async {
     await _saveChapters(bookUrl, chapters);
   }
 
   /// 从 EPUB 缓存文件读取章节内容
-  Future<String> _readEpubChapter(Book book, ChapterInfo chapter, {bool silent = false}) async {
+  Future<String> _readEpubChapter(
+    Book book,
+    ChapterInfo chapter, {
+    bool silent = false,
+  }) async {
     try {
       final cachePath = PathUtils.getEpubCachePath(book.bookUrl);
       final cacheFile = File(cachePath);

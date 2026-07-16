@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
+import 'logger.dart';
 
 class WindowUtils {
   static const double _minWidth = 800;
@@ -29,7 +30,7 @@ class WindowUtils {
       await windowManager.setMinimumSize(const Size(_minWidth, _minHeight));
     } catch (e) {
       // 子窗口中 window_manager 未注册，跳过初始化
-      print('[WindowUtils] initWindow 跳过（可能是子窗口）: $e');
+      LogHelper.warning('[WindowUtils] initWindow 跳过（可能是子窗口）', error: e);
     }
   }
 

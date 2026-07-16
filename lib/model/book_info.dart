@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:charset/charset.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
 import '../data/entities/search_book.dart';
@@ -8,13 +10,30 @@ import '../utils/url_utils.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../utils/logger.dart';
+import '../utils/source_header_resolver.dart';
+import '../utils/source_login_check_evaluator.dart';
+import '../utils/source_request_headers.dart';
+import 'dio_helper.dart';
+
+class _BookInfoParseResult {
+  final Book book;
+  final Map<String, String> sourceVariables;
+
+  const _BookInfoParseResult({
+    required this.book,
+    this.sourceVariables = const {},
+  });
+}
 
 class BookInfoService {
-  static final Dio _dio = Dio();
+  static final Dio _dio = DioHelper.create();
 
   static Future<Book?> getBookInfo({
     required BookSource source,
     required String bookUrl,
+    SearchBook? seedBook,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
     LogHelper.bookInfoStart(bookUrl, source.bookSourceName);
 
@@ -38,15 +57,27 @@ class BookInfoService {
       final response = await _fetchUrl(
         url: bookUrl,
         header: source.header,
+        charset: source.charset,
+        enabledCookieJar: source.enabledCookieJar == true,
       );
 
       if (response == null) {
         LogHelper.bookInfoFetchFailed(bookUrl, 'Response is null');
         return null;
       }
+      if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
+        source: source,
+        url: bookUrl,
+        body: response,
+      )) {
+        LogHelper.bookInfoFetchFailed(bookUrl, 'loginCheckJs returned false');
+        return null;
+      }
 
       LogHelper.bookInfoFetchSuccess(response.length);
-      LogHelper.debug('页面内容前500字符: ${response.substring(0, response.length > 500 ? 500 : response.length)}');
+      LogHelper.debug(
+        '页面内容前500字符: ${response.substring(0, response.length > 500 ? 500 : response.length)}',
+      );
 
       final bookInfoRule = source.bookInfoRule;
       if (bookInfoRule == null) {
@@ -55,14 +86,20 @@ class BookInfoService {
       }
 
       LogHelper.bookInfoParseStart(source.bookSourceName);
-      LogHelper.debug('BookInfoRule: name=${bookInfoRule.name}, author=${bookInfoRule.author}, coverUrl=${bookInfoRule.coverUrl}');
+      LogHelper.debug(
+        'BookInfoRule: name=${bookInfoRule.name}, author=${bookInfoRule.author}, coverUrl=${bookInfoRule.coverUrl}',
+      );
 
-      return _parseBookInfo(
+      final parsed = _parseBookInfo(
         content: response,
         source: source,
         bookUrl: bookUrl,
         bookInfoRule: bookInfoRule,
+        seedBook: seedBook,
       );
+      if (parsed == null) return null;
+      await onSourceVariablesStored?.call(parsed.sourceVariables);
+      return parsed.book;
     } catch (e, stackTrace) {
       LogHelper.bookInfoFetchFailed(bookUrl, e);
       LogHelper.error('获取书籍详情异常', error: e, stackTrace: stackTrace);
@@ -73,8 +110,12 @@ class BookInfoService {
   static Future<Book?> getBookInfoFromSearchBook({
     BookSource? source,
     required SearchBook searchBook,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
   }) async {
-    LogHelper.info('从搜索结果获取书籍详情: name=${searchBook.name}, url=${searchBook.bookUrl}');
+    LogHelper.info(
+      '从搜索结果获取书籍详情: name=${searchBook.name}, url=${searchBook.bookUrl}',
+    );
 
     // 如果没有提供 source，直接使用搜索结果构造 Book
     if (source == null) {
@@ -97,6 +138,8 @@ class BookInfoService {
     final book = await getBookInfo(
       source: source,
       bookUrl: searchBook.bookUrl,
+      seedBook: searchBook,
+      onSourceVariablesStored: onSourceVariablesStored,
     );
 
     if (book != null) {
@@ -127,17 +170,38 @@ class BookInfoService {
   /// 详情页数据优先，但如果字段无效则使用搜索结果数据
   static Book _mergeBookData(Book detailBook, SearchBook searchBook) {
     // 验证并合并各个字段
-    final name = _getValidValue(detailBook.name, searchBook.name, _isValidBookName) ?? '';
-    final author = _getValidValue(detailBook.author, searchBook.author, _isValidAuthor) ?? '';
+    final name = _mergeIdentityValue(
+      detailBook.name,
+      searchBook.name,
+      _isValidBookName,
+    );
+    final author = _mergeIdentityValue(
+      detailBook.author,
+      searchBook.author,
+      _isValidAuthor,
+    );
     final kind = _getValidValue(detailBook.kind, searchBook.kind, _isValidKind);
-    final intro = _getValidValue(detailBook.intro, searchBook.intro, _isValidIntro);
-    final coverUrl = _getValidValue(detailBook.coverUrl, searchBook.coverUrl, _isValidUrl);
+    final intro = _getValidValue(
+      detailBook.intro,
+      searchBook.intro,
+      _isValidIntro,
+    );
+    final coverUrl = _getValidValue(
+      detailBook.coverUrl,
+      searchBook.coverUrl,
+      _isValidUrl,
+    );
     final latestChapterTitle = _getValidValue(
-      detailBook.latestChapterTitle, searchBook.latestChapterTitle, _isValidChapterTitle);
+      detailBook.latestChapterTitle,
+      searchBook.latestChapterTitle,
+      _isValidChapterTitle,
+    );
 
     // 记录合并情况
     if (detailBook.author != author && author.isNotEmpty) {
-      LogHelper.info('[BookInfo] author 字段修正: "${detailBook.author}" -> "$author"');
+      LogHelper.info(
+        '[BookInfo] author 字段修正: "${detailBook.author}" -> "$author"',
+      );
     }
     if (detailBook.name != name && name.isNotEmpty) {
       LogHelper.info('[BookInfo] name 字段修正: "${detailBook.name}" -> "$name"');
@@ -173,22 +237,58 @@ class BookInfoService {
   }
 
   /// 获取有效的值：如果主值有效则使用主值，否则使用备用值
-  static String? _getValidValue(String? primary, String? fallback, bool Function(String?) validator) {
+  static String? _getValidValue(
+    String? primary,
+    String? fallback,
+    bool Function(String?) validator,
+  ) {
     if (validator(primary)) return primary;
     if (validator(fallback)) return fallback;
     return primary ?? fallback; // 都无效时返回主值（可能是 null）
   }
 
+  /// Discovery results already contain the identity shown to the user. Keep a
+  /// non-empty result when the detail rule only produced a placeholder or an
+  /// invalid field, including short but legitimate book names.
+  static String _mergeIdentityValue(
+    String? primary,
+    String? fallback,
+    bool Function(String?) validator,
+  ) {
+    if (validator(primary)) return primary!.trim();
+    final fallbackValue = fallback?.trim() ?? '';
+    if (fallbackValue.isNotEmpty) return fallbackValue;
+    return primary?.trim() ?? '';
+  }
+
   /// 验证作者名是否有效
   static bool _isValidAuthor(String? author) {
     if (author == null || author.isEmpty) return false;
+    final normalized = author.trim().toLowerCase();
+    if (normalized == '未知作者' || normalized == 'unknown author') {
+      return false;
+    }
     if (author.length < 2 || author.length > 20) return false;
 
     // 排除常见的错误匹配
     final invalidPatterns = [
-      '首页', '返回', '上一页', '下一页', '网站首页',
-      '小说网', 'wap.', '.com', '.cn', '.org', 'www.',
-      '首页', '目录', '书架', '搜索', '登录', '注册',
+      '首页',
+      '返回',
+      '上一页',
+      '下一页',
+      '网站首页',
+      '小说网',
+      'wap.',
+      '.com',
+      '.cn',
+      '.org',
+      'www.',
+      '首页',
+      '目录',
+      '书架',
+      '搜索',
+      '登录',
+      '注册',
     ];
     for (final pattern in invalidPatterns) {
       if (author.contains(pattern)) return false;
@@ -200,12 +300,22 @@ class BookInfoService {
   /// 验证书名是否有效
   static bool _isValidBookName(String? name) {
     if (name == null || name.isEmpty) return false;
+    if (name == '未知书名' || name.toLowerCase() == 'unknown book') {
+      return false;
+    }
     if (name.length < 2 || name.length > 50) return false;
 
     // 排除常见的错误匹配
     final invalidPatterns = [
-      '首页', '网站首页', '小说网', '最新章节',
-      'wap.', '.com', '.cn', '.org', 'www.',
+      '首页',
+      '网站首页',
+      '小说网',
+      '最新章节',
+      'wap.',
+      '.com',
+      '.cn',
+      '.org',
+      'www.',
     ];
     for (final pattern in invalidPatterns) {
       if (name.contains(pattern)) return false;
@@ -258,37 +368,52 @@ class BookInfoService {
     return true;
   }
 
-  static const _defaultUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-
-  static final Map<String, dynamic> _defaultHeaders = {
-    'User-Agent': _defaultUA,
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    'Accept-Encoding': 'gzip, deflate',
-    'Connection': 'keep-alive',
-  };
-
   static Future<String?> _fetchUrl({
     required String url,
     String? header,
+    String? charset,
+    bool enabledCookieJar = false,
   }) async {
     try {
-      final headers = Map<String, dynamic>.from(_defaultHeaders);
+      final headers = SourceRequestHeaders.defaultHtml();
       // 合并书源自定义 headers
-      final customHeaders = _parseHeaders(header);
+      final customHeaders = SourceHeaderResolver.parse(header, baseUrl: url);
       headers.addAll(customHeaders);
-      LogHelper.debug('请求头: $headers');
+      final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
+      final requestHeaders = SourceRequestHeaders.withCookie(
+        headers: headers,
+        url: url,
+        enabledCookieJar: enabledCookieJar,
+      );
+      LogHelper.debug('请求头: $requestHeaders');
 
       final options = Options(
-        headers: headers,
+        headers: requestHeaders,
         receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.bytes,
+        validateStatus: (_) => true,
       );
 
-      final response = await _dio.get(url, options: options);
+      final dio = proxy == null ? _dio : DioHelper.create(proxy: proxy);
+      final response = await dio.get(url, options: options);
 
-      LogHelper.networkResponse(url, response.statusCode ?? 0, response.data?.toString().length ?? 0);
+      final decoded = _decodeResponseData(
+        response.data,
+        charset: _sourceResponseCharset(charset),
+        contentType: response.headers.value(Headers.contentTypeHeader),
+      );
 
-      return response.data?.toString();
+      LogHelper.networkResponse(
+        url,
+        response.statusCode ?? 0,
+        decoded?.length ?? 0,
+      );
+
+      if ((response.statusCode ?? 0) >= 400) {
+        LogHelper.warning('[BookInfo] 非成功状态码: ${response.statusCode} | $url');
+      }
+
+      return decoded;
     } catch (e, stackTrace) {
       LogHelper.networkError(url, e);
       LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
@@ -296,6 +421,80 @@ class BookInfoService {
     }
   }
 
+  static String? _decodeResponseData(
+    dynamic data, {
+    String? charset,
+    String? contentType,
+  }) {
+    if (data == null) return null;
+    if (data is String) return data;
+    if (data is Map) return json.encode(data);
+
+    final bytes = data is List<int>
+        ? data
+        : data is List
+        ? data.every((e) => e is int)
+              ? data.cast<int>()
+              : null
+        : null;
+    if (bytes == null && data is List) return json.encode(data);
+    if (bytes == null) return data.toString();
+    if (bytes.isEmpty) return '';
+
+    final charsetName =
+        _normalizeCharset(charset) ??
+        _charsetFromContentType(contentType) ??
+        _charsetFromHtml(bytes);
+    return _decodeBytes(bytes, charsetName);
+  }
+
+  static String _decodeBytes(List<int> bytes, String? charsetName) {
+    switch (_normalizeCharset(charsetName)) {
+      case 'gbk':
+      case 'gb2312':
+      case 'gb18030':
+        return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'latin1':
+      case 'iso-8859-1':
+        return latin1.decode(bytes, allowInvalid: true);
+      default:
+        return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
+  static String? _charsetFromContentType(String? contentType) {
+    if (contentType == null) return null;
+    final match = RegExp(
+      r"""charset\s*=\s*["']?([^;"']+)""",
+      caseSensitive: false,
+    ).firstMatch(contentType);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _charsetFromHtml(List<int> bytes) {
+    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
+    final match = RegExp(
+      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
+      caseSensitive: false,
+    ).firstMatch(sample);
+    return _normalizeCharset(match?.group(1));
+  }
+
+  static String? _normalizeCharset(String? charset) {
+    final value = charset?.trim().toLowerCase();
+    if (value == null || value.isEmpty || value == 'auto' || value == '自动检测') {
+      return null;
+    }
+    return value.replaceAll('_', '-');
+  }
+
+  static String? _sourceResponseCharset(String? charset) {
+    final normalized = _normalizeCharset(charset);
+    if (normalized == 'utf-8' || normalized == 'utf8') return null;
+    return normalized;
+  }
+
+  // ignore: unused_element
   static Map<String, dynamic> _parseHeaders(String? header) {
     if (header == null || header.isEmpty) {
       LogHelper.debug('请求头为空');
@@ -327,17 +526,85 @@ class BookInfoService {
     }
   }
 
-  static Book? _parseBookInfo({
+  static Map<String, String> _searchBookToJsMap(SearchBook book) {
+    return {
+      'bookUrl': book.bookUrl,
+      'origin': book.origin,
+      'originName': book.originName,
+      'name': book.name,
+      'author': book.author,
+      'kind': book.kind ?? '',
+      'coverUrl': book.coverUrl ?? '',
+      'intro': book.intro ?? '',
+      'type': '${book.type}',
+      'latestChapterTitle': book.latestChapterTitle ?? '',
+      'tocUrl': '${book.tocUrl}',
+      'time': '${book.time}',
+      'wordCount': book.wordCount ?? '',
+      'originOrder': '${book.originOrder}',
+      'variable': book.variable ?? '',
+    };
+  }
+
+  static Map<String, String> _sourceToJsMap(BookSource source) {
+    return {
+      'bookSourceUrl': source.bookSourceUrl,
+      'bookSourceName': source.bookSourceName,
+      'bookSourceGroup': source.bookSourceGroup ?? '',
+      'bookSourceType': '${source.bookSourceType}',
+      'loginUrl': source.loginUrl ?? '',
+      'header': source.header ?? '',
+      'variable': source.variable ?? '',
+    };
+  }
+
+  static Map<String, String> _decodeVariableMap(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return {};
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is Map) {
+        return decoded.map(
+          (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
+        );
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  @visibleForTesting
+  static Map<String, String> parseBookInfoSourceVariablesForTest({
     required String content,
     required BookSource source,
     required String bookUrl,
     required BookInfoRule bookInfoRule,
+    SearchBook? seedBook,
+  }) {
+    return _parseBookInfo(
+          content: content,
+          source: source,
+          bookUrl: bookUrl,
+          bookInfoRule: bookInfoRule,
+          seedBook: seedBook,
+        )?.sourceVariables ??
+        const {};
+  }
+
+  static _BookInfoParseResult? _parseBookInfo({
+    required String content,
+    required BookSource source,
+    required String bookUrl,
+    required BookInfoRule bookInfoRule,
+    SearchBook? seedBook,
   }) {
     try {
       LogHelper.debug('开始解析书籍信息，内容长度: ${content.length}');
 
       final rule = AnalyzeRule(baseUrl: bookUrl);
       rule.setContent(content);
+      if (seedBook != null) {
+        rule.setBook(_searchBookToJsMap(seedBook));
+      }
+      rule.setSource(_sourceToJsMap(source));
 
       LogHelper.debug('设置解析内容完成，开始提取字段');
 
@@ -347,29 +614,48 @@ class BookInfoService {
       final coverUrl = _extractField(rule, bookInfoRule.coverUrl, 'coverUrl');
       final intro = _extractField(rule, bookInfoRule.intro, 'intro');
       final kind = _extractField(rule, bookInfoRule.kind, 'kind');
-      final wordCount = _extractField(rule, bookInfoRule.wordCount, 'wordCount');
-      final lastChapter = _extractField(rule, bookInfoRule.lastChapter, 'lastChapter');
+      final wordCount = _extractField(
+        rule,
+        bookInfoRule.wordCount,
+        'wordCount',
+      );
+      final lastChapter = _extractField(
+        rule,
+        bookInfoRule.lastChapter,
+        'lastChapter',
+      );
       final tocUrl = _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
 
       // 提取额外字段（如 resourceID），存入 variable 供 JS 规则使用
-      final extraVariables = _extractExtraFields(rule, source, bookUrl);
+      final extraVariables = _decodeVariableMap(seedBook?.variable);
+      extraVariables.addAll(_extractExtraFields(rule, source, bookUrl));
+      extraVariables.addAll(rule.storedVariables);
 
       // 汇总日志
-      LogHelper.info('[BookInfo] 解析完成: name=$name, author=$author, lastChapter=$lastChapter');
+      LogHelper.info(
+        '[BookInfo] 解析完成: name=$name, author=$author, lastChapter=$lastChapter',
+      );
       if (LogConfig.isDebugMode) {
-        LogHelper.debug('  coverUrl=$coverUrl, kind=$kind, wordCount=$wordCount, tocUrl=$tocUrl');
-        LogHelper.debug('  intro=${intro.length > 100 ? intro.substring(0, 100) + '...' : intro}');
+        LogHelper.debug(
+          '  coverUrl=$coverUrl, kind=$kind, wordCount=$wordCount, tocUrl=$tocUrl',
+        );
+        LogHelper.debug(
+          '  intro=${intro.length > 100 ? '${intro.substring(0, 100)}...' : intro}',
+        );
         if (extraVariables.isNotEmpty) {
           LogHelper.debug('  extraVariables=$extraVariables');
         }
       }
 
-      // 补全相对 URL
-      final absoluteTocUrl = UrlUtils.absolute(tocUrl, bookUrl);
+      // 补全相对 URL。部分阅读源用 "0" 表示目录仍在详情页自身，不能拼成 /0。
+      final normalizedTocUrl = tocUrl.trim() == '0' ? '' : tocUrl;
+      final absoluteTocUrl = UrlUtils.absolute(normalizedTocUrl, bookUrl);
       final absoluteCoverUrl = UrlUtils.absolute(coverUrl, bookUrl);
 
       // 将额外变量序列化为 JSON 存入 variable 字段
-      final variableStr = extraVariables.isNotEmpty ? json.encode(extraVariables) : null;
+      final variableStr = extraVariables.isNotEmpty
+          ? json.encode(extraVariables)
+          : null;
 
       final book = Book(
         bookUrl: bookUrl,
@@ -387,7 +673,10 @@ class BookInfoService {
       );
 
       LogHelper.bookInfoParseSuccess(book.name);
-      return book;
+      return _BookInfoParseResult(
+        book: book,
+        sourceVariables: rule.storedSourceVariables,
+      );
     } catch (e, stackTrace) {
       LogHelper.bookInfoParseFailed(e, stackTrace);
       return null;
@@ -397,19 +686,34 @@ class BookInfoService {
   /// 提取 ruleBookInfo 中的额外字段（非标准字段）
   /// 标准字段：name, author, coverUrl, intro, kind, wordCount, lastChapter, tocUrl, tag, canUpdate
   /// 其他字段（如 resourceID）会被提取并存入 variable
-  static Map<String, String> _extractExtraFields(AnalyzeRule rule, BookSource source, String bookUrl) {
+  static Map<String, String> _extractExtraFields(
+    AnalyzeRule rule,
+    BookSource source,
+    String bookUrl,
+  ) {
     final extraVars = <String, String>{};
 
     try {
       // 解析 ruleBookInfo JSON 获取所有规则字段
-      if (source.ruleBookInfo == null || source.ruleBookInfo!.isEmpty) return extraVars;
+      if (source.ruleBookInfo == null || source.ruleBookInfo!.isEmpty) {
+        return extraVars;
+      }
 
-      final ruleJson = json.decode(source.ruleBookInfo!) as Map<String, dynamic>;
+      final ruleJson =
+          json.decode(source.ruleBookInfo!) as Map<String, dynamic>;
 
       // 标准字段列表（不需要重复提取）
       const standardFields = {
-        'name', 'author', 'coverUrl', 'intro', 'kind',
-        'wordCount', 'lastChapter', 'tocUrl', 'tag', 'canUpdate',
+        'name',
+        'author',
+        'coverUrl',
+        'intro',
+        'kind',
+        'wordCount',
+        'lastChapter',
+        'tocUrl',
+        'tag',
+        'canUpdate',
       };
 
       // 提取非标准字段
@@ -437,7 +741,11 @@ class BookInfoService {
     return extraVars;
   }
 
-  static String _extractField(AnalyzeRule rule, String? ruleStr, String fieldName) {
+  static String _extractField(
+    AnalyzeRule rule,
+    String? ruleStr,
+    String fieldName,
+  ) {
     if (ruleStr == null || ruleStr.isEmpty) {
       return '';
     }
@@ -448,9 +756,14 @@ class BookInfoService {
       if (ruleStr.contains('{{')) {
         final result = _resolveTemplate(rule, ruleStr);
         if (result.isEmpty) {
-          LogHelper.debugOnce('字段 $fieldName 模板解析结果为空, 规则: $ruleStr');
+          if (!_isOptionalMetadataField(fieldName)) {
+            LogHelper.debugOnce('字段 $fieldName 模板解析结果为空, 规则: $ruleStr');
+          }
         } else {
-          LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
+          LogHelper.bookInfoFieldParsed(
+            fieldName,
+            result.length > 100 ? '${result.substring(0, 100)}...' : result,
+          );
         }
         return result;
       }
@@ -468,9 +781,14 @@ class BookInfoService {
       final result = rule.getString(cleanRule);
 
       if (result.isEmpty) {
-        LogHelper.debugOnce('字段 $fieldName 解析结果为空, 规则: $cleanRule');
+        if (!_isOptionalMetadataField(fieldName)) {
+          LogHelper.debugOnce('字段 $fieldName 解析结果为空, 规则: $cleanRule');
+        }
       } else {
-        LogHelper.bookInfoFieldParsed(fieldName, result.length > 100 ? result.substring(0, 100) + '...' : result);
+        LogHelper.bookInfoFieldParsed(
+          fieldName,
+          result.length > 100 ? '${result.substring(0, 100)}...' : result,
+        );
       }
 
       return result;
@@ -478,6 +796,13 @@ class BookInfoService {
       LogHelper.error('字段 $fieldName 解析失败', error: e, stackTrace: stackTrace);
       return '';
     }
+  }
+
+  static bool _isOptionalMetadataField(String fieldName) {
+    return fieldName == 'wordCount' ||
+        fieldName == 'kind' ||
+        fieldName == 'tag' ||
+        fieldName == 'lastChapter';
   }
 
   /// 解析包含内嵌 {{...}} 模板的规则字符串
@@ -519,7 +844,9 @@ class BookInfoService {
     required String author,
     required List<BookSource> allSources,
   }) async {
-    LogHelper.info('查找替代书源: book=$bookName, author=$author, sources=${allSources.length}');
+    LogHelper.info(
+      '查找替代书源: book=$bookName, author=$author, sources=${allSources.length}',
+    );
 
     final alternatives = <BookSource>[];
 

@@ -1,7 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/analyzer/analyze_rule.dart';
+import 'package:legado_windows/analyzer/js_runtime.dart';
+import 'package:legado_windows/utils/source_args_store.dart';
+import 'package:legado_windows/utils/source_variable_store.dart';
+
+bool canRunJsRuntime() {
+  JsRuntime? runtime;
+  try {
+    runtime = JsRuntime.acquire();
+    runtime.evaluate('1 + 1');
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    if (runtime != null) {
+      JsRuntime.release(runtime);
+    }
+  }
+}
 
 void main() {
+  final jsRuntimeAvailable = canRunJsRuntime();
+
   group('AnalyzeRule', () {
     late AnalyzeRule rule;
 
@@ -51,6 +71,44 @@ void main() {
         rule.setContent('<html><body></body></html>');
         expect(rule.getString(null), '');
       });
+
+      test('supports Legado regex replacement with URL option suffix', () {
+        rule.setContent(
+          '<html><body><a href="/chapter/1.html">Chapter</a></body></html>',
+        );
+
+        final result = rule.getString(r'a@href##$##,{"webView":true}');
+
+        expect(result, '/chapter/1.html,{"webView":true}');
+      });
+
+      test('supports Legado regex replacement text', () {
+        rule.setContent('<html><body><p>VIP Chapter</p></body></html>');
+
+        final result = rule.getString('p@text##VIP##Free');
+
+        expect(result, 'Free Chapter');
+      });
+
+      test('replacement regex does not consume content across lines', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <div id="nr">
+                正文第一段<br />
+                免费小说广告<br />
+                正文第二段
+              </div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getString(r'#nr@html##.*免费小说.*');
+
+        expect(result, contains('正文第一段'));
+        expect(result, contains('正文第二段'));
+        expect(result, isNot(contains('免费小说广告')));
+      });
     });
 
     group('getStringList', () {
@@ -66,6 +124,89 @@ void main() {
       });
     });
 
+    group('getElementHtmlList', () {
+      test('CSS selector keeps child markup for nested rules', () {
+        rule.setContent(
+          '<html><body><div class="bookbox"><a href="/book/1">Book</a></div></body></html>',
+        );
+
+        final result = rule.getElementHtmlList('.bookbox');
+
+        expect(result.length, 1);
+        expect(result.first, contains('<a href="/book/1">Book</a>'));
+
+        final nestedRule = AnalyzeRule()..setContent(result.first);
+        expect(nestedRule.getString('a'), 'Book');
+        expect(nestedRule.getString('a@href'), '/book/1');
+      });
+
+      test('JSONPath keeps list items as valid JSON for nested rules', () {
+        rule.setContent(
+          '{"books":[{"name":"Book A","url":"/a"},{"name":"Book B","url":"/b"}]}',
+        );
+
+        final result = rule.getElementHtmlList(r'$.books[*]');
+
+        expect(result.length, 2);
+        final nestedRule = AnalyzeRule()..setContent(result.first);
+        expect(nestedRule.getString(r'$.name'), 'Book A');
+        expect(nestedRule.getString(r'$.url'), '/a');
+      });
+
+      test('JSON nested rules support bare field names', () {
+        rule.setContent('{"text":"Episode 1","href":"/video/1/2"}');
+
+        expect(rule.getString('text'), 'Episode 1');
+        expect(rule.getString('href'), '/video/1/2');
+      });
+
+      test('supports book list prefix ordering', () {
+        rule.setContent('<html><body><li>a</li><li>b</li></body></html>');
+
+        expect(rule.getElementHtmlList('+li').length, 2);
+        expect(rule.getElementHtmlList('-li').first, contains('b'));
+      });
+
+      test('supports chained descendant book list selector', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <div class="bd">
+                <section><div class="column-2">Book A</div></section>
+                <section><div class="column-2">Book B</div></section>
+              </div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getElementHtmlList('.bd@.column-2');
+
+        expect(result, hasLength(2));
+        expect(result.first, contains('Book A'));
+        expect(result.last, contains('Book B'));
+      });
+
+      test('supports Legado legacy dot index selector for toc list', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <div class="chapter-list"><li>Ignored</li></div>
+              <div class="chapter-list">
+                <li><a href="/1">Chapter 1</a></li>
+                <li><a href="/2">Chapter 2</a></li>
+              </div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getElementHtmlList('.chapter-list.1@li');
+
+        expect(result, hasLength(2));
+        expect(result.first, contains('Chapter 1'));
+        expect(result.last, contains('Chapter 2'));
+      });
+    });
+
     group('mode detection', () {
       test('detect CSS mode', () {
         rule.setContent('<html><body><div>test</div></body></html>');
@@ -75,6 +216,12 @@ void main() {
       test('detect XPath mode', () {
         rule.setContent('<html><body><div>test</div></body></html>');
         expect(rule.getString('xpath://div/text()'), 'test');
+      });
+
+      test('detect mode prefix case-insensitively', () {
+        rule.setContent('<html><body><div>test</div></body></html>');
+        expect(rule.getString('@XPath://div/text()'), 'test');
+        expect(rule.getString('@CSS:div'), 'test');
       });
 
       test('detect JSON mode', () {
@@ -92,6 +239,356 @@ void main() {
       test('get non-existent returns empty', () {
         expect(rule.get('nonExistent'), '');
       });
+
+      test('inline @put stores rule result before parsing remaining rule', () {
+        rule.setContent('''
+          <html>
+            <body>
+              <span id="token">VIP</span>
+              <div class="name">Book VIP</div>
+            </body>
+          </html>
+        ''');
+
+        final result = rule.getString(
+          r'@put:{"token":"#token@text"}.name@text##@get:{token}##',
+        );
+
+        expect(result, 'Book ');
+        expect(rule.get('token'), 'VIP');
+      });
+
+      test('whole @get brace rule reads stored variable', () {
+        rule
+          ..setContent('<html></html>')
+          ..put('token', 'abc');
+
+        expect(rule.getString('@get:{token}'), 'abc');
+        expect(rule.getStringList('@get:{token}'), ['abc']);
+      });
+
+      test(
+        'JS can read book variables and persist java.put values',
+        () {
+          rule
+            ..setContent('')
+            ..setBook({'name': 'Demo', 'variable': '{"custom":"0"}'});
+
+          final result = rule.getString(
+            '@js:var old = book.getVariable("custom"); var globalOld = getVariable("custom"); java.put("custom", "1"); return old + ":" + globalOld + ":" + java.get("custom");',
+          );
+
+          expect(result, '0:0:1');
+          expect(rule.storedVariables['custom'], '1');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test('JS captures scoped source variable writes', () {
+        SourceVariableStore.replaceAll({});
+        rule
+          ..setContent('')
+          ..setSource({'variable': '{"token":"old"}'});
+
+        final result = rule.getString(
+          '@js:var old = source.getVariable("token"); source.putVariable("token", "new"); return old + ":" + source.getVariable("token");',
+        );
+
+        expect(result, 'old:new');
+        expect(rule.storedSourceVariables['token'], 'new');
+        expect(rule.storedVariables['token'], 'new');
+      }, skip: !jsRuntimeAvailable);
+
+      test(
+        'JS source variables are shared across AnalyzeRule instances',
+        () {
+          SourceVariableStore.replaceAll({});
+          final first = AnalyzeRule()
+            ..setContent('')
+            ..setSource({
+              'bookSourceUrl': 'https://example.com',
+              'variable': '{"token":"old"}',
+            });
+
+          final saved = first.getString(
+            '@js:source.putVariable("token", "new"); return source.getVariable("token");',
+          );
+
+          final second = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': 'https://example.com'});
+          final loaded = second.getString(
+            '@js:return source.getVariable("token");',
+          );
+
+          expect(saved, 'new');
+          expect(first.storedSourceVariables, {'token': 'new'});
+          expect(loaded, 'new');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS content bridge exposes src and captures startBrowser',
+        () {
+          rule
+            ..setContent(
+              '<iframe src="/player?url=https%3A%2F%2Fexample.com%2Fv.m3u8"></iframe>',
+            )
+            ..setBook({'name': 'Video'})
+            ..setChapter({'title': 'Episode 1'});
+
+          final result = rule.getString(r'''@js:
+var iframe = src.match(/<iframe[^>]*src="([^"]+)"/);
+var videoUrl = '';
+if (iframe) {
+  var m = iframe[1].match(/[?&]url=([^&]+)/);
+  if (m) videoUrl = decodeURIComponent(m[1]);
+}
+java.startBrowser(videoUrl, book.name + ' - ' + chapter.title);
+return '直链:' + videoUrl;
+''');
+
+          expect(result, '直链:https://example.com/v.m3u8');
+          expect(rule.startBrowserRequests, hasLength(1));
+          expect(
+            rule.startBrowserRequests.first.url,
+            'https://example.com/v.m3u8',
+          );
+          expect(rule.startBrowserRequests.first.title, 'Video - Episode 1');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS browser bridge exposes startBrowserAwait response shape',
+        () {
+          rule.setContent('');
+
+          final result = rule.getString(r'''@js:
+var res = java.startBrowserAwait('https://verify.example.com/captcha', 'Verify', false);
+return res.url + '|' + res.body() + '|' + res.code() + '|' + res.message() + '|' + res.isSuccessful();
+''');
+
+          expect(result, 'https://verify.example.com/captcha||200|OK|true');
+          expect(rule.startBrowserRequests, hasLength(1));
+          expect(
+            rule.startBrowserRequests.first.url,
+            'https://verify.example.com/captcha',
+          );
+          expect(rule.startBrowserRequests.first.title, 'Verify');
+          expect(rule.startBrowserRequests.first.awaitResult, isTrue);
+          expect(rule.startBrowserRequests.first.refetchAfterSuccess, isFalse);
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'pure js tag rule returns evaluated value directly',
+        () {
+          rule.setContent('<div>unused</div>');
+
+          final result = rule.getString('<js>result = "intro text";</js>');
+
+          expect(result, 'intro text');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test('JS java.getString reads current HTML content', () {
+        rule
+          ..setContent('''
+          <html>
+            <body>
+              <div class="page-content">
+                <p>&nbsp;&nbsp;2026年<img src="/toimg/data/3043454467.png"><br><br>正文</p>
+              </div>
+            </body>
+          </html>
+        ''')
+          ..setBook({'name': 'Book'})
+          ..setChapter({'title': 'Chapter'});
+
+        final result = rule.getString(r'''
+          <js>
+          function x(a, b) {
+            result = String(result).replace(a, b);
+          }
+          result = java.getString('.page-content@tag.p.0@html');
+          x(/[\r\n]?[\t ]*<img .+?toimg\/data\/([^\.]+)[^>]+>[\t ]*[\r\n]?/g, "#$1#");
+          "\r\n" + result + "hereispagebreak";
+          </js>
+        ''');
+
+        expect(result, contains('2026年#3043454467#'));
+        expect(result, contains('正文'));
+        expect(result, endsWith('hereispagebreak'));
+      }, skip: !jsRuntimeAvailable);
+
+      test(
+        'pure js tag element list returns virtual chapters',
+        () {
+          rule.setContent('<html></html>');
+
+          final result = rule.getElementHtmlList('<js>[1]</js>');
+
+          expect(result, ['1']);
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test('simple pure js tag element list has a fallback', () {
+        rule.setContent('<html></html>');
+
+        final result = rule.getElementHtmlList('<js>[1]</js>');
+
+        expect(result, ['1']);
+      });
+
+      test(
+        'pure js tag can read injected book in nested field rules',
+        () {
+          rule
+            ..setContent('1')
+            ..setBook({'name': 'Demo Book'});
+
+          final result = rule.getString('<js>book.name</js>');
+
+          expect(result, 'Demo Book');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test('simple pure js tag can read injected book through fallback', () {
+        rule
+          ..setContent('1')
+          ..setBook({'name': 'Demo Book'});
+
+        final result = rule.getString('<js>book.name</js>');
+
+        expect(result, 'Demo Book');
+      });
+
+      test(
+        'simple pure js tag can derive gallery url from baseUrl fallback',
+        () {
+          final rule = AnalyzeRule(
+            baseUrl: 'https://www.wn06.cfd/photos-index-aid-369744.html',
+          )..setContent('1');
+
+          final result = rule.getString('''<js>
+num=String(baseUrl).match(/\\d+.html/)[0].split('.')[0];
+url=String(baseUrl).split(',')[0];
+url.replace('index','gallery');
+</js>''');
+
+          expect(result, 'https://www.wn06.cfd/photos-gallery-aid-369744.html');
+        },
+      );
+
+      test(
+        'JS element list returns JSON items for nested rules',
+        () {
+          rule.setContent('<html></html>');
+
+          final result = rule.getElementHtmlList(
+            '@js:var list = []; list.push({text:"Episode 1", href:"/video/1/2"}); list',
+          );
+
+          expect(result, hasLength(1));
+          final nested = AnalyzeRule()..setContent(result.first);
+          expect(nested.getString('text'), 'Episode 1');
+          expect(nested.getString('href'), '/video/1/2');
+          expect(nested.getString(r'$.text'), 'Episode 1');
+          expect(nested.getString(r'$.href'), '/video/1/2');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS element list supports helper functions before final expression',
+        () {
+          rule.setContent('<html></html>');
+
+          final result = rule.getElementHtmlList(
+            '@js:function name(v) { return "Episode " + v; }\nvar list = [{text:name(2), href:"/video/1/3"}];\nlist',
+          );
+
+          expect(result, hasLength(1));
+          final nested = AnalyzeRule()..setContent(result.first);
+          expect(nested.getString('text'), 'Episode 2');
+          expect(nested.getString('href'), '/video/1/3');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS element list keeps logical operators inside script',
+        () {
+          rule
+            ..setContent(
+              '<div id="grid-0"><a href="/video/1/2">Episode 1</a></div>',
+            )
+            ..setBook({'intro': 'line 0'});
+
+          final result = rule.getElementHtmlList(r'''@js:
+var match = String(book.intro).match(/line (\d+)/);
+var index = (match && match[1]) ? match[1] : '0';
+var ok = (index === '0' || index === '1');
+var list = ok ? [{text:"Episode " + index, href:"/video/1/2"}] : [];
+list
+''');
+
+          expect(result, hasLength(1));
+          final nested = AnalyzeRule()..setContent(result.first);
+          expect(nested.getString('text'), 'Episode 0');
+          expect(nested.getString('href'), '/video/1/2');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS args API keeps values during AnalyzeRule lifecycle',
+        () {
+          SourceArgsStore.replaceAll({});
+          rule.setContent('');
+
+          final saved = rule.getString(
+            '@js:java.saveArgs("token", "abc"); java.saveArgs({page:"2"}); return java.getArgs("token") + ":" + java.getArgs("page");',
+          );
+          final loaded = rule.getString(
+            '@js:return getArgs("token") + ":" + java.getArgs("page");',
+          );
+
+          expect(saved, 'abc:2');
+          expect(loaded, 'abc:2');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'JS args API shares source-scoped values across AnalyzeRule instances',
+        () {
+          SourceArgsStore.replaceAll({});
+          final first = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': 'https://example.com'});
+
+          final saved = first.getString(
+            '@js:java.saveArgs("token", "abc"); return java.getArgs("token");',
+          );
+
+          final second = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': 'https://example.com'});
+          final loaded = second.getString('@js:return getArgs("token");');
+
+          expect(saved, 'abc');
+          expect(first.storedArgs, {'token': 'abc'});
+          expect(loaded, 'abc');
+        },
+        skip: !jsRuntimeAvailable,
+      );
     });
   });
 }

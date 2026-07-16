@@ -1,28 +1,54 @@
-import 'dart:async';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../data/entities/book_source.dart';
 import '../data/dao/cache_dao.dart';
 import '../model/book_content.dart';
 import '../utils/logger.dart';
+import '../utils/source_type_utils.dart';
+
+typedef ChapterContentLoader =
+    Future<String?> Function(
+      BookSource source,
+      Book book,
+      BookChapter chapter,
+      CacheDao? cacheDao,
+      String? nextChapterUrl,
+    );
 
 class ChapterPreloader {
+  ChapterPreloader([this._contentLoader]);
+
   int _maxPreloadCount = 3;
   static const int _maxCacheSize = 10;
 
   final Map<String, String> _contentCache = {};
   final Map<String, DateTime> _cacheTimestamps = {};
   final Set<String> _loadingUrls = {};
+  final ChapterContentLoader? _contentLoader;
+  Future<void> _preloadQueue = Future<void>.value();
+  int _preloadGeneration = 0;
 
   BookSource? _source;
   Book? _book;
   CacheDao? _cacheDao;
+  Future<void> Function(Map<String, String> variables)?
+  _onSourceVariablesStored;
+  bool _preloadDisabled = false;
 
-  void configure({required BookSource source, required Book book, CacheDao? cacheDao, int preloadCount = 3}) {
+  void configure({
+    required BookSource source,
+    required Book book,
+    CacheDao? cacheDao,
+    int preloadCount = 3,
+    Future<void> Function(Map<String, String> variables)?
+    onSourceVariablesStored,
+  }) {
     _source = source;
     _book = book;
     _cacheDao = cacheDao;
-    _maxPreloadCount = preloadCount.clamp(1, 10);
+    _onSourceVariablesStored = onSourceVariablesStored;
+    _maxPreloadCount = preloadCount.clamp(0, 10);
+    _preloadDisabled = SourceTypeUtils.isVideoBook(book: book, source: source);
   }
 
   Future<String?> getContent(BookChapter chapter) async {
@@ -41,19 +67,32 @@ class ChapterPreloader {
     return await _fetchAndCache(chapter);
   }
 
-  Future<String?> _fetchAndCache(BookChapter chapter) async {
+  Future<String?> _fetchAndCache(
+    BookChapter chapter, {
+    String? nextChapterUrl,
+  }) async {
     if (_source == null || _book == null) return null;
 
     final cacheKey = chapter.url;
     _loadingUrls.add(cacheKey);
 
     try {
-      final content = await BookContentService.getContent(
-        source: _source!,
-        book: _book!,
-        chapter: chapter,
-        cacheDao: _cacheDao,
-      );
+      final content = _contentLoader != null
+          ? await _contentLoader(
+              _source!,
+              _book!,
+              chapter,
+              _cacheDao,
+              nextChapterUrl,
+            )
+          : await BookContentService.getContent(
+              source: _source!,
+              book: _book!,
+              chapter: chapter,
+              cacheDao: _cacheDao,
+              nextChapterUrl: nextChapterUrl,
+              onSourceVariablesStored: _onSourceVariablesStored,
+            );
 
       if (content != null && content.isNotEmpty) {
         _addToCache(cacheKey, content);
@@ -79,7 +118,9 @@ class ChapterPreloader {
       final sortedKeys = _cacheTimestamps.entries.toList()
         ..sort((a, b) => a.value.compareTo(b.value));
 
-      final keysToRemove = sortedKeys.take(_contentCache.length - _maxCacheSize + 1);
+      final keysToRemove = sortedKeys.take(
+        _contentCache.length - _maxCacheSize + 1,
+      );
       for (final entry in keysToRemove) {
         _contentCache.remove(entry.key);
         _cacheTimestamps.remove(entry.key);
@@ -87,8 +128,46 @@ class ChapterPreloader {
     }
   }
 
-  Future<void> preloadNextChapters(List<BookChapter> chapters, int currentIndex) async {
+  Future<void> preloadNextChapters(
+    List<BookChapter> chapters,
+    int currentIndex,
+  ) {
+    final generation = ++_preloadGeneration;
+    final previousTask = _preloadQueue;
+    final task = () async {
+      try {
+        await previousTask;
+      } catch (e) {
+        Logger.warning('等待上一批预加载任务失败', tag: 'Preload', error: e);
+      }
+      if (generation != _preloadGeneration) return;
+      await _runPreloadNextChapters(chapters, currentIndex, generation);
+    }();
+    _preloadQueue = task;
+    return task;
+  }
+
+  Future<void> _runPreloadNextChapters(
+    List<BookChapter> chapters,
+    int currentIndex,
+    int generation,
+  ) async {
     if (_source == null || _book == null) return;
+    if (_preloadDisabled ||
+        SourceTypeUtils.isVideoBook(
+          book: _book!,
+          source: _source,
+          chapter: currentIndex >= 0 && currentIndex < chapters.length
+              ? chapters[currentIndex]
+              : null,
+        )) {
+      Logger.module(
+        'preload',
+        '跳过视频源正文预加载: chapter=$currentIndex',
+        tag: 'Preload',
+      );
+      return;
+    }
 
     final startIndex = currentIndex + 1;
     final endIndex = (startIndex + _maxPreloadCount).clamp(0, chapters.length);
@@ -98,6 +177,10 @@ class ChapterPreloader {
     int loadingCount = 0;
 
     for (var i = startIndex; i < endIndex; i++) {
+      if (generation != _preloadGeneration) {
+        Logger.module('preload', '停止过期的章节预加载任务', tag: 'Preload');
+        break;
+      }
       final chapter = chapters[i];
       if (chapter.isVolume) continue; // 跳过卷标题
 
@@ -109,14 +192,26 @@ class ChapterPreloader {
         loadingCount++;
       } else {
         newCount++;
-        unawaited(_fetchAndCache(chapter));
+        await _fetchAndCache(
+          chapter,
+          nextChapterUrl: _nextReadableChapterUrl(chapters, i),
+        );
       }
     }
 
-    Logger.module('preload', '章节 $currentIndex → 预加载范围 [$startIndex-$endIndex), 新=$newCount, 缓存=$cachedCount, 加载中=$loadingCount', tag: 'Preload');
+    Logger.module(
+      'preload',
+      '章节 $currentIndex → 预加载范围 [$startIndex-$endIndex), 新=$newCount, 缓存=$cachedCount, 加载中=$loadingCount',
+      tag: 'Preload',
+    );
+  }
+
+  void cancelPendingPreloads() {
+    _preloadGeneration++;
   }
 
   void clearCache() {
+    cancelPendingPreloads();
     _contentCache.clear();
     _cacheTimestamps.clear();
     _loadingUrls.clear();
@@ -148,6 +243,16 @@ class ChapterPreloader {
     return _contentCache.containsKey(chapter.url);
   }
 
+  String? _nextReadableChapterUrl(List<BookChapter> chapters, int from) {
+    for (var i = from + 1; i < chapters.length; i++) {
+      final chapter = chapters[i];
+      if (chapter.isVolume) continue;
+      final url = chapter.url.trim();
+      if (url.isNotEmpty) return url;
+    }
+    return null;
+  }
+
   // ===== 批量缓存 =====
 
   bool _batchCancelled = false;
@@ -166,9 +271,22 @@ class ChapterPreloader {
     required int start,
     required int end,
     required CacheDao cacheDao,
-    void Function(int current, int total, int skipped, int downloaded, int failed)? onProgress,
+    void Function(
+      int current,
+      int total,
+      int skipped,
+      int downloaded,
+      int failed,
+    )?
+    onProgress,
   }) async {
     if (_source == null || _book == null) return;
+    if (_preloadDisabled ||
+        SourceTypeUtils.isVideoBook(book: _book!, source: _source)) {
+      Logger.info('视频源不执行正文批量缓存', tag: 'Cache');
+      onProgress?.call(0, 0, 0, 0, 0);
+      return;
+    }
 
     _batchCancelled = false;
     final total = end - start + 1;
@@ -192,7 +310,10 @@ class ChapterPreloader {
       }
 
       // 检查持久化缓存是否已存在
-      final cacheKey = BookContentService.contentCacheKey(_book!.bookUrl, chapter.url);
+      final cacheKey = BookContentService.contentCacheKey(
+        _book!.bookUrl,
+        chapter.url,
+      );
       final existing = await cacheDao.getCacheValue(cacheKey);
       if (existing != null && existing.isNotEmpty) {
         skipped++;
@@ -206,6 +327,8 @@ class ChapterPreloader {
           book: _book!,
           chapter: chapter,
           cacheDao: cacheDao,
+          nextChapterUrl: _nextReadableChapterUrl(chapters, i),
+          onSourceVariablesStored: _onSourceVariablesStored,
         );
         if (content != null && content.isNotEmpty) {
           downloaded++;
@@ -222,6 +345,9 @@ class ChapterPreloader {
       onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
     }
 
-    Logger.info('批量缓存完成: skipped=$skipped, downloaded=$downloaded, failed=$failed', tag: 'Cache');
+    Logger.info(
+      '批量缓存完成: skipped=$skipped, downloaded=$downloaded, failed=$failed',
+      tag: 'Cache',
+    );
   }
 }

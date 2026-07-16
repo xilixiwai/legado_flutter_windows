@@ -1,5 +1,3 @@
-import 'dart:math';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'page_delegate.dart';
 
@@ -88,7 +86,7 @@ class SimulationDelegate extends SlidePageDelegate {
 
   void _drawPageCurl(Canvas canvas, Size size, double dx, bool isForward) {
     final shadowPaint = Paint()
-      ..color = Colors.black.withOpacity(0.3)
+      ..color = Colors.black.withValues(alpha: 0.3)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
 
     final curlWidth = dx * 0.3;
@@ -107,7 +105,7 @@ class SimulationDelegate extends SlidePageDelegate {
 
       // 绘制卷曲效果
       final curlPaint = Paint()
-        ..color = Colors.white.withOpacity(0.8)
+        ..color = Colors.white.withValues(alpha: 0.8)
         ..style = PaintingStyle.fill;
 
       final curlPath = Path()
@@ -134,7 +132,7 @@ class SimulationDelegate extends SlidePageDelegate {
 
       // 绘制卷曲效果
       final curlPaint = Paint()
-        ..color = Colors.white.withOpacity(0.8)
+        ..color = Colors.white.withValues(alpha: 0.8)
         ..style = PaintingStyle.fill;
 
       final curlPath = Path()

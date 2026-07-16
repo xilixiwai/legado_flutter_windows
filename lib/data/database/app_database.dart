@@ -1,9 +1,9 @@
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
 import 'dart:io';
 
 import '../../utils/path_utils.dart';
+import '../../utils/logger.dart';
 import 'tables/books_table.dart';
 import 'tables/book_groups_table.dart';
 import 'tables/book_sources_table.dart';
@@ -61,12 +61,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
+          await _ensureBookGroupsIsSystemColumn();
           await _insertDefaultGroups();
           await _createBookTocRulesTable();
           await _createBookGroupRelationsTable();
@@ -161,14 +162,112 @@ class AppDatabase extends _$AppDatabase {
               if (!e.toString().contains('duplicate column')) rethrow;
             }
           }
+          if (from < 11) {
+            await _migrateToV11(m);
+          }
+          if (from < 12) {
+            await _migrateToV12(m);
+          }
+          if (from < 13) {
+            await _migrateToV13();
+          }
+          if (from < 14) {
+            await _ensureV14Columns();
+          }
         },
         beforeOpen: (details) async {
+          await _ensureBookGroupsIsSystemColumn();
           await _insertDefaultGroups();
           await _createBookTocRulesTable();
           await _createBookGroupRelationsTable();
           await _ensureGroupRelationIndexes();
+          await _ensureV11Columns();
+          await _ensureV12Columns();
+          await _ensureV13Columns();
+          await _ensureV14Columns();
         },
       );
+
+  Future<void> _migrateToV11(Migrator m) async {
+    Future<void> addColumn(TableInfo table, GeneratedColumn column) async {
+      try {
+        await m.addColumn(table, column);
+      } catch (e) {
+        if (!e.toString().contains('duplicate column')) rethrow;
+      }
+    }
+
+    await addColumn(replaceRules, replaceRules.scopeTitle);
+    await addColumn(replaceRules, replaceRules.scopeContent);
+    await addColumn(replaceRules, replaceRules.excludeScope);
+    await addColumn(replaceRules, replaceRules.timeoutMillisecond);
+    await addColumn(txtTocRules, txtTocRules.sourceId);
+    await addColumn(txtTocRules, txtTocRules.example);
+    await addColumn(txtTocRules, txtTocRules.serialNumber);
+  }
+
+  Future<void> _ensureV11Columns() async {
+    final statements = [
+      'ALTER TABLE replace_rules ADD COLUMN scope_title INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE replace_rules ADD COLUMN scope_content INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE replace_rules ADD COLUMN exclude_scope TEXT',
+      'ALTER TABLE replace_rules ADD COLUMN timeout_millisecond INTEGER NOT NULL DEFAULT 3000',
+      'ALTER TABLE txt_toc_rules ADD COLUMN source_id INTEGER',
+      'ALTER TABLE txt_toc_rules ADD COLUMN example TEXT',
+      'ALTER TABLE txt_toc_rules ADD COLUMN serial_number INTEGER NOT NULL DEFAULT 0',
+    ];
+    for (final statement in statements) {
+      try {
+        await customStatement(statement);
+      } catch (e) {
+        if (!e.toString().contains('duplicate column')) rethrow;
+      }
+    }
+  }
+
+  Future<void> _migrateToV12(Migrator m) async {
+    try {
+      await m.addColumn(bookSources, bookSources.variable);
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  Future<void> _migrateToV13() async {
+    await _ensureBookGroupsIsSystemColumn();
+  }
+
+  Future<void> _ensureV12Columns() async {
+    try {
+      await customStatement('ALTER TABLE book_sources ADD COLUMN variable TEXT');
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  Future<void> _ensureV13Columns() async {
+    await _ensureBookGroupsIsSystemColumn();
+  }
+
+  Future<void> _ensureV14Columns() async {
+    try {
+      await customStatement(
+        'ALTER TABLE subscription_sources ADD COLUMN login_check_js TEXT',
+      );
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  Future<void> _ensureBookGroupsIsSystemColumn() async {
+    try {
+      await customStatement(
+        'ALTER TABLE book_groups ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0'
+      );
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
 
   Future<void> _createBookTocRulesTable() async {
     await customStatement('''
@@ -307,7 +406,7 @@ class AppDatabase extends _$AppDatabase {
     final defaultGroups = [
       BookGroupsCompanion.insert(groupId: const Value(-1), groupName: const Value('全部')),
       BookGroupsCompanion.insert(groupId: const Value(-2), groupName: const Value('本地')),
-      BookGroupsCompanion.insert(groupId: const Value(-3), groupName: const Value('音频')),
+      BookGroupsCompanion.insert(groupId: const Value(-3), groupName: const Value('音视频')),
       BookGroupsCompanion.insert(groupId: const Value(-4), groupName: const Value('网络未分组')),
       BookGroupsCompanion.insert(groupId: const Value(-5), groupName: const Value('本地未分组')),
       BookGroupsCompanion.insert(groupId: const Value(-11), groupName: const Value('更新失败')),
@@ -327,7 +426,7 @@ LazyDatabase _openConnection() {
     // 使用项目目录
     await PathUtils.ensureDirectories();
     final file = File(PathUtils.dbPath);
-    print('[Database] 数据库路径: ${file.path}');
+    LogHelper.info('[Database] 数据库路径: ${file.path}');
     return NativeDatabase.createInBackground(file);
   });
 }

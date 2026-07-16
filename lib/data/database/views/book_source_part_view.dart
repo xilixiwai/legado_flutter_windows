@@ -7,5 +7,5 @@ part 'book_source_part_view.g.dart';
 @DriftAccessor(tables: [BookSources])
 class BookSourcePartView extends DatabaseAccessor<AppDatabase>
     with _$BookSourcePartViewMixin {
-  BookSourcePartView(AppDatabase db) : super(db);
+  BookSourcePartView(super.db);
 }

@@ -36,7 +36,6 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
       final dao = TxtTocRuleDao(db);
       final rules = await dao.getAllTxtTocRules();
       if (!mounted) return;
-      rules.sort((a, b) => a.name.compareTo(b.name));
       setState(() {
         _rules = rules;
         _loading = false;
@@ -79,6 +78,9 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
     String? rule,
     bool isEnabled = true,
     String? scope,
+    int? sourceId,
+    String? example,
+    int serialNumber = 0,
     String? originalName,
   }) async {
     try {
@@ -95,6 +97,9 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
         rule: Value(rule),
         isEnabled: Value(isEnabled),
         scope: Value(scope),
+        sourceId: Value(sourceId),
+        example: Value(example),
+        serialNumber: Value(serialNumber),
       ));
 
       await _loadRules();
@@ -113,12 +118,15 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
       context: context,
       builder: (ctx) => _TxtTocRuleEditorDialog(
         existing: existing,
-        onSave: (name, rule, enabled, scope, originalName) {
+        onSave: (name, rule, enabled, scope, sourceId, example, serialNumber, originalName) {
           _saveRule(
             name: name,
             rule: rule,
             isEnabled: enabled,
             scope: scope,
+            sourceId: sourceId,
+            example: example,
+            serialNumber: serialNumber,
             originalName: originalName,
           );
         },
@@ -237,11 +245,17 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
           }
           // 兼容原项目格式：字段名 enable -> isEnabled
           final enable = (map['enable'] as bool?) ?? (map['isEnabled'] as bool?) ?? true;
+          final serialNumber = (map['serialNumber'] as num?)?.toInt() ?? successCount;
+          final sourceId = (map['sourceId'] as num?)?.toInt() ?? (map['id'] as num?)?.toInt();
+          final example = map['example'] as String?;
 
           rulesToImport.add(TxtTocRulesCompanion(
             name: Value(name),
             rule: Value(rule),
             isEnabled: Value(enable),
+            sourceId: Value(sourceId),
+            example: Value(example),
+            serialNumber: Value(serialNumber),
           ));
           successCount++;
         } catch (e) {
@@ -283,9 +297,9 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
         'name': rule.name,
         'rule': rule.rule ?? '',
         'enable': rule.isEnabled,
-        'example': '',
-        'serialNumber': 0,
-        'id': -1,
+        'example': rule.example ?? '',
+        'serialNumber': rule.serialNumber,
+        'id': rule.sourceId ?? -1,
       }).toList();
 
       final jsonString = const JsonEncoder.withIndent('  ').convert(jsonList);
@@ -428,9 +442,8 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
         Expanded(
           child: ReorderableListView.builder(
             itemCount: _rules.length,
-            onReorder: (oldIndex, newIndex) {
+            onReorderItem: (oldIndex, newIndex) {
               setState(() {
-                if (newIndex > oldIndex) newIndex--;
                 final item = _rules.removeAt(oldIndex);
                 _rules.insert(newIndex, item);
               });
@@ -490,7 +503,7 @@ class _RuleListTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontFamily: 'monospace',
-                  color: theme.colorScheme.primary.withOpacity(0.7),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.7),
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -547,7 +560,16 @@ class _RuleListTile extends StatelessWidget {
 /// 规则编辑对话框
 class _TxtTocRuleEditorDialog extends StatefulWidget {
   final TxtTocRule? existing;
-  final void Function(String name, String rule, bool enabled, String? scope, String? originalName) onSave;
+  final void Function(
+    String name,
+    String rule,
+    bool enabled,
+    String? scope,
+    int? sourceId,
+    String? example,
+    int serialNumber,
+    String? originalName,
+  ) onSave;
 
   const _TxtTocRuleEditorDialog({
     this.existing,
@@ -562,6 +584,7 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _ruleController;
   late final TextEditingController _testController;
+  late final TextEditingController _serialController;
   bool _isEnabled = true;
   String? _validationError;
   String? _testResult;
@@ -571,7 +594,10 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
     super.initState();
     _nameController = TextEditingController(text: widget.existing?.name ?? '');
     _ruleController = TextEditingController(text: widget.existing?.rule ?? '');
-    _testController = TextEditingController();
+    _testController = TextEditingController(text: widget.existing?.example ?? '');
+    _serialController = TextEditingController(
+      text: '${widget.existing?.serialNumber ?? 0}',
+    );
     _isEnabled = widget.existing?.isEnabled ?? true;
   }
 
@@ -580,6 +606,7 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
     _nameController.dispose();
     _ruleController.dispose();
     _testController.dispose();
+    _serialController.dispose();
     super.dispose();
   }
 
@@ -607,6 +634,9 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
       rule,
       _isEnabled,
       null,
+      widget.existing?.sourceId,
+      _testController.text.trim().isNotEmpty ? _testController.text.trim() : null,
+      int.tryParse(_serialController.text.trim()) ?? widget.existing?.serialNumber ?? 0,
       widget.existing?.name,
     );
     Navigator.pop(context);
@@ -671,6 +701,17 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
                 helperMaxLines: 2,
               ),
               maxLines: 2,
+            ),
+            const SizedBox(height: 16),
+
+            TextField(
+              controller: _serialController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: '排序号',
+                hintText: '数值越小越靠前',
+                border: OutlineInputBorder(),
+              ),
             ),
             const SizedBox(height: 16),
 

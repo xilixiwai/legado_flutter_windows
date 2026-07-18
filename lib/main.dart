@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 
 import 'config/app_constants.dart';
+import 'config/app_version.dart';
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
 import 'ui/reader/lyrics_overlay.dart';
@@ -699,7 +700,7 @@ class _MainPageState extends State<MainPage> {
           children: [
             Text('Legado 阅读 Windows 桌面版'),
             SizedBox(height: 8),
-            Text('版本: 1.0.0'),
+            Text('版本: ${AppVersion.displayVersion}'),
             SizedBox(height: 8),
             Text('基于 Flutter 构建'),
           ],

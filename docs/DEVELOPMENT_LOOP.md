@@ -10,6 +10,7 @@
 - 不为普通备份新建分支，默认使用当前备份分支。
 - 兼容源项目时以 `D:\BigModel\legado-beta` 为主要参考。
 - 不删除用户已有改动，不做无关重构。
+- 每次形成可交付的修改时，都必须按 `docs/VERSIONING.md` 更新版本号和 `CHANGELOG.md`，再提交、推送。
 
 ## 编码与文本读取循环
 
@@ -147,6 +148,8 @@ dart format path/to/file.dart
 ## Git 备份循环
 
 每次修改后执行：
+
+> 版本更新先于提交：按 `docs/VERSIONING.md` 递增 `pubspec.yaml` 的 build number，更新 `lib/config/app_version.dart` 与 `CHANGELOG.md`；版本同步测试必须通过。
 
 1. `git status --short`
 2. `git diff --stat`

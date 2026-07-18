@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../config/app_constants.dart';
+import '../../config/app_version.dart';
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../data/database/app_database.dart';
@@ -481,7 +482,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 leading: const Icon(Icons.info),
                 title: const Text('版本'),
-                subtitle: const Text('1.0.0'),
+                subtitle: const Text(AppVersion.displayVersion),
               ),
               ListTile(
                 leading: const Icon(Icons.code),

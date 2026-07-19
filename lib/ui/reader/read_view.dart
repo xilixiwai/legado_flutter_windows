@@ -29,6 +29,7 @@ class ReadView extends StatefulWidget {
   final VoidCallback? onUserInteraction;
   final Function(int lineIndex)? onLineTap;
   final Function(String selectedText)? onSearch;
+  final FutureOr<void> Function()? onReplaceRulesChanged;
 
   /// 搜索关键词（持久高亮）
   final String? searchKeyword;
@@ -57,6 +58,7 @@ class ReadView extends StatefulWidget {
     this.onUserInteraction,
     this.onLineTap,
     this.onSearch,
+    this.onReplaceRulesChanged,
     this.searchKeyword,
     this.searchHitStartOffset,
     this.searchHitEndOffset,
@@ -892,17 +894,22 @@ class _ReadViewState extends State<ReadView>
               _ToolbarButton(
                 icon: Icons.find_replace,
                 tooltip: '添加到替换规则',
-                onPressed: () {
+                onPressed: () async {
                   if (_selectedText != null && _selectedText!.isNotEmpty) {
                     final text = _selectedText!;
                     _dismissToolbar();
-                    Navigator.push(
-                      context,
+                    final changed = await Navigator.of(context).push<bool>(
                       MaterialPageRoute(
                         builder: (_) =>
                             ReplaceRuleEditPage(initialPattern: text),
                       ),
                     );
+                    if (changed == true && mounted) {
+                      final callback = widget.onReplaceRulesChanged;
+                      if (callback != null) {
+                        await Future.sync(callback);
+                      }
+                    }
                   }
                 },
               ),
@@ -1035,25 +1042,9 @@ class _ScrollPreviewPainter extends CustomPainter {
   }
 
   double _stackedPageOffset(Size size, double dy) {
-    final gap = config.actualLineHeight * 0.55;
-    if (isForward) {
-      final contentHeight = _pageContentHeight(fromPage);
-      return (contentHeight + gap - dy)
-          .clamp(-size.height, size.height)
-          .toDouble();
-    }
-    final previousHeight = _pageContentHeight(toPage);
-    return (-previousHeight - gap - dy)
+    return (isForward ? size.height - dy : -size.height - dy)
         .clamp(-size.height, size.height)
         .toDouble();
-  }
-
-  double _pageContentHeight(TextPage page) {
-    if (page.lines.isEmpty) return 0;
-    return page.lines.fold<double>(
-      0,
-      (height, line) => height + line.topSpacing + line.lineHeight,
-    );
   }
 
   @override

@@ -361,7 +361,7 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
         ).showSnackBar(const SnackBar(content: Text('规则已添加')));
       }
       if (!mounted) return;
-      Navigator.pop(context);
+      Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

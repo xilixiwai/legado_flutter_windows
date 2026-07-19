@@ -2784,7 +2784,19 @@ class _ReadPageState extends State<ReadPage> {
           _navSearchKeyword = text;
         });
       },
+      onReplaceRulesChanged: _refreshCurrentChapterAfterReplaceRulesChanged,
     );
+  }
+
+  Future<void> _refreshCurrentChapterAfterReplaceRulesChanged() async {
+    if (!mounted || _isLoading || _chapterCount == 0) return;
+
+    final currentOffset = _currentPageStartOffset();
+    if (currentOffset != null) {
+      _chapterStartOffsets[_currentChapterIndex] = currentOffset;
+    }
+    _boundaryPreviewPages.clear();
+    await _loadChapterContent();
   }
 
   Widget _buildTopBar() {

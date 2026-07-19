@@ -213,6 +213,52 @@ void main() {
       expect(nextCount, 1);
     });
 
+    testWidgets('scroll mode paints the following page while idle', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildReadView(
+          nextPage: _page('next'),
+          flipStyle: PageFlipStyle.scroll,
+        ),
+      );
+
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byType(ReadView),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+
+      expect(paint.painter.runtimeType.toString(), '_ScrollPreviewPainter');
+    });
+
+    testWidgets('idle scroll resolves the next chapter boundary page', (
+      tester,
+    ) async {
+      var resolverCalls = 0;
+
+      await tester.pumpWidget(
+        _buildReadView(
+          flipStyle: PageFlipStyle.scroll,
+          resolveNextBoundaryPage: () async {
+            resolverCalls++;
+            return _page('next chapter');
+          },
+        ),
+      );
+      await tester.pump();
+
+      expect(resolverCalls, 1);
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byType(ReadView),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+      expect(paint.painter.runtimeType.toString(), '_ScrollPreviewPainter');
+    });
+
     testWidgets('upward scroll prepares the page before the previous page', (
       tester,
     ) async {
@@ -298,6 +344,7 @@ Widget _buildReadView({
   PageTurnCallback? onPreviousPage,
   TextPage? nextPage,
   TextPage? previousPage,
+  BoundaryPageResolver? resolveNextBoundaryPage,
   BoundaryPageResolver? resolvePreviousSecondaryBoundaryPage,
   PageFlipStyle flipStyle = PageFlipStyle.slide,
   VoidCallback? onUserInteraction,
@@ -312,6 +359,7 @@ Widget _buildReadView({
           page: page ?? _page('current'),
           nextPage: nextPage,
           previousPage: previousPage,
+          resolveNextBoundaryPage: resolveNextBoundaryPage,
           resolvePreviousSecondaryBoundaryPage:
               resolvePreviousSecondaryBoundaryPage,
           config: ReadConfig(flipStyle: flipStyle),

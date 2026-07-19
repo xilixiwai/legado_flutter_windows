@@ -125,6 +125,9 @@ class _ReadViewState extends State<ReadView>
   double _scrollVisualOffset = 0;
   TextPage? _scrollPreviewPage;
   TextPage? _scrollSecondaryPreviewPage;
+  TextPage? _idleScrollNextPage;
+  TextPage? _idleScrollSecondaryPage;
+  int _idleScrollRequest = 0;
   bool _scrollPreviewForward = true;
   bool _selectionOnScrollPreviewPage = false;
 
@@ -153,6 +156,9 @@ class _ReadViewState extends State<ReadView>
         _onAnimComplete();
       }
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_prepareIdleScrollPages());
+    });
   }
 
   @override
@@ -167,6 +173,40 @@ class _ReadViewState extends State<ReadView>
     if (oldWidget.page != widget.page ||
         oldWidget.flipStyle != widget.flipStyle) {
       _resetScrollPreview();
+      _idleScrollNextPage = null;
+      _idleScrollSecondaryPage = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_prepareIdleScrollPages());
+      });
+    }
+  }
+
+  Future<void> _prepareIdleScrollPages() async {
+    if (widget.flipStyle != PageFlipStyle.scroll) return;
+    final request = ++_idleScrollRequest;
+    final currentPage = widget.page;
+
+    try {
+      final nextPage =
+          widget.nextPage ?? await widget.resolveNextBoundaryPage?.call();
+      if (nextPage == null) return;
+      final secondaryPage =
+          widget.nextNextPage ??
+          await widget.resolveNextSecondaryBoundaryPage?.call();
+      if (!mounted ||
+          request != _idleScrollRequest ||
+          widget.page != currentPage ||
+          widget.flipStyle != PageFlipStyle.scroll ||
+          (_idleScrollNextPage == nextPage &&
+              _idleScrollSecondaryPage == secondaryPage)) {
+        return;
+      }
+      setState(() {
+        _idleScrollNextPage = nextPage;
+        _idleScrollSecondaryPage = secondaryPage;
+      });
+    } catch (error) {
+      LogHelper.warning('[滚动] 静止页预览失败', error: error);
     }
   }
 
@@ -883,6 +923,34 @@ class _ReadViewState extends State<ReadView>
         selectionOnPreviewPage: _selectionOnScrollPreviewPage,
         searchHighlightVersion: widget.searchHighlightVersion,
       );
+    }
+
+    if (widget.flipStyle == PageFlipStyle.scroll) {
+      final nextPage = widget.nextPage ?? _idleScrollNextPage;
+      if (nextPage != null) {
+        return _ScrollPreviewPainter(
+          fromPage: widget.page,
+          toPage: nextPage,
+          secondaryPage: widget.nextNextPage ?? _idleScrollSecondaryPage,
+          config: widget.config,
+          backgroundImage: widget.backgroundImage,
+          offset: 0,
+          isForward: true,
+          currentLineIndex: _currentLineIndex,
+          searchKeyword: widget.searchKeyword,
+          searchHitStartOffset: widget.searchHitStartOffset,
+          searchHitEndOffset: widget.searchHitEndOffset,
+          pageStartOffset: widget.pageStartOffset,
+          selectionStartLine: _selStartLine,
+          selectionStartChar: _selStartChar,
+          selectionEndLine: _selEndLine,
+          selectionEndChar: _selEndChar,
+          selectionColor: (_selStartLine != null && _selEndLine != null)
+              ? Colors.blue.withValues(alpha: 0.3)
+              : null,
+          searchHighlightVersion: widget.searchHighlightVersion,
+        );
+      }
     }
 
     if (_isAnimating && _animFromPage != null && _animToPage != null) {

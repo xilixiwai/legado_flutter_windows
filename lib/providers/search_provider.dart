@@ -25,6 +25,7 @@ class SearchProvider extends ChangeNotifier {
   int _currentPage = 1;
   int _searchGeneration = 0;
   String? _errorMessage;
+  bool _isDisposed = false;
 
   SearchProvider(this._database) {
     _keywordDao = SearchKeywordDao(_database);
@@ -40,12 +41,18 @@ class SearchProvider extends ChangeNotifier {
   bool get hasMore => _hasMore;
   String? get errorMessage => _errorMessage;
 
+  bool _isActive(int generation) =>
+      !_isDisposed && generation == _searchGeneration;
+
   Future<void> _loadSearchHistory() async {
+    if (_isDisposed) return;
     try {
       final keywords = await _keywordDao.getRecentSearchKeywords(20);
+      if (_isDisposed) return;
       _searchHistory = keywords.map((k) => k.word).toList();
       notifyListeners();
     } catch (e) {
+      if (_isDisposed) return;
       LogHelper.error('加载搜索历史失败', error: e);
     }
   }
@@ -55,7 +62,7 @@ class SearchProvider extends ChangeNotifier {
     required String keyword,
     bool isNewSearch = true,
   }) async {
-    if (keyword.isEmpty) return;
+    if (_isDisposed || keyword.isEmpty) return;
     LogHelper.info(
       '[SearchProvider] search called: keyword=$keyword, sources=${sources.length}, isNewSearch=$isNewSearch',
     );
@@ -74,12 +81,14 @@ class SearchProvider extends ChangeNotifier {
 
     try {
       // 保存搜索关键词
+      if (!_isActive(generation)) return;
       await _keywordDao.updateSearchKeywordUsage(keyword);
+      if (!_isActive(generation)) return;
       await _loadSearchHistory();
-      if (generation != _searchGeneration) return;
+      if (!_isActive(generation)) return;
 
       final sourcesToUse = await _withLatestSourceVariables(sources);
-      if (generation != _searchGeneration) return;
+      if (!_isActive(generation)) return;
 
       // 执行搜索
       final results = await WebBook.searchBookFromMultipleSources(
@@ -88,7 +97,7 @@ class SearchProvider extends ChangeNotifier {
         page: _currentPage,
         onSourceVariablesStored: _persistSourceVariables,
       );
-      if (generation != _searchGeneration) return;
+      if (!_isActive(generation)) return;
 
       // 构建源权重映射
       final sourceWeights = <String, int>{};
@@ -116,11 +125,11 @@ class SearchProvider extends ChangeNotifier {
       _hasMore = results.isNotEmpty;
       _currentPage++;
     } catch (e) {
-      if (generation != _searchGeneration) return;
+      if (!_isActive(generation)) return;
       _errorMessage = '搜索失败: $e';
       LogHelper.error('搜索失败', error: e);
     } finally {
-      if (generation == _searchGeneration) {
+      if (_isActive(generation)) {
         _isSearching = false;
         notifyListeners();
       }
@@ -128,7 +137,9 @@ class SearchProvider extends ChangeNotifier {
   }
 
   Future<void> loadMore({required List<BookSource> sources}) async {
-    if (_isSearching || !_hasMore || _currentKeyword.isEmpty) return;
+    if (_isDisposed || _isSearching || !_hasMore || _currentKeyword.isEmpty) {
+      return;
+    }
 
     await search(
       sources: sources,
@@ -138,6 +149,7 @@ class SearchProvider extends ChangeNotifier {
   }
 
   void clearResults() {
+    if (_isDisposed) return;
     _searchGeneration++;
     _searchResults.clear();
     _currentKeyword = '';
@@ -149,20 +161,26 @@ class SearchProvider extends ChangeNotifier {
   }
 
   Future<void> deleteHistoryItem(String keyword) async {
+    if (_isDisposed) return;
     _searchHistory.remove(keyword);
     await _keywordDao.deleteSearchKeywordByWord(keyword);
+    if (_isDisposed) return;
     notifyListeners();
   }
 
   Future<void> clearHistory() async {
+    if (_isDisposed) return;
     _searchHistory.clear();
     await _keywordDao.deleteAllSearchKeywords();
+    if (_isDisposed) return;
     notifyListeners();
   }
 
   Future<List<SearchBook>> getSearchBooksByOrigin(String origin) async {
+    if (_isDisposed) return const [];
     try {
       final dbBooks = await _searchBookDao.getSearchBooksByOrigin(origin);
+      if (_isDisposed) return const [];
       return dbBooks
           .map(
             (db) => SearchBook(
@@ -185,15 +203,18 @@ class SearchProvider extends ChangeNotifier {
           )
           .toList();
     } catch (e) {
+      if (_isDisposed) return const [];
       LogHelper.error('查询搜索书籍失败', error: e);
       return [];
     }
   }
 
   Future<void> saveSearchBook(SearchBook book) async {
+    if (_isDisposed) return;
     try {
       await _searchBookDao.insertSearchBook(_toCompanion(book));
     } catch (e) {
+      if (_isDisposed) return;
       LogHelper.error('保存搜索书籍失败', error: e);
     }
   }
@@ -202,11 +223,12 @@ class SearchProvider extends ChangeNotifier {
     BookSource source,
     Map<String, String> variables,
   ) async {
-    if (variables.isEmpty) return;
+    if (_isDisposed || variables.isEmpty) return;
     try {
       final latest = await _bookSourceDao.getBookSourceByUrl(
         source.bookSourceUrl,
       );
+      if (_isDisposed) return;
       final merged = SourceVariableUtils.merge(
         latest?.variable ?? source.variable,
         variables,
@@ -215,10 +237,12 @@ class SearchProvider extends ChangeNotifier {
         source.bookSourceUrl,
         merged,
       );
+      if (_isDisposed) return;
       LogHelper.debug(
         '[SearchProvider] 已持久化书源变量: ${source.bookSourceName}, keys=${variables.keys.toList()}',
       );
     } catch (e) {
+      if (_isDisposed) return;
       LogHelper.warning(
         '[SearchProvider] 持久化书源变量失败: ${source.bookSourceUrl}',
         error: e,
@@ -231,18 +255,28 @@ class SearchProvider extends ChangeNotifier {
   ) async {
     final updated = <BookSource>[];
     for (final source in sources) {
+      if (_isDisposed) return updated;
       try {
         final latest = await _bookSourceDao.getBookSourceByUrl(
           source.bookSourceUrl,
         );
+        if (_isDisposed) return updated;
         updated.add(
           latest == null ? source : source.copyWith(variable: latest.variable),
         );
       } catch (_) {
+        if (_isDisposed) return updated;
         updated.add(source);
       }
     }
     return updated;
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _searchGeneration++;
+    super.dispose();
   }
 
   SearchBooksCompanion _toCompanion(SearchBook book) {

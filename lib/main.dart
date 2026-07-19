@@ -197,6 +197,10 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     final previousDatabase = _database;
     setState(() => _isSwitchingDatabase = true);
     await WidgetsBinding.instance.endOfFrame;
+    // 让 Provider 的 dispose 与本帧中已排队的监听回调先完成，避免旧会话
+    // 在数据库关闭后继续访问其 DAO。
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || revision != _switchRevision) return;
     await previousDatabase.close();
     if (!mounted || revision != _switchRevision) return;
 

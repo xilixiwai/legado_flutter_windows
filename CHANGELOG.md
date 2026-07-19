@@ -2,6 +2,13 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.1+19] - 2026-07-19
+
+### 修复
+
+- 修复 Flutter 3.44 下 `desktop_multi_window` 在应用启动阶段访问原生窗口句柄导致 Windows 桌面端崩溃的问题。
+- 将歌词浮窗插件的主窗口绑定延后到首次创建子窗口，避免 `flutter run` 构建成功后立即退出。
+
 ## [0.10.0+18] - 2026-07-19
 
 ### 开源合规

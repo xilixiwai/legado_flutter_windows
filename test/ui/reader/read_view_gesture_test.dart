@@ -75,7 +75,7 @@ void main() {
       final origin = tester.getTopLeft(find.byType(ReadView));
       final gesture = await tester.startGesture(origin + const Offset(44, 50));
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 180)),
+        () => Future<void>.delayed(const Duration(milliseconds: 280)),
       );
       await tester.pump();
       await gesture.moveBy(const Offset(24, 30));
@@ -105,12 +105,44 @@ void main() {
           origin + const Offset(44, 50),
         );
         await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 180)),
+          () => Future<void>.delayed(const Duration(milliseconds: 280)),
         );
         await tester.pump();
         await gesture.moveBy(const Offset(120, 2));
         await tester.pump(const Duration(milliseconds: 16));
         await gesture.moveBy(const Offset(8, 1));
+        await tester.pump(const Duration(milliseconds: 16));
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(nextCount, 0);
+        expect(find.byIcon(Icons.copy), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'slight initial movement before a long press does not turn the page',
+      (tester) async {
+        var nextCount = 0;
+        await tester.pumpWidget(
+          _buildReadView(
+            page: _selectionPage(),
+            nextPage: _page('next'),
+            onNextPage: () => nextCount++,
+          ),
+        );
+
+        final origin = tester.getTopLeft(find.byType(ReadView));
+        final gesture = await tester.startGesture(
+          origin + const Offset(44, 50),
+        );
+        await gesture.moveBy(const Offset(-24, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 280)),
+        );
+        await tester.pump();
+        await gesture.moveBy(const Offset(-80, 1));
         await tester.pump(const Duration(milliseconds: 16));
         await gesture.up();
         await tester.pumpAndSettle();

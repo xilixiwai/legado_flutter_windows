@@ -104,10 +104,9 @@ class _ReadViewState extends State<ReadView>
   double _scrollAccumulator = 0;
 
   // 选中按住延迟
-  static const Duration _holdDuration = Duration(milliseconds: 150);
+  static const Duration _holdDuration = Duration(milliseconds: 260);
   static const double _swipeMinDistance = 72;
   static const double _swipeMinVelocity = 520;
-  static const double _swipeLockDistance = 18;
   static const double _swipeAxisRatio = 1.2;
 
   @override
@@ -405,25 +404,60 @@ class _ReadViewState extends State<ReadView>
     if (text.isEmpty) return 0;
 
     final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontSize: widget.config.fontSize,
-          color: widget.config.textColor,
-          fontFamily: widget.config.fontFamily.isNotEmpty
-              ? widget.config.fontFamily
-              : null,
-          letterSpacing: widget.config.letterSpacing,
-        ),
-      ),
+      text: _buildLineTextSpan(lineIndex),
       textDirection: TextDirection.ltr,
     );
     tp.layout();
 
-    final pos = tp.getPositionForOffset(
-      Offset(x - widget.config.pagePaddingHorizontal, 0),
-    );
-    return pos.offset;
+    final pageWidth =
+        (context.findRenderObject() as RenderBox?)?.size.width ??
+        MediaQuery.of(context).size.width;
+    final lineStartX = line.isTitle
+        ? (pageWidth - line.lineWidth) / 2
+        : widget.config.pagePaddingHorizontal;
+    final pos = tp.getPositionForOffset(Offset(x - lineStartX, 0));
+    return pos.offset.clamp(0, text.length).toInt();
+  }
+
+  TextSpan _buildLineTextSpan(int lineIndex) {
+    final line = widget.page.lines[lineIndex];
+    final fontSize = line.isTitle
+        ? widget.config.fontSize * 1.2
+        : widget.config.fontSize;
+    final spans = <TextSpan>[];
+    var runStart = 0;
+
+    while (runStart < line.chars.length) {
+      final style = line.chars[runStart];
+      var runEnd = runStart + 1;
+      while (runEnd < line.chars.length &&
+          line.chars[runEnd].isBold == style.isBold &&
+          line.chars[runEnd].isItalic == style.isItalic) {
+        runEnd++;
+      }
+      spans.add(
+        TextSpan(
+          text: line.chars.sublist(runStart, runEnd).map((c) => c.char).join(),
+          style: TextStyle(
+            fontSize: fontSize,
+            color: widget.config.effectiveTextColor,
+            fontFamily: widget.config.fontFamily.isNotEmpty
+                ? widget.config.fontFamily
+                : null,
+            letterSpacing: widget.config.letterSpacing,
+            fontWeight: (style.isBold || widget.config.fontBold)
+                ? FontWeight.bold
+                : FontWeight.normal,
+            fontStyle: (style.isItalic || widget.config.fontItalic)
+                ? FontStyle.italic
+                : FontStyle.normal,
+          ),
+        ),
+      );
+      runStart = runEnd;
+    }
+
+    return TextSpan(children: spans);
   }
 
   void _handlePanStart(DragStartDetails details) {
@@ -468,7 +502,7 @@ class _ReadViewState extends State<ReadView>
 
     if (!_selectionActive &&
         _isPanInPageTurnZone() &&
-        (horizontal >= _swipeLockDistance || _isPageSwipe) &&
+        (horizontal >= _swipeMinDistance || _isPageSwipe) &&
         horizontal > vertical * _swipeAxisRatio) {
       _isPageSwipe = true;
       _panAnchorLine = null;

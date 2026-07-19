@@ -5,6 +5,7 @@ import 'logger.dart';
 class PathUtils {
   static String? _projectRoot;
   static bool _directoriesReady = false;
+  static bool _usePrivateStorage = false;
 
   static void init() {
     _projectRoot = Directory.current.path;
@@ -17,19 +18,38 @@ class PathUtils {
   }
 
   static String get dataDir => p.join(projectRoot, 'data');
-  static String get cacheDir => p.join(projectRoot, 'book_cache');
+  static String get publicCacheDir => p.join(projectRoot, 'book_cache');
+  static String get privateCacheDir => p.join(publicCacheDir, 'private');
+  static String get cacheDir =>
+      _usePrivateStorage ? privateCacheDir : publicCacheDir;
   static String get logDir => p.join(projectRoot, 'logs');
   static String get dbPath => p.join(dataDir, 'legado.db');
+  static String get privateDbPath => p.join(dataDir, 'legado_private.db');
+
+  static bool get isUsingPrivateStorage => _usePrivateStorage;
+
+  /// 切换当前运行会话使用的文件缓存根目录。
+  ///
+  /// 数据库路径由 [AppDatabase] 显式传入；缓存路径则由阅读和本地书籍
+  /// 服务通过这里统一解析。应用切换资料库前必须先调用此方法。
+  static void usePrivateStorage(bool value) {
+    _usePrivateStorage = value;
+  }
 
   static Future<void> ensureDirectories() async {
     if (_directoriesReady) return;
     await Directory(dataDir).create(recursive: true);
-    await Directory(cacheDir).create(recursive: true);
+    await Directory(publicCacheDir).create(recursive: true);
     await Directory(logDir).create(recursive: true);
     _directoriesReady = true;
     LogHelper.debug(
-      '[PathUtils] 目录已创建: data=$dataDir, cache=$cacheDir, logs=$logDir',
+      '[PathUtils] 目录已创建: data=$dataDir, cache=$publicCacheDir, logs=$logDir',
     );
+  }
+
+  static Future<void> ensurePrivateDirectories() async {
+    await ensureDirectories();
+    await Directory(privateCacheDir).create(recursive: true);
   }
 
   static String getBookCachePath(String bookUrl) {

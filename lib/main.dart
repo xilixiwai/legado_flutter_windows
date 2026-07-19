@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui';
@@ -25,6 +26,7 @@ import 'providers/read_config_provider.dart';
 import 'providers/rule_sub_provider.dart';
 import 'providers/rss_provider.dart';
 import 'providers/subscription_provider.dart';
+import 'providers/privacy_mode_provider.dart';
 import 'ui/bookshelf/bookshelf_page.dart';
 import 'ui/bookshelf/batch_source_change_page.dart';
 import 'ui/bookshelf/group_management_page.dart';
@@ -40,9 +42,15 @@ import 'ui/settings/settings_page.dart';
 import 'ui/source/rule_sub_page.dart';
 import 'ui/rss/rss_page.dart';
 import 'ui/subscription/subscription_page.dart';
+import 'ui/privacy/privacy_mode_dialog.dart';
 import 'utils/logger.dart';
 import 'utils/window_utils.dart';
 import 'utils/path_utils.dart';
+import 'utils/source_args_store.dart';
+import 'utils/source_cookie_store.dart';
+import 'utils/source_info_map_store.dart';
+import 'utils/source_login_header_store.dart';
+import 'utils/source_variable_store.dart';
 
 void _preloadSqlite() {
   try {
@@ -116,10 +124,144 @@ void main(List<String> arguments) async {
     await WindowUtils.initWindow();
   }
 
-  final database = AppDatabase();
-
+  final privacyMode = PrivacyModeProvider();
+  await privacyMode.initialize();
   runApp(
-    MultiProvider(
+    PrivacySessionRoot(privacyMode: privacyMode, startupWatch: startupWatch),
+  );
+}
+
+/// 按当前会话选择公共或私密资料库，并在切换时销毁旧 Provider 作用域。
+///
+/// 这样所有直接读取 [AppDatabase] 的页面和 Provider 都只能拿到当前模式的
+/// 数据库，不需要在每个查询路径手动追加隐私过滤条件。
+class PrivacySessionRoot extends StatefulWidget {
+  const PrivacySessionRoot({
+    required this.privacyMode,
+    required this.startupWatch,
+    super.key,
+  });
+
+  final PrivacyModeProvider privacyMode;
+  final Stopwatch startupWatch;
+
+  @override
+  State<PrivacySessionRoot> createState() => _PrivacySessionRootState();
+}
+
+class _PrivacySessionRootState extends State<PrivacySessionRoot> {
+  late AppDatabase _database;
+  bool _usingPrivateDatabase = false;
+  bool _isSwitchingDatabase = false;
+  int _switchRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // 每次进程启动都固定从公共资料库开始。
+    PathUtils.usePrivateStorage(false);
+    _database = AppDatabase();
+    widget.privacyMode.addListener(_handlePrivacyModeChanged);
+    _scheduleCacheCleanup(_database);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      LogHelper.info(
+        '[Startup] firstFrameMs=${widget.startupWatch.elapsedMilliseconds}',
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.privacyMode.removeListener(_handlePrivacyModeChanged);
+    unawaited(_database.close());
+    super.dispose();
+  }
+
+  void _handlePrivacyModeChanged() {
+    final targetPrivate = widget.privacyMode.isPrivateMode;
+    if (targetPrivate == _usingPrivateDatabase) return;
+    final revision = ++_switchRevision;
+    unawaited(_switchDatabase(targetPrivate, revision));
+  }
+
+  Future<void> _switchDatabase(bool usePrivateDatabase, int revision) async {
+    if (usePrivateDatabase) {
+      await PathUtils.ensurePrivateDirectories();
+    }
+    if (!mounted || revision != _switchRevision) return;
+
+    // 静态书源状态可能保存 Cookie、变量或登录 Header，必须在资料库切换前
+    // 清空，避免内存中的公共状态被私密会话复用，或反向泄露。
+    _clearSourceSessionState();
+    LogBuffer.clear();
+    final previousDatabase = _database;
+    setState(() => _isSwitchingDatabase = true);
+    await WidgetsBinding.instance.endOfFrame;
+    await previousDatabase.close();
+    if (!mounted || revision != _switchRevision) return;
+
+    PathUtils.usePrivateStorage(usePrivateDatabase);
+    final nextDatabase = usePrivateDatabase
+        ? AppDatabase.atPath(PathUtils.privateDbPath)
+        : AppDatabase();
+
+    setState(() {
+      _database = nextDatabase;
+      _usingPrivateDatabase = usePrivateDatabase;
+      _isSwitchingDatabase = false;
+    });
+    _scheduleCacheCleanup(nextDatabase);
+  }
+
+  void _clearSourceSessionState() {
+    SourceArgsStore.replaceAll({});
+    SourceInfoMapStore.replaceAll({});
+    SourceLoginHeaderStore.replaceAll({});
+    SourceVariableStore.replaceAll({});
+    SourceCookieStore.replaceAll({});
+    SourceCookieStore.clearPersistence();
+  }
+
+  void _scheduleCacheCleanup(AppDatabase database) {
+    CacheDao(database).deleteExpiredCaches().catchError((error) {
+      LogHelper.warning('清理过期缓存失败', error: error);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<PrivacyModeProvider>.value(
+      value: widget.privacyMode,
+      child: _isSwitchingDatabase
+          ? const _DatabaseSwitchingApp()
+          : AppDataScope(
+              key: ValueKey('database-private-$_usingPrivateDatabase'),
+              database: _database,
+            ),
+    );
+  }
+}
+
+class _DatabaseSwitchingApp extends StatelessWidget {
+  const _DatabaseSwitchingApp();
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(body: Center(child: CircularProgressIndicator())),
+    );
+  }
+}
+
+class AppDataScope extends StatelessWidget {
+  const AppDataScope({required this.database, super.key});
+
+  final AppDatabase database;
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
       providers: [
         Provider<AppDatabase>.value(value: database),
         ChangeNotifierProvider(create: (_) => BookSourceProvider(database)),
@@ -137,17 +279,8 @@ void main(List<String> arguments) async {
         ChangeNotifierProvider(create: (_) => SubscriptionProvider(database)),
       ],
       child: const LegadoApp(),
-    ),
-  );
-
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    LogHelper.info(
-      '[Startup] firstFrameMs=${startupWatch.elapsedMilliseconds}',
     );
-    CacheDao(database).deleteExpiredCaches().catchError((e) {
-      LogHelper.warning('清理过期缓存失败', error: e);
-    });
-  });
+  }
 }
 
 class LegadoApp extends StatefulWidget {
@@ -217,6 +350,7 @@ class _MainPageState extends State<MainPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
     // 书源页有自己的 Scaffold+AppBar，需要隐藏 MainPage 的 AppBar
     final bool showMainAppBar = _currentIndex != 2;
 
@@ -279,7 +413,7 @@ class _MainPageState extends State<MainPage> {
                       ),
                     )
                   : Text(_getPageTitle()),
-              actions: _buildAppBarActions(),
+              actions: _buildAppBarActions(isPrivateMode),
             )
           : null,
       body: IndexedStack(index: _currentIndex, children: _buildIndexedPages()),
@@ -353,23 +487,31 @@ class _MainPageState extends State<MainPage> {
     }
   }
 
-  List<Widget> _buildAppBarActions() {
+  List<Widget> _buildAppBarActions(bool isPrivateMode) {
+    final actions = <Widget>[
+      if (isPrivateMode)
+        IconButton(
+          icon: const Icon(Icons.lock),
+          tooltip: '退出隐私模式',
+          onPressed: () => PrivacyModeDialog.show(context),
+        ),
+    ];
     switch (_currentIndex) {
       case 0: // 书架
-        return [
+        actions.add(
           IconButton(
             icon: const Icon(Icons.add),
             onPressed: () => _showImportDialog(),
             tooltip: '导入书籍',
           ),
-        ];
+        );
+        break;
       case 1: // 搜索
-        return [];
       case 2: // 书源
-        return [];
       default:
-        return [];
+        break;
     }
+    return actions;
   }
 
   void _showImportDialog() {
@@ -549,6 +691,7 @@ class _MainPageState extends State<MainPage> {
   }
 
   Widget _buildDrawer() {
+    final privacyMode = context.watch<PrivacyModeProvider>();
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
@@ -630,6 +773,19 @@ class _MainPageState extends State<MainPage> {
             icon: Icons.settings,
             title: '系统',
             children: [
+              ListTile(
+                leading: Icon(
+                  privacyMode.isPrivateMode
+                      ? Icons.lock_open
+                      : Icons.lock_outline,
+                ),
+                title: Text(privacyMode.isPrivateMode ? '退出隐私模式' : '隐私模式'),
+                subtitle: Text(privacyMode.isPrivateMode ? '已开启' : '未开启'),
+                onTap: () {
+                  Navigator.pop(context);
+                  PrivacyModeDialog.show(context);
+                },
+              ),
               _buildDrawerPageItem(Icons.settings, '设置', const SettingsPage()),
               _buildDrawerPageItem(
                 Icons.bug_report,

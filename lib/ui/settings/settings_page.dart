@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../config/app_constants.dart';
 import '../../config/app_version.dart';
 import '../../providers/bookshelf_provider.dart';
+import '../../providers/privacy_mode_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/cache_dao.dart';
@@ -25,6 +26,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
+    final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
     return Scaffold(
       appBar: AppBar(
         title: const Text('设置'),
@@ -279,6 +281,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 leading: const Icon(Icons.backup),
                 title: const Text('备份数据'),
+                subtitle: Text(isPrivateMode ? '仅备份隐私资料库' : '仅备份公共资料库'),
                 onTap: () async {
                   try {
                     final db = context.read<AppDatabase>();
@@ -300,13 +303,17 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 leading: const Icon(Icons.restore),
                 title: const Text('恢复数据'),
-                subtitle: const Text('将覆盖当前所有数据'),
+                subtitle: Text(isPrivateMode ? '将覆盖当前隐私资料库' : '将覆盖当前公共资料库'),
                 onTap: () async {
                   final confirm = await showDialog<bool>(
                     context: context,
                     builder: (ctx) => AlertDialog(
                       title: const Text('恢复数据'),
-                      content: const Text('恢复数据将覆盖当前所有书籍、书签、替换规则等数据，确定继续？'),
+                      content: Text(
+                        isPrivateMode
+                            ? '恢复数据将覆盖当前隐私资料库中的书籍、书签、替换规则等数据，确定继续？'
+                            : '恢复数据将覆盖当前公共资料库中的书籍、书签、替换规则等数据，确定继续？',
+                      ),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.pop(ctx, false),

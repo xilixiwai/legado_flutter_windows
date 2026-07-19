@@ -56,7 +56,13 @@ part 'app_database.g.dart';
   SubscriptionArticles,
 ])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+  AppDatabase() : super(_openConnection(PathUtils.dbPath));
+
+  /// 打开指定路径的资料库。
+  ///
+  /// 公共资料库继续使用 [AppDatabase] 默认构造；隐私模式通过此构造创建
+  /// 完全独立的 SQLite 文件，避免任何查询遗漏导致数据串库。
+  AppDatabase.atPath(String databasePath) : super(_openConnection(databasePath));
 
   AppDatabase.forTesting(super.e);
 
@@ -421,11 +427,10 @@ class AppDatabase extends _$AppDatabase {
   }
 }
 
-LazyDatabase _openConnection() {
+LazyDatabase _openConnection(String databasePath) {
   return LazyDatabase(() async {
-    // 使用项目目录
-    await PathUtils.ensureDirectories();
-    final file = File(PathUtils.dbPath);
+    await Directory(File(databasePath).parent.path).create(recursive: true);
+    final file = File(databasePath);
     LogHelper.info('[Database] 数据库路径: ${file.path}');
     return NativeDatabase.createInBackground(file);
   });

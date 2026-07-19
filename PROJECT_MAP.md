@@ -3,7 +3,7 @@
 ## 项目概览
 
 - **项目名称**: legado_windows (Legado 阅读 Windows 桌面版)
-- **版本**: 0.10.0+17（Beta）
+- **版本**: 0.10.0+18（Beta）
 - **技术栈**: 
   - Flutter 3.12+
   - 状态管理: Provider + ChangeNotifier

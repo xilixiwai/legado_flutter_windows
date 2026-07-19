@@ -6,7 +6,7 @@
 version: MAJOR.MINOR.PATCH+BUILD
 ```
 
-当前基线为 **`0.10.0+17`（Beta）**。
+当前基线为 **`0.10.0+18`（Beta）**。
 
 ## 版本字段规则
 
@@ -24,7 +24,7 @@ version: MAJOR.MINOR.PATCH+BUILD
 3. 同步修改 `lib/config/app_version.dart`，使 `semanticVersion`、`buildNumber` 和发布阶段匹配。
 4. 在 `CHANGELOG.md` 增加本版本条目，记录用户可感知的变更、兼容性风险或已知限制。
 5. 执行 `flutter test test/config/app_version_test.dart`，确保打包版本与界面展示版本一致；再按改动范围执行分析和功能测试。
-6. 完成中文提交、推送后，为准备分发的构建创建并推送同名 Git 标签，例如 `v0.10.0+17`。
+6. 完成中文提交、推送后，为准备分发的构建创建并推送同名 Git 标签，例如 `v0.10.0+18`。
 
 不得只修改关于页文案，也不得只修改 `pubspec.yaml`；两者不一致会导致安装包属性与界面显示不同。
 

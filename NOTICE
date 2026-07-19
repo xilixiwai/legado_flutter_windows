@@ -1,0 +1,23 @@
+Legado Windows
+Copyright (C) 2026 Legado Windows contributors
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+This project is a Flutter Windows adaptation that references and maintains
+compatibility with Legado book-source rules and workflows.
+
+Upstream project acknowledgement:
+  Legado
+  Copyright (C) 2019-2023 gedoor
+  https://github.com/gedoor/legado
+  GNU General Public License, version 3 or later
+
+See LICENSE for the complete GPL text and THIRD_PARTY_NOTICES.md for notices
+for code vendored in this repository.

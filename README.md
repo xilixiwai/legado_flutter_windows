@@ -143,4 +143,10 @@ flutter build windows --release
 
 ## 许可证
 
-本项目基于 GPL-3.0 许可证开源。
+本项目采用 **GNU General Public License v3.0 or later（GPL-3.0-or-later）** 开源。
+
+- 完整许可证文本见 [LICENSE](LICENSE)。
+- 项目版权与上游致谢见 [NOTICE](NOTICE)。
+- 内嵌第三方组件的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+本项目是基于 Flutter 的 Legado Windows 适配实现；Legado 原始 Android 项目由 gedoor 维护，并采用 GPLv3。分发本项目的修改版或二进制版本时，应同时提供对应源代码、保留版权及许可证声明，并遵守 GPLv3 的完整条款。

@@ -52,6 +52,17 @@ void main() {
       expect(name.length, 43);
     });
 
+    test(
+      'trims paragraph indentation before prefilling a replacement rule',
+      () {
+        final pattern = ReplaceRuleEditPage.patternFromSelectedText(
+          '　　第一段\r\n  第二段  \n\t第三段',
+        );
+
+        expect(pattern, '第一段\n第二段\n第三段');
+      },
+    );
+
     test('imports snake_case replace rule fields from backups', () {
       final rule = entity.ReplaceRule.fromJson({
         'id': 0,

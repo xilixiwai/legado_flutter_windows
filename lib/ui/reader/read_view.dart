@@ -14,6 +14,24 @@ import 'package:url_launcher/url_launcher.dart';
 typedef BoundaryPageResolver = Future<TextPage?> Function();
 typedef PageTurnCallback = FutureOr<void> Function();
 
+double _pageContentHeight(TextPage page) {
+  return page.lines.fold<double>(
+    0,
+    (height, line) => height + line.topSpacing + line.lineHeight,
+  );
+}
+
+double _stackedScrollPageOffset({
+  required TextPage fromPage,
+  required TextPage toPage,
+  required double offset,
+  required bool isForward,
+}) {
+  return isForward
+      ? _pageContentHeight(fromPage) - offset
+      : -_pageContentHeight(toPage) - offset;
+}
+
 class ReadView extends StatefulWidget {
   final TextPage page;
   final ReadConfig config;
@@ -98,6 +116,7 @@ class _ReadViewState extends State<ReadView>
   double _scrollVisualOffset = 0;
   TextPage? _scrollPreviewPage;
   bool _scrollPreviewForward = true;
+  bool _selectionOnScrollPreviewPage = false;
 
   // 鼠标滚轮翻页相关
   DateTime _lastScrollTime = DateTime.now();
@@ -337,6 +356,9 @@ class _ReadViewState extends State<ReadView>
     _panTotalDelta = Offset.zero;
     _isPageSwipe = false;
     _selectionActive = false;
+    _selectionOnScrollPreviewPage = _isPreviewPageAtPosition(
+      details.localPosition.dy,
+    );
     _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
     _panAnchorChar = _panAnchorLine == null || _panAnchorLine! < 0
         ? null
@@ -383,11 +405,45 @@ class _ReadViewState extends State<ReadView>
     }
   }
 
+  TextPage get _selectionPage =>
+      _selectionOnScrollPreviewPage && _scrollPreviewPage != null
+      ? _scrollPreviewPage!
+      : widget.page;
+
+  double _selectionPageOffset() {
+    if (_scrollPreviewPage == null || _scrollVisualOffset == 0) return 0;
+    if (_selectionOnScrollPreviewPage) {
+      return _stackedScrollPageOffset(
+        fromPage: widget.page,
+        toPage: _scrollPreviewPage!,
+        offset: _scrollVisualOffset,
+        isForward: _scrollPreviewForward,
+      );
+    }
+    return -_scrollVisualOffset;
+  }
+
+  bool _isPreviewPageAtPosition(double y) {
+    final previewPage = _scrollPreviewPage;
+    if (previewPage == null || _scrollVisualOffset == 0) return false;
+    final offset = _stackedScrollPageOffset(
+      fromPage: widget.page,
+      toPage: previewPage,
+      offset: _scrollVisualOffset,
+      isForward: _scrollPreviewForward,
+    );
+    return _getLineIndexInPage(previewPage, y - offset) >= 0;
+  }
+
   int _getLineIndexAtPosition(double y) {
+    return _getLineIndexInPage(_selectionPage, y - _selectionPageOffset());
+  }
+
+  int _getLineIndexInPage(TextPage page, double y) {
     var currentY = widget.config.pagePaddingVertical;
 
-    for (var i = 0; i < widget.page.lines.length; i++) {
-      final line = widget.page.lines[i];
+    for (var i = 0; i < page.lines.length; i++) {
+      final line = page.lines[i];
       currentY += line.topSpacing;
       if (y >= currentY && y < currentY + line.lineHeight) {
         return i;
@@ -400,13 +456,14 @@ class _ReadViewState extends State<ReadView>
 
   // === 文本选中 ===
   int _getCharIndexAtPosition(int lineIndex, double x) {
-    if (lineIndex < 0 || lineIndex >= widget.page.lines.length) return 0;
-    final line = widget.page.lines[lineIndex];
+    final page = _selectionPage;
+    if (lineIndex < 0 || lineIndex >= page.lines.length) return 0;
+    final line = page.lines[lineIndex];
     final text = line.lineText;
     if (text.isEmpty) return 0;
 
     final tp = TextPainter(
-      text: _buildLineTextSpan(lineIndex),
+      text: _buildLineTextSpan(page, lineIndex),
       textDirection: TextDirection.ltr,
     );
     tp.layout();
@@ -421,8 +478,8 @@ class _ReadViewState extends State<ReadView>
     return pos.offset.clamp(0, text.length).toInt();
   }
 
-  TextSpan _buildLineTextSpan(int lineIndex) {
-    final line = widget.page.lines[lineIndex];
+  TextSpan _buildLineTextSpan(TextPage page, int lineIndex) {
+    final line = page.lines[lineIndex];
     final fontSize = line.isTitle
         ? widget.config.fontSize * 1.2
         : widget.config.fontSize;
@@ -618,7 +675,7 @@ class _ReadViewState extends State<ReadView>
 
   String _getSelectedText() {
     if (_selStartLine == null || _selEndLine == null) return '';
-    final lines = widget.page.lines;
+    final lines = _selectionPage.lines;
     final sLine = _selStartLine!;
     final eLine = _selEndLine!;
     final sChar = _selStartChar ?? 0;
@@ -661,15 +718,15 @@ class _ReadViewState extends State<ReadView>
   }
 
   double _getLineY(int lineIndex) {
+    final page = _selectionPage;
     var currentY = widget.config.pagePaddingVertical;
-    for (var i = 0; i < lineIndex && i < widget.page.lines.length; i++) {
-      currentY +=
-          widget.page.lines[i].topSpacing + widget.page.lines[i].lineHeight;
+    for (var i = 0; i < lineIndex && i < page.lines.length; i++) {
+      currentY += page.lines[i].topSpacing + page.lines[i].lineHeight;
     }
-    if (lineIndex >= 0 && lineIndex < widget.page.lines.length) {
-      currentY += widget.page.lines[lineIndex].topSpacing;
+    if (lineIndex >= 0 && lineIndex < page.lines.length) {
+      currentY += page.lines[lineIndex].topSpacing;
     }
-    return currentY;
+    return currentY + _selectionPageOffset();
   }
 
   void _dismissToolbar() {
@@ -678,6 +735,7 @@ class _ReadViewState extends State<ReadView>
       _selectedText = null;
       _toolbarPos = null;
       _selStartLine = _selStartChar = _selEndLine = _selEndChar = null;
+      _selectionOnScrollPreviewPage = false;
     });
   }
 
@@ -752,6 +810,7 @@ class _ReadViewState extends State<ReadView>
         selectionColor: (_selStartLine != null && _selEndLine != null)
             ? Colors.blue.withValues(alpha: 0.3)
             : null,
+        selectionOnPreviewPage: _selectionOnScrollPreviewPage,
         searchHighlightVersion: widget.searchHighlightVersion,
       );
     }
@@ -811,7 +870,7 @@ class _ReadViewState extends State<ReadView>
         : (_selEndLine ?? 0);
     final firstLineY = _getLineY(sLine);
     final lastLineBottom =
-        _getLineY(eLine) + widget.page.lines[eLine].lineHeight;
+        _getLineY(eLine) + _selectionPage.lines[eLine].lineHeight;
 
     const toolbarHeight = 44.0;
     const padding = 8.0;
@@ -866,7 +925,10 @@ class _ReadViewState extends State<ReadView>
                 tooltip: '在书中搜索',
                 onPressed: () {
                   if (_selectedText != null && _selectedText!.isNotEmpty) {
-                    final text = _selectedText!;
+                    final text = ReplaceRuleEditPage.patternFromSelectedText(
+                      _selectedText!,
+                    );
+                    if (text.isEmpty) return;
                     _dismissToolbar();
                     widget.onSearch?.call(text);
                   }
@@ -965,6 +1027,7 @@ class _ScrollPreviewPainter extends CustomPainter {
   final int? searchHitEndOffset;
   final int searchHighlightVersion;
   final int pageStartOffset;
+  final bool selectionOnPreviewPage;
 
   const _ScrollPreviewPainter({
     required this.fromPage,
@@ -984,6 +1047,7 @@ class _ScrollPreviewPainter extends CustomPainter {
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
     this.pageStartOffset = 0,
+    this.selectionOnPreviewPage = false,
   });
 
   TextPagePainter _makePainter(
@@ -991,6 +1055,7 @@ class _ScrollPreviewPainter extends CustomPainter {
     int lineIdx = -1,
     bool drawBackground = false,
     bool drawContent = true,
+    bool includeSelection = true,
   }) {
     return TextPagePainter(
       page: page,
@@ -1004,18 +1069,22 @@ class _ScrollPreviewPainter extends CustomPainter {
       searchHitEndOffset: searchHitEndOffset,
       searchHighlightVersion: searchHighlightVersion,
       pageStartOffset: pageStartOffset,
-      selectionStartLine: selectionStartLine,
-      selectionStartChar: selectionStartChar,
-      selectionEndLine: selectionEndLine,
-      selectionEndChar: selectionEndChar,
-      selectionColor: selectionColor,
+      selectionStartLine: includeSelection ? selectionStartLine : null,
+      selectionStartChar: includeSelection ? selectionStartChar : null,
+      selectionEndLine: includeSelection ? selectionEndLine : null,
+      selectionEndChar: includeSelection ? selectionEndChar : null,
+      selectionColor: includeSelection ? selectionColor : null,
     );
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final from = _makePainter(fromPage, lineIdx: currentLineIndex);
-    final to = _makePainter(toPage);
+    final from = _makePainter(
+      fromPage,
+      lineIdx: currentLineIndex,
+      includeSelection: !selectionOnPreviewPage,
+    );
+    final to = _makePainter(toPage, includeSelection: selectionOnPreviewPage);
 
     final dy = offset.clamp(-size.height, size.height).toDouble();
 
@@ -1042,9 +1111,12 @@ class _ScrollPreviewPainter extends CustomPainter {
   }
 
   double _stackedPageOffset(Size size, double dy) {
-    return (isForward ? size.height - dy : -size.height - dy)
-        .clamp(-size.height, size.height)
-        .toDouble();
+    return _stackedScrollPageOffset(
+      fromPage: fromPage,
+      toPage: toPage,
+      offset: dy,
+      isForward: isForward,
+    ).clamp(-size.height, size.height).toDouble();
   }
 
   @override
@@ -1065,7 +1137,8 @@ class _ScrollPreviewPainter extends CustomPainter {
         oldDelegate.searchHitStartOffset != searchHitStartOffset ||
         oldDelegate.searchHitEndOffset != searchHitEndOffset ||
         oldDelegate.searchHighlightVersion != searchHighlightVersion ||
-        oldDelegate.pageStartOffset != pageStartOffset;
+        oldDelegate.pageStartOffset != pageStartOffset ||
+        oldDelegate.selectionOnPreviewPage != selectionOnPreviewPage;
   }
 }
 

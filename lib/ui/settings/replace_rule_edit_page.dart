@@ -25,6 +25,15 @@ class ReplaceRuleEditPage extends StatefulWidget {
     return '${compact.substring(0, maxLength)}...';
   }
 
+  static String patternFromSelectedText(String selectedText) {
+    return selectedText
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .split('\n')
+        .map((line) => line.trim())
+        .join('\n');
+  }
+
   @override
   State<ReplaceRuleEditPage> createState() => _ReplaceRuleEditPageState();
 }

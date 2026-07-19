@@ -38,8 +38,12 @@ class ReadView extends StatefulWidget {
   final ui.Image? backgroundImage;
   final TextPage? nextPage;
   final TextPage? previousPage;
+  final TextPage? nextNextPage;
+  final TextPage? previousPreviousPage;
   final BoundaryPageResolver? resolveNextBoundaryPage;
   final BoundaryPageResolver? resolvePreviousBoundaryPage;
+  final BoundaryPageResolver? resolveNextSecondaryBoundaryPage;
+  final BoundaryPageResolver? resolvePreviousSecondaryBoundaryPage;
   final PageFlipStyle flipStyle;
   final PageTurnCallback? onNextPage;
   final PageTurnCallback? onPreviousPage;
@@ -67,8 +71,12 @@ class ReadView extends StatefulWidget {
     this.backgroundImage,
     this.nextPage,
     this.previousPage,
+    this.nextNextPage,
+    this.previousPreviousPage,
     this.resolveNextBoundaryPage,
     this.resolvePreviousBoundaryPage,
+    this.resolveNextSecondaryBoundaryPage,
+    this.resolvePreviousSecondaryBoundaryPage,
     this.flipStyle = PageFlipStyle.none,
     this.onNextPage,
     this.onPreviousPage,
@@ -115,6 +123,7 @@ class _ReadViewState extends State<ReadView>
   bool _isForward = true;
   double _scrollVisualOffset = 0;
   TextPage? _scrollPreviewPage;
+  TextPage? _scrollSecondaryPreviewPage;
   bool _scrollPreviewForward = true;
   bool _selectionOnScrollPreviewPage = false;
 
@@ -262,6 +271,7 @@ class _ReadViewState extends State<ReadView>
       _scrollPreviewPage = previewPage;
       _scrollVisualOffset = nextOffset.toDouble();
     });
+    unawaited(_resolveSecondaryScrollPreview(forward, previewPage));
 
     final reachedBoundary = forward
         ? _scrollVisualOffset >= currentPageHeight
@@ -302,6 +312,34 @@ class _ReadViewState extends State<ReadView>
     }
   }
 
+  Future<void> _resolveSecondaryScrollPreview(
+    bool forward,
+    TextPage previewPage,
+  ) async {
+    TextPage? secondaryPage;
+    try {
+      final localPage = forward
+          ? widget.nextNextPage
+          : widget.previousPreviousPage;
+      final resolver = forward
+          ? widget.resolveNextSecondaryBoundaryPage
+          : widget.resolvePreviousSecondaryBoundaryPage;
+      secondaryPage = localPage ?? (resolver == null ? null : await resolver());
+    } catch (error) {
+      LogHelper.warning('[滚动] 次相邻页预览失败', error: error);
+      return;
+    }
+    if (!mounted ||
+        _scrollPreviewForward != forward ||
+        _scrollPreviewPage != previewPage ||
+        _scrollSecondaryPreviewPage == secondaryPage) {
+      return;
+    }
+    setState(() {
+      _scrollSecondaryPreviewPage = secondaryPage;
+    });
+  }
+
   Future<void> _commitScrollTurn(bool forward) async {
     if (_isResolvingTurn) return;
     _isResolvingTurn = true;
@@ -321,6 +359,7 @@ class _ReadViewState extends State<ReadView>
   void _resetScrollPreview() {
     _scrollVisualOffset = 0;
     _scrollPreviewPage = null;
+    _scrollSecondaryPreviewPage = null;
   }
 
   void _handleTapUp(TapUpDetails details) {
@@ -798,6 +837,7 @@ class _ReadViewState extends State<ReadView>
       return _ScrollPreviewPainter(
         fromPage: widget.page,
         toPage: _scrollPreviewPage!,
+        secondaryPage: _scrollSecondaryPreviewPage,
         config: widget.config,
         backgroundImage: widget.backgroundImage,
         offset: _scrollVisualOffset,
@@ -1016,6 +1056,7 @@ class _ToolbarButton extends StatelessWidget {
 class _ScrollPreviewPainter extends CustomPainter {
   final TextPage fromPage;
   final TextPage toPage;
+  final TextPage? secondaryPage;
   final ReadConfig config;
   final ui.Image? backgroundImage;
   final double offset;
@@ -1036,6 +1077,7 @@ class _ScrollPreviewPainter extends CustomPainter {
   const _ScrollPreviewPainter({
     required this.fromPage,
     required this.toPage,
+    this.secondaryPage,
     required this.config,
     this.backgroundImage,
     required this.offset,
@@ -1089,6 +1131,9 @@ class _ScrollPreviewPainter extends CustomPainter {
       includeSelection: !selectionOnPreviewPage,
     );
     final to = _makePainter(toPage, includeSelection: selectionOnPreviewPage);
+    final secondary = secondaryPage == null
+        ? null
+        : _makePainter(secondaryPage!, includeSelection: false);
 
     final dy = offset.clamp(-size.height, size.height).toDouble();
 
@@ -1107,26 +1152,48 @@ class _ScrollPreviewPainter extends CustomPainter {
     canvas.restore();
 
     canvas.save();
-    canvas.translate(0, _stackedPageOffset(size, dy));
+    canvas.translate(0, _stackedPageOffset(dy));
     to.paint(canvas, size);
     canvas.restore();
+
+    if (secondary != null) {
+      canvas.save();
+      canvas.translate(0, _secondaryPageOffset(dy));
+      secondary.paint(canvas, size);
+      canvas.restore();
+    }
 
     canvas.restore();
   }
 
-  double _stackedPageOffset(Size size, double dy) {
+  double _stackedPageOffset(double dy) {
     return _stackedScrollPageOffset(
       fromPage: fromPage,
       toPage: toPage,
       offset: dy,
       isForward: isForward,
-    ).clamp(-size.height, size.height).toDouble();
+    );
+  }
+
+  double _secondaryPageOffset(double dy) {
+    final secondaryHeight = _pageContentHeight(secondaryPage!);
+    final primaryOffset = _stackedScrollPageOffset(
+      fromPage: fromPage,
+      toPage: toPage,
+      offset: dy,
+      isForward: isForward,
+    );
+    final offset = isForward
+        ? primaryOffset + _pageContentHeight(toPage)
+        : primaryOffset - secondaryHeight;
+    return offset;
   }
 
   @override
   bool shouldRepaint(covariant _ScrollPreviewPainter oldDelegate) {
     return oldDelegate.fromPage != fromPage ||
         oldDelegate.toPage != toPage ||
+        oldDelegate.secondaryPage != secondaryPage ||
         oldDelegate.config != config ||
         oldDelegate.backgroundImage != backgroundImage ||
         oldDelegate.offset != offset ||

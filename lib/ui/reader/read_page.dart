@@ -357,6 +357,8 @@ class _ReadPageState extends State<ReadPage> {
   final Map<int, int> _chapterPagePositions = {};
   final Map<int, int> _chapterStartOffsets = {};
   final Map<String, _BoundaryPreview> _boundaryPreviewPages = {};
+  final Map<String, Future<List<TextPage>>> _boundaryPreviewTasks = {};
+  int _boundaryPreviewGeneration = 0;
   bool _isChapterTransitioning = false;
   List<Bookmark> _bookmarks = [];
   bool _isCurrentPageBookmarked = false;
@@ -1547,6 +1549,7 @@ class _ReadPageState extends State<ReadPage> {
 
       // 预加载后续章节（仅在线书源生效）
       _triggerPreload();
+      _preloadPreviousScrollBoundary();
 
       // TTS 自动切章：当前章朗读完成后自动启动下一章
       if (_startTtsAfterChapterLoad && _currentContent.isNotEmpty) {
@@ -1919,6 +1922,27 @@ class _ReadPageState extends State<ReadPage> {
     final cached = _boundaryPreviewPages[cacheKey];
     if (cached != null) return cached.pages;
 
+    final runningTask = _boundaryPreviewTasks[cacheKey];
+    if (runningTask != null) return runningTask;
+
+    final generation = _boundaryPreviewGeneration;
+    late final Future<List<TextPage>> task;
+    task = _createBoundaryPreviewPages(chapterIndex, size, cacheKey, generation)
+        .whenComplete(() {
+          if (identical(_boundaryPreviewTasks[cacheKey], task)) {
+            _boundaryPreviewTasks.remove(cacheKey);
+          }
+        });
+    _boundaryPreviewTasks[cacheKey] = task;
+    return task;
+  }
+
+  Future<List<TextPage>> _createBoundaryPreviewPages(
+    int chapterIndex,
+    Size size,
+    String cacheKey,
+    int generation,
+  ) async {
     final title = _chapterTitle(chapterIndex);
     final bodyRules = _enabledBodyReplaceRules();
     final content = await _readChapterContentForPreview(chapterIndex);
@@ -1938,7 +1962,7 @@ class _ReadPageState extends State<ReadPage> {
       chapterIndex: chapterIndex,
       chapterTitle: title,
     );
-    if (pages.isNotEmpty) {
+    if (pages.isNotEmpty && generation == _boundaryPreviewGeneration) {
       _boundaryPreviewPages[cacheKey] = _BoundaryPreview(
         content: cleanedContent,
         pages: pages,
@@ -1974,6 +1998,56 @@ class _ReadPageState extends State<ReadPage> {
     if (targetIndex == null) return null;
     final pages = await _loadBoundaryPreviewPages(targetIndex);
     return pages.isEmpty ? null : pages.last;
+  }
+
+  Future<TextPage?> _resolveNextSecondaryBoundaryPage() async {
+    if (_currentPageIndex < _pages.length - 2) {
+      return _pages[_currentPageIndex + 2];
+    }
+    final nextIndex = _nextChapterTargetIndex();
+    if (nextIndex == null) return null;
+    final nextPages = await _loadBoundaryPreviewPages(nextIndex);
+    if (_currentPageIndex == _pages.length - 2) {
+      return nextPages.isEmpty ? null : nextPages.first;
+    }
+    if (nextPages.length > 1) return nextPages[1];
+    final afterNextIndex = _findNextChapterIndex(nextIndex);
+    if (afterNextIndex == null) return null;
+    final afterNextPages = await _loadBoundaryPreviewPages(afterNextIndex);
+    return afterNextPages.isEmpty ? null : afterNextPages.first;
+  }
+
+  Future<TextPage?> _resolvePreviousSecondaryBoundaryPage() async {
+    if (_currentPageIndex > 1) {
+      return _pages[_currentPageIndex - 2];
+    }
+    final previousIndex = _findPreviousChapterIndex(_currentChapterIndex);
+    if (previousIndex == null) return null;
+    final previousPages = await _loadBoundaryPreviewPages(previousIndex);
+    if (_currentPageIndex == 1) {
+      return previousPages.isEmpty ? null : previousPages.last;
+    }
+    if (previousPages.length > 1) {
+      return previousPages[previousPages.length - 2];
+    }
+    final beforePreviousIndex = _findPreviousChapterIndex(previousIndex);
+    if (beforePreviousIndex == null) return null;
+    final beforePreviousPages = await _loadBoundaryPreviewPages(
+      beforePreviousIndex,
+    );
+    return beforePreviousPages.isEmpty ? null : beforePreviousPages.last;
+  }
+
+  void _preloadPreviousScrollBoundary() {
+    if (_config.flipStyle != PageFlipStyle.scroll) return;
+    final previousIndex = _findPreviousChapterIndex(_currentChapterIndex);
+    if (previousIndex == null) return;
+    unawaited(
+      _loadBoundaryPreviewPages(previousIndex).catchError((error, stackTrace) {
+        LogHelper.warning('[滚动] 预加载上一章边界页失败', error: error);
+        return <TextPage>[];
+      }),
+    );
   }
 
   /// 触发后续章节预加载（仅在线书源生效，内容写入持久化缓存）
@@ -2759,8 +2833,17 @@ class _ReadPageState extends State<ReadPage> {
       previousPage: _currentPageIndex > 0
           ? _pages[_currentPageIndex - 1]
           : null,
+      nextNextPage: _currentPageIndex < _pages.length - 2
+          ? _pages[_currentPageIndex + 2]
+          : null,
+      previousPreviousPage: _currentPageIndex > 1
+          ? _pages[_currentPageIndex - 2]
+          : null,
       resolveNextBoundaryPage: _resolveNextBoundaryPage,
       resolvePreviousBoundaryPage: _resolvePreviousBoundaryPage,
+      resolveNextSecondaryBoundaryPage: _resolveNextSecondaryBoundaryPage,
+      resolvePreviousSecondaryBoundaryPage:
+          _resolvePreviousSecondaryBoundaryPage,
       flipStyle: _config.flipStyle,
       config: _config,
       backgroundImage: _bgImage,
@@ -2796,6 +2879,8 @@ class _ReadPageState extends State<ReadPage> {
       _chapterStartOffsets[_currentChapterIndex] = currentOffset;
     }
     _boundaryPreviewPages.clear();
+    _boundaryPreviewTasks.clear();
+    _boundaryPreviewGeneration++;
     await _loadChapterContent();
   }
 

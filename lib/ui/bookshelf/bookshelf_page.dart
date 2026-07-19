@@ -33,6 +33,21 @@ class _BookshelfPageState extends State<BookshelfPage> {
   BookshelfProvider? _bookshelfProvider;
   bool? _wasActive;
 
+  void _scheduleVisibilityChange(BookshelfProvider provider, bool isActive) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !identical(_bookshelfProvider, provider) ||
+          TickerMode.valuesOf(context).enabled != isActive) {
+        return;
+      }
+      if (isActive) {
+        provider.onBookshelfVisible();
+      } else {
+        provider.onBookshelfHidden();
+      }
+    });
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -47,11 +62,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
     if (_wasActive == isActive) return;
 
     _wasActive = isActive;
-    if (isActive) {
-      provider.onBookshelfVisible();
-    } else {
-      provider.onBookshelfHidden();
-    }
+    // Provider 刷新会通知依赖者，不能在依赖变更导致的 build 阶段同步触发。
+    _scheduleVisibilityChange(provider, isActive);
   }
 
   @override

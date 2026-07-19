@@ -193,6 +193,55 @@ void main() {
       transition.complete();
       await tester.pump();
     });
+
+    testWidgets('upward scroll prepares the page before the previous page', (
+      tester,
+    ) async {
+      var secondaryResolverCalls = 0;
+
+      await tester.pumpWidget(
+        _buildReadView(
+          previousPage: _page('previous'),
+          flipStyle: PageFlipStyle.scroll,
+          resolvePreviousSecondaryBoundaryPage: () async {
+            secondaryResolverCalls++;
+            return _page('previous previous');
+          },
+        ),
+      );
+
+      await _scrollReadView(tester, -10);
+      await tester.pump();
+
+      expect(secondaryResolverCalls, 1);
+    });
+
+    testWidgets('upward scroll turn waits for an asynchronous transition', (
+      tester,
+    ) async {
+      final transition = Completer<void>();
+      var previousCount = 0;
+
+      await tester.pumpWidget(
+        _buildReadView(
+          onPreviousPage: () {
+            previousCount++;
+            return transition.future;
+          },
+          previousPage: _page('previous'),
+          flipStyle: PageFlipStyle.scroll,
+        ),
+      );
+
+      await _scrollReadView(tester, -600);
+      expect(previousCount, 1);
+
+      await _scrollReadView(tester, -600);
+      expect(previousCount, 1);
+
+      transition.complete();
+      await tester.pump();
+    });
   });
 }
 
@@ -230,6 +279,7 @@ Widget _buildReadView({
   PageTurnCallback? onPreviousPage,
   TextPage? nextPage,
   TextPage? previousPage,
+  BoundaryPageResolver? resolvePreviousSecondaryBoundaryPage,
   PageFlipStyle flipStyle = PageFlipStyle.slide,
   VoidCallback? onUserInteraction,
   TextPage? page,
@@ -243,6 +293,8 @@ Widget _buildReadView({
           page: page ?? _page('current'),
           nextPage: nextPage,
           previousPage: previousPage,
+          resolvePreviousSecondaryBoundaryPage:
+              resolvePreviousSecondaryBoundaryPage,
           config: ReadConfig(flipStyle: flipStyle),
           flipStyle: flipStyle,
           onNextPage: onNextPage,

@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.6+24] - 2026-07-20
+
+### 修复
+
+- 修复书架页在构建阶段刷新 Provider，触发 `setState() or markNeedsBuild() called during build` 断言的问题。
+- 滚动翻页改为连续绘制当前页、相邻页和再相邻页；短页连续出现时不再只显示两页而产生明显空白。
+- 滚动阅读提前缓存上一章末页，改善在线书籍向上跨章节时等待加载造成的衔接中断。
+
 ## [0.10.5+23] - 2026-07-19
 
 ### 修复

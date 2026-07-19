@@ -241,20 +241,21 @@ class _ReadViewState extends State<ReadView>
     final previewPage = await _resolveScrollPreview(forward);
     if (!mounted || previewPage == null) return;
 
-    final renderBox = context.findRenderObject() as RenderBox?;
-    final pageHeight =
-        renderBox?.size.height ?? MediaQuery.of(context).size.height;
-    if (pageHeight <= 0) return;
-
     if (_scrollPreviewForward != forward) {
       _scrollVisualOffset = 0;
     }
 
-    final cappedDelta = delta.clamp(-pageHeight * 0.32, pageHeight * 0.32);
-    final nextOffset = (_scrollVisualOffset + cappedDelta).clamp(
-      -pageHeight,
-      pageHeight,
-    );
+    final currentPageHeight = _pageContentHeight(widget.page);
+    final previewPageHeight = _pageContentHeight(previewPage);
+    if (currentPageHeight <= 0 || previewPageHeight <= 0) return;
+
+    final maxDelta = ((forward ? currentPageHeight : previewPageHeight) * 0.32)
+        .clamp(48.0, 240.0)
+        .toDouble();
+    final cappedDelta = delta.clamp(-maxDelta, maxDelta).toDouble();
+    final nextOffset = forward
+        ? (_scrollVisualOffset + cappedDelta).clamp(0.0, currentPageHeight)
+        : (_scrollVisualOffset + cappedDelta).clamp(-previewPageHeight, 0.0);
 
     setState(() {
       _scrollPreviewForward = forward;
@@ -262,9 +263,12 @@ class _ReadViewState extends State<ReadView>
       _scrollVisualOffset = nextOffset.toDouble();
     });
 
-    if (_scrollVisualOffset.abs() >= pageHeight * 0.86) {
+    final reachedBoundary = forward
+        ? _scrollVisualOffset >= currentPageHeight
+        : _scrollVisualOffset.abs() >= previewPageHeight;
+    if (reachedBoundary) {
       LogHelper.debug(
-        '[翻页] 滚动翻页提交: forward=$forward, offset=$_scrollVisualOffset, pageHeight=$pageHeight',
+        '[翻页] 滚动翻页提交: forward=$forward, offset=$_scrollVisualOffset, currentHeight=$currentPageHeight, previewHeight=$previewPageHeight',
         module: DebugFlags.pageFlipKey,
       );
       unawaited(_commitScrollTurn(forward));

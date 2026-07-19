@@ -185,8 +185,6 @@ void main() {
       );
 
       await _scrollReadView(tester, 600);
-      await _scrollReadView(tester, 600);
-      await _scrollReadView(tester, 600);
       expect(nextCount, 1);
 
       await _scrollReadView(tester, 600);

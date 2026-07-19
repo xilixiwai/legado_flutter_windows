@@ -104,6 +104,7 @@ class _ReadViewState extends State<ReadView>
   Offset? _panStartLocalPosition;
   Offset _panTotalDelta = Offset.zero;
   bool _isPageSwipe = false;
+  bool _isScrollDrag = false;
   int? _panAnchorLine; // 按住时的起始行
   int? _panAnchorChar; // 按住时的起始字符
   int? _selStartLine;
@@ -138,6 +139,7 @@ class _ReadViewState extends State<ReadView>
   static const double _swipeMinDistance = 72;
   static const double _swipeMinVelocity = 520;
   static const double _swipeAxisRatio = 1.2;
+  static const double _scrollDragMinDistance = 8;
 
   @override
   void initState() {
@@ -243,7 +245,11 @@ class _ReadViewState extends State<ReadView>
   }
 
   Future<void> _handleContinuousScroll(PointerScrollEvent event) async {
-    final delta = event.scrollDelta.dy;
+    await _applyContinuousScroll(event.scrollDelta.dy);
+  }
+
+  Future<void> _applyContinuousScroll(double delta) async {
+    if (_isAnimating || _isResolvingTurn) return;
     if (delta == 0) return;
 
     final forward = delta > 0;
@@ -398,6 +404,7 @@ class _ReadViewState extends State<ReadView>
     _panStartTime = DateTime.now();
     _panTotalDelta = Offset.zero;
     _isPageSwipe = false;
+    _isScrollDrag = false;
     _selectionActive = false;
     _selectionOnScrollPreviewPage = _isPreviewPageAtPosition(
       details.localPosition.dy,
@@ -603,6 +610,20 @@ class _ReadViewState extends State<ReadView>
     _activateSelectionIfLongPressed();
 
     if (!_selectionActive &&
+        widget.flipStyle == PageFlipStyle.scroll &&
+        !_isPageSwipe &&
+        (_isScrollDrag ||
+            (vertical >= _scrollDragMinDistance &&
+                vertical > horizontal * _swipeAxisRatio))) {
+      _isScrollDrag = true;
+      _panAnchorLine = null;
+      _panAnchorChar = null;
+      // 手指向上移动时内容向前滚动，与鼠标滚轮方向保持一致。
+      unawaited(_applyContinuousScroll(-details.delta.dy));
+      return;
+    }
+
+    if (!_selectionActive &&
         _isPanInPageTurnZone() &&
         (horizontal >= _swipeMinDistance || _isPageSwipe) &&
         horizontal > vertical * _swipeAxisRatio) {
@@ -649,6 +670,10 @@ class _ReadViewState extends State<ReadView>
 
   void _handlePanEnd(DragEndDetails details) {
     if (_isAnimating || _isResolvingTurn) {
+      _resetPanTracking();
+      return;
+    }
+    if (_isScrollDrag) {
       _resetPanTracking();
       return;
     }
@@ -712,6 +737,7 @@ class _ReadViewState extends State<ReadView>
     _panStartLocalPosition = null;
     _panTotalDelta = Offset.zero;
     _isPageSwipe = false;
+    _isScrollDrag = false;
     _panAnchorLine = null;
     _panAnchorChar = null;
   }

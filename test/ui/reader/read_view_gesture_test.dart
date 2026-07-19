@@ -194,6 +194,25 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('vertical drag continuously turns pages in scroll mode', (
+      tester,
+    ) async {
+      var nextCount = 0;
+
+      await tester.pumpWidget(
+        _buildReadView(
+          onNextPage: () => nextCount++,
+          nextPage: _page('next'),
+          flipStyle: PageFlipStyle.scroll,
+        ),
+      );
+
+      await _dragReadView(tester, const Offset(0, -60));
+      await tester.pump();
+
+      expect(nextCount, 1);
+    });
+
     testWidgets('upward scroll prepares the page before the previous page', (
       tester,
     ) async {

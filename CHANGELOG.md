@@ -2,6 +2,12 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+28] - 2026-07-24
+
+### 修复
+
+- 跟进最新版 Edge TTS 协议，改用可控的 WebSocket Upgrade 握手；首次返回 403 时同步微软服务器时间、重新生成安全令牌并自动重试，修复直连朗读失败。
+
 ## [0.10.9+27] - 2026-07-20
 
 ### 修复

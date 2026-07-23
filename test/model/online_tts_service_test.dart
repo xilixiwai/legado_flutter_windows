@@ -101,5 +101,19 @@ void main() {
       expect(uri.queryParameters['Sec-MS-GEC'], 'SEC_VALUE');
       expect(uri.queryParameters['Sec-MS-GEC-Version'], startsWith('1-'));
     });
+
+    test('regenerates Edge token with synchronized server clock', () {
+      final beforeBoundary = DateTime.utc(2026, 7, 24, 2, 4, 59);
+      final localToken = OnlineTtsService.generateEdgeSecMsGecForTesting(
+        beforeBoundary,
+      );
+      final synchronizedToken = OnlineTtsService.generateEdgeSecMsGecForTesting(
+        beforeBoundary,
+        clockSkew: const Duration(seconds: 2),
+      );
+
+      expect(synchronizedToken, isNot(localToken));
+      expect(synchronizedToken, hasLength(64));
+    });
   });
 }

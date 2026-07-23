@@ -135,6 +135,10 @@ class OnlineTtsService {
       .split('.')
       .first;
   static const _edgeSecMsGecVersion = '1-$_edgeChromiumFullVersion';
+  static const _edgeVoiceListPath =
+      '/consumer/speech/synthesize/readaloud/voices/list';
+  static Duration _edgeClockSkew = Duration.zero;
+  static Future<bool>? _edgeClockSyncInFlight;
 
   static final Dio _dio = Dio(
     BaseOptions(
@@ -203,6 +207,7 @@ class OnlineTtsService {
       if (engine.isEdgeBuiltin) {
         final edgeVoice = engine.voice ?? 'zh-CN-YunxiNeural';
         Object? lastError;
+        var retriedAfterClockSync = false;
         for (var attempt = 1; attempt <= 3; attempt++) {
           try {
             final audio = await _synthesizeWithEdge(
@@ -213,6 +218,13 @@ class OnlineTtsService {
             );
             if (audio != null && audio.isNotEmpty) return audio;
           } on EdgeTtsDirectForbiddenException catch (e) {
+            if (!retriedAfterClockSync) {
+              retriedAfterClockSync = true;
+              if (await _synchronizeEdgeClock(e.serverDate)) {
+                LogHelper.info('[OnlineTTS] Edge clock synchronized, retrying');
+                continue;
+              }
+            }
             LogHelper.warning('[OnlineTTS] ${e.message}');
             return null;
           } catch (e) {
@@ -303,6 +315,13 @@ class OnlineTtsService {
 
   static Uri buildEdgeUriForTesting(String connectionId, String secMsGec) {
     return _buildEdgeUri(connectionId, secMsGec);
+  }
+
+  static String generateEdgeSecMsGecForTesting(
+    DateTime now, {
+    Duration clockSkew = Duration.zero,
+  }) {
+    return _generateSecMsGec(now: now, clockSkew: clockSkew);
   }
 
   static List<int>? _extractAudioData(dynamic data, String? audioPath) {
@@ -409,23 +428,7 @@ class OnlineTtsService {
 
     WebSocket? socket;
     try {
-      socket = await WebSocket.connect(
-        uri.toString(),
-        headers: {
-          'Pragma': 'no-cache',
-          'Cache-Control': 'no-cache',
-          'Origin': 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
-          'Accept-Encoding': 'gzip, deflate, br, zstd',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Sec-WebSocket-Version': '13',
-          'Cookie': 'muid=$muid;',
-          'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-              'AppleWebKit/537.36 (KHTML, like Gecko) '
-              'Chrome/$_edgeChromiumMajorVersion.0.0.0 Safari/537.36 '
-              'Edg/$_edgeChromiumMajorVersion.0.0.0',
-        },
-      ).timeout(const Duration(seconds: 15));
+      socket = await _connectEdgeWebSocket(uri, muid);
 
       final timestamp = HttpDate.format(DateTime.now().toUtc());
       socket.add(
@@ -481,6 +484,8 @@ class OnlineTtsService {
     } on TimeoutException catch (e) {
       LogHelper.error('[OnlineTTS] Edge synthesize timeout', error: e);
       return null;
+    } on EdgeTtsDirectForbiddenException {
+      rethrow;
     } catch (e) {
       if (_isEdgeForbiddenError(e)) {
         throw const EdgeTtsDirectForbiddenException();
@@ -491,10 +496,131 @@ class OnlineTtsService {
       await socket?.close();
     }
   }
+
+  static Future<WebSocket> _connectEdgeWebSocket(Uri uri, String muid) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15)
+      ..userAgent = _edgeUserAgent;
+    try {
+      final requestUri = uri.replace(scheme: 'https');
+      final request = await client
+          .openUrl('GET', requestUri)
+          .timeout(const Duration(seconds: 15));
+      request.headers
+        ..set(HttpHeaders.hostHeader, uri.host)
+        ..set(HttpHeaders.upgradeHeader, 'websocket')
+        ..set(HttpHeaders.connectionHeader, 'Upgrade')
+        ..set('Sec-WebSocket-Key', _randomWebSocketKey())
+        ..set('Sec-WebSocket-Version', '13')
+        ..set(
+          'Sec-WebSocket-Extensions',
+          'permessage-deflate; client_max_window_bits',
+        )
+        ..set('Pragma', 'no-cache')
+        ..set(HttpHeaders.cacheControlHeader, 'no-cache')
+        ..set('Origin', 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold')
+        ..set(HttpHeaders.acceptHeader, '*/*')
+        ..set(HttpHeaders.acceptEncodingHeader, 'gzip, deflate, br, zstd')
+        ..set(HttpHeaders.acceptLanguageHeader, 'en-US,en;q=0.9')
+        ..set(HttpHeaders.cookieHeader, 'muid=$muid;')
+        ..set(HttpHeaders.userAgentHeader, _edgeUserAgent);
+
+      final response = await request.close().timeout(
+        const Duration(seconds: 15),
+      );
+      if (response.statusCode != HttpStatus.switchingProtocols) {
+        final serverDate = response.headers.date;
+        await response.drain<void>().timeout(const Duration(seconds: 10));
+        if (response.statusCode == HttpStatus.forbidden) {
+          throw EdgeTtsDirectForbiddenException(serverDate: serverDate);
+        }
+        throw WebSocketException(
+          'Edge websocket upgrade failed',
+          response.statusCode,
+        );
+      }
+
+      final upgradedSocket = await response.detachSocket().timeout(
+        const Duration(seconds: 15),
+      );
+      return WebSocket.fromUpgradedSocket(
+        upgradedSocket,
+        serverSide: false,
+        compression: CompressionOptions.compressionDefault,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static Future<bool> _synchronizeEdgeClock([DateTime? serverDate]) {
+    if (serverDate != null) {
+      _edgeClockSkew = serverDate.toUtc().difference(DateTime.now().toUtc());
+      LogHelper.info(
+        '[OnlineTTS] Edge clock skew: ${_edgeClockSkew.inMilliseconds}ms',
+      );
+      return Future.value(true);
+    }
+    return _edgeClockSyncInFlight ??= _fetchEdgeClockSkew().whenComplete(() {
+      _edgeClockSyncInFlight = null;
+    });
+  }
+
+  static Future<bool> _fetchEdgeClockSkew() async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final uri = Uri.https('speech.platform.bing.com', _edgeVoiceListPath, {
+        'trustedclienttoken': _edgeTrustedClientToken,
+      });
+      final request = await client.getUrl(uri);
+      request.headers
+        ..set(HttpHeaders.userAgentHeader, _edgeUserAgent)
+        ..set(HttpHeaders.acceptHeader, '*/*')
+        ..set('Sec-CH-UA', _edgeSecChUa)
+        ..set('Sec-CH-UA-Mobile', '?0')
+        ..set('Sec-Fetch-Site', 'none')
+        ..set('Sec-Fetch-Mode', 'cors')
+        ..set('Sec-Fetch-Dest', 'empty');
+      final response = await request.close().timeout(
+        const Duration(seconds: 10),
+      );
+      final serverDate = response.headers.date;
+      await response.drain<void>().timeout(const Duration(seconds: 10));
+      if (serverDate == null) {
+        LogHelper.warning('[OnlineTTS] Edge clock sync missing Date header');
+        return false;
+      }
+
+      _edgeClockSkew = serverDate.toUtc().difference(DateTime.now().toUtc());
+      LogHelper.info(
+        '[OnlineTTS] Edge clock skew: ${_edgeClockSkew.inMilliseconds}ms',
+      );
+      return true;
+    } catch (e) {
+      LogHelper.warning('[OnlineTTS] Edge clock sync failed', error: e);
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static String get _edgeUserAgent =>
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+      'AppleWebKit/537.36 (KHTML, like Gecko) '
+      'Chrome/$_edgeChromiumMajorVersion.0.0.0 Safari/537.36 '
+      'Edg/$_edgeChromiumMajorVersion.0.0.0';
+
+  static String get _edgeSecChUa =>
+      '" Not;A Brand";v="99", '
+      '"Microsoft Edge";v="$_edgeChromiumMajorVersion", '
+      '"Chromium";v="$_edgeChromiumMajorVersion"';
 }
 
 class EdgeTtsDirectForbiddenException implements Exception {
-  const EdgeTtsDirectForbiddenException();
+  final DateTime? serverDate;
+
+  const EdgeTtsDirectForbiddenException({this.serverDate});
 
   String get message => 'Edge TTS 直连被微软接口拒绝（403），请改用 Edge TTS 代理预设';
 
@@ -503,16 +629,18 @@ class EdgeTtsDirectForbiddenException implements Exception {
 }
 
 Uri _buildEdgeUri(String connectionId, String secMsGec) {
-  return Uri.https(
-    'speech.platform.bing.com',
-    '/consumer/speech/synthesize/readaloud/edge/v1',
-    {
-      'ConnectionId': connectionId,
-      'TrustedClientToken': OnlineTtsService._edgeTrustedClientToken,
-      'Sec-MS-GEC': secMsGec,
-      'Sec-MS-GEC-Version': OnlineTtsService._edgeSecMsGecVersion,
-    },
-  ).replace(scheme: 'wss');
+  final query = <String, String>{
+    'TrustedClientToken': OnlineTtsService._edgeTrustedClientToken,
+    'ConnectionId': connectionId,
+    'Sec-MS-GEC': secMsGec,
+    'Sec-MS-GEC-Version': OnlineTtsService._edgeSecMsGecVersion,
+  };
+  return Uri(
+    scheme: 'wss',
+    host: 'speech.platform.bing.com',
+    path: '/consumer/speech/synthesize/readaloud/edge/v1',
+    queryParameters: query,
+  );
 }
 
 Map<String, dynamic> _decodeVariable(String? variable) {
@@ -561,9 +689,17 @@ String _randomConnectionId() {
   return buffer.toString();
 }
 
-String _generateSecMsGec() {
+String _randomWebSocketKey() {
+  final random = Random.secure();
+  return base64Encode(List<int>.generate(16, (_) => random.nextInt(256)));
+}
+
+String _generateSecMsGec({DateTime? now, Duration? clockSkew}) {
   const windowsEpochOffsetSeconds = 11644473600;
-  final unixSeconds = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+  final currentTime = (now ?? DateTime.now().toUtc()).toUtc().add(
+    clockSkew ?? OnlineTtsService._edgeClockSkew,
+  );
+  final unixSeconds = currentTime.millisecondsSinceEpoch ~/ 1000;
   final roundedSeconds = unixSeconds - unixSeconds % 300;
   final ticks = (roundedSeconds + windowsEpochOffsetSeconds) * 10000000;
   final input = '$ticks${OnlineTtsService._edgeTrustedClientToken}';

@@ -43,6 +43,7 @@ import 'ui/source/rule_sub_page.dart';
 import 'ui/rss/rss_page.dart';
 import 'ui/subscription/subscription_page.dart';
 import 'ui/privacy/privacy_mode_dialog.dart';
+import 'ui/theme/app_theme.dart';
 import 'utils/logger.dart';
 import 'utils/window_utils.dart';
 import 'utils/path_utils.dart';
@@ -309,20 +310,8 @@ class _LegadoAppState extends State<LegadoApp> {
             GlobalCupertinoLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
           ],
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: Colors.blue,
-              brightness: Brightness.light,
-            ),
-            useMaterial3: true,
-          ),
-          darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: Colors.blue,
-              brightness: Brightness.dark,
-            ),
-            useMaterial3: true,
-          ),
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
           themeMode: configProvider.isNightMode
               ? ThemeMode.dark
               : ThemeMode.light,

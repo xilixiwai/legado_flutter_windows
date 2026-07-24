@@ -1,0 +1,104 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:legado_windows/data/database/app_database.dart';
+import 'package:legado_windows/main.dart';
+import 'package:legado_windows/providers/privacy_mode_provider.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('宽窗口首帧使用侧边导航', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).extended,
+      isTrue,
+    );
+    expect(find.text('书架'), findsWidgets);
+  });
+
+  testWidgets('窄窗口首帧保留底部导航', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('书架'), findsWidgets);
+  });
+
+  testWidgets('中等宽度使用紧凑侧边导航', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final navigationRail = tester.widget<NavigationRail>(
+      find.byType(NavigationRail),
+    );
+    expect(navigationRail.extended, isFalse);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+}

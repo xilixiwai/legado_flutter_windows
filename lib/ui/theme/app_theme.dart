@@ -60,6 +60,11 @@ class AppLayoutTokens extends ThemeExtension<AppLayoutTokens> {
 abstract final class AppTheme {
   static const defaultProfile = AppVisualProfile.quietLibrary;
 
+  static AppLayoutTokens layoutOf(BuildContext context) {
+    return Theme.of(context).extension<AppLayoutTokens>() ??
+        _layoutTokens(defaultProfile);
+  }
+
   static ThemeData light({AppVisualProfile profile = defaultProfile}) {
     return _build(Brightness.light, profile);
   }

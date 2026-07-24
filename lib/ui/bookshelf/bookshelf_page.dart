@@ -17,6 +17,8 @@ import '../book_info/chapter_list_page.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/read_page.dart';
 import '../reader/video_player_page.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
 import '../widgets/source_decoded_image.dart';
 
 class BookshelfPage extends StatefulWidget {
@@ -108,17 +110,22 @@ class _BookshelfPageState extends State<BookshelfPage> {
   Widget _buildGroupBar(BookshelfProvider provider) {
     final groups = provider.topGroups;
     final selectedId = provider.selectedGroupId;
+    final colorScheme = Theme.of(context).colorScheme;
+    final layout = AppTheme.layoutOf(context);
 
     return Container(
-      height: 44,
+      height: 48,
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
       ),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: layout.pagePadding,
+          vertical: 7,
+        ),
         itemCount: groups.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => SizedBox(width: layout.bookGridGap / 2),
         itemBuilder: (context, index) {
           final group = groups[index];
           final isSelected = selectedId == group.groupId;
@@ -133,6 +140,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
             avatar: Icon(_getGroupIcon(group), size: 16),
             visualDensity: VisualDensity.compact,
             labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(layout.controlRadius),
+            ),
           );
         },
       ),
@@ -141,24 +151,24 @@ class _BookshelfPageState extends State<BookshelfPage> {
 
   IconData _getGroupIcon(BookGroup group) {
     if (group.groupId == BookGroup.idAll) {
-      return Icons.library_books;
+      return AppIcons.library;
     }
     if (group.groupId == BookGroup.idLocal) {
-      return Icons.computer;
+      return AppIcons.localBook;
     }
     if (group.groupId == BookGroup.idAudio) {
-      return Icons.video_library;
+      return AppIcons.audioBook;
     }
     if (group.groupId == BookGroup.idOnlineUngrouped) {
-      return Icons.cloud_outlined;
+      return AppIcons.onlineBook;
     }
     if (group.groupId == BookGroup.idLocalUngrouped) {
-      return Icons.folder_off;
+      return AppIcons.missingFolder;
     }
     if (group.groupId == BookGroup.idUpdateFailed) {
-      return Icons.error_outline;
+      return AppIcons.warning;
     }
-    return Icons.folder;
+    return AppIcons.folder;
   }
 
   // ═══════════════════════════════════════════════════
@@ -166,45 +176,48 @@ class _BookshelfPageState extends State<BookshelfPage> {
   // ═══════════════════════════════════════════════════
 
   Widget _buildEmptyView() {
+    final colorScheme = Theme.of(context).colorScheme;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.library_books, size: 80, color: Colors.grey),
+          Icon(AppIcons.library, size: 64, color: colorScheme.onSurfaceVariant),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             '书架空空如也',
-            style: TextStyle(fontSize: 18, color: Colors.grey),
+            style: TextStyle(fontSize: 18, color: colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          const Text('点击右上角 + 按钮导入本地书籍', style: TextStyle(color: Colors.grey)),
+          Text(
+            '点击右上角添加按钮导入本地书籍',
+            style: TextStyle(color: colorScheme.onSurfaceVariant),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildBookList(BookshelfProvider provider) {
+    final layout = AppTheme.layoutOf(context);
     if (provider.viewMode == BookshelfView.grid) {
       return LayoutBuilder(
         builder: (context, constraints) {
-          final contentWidth = (constraints.maxWidth - 16).clamp(
-            0.0,
-            double.infinity,
-          );
+          final contentWidth = (constraints.maxWidth - layout.pagePadding * 2)
+              .clamp(0.0, double.infinity);
           final maxColumnsByWidth =
-              ((contentWidth + BookshelfGrid.spacing) /
-                      (BookshelfGrid.minItemWidth + BookshelfGrid.spacing))
+              ((contentWidth + layout.bookGridGap) /
+                      (BookshelfGrid.minItemWidth + layout.bookGridGap))
                   .floor()
                   .clamp(1, provider.gridColumnCount)
                   .toInt();
 
           return GridView.builder(
-            padding: const EdgeInsets.all(8),
+            padding: EdgeInsets.all(layout.pagePadding),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: maxColumnsByWidth,
               childAspectRatio: BookshelfGrid.aspectRatio,
-              crossAxisSpacing: BookshelfGrid.spacing,
-              mainAxisSpacing: BookshelfGrid.spacing,
+              crossAxisSpacing: layout.bookGridGap,
+              mainAxisSpacing: layout.bookGridGap,
             ),
             itemCount: provider.books.length,
             itemBuilder: (context, index) {
@@ -216,7 +229,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.symmetric(
+        horizontal: layout.pagePadding,
+        vertical: layout.bookGridGap / 2,
+      ),
       itemCount: provider.books.length,
       itemBuilder: (context, index) {
         return _buildBookListItem(provider.books[index]);
@@ -227,9 +243,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
   Widget _buildBookListItem(Book book) {
     final isSelected = _selectedUrls.contains(book.bookUrl);
     final isOnline = _isOnlineBook(book);
+    final colorScheme = Theme.of(context).colorScheme;
+    final layout = AppTheme.layoutOf(context);
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 0),
-      color: isSelected ? Colors.blue[50] : null,
+      color: isSelected ? colorScheme.secondaryContainer : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(layout.bookCardRadius),
+      ),
       child: GestureDetector(
         onSecondaryTap: () {
           if (!_isSelectionMode) {
@@ -245,11 +266,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
                   top: 0,
                   right: 0,
                   child: Icon(
-                    isSelected
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
+                    isSelected ? AppIcons.selected : AppIcons.unselected,
                     size: 18,
-                    color: isSelected ? Colors.blue : Colors.grey,
+                    color: isSelected
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
                   ),
                 ),
             ],
@@ -272,20 +293,23 @@ class _BookshelfPageState extends State<BookshelfPage> {
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.purple[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.purple[200]!, width: 0.5),
+                    color: colorScheme.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(layout.controlRadius),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.image, size: 12, color: Colors.purple[400]),
+                      Icon(
+                        AppIcons.imageBook,
+                        size: 12,
+                        color: colorScheme.onTertiaryContainer,
+                      ),
                       const SizedBox(width: 2),
                       Text(
                         '漫画',
                         style: TextStyle(
                           fontSize: 10,
-                          color: Colors.purple[600],
+                          color: colorScheme.onTertiaryContainer,
                         ),
                       ),
                     ],
@@ -299,18 +323,24 @@ class _BookshelfPageState extends State<BookshelfPage> {
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.blue[50],
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.blue[200]!, width: 0.5),
+                    color: colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(layout.controlRadius),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.cloud, size: 12, color: Colors.blue[400]),
+                      Icon(
+                        AppIcons.onlineBook,
+                        size: 12,
+                        color: colorScheme.onSecondaryContainer,
+                      ),
                       const SizedBox(width: 2),
                       Text(
                         '在线',
-                        style: TextStyle(fontSize: 10, color: Colors.blue[600]),
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colorScheme.onSecondaryContainer,
+                        ),
                       ),
                     ],
                   ),
@@ -322,25 +352,26 @@ class _BookshelfPageState extends State<BookshelfPage> {
             children: [
               Text(
                 book.author.isNotEmpty ? book.author : '未知作者',
-                style: TextStyle(color: Colors.grey[600]),
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
               ),
               if (book.latestChapterTitle != null)
                 Text(
                   '最新: ${book.latestChapterTitle}',
-                  style: TextStyle(color: Colors.blue[600], fontSize: 12),
+                  style: TextStyle(color: colorScheme.secondary, fontSize: 12),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               if (book.durChapterTitle != null)
                 Text(
                   '读到: ${book.durChapterTitle}',
-                  style: TextStyle(color: Colors.green[600], fontSize: 12),
+                  style: TextStyle(color: colorScheme.tertiary, fontSize: 12),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
             ],
           ),
           trailing: PopupMenuButton<String>(
+            icon: const Icon(AppIcons.more),
             tooltip: '更多选项',
             onSelected: (action) => _handleBookAction(action, book),
             itemBuilder: (context) => [
@@ -374,12 +405,13 @@ class _BookshelfPageState extends State<BookshelfPage> {
     BorderRadius borderRadius = const BorderRadius.all(Radius.circular(4)),
   }) {
     final hasCover = book.coverUrl != null && book.coverUrl!.isNotEmpty;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.grey[200],
+        color: colorScheme.surfaceContainerHighest,
         borderRadius: borderRadius,
       ),
       clipBehavior: Clip.antiAlias,
@@ -397,15 +429,16 @@ class _BookshelfPageState extends State<BookshelfPage> {
   }
 
   Widget _buildCoverPlaceholder(Book book) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      color: Colors.grey[200],
+      color: colorScheme.surfaceContainerHighest,
       child: Center(
         child: Text(
           book.name.isNotEmpty ? book.name[0] : '?',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
-            color: Colors.grey[600],
+            color: colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -431,6 +464,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
     }
 
     if (text == null) return const SizedBox.shrink();
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
       padding: const EdgeInsets.only(top: 2),
@@ -438,7 +472,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 10, color: Colors.grey[500]),
+        style: TextStyle(fontSize: 10, color: colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -470,8 +504,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
   Widget _buildBookGridItem(Book book) {
     final isSelected = _selectedUrls.contains(book.bookUrl);
     final isOnline = _isOnlineBook(book);
+    final colorScheme = Theme.of(context).colorScheme;
+    final layout = AppTheme.layoutOf(context);
     return Card(
-      color: isSelected ? Colors.blue[50] : null,
+      color: isSelected ? colorScheme.secondaryContainer : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(layout.bookCardRadius),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
           if (_isSelectionMode) {
@@ -492,7 +532,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
             _showBookContextMenu(book);
           }
         },
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(layout.bookCardRadius),
         child: Stack(
           children: [
             Column(
@@ -503,8 +543,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
                     book,
                     width: double.infinity,
                     height: double.infinity,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(12),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(layout.bookCardRadius),
                     ),
                   ),
                 ),
@@ -528,7 +568,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.grey[600],
+                            color: colorScheme.onSurfaceVariant,
                             fontSize: 11,
                           ),
                         ),
@@ -546,10 +586,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(10),
+                    color: colorScheme.inverseSurface.withValues(alpha: 0.84),
+                    borderRadius: BorderRadius.circular(layout.controlRadius),
                   ),
-                  child: const Icon(Icons.cloud, size: 14, color: Colors.white),
+                  child: Icon(
+                    AppIcons.onlineBook,
+                    size: 14,
+                    color: colorScheme.onInverseSurface,
+                  ),
                 ),
               ),
             // 漫画书籍显示图片图标标识
@@ -560,10 +604,16 @@ class _BookshelfPageState extends State<BookshelfPage> {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: Colors.purple.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(10),
+                    color: colorScheme.tertiaryContainer.withValues(
+                      alpha: 0.92,
+                    ),
+                    borderRadius: BorderRadius.circular(layout.controlRadius),
                   ),
-                  child: const Icon(Icons.image, size: 14, color: Colors.white),
+                  child: Icon(
+                    AppIcons.imageBook,
+                    size: 14,
+                    color: colorScheme.onTertiaryContainer,
+                  ),
                 ),
               ),
             if (_isSelectionMode)
@@ -571,11 +621,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
                 top: 4,
                 right: 4,
                 child: Icon(
-                  isSelected
-                      ? Icons.check_circle
-                      : Icons.radio_button_unchecked,
+                  isSelected ? AppIcons.selected : AppIcons.unselected,
                   size: 22,
-                  color: isSelected ? Colors.blue : Colors.grey[400],
+                  color: isSelected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
                 ),
               ),
           ],
@@ -615,22 +665,25 @@ class _BookshelfPageState extends State<BookshelfPage> {
 
   Widget _buildSelectionInfoBar(BookshelfProvider provider) {
     final allSelected = _selectedUrls.length == provider.books.length;
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      color: Colors.blue[50],
+      color: colorScheme.secondaryContainer,
       child: Row(
         children: [
           TextButton.icon(
             icon: Icon(
-              allSelected ? Icons.check_box : Icons.check_box_outline_blank,
+              allSelected ? AppIcons.selectAll : AppIcons.selectNone,
               size: 18,
-              color: allSelected ? Colors.blue : Colors.grey[700],
+              color: allSelected
+                  ? colorScheme.primary
+                  : colorScheme.onSecondaryContainer,
             ),
             label: Text(
               allSelected ? '取消全选' : '全选',
               style: TextStyle(
                 fontSize: 13,
-                color: allSelected ? Colors.blue : Colors.grey[700],
+                color: colorScheme.onSecondaryContainer,
               ),
             ),
             style: TextButton.styleFrom(
@@ -646,17 +699,17 @@ class _BookshelfPageState extends State<BookshelfPage> {
           ),
           const Spacer(),
           IconButton(
-            icon: const Icon(Icons.folder, size: 20),
+            icon: const Icon(AppIcons.folder, size: 20),
             tooltip: '批量移动到分组',
             onPressed: () => _batchMoveToGroup(),
           ),
           IconButton(
-            icon: const Icon(Icons.delete_outline, size: 20),
+            icon: const Icon(AppIcons.delete, size: 20),
             tooltip: '批量删除',
             onPressed: () => _batchDelete(provider),
           ),
           IconButton(
-            icon: const Icon(Icons.close, size: 20),
+            icon: const Icon(AppIcons.close, size: 20),
             tooltip: '退出多选',
             onPressed: _exitSelectionMode,
           ),
@@ -683,6 +736,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
     final userGroups = await groupDao.getUserGroups();
 
     if (!mounted) return;
+    final colorScheme = Theme.of(context).colorScheme;
 
     // 过滤掉系统分组，只显示用户自定义分组
     final customGroups = userGroups
@@ -707,12 +761,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
             child: Row(
               children: [
                 Icon(
-                  Icons.remove_circle_outline,
-                  color: Colors.red[400],
+                  AppIcons.removeFromGroup,
+                  color: colorScheme.error,
                   size: 20,
                 ),
                 const SizedBox(width: 12),
-                const Text('移出所有分组', style: TextStyle(color: Colors.red)),
+                Text('移出所有分组', style: TextStyle(color: colorScheme.error)),
               ],
             ),
           ),
@@ -721,7 +775,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
             (group) => SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, _GroupAction.moveTo(group)),
               child: ListTile(
-                leading: const Icon(Icons.folder, size: 20),
+                leading: const Icon(AppIcons.folder, size: 20),
                 title: Text(group.groupName),
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -729,9 +783,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
             ),
           ),
           if (customGroups.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-              child: Text('暂无自定义分组', style: TextStyle(color: Colors.grey)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              child: Text(
+                '暂无自定义分组',
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+              ),
             ),
         ],
       ),
@@ -938,6 +995,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
   }
 
   void _showBookContextMenu(Book book) {
+    final colorScheme = Theme.of(context).colorScheme;
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -945,7 +1003,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.menu_book),
+              leading: const Icon(AppIcons.read),
               title: const Text('阅读'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -953,7 +1011,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.info_outline, color: Colors.blue),
+              leading: Icon(AppIcons.info, color: colorScheme.primary),
               title: const Text('书籍详情'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -961,7 +1019,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.checklist),
+              leading: const Icon(AppIcons.multiSelect),
               title: const Text('多选'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -969,7 +1027,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.folder, color: Colors.blue),
+              leading: Icon(AppIcons.folder, color: colorScheme.primary),
               title: const Text('管理分组'),
               onTap: () {
                 Navigator.pop(ctx);
@@ -977,8 +1035,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.delete, color: Colors.red),
-              title: const Text('删除', style: TextStyle(color: Colors.red)),
+              leading: Icon(AppIcons.delete, color: colorScheme.error),
+              title: Text('删除', style: TextStyle(color: colorScheme.error)),
               onTap: () {
                 Navigator.pop(ctx);
                 _confirmDelete(book);

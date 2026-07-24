@@ -43,6 +43,7 @@ import 'ui/source/rule_sub_page.dart';
 import 'ui/rss/rss_page.dart';
 import 'ui/subscription/subscription_page.dart';
 import 'ui/privacy/privacy_mode_dialog.dart';
+import 'ui/theme/app_icons.dart';
 import 'ui/theme/app_theme.dart';
 import 'utils/logger.dart';
 import 'utils/window_utils.dart';
@@ -347,99 +348,150 @@ class _MainPageState extends State<MainPage> {
     // 书源页有自己的 Scaffold+AppBar，需要隐藏 MainPage 的 AppBar
     final bool showMainAppBar = _currentIndex != 2;
 
-    return Scaffold(
-      appBar: showMainAppBar
-          ? AppBar(
-              centerTitle: true,
-              leading: Builder(
-                builder: (context) => IconButton(
-                  icon: const Icon(Icons.menu),
-                  tooltip: '菜单',
-                  onPressed: () => Scaffold.of(context).openDrawer(),
-                ),
-              ),
-              title: _currentIndex == 0
-                  ? ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: SizedBox(
-                        height: 36,
-                        child: TextField(
-                          controller: _searchController,
-                          decoration: InputDecoration(
-                            hintText: '搜索书架...',
-                            prefixIcon: const Icon(Icons.search, size: 18),
-                            suffixIcon: _searchController.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear, size: 16),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      context
-                                          .read<BookshelfProvider>()
-                                          .setSearchKeyword('');
-                                      setState(() {});
-                                    },
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                  )
-                                : null,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(20),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useNavigationRail = constraints.maxWidth >= 960;
+        final extendNavigationRail = constraints.maxWidth >= 1180;
+        final layout = AppTheme.layoutOf(context);
+        final pages = IndexedStack(
+          index: _currentIndex,
+          children: _buildIndexedPages(),
+        );
+
+        return Scaffold(
+          appBar: showMainAppBar
+              ? AppBar(
+                  centerTitle: !useNavigationRail,
+                  leading: Builder(
+                    builder: (context) => IconButton(
+                      icon: const Icon(AppIcons.menu),
+                      tooltip: '菜单',
+                      onPressed: () => Scaffold.of(context).openDrawer(),
+                    ),
+                  ),
+                  title: _currentIndex == 0
+                      ? ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          child: SizedBox(
+                            height: 36,
+                            child: TextField(
+                              controller: _searchController,
+                              decoration: InputDecoration(
+                                hintText: '搜索书架...',
+                                prefixIcon: const Icon(
+                                  AppIcons.search,
+                                  size: 18,
+                                ),
+                                suffixIcon: _searchController.text.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(
+                                          AppIcons.close,
+                                          size: 16,
+                                        ),
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          context
+                                              .read<BookshelfProvider>()
+                                              .setSearchKeyword('');
+                                          setState(() {});
+                                        },
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(),
+                                      )
+                                    : null,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    layout.controlRadius,
+                                  ),
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 0,
+                                ),
+                                isDense: true,
+                                filled: true,
+                                fillColor: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest
+                                    .withValues(alpha: 0.5),
+                              ),
+                              onChanged: (value) {
+                                context
+                                    .read<BookshelfProvider>()
+                                    .setSearchKeyword(value.trim());
+                                setState(() {});
+                              },
                             ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 0,
-                            ),
-                            isDense: true,
-                            filled: true,
-                            fillColor: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest
-                                .withValues(alpha: 0.5),
                           ),
-                          onChanged: (value) {
-                            context.read<BookshelfProvider>().setSearchKeyword(
-                              value.trim(),
-                            );
-                            setState(() {});
-                          },
+                        )
+                      : Text(_getPageTitle()),
+                  actions: _buildAppBarActions(isPrivateMode),
+                )
+              : null,
+          body: useNavigationRail
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      selectedIndex: _currentIndex,
+                      extended: extendNavigationRail,
+                      minExtendedWidth: layout.navigationWidth,
+                      onDestinationSelected: _selectMainPage,
+                      destinations: const [
+                        NavigationRailDestination(
+                          icon: Icon(AppIcons.library),
+                          label: Text('书架'),
                         ),
-                      ),
-                    )
-                  : Text(_getPageTitle()),
-              actions: _buildAppBarActions(isPrivateMode),
-            )
-          : null,
-      body: IndexedStack(index: _currentIndex, children: _buildIndexedPages()),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
-          setState(() => _currentIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.library_books),
-            selectedIcon: Icon(Icons.library_books),
-            label: '书架',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.explore),
-            selectedIcon: Icon(Icons.explore),
-            label: '发现',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.source),
-            selectedIcon: Icon(Icons.source),
-            label: '书源',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.rss_feed),
-            selectedIcon: Icon(Icons.rss_feed),
-            label: '订阅',
-          ),
-        ],
-      ),
-      drawer: _buildDrawer(),
+                        NavigationRailDestination(
+                          icon: Icon(AppIcons.discover),
+                          label: Text('发现'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(AppIcons.sources),
+                          label: Text('书源'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(AppIcons.subscriptions),
+                          label: Text('订阅'),
+                        ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: pages),
+                  ],
+                )
+              : pages,
+          bottomNavigationBar: useNavigationRail
+              ? null
+              : NavigationBar(
+                  selectedIndex: _currentIndex,
+                  onDestinationSelected: _selectMainPage,
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(AppIcons.library),
+                      label: '书架',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(AppIcons.discover),
+                      label: '发现',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(AppIcons.sources),
+                      label: '书源',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(AppIcons.subscriptions),
+                      label: '订阅',
+                    ),
+                  ],
+                ),
+          drawer: _buildDrawer(),
+        );
+      },
     );
+  }
+
+  void _selectMainPage(int index) {
+    setState(() => _currentIndex = index);
   }
 
   List<Widget> _buildIndexedPages() {
@@ -484,7 +536,7 @@ class _MainPageState extends State<MainPage> {
     final actions = <Widget>[
       if (isPrivateMode)
         IconButton(
-          icon: const Icon(Icons.lock),
+          icon: const Icon(AppIcons.lock),
           tooltip: '退出隐私模式',
           onPressed: () => PrivacyModeDialog.show(context),
         ),
@@ -493,7 +545,7 @@ class _MainPageState extends State<MainPage> {
       case 0: // 书架
         actions.add(
           IconButton(
-            icon: const Icon(Icons.add),
+            icon: const Icon(AppIcons.add),
             onPressed: () => _showImportDialog(),
             tooltip: '导入书籍',
           ),
@@ -522,7 +574,7 @@ class _MainPageState extends State<MainPage> {
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.insert_drive_file),
+              leading: const Icon(AppIcons.fileImport),
               title: const Text('导入文件（多选）'),
               subtitle: const Text('支持 TXT、EPUB 格式'),
               onTap: () {
@@ -531,7 +583,7 @@ class _MainPageState extends State<MainPage> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.folder),
+              leading: const Icon(AppIcons.folderImport),
               title: const Text('导入文件夹'),
               subtitle: const Text('扫描文件夹内所有书籍文件'),
               onTap: () {
@@ -540,7 +592,7 @@ class _MainPageState extends State<MainPage> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.lan),
+              leading: const Icon(AppIcons.webService),
               title: const Text('导入 Web Service 数据'),
               subtitle: const Text('书源、在线书籍和阅读进度'),
               onTap: () {
@@ -685,92 +737,107 @@ class _MainPageState extends State<MainPage> {
 
   Widget _buildDrawer() {
     final privacyMode = context.watch<PrivacyModeProvider>();
+    final colorScheme = Theme.of(context).colorScheme;
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const DrawerHeader(
-            decoration: BoxDecoration(color: Colors.blue),
+          DrawerHeader(
+            decoration: BoxDecoration(color: colorScheme.primaryContainer),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Text(
                   'Legado 阅读',
-                  style: TextStyle(color: Colors.white, fontSize: 24),
+                  style: TextStyle(
+                    color: colorScheme.onPrimaryContainer,
+                    fontSize: 24,
+                  ),
                 ),
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 Text(
                   'Windows 桌面版',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                  style: TextStyle(
+                    color: colorScheme.onPrimaryContainer.withValues(
+                      alpha: 0.72,
+                    ),
+                    fontSize: 14,
+                  ),
                 ),
               ],
             ),
           ),
           _buildDrawerSection(
-            icon: Icons.dashboard,
+            icon: AppIcons.dashboard,
             title: '主要',
             initiallyExpanded: true,
             children: [
-              _buildDrawerTabItem(Icons.library_books, '书架', 0),
-              _buildDrawerTabItem(Icons.explore, '发现', 1),
-              _buildDrawerTabItem(Icons.source, '书源', 2),
-              _buildDrawerTabItem(Icons.rss_feed, '订阅', 3),
+              _buildDrawerTabItem(AppIcons.library, '书架', 0),
+              _buildDrawerTabItem(AppIcons.discover, '发现', 1),
+              _buildDrawerTabItem(AppIcons.sources, '书源', 2),
+              _buildDrawerTabItem(AppIcons.subscriptions, '订阅', 3),
             ],
           ),
           _buildDrawerSection(
-            icon: Icons.tune,
+            icon: AppIcons.tools,
             title: '书源与规则',
             children: [
               _buildDrawerPageItem(
-                Icons.swap_horiz,
+                AppIcons.changeSource,
                 '批量换源',
                 const BatchSourceChangePage(),
               ),
               _buildDrawerPageItem(
-                Icons.folder_special,
+                AppIcons.manageGroups,
                 '分组管理',
                 const GroupManagementPage(),
               ),
-              _buildDrawerPageItem(Icons.rss_feed, '书源订阅', const RuleSubPage()),
               _buildDrawerPageItem(
-                Icons.find_replace,
+                AppIcons.subscriptions,
+                '书源订阅',
+                const RuleSubPage(),
+              ),
+              _buildDrawerPageItem(
+                AppIcons.replaceRules,
                 '替换规则',
                 const ReplaceRulePage(),
               ),
               _buildDrawerPageItem(
-                Icons.rule,
+                AppIcons.chapterRules,
                 '章节规则',
                 const TxtTocRuleSettingsPage(),
               ),
             ],
           ),
           _buildDrawerSection(
-            icon: Icons.menu_book,
+            icon: AppIcons.readingTools,
             title: '阅读工具',
             children: [
-              _buildDrawerPageItem(Icons.podcasts, 'RSS 阅读', const RssPage()),
               _buildDrawerPageItem(
-                Icons.bar_chart,
+                AppIcons.rssReader,
+                'RSS 阅读',
+                const RssPage(),
+              ),
+              _buildDrawerPageItem(
+                AppIcons.readingStats,
                 '阅读统计',
                 const ReadingStatsPage(),
               ),
               _buildDrawerPageItem(
-                Icons.volume_up,
+                AppIcons.tts,
                 'TTS 书源',
                 const TtsEnginePage(),
               ),
             ],
           ),
           _buildDrawerSection(
-            icon: Icons.settings,
+            icon: AppIcons.settings,
             title: '系统',
             children: [
               ListTile(
                 leading: Icon(
-                  privacyMode.isPrivateMode
-                      ? Icons.lock_open
-                      : Icons.lock_outline,
+                  privacyMode.isPrivateMode ? AppIcons.unlock : AppIcons.lock,
                 ),
                 title: Text(privacyMode.isPrivateMode ? '退出隐私模式' : '隐私模式'),
                 subtitle: Text(privacyMode.isPrivateMode ? '已开启' : '未开启'),
@@ -779,14 +846,18 @@ class _MainPageState extends State<MainPage> {
                   PrivacyModeDialog.show(context);
                 },
               ),
-              _buildDrawerPageItem(Icons.settings, '设置', const SettingsPage()),
               _buildDrawerPageItem(
-                Icons.bug_report,
+                AppIcons.settings,
+                '设置',
+                const SettingsPage(),
+              ),
+              _buildDrawerPageItem(
+                AppIcons.logs,
                 '日志查看',
                 const LogViewerPage(),
               ),
               ListTile(
-                leading: const Icon(Icons.info),
+                leading: const Icon(AppIcons.info),
                 title: const Text('关于'),
                 onTap: () {
                   Navigator.pop(context);

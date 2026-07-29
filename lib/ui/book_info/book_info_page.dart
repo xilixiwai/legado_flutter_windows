@@ -22,6 +22,8 @@ import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/video_player_page.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
 import '../widgets/source_decoded_image.dart';
 import 'chapter_list_page.dart';
 
@@ -517,7 +519,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                  const Icon(AppIcons.warning, size: 64, color: Colors.red),
                   const SizedBox(height: 16),
                   Text(TextSanitizer.displayText(provider.errorMessage)),
                   const SizedBox(height: 16),
@@ -542,6 +544,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildBookInfo(Book book, BookDetailProvider provider) {
+    final layout = AppTheme.layoutOf(context);
     if (_isLocalBook(book) &&
         _localBookStats?.bookUrl != book.bookUrl &&
         _loadingLocalStatsBookUrl != book.bookUrl) {
@@ -552,27 +555,32 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     return CustomScrollView(
       slivers: [
-        _buildAppBar(book, provider),
-        SliverToBoxAdapter(child: _buildBookDetails(book)),
-        SliverToBoxAdapter(child: _buildActionButtons(book, provider)),
-        SliverToBoxAdapter(child: _buildBookIntro(book)),
-        SliverToBoxAdapter(child: _buildSourceInfo(book, provider)),
+        _buildAppBar(book, provider, layout),
+        SliverToBoxAdapter(child: _buildBookDetails(book, layout)),
+        SliverToBoxAdapter(child: _buildActionButtons(book, provider, layout)),
+        SliverToBoxAdapter(child: _buildBookIntro(book, layout)),
+        SliverToBoxAdapter(child: _buildSourceInfo(book, provider, layout)),
       ],
     );
   }
 
-  Widget _buildAppBar(Book book, BookDetailProvider provider) {
+  Widget _buildAppBar(
+    Book book,
+    BookDetailProvider provider,
+    AppLayoutTokens layout,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
     return SliverAppBar(
-      expandedHeight: 300,
+      expandedHeight: layout.dense ? 252 : 300,
       pinned: true,
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: Colors.white),
+        icon: const Icon(AppIcons.back, color: Colors.white),
         tooltip: '返回',
         onPressed: () => Navigator.pop(context),
       ),
       actions: [
         PopupMenuButton<String>(
-          icon: const Icon(Icons.more_vert, color: Colors.white),
+          icon: const Icon(AppIcons.more, color: Colors.white),
           onSelected: (value) {
             switch (value) {
               case 'refresh_info':
@@ -590,7 +598,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
             const PopupMenuItem(
               value: 'refresh_info',
               child: ListTile(
-                leading: Icon(Icons.info_outline),
+                leading: Icon(AppIcons.info),
                 title: Text('刷新书籍信息'),
                 dense: true,
               ),
@@ -598,7 +606,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
             const PopupMenuItem(
               value: 'refresh_toc',
               child: ListTile(
-                leading: Icon(Icons.list),
+                leading: Icon(AppIcons.chapters),
                 title: Text('刷新章节目录'),
                 dense: true,
               ),
@@ -606,7 +614,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
             const PopupMenuItem(
               value: 'refresh_all',
               child: ListTile(
-                leading: Icon(Icons.refresh),
+                leading: Icon(AppIcons.refresh),
                 title: Text('全部刷新'),
                 dense: true,
               ),
@@ -624,11 +632,11 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 book: book,
                 source: widget.source ?? provider.source,
                 fit: BoxFit.cover,
-                placeholder: (_) => _buildPlaceholderCover(),
-                errorWidget: (_, _) => _buildPlaceholderCover(),
+                placeholder: (_) => _buildPlaceholderCover(context),
+                errorWidget: (_, _) => _buildPlaceholderCover(context),
               )
             else
-              _buildPlaceholderCover(),
+              _buildPlaceholderCover(context),
             Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -636,7 +644,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   end: Alignment.bottomCenter,
                   colors: [
                     Colors.transparent,
-                    Colors.black.withValues(alpha: 0.7),
+                    colorScheme.scrim.withValues(alpha: 0.7),
                   ],
                 ),
               ),
@@ -670,27 +678,28 @@ class _BookInfoPageState extends State<BookInfoPage> {
     );
   }
 
-  Widget _buildPlaceholderCover() {
+  Widget _buildPlaceholderCover(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      color: Colors.grey[300],
-      child: const Icon(Icons.book, size: 80, color: Colors.grey),
+      color: colorScheme.surfaceContainerHighest,
+      child: Icon(AppIcons.book, size: 80, color: colorScheme.onSurfaceVariant),
     );
   }
 
-  Widget _buildBookDetails(Book book) {
+  Widget _buildBookDetails(Book book, AppLayoutTokens layout) {
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.all(layout.pagePadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: layout.bookGridGap,
+            runSpacing: layout.bookGridGap,
             children: [
               if (TextSanitizer.hasDisplayText(book.kind))
                 _buildChip(
                   TextSanitizer.displayText(book.kind),
-                  Icons.category,
+                  AppIcons.category,
                 ),
               if (!(_isLocalBook(book) &&
                       _localBookStats?.bookUrl == book.bookUrl &&
@@ -699,7 +708,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   TextSanitizer.hasDisplayText(book.wordCount))
                 _buildChip(
                   TextSanitizer.displayText(book.wordCount),
-                  Icons.text_fields,
+                  AppIcons.wordCount,
                 ),
               if (_isLocalBook(book) &&
                   _localBookStats?.bookUrl == book.bookUrl &&
@@ -707,7 +716,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   _localBookStats!.fileSizeBytes != null)
                 _buildChip(
                   _formatFileSize(_localBookStats!.fileSizeBytes!),
-                  Icons.storage,
+                  AppIcons.storage,
                 ),
               if (_isLocalBook(book) &&
                   _localBookStats?.bookUrl == book.bookUrl &&
@@ -715,20 +724,20 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   _localBookStats!.estimatedWordCount != null)
                 _buildChip(
                   '${_localBookStats!.wordCountIsAccurate ? '' : '约'}${_formatWordCount(_localBookStats!.estimatedWordCount!)}',
-                  Icons.functions,
+                  AppIcons.calculation,
                 ),
               _buildChip(
                 TextSanitizer.displayText(book.originName),
-                Icons.source,
+                AppIcons.sources,
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: layout.dense ? 12 : 16),
           _buildLocalBookStatsSection(book),
           if (book.latestChapterTitle != null &&
               book.latestChapterTitle!.isNotEmpty)
             ListTile(
-              leading: const Icon(Icons.new_releases),
+              leading: const Icon(AppIcons.latest),
               title: const Text('最新章节'),
               subtitle: Text(
                 TextSanitizer.displayText(book.latestChapterTitle),
@@ -737,7 +746,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
             ),
           if (book.durChapterTitle != null && book.durChapterTitle!.isNotEmpty)
             ListTile(
-              leading: const Icon(Icons.bookmark),
+              leading: const Icon(AppIcons.bookmark),
               title: const Text('阅读进度'),
               subtitle: Text(TextSanitizer.displayText(book.durChapterTitle)),
               dense: true,
@@ -757,7 +766,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     if (isLoading && stats == null) {
       return const ListTile(
-        leading: Icon(Icons.hourglass_empty),
+        leading: Icon(AppIcons.waiting),
         title: Text('本地文件'),
         subtitle: Text('正在统计文件大小和预计字数...'),
         dense: true,
@@ -768,7 +777,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
     if (!stats.exists) {
       return ListTile(
-        leading: const Icon(Icons.warning_amber),
+        leading: const Icon(AppIcons.warning),
         title: const Text('本地文件'),
         subtitle: Text('文件不存在：${stats.filePath}'),
         dense: true,
@@ -779,13 +788,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
       children: [
         if (stats.fileSizeBytes != null)
           ListTile(
-            leading: const Icon(Icons.storage),
+            leading: const Icon(AppIcons.storage),
             title: const Text('文件大小'),
             subtitle: Text(_formatFileSize(stats.fileSizeBytes!)),
             dense: true,
           ),
         ListTile(
-          leading: const Icon(Icons.insert_drive_file),
+          leading: const Icon(AppIcons.file),
           title: const Text('文件路径'),
           subtitle: Text(
             stats.filePath,
@@ -799,26 +808,32 @@ class _BookInfoPageState extends State<BookInfoPage> {
   }
 
   Widget _buildChip(String label, IconData icon) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Chip(
       avatar: Icon(icon, size: 18),
       label: Text(label),
-      backgroundColor: Colors.grey[100],
+      backgroundColor: colorScheme.secondaryContainer,
+      side: BorderSide(color: colorScheme.outlineVariant),
     );
   }
 
-  Widget _buildActionButtons(Book book, BookDetailProvider provider) {
+  Widget _buildActionButtons(
+    Book book,
+    BookDetailProvider provider,
+    AppLayoutTokens layout,
+  ) {
     final source = widget.source ?? provider.source;
     final canLoadToc =
         book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: layout.pagePadding),
       child: Row(
         children: [
           Expanded(
             child: ElevatedButton.icon(
               onPressed: () => _startReading(provider),
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('开始阅读'),
+              icon: const Icon(AppIcons.play),
+              label: const Text('开始阅读', overflow: TextOverflow.ellipsis),
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
@@ -833,17 +848,14 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   final state = chapterProvider.getState(book.bookUrl);
                   final count = state.chapters?.length ?? 0;
                   final (icon, label) = switch (state.state) {
-                    ChapterLoadState.loading => (
-                      Icons.hourglass_empty,
-                      '目录加载中',
-                    ),
+                    ChapterLoadState.loading => (AppIcons.waiting, '目录加载中'),
                     ChapterLoadState.success when count > 0 => (
-                      Icons.list_alt,
+                      AppIcons.chapters,
                       '目录 $count章',
                     ),
-                    ChapterLoadState.success => (Icons.warning_amber, '目录 0章'),
-                    ChapterLoadState.failed => (Icons.error_outline, '目录失败'),
-                    ChapterLoadState.idle => (Icons.list, '目录'),
+                    ChapterLoadState.success => (AppIcons.warning, '目录 0章'),
+                    ChapterLoadState.failed => (AppIcons.warning, '目录失败'),
+                    ChapterLoadState.idle => (AppIcons.chapters, '目录'),
                   };
                   return OutlinedButton.icon(
                     onPressed: () => _showChapterList(book),
@@ -861,9 +873,14 @@ class _BookInfoPageState extends State<BookInfoPage> {
             child: OutlinedButton.icon(
               onPressed: () => _toggleBookshelf(provider),
               icon: Icon(
-                provider.isInBookshelf ? Icons.bookmark : Icons.bookmark_border,
+                provider.isInBookshelf
+                    ? AppIcons.bookmarked
+                    : AppIcons.bookmark,
               ),
-              label: Text(provider.isInBookshelf ? '已在书架' : '加入书架'),
+              label: Text(
+                provider.isInBookshelf ? '已在书架' : '加入书架',
+                overflow: TextOverflow.ellipsis,
+              ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
@@ -874,14 +891,14 @@ class _BookInfoPageState extends State<BookInfoPage> {
     );
   }
 
-  Widget _buildBookIntro(Book book) {
+  Widget _buildBookIntro(Book book, AppLayoutTokens layout) {
     final intro = TextSanitizer.displayText(book.intro);
     if (intro.isEmpty) {
       return const SizedBox.shrink();
     }
 
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.all(layout.pagePadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -896,12 +913,16 @@ class _BookInfoPageState extends State<BookInfoPage> {
     );
   }
 
-  Widget _buildSourceInfo(Book book, BookDetailProvider provider) {
+  Widget _buildSourceInfo(
+    Book book,
+    BookDetailProvider provider,
+    AppLayoutTokens layout,
+  ) {
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.all(layout.pagePadding),
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: EdgeInsets.all(layout.dense ? 12 : AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -911,7 +932,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
               ),
               const SizedBox(height: 8),
               ListTile(
-                leading: const Icon(Icons.source),
+                leading: const Icon(AppIcons.sources),
                 title: Text(TextSanitizer.displayText(book.originName)),
                 subtitle: Text(TextSanitizer.displayText(book.origin)),
                 dense: true,
@@ -921,7 +942,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: () => _showChangeSourceDialog(provider),
-                  icon: const Icon(Icons.swap_horiz),
+                  icon: const Icon(AppIcons.changeSource),
                   label: const Text('换源'),
                 ),
               ),

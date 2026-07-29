@@ -7,7 +7,11 @@ abstract final class AppIcons {
   static const IconData search = LucideIcons.search;
   static const IconData close = LucideIcons.x;
   static const IconData add = LucideIcons.plus;
+  static const IconData back = LucideIcons.arrowLeft;
   static const IconData more = LucideIcons.ellipsisVertical;
+  static const IconData refresh = LucideIcons.refreshCw;
+  static const IconData chapters = LucideIcons.list;
+  static const IconData play = LucideIcons.play;
 
   static const IconData library = LucideIcons.library;
   static const IconData discover = LucideIcons.compass;
@@ -33,6 +37,17 @@ abstract final class AppIcons {
   static const IconData settings = LucideIcons.settings;
   static const IconData logs = LucideIcons.bug;
   static const IconData info = LucideIcons.info;
+
+  static const IconData book = LucideIcons.book;
+  static const IconData category = LucideIcons.tags;
+  static const IconData wordCount = LucideIcons.type;
+  static const IconData storage = LucideIcons.hardDrive;
+  static const IconData calculation = LucideIcons.sigma;
+  static const IconData waiting = LucideIcons.clock;
+  static const IconData file = LucideIcons.fileText;
+  static const IconData latest = LucideIcons.bellRing;
+  static const IconData bookmark = LucideIcons.bookmark;
+  static const IconData bookmarked = LucideIcons.bookmarkCheck;
 
   static const IconData localBook = LucideIcons.monitor;
   static const IconData audioBook = LucideIcons.headphones;

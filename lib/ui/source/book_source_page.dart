@@ -11,11 +11,14 @@ import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide BookSource;
 import '../../utils/source_import_link_resolver.dart';
 import '../../utils/text_sanitizer.dart';
+import '../theme/app_icons.dart';
 import 'book_source_edit_page.dart';
 import 'book_source_login_page.dart';
 
 class BookSourcePage extends StatefulWidget {
-  const BookSourcePage({super.key});
+  const BookSourcePage({this.onOpenMainMenu, super.key});
+
+  final VoidCallback? onOpenMainMenu;
 
   @override
   State<BookSourcePage> createState() => _BookSourcePageState();
@@ -36,6 +39,14 @@ class _BookSourcePageState extends State<BookSourcePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: widget.onOpenMainMenu == null
+            ? null
+            : IconButton(
+                icon: const Icon(AppIcons.menu),
+                tooltip: '主菜单',
+                onPressed: widget.onOpenMainMenu,
+              ),
         title: _isMultiSelectMode
             ? Text('已选择 ${_selectedUrls.length} 项')
             : const Text('书源管理'),

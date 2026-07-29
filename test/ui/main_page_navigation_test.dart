@@ -43,6 +43,7 @@ void main() {
       tester.widget<NavigationRail>(find.byType(NavigationRail)).extended,
       isTrue,
     );
+    expect(find.byTooltip('主菜单'), findsOneWidget);
     expect(find.text('书架'), findsWidgets);
   });
 
@@ -70,7 +71,41 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(NavigationRail), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byTooltip('主菜单'), findsOneWidget);
     expect(find.text('书架'), findsWidgets);
+  });
+
+  testWidgets('窄窗口书源页可通过统一主菜单打开总菜单', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester
+        .widget<NavigationBar>(find.byType(NavigationBar))
+        .onDestinationSelected!(2);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('主菜单'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Drawer), findsOneWidget);
+    expect(find.text('Legado 阅读'), findsOneWidget);
   });
 
   testWidgets('中等宽度使用紧凑侧边导航', (tester) async {
@@ -100,5 +135,6 @@ void main() {
     );
     expect(navigationRail.extended, isFalse);
     expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byTooltip('主菜单'), findsOneWidget);
   });
 }

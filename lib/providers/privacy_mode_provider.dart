@@ -144,8 +144,13 @@ class PrivacyModeProvider extends ChangeNotifier {
   }
 
   Future<String> _derivePasswordHash(String password, String salt) async {
+    // Capture only sendable values. Referring to an instance field here can
+    // capture the ChangeNotifier listener chain, which may indirectly retain
+    // Drift database objects and BuildContext values that an isolate cannot send.
+    final saltBytes = base64Decode(salt);
+    final iterations = pbkdf2Iterations;
     final bytes = await Isolate.run(
-      () => _derivePbkdf2Sha256(password, base64Decode(salt), pbkdf2Iterations),
+      () => _derivePbkdf2Sha256(password, saltBytes, iterations),
     );
     return base64Encode(bytes);
   }

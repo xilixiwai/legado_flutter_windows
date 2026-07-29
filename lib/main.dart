@@ -332,6 +332,7 @@ class MainPage extends StatefulWidget {
 
 class _MainPageState extends State<MainPage> {
   int _currentIndex = 0;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _searchController = TextEditingController();
 
   late final List<Widget?> _pageCache = List<Widget?>.filled(4, null);
@@ -359,16 +360,22 @@ class _MainPageState extends State<MainPage> {
         );
 
         return Scaffold(
+          key: _scaffoldKey,
           appBar: showMainAppBar
               ? AppBar(
+                  // 宽窗口的主菜单固定放在侧栏顶部，避免在同一界面同时
+                  // 出现抽屉菜单按钮和常驻侧栏两种导航入口。
+                  automaticallyImplyLeading: false,
                   centerTitle: !useNavigationRail,
-                  leading: Builder(
-                    builder: (context) => IconButton(
-                      icon: const Icon(AppIcons.menu),
-                      tooltip: '菜单',
-                      onPressed: () => Scaffold.of(context).openDrawer(),
-                    ),
-                  ),
+                  leading: useNavigationRail
+                      ? null
+                      : Builder(
+                          builder: (context) => IconButton(
+                            icon: const Icon(AppIcons.menu),
+                            tooltip: '主菜单',
+                            onPressed: _openMainMenu,
+                          ),
+                        ),
                   title: _currentIndex == 0
                       ? ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 480),
@@ -435,6 +442,16 @@ class _MainPageState extends State<MainPage> {
                       selectedIndex: _currentIndex,
                       extended: extendNavigationRail,
                       minExtendedWidth: layout.navigationWidth,
+                      leading: Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 6),
+                        child: Builder(
+                          builder: (context) => IconButton(
+                            icon: const Icon(AppIcons.menu),
+                            tooltip: '主菜单',
+                            onPressed: _openMainMenu,
+                          ),
+                        ),
+                      ),
                       onDestinationSelected: _selectMainPage,
                       destinations: const [
                         NavigationRailDestination(
@@ -494,6 +511,10 @@ class _MainPageState extends State<MainPage> {
     setState(() => _currentIndex = index);
   }
 
+  void _openMainMenu() {
+    _scaffoldKey.currentState?.openDrawer();
+  }
+
   List<Widget> _buildIndexedPages() {
     return List<Widget>.generate(4, (index) {
       final shouldBuild = index == _currentIndex || _pageCache[index] != null;
@@ -509,7 +530,7 @@ class _MainPageState extends State<MainPage> {
     final page = switch (index) {
       0 => const BookshelfPage(),
       1 => const SearchPage(),
-      2 => const BookSourcePage(),
+      2 => BookSourcePage(onOpenMainMenu: _openMainMenu),
       3 => const SubscriptionPage(),
       _ => const BookshelfPage(),
     };
@@ -742,28 +763,35 @@ class _MainPageState extends State<MainPage> {
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          DrawerHeader(
-            decoration: BoxDecoration(color: colorScheme.primaryContainer),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
+          Container(
+            height: 112,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerLow,
+              border: Border(
+                bottom: BorderSide(color: colorScheme.outlineVariant),
+              ),
+            ),
+            child: Row(
               children: [
-                Text(
-                  'Legado 阅读',
-                  style: TextStyle(
-                    color: colorScheme.onPrimaryContainer,
-                    fontSize: 24,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Windows 桌面版',
-                  style: TextStyle(
-                    color: colorScheme.onPrimaryContainer.withValues(
-                      alpha: 0.72,
+                Icon(AppIcons.book, color: colorScheme.primary),
+                const SizedBox(width: 12),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Legado 阅读',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    fontSize: 14,
-                  ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Windows 桌面版',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -887,14 +915,22 @@ class _MainPageState extends State<MainPage> {
   }
 
   Widget _buildDrawerTabItem(IconData icon, String title, int index) {
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      selected: _currentIndex == index,
-      onTap: () {
-        setState(() => _currentIndex = index);
-        Navigator.pop(context);
-      },
+    final colorScheme = Theme.of(context).colorScheme;
+    final isSelected = _currentIndex == index;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        selected: isSelected,
+        selectedTileColor: colorScheme.secondaryContainer,
+        selectedColor: colorScheme.onSecondaryContainer,
+        shape: const StadiumBorder(),
+        onTap: () {
+          setState(() => _currentIndex = index);
+          Navigator.pop(context);
+        },
+      ),
     );
   }
 

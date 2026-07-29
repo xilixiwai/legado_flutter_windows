@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/privacy/privacy_vault_storage.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
@@ -85,5 +87,18 @@ void main() {
 
     expect(provider.clearVaultAndPassword(), throwsStateError);
     expect(vaultStorage.clearCount, 0);
+  });
+
+  test('密码计算不会将 Provider 的监听器链传入 isolate', () async {
+    final unsendableCompleter = Completer<void>();
+    provider.addListener(() {
+      // 模拟界面监听器间接持有的不可跨 isolate 对象。
+      if (unsendableCompleter.isCompleted) return;
+    });
+
+    await provider.setPasswordAndUnlock('private-password');
+
+    expect(provider.hasPassword, isTrue);
+    expect(provider.isPrivateMode, isTrue);
   });
 }

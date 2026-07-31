@@ -72,6 +72,9 @@ class AppLayoutTokens extends ThemeExtension<AppLayoutTokens> {
 }
 
 abstract final class AppTheme {
+  static const double navigationRailBreakpoint = 960;
+  static const double extendedNavigationRailBreakpoint = 1180;
+
   static const defaultProfile = AppVisualProfile.quietLibrary;
 
   static AppLayoutTokens layoutOf(BuildContext context) {

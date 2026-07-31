@@ -346,96 +346,41 @@ class _MainPageState extends State<MainPage> {
   @override
   Widget build(BuildContext context) {
     final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
-    // 书源页有自己的 Scaffold+AppBar，需要隐藏 MainPage 的 AppBar
-    final bool showMainAppBar = _currentIndex != 2;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final useNavigationRail = constraints.maxWidth >= 960;
+        final useNavigationRail =
+            constraints.maxWidth >= AppTheme.navigationRailBreakpoint;
         final layout = AppTheme.layoutOf(context);
         final extendNavigationRail =
-            constraints.maxWidth >= 1180 && !layout.dense;
+            constraints.maxWidth >= AppTheme.extendedNavigationRailBreakpoint &&
+            !layout.dense;
         final pages = IndexedStack(
           index: _currentIndex,
-          children: _buildIndexedPages(),
+          children: _buildIndexedPages(
+            useNavigationRail: useNavigationRail,
+            isPrivateMode: isPrivateMode,
+          ),
         );
+        final pageOwnsAppBar = _currentIndex == 0 || _currentIndex == 2;
 
         return Scaffold(
           key: _scaffoldKey,
-          appBar: showMainAppBar
-              ? AppBar(
-                  // 宽窗口的主菜单固定放在侧栏顶部，避免在同一界面同时
-                  // 出现抽屉菜单按钮和常驻侧栏两种导航入口。
+          appBar: pageOwnsAppBar
+              ? null
+              : AppBar(
                   automaticallyImplyLeading: false,
                   centerTitle: !useNavigationRail,
                   leading: useNavigationRail
                       ? null
-                      : Builder(
-                          builder: (context) => IconButton(
-                            icon: const Icon(AppIcons.menu),
-                            tooltip: '主菜单',
-                            onPressed: _openMainMenu,
-                          ),
+                      : IconButton(
+                          icon: const Icon(AppIcons.menu),
+                          tooltip: '主菜单',
+                          onPressed: _openMainMenu,
                         ),
-                  title: _currentIndex == 0
-                      ? ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 480),
-                          child: SizedBox(
-                            height: 36,
-                            child: TextField(
-                              controller: _searchController,
-                              decoration: InputDecoration(
-                                hintText: '搜索书架...',
-                                prefixIcon: const Icon(
-                                  AppIcons.search,
-                                  size: 18,
-                                ),
-                                suffixIcon: _searchController.text.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(
-                                          AppIcons.close,
-                                          size: 16,
-                                        ),
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          context
-                                              .read<BookshelfProvider>()
-                                              .setSearchKeyword('');
-                                          setState(() {});
-                                        },
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(),
-                                      )
-                                    : null,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    layout.controlRadius,
-                                  ),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 0,
-                                ),
-                                isDense: true,
-                                filled: true,
-                                fillColor: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.5),
-                              ),
-                              onChanged: (value) {
-                                context
-                                    .read<BookshelfProvider>()
-                                    .setSearchKeyword(value.trim());
-                                setState(() {});
-                              },
-                            ),
-                          ),
-                        )
-                      : Text(_getPageTitle()),
+                  title: Text(_getPageTitle()),
                   actions: _buildAppBarActions(isPrivateMode),
-                )
-              : null,
+                ),
           body: useNavigationRail
               ? Row(
                   children: [
@@ -443,15 +388,9 @@ class _MainPageState extends State<MainPage> {
                       selectedIndex: _currentIndex,
                       extended: extendNavigationRail,
                       minExtendedWidth: layout.navigationWidth,
-                      leading: Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 6),
-                        child: Builder(
-                          builder: (context) => IconButton(
-                            icon: const Icon(AppIcons.menu),
-                            tooltip: '主菜单',
-                            onPressed: _openMainMenu,
-                          ),
-                        ),
+                      leading: _buildMainMenuLeading(
+                        extended: extendNavigationRail,
+                        layout: layout,
                       ),
                       onDestinationSelected: _selectMainPage,
                       destinations: const [
@@ -508,6 +447,102 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
+  Widget _buildMainMenuLeading({
+    required bool extended,
+    required AppLayoutTokens layout,
+  }) {
+    if (!extended) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 6),
+        child: IconButton(
+          icon: const Icon(AppIcons.menu),
+          tooltip: '主菜单',
+          onPressed: _openMainMenu,
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+      child: Tooltip(
+        message: '主菜单',
+        child: SizedBox(
+          width: layout.navigationWidth - 16,
+          height: 48,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+            ),
+            onPressed: _openMainMenu,
+            icon: const Icon(AppIcons.menu),
+            label: const Text('主菜单'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBookshelfShell({
+    required Widget child,
+    required bool useNavigationRail,
+    required bool isPrivateMode,
+  }) {
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: useNavigationRail
+            ? null
+            : IconButton(
+                icon: const Icon(AppIcons.menu),
+                tooltip: '主菜单',
+                onPressed: _openMainMenu,
+              ),
+        title: const Text('书架'),
+        actions: _buildAppBarActions(isPrivateMode),
+      ),
+      body: Column(
+        children: [
+          _buildBookshelfSearchBar(),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBookshelfSearchBar() {
+    final layout = AppTheme.layoutOf(context);
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: TextField(
+        controller: _searchController,
+        decoration: InputDecoration(
+          hintText: '搜索书架...',
+          prefixIcon: const Icon(AppIcons.search),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(AppIcons.close),
+                  tooltip: '清空搜索',
+                  onPressed: () {
+                    _searchController.clear();
+                    context.read<BookshelfProvider>().setSearchKeyword('');
+                    setState(() {});
+                  },
+                )
+              : null,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(layout.controlRadius),
+          ),
+        ),
+        onChanged: (value) {
+          context.read<BookshelfProvider>().setSearchKeyword(value.trim());
+          setState(() {});
+        },
+      ),
+    );
+  }
+
   void _selectMainPage(int index) {
     setState(() => _currentIndex = index);
   }
@@ -516,22 +551,41 @@ class _MainPageState extends State<MainPage> {
     _scaffoldKey.currentState?.openDrawer();
   }
 
-  List<Widget> _buildIndexedPages() {
+  List<Widget> _buildIndexedPages({
+    required bool useNavigationRail,
+    required bool isPrivateMode,
+  }) {
     return List<Widget>.generate(4, (index) {
       final shouldBuild = index == _currentIndex || _pageCache[index] != null;
-      final page = shouldBuild ? _pageForIndex(index) : const SizedBox.shrink();
+      final rawPage = shouldBuild
+          ? _pageForIndex(index, showMainMenuButton: !useNavigationRail)
+          : const SizedBox.shrink();
+      final page = index == 0
+          ? _buildBookshelfShell(
+              child: rawPage,
+              useNavigationRail: useNavigationRail,
+              isPrivateMode: isPrivateMode,
+            )
+          : rawPage;
       return TickerMode(enabled: index == _currentIndex, child: page);
     });
   }
 
-  Widget _pageForIndex(int index) {
+  Widget _pageForIndex(int index, {required bool showMainMenuButton}) {
+    if (index == 2) {
+      return BookSourcePage(
+        key: const ValueKey('book-source-page'),
+        onOpenMainMenu: _openMainMenu,
+        showMainMenuButton: showMainMenuButton,
+      );
+    }
+
     final cached = _pageCache[index];
     if (cached != null) return cached;
 
     final page = switch (index) {
       0 => const BookshelfPage(),
       1 => const SearchPage(),
-      2 => BookSourcePage(onOpenMainMenu: _openMainMenu),
       3 => const SubscriptionPage(),
       _ => const BookshelfPage(),
     };

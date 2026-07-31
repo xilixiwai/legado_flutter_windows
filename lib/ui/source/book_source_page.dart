@@ -16,9 +16,14 @@ import 'book_source_edit_page.dart';
 import 'book_source_login_page.dart';
 
 class BookSourcePage extends StatefulWidget {
-  const BookSourcePage({this.onOpenMainMenu, super.key});
+  const BookSourcePage({
+    this.onOpenMainMenu,
+    this.showMainMenuButton = true,
+    super.key,
+  });
 
   final VoidCallback? onOpenMainMenu;
+  final bool showMainMenuButton;
 
   @override
   State<BookSourcePage> createState() => _BookSourcePageState();
@@ -37,10 +42,12 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   @override
   Widget build(BuildContext context) {
+    final showMainMenuButton =
+        widget.showMainMenuButton && widget.onOpenMainMenu != null;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: widget.onOpenMainMenu == null
+        leading: !showMainMenuButton
             ? null
             : IconButton(
                 icon: const Icon(AppIcons.menu),

@@ -5,10 +5,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_constants.dart';
 import '../ui/reader/page_entities/read_config.dart';
 import '../ui/reader/page_view/page_view.dart';
+import '../ui/theme/app_theme.dart';
 import '../utils/logger.dart';
 
 class ReadConfigProvider extends ChangeNotifier {
   static const _keyNightMode = 'night_mode';
+  static const _keyAppVisualProfile = 'app_visual_profile';
   static const _keyUseGlobalConfig = 'use_global_config';
   static const _keyFontSize = 'config_font_size';
   static const _keyLineHeight = 'config_line_height';
@@ -34,7 +36,9 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyMangaPreloadCount = 'config_manga_preload_count';
   static const _keyMangaAutoPageInterval = 'config_manga_auto_page_interval';
 
+  bool _isDisposed = false;
   bool _isNightMode = false;
+  AppVisualProfile _appVisualProfile = AppTheme.defaultProfile;
   bool _useGlobalConfig = true;
   ReadConfig _globalConfig = const ReadConfig();
   List<String> _backgroundImagePresets = [];
@@ -45,6 +49,7 @@ class ReadConfigProvider extends ChangeNotifier {
   int _mangaAutoPageInterval = MangaDefaults.autoPageInterval;
 
   bool get isNightMode => _isNightMode;
+  AppVisualProfile get appVisualProfile => _appVisualProfile;
   bool get useGlobalConfig => _useGlobalConfig;
   ReadConfig get globalConfig => _globalConfig;
   List<String> get backgroundImagePresets =>
@@ -113,6 +118,9 @@ class ReadConfigProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       _isNightMode = prefs.getBool(_keyNightMode) ?? false;
+      _appVisualProfile = _parseAppVisualProfile(
+        prefs.getString(_keyAppVisualProfile),
+      );
       _useGlobalConfig = prefs.getBool(_keyUseGlobalConfig) ?? true;
       _backgroundImagePresets = _normalizeImagePresets(
         prefs.getStringList(_keyBackgroundImagePresets),
@@ -169,7 +177,13 @@ class ReadConfigProvider extends ChangeNotifier {
       _mangaAutoPageInterval =
           prefs.getInt(_keyMangaAutoPageInterval) ??
           MangaDefaults.autoPageInterval;
-      LogHelper.info('[配置] 加载全局设置完成，夜间模式: $_isNightMode');
+      LogHelper.info(
+        '[配置] 加载全局设置完成，夜间模式: $_isNightMode, '
+        '应用外观: ${_appVisualProfile.name}',
+      );
+      // Provider 由首帧 build 创建，延后通知可避免在构建阶段刷新祖先。
+      await Future<void>.delayed(Duration.zero);
+      if (!_isDisposed) notifyListeners();
     } catch (e) {
       LogHelper.error('[配置] 加载设置失败', error: e);
     }
@@ -179,6 +193,7 @@ class ReadConfigProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_keyNightMode, _isNightMode);
+      await prefs.setString(_keyAppVisualProfile, _appVisualProfile.name);
       await prefs.setBool(_keyUseGlobalConfig, _useGlobalConfig);
       await prefs.setDouble(_keyFontSize, _globalConfig.fontSize);
       await prefs.setDouble(_keyLineHeight, _globalConfig.lineHeight);
@@ -222,6 +237,20 @@ class ReadConfigProvider extends ChangeNotifier {
     } catch (e) {
       LogHelper.error('[配置] 保存设置失败', error: e);
     }
+  }
+
+  AppVisualProfile _parseAppVisualProfile(String? value) {
+    for (final profile in AppVisualProfile.values) {
+      if (profile.name == value) return profile;
+    }
+    return AppTheme.defaultProfile;
+  }
+
+  Future<void> setAppVisualProfile(AppVisualProfile profile) async {
+    if (_appVisualProfile == profile) return;
+    _appVisualProfile = profile;
+    await _save();
+    notifyListeners();
   }
 
   /// 切换夜间模式
@@ -423,5 +452,11 @@ class ReadConfigProvider extends ChangeNotifier {
     } catch (e) {
       LogHelper.error('[配置] 保存单书配置失败', error: e);
     }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 }

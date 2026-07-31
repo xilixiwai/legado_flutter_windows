@@ -5,6 +5,20 @@ import 'package:flutter/material.dart';
 /// 可供候选界面复用的视觉配置。
 enum AppVisualProfile { quietLibrary, precisionLibrary, modernEditorial }
 
+extension AppVisualProfilePresentation on AppVisualProfile {
+  String get displayName => switch (this) {
+    AppVisualProfile.quietLibrary => '安静书房',
+    AppVisualProfile.precisionLibrary => '紧凑工具',
+    AppVisualProfile.modernEditorial => '编辑排版',
+  };
+
+  String get description => switch (this) {
+    AppVisualProfile.quietLibrary => '均衡留白和清晰层级，适合长时间使用',
+    AppVisualProfile.precisionLibrary => '减少间距并提高信息密度，适合书源与规则管理',
+    AppVisualProfile.modernEditorial => '更明确的内容层级和柔和强调色',
+  };
+}
+
 /// 非业务布局令牌。页面可以读取这些值，但不得据此改变业务状态。
 @immutable
 class AppLayoutTokens extends ThemeExtension<AppLayoutTokens> {
@@ -75,7 +89,7 @@ abstract final class AppTheme {
 
   static ThemeData _build(Brightness brightness, AppVisualProfile profile) {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: _seedColor(profile),
+      seedColor: profileSeedColor(profile),
       brightness: brightness,
     );
 
@@ -86,7 +100,7 @@ abstract final class AppTheme {
     );
   }
 
-  static Color _seedColor(AppVisualProfile profile) {
+  static Color profileSeedColor(AppVisualProfile profile) {
     return switch (profile) {
       // 默认值保持现有主题输出，先建立底座再逐页评审视觉变化。
       AppVisualProfile.quietLibrary => Colors.blue,

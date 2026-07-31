@@ -14,6 +14,8 @@ import '../../utils/path_utils.dart';
 import '../../utils/logger.dart';
 import '../reader/page_entities/read_config.dart';
 import '../reader/page_view/page_view.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
 import 'txt_toc_rule_settings_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -27,17 +29,44 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
+    final readConfig = context.watch<ReadConfigProvider>();
     return Scaffold(
       appBar: AppBar(
         title: const Text('设置'),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(AppIcons.back),
           tooltip: '返回',
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: ListView(
         children: [
+          _buildSection(
+            title: '界面与外观',
+            children: [
+              ListTile(
+                leading: const Icon(AppIcons.appearance),
+                title: const Text('应用外观'),
+                subtitle: Text(
+                  ' · '
+                  '',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(AppIcons.forward),
+                onTap: () => _showAppAppearancePicker(context),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                secondary: const Icon(AppIcons.darkMode),
+                title: const Text('深色模式'),
+                subtitle: const Text('应用界面和正文阅读使用深色配色'),
+                value: readConfig.isNightMode,
+                onChanged: (value) =>
+                    context.read<ReadConfigProvider>().setNightMode(value),
+              ),
+            ],
+          ),
           _buildSection(
             title: '阅读设置',
             children: [
@@ -56,11 +85,9 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.palette_outlined),
-                title: const Text('\u9605\u8bfb\u4e3b\u9898\u9884\u8bbe'),
-                subtitle: const Text(
-                  '\u4e00\u952e\u5e94\u7528\u914d\u8272\u3001\u5b57\u53f7\u3001\u884c\u8ddd\u548c\u8fb9\u8ddd',
-                ),
+                leading: const Icon(AppIcons.readingTools),
+                title: const Text('正文阅读主题'),
+                subtitle: const Text('只调整正文配色、字号、行距和边距'),
                 onTap: () => _showReadThemePresetPicker(context),
               ),
               ListTile(
@@ -527,13 +554,83 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  void _showAppAppearancePicker(BuildContext context) {
+    final provider = context.read<ReadConfigProvider>();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('应用外观'),
+        content: SizedBox(
+          width: 480,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: AppVisualProfile.values.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, index) {
+              final profile = AppVisualProfile.values[index];
+              final isSelected = provider.appVisualProfile == profile;
+              final profileColor = AppTheme.profileSeedColor(profile);
+              return ListTile(
+                selected: isSelected,
+                selectedTileColor: Theme.of(ctx).colorScheme.secondaryContainer,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    AppTheme.layoutOf(ctx).controlRadius,
+                  ),
+                ),
+                leading: Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: profileColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isSelected
+                          ? profileColor
+                          : Theme.of(ctx).colorScheme.outlineVariant,
+                      width: isSelected ? 2 : 1,
+                    ),
+                  ),
+                  child: Icon(AppIcons.appearance, color: profileColor),
+                ),
+                title: Text(profile.displayName),
+                subtitle: Text(
+                  profile.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: isSelected
+                    ? Icon(
+                        AppIcons.selected,
+                        color: Theme.of(ctx).colorScheme.primary,
+                      )
+                    : null,
+                onTap: () async {
+                  await provider.setAppVisualProfile(profile);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // 字体大小设置对话框
   void _showReadThemePresetPicker(BuildContext context) {
     final provider = context.read<ReadConfigProvider>();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('\u9605\u8bfb\u4e3b\u9898\u9884\u8bbe'),
+        title: const Text('正文阅读主题'),
         content: SizedBox(
           width: 460,
           child: ListView.separated(
@@ -589,7 +686,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 trailing: isSelected
                     ? Icon(
-                        Icons.check,
+                        AppIcons.selected,
                         color: Theme.of(ctx).colorScheme.primary,
                       )
                     : null,

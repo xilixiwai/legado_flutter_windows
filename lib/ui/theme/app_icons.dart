@@ -37,6 +37,9 @@ abstract final class AppIcons {
   static const IconData settings = LucideIcons.settings;
   static const IconData logs = LucideIcons.bug;
   static const IconData info = LucideIcons.info;
+  static const IconData appearance = LucideIcons.palette;
+  static const IconData darkMode = LucideIcons.moon;
+  static const IconData forward = LucideIcons.chevronRight;
 
   static const IconData book = LucideIcons.book;
   static const IconData category = LucideIcons.tags;

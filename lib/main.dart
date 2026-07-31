@@ -311,8 +311,8 @@ class _LegadoAppState extends State<LegadoApp> {
             GlobalCupertinoLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
           ],
-          theme: AppTheme.light(),
-          darkTheme: AppTheme.dark(),
+          theme: AppTheme.light(profile: configProvider.appVisualProfile),
+          darkTheme: AppTheme.dark(profile: configProvider.appVisualProfile),
           themeMode: configProvider.isNightMode
               ? ThemeMode.dark
               : ThemeMode.light,
@@ -352,8 +352,9 @@ class _MainPageState extends State<MainPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final useNavigationRail = constraints.maxWidth >= 960;
-        final extendNavigationRail = constraints.maxWidth >= 1180;
         final layout = AppTheme.layoutOf(context);
+        final extendNavigationRail =
+            constraints.maxWidth >= 1180 && !layout.dense;
         final pages = IndexedStack(
           index: _currentIndex,
           children: _buildIndexedPages(),

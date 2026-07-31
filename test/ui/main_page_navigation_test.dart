@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/main.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
+import 'package:legado_windows/ui/theme/app_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +48,44 @@ void main() {
     expect(find.text('书架'), findsWidgets);
   });
 
+  testWidgets('启动时应用已保存的界面外观', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'app_visual_profile': AppVisualProfile.precisionLibrary.name,
+    });
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final mainContext = tester.element(find.byType(MainPage));
+    final layout = AppTheme.layoutOf(mainContext);
+    expect(layout.dense, isTrue);
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).extended,
+      isFalse,
+    );
+    expect(
+      Theme.of(mainContext).colorScheme.primary,
+      AppTheme.light(
+        profile: AppVisualProfile.precisionLibrary,
+      ).colorScheme.primary,
+    );
+  });
   testWidgets('窄窗口首帧保留底部导航', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));

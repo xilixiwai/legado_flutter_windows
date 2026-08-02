@@ -300,10 +300,14 @@ class BookSourceProvider extends ChangeNotifier {
         throw const FormatException('书源 JSON 必须是对象或数组');
       }
 
-      final sources = jsonList
-          .map((json) => BookSource.fromJson(json as Map<String, dynamic>))
-          .map(_sanitizeSource)
-          .toList();
+      final sources = <BookSource>[];
+      for (var index = 0; index < jsonList.length; index++) {
+        final normalizedJson = _normalizeImportedSourceJson(
+          jsonList[index],
+          index: index,
+        );
+        sources.add(_sanitizeSource(BookSource.fromJson(normalizedJson)));
+      }
 
       await _dao.importBookSources(
         sources.map((s) => _toCompanion(s)).toList(),
@@ -313,6 +317,104 @@ class BookSourceProvider extends ChangeNotifier {
     } catch (e) {
       LogHelper.error('导入书源失败', error: e);
       rethrow;
+    }
+  }
+
+  Map<String, dynamic> _normalizeImportedSourceJson(
+    Object? sourceJson, {
+    required int index,
+  }) {
+    if (sourceJson is! Map) {
+      throw FormatException('第 ${index + 1} 条书源不是 JSON 对象');
+    }
+
+    final normalized = Map<String, dynamic>.from(sourceJson);
+    const stringFields = <String>{
+      'bookSourceUrl',
+      'bookSourceName',
+      'bookSourceGroup',
+      'bookUrlPattern',
+      'jsLib',
+      'concurrentRate',
+      'header',
+      'loginUrl',
+      'loginUi',
+      'loginCheckJs',
+      'coverDecodeJs',
+      'bookSourceComment',
+      'variableComment',
+      'exploreUrl',
+      'exploreScreen',
+      'searchUrl',
+      'ruleExplore',
+      'ruleSearch',
+      'ruleBookInfo',
+      'ruleToc',
+      'ruleContent',
+      'ruleReview',
+      'charset',
+      'variable',
+    };
+    for (final key in stringFields) {
+      normalized[key] = _normalizeImportedString(normalized[key]);
+    }
+
+    final url = normalized['bookSourceUrl'] as String?;
+    if (url == null || url.trim().isEmpty) {
+      throw FormatException('第 ${index + 1} 条书源缺少 bookSourceUrl');
+    }
+    normalized['bookSourceName'] ??= '';
+    normalized['bookSourceType'] = _normalizeImportedInt(
+      normalized['bookSourceType'],
+    );
+    normalized['customOrder'] = _normalizeImportedInt(
+      normalized['customOrder'],
+    );
+    normalized['lastUpdateTime'] = _normalizeImportedInt(
+      normalized['lastUpdateTime'],
+    );
+    normalized['respondTime'] = _normalizeImportedInt(
+      normalized['respondTime'],
+      fallback: 180000,
+    );
+    normalized['weight'] = _normalizeImportedInt(normalized['weight']);
+    normalized['enabled'] = _normalizeImportedBool(
+      normalized['enabled'],
+      fallback: true,
+    );
+    normalized['enabledExplore'] = _normalizeImportedBool(
+      normalized['enabledExplore'],
+      fallback: true,
+    );
+    normalized['enabledCookieJar'] = _normalizeImportedBool(
+      normalized['enabledCookieJar'],
+    );
+    return normalized;
+  }
+
+  String? _normalizeImportedString(Object? value) {
+    if (value == null || value is String) return value as String?;
+    if (value is Map || value is List) return jsonEncode(value);
+    return value.toString();
+  }
+
+  int _normalizeImportedInt(Object? value, {int fallback = 0}) {
+    if (value is num) return value.toInt();
+    return num.tryParse(value?.toString() ?? '')?.toInt() ?? fallback;
+  }
+
+  bool? _normalizeImportedBool(Object? value, {bool? fallback}) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    switch (value?.toString().trim().toLowerCase()) {
+      case 'true':
+      case '1':
+        return true;
+      case 'false':
+      case '0':
+        return false;
+      default:
+        return fallback;
     }
   }
 

@@ -33,7 +33,8 @@ void RegisterWindowClass(WNDPROC wnd_proc) {
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, IDI_APPLICATION);
-    window_class.hbrBackground = (HBRUSH) (COLOR_WINDOW + 1);
+    // Flutter paints the client area; do not erase it to a white brush during resize.
+    window_class.hbrBackground = nullptr;
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = wnd_proc;
     RegisterClass(&window_class);
@@ -133,8 +134,22 @@ void FlutterWindow::SetBounds(double_t x, double_t y, double_t width, double_t h
   if (!handle) {
     return;
   }
-  MoveWindow(handle, Scale(x, scale_factor_), Scale(y, scale_factor_),
-             Scale(width, scale_factor_), Scale(height, scale_factor_), TRUE);
+
+  const int left = Scale(x, scale_factor_);
+  const int top = Scale(y, scale_factor_);
+  const int scaled_width = Scale(width, scale_factor_);
+  const int scaled_height = Scale(height, scale_factor_);
+  RECT current_rect;
+  const bool size_unchanged = GetWindowRect(handle, &current_rect) &&
+      current_rect.right - current_rect.left == scaled_width &&
+      current_rect.bottom - current_rect.top == scaled_height;
+
+  UINT flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+  if (size_unchanged) {
+    // Moving without resizing must not trigger layout, child resize, or region rebuild.
+    flags |= SWP_NOSIZE;
+  }
+  SetWindowPos(handle, nullptr, left, top, scaled_width, scaled_height, flags);
 }
 // static
 FlutterWindow *FlutterWindow::GetThisFromHandle(HWND window) noexcept {
@@ -206,14 +221,22 @@ LRESULT FlutterWindow::MessageHandler(HWND hwnd, UINT message, WPARAM wparam, LP
       RECT rect;
       GetClientRect(window_handle_, &rect);
       if (child_content_ != nullptr) {
-        // Size and position the child window.
-        MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
-                   rect.bottom - rect.top, TRUE);
+        // Avoid a background erase while resizing, then request a Flutter redraw.
+        SetWindowPos(child_content_, nullptr, rect.left, rect.top,
+                     rect.right - rect.left, rect.bottom - rect.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        flutter_controller_->ForceRedraw();
       }
       if (is_lyrics_overlay_) {
         UpdateOverlayWindowRegion();
       }
       return 0;
+    }
+    case WM_ERASEBKGND: {
+      if (is_lyrics_overlay_) {
+        return 1;
+      }
+      break;
     }
 
     case WM_ACTIVATE: {
@@ -244,7 +267,8 @@ void FlutterWindow::UpdateOverlayWindowRegion() {
   const int diameter = Scale(24, scale_factor_);
   HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1,
                                     diameter, diameter);
-  SetWindowRgn(window_handle_, region, TRUE);
+  // Flutter repaints content after resize; avoid an extra synchronous region redraw.
+  SetWindowRgn(window_handle_, region, FALSE);
 }
 void FlutterWindow::Destroy() {
   if (window_channel_) {

@@ -69,6 +69,16 @@ void BaseFlutterWindow::SetBounds(double_t x, double_t y, double_t width, double
              TRUE);
 }
 
+void BaseFlutterWindow::SetAlwaysOnTop(bool always_on_top) {
+  auto handle = GetWindowHandle();
+  if (!handle) {
+    return;
+  }
+  SetWindowPos(handle, always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
+               0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
 void BaseFlutterWindow::SetTitle(const std::string &title) {
   auto handle = GetWindowHandle();
   if (!handle) {

@@ -25,6 +25,8 @@ class BaseFlutterWindow {
 
   void SetBounds(double_t x, double_t y, double_t width, double_t height);
 
+  void SetAlwaysOnTop(bool always_on_top);
+
   void Center();
 
  protected:

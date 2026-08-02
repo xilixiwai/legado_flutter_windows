@@ -26,6 +26,7 @@ abstract final class LyricsOverlayPreferences {
   static const _fontBoldKey = 'lyrics_overlay_font_bold';
   static const _fontItalicKey = 'lyrics_overlay_font_italic';
   static const _textAlignKey = 'lyrics_overlay_text_align';
+  static const _alwaysOnTopKey = 'lyrics_overlay_always_on_top';
 
   static Future<Rect> loadFrame() async {
     final prefs = await SharedPreferences.getInstance();
@@ -72,6 +73,7 @@ abstract final class LyricsOverlayPreferences {
       isBold: prefs.getBool(_fontBoldKey) ?? false,
       isItalic: prefs.getBool(_fontItalicKey) ?? false,
       textAlign: _parseTextAlign(prefs.getString(_textAlignKey)),
+      alwaysOnTop: prefs.getBool(_alwaysOnTopKey) ?? true,
     );
   }
 
@@ -84,6 +86,7 @@ abstract final class LyricsOverlayPreferences {
       prefs.setBool(_fontBoldKey, style.isBold),
       prefs.setBool(_fontItalicKey, style.isItalic),
       prefs.setString(_textAlignKey, style.textAlign.name),
+      prefs.setBool(_alwaysOnTopKey, style.alwaysOnTop),
     ]);
   }
 
@@ -116,6 +119,7 @@ class LyricsOverlayTextStyle {
     required this.isBold,
     required this.isItalic,
     required this.textAlign,
+    required this.alwaysOnTop,
   });
 
   final double opacity;
@@ -124,6 +128,7 @@ class LyricsOverlayTextStyle {
   final bool isBold;
   final bool isItalic;
   final TextAlign textAlign;
+  final bool alwaysOnTop;
 
   static const defaults = LyricsOverlayTextStyle(
     opacity: 0.92,
@@ -132,6 +137,7 @@ class LyricsOverlayTextStyle {
     isBold: false,
     isItalic: false,
     textAlign: TextAlign.center,
+    alwaysOnTop: true,
   );
 }
 
@@ -196,12 +202,14 @@ class LyricsOverlayService {
 
     try {
       final frame = await LyricsOverlayPreferences.loadFrame();
+      final textStyle = await LyricsOverlayPreferences.loadTextStyle();
       final window = await DesktopMultiWindow.createWindow('lyrics_overlay');
       _window = window;
       _windowId = window.windowId;
       _isVisible = true;
       _isReady = false;
       await window.setFrame(frame);
+      await window.setAlwaysOnTop(textStyle.alwaysOnTop);
       await window.setTitle('听书悬浮窗');
       await window.show();
       _logOverlayDebug('[悬浮窗服务] 窗口创建成功: windowId=$_windowId, frame=$frame');
@@ -329,6 +337,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   bool _isBold = LyricsOverlayTextStyle.defaults.isBold;
   bool _isItalic = LyricsOverlayTextStyle.defaults.isItalic;
   TextAlign _textAlign = LyricsOverlayTextStyle.defaults.textAlign;
+  bool _alwaysOnTop = LyricsOverlayTextStyle.defaults.alwaysOnTop;
   Rect _frame = LyricsOverlayPreferences.defaultFrame;
   Timer? _frameUpdateTimer;
   bool _frameUpdateInFlight = false;
@@ -357,8 +366,10 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         _isBold = textStyle.isBold;
         _isItalic = textStyle.isItalic;
         _textAlign = textStyle.textAlign;
+        _alwaysOnTop = textStyle.alwaysOnTop;
       });
-      _logOverlayDebug('[悬浮窗子窗口] 已恢复窗口与字体设置: frame=$frame');
+      await widget.windowController.setAlwaysOnTop(_alwaysOnTop);
+      _logOverlayDebug('[悬浮窗子窗口] 已恢复窗口与字体设置: frame=$frame, top=$_alwaysOnTop');
     } catch (error) {
       _logOverlayWarning('[悬浮窗子窗口] 读取设置失败，继续使用默认值', error: error);
     }
@@ -424,6 +435,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
     isBold: _isBold,
     isItalic: _isItalic,
     textAlign: _textAlign,
+    alwaysOnTop: _alwaysOnTop,
   );
 
   void _saveTextStyle() {
@@ -585,6 +597,11 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
             ),
             const Spacer(),
             _iconButton(
+              icon: _alwaysOnTop ? Icons.push_pin : Icons.push_pin_outlined,
+              color: _alwaysOnTop ? _accentColor : _textSecondary,
+              onPressed: _toggleAlwaysOnTop,
+            ),
+            _iconButton(
               icon: _showSettings ? Icons.keyboard_arrow_up : Icons.tune,
               color: _textSecondary,
               onPressed: () => setState(() => _showSettings = !_showSettings),
@@ -651,6 +668,19 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         onPressed: onPressed,
       ),
     );
+  }
+
+  Future<void> _toggleAlwaysOnTop() async {
+    final nextValue = !_alwaysOnTop;
+    try {
+      await widget.windowController.setAlwaysOnTop(nextValue);
+      if (!mounted) return;
+      setState(() => _alwaysOnTop = nextValue);
+      _saveTextStyle();
+      _logOverlayDebug('[悬浮窗子窗口] 置顶状态: $nextValue');
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗子窗口] 更新置顶状态失败', error: error);
+    }
   }
 
   Widget _buildContent() {

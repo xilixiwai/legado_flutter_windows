@@ -31,6 +31,8 @@ class MultiWindowManager : public std::enable_shared_from_this<MultiWindowManage
 
   void SetFrame(int64_t id, double_t x, double_t y, double_t width, double_t height);
 
+  void SetAlwaysOnTop(int64_t id, bool always_on_top);
+
   void Center(int64_t id);
 
   void SetTitle(int64_t id, const std::string &title);

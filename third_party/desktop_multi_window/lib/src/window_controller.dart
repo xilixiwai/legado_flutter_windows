@@ -30,6 +30,9 @@ abstract class WindowController {
   /// Set the window frame rect.
   Future<void> setFrame(Rect frame);
 
+  /// Keep this window above other normal windows.
+  Future<void> setAlwaysOnTop(bool alwaysOnTop);
+
   /// Center the window on the screen.
   Future<void> center();
 

@@ -114,6 +114,13 @@ void MultiWindowManager::SetFrame(int64_t id, double x, double y, double width, 
   }
 }
 
+void MultiWindowManager::SetAlwaysOnTop(int64_t id, bool always_on_top) {
+  auto window = windows_.find(id);
+  if (window != windows_.end()) {
+    window->second->SetAlwaysOnTop(always_on_top);
+  }
+}
+
 void MultiWindowManager::SetTitle(int64_t id, const std::string &title) {
   auto window = windows_.find(id);
   if (window != windows_.end()) {

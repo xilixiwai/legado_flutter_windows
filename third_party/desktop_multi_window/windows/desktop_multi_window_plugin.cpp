@@ -111,6 +111,13 @@ void DesktopMultiWindowPlugin::HandleMethodCall(
     MultiWindowManager::Instance()->SetFrame(window_id, left, top, width, height);
     result->Success();
     return;
+  } else if (method_call.method_name() == "setAlwaysOnTop") {
+    auto *arguments = std::get_if<flutter::EncodableMap>(method_call.arguments());
+    auto window_id = arguments->at(flutter::EncodableValue("windowId")).LongValue();
+    auto always_on_top = std::get<bool>(arguments->at(flutter::EncodableValue("alwaysOnTop")));
+    MultiWindowManager::Instance()->SetAlwaysOnTop(window_id, always_on_top);
+    result->Success();
+    return;
   } else if (method_call.method_name() == "center") {
     auto window_id = method_call.arguments()->LongValue();
     MultiWindowManager::Instance()->Center(window_id);

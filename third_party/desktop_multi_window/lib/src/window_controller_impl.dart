@@ -49,6 +49,14 @@ class WindowControllerMainImpl extends WindowController {
   }
 
   @override
+  Future<void> setAlwaysOnTop(bool alwaysOnTop) {
+    return _channel.invokeMethod('setAlwaysOnTop', <String, dynamic>{
+      'windowId': _id,
+      'alwaysOnTop': alwaysOnTop,
+    });
+  }
+
+  @override
   Future<void> setTitle(String title) {
     return _channel.invokeMethod('setTitle', <String, dynamic>{
       'windowId': _id,

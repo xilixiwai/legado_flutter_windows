@@ -18,6 +18,7 @@ void main() {
       isBold: true,
       isItalic: true,
       textAlign: TextAlign.left,
+      alwaysOnTop: false,
     );
 
     await LyricsOverlayPreferences.saveTextStyle(expected);
@@ -29,6 +30,7 @@ void main() {
     expect(actual.isBold, isTrue);
     expect(actual.isItalic, isTrue);
     expect(actual.textAlign, TextAlign.left);
+    expect(actual.alwaysOnTop, isFalse);
   });
 
   test('悬浮窗窗口尺寸会限制在安全范围内', () async {

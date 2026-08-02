@@ -469,9 +469,30 @@ class _ReadPageState extends State<ReadPage> {
     MethodCall call,
     int fromWindowId,
   ) async {
-    LogHelper.debug('[主窗口] 收到悬浮窗命令: ${call.method}, from=$fromWindowId');
+    Logger.module(
+      DebugFlags.overlayKey,
+      '[主窗口] 收到悬浮窗命令: ${call.method}, from=$fromWindowId',
+      tag: 'LyricsOverlay',
+    );
     if (!mounted) return null;
     switch (call.method) {
+      case 'overlay_log':
+        final payload = call.arguments is Map
+            ? Map<Object?, Object?>.from(call.arguments as Map)
+            : const <Object?, Object?>{};
+        final message = payload['message']?.toString() ?? '子窗口未提供日志内容';
+        final level = payload['level']?.toString() ?? 'debug';
+        final error = payload['error']?.toString();
+        if (level == 'warning') {
+          LogHelper.warning('[悬浮窗子窗口] $message', error: error);
+        } else {
+          Logger.module(
+            DebugFlags.overlayKey,
+            '[悬浮窗子窗口] $message',
+            tag: 'LyricsOverlay',
+          );
+        }
+        break;
       case 'tts_play':
         if (_ttsProvider.isPaused) {
           await _ttsProvider.resume();

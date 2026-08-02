@@ -78,6 +78,12 @@ void main(List<String> arguments) async {
   if (arguments.length >= 3 &&
       arguments[0] == 'multi_window' &&
       arguments[2].contains('lyrics_overlay')) {
+    // 子窗口使用独立 Flutter engine，需自行读取调试配置；悬浮窗诊断日志会
+    // 通过 DesktopMultiWindow 转发到主窗口的“日志查看”页面。
+    PathUtils.init();
+    await PathUtils.ensureDirectories();
+    await LogConfig.init();
+    LyricsOverlayDiagnostics.enableChildLogForwarding();
     final windowId = int.tryParse(arguments[1]) ?? -1;
     LogHelper.info('[LyricsOverlay] child window start: windowId=$windowId');
     final windowController = WindowController.fromWindowId(windowId);

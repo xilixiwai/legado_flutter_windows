@@ -40,6 +40,7 @@ class DebugFlags {
   static const loginKey = 'login';
   static const jsKey = 'js';
   static const ttsKey = 'tts';
+  static const overlayKey = 'overlay';
 
   static const List<DebugFlagInfo> options = [
     DebugFlagInfo(
@@ -139,6 +140,12 @@ class DebugFlags {
       category: '阅读器调试',
     ),
     DebugFlagInfo(
+      key: overlayKey,
+      title: '听书悬浮窗',
+      tip: '记录悬浮窗创建、拖动、缩放、消息转发和关闭流程。',
+      category: '阅读器调试',
+    ),
+    DebugFlagInfo(
       key: cacheKey,
       title: '缓存读写',
       tip: '记录正文、漫画图片、目录等缓存读写和清理动作。',
@@ -164,6 +171,7 @@ class DebugFlags {
   static bool contentHtml = false;
   static bool login = false;
   static bool tts = false;
+  static bool overlay = false;
 
   /// 全部开启（调试模式自动调用）
   static void enableAll() {
@@ -191,6 +199,7 @@ class DebugFlags {
     contentHtml = false;
     login = false;
     tts = false;
+    overlay = false;
   }
 
   static Map<String, bool> values() {
@@ -212,6 +221,7 @@ class DebugFlags {
       contentHtmlKey: contentHtml,
       loginKey: login,
       ttsKey: tts,
+      overlayKey: overlay,
     };
   }
 
@@ -272,6 +282,9 @@ class DebugFlags {
       case ttsKey:
         tts = enabled;
         break;
+      case overlayKey:
+        overlay = enabled;
+        break;
     }
   }
 
@@ -312,6 +325,8 @@ class DebugFlags {
         return login;
       case ttsKey:
         return tts;
+      case overlayKey:
+        return overlay;
       default:
         return true; // 未知模块默认放行，避免隐藏未分类问题日志
     }

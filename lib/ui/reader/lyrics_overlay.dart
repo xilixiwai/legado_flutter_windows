@@ -1,57 +1,53 @@
+import 'dart:async';
+
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:desktop_multi_window/desktop_multi_window.dart';
-import 'package:win32/win32.dart'
-    show
-        GetForegroundWindow,
-        SetWindowPos,
-        HWND_TOPMOST,
-        SWP_NOMOVE,
-        SWP_NOSIZE,
-        SWP_FRAMECHANGED,
-        GetWindowLongPtr,
-        SetWindowLongPtr,
-        SetLayeredWindowAttributes,
-        GWL_STYLE,
-        GWL_EXSTYLE,
-        WS_CAPTION,
-        WS_THICKFRAME,
-        WS_EX_LAYERED,
-        LWA_ALPHA,
-        GetSystemMetrics,
-        SM_CXSCREEN,
-        SM_CYSCREEN;
 
 import '../../utils/logger.dart';
 
 const _lyricsOverlayTag = 'LyricsOverlay';
 
+/// 悬浮窗子进程拥有独立内存日志；启用后将关键诊断转发到主窗口的日志查看页。
+class LyricsOverlayDiagnostics {
+  static bool _forwardToMain = false;
+
+  static void enableChildLogForwarding() {
+    _forwardToMain = true;
+  }
+
+  static void forward(String level, String message, {Object? error}) {
+    if (!_forwardToMain) return;
+    if (level == 'debug' && !LogConfig.isDebugEnabled(DebugFlags.overlayKey)) {
+      return;
+    }
+    DesktopMultiWindow.invokeMethod(0, 'overlay_log', {
+      'level': level,
+      'message': message,
+      if (error != null) 'error': error.toString(),
+    }).catchError((_) {});
+  }
+}
+
 void _logOverlayDebug(String message) {
-  LogHelper.debug(message, tag: _lyricsOverlayTag);
+  Logger.module(DebugFlags.overlayKey, message, tag: _lyricsOverlayTag);
+  LyricsOverlayDiagnostics.forward('debug', message);
 }
 
 void _logOverlayWarning(String message, {Object? error}) {
   LogHelper.warning(message, tag: _lyricsOverlayTag, error: error);
+  LyricsOverlayDiagnostics.forward('warning', message, error: error);
 }
 
-/// 获取屏幕尺寸
-Size _getScreenSize() {
-  final width = GetSystemMetrics(SM_CXSCREEN);
-  final height = GetSystemMetrics(SM_CYSCREEN);
-  return Size(width.toDouble(), height.toDouble());
-}
-
-/// 听书悬浮窗服务（主窗口端）
-/// 负责创建/销毁子窗口，通过 DesktopMultiWindow.invokeMethod 发送消息
+/// 主窗口端的悬浮窗控制器。
 class LyricsOverlayService {
   static WindowController? _window;
   static int _windowId = -1;
   static bool _isVisible = false;
-  static bool _isReady = false; // 子窗口是否已注册消息处理器
+  static bool _isReady = false;
 
   static bool get isVisible => _isVisible;
 
-  /// 创建并显示悬浮窗
   static Future<void> show() async {
     if (_isVisible) {
       _logOverlayDebug('[悬浮窗服务] show 跳过: 已显示');
@@ -59,58 +55,31 @@ class LyricsOverlayService {
     }
 
     try {
-      _window = await DesktopMultiWindow.createWindow('lyrics_overlay');
-      _windowId = _window!.windowId;
+      final window = await DesktopMultiWindow.createWindow('lyrics_overlay');
+      _window = window;
+      _windowId = window.windowId;
       _isVisible = true;
       _isReady = false;
+      await window.setFrame(const Rect.fromLTWH(160, 50, 640, 160));
+      await window.setTitle('听书悬浮窗');
+      await window.show();
       _logOverlayDebug('[悬浮窗服务] 窗口创建成功: windowId=$_windowId');
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] 窗口创建失败', error: e);
+    } catch (error) {
+      _window = null;
+      _windowId = -1;
+      _isVisible = false;
+      _logOverlayWarning('[悬浮窗服务] 窗口创建失败', error: error);
       return;
     }
 
-    // 计算默认位置和尺寸：顶部居中，宽度为屏幕宽度的 60%（400-800px）
-    final screenSize = _getScreenSize();
-    final defaultWidth = (screenSize.width * 0.6).clamp(400.0, 800.0);
-    const defaultHeight = 160.0;
-    final x = (screenSize.width - defaultWidth) / 2;
-    const y = 50.0; // 距离顶部 50px
-    final frame = Offset(x, y) & Size(defaultWidth, defaultHeight);
-
-    // 逐个设置窗口属性，某个失败不影响其他
-    try {
-      _window!.setFrame(frame);
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] setFrame 失败', error: e);
-    }
-    try {
-      _window!.setTitle('听书悬浮窗');
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] setTitle 失败', error: e);
-    }
-    try {
-      _window!.resizable(true);
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] resizable 失败', error: e);
-    }
-    try {
-      _window!.show();
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] show 失败', error: e);
-    }
-
-    // 等待子窗口初始化并注册消息处理器
     await _waitForReady();
-
-    _logOverlayDebug(
-      '[悬浮窗服务] show 完成: windowId=$_windowId, _isVisible=$_isVisible, _isReady=$_isReady',
-    );
+    _logOverlayDebug('[悬浮窗服务] show 完成: windowId=$_windowId, ready=$_isReady');
   }
 
-  /// 等待子窗口就绪（通过 ping 探测）
   static Future<void> _waitForReady() async {
-    for (int i = 0; i < 10; i++) {
-      await Future.delayed(const Duration(milliseconds: 300));
+    for (var attempt = 1; attempt <= 10; attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!_isVisible || _windowId <= 0) return;
       try {
         final result = await DesktopMultiWindow.invokeMethod(
           _windowId,
@@ -119,324 +88,344 @@ class LyricsOverlayService {
         );
         if (result == 'pong') {
           _isReady = true;
-          _logOverlayDebug('[悬浮窗服务] 子窗口就绪: ping 成功 (第${i + 1}次)');
+          _logOverlayDebug('[悬浮窗服务] 子窗口就绪: ping 第$attempt次成功');
           return;
         }
-      } catch (e) {
-        _logOverlayDebug('[悬浮窗服务] ping 等待中: 第${i + 1}次, $e');
+      } catch (error) {
+        _logOverlayDebug('[悬浮窗服务] 子窗口等待中: 第$attempt次, $error');
       }
     }
-    _logOverlayWarning('[悬浮窗服务] 子窗口 ping 超时，但继续尝试发送消息');
+    _logOverlayWarning('[悬浮窗服务] 子窗口 ping 超时');
   }
 
-  /// 关闭悬浮窗
   static Future<void> hide() async {
-    _logOverlayDebug(
-      '[悬浮窗服务] hide: _isVisible=$_isVisible, windowId=$_windowId',
-    );
-    if (_window == null) {
-      _isVisible = false;
-      return;
-    }
-    try {
-      await _window!.close();
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] close 失败', error: e);
-    }
+    final window = _window;
+    _logOverlayDebug('[悬浮窗服务] hide: visible=$_isVisible, id=$_windowId');
     _window = null;
     _windowId = -1;
     _isVisible = false;
     _isReady = false;
+    if (window == null) return;
+    try {
+      await window.close();
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗服务] close 失败', error: error);
+    }
   }
 
-  /// 发送文本到悬浮窗
   static Future<void> updateText(String text) async {
     if (!_isVisible || _windowId <= 0) return;
     try {
       await DesktopMultiWindow.invokeMethod(_windowId, 'updateText', text);
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] updateText 失败', error: e);
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗服务] updateText 失败', error: error);
     }
   }
 
-  /// 发送播放状态到悬浮窗
   static Future<void> setPlaying(bool playing) async {
     if (!_isVisible || _windowId <= 0) return;
     try {
       await DesktopMultiWindow.invokeMethod(_windowId, 'setPlaying', playing);
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗服务] setPlaying 失败', error: e);
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗服务] setPlaying 失败', error: error);
     }
   }
 }
 
-/// 悬浮窗子窗口的 App（在独立进程中运行）
+/// 悬浮窗子窗口的独立应用。
 class LyricsOverlayApp extends StatelessWidget {
-  final WindowController windowController;
+  const LyricsOverlayApp({required this.windowController, super.key});
 
-  const LyricsOverlayApp({super.key, required this.windowController});
+  final WindowController windowController;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: Colors.transparent,
-      ),
+      theme: ThemeData.dark(),
       home: _LyricsWindowBody(windowController: windowController),
     );
   }
 }
 
 class _LyricsWindowBody extends StatefulWidget {
-  final WindowController windowController;
-
   const _LyricsWindowBody({required this.windowController});
+
+  final WindowController windowController;
 
   @override
   State<_LyricsWindowBody> createState() => _LyricsWindowBodyState();
 }
 
 class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
+  static const _bgColor1 = Color(0xFFBBDEFB);
+  static const _bgColor2 = Color(0xFF90CAF9);
+  static const _accentColor = Color(0xFF1565C0);
+  static const _textPrimary = Color(0xDE000000);
+  static const _textSecondary = Color(0x99000000);
+
   String _currentText = '';
   bool _isPlaying = false;
-  double _opacity = 0.92;
   bool _showSettings = false;
-  late Rect _frame;
-  int _hwnd = 0; // 缓存窗口句柄
+  bool _isClosing = false;
+  double _opacity = 0.92;
+  Rect _frame = const Rect.fromLTWH(160, 50, 640, 160);
+  Timer? _frameUpdateTimer;
+  bool _frameUpdateInFlight = false;
+  bool _frameUpdateQueued = false;
+  Rect? _resizeStartFrame;
+  Offset? _resizeStartPosition;
 
   @override
   void initState() {
-    // 计算默认位置和尺寸：顶部居中，宽度为屏幕宽度的 60%（400-800px）
-    final screenSize = _getScreenSize();
-    final defaultWidth = (screenSize.width * 0.6).clamp(400.0, 800.0);
-    const defaultHeight = 160.0;
-    final x = (screenSize.width - defaultWidth) / 2;
-    const y = 50.0;
-    _frame = Offset(x, y) & Size(defaultWidth, defaultHeight);
     super.initState();
-    _logOverlayDebug('[悬浮窗子窗口] initState: 注册消息处理器');
-    // 注册消息处理器（接收主窗口发来的消息）
     DesktopMultiWindow.setMethodHandler(_handleMessage);
-    // 设置窗口置顶
-    _setupWindow();
-  }
-
-  Future<void> _setupWindow() async {
-    try {
-      // 使用 Win32 API 设置窗口样式（window_manager 在子窗口中不可用）
-      await Future.delayed(const Duration(milliseconds: 200));
-      _hwnd = GetForegroundWindow();
-      if (_hwnd != 0) {
-        // 隐藏标题栏和边框
-        final style = GetWindowLongPtr(_hwnd, GWL_STYLE);
-        SetWindowLongPtr(
-          _hwnd,
-          GWL_STYLE,
-          style & ~WS_CAPTION & ~WS_THICKFRAME,
-        );
-        // 置顶 + 刷新窗口框架
-        SetWindowPos(
-          _hwnd,
-          HWND_TOPMOST,
-          0,
-          0,
-          0,
-          0,
-          SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
-        );
-        // 设置初始透明度
-        _applyOpacity(_opacity);
-        _logOverlayDebug('[悬浮窗子窗口] setupWindow 完成: hwnd=$_hwnd');
-      } else {
-        _logOverlayWarning('[悬浮窗子窗口] setupWindow 警告: GetForegroundWindow 返回 0');
-      }
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗子窗口] setupWindow 失败', error: e);
-    }
-  }
-
-  /// 使用 Win32 API 设置窗口透明度
-  void _applyOpacity(double opacity) {
-    if (_hwnd == 0) return;
-    try {
-      final alpha = (opacity * 255).toInt();
-      final exStyle = GetWindowLongPtr(_hwnd, GWL_EXSTYLE);
-      SetWindowLongPtr(_hwnd, GWL_EXSTYLE, exStyle | WS_EX_LAYERED);
-      SetLayeredWindowAttributes(_hwnd, 0, alpha, LWA_ALPHA);
-      _logOverlayDebug('[悬浮窗子窗口] 透明度设置: $opacity (alpha=$alpha)');
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗子窗口] 透明度设置失败', error: e);
-    }
-  }
-
-  Future<dynamic> _handleMessage(MethodCall call, int fromWindowId) async {
-    _logOverlayDebug(
-      '[悬浮窗子窗口] 收到消息: method=${call.method}, fromWindowId=$fromWindowId, arguments=${call.arguments}, mounted=$mounted',
-    );
-
-    // ping 响应（不需要 mounted）
-    if (call.method == 'ping') {
-      _logOverlayDebug('[悬浮窗子窗口] 响应 ping -> pong');
-      return 'pong';
-    }
-
-    if (!mounted) {
-      _logOverlayDebug('[悬浮窗子窗口] 跳过: mounted=false');
-      return;
-    }
-    switch (call.method) {
-      case 'updateText':
-        final text = call.arguments as String? ?? '';
-        _logOverlayDebug(
-          '[悬浮窗子窗口] updateText: textLen=${text.length}, text="${text.length > 30 ? text.substring(0, 30) : text}"',
-        );
-        setState(() => _currentText = text);
-        break;
-      case 'setPlaying':
-        final playing = call.arguments as bool? ?? false;
-        _logOverlayDebug('[悬浮窗子窗口] setPlaying: $_isPlaying -> $playing');
-        setState(() => _isPlaying = playing);
-        break;
-      default:
-        _logOverlayWarning('[悬浮窗子窗口] 未知方法: ${call.method}');
-    }
+    _logOverlayDebug('[悬浮窗子窗口] 已注册消息处理器');
   }
 
   @override
   void dispose() {
+    _frameUpdateTimer?.cancel();
     DesktopMultiWindow.setMethodHandler(null);
     super.dispose();
   }
 
-  // Legado 主题色 - 浅蓝渐变
-  static const _bgColor1 = Color(0xFFBBDEFB); // 浅蓝色
-  static const _bgColor2 = Color(0xFF90CAF9); // 稍深蓝色
-  static const _accentColor = Color(0xFF1565C0); // 深蓝色图标
-  static const _textPrimary = Color(0xDE000000); // black 87%
-  static const _textSecondary = Color(0x99000000); // black 60%
+  Future<dynamic> _handleMessage(MethodCall call, int fromWindowId) async {
+    if (call.method == 'ping') return 'pong';
+    if (!mounted) return null;
+
+    switch (call.method) {
+      case 'updateText':
+        final text = call.arguments as String? ?? '';
+        setState(() => _currentText = text);
+        _logOverlayDebug('[悬浮窗子窗口] 正文更新: length=${text.length}');
+        break;
+      case 'setPlaying':
+        final playing = call.arguments as bool? ?? false;
+        setState(() => _isPlaying = playing);
+        _logOverlayDebug('[悬浮窗子窗口] 播放状态: $playing');
+        break;
+      default:
+        _logOverlayWarning('[悬浮窗子窗口] 未知消息: ${call.method}');
+    }
+    return null;
+  }
+
+  void _moveWindow(DragUpdateDetails details) {
+    _frame = _frame.shift(details.delta);
+    _queueFrameUpdate();
+  }
+
+  void _startResize(DragStartDetails details) {
+    _resizeStartFrame = _frame;
+    _resizeStartPosition = details.globalPosition;
+    _logOverlayDebug('[悬浮窗子窗口] 开始缩放: frame=$_frame');
+  }
+
+  void _resizeWindow(DragUpdateDetails details) {
+    final startFrame = _resizeStartFrame;
+    final startPosition = _resizeStartPosition;
+    if (startFrame == null || startPosition == null) return;
+    final width =
+        (startFrame.width + details.globalPosition.dx - startPosition.dx)
+            .clamp(320.0, 1280.0)
+            .toDouble();
+    final height =
+        (startFrame.height + details.globalPosition.dy - startPosition.dy)
+            .clamp(110.0, 720.0)
+            .toDouble();
+    _frame = Rect.fromLTWH(startFrame.left, startFrame.top, width, height);
+    _queueFrameUpdate();
+  }
+
+  void _queueFrameUpdate() {
+    _frameUpdateQueued = true;
+    if (_frameUpdateTimer?.isActive ?? false) return;
+    _frameUpdateTimer = Timer(const Duration(milliseconds: 16), () {
+      _frameUpdateTimer = null;
+      unawaited(_flushFrameUpdate());
+    });
+  }
+
+  Future<void> _flushFrameUpdate() async {
+    if (!mounted || _frameUpdateInFlight || !_frameUpdateQueued) return;
+    _frameUpdateInFlight = true;
+    try {
+      while (mounted && _frameUpdateQueued) {
+        _frameUpdateQueued = false;
+        await widget.windowController.setFrame(_frame);
+      }
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗子窗口] 更新窗口位置或尺寸失败', error: error);
+    } finally {
+      _frameUpdateInFlight = false;
+      if (mounted && _frameUpdateQueued) _queueFrameUpdate();
+    }
+  }
+
+  Future<void> _sendControl(String action) async {
+    _logOverlayDebug('[悬浮窗子窗口] 发送控制: $action');
+    try {
+      await DesktopMultiWindow.invokeMethod(0, action, null);
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗子窗口] 发送控制失败', error: error);
+    }
+  }
+
+  Future<void> _closeOverlayWindow() async {
+    if (_isClosing) return;
+    _isClosing = true;
+    await _sendControl('overlay_closed');
+    try {
+      await widget.windowController.close();
+    } catch (error) {
+      _isClosing = false;
+      _logOverlayWarning('[悬浮窗子窗口] 关闭窗口失败', error: error);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      extendBody: true,
-      body: GestureDetector(
-        onPanUpdate: (details) {
-          // 不调用 setState，直接更新窗口位置，避免重建 UI
-          _frame = _frame.shift(details.delta);
-          widget.windowController.setFrame(_frame);
-        },
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [_bgColor1, _bgColor2],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.15),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              children: [
-                _buildTitleBar(),
-                Expanded(child: _buildContent()),
-                if (_showSettings) _buildSettingsPanel(),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTitleBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.black.withValues(alpha: 0.08),
-            width: 1,
-          ),
-        ),
-      ),
-      child: Row(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          // 播放/暂停按钮
-          _iconBtn(
-            icon: _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            color: _accentColor,
-            onPressed: () =>
-                _sendControl(_isPlaying ? 'tts_pause' : 'tts_play'),
-          ),
-          // 停止按钮
-          _iconBtn(
-            icon: Icons.stop_rounded,
-            color: _textSecondary,
-            onPressed: () => _sendControl('tts_stop'),
-          ),
-          const SizedBox(width: 4),
-          Icon(
-            _isPlaying ? Icons.headphones : Icons.headphones_outlined,
-            color: _isPlaying ? _accentColor : _textSecondary,
-            size: 14,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            _isPlaying ? '朗读中' : '听书',
-            style: TextStyle(
-              color: _isPlaying ? _accentColor : _textSecondary,
-              fontSize: 11,
-              fontWeight: _isPlaying ? FontWeight.w600 : FontWeight.normal,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Opacity(
+              opacity: _opacity,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [_bgColor1, _bgColor2],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.15),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    _buildTitleBar(),
+                    Expanded(child: _buildContent()),
+                    if (_showSettings) _buildSettingsPanel(),
+                  ],
+                ),
+              ),
             ),
           ),
-          const Spacer(),
-          _iconBtn(
-            icon: _showSettings ? Icons.keyboard_arrow_up : Icons.tune,
-            color: _textSecondary,
-            onPressed: () => setState(() => _showSettings = !_showSettings),
-          ),
-          _iconBtn(
-            icon: Icons.close_rounded,
-            color: _textSecondary,
-            onPressed: () {
-              _sendControl('overlay_closed'); // 通知主窗口
-              widget.windowController.close();
-            },
-          ),
+          Positioned(right: 3, bottom: 3, child: _buildResizeHandle()),
         ],
       ),
     );
   }
 
-  /// 发送控制命令到主窗口（主窗口 ID 固定为 0）
-  void _sendControl(String action) {
-    _logOverlayDebug('[悬浮窗子窗口] 发送控制: $action');
-    try {
-      DesktopMultiWindow.invokeMethod(0, action, null);
-    } catch (e) {
-      _logOverlayWarning('[悬浮窗子窗口] 发送控制失败', error: e);
-    }
+  Widget _buildTitleBar() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanUpdate: _moveWindow,
+      onPanEnd: (_) => _logOverlayDebug('[悬浮窗子窗口] 拖动结束: frame=$_frame'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Colors.black.withValues(alpha: 0.08)),
+          ),
+        ),
+        child: Row(
+          children: [
+            _iconButton(
+              icon: _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              color: _accentColor,
+              onPressed: () =>
+                  _sendControl(_isPlaying ? 'tts_pause' : 'tts_play'),
+            ),
+            _iconButton(
+              icon: Icons.stop_rounded,
+              color: _textSecondary,
+              onPressed: () => _sendControl('tts_stop'),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              _isPlaying ? Icons.headphones : Icons.headphones_outlined,
+              color: _isPlaying ? _accentColor : _textSecondary,
+              size: 14,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              _isPlaying ? '朗读中' : '听书',
+              style: TextStyle(
+                color: _isPlaying ? _accentColor : _textSecondary,
+                fontSize: 11,
+                fontWeight: _isPlaying ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+            const Spacer(),
+            _iconButton(
+              icon: _showSettings ? Icons.keyboard_arrow_up : Icons.tune,
+              color: _textSecondary,
+              onPressed: () => setState(() => _showSettings = !_showSettings),
+            ),
+            _iconButton(
+              icon: Icons.close_rounded,
+              color: _textSecondary,
+              onPressed: _closeOverlayWindow,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
-  Widget _iconBtn({
+  Widget _buildResizeHandle() {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeDownRight,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: _startResize,
+        onPanUpdate: _resizeWindow,
+        onPanEnd: (_) => _logOverlayDebug('[悬浮窗子窗口] 缩放结束: frame=$_frame'),
+        child: Container(
+          width: 20,
+          height: 20,
+          alignment: Alignment.center,
+          child: Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              border: Border(
+                right: BorderSide(
+                  color: _textSecondary.withValues(alpha: 0.6),
+                  width: 2,
+                ),
+                bottom: BorderSide(
+                  color: _textSecondary.withValues(alpha: 0.6),
+                  width: 2,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _iconButton({
     required IconData icon,
     required VoidCallback onPressed,
-    Color? color,
+    required Color color,
   }) {
     return SizedBox(
       width: 28,
       height: 28,
       child: IconButton(
-        icon: Icon(icon, color: color ?? Colors.black54, size: 18),
+        icon: Icon(icon, color: color, size: 18),
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(),
         onPressed: onPressed,
@@ -484,61 +473,33 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: [
-          _sliderRow('透明度', _opacity, 0.3, 1.0, (v) {
-            setState(() => _opacity = v);
-            _applyOpacity(v);
-          }),
+          const SizedBox(
+            width: 40,
+            child: Text(
+              '透明度',
+              style: TextStyle(color: _textSecondary, fontSize: 11),
+            ),
+          ),
+          Expanded(
+            child: Slider(
+              value: _opacity,
+              min: 0.3,
+              max: 1.0,
+              onChanged: (value) => setState(() => _opacity = value),
+            ),
+          ),
+          SizedBox(
+            width: 36,
+            child: Text(
+              _opacity.round().toString(),
+              style: const TextStyle(color: _textSecondary, fontSize: 10),
+              textAlign: TextAlign.right,
+            ),
+          ),
         ],
       ),
-    );
-  }
-
-  Widget _sliderRow(
-    String label,
-    double value,
-    double min,
-    double max,
-    ValueChanged<double> onChanged,
-  ) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 40,
-          child: Text(
-            label,
-            style: const TextStyle(color: _textSecondary, fontSize: 11),
-          ),
-        ),
-        Expanded(
-          child: SliderTheme(
-            data: SliderThemeData(
-              thumbColor: _accentColor,
-              activeTrackColor: _accentColor,
-              inactiveTrackColor: Colors.black.withValues(alpha: 0.15),
-              trackHeight: 2,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
-            ),
-            child: Slider(
-              value: value,
-              min: min,
-              max: max,
-              onChanged: onChanged,
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 36,
-          child: Text(
-            value.round().toString(),
-            style: const TextStyle(color: _textSecondary, fontSize: 10),
-            textAlign: TextAlign.right,
-          ),
-        ),
-      ],
     );
   }
 }

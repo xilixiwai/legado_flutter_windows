@@ -52,6 +52,8 @@ class FlutterWindow : public BaseFlutterWindow {
 
   std::unique_ptr<WindowChannel> window_channel_;
 
+  bool is_lyrics_overlay_ = false;
+
   double scale_factor_;
 
   bool destroyed_ = false;
@@ -61,6 +63,8 @@ class FlutterWindow : public BaseFlutterWindow {
   static FlutterWindow *GetThisFromHandle(HWND window) noexcept;
 
   LRESULT MessageHandler(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
+
+  void UpdateOverlayWindowRegion();
 
   void Destroy();
 };

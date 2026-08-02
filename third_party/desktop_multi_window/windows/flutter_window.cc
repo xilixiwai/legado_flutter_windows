@@ -79,7 +79,8 @@ FlutterWindow::FlutterWindow(
     int64_t id,
     std::string args,
     const std::shared_ptr<FlutterWindowCallback> &callback
-) : callback_(callback), id_(id), window_handle_(nullptr), scale_factor_(1) {
+) : callback_(callback), window_handle_(nullptr), id_(id),
+    is_lyrics_overlay_(args == "lyrics_overlay"), scale_factor_(1) {
   RegisterWindowClass(FlutterWindow::WndProc);
 
   const POINT target_point = {static_cast<LONG>(10),
@@ -88,8 +89,10 @@ FlutterWindow::FlutterWindow(
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   scale_factor_ = dpi / 96.0;
 
-  HWND window_handle = CreateWindow(
-      kFlutterWindowClassName, L"", WS_OVERLAPPEDWINDOW,
+  const DWORD window_style = is_lyrics_overlay_ ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+  const DWORD window_ex_style = is_lyrics_overlay_ ? WS_EX_TOOLWINDOW : 0;
+  HWND window_handle = CreateWindowEx(
+      window_ex_style, kFlutterWindowClassName, L"", window_style,
       Scale(target_point.x, scale_factor_), Scale(target_point.y, scale_factor_),
       Scale(1280, scale_factor_), Scale(720, scale_factor_),
       nullptr, nullptr, GetModuleHandle(nullptr), this);
@@ -107,6 +110,9 @@ FlutterWindow::FlutterWindow(
   auto view_handle = flutter_controller_->view()->GetNativeWindow();
   SetParent(view_handle, window_handle);
   MoveWindow(view_handle, 0, 0, frame.right - frame.left, frame.bottom - frame.top, true);
+  if (is_lyrics_overlay_) {
+    UpdateOverlayWindowRegion();
+  }
 
   InternalMultiWindowPluginRegisterWithRegistrar(
       flutter_controller_->engine()->GetRegistrarForPlugin("DesktopMultiWindowPlugin"));
@@ -195,6 +201,9 @@ LRESULT FlutterWindow::MessageHandler(HWND hwnd, UINT message, WPARAM wparam, LP
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
+      if (is_lyrics_overlay_) {
+        UpdateOverlayWindowRegion();
+      }
       return 0;
     }
 
@@ -210,6 +219,24 @@ LRESULT FlutterWindow::MessageHandler(HWND hwnd, UINT message, WPARAM wparam, LP
   return DefWindowProc(window_handle_, message, wparam, lparam);
 }
 
+void FlutterWindow::UpdateOverlayWindowRegion() {
+  if (!window_handle_ || !is_lyrics_overlay_) {
+    return;
+  }
+  RECT client_rect;
+  if (!GetClientRect(window_handle_, &client_rect)) {
+    return;
+  }
+  const int width = client_rect.right - client_rect.left;
+  const int height = client_rect.bottom - client_rect.top;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  const int diameter = Scale(24, scale_factor_);
+  HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1,
+                                    diameter, diameter);
+  SetWindowRgn(window_handle_, region, TRUE);
+}
 void FlutterWindow::Destroy() {
   if (window_channel_) {
     window_channel_ = nullptr;

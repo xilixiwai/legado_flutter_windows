@@ -340,6 +340,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   bool _alwaysOnTop = LyricsOverlayTextStyle.defaults.alwaysOnTop;
   Rect _frame = LyricsOverlayPreferences.defaultFrame;
   Timer? _frameUpdateTimer;
+  Timer? _framePersistTimer;
   bool _frameUpdateInFlight = false;
   bool _frameUpdateQueued = false;
   Rect? _resizeStartFrame;
@@ -378,6 +379,8 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   @override
   void dispose() {
     _frameUpdateTimer?.cancel();
+    _framePersistTimer?.cancel();
+    _persistFrame();
     unawaited(_notifyOverlayClosed());
     DesktopMultiWindow.setMethodHandler(null);
     super.dispose();
@@ -407,9 +410,20 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   void _moveWindow(DragUpdateDetails details) {
     _frame = _frame.shift(details.delta);
     _queueFrameUpdate();
+    _scheduleFramePersist();
+  }
+
+  void _scheduleFramePersist() {
+    _framePersistTimer?.cancel();
+    _framePersistTimer = Timer(
+      const Duration(milliseconds: 350),
+      _persistFrame,
+    );
   }
 
   void _persistFrame() {
+    _framePersistTimer?.cancel();
+    _framePersistTimer = null;
     final frame = _frame;
     unawaited(LyricsOverlayPreferences.saveFrame(frame));
     unawaited(
@@ -462,6 +476,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
             .toDouble();
     _frame = Rect.fromLTWH(startFrame.left, startFrame.top, width, height);
     _queueFrameUpdate();
+    _scheduleFramePersist();
   }
 
   void _queueFrameUpdate() {

@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $resolvedExecutable)) {
   throw "Native overlay POC executable was not found: $resolvedExecutable"
 }
 
-$process = Start-Process -FilePath $resolvedExecutable -WindowStyle Hidden -PassThru
+$process = Start-Process -FilePath $resolvedExecutable -ArgumentList '--managed' -WindowStyle Hidden -PassThru
 $pipe = $null
 $writer = $null
 $reader = $null

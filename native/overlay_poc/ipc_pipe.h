@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -62,6 +63,7 @@ class OverlayPipeServer {
   std::wstring pipe_name_;
   HANDLE active_pipe_ = INVALID_HANDLE_VALUE;
   bool stopping_ = false;
+  std::atomic_bool client_events_enabled_{true};
   std::thread worker_;
   std::mutex mutex_;
 };

@@ -14,6 +14,11 @@ flutter build windows --debug
 
 The POC target is built with the existing Windows C++ project. The executable is produced under the generated Windows build directory as `legado_overlay_poc.exe`; its exact subdirectory depends on the local CMake generator.
 
+## Reader integration
+
+The production reader launches this executable with `--managed`. In that mode the native window starts hidden, Flutter connects through the current-user named pipe, sends the actual TTS lyric context and style, then sends `show`. The old Flutter child window is no longer used as a user-facing overlay or automatic fallback.
+
+The companion process is installed beside `legado_windows.exe`. If startup or IPC fails, the reader logs the failure and continues TTS without opening the obsolete overlay.
 ## IPC POC
 
 The POC starts a current-user-only duplex named pipe at `\\.\pipe\legado_overlay_poc_v1`. It uses UTF-8 JSON Lines and validates protocol version `1`, `requestId`, and supported message types.

@@ -1,9 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:win32/win32.dart';
 
 import '../../utils/logger.dart';
 
@@ -172,20 +178,105 @@ void _logOverlayWarning(String message, {Object? error}) {
   LyricsOverlayDiagnostics.forward('warning', message, error: error);
 }
 
-/// 主窗口端的悬浮窗控制器。
+/// Native companion-process transport. It writes only from an isolate so UI and TTS
+/// callbacks never block on a Windows pipe operation.
+class _NativeOverlayPipeReady {
+  const _NativeOverlayPipeReady(this.commandPort);
+  final SendPort commandPort;
+}
+
+class _NativeOverlayPipeFailure {
+  const _NativeOverlayPipeFailure(this.message);
+  final String message;
+}
+
+class _NativeOverlayPipeBootstrap {
+  const _NativeOverlayPipeBootstrap(this.statusPort);
+  final SendPort statusPort;
+}
+
+@pragma('vm:entry-point')
+void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
+  const pipePath = r'\\.\pipe\legado_overlay_poc_v1';
+  var handle = INVALID_HANDLE_VALUE;
+  for (var attempt = 0; attempt < 100; attempt++) {
+    final name = pipePath.toNativeUtf16();
+    try {
+      handle = CreateFile(
+        name,
+        GENERIC_READ | GENERIC_WRITE,
+        0,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        NULL,
+      );
+    } finally {
+      calloc.free(name);
+    }
+    if (handle != INVALID_HANDLE_VALUE) break;
+    // Dart FFI does not preserve the Windows LastError value reliably across
+    // this isolate boundary. Retrying is correct for both pipe creation and
+    // the short busy interval while a previous client disconnects.
+    sleep(const Duration(milliseconds: 50));
+  }
+
+  if (handle == INVALID_HANDLE_VALUE) {
+    bootstrap.statusPort.send(
+      const _NativeOverlayPipeFailure(
+        'Native overlay pipe connection timed out.',
+      ),
+    );
+    return;
+  }
+
+  final commands = ReceivePort();
+  bootstrap.statusPort.send(_NativeOverlayPipeReady(commands.sendPort));
+  commands.listen((message) {
+    if (message == null) {
+      CloseHandle(handle);
+      commands.close();
+      return;
+    }
+    if (message is! String) return;
+
+    final bytes = Uint8List.fromList(utf8.encode('$message\n'));
+    final buffer = calloc<Uint8>(bytes.length);
+    final written = calloc<Uint32>();
+    try {
+      buffer.asTypedList(bytes.length).setAll(0, bytes);
+      final success = WriteFile(handle, buffer, bytes.length, written, nullptr);
+      if (success == 0 || written.value != bytes.length) {
+        bootstrap.statusPort.send(
+          _NativeOverlayPipeFailure('WriteFile pipe failed: ${GetLastError()}'),
+        );
+      }
+    } finally {
+      calloc.free(buffer);
+      calloc.free(written);
+    }
+  });
+}
+
+/// 主窗口端的正式原生悬浮窗控制器。
+///
+/// The former Flutter child-window implementation remains in this file only as
+/// unreferenced migration code. All user-visible reader actions use the native
+/// companion process below.
 class LyricsOverlayService {
-  static WindowController? _window;
-  static int _windowId = -1;
-  static bool _isVisible = false;
-  static bool _isReady = false;
+  static Process? _process;
+  static ReceivePort? _statusPort;
+  static Isolate? _worker;
+  static SendPort? _commandPort;
   static Future<void>? _pendingShow;
+  static bool _isVisible = false;
+  static int _requestSequence = 0;
 
   static bool get isVisible => _isVisible;
 
   static Future<void> show() {
-    final pendingShow = _pendingShow;
-    if (pendingShow != null) return pendingShow;
-
+    final pending = _pendingShow;
+    if (pending != null) return pending;
     late final Future<void> future;
     future = _show().whenComplete(() {
       if (identical(_pendingShow, future)) _pendingShow = null;
@@ -195,102 +286,109 @@ class LyricsOverlayService {
   }
 
   static Future<void> _show() async {
-    if (_isVisible) {
-      _logOverlayDebug('[悬浮窗服务] show 跳过: 已显示');
+    if (_isVisible) return;
+    if (!Platform.isWindows) {
+      _logOverlayWarning('[原生悬浮窗] 当前平台不支持 Windows 伴生窗口');
+      return;
+    }
+
+    final executable = File(
+      Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'] ??
+          '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}legado_overlay_poc.exe',
+    );
+    if (!await executable.exists()) {
+      _logOverlayWarning('[原生悬浮窗] 未找到伴生程序: ${executable.path}');
       return;
     }
 
     try {
-      final frame = await LyricsOverlayPreferences.loadFrame();
       final textStyle = await LyricsOverlayPreferences.loadTextStyle();
-      final window = await DesktopMultiWindow.createWindow('lyrics_overlay');
-      _window = window;
-      _windowId = window.windowId;
-      _isVisible = true;
-      _isReady = false;
-      await window.setFrame(frame);
-      await window.setAlwaysOnTop(textStyle.alwaysOnTop);
-      await window.setTitle('听书悬浮窗');
-      await window.show();
-      _logOverlayDebug('[悬浮窗服务] 窗口创建成功: windowId=$_windowId, frame=$frame');
-    } catch (error) {
-      _window = null;
-      _windowId = -1;
-      _isVisible = false;
-      _logOverlayWarning('[悬浮窗服务] 窗口创建失败', error: error);
-      return;
-    }
+      final process = await Process.start(executable.path, const ['--managed']);
+      _process = process;
+      process.exitCode.then((code) {
+        if (!identical(_process, process)) return;
+        _logOverlayDebug('[原生悬浮窗] 伴生进程退出: code=$code');
+        _clearTransport(killProcess: false);
+      });
 
-    await _waitForReady();
-    _logOverlayDebug('[悬浮窗服务] show 完成: windowId=$_windowId, ready=$_isReady');
+      final commandPort = await _connectPipe();
+      if (!identical(_process, process)) return;
+      _commandPort = commandPort;
+      _isVisible = true;
+      _send({
+        'version': 1,
+        'type': 'hello',
+        'requestId': _nextRequestId(),
+        // Flutter does not consume POC event messages yet. Native persistence
+        // owns frame restoration during this migration stage.
+        'receiveEvents': false,
+      });
+      _send({
+        'version': 1,
+        'type': 'style',
+        'requestId': _nextRequestId(),
+        'style': {
+          'fontSize': textStyle.fontSize.round().clamp(16, 48),
+          'alwaysOnTop': textStyle.alwaysOnTop,
+        },
+      });
+      _send({'version': 1, 'type': 'show', 'requestId': _nextRequestId()});
+      _logOverlayDebug('[原生悬浮窗] 已接入真实听书流程');
+    } catch (error) {
+      _logOverlayWarning('[原生悬浮窗] 启动失败', error: error);
+      await _clearTransport(killProcess: true);
+    }
   }
 
-  static Future<void> _waitForReady() async {
-    for (var attempt = 1; attempt <= 10; attempt++) {
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      if (!_isVisible || _windowId <= 0) return;
-      try {
-        final result = await DesktopMultiWindow.invokeMethod(
-          _windowId,
-          'ping',
-          null,
-        );
-        if (result == 'pong') {
-          _isReady = true;
-          _logOverlayDebug('[悬浮窗服务] 子窗口就绪: ping 第$attempt次成功');
-          return;
-        }
-      } catch (error) {
-        _logOverlayDebug('[悬浮窗服务] 子窗口等待中: 第$attempt次, $error');
+  static Future<SendPort> _connectPipe() async {
+    final statusPort = ReceivePort();
+    _statusPort = statusPort;
+    final completer = Completer<SendPort>();
+    statusPort.listen((message) {
+      if (message is _NativeOverlayPipeReady && !completer.isCompleted) {
+        completer.complete(message.commandPort);
+      } else if (message is _NativeOverlayPipeFailure &&
+          !completer.isCompleted) {
+        completer.completeError(StateError(message.message));
+      } else if (message is _NativeOverlayPipeFailure) {
+        _logOverlayWarning('[原生悬浮窗] 管道写入失败', error: message.message);
       }
-    }
-    _logOverlayWarning('[悬浮窗服务] 子窗口 ping 超时');
+    });
+    _worker = await Isolate.spawn<_NativeOverlayPipeBootstrap>(
+      _nativeOverlayPipeWorker,
+      _NativeOverlayPipeBootstrap(statusPort.sendPort),
+    );
+    return completer.future.timeout(const Duration(seconds: 6));
   }
 
   static Future<void> hide() async {
-    final window = _window;
-    _logOverlayDebug('[悬浮窗服务] hide: visible=$_isVisible, id=$_windowId');
-    _window = null;
-    _windowId = -1;
+    final process = _process;
     _isVisible = false;
-    _isReady = false;
-    if (window == null) return;
-    try {
-      await window.close();
-    } catch (error) {
-      _logOverlayWarning('[悬浮窗服务] close 失败', error: error);
+    _send({'version': 1, 'type': 'shutdown', 'requestId': _nextRequestId()});
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (identical(_process, process)) {
+      await _clearTransport(killProcess: true);
     }
   }
 
-  /// 子窗口自行关闭时仅重置主窗口状态，避免重复 close 同一原生窗口。
   static void markClosedByChild() {
-    _logOverlayDebug('[悬浮窗服务] 子窗口已关闭: id=$_windowId');
-    _window = null;
-    _windowId = -1;
-    _isVisible = false;
-    _isReady = false;
+    _clearTransport(killProcess: false);
   }
 
   static Future<void> saveFrame(Rect frame) {
-    return LyricsOverlayPreferences.saveFrame(frame);
+    // The native companion process persists its own physical-pixel frame.
+    return Future<void>.value();
   }
 
-  static Future<void> updateText(String text) async {
-    if (!_isVisible || _windowId <= 0) return;
-    try {
-      await DesktopMultiWindow.invokeMethod(_windowId, 'updateText', text);
-    } catch (error) {
-      _logOverlayWarning('[悬浮窗服务] updateText 失败', error: error);
-    }
+  static Future<void> updateText(String text) {
+    return updateLyrics(<String>[text], 0);
   }
 
-  /// 发送当前句前后的有限上下文，避免每次 TTS 进度变化都跨窗口传完整章节。
   static Future<void> updateLyrics(
     List<String> sentences,
     int currentSentenceIndex,
   ) async {
     if (!_isVisible ||
-        _windowId <= 0 ||
         currentSentenceIndex < 0 ||
         currentSentenceIndex >= sentences.length) {
       return;
@@ -302,33 +400,51 @@ class LyricsOverlayService {
     final end = (currentSentenceIndex + contextRadius + 1)
         .clamp(0, sentences.length)
         .toInt();
-    final lines = <String>[];
-    var activeIndex = -1;
+    final lines = <Map<String, Object>>[];
     for (var index = start; index < end; index++) {
-      final line = sentences[index].trim();
-      if (line.isEmpty) continue;
-      if (index == currentSentenceIndex) {
-        activeIndex = lines.length;
-      }
-      lines.add(line);
+      final text = sentences[index].trim();
+      if (text.isEmpty) continue;
+      lines.add({'index': index, 'text': text});
     }
-    if (activeIndex < 0) return;
-    try {
-      await DesktopMultiWindow.invokeMethod(_windowId, 'updateLyrics', {
-        'lines': lines,
-        'activeIndex': activeIndex,
-      });
-    } catch (error) {
-      _logOverlayWarning('[悬浮窗服务] updateLyrics 失败', error: error);
-    }
+    if (lines.isEmpty) return;
+    _send({
+      'version': 1,
+      'type': 'lyrics',
+      'requestId': _nextRequestId(),
+      'currentIndex': currentSentenceIndex,
+      'lines': lines,
+    });
   }
 
   static Future<void> setPlaying(bool playing) async {
-    if (!_isVisible || _windowId <= 0) return;
-    try {
-      await DesktopMultiWindow.invokeMethod(_windowId, 'setPlaying', playing);
-    } catch (error) {
-      _logOverlayWarning('[悬浮窗服务] setPlaying 失败', error: error);
+    // The native POC has no transport controls yet. Keeping this method avoids
+    // coupling the reader state machine to the window implementation.
+  }
+
+  static void _send(Map<String, Object> message) {
+    final commandPort = _commandPort;
+    if (commandPort == null) return;
+    commandPort.send(jsonEncode(message));
+  }
+
+  static String _nextRequestId() {
+    _requestSequence = (_requestSequence + 1) & 0x7fffffff;
+    return '${DateTime.now().microsecondsSinceEpoch}-$_requestSequence';
+  }
+
+  static Future<void> _clearTransport({required bool killProcess}) async {
+    final commandPort = _commandPort;
+    _commandPort = null;
+    commandPort?.send(null);
+    _worker?.kill(priority: Isolate.immediate);
+    _worker = null;
+    _statusPort?.close();
+    _statusPort = null;
+    final process = _process;
+    _process = null;
+    _isVisible = false;
+    if (killProcess && process != null) {
+      process.kill();
     }
   }
 }

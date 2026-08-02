@@ -438,6 +438,10 @@ void OverlayPipeServer::HandleLine(const std::wstring& line) {
     return;
   }
   if (type == L"hello") {
+    bool receive_events = true;
+    if (FindBoolean(line, L"receiveEvents", &receive_events)) {
+      client_events_enabled_.store(receive_events);
+    }
     SendJsonLine(L"{\"version\":1,\"type\":\"ready\",\"requestId\":\"" +
                  EscapeJson(request_id) +
                  L"\",\"capabilities\":{\"jsonLines\":true,\"perMonitorDpi\":true,\"transparentSurface\":true,\"lyrics\":true,\"style\":true}}");

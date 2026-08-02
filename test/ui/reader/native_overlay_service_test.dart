@@ -1,0 +1,30 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/ui/reader/lyrics_overlay.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  test('正式原生悬浮窗可由阅读器服务启动并关闭', () async {
+    final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
+    if (!Platform.isWindows || executable == null || executable.isEmpty) {
+      return;
+    }
+
+    await LyricsOverlayService.show();
+    expect(LyricsOverlayService.isVisible, isTrue);
+
+    await LyricsOverlayService.updateLyrics(const <String>[
+      '上一句上下文',
+      '当前高亮句',
+      '下一句上下文',
+    ], 1);
+    await LyricsOverlayService.setPlaying(true);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+
+    await LyricsOverlayService.hide();
+    expect(LyricsOverlayService.isVisible, isFalse);
+  });
+}

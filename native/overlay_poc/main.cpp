@@ -437,7 +437,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
 
 }  // namespace
 
-int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
+int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_command) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
   WNDCLASSEXW window_class{};
@@ -461,7 +461,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     return 2;
   }
 
-  ShowWindow(window, show_command == 0 ? SW_SHOW : show_command);
+  const bool managed_mode = command_line != nullptr && wcsstr(command_line, L"--managed") != nullptr;
+  ShowWindow(window, managed_mode ? SW_HIDE : (show_command == 0 ? SW_SHOW : show_command));
   UpdateWindow(window);
 
   OverlayPipeServer pipe(window);

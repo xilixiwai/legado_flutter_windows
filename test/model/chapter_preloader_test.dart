@@ -1,7 +1,12 @@
 import 'dart:async';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/data/dao/cache_dao.dart';
+import 'package:legado_windows/data/database/app_database.dart'
+    hide Book, BookSource;
 import 'package:legado_windows/data/entities/book.dart';
+import 'package:legado_windows/model/book_content.dart';
 import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/model/chapter_preloader.dart';
@@ -87,6 +92,120 @@ void main() {
       expect(preloader.getCachedContent(_chapters(3)[1]), 'web service 1');
     });
 
+    test('batch cache prefers configured Web Service loader', () async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      final cacheDao = CacheDao(database);
+      final primaryLoads = <int>[];
+      final fallbackLoads = <int>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      ) async {
+        fallbackLoads.add(chapter.index);
+        return 'fallback ${chapter.index}';
+      });
+      preloader.configure(
+        source: _source,
+        book: _book,
+        cacheDao: cacheDao,
+        contentLoader: (source, book, chapter, cacheDao, nextChapterUrl) async {
+          primaryLoads.add(chapter.index);
+          return 'web service ${chapter.index}';
+        },
+      );
+
+      await preloader.batchCache(
+        chapters: _chapters(1),
+        start: 0,
+        end: 0,
+        cacheDao: cacheDao,
+      );
+
+      expect(primaryLoads, [0]);
+      expect(fallbackLoads, isEmpty);
+      expect(preloader.getCachedContent(_chapters(1).first), 'web service 0');
+    });
+
+    test(
+      'batch cache falls back to source after Web Service has no content',
+      () async {
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        final cacheDao = CacheDao(database);
+        final primaryLoads = <int>[];
+        final fallbackLoads = <int>[];
+        final preloader = ChapterPreloader((
+          source,
+          book,
+          chapter,
+          cacheDao,
+          nextChapterUrl,
+        ) async {
+          fallbackLoads.add(chapter.index);
+          return 'fallback ${chapter.index}';
+        });
+        preloader.configure(
+          source: _source,
+          book: _book,
+          cacheDao: cacheDao,
+          contentLoader:
+              (source, book, chapter, cacheDao, nextChapterUrl) async {
+                primaryLoads.add(chapter.index);
+                return null;
+              },
+        );
+
+        await preloader.batchCache(
+          chapters: _chapters(1),
+          start: 0,
+          end: 0,
+          cacheDao: cacheDao,
+        );
+
+        expect(primaryLoads, [0]);
+        expect(fallbackLoads, [0]);
+      },
+    );
+
+    test(
+      'batch cache skips existing persistent cache before loading',
+      () async {
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        final cacheDao = CacheDao(database);
+        final loads = <int>[];
+        final chapters = _chapters(1);
+        await cacheDao.saveCache(
+          BookContentService.contentCacheKey(_book.bookUrl, chapters.first.url),
+          'existing cache',
+          0,
+        );
+        final preloader = ChapterPreloader();
+        preloader.configure(
+          source: _source,
+          book: _book,
+          cacheDao: cacheDao,
+          contentLoader:
+              (source, book, chapter, cacheDao, nextChapterUrl) async {
+                loads.add(chapter.index);
+                return 'should not load';
+              },
+        );
+
+        await preloader.batchCache(
+          chapters: chapters,
+          start: 0,
+          end: 0,
+          cacheDao: cacheDao,
+        );
+
+        expect(loads, isEmpty);
+      },
+    );
     test(
       'drops stale queued chapters after the reading position changes',
       () async {

@@ -5,6 +5,7 @@ import '../database/app_database.dart';
 class ReadingSessionDao {
   final AppDatabase _db;
   static final Expando<Future<void>> _ensureFutures = Expando<Future<void>>();
+  static final Expando<Future<void>> _pendingWrites = Expando<Future<void>>();
 
   ReadingSessionDao(this._db);
 
@@ -92,7 +93,36 @@ class ReadingSessionDao {
     }
   }
 
+  /// 等待指定资料库中已经发起的阅读会话写入完成。
+  ///
+  /// 阅读页在 dispose 中不能 await 统计写入；资料库切换前通过这个入口
+  /// 收尾，避免旧 SQLite 已关闭时仍有会话写入。
+  static Future<void> waitForPendingWrites(AppDatabase database) async {
+    await (_pendingWrites[database] ?? Future<void>.value());
+  }
+
   Future<void> insertSession({
+    required String bookUrl,
+    String? bookName,
+    required int durationMs,
+    required int wordsRead,
+  }) {
+    final previous = _pendingWrites[_db] ?? Future<void>.value();
+    final write = previous
+        .catchError((_) {})
+        .then(
+          (_) => _insertSessionInternal(
+            bookUrl: bookUrl,
+            bookName: bookName,
+            durationMs: durationMs,
+            wordsRead: wordsRead,
+          ),
+        );
+    _pendingWrites[_db] = write;
+    return write;
+  }
+
+  Future<void> _insertSessionInternal({
     required String bookUrl,
     String? bookName,
     required int durationMs,

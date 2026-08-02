@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/reading_session_dao.dart';
+import '../../providers/privacy_mode_provider.dart';
 import 'package:drift/drift.dart' hide Column;
 
 class ReadingStatsPage extends StatefulWidget {
@@ -221,9 +222,20 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isPrivateMode = context.select<PrivacyModeProvider, bool>(
+      (provider) => provider.isPrivateMode,
+    );
+    final databaseLabel = isPrivateMode ? '隐私资料库 · 独立统计' : '公共资料库 · 独立统计';
     return Scaffold(
       appBar: AppBar(
-        title: const Text('阅读统计'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('阅读统计'),
+            Text(databaseLabel, style: Theme.of(context).textTheme.labelSmall),
+          ],
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: '返回',

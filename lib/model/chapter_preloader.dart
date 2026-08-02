@@ -262,6 +262,52 @@ class ChapterPreloader {
 
   // ===== 批量缓存 =====
 
+  /// 批量缓存会优先使用阅读页配置的加载器。
+  ///
+  /// Web Service 阅读会在这里先请求手机端服务（手机缓存未命中时由手机
+  /// 继续按书源抓取）；仅当服务端没有正文或不可用时，用户主动发起的
+  /// 批量缓存才回退到电脑端书源，保证缓存任务可补齐章节。
+  Future<String?> _loadBatchContent({
+    required BookChapter chapter,
+    required CacheDao cacheDao,
+    required String? nextChapterUrl,
+  }) async {
+    final configuredLoader = _configuredContentLoader;
+    if (configuredLoader != null) {
+      final primaryContent = await configuredLoader(
+        _source!,
+        _book!,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      );
+      if (primaryContent != null && primaryContent.isNotEmpty) {
+        return primaryContent;
+      }
+      Logger.info('批量缓存主加载器无正文，回退书源: ${chapter.title}', tag: 'Cache');
+    }
+
+    final fallbackLoader = _defaultContentLoader;
+    if (fallbackLoader != null) {
+      return fallbackLoader(
+        _source!,
+        _book!,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      );
+    }
+
+    return BookContentService.getContent(
+      source: _source!,
+      book: _book!,
+      chapter: chapter,
+      cacheDao: cacheDao,
+      nextChapterUrl: nextChapterUrl,
+      onSourceVariablesStored: _onSourceVariablesStored,
+    );
+  }
+
   bool _batchCancelled = false;
 
   /// 取消正在进行的批量缓存
@@ -329,13 +375,10 @@ class ChapterPreloader {
       }
 
       try {
-        final content = await BookContentService.getContent(
-          source: _source!,
-          book: _book!,
+        final content = await _loadBatchContent(
           chapter: chapter,
           cacheDao: cacheDao,
           nextChapterUrl: _nextReadableChapterUrl(chapters, i),
-          onSourceVariablesStored: _onSourceVariablesStored,
         );
         if (content != null && content.isNotEmpty) {
           downloaded++;

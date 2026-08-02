@@ -43,9 +43,10 @@ file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/sqlite3.dll DESTINATION ${CMAKE_BINARY_DIR
 # Native companion-process proof of concept. It has no runtime dependency on Flutter.
 add_executable(legado_overlay_poc WIN32
   "${CMAKE_CURRENT_SOURCE_DIR}/../../native/overlay_poc/main.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../native/overlay_poc/ipc_pipe.cpp"
 )
 
 apply_standard_settings(legado_overlay_poc)
 target_compile_definitions(legado_overlay_poc PRIVATE "NOMINMAX")
-target_link_libraries(legado_overlay_poc PRIVATE "user32.lib" "gdi32.lib")
+target_link_libraries(legado_overlay_poc PRIVATE "user32.lib" "gdi32.lib" "advapi32.lib")
 set_target_properties(legado_overlay_poc PROPERTIES FOLDER "tools")

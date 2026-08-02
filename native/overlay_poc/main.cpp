@@ -2,10 +2,13 @@
 #include <windows.h>
 #include <windowsx.h>
 
+#include "ipc_pipe.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -21,6 +24,8 @@ struct OverlayState {
   bool always_on_top = true;
   int font_size = 27;
   int active_line = 3;
+  bool using_demo_lines = true;
+  OverlayPipeServer* pipe = nullptr;
   std::vector<std::wstring> lines = {
       L"\u4e0a\u4e00\u53e5\uff1a\u591c\u8272\u4ece\u7a97\u8fb9\u7f13\u6162\u6d41\u8fc7",
       L"\u4e0a\u4e00\u53e5\uff1a\u4e66\u9875\u7ffb\u52a8\uff0c\u58f0\u97f3\u4ecd\u5728\u7ee7\u7eed",
@@ -95,6 +100,9 @@ void PersistFrame(HWND window) {
   const OverlayState* state = StateFor(window);
   if (state != nullptr) {
     WriteSetting(L"alwaysOnTop", state->always_on_top ? 1 : 0);
+    if (state->pipe != nullptr) {
+      state->pipe->SendFrameChanged(frame);
+    }
   }
 }
 
@@ -318,9 +326,65 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       if (point.y < toolbar_height) return HTCAPTION;
       return HTCLIENT;
     }
+    case kOverlayPipeCommandMessage: {
+      std::unique_ptr<OverlayPipeCommand> command(
+          reinterpret_cast<OverlayPipeCommand*>(lparam));
+      OverlayState* state = StateFor(window);
+      if (command == nullptr || state == nullptr) {
+        return 0;
+      }
+      switch (command->type) {
+        case OverlayPipeCommand::Type::show:
+          if (command->has_frame) {
+            const UINT dpi = GetDpiForWindow(window);
+            const int min_width = MulDiv(360, static_cast<int>(dpi), 96);
+            const int min_height = MulDiv(180, static_cast<int>(dpi), 96);
+            SetWindowPos(window, nullptr, command->x, command->y,
+                         std::max(command->width, min_width),
+                         std::max(command->height, min_height),
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+          }
+          ShowWindow(window, SW_SHOWNA);
+          RenderOverlay(window);
+          return 0;
+        case OverlayPipeCommand::Type::hide:
+          ShowWindow(window, SW_HIDE);
+          return 0;
+        case OverlayPipeCommand::Type::lyrics: {
+          state->lines.clear();
+          for (const OverlayPipeLyric& line : command->lines) {
+            state->lines.push_back(line.text);
+          }
+          const auto active = std::find_if(command->lines.begin(), command->lines.end(),
+                                           [command = command.get()](const OverlayPipeLyric& line) {
+                                             return line.index == command->current_index;
+                                           });
+          state->active_line = active == command->lines.end()
+              ? 0
+              : static_cast<int>(std::distance(command->lines.begin(), active));
+          state->using_demo_lines = false;
+          RenderOverlay(window);
+          return 0;
+        }
+        case OverlayPipeCommand::Type::style:
+          if (command->has_font_size) {
+            state->font_size = std::clamp(command->font_size, 16, 48);
+          }
+          if (command->has_always_on_top) {
+            state->always_on_top = command->always_on_top;
+            ApplyTopmost(window);
+          }
+          RenderOverlay(window);
+          return 0;
+        case OverlayPipeCommand::Type::shutdown:
+          DestroyWindow(window);
+          return 0;
+      }
+      return 0;
+    }
     case WM_TIMER: {
       OverlayState* state = StateFor(window);
-      if (state != nullptr && !state->lines.empty()) {
+      if (state != nullptr && state->using_demo_lines && !state->lines.empty()) {
         state->active_line = (state->active_line + 1) % static_cast<int>(state->lines.size());
         RenderOverlay(window);
       }
@@ -337,6 +401,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         state->always_on_top = !state->always_on_top;
         ApplyTopmost(window);
         PersistFrame(window);
+        if (state->pipe != nullptr) {
+          state->pipe->SendInteraction(L"toggleAlwaysOnTop", state->always_on_top);
+        }
         RenderOverlay(window);
       } else if (wparam == 'H') {
         state->active_line = (state->active_line + 1) % static_cast<int>(state->lines.size());
@@ -353,11 +420,16 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     case WM_EXITSIZEMOVE:
       PersistFrame(window);
       return 0;
-    case WM_DESTROY:
+    case WM_DESTROY: {
       PersistFrame(window);
+      OverlayState* state = StateFor(window);
+      if (state != nullptr && state->pipe != nullptr) {
+        state->pipe->SendClosed(L"user");
+      }
       KillTimer(window, kDemoTimer);
       PostQuitMessage(0);
       return 0;
+    }
     default:
       return DefWindowProcW(window, message, wparam, lparam);
   }
@@ -392,10 +464,19 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
   ShowWindow(window, show_command == 0 ? SW_SHOW : show_command);
   UpdateWindow(window);
 
+  OverlayPipeServer pipe(window);
+  state.pipe = &pipe;
+  if (!pipe.Start()) {
+    DestroyWindow(window);
+    return 3;
+  }
+
   MSG message{};
   while (GetMessageW(&message, nullptr, 0, 0) > 0) {
     TranslateMessage(&message);
     DispatchMessageW(&message);
   }
+  state.pipe = nullptr;
+  pipe.Stop();
   return static_cast<int>(message.wParam);
 }

@@ -1,6 +1,6 @@
 # Native overlay POC
 
-This directory contains an isolated Win32 proof of concept for the listening overlay described in `docs/adr/ADR-0001-native-overlay-companion.md`.
+This directory contains the isolated Win32 proof of concept described in `docs/adr/ADR-0001-native-overlay-companion.md`.
 
 It is deliberately not wired into Flutter, TTS, user preferences, or application packaging. The executable uses a per-pixel layered window and Windows non-client hit testing so the operating system, rather than a Flutter pointer loop, owns moving and resizing.
 
@@ -14,12 +14,43 @@ flutter build windows --debug
 
 The POC target is built with the existing Windows C++ project. The executable is produced under the generated Windows build directory as `legado_overlay_poc.exe`; its exact subdirectory depends on the local CMake generator.
 
+## IPC POC
+
+The POC starts a current-user-only duplex named pipe at `\\.\pipe\legado_overlay_poc_v1`. It uses UTF-8 JSON Lines and validates protocol version `1`, `requestId`, and supported message types.
+
+Supported inbound messages are `hello`, `show`, `hide`, `lyrics`, `style`, and `shutdown`. The POC currently applies `frame.x/y/width/height`, `lyrics.currentIndex`, `lyrics.lines[index,text]`, `style.fontSize`, and `style.alwaysOnTop`; other schema fields are intentionally ignored in this stage. It responds with `ready`, `frameChanged`, `interaction`, `closed`, or `error`.
+
+Use this PowerShell sample after starting `legado_overlay_poc.exe`:
+
+```powershell
+$pipe = [System.IO.Pipes.NamedPipeClientStream]::new('.', 'legado_overlay_poc_v1', [System.IO.Pipes.PipeDirection]::InOut)
+$pipe.Connect(3000)
+$utf8 = [System.Text.UTF8Encoding]::new($false)
+$writer = [System.IO.StreamWriter]::new($pipe, $utf8, 1024, $true)
+$reader = [System.IO.StreamReader]::new($pipe, $utf8, $false, 1024, $true)
+$writer.AutoFlush = $true
+$writer.WriteLine('{"version":1,"type":"hello","requestId":"hello-1"}')
+$reader.ReadLine()
+$writer.WriteLine('{"version":1,"type":"lyrics","requestId":"lyrics-1","currentIndex":12,"lines":[{"index":11,"text":"Previous context"},{"index":12,"text":"Current highlighted line"},{"index":13,"text":"Next context"}]}')
+$writer.WriteLine('{"version":1,"type":"style","requestId":"style-1","style":{"fontSize":32,"alwaysOnTop":true}}')
+```
+
+## Automated IPC smoke test
+
+After a Windows Debug build, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\test_native_overlay_poc.ps1
+```
+
+The script starts only the hidden POC executable, verifies `ready` and `unknown_type` responses, sends lyrics and style messages, then checks that `shutdown` exits with code `0`. It does not run the Flutter application or access application data.
 ## Manual checks
 
 - Drag the top toolbar for 30 seconds. The window should follow the pointer without a white or black backing surface.
 - Drag the lower-right corner to resize. The amount of surrounding context should change with height.
 - Press `F` to toggle always-on-top, `+`/`-` to change font size, and `H` to move the highlighted demo line.
+- Send the sample IPC messages and confirm the named-pipe response plus current-line highlight.
 - Close and reopen the POC. Its frame and always-on-top state should be restored.
 - Move the POC between monitors configured at 100%, 125%, 150%, and 200% scaling.
 
-This POC intentionally does not implement IPC. Adding named-pipe JSON Lines is the second POC stage, after the window behavior passes manual verification.
+This POC intentionally does not launch the process from Flutter or read application data. IPC integration and shadow mode remain separate stages.

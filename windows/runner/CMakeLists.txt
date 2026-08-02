@@ -40,3 +40,12 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 add_dependencies(${BINARY_NAME} flutter_assemble)
 # 复制 sqlite3.dll 到输出目录
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/sqlite3.dll DESTINATION ${CMAKE_BINARY_DIR}/runner/Debug)
+# Native companion-process proof of concept. It has no runtime dependency on Flutter.
+add_executable(legado_overlay_poc WIN32
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../native/overlay_poc/main.cpp"
+)
+
+apply_standard_settings(legado_overlay_poc)
+target_compile_definitions(legado_overlay_poc PRIVATE "NOMINMAX")
+target_link_libraries(legado_overlay_poc PRIVATE "user32.lib" "gdi32.lib")
+set_target_properties(legado_overlay_poc PROPERTIES FOLDER "tools")

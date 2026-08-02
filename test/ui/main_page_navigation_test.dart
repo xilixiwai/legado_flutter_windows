@@ -44,7 +44,7 @@ void main() {
       tester.widget<NavigationRail>(find.byType(NavigationRail)).extended,
       isTrue,
     );
-    expect(find.byTooltip('主菜单'), findsOneWidget);
+    expect(find.byTooltip('主菜单'), findsNothing);
     expect(find.text('主菜单'), findsOneWidget);
     expect(find.text('书架'), findsWidgets);
 
@@ -82,7 +82,85 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('书源管理'), findsOneWidget);
-    expect(find.byTooltip('主菜单'), findsOneWidget);
+    expect(find.byTooltip('主菜单'), findsNothing);
+    expect(find.text('主菜单'), findsOneWidget);
+  });
+
+  testWidgets('宽窗口发现页标题位于内容区且侧栏保持全高', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester
+        .widget<NavigationRail>(find.byType(NavigationRail))
+        .onDestinationSelected!(1);
+    await tester.pumpAndSettle();
+
+    final railRect = tester.getRect(find.byType(NavigationRail));
+    final appBar = find.byType(AppBar);
+    final appBarRect = tester.getRect(appBar);
+    expect(railRect.top, 0);
+    expect(appBarRect.left, greaterThanOrEqualTo(railRect.right));
+    expect(
+      find.descendant(of: appBar, matching: find.text('发现')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('主菜单'), findsNothing);
+    expect(find.text('主菜单'), findsOneWidget);
+  });
+
+  testWidgets('宽窗口订阅页只保留内容区订阅源标题', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester
+        .widget<NavigationRail>(find.byType(NavigationRail))
+        .onDestinationSelected!(3);
+    await tester.pumpAndSettle();
+
+    final railRect = tester.getRect(find.byType(NavigationRail));
+    final appBar = find.byType(AppBar);
+    final appBarRect = tester.getRect(appBar);
+    expect(railRect.top, 0);
+    expect(appBarRect.left, greaterThanOrEqualTo(railRect.right));
+    expect(
+      find.descendant(of: appBar, matching: find.text('订阅源')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('主菜单'), findsNothing);
     expect(find.text('主菜单'), findsOneWidget);
   });
 
@@ -150,6 +228,49 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byTooltip('主菜单'), findsOneWidget);
     expect(find.text('书架'), findsWidgets);
+  });
+
+  testWidgets('窄窗口发现和订阅页保留标题栏主菜单入口', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final privacyMode = PrivacyModeProvider(
+      preferences: await SharedPreferences.getInstance(),
+      pbkdf2Iterations: 1,
+    );
+    await privacyMode.initialize();
+    addTearDown(database.close);
+    addTearDown(privacyMode.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<PrivacyModeProvider>.value(
+        value: privacyMode,
+        child: AppDataScope(database: database),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final navigationBar = tester.widget<NavigationBar>(
+      find.byType(NavigationBar),
+    );
+    navigationBar.onDestinationSelected!(1);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('发现')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('主菜单'), findsOneWidget);
+
+    tester
+        .widget<NavigationBar>(find.byType(NavigationBar))
+        .onDestinationSelected!(3);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('订阅源')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('主菜单'), findsOneWidget);
   });
 
   testWidgets('窄窗口书源页可通过统一主菜单打开总菜单', (tester) async {

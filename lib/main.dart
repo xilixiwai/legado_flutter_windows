@@ -362,25 +362,8 @@ class _MainPageState extends State<MainPage> {
             isPrivateMode: isPrivateMode,
           ),
         );
-        final pageOwnsAppBar = _currentIndex == 0 || _currentIndex == 2;
-
         return Scaffold(
           key: _scaffoldKey,
-          appBar: pageOwnsAppBar
-              ? null
-              : AppBar(
-                  automaticallyImplyLeading: false,
-                  centerTitle: !useNavigationRail,
-                  leading: useNavigationRail
-                      ? null
-                      : IconButton(
-                          icon: const Icon(AppIcons.menu),
-                          tooltip: '主菜单',
-                          onPressed: _openMainMenu,
-                        ),
-                  title: Text(_getPageTitle()),
-                  actions: _buildAppBarActions(isPrivateMode),
-                ),
           body: useNavigationRail
               ? Row(
                   children: [
@@ -464,21 +447,18 @@ class _MainPageState extends State<MainPage> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-      child: Tooltip(
-        message: '主菜单',
-        child: SizedBox(
-          width: layout.navigationWidth - 16,
-          height: 48,
-          child: TextButton.icon(
-            style: TextButton.styleFrom(
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-            ),
-            onPressed: _openMainMenu,
-            icon: const Icon(AppIcons.menu),
-            label: const Text('主菜单'),
+      child: SizedBox(
+        width: layout.navigationWidth - 16,
+        height: 48,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
           ),
+          onPressed: _openMainMenu,
+          icon: const Icon(AppIcons.menu),
+          label: const Text('主菜单'),
         ),
       ),
     );
@@ -543,6 +523,29 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
+  Widget _buildMainSectionShell({
+    required String title,
+    required Widget child,
+    required bool useNavigationRail,
+    required bool isPrivateMode,
+  }) {
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: useNavigationRail
+            ? null
+            : IconButton(
+                icon: const Icon(AppIcons.menu),
+                tooltip: '主菜单',
+                onPressed: _openMainMenu,
+              ),
+        title: Text(title),
+        actions: _buildAppBarActions(isPrivateMode),
+      ),
+      body: child,
+    );
+  }
+
   void _selectMainPage(int index) {
     setState(() => _currentIndex = index);
   }
@@ -560,13 +563,20 @@ class _MainPageState extends State<MainPage> {
       final rawPage = shouldBuild
           ? _pageForIndex(index, showMainMenuButton: !useNavigationRail)
           : const SizedBox.shrink();
-      final page = index == 0
-          ? _buildBookshelfShell(
-              child: rawPage,
-              useNavigationRail: useNavigationRail,
-              isPrivateMode: isPrivateMode,
-            )
-          : rawPage;
+      final page = switch (index) {
+        0 => _buildBookshelfShell(
+          child: rawPage,
+          useNavigationRail: useNavigationRail,
+          isPrivateMode: isPrivateMode,
+        ),
+        1 => _buildMainSectionShell(
+          title: '发现',
+          child: rawPage,
+          useNavigationRail: useNavigationRail,
+          isPrivateMode: isPrivateMode,
+        ),
+        _ => rawPage,
+      };
       return TickerMode(enabled: index == _currentIndex, child: page);
     });
   }
@@ -579,6 +589,13 @@ class _MainPageState extends State<MainPage> {
         showMainMenuButton: showMainMenuButton,
       );
     }
+    if (index == 3) {
+      return SubscriptionPage(
+        key: const ValueKey('subscription-page'),
+        onOpenMainMenu: _openMainMenu,
+        showMainMenuButton: showMainMenuButton,
+      );
+    }
 
     final cached = _pageCache[index];
     if (cached != null) return cached;
@@ -586,26 +603,10 @@ class _MainPageState extends State<MainPage> {
     final page = switch (index) {
       0 => const BookshelfPage(),
       1 => const SearchPage(),
-      3 => const SubscriptionPage(),
       _ => const BookshelfPage(),
     };
     _pageCache[index] = page;
     return page;
-  }
-
-  String _getPageTitle() {
-    switch (_currentIndex) {
-      case 0:
-        return '书架';
-      case 1:
-        return '发现';
-      case 2:
-        return '书源';
-      case 3:
-        return '订阅';
-      default:
-        return 'Legado 阅读';
-    }
   }
 
   List<Widget> _buildAppBarActions(bool isPrivateMode) {

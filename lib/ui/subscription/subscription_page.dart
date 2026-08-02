@@ -2,12 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
+import '../theme/app_icons.dart';
 import 'article_list_page.dart';
 import 'add_subscription_dialog.dart';
 import 'subscription_source_form.dart';
 
 class SubscriptionPage extends StatefulWidget {
-  const SubscriptionPage({super.key});
+  const SubscriptionPage({
+    this.onOpenMainMenu,
+    this.showMainMenuButton = true,
+    super.key,
+  });
+
+  final VoidCallback? onOpenMainMenu;
+  final bool showMainMenuButton;
 
   @override
   State<SubscriptionPage> createState() => _SubscriptionPageState();
@@ -25,10 +33,20 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
   @override
   Widget build(BuildContext context) {
+    final showMainMenuButton =
+        widget.showMainMenuButton && widget.onOpenMainMenu != null;
     return Consumer<SubscriptionProvider>(
       builder: (context, provider, child) {
         return Scaffold(
           appBar: AppBar(
+            automaticallyImplyLeading: false,
+            leading: !showMainMenuButton
+                ? null
+                : IconButton(
+                    icon: const Icon(AppIcons.menu),
+                    tooltip: '主菜单',
+                    onPressed: widget.onOpenMainMenu,
+                  ),
             title: const Text('订阅源'),
             actions: [
               PopupMenuButton<String>(

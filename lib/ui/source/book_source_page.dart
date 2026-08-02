@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,7 @@ import '../../data/entities/book_source.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide BookSource;
+import '../../utils/logger.dart';
 import '../../utils/source_import_link_resolver.dart';
 import '../../utils/text_sanitizer.dart';
 import '../theme/app_icons.dart';
@@ -400,6 +403,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
   void _importSources() {
     final controller = TextEditingController();
     var isUrlMode = false;
+    var selectedFileName = '';
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -408,7 +412,6 @@ class _BookSourcePageState extends State<BookSourcePage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 模式切换
               Row(
                 children: [
                   ChoiceChip(
@@ -435,12 +438,37 @@ class _BookSourcePageState extends State<BookSourcePage> {
                   border: const OutlineInputBorder(),
                   hintText: isUrlMode
                       ? 'https://example.com/booksource.json\n或 yuedu://booksource/importonline?src=...'
-                      : '{"bookSourceUrl": "...", "bookSourceName": "...", ...}',
+                      : '[{"bookSourceUrl": "...", "bookSourceName": "..."}]',
                 ),
               ),
+              if (selectedFileName.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '已选择：$selectedFileName',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
             ],
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () async {
+                final jsonStr = await _pickBookSourceJsonFile();
+                if (jsonStr == null || !ctx.mounted) return;
+                controller.text = jsonStr.content;
+                setDialogState(() {
+                  isUrlMode = false;
+                  selectedFileName = jsonStr.name;
+                });
+              },
+              icon: const Icon(AppIcons.fileImport),
+              label: const Text('选择 JSON 文件'),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('取消'),
@@ -449,33 +477,70 @@ class _BookSourcePageState extends State<BookSourcePage> {
               onPressed: () async {
                 final input = controller.text.trim();
                 if (input.isEmpty) return;
-
-                String jsonStr;
-                if (isUrlMode) {
-                  // 网络导入：先下载 JSON
-                  jsonStr = await _fetchJsonFromUrl(ctx, input);
-                  if (jsonStr.isEmpty) return;
-                } else {
-                  jsonStr = input;
-                }
-
-                if (!mounted || !ctx.mounted) return;
-                Navigator.pop(ctx);
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => BookSourceEditPage(importJson: jsonStr),
-                  ),
-                );
-                if (!mounted) return;
-                context.read<BookSourceProvider>().loadSources();
+                final jsonStr = isUrlMode
+                    ? await _fetchJsonFromUrl(ctx, input)
+                    : input;
+                if (jsonStr.isEmpty || !mounted || !ctx.mounted) return;
+                await _importJsonString(jsonStr, ctx);
               },
-              child: const Text('确定'),
+              child: const Text('导入'),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<({String name, String content})?> _pickBookSourceJsonFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return null;
+
+      final file = result.files.single;
+      final bytes = file.bytes;
+      final content = bytes != null
+          ? utf8.decode(bytes, allowMalformed: true)
+          : await File(file.path!).readAsString();
+      return (
+        name: file.name,
+        content: content.replaceFirst(RegExp(r'^\uFEFF'), ''),
+      );
+    } catch (e, stackTrace) {
+      LogHelper.error('读取书源 JSON 文件失败', error: e, stackTrace: stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('读取 JSON 文件失败：$e')));
+      }
+      return null;
+    }
+  }
+
+  Future<void> _importJsonString(
+    String jsonStr,
+    BuildContext dialogContext,
+  ) async {
+    try {
+      final count = await context.read<BookSourceProvider>().importFromJson(
+        jsonStr,
+      );
+      if (!mounted) return;
+      if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('成功导入 $count 个书源')));
+    } catch (e, stackTrace) {
+      LogHelper.error('导入书源 JSON 失败', error: e, stackTrace: stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('导入失败：$e')));
+      }
+    }
   }
 
   Future<String> _fetchJsonFromUrl(BuildContext context, String url) async {

@@ -86,7 +86,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
     _enabled = source?.enabled ?? true;
     _enabledExplore = source?.enabledExplore ?? true;
-    _bookSourceType = source?.bookSourceType ?? 0;
+    _bookSourceType = _normalizeBookSourceType(source?.bookSourceType);
 
     // 如果有导入的 JSON，解析并填充表单
     if (widget.importJson != null && widget.importJson!.isNotEmpty) {
@@ -157,7 +157,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       // 布尔和数字字段
       _enabled = data['enabled'] ?? true;
       _enabledExplore = data['enabledExplore'] ?? true;
-      _bookSourceType = data['bookSourceType'] ?? 0;
+      _bookSourceType = _normalizeBookSourceType(data['bookSourceType']);
 
       // 规则字段：支持嵌套对象或字符串
       // 如果 ruleSearch 不存在，但顶层有 author/wordCount/kind/lastChapter 等字段，自动构建 ruleSearch
@@ -213,6 +213,14 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         ),
       );
     }
+  }
+
+  int _normalizeBookSourceType(Object? value) {
+    final type = value is num
+        ? value.toInt()
+        : int.tryParse(value?.toString() ?? '');
+    if (type == 1 || type == 2 || type == 3) return type!;
+    return 0;
   }
 
   String _safeText(Object? value, {String fallback = ''}) {

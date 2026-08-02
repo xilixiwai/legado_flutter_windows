@@ -508,8 +508,22 @@ class _ReadPageState extends State<ReadPage> {
       case 'tts_stop':
         _stopTts();
         break;
+      case 'overlay_frame_changed':
+        final payload = call.arguments is Map
+            ? Map<Object?, Object?>.from(call.arguments as Map)
+            : const <Object?, Object?>{};
+        final left = (payload['left'] as num?)?.toDouble();
+        final top = (payload['top'] as num?)?.toDouble();
+        final width = (payload['width'] as num?)?.toDouble();
+        final height = (payload['height'] as num?)?.toDouble();
+        if (left != null && top != null && width != null && height != null) {
+          await LyricsOverlayService.saveFrame(
+            Rect.fromLTWH(left, top, width, height),
+          );
+        }
+        break;
       case 'overlay_closed':
-        LyricsOverlayService.hide(); // 更新服务状态
+        LyricsOverlayService.markClosedByChild();
         setState(() {}); // 更新按钮状态
         break;
     }

@@ -284,6 +284,45 @@ class LyricsOverlayService {
     }
   }
 
+  /// 发送当前句前后的有限上下文，避免每次 TTS 进度变化都跨窗口传完整章节。
+  static Future<void> updateLyrics(
+    List<String> sentences,
+    int currentSentenceIndex,
+  ) async {
+    if (!_isVisible ||
+        _windowId <= 0 ||
+        currentSentenceIndex < 0 ||
+        currentSentenceIndex >= sentences.length) {
+      return;
+    }
+    const contextRadius = 32;
+    final start = (currentSentenceIndex - contextRadius)
+        .clamp(0, sentences.length)
+        .toInt();
+    final end = (currentSentenceIndex + contextRadius + 1)
+        .clamp(0, sentences.length)
+        .toInt();
+    final lines = <String>[];
+    var activeIndex = -1;
+    for (var index = start; index < end; index++) {
+      final line = sentences[index].trim();
+      if (line.isEmpty) continue;
+      if (index == currentSentenceIndex) {
+        activeIndex = lines.length;
+      }
+      lines.add(line);
+    }
+    if (activeIndex < 0) return;
+    try {
+      await DesktopMultiWindow.invokeMethod(_windowId, 'updateLyrics', {
+        'lines': lines,
+        'activeIndex': activeIndex,
+      });
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗服务] updateLyrics 失败', error: error);
+    }
+  }
+
   static Future<void> setPlaying(bool playing) async {
     if (!_isVisible || _windowId <= 0) return;
     try {
@@ -323,10 +362,11 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   static const _bgColor1 = Color(0xFFBBDEFB);
   static const _bgColor2 = Color(0xFF90CAF9);
   static const _accentColor = Color(0xFF1565C0);
-  static const _textPrimary = Color(0xDE000000);
+
   static const _textSecondary = Color(0x99000000);
 
-  String _currentText = '';
+  List<String> _lyricsLines = const [];
+  int _activeLyricsIndex = -1;
   bool _isPlaying = false;
   bool _showSettings = false;
   bool _isClosing = false;
@@ -341,6 +381,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   Rect _frame = LyricsOverlayPreferences.defaultFrame;
   Timer? _frameUpdateTimer;
   Timer? _framePersistTimer;
+  Timer? _textStylePersistTimer;
   bool _frameUpdateInFlight = false;
   bool _frameUpdateQueued = false;
   Rect? _resizeStartFrame;
@@ -380,7 +421,9 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   void dispose() {
     _frameUpdateTimer?.cancel();
     _framePersistTimer?.cancel();
+    _textStylePersistTimer?.cancel();
     _persistFrame();
+    _saveTextStyle(immediately: true);
     unawaited(_notifyOverlayClosed());
     DesktopMultiWindow.setMethodHandler(null);
     super.dispose();
@@ -393,8 +436,34 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
     switch (call.method) {
       case 'updateText':
         final text = call.arguments as String? ?? '';
-        setState(() => _currentText = text);
+        setState(() {
+          _lyricsLines = text.trim().isEmpty ? const [] : [text];
+          _activeLyricsIndex = _lyricsLines.isEmpty ? -1 : 0;
+        });
         _logOverlayDebug('[悬浮窗子窗口] 正文更新: length=${text.length}');
+        break;
+      case 'updateLyrics':
+        final payload = call.arguments is Map
+            ? Map<Object?, Object?>.from(call.arguments as Map)
+            : const <Object?, Object?>{};
+        final rawLines = payload['lines'];
+        final lines = rawLines is List
+            ? rawLines
+                  .map((line) => line.toString().trim())
+                  .where((line) => line.isNotEmpty)
+                  .toList(growable: false)
+            : const <String>[];
+        final activeIndex = (payload['activeIndex'] as num?)?.toInt() ?? -1;
+        setState(() {
+          _lyricsLines = lines;
+          _activeLyricsIndex = activeIndex.clamp(
+            0,
+            lines.isEmpty ? 0 : lines.length - 1,
+          );
+        });
+        _logOverlayDebug(
+          '[悬浮窗子窗口] 歌词上下文更新: lines=${lines.length}, active=$_activeLyricsIndex',
+        );
         break;
       case 'setPlaying':
         final playing = call.arguments as bool? ?? false;
@@ -425,7 +494,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
     _framePersistTimer?.cancel();
     _framePersistTimer = null;
     final frame = _frame;
-    unawaited(LyricsOverlayPreferences.saveFrame(frame));
+    unawaited(_persistFrameToStorage(frame));
     unawaited(
       DesktopMultiWindow.invokeMethod(0, 'overlay_frame_changed', {
         'left': frame.left,
@@ -434,6 +503,14 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         'height': frame.height,
       }).catchError((_) {}),
     );
+  }
+
+  Future<void> _persistFrameToStorage(Rect frame) async {
+    try {
+      await LyricsOverlayPreferences.saveFrame(frame);
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗子窗口] 保存窗口位置失败', error: error);
+    }
   }
 
   Future<void> _notifyOverlayClosed() async {
@@ -452,8 +529,24 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
     alwaysOnTop: _alwaysOnTop,
   );
 
-  void _saveTextStyle() {
-    unawaited(LyricsOverlayPreferences.saveTextStyle(_textStyle));
+  void _saveTextStyle({bool immediately = false}) {
+    _textStylePersistTimer?.cancel();
+    if (immediately) {
+      unawaited(_persistTextStyle());
+      return;
+    }
+    _textStylePersistTimer = Timer(
+      const Duration(milliseconds: 250),
+      () => unawaited(_persistTextStyle()),
+    );
+  }
+
+  Future<void> _persistTextStyle() async {
+    try {
+      await LyricsOverlayPreferences.saveTextStyle(_textStyle);
+    } catch (error) {
+      _logOverlayWarning('[悬浮窗子窗口] 保存字体设置失败', error: error);
+    }
   }
 
   void _startResize(DragStartDetails details) {
@@ -482,7 +575,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   void _queueFrameUpdate() {
     _frameUpdateQueued = true;
     if (_frameUpdateTimer?.isActive ?? false) return;
-    _frameUpdateTimer = Timer(const Duration(milliseconds: 16), () {
+    _frameUpdateTimer = Timer(const Duration(milliseconds: 24), () {
       _frameUpdateTimer = null;
       unawaited(_flushFrameUpdate());
     });
@@ -543,19 +636,16 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
                     end: Alignment.bottomRight,
                     colors: [_bgColor1, _bgColor2],
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
                 ),
                 child: Column(
                   children: [
                     _buildTitleBar(),
                     Expanded(child: _buildContent()),
-                    if (_showSettings) _buildSettingsPanel(),
+                    if (_showSettings)
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: _buildSettingsPanel(),
+                      ),
                   ],
                 ),
               ),
@@ -699,7 +789,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   }
 
   Widget _buildContent() {
-    if (_currentText.isEmpty) {
+    if (_lyricsLines.isEmpty) {
       return const Center(
         child: Text(
           '等待听书开始...',
@@ -711,23 +801,60 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: Center(
-        child: SingleChildScrollView(
-          child: Text(
-            _currentText,
-            style: TextStyle(
-              color: _textPrimary,
-              fontSize: _fontSize,
-              height: _lineHeight,
-              fontWeight: _isBold ? FontWeight.w700 : FontWeight.normal,
-              fontStyle: _isItalic ? FontStyle.italic : FontStyle.normal,
-            ),
-            textAlign: _textAlign,
-          ),
-        ),
-      ),
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final estimatedItemHeight = (_fontSize * _lineHeight + 8).clamp(
+          24.0,
+          76.0,
+        );
+        final visibleItemCount = (constraints.maxHeight / estimatedItemHeight)
+            .floor()
+            .clamp(1, 48)
+            .toInt();
+        final activeIndex = _activeLyricsIndex.clamp(
+          0,
+          _lyricsLines.length - 1,
+        );
+        final maxStart = _lyricsLines.length > visibleItemCount
+            ? _lyricsLines.length - visibleItemCount
+            : 0;
+        final start = (activeIndex - visibleItemCount ~/ 2)
+            .clamp(0, maxStart)
+            .toInt();
+        final end = (start + visibleItemCount)
+            .clamp(0, _lyricsLines.length)
+            .toInt();
+        final lines = _lyricsLines.sublist(start, end);
+
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: lines.length,
+          itemBuilder: (context, index) {
+            final sourceIndex = start + index;
+            final isCurrent = sourceIndex == activeIndex;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text(
+                lines[index],
+                textAlign: _textAlign,
+                style: TextStyle(
+                  color: isCurrent
+                      ? _accentColor
+                      : _textSecondary.withValues(alpha: 0.72),
+                  fontSize: isCurrent ? _fontSize + 1 : _fontSize * 0.86,
+                  height: _lineHeight,
+                  fontWeight: isCurrent || _isBold
+                      ? FontWeight.w700
+                      : FontWeight.normal,
+                  fontStyle: _isItalic ? FontStyle.italic : FontStyle.normal,
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -740,113 +867,118 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildSliderRow(
-            label: '透明度',
-            value: _opacity,
-            min: 0.3,
-            max: 1.0,
-            display: '${(_opacity * 100).round()}%',
-            onChanged: (value) {
-              setState(() => _opacity = value);
-              _saveTextStyle();
-            },
-          ),
-          _buildSliderRow(
-            label: '字号',
-            value: _fontSize,
-            min: 12.0,
-            max: 28.0,
-            display: _fontSize.round().toString(),
-            onChanged: (value) {
-              setState(() => _fontSize = value);
-              _saveTextStyle();
-            },
-          ),
-          _buildSliderRow(
-            label: '行距',
-            value: _lineHeight,
-            min: 1.15,
-            max: 2.2,
-            display: _lineHeight.toStringAsFixed(1),
-            onChanged: (value) {
-              setState(() => _lineHeight = value);
-              _saveTextStyle();
-            },
-          ),
-          Row(
-            children: [
-              const SizedBox(
-                width: 40,
-                child: Text(
-                  '字形',
-                  style: TextStyle(color: _textSecondary, fontSize: 11),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildSliderRow(
+              label: '透明度',
+              value: _opacity,
+              min: 0.3,
+              max: 1.0,
+              display: '${(_opacity * 100).round()}%',
+              onChanged: (value) {
+                setState(() => _opacity = value);
+                _saveTextStyle();
+              },
+            ),
+            _buildSliderRow(
+              label: '字号',
+              value: _fontSize,
+              min: 12.0,
+              max: 28.0,
+              display: _fontSize.round().toString(),
+              onChanged: (value) {
+                setState(() => _fontSize = value);
+                _saveTextStyle();
+              },
+            ),
+            _buildSliderRow(
+              label: '行距',
+              value: _lineHeight,
+              min: 1.15,
+              max: 2.2,
+              display: _lineHeight.toStringAsFixed(1),
+              onChanged: (value) {
+                setState(() => _lineHeight = value);
+                _saveTextStyle();
+              },
+            ),
+            Row(
+              children: [
+                const SizedBox(
+                  width: 40,
+                  child: Text(
+                    '字形',
+                    style: TextStyle(color: _textSecondary, fontSize: 11),
+                  ),
                 ),
-              ),
-              _buildStyleToggle(
-                icon: Icons.format_bold,
-                label: '粗体',
-                selected: _isBold,
-                onPressed: () {
-                  setState(() => _isBold = !_isBold);
-                  _saveTextStyle();
-                },
-              ),
-              const SizedBox(width: 6),
-              _buildStyleToggle(
-                icon: Icons.format_italic,
-                label: '斜体',
-                selected: _isItalic,
-                onPressed: () {
-                  setState(() => _isItalic = !_isItalic);
-                  _saveTextStyle();
-                },
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () {
-                  final defaults = LyricsOverlayTextStyle.defaults;
-                  setState(() {
-                    _opacity = defaults.opacity;
-                    _fontSize = defaults.fontSize;
-                    _lineHeight = defaults.lineHeight;
-                    _isBold = defaults.isBold;
-                    _isItalic = defaults.isItalic;
-                    _textAlign = defaults.textAlign;
-                  });
-                  _saveTextStyle();
-                },
-                icon: const Icon(Icons.restart_alt, size: 15),
-                label: const Text('重置'),
-                style: TextButton.styleFrom(
-                  foregroundColor: _textSecondary,
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  textStyle: const TextStyle(fontSize: 11),
+                _buildStyleToggle(
+                  icon: Icons.format_bold,
+                  label: '粗体',
+                  selected: _isBold,
+                  onPressed: () {
+                    setState(() => _isBold = !_isBold);
+                    _saveTextStyle();
+                  },
                 ),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              const SizedBox(
-                width: 40,
-                child: Text(
-                  '对齐',
-                  style: TextStyle(color: _textSecondary, fontSize: 11),
+                const SizedBox(width: 6),
+                _buildStyleToggle(
+                  icon: Icons.format_italic,
+                  label: '斜体',
+                  selected: _isItalic,
+                  onPressed: () {
+                    setState(() => _isItalic = !_isItalic);
+                    _saveTextStyle();
+                  },
                 ),
-              ),
-              _buildAlignmentButton(Icons.format_align_left, TextAlign.left),
-              _buildAlignmentButton(
-                Icons.format_align_center,
-                TextAlign.center,
-              ),
-              _buildAlignmentButton(Icons.format_align_right, TextAlign.right),
-            ],
-          ),
-        ],
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () {
+                    final defaults = LyricsOverlayTextStyle.defaults;
+                    setState(() {
+                      _opacity = defaults.opacity;
+                      _fontSize = defaults.fontSize;
+                      _lineHeight = defaults.lineHeight;
+                      _isBold = defaults.isBold;
+                      _isItalic = defaults.isItalic;
+                      _textAlign = defaults.textAlign;
+                    });
+                    _saveTextStyle();
+                  },
+                  icon: const Icon(Icons.restart_alt, size: 15),
+                  label: const Text('重置'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: _textSecondary,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    textStyle: const TextStyle(fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                const SizedBox(
+                  width: 40,
+                  child: Text(
+                    '对齐',
+                    style: TextStyle(color: _textSecondary, fontSize: 11),
+                  ),
+                ),
+                _buildAlignmentButton(Icons.format_align_left, TextAlign.left),
+                _buildAlignmentButton(
+                  Icons.format_align_center,
+                  TextAlign.center,
+                ),
+                _buildAlignmentButton(
+                  Icons.format_align_right,
+                  TextAlign.right,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

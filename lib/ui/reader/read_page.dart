@@ -3583,9 +3583,9 @@ class _ReadPageState extends State<ReadPage> {
       if (idx >= 0 && idx < sentencesLen) {
         final text = tts.sentences[idx];
         LogHelper.debug(
-          '[悬浮窗] 更新文本: "${text.length > 30 ? text.substring(0, 30) : text}..."',
+          '[悬浮窗] 更新歌词上下文: "${text.length > 30 ? text.substring(0, 30) : text}..."',
         );
-        LyricsOverlayService.updateText(text);
+        LyricsOverlayService.updateLyrics(tts.sentences, idx);
       }
       LyricsOverlayService.setPlaying(true);
     } else if (overlayVisible) {
@@ -3618,8 +3618,7 @@ class _ReadPageState extends State<ReadPage> {
       await LyricsOverlayService.setPlaying(tts.isPlaying);
       if (tts.isPlaying || tts.isPaused) {
         if (idx >= 0 && idx < sentencesLen) {
-          final text = tts.sentences[idx];
-          await LyricsOverlayService.updateText(text);
+          await LyricsOverlayService.updateLyrics(tts.sentences, idx);
         }
       }
     }

@@ -51,7 +51,7 @@ void UnregisterWindowClass() {
 
 // Scale helper to convert logical scaler values to physical using passed in
 // scale factor
-inline int Scale(int source, double scale_factor) {
+inline int Scale(double source, double scale_factor) {
   return static_cast<int>(source * scale_factor);
 }
 
@@ -128,6 +128,14 @@ FlutterWindow::FlutterWindow(
 
 }
 
+void FlutterWindow::SetBounds(double_t x, double_t y, double_t width, double_t height) {
+  auto handle = GetWindowHandle();
+  if (!handle) {
+    return;
+  }
+  MoveWindow(handle, Scale(x, scale_factor_), Scale(y, scale_factor_),
+             Scale(width, scale_factor_), Scale(height, scale_factor_), TRUE);
+}
 // static
 FlutterWindow *FlutterWindow::GetThisFromHandle(HWND window) noexcept {
   return reinterpret_cast<FlutterWindow *>(
@@ -184,6 +192,7 @@ LRESULT FlutterWindow::MessageHandler(HWND hwnd, UINT message, WPARAM wparam, LP
       break;
     }
     case WM_DPICHANGED: {
+      scale_factor_ = LOWORD(wparam) / 96.0;
       auto newRectSize = reinterpret_cast<RECT *>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;

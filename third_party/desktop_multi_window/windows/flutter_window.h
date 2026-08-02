@@ -35,6 +35,8 @@ class FlutterWindow : public BaseFlutterWindow {
     return window_channel_.get();
   }
 
+  void SetBounds(double_t x, double_t y, double_t width, double_t height) override;
+
  protected:
 
   HWND GetWindowHandle() override { return window_handle_; }

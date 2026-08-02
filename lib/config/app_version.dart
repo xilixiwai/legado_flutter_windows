@@ -4,7 +4,7 @@
 /// `test/config/app_version_test.dart`，确保打包版本和界面展示版本一致。
 abstract final class AppVersion {
   static const String semanticVersion = '0.10.10';
-  static const int buildNumber = 45;
+  static const int buildNumber = 46;
   static const String releaseChannel = 'Beta';
 
   static const String fullVersion = '$semanticVersion+$buildNumber';

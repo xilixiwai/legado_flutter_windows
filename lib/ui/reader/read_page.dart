@@ -1374,47 +1374,19 @@ class _ReadPageState extends State<ReadPage> {
         }
         if (cached != null && cached.isNotEmpty) {
           content = cached;
-        } else if (_webServiceServer != null && _webServiceReader != null) {
-          try {
-            content =
-                await _webServiceReader!.fetchContent(
-                  serverUrl: _webServiceServer!,
-                  book: widget.book,
-                  index: _currentChapterIndex,
-                ) ??
-                '';
-            if (content.trim().isNotEmpty && _cacheDao != null) {
-              await _cacheDao!.saveCache(
-                BookContentService.contentCacheKey(
-                  widget.book.bookUrl,
-                  onlineChapter.url,
-                ),
-                content,
-                0,
-              );
-            }
-            LogHelper.debug(
-              '[Reader] 使用 Web Service 缓存正文: ${onlineChapter.title}',
-            );
-          } catch (e) {
-            LogHelper.warning(
-              '[Reader] Web Service 正文不可用，回退书源: ${onlineChapter.title}',
-              error: e,
-            );
-            content = '';
-          }
-          if (content.trim().isEmpty && !forceRefresh && _cacheDao != null) {
-            content =
-                await _cacheDao!.getCacheValue(
-                  BookContentService.contentCacheKey(
-                    widget.book.bookUrl,
-                    onlineChapter.url,
-                  ),
-                ) ??
-                '';
-          }
+        } else {
+          content =
+              await _loadWebServiceChapterContent(
+                chapter: onlineChapter,
+                chapterIndex: _currentChapterIndex,
+                forceRefresh: forceRefresh,
+              ) ??
+              '';
           if (content.trim().isEmpty && _activeSource != null) {
             try {
+              LogHelper.debug(
+                '[Reader] ${forceRefresh ? "强制刷新" : "Web Service 与本机缓存均未命中"}，回退书源: ${onlineChapter.title}',
+              );
               content =
                   await BookContentService.getContent(
                     source: _activeSource!,
@@ -1428,40 +1400,12 @@ class _ReadPageState extends State<ReadPage> {
                   ) ??
                   '';
             } catch (e) {
-              LogHelper.warning(
-                '[Reader] 回退书源获取正文失败: ${onlineChapter.title}',
+              LogHelper.error(
+                '[Reader] 加载章节失败: ${onlineChapter.title}',
                 error: e,
               );
               content = '';
             }
-          }
-        } else {
-          try {
-            LogHelper.debug(
-              '[Reader] ${forceRefresh ? "强制刷新" : "缓存未命中"}，请求网络: ${onlineChapter.title}',
-            );
-            if (_activeSource == null) {
-              content = '';
-            } else {
-              content =
-                  await BookContentService.getContent(
-                    source: _activeSource!,
-                    book: widget.book,
-                    chapter: onlineChapter,
-                    cacheDao: _cacheDao,
-                    forceRefresh: forceRefresh,
-                    nextChapterUrl: _onlineNextChapterUrl(_currentChapterIndex),
-                    onChapterUpdated: _applyOnlineChapterUpdate,
-                    onSourceVariablesStored: _persistSourceVariables,
-                  ) ??
-                  '';
-            }
-          } catch (e) {
-            LogHelper.error(
-              '[Reader] 加载章节失败: ${onlineChapter.title}',
-              error: e,
-            );
-            content = '';
           }
         }
       } else {
@@ -1862,13 +1806,79 @@ class _ReadPageState extends State<ReadPage> {
     return cleanedContent;
   }
 
+  Future<String?> _loadWebServiceChapterContent({
+    required BookChapter chapter,
+    required int chapterIndex,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _cacheDao != null) {
+      final cached = await _cacheDao!.getCacheValue(
+        BookContentService.contentCacheKey(widget.book.bookUrl, chapter.url),
+      );
+      if (cached != null && cached.isNotEmpty) {
+        LogHelper.debug('[Reader] 命中本机正文缓存: ${chapter.title}');
+        return cached;
+      }
+    }
+
+    final server = _webServiceServer;
+    final reader = _webServiceReader;
+    if (server == null || server.isEmpty || reader == null) return null;
+
+    try {
+      final content = await reader.fetchContent(
+        serverUrl: server,
+        book: widget.book,
+        index: chapterIndex,
+      );
+      if (content == null || content.trim().isEmpty) return null;
+      if (_cacheDao != null) {
+        await _cacheDao!.saveCache(
+          BookContentService.contentCacheKey(widget.book.bookUrl, chapter.url),
+          content,
+          0,
+        );
+      }
+      LogHelper.debug('[Reader] 使用 Web Service 正文: ${chapter.title}');
+      return content;
+    } catch (e) {
+      LogHelper.warning(
+        '[Reader] Web Service 正文不可用: ${chapter.title}',
+        error: e,
+      );
+      return null;
+    }
+  }
+
+  ChapterContentLoader? _webServicePreloadLoader() {
+    if (_webServiceServer == null || _webServiceReader == null) return null;
+    return (_, _, chapter, _, _) {
+      final chapterIndex = _onlineChapters?.indexWhere(
+        (item) => item.url == chapter.url,
+      );
+      return _loadWebServiceChapterContent(
+        chapter: chapter,
+        chapterIndex: chapterIndex == null || chapterIndex < 0
+            ? chapter.index
+            : chapterIndex,
+      );
+    };
+  }
+
   Future<String> _readChapterContentForPreview(int chapterIndex) async {
     if (_onlineChapters != null && chapterIndex < _onlineChapters!.length) {
       final source = _activeSource;
-      if (source == null) return '';
       final onlineChapter = _onlineChapters![chapterIndex];
       final cached = _preloader.getCachedContent(onlineChapter);
       if (cached != null && cached.isNotEmpty) return cached;
+      final webServiceContent = await _loadWebServiceChapterContent(
+        chapter: onlineChapter,
+        chapterIndex: chapterIndex,
+      );
+      if (webServiceContent != null && webServiceContent.isNotEmpty) {
+        return webServiceContent;
+      }
+      if (_webServiceServer != null || source == null) return '';
       return await BookContentService.getContent(
             source: source,
             book: widget.book,
@@ -2073,6 +2083,7 @@ class _ReadPageState extends State<ReadPage> {
         book: widget.book,
         cacheDao: _cacheDao,
         preloadCount: _config.preloadCount,
+        contentLoader: _webServicePreloadLoader(),
         onSourceVariablesStored: _persistSourceVariables,
       );
       unawaited(_preloader.preloadNextChapters(_onlineChapters!, targetIndex));
@@ -4585,6 +4596,7 @@ class _ReadPageState extends State<ReadPage> {
               book: widget.book,
               cacheDao: _cacheDao,
               preloadCount: newConfig.preloadCount,
+              contentLoader: _webServicePreloadLoader(),
               onSourceVariablesStored: _persistSourceVariables,
             );
           }

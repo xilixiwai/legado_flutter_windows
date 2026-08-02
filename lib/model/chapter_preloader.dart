@@ -16,7 +16,7 @@ typedef ChapterContentLoader =
     );
 
 class ChapterPreloader {
-  ChapterPreloader([this._contentLoader]);
+  ChapterPreloader([this._defaultContentLoader]);
 
   int _maxPreloadCount = 3;
   static const int _maxCacheSize = 10;
@@ -24,7 +24,11 @@ class ChapterPreloader {
   final Map<String, String> _contentCache = {};
   final Map<String, DateTime> _cacheTimestamps = {};
   final Set<String> _loadingUrls = {};
-  final ChapterContentLoader? _contentLoader;
+  final ChapterContentLoader? _defaultContentLoader;
+  ChapterContentLoader? _configuredContentLoader;
+
+  ChapterContentLoader? get _contentLoader =>
+      _configuredContentLoader ?? _defaultContentLoader;
   Future<void> _preloadQueue = Future<void>.value();
   int _preloadGeneration = 0;
 
@@ -40,12 +44,14 @@ class ChapterPreloader {
     required Book book,
     CacheDao? cacheDao,
     int preloadCount = 3,
+    ChapterContentLoader? contentLoader,
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) {
     _source = source;
     _book = book;
     _cacheDao = cacheDao;
+    _configuredContentLoader = contentLoader;
     _onSourceVariablesStored = onSourceVariablesStored;
     _maxPreloadCount = preloadCount.clamp(0, 10);
     _preloadDisabled = SourceTypeUtils.isVideoBook(book: book, source: source);
@@ -77,8 +83,9 @@ class ChapterPreloader {
     _loadingUrls.add(cacheKey);
 
     try {
-      final content = _contentLoader != null
-          ? await _contentLoader(
+      final contentLoader = _contentLoader;
+      final content = contentLoader != null
+          ? await contentLoader(
               _source!,
               _book!,
               chapter,

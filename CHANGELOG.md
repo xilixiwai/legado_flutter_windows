@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+38] - 2026-08-02
+
+### Web Service 阅读性能修复
+
+- Web Service 书籍正文改为先读取本机持久化缓存，未命中才请求服务端缓存，避免已缓存章节重复等待网络。
+- 后续章节与滚动边界的后台预加载在 Web Service 模式仅访问本机缓存或 Web Service，不再自动回退原书源 WebView，避免多页正文规则在后台连续加载网页造成卡顿。
+- 用户实际打开章节时，若本机和 Web Service 均无内容，仍保留原书源回退，保证可读性。
+
 ## [0.10.10+37] - 2026-08-02
 
 ### 书源 JSON 兼容性修复

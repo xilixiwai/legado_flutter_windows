@@ -57,6 +57,36 @@ void main() {
       expect(preloader.cacheSize, 0);
     });
 
+    test('configured loader overrides ordinary source preloading', () async {
+      final sourceLoads = <int>[];
+      final webServiceLoads = <int>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      ) async {
+        sourceLoads.add(chapter.index);
+        return 'source ${chapter.index}';
+      });
+      preloader.configure(
+        source: _source,
+        book: _book,
+        preloadCount: 2,
+        contentLoader: (source, book, chapter, cacheDao, nextChapterUrl) async {
+          webServiceLoads.add(chapter.index);
+          return 'web service ${chapter.index}';
+        },
+      );
+
+      await preloader.preloadNextChapters(_chapters(3), 0);
+
+      expect(sourceLoads, isEmpty);
+      expect(webServiceLoads, [1, 2]);
+      expect(preloader.getCachedContent(_chapters(3)[1]), 'web service 1');
+    });
+
     test(
       'drops stale queued chapters after the reading position changes',
       () async {

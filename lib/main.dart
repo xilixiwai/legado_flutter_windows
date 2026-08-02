@@ -153,6 +153,7 @@ class PrivacySessionRoot extends StatefulWidget {
 
 class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   late AppDatabase _database;
+  late TtsProvider _ttsProvider;
   AppDatabase? _publicDatabase;
   AppDatabase? _privateDatabase;
   bool _usingPrivateDatabase = false;
@@ -166,6 +167,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     PathUtils.usePrivateStorage(false);
     _publicDatabase = AppDatabase();
     _database = _publicDatabase!;
+    _ttsProvider = TtsProvider(_database);
     widget.privacyMode.addListener(_handlePrivacyModeChanged);
     _scheduleCacheCleanup(_database);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -178,6 +180,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   @override
   void dispose() {
     widget.privacyMode.removeListener(_handlePrivacyModeChanged);
+    _ttsProvider.dispose();
     final databases = <AppDatabase>{?_publicDatabase, ?_privateDatabase};
     for (final database in databases) {
       unawaited(_closeDatabaseSafely(database));
@@ -215,6 +218,8 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       final nextDatabase = usePrivateDatabase
           ? (_privateDatabase ??= AppDatabase.atPath(PathUtils.privateDbPath))
           : (_publicDatabase ??= AppDatabase());
+      if (!mounted || revision != _switchRevision) return;
+      await _ttsProvider.switchDatabase(nextDatabase);
       if (!mounted || revision != _switchRevision) return;
 
       setState(() {
@@ -259,12 +264,15 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<PrivacyModeProvider>.value(
       value: widget.privacyMode,
-      child: _isSwitchingDatabase
-          ? const _DatabaseSwitchingApp()
-          : AppDataScope(
-              key: ValueKey('database-private-$_usingPrivateDatabase'),
-              database: _database,
-            ),
+      child: ChangeNotifierProvider<TtsProvider>.value(
+        value: _ttsProvider,
+        child: _isSwitchingDatabase
+            ? const _DatabaseSwitchingApp()
+            : AppDataScope(
+                key: ValueKey('database-private-$_usingPrivateDatabase'),
+                database: _database,
+              ),
+      ),
     );
   }
 }
@@ -299,7 +307,6 @@ class AppDataScope extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(database)),
         ChangeNotifierProvider(create: (_) => BookmarkProvider(database)),
         ChangeNotifierProvider(create: (_) => ReadingStatsProvider(database)),
-        ChangeNotifierProvider(create: (_) => TtsProvider(database)),
         ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
         ChangeNotifierProvider(create: (_) => RuleSubProvider(database)),
         ChangeNotifierProvider(create: (_) => RssProvider(database)),

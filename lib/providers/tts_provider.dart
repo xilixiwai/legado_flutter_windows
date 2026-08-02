@@ -154,7 +154,7 @@ class TtsProvider extends ChangeNotifier {
   static const _kPrefPitch = 'tts_pitch';
   static const _kPrefVolume = 'tts_volume';
 
-  final HttpTtsDao _httpTtsDao;
+  late HttpTtsDao _httpTtsDao;
   final FlutterTts _tts = FlutterTts();
 
   static bool _sherpaOnnxInitialized = false;
@@ -266,6 +266,15 @@ class TtsProvider extends ChangeNotifier {
     _loadPersistedModelPath();
     _loadPersistedSid();
     _loadOnlineEngines();
+  }
+
+  /// 切换资料库时保留原生 TTS/播放器实例，仅刷新在线引擎配置。
+  ///
+  /// 阅读页卸载会异步停止播放；若同时 dispose TTS Provider，Windows 原生
+  /// 播放器可能收到释放后的调用。将 Provider 保持到应用退出可避免该竞态。
+  Future<void> switchDatabase(AppDatabase database) async {
+    _httpTtsDao = HttpTtsDao(database);
+    await _loadOnlineEngines();
   }
 
   Future<void> _loadOnlineEngines() async {

@@ -12,7 +12,6 @@ import 'config/app_constants.dart';
 import 'config/app_version.dart';
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
-import 'data/dao/reading_session_dao.dart';
 import 'ui/reader/lyrics_overlay.dart';
 import 'providers/book_source_provider.dart';
 import 'providers/search_provider.dart';
@@ -154,17 +153,19 @@ class PrivacySessionRoot extends StatefulWidget {
 
 class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   late AppDatabase _database;
+  AppDatabase? _publicDatabase;
+  AppDatabase? _privateDatabase;
   bool _usingPrivateDatabase = false;
   bool _isSwitchingDatabase = false;
   int _switchRevision = 0;
-  Completer<void>? _activeScopeDisposer;
 
   @override
   void initState() {
     super.initState();
     // 每次进程启动都固定从公共资料库开始。
     PathUtils.usePrivateStorage(false);
-    _database = AppDatabase();
+    _publicDatabase = AppDatabase();
+    _database = _publicDatabase!;
     widget.privacyMode.addListener(_handlePrivacyModeChanged);
     _scheduleCacheCleanup(_database);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -177,7 +178,10 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   @override
   void dispose() {
     widget.privacyMode.removeListener(_handlePrivacyModeChanged);
-    unawaited(_database.close());
+    final databases = <AppDatabase>{?_publicDatabase, ?_privateDatabase};
+    for (final database in databases) {
+      unawaited(_closeDatabaseSafely(database));
+    }
     super.dispose();
   }
 
@@ -199,43 +203,19 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       // 清空，避免内存中的公共状态被私密会话复用，或反向泄露。
       _clearSourceSessionState();
       LogBuffer.clear();
-      final previousDatabase = _database;
-      final previousScopeDisposed = Completer<void>();
-      _activeScopeDisposer = previousScopeDisposed;
       setState(() => _isSwitchingDatabase = true);
 
-      // 不能再依赖固定等待两帧：阅读页 dispose 会结束阅读会话并异步写入
-      // 统计。先由旧 AppDataScope 的 dispose 明确确认 Provider/页面已经卸载，
-      // 再关闭对应 SQLite，避免退出隐私模式时旧 DAO 访问已关闭数据库。
+      // 先让旧的页面树进入卸载流程。资料库不在模式切换时关闭：阅读页、
+      // WebView 和平台插件可能仍有延迟回调，关闭旧 SQLite 会导致这些回调
+      // 访问失效连接并使 Windows 进程退出。
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || revision != _switchRevision) return;
-      final scopeDisposed = await _waitForScopeDisposal(previousScopeDisposed);
-      if (!mounted || revision != _switchRevision) return;
-      // 确保子页面的 dispose 与其中触发的阅读统计写入都已经完成。
-      await WidgetsBinding.instance.endOfFrame;
-      await _waitForPendingReadingSessions(previousDatabase);
-      if (!mounted || revision != _switchRevision) return;
-      if (scopeDisposed) {
-        if (identical(_activeScopeDisposer, previousScopeDisposed)) {
-          _activeScopeDisposer = null;
-        }
-        await _closeDatabaseSafely(previousDatabase);
-      } else {
-        LogHelper.warning('资料库界面释放超时，延后关闭旧资料库');
-        unawaited(
-          previousScopeDisposed.future.then(
-            (_) => _closeDatabaseSafely(previousDatabase),
-          ),
-        );
-      }
       if (!mounted || revision != _switchRevision) return;
 
-      // 常规路径先关闭旧资料库，再创建目标资料库，避免 Drift 在同一进程中
-      // 同时持有两个资料库实例而产生无意义的多实例告警。
       PathUtils.usePrivateStorage(usePrivateDatabase);
       final nextDatabase = usePrivateDatabase
-          ? AppDatabase.atPath(PathUtils.privateDbPath)
-          : AppDatabase();
+          ? (_privateDatabase ??= AppDatabase.atPath(PathUtils.privateDbPath))
+          : (_publicDatabase ??= AppDatabase());
+      if (!mounted || revision != _switchRevision) return;
 
       setState(() {
         _database = nextDatabase;
@@ -243,6 +223,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
         _isSwitchingDatabase = false;
       });
       _scheduleCacheCleanup(nextDatabase);
+      LogHelper.info('隐私资料库已切换: ${usePrivateDatabase ? 'private' : 'public'}');
     } catch (error, stackTrace) {
       LogHelper.error('切换隐私资料库失败', error: error, stackTrace: stackTrace);
       if (mounted && revision == _switchRevision) {
@@ -251,32 +232,11 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     }
   }
 
-  Future<bool> _waitForScopeDisposal(Completer<void> scopeDisposed) async {
-    try {
-      await scopeDisposed.future.timeout(const Duration(seconds: 3));
-      return true;
-    } on TimeoutException {
-      return false;
-    }
-  }
-
-  Future<void> _waitForPendingReadingSessions(AppDatabase database) async {
-    try {
-      await ReadingSessionDao.waitForPendingWrites(
-        database,
-      ).timeout(const Duration(seconds: 3));
-    } on TimeoutException {
-      LogHelper.warning('等待旧资料库阅读统计写入超时');
-    } catch (error, stackTrace) {
-      LogHelper.warning('等待旧资料库阅读统计写入失败', error: error, stackTrace: stackTrace);
-    }
-  }
-
   Future<void> _closeDatabaseSafely(AppDatabase database) async {
     try {
       await database.close();
     } catch (error, stackTrace) {
-      LogHelper.error('关闭旧资料库失败', error: error, stackTrace: stackTrace);
+      LogHelper.error('关闭资料库失败', error: error, stackTrace: stackTrace);
     }
   }
 
@@ -304,11 +264,6 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
           : AppDataScope(
               key: ValueKey('database-private-$_usingPrivateDatabase'),
               database: _database,
-              onDisposed: () {
-                // 在移除旧 Provider 树后通知资料库切换流程；该回调不触发 UI
-                // 更新，只用于保证旧数据库不会在页面 dispose 前被关闭。
-                _activeScopeDisposer?.complete();
-              },
             ),
     );
   }
@@ -326,55 +281,29 @@ class _DatabaseSwitchingApp extends StatelessWidget {
   }
 }
 
-class AppDataScope extends StatefulWidget {
-  const AppDataScope({required this.database, this.onDisposed, super.key});
+class AppDataScope extends StatelessWidget {
+  const AppDataScope({required this.database, super.key});
 
   final AppDatabase database;
-  final VoidCallback? onDisposed;
-
-  @override
-  State<AppDataScope> createState() => _AppDataScopeState();
-}
-
-class _AppDataScopeState extends State<AppDataScope> {
-  @override
-  void dispose() {
-    widget.onDisposed?.call();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        Provider<AppDatabase>.value(value: widget.database),
-        ChangeNotifierProvider(
-          create: (_) => BookSourceProvider(widget.database),
-        ),
-        ChangeNotifierProvider(create: (_) => SearchProvider(widget.database)),
-        ChangeNotifierProvider(create: (_) => ChapterProvider(widget.database)),
-        ChangeNotifierProvider(
-          create: (_) => BookDetailProvider(widget.database),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => BookshelfProvider(widget.database),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => ReplaceRuleProvider(widget.database),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => BookmarkProvider(widget.database),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => ReadingStatsProvider(widget.database),
-        ),
-        ChangeNotifierProvider(create: (_) => TtsProvider(widget.database)),
+        Provider<AppDatabase>.value(value: database),
+        ChangeNotifierProvider(create: (_) => BookSourceProvider(database)),
+        ChangeNotifierProvider(create: (_) => SearchProvider(database)),
+        ChangeNotifierProvider(create: (_) => ChapterProvider(database)),
+        ChangeNotifierProvider(create: (_) => BookDetailProvider(database)),
+        ChangeNotifierProvider(create: (_) => BookshelfProvider(database)),
+        ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(database)),
+        ChangeNotifierProvider(create: (_) => BookmarkProvider(database)),
+        ChangeNotifierProvider(create: (_) => ReadingStatsProvider(database)),
+        ChangeNotifierProvider(create: (_) => TtsProvider(database)),
         ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
-        ChangeNotifierProvider(create: (_) => RuleSubProvider(widget.database)),
-        ChangeNotifierProvider(create: (_) => RssProvider(widget.database)),
-        ChangeNotifierProvider(
-          create: (_) => SubscriptionProvider(widget.database),
-        ),
+        ChangeNotifierProvider(create: (_) => RuleSubProvider(database)),
+        ChangeNotifierProvider(create: (_) => RssProvider(database)),
+        ChangeNotifierProvider(create: (_) => SubscriptionProvider(database)),
       ],
       child: const LegadoApp(),
     );

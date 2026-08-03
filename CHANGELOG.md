@@ -2,6 +2,15 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+56] - 2026-08-03
+
+### Native overlay visual consistency and playback control
+
+- Rebuild the native listening overlay around shared palettes, so its toolbar, reading body, current-line highlight, controls, sliders, and settings panel use one coherent visual system instead of independently hard-coded colors.
+- Add three native themes: Sky (the new default), Midnight, and Lagoon. The theme selector is in the native settings panel and stores the chosen theme beside the existing overlay window settings.
+- Make the active-line background fully palette-controlled, improving contrast and preventing the previous mixed brown/transparent appearance over the reader page.
+- Change the native playback button to a state-confirmed toggle: it sends one command to the reader and changes from Play to Pause only after the TTS provider reports actual playback. Stop likewise waits for the real state callback, avoiding labels that drift from failed, queued, or paused TTS operations.
+
 ## [0.10.10+55] - 2026-08-03
 
 ### Windows online TTS crash and overlay opacity

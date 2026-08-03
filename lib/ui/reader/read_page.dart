@@ -506,6 +506,17 @@ class _ReadPageState extends State<ReadPage> {
           await _ttsProvider.pause();
         }
         break;
+      case 'tts_toggle':
+        // The native overlay sends one toggle command and waits for the
+        // provider state callback before it updates its own playback label.
+        if (_ttsProvider.isPlaying) {
+          await _ttsProvider.pause();
+        } else if (_ttsProvider.isPaused) {
+          await _ttsProvider.resume();
+        } else {
+          _startTts();
+        }
+        break;
       case 'tts_stop':
         _stopTts();
         break;

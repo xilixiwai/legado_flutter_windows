@@ -20,8 +20,62 @@ constexpr wchar_t kWindowClass[] = L"LegadoNativeOverlayPoc";
 constexpr wchar_t kWindowTitle[] = L"Legado \u542c\u4e66\u60ac\u6d6e\u7a97";
 constexpr int kToolbarHeight = 42;
 constexpr int kResizeGrip = 14;
-constexpr int kSettingsHeight = 148;
+constexpr int kSettingsHeight = 184;
 constexpr UINT_PTR kDemoTimer = 1;
+
+struct Rgb {
+  BYTE red;
+  BYTE green;
+  BYTE blue;
+};
+
+struct OverlayThemePalette {
+  Rgb background;
+  Rgb settings_background;
+  Rgb toolbar_text;
+  Rgb body_text;
+  Rgb active_text;
+  Rgb accent;
+  Rgb active_background;
+  Rgb slider_track;
+  Rgb control_surface;
+};
+
+constexpr OverlayThemePalette kMidnightTheme{
+    {18, 24, 36}, {30, 39, 56}, {181, 201, 229}, {224, 232, 246},
+    {239, 249, 255}, {102, 190, 255}, {52, 126, 204}, {86, 107, 140},
+    {43, 57, 78},
+};
+constexpr OverlayThemePalette kSkyTheme{
+    {226, 242, 255}, {207, 230, 248}, {38, 89, 126}, {24, 62, 91},
+    {5, 50, 80}, {24, 136, 211}, {154, 210, 245}, {108, 167, 207},
+    {190, 220, 242},
+};
+constexpr OverlayThemePalette kLagoonTheme{
+    {18, 61, 81}, {24, 79, 102}, {180, 225, 234}, {221, 245, 248},
+    {242, 255, 255}, {76, 211, 206}, {35, 140, 157}, {76, 137, 153},
+    {31, 100, 123},
+};
+
+const OverlayThemePalette& ThemePalette(int theme) {
+  switch (theme) {
+    case 0: return kMidnightTheme;
+    case 2: return kLagoonTheme;
+    default: return kSkyTheme;
+  }
+}
+
+COLORREF ToColorRef(Rgb color) {
+  return RGB(color.red, color.green, color.blue);
+}
+
+const wchar_t* ThemeName(int theme) {
+  switch (theme) {
+    case 0: return L"\u6df1\u591c";
+    case 2: return L"\u6e56\u84dd";
+    default: return L"\u6d45\u84dd";
+  }
+}
 
 struct OverlayState {
   bool always_on_top = true;
@@ -37,6 +91,7 @@ struct OverlayState {
   bool is_bold = false;
   bool is_italic = false;
   int text_align = 1;  // 0 = left, 1 = center, 2 = right.
+  int theme = 1;  // 0 = midnight, 1 = sky, 2 = lagoon.
   OverlayPipeServer* pipe = nullptr;
   std::vector<std::wstring> lines = {
       L"\u4e0a\u4e00\u53e5\uff1a\u591c\u8272\u4ece\u7a97\u8fb9\u7f13\u6162\u6d41\u8fc7",
@@ -218,6 +273,10 @@ int OverlaySettingsHeight(UINT dpi) {
   return MulDiv(kSettingsHeight, static_cast<int>(dpi), 96);
 }
 
+int OverlayThemeChipWidth(UINT dpi) {
+  return MulDiv(58, static_cast<int>(dpi), 96);
+}
+
 int OverlayTextFormat(int text_align) {
   switch (text_align) {
     case 0: return DT_LEFT;
@@ -227,7 +286,8 @@ int OverlayTextFormat(int text_align) {
 }
 
 void DrawSlider(uint32_t* pixels, int width, int height, HDC context,
-                HFONT font, const wchar_t* label, double value, double minimum,
+                HFONT font, const OverlayThemePalette& palette,
+                const wchar_t* label, double value, double minimum,
                 double maximum, int y, UINT dpi) {
   const int padding = MulDiv(18, static_cast<int>(dpi), 96);
   const int label_width = MulDiv(58, static_cast<int>(dpi), 96);
@@ -235,21 +295,24 @@ void DrawSlider(uint32_t* pixels, int width, int height, HDC context,
   const int slider_right = width - padding - MulDiv(56, static_cast<int>(dpi), 96);
   const int clamped_y = std::clamp(y, 0, height - 1);
   DrawTextLine(context, label, RECT{padding, clamped_y - 12, padding + label_width,
-                                    clamped_y + 12}, font, RGB(190, 198, 215),
+                                    clamped_y + 12}, font, ToColorRef(palette.toolbar_text),
                DT_LEFT | DT_VCENTER | DT_SINGLELINE);
   const int track_y = clamped_y;
   FillPixelRect(pixels, width, height, slider_left, track_y - 1, slider_right,
-                track_y + 2, PremultipliedColor(91, 104, 130, 190));
+                track_y + 2, PremultipliedColor(palette.slider_track.red,
+                                                palette.slider_track.green,
+                                                palette.slider_track.blue, 230));
   const double ratio = maximum <= minimum
       ? 0.0
       : std::clamp((value - minimum) / (maximum - minimum), 0.0, 1.0);
   const int thumb_x = slider_left + static_cast<int>((slider_right - slider_left) * ratio);
   FillPixelRect(pixels, width, height, slider_left, track_y - 1, thumb_x + 1,
-                track_y + 2, PremultipliedColor(92, 168, 255, 220));
+                track_y + 2, PremultipliedColor(palette.accent.red, palette.accent.green,
+                                                palette.accent.blue, 235));
   FillPixelRect(pixels, width, height, thumb_x - 4, track_y - 5, thumb_x + 5,
-                track_y + 5, PremultipliedColor(124, 196, 255, 255));
-  const std::wstring value_text = std::to_wstring(value);
-  std::wstring display = value_text;
+                track_y + 5, PremultipliedColor(palette.accent.red, palette.accent.green,
+                                                palette.accent.blue, 255));
+  std::wstring display;
   if (maximum <= 1.0) {
     display = std::to_wstring(static_cast<int>(value * 100.0 + 0.5)) + L"%";
   } else if (maximum < 3.0) {
@@ -259,7 +322,18 @@ void DrawSlider(uint32_t* pixels, int width, int height, HDC context,
   }
   DrawTextLine(context, display, RECT{slider_right + 6, clamped_y - 12,
                                       width - padding, clamped_y + 12}, font,
-               RGB(190, 198, 215), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+               ToColorRef(palette.toolbar_text), DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+}
+
+void DrawThemeChip(uint32_t* pixels, int width, int height, HDC context, HFONT font,
+                   const OverlayThemePalette& palette, const wchar_t* label,
+                   int left, int top, int chip_width, int chip_height, bool selected) {
+  const Rgb background = selected ? palette.accent : palette.control_surface;
+  FillPixelRect(pixels, width, height, left, top, left + chip_width, top + chip_height,
+                PremultipliedColor(background.red, background.green, background.blue, 255));
+  DrawTextLine(context, label, RECT{left, top, left + chip_width, top + chip_height}, font,
+               ToColorRef(selected ? palette.active_text : palette.toolbar_text),
+               DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
 void RenderOverlay(HWND window) {
@@ -302,6 +376,7 @@ void RenderOverlay(HWND window) {
   std::memset(raw_pixels, 0, pixel_count * sizeof(uint32_t));
 
   const UINT dpi = GetDpiForWindow(window);
+  const OverlayThemePalette& palette = ThemePalette(state->theme);
   const int toolbar_height = MulDiv(kToolbarHeight, static_cast<int>(dpi), 96);
   const int padding = MulDiv(18, static_cast<int>(dpi), 96);
   const int settings_height = state->show_settings ? OverlaySettingsHeight(dpi) : 0;
@@ -328,7 +403,8 @@ void RenderOverlay(HWND window) {
   const BYTE window_alpha = static_cast<BYTE>(
       std::clamp(state->opacity, 0.3, 1.0) * 255.0);
   FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
-                  PremultipliedColor(17, 20, 29, 255));
+                  PremultipliedColor(palette.background.red, palette.background.green,
+                                     palette.background.blue, 255));
 
   HFONT toolbar_font = CreateOverlayFont(window, 11, FW_SEMIBOLD);
   HFONT normal_font = CreateOverlayFont(window, body_font_size,
@@ -344,7 +420,7 @@ void RenderOverlay(HWND window) {
   const std::wstring toolbar = state->always_on_top
       ? L"LEGADO  |  \u542c\u4e66\u60ac\u6d6e\u7a97  |  \u5df2\u7f6e\u9876"
       : L"LEGADO  |  \u542c\u4e66\u60ac\u6d6e\u7a97  |  \u666e\u901a\u7a97\u53e3";
-  DrawTextLine(memory, toolbar, title_bounds, toolbar_font, RGB(166, 178, 202),
+  DrawTextLine(memory, toolbar, title_bounds, toolbar_font, ToColorRef(palette.toolbar_text),
                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
   const wchar_t* playback_label = state->is_playing ? L"\u6682\u505c" : L"\u64ad\u653e";
@@ -356,7 +432,7 @@ void RenderOverlay(HWND window) {
     const int left = controls_left + index * button_width;
     const bool selected = index == 0 && state->is_playing;
     DrawTextLine(memory, toolbar_labels[index], RECT{left, 0, left + button_width, toolbar_height},
-                 toolbar_font, selected ? RGB(124, 196, 255) : RGB(190, 198, 215),
+                 toolbar_font, ToColorRef(selected ? palette.accent : palette.toolbar_text),
                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
   }
 
@@ -364,7 +440,7 @@ void RenderOverlay(HWND window) {
     RECT empty_bounds{padding, toolbar_height + padding, width - padding,
                       height - settings_height - padding};
     DrawTextLine(memory, L"\u7b49\u5f85\u6717\u8bfb\u5185\u5bb9\u2026", empty_bounds, normal_font,
-                 RGB(215, 221, 234), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                 ToColorRef(palette.body_text), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   }
 
   for (int slot = 0; slot < visible_lines; ++slot) {
@@ -374,34 +450,53 @@ void RenderOverlay(HWND window) {
     const bool active = line_index == state->active_line;
     if (active) {
       FillPixelRect(pixels, width, height, padding - 4, top - 2, width - padding + 4,
-                    top + line_box_height, PremultipliedColor(48, 116, 190, 132));
+                    top + line_box_height, PremultipliedColor(palette.active_background.red,
+                                                               palette.active_background.green,
+                                                               palette.active_background.blue, 255));
     }
     const int format = OverlayTextFormat(state->text_align) | DT_TOP | DT_WORDBREAK;
     DrawTextLine(memory, state->lines[static_cast<size_t>(line_index)], text_bounds,
                  active ? active_font : normal_font,
-                 active ? RGB(220, 240, 255) : RGB(215, 221, 234), format);
+                 ToColorRef(active ? palette.active_text : palette.body_text), format);
   }
 
   if (state->show_settings) {
     const int panel_top = height - settings_height;
     FillPixelRect(pixels, width, height, 0, panel_top, width, height,
-                  PremultipliedColor(28, 34, 48, 255));
+                  PremultipliedColor(palette.settings_background.red,
+                                     palette.settings_background.green,
+                                     palette.settings_background.blue, 255));
     const int row_gap = MulDiv(30, static_cast<int>(dpi), 96);
-    DrawSlider(pixels, width, height, memory, toolbar_font, L"\u900f\u660e\u5ea6",
+    DrawSlider(pixels, width, height, memory, toolbar_font, palette, L"\u900f\u660e\u5ea6",
                state->opacity, 0.3, 1.0, panel_top + row_gap, dpi);
-    DrawSlider(pixels, width, height, memory, toolbar_font, L"\u5b57\u53f7",
+    DrawSlider(pixels, width, height, memory, toolbar_font, palette, L"\u5b57\u53f7",
                static_cast<double>(state->font_size), 12.0, 48.0,
                panel_top + row_gap * 2, dpi);
-    DrawSlider(pixels, width, height, memory, toolbar_font, L"\u884c\u8ddd",
+    DrawSlider(pixels, width, height, memory, toolbar_font, palette, L"\u884c\u8ddd",
                state->line_height, 1.15, 2.2, panel_top + row_gap * 3, dpi);
-    const int option_y = panel_top + row_gap * 4 + MulDiv(1, static_cast<int>(dpi), 96);
+    const int theme_y = panel_top + row_gap * 4;
+    const int theme_left = padding + MulDiv(44, static_cast<int>(dpi), 96);
+    const int chip_width = OverlayThemeChipWidth(dpi);
+    const int chip_height = MulDiv(20, static_cast<int>(dpi), 96);
+    const int chip_gap = MulDiv(6, static_cast<int>(dpi), 96);
+    DrawTextLine(memory, L"\u4e3b\u9898", RECT{padding, theme_y - chip_height / 2,
+                 theme_left - 4, theme_y + chip_height / 2}, toolbar_font,
+                 ToColorRef(palette.toolbar_text), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    for (int theme = 0; theme < 3; ++theme) {
+      const int chip_left = theme_left + theme * (chip_width + chip_gap);
+      DrawThemeChip(pixels, width, height, memory, toolbar_font, palette, ThemeName(theme),
+                    chip_left, theme_y - chip_height / 2, chip_width, chip_height,
+                    state->theme == theme);
+    }
+    const int option_y = panel_top + row_gap * 5 + MulDiv(1, static_cast<int>(dpi), 96);
     const std::wstring style_text = std::wstring(L"\u7c97\u4f53 ") +
         (state->is_bold ? L"\u5f00" : L"\u5173") + L"    \u659c\u4f53 " +
         (state->is_italic ? L"\u5f00" : L"\u5173") + L"    \u5bf9\u9f50: " +
         (state->text_align == 0 ? L"\u5de6" : state->text_align == 2 ? L"\u53f3" : L"\u4e2d") +
         L"    \u91cd\u7f6e";
     DrawTextLine(memory, style_text, RECT{padding, option_y, width - padding, option_y + row_gap},
-                 toolbar_font, RGB(190, 198, 215), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                 toolbar_font, ToColorRef(palette.toolbar_text),
+                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
   }
 
   DeleteObject(toolbar_font);
@@ -448,6 +543,9 @@ enum class OverlayHitTarget {
   align_left,
   align_center,
   align_right,
+  theme_midnight,
+  theme_sky,
+  theme_lagoon,
   reset,
 };
 
@@ -484,7 +582,22 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
   if (slider_hit(panel_top + row_gap)) return OverlayHitTarget::opacity;
   if (slider_hit(panel_top + row_gap * 2)) return OverlayHitTarget::font_size;
   if (slider_hit(panel_top + row_gap * 3)) return OverlayHitTarget::line_height;
-  const int option_y = panel_top + row_gap * 4;
+  const int theme_y = panel_top + row_gap * 4;
+  const int theme_left = padding + MulDiv(44, static_cast<int>(dpi), 96);
+  const int chip_width = OverlayThemeChipWidth(dpi);
+  const int chip_gap = MulDiv(6, static_cast<int>(dpi), 96);
+  if (point.y >= theme_y - MulDiv(12, static_cast<int>(dpi), 96) &&
+      point.y <= theme_y + MulDiv(12, static_cast<int>(dpi), 96)) {
+    for (int theme = 0; theme < 3; ++theme) {
+      const int left = theme_left + theme * (chip_width + chip_gap);
+      if (point.x >= left && point.x < left + chip_width) {
+        return theme == 0 ? OverlayHitTarget::theme_midnight
+             : theme == 1 ? OverlayHitTarget::theme_sky
+                          : OverlayHitTarget::theme_lagoon;
+      }
+    }
+  }
+  const int option_y = panel_top + row_gap * 5;
   if (point.y >= option_y && point.y < option_y + row_gap) {
     if (point.x < padding + MulDiv(86, static_cast<int>(dpi), 96)) return OverlayHitTarget::bold;
     if (point.x < padding + MulDiv(172, static_cast<int>(dpi), 96)) return OverlayHitTarget::italic;
@@ -533,16 +646,14 @@ void HandleOverlayClick(HWND window, POINT point) {
   const OverlayHitTarget target = HitTestOverlay(window, point);
   switch (target) {
     case OverlayHitTarget::play:
-      state->is_playing = !state->is_playing;
-      EmitControlAction(state->is_playing ? L"tts_play" : L"tts_pause");
-      if (state->pipe != nullptr) state->pipe->SendAction(state->is_playing ? L"tts_play" : L"tts_pause");
-      RenderOverlay(window);
+      // The reader owns playback state. Do not optimistically flip this label:
+      // a failed/queued TTS operation must not make the overlay lie about it.
+      EmitControlAction(L"tts_toggle");
+      if (state->pipe != nullptr) state->pipe->SendAction(L"tts_toggle");
       break;
     case OverlayHitTarget::stop:
-      state->is_playing = false;
       EmitControlAction(L"tts_stop");
       if (state->pipe != nullptr) state->pipe->SendAction(L"tts_stop");
-      RenderOverlay(window);
       break;
     case OverlayHitTarget::topmost:
       state->always_on_top = !state->always_on_top;
@@ -588,6 +699,15 @@ void HandleOverlayClick(HWND window, POINT point) {
       SendCurrentStyle(window);
       RenderOverlay(window);
       break;
+    case OverlayHitTarget::theme_midnight:
+    case OverlayHitTarget::theme_sky:
+    case OverlayHitTarget::theme_lagoon:
+      state->theme = target == OverlayHitTarget::theme_midnight ? 0
+                   : target == OverlayHitTarget::theme_lagoon ? 2
+                                                              : 1;
+      WriteSetting(L"theme", state->theme);
+      RenderOverlay(window);
+      break;
     case OverlayHitTarget::reset:
       state->opacity = 0.92;
       state->font_size = 16;
@@ -595,6 +715,8 @@ void HandleOverlayClick(HWND window, POINT point) {
       state->is_bold = false;
       state->is_italic = false;
       state->text_align = 1;
+      state->theme = 1;
+      WriteSetting(L"theme", state->theme);
       SendCurrentStyle(window);
       RenderOverlay(window);
       break;
@@ -822,6 +944,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
 
   auto state = OverlayState{};
   state.always_on_top = ReadSetting(L"alwaysOnTop", 1) != 0;
+  state.theme = std::clamp(ReadSetting(L"theme", 1), 0, 2);
   const RECT frame = RestoreFrame();
   HWND window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW, kWindowClass, kWindowTitle,
                                 WS_POPUP, frame.left, frame.top,

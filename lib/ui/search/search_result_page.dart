@@ -16,6 +16,7 @@ class SearchResultPage extends StatefulWidget {
   final bool hasMore;
   final String? errorMessage;
   final VoidCallback? onLoadMore;
+  final VoidCallback? onBack;
 
   const SearchResultPage({
     super.key,
@@ -24,6 +25,7 @@ class SearchResultPage extends StatefulWidget {
     this.hasMore = true,
     this.errorMessage,
     this.onLoadMore,
+    this.onBack,
   });
 
   @override
@@ -82,6 +84,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
       ),
       child: Row(
         children: [
+          if (widget.onBack != null) ...[
+            IconButton(
+              icon: const Icon(Icons.arrow_back),
+              tooltip: 'Back to search',
+              onPressed: widget.onBack,
+            ),
+            const SizedBox(width: 4),
+          ],
           Text(
             '共 ${widget.results.length} 个结果',
             style: const TextStyle(fontSize: 14),

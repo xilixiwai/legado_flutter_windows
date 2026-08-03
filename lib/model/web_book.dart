@@ -18,6 +18,7 @@ import '../utils/source_request_headers.dart';
 import '../utils/source_variable_utils.dart';
 import 'concurrent_rate_limiter.dart';
 import 'dio_helper.dart';
+import 'book_info.dart';
 import '../loader/web_view_loader.dart';
 
 class _BodyJsHttpRequest {
@@ -854,11 +855,28 @@ class WebBook {
       }
 
       if (results.isEmpty) {
-        LogHelper.warning(
-          !hasMatchedElements
-              ? '[搜索] ${source.bookSourceName}: bookList规则未匹配 ($bookListRule), HTML长度=${content.length}'
-              : '[搜索] bookList已匹配元素，但未解析出有效书名和详情地址',
-        );
+        // Android's BookList accepts a detail-page response as one result when
+        // the source does not declare a dedicated detail URL pattern.
+        if (source.bookUrlPattern == null || source.bookUrlPattern!.isEmpty) {
+          final directBook = BookInfoService.parseSearchBookFromResponse(
+            content: content,
+            source: source,
+            bookUrl: cleanBaseUrl,
+          );
+          if (directBook != null) {
+            results.add(directBook);
+            LogHelper.info(
+              '[Search] detail-page response used as a single result: ${source.bookSourceName}',
+            );
+          }
+        }
+        if (results.isEmpty) {
+          LogHelper.warning(
+            !hasMatchedElements
+                ? '[Search] bookList did not match: ${source.bookSourceName}, rule=$bookListRule, length=${content.length}'
+                : '[Search] bookList matched but no valid name/detail URL was parsed',
+          );
+        }
       }
     } catch (e) {
       LogHelper.error('搜索解析失败: ${source.bookSourceName}', error: e);

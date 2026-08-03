@@ -103,6 +103,11 @@ void main(List<String> arguments) async {
       );
       return;
     }
+    LogHelper.error(
+      '[FlutterError] $errorStr',
+      error: details.exception,
+      stackTrace: details.stack,
+    );
     // 其他错误正常上报
     FlutterError.presentError(details);
   };
@@ -112,13 +117,17 @@ void main(List<String> arguments) async {
     final errorStr = error.toString();
     if (errorStr.contains('RenderBox was not laid out') ||
         errorStr.contains('_debugDuringDeviceUpdate')) {
-      LogHelper.warning('忽略异步布局错误');
+      LogHelper.warning('Ignored async layout error');
       return true;
     }
-    return false;
+    LogHelper.error(
+      '[UncaughtAsync] $errorStr',
+      error: error,
+      stackTrace: stack,
+    );
+    return true;
   };
 
-  // 预加载 SQLite 原生库
   _preloadSqlite();
 
   // 初始化路径

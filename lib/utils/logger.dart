@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../ui/settings/log_viewer_page.dart';
 
@@ -342,6 +344,7 @@ class LogConfig {
   /// 初始化（在 main.dart 中调用）
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
+    await Logger.initPersistentFileLog();
     isDebugMode = prefs.getBool(_prefKey) ?? false;
     for (final option in DebugFlags.options) {
       final value = prefs.getBool('$_debugFlagPrefix${option.key}');
@@ -401,6 +404,9 @@ class Logger {
   static final Map<String, int> _recentLogs = {};
   static const int _dedupeWindowMs = 1000; // 1 秒内的相同日志只输出一次
   static const int _debugDedupeWindowMs = 2000; // Debug 日志 2 秒内去重
+  static File? _persistentLogFile;
+  static Future<void> _fileWriteQueue = Future<void>.value();
+  static bool _persistentLogInitialized = false;
 
   static void setLevel(LogLevel level) {
     _level = level;
@@ -507,6 +513,7 @@ class Logger {
 
     // 输出到 LogBuffer（用于 UI 显示）
     LogBuffer.add(logMessage);
+    _persistLog(logMessage);
 
     // 同时输出到 developer log
     developer.log(
@@ -516,6 +523,54 @@ class Logger {
       error: error,
       stackTrace: stackTrace,
     );
+  }
+
+  /// Keeps an on-disk trail for diagnostics after an unexpected process exit.
+  static Future<void> initPersistentFileLog() async {
+    if (_persistentLogInitialized) return;
+    _persistentLogInitialized = true;
+    try {
+      final directory = Directory(
+        '${Directory.current.path}${Platform.pathSeparator}logs',
+      );
+      await directory.create(recursive: true);
+      _persistentLogFile = File(
+        '${directory.path}${Platform.pathSeparator}legado-runtime.log',
+      );
+      await _persistentLogFile!.writeAsString(
+        '\n===== ${DateTime.now().toIso8601String()} runtime session =====\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+    } catch (error, stackTrace) {
+      developer.log(
+        'init persistent log failed: $error',
+        name: _defaultTag,
+        level: 900,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  static void _persistLog(String message) {
+    final file = _persistentLogFile;
+    if (file == null) return;
+    _fileWriteQueue = _fileWriteQueue.then<void>((_) async {
+      try {
+        await file.writeAsString(
+          '$message\n',
+          mode: FileMode.append,
+          flush: true,
+        );
+      } catch (error, stackTrace) {
+        developer.log(
+          'write persistent log failed: $error',
+          name: _defaultTag,
+          level: 900,
+          stackTrace: stackTrace,
+        );
+      }
+    });
   }
 
   static int _levelToNumber(LogLevel level) {

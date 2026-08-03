@@ -66,6 +66,13 @@ class _SearchPageState extends State<SearchPage> {
             hasMore: provider.hasMore,
             errorMessage: provider.errorMessage,
             onLoadMore: () => _loadMore(),
+            onBack: () {
+              provider.clearResults();
+              _searchController.clear();
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _focusNode.requestFocus();
+              });
+            },
           );
         }
 

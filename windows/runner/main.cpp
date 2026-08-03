@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -25,8 +27,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
+  // Create at the final position and size. The former (10, 10) native window
+  // was shown before window_manager centered it, causing a visible top-left flash.
+  constexpr int kInitialWidth = 1200;
+  constexpr int kInitialHeight = 800;
+  RECT work_area{};
+  SystemParametersInfoW(SPI_GETWORKAREA, 0, &work_area, 0);
+  const UINT dpi = GetDpiForSystem();
+  const double scale = dpi == 0 ? 1.0 : static_cast<double>(dpi) / 96.0;
+  const int logical_work_width =
+      static_cast<int>((work_area.right - work_area.left) / scale);
+  const int logical_work_height =
+      static_cast<int>((work_area.bottom - work_area.top) / scale);
+  Win32Window::Point origin(
+      std::max(0, (logical_work_width - kInitialWidth) / 2),
+      std::max(0, (logical_work_height - kInitialHeight) / 2));
+  Win32Window::Size size(kInitialWidth, kInitialHeight);
   if (!window.Create(L"legado_windows", origin, size)) {
     return EXIT_FAILURE;
   }

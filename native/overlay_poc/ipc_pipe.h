@@ -22,6 +22,7 @@ struct OverlayPipeCommand {
     hide,
     lyrics,
     style,
+    playback,
     shutdown,
   };
 
@@ -36,6 +37,18 @@ struct OverlayPipeCommand {
   int font_size = 0;
   bool has_always_on_top = false;
   bool always_on_top = false;
+  bool has_playing = false;
+  bool playing = false;
+  bool has_opacity = false;
+  double opacity = 0.92;
+  bool has_line_height = false;
+  double line_height = 1.5;
+  bool has_bold = false;
+  bool bold = false;
+  bool has_italic = false;
+  bool italic = false;
+  bool has_text_align = false;
+  int text_align = 1;
   std::vector<OverlayPipeLyric> lines;
 };
 
@@ -52,6 +65,9 @@ class OverlayPipeServer {
 
   void SendFrameChanged(const RECT& frame);
   void SendInteraction(const wchar_t* action, bool value);
+  void SendAction(const wchar_t* action);
+  void SendStyleChanged(double opacity, double font_size, double line_height,
+                        bool bold, bool italic, int text_align, bool always_on_top);
   void SendClosed(const wchar_t* reason);
 
  private:

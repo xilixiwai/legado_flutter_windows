@@ -571,6 +571,42 @@ class BookInfoService {
     return {};
   }
 
+  /// Parses an already fetched detail page into a search result.
+  ///
+  /// Search endpoints in some Legado sources directly return a detail page;
+  /// Android treats that response as one search item instead of discarding it.
+  static SearchBook? parseSearchBookFromResponse({
+    required String content,
+    required BookSource source,
+    required String bookUrl,
+  }) {
+    final rule = source.bookInfoRule;
+    if (rule == null) return null;
+    final parsed = _parseBookInfo(
+      content: content,
+      source: source,
+      bookUrl: bookUrl,
+      bookInfoRule: rule,
+    );
+    final book = parsed?.book;
+    if (book == null || book.name.trim().isEmpty) return null;
+    return SearchBook(
+      bookUrl: book.bookUrl,
+      origin: book.origin,
+      originName: book.originName,
+      name: book.name,
+      author: book.author,
+      kind: book.kind,
+      coverUrl: book.coverUrl,
+      intro: book.intro,
+      type: book.type,
+      latestChapterTitle: book.latestChapterTitle,
+      wordCount: book.wordCount,
+      originOrder: book.originOrder,
+      variable: book.variable,
+    );
+  }
+
   @visibleForTesting
   static Map<String, String> parseBookInfoSourceVariablesForTest({
     required String content,

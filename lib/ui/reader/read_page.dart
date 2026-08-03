@@ -461,6 +461,7 @@ class _ReadPageState extends State<ReadPage> {
       _readConfigProvider.addListener(_onGlobalConfigChanged);
       // 注册悬浮窗控制命令处理器
       DesktopMultiWindow.setMethodHandler(_onLyricsWindowCommand);
+      LyricsOverlayService.setActionHandler(_onNativeOverlayAction);
     });
   }
 
@@ -530,6 +531,10 @@ class _ReadPageState extends State<ReadPage> {
     return null;
   }
 
+  Future<void> _onNativeOverlayAction(String action) async {
+    await _onLyricsWindowCommand(MethodCall(action), 0);
+  }
+
   @override
   void dispose() {
     LogHelper.debug(
@@ -566,6 +571,7 @@ class _ReadPageState extends State<ReadPage> {
     try {
       DesktopMultiWindow.setMethodHandler(null);
     } catch (_) {}
+    LyricsOverlayService.setActionHandler(null);
     _cleanupNativeReaderResources(
       stopTts: shouldStopTts,
       hideOverlay: shouldHideOverlay,
@@ -3545,25 +3551,35 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   /// 朗读从当前页到本章末尾
-  void _startTts() async {
+  void _startTts() {
+    unawaited(_startTtsSafely());
+  }
+
+  Future<void> _startTtsSafely() async {
     if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) return;
     if (_pages.isEmpty || _currentPageIndex >= _pages.length) return;
 
-    // 只从当前页到本章结束，不从头开始
-    final text = _pages
-        .sublist(_currentPageIndex)
-        .map((p) => p.pageText)
-        .join('\n');
-    if (text.trim().isEmpty) return;
-
-    _hideMenu();
-    if (_ttsProvider.availableVoices.isEmpty) {
-      await _ttsProvider.loadVoices();
+    try {
+      final text = _pages
+          .sublist(_currentPageIndex)
+          .map((p) => p.pageText)
+          .join('\n');
+      if (text.trim().isEmpty) return;
+      _hideMenu();
+      if (_ttsProvider.availableVoices.isEmpty) {
+        await _ttsProvider.loadVoices();
+      }
+      await _ttsProvider.speakText(text);
+    } catch (error, stackTrace) {
+      LogHelper.error(
+        '[Reader][TTS] start from page failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
-    await _ttsProvider.speakText(text);
   }
 
-  /// 停止 TTS（先保存当前阅读进度）
+  /// Stop TTS after saving the current reading position.
   void _stopTts() {
     _saveCurrentPosition();
     _ttsProvider.stop();

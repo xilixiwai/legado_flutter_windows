@@ -136,6 +136,26 @@ class LyricsOverlayTextStyle {
   final TextAlign textAlign;
   final bool alwaysOnTop;
 
+  LyricsOverlayTextStyle copyWith({
+    double? opacity,
+    double? fontSize,
+    double? lineHeight,
+    bool? isBold,
+    bool? isItalic,
+    TextAlign? textAlign,
+    bool? alwaysOnTop,
+  }) {
+    return LyricsOverlayTextStyle(
+      opacity: opacity ?? this.opacity,
+      fontSize: fontSize ?? this.fontSize,
+      lineHeight: lineHeight ?? this.lineHeight,
+      isBold: isBold ?? this.isBold,
+      isItalic: isItalic ?? this.isItalic,
+      textAlign: textAlign ?? this.textAlign,
+      alwaysOnTop: alwaysOnTop ?? this.alwaysOnTop,
+    );
+  }
+
   static const defaults = LyricsOverlayTextStyle(
     opacity: 0.92,
     fontSize: 16.0,
@@ -215,12 +235,8 @@ void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
       calloc.free(name);
     }
     if (handle != INVALID_HANDLE_VALUE) break;
-    // Dart FFI does not preserve the Windows LastError value reliably across
-    // this isolate boundary. Retrying is correct for both pipe creation and
-    // the short busy interval while a previous client disconnects.
     sleep(const Duration(milliseconds: 50));
   }
-
   if (handle == INVALID_HANDLE_VALUE) {
     bootstrap.statusPort.send(
       const _NativeOverlayPipeFailure(
@@ -229,7 +245,6 @@ void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
     );
     return;
   }
-
   final commands = ReceivePort();
   bootstrap.statusPort.send(_NativeOverlayPipeReady(commands.sendPort));
   commands.listen((message) {
@@ -239,7 +254,6 @@ void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
       return;
     }
     if (message is! String) return;
-
     final bytes = Uint8List.fromList(utf8.encode('$message\n'));
     final buffer = calloc<Uint8>(bytes.length);
     final written = calloc<Uint32>();
@@ -258,21 +272,25 @@ void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
   });
 }
 
-/// 主窗口端的正式原生悬浮窗控制器。
-///
-/// The former Flutter child-window implementation remains in this file only as
-/// unreferenced migration code. All user-visible reader actions use the native
-/// companion process below.
 class LyricsOverlayService {
   static Process? _process;
   static ReceivePort? _statusPort;
   static Isolate? _worker;
   static SendPort? _commandPort;
+  static StreamSubscription<String>? _stdoutSubscription;
+  static StreamSubscription<String>? _stderrSubscription;
   static Future<void>? _pendingShow;
   static bool _isVisible = false;
   static int _requestSequence = 0;
+  static FutureOr<void> Function(String action)? _actionHandler;
 
   static bool get isVisible => _isVisible;
+
+  static void setActionHandler(
+    FutureOr<void> Function(String action)? handler,
+  ) {
+    _actionHandler = handler;
+  }
 
   static Future<void> show() {
     final pending = _pendingShow;
@@ -303,8 +321,32 @@ class LyricsOverlayService {
 
     try {
       final textStyle = await LyricsOverlayPreferences.loadTextStyle();
-      final process = await Process.start(executable.path, const ['--managed']);
+      final process = await Process.start(executable.path, <String>[
+        '--managed',
+        '--parent-pid=$pid',
+      ]);
       _process = process;
+      _stdoutSubscription = process.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(
+            _handleNativeProcessLine,
+            onError: (Object error, StackTrace stackTrace) {
+              _logOverlayWarning('[NativeOverlay] stdout failed', error: error);
+            },
+          );
+      _stderrSubscription = process.stderr
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(
+            (line) => _logOverlayWarning('[NativeOverlay] stderr: $line'),
+            onError: (Object error, StackTrace stackTrace) {
+              _logOverlayWarning(
+                '[NativeOverlay] stderr read failed',
+                error: error,
+              );
+            },
+          );
       process.exitCode.then((code) {
         if (!identical(_process, process)) return;
         _logOverlayDebug('[原生悬浮窗] 伴生进程退出: code=$code');
@@ -319,8 +361,8 @@ class LyricsOverlayService {
         'version': 1,
         'type': 'hello',
         'requestId': _nextRequestId(),
-        // Flutter does not consume POC event messages yet. Native persistence
-        // owns frame restoration during this migration stage.
+        // Native sends window interactions and style changes back through the
+        // same duplex pipe so the reader can persist and act on them.
         'receiveEvents': false,
       });
       _send({
@@ -328,7 +370,16 @@ class LyricsOverlayService {
         'type': 'style',
         'requestId': _nextRequestId(),
         'style': {
-          'fontSize': textStyle.fontSize.round().clamp(16, 48),
+          'fontSize': textStyle.fontSize.round().clamp(12, 48),
+          'opacity': textStyle.opacity,
+          'lineHeight': textStyle.lineHeight,
+          'bold': textStyle.isBold,
+          'italic': textStyle.isItalic,
+          'textAlign': switch (textStyle.textAlign) {
+            TextAlign.left => 0,
+            TextAlign.right => 2,
+            _ => 1,
+          },
           'alwaysOnTop': textStyle.alwaysOnTop,
         },
       });
@@ -376,8 +427,7 @@ class LyricsOverlayService {
   }
 
   static Future<void> saveFrame(Rect frame) {
-    // The native companion process persists its own physical-pixel frame.
-    return Future<void>.value();
+    return LyricsOverlayPreferences.saveFrame(frame);
   }
 
   static Future<void> updateText(String text) {
@@ -417,8 +467,13 @@ class LyricsOverlayService {
   }
 
   static Future<void> setPlaying(bool playing) async {
-    // The native POC has no transport controls yet. Keeping this method avoids
-    // coupling the reader state machine to the window implementation.
+    if (!_isVisible) return;
+    _send({
+      'version': 1,
+      'type': 'playback',
+      'requestId': _nextRequestId(),
+      'playing': playing,
+    });
   }
 
   static void _send(Map<String, Object> message) {
@@ -432,10 +487,40 @@ class LyricsOverlayService {
     return '${DateTime.now().microsecondsSinceEpoch}-$_requestSequence';
   }
 
+  static void _handleNativeProcessLine(String line) {
+    try {
+      final decoded = jsonDecode(line);
+      if (decoded is! Map) return;
+      final type = decoded['type']?.toString();
+      final action = decoded['action']?.toString();
+      if (type != 'action' || action == null || action.isEmpty) return;
+      _logOverlayDebug('[NativeOverlay] action=$action');
+      final handler = _actionHandler;
+      if (handler == null) return;
+      unawaited(
+        Future<void>.sync(() => handler(action)).catchError(
+          (Object error, StackTrace stackTrace) => _logOverlayWarning(
+            '[NativeOverlay] action handler failed',
+            error: error,
+          ),
+        ),
+      );
+    } catch (error) {
+      _logOverlayWarning(
+        '[NativeOverlay] malformed stdout: $line',
+        error: error,
+      );
+    }
+  }
+
   static Future<void> _clearTransport({required bool killProcess}) async {
     final commandPort = _commandPort;
     _commandPort = null;
     commandPort?.send(null);
+    await _stdoutSubscription?.cancel();
+    _stdoutSubscription = null;
+    await _stderrSubscription?.cancel();
+    _stderrSubscription = null;
     _worker?.kill(priority: Isolate.immediate);
     _worker = null;
     _statusPort?.close();

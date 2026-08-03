@@ -6,6 +6,7 @@
 #include <climits>
 #include <cwchar>
 #include <cwctype>
+#include <cmath>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -150,6 +151,21 @@ bool FindInteger(const std::wstring& text, std::wstring_view key, int* value) {
   return true;
 }
 
+bool FindDouble(const std::wstring& text, std::wstring_view key, double* value) {
+  size_t position = 0;
+  if (!SeekValue(text, key, 0, &position)) {
+    return false;
+  }
+  const wchar_t* begin = text.c_str() + position;
+  wchar_t* end = nullptr;
+  const double parsed = wcstod(begin, &end);
+  if (end == begin || !std::isfinite(parsed)) {
+    return false;
+  }
+  *value = parsed;
+  return true;
+}
+
 bool FindBoolean(const std::wstring& text, std::wstring_view key, bool* value) {
   size_t position = 0;
   if (!SeekValue(text, key, 0, &position)) {
@@ -259,6 +275,7 @@ void OverlayPipeServer::Stop() {
 }
 
 void OverlayPipeServer::SendFrameChanged(const RECT& frame) {
+  if (!client_events_enabled_.load()) return;
   SendJsonLine(L"{\"version\":1,\"type\":\"frameChanged\",\"frame\":{\"x\":" +
                std::to_wstring(frame.left) + L",\"y\":" + std::to_wstring(frame.top) +
                L",\"width\":" + std::to_wstring(frame.right - frame.left) + L",\"height\":" +
@@ -266,12 +283,34 @@ void OverlayPipeServer::SendFrameChanged(const RECT& frame) {
 }
 
 void OverlayPipeServer::SendInteraction(const wchar_t* action, bool value) {
+  if (!client_events_enabled_.load()) return;
   SendJsonLine(L"{\"version\":1,\"type\":\"interaction\",\"action\":\"" +
                EscapeJson(std::wstring(action)) + L"\",\"value\":" +
                (value ? L"true" : L"false") + L"}");
 }
 
+void OverlayPipeServer::SendAction(const wchar_t* action) {
+  if (!client_events_enabled_.load()) return;
+  SendJsonLine(L"{\"version\":1,\"type\":\"interaction\",\"action\":\"" +
+               EscapeJson(std::wstring(action)) + L"\"}");
+}
+
+void OverlayPipeServer::SendStyleChanged(double opacity, double font_size,
+                                         double line_height, bool bold,
+                                         bool italic, int text_align, bool always_on_top) {
+  if (!client_events_enabled_.load()) return;
+  SendJsonLine(std::wstring(L"{\"version\":1,\"type\":\"styleChanged\",\"style\":{") +
+               L"\"opacity\":" + std::to_wstring(opacity) +
+               L",\"fontSize\":" + std::to_wstring(font_size) +
+               L",\"lineHeight\":" + std::to_wstring(line_height) +
+               L",\"bold\":" + (bold ? L"true" : L"false") +
+               L",\"italic\":" + (italic ? L"true" : L"false") +
+               L",\"textAlign\":" + std::to_wstring(text_align) +
+               L",\"alwaysOnTop\":" + (always_on_top ? L"true" : L"false") + L"}}");
+}
+
 void OverlayPipeServer::SendClosed(const wchar_t* reason) {
+  if (!client_events_enabled_.load()) return;
   SendJsonLine(L"{\"version\":1,\"type\":\"closed\",\"reason\":\"" +
                EscapeJson(std::wstring(reason)) + L"\"}");
 }
@@ -485,6 +524,14 @@ void OverlayPipeServer::HandleLine(const std::wstring& line) {
     command->type = OverlayPipeCommand::Type::style;
     command->has_font_size = FindInteger(line, L"fontSize", &command->font_size);
     command->has_always_on_top = FindBoolean(line, L"alwaysOnTop", &command->always_on_top);
+    command->has_opacity = FindDouble(line, L"opacity", &command->opacity);
+    command->has_line_height = FindDouble(line, L"lineHeight", &command->line_height);
+    command->has_bold = FindBoolean(line, L"bold", &command->bold);
+    command->has_italic = FindBoolean(line, L"italic", &command->italic);
+    command->has_text_align = FindInteger(line, L"textAlign", &command->text_align);
+  } else if (type == L"playback") {
+    command->type = OverlayPipeCommand::Type::playback;
+    command->has_playing = FindBoolean(line, L"playing", &command->playing);
   } else if (type == L"shutdown") {
     command->type = OverlayPipeCommand::Type::shutdown;
   } else {

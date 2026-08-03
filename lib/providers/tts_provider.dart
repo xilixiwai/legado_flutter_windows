@@ -764,6 +764,9 @@ class TtsProvider extends ChangeNotifier {
         if (_state == TtsState.paused) break;
         if (_state == TtsState.stopped || myGen != _speakGeneration) break;
         _currentSentenceIndex++;
+        // The reader uses this notification to move the overlay highlight to
+        // the sentence that is about to be spoken.
+        notifyListeners();
       }
 
       if (myGen == _speakGeneration &&
@@ -772,6 +775,16 @@ class TtsProvider extends ChangeNotifier {
           _currentSentenceIndex >= _sentences.length) {
         LogHelper.info('[TTS] 所有句子播放完毕');
         _ttsCompletedNaturally = true;
+        _state = TtsState.stopped;
+        notifyListeners();
+      }
+    } catch (e, stackTrace) {
+      if (myGen == _speakGeneration) {
+        LogHelper.error(
+          '[TTS] system sentence loop failed',
+          error: e,
+          stackTrace: stackTrace,
+        );
         _state = TtsState.stopped;
         notifyListeners();
       }
@@ -885,6 +898,8 @@ class TtsProvider extends ChangeNotifier {
 
         if (_currentSentenceIndex == index) {
           _currentSentenceIndex++;
+          // The next segment must be highlighted before its audio starts.
+          notifyListeners();
         }
       }
 
@@ -1042,6 +1057,8 @@ class TtsProvider extends ChangeNotifier {
         if (wav == null) break;
         if (!await _playSentence(wav, _currentSentenceIndex)) break;
         _currentSentenceIndex++;
+        // Keep sentence progress observable for the reader and lyrics overlay.
+        notifyListeners();
       }
       if (myGen != _speakGeneration) return;
       if (_state != TtsState.stopped) {
@@ -1155,6 +1172,8 @@ class TtsProvider extends ChangeNotifier {
 
         if (!await _playSentence(wav, _currentSentenceIndex)) break;
         _currentSentenceIndex++;
+        // Keep sentence progress observable for the reader and lyrics overlay.
+        notifyListeners();
       }
     } catch (e) {
       LogHelper.error('[TTS] 流式合成异常: $e');
@@ -1514,6 +1533,15 @@ class TtsProvider extends ChangeNotifier {
     try {
       await stop();
       await speak(text);
+    } catch (e, stackTrace) {
+      LogHelper.error(
+        '[TTS] speakText start failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      _isPreparing = false;
+      _state = TtsState.stopped;
+      notifyListeners();
     } finally {
       _isSpeaking = false;
     }

@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+60] - 2026-08-03
+
+### Content-first native overlay controls
+
+- Apply the overlay opacity preference only to the reading-content surface and active-line background. The hover controls and settings panel now retain full opacity, so reducing background transparency no longer makes Play, Stop, Settings, or their labels difficult to use.
+- Hide the native control bar by default so the overlay is visually content-only. Moving the mouse into the overlay reveals the playback/management controls; moving it out hides them again and returns the occupied top area to the reading content.
+- Disable hidden-control hit targets and extend the native smoke test to confirm controls cannot be activated while hidden, while visible controls, theme chips, and the settings Return button retain their expected routes.
+
 ## [0.10.10+59] - 2026-08-03
 
 ### Native overlay settings return control

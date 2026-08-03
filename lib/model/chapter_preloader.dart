@@ -20,6 +20,13 @@ class ChapterPreloader {
 
   int _maxPreloadCount = 3;
   static const int _maxCacheSize = 10;
+  static const Duration _betweenChapterPreloadDelay = Duration(
+    milliseconds: 140,
+  );
+  static final RegExp _webViewMarker = RegExp(
+    r'"webview"\s*:\s*true',
+    caseSensitive: false,
+  );
 
   final Map<String, String> _contentCache = {};
   final Map<String, DateTime> _cacheTimestamps = {};
@@ -190,6 +197,14 @@ class ChapterPreloader {
       }
       final chapter = chapters[i];
       if (chapter.isVolume) continue; // 跳过卷标题
+      if (_usesWebView(chapter)) {
+        Logger.module(
+          'preload',
+          'Skip WebView chapter auto-preload: ${chapter.title}',
+          tag: 'Preload',
+        );
+        continue;
+      }
 
       final cacheKey = chapter.url;
 
@@ -203,6 +218,10 @@ class ChapterPreloader {
           chapter,
           nextChapterUrl: _nextReadableChapterUrl(chapters, i),
         );
+        if (i + 1 < endIndex && generation == _preloadGeneration) {
+          // Yield before the next chapter to keep foreground reading responsive.
+          await Future<void>.delayed(_betweenChapterPreloadDelay);
+        }
       }
     }
 
@@ -212,6 +231,9 @@ class ChapterPreloader {
       tag: 'Preload',
     );
   }
+
+  static bool _usesWebView(BookChapter chapter) =>
+      _webViewMarker.hasMatch(chapter.url);
 
   void cancelPendingPreloads() {
     _preloadGeneration++;

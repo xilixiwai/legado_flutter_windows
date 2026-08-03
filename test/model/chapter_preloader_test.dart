@@ -42,6 +42,30 @@ void main() {
       expect(preloader.cacheSize, 3);
     });
 
+    test('skips WebView chapters during automatic preloading', () async {
+      final loadedIndexes = <int>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      ) async {
+        loadedIndexes.add(chapter.index);
+        return 'content ${chapter.index}';
+      });
+      preloader.configure(source: _source, book: _book, preloadCount: 3);
+      final chapters = _chapters(4);
+      chapters[1] = chapters[1].copyWith(
+        url: 'https://example.com/chapter/1,{"webView":true}',
+      );
+
+      await preloader.preloadNextChapters(chapters, 0);
+
+      expect(loadedIndexes, [2, 3]);
+      expect(preloader.cacheSize, 2);
+    });
+
     test('allows a reader setting of zero to disable preloading', () async {
       final loadedIndexes = <int>[];
       final preloader = ChapterPreloader((

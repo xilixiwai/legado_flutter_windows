@@ -352,7 +352,7 @@ class _ReadPageState extends State<ReadPage> {
   Timer? _preloadStartTimer;
   Size? _pendingReflowSize;
   static const Duration _reflowDebounceDuration = Duration(milliseconds: 180);
-  static const Duration _preloadStartDelay = Duration(milliseconds: 350);
+  static const Duration _preloadStartDelay = Duration(milliseconds: 900);
   static const Duration _preloadResumeDelay = Duration(milliseconds: 900);
   final Map<int, int> _chapterPagePositions = {};
   final Map<int, int> _chapterStartOffsets = {};

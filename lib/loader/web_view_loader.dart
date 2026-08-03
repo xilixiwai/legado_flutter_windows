@@ -43,35 +43,35 @@ class _ResourceUrlEntry {
 class WebViewLoader {
   static final Set<WebviewController> _activeControllers =
       <WebviewController>{};
-  static final Set<WebviewController> _disposedControllers =
-      <WebviewController>{};
+  static Future<void> _loadQueue = Future<void>.value();
   static int _cancelGeneration = 0;
 
-  static void _disposeController(WebviewController controller) {
-    if (!_disposedControllers.add(controller)) return;
-    unawaited(
-      controller.dispose().catchError((Object _) {
-        // cancelAll() 与 load() 的 finally 可能竞态，释放必须幂等。
-      }),
+  /// Releases a controller only after its serialized request finishes.
+  /// This avoids disposing it while a WebView2 native call is still active.
+  static Future<void> _disposeController(WebviewController controller) async {
+    try {
+      await controller.dispose();
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[WebView] Controller disposal failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  /// Cancels all headless WebView requests.
+  ///
+  /// Active controllers observe cancellation at asynchronous boundaries and
+  /// dispose as part of their serialized lifecycle, never concurrently.
+  static void cancelAll() {
+    _cancelGeneration++;
+    LogHelper.debug(
+      '[WebView] All loads cancelled; waiting for safe controller release',
     );
   }
 
-  /// 取消当前所有无头 WebView 请求。
-  static void cancelAll() {
-    _cancelGeneration++;
-    final controllers = List<WebviewController>.of(_activeControllers);
-    _activeControllers.clear();
-    for (final controller in controllers) {
-      _disposeController(controller);
-    }
-    LogHelper.debug('[WebView] 已取消所有后台加载');
-  }
-
-  /// 尝试使用 WebView 加载页面，失败时返回错误信息
-  ///
-  /// [url] - 要加载的 URL
-  /// [timeout] - 超时时间（默认 30 秒）
-  /// [waitForJs] - 等待 JS 执行的时间（默认 2 秒）
+  /// Tries to load a page through WebView and returns failure details.
   static Future<WebViewLoadResult> tryLoad(
     String url, {
     String? webJs,
@@ -110,48 +110,93 @@ class WebViewLoader {
     String? proxy,
     Duration timeout = const Duration(seconds: 30),
     Duration waitForJs = const Duration(seconds: 2),
+  }) {
+    final generation = _cancelGeneration;
+    final previousTask = _loadQueue;
+    final task = () async {
+      try {
+        await previousTask;
+      } catch (e, stackTrace) {
+        LogHelper.warning(
+          '[WebView] Previous serialized load failed; continuing request',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
+      if (_isCancelled(generation)) {
+        LogHelper.debug('[WebView] Skipped cancelled queued load: $url');
+        return null;
+      }
+      return _loadSerialized(
+        url,
+        expectedGeneration: generation,
+        webJs: webJs,
+        headers: headers,
+        proxy: proxy,
+        timeout: timeout,
+        waitForJs: waitForJs,
+      );
+    }();
+
+    // A failed request must not block later requests; every WebView2 lifecycle
+    // remains globally serialized.
+    _loadQueue = task.then<void>((_) {}, onError: (_, _) {});
+    return task;
+  }
+
+  static Future<String?> _loadSerialized(
+    String url, {
+    required int expectedGeneration,
+    String? webJs,
+    Map<String, String>? headers,
+    String? proxy,
+    required Duration timeout,
+    required Duration waitForJs,
   }) async {
     WebviewController? controller;
 
     try {
-      LogHelper.info('[WebView] 开始加载: $url');
+      LogHelper.info('[WebView] Start loading: $url');
       await _ensureProxyEnvironment(proxy);
+      if (_isCancelled(expectedGeneration)) return null;
 
-      // 创建 WebView 控制器
+      // Creation, use, and disposal are serialized to avoid WebView2 races.
       controller = WebviewController();
-      final generation = _cancelGeneration;
       _activeControllers.add(controller);
+      LogHelper.info('[WebView] controller initialize begin: $url');
       await controller.initialize();
-      if (_isCancelled(generation)) return null;
+      LogHelper.info('[WebView] controller initialize complete: $url');
+      if (_isCancelled(expectedGeneration)) return null;
       await _configureController(controller, headers);
-      if (_isCancelled(generation)) return null;
+      if (_isCancelled(expectedGeneration)) return null;
       await _installResourceSniffer(controller);
-      if (_isCancelled(generation)) return null;
+      if (_isCancelled(expectedGeneration)) return null;
 
-      // 加载 URL
+      // Load URL.
       await controller.loadUrl(url);
-      if (_isCancelled(generation)) return null;
+      if (_isCancelled(expectedGeneration)) return null;
 
-      // 等待页面加载完成
-      await Future.delayed(waitForJs);
-      if (_isCancelled(generation)) return null;
+      // Cancellation is observed within a short polling interval.
+      if (!await _waitForDelayOrCancellation(waitForJs, expectedGeneration)) {
+        return null;
+      }
       await _syncCookies(controller, url);
 
-      // 获取 HTML 内容
+      // Read HTML content.
       final html = await _waitForStableHtml(
         controller,
         url,
         timeout: timeout,
-        isCancelled: () => _isCancelled(generation),
+        isCancelled: () => _isCancelled(expectedGeneration),
       );
-      if (_isCancelled(generation)) return null;
+      if (_isCancelled(expectedGeneration)) return null;
 
       final webJsResult = await _executeWebJs(
         controller,
         webJs,
         timeout: _webJsExecutionTimeout(waitForJs),
       );
-      if (_isCancelled(generation)) return null;
+      if (_isCancelled(expectedGeneration)) return null;
       final webJsValue = webJsResult.value;
       if (webJsValue != null && webJsValue.isNotEmpty) {
         final resourceHints = await _collectPageResourceUrls(controller);
@@ -165,36 +210,44 @@ class WebViewLoader {
           controller,
           url,
           timeout: _postWebJsSettleTimeout(waitForJs),
-          isCancelled: () => _isCancelled(generation),
+          isCancelled: () => _isCancelled(expectedGeneration),
         );
-        if (_isCancelled(generation)) return null;
+        if (_isCancelled(expectedGeneration)) return null;
         if (domHtml != null && domHtml.isNotEmpty) {
           effectiveHtml = domHtml;
-          LogHelper.info('[WebView] webJs 后 DOM 已稳定，长度: ${domHtml.length}');
+          LogHelper.info(
+            '[WebView] DOM settled after webJs, length=${domHtml.length}',
+          );
         }
       }
 
       final resourceHints = await _collectPageResourceUrls(controller);
       if (effectiveHtml != null && effectiveHtml.isNotEmpty) {
-        LogHelper.info('[WebView] 获取 HTML 成功，长度: ${effectiveHtml.length}');
+        LogHelper.info(
+          '[WebView] HTML retrieved, length=${effectiveHtml.length}',
+        );
       } else {
-        LogHelper.warning('[WebView] 获取 HTML 失败或为空');
+        LogHelper.warning('[WebView] HTML was empty');
       }
 
       return effectiveHtml == null
           ? null
           : _appendResourceHints(effectiveHtml, resourceHints);
     } catch (e, stackTrace) {
-      LogHelper.error('[WebView] 加载失败: $url', error: e, stackTrace: stackTrace);
+      LogHelper.error(
+        '[WebView] Load failed: $url',
+        error: e,
+        stackTrace: stackTrace,
+      );
       return null;
     } finally {
       if (controller != null && _activeControllers.remove(controller)) {
-        _disposeController(controller);
+        await _disposeController(controller);
+        LogHelper.debug('[WebView] controller released: $url');
       }
     }
   }
 
-  /// 获取 WebView 中的 HTML 内容
   static Future<void> _configureController(
     WebviewController controller,
     Map<String, String>? headers,
@@ -489,6 +542,21 @@ class WebViewLoader {
       }
     }
     return latestHtml;
+  }
+
+  static Future<bool> _waitForDelayOrCancellation(
+    Duration delay,
+    int generation,
+  ) async {
+    final deadline = DateTime.now().add(delay);
+    while (DateTime.now().isBefore(deadline)) {
+      if (_isCancelled(generation)) return false;
+      final remaining = deadline.difference(DateTime.now()).inMilliseconds;
+      await Future<void>.delayed(
+        Duration(milliseconds: remaining.clamp(1, 100)),
+      );
+    }
+    return !_isCancelled(generation);
   }
 
   static bool _isCancelled(int generation) => generation != _cancelGeneration;

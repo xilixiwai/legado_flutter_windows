@@ -2,6 +2,13 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+59] - 2026-08-03
+
+### Native overlay settings return control
+
+- Add a persistent Return button to the native overlay settings footer. It remains accessible when a short overlay window causes the settings panel to cover the toolbar, and it collapses the settings panel back to the listening view without affecting TTS playback.
+- Extend the native hit-test smoke test to verify the Return control alongside the three theme chips and playback controls.
+
 ## [0.10.10+58] - 2026-08-03
 
 ### Native overlay text compositing and settings readability

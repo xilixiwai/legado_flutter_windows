@@ -598,9 +598,18 @@ void RenderOverlay(HWND window) {
         (state->is_italic ? L"\u5f00" : L"\u5173") + L"    \u5bf9\u9f50: " +
         (state->text_align == 0 ? L"\u5de6" : state->text_align == 2 ? L"\u53f3" : L"\u4e2d") +
         L"    \u91cd\u7f6e";
+    const int back_left = width - padding - MulDiv(64, static_cast<int>(dpi), 96);
     DrawTextLine(pixels, width, height, style_text,
-                 RECT{padding, option_y, width - padding, option_y + row_gap}, toolbar_font,
-                 palette.toolbar_text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                 RECT{padding, option_y, back_left - MulDiv(6, static_cast<int>(dpi), 96),
+                      option_y + row_gap}, toolbar_font, palette.toolbar_text,
+                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    FillPixelRect(pixels, width, height, back_left, option_y + MulDiv(3, static_cast<int>(dpi), 96),
+                  width - padding, option_y + row_gap - MulDiv(3, static_cast<int>(dpi), 96),
+                  PremultipliedColor(palette.control_surface.red, palette.control_surface.green,
+                                     palette.control_surface.blue, 255));
+    DrawTextLine(pixels, width, height, L"\u8fd4\u56de",
+                 RECT{back_left, option_y, width - padding, option_y + row_gap}, toolbar_font,
+                 palette.toolbar_text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   }
 
   DeleteObject(toolbar_font);
@@ -651,6 +660,7 @@ enum class OverlayHitTarget {
   theme_sky,
   theme_lagoon,
   reset,
+  back,
 };
 
 OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
@@ -702,7 +712,9 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
     }
   }
   const int option_y = panel_top + row_gap * 5;
+  const int back_left = client.right - padding - MulDiv(64, static_cast<int>(dpi), 96);
   if (point.y >= option_y && point.y < option_y + row_gap) {
+    if (point.x >= back_left) return OverlayHitTarget::back;
     if (point.x < padding + MulDiv(86, static_cast<int>(dpi), 96)) return OverlayHitTarget::bold;
     if (point.x < padding + MulDiv(172, static_cast<int>(dpi), 96)) return OverlayHitTarget::italic;
     if (point.x < padding + MulDiv(270, static_cast<int>(dpi), 96)) return OverlayHitTarget::align_left;
@@ -810,6 +822,10 @@ void HandleOverlayClick(HWND window, POINT point) {
                    : target == OverlayHitTarget::theme_lagoon ? 2
                                                               : 1;
       WriteSetting(L"theme", state->theme);
+      RenderOverlay(window);
+      break;
+    case OverlayHitTarget::back:
+      state->show_settings = false;
       RenderOverlay(window);
       break;
     case OverlayHitTarget::reset:
@@ -1097,8 +1113,12 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     const bool themes_hit = hit_theme(0) == OverlayHitTarget::theme_midnight &&
         hit_theme(1) == OverlayHitTarget::theme_sky &&
         hit_theme(2) == OverlayHitTarget::theme_lagoon;
+    const int back_left = client.right - padding - MulDiv(64, static_cast<int>(dpi), 96);
+    const bool back_hit = HitTestOverlay(window, POINT{back_left + MulDiv(32, static_cast<int>(dpi), 96),
+                                                        panel_top + row_gap * 5 + row_gap / 2}) ==
+        OverlayHitTarget::back;
     DestroyWindow(window);
-    return themes_hit ? 0 : 5;
+    return themes_hit && back_hit ? 0 : 5;
   }
   if (managed_mode) {
     state.using_demo_lines = false;

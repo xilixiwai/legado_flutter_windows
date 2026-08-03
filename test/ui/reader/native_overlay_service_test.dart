@@ -8,6 +8,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues(<String, Object>{});
+  test('native overlay renders readable Chinese text with its palette', () async {
+    final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
+    if (!Platform.isWindows || executable == null || executable.isEmpty) {
+      return;
+    }
+
+    final result = await Process.run(executable, const ['--self-test-render']);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+  });
+
   test('native overlay play and stop controls emit expected actions', () async {
     final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
     if (!Platform.isWindows || executable == null || executable.isEmpty) {

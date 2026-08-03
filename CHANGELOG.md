@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+58] - 2026-08-03
+
+### Native overlay text compositing and settings readability
+
+- Replace direct GDI text painting into the layered bitmap with a glyph-mask compositor that blends every label into the premultiplied-alpha buffer using the active palette. This fixes the light/white text that remained unreadable on the Sky theme despite correct palette values.
+- Format fractional slider values explicitly to one decimal place, fixing the line-height label that rendered as values such as `1.500000`/`500000` instead of `1.5`.
+- Extend the Windows native smoke test to render Chinese glyphs through the new compositor, verify the formatted line-height value, and verify all three theme chips resolve to their intended hit targets alongside the Play and Stop controls.
+
 ## [0.10.10+57] - 2026-08-03
 
 ### Native overlay visual correction and control smoke test

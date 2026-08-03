@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,22 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues(<String, Object>{});
+  test('native overlay play and stop controls emit expected actions', () async {
+    final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
+    if (!Platform.isWindows || executable == null || executable.isEmpty) {
+      return;
+    }
+
+    final result = await Process.run(executable, const ['--self-test-actions']);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    final actions = const LineSplitter()
+        .convert(result.stdout.toString())
+        .map((line) => jsonDecode(line) as Map<String, dynamic>)
+        .map((event) => event['action'])
+        .toList();
+    expect(actions, <String>['tts_toggle', 'tts_stop']);
+  });
+
   test('正式原生悬浮窗可由阅读器服务启动并关闭', () async {
     final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
     if (!Platform.isWindows || executable == null || executable.isEmpty) {

@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+57] - 2026-08-03
+
+### Native overlay visual correction and control smoke test
+
+- Correct the BGRA packing used by the native layered-window bitmap. The previous channel order inverted red and blue, which made the Sky theme render as a warm cream color and its blue highlight as orange.
+- Retune the Sky palette for a calmer light-blue surface with navy text and a clear blue active sentence, preserving coherent contrast across the toolbar, body, highlight, and settings panel.
+- Add a compile-time pixel-packing assertion plus a Windows native control smoke test. The test uses the real hit-test/click path and verifies that the Play and Stop hit regions emit `tts_toggle` and `tts_stop`; the existing integration path still verifies companion startup, lyric delivery, and shutdown.
+
 ## [0.10.10+56] - 2026-08-03
 
 ### Native overlay visual consistency and playback control

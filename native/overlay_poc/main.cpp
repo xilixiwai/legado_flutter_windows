@@ -47,9 +47,9 @@ constexpr OverlayThemePalette kMidnightTheme{
     {43, 57, 78},
 };
 constexpr OverlayThemePalette kSkyTheme{
-    {226, 242, 255}, {207, 230, 248}, {38, 89, 126}, {24, 62, 91},
-    {5, 50, 80}, {24, 136, 211}, {154, 210, 245}, {108, 167, 207},
-    {190, 220, 242},
+    {234, 245, 255}, {215, 236, 251}, {28, 82, 122}, {24, 61, 87},
+    {7, 53, 82}, {23, 125, 195}, {187, 223, 248}, {119, 177, 215},
+    {202, 230, 248},
 };
 constexpr OverlayThemePalette kLagoonTheme{
     {18, 61, 81}, {24, 79, 102}, {180, 225, 234}, {221, 245, 248},
@@ -201,13 +201,18 @@ void PersistFrame(HWND window) {
   }
 }
 
-uint32_t PremultipliedColor(BYTE red, BYTE green, BYTE blue, BYTE alpha) {
+constexpr uint32_t PremultipliedColor(BYTE red, BYTE green, BYTE blue, BYTE alpha) {
   const uint32_t premultiplied_red = (static_cast<uint32_t>(red) * alpha) / 255U;
   const uint32_t premultiplied_green = (static_cast<uint32_t>(green) * alpha) / 255U;
   const uint32_t premultiplied_blue = (static_cast<uint32_t>(blue) * alpha) / 255U;
-  return (static_cast<uint32_t>(alpha) << 24U) | (premultiplied_blue << 16U) |
-         (premultiplied_green << 8U) | premultiplied_red;
+  // A 32-bit BI_RGB DIB is laid out in memory as BGRA. On little-endian
+  // Windows, the packed value must therefore be AARRGGBB, not AABBGGRR.
+  return (static_cast<uint32_t>(alpha) << 24U) | (premultiplied_red << 16U) |
+         (premultiplied_green << 8U) | premultiplied_blue;
 }
+
+static_assert(PremultipliedColor(0x12, 0x34, 0x56, 0xff) == 0xff123456U,
+              "BGRA pixel packing must preserve the intended RGB color");
 
 void FillRoundedRect(uint32_t* pixels, int width, int height, int radius, uint32_t color) {
   const int clamped_radius = std::min(radius, std::min(width, height) / 2);
@@ -955,6 +960,24 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   }
 
   const bool managed_mode = command_line != nullptr && wcsstr(command_line, L"--managed") != nullptr;
+  const bool action_self_test = command_line != nullptr &&
+      wcsstr(command_line, L"--self-test-actions") != nullptr;
+  if (action_self_test) {
+    // Exercise the real hit-test and click path without displaying a window.
+    // This is used by the Windows integration test to guard button routing.
+    RECT client{};
+    GetClientRect(window, &client);
+    const UINT dpi = GetDpiForWindow(window);
+    const int padding = MulDiv(18, static_cast<int>(dpi), 96);
+    const int button_width = OverlayToolbarButtonWidth(dpi);
+    const int controls_left = client.right - padding - button_width * 5;
+    const int button_center_y = MulDiv(kToolbarHeight, static_cast<int>(dpi), 192);
+    HandleOverlayClick(window, POINT{controls_left + button_width / 2, button_center_y});
+    HandleOverlayClick(window, POINT{controls_left + button_width + button_width / 2,
+                                     button_center_y});
+    DestroyWindow(window);
+    return 0;
+  }
   if (managed_mode) {
     state.using_demo_lines = false;
     state.lines.clear();

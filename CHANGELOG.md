@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+53] - 2026-08-03
+
+### Windows reader TTS crash containment
+
+- Confirm the reader crash is a process-level native `sherpa-onnx` ABI mismatch: the resolved Dart wrapper invokes TTS C API revision 27 while the packaged Windows DLL only supports revisions 1 through 17. Constructing `OfflineTts` terminates the process before Dart can write an exception log.
+- On Windows, automatically switch the unavailable local high-quality engine to the system TTS engine before reading starts, persist that safe selection, and log the reason. The reader TTS button therefore remains usable instead of terminating the application.
+- Keep the high-quality model configuration visible for later restoration after a verified matching native runtime is supplied; no user model files are deleted.
+
 ## [0.10.10+52] - 2026-08-03
 
 ### WebView reading stability and preload performance

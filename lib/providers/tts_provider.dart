@@ -726,11 +726,39 @@ class TtsProvider extends ChangeNotifier {
     if (_engineMode == TtsEngineMode.online) {
       await _speakOnline(text);
     } else if (_engineMode == TtsEngineMode.localHq) {
-      await _speakLocalHq(text);
+      if (shouldFallbackLocalHqOnWindows(
+        engineMode: _engineMode,
+        isWindows: Platform.isWindows,
+      )) {
+        await _fallbackFromUnavailableWindowsLocalHq(text);
+      } else {
+        await _speakLocalHq(text);
+      }
     } else {
-      // 本地系统模式
+      // System TTS mode.
       await _speakSystemTts(text);
     }
+  }
+
+  /// The packaged Windows DLL currently exposes an older TTS C API than the
+  /// resolved Dart wrapper. Creating OfflineTts aborts the whole process, so
+  /// it cannot be caught with a Dart try/catch. Keep reader TTS usable by
+  /// selecting the system engine until a matching runtime is shipped.
+  @visibleForTesting
+  static bool shouldFallbackLocalHqOnWindows({
+    required TtsEngineMode engineMode,
+    required bool isWindows,
+  }) => engineMode == TtsEngineMode.localHq && isWindows;
+
+  Future<void> _fallbackFromUnavailableWindowsLocalHq(String text) async {
+    LogHelper.error(
+      '[TTS] Windows local HQ runtime ABI mismatch; switched to system TTS to prevent process crash',
+    );
+    _engineMode = TtsEngineMode.local;
+    _ttsCompletedNaturally = false;
+    await _persistEngineSettings();
+    notifyListeners();
+    await _speakSystemTts(text);
   }
 
   Future<void> _speakSystemTts(String text) async {

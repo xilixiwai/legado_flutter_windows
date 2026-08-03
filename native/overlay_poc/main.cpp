@@ -83,6 +83,9 @@ struct OverlayState {
   bool is_playing = false;
   bool show_settings = false;
   bool controls_visible = false;
+  // 0 means no active slider; otherwise this stores OverlayHitTarget's value.
+  // Keep it integral because OverlayHitTarget is declared below this state type.
+  int active_slider = 0;
   double opacity = 0.92;
   double line_height = 1.5;
   bool is_bold = false;
@@ -351,7 +354,7 @@ bool TextRenderSmokeTest(HWND window) {
 }
 
 void FillPixelRect(uint32_t* pixels, int width, int height, int left, int top,
-                  int right, int bottom, uint32_t color) {
+                   int right, int bottom, uint32_t color) {
   left = std::clamp(left, 0, width);
   right = std::clamp(right, 0, width);
   top = std::clamp(top, 0, height);
@@ -364,8 +367,44 @@ void FillPixelRect(uint32_t* pixels, int width, int height, int left, int top,
   }
 }
 
+void FillRoundedPixelRect(uint32_t* pixels, int width, int height, int left, int top,
+                          int right, int bottom, int radius, uint32_t color) {
+  left = std::clamp(left, 0, width);
+  right = std::clamp(right, 0, width);
+  top = std::clamp(top, 0, height);
+  bottom = std::clamp(bottom, 0, height);
+  const int rect_width = right - left;
+  const int rect_height = bottom - top;
+  if (rect_width <= 0 || rect_height <= 0) return;
+  const int clamped_radius = std::min(radius, std::min(rect_width, rect_height) / 2);
+  const int radius_squared = clamped_radius * clamped_radius;
+  for (int y = top; y < bottom; ++y) {
+    for (int x = left; x < right; ++x) {
+      int dx = 0;
+      int dy = 0;
+      if (x < left + clamped_radius) dx = left + clamped_radius - x - 1;
+      else if (x >= right - clamped_radius) dx = x - (right - clamped_radius);
+      if (y < top + clamped_radius) dy = top + clamped_radius - y - 1;
+      else if (y >= bottom - clamped_radius) dy = y - (bottom - clamped_radius);
+      if (dx == 0 || dy == 0 || dx * dx + dy * dy <= radius_squared) {
+        pixels[static_cast<size_t>(y) * static_cast<size_t>(width) +
+               static_cast<size_t>(x)] = color;
+      }
+    }
+  }
+}
+
 int OverlayToolbarButtonWidth(UINT dpi) {
-  return MulDiv(54, static_cast<int>(dpi), 96);
+  // Five concise labels fit without turning the content window into a title bar.
+  return MulDiv(46, static_cast<int>(dpi), 96);
+}
+
+RECT OverlayControlBounds(int width, UINT dpi) {
+  const int padding = MulDiv(18, static_cast<int>(dpi), 96);
+  const int control_width = OverlayToolbarButtonWidth(dpi) * 5;
+  const int control_height = MulDiv(kToolbarHeight, static_cast<int>(dpi), 96);
+  return RECT{std::max(padding, width - padding - control_width), padding,
+              std::max(padding, width - padding), padding + control_height};
 }
 
 int OverlaySettingsHeight(UINT dpi) {
@@ -480,7 +519,6 @@ void RenderOverlay(HWND window) {
 
   const UINT dpi = GetDpiForWindow(window);
   const OverlayThemePalette& palette = ThemePalette(state->theme);
-  const int physical_toolbar_height = MulDiv(kToolbarHeight, static_cast<int>(dpi), 96);
   const int padding = MulDiv(18, static_cast<int>(dpi), 96);
   const int settings_height = state->show_settings ? OverlaySettingsHeight(dpi) : 0;
   const int body_font_size = std::clamp(state->font_size, 12, 48);
@@ -489,9 +527,9 @@ void RenderOverlay(HWND window) {
              static_cast<int>(dpi), 96),
       MulDiv(28, static_cast<int>(dpi), 96));
   const bool toolbar_visible = state->controls_visible && !state->show_settings;
-  const int toolbar_height = toolbar_visible ? physical_toolbar_height : 0;
-  const int available_height = std::max(
-      0, height - toolbar_height - settings_height - padding * 2);
+  // Controls are a transient overlay on top of the content, not a title bar.
+  // Keep the reading layout stable when the pointer enters or leaves the window.
+  const int available_height = std::max(0, height - settings_height - padding * 2);
   const int line_count = static_cast<int>(state->lines.size());
   const int line_box_height = line_height * 2;
   const int visible_lines = line_count == 0
@@ -517,42 +555,15 @@ void RenderOverlay(HWND window) {
   HFONT active_font = CreateOverlayFont(window, body_font_size + 1, FW_BOLD,
                                         state->is_italic);
 
-  if (toolbar_visible) {
-    const int button_width = OverlayToolbarButtonWidth(dpi);
-    const int button_count = 5;
-    const int controls_left = width - padding - button_width * button_count;
-    RECT title_bounds{padding, 0, std::max(padding, controls_left - 4), toolbar_height};
-    const std::wstring toolbar = state->always_on_top
-        ? L"LEGADO  |  \u542c\u4e66\u60ac\u6d6e\u7a97  |  \u5df2\u7f6e\u9876"
-        : L"LEGADO  |  \u542c\u4e66\u60ac\u6d6e\u7a97  |  \u666e\u901a\u7a97\u53e3";
-    DrawTextLine(pixels, width, height, toolbar, title_bounds, toolbar_font,
-                 palette.toolbar_text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-
-    const wchar_t* playback_label = state->is_playing ? L"\u6682\u505c" : L"\u64ad\u653e";
-    const wchar_t* toolbar_labels[] = {
-        playback_label, L"\u505c\u6b62", state->always_on_top ? L"\u5df2\u7f6e\u9876" : L"\u7f6e\u9876",
-        L"\u8bbe\u7f6e", L"\u5173\u95ed",
-    };
-    for (int index = 0; index < button_count; ++index) {
-      const int left = controls_left + index * button_width;
-      const bool selected = index == 0 && state->is_playing;
-      DrawTextLine(pixels, width, height, toolbar_labels[index],
-                   RECT{left, 0, left + button_width, toolbar_height}, toolbar_font,
-                   selected ? palette.active_text : palette.toolbar_text,
-                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
-  }
-
   if (line_count == 0) {
-    RECT empty_bounds{padding, toolbar_height + padding, width - padding,
-                      height - settings_height - padding};
+    RECT empty_bounds{padding, padding, width - padding, height - settings_height - padding};
     DrawTextLine(pixels, width, height, L"\u7b49\u5f85\u6717\u8bfb\u5185\u5bb9\u2026", empty_bounds,
                  normal_font, palette.body_text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   }
 
   for (int slot = 0; slot < visible_lines; ++slot) {
     const int line_index = first_line + slot;
-    const int top = toolbar_height + padding + slot * line_box_height;
+    const int top = padding + slot * line_box_height;
     RECT text_bounds{padding, top, width - padding, top + line_box_height};
     const bool active = line_index == state->active_line;
     if (active) {
@@ -565,6 +576,36 @@ void RenderOverlay(HWND window) {
     DrawTextLine(pixels, width, height, state->lines[static_cast<size_t>(line_index)], text_bounds,
                  active ? active_font : normal_font,
                  active ? palette.active_text : palette.body_text, format);
+  }
+
+  if (toolbar_visible) {
+    const RECT controls = OverlayControlBounds(width, dpi);
+    const int button_width = OverlayToolbarButtonWidth(dpi);
+    const int corner_radius = MulDiv(8, static_cast<int>(dpi), 96);
+    FillRoundedPixelRect(pixels, width, height, controls.left, controls.top,
+                         controls.right, controls.bottom, corner_radius,
+                         PremultipliedColor(palette.control_surface.red,
+                                            palette.control_surface.green,
+                                            palette.control_surface.blue, 250));
+    const wchar_t* playback_label = state->is_playing ? L"\u6682\u505c" : L"\u64ad\u653e";
+    const wchar_t* toolbar_labels[] = {
+        playback_label, L"\u505c\u6b62", L"\u7f6e\u9876", L"\u8bbe\u7f6e", L"\u5173\u95ed",
+    };
+    for (int index = 0; index < 5; ++index) {
+      const int left = controls.left + index * button_width;
+      const bool selected = (index == 0 && state->is_playing) ||
+                            (index == 2 && state->always_on_top);
+      if (selected) {
+        FillPixelRect(pixels, width, height, left + 2, controls.top + 3,
+                      left + button_width - 2, controls.bottom - 3,
+                      PremultipliedColor(palette.accent.red, palette.accent.green,
+                                         palette.accent.blue, 255));
+      }
+      DrawTextLine(pixels, width, height, toolbar_labels[index],
+                   RECT{left, controls.top, left + button_width, controls.bottom}, toolbar_font,
+                   selected ? palette.active_text : palette.toolbar_text,
+                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
   }
 
   if (state->show_settings) {
@@ -675,11 +716,11 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
   const UINT dpi = GetDpiForWindow(window);
   const int padding = MulDiv(18, static_cast<int>(dpi), 96);
   const int button_width = OverlayToolbarButtonWidth(dpi);
-  const int toolbar_height = MulDiv(kToolbarHeight, static_cast<int>(dpi), 96);
-  const int controls_left = client.right - padding - button_width * 5;
+  const RECT controls = OverlayControlBounds(client.right, dpi);
   if (state->controls_visible && !state->show_settings &&
-      point.y >= 0 && point.y < toolbar_height && point.x >= controls_left) {
-    const int index = (point.x - controls_left) / button_width;
+      point.x >= controls.left && point.x < controls.right &&
+      point.y >= controls.top && point.y < controls.bottom) {
+    const int index = (point.x - controls.left) / button_width;
     switch (index) {
       case 0: return OverlayHitTarget::play;
       case 1: return OverlayHitTarget::stop;
@@ -893,6 +934,11 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     }
     case WM_MOUSEMOVE: {
       OverlayState* state = StateFor(window);
+      if (state != nullptr && state->active_slider != 0) {
+        POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        ApplySliderValue(window, static_cast<OverlayHitTarget>(state->active_slider), point);
+        return 0;
+      }
       if (state != nullptr && !state->show_settings && !state->controls_visible) {
         state->controls_visible = true;
         RenderOverlay(window);
@@ -912,6 +958,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       }
       return 0;
     }
+    case WM_CAPTURECHANGED: {
+      OverlayState* state = StateFor(window);
+      if (state != nullptr && state->active_slider != 0) {
+        state->active_slider = 0;
+      }
+      return 0;
+    }
     case WM_NCHITTEST: {
       const LRESULT default_result = DefWindowProcW(window, message, wparam, lparam);
       if (default_result != HTCLIENT) {
@@ -923,7 +976,6 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       GetClientRect(window, &client);
       const UINT dpi = GetDpiForWindow(window);
       const int resize_grip = MulDiv(kResizeGrip, static_cast<int>(dpi), 96);
-      const int toolbar_height = MulDiv(kToolbarHeight, static_cast<int>(dpi), 96);
       const bool on_left = point.x < resize_grip;
       const bool on_right = point.x >= client.right - resize_grip;
       const bool on_top = point.y < resize_grip;
@@ -937,9 +989,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       if (on_top) return HTTOP;
       if (on_bottom) return HTBOTTOM;
       const OverlayState* state = StateFor(window);
-      if (state != nullptr && state->controls_visible && !state->show_settings &&
-          point.y < toolbar_height) {
-        return HitTestOverlay(window, point) == OverlayHitTarget::none ? HTCAPTION : HTCLIENT;
+      if (state != nullptr && state->controls_visible && !state->show_settings) {
+        const RECT controls = OverlayControlBounds(client.right, dpi);
+        if (point.x >= controls.left && point.x < controls.right &&
+            point.y >= controls.top && point.y < controls.bottom) {
+          return HTCLIENT;
+        }
+        // The unobstructed part of the control row remains a compact drag area.
+        if (point.y >= controls.top && point.y < controls.bottom) return HTCAPTION;
       }
       if (StateFor(window) != nullptr && StateFor(window)->show_settings &&
           point.y >= client.bottom - OverlaySettingsHeight(dpi)) {
@@ -947,8 +1004,28 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       }
       return HTCLIENT;
     }
-    case WM_LBUTTONUP: {
+    case WM_LBUTTONDOWN: {
+      OverlayState* state = StateFor(window);
       POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      const OverlayHitTarget target = HitTestOverlay(window, point);
+      if (state != nullptr && (target == OverlayHitTarget::opacity ||
+                               target == OverlayHitTarget::font_size ||
+                               target == OverlayHitTarget::line_height)) {
+        state->active_slider = static_cast<int>(target);
+        SetCapture(window);
+        ApplySliderValue(window, target, point);
+      }
+      return 0;
+    }
+    case WM_LBUTTONUP: {
+      OverlayState* state = StateFor(window);
+      POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      if (state != nullptr && state->active_slider != 0) {
+        ApplySliderValue(window, static_cast<OverlayHitTarget>(state->active_slider), point);
+        state->active_slider = 0;
+        if (GetCapture() == window) ReleaseCapture();
+        return 0;
+      }
       HandleOverlayClick(window, point);
       return 0;
     }
@@ -1122,18 +1199,28 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     const UINT dpi = GetDpiForWindow(window);
     const int padding = MulDiv(18, static_cast<int>(dpi), 96);
     const int button_width = OverlayToolbarButtonWidth(dpi);
-    const int controls_left = client.right - padding - button_width * 5;
-    const int button_center_y = MulDiv(kToolbarHeight, static_cast<int>(dpi), 192);
+    const RECT controls = OverlayControlBounds(client.right, dpi);
+    const int button_center_y = (controls.top + controls.bottom) / 2;
     const bool controls_hidden = HitTestOverlay(
-        window, POINT{controls_left + button_width / 2, button_center_y}) == OverlayHitTarget::none;
+        window, POINT{controls.left + button_width / 2, button_center_y}) == OverlayHitTarget::none;
     state.controls_visible = true;
-    HandleOverlayClick(window, POINT{controls_left + button_width / 2, button_center_y});
-    HandleOverlayClick(window, POINT{controls_left + button_width + button_width / 2,
+    HandleOverlayClick(window, POINT{controls.left + button_width / 2, button_center_y});
+    HandleOverlayClick(window, POINT{controls.left + button_width + button_width / 2,
                                      button_center_y});
     state.show_settings = true;
     const int settings_height = OverlaySettingsHeight(dpi);
     const int panel_top = client.bottom - settings_height;
     const int row_gap = MulDiv(30, static_cast<int>(dpi), 96);
+    const int slider_left = padding + MulDiv(58, static_cast<int>(dpi), 96);
+    const int slider_right = client.right - padding - MulDiv(56, static_cast<int>(dpi), 96);
+    const int opacity_y = panel_top + row_gap;
+    // Drive the actual pointer-message path: a setting must update before the
+    // mouse button is released, and capture must be cleared on release.
+    WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(slider_left, opacity_y));
+    WindowProc(window, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(slider_right, opacity_y));
+    const bool slider_live_updates = state.opacity > 0.99 && state.active_slider != 0;
+    WindowProc(window, WM_LBUTTONUP, 0, MAKELPARAM(slider_right, opacity_y));
+    const bool slider_release_clears_capture = state.active_slider == 0;
     const int theme_y = panel_top + row_gap * 4;
     const int theme_left = padding + MulDiv(44, static_cast<int>(dpi), 96);
     const int theme_chip_width = OverlayThemeChipWidth(dpi);
@@ -1150,7 +1237,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
                                                         panel_top + row_gap * 5 + row_gap / 2}) ==
         OverlayHitTarget::back;
     DestroyWindow(window);
-    return controls_hidden && themes_hit && back_hit ? 0 : 5;
+    return controls_hidden && themes_hit && back_hit && slider_live_updates &&
+        slider_release_clears_capture ? 0 : 5;
   }
   if (managed_mode) {
     state.using_demo_lines = false;

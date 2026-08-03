@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+61] - 2026-08-03
+
+### Native overlay compact controls and live adjustments
+
+- Replace the full-width hover title bar with a compact, rounded five-button control card in the upper-right corner. It overlays the listening text instead of reserving a row, so entering and leaving the overlay no longer shifts content or makes the window feel wider than the text area.
+- Keep a small unobstructed drag strip beside the compact controls, while playback, stop, topmost, settings, and close remain explicit client hit targets.
+- Make opacity, font-size, and line-height sliders apply on mouse down and throughout pointer drag with Windows mouse capture. Reading-surface opacity and text style now redraw immediately instead of waiting for mouse release.
+
 ## [0.10.10+60] - 2026-08-03
 
 ### Content-first native overlay controls

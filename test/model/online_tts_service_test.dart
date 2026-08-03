@@ -63,6 +63,27 @@ void main() {
     });
   });
 
+  group('OnlineTtsService Edge audio validation', () {
+    test('rejects tiny payloads before Media Foundation playback', () {
+      expect(
+        OnlineTtsService.isLikelyEdgeMp3AudioForTesting(
+          List<int>.filled(105, 0),
+        ),
+        isFalse,
+      );
+    });
+
+    test('accepts a complete MP3 frame header', () {
+      final bytes = List<int>.filled(144, 0);
+      bytes[0] = 0xff;
+      bytes[1] = 0xf3;
+      bytes[2] = 0x84;
+      bytes[3] = 0x00;
+
+      expect(OnlineTtsService.isLikelyEdgeMp3AudioForTesting(bytes), isTrue);
+    });
+  });
+
   group('OnlineTtsService Edge presets', () {
     test('creates built-in Yunxi preset without external endpoint', () {
       final presets = OnlineTtsService.createEdgeTtsPresets();

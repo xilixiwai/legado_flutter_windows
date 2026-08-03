@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+55] - 2026-08-03
+
+### Windows online TTS crash and overlay opacity
+
+- Confirm and mitigate the online TTS crash reported by Windows Error Reporting: the faulting module is `audioplayers_windows_plugin.dll` with access violation `0xC0000005` during Edge TTS segmented playback. Windows online TTS now plays a temporary `.mp3` file source instead of passing each network response through the plugin's unsafe in-memory byte-stream path.
+- Reject incomplete Edge audio payloads before playback (the failing session returned a 105-byte non-audio fragment), retry synthesis, and never send malformed bytes to Media Foundation. Segment completion subscription and source replacement are serialized, and the native source is allowed to finish releasing before the next segment starts.
+- Apply the lyrics overlay opacity at the layered-window level so the toolbar, controls, highlighted line, settings panel, and body share one transparent-window setting; rounded corners and visual highlights retain their intentional per-pixel shape.
+
 ## [0.10.10+54] - 2026-08-03
 
 ### Windows reader TTS native crash fix

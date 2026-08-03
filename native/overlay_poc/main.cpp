@@ -322,9 +322,13 @@ void RenderOverlay(HWND window) {
       ? 0
       : std::clamp(state->active_line - before, 0, line_count - visible_lines);
 
-  const BYTE background_alpha = static_cast<BYTE>(std::clamp(state->opacity, 0.3, 1.0) * 255.0);
+  // The configured opacity applies to the complete layered window, including
+  // the toolbar, controls, highlighted line, and settings panel. Per-pixel
+  // alpha remains for rounded corners and visual emphasis only.
+  const BYTE window_alpha = static_cast<BYTE>(
+      std::clamp(state->opacity, 0.3, 1.0) * 255.0);
   FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
-                  PremultipliedColor(17, 20, 29, background_alpha));
+                  PremultipliedColor(17, 20, 29, 255));
 
   HFONT toolbar_font = CreateOverlayFont(window, 11, FW_SEMIBOLD);
   HFONT normal_font = CreateOverlayFont(window, body_font_size,
@@ -381,7 +385,7 @@ void RenderOverlay(HWND window) {
   if (state->show_settings) {
     const int panel_top = height - settings_height;
     FillPixelRect(pixels, width, height, 0, panel_top, width, height,
-                  PremultipliedColor(28, 34, 48, 235));
+                  PremultipliedColor(28, 34, 48, 255));
     const int row_gap = MulDiv(30, static_cast<int>(dpi), 96);
     DrawSlider(pixels, width, height, memory, toolbar_font, L"\u900f\u660e\u5ea6",
                state->opacity, 0.3, 1.0, panel_top + row_gap, dpi);
@@ -409,7 +413,7 @@ void RenderOverlay(HWND window) {
   POINT destination{frame.left, frame.top};
   POINT source{0, 0};
   SIZE size{width, height};
-  BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+  BLENDFUNCTION blend{AC_SRC_OVER, 0, window_alpha, AC_SRC_ALPHA};
   UpdateLayeredWindow(window, screen, &destination, &size, memory, &source, 0, &blend,
                       ULW_ALPHA);
 

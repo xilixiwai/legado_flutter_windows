@@ -216,7 +216,15 @@ class OnlineTtsService {
               speed: speed,
               pitch: pitch,
             );
-            if (audio != null && audio.isNotEmpty) return audio;
+            if (audio != null && audio.isNotEmpty) {
+              if (_isLikelyEdgeMp3Audio(audio)) return audio;
+              lastError = FormatException(
+                'Edge returned an incomplete MP3 payload (${audio.length} bytes)',
+              );
+              LogHelper.warning(
+                '[OnlineTTS] Edge returned incomplete audio; retrying: ${audio.length} bytes',
+              );
+            }
           } on EdgeTtsDirectForbiddenException catch (e) {
             if (!retriedAfterClockSync) {
               retriedAfterClockSync = true;
@@ -315,6 +323,10 @@ class OnlineTtsService {
 
   static Uri buildEdgeUriForTesting(String connectionId, String secMsGec) {
     return _buildEdgeUri(connectionId, secMsGec);
+  }
+
+  static bool isLikelyEdgeMp3AudioForTesting(List<int> bytes) {
+    return _isLikelyEdgeMp3Audio(bytes);
   }
 
   static String generateEdgeSecMsGecForTesting(
@@ -495,6 +507,34 @@ class OnlineTtsService {
     } finally {
       await socket?.close();
     }
+  }
+
+  static bool _isLikelyEdgeMp3Audio(List<int> bytes) {
+    // Edge is configured for 24 kHz / 48 kbps MP3. A valid Layer III frame is
+    // at least 144 bytes, so tiny payloads are protocol fragments rather than
+    // playable audio. Never pass such payloads to the Windows Media Foundation
+    // byte-stream decoder because it can terminate the process natively.
+    if (bytes.length < 144) return false;
+    final scanEnd = (bytes.length - 3).clamp(0, 4096).toInt();
+    for (var index = 0; index < scanEnd; index++) {
+      if (bytes[index] != 0xff) continue;
+      final second = bytes[index + 1];
+      final third = bytes[index + 2];
+      final hasFrameSync = (second & 0xe0) == 0xe0;
+      final versionBits = (second >> 3) & 0x03;
+      final layerBits = (second >> 1) & 0x03;
+      final bitrateIndex = (third >> 4) & 0x0f;
+      final sampleRateIndex = (third >> 2) & 0x03;
+      if (hasFrameSync &&
+          versionBits != 0x01 &&
+          layerBits != 0 &&
+          bitrateIndex != 0 &&
+          bitrateIndex != 0x0f &&
+          sampleRateIndex != 0x03) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static Future<WebSocket> _connectEdgeWebSocket(Uri uri, String muid) async {

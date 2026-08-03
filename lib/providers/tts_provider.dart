@@ -174,6 +174,8 @@ class TtsProvider extends ChangeNotifier {
   String? _currentOnlineEngine;
   OnlineTtsEngine? _currentOnlineEngineConfig;
   AudioPlayer? _audioPlayer;
+  Directory? _onlineAudioTempDirectory;
+  final Set<String> _onlineAudioTempFiles = <String>{};
 
   // === 本地高质模式 (sherpa_onnx) ===
   bool _offlineHqReady = false;
@@ -852,7 +854,9 @@ class TtsProvider extends ChangeNotifier {
     }
 
     _audioPlayer ??= AudioPlayer();
-    await _audioPlayer!.setReleaseMode(ReleaseMode.stop);
+    // Release each completed Media Foundation source before switching to the
+    // next online segment. This prevents overlapping native source lifetimes.
+    await _audioPlayer!.setReleaseMode(ReleaseMode.release);
 
     final preloadTasks = <int, Future<List<int>?>>{};
     const preloadWindow = 2;
@@ -921,6 +925,7 @@ class TtsProvider extends ChangeNotifier {
         final shouldContinue = await _playOnlineSegment(
           Uint8List.fromList(audioBytes),
           myGen,
+          index,
         );
         if (!shouldContinue) return;
 
@@ -965,29 +970,109 @@ class TtsProvider extends ChangeNotifier {
     return result;
   }
 
-  Future<bool> _playOnlineSegment(Uint8List audioBytes, int generation) async {
+  @visibleForTesting
+  static bool shouldUseFileSourceForOnlineTts({required bool isWindows}) {
+    return isWindows;
+  }
+
+  Future<Source> _createOnlineAudioSource(
+    Uint8List audioBytes,
+    int generation,
+    int index,
+  ) async {
+    if (!shouldUseFileSourceForOnlineTts(isWindows: Platform.isWindows)) {
+      return BytesSource(audioBytes);
+    }
+
+    final directory = _onlineAudioTempDirectory ??=
+        await _createOnlineAudioTempDirectory();
+    final file = File(
+      '${directory.path}${Platform.pathSeparator}online-$generation-$index.mp3',
+    );
+    await file.writeAsBytes(audioBytes, flush: true);
+    _onlineAudioTempFiles.add(file.path);
+    LogHelper.info(
+      '[TTS][Online] Windows file source ready: index=$index, bytes=${audioBytes.length}',
+    );
+    return DeviceFileSource(file.path);
+  }
+
+  Future<Directory> _createOnlineAudioTempDirectory() async {
+    final directory = Directory(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}legado-online-tts',
+    );
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    return directory;
+  }
+
+  Future<void> _clearOnlineAudioTempFiles() async {
+    final paths = List<String>.from(_onlineAudioTempFiles);
+    _onlineAudioTempFiles.clear();
+    for (final path in paths) {
+      try {
+        final file = File(path);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (error) {
+        LogHelper.warning(
+          '[TTS][Online] Failed to delete temp audio',
+          error: error,
+        );
+      }
+    }
+  }
+
+  Future<bool> _playOnlineSegment(
+    Uint8List audioBytes,
+    int generation,
+    int index,
+  ) async {
     if (_state == TtsState.stopped || generation != _speakGeneration) {
       return false;
     }
 
-    _sentenceCompleter = Completer<void>();
-    await _playerCompleteSub?.cancel();
-    _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
-      if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-        _sentenceCompleter!.complete();
-      }
-    });
-
     try {
+      // Stop and detach the prior completion listener before registering the
+      // next segment. Otherwise a delayed completion from the old Media
+      // Foundation source can complete the new segment prematurely.
       await _audioPlayer!.stop();
-      await _audioPlayer!.setSource(BytesSource(audioBytes));
+      await _playerCompleteSub?.cancel();
+
+      final completion = Completer<void>();
+      _sentenceCompleter = completion;
+      _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
+        if (!completion.isCompleted) {
+          completion.complete();
+        }
+      });
+
+      final source = await _createOnlineAudioSource(
+        audioBytes,
+        generation,
+        index,
+      );
+      await _audioPlayer!.setSource(source);
       _state = TtsState.playing;
       notifyListeners();
       await _audioPlayer!.resume();
-      await _sentenceCompleter!.future;
+      await completion.future;
+
+      // audioplayers_windows emits the completion event before its native
+      // release handler has fully returned. Let that handler release the old
+      // Media Foundation source before installing the following one.
+      if (Platform.isWindows) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       return _state != TtsState.stopped && generation == _speakGeneration;
     } catch (e, stackTrace) {
-      LogHelper.error('[TTS] 在线模式音频播放异常', error: e, stackTrace: stackTrace);
+      LogHelper.error(
+        '[TTS] Online audio playback failed',
+        error: e,
+        stackTrace: stackTrace,
+      );
       if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
         _sentenceCompleter!.complete();
       }
@@ -1348,6 +1433,7 @@ class TtsProvider extends ChangeNotifier {
       if (_audioPlayer != null) {
         await _audioPlayer!.stop();
       }
+      await _clearOnlineAudioTempFiles();
       // 只在系统语音模式下调用 flutter_tts，避免 localHq/online 时多余
       // native 调用导致 Windows 崩溃
       if (_engineMode == TtsEngineMode.local) {
@@ -1614,6 +1700,7 @@ class TtsProvider extends ChangeNotifier {
       } catch (_) {}
       _audioPlayer = null;
     }
+    unawaited(_clearOnlineAudioTempFiles());
     // 取消播放完成监听器
     try {
       _playerCompleteSub?.cancel();

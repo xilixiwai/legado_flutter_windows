@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+54] - 2026-08-03
+
+### Windows reader TTS native crash fix
+
+- Fix the direct Windows `flutter_tts` native crash when the reader starts a new system-TTS session: with `awaitSpeakCompletion` enabled, the plugin called `stop()` before the first `speak()` and dereferenced an empty native result pointer. The plugin is now vendored at `third_party/flutter_tts` and safely completes a pending result only when one exists.
+- Clear the pending native completion result after success or cancellation so subsequent stop/completion events cannot complete the same Flutter method result twice. Native synthesis errors are returned to Dart through the existing TTS error callback instead of escaping the coroutine.
+- Add persistent reader/TTS start-stage markers (button, text assembly, voice loading, stop, speak) so any remaining native fault can be localized from `logs/legado-runtime.log`.
+
 ## [0.10.10+53] - 2026-08-03
 
 ### Windows reader TTS crash containment

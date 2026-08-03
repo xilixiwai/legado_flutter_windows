@@ -1559,8 +1559,11 @@ class TtsProvider extends ChangeNotifier {
     _isSpeaking = true;
 
     try {
+      LogHelper.info('[TTS] speakText before stop');
       await stop();
+      LogHelper.info('[TTS] speakText after stop; before speak');
       await speak(text);
+      LogHelper.info('[TTS] speakText after speak');
     } catch (e, stackTrace) {
       LogHelper.error(
         '[TTS] speakText start failed',

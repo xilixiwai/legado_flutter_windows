@@ -3552,24 +3552,57 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 朗读从当前页到本章末尾
   void _startTts() {
+    LogHelper.info(
+      '[Reader][TTS] start button pressed: chapter=$_currentChapterIndex, page=$_currentPageIndex, pages=${_pages.length}',
+    );
     unawaited(_startTtsSafely());
   }
 
   Future<void> _startTtsSafely() async {
-    if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) return;
-    if (_pages.isEmpty || _currentPageIndex >= _pages.length) return;
+    LogHelper.info('[Reader][TTS] start task entered');
+    if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) {
+      LogHelper.warning(
+        '[Reader][TTS] start skipped: invalid chapter index=$_currentChapterIndex, count=$_chapterCount',
+      );
+      return;
+    }
+    if (_pages.isEmpty || _currentPageIndex >= _pages.length) {
+      LogHelper.warning(
+        '[Reader][TTS] start skipped: invalid page index=$_currentPageIndex, pages=${_pages.length}',
+      );
+      return;
+    }
 
     try {
+      final pageCount = _pages.length - _currentPageIndex;
+      LogHelper.info(
+        '[Reader][TTS] assembling text: remainingPages=$pageCount',
+      );
       final text = _pages
           .sublist(_currentPageIndex)
           .map((p) => p.pageText)
           .join('\n');
-      if (text.trim().isEmpty) return;
+      LogHelper.info(
+        '[Reader][TTS] text assembled: remainingPages=$pageCount, chars=${text.length}',
+      );
+      if (text.trim().isEmpty) {
+        LogHelper.warning(
+          '[Reader][TTS] start skipped: assembled text is empty',
+        );
+        return;
+      }
+      LogHelper.info('[Reader][TTS] before hide menu');
       _hideMenu();
       if (_ttsProvider.availableVoices.isEmpty) {
+        LogHelper.info('[Reader][TTS] before load voices');
         await _ttsProvider.loadVoices();
+        LogHelper.info(
+          '[Reader][TTS] voices loaded: count=${_ttsProvider.availableVoices.length}',
+        );
       }
+      LogHelper.info('[Reader][TTS] before speakText');
       await _ttsProvider.speakText(text);
+      LogHelper.info('[Reader][TTS] speakText returned');
     } catch (error, stackTrace) {
       LogHelper.error(
         '[Reader][TTS] start from page failed',

@@ -12,7 +12,9 @@ void main() {
 
   test('悬浮窗字体样式可保存并恢复', () async {
     const expected = LyricsOverlayTextStyle(
-      opacity: 0.76,
+      opacity: 0.70,
+      contentOpacity: 0.82,
+      backgroundOpacity: 0.58,
       fontSize: 42.0,
       lineHeight: 1.9,
       isBold: true,
@@ -25,12 +27,44 @@ void main() {
     final actual = await LyricsOverlayPreferences.loadTextStyle();
 
     expect(actual.opacity, expected.opacity);
+    expect(actual.contentOpacity, expected.contentOpacity);
+    expect(actual.backgroundOpacity, expected.backgroundOpacity);
     expect(actual.fontSize, expected.fontSize);
     expect(actual.lineHeight, expected.lineHeight);
     expect(actual.isBold, isTrue);
     expect(actual.isItalic, isTrue);
     expect(actual.textAlign, TextAlign.left);
     expect(actual.alwaysOnTop, isFalse);
+  });
+
+  test('旧版整体透明度会迁移为相同的内容和背景透明度', () async {
+    SharedPreferences.setMockInitialValues({'lyrics_overlay_opacity': 0.64});
+
+    final actual = await LyricsOverlayPreferences.loadTextStyle();
+
+    expect(actual.opacity, 0.64);
+    expect(actual.contentOpacity, 0.64);
+    expect(actual.backgroundOpacity, 0.64);
+  });
+
+  test('整体透明度更新会重新联动内容和背景', () {
+    const style = LyricsOverlayTextStyle(
+      opacity: 0.7,
+      contentOpacity: 0.8,
+      backgroundOpacity: 0.6,
+      fontSize: 16,
+      lineHeight: 1.5,
+      isBold: false,
+      isItalic: false,
+      textAlign: TextAlign.center,
+      alwaysOnTop: true,
+    );
+
+    final linked = style.copyWith(opacity: 0.48);
+
+    expect(linked.opacity, 0.48);
+    expect(linked.contentOpacity, 0.48);
+    expect(linked.backgroundOpacity, 0.48);
   });
 
   test('悬浮窗窗口尺寸会限制在安全范围内', () async {

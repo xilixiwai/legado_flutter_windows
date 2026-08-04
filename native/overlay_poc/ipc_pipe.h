@@ -41,6 +41,10 @@ struct OverlayPipeCommand {
   bool playing = false;
   bool has_opacity = false;
   double opacity = 0.92;
+  bool has_content_opacity = false;
+  double content_opacity = 0.92;
+  bool has_background_opacity = false;
+  double background_opacity = 0.92;
   bool has_line_height = false;
   double line_height = 1.5;
   bool has_bold = false;
@@ -66,8 +70,10 @@ class OverlayPipeServer {
   void SendFrameChanged(const RECT& frame);
   void SendInteraction(const wchar_t* action, bool value);
   void SendAction(const wchar_t* action);
-  void SendStyleChanged(double opacity, double font_size, double line_height,
-                        bool bold, bool italic, int text_align, bool always_on_top);
+  void SendStyleChanged(double opacity, double content_opacity,
+                        double background_opacity, double font_size,
+                        double line_height, bool bold, bool italic,
+                        int text_align, bool always_on_top);
   void SendClosed(const wchar_t* reason);
 
  private:

@@ -27,6 +27,8 @@ abstract final class LyricsOverlayPreferences {
   static const _frameWidthKey = 'lyrics_overlay_frame_width';
   static const _frameHeightKey = 'lyrics_overlay_frame_height';
   static const _opacityKey = 'lyrics_overlay_opacity';
+  static const _contentOpacityKey = 'lyrics_overlay_content_opacity';
+  static const _backgroundOpacityKey = 'lyrics_overlay_background_opacity';
   static const _fontSizeKey = 'lyrics_overlay_font_size';
   static const _lineHeightKey = 'lyrics_overlay_line_height';
   static const _fontBoldKey = 'lyrics_overlay_font_bold';
@@ -72,8 +74,25 @@ abstract final class LyricsOverlayPreferences {
 
   static Future<LyricsOverlayTextStyle> loadTextStyle() async {
     final prefs = await SharedPreferences.getInstance();
+    final legacyOpacity = _readDouble(prefs, _opacityKey, 0.92, 0.3, 1.0);
+    final contentOpacity = _readDouble(
+      prefs,
+      _contentOpacityKey,
+      legacyOpacity,
+      0.3,
+      1.0,
+    );
+    final backgroundOpacity = _readDouble(
+      prefs,
+      _backgroundOpacityKey,
+      legacyOpacity,
+      0.3,
+      1.0,
+    );
     return LyricsOverlayTextStyle(
-      opacity: _readDouble(prefs, _opacityKey, 0.92, 0.3, 1.0),
+      opacity: (contentOpacity + backgroundOpacity) / 2,
+      contentOpacity: contentOpacity,
+      backgroundOpacity: backgroundOpacity,
       fontSize: _readDouble(prefs, _fontSizeKey, 16.0, 12.0, 48.0),
       lineHeight: _readDouble(prefs, _lineHeightKey, 1.5, 1.15, 2.2),
       isBold: prefs.getBool(_fontBoldKey) ?? false,
@@ -87,6 +106,8 @@ abstract final class LyricsOverlayPreferences {
     final prefs = await SharedPreferences.getInstance();
     await Future.wait([
       prefs.setDouble(_opacityKey, style.opacity),
+      prefs.setDouble(_contentOpacityKey, style.contentOpacity),
+      prefs.setDouble(_backgroundOpacityKey, style.backgroundOpacity),
       prefs.setDouble(_fontSizeKey, style.fontSize),
       prefs.setDouble(_lineHeightKey, style.lineHeight),
       prefs.setBool(_fontBoldKey, style.isBold),
@@ -120,15 +141,21 @@ abstract final class LyricsOverlayPreferences {
 class LyricsOverlayTextStyle {
   const LyricsOverlayTextStyle({
     required this.opacity,
+    double? contentOpacity,
+    double? backgroundOpacity,
     required this.fontSize,
     required this.lineHeight,
     required this.isBold,
     required this.isItalic,
     required this.textAlign,
     required this.alwaysOnTop,
-  });
+  }) : contentOpacity = contentOpacity ?? opacity,
+       backgroundOpacity = backgroundOpacity ?? opacity;
 
+  /// 折叠状态下“整体透明度”滑杆的值。
   final double opacity;
+  final double contentOpacity;
+  final double backgroundOpacity;
   final double fontSize;
   final double lineHeight;
   final bool isBold;
@@ -138,6 +165,8 @@ class LyricsOverlayTextStyle {
 
   LyricsOverlayTextStyle copyWith({
     double? opacity,
+    double? contentOpacity,
+    double? backgroundOpacity,
     double? fontSize,
     double? lineHeight,
     bool? isBold,
@@ -145,8 +174,13 @@ class LyricsOverlayTextStyle {
     TextAlign? textAlign,
     bool? alwaysOnTop,
   }) {
+    final nextContentOpacity = contentOpacity ?? opacity ?? this.contentOpacity;
+    final nextBackgroundOpacity =
+        backgroundOpacity ?? opacity ?? this.backgroundOpacity;
     return LyricsOverlayTextStyle(
-      opacity: opacity ?? this.opacity,
+      opacity: opacity ?? (nextContentOpacity + nextBackgroundOpacity) / 2,
+      contentOpacity: nextContentOpacity,
+      backgroundOpacity: nextBackgroundOpacity,
       fontSize: fontSize ?? this.fontSize,
       lineHeight: lineHeight ?? this.lineHeight,
       isBold: isBold ?? this.isBold,
@@ -388,6 +422,8 @@ class LyricsOverlayService {
         'style': {
           'fontSize': textStyle.fontSize.round().clamp(12, 48),
           'opacity': textStyle.opacity,
+          'contentOpacity': textStyle.contentOpacity,
+          'backgroundOpacity': textStyle.backgroundOpacity,
           'lineHeight': textStyle.lineHeight,
           'bold': textStyle.isBold,
           'italic': textStyle.isItalic,
@@ -590,6 +626,10 @@ class LyricsOverlayService {
   static LyricsOverlayTextStyle? _decodeNativeStyle(Object? value) {
     if (value is! Map) return null;
     final opacity = (value['opacity'] as num?)?.toDouble();
+    final contentOpacity =
+        (value['contentOpacity'] as num?)?.toDouble() ?? opacity;
+    final backgroundOpacity =
+        (value['backgroundOpacity'] as num?)?.toDouble() ?? opacity;
     final fontSize = (value['fontSize'] as num?)?.toDouble();
     final lineHeight = (value['lineHeight'] as num?)?.toDouble();
     final bold = value['bold'];
@@ -598,6 +638,10 @@ class LyricsOverlayService {
     final alwaysOnTop = value['alwaysOnTop'];
     if (opacity == null ||
         !opacity.isFinite ||
+        contentOpacity == null ||
+        !contentOpacity.isFinite ||
+        backgroundOpacity == null ||
+        !backgroundOpacity.isFinite ||
         fontSize == null ||
         !fontSize.isFinite ||
         lineHeight == null ||
@@ -609,7 +653,11 @@ class LyricsOverlayService {
       return null;
     }
     return LyricsOverlayTextStyle(
-      opacity: opacity.clamp(0.3, 1.0).toDouble(),
+      opacity: ((contentOpacity + backgroundOpacity) / 2)
+          .clamp(0.3, 1.0)
+          .toDouble(),
+      contentOpacity: contentOpacity.clamp(0.3, 1.0).toDouble(),
+      backgroundOpacity: backgroundOpacity.clamp(0.3, 1.0).toDouble(),
       fontSize: fontSize.clamp(12.0, 48.0).toDouble(),
       lineHeight: lineHeight.clamp(1.15, 2.2).toDouble(),
       isBold: bold,
@@ -638,6 +686,8 @@ class LyricsOverlayService {
       await LyricsOverlayPreferences.saveTextStyle(style);
       _logOverlayDebug(
         '[NativeOverlay] settings synced: opacity=${style.opacity.toStringAsFixed(2)}, '
+        'content=${style.contentOpacity.toStringAsFixed(2)}, '
+        'background=${style.backgroundOpacity.toStringAsFixed(2)}, '
         'font=${style.fontSize.toStringAsFixed(0)}, line=${style.lineHeight.toStringAsFixed(2)}',
       );
     } catch (error) {
@@ -761,6 +811,9 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
   bool _isClosing = false;
   bool _closeNotificationSent = false;
   double _opacity = LyricsOverlayTextStyle.defaults.opacity;
+  double _contentOpacity = LyricsOverlayTextStyle.defaults.contentOpacity;
+  double _backgroundOpacity = LyricsOverlayTextStyle.defaults.backgroundOpacity;
+  bool _showOpacityDetails = false;
   double _fontSize = LyricsOverlayTextStyle.defaults.fontSize;
   double _lineHeight = LyricsOverlayTextStyle.defaults.lineHeight;
   bool _isBold = LyricsOverlayTextStyle.defaults.isBold;
@@ -792,6 +845,8 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
       setState(() {
         _frame = frame;
         _opacity = textStyle.opacity;
+        _contentOpacity = textStyle.contentOpacity;
+        _backgroundOpacity = textStyle.backgroundOpacity;
         _fontSize = textStyle.fontSize;
         _lineHeight = textStyle.lineHeight;
         _isBold = textStyle.isBold;
@@ -910,6 +965,8 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
 
   LyricsOverlayTextStyle get _textStyle => LyricsOverlayTextStyle(
     opacity: _opacity,
+    contentOpacity: _contentOpacity,
+    backgroundOpacity: _backgroundOpacity,
     fontSize: _fontSize,
     lineHeight: _lineHeight,
     isBold: _isBold,
@@ -1016,20 +1073,30 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Opacity(
-              opacity: _opacity,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [_bgColor1, _bgColor2],
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Opacity(
+                  opacity: _backgroundOpacity,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [_bgColor1, _bgColor2],
+                      ),
+                    ),
                   ),
                 ),
-                child: Column(
+                Column(
                   children: [
                     _buildTitleBar(),
-                    Expanded(child: _buildContent()),
+                    Expanded(
+                      child: Opacity(
+                        opacity: _contentOpacity,
+                        child: _buildContent(),
+                      ),
+                    ),
                     if (_showSettings)
                       Flexible(
                         fit: FlexFit.loose,
@@ -1037,7 +1104,7 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
                       ),
                   ],
                 ),
-              ),
+              ],
             ),
           ),
           Positioned(right: 3, bottom: 3, child: _buildResizeHandle()),
@@ -1266,11 +1333,62 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
               min: 0.3,
               max: 1.0,
               display: '${(_opacity * 100).round()}%',
+              labelTrailing: IconButton(
+                tooltip: _showOpacityDetails ? '收起分别调节' : '展开分别调节',
+                onPressed: () =>
+                    setState(() => _showOpacityDetails = !_showOpacityDetails),
+                icon: Icon(
+                  _showOpacityDetails
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                  size: 16,
+                ),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 18,
+                  height: 24,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
               onChanged: (value) {
-                setState(() => _opacity = value);
+                setState(() {
+                  _opacity = value;
+                  _contentOpacity = value;
+                  _backgroundOpacity = value;
+                });
                 _saveTextStyle();
               },
             ),
+            if (_showOpacityDetails) ...[
+              _buildSliderRow(
+                label: '内容',
+                value: _contentOpacity,
+                min: 0.3,
+                max: 1.0,
+                display: '${(_contentOpacity * 100).round()}%',
+                onChanged: (value) {
+                  setState(() {
+                    _contentOpacity = value;
+                    _opacity = (_contentOpacity + _backgroundOpacity) / 2;
+                  });
+                  _saveTextStyle();
+                },
+              ),
+              _buildSliderRow(
+                label: '背景',
+                value: _backgroundOpacity,
+                min: 0.3,
+                max: 1.0,
+                display: '${(_backgroundOpacity * 100).round()}%',
+                onChanged: (value) {
+                  setState(() {
+                    _backgroundOpacity = value;
+                    _opacity = (_contentOpacity + _backgroundOpacity) / 2;
+                  });
+                  _saveTextStyle();
+                },
+              ),
+            ],
             _buildSliderRow(
               label: '字号',
               value: _fontSize,
@@ -1327,6 +1445,8 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
                     final defaults = LyricsOverlayTextStyle.defaults;
                     setState(() {
                       _opacity = defaults.opacity;
+                      _contentOpacity = defaults.contentOpacity;
+                      _backgroundOpacity = defaults.backgroundOpacity;
                       _fontSize = defaults.fontSize;
                       _lineHeight = defaults.lineHeight;
                       _isBold = defaults.isBold;
@@ -1379,14 +1499,22 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
     required double max,
     required String display,
     required ValueChanged<double> onChanged,
+    Widget? labelTrailing,
   }) {
     return Row(
       children: [
         SizedBox(
-          width: 40,
-          child: Text(
-            label,
-            style: const TextStyle(color: _textSecondary, fontSize: 11),
+          width: 58,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(color: _textSecondary, fontSize: 11),
+                ),
+              ),
+              ?labelTrailing,
+            ],
           ),
         ),
         Expanded(

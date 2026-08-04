@@ -295,12 +295,15 @@ void OverlayPipeServer::SendAction(const wchar_t* action) {
                EscapeJson(std::wstring(action)) + L"\"}");
 }
 
-void OverlayPipeServer::SendStyleChanged(double opacity, double font_size,
+void OverlayPipeServer::SendStyleChanged(double opacity, double content_opacity,
+                                         double background_opacity, double font_size,
                                          double line_height, bool bold,
                                          bool italic, int text_align, bool always_on_top) {
   if (!client_events_enabled_.load()) return;
   SendJsonLine(std::wstring(L"{\"version\":1,\"type\":\"styleChanged\",\"style\":{") +
                L"\"opacity\":" + std::to_wstring(opacity) +
+               L",\"contentOpacity\":" + std::to_wstring(content_opacity) +
+               L",\"backgroundOpacity\":" + std::to_wstring(background_opacity) +
                L",\"fontSize\":" + std::to_wstring(font_size) +
                L",\"lineHeight\":" + std::to_wstring(line_height) +
                L",\"bold\":" + (bold ? L"true" : L"false") +
@@ -525,6 +528,10 @@ void OverlayPipeServer::HandleLine(const std::wstring& line) {
     command->has_font_size = FindInteger(line, L"fontSize", &command->font_size);
     command->has_always_on_top = FindBoolean(line, L"alwaysOnTop", &command->always_on_top);
     command->has_opacity = FindDouble(line, L"opacity", &command->opacity);
+    command->has_content_opacity =
+        FindDouble(line, L"contentOpacity", &command->content_opacity);
+    command->has_background_opacity =
+        FindDouble(line, L"backgroundOpacity", &command->background_opacity);
     command->has_line_height = FindDouble(line, L"lineHeight", &command->line_height);
     command->has_bold = FindBoolean(line, L"bold", &command->bold);
     command->has_italic = FindBoolean(line, L"italic", &command->italic);

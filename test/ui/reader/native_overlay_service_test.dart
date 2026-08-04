@@ -51,6 +51,8 @@ void main() {
     expect(styleEvents, isNotEmpty);
     final lastStyle = styleEvents.last['style'] as Map<String, dynamic>;
     expect(lastStyle['opacity'], closeTo(1.0, 0.01));
+    expect(lastStyle['contentOpacity'], closeTo(1.0, 0.01));
+    expect(lastStyle['backgroundOpacity'], closeTo(1.0, 0.01));
   });
 
   test(

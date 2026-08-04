@@ -2,6 +2,16 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+68] - 2026-08-04
+
+### Linked and independent native-overlay opacity controls
+
+- Keep the compact opacity slider linked by default: dragging it updates reading content and the overlay background together.
+- Add an expand/collapse control beside the opacity row. Expanded settings expose independent Content and Background opacity sliders without disturbing the existing compact settings layout.
+- Persist both values separately, migrate older single-opacity preferences automatically, and keep the existing IPC field compatible with older native clients.
+- Apply content opacity to lyric text and background opacity to the reading surface while keeping toolbar and settings controls readable.
+- Add regression coverage for preference migration, linked updates, native IPC style fields, and the real Windows overlay interaction path.
+
 ## [0.10.10+67] - 2026-08-04
 
 ### Precise background-image opacity and smoother chapter scrolling

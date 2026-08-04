@@ -2,6 +2,15 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+67] - 2026-08-04
+
+### Precise background-image opacity and smoother chapter scrolling
+
+- Replace the coarse background-image opacity readout with an editable integer percentage field. Values such as 49% and 51% can now be entered directly, the slider moves in one-percent steps, and every valid edit updates the reading background preview immediately.
+- Keep asynchronously preloaded next-chapter content out of the stationary short-page view so a chapter title no longer appears suddenly after loading. The cached preview is still reused as soon as scrolling begins.
+- Add a 48-pixel visual break at chapter boundaries while preserving compact continuous stacking between pages in the same chapter. Forward and backward scroll thresholds use the same boundary extent, preventing a snap when the chapter turn is committed.
+- Add widget regression coverage for exact percentage input, input clamping, hidden idle chapter previews, and chapter-boundary scroll spacing.
+
 ## [0.10.10+66] - 2026-08-04
 
 ### Seamless TTS engine handoff

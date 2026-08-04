@@ -51,6 +51,7 @@ import '../../model/text_search_service.dart';
 import '../../utils/source_variable_utils.dart';
 import 'tts_control_bar.dart';
 import 'lyrics_overlay.dart';
+import 'widgets/percentage_slider_row.dart';
 import '../source/book_source_login_page.dart';
 
 // 顶层跟踪函数，供 _quickInitInIsolate（顶层函数） 使用
@@ -5357,17 +5358,18 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         if (_backgroundImagePath != null) ...[
           const SizedBox(height: 12),
           _buildSettingGroup([
-            _buildSliderRow(
+            PercentageSliderRow(
               label: '图片透明',
               value: _backgroundImageOpacity,
               min: 0.25,
               max: _backgroundColor == Colors.transparent
                   ? 1.0
                   : ReaderDefaults.backgroundImageMaxReadableOpacity,
-              divisions: _backgroundColor == Colors.transparent ? 15 : 10,
-              display: (v) => '${(v * 100).round()}%',
-              debouncePreview: false,
-              onChanged: (v) => setState(() => _backgroundImageOpacity = v),
+              inputKey: const ValueKey('backgroundImageOpacityInput'),
+              onChanged: (value) {
+                setState(() => _backgroundImageOpacity = value);
+                _notifyPreview(debounce: false);
+              },
             ),
           ]),
         ],

@@ -14,11 +14,20 @@ import 'package:url_launcher/url_launcher.dart';
 typedef BoundaryPageResolver = Future<TextPage?> Function();
 typedef PageTurnCallback = FutureOr<void> Function();
 
+const double _chapterBoundarySpacing = 48;
+
 double _pageContentHeight(TextPage page) {
   return page.lines.fold<double>(
     0,
     (height, line) => height + line.topSpacing + line.lineHeight,
   );
+}
+
+double _scrollPageExtent(TextPage page, TextPage adjacentPage) {
+  final chapterSpacing = page.chapterIndex == adjacentPage.chapterIndex
+      ? 0.0
+      : _chapterBoundarySpacing;
+  return _pageContentHeight(page) + chapterSpacing;
 }
 
 double _stackedScrollPageOffset({
@@ -28,8 +37,8 @@ double _stackedScrollPageOffset({
   required bool isForward,
 }) {
   return isForward
-      ? _pageContentHeight(fromPage) - offset
-      : -_pageContentHeight(toPage) - offset;
+      ? _scrollPageExtent(fromPage, toPage) - offset
+      : -_scrollPageExtent(toPage, fromPage) - offset;
 }
 
 class ReadView extends StatefulWidget {
@@ -300,17 +309,17 @@ class _ReadViewState extends State<ReadView>
       _scrollVisualOffset = 0;
     }
 
-    final currentPageHeight = _pageContentHeight(widget.page);
-    final previewPageHeight = _pageContentHeight(previewPage);
-    if (currentPageHeight <= 0 || previewPageHeight <= 0) return;
+    final currentPageExtent = _scrollPageExtent(widget.page, previewPage);
+    final previewPageExtent = _scrollPageExtent(previewPage, widget.page);
+    if (currentPageExtent <= 0 || previewPageExtent <= 0) return;
 
-    final maxDelta = ((forward ? currentPageHeight : previewPageHeight) * 0.32)
+    final maxDelta = ((forward ? currentPageExtent : previewPageExtent) * 0.32)
         .clamp(48.0, 240.0)
         .toDouble();
     final cappedDelta = delta.clamp(-maxDelta, maxDelta).toDouble();
     final nextOffset = forward
-        ? (_scrollVisualOffset + cappedDelta).clamp(0.0, currentPageHeight)
-        : (_scrollVisualOffset + cappedDelta).clamp(-previewPageHeight, 0.0);
+        ? (_scrollVisualOffset + cappedDelta).clamp(0.0, currentPageExtent)
+        : (_scrollVisualOffset + cappedDelta).clamp(-previewPageExtent, 0.0);
 
     setState(() {
       _scrollPreviewForward = forward;
@@ -320,11 +329,11 @@ class _ReadViewState extends State<ReadView>
     unawaited(_resolveSecondaryScrollPreview(forward, previewPage));
 
     final reachedBoundary = forward
-        ? _scrollVisualOffset >= currentPageHeight
-        : _scrollVisualOffset.abs() >= previewPageHeight;
+        ? _scrollVisualOffset >= currentPageExtent
+        : _scrollVisualOffset.abs() >= previewPageExtent;
     if (reachedBoundary) {
       LogHelper.debug(
-        '[翻页] 滚动翻页提交: forward=$forward, offset=$_scrollVisualOffset, currentHeight=$currentPageHeight, previewHeight=$previewPageHeight',
+        '[翻页] 滚动翻页提交: forward=$forward, offset=$_scrollVisualOffset, currentExtent=$currentPageExtent, previewExtent=$previewPageExtent',
         module: DebugFlags.pageFlipKey,
       );
       unawaited(_commitScrollTurn(forward));
@@ -926,12 +935,22 @@ class _ReadViewState extends State<ReadView>
     }
 
     if (widget.flipStyle == PageFlipStyle.scroll) {
-      final nextPage = widget.nextPage ?? _idleScrollNextPage;
+      final resolvedNextPage = widget.nextPage ?? _idleScrollNextPage;
+      final nextPage =
+          resolvedNextPage?.chapterIndex == widget.page.chapterIndex
+          ? resolvedNextPage
+          : null;
       if (nextPage != null) {
+        final resolvedSecondaryPage =
+            widget.nextNextPage ?? _idleScrollSecondaryPage;
+        final secondaryPage =
+            resolvedSecondaryPage?.chapterIndex == nextPage.chapterIndex
+            ? resolvedSecondaryPage
+            : null;
         return _ScrollPreviewPainter(
           fromPage: widget.page,
           toPage: nextPage,
-          secondaryPage: widget.nextNextPage ?? _idleScrollSecondaryPage,
+          secondaryPage: secondaryPage,
           config: widget.config,
           backgroundImage: widget.backgroundImage,
           offset: 0,
@@ -1270,7 +1289,6 @@ class _ScrollPreviewPainter extends CustomPainter {
   }
 
   double _secondaryPageOffset(double dy) {
-    final secondaryHeight = _pageContentHeight(secondaryPage!);
     final primaryOffset = _stackedScrollPageOffset(
       fromPage: fromPage,
       toPage: toPage,
@@ -1278,8 +1296,8 @@ class _ScrollPreviewPainter extends CustomPainter {
       isForward: isForward,
     );
     final offset = isForward
-        ? primaryOffset + _pageContentHeight(toPage)
-        : primaryOffset - secondaryHeight;
+        ? primaryOffset + _scrollPageExtent(toPage, secondaryPage!)
+        : primaryOffset - _scrollPageExtent(secondaryPage!, toPage);
     return offset;
   }
 

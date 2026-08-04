@@ -233,30 +233,52 @@ void main() {
       expect(paint.painter.runtimeType.toString(), '_ScrollPreviewPainter');
     });
 
-    testWidgets('idle scroll resolves the next chapter boundary page', (
+    testWidgets(
+      'idle scroll preloads the next chapter without popping it into view',
+      (tester) async {
+        var resolverCalls = 0;
+
+        await tester.pumpWidget(
+          _buildReadView(
+            flipStyle: PageFlipStyle.scroll,
+            resolveNextBoundaryPage: () async {
+              resolverCalls++;
+              return _page('next chapter', chapterIndex: 1);
+            },
+          ),
+        );
+        await tester.pump();
+
+        expect(resolverCalls, 1);
+        final paint = tester.widget<CustomPaint>(
+          find.descendant(
+            of: find.byType(ReadView),
+            matching: find.byType(CustomPaint),
+          ),
+        );
+        expect(paint.painter.runtimeType.toString(), 'TextPagePainter');
+      },
+    );
+
+    testWidgets('scroll keeps a readable gap at a chapter boundary', (
       tester,
     ) async {
-      var resolverCalls = 0;
+      var nextCount = 0;
 
       await tester.pumpWidget(
         _buildReadView(
+          page: _page('current', chapterIndex: 0),
+          nextPage: _page('next chapter', chapterIndex: 1),
+          onNextPage: () => nextCount++,
           flipStyle: PageFlipStyle.scroll,
-          resolveNextBoundaryPage: () async {
-            resolverCalls++;
-            return _page('next chapter');
-          },
         ),
       );
-      await tester.pump();
 
-      expect(resolverCalls, 1);
-      final paint = tester.widget<CustomPaint>(
-        find.descendant(
-          of: find.byType(ReadView),
-          matching: find.byType(CustomPaint),
-        ),
-      );
-      expect(paint.painter.runtimeType.toString(), '_ScrollPreviewPainter');
+      await _scrollReadView(tester, 600);
+      expect(nextCount, 0);
+
+      await _scrollReadView(tester, 600);
+      expect(nextCount, 1);
     });
 
     testWidgets('upward scroll prepares the page before the previous page', (
@@ -373,7 +395,7 @@ Widget _buildReadView({
   );
 }
 
-TextPage _page(String text) {
+TextPage _page(String text, {int chapterIndex = 0}) {
   return TextPage(
     lines: [
       TextLine(
@@ -386,7 +408,7 @@ TextPage _page(String text) {
       ),
     ],
     pageIndex: 0,
-    chapterIndex: 0,
+    chapterIndex: chapterIndex,
     pageHeight: 600,
     pageWidth: 800,
   );

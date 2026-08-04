@@ -47,6 +47,20 @@ void main() {
     expect(actual.backgroundOpacity, 0.64);
   });
 
+  test('background opacity supports fully transparent value', () async {
+    SharedPreferences.setMockInitialValues({
+      'lyrics_overlay_opacity': 0.8,
+      'lyrics_overlay_content_opacity': 0.8,
+      'lyrics_overlay_background_opacity': 0.0,
+    });
+
+    final actual = await LyricsOverlayPreferences.loadTextStyle();
+
+    expect(actual.opacity, 0.4);
+    expect(actual.contentOpacity, 0.8);
+    expect(actual.backgroundOpacity, 0.0);
+  });
+
   test('整体透明度更新会重新联动内容和背景', () {
     const style = LyricsOverlayTextStyle(
       opacity: 0.7,

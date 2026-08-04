@@ -112,6 +112,23 @@ void main() {
     expect(activeHandlers, 0);
   });
 
+  test('native close event clears and notifies reader visibility', () {
+    final visibilityChanges = <bool>[];
+    void listener() {
+      visibilityChanges.add(LyricsOverlayService.visibilityListenable.value);
+    }
+
+    LyricsOverlayService.visibilityListenable.addListener(listener);
+    LyricsOverlayService.setVisibleForTest(true);
+    LyricsOverlayService.handleNativeProcessLineForTest(
+      jsonEncode({'type': 'closed', 'reason': 'user'}),
+    );
+    LyricsOverlayService.visibilityListenable.removeListener(listener);
+
+    expect(visibilityChanges, <bool>[true, false]);
+    expect(LyricsOverlayService.isVisible, isFalse);
+  });
+
   test('正式原生悬浮窗可由阅读器服务启动并关闭', () async {
     final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
     if (!Platform.isWindows || executable == null || executable.isEmpty) {

@@ -617,7 +617,7 @@ void RenderOverlay(HWND window) {
   const BYTE content_alpha = static_cast<BYTE>(
       std::clamp(state->content_opacity, 0.3, 1.0) * 255.0);
   const BYTE background_alpha = static_cast<BYTE>(
-      std::clamp(state->background_opacity, 0.3, 1.0) * 255.0);
+      std::clamp(state->background_opacity, 0.0, 1.0) * 255.0);
   FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
                   PremultipliedColor(palette.background.red, palette.background.green,
                                      palette.background.blue, background_alpha));
@@ -694,7 +694,7 @@ void RenderOverlay(HWND window) {
       DrawSlider(pixels, width, height, toolbar_font, palette, L"\u5185\u5bb9",
                  state->content_opacity, 0.3, 1.0, panel_top + row_gap * 2, dpi);
       DrawSlider(pixels, width, height, toolbar_font, palette, L"\u80cc\u666f",
-                 state->background_opacity, 0.3, 1.0, panel_top + row_gap * 3, dpi);
+                 state->background_opacity, 0.0, 1.0, panel_top + row_gap * 3, dpi);
     }
     DrawSlider(pixels, width, height, toolbar_font, palette, L"\u5b57\u53f7",
                static_cast<double>(state->font_size), 12.0, 48.0,
@@ -948,11 +948,13 @@ void ApplySliderValue(HWND window, OverlayHitTarget target, POINT point) {
       break;
     case OverlayHitTarget::content_opacity:
       state->content_opacity = 0.3 + ratio * 0.7;
-      state->opacity = (state->content_opacity + state->background_opacity) / 2.0;
+      state->opacity = std::clamp(
+          (state->content_opacity + state->background_opacity) / 2.0, 0.3, 1.0);
       break;
     case OverlayHitTarget::background_opacity:
-      state->background_opacity = 0.3 + ratio * 0.7;
-      state->opacity = (state->content_opacity + state->background_opacity) / 2.0;
+      state->background_opacity = ratio;
+      state->opacity = std::clamp(
+          (state->content_opacity + state->background_opacity) / 2.0, 0.3, 1.0);
       break;
     case OverlayHitTarget::font_size: state->font_size = static_cast<int>(12.0 + ratio * 36.0 + 0.5); break;
     case OverlayHitTarget::line_height: state->line_height = 1.15 + ratio * 1.05; break;
@@ -1299,11 +1301,12 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
           }
           if (command->has_background_opacity) {
             state->background_opacity =
-                std::clamp(command->background_opacity, 0.3, 1.0);
+                std::clamp(command->background_opacity, 0.0, 1.0);
           }
           if (command->has_content_opacity || command->has_background_opacity) {
-            state->opacity =
-                (state->content_opacity + state->background_opacity) / 2.0;
+            state->opacity = std::clamp(
+                (state->content_opacity + state->background_opacity) / 2.0,
+                0.3, 1.0);
           }
           if (command->has_line_height) {
             state->line_height = std::clamp(command->line_height, 1.15, 2.2);
@@ -1380,6 +1383,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       return 0;
     case WM_DESTROY: {
       PersistFrame(window);
+      EmitProcessEvent("{\"type\":\"closed\",\"reason\":\"user\"}");
       OverlayState* state = StateFor(window);
       if (state != nullptr && state->pipe != nullptr) {
         state->pipe->SendClosed(L"user");
@@ -1528,6 +1532,22 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
                MAKELPARAM(slider_right, content_opacity_y));
     WindowProc(window, WM_LBUTTONUP, 0,
                MAKELPARAM(slider_right, content_opacity_y));
+    const int background_opacity_y = expanded_panel_top + row_gap * 3;
+    WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON,
+               MAKELPARAM(slider_right, background_opacity_y));
+    WindowProc(window, WM_MOUSEMOVE, MK_LBUTTON,
+               MAKELPARAM(slider_left, background_opacity_y));
+    const bool zero_background_updates = state.background_opacity < 0.01 &&
+        state.content_opacity > 0.99 && state.active_slider != 0;
+    WindowProc(window, WM_LBUTTONUP, 0,
+               MAKELPARAM(slider_left, background_opacity_y));
+    // Restore the background so the final emitted style remains fully opaque.
+    WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON,
+               MAKELPARAM(slider_left, background_opacity_y));
+    WindowProc(window, WM_MOUSEMOVE, MK_LBUTTON,
+               MAKELPARAM(slider_right, background_opacity_y));
+    WindowProc(window, WM_LBUTTONUP, 0,
+               MAKELPARAM(slider_right, background_opacity_y));
     const int theme_y = expanded_panel_top + row_gap * OverlayThemeRow(state);
     const int theme_left = padding + MulDiv(44, static_cast<int>(dpi), 96);
     const int theme_chip_width = OverlayThemeChipWidth(dpi);
@@ -1551,7 +1571,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     return controls_hidden && themes_hit && back_hit && slider_live_updates &&
         slider_release_clears_capture && opacity_toggle_hit &&
         opacity_details_expanded && separate_content_updates &&
-        compact_height_applied && settings_height_applied && compact_height_restored &&
+        zero_background_updates && compact_height_applied && settings_height_applied && compact_height_restored &&
         hover_row_stays_client && leave_is_delayed ? 0 : 5;
   }
   if (managed_mode) {

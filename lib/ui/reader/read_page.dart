@@ -463,6 +463,9 @@ class _ReadPageState extends State<ReadPage> {
       // 注册悬浮窗控制命令处理器
       DesktopMultiWindow.setMethodHandler(_onLyricsWindowCommand);
       LyricsOverlayService.setActionHandler(_onNativeOverlayAction);
+      LyricsOverlayService.visibilityListenable.addListener(
+        _onLyricsOverlayVisibilityChanged,
+      );
     });
   }
 
@@ -557,6 +560,11 @@ class _ReadPageState extends State<ReadPage> {
     await _onLyricsWindowCommand(MethodCall(action), 0);
   }
 
+  void _onLyricsOverlayVisibilityChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   void dispose() {
     LogHelper.debug(
@@ -594,6 +602,9 @@ class _ReadPageState extends State<ReadPage> {
       DesktopMultiWindow.setMethodHandler(null);
     } catch (_) {}
     LyricsOverlayService.setActionHandler(null);
+    LyricsOverlayService.visibilityListenable.removeListener(
+      _onLyricsOverlayVisibilityChanged,
+    );
     _cleanupNativeReaderResources(
       stopTts: shouldStopTts,
       hideOverlay: shouldHideOverlay,

@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+69] - 2026-08-04
+
+### Synchronized overlay visibility and fully transparent backgrounds
+
+- Keep the reader-page overlay button synchronized with the real companion-window lifecycle. Closing the native window now emits an explicit event, while process exits and programmatic shutdowns update a shared visibility notifier as a fallback.
+- Allow the independent Background opacity slider to reach 0%, making the reading surface fully transparent while hover controls remain visible and usable.
+- Preserve the 30% minimum for content and linked opacity controls so text does not accidentally become unreadable, and add regression coverage for zero-background persistence and close-event forwarding.
+
 ## [0.10.10+68] - 2026-08-04
 
 ### Linked and independent native-overlay opacity controls

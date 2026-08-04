@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, visibleForTesting;
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -86,11 +88,13 @@ abstract final class LyricsOverlayPreferences {
       prefs,
       _backgroundOpacityKey,
       legacyOpacity,
-      0.3,
+      0.0,
       1.0,
     );
     return LyricsOverlayTextStyle(
-      opacity: (contentOpacity + backgroundOpacity) / 2,
+      opacity: ((contentOpacity + backgroundOpacity) / 2)
+          .clamp(0.3, 1.0)
+          .toDouble(),
       contentOpacity: contentOpacity,
       backgroundOpacity: backgroundOpacity,
       fontSize: _readDouble(prefs, _fontSizeKey, 16.0, 12.0, 48.0),
@@ -178,7 +182,11 @@ class LyricsOverlayTextStyle {
     final nextBackgroundOpacity =
         backgroundOpacity ?? opacity ?? this.backgroundOpacity;
     return LyricsOverlayTextStyle(
-      opacity: opacity ?? (nextContentOpacity + nextBackgroundOpacity) / 2,
+      opacity:
+          opacity ??
+          ((nextContentOpacity + nextBackgroundOpacity) / 2)
+              .clamp(0.3, 1.0)
+              .toDouble(),
       contentOpacity: nextContentOpacity,
       backgroundOpacity: nextBackgroundOpacity,
       fontSize: fontSize ?? this.fontSize,
@@ -316,6 +324,7 @@ class LyricsOverlayService {
   static Future<void>? _pendingShow;
   static Future<void>? _pendingShutdown;
   static bool _isVisible = false;
+  static final ValueNotifier<bool> _visibilityNotifier = ValueNotifier(false);
   static int _requestSequence = 0;
   static FutureOr<void> Function(String action)? _actionHandler;
   static Future<void> _nativeActionQueue = Future<void>.value();
@@ -323,6 +332,13 @@ class LyricsOverlayService {
   static LyricsOverlayTextStyle? _pendingNativeStyle;
 
   static bool get isVisible => _isVisible;
+  static ValueListenable<bool> get visibilityListenable => _visibilityNotifier;
+
+  static void _setVisible(bool visible) {
+    if (_isVisible == visible) return;
+    _isVisible = visible;
+    _visibilityNotifier.value = visible;
+  }
 
   static void setActionHandler(
     FutureOr<void> Function(String action)? handler,
@@ -337,6 +353,9 @@ class LyricsOverlayService {
 
   @visibleForTesting
   static Future<void> drainNativeActionsForTest() => _nativeActionQueue;
+
+  @visibleForTesting
+  static void setVisibleForTest(bool visible) => _setVisible(visible);
 
   static Future<void> show() {
     final pending = _pendingShow;
@@ -406,7 +425,7 @@ class LyricsOverlayService {
       final commandPort = await _connectPipe();
       if (!identical(_process, process)) return;
       _commandPort = commandPort;
-      _isVisible = true;
+      _setVisible(true);
       _send({
         'version': 1,
         'type': 'hello',
@@ -466,7 +485,7 @@ class LyricsOverlayService {
 
   static Future<void> hide() {
     final process = _process;
-    _isVisible = false;
+    _setVisible(false);
     _send({'version': 1, 'type': 'shutdown', 'requestId': _nextRequestId()});
 
     // Detach immediately so closing the overlay never stalls the reader UI.
@@ -584,6 +603,11 @@ class LyricsOverlayService {
       final decoded = jsonDecode(line);
       if (decoded is! Map) return;
       final type = decoded['type']?.toString();
+      if (type == 'closed') {
+        _logOverlayDebug('[NativeOverlay] native window closed');
+        markClosedByChild();
+        return;
+      }
       if (type == 'styleChanged') {
         final style = _decodeNativeStyle(decoded['style']);
         if (style == null) {
@@ -601,26 +625,30 @@ class LyricsOverlayService {
 
       final action = decoded['action']?.toString();
       if (type != 'action' || action == null || action.isEmpty) return;
-      _logOverlayDebug('[NativeOverlay] action=$action');
-      final handler = _actionHandler;
-      if (handler == null) return;
-      // Native stdout can deliver several clicks in the same event-loop turn.
-      // Serialize TTS operations so stop/pause/seek calls never overlap inside
-      // Windows audio plugins, which is especially important for online TTS.
-      _nativeActionQueue = _nativeActionQueue
-          .then((_) => Future<void>.sync(() async => handler(action)))
-          .catchError((Object error, StackTrace stackTrace) {
-            _logOverlayWarning(
-              '[NativeOverlay] action handler failed',
-              error: error,
-            );
-          });
+      _queueNativeAction(action);
     } catch (error) {
       _logOverlayWarning(
         '[NativeOverlay] malformed stdout: $line',
         error: error,
       );
     }
+  }
+
+  static void _queueNativeAction(String action) {
+    _logOverlayDebug('[NativeOverlay] action=$action');
+    final handler = _actionHandler;
+    if (handler == null) return;
+    // Native stdout can deliver several clicks in the same event-loop turn.
+    // Serialize TTS operations so stop/pause/seek calls never overlap inside
+    // Windows audio plugins, which is especially important for online TTS.
+    _nativeActionQueue = _nativeActionQueue
+        .then((_) => Future<void>.sync(() async => handler(action)))
+        .catchError((Object error, StackTrace stackTrace) {
+          _logOverlayWarning(
+            '[NativeOverlay] action handler failed',
+            error: error,
+          );
+        });
   }
 
   static LyricsOverlayTextStyle? _decodeNativeStyle(Object? value) {
@@ -657,7 +685,7 @@ class LyricsOverlayService {
           .clamp(0.3, 1.0)
           .toDouble(),
       contentOpacity: contentOpacity.clamp(0.3, 1.0).toDouble(),
-      backgroundOpacity: backgroundOpacity.clamp(0.3, 1.0).toDouble(),
+      backgroundOpacity: backgroundOpacity.clamp(0.0, 1.0).toDouble(),
       fontSize: fontSize.clamp(12.0, 48.0).toDouble(),
       lineHeight: lineHeight.clamp(1.15, 2.2).toDouble(),
       isBold: bold,
@@ -722,7 +750,7 @@ class LyricsOverlayService {
     _worker = null;
     _statusPort = null;
     _process = null;
-    _isVisible = false;
+    _setVisible(false);
 
     commandPort?.send(null);
     if (allowCommandDrain && worker != null) {
@@ -1369,7 +1397,9 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
                 onChanged: (value) {
                   setState(() {
                     _contentOpacity = value;
-                    _opacity = (_contentOpacity + _backgroundOpacity) / 2;
+                    _opacity = ((_contentOpacity + _backgroundOpacity) / 2)
+                        .clamp(0.3, 1.0)
+                        .toDouble();
                   });
                   _saveTextStyle();
                 },
@@ -1377,13 +1407,15 @@ class _LyricsWindowBodyState extends State<_LyricsWindowBody> {
               _buildSliderRow(
                 label: '背景',
                 value: _backgroundOpacity,
-                min: 0.3,
+                min: 0.0,
                 max: 1.0,
                 display: '${(_backgroundOpacity * 100).round()}%',
                 onChanged: (value) {
                   setState(() {
                     _backgroundOpacity = value;
-                    _opacity = (_contentOpacity + _backgroundOpacity) / 2;
+                    _opacity = ((_contentOpacity + _backgroundOpacity) / 2)
+                        .clamp(0.3, 1.0)
+                        .toDouble();
                   });
                   _saveTextStyle();
                 },

@@ -107,4 +107,42 @@ void main() {
     expect(result.interrupted, isFalse);
     expect(result.value, 'current sentence audio');
   });
+
+  test(
+    'engine switch resumes from the current sentence instead of the start',
+    () {
+      final remaining = TtsProvider.buildEngineSwitchResumeText(
+        sentences: const [
+          'first sentence.',
+          'current sentence.',
+          'next sentence.',
+        ],
+        currentSentenceIndex: 1,
+        fallbackText: 'full original text',
+      );
+
+      expect(remaining, 'current sentence.\nnext sentence.');
+      expect(remaining, isNot(contains('first sentence.')));
+    },
+  );
+
+  test('engine switch clamps a completed index to the final sentence', () {
+    final remaining = TtsProvider.buildEngineSwitchResumeText(
+      sentences: const ['first', 'final'],
+      currentSentenceIndex: 99,
+      fallbackText: 'fallback',
+    );
+
+    expect(remaining, 'final');
+  });
+
+  test('engine switch uses original text before sentence parsing is ready', () {
+    final remaining = TtsProvider.buildEngineSwitchResumeText(
+      sentences: const [],
+      currentSentenceIndex: 0,
+      fallbackText: '  original text  ',
+    );
+
+    expect(remaining, 'original text');
+  });
 }

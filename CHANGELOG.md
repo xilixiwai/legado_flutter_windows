@@ -2,6 +2,15 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+66] - 2026-08-04
+
+### Seamless TTS engine handoff
+
+- Stop the backend that currently owns playback before applying a new TTS engine. Switching away from Windows system TTS now calls `flutter_tts.stop()` instead of only stopping the audio player, so the old voice cannot keep finishing the previous sentence.
+- Ignore delayed start, pause, completion, cancel, and error callbacks from the previous system-TTS session after a switch. These stale callbacks can no longer overwrite online or local high-quality playback state.
+- Resume the selected engine from the current sentence and the remaining text rather than restarting the entire page. Remove the fixed 100 ms restart delay and serialize repeated engine selections to avoid overlapping handoffs.
+- Add regression tests for current-sentence resume text, completed-index clamping, and fallback behavior before sentence parsing is ready.
+
 ## [0.10.10+65] - 2026-08-04
 
 ### Safe seeking during synthesis and non-blocking overlay shutdown

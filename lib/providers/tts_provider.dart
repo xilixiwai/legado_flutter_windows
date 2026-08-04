@@ -264,8 +264,12 @@ class TtsProvider extends ChangeNotifier {
   bool _isSpeaking = false;
   bool _systemAwaitSpeakLoopActive = false;
   int _systemAwaitSpeakLoopToken = 0;
+  bool _acceptSystemTtsCallbacks = false;
+  int _engineSwitchRequest = 0;
   String? _lastSpokenText;
   StreamSubscription? _playerCompleteSub;
+  final TtsSerializedOperationQueue _engineSwitchOperations =
+      TtsSerializedOperationQueue();
   final TtsSerializedOperationQueue _audioOperations =
       TtsSerializedOperationQueue();
   final TtsSentenceNavigationSignal _sentenceNavigation =
@@ -483,14 +487,18 @@ class TtsProvider extends ChangeNotifier {
       await _tts.awaitSpeakCompletion(true);
 
       _tts.setStartHandler(() {
+        if (!_acceptSystemTtsCallbacks || _engineMode != TtsEngineMode.local) {
+          return;
+        }
         _state = TtsState.playing;
         notifyListeners();
       });
 
       _tts.setCompletionHandler(() {
+        if (!_acceptSystemTtsCallbacks || _engineMode != TtsEngineMode.local) {
+          return;
+        }
         if (_systemAwaitSpeakLoopActive) return;
-        // 非系统语音模式下不推进，防止污染 localHq/online 的循环变量
-        if (_engineMode != TtsEngineMode.local) return;
 
         _currentSentenceIndex++;
         if (_currentSentenceIndex < _sentences.length) {
@@ -503,16 +511,25 @@ class TtsProvider extends ChangeNotifier {
       });
 
       _tts.setPauseHandler(() {
+        if (!_acceptSystemTtsCallbacks || _engineMode != TtsEngineMode.local) {
+          return;
+        }
         _state = TtsState.paused;
         notifyListeners();
       });
 
       _tts.setContinueHandler(() {
+        if (!_acceptSystemTtsCallbacks || _engineMode != TtsEngineMode.local) {
+          return;
+        }
         _state = TtsState.playing;
         notifyListeners();
       });
 
       _tts.setErrorHandler((msg) {
+        if (!_acceptSystemTtsCallbacks || _engineMode != TtsEngineMode.local) {
+          return;
+        }
         LogHelper.error('[TTS] 错误回调: $msg');
         LogHelper.error(
           '[TTS] 当前状态: state=$_state, index=$_currentSentenceIndex, sentences=${_sentences.length}',
@@ -522,6 +539,9 @@ class TtsProvider extends ChangeNotifier {
       });
 
       _tts.setCancelHandler(() {
+        if (!_acceptSystemTtsCallbacks || _engineMode != TtsEngineMode.local) {
+          return;
+        }
         _state = TtsState.stopped;
         notifyListeners();
       });
@@ -550,56 +570,136 @@ class TtsProvider extends ChangeNotifier {
   }
 
   /// 切换 TTS 引擎模式
-  Future<void> setEngineMode(TtsEngineMode mode, {String? engineName}) async {
-    LogHelper.info('[TTS] setEngineMode: ${mode.toString()}');
+  Future<void> setEngineMode(TtsEngineMode mode, {String? engineName}) {
+    return _engineSwitchOperations.run(() {
+      final request = ++_engineSwitchRequest;
+      return _setEngineMode(mode, engineName: engineName, request: request);
+    });
+  }
+
+  Future<void> _setEngineMode(
+    TtsEngineMode mode, {
+    required int request,
+    String? engineName,
+  }) async {
+    if (request != _engineSwitchRequest) return;
+
+    final previousMode = _engineMode;
+    final targetOnlineEngine = mode == TtsEngineMode.online
+        ? (engineName ?? _currentOnlineEngine)
+        : null;
+    final sameSelection =
+        mode == previousMode &&
+        (mode != TtsEngineMode.online ||
+            targetOnlineEngine == _currentOnlineEngine);
+    if (sameSelection) return;
+
+    LogHelper.info(
+      '[TTS] Switching engine: $previousMode -> $mode, request=$request',
+    );
+    final wasActive = _state == TtsState.playing || _state == TtsState.paused;
+    final resumeText = wasActive
+        ? buildEngineSwitchResumeText(
+            sentences: _sentences,
+            currentSentenceIndex: _currentSentenceIndex,
+            fallbackText: _lastSpokenText ?? '',
+          )
+        : '';
+
     _ttsCompletedNaturally = false;
     _sentenceNavigation.interrupt();
     _speakGeneration++;
-
-    // 记录切换前的播放状态，用于自动重启
-    final wasPlaying = _state == TtsState.playing || _state == TtsState.paused;
-    final lastText = _lastSpokenText;
-
-    // 安全停止 AudioPlayer（不与 flutter_tts 交互，不会 native 崩溃）
-    final switchingPlayer = _audioPlayer;
-    if (switchingPlayer != null) {
-      try {
-        await _audioOperations.run(switchingPlayer.stop);
-      } catch (_) {}
-    }
-
-    // 不再清空 _sentences，仅设状态为 stopped
-    // flutter_tts 的完成回调仍会触发，但 _speakCurrentSentence 中会检查状态后提前返回
-    if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-      _sentenceCompleter!.complete(); // 打断本地高质播放循环
-    }
     _isPreparing = false;
     _state = TtsState.stopped;
+    if (previousMode == TtsEngineMode.local) {
+      _acceptSystemTtsCallbacks = false;
+    }
+    final completion = _sentenceCompleter;
+    if (completion != null && !completion.isCompleted) {
+      completion.complete();
+    }
+
+    // Stop only the backend that previously owned playback. Invoking both
+    // native engines during every switch creates unnecessary Windows races.
+    try {
+      if (previousMode == TtsEngineMode.local) {
+        await _tts.stop();
+      } else {
+        final player = _audioPlayer;
+        if (player != null) {
+          await _audioOperations.run(player.stop);
+        }
+      }
+    } catch (error) {
+      LogHelper.warning(
+        '[TTS] Failed to stop previous engine during switch',
+        error: error,
+      );
+    }
+
+    if (request != _engineSwitchRequest) return;
+    if (previousMode == TtsEngineMode.online) {
+      unawaited(_clearOnlineAudioTempFiles());
+    }
 
     _engineMode = mode;
-    if (mode == TtsEngineMode.online && engineName != null) {
-      _currentOnlineEngine = engineName;
+    if (mode == TtsEngineMode.online && targetOnlineEngine != null) {
+      _currentOnlineEngine = targetOnlineEngine;
       try {
         _currentOnlineEngineConfig = OnlineTtsService.engines.firstWhere(
-          (e) => e.name == engineName,
+          (engine) => engine.name == targetOnlineEngine,
         );
       } catch (_) {
         _currentOnlineEngineConfig = null;
       }
-    } else if (mode == TtsEngineMode.localHq) {
-      if (!_offlineHqReady) {
-        LogHelper.warning('[TTS] 本地高质引擎未初始化');
-      }
+    } else if (mode == TtsEngineMode.localHq && !_offlineHqReady) {
+      LogHelper.warning('[TTS] Local high-quality engine is not initialized');
     }
-    _persistEngineSettings();
+
+    unawaited(_persistEngineSettings());
     notifyListeners();
 
-    // 自动重启：切换前正在播放则用新引擎继续
-    if (wasPlaying && lastText != null && lastText.isNotEmpty) {
-      await Future.delayed(const Duration(milliseconds: 100));
-      LogHelper.info('[TTS] 引擎切换后自动重启朗读');
-      speakText(lastText); // 异步，不 await
+    if (wasActive && resumeText.isNotEmpty && request == _engineSwitchRequest) {
+      _lastSpokenText = resumeText;
+      LogHelper.info(
+        '[TTS] Resuming with new engine from current sentence: chars=${resumeText.length}',
+      );
+      unawaited(_resumeAfterEngineSwitch(resumeText, request));
     }
+  }
+
+  Future<void> _resumeAfterEngineSwitch(String text, int request) async {
+    if (request != _engineSwitchRequest) return;
+    try {
+      await speak(text);
+    } catch (error, stackTrace) {
+      if (request != _engineSwitchRequest) return;
+      LogHelper.error(
+        '[TTS] Failed to resume after engine switch',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      _isPreparing = false;
+      _state = TtsState.stopped;
+      notifyListeners();
+    }
+  }
+
+  @visibleForTesting
+  static String buildEngineSwitchResumeText({
+    required List<String> sentences,
+    required int currentSentenceIndex,
+    required String fallbackText,
+  }) {
+    if (sentences.isEmpty) return fallbackText.trim();
+    final start = currentSentenceIndex.clamp(0, sentences.length - 1);
+    final remaining = sentences
+        .sublist(start)
+        .map((sentence) => sentence.trim())
+        .where((sentence) => sentence.isNotEmpty)
+        .join('\n')
+        .trim();
+    return remaining.isEmpty ? fallbackText.trim() : remaining;
   }
 
   /// 获取可用在线引擎列表
@@ -855,6 +955,7 @@ class TtsProvider extends ChangeNotifier {
   Future<void> _speakSystemSentencesFrom(int startIndex) async {
     final myGen = ++_speakGeneration;
     final loopToken = ++_systemAwaitSpeakLoopToken;
+    _acceptSystemTtsCallbacks = true;
     _currentSentenceIndex = startIndex.clamp(0, _sentences.length - 1);
     _ttsCompletedNaturally = false;
     _systemAwaitSpeakLoopActive = true;
@@ -1592,6 +1693,9 @@ class TtsProvider extends ChangeNotifier {
   Future<void> stop() async {
     _speakGeneration++;
     _sentenceNavigation.interrupt();
+    if (_engineMode == TtsEngineMode.local) {
+      _acceptSystemTtsCallbacks = false;
+    }
     _ttsCompletedNaturally = false;
     _isPreparing = false;
     try {
@@ -1877,6 +1981,7 @@ class TtsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _acceptSystemTtsCallbacks = false;
     _tts.stop();
     // 停掉 AudioPlayer（释放 native 资源）
     if (_audioPlayer != null) {

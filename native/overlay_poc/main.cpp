@@ -25,6 +25,8 @@ constexpr int kSettingsHeight = 184;
 constexpr int kCompactContentHeight = 140;
 constexpr int kMinimumContentHeight = 110;
 constexpr UINT_PTR kDemoTimer = 1;
+constexpr UINT_PTR kControlsHideTimer = 2;
+constexpr UINT kControlsHideDelayMs = 320;
 
 struct Rgb {
   BYTE red;
@@ -39,25 +41,21 @@ struct OverlayThemePalette {
   Rgb body_text;
   Rgb active_text;
   Rgb accent;
-  Rgb active_background;
   Rgb slider_track;
   Rgb control_surface;
 };
 
 constexpr OverlayThemePalette kMidnightTheme{
     {18, 24, 36}, {30, 39, 56}, {181, 201, 229}, {224, 232, 246},
-    {239, 249, 255}, {102, 190, 255}, {52, 126, 204}, {86, 107, 140},
-    {43, 57, 78},
+    {239, 249, 255}, {102, 190, 255}, {86, 107, 140}, {43, 57, 78},
 };
 constexpr OverlayThemePalette kSkyTheme{
     {234, 245, 255}, {215, 236, 251}, {28, 82, 122}, {24, 61, 87},
-    {7, 53, 82}, {23, 125, 195}, {187, 223, 248}, {119, 177, 215},
-    {202, 230, 248},
+    {7, 53, 82}, {23, 125, 195}, {119, 177, 215}, {202, 230, 248},
 };
 constexpr OverlayThemePalette kLagoonTheme{
     {18, 61, 81}, {24, 79, 102}, {180, 225, 234}, {221, 245, 248},
-    {242, 255, 255}, {76, 211, 206}, {35, 140, 157}, {76, 137, 153},
-    {31, 100, 123},
+    {242, 255, 255}, {76, 211, 206}, {76, 137, 153}, {31, 100, 123},
 };
 
 const OverlayThemePalette& ThemePalette(int theme) {
@@ -86,6 +84,7 @@ struct OverlayState {
   bool is_playing = false;
   bool show_settings = false;
   bool controls_visible = false;
+  bool tracking_mouse_leave = false;
   // 0 means no active slider; otherwise this stores OverlayHitTarget's value.
   // Keep it integral because OverlayHitTarget is declared below this state type.
   int active_slider = 0;
@@ -605,12 +604,6 @@ void RenderOverlay(HWND window) {
     const int top = padding + slot * line_box_height;
     RECT text_bounds{padding, top, width - padding, top + line_box_height};
     const bool active = line_index == state->active_line;
-    if (active) {
-      FillPixelRect(pixels, width, height, padding - 4, top - 2, width - padding + 4,
-                    top + line_box_height, PremultipliedColor(palette.active_background.red,
-                                                               palette.active_background.green,
-                                                               palette.active_background.blue, content_alpha));
-    }
     const int format = OverlayTextFormat(state->text_align) | DT_TOP | DT_WORDBREAK;
     DrawTextLine(pixels, width, height, state->lines[static_cast<size_t>(line_index)], text_bounds,
                  active ? active_font : normal_font,
@@ -843,6 +836,8 @@ void SetSettingsVisible(HWND window, bool visible) {
   if (!GetWindowRect(window, &frame)) return;
   const UINT dpi = GetDpiForWindow(window);
   if (visible) {
+    KillTimer(window, kControlsHideTimer);
+    state->tracking_mouse_leave = false;
     state->content_height_before_settings = OverlayCompactHeight(*state, dpi);
     state->show_settings = true;
     state->controls_visible = false;
@@ -1026,22 +1021,31 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         ApplySliderValue(window, static_cast<OverlayHitTarget>(state->active_slider), point);
         return 0;
       }
-      if (state != nullptr && !state->show_settings && !state->controls_visible) {
-        state->controls_visible = true;
-        RenderOverlay(window);
+      if (state != nullptr && !state->show_settings) {
+        KillTimer(window, kControlsHideTimer);
+        if (!state->controls_visible) {
+          state->controls_visible = true;
+          RenderOverlay(window);
+        }
+        if (!state->tracking_mouse_leave) {
+          TRACKMOUSEEVENT track{};
+          track.cbSize = sizeof(track);
+          track.dwFlags = TME_LEAVE;
+          track.hwndTrack = window;
+          state->tracking_mouse_leave = TrackMouseEvent(&track) != FALSE;
+        }
       }
-      TRACKMOUSEEVENT track{};
-      track.cbSize = sizeof(track);
-      track.dwFlags = TME_LEAVE;
-      track.hwndTrack = window;
-      TrackMouseEvent(&track);
       return 0;
     }
     case WM_MOUSELEAVE: {
       OverlayState* state = StateFor(window);
-      if (state != nullptr && !state->show_settings && state->controls_visible) {
-        state->controls_visible = false;
-        RenderOverlay(window);
+      if (state != nullptr) {
+        state->tracking_mouse_leave = false;
+        if (!state->show_settings && state->controls_visible) {
+          // Do not hide on the same message that follows a layered-window
+          // redraw. Re-check the real cursor position after a short delay.
+          SetTimer(window, kControlsHideTimer, kControlsHideDelayMs, nullptr);
+        }
       }
       return 0;
     }
@@ -1075,16 +1079,10 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       if (on_right) return HTRIGHT;
       if (on_top) return HTTOP;
       if (on_bottom) return HTBOTTOM;
-      const OverlayState* state = StateFor(window);
-      if (state != nullptr && state->controls_visible && !state->show_settings) {
-        const RECT controls = OverlayControlBounds(client.right, dpi);
-        if (point.x >= controls.left && point.x < controls.right &&
-            point.y >= controls.top && point.y < controls.bottom) {
-          return HTCLIENT;
-        }
-        // The unobstructed part of the control row remains a compact drag area.
-        if (point.y >= controls.top && point.y < controls.bottom) return HTCAPTION;
-      }
+      // Keep the whole hover row in the client area. Returning HTCAPTION here
+      // makes Windows emit WM_MOUSELEAVE as soon as the controls appear, which
+      // causes the bar to flash. Dragging from the blank row is started manually
+      // in WM_LBUTTONDOWN instead.
       if (StateFor(window) != nullptr && StateFor(window)->show_settings &&
           point.y >= client.bottom - OverlaySettingsHeight(dpi)) {
         return HTCLIENT;
@@ -1101,6 +1099,17 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         state->active_slider = static_cast<int>(target);
         SetCapture(window);
         ApplySliderValue(window, target, point);
+        return 0;
+      }
+      if (state != nullptr && state->controls_visible && !state->show_settings &&
+          target == OverlayHitTarget::none) {
+        RECT client{};
+        GetClientRect(window, &client);
+        const RECT controls = OverlayControlBounds(client.right, GetDpiForWindow(window));
+        if (point.y >= controls.top && point.y < controls.bottom) {
+          ReleaseCapture();
+          SendMessageW(window, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+        }
       }
       return 0;
     }
@@ -1188,7 +1197,21 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     }
     case WM_TIMER: {
       OverlayState* state = StateFor(window);
-      if (state != nullptr && state->using_demo_lines && !state->lines.empty()) {
+      if (wparam == kControlsHideTimer) {
+        KillTimer(window, kControlsHideTimer);
+        if (state == nullptr || state->show_settings || !state->controls_visible) return 0;
+        POINT cursor{};
+        RECT frame{};
+        const bool inside = GetCursorPos(&cursor) && GetWindowRect(window, &frame) &&
+                            PtInRect(&frame, cursor) != FALSE;
+        if (!inside) {
+          state->controls_visible = false;
+          RenderOverlay(window);
+        }
+        return 0;
+      }
+      if (wparam == kDemoTimer && state != nullptr && state->using_demo_lines &&
+          !state->lines.empty()) {
         state->active_line = (state->active_line + 1) % static_cast<int>(state->lines.size());
         RenderOverlay(window);
       }
@@ -1233,6 +1256,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         state->pipe->SendClosed(L"user");
       }
       KillTimer(window, kDemoTimer);
+      KillTimer(window, kControlsHideTimer);
       PostQuitMessage(0);
       return 0;
     }
@@ -1298,6 +1322,13 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     HandleOverlayClick(window, POINT{controls.left + button_width / 2, button_center_y});
     HandleOverlayClick(window, POINT{controls.left + button_width + button_width / 2,
                                      button_center_y});
+    POINT blank_row_point{padding, button_center_y};
+    ClientToScreen(window, &blank_row_point);
+    const bool hover_row_stays_client = WindowProc(
+        window, WM_NCHITTEST, 0, MAKELPARAM(blank_row_point.x, blank_row_point.y)) == HTCLIENT;
+    WindowProc(window, WM_MOUSELEAVE, 0, 0);
+    const bool leave_is_delayed = state.controls_visible;
+    KillTimer(window, kControlsHideTimer);
     SetSettingsVisible(window, true);
     GetClientRect(window, &client);
     const int settings_height = OverlaySettingsHeight(dpi);
@@ -1335,7 +1366,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     DestroyWindow(window);
     return controls_hidden && themes_hit && back_hit && slider_live_updates &&
         slider_release_clears_capture && compact_height_applied &&
-        settings_height_applied && compact_height_restored ? 0 : 5;
+        settings_height_applied && compact_height_restored &&
+        hover_row_stays_client && leave_is_delayed ? 0 : 5;
   }
   if (managed_mode) {
     state.using_demo_lines = false;

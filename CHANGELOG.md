@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+63] - 2026-08-04
+
+### Stable hover controls and cleaner active text
+
+- Keep the hover-control row entirely in the Windows client area and start window dragging manually from its blank portion. This prevents the client/non-client transition from immediately generating `WM_MOUSELEAVE`, which previously made the controls flash as the pointer moved over the content.
+- Delay control hiding briefly and verify that the cursor has actually left the overlay before redrawing. Spurious leave messages after a layered-window refresh no longer hide and immediately recreate the controls.
+- Remove the solid current-line highlight rectangle. The active sentence is now identified only by its stronger text weight and theme text color, reducing visual obstruction over the reading content.
+
 ## [0.10.10+62] - 2026-08-04
 
 ### Compact two-line overlay and live opacity preview

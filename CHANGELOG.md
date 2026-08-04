@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+62] - 2026-08-04
+
+### Compact two-line overlay and live opacity preview
+
+- Size the managed native listening overlay to the current font and line spacing so the normal view keeps only one two-line lyric block plus padding. Opening Settings temporarily expands the window, and Return restores the compact reading height without persisting the temporary settings-panel size.
+- Apply the opacity value to the settings-panel background during pointer drag. The underlying desktop now shows through immediately while labels and controls remain readable, allowing the effect to be judged before leaving Settings.
+- Return native style changes through the companion process event stream and debounce their persistence in Flutter. Opacity, font size, line spacing, text style, alignment, and topmost state now survive reopening instead of being replaced by stale preferences.
+
 ## [0.10.10+61] - 2026-08-03
 
 ### Native overlay compact controls and live adjustments

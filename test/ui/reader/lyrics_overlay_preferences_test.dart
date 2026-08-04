@@ -13,7 +13,7 @@ void main() {
   test('悬浮窗字体样式可保存并恢复', () async {
     const expected = LyricsOverlayTextStyle(
       opacity: 0.76,
-      fontSize: 22.0,
+      fontSize: 42.0,
       lineHeight: 1.9,
       isBold: true,
       isItalic: true,

@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -21,6 +22,8 @@ constexpr wchar_t kWindowTitle[] = L"Legado \u542c\u4e66\u60ac\u6d6e\u7a97";
 constexpr int kToolbarHeight = 42;
 constexpr int kResizeGrip = 14;
 constexpr int kSettingsHeight = 184;
+constexpr int kCompactContentHeight = 140;
+constexpr int kMinimumContentHeight = 110;
 constexpr UINT_PTR kDemoTimer = 1;
 
 struct Rgb {
@@ -86,6 +89,7 @@ struct OverlayState {
   // 0 means no active slider; otherwise this stores OverlayHitTarget's value.
   // Keep it integral because OverlayHitTarget is declared below this state type.
   int active_slider = 0;
+  int content_height_before_settings = 0;
   double opacity = 0.92;
   double line_height = 1.5;
   bool is_bold = false;
@@ -145,8 +149,17 @@ void WriteSetting(const wchar_t* key, int value) {
   WritePrivateProfileStringW(L"overlay", key, text.c_str(), path.c_str());
 }
 
-// Dart captures stdout as a regular process stream. Keep this limited to small
-// ASCII control events; lyrics and style payloads continue to use the pipe.
+// Dart captures stdout as a regular process stream. Keep user interactions and
+// style changes on this channel because the command pipe is intentionally
+// write-only on the Dart side.
+void EmitProcessEvent(std::string message) {
+  message.push_back('\n');
+  const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+  if (output == nullptr || output == INVALID_HANDLE_VALUE) return;
+  DWORD written = 0;
+  WriteFile(output, message.data(), static_cast<DWORD>(message.size()), &written, nullptr);
+}
+
 void EmitControlAction(const wchar_t* action) {
   if (action == nullptr) return;
   std::string message = "{\"type\":\"action\",\"action\":\"";
@@ -155,16 +168,26 @@ void EmitControlAction(const wchar_t* action) {
     if (value < 0x20 || value > 0x7e || value == L'\\' || value == L'\"') return;
     message.push_back(static_cast<char>(value));
   }
-  message += "\"}\n";
-  const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
-  if (output == nullptr || output == INVALID_HANDLE_VALUE) return;
-  DWORD written = 0;
-  WriteFile(output, message.data(), static_cast<DWORD>(message.size()), &written, nullptr);
+  message += "\"}";
+  EmitProcessEvent(std::move(message));
+}
+
+void EmitStyleChanged(const OverlayState& state) {
+  EmitProcessEvent(
+      std::string("{\"type\":\"styleChanged\",\"style\":{") +
+      "\"opacity\":" + std::to_string(state.opacity) +
+      ",\"fontSize\":" + std::to_string(state.font_size) +
+      ",\"lineHeight\":" + std::to_string(state.line_height) +
+      ",\"bold\":" + (state.is_bold ? "true" : "false") +
+      ",\"italic\":" + (state.is_italic ? "true" : "false") +
+      ",\"textAlign\":" + std::to_string(state.text_align) +
+      ",\"alwaysOnTop\":" + (state.always_on_top ? "true" : "false") + "}}");
 }
 
 RECT RestoreFrame() {
   const int width = std::clamp(ReadSetting(L"width", 680), 360, 1400);
-  const int height = std::clamp(ReadSetting(L"height", 300), 180, 900);
+  const int height = std::clamp(ReadSetting(L"height", kCompactContentHeight),
+                                kMinimumContentHeight, 900);
   const int x = ReadSetting(L"x", 160);
   const int y = ReadSetting(L"y", 160);
 
@@ -188,15 +211,20 @@ void PersistFrame(HWND window) {
   if (!GetWindowRect(window, &frame)) {
     return;
   }
-  WriteSetting(L"x", frame.left);
-  WriteSetting(L"y", frame.top);
-  WriteSetting(L"width", frame.right - frame.left);
-  WriteSetting(L"height", frame.bottom - frame.top);
   const OverlayState* state = StateFor(window);
+  RECT persisted_frame = frame;
+  if (state != nullptr && state->show_settings &&
+      state->content_height_before_settings > 0) {
+    persisted_frame.bottom = persisted_frame.top + state->content_height_before_settings;
+  }
+  WriteSetting(L"x", persisted_frame.left);
+  WriteSetting(L"y", persisted_frame.top);
+  WriteSetting(L"width", persisted_frame.right - persisted_frame.left);
+  WriteSetting(L"height", persisted_frame.bottom - persisted_frame.top);
   if (state != nullptr) {
     WriteSetting(L"alwaysOnTop", state->always_on_top ? 1 : 0);
     if (state->pipe != nullptr) {
-      state->pipe->SendFrameChanged(frame);
+      state->pipe->SendFrameChanged(persisted_frame);
     }
   }
 }
@@ -411,6 +439,17 @@ int OverlaySettingsHeight(UINT dpi) {
   return MulDiv(kSettingsHeight, static_cast<int>(dpi), 96);
 }
 
+int OverlayCompactHeight(const OverlayState& state, UINT dpi) {
+  const int font_size = std::clamp(state.font_size, 12, 48);
+  const int line_height = std::max(
+      MulDiv(static_cast<int>(font_size * state.line_height + 8.0),
+             static_cast<int>(dpi), 96),
+      MulDiv(28, static_cast<int>(dpi), 96));
+  const int padding = MulDiv(18, static_cast<int>(dpi), 96);
+  const int minimum = MulDiv(kMinimumContentHeight, static_cast<int>(dpi), 96);
+  return std::max(minimum, line_height * 2 + padding * 2);
+}
+
 int OverlayThemeChipWidth(UINT dpi) {
   return MulDiv(58, static_cast<int>(dpi), 96);
 }
@@ -540,8 +579,8 @@ void RenderOverlay(HWND window) {
       ? 0
       : std::clamp(state->active_line - before, 0, line_count - visible_lines);
 
-  // Opacity is a reading-content preference. Controls and settings remain
-  // fully opaque so their labels and hit targets stay usable.
+  // Background surfaces preview the selected opacity immediately. Text and
+  // controls remain opaque so settings stay readable at low opacity.
   const BYTE content_alpha = static_cast<BYTE>(
       std::clamp(state->opacity, 0.3, 1.0) * 255.0);
   FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
@@ -613,7 +652,7 @@ void RenderOverlay(HWND window) {
     FillPixelRect(pixels, width, height, 0, panel_top, width, height,
                   PremultipliedColor(palette.settings_background.red,
                                      palette.settings_background.green,
-                                     palette.settings_background.blue, 255));
+                                     palette.settings_background.blue, content_alpha));
     const int row_gap = MulDiv(30, static_cast<int>(dpi), 96);
     DrawSlider(pixels, width, height, toolbar_font, palette, L"\u900f\u660e\u5ea6",
                state->opacity, 0.3, 1.0, panel_top + row_gap, dpi);
@@ -773,11 +812,54 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
 
 void SendCurrentStyle(HWND window) {
   const OverlayState* state = StateFor(window);
-  if (state != nullptr && state->pipe != nullptr) {
+  if (state == nullptr) return;
+  EmitStyleChanged(*state);
+  if (state->pipe != nullptr) {
     state->pipe->SendStyleChanged(state->opacity, state->font_size, state->line_height,
                                   state->is_bold, state->is_italic, state->text_align,
                                   state->always_on_top);
   }
+}
+
+void ResizeForCurrentStyle(HWND window) {
+  OverlayState* state = StateFor(window);
+  if (state == nullptr) return;
+  const UINT dpi = GetDpiForWindow(window);
+  const int compact_height = OverlayCompactHeight(*state, dpi);
+  if (state->show_settings) {
+    state->content_height_before_settings = compact_height;
+    return;
+  }
+  RECT frame{};
+  if (!GetWindowRect(window, &frame)) return;
+  SetWindowPos(window, nullptr, frame.left, frame.top, frame.right - frame.left,
+               compact_height, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void SetSettingsVisible(HWND window, bool visible) {
+  OverlayState* state = StateFor(window);
+  if (state == nullptr || state->show_settings == visible) return;
+  RECT frame{};
+  if (!GetWindowRect(window, &frame)) return;
+  const UINT dpi = GetDpiForWindow(window);
+  if (visible) {
+    state->content_height_before_settings = OverlayCompactHeight(*state, dpi);
+    state->show_settings = true;
+    state->controls_visible = false;
+    const int settings_height = OverlaySettingsHeight(dpi);
+    SetWindowPos(window, nullptr, frame.left, frame.top, frame.right - frame.left,
+                 settings_height, SWP_NOZORDER | SWP_NOACTIVATE);
+  } else {
+    state->show_settings = false;
+    state->controls_visible = true;
+    const int compact_height = state->content_height_before_settings > 0
+        ? state->content_height_before_settings
+        : OverlayCompactHeight(*state, dpi);
+    state->content_height_before_settings = 0;
+    SetWindowPos(window, nullptr, frame.left, frame.top, frame.right - frame.left,
+                 compact_height, SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+  RenderOverlay(window);
 }
 
 void ApplySliderValue(HWND window, OverlayHitTarget target, POINT point) {
@@ -797,6 +879,10 @@ void ApplySliderValue(HWND window, OverlayHitTarget target, POINT point) {
     case OverlayHitTarget::font_size: state->font_size = static_cast<int>(12.0 + ratio * 36.0 + 0.5); break;
     case OverlayHitTarget::line_height: state->line_height = 1.15 + ratio * 1.05; break;
     default: return;
+  }
+  if (target == OverlayHitTarget::font_size ||
+      target == OverlayHitTarget::line_height) {
+    ResizeForCurrentStyle(window);
   }
   SendCurrentStyle(window);
   RenderOverlay(window);
@@ -825,8 +911,7 @@ void HandleOverlayClick(HWND window, POINT point) {
       RenderOverlay(window);
       break;
     case OverlayHitTarget::settings:
-      state->show_settings = !state->show_settings;
-      RenderOverlay(window);
+      SetSettingsVisible(window, true);
       break;
     case OverlayHitTarget::close:
       DestroyWindow(window);
@@ -871,9 +956,7 @@ void HandleOverlayClick(HWND window, POINT point) {
       RenderOverlay(window);
       break;
     case OverlayHitTarget::back:
-      state->show_settings = false;
-      state->controls_visible = true;
-      RenderOverlay(window);
+      SetSettingsVisible(window, false);
       break;
     case OverlayHitTarget::reset:
       state->opacity = 0.92;
@@ -884,6 +967,7 @@ void HandleOverlayClick(HWND window, POINT point) {
       state->text_align = 1;
       state->theme = 1;
       WriteSetting(L"theme", state->theme);
+      ResizeForCurrentStyle(window);
       SendCurrentStyle(window);
       RenderOverlay(window);
       break;
@@ -911,7 +995,10 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       MINMAXINFO* limits = reinterpret_cast<MINMAXINFO*>(lparam);
       const UINT dpi = GetDpiForWindow(window);
       limits->ptMinTrackSize.x = MulDiv(360, static_cast<int>(dpi), 96);
-      limits->ptMinTrackSize.y = MulDiv(180, static_cast<int>(dpi), 96);
+      const OverlayState* state = StateFor(window);
+      limits->ptMinTrackSize.y = state != nullptr && state->show_settings
+          ? OverlaySettingsHeight(dpi)
+          : MulDiv(kMinimumContentHeight, static_cast<int>(dpi), 96);
       return 0;
     }
     case WM_PAINT: {
@@ -1041,7 +1128,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
           if (command->has_frame) {
             const UINT dpi = GetDpiForWindow(window);
             const int min_width = MulDiv(360, static_cast<int>(dpi), 96);
-            const int min_height = MulDiv(180, static_cast<int>(dpi), 96);
+            const int min_height = MulDiv(kMinimumContentHeight, static_cast<int>(dpi), 96);
             SetWindowPos(window, nullptr, command->x, command->y,
                          std::max(command->width, min_width),
                          std::max(command->height, min_height),
@@ -1086,6 +1173,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
           if (command->has_bold) state->is_bold = command->bold;
           if (command->has_italic) state->is_italic = command->italic;
           if (command->has_text_align) state->text_align = std::clamp(command->text_align, 0, 2);
+          ResizeForCurrentStyle(window);
           RenderOverlay(window);
           return 0;
         case OverlayPipeCommand::Type::playback:
@@ -1194,9 +1282,12 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   if (action_self_test) {
     // Exercise the real hit-test and click path without displaying a window.
     // This is used by the Windows integration test to guard button routing.
+    const UINT dpi = GetDpiForWindow(window);
+    ResizeForCurrentStyle(window);
     RECT client{};
     GetClientRect(window, &client);
-    const UINT dpi = GetDpiForWindow(window);
+    const int expected_compact_height = OverlayCompactHeight(state, dpi);
+    const bool compact_height_applied = client.bottom == expected_compact_height;
     const int padding = MulDiv(18, static_cast<int>(dpi), 96);
     const int button_width = OverlayToolbarButtonWidth(dpi);
     const RECT controls = OverlayControlBounds(client.right, dpi);
@@ -1207,8 +1298,10 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     HandleOverlayClick(window, POINT{controls.left + button_width / 2, button_center_y});
     HandleOverlayClick(window, POINT{controls.left + button_width + button_width / 2,
                                      button_center_y});
-    state.show_settings = true;
+    SetSettingsVisible(window, true);
+    GetClientRect(window, &client);
     const int settings_height = OverlaySettingsHeight(dpi);
+    const bool settings_height_applied = client.bottom == settings_height;
     const int panel_top = client.bottom - settings_height;
     const int row_gap = MulDiv(30, static_cast<int>(dpi), 96);
     const int slider_left = padding + MulDiv(58, static_cast<int>(dpi), 96);
@@ -1233,12 +1326,16 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         hit_theme(1) == OverlayHitTarget::theme_sky &&
         hit_theme(2) == OverlayHitTarget::theme_lagoon;
     const int back_left = client.right - padding - MulDiv(64, static_cast<int>(dpi), 96);
-    const bool back_hit = HitTestOverlay(window, POINT{back_left + MulDiv(32, static_cast<int>(dpi), 96),
-                                                        panel_top + row_gap * 5 + row_gap / 2}) ==
-        OverlayHitTarget::back;
+    const POINT back_point{back_left + MulDiv(32, static_cast<int>(dpi), 96),
+                           panel_top + row_gap * 5 + row_gap / 2};
+    const bool back_hit = HitTestOverlay(window, back_point) == OverlayHitTarget::back;
+    HandleOverlayClick(window, back_point);
+    GetClientRect(window, &client);
+    const bool compact_height_restored = client.bottom == OverlayCompactHeight(state, dpi);
     DestroyWindow(window);
     return controls_hidden && themes_hit && back_hit && slider_live_updates &&
-        slider_release_clears_capture ? 0 : 5;
+        slider_release_clears_capture && compact_height_applied &&
+        settings_height_applied && compact_height_restored ? 0 : 5;
   }
   if (managed_mode) {
     state.using_demo_lines = false;

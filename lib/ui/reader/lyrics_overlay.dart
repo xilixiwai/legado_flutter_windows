@@ -20,7 +20,7 @@ const _lyricsOverlayTag = 'LyricsOverlay';
 /// 悬浮窗运行在独立 Flutter engine 中，因此这里不依赖阅读器 Provider；
 /// 主窗口和子窗口都通过 SharedPreferences 使用同一份轻量配置。
 abstract final class LyricsOverlayPreferences {
-  static const Rect defaultFrame = Rect.fromLTWH(160, 50, 640, 160);
+  static const Rect defaultFrame = Rect.fromLTWH(160, 50, 640, 140);
 
   static const _frameLeftKey = 'lyrics_overlay_frame_left';
   static const _frameTopKey = 'lyrics_overlay_frame_top';
@@ -74,7 +74,7 @@ abstract final class LyricsOverlayPreferences {
     final prefs = await SharedPreferences.getInstance();
     return LyricsOverlayTextStyle(
       opacity: _readDouble(prefs, _opacityKey, 0.92, 0.3, 1.0),
-      fontSize: _readDouble(prefs, _fontSizeKey, 16.0, 12.0, 28.0),
+      fontSize: _readDouble(prefs, _fontSizeKey, 16.0, 12.0, 48.0),
       lineHeight: _readDouble(prefs, _lineHeightKey, 1.5, 1.15, 2.2),
       isBold: prefs.getBool(_fontBoldKey) ?? false,
       isItalic: prefs.getBool(_fontItalicKey) ?? false,
@@ -283,6 +283,8 @@ class LyricsOverlayService {
   static bool _isVisible = false;
   static int _requestSequence = 0;
   static FutureOr<void> Function(String action)? _actionHandler;
+  static Timer? _nativeStylePersistTimer;
+  static LyricsOverlayTextStyle? _pendingNativeStyle;
 
   static bool get isVisible => _isVisible;
 
@@ -361,8 +363,8 @@ class LyricsOverlayService {
         'version': 1,
         'type': 'hello',
         'requestId': _nextRequestId(),
-        // Native sends window interactions and style changes back through the
-        // same duplex pipe so the reader can persist and act on them.
+        // Dart keeps the command pipe write-only. Native interaction/style
+        // events are returned through the process stdout stream.
         'receiveEvents': false,
       });
       _send({
@@ -492,6 +494,21 @@ class LyricsOverlayService {
       final decoded = jsonDecode(line);
       if (decoded is! Map) return;
       final type = decoded['type']?.toString();
+      if (type == 'styleChanged') {
+        final style = _decodeNativeStyle(decoded['style']);
+        if (style == null) {
+          _logOverlayWarning('[NativeOverlay] invalid styleChanged payload');
+          return;
+        }
+        _pendingNativeStyle = style;
+        _nativeStylePersistTimer?.cancel();
+        _nativeStylePersistTimer = Timer(
+          const Duration(milliseconds: 160),
+          () => unawaited(_persistPendingNativeStyle()),
+        );
+        return;
+      }
+
       final action = decoded['action']?.toString();
       if (type != 'action' || action == null || action.isEmpty) return;
       _logOverlayDebug('[NativeOverlay] action=$action');
@@ -513,7 +530,66 @@ class LyricsOverlayService {
     }
   }
 
+  static LyricsOverlayTextStyle? _decodeNativeStyle(Object? value) {
+    if (value is! Map) return null;
+    final opacity = (value['opacity'] as num?)?.toDouble();
+    final fontSize = (value['fontSize'] as num?)?.toDouble();
+    final lineHeight = (value['lineHeight'] as num?)?.toDouble();
+    final bold = value['bold'];
+    final italic = value['italic'];
+    final textAlign = (value['textAlign'] as num?)?.toInt();
+    final alwaysOnTop = value['alwaysOnTop'];
+    if (opacity == null ||
+        !opacity.isFinite ||
+        fontSize == null ||
+        !fontSize.isFinite ||
+        lineHeight == null ||
+        !lineHeight.isFinite ||
+        bold is! bool ||
+        italic is! bool ||
+        textAlign == null ||
+        alwaysOnTop is! bool) {
+      return null;
+    }
+    return LyricsOverlayTextStyle(
+      opacity: opacity.clamp(0.3, 1.0).toDouble(),
+      fontSize: fontSize.clamp(12.0, 48.0).toDouble(),
+      lineHeight: lineHeight.clamp(1.15, 2.2).toDouble(),
+      isBold: bold,
+      isItalic: italic,
+      textAlign: switch (textAlign) {
+        0 => TextAlign.left,
+        2 => TextAlign.right,
+        _ => TextAlign.center,
+      },
+      alwaysOnTop: alwaysOnTop,
+    );
+  }
+
+  static Future<void> _persistPendingNativeStyle() async {
+    _nativeStylePersistTimer?.cancel();
+    _nativeStylePersistTimer = null;
+    final style = _pendingNativeStyle;
+    _pendingNativeStyle = null;
+    if (style == null) return;
+    try {
+      await LyricsOverlayPreferences.saveTextStyle(style);
+      _logOverlayDebug(
+        '[NativeOverlay] settings synced: opacity=${style.opacity.toStringAsFixed(2)}, '
+        'font=${style.fontSize.toStringAsFixed(0)}, line=${style.lineHeight.toStringAsFixed(2)}',
+      );
+    } catch (error) {
+      _logOverlayWarning(
+        '[NativeOverlay] failed to persist native overlay settings',
+        error: error,
+      );
+    }
+  }
+
   static Future<void> _clearTransport({required bool killProcess}) async {
+    _nativeStylePersistTimer?.cancel();
+    _nativeStylePersistTimer = null;
+    await _persistPendingNativeStyle();
     final commandPort = _commandPort;
     _commandPort = null;
     commandPort?.send(null);

@@ -39,13 +39,75 @@ void main() {
         .where((event) => event['type'] == 'action')
         .map((event) => event['action'])
         .toList();
-    expect(actions, <String>['tts_toggle', 'tts_stop']);
+    expect(actions, <String>[
+      'tts_previous',
+      'tts_toggle',
+      'tts_next',
+      'tts_stop',
+    ]);
     final styleEvents = events
         .where((event) => event['type'] == 'styleChanged')
         .toList();
     expect(styleEvents, isNotEmpty);
     final lastStyle = styleEvents.last['style'] as Map<String, dynamic>;
     expect(lastStyle['opacity'], closeTo(1.0, 0.01));
+  });
+
+  test(
+    'native overlay survives rapid previous play next and stop clicks',
+    () async {
+      final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
+      if (!Platform.isWindows || executable == null || executable.isEmpty) {
+        return;
+      }
+
+      final result = await Process.run(executable, const [
+        '--self-test-stress',
+      ]);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final actions = const LineSplitter()
+          .convert(result.stdout.toString())
+          .map((line) => jsonDecode(line) as Map<String, dynamic>)
+          .where((event) => event['type'] == 'action')
+          .map((event) => event['action'] as String)
+          .toList();
+      expect(actions, hasLength(1000));
+      for (final action in const [
+        'tts_previous',
+        'tts_toggle',
+        'tts_next',
+        'tts_stop',
+      ]) {
+        expect(actions.where((value) => value == action), hasLength(250));
+      }
+    },
+  );
+
+  test('native overlay actions are serialized under rapid delivery', () async {
+    var activeHandlers = 0;
+    var maxActiveHandlers = 0;
+    var completedHandlers = 0;
+    LyricsOverlayService.setActionHandler((action) async {
+      activeHandlers++;
+      if (activeHandlers > maxActiveHandlers) {
+        maxActiveHandlers = activeHandlers;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      completedHandlers++;
+      activeHandlers--;
+    });
+
+    for (var index = 0; index < 200; index++) {
+      LyricsOverlayService.handleNativeProcessLineForTest(
+        jsonEncode({'type': 'action', 'action': 'tts_next'}),
+      );
+    }
+    await LyricsOverlayService.drainNativeActionsForTest();
+    LyricsOverlayService.setActionHandler(null);
+
+    expect(completedHandlers, 200);
+    expect(maxActiveHandlers, 1);
+    expect(activeHandlers, 0);
   });
 
   test('正式原生悬浮窗可由阅读器服务启动并关闭', () async {

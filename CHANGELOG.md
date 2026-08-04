@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+64] - 2026-08-04
+
+### Previous/next sentence controls and rapid-click protection
+
+- Add Previous Sentence and Next Sentence buttons to the compact native overlay, alongside Play/Pause and Stop. The actions use the reader's existing engine-aware `skipPrevious` and `skipNext` paths and only seek while TTS is active or paused.
+- Serialize native overlay action delivery before it reaches Windows system TTS, online audio playback, or local high-quality playback. Rapid stop, toggle, and sentence-seek clicks can no longer overlap plugin operations in the same event-loop turn.
+- Add a native stress mode that routes 1,000 rapid clicks through the real seven-button hit-test/action path, plus a Dart stress test that delivers 200 actions concurrently and verifies only one handler runs at a time.
+
 ## [0.10.10+63] - 2026-08-04
 
 ### Stable hover controls and cleaner active text

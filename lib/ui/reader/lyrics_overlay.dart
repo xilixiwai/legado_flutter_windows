@@ -283,6 +283,7 @@ class LyricsOverlayService {
   static bool _isVisible = false;
   static int _requestSequence = 0;
   static FutureOr<void> Function(String action)? _actionHandler;
+  static Future<void> _nativeActionQueue = Future<void>.value();
   static Timer? _nativeStylePersistTimer;
   static LyricsOverlayTextStyle? _pendingNativeStyle;
 
@@ -293,6 +294,14 @@ class LyricsOverlayService {
   ) {
     _actionHandler = handler;
   }
+
+  @visibleForTesting
+  static void handleNativeProcessLineForTest(String line) {
+    _handleNativeProcessLine(line);
+  }
+
+  @visibleForTesting
+  static Future<void> drainNativeActionsForTest() => _nativeActionQueue;
 
   static Future<void> show() {
     final pending = _pendingShow;
@@ -514,14 +523,17 @@ class LyricsOverlayService {
       _logOverlayDebug('[NativeOverlay] action=$action');
       final handler = _actionHandler;
       if (handler == null) return;
-      unawaited(
-        Future<void>.sync(() => handler(action)).catchError(
-          (Object error, StackTrace stackTrace) => _logOverlayWarning(
-            '[NativeOverlay] action handler failed',
-            error: error,
-          ),
-        ),
-      );
+      // Native stdout can deliver several clicks in the same event-loop turn.
+      // Serialize TTS operations so stop/pause/seek calls never overlap inside
+      // Windows audio plugins, which is especially important for online TTS.
+      _nativeActionQueue = _nativeActionQueue
+          .then((_) => Future<void>.sync(() async => handler(action)))
+          .catchError((Object error, StackTrace stackTrace) {
+            _logOverlayWarning(
+              '[NativeOverlay] action handler failed',
+              error: error,
+            );
+          });
     } catch (error) {
       _logOverlayWarning(
         '[NativeOverlay] malformed stdout: $line',

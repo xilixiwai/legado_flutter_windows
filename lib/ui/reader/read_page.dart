@@ -517,6 +517,16 @@ class _ReadPageState extends State<ReadPage> {
           _startTts();
         }
         break;
+      case 'tts_previous':
+        if (_ttsProvider.isPlaying || _ttsProvider.isPaused) {
+          await _ttsProvider.skipPrevious();
+        }
+        break;
+      case 'tts_next':
+        if (_ttsProvider.isPlaying || _ttsProvider.isPaused) {
+          await _ttsProvider.skipNext();
+        }
+        break;
       case 'tts_stop':
         _stopTts();
         break;

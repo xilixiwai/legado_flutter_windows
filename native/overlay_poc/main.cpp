@@ -20,6 +20,7 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"LegadoNativeOverlayPoc";
 constexpr wchar_t kWindowTitle[] = L"Legado \u542c\u4e66\u60ac\u6d6e\u7a97";
 constexpr int kToolbarHeight = 42;
+constexpr int kControlButtonCount = 7;
 constexpr int kResizeGrip = 14;
 constexpr int kSettingsHeight = 184;
 constexpr int kCompactContentHeight = 140;
@@ -422,13 +423,13 @@ void FillRoundedPixelRect(uint32_t* pixels, int width, int height, int left, int
 }
 
 int OverlayToolbarButtonWidth(UINT dpi) {
-  // Five concise labels fit without turning the content window into a title bar.
+  // Seven concise labels still fit inside the minimum 360 px window.
   return MulDiv(46, static_cast<int>(dpi), 96);
 }
 
 RECT OverlayControlBounds(int width, UINT dpi) {
   const int padding = MulDiv(18, static_cast<int>(dpi), 96);
-  const int control_width = OverlayToolbarButtonWidth(dpi) * 5;
+  const int control_width = OverlayToolbarButtonWidth(dpi) * kControlButtonCount;
   const int control_height = MulDiv(kToolbarHeight, static_cast<int>(dpi), 96);
   return RECT{std::max(padding, width - padding - control_width), padding,
               std::max(padding, width - padding), padding + control_height};
@@ -621,12 +622,13 @@ void RenderOverlay(HWND window) {
                                             palette.control_surface.blue, 250));
     const wchar_t* playback_label = state->is_playing ? L"\u6682\u505c" : L"\u64ad\u653e";
     const wchar_t* toolbar_labels[] = {
-        playback_label, L"\u505c\u6b62", L"\u7f6e\u9876", L"\u8bbe\u7f6e", L"\u5173\u95ed",
+        L"\u4e0a\u53e5", playback_label, L"\u4e0b\u53e5", L"\u505c\u6b62",
+        L"\u7f6e\u9876", L"\u8bbe\u7f6e", L"\u5173\u95ed",
     };
-    for (int index = 0; index < 5; ++index) {
+    for (int index = 0; index < kControlButtonCount; ++index) {
       const int left = controls.left + index * button_width;
-      const bool selected = (index == 0 && state->is_playing) ||
-                            (index == 2 && state->always_on_top);
+      const bool selected = (index == 1 && state->is_playing) ||
+                            (index == 4 && state->always_on_top);
       if (selected) {
         FillPixelRect(pixels, width, height, left + 2, controls.top + 3,
                       left + button_width - 2, controls.bottom - 3,
@@ -720,7 +722,9 @@ void ApplyTopmost(HWND window) {
 
 enum class OverlayHitTarget {
   none,
+  previous,
   play,
+  next,
   stop,
   topmost,
   settings,
@@ -754,11 +758,13 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
       point.y >= controls.top && point.y < controls.bottom) {
     const int index = (point.x - controls.left) / button_width;
     switch (index) {
-      case 0: return OverlayHitTarget::play;
-      case 1: return OverlayHitTarget::stop;
-      case 2: return OverlayHitTarget::topmost;
-      case 3: return OverlayHitTarget::settings;
-      case 4: return OverlayHitTarget::close;
+      case 0: return OverlayHitTarget::previous;
+      case 1: return OverlayHitTarget::play;
+      case 2: return OverlayHitTarget::next;
+      case 3: return OverlayHitTarget::stop;
+      case 4: return OverlayHitTarget::topmost;
+      case 5: return OverlayHitTarget::settings;
+      case 6: return OverlayHitTarget::close;
       default: break;
     }
   }
@@ -888,11 +894,19 @@ void HandleOverlayClick(HWND window, POINT point) {
   if (state == nullptr) return;
   const OverlayHitTarget target = HitTestOverlay(window, point);
   switch (target) {
+    case OverlayHitTarget::previous:
+      EmitControlAction(L"tts_previous");
+      if (state->pipe != nullptr) state->pipe->SendAction(L"tts_previous");
+      break;
     case OverlayHitTarget::play:
       // The reader owns playback state. Do not optimistically flip this label:
       // a failed/queued TTS operation must not make the overlay lie about it.
       EmitControlAction(L"tts_toggle");
       if (state->pipe != nullptr) state->pipe->SendAction(L"tts_toggle");
+      break;
+    case OverlayHitTarget::next:
+      EmitControlAction(L"tts_next");
+      if (state->pipe != nullptr) state->pipe->SendAction(L"tts_next");
       break;
     case OverlayHitTarget::stop:
       EmitControlAction(L"tts_stop");
@@ -1295,6 +1309,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   const bool managed_mode = command_line != nullptr && wcsstr(command_line, L"--managed") != nullptr;
   const bool action_self_test = command_line != nullptr &&
       wcsstr(command_line, L"--self-test-actions") != nullptr;
+  const bool stress_self_test = command_line != nullptr &&
+      wcsstr(command_line, L"--self-test-stress") != nullptr;
   const bool render_self_test = command_line != nullptr &&
       wcsstr(command_line, L"--self-test-render") != nullptr;
   if (render_self_test) {
@@ -1302,6 +1318,27 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     const bool value_formatted = SliderValueDisplay(1.5, 1.15, 2.2) == L"1.5";
     DestroyWindow(window);
     return rendered && value_formatted ? 0 : 4;
+  }
+  if (stress_self_test) {
+    // Route a burst of real button clicks through hit testing and action output.
+    // The Dart integration test verifies all events arrive and the process exits
+    // normally instead of crashing under rapid input.
+    ResizeForCurrentStyle(window);
+    RECT client{};
+    GetClientRect(window, &client);
+    const UINT dpi = GetDpiForWindow(window);
+    const int button_width = OverlayToolbarButtonWidth(dpi);
+    const RECT controls = OverlayControlBounds(client.right, dpi);
+    const int button_center_y = (controls.top + controls.bottom) / 2;
+    state.controls_visible = true;
+    for (int iteration = 0; iteration < 250; ++iteration) {
+      for (int index = 0; index < 4; ++index) {
+        HandleOverlayClick(window, POINT{controls.left + index * button_width +
+                                         button_width / 2, button_center_y});
+      }
+    }
+    DestroyWindow(window);
+    return 0;
   }
   if (action_self_test) {
     // Exercise the real hit-test and click path without displaying a window.
@@ -1321,6 +1358,10 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     state.controls_visible = true;
     HandleOverlayClick(window, POINT{controls.left + button_width / 2, button_center_y});
     HandleOverlayClick(window, POINT{controls.left + button_width + button_width / 2,
+                                     button_center_y});
+    HandleOverlayClick(window, POINT{controls.left + button_width * 2 + button_width / 2,
+                                     button_center_y});
+    HandleOverlayClick(window, POINT{controls.left + button_width * 3 + button_width / 2,
                                      button_center_y});
     POINT blank_row_point{padding, button_center_y};
     ClientToScreen(window, &blank_row_point);

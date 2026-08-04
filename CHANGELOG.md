@@ -2,6 +2,15 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+65] - 2026-08-04
+
+### Safe seeking during synthesis and non-blocking overlay shutdown
+
+- Interrupt stale online and local high-quality synthesis waits as soon as Previous Sentence or Next Sentence is pressed. A completed old request can remain cached, but it can no longer replace the newly selected sentence or start stale playback.
+- Serialize all Windows audio-player stop, source, resume, and pause operations inside the TTS provider. Rapid sentence navigation can update the target immediately without overlapping native Media Foundation calls.
+- Remove the overlay shutdown path's fixed 500 ms UI wait. Transport detachment is immediate, pending style persistence runs in the background, and the companion process receives a graceful shutdown before a 250 ms force-termination fallback.
+- Add stress coverage for 200 serialized native audio operations, synthesis-wait interruption, and a real companion-window close that must return to the reader in under 200 ms.
+
 ## [0.10.10+64] - 2026-08-04
 
 ### Previous/next sentence controls and rapid-click protection

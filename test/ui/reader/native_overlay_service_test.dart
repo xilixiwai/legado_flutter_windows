@@ -127,6 +127,20 @@ void main() {
     await LyricsOverlayService.setPlaying(true);
     await Future<void>.delayed(const Duration(milliseconds: 150));
 
+    final closeWatch = Stopwatch()..start();
+    await LyricsOverlayService.hide();
+    closeWatch.stop();
+    expect(LyricsOverlayService.isVisible, isFalse);
+    expect(
+      closeWatch.elapsed,
+      lessThan(const Duration(milliseconds: 200)),
+      reason: 'closing the overlay must not block the reader UI',
+    );
+
+    // Reopening immediately waits only for background child cleanup and must
+    // not connect to the old fixed-name pipe or leave the service unavailable.
+    await LyricsOverlayService.show();
+    expect(LyricsOverlayService.isVisible, isTrue);
     await LyricsOverlayService.hide();
     expect(LyricsOverlayService.isVisible, isFalse);
   });

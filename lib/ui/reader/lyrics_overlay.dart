@@ -280,6 +280,7 @@ class LyricsOverlayService {
   static StreamSubscription<String>? _stdoutSubscription;
   static StreamSubscription<String>? _stderrSubscription;
   static Future<void>? _pendingShow;
+  static Future<void>? _pendingShutdown;
   static bool _isVisible = false;
   static int _requestSequence = 0;
   static FutureOr<void> Function(String action)? _actionHandler;
@@ -316,6 +317,10 @@ class LyricsOverlayService {
 
   static Future<void> _show() async {
     if (_isVisible) return;
+    final pendingShutdown = _pendingShutdown;
+    if (pendingShutdown != null) {
+      await pendingShutdown;
+    }
     if (!Platform.isWindows) {
       _logOverlayWarning('[原生悬浮窗] 当前平台不支持 Windows 伴生窗口');
       return;
@@ -423,13 +428,53 @@ class LyricsOverlayService {
     return completer.future.timeout(const Duration(seconds: 6));
   }
 
-  static Future<void> hide() async {
+  static Future<void> hide() {
     final process = _process;
     _isVisible = false;
     _send({'version': 1, 'type': 'shutdown', 'requestId': _nextRequestId()});
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (identical(_process, process)) {
-      await _clearTransport(killProcess: true);
+
+    // Detach immediately so closing the overlay never stalls the reader UI.
+    // Give the child a short grace period in the background, then force-kill
+    // only that captured process if its native message loop has not exited.
+    unawaited(_clearTransport(killProcess: false, allowCommandDrain: true));
+    if (process != null) {
+      _trackPendingShutdown(process);
+    }
+    return Future<void>.value();
+  }
+
+  static void _trackPendingShutdown(Process process) {
+    late final Future<void> shutdown;
+    shutdown = _terminateProcessAfterGrace(process).whenComplete(() {
+      if (identical(_pendingShutdown, shutdown)) {
+        _pendingShutdown = null;
+      }
+    });
+    _pendingShutdown = shutdown;
+    unawaited(shutdown);
+  }
+
+  static Future<void> _terminateProcessAfterGrace(Process process) async {
+    try {
+      await process.exitCode.timeout(const Duration(milliseconds: 250));
+      return;
+    } on TimeoutException {
+      process.kill();
+    } catch (error) {
+      _logOverlayWarning(
+        '[NativeOverlay] failed while waiting for child shutdown',
+        error: error,
+      );
+      process.kill();
+    }
+
+    try {
+      await process.exitCode.timeout(const Duration(milliseconds: 250));
+    } catch (error) {
+      _logOverlayWarning(
+        '[NativeOverlay] child did not exit after force termination',
+        error: error,
+      );
     }
   }
 
@@ -583,7 +628,12 @@ class LyricsOverlayService {
     _nativeStylePersistTimer = null;
     final style = _pendingNativeStyle;
     _pendingNativeStyle = null;
-    if (style == null) return;
+    if (style != null) {
+      await _persistNativeStyle(style);
+    }
+  }
+
+  static Future<void> _persistNativeStyle(LyricsOverlayTextStyle style) async {
     try {
       await LyricsOverlayPreferences.saveTextStyle(style);
       _logOverlayDebug(
@@ -598,26 +648,76 @@ class LyricsOverlayService {
     }
   }
 
-  static Future<void> _clearTransport({required bool killProcess}) async {
+  static Future<void> _clearTransport({
+    required bool killProcess,
+    bool allowCommandDrain = false,
+  }) {
     _nativeStylePersistTimer?.cancel();
     _nativeStylePersistTimer = null;
-    await _persistPendingNativeStyle();
+    final pendingStyle = _pendingNativeStyle;
+    _pendingNativeStyle = null;
+
     final commandPort = _commandPort;
-    _commandPort = null;
-    commandPort?.send(null);
-    await _stdoutSubscription?.cancel();
-    _stdoutSubscription = null;
-    await _stderrSubscription?.cancel();
-    _stderrSubscription = null;
-    _worker?.kill(priority: Isolate.immediate);
-    _worker = null;
-    _statusPort?.close();
-    _statusPort = null;
+    final stdoutSubscription = _stdoutSubscription;
+    final stderrSubscription = _stderrSubscription;
+    final worker = _worker;
+    final statusPort = _statusPort;
     final process = _process;
+
+    // Clear global references before doing any asynchronous cleanup. This
+    // prevents an old child process from blocking or tearing down a new show().
+    _commandPort = null;
+    _stdoutSubscription = null;
+    _stderrSubscription = null;
+    _worker = null;
+    _statusPort = null;
     _process = null;
     _isVisible = false;
+
+    commandPort?.send(null);
+    if (allowCommandDrain && worker != null) {
+      unawaited(_stopDetachedWorkerAfterDrain(worker));
+    } else {
+      worker?.kill(priority: Isolate.immediate);
+    }
+    statusPort?.close();
     if (killProcess && process != null) {
       process.kill();
+    }
+
+    unawaited(
+      _finishTransportCleanup(
+        stdoutSubscription,
+        stderrSubscription,
+        pendingStyle,
+      ),
+    );
+    return Future<void>.value();
+  }
+
+  static Future<void> _stopDetachedWorkerAfterDrain(Isolate worker) async {
+    // shutdown and the following null sentinel are sent in FIFO order. Keep the
+    // writer isolate alive briefly so both messages reach the native pipe.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    worker.kill(priority: Isolate.immediate);
+  }
+
+  static Future<void> _finishTransportCleanup(
+    StreamSubscription<String>? stdoutSubscription,
+    StreamSubscription<String>? stderrSubscription,
+    LyricsOverlayTextStyle? pendingStyle,
+  ) async {
+    try {
+      await Future.wait<void>([
+        if (stdoutSubscription != null) stdoutSubscription.cancel(),
+        if (stderrSubscription != null) stderrSubscription.cancel(),
+        if (pendingStyle != null) _persistNativeStyle(pendingStyle),
+      ]);
+    } catch (error) {
+      _logOverlayWarning(
+        '[NativeOverlay] background transport cleanup failed',
+        error: error,
+      );
     }
   }
 }

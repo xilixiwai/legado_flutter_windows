@@ -145,6 +145,77 @@ enum TtsEngineMode { local, localHq, online }
 
 enum TtsState { playing, paused, stopped }
 
+@visibleForTesting
+final class TtsSerializedOperationQueue {
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> run<T>(Future<T> Function() operation) {
+    final result = _tail.then((_) => operation());
+    _tail = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+    return result;
+  }
+
+  Future<void> get drained => _tail;
+}
+
+@visibleForTesting
+final class TtsNavigationWaitResult<T> {
+  const TtsNavigationWaitResult.completed(this.value) : interrupted = false;
+
+  const TtsNavigationWaitResult.interrupted()
+    : interrupted = true,
+      value = null;
+
+  final bool interrupted;
+  final T? value;
+}
+
+@visibleForTesting
+final class TtsSentenceNavigationSignal {
+  int _revision = 0;
+  Completer<void>? _waiter;
+
+  int get revision => _revision;
+
+  void interrupt() {
+    _revision++;
+    final waiter = _waiter;
+    _waiter = null;
+    if (waiter != null && !waiter.isCompleted) {
+      waiter.complete();
+    }
+  }
+
+  Future<TtsNavigationWaitResult<T>> waitFor<T>(
+    Future<T> pending, {
+    required int revision,
+  }) async {
+    if (revision != _revision) {
+      return TtsNavigationWaitResult<T>.interrupted();
+    }
+
+    final waiter = Completer<void>();
+    _waiter = waiter;
+    try {
+      final result = await Future.any<TtsNavigationWaitResult<T>>([
+        pending.then(TtsNavigationWaitResult<T>.completed),
+        waiter.future.then((_) => TtsNavigationWaitResult<T>.interrupted()),
+      ]);
+      if (revision != _revision) {
+        return TtsNavigationWaitResult<T>.interrupted();
+      }
+      return result;
+    } finally {
+      if (identical(_waiter, waiter)) {
+        _waiter = null;
+      }
+    }
+  }
+}
+
 class TtsProvider extends ChangeNotifier {
   static const _kPrefModelPath = 'tts_offline_hq_model_path';
   static const _kPrefSid = 'tts_offline_hq_sid';
@@ -186,7 +257,6 @@ class TtsProvider extends ChangeNotifier {
 
   int _currentSentenceIndex = 0;
   int _validSentenceCount = 0; // 有效句子数量（过滤空行后）
-  int _validIndicesLength = 0; // validIndices 长度，用于 skipPrevious clamp
   List<String> _sentences = [];
   List<Uint8List?> _preGeneratedWavs = [];
   bool _ttsCompletedNaturally = false;
@@ -196,6 +266,10 @@ class TtsProvider extends ChangeNotifier {
   int _systemAwaitSpeakLoopToken = 0;
   String? _lastSpokenText;
   StreamSubscription? _playerCompleteSub;
+  final TtsSerializedOperationQueue _audioOperations =
+      TtsSerializedOperationQueue();
+  final TtsSentenceNavigationSignal _sentenceNavigation =
+      TtsSentenceNavigationSignal();
   Isolate? _synthIsolate;
 
   // === Isolate 复用 ===
@@ -479,15 +553,18 @@ class TtsProvider extends ChangeNotifier {
   Future<void> setEngineMode(TtsEngineMode mode, {String? engineName}) async {
     LogHelper.info('[TTS] setEngineMode: ${mode.toString()}');
     _ttsCompletedNaturally = false;
+    _sentenceNavigation.interrupt();
+    _speakGeneration++;
 
     // 记录切换前的播放状态，用于自动重启
     final wasPlaying = _state == TtsState.playing || _state == TtsState.paused;
     final lastText = _lastSpokenText;
 
     // 安全停止 AudioPlayer（不与 flutter_tts 交互，不会 native 崩溃）
-    if (_audioPlayer != null) {
+    final switchingPlayer = _audioPlayer;
+    if (switchingPlayer != null) {
       try {
-        await _audioPlayer!.stop();
+        await _audioOperations.run(switchingPlayer.stop);
       } catch (_) {}
     }
 
@@ -496,7 +573,6 @@ class TtsProvider extends ChangeNotifier {
     if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
       _sentenceCompleter!.complete(); // 打断本地高质播放循环
     }
-    _speakGeneration++;
     _isPreparing = false;
     _state = TtsState.stopped;
 
@@ -837,6 +913,7 @@ class TtsProvider extends ChangeNotifier {
       return;
     }
 
+    _sentenceNavigation.interrupt();
     final myGen = ++_speakGeneration;
     _sentences = _splitOnlineTtsSegments(text);
     _currentSentenceIndex = 0;
@@ -856,7 +933,9 @@ class TtsProvider extends ChangeNotifier {
     _audioPlayer ??= AudioPlayer();
     // Release each completed Media Foundation source before switching to the
     // next online segment. This prevents overlapping native source lifetimes.
-    await _audioPlayer!.setReleaseMode(ReleaseMode.release);
+    await _audioOperations.run(
+      () => _audioPlayer!.setReleaseMode(ReleaseMode.release),
+    );
 
     final preloadTasks = <int, Future<List<int>?>>{};
     const preloadWindow = 2;
@@ -884,11 +963,20 @@ class TtsProvider extends ChangeNotifier {
           _state != TtsState.stopped &&
           myGen == _speakGeneration) {
         final index = _currentSentenceIndex;
+        final navigationRevision = _sentenceNavigation.revision;
         for (var i = 0; i <= preloadWindow; i++) {
           ensurePreloaded(index + i);
         }
 
-        final audioBytes = await preloadTasks[index];
+        final waitResult = await _sentenceNavigation.waitFor<List<int>?>(
+          preloadTasks[index]!,
+          revision: navigationRevision,
+        );
+        if (waitResult.interrupted) {
+          LogHelper.debug('[TTS] ????????????????');
+          continue;
+        }
+        final audioBytes = waitResult.value;
         preloadTasks.remove(index);
 
         if (myGen != _speakGeneration || _state == TtsState.stopped) {
@@ -926,6 +1014,7 @@ class TtsProvider extends ChangeNotifier {
           Uint8List.fromList(audioBytes),
           myGen,
           index,
+          navigationRevision,
         );
         if (!shouldContinue) return;
 
@@ -943,6 +1032,7 @@ class TtsProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e, stackTrace) {
+      if (myGen != _speakGeneration || _state == TtsState.stopped) return;
       LogHelper.error('[TTS] 在线模式播放失败', error: e, stackTrace: stackTrace);
       _ttsCompletedNaturally = false;
       _isPreparing = false;
@@ -1029,19 +1119,22 @@ class TtsProvider extends ChangeNotifier {
     Uint8List audioBytes,
     int generation,
     int index,
+    int navigationRevision,
   ) async {
-    if (_state == TtsState.stopped || generation != _speakGeneration) {
-      return false;
-    }
+    bool playbackStopped() =>
+        _state == TtsState.stopped || generation != _speakGeneration;
+    bool navigationChanged() =>
+        navigationRevision != _sentenceNavigation.revision;
 
+    if (playbackStopped()) return false;
+    if (navigationChanged()) return true;
+
+    final completion = Completer<void>();
     try {
       // Stop and detach the prior completion listener before registering the
-      // next segment. Otherwise a delayed completion from the old Media
-      // Foundation source can complete the new segment prematurely.
-      await _audioPlayer!.stop();
+      // next segment. All native player operations share one queue so a rapid
+      // seek can never overlap setSource/resume/stop on Windows.
       await _playerCompleteSub?.cancel();
-
-      final completion = Completer<void>();
       _sentenceCompleter = completion;
       _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
         if (!completion.isCompleted) {
@@ -1054,27 +1147,41 @@ class TtsProvider extends ChangeNotifier {
         generation,
         index,
       );
-      await _audioPlayer!.setSource(source);
-      _state = TtsState.playing;
-      notifyListeners();
-      await _audioPlayer!.resume();
+      if (playbackStopped()) return false;
+      if (navigationChanged()) return true;
+
+      await _audioOperations.run(() async {
+        await _audioPlayer!.stop();
+        if (playbackStopped() || navigationChanged()) return;
+        await _audioPlayer!.setSource(source);
+        if (playbackStopped() || navigationChanged()) return;
+        _state = TtsState.playing;
+        notifyListeners();
+        await _audioPlayer!.resume();
+      });
+      if (playbackStopped()) return false;
+      if (navigationChanged()) return true;
+
       await completion.future;
 
       // audioplayers_windows emits the completion event before its native
       // release handler has fully returned. Let that handler release the old
       // Media Foundation source before installing the following one.
-      if (Platform.isWindows) {
+      if (!navigationChanged() && Platform.isWindows) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
-      return _state != TtsState.stopped && generation == _speakGeneration;
+      return !playbackStopped();
     } catch (e, stackTrace) {
+      if (navigationChanged() || playbackStopped()) {
+        return !playbackStopped();
+      }
       LogHelper.error(
         '[TTS] Online audio playback failed',
         error: e,
         stackTrace: stackTrace,
       );
-      if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-        _sentenceCompleter!.complete();
+      if (!completion.isCompleted) {
+        completion.complete();
       }
       _ttsCompletedNaturally = false;
       _isPreparing = false;
@@ -1093,12 +1200,14 @@ class TtsProvider extends ChangeNotifier {
       return;
     }
 
+    _sentenceNavigation.interrupt();
     final myGen = ++_speakGeneration;
     _ttsCompletedNaturally = false;
     _sentences = _splitSentences(
       text,
     ).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
     _currentSentenceIndex = 0;
+    _validSentenceCount = 0;
     _preGeneratedWavs = List<Uint8List?>.filled(_sentences.length, null);
 
     if (_sentences.isEmpty) {
@@ -1135,7 +1244,6 @@ class TtsProvider extends ChangeNotifier {
     }
 
     _validSentenceCount = validTexts.length;
-    _validIndicesLength = validIndices.length;
 
     // === 查询缓存，分离已缓存/未缓存 ===
     final uncachedTexts = <String>[];
@@ -1165,13 +1273,23 @@ class TtsProvider extends ChangeNotifier {
       _currentSentenceIndex = 0;
       while (_currentSentenceIndex < validIndices.length &&
           _state != TtsState.stopped) {
-        final sentenceIndex = validIndices[_currentSentenceIndex];
+        final playbackIndex = _currentSentenceIndex;
+        final sentenceIndex = validIndices[playbackIndex];
         final wav = _preGeneratedWavs[sentenceIndex];
         if (wav == null) break;
-        if (!await _playSentence(wav, _currentSentenceIndex)) break;
-        _currentSentenceIndex++;
-        // Keep sentence progress observable for the reader and lyrics overlay.
-        notifyListeners();
+        final navigationRevision = _sentenceNavigation.revision;
+        if (!await _playSentence(
+          wav,
+          playbackIndex,
+          myGen,
+          navigationRevision,
+        )) {
+          break;
+        }
+        if (_currentSentenceIndex == playbackIndex) {
+          _currentSentenceIndex++;
+          notifyListeners();
+        }
       }
       if (myGen != _speakGeneration) return;
       if (_state != TtsState.stopped) {
@@ -1269,29 +1387,48 @@ class TtsProvider extends ChangeNotifier {
 
       while (_currentSentenceIndex < validIndices.length &&
           _state != TtsState.stopped) {
-        final sentenceIndex = validIndices[_currentSentenceIndex];
+        final playbackIndex = _currentSentenceIndex;
+        final sentenceIndex = validIndices[playbackIndex];
+        final navigationRevision = _sentenceNavigation.revision;
 
-        // 等待该句就绪（事件驱动，无轮询）
+        // Wait for this sentence without polling. A seek interrupts the wait
+        // immediately, so stale synthesis can finish only in the background.
         if (_preGeneratedWavs[sentenceIndex] == null &&
             wavReady[sentenceIndex] != null) {
-          await wavReady[sentenceIndex]!.future;
+          final waitResult = await _sentenceNavigation.waitFor<void>(
+            wavReady[sentenceIndex]!.future,
+            revision: navigationRevision,
+          );
+          if (waitResult.interrupted) {
+            continue;
+          }
         }
 
         if (isolateErrored) break;
         if (sentenceIndex >= _preGeneratedWavs.length) break;
 
         final wav = _preGeneratedWavs[sentenceIndex];
-        if (wav == null) break; // 该句合成失败（空样本）
+        if (wav == null) break;
 
-        if (!await _playSentence(wav, _currentSentenceIndex)) break;
-        _currentSentenceIndex++;
-        // Keep sentence progress observable for the reader and lyrics overlay.
-        notifyListeners();
+        if (!await _playSentence(
+          wav,
+          playbackIndex,
+          myGen,
+          navigationRevision,
+        )) {
+          break;
+        }
+        if (_currentSentenceIndex == playbackIndex) {
+          _currentSentenceIndex++;
+          notifyListeners();
+        }
       }
     } catch (e) {
-      LogHelper.error('[TTS] 流式合成异常: $e');
-      _state = TtsState.stopped;
-      notifyListeners();
+      if (myGen == _speakGeneration) {
+        LogHelper.error('[TTS] 流式合成异常: $e');
+        _state = TtsState.stopped;
+        notifyListeners();
+      }
     } finally {
       try {
         await recvSub.cancel();
@@ -1322,33 +1459,54 @@ class TtsProvider extends ChangeNotifier {
   }
 
   /// 播放单个句子（带 Completer + 暂停等待）
-  Future<bool> _playSentence(Uint8List wav, int index) async {
-    if (_state == TtsState.stopped) return false;
+  Future<bool> _playSentence(
+    Uint8List wav,
+    int index,
+    int generation,
+    int navigationRevision,
+  ) async {
+    bool playbackStopped() =>
+        _state == TtsState.stopped || generation != _speakGeneration;
+    bool navigationChanged() =>
+        navigationRevision != _sentenceNavigation.revision;
+
+    if (playbackStopped()) return false;
+    if (navigationChanged()) return true;
 
     _currentSentenceIndex = index;
-    _sentenceCompleter = Completer<void>();
+    final completion = Completer<void>();
+    _sentenceCompleter = completion;
 
-    // 单次全局监听器：取消旧订阅再创建新订阅，避免累积
+    // Capture this sentence's completer. A delayed event from an older source
+    // must never complete whichever sentence happens to be current later.
     await _playerCompleteSub?.cancel();
     _playerCompleteSub = _audioPlayer!.onPlayerComplete.listen((_) {
-      if (!_sentenceCompleter!.isCompleted) _sentenceCompleter!.complete();
+      if (!completion.isCompleted) completion.complete();
     });
 
     try {
-      await _audioPlayer!.stop();
-      await _audioPlayer!.setSource(BytesSource(wav));
-      _state = TtsState.playing;
-      notifyListeners();
-      await _audioPlayer!.resume();
+      await _audioOperations.run(() async {
+        await _audioPlayer!.stop();
+        if (playbackStopped() || navigationChanged()) return;
+        await _audioPlayer!.setSource(BytesSource(wav));
+        if (playbackStopped() || navigationChanged()) return;
+        _state = TtsState.playing;
+        notifyListeners();
+        await _audioPlayer!.resume();
+      });
     } catch (e) {
-      LogHelper.error('[TTS] _playSentence 音频操作异常: $e');
-      if (!_sentenceCompleter!.isCompleted) _sentenceCompleter!.complete();
+      if (navigationChanged() || playbackStopped()) {
+        return !playbackStopped();
+      }
+      LogHelper.error('[TTS] _playSentence audio operation failed: $e');
+      if (!completion.isCompleted) completion.complete();
       return false;
     }
 
-    await _sentenceCompleter!.future;
-
-    return _state != TtsState.stopped;
+    if (playbackStopped()) return false;
+    if (navigationChanged()) return true;
+    await completion.future;
+    return !playbackStopped();
   }
 
   Future<void> _speakCurrentSentence() async {
@@ -1391,7 +1549,10 @@ class TtsProvider extends ChangeNotifier {
           break;
         case TtsEngineMode.localHq:
         case TtsEngineMode.online:
-          await _audioPlayer?.pause();
+          final player = _audioPlayer;
+          if (player != null) {
+            await _audioOperations.run(player.pause);
+          }
           break;
       }
       _state = TtsState.paused;
@@ -1415,7 +1576,10 @@ class TtsProvider extends ChangeNotifier {
           break;
         case TtsEngineMode.localHq:
         case TtsEngineMode.online:
-          await _audioPlayer?.resume();
+          final player = _audioPlayer;
+          if (player != null) {
+            await _audioOperations.run(player.resume);
+          }
           _state = TtsState.playing;
           break;
       }
@@ -1427,11 +1591,13 @@ class TtsProvider extends ChangeNotifier {
 
   Future<void> stop() async {
     _speakGeneration++;
+    _sentenceNavigation.interrupt();
     _ttsCompletedNaturally = false;
     _isPreparing = false;
     try {
-      if (_audioPlayer != null) {
-        await _audioPlayer!.stop();
+      final player = _audioPlayer;
+      if (player != null) {
+        await _audioOperations.run(player.stop);
       }
       await _clearOnlineAudioTempFiles();
       // 只在系统语音模式下调用 flutter_tts，避免 localHq/online 时多余
@@ -1468,86 +1634,105 @@ class TtsProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> _seekBufferedSentence(
+    int offset, {
+    required int sentenceCount,
+  }) async {
+    if (_state == TtsState.stopped || sentenceCount <= 0) return;
+    final target = (_currentSentenceIndex + offset).clamp(0, sentenceCount - 1);
+    if (target == _currentSentenceIndex) {
+      LogHelper.debug(
+        offset > 0
+            ? '[TTS] Already at last sentence'
+            : '[TTS] Already at first sentence',
+      );
+      return;
+    }
+
+    // Publish the newest target before awaiting native stop. Both synthesis
+    // waits and playback setup observe the revision and abandon stale work.
+    _currentSentenceIndex = target;
+    _sentenceNavigation.interrupt();
+    final completion = _sentenceCompleter;
+    if (completion != null && !completion.isCompleted) {
+      completion.complete();
+    }
+    notifyListeners();
+
+    final player = _audioPlayer;
+    if (player != null) {
+      await _audioOperations.run(player.stop);
+    }
+    LogHelper.debug('[TTS] Seeked to sentence: $_currentSentenceIndex');
+  }
+
   Future<void> skipNext() async {
     if (_engineMode == TtsEngineMode.online) {
-      if (_state == TtsState.stopped) return;
-      await _audioPlayer?.stop();
-      if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-        _sentenceCompleter!.complete();
+      try {
+        await _seekBufferedSentence(1, sentenceCount: _sentences.length);
+      } catch (e) {
+        LogHelper.error('[TTS] Online skipNext failed', error: e);
       }
       return;
     }
     if (_engineMode == TtsEngineMode.localHq) {
-      if (_validSentenceCount > 0 &&
-          _currentSentenceIndex < _validSentenceCount - 1) {
-        _audioPlayer?.stop();
-        if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-          _sentenceCompleter!.complete();
-        }
-      } else {
-        LogHelper.debug('[TTS] 已是最后一句');
+      try {
+        await _seekBufferedSentence(1, sentenceCount: _validSentenceCount);
+      } catch (e) {
+        LogHelper.error('[TTS] Local HQ skipNext failed', error: e);
+      }
+      return;
+    }
+
+    if (_currentSentenceIndex < _sentences.length - 1) {
+      try {
+        _speakGeneration++;
+        await _tts.stop();
+        _currentSentenceIndex++;
+        LogHelper.debug(
+          '[TTS] Seeked to next sentence: $_currentSentenceIndex',
+        );
+        unawaited(_speakSystemSentencesFrom(_currentSentenceIndex));
+      } catch (e) {
+        LogHelper.error('[TTS] skipNext failed', error: e);
       }
     } else {
-      if (_currentSentenceIndex < _sentences.length - 1) {
-        try {
-          _speakGeneration++;
-          await _tts.stop();
-          _currentSentenceIndex++;
-          LogHelper.debug('[TTS] 跳转到下一句: $_currentSentenceIndex');
-          unawaited(_speakSystemSentencesFrom(_currentSentenceIndex));
-        } catch (e) {
-          LogHelper.error('[TTS] skipNext 失败', error: e);
-        }
-      } else {
-        LogHelper.debug('[TTS] 已是最后一句');
-      }
+      LogHelper.debug('[TTS] Already at last sentence');
     }
   }
 
   Future<void> skipPrevious() async {
     if (_engineMode == TtsEngineMode.online) {
-      if (_state == TtsState.stopped || _currentSentenceIndex <= 0) return;
-      _currentSentenceIndex = (_currentSentenceIndex - 1).clamp(
-        0,
-        _sentences.length - 1,
-      );
-      await _audioPlayer?.stop();
-      if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-        _sentenceCompleter!.complete();
+      try {
+        await _seekBufferedSentence(-1, sentenceCount: _sentences.length);
+      } catch (e) {
+        LogHelper.error('[TTS] Online skipPrevious failed', error: e);
       }
-      notifyListeners();
       return;
     }
     if (_engineMode == TtsEngineMode.localHq) {
-      if (_currentSentenceIndex > 0) {
-        _audioPlayer?.stop();
-        if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
-          _sentenceCompleter!.complete();
-        }
-        // completer 完成后 while 循环会执行 i++，所以减 2 才能回到上一句
-        // 但要确保不会变成负数
-        _currentSentenceIndex = (_currentSentenceIndex - 2).clamp(
-          0,
-          _validIndicesLength - 1,
+      try {
+        await _seekBufferedSentence(-1, sentenceCount: _validSentenceCount);
+      } catch (e) {
+        LogHelper.error('[TTS] Local HQ skipPrevious failed', error: e);
+      }
+      return;
+    }
+
+    if (_currentSentenceIndex > 0) {
+      try {
+        _speakGeneration++;
+        await _tts.stop();
+        _currentSentenceIndex--;
+        LogHelper.debug(
+          '[TTS] Seeked to previous sentence: $_currentSentenceIndex',
         );
-        LogHelper.debug('[TTS] 跳转到上一句: $_currentSentenceIndex');
-      } else {
-        LogHelper.debug('[TTS] 已是第一句');
+        unawaited(_speakSystemSentencesFrom(_currentSentenceIndex));
+      } catch (e) {
+        LogHelper.error('[TTS] skipPrevious failed', error: e);
       }
     } else {
-      if (_currentSentenceIndex > 0) {
-        try {
-          _speakGeneration++;
-          await _tts.stop();
-          _currentSentenceIndex--;
-          LogHelper.debug('[TTS] 跳转到上一句: $_currentSentenceIndex');
-          unawaited(_speakSystemSentencesFrom(_currentSentenceIndex));
-        } catch (e) {
-          LogHelper.error('[TTS] skipPrevious 失败', error: e);
-        }
-      } else {
-        LogHelper.debug('[TTS] 已是第一句');
-      }
+      LogHelper.debug('[TTS] Already at first sentence');
     }
   }
 

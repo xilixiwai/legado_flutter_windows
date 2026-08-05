@@ -2,6 +2,15 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+70] - 2026-08-05
+
+### Overlay event and rendering performance cleanup
+
+- Rebuild only the reader-page overlay controls when native-window visibility changes instead of refreshing the entire reading page, while preserving immediate close-state synchronization.
+- Coalesce duplicate lyric-index and playback-state messages before they cross the isolate/pipe boundary, and remove the unused single-text forwarding wrapper plus unnecessary synchronous Future allocations.
+- Keep native opacity changes visually live during dragging but emit persisted style changes only on release or capture loss, reducing layered-window IPC/event traffic from roughly three events per pointer step to one final update.
+- Stop the unused demo timer in managed companion mode and add regression coverage for duplicate-message coalescing, cache reset after reopening, and bounded slider style events.
+
 ## [0.10.10+69] - 2026-08-04
 
 ### Synchronized overlay visibility and fully transparent backgrounds

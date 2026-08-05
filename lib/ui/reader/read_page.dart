@@ -463,9 +463,6 @@ class _ReadPageState extends State<ReadPage> {
       // 注册悬浮窗控制命令处理器
       DesktopMultiWindow.setMethodHandler(_onLyricsWindowCommand);
       LyricsOverlayService.setActionHandler(_onNativeOverlayAction);
-      LyricsOverlayService.visibilityListenable.addListener(
-        _onLyricsOverlayVisibilityChanged,
-      );
     });
   }
 
@@ -550,7 +547,6 @@ class _ReadPageState extends State<ReadPage> {
         break;
       case 'overlay_closed':
         LyricsOverlayService.markClosedByChild();
-        setState(() {}); // 更新按钮状态
         break;
     }
     return null;
@@ -558,11 +554,6 @@ class _ReadPageState extends State<ReadPage> {
 
   Future<void> _onNativeOverlayAction(String action) async {
     await _onLyricsWindowCommand(MethodCall(action), 0);
-  }
-
-  void _onLyricsOverlayVisibilityChanged() {
-    if (!mounted) return;
-    setState(() {});
   }
 
   @override
@@ -602,9 +593,6 @@ class _ReadPageState extends State<ReadPage> {
       DesktopMultiWindow.setMethodHandler(null);
     } catch (_) {}
     LyricsOverlayService.setActionHandler(null);
-    LyricsOverlayService.visibilityListenable.removeListener(
-      _onLyricsOverlayVisibilityChanged,
-    );
     _cleanupNativeReaderResources(
       stopTts: shouldStopTts,
       hideOverlay: shouldHideOverlay,
@@ -3050,20 +3038,17 @@ class _ReadPageState extends State<ReadPage> {
               },
             ),
             // 听书悬浮窗按钮
-            IconButton(
-              icon: Icon(
-                LyricsOverlayService.isVisible
-                    ? Icons.lyrics
-                    : Icons.lyrics_outlined,
-                color: LyricsOverlayService.isVisible
-                    ? Colors.lightBlue
-                    : Colors.white,
+            // Rebuild only this button when overlay visibility changes.
+            ValueListenableBuilder<bool>(
+              valueListenable: LyricsOverlayService.visibilityListenable,
+              builder: (context, isVisible, _) => IconButton(
+                icon: Icon(
+                  isVisible ? Icons.lyrics : Icons.lyrics_outlined,
+                  color: isVisible ? Colors.lightBlue : Colors.white,
+                ),
+                tooltip: isVisible ? '关闭听书悬浮窗' : '听书悬浮窗',
+                onPressed: _toggleLyricsOverlay,
               ),
-              tooltip: LyricsOverlayService.isVisible ? '关闭听书悬浮窗' : '听书悬浮窗',
-              onPressed: () async {
-                await _toggleLyricsOverlay();
-                setState(() {});
-              },
             ),
             IconButton(
               icon: const Icon(Icons.more_vert, color: Colors.white),
@@ -3697,10 +3682,10 @@ class _ReadPageState extends State<ReadPage> {
       final tts = _ttsProvider;
       final idx = tts.currentSentenceIndex;
       final sentencesLen = tts.sentences.length;
-      await LyricsOverlayService.setPlaying(tts.isPlaying);
+      LyricsOverlayService.setPlaying(tts.isPlaying);
       if (tts.isPlaying || tts.isPaused) {
         if (idx >= 0 && idx < sentencesLen) {
-          await LyricsOverlayService.updateLyrics(tts.sentences, idx);
+          LyricsOverlayService.updateLyrics(tts.sentences, idx);
         }
       }
     }
@@ -3961,20 +3946,19 @@ class _ReadPageState extends State<ReadPage> {
                   );
                 },
               ),
-              ListTile(
-                leading: Icon(
-                  LyricsOverlayService.isVisible
-                      ? Icons.lyrics
-                      : Icons.lyrics_outlined,
+              ValueListenableBuilder<bool>(
+                valueListenable: LyricsOverlayService.visibilityListenable,
+                builder: (context, isVisible, _) => ListTile(
+                  leading: Icon(
+                    isVisible ? Icons.lyrics : Icons.lyrics_outlined,
+                  ),
+                  title: Text(isVisible ? '关闭听书悬浮窗' : '听书悬浮窗'),
+                  subtitle: const Text('在悬浮窗中显示当前朗读内容'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _toggleLyricsOverlay();
+                  },
                 ),
-                title: Text(
-                  LyricsOverlayService.isVisible ? '关闭听书悬浮窗' : '听书悬浮窗',
-                ),
-                subtitle: const Text('在悬浮窗中显示当前朗读内容'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _toggleLyricsOverlay();
-                },
               ),
               if (_canRunCurrentChapterPayAction)
                 ListTile(

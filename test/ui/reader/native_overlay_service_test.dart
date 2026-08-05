@@ -49,6 +49,12 @@ void main() {
         .where((event) => event['type'] == 'styleChanged')
         .toList();
     expect(styleEvents, isNotEmpty);
+    expect(
+      styleEvents.length,
+      lessThanOrEqualTo(6),
+      reason:
+          'slider drag should emit style changes on release, not every move',
+    );
     final lastStyle = styleEvents.last['style'] as Map<String, dynamic>;
     expect(lastStyle['opacity'], closeTo(1.0, 0.01));
     expect(lastStyle['contentOpacity'], closeTo(1.0, 0.01));
@@ -112,6 +118,35 @@ void main() {
     expect(activeHandlers, 0);
   });
 
+  test('duplicate playback and lyric updates are coalesced', () {
+    final messages = <Map<String, Object>>[];
+    final sentences = <String>['previous', 'current', 'next'];
+    LyricsOverlayService.setSendObserverForTest(messages.add);
+    LyricsOverlayService.setVisibleForTest(true);
+
+    LyricsOverlayService.updateLyrics(sentences, 1);
+    LyricsOverlayService.updateLyrics(sentences, 1);
+    LyricsOverlayService.setPlaying(true);
+    LyricsOverlayService.setPlaying(true);
+    LyricsOverlayService.setPlaying(false);
+    LyricsOverlayService.setPlaying(false);
+
+    LyricsOverlayService.setVisibleForTest(false);
+    LyricsOverlayService.setVisibleForTest(true);
+    LyricsOverlayService.updateLyrics(sentences, 1);
+    LyricsOverlayService.setPlaying(false);
+    LyricsOverlayService.setVisibleForTest(false);
+    LyricsOverlayService.setSendObserverForTest(null);
+
+    expect(messages.map((message) => message['type']), <Object?>[
+      'lyrics',
+      'playback',
+      'playback',
+      'lyrics',
+      'playback',
+    ]);
+  });
+
   test('native close event clears and notifies reader visibility', () {
     final visibilityChanges = <bool>[];
     void listener() {
@@ -138,12 +173,12 @@ void main() {
     await LyricsOverlayService.show();
     expect(LyricsOverlayService.isVisible, isTrue);
 
-    await LyricsOverlayService.updateLyrics(const <String>[
+    LyricsOverlayService.updateLyrics(const <String>[
       '上一句上下文',
       '当前高亮句',
       '下一句上下文',
     ], 1);
-    await LyricsOverlayService.setPlaying(true);
+    LyricsOverlayService.setPlaying(true);
     await Future<void>.delayed(const Duration(milliseconds: 150));
 
     final closeWatch = Stopwatch()..start();

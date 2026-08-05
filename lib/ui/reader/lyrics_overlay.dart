@@ -330,6 +330,10 @@ class LyricsOverlayService {
   static Future<void> _nativeActionQueue = Future<void>.value();
   static Timer? _nativeStylePersistTimer;
   static LyricsOverlayTextStyle? _pendingNativeStyle;
+  static bool? _lastPlayingState;
+  static List<String>? _lastLyricsSentences;
+  static int _lastLyricsIndex = -1;
+  static void Function(Map<String, Object> message)? _sendObserverForTest;
 
   static bool get isVisible => _isVisible;
   static ValueListenable<bool> get visibilityListenable => _visibilityNotifier;
@@ -355,7 +359,17 @@ class LyricsOverlayService {
   static Future<void> drainNativeActionsForTest() => _nativeActionQueue;
 
   @visibleForTesting
-  static void setVisibleForTest(bool visible) => _setVisible(visible);
+  static void setVisibleForTest(bool visible) {
+    if (!visible) _resetSyncedContent();
+    _setVisible(visible);
+  }
+
+  @visibleForTesting
+  static void setSendObserverForTest(
+    void Function(Map<String, Object> message)? observer,
+  ) {
+    _sendObserverForTest = observer;
+  }
 
   static Future<void> show() {
     final pending = _pendingShow;
@@ -425,6 +439,7 @@ class LyricsOverlayService {
       final commandPort = await _connectPipe();
       if (!identical(_process, process)) return;
       _commandPort = commandPort;
+      _resetSyncedContent();
       _setVisible(true);
       _send({
         'version': 1,
@@ -541,17 +556,14 @@ class LyricsOverlayService {
     return LyricsOverlayPreferences.saveFrame(frame);
   }
 
-  static Future<void> updateText(String text) {
-    return updateLyrics(<String>[text], 0);
-  }
-
-  static Future<void> updateLyrics(
-    List<String> sentences,
-    int currentSentenceIndex,
-  ) async {
+  static void updateLyrics(List<String> sentences, int currentSentenceIndex) {
     if (!_isVisible ||
         currentSentenceIndex < 0 ||
         currentSentenceIndex >= sentences.length) {
+      return;
+    }
+    if (identical(_lastLyricsSentences, sentences) &&
+        _lastLyricsIndex == currentSentenceIndex) {
       return;
     }
     const contextRadius = 32;
@@ -568,29 +580,43 @@ class LyricsOverlayService {
       lines.add({'index': index, 'text': text});
     }
     if (lines.isEmpty) return;
-    _send({
+    if (_send({
       'version': 1,
       'type': 'lyrics',
       'requestId': _nextRequestId(),
       'currentIndex': currentSentenceIndex,
       'lines': lines,
-    });
+    })) {
+      _lastLyricsSentences = sentences;
+      _lastLyricsIndex = currentSentenceIndex;
+    }
   }
 
-  static Future<void> setPlaying(bool playing) async {
-    if (!_isVisible) return;
-    _send({
+  static void setPlaying(bool playing) {
+    if (!_isVisible || _lastPlayingState == playing) return;
+    if (_send({
       'version': 1,
       'type': 'playback',
       'requestId': _nextRequestId(),
       'playing': playing,
-    });
+    })) {
+      _lastPlayingState = playing;
+    }
   }
 
-  static void _send(Map<String, Object> message) {
+  static bool _send(Map<String, Object> message) {
     final commandPort = _commandPort;
-    if (commandPort == null) return;
-    commandPort.send(jsonEncode(message));
+    final observer = _sendObserverForTest;
+    if (commandPort == null && observer == null) return false;
+    observer?.call(Map<String, Object>.unmodifiable(message));
+    commandPort?.send(jsonEncode(message));
+    return true;
+  }
+
+  static void _resetSyncedContent() {
+    _lastPlayingState = null;
+    _lastLyricsSentences = null;
+    _lastLyricsIndex = -1;
   }
 
   static String _nextRequestId() {
@@ -750,6 +776,7 @@ class LyricsOverlayService {
     _worker = null;
     _statusPort = null;
     _process = null;
+    _resetSyncedContent();
     _setVisible(false);
 
     commandPort?.send(null);

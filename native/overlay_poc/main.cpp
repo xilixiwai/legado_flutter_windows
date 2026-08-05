@@ -928,7 +928,8 @@ void SetSettingsVisible(HWND window, bool visible) {
   RenderOverlay(window);
 }
 
-void ApplySliderValue(HWND window, OverlayHitTarget target, POINT point) {
+void ApplySliderValue(HWND window, OverlayHitTarget target, POINT point,
+                      bool notify_style = true) {
   OverlayState* state = StateFor(window);
   if (state == nullptr) return;
   RECT client{};
@@ -964,7 +965,9 @@ void ApplySliderValue(HWND window, OverlayHitTarget target, POINT point) {
       target == OverlayHitTarget::line_height) {
     ResizeForCurrentStyle(window);
   }
-  SendCurrentStyle(window);
+  if (notify_style) {
+    SendCurrentStyle(window);
+  }
   RenderOverlay(window);
 }
 
@@ -1128,7 +1131,8 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       OverlayState* state = StateFor(window);
       if (state != nullptr && state->active_slider != 0) {
         POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-        ApplySliderValue(window, static_cast<OverlayHitTarget>(state->active_slider), point);
+        ApplySliderValue(window, static_cast<OverlayHitTarget>(state->active_slider),
+                         point, false);
         return 0;
       }
       if (state != nullptr && !state->show_settings) {
@@ -1163,6 +1167,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       OverlayState* state = StateFor(window);
       if (state != nullptr && state->active_slider != 0) {
         state->active_slider = 0;
+        SendCurrentStyle(window);
       }
       return 0;
     }
@@ -1211,7 +1216,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
                                target == OverlayHitTarget::line_height)) {
         state->active_slider = static_cast<int>(target);
         SetCapture(window);
-        ApplySliderValue(window, target, point);
+        ApplySliderValue(window, target, point, false);
         return 0;
       }
       if (state != nullptr && state->controls_visible && !state->show_settings &&
@@ -1575,6 +1580,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         hover_row_stays_client && leave_is_delayed ? 0 : 5;
   }
   if (managed_mode) {
+    KillTimer(window, kDemoTimer);
     state.using_demo_lines = false;
     state.lines.clear();
     state.active_line = -1;

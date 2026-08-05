@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../ui/settings/log_viewer_page.dart';
 
@@ -404,9 +406,11 @@ class Logger {
   static final Map<String, int> _recentLogs = {};
   static const int _dedupeWindowMs = 1000; // 1 秒内的相同日志只输出一次
   static const int _debugDedupeWindowMs = 2000; // Debug 日志 2 秒内去重
+  static const int _maxPersistentLogBytes = 2 * 1024 * 1024;
   static File? _persistentLogFile;
   static Future<void> _fileWriteQueue = Future<void>.value();
   static bool _persistentLogInitialized = false;
+  static int _persistentLogBytes = 0;
 
   static void setLevel(LogLevel level) {
     _level = level;
@@ -526,6 +530,9 @@ class Logger {
   }
 
   /// Keeps an on-disk trail for diagnostics after an unexpected process exit.
+  ///
+  /// The active file is capped at 2 MiB. One previous generation is retained,
+  /// so runtime diagnostics cannot grow without limit.
   static Future<void> initPersistentFileLog() async {
     if (_persistentLogInitialized) return;
     _persistentLogInitialized = true;
@@ -534,14 +541,23 @@ class Logger {
         '${Directory.current.path}${Platform.pathSeparator}logs',
       );
       await directory.create(recursive: true);
-      _persistentLogFile = File(
+      final file = File(
         '${directory.path}${Platform.pathSeparator}legado-runtime.log',
       );
-      await _persistentLogFile!.writeAsString(
-        '\n===== ${DateTime.now().toIso8601String()} runtime session =====\n',
-        mode: FileMode.append,
-        flush: true,
+      final archive = File(
+        '${directory.path}${Platform.pathSeparator}legado-runtime.previous.log',
       );
+      final header = _runtimeSessionHeader('runtime session');
+      await _rotatePersistentLogFileIfNeeded(
+        currentFile: file,
+        archiveFile: archive,
+        incomingBytes: utf8.encode(header).length,
+        maxBytes: _maxPersistentLogBytes,
+      );
+      _persistentLogFile = file;
+      _persistentLogBytes = await file.exists() ? await file.length() : 0;
+      await file.writeAsString(header, mode: FileMode.append, flush: true);
+      _persistentLogBytes += utf8.encode(header).length;
     } catch (error, stackTrace) {
       developer.log(
         'init persistent log failed: $error',
@@ -557,11 +573,31 @@ class Logger {
     if (file == null) return;
     _fileWriteQueue = _fileWriteQueue.then<void>((_) async {
       try {
-        await file.writeAsString(
-          '$message\n',
-          mode: FileMode.append,
-          flush: true,
-        );
+        final payload = '$message\n';
+        final payloadBytes = utf8.encode(payload).length;
+        if (_persistentLogBytes + payloadBytes > _maxPersistentLogBytes) {
+          final archive = File(
+            '${file.parent.path}${Platform.pathSeparator}legado-runtime.previous.log',
+          );
+          final rotated = await _rotatePersistentLogFileIfNeeded(
+            currentFile: file,
+            archiveFile: archive,
+            incomingBytes: payloadBytes,
+            maxBytes: _maxPersistentLogBytes,
+          );
+          if (rotated) {
+            final header = _runtimeSessionHeader('runtime log rollover');
+            await file.writeAsString(
+              header,
+              mode: FileMode.append,
+              flush: true,
+            );
+            _persistentLogBytes = utf8.encode(header).length;
+          }
+        }
+
+        await file.writeAsString(payload, mode: FileMode.append, flush: true);
+        _persistentLogBytes += payloadBytes;
       } catch (error, stackTrace) {
         developer.log(
           'write persistent log failed: $error',
@@ -571,6 +607,41 @@ class Logger {
         );
       }
     });
+  }
+
+  static String _runtimeSessionHeader(String label) =>
+      '\n===== ${DateTime.now().toIso8601String()} $label =====\n';
+
+  @visibleForTesting
+  static Future<bool> rotatePersistentLogFileForTesting({
+    required File currentFile,
+    required File archiveFile,
+    required int incomingBytes,
+    required int maxBytes,
+  }) => _rotatePersistentLogFileIfNeeded(
+    currentFile: currentFile,
+    archiveFile: archiveFile,
+    incomingBytes: incomingBytes,
+    maxBytes: maxBytes,
+  );
+
+  static Future<bool> _rotatePersistentLogFileIfNeeded({
+    required File currentFile,
+    required File archiveFile,
+    required int incomingBytes,
+    required int maxBytes,
+  }) async {
+    if (maxBytes <= 0 || incomingBytes < 0 || !await currentFile.exists()) {
+      return false;
+    }
+    final currentBytes = await currentFile.length();
+    if (currentBytes + incomingBytes < maxBytes) return false;
+
+    if (await archiveFile.exists()) {
+      await archiveFile.delete();
+    }
+    await currentFile.rename(archiveFile.path);
+    return true;
   }
 
   static int _levelToNumber(LogLevel level) {

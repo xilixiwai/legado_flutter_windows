@@ -206,4 +206,47 @@ void main() {
 
     expect(remaining, 'original text');
   });
+
+  test('online TTS drops punctuation-only segments before synthesis', () {
+    final segments = TtsProvider.splitOnlineTtsSegmentsForTesting(
+      '他说：“你好！”\n“！”\n”\nNext 42。',
+    );
+
+    expect(segments, contains('他说：“你好！'));
+    expect(segments, contains('Next 42。'));
+    expect(segments, isNot(contains('”')));
+    expect(
+      segments.every(
+        (segment) => RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(segment),
+      ),
+      isTrue,
+    );
+  });
+
+  test('paused online TTS restarts when its playback loop has ended', () {
+    expect(
+      TtsProvider.shouldRestartOnlinePlayback(
+        engineMode: TtsEngineMode.online,
+        state: TtsState.paused,
+        playbackLoopActive: false,
+      ),
+      isTrue,
+    );
+    expect(
+      TtsProvider.shouldRestartOnlinePlayback(
+        engineMode: TtsEngineMode.online,
+        state: TtsState.paused,
+        playbackLoopActive: true,
+      ),
+      isFalse,
+    );
+    expect(
+      TtsProvider.shouldRestartOnlinePlayback(
+        engineMode: TtsEngineMode.localHq,
+        state: TtsState.paused,
+        playbackLoopActive: false,
+      ),
+      isFalse,
+    );
+  });
 }

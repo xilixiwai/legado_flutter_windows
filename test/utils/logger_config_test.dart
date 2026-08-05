@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/settings/log_viewer_page.dart';
 import 'package:legado_windows/utils/logger.dart';
@@ -63,5 +65,59 @@ void main() {
     await LogConfig.setDebugFlag(DebugFlags.tocKey, true);
     LogHelper.debug('[目录] chapterList rule');
     expect(LogBuffer.logs.join('\n'), contains('[目录] chapterList rule'));
+  });
+
+  test(
+    'persistent runtime log keeps only one bounded previous generation',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'legado-log-rotation-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final current = File(
+        '${directory.path}${Platform.pathSeparator}legado-runtime.log',
+      );
+      final archive = File(
+        '${directory.path}${Platform.pathSeparator}legado-runtime.previous.log',
+      );
+      await current.writeAsString('12345678');
+      await archive.writeAsString('old archive');
+
+      final rotated = await Logger.rotatePersistentLogFileForTesting(
+        currentFile: current,
+        archiveFile: archive,
+        incomingBytes: 2,
+        maxBytes: 10,
+      );
+
+      expect(rotated, isTrue);
+      expect(await current.exists(), isFalse);
+      expect(await archive.readAsString(), '12345678');
+    },
+  );
+
+  test('persistent runtime log is not rotated below its size limit', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'legado-log-no-rotation-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final current = File(
+      '${directory.path}${Platform.pathSeparator}legado-runtime.log',
+    );
+    final archive = File(
+      '${directory.path}${Platform.pathSeparator}legado-runtime.previous.log',
+    );
+    await current.writeAsString('1234');
+
+    final rotated = await Logger.rotatePersistentLogFileForTesting(
+      currentFile: current,
+      archiveFile: archive,
+      incomingBytes: 2,
+      maxBytes: 10,
+    );
+
+    expect(rotated, isFalse);
+    expect(await current.readAsString(), '1234');
+    expect(await archive.exists(), isFalse);
   });
 }

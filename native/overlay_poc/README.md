@@ -24,6 +24,8 @@ The companion process is installed beside `legado_windows.exe`. If startup or IP
 
 The native companion writes a bounded diagnostic log to `%LOCALAPPDATA%\LegadoWindows\overlay_native.log`. It records process lifecycle stages, normal close reasons, startup failures, and unhandled Windows exception codes. The file rotates when it exceeds 1 MiB, and Flutter includes its path when the companion exits unexpectedly.
 
+Flutter runtime diagnostics are written to `logs/legado-runtime.log` beside the application working directory. The active runtime log is capped at 2 MiB and keeps only one `legado-runtime.previous.log` generation, so neither diagnostic stream grows permanently.
+
 ## IPC
 
 The companion starts a current-user-only duplex named pipe at `\\.\pipe\legado_overlay_poc_v1`. It uses UTF-8 JSON Lines and validates protocol version `1`, `requestId`, and supported message types.

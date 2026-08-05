@@ -282,6 +282,7 @@ class TtsProvider extends ChangeNotifier {
   int _engineSwitchRequest = 0;
   String? _lastSpokenText;
   StreamSubscription? _playerCompleteSub;
+  int? _onlinePlaybackGeneration;
   final TtsSerializedOperationQueue _engineSwitchOperations =
       TtsSerializedOperationQueue();
   final TtsSerializedOperationQueue _audioOperations =
@@ -314,6 +315,20 @@ class TtsProvider extends ChangeNotifier {
   List<String> get sentences => _sentences;
   bool get isPlaying => _state == TtsState.playing;
   bool get isPaused => _state == TtsState.paused;
+
+  bool get _hasActiveOnlinePlaybackLoop =>
+      _engineMode == TtsEngineMode.online &&
+      _onlinePlaybackGeneration == _speakGeneration;
+
+  @visibleForTesting
+  static bool shouldRestartOnlinePlayback({
+    required TtsEngineMode engineMode,
+    required TtsState state,
+    required bool playbackLoopActive,
+  }) =>
+      engineMode == TtsEngineMode.online &&
+      state == TtsState.paused &&
+      !playbackLoopActive;
 
   TtsEngineMode get engineMode => _engineMode;
   String? get currentOnlineEngine => _currentOnlineEngine;
@@ -623,6 +638,7 @@ class TtsProvider extends ChangeNotifier {
     _ttsCompletedNaturally = false;
     _sentenceNavigation.interrupt();
     _speakGeneration++;
+    _onlinePlaybackGeneration = null;
     _isPreparing = false;
     _state = TtsState.stopped;
     if (previousMode == TtsEngineMode.local) {
@@ -1017,7 +1033,7 @@ class TtsProvider extends ChangeNotifier {
   }
 
   /// 在线模式：HTTP 合成音频 → AudioPlayer 播放
-  Future<void> _speakOnline(String text) async {
+  Future<void> _speakOnline(String text, {int? resumeFromIndex}) async {
     final engineName = _currentOnlineEngine;
     if (_currentOnlineEngineConfig == null || engineName == null) {
       LogHelper.error('[TTS] 在线模式：未选择引擎');
@@ -1028,14 +1044,12 @@ class TtsProvider extends ChangeNotifier {
       return;
     }
 
-    _sentenceNavigation.interrupt();
-    final myGen = ++_speakGeneration;
-    _sentences = _splitOnlineTtsSegments(text);
-    _currentSentenceIndex = 0;
-    _ttsCompletedNaturally = false;
-    _isPreparing = true;
-    _state = TtsState.playing;
-    notifyListeners();
+    if (resumeFromIndex == null || _sentences.isEmpty) {
+      _sentences = _splitOnlineTtsSegments(text);
+      _currentSentenceIndex = 0;
+    } else {
+      _currentSentenceIndex = resumeFromIndex.clamp(0, _sentences.length - 1);
+    }
 
     if (_sentences.isEmpty) {
       LogHelper.warning('[TTS] 在线模式：没有可朗读的句子');
@@ -1045,12 +1059,13 @@ class TtsProvider extends ChangeNotifier {
       return;
     }
 
-    _audioPlayer ??= AudioPlayer();
-    // Release each completed Media Foundation source before switching to the
-    // next online segment. This prevents overlapping native source lifetimes.
-    await _audioOperations.run(
-      () => _audioPlayer!.setReleaseMode(ReleaseMode.release),
-    );
+    _sentenceNavigation.interrupt();
+    final myGen = ++_speakGeneration;
+    _onlinePlaybackGeneration = myGen;
+    _ttsCompletedNaturally = false;
+    _isPreparing = true;
+    _state = TtsState.playing;
+    notifyListeners();
 
     final preloadTasks = <int, Future<List<int>?>>{};
     const preloadWindow = 2;
@@ -1070,8 +1085,15 @@ class TtsProvider extends ChangeNotifier {
     }
 
     try {
+      _audioPlayer ??= AudioPlayer();
+      // Release each completed Media Foundation source before switching to the
+      // next online segment. This prevents overlapping native source lifetimes.
+      await _audioOperations.run(
+        () => _audioPlayer!.setReleaseMode(ReleaseMode.release),
+      );
+
       for (var i = 0; i <= preloadWindow; i++) {
-        ensurePreloaded(i);
+        ensurePreloaded(_currentSentenceIndex + i);
       }
 
       while (_currentSentenceIndex < _sentences.length &&
@@ -1105,19 +1127,28 @@ class TtsProvider extends ChangeNotifier {
             '[TTS] 在线模式：第${index + 1}句合成返回空数据，连续失败$consecutiveFailures次',
           );
           _isPreparing = false;
-          if (index == 0 || consecutiveFailures >= 2) {
-            if (_currentOnlineEngineConfig?.isEdgeBuiltin == true) {
-              LogHelper.warning(
-                '[TTS] 当前为 Edge 直连引擎，403 时请在朗读设置中添加 Edge TTS 代理预设',
-              );
-            }
+          _currentSentenceIndex = index + 1;
+          notifyListeners();
+
+          if (_currentSentenceIndex >= _sentences.length) {
             _ttsCompletedNaturally = false;
-            _state = TtsState.paused;
+            _state = TtsState.stopped;
             notifyListeners();
             return;
           }
-          _currentSentenceIndex++;
-          notifyListeners();
+
+          if (consecutiveFailures >= 2) {
+            if (_currentOnlineEngineConfig?.isEdgeBuiltin == true) {
+              LogHelper.warning('[TTS] 当前为 Edge 直连引擎，网络或授权异常时可在朗读设置中使用代理预设');
+            }
+            _ttsCompletedNaturally = false;
+            _state = TtsState.paused;
+            LogHelper.warning(
+              '[TTS] 在线播放循环已暂停；再次播放将从第${_currentSentenceIndex + 1}句重新合成',
+            );
+            notifyListeners();
+            return;
+          }
           continue;
         }
 
@@ -1153,13 +1184,46 @@ class TtsProvider extends ChangeNotifier {
       _isPreparing = false;
       _state = TtsState.paused;
       notifyListeners();
+    } finally {
+      if (_onlinePlaybackGeneration == myGen) {
+        _onlinePlaybackGeneration = null;
+      }
     }
   }
 
-  List<String> _splitOnlineTtsSegments(String text) {
-    final roughSegments = _splitSentences(text)
-        .map((sentence) => sentence.trim())
-        .where((sentence) => sentence.isNotEmpty);
+  bool _restartOnlinePlaybackFromCurrent() {
+    if (_sentences.isEmpty || _currentSentenceIndex >= _sentences.length) {
+      LogHelper.warning('[TTS] 在线模式：没有可恢复的句子');
+      _state = TtsState.stopped;
+      _isPreparing = false;
+      notifyListeners();
+      return false;
+    }
+
+    final restartIndex = _currentSentenceIndex.clamp(0, _sentences.length - 1);
+    LogHelper.info('[TTS] 在线播放循环已结束，从第${restartIndex + 1}句重新合成');
+    unawaited(
+      _speakOnline(_lastSpokenText ?? '', resumeFromIndex: restartIndex),
+    );
+    return true;
+  }
+
+  static final RegExp _onlineTtsSpeakableTextPattern = RegExp(
+    r'[\p{L}\p{N}]',
+    unicode: true,
+  );
+
+  List<String> _splitOnlineTtsSegments(String text) =>
+      _splitOnlineTtsSegmentsText(text);
+
+  @visibleForTesting
+  static List<String> splitOnlineTtsSegmentsForTesting(String text) =>
+      _splitOnlineTtsSegmentsText(text);
+
+  static List<String> _splitOnlineTtsSegmentsText(String text) {
+    final roughSegments = _splitSentences(
+      text,
+    ).map((sentence) => sentence.trim()).where(_containsOnlineTtsSpeakableText);
     final result = <String>[];
     for (final segment in roughSegments) {
       if (segment.length <= 260) {
@@ -1169,11 +1233,14 @@ class TtsProvider extends ChangeNotifier {
       for (var start = 0; start < segment.length; start += 220) {
         final end = (start + 220).clamp(0, segment.length);
         final chunk = segment.substring(start, end).trim();
-        if (chunk.isNotEmpty) result.add(chunk);
+        if (_containsOnlineTtsSpeakableText(chunk)) result.add(chunk);
       }
     }
     return result;
   }
+
+  static bool _containsOnlineTtsSpeakableText(String text) =>
+      _onlineTtsSpeakableTextPattern.hasMatch(text);
 
   @visibleForTesting
   static bool shouldUseFileSourceForOnlineTts({required bool isWindows}) {
@@ -1725,22 +1792,38 @@ class TtsProvider extends ChangeNotifier {
           }
           break;
         case TtsEngineMode.localHq:
-        case TtsEngineMode.online:
           final player = _audioPlayer;
           if (player != null) {
             await _audioOperations.run(player.resume);
           }
           _state = TtsState.playing;
           break;
+        case TtsEngineMode.online:
+          if (shouldRestartOnlinePlayback(
+            engineMode: _engineMode,
+            state: _state,
+            playbackLoopActive: _hasActiveOnlinePlaybackLoop,
+          )) {
+            if (_restartOnlinePlaybackFromCurrent()) return;
+            break;
+          }
+          final player = _audioPlayer;
+          if (player != null) {
+            await _audioOperations.run(player.resume);
+          }
+          _state = TtsState.playing;
+          LogHelper.debug('[TTS] 在线模式：恢复当前音频播放器');
+          break;
       }
       notifyListeners();
-    } catch (e) {
-      LogHelper.error('[TTS] 恢复播放失败', error: e);
+    } catch (e, stackTrace) {
+      LogHelper.error('[TTS] 恢复播放失败', error: e, stackTrace: stackTrace);
     }
   }
 
   Future<void> stop() async {
     _speakGeneration++;
+    _onlinePlaybackGeneration = null;
     _sentenceNavigation.interrupt();
     if (_engineMode == TtsEngineMode.local) {
       _acceptSystemTtsCallbacks = false;
@@ -2002,7 +2085,7 @@ class TtsProvider extends ChangeNotifier {
     }
   }
 
-  List<String> _splitSentences(String text) {
+  static List<String> _splitSentences(String text) {
     final sentences = <String>[];
     final buffer = StringBuffer();
 
@@ -2024,7 +2107,7 @@ class TtsProvider extends ChangeNotifier {
     return result;
   }
 
-  bool _isSentenceEnd(String char) {
+  static bool _isSentenceEnd(String char) {
     return '。！？；\n'.contains(char);
   }
 
@@ -2032,6 +2115,7 @@ class TtsProvider extends ChangeNotifier {
   void dispose() {
     _acceptSystemTtsCallbacks = false;
     _speakGeneration++;
+    _onlinePlaybackGeneration = null;
     _sentenceNavigation.interrupt();
     _state = TtsState.stopped;
     _isPreparing = false;

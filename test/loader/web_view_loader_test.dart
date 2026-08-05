@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/loader/web_view_loader.dart';
+import 'package:legado_windows/utils/source_cookie_store.dart';
+import 'package:webview_windows/webview_windows.dart';
 
 void main() {
   group('WebViewLoader usable content detection', () {
@@ -45,6 +47,70 @@ void main() {
       ''';
 
       expect(WebViewLoader.hasUsablePageContentForTest(html), isFalse);
+    });
+  });
+
+  group('WebViewLoader request cookie synchronization', () {
+    tearDown(() {
+      SourceCookieStore.remove('example.com', persist: false);
+    });
+
+    test('prefers the request Cookie header over the shared cookie store', () {
+      SourceCookieStore.save(
+        'example.com',
+        'cf_clearance=stale',
+        persist: false,
+      );
+
+      expect(
+        WebViewLoader.requestCookieForTest({
+          'cookie': 'cf_clearance=fresh; session=abc',
+        }, 'https://example.com/chapter/1'),
+        'cf_clearance=fresh; session=abc',
+      );
+    });
+
+    test('falls back to the shared cookie store when no header is present', () {
+      SourceCookieStore.save(
+        'example.com',
+        'cf_clearance=saved',
+        persist: false,
+      );
+
+      expect(
+        WebViewLoader.requestCookieForTest(
+          const {},
+          'https://www.example.com/chapter/1',
+        ),
+        'cf_clearance=saved',
+      );
+    });
+
+    test('builds WebView2 cookie parameters without truncating values', () {
+      expect(
+        webviewCookieParamsForTest(
+          'https://example.com/chapter/1',
+          'cf_clearance=token==; session=abc; invalid',
+        ),
+        {
+          'cookies': [
+            {
+              'name': 'cf_clearance',
+              'value': 'token==',
+              'url': 'https://example.com/chapter/1',
+              'path': '/',
+              'secure': true,
+            },
+            {
+              'name': 'session',
+              'value': 'abc',
+              'url': 'https://example.com/chapter/1',
+              'path': '/',
+              'secure': true,
+            },
+          ],
+        },
+      );
     });
   });
 

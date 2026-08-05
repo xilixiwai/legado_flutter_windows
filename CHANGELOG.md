@@ -2,6 +2,13 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+76] - 2026-08-05
+
+### WebView 安全验证 Cookie 同步修复
+
+- 在 WebView 页面加载前，将书源请求头或持久 Cookie 注入 WebView2 CookieManager，确保 cf_clearance 等验证 Cookie 与普通 HTTP 请求保持同步，修复详情和目录可访问但正文持续停留在 Cloudflare 验证页的问题。
+- 安全验证超时后不再把验证页 HTML 当作正文交给规则解析，避免继续执行 .page-content、.chapterPages 等规则并产生无效重试；新增请求头优先级、Cookie 回退和参数转换回归测试。
+
 ## [0.10.10+75] - 2026-08-05
 
 ### 详情页书名与作者在线搜索

@@ -42,6 +42,7 @@ constexpr auto kMethodClearVirtualHostNameMapping =
     "clearVirtualHostNameMapping";
 constexpr auto kMethodClearCookies = "clearCookies";
 constexpr auto kMethodGetCookies = "getCookies";
+constexpr auto kMethodSetCookies = "setCookies";
 constexpr auto kMethodClearCache = "clearCache";
 constexpr auto kMethodSetCacheDisabled = "setCacheDisabled";
 constexpr auto kMethodSetPopupWindowPolicy = "setPopupWindowPolicy";
@@ -641,6 +642,24 @@ void WebviewBridge::HandleMethodCall(
       return result->Success();
     }
     return result->Error(kMethodFailed);
+  }
+
+  // setCookies: string
+  if (method_name.compare(kMethodSetCookies) == 0) {
+    if (const auto params = std::get_if<std::string>(method_call.arguments())) {
+      std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>
+          shared_result = std::move(result);
+
+      webview_->SetCookies(*params, [shared_result](bool success) {
+        if (success) {
+          shared_result->Success();
+        } else {
+          shared_result->Error(kMethodFailed, "Writing cookies failed.");
+        }
+      });
+      return;
+    }
+    return result->Error(kErrorInvalidArgs);
   }
 
   // getCookies: string

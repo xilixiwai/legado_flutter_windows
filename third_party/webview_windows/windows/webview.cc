@@ -734,6 +734,24 @@ void Webview::GetCookies(const std::string& params,
   callback(false, std::string());
 }
 
+void Webview::SetCookies(const std::string& params,
+                         CookiesWriteCallback callback) {
+  if (IsValid()) {
+    if (SUCCEEDED(webview_->CallDevToolsProtocolMethod(
+            L"Network.setCookies", util::Utf16FromUtf8(params).c_str(),
+            Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>(
+                [callback](HRESULT result, LPCWSTR) {
+                  callback(SUCCEEDED(result));
+                  return S_OK;
+                })
+                .Get()))) {
+      return;
+    }
+  }
+
+  callback(false);
+}
+
 bool Webview::Suspend() {
   if (!IsValid()) {
     return false;

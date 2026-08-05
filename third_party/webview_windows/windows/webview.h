@@ -108,6 +108,7 @@ class Webview {
       AddScriptToExecuteOnDocumentCreatedCallback;
   typedef std::function<void(bool, const std::string&)> ScriptExecutedCallback;
   typedef std::function<void(bool, const std::string&)> CookiesReadCallback;
+  typedef std::function<void(bool)> CookiesWriteCallback;
   typedef std::function<void(const std::string&)> WebMessageReceivedCallback;
   typedef std::function<void(WebviewPermissionState state)>
       WebviewPermissionRequestedCompleter;
@@ -146,6 +147,7 @@ class Webview {
                      ScriptExecutedCallback callback);
   bool PostWebMessage(const std::string& json);
   void GetCookies(const std::string& params, CookiesReadCallback callback);
+  void SetCookies(const std::string& params, CookiesWriteCallback callback);
   bool ClearCookies();
   bool ClearCache();
   bool SetCacheDisabled(bool disabled);

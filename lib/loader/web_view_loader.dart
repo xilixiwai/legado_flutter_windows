@@ -169,6 +169,8 @@ class WebViewLoader {
       if (_isCancelled(expectedGeneration)) return null;
       await _configureController(controller, headers);
       if (_isCancelled(expectedGeneration)) return null;
+      await _applyRequestCookies(controller, url, headers);
+      if (_isCancelled(expectedGeneration)) return null;
       await _installResourceSniffer(controller);
       if (_isCancelled(expectedGeneration)) return null;
 
@@ -260,6 +262,49 @@ class WebViewLoader {
     } catch (e) {
       LogHelper.debug('[WebView] 设置 User-Agent 失败: $e');
     }
+  }
+
+  static Future<void> _applyRequestCookies(
+    WebviewController controller,
+    String url,
+    Map<String, String>? headers,
+  ) async {
+    final cookie = _requestCookie(headers, url);
+    if (cookie == null || cookie.isEmpty) return;
+
+    try {
+      await controller.setCookies(url, cookie);
+      final host = Uri.tryParse(url)?.host ?? url;
+      LogHelper.debug(
+        '[WebView] 已注入请求 Cookie: $host (${_cookieNames(cookie).length} 项)',
+      );
+    } catch (e) {
+      LogHelper.warning('[WebView] 注入请求 Cookie 失败: $url', error: e);
+    }
+  }
+
+  @visibleForTesting
+  static String? requestCookieForTest(
+    Map<String, String>? headers,
+    String url,
+  ) {
+    return _requestCookie(headers, url);
+  }
+
+  static String? _requestCookie(Map<String, String>? headers, String url) {
+    final headerCookie = _headerValue(headers, 'Cookie')?.trim();
+    if (headerCookie != null && headerCookie.isNotEmpty) return headerCookie;
+    return SourceCookieStore.cookieForUrl(url)?.trim();
+  }
+
+  static List<String> _cookieNames(String cookie) {
+    return cookie
+        .split(';')
+        .map((part) => part.trim())
+        .where((part) => part.contains('=') && !part.startsWith('='))
+        .map((part) => part.substring(0, part.indexOf('=')).trim())
+        .where((name) => name.isNotEmpty)
+        .toList();
   }
 
   static String? _environmentArguments;
@@ -371,7 +416,8 @@ class WebViewLoader {
     }
 
     if (challengeSeen) {
-      LogHelper.warning('[WebView] 安全验证等待超时，返回最后 HTML: $url');
+      LogHelper.warning('[WebView] 安全验证等待超时，不返回验证页 HTML: $url');
+      return null;
     }
     return lastHtml;
   }

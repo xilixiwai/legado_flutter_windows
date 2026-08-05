@@ -22,6 +22,32 @@ typedef PermissionRequestedDelegate
 
 typedef ScriptID = String;
 
+@visibleForTesting
+Map<String, dynamic> webviewCookieParamsForTest(
+  String url,
+  String cookieHeader,
+) {
+  final cookies = <Map<String, dynamic>>[];
+  final secure = Uri.tryParse(url)?.scheme.toLowerCase() == 'https';
+  for (final part in cookieHeader.split(';')) {
+    final item = part.trim();
+    if (item.isEmpty) continue;
+    final separator = item.indexOf('=');
+    if (separator <= 0) continue;
+    final name = item.substring(0, separator).trim();
+    final value = item.substring(separator + 1).trim();
+    if (name.isEmpty) continue;
+    cookies.add({
+      'name': name,
+      'value': value,
+      'url': url,
+      'path': '/',
+      'secure': secure,
+    });
+  }
+  return {'cookies': cookies};
+}
+
 /// Attempts to translate a button constant such as [kPrimaryMouseButton]
 /// to a [PointerButton]
 PointerButton getButton(int value) {
@@ -422,6 +448,18 @@ class WebviewController extends ValueNotifier<WebviewValue> {
         })
         .where((cookie) => cookie.isNotEmpty)
         .join('; ');
+  }
+
+  /// Writes an HTTP Cookie header into the WebView cookie store for [url].
+  Future<void> setCookies(String url, String cookieHeader) async {
+    if (_isDisposed) {
+      return;
+    }
+    assert(value.isInitialized);
+    final params = webviewCookieParamsForTest(url, cookieHeader);
+    final cookies = params['cookies'];
+    if (cookies is! List || cookies.isEmpty) return;
+    return _methodChannel.invokeMethod('setCookies', jsonEncode(params));
   }
 
   /// Clears browser cache.

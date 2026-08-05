@@ -22,6 +22,7 @@ import '../../model/temp_progress_manager.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/video_player_page.dart';
+import '../search/search_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/source_decoded_image.dart';
@@ -656,8 +657,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    TextSanitizer.displayText(book.name),
+                  _buildOnlineSearchLink(
+                    keyword: book.name,
+                    tooltip: '点击按书名在线搜索',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -665,8 +667,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    TextSanitizer.displayText(book.author),
+                  _buildOnlineSearchLink(
+                    keyword: book.author,
+                    tooltip: '点击按作者在线搜索',
                     style: const TextStyle(color: Colors.white70, fontSize: 16),
                   ),
                 ],
@@ -674,6 +677,39 @@ class _BookInfoPageState extends State<BookInfoPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildOnlineSearchLink({
+    required String keyword,
+    required String tooltip,
+    required TextStyle style,
+  }) {
+    final displayKeyword = TextSanitizer.displayText(keyword).trim();
+    if (displayKeyword.isEmpty) return const SizedBox.shrink();
+
+    return Material(
+      type: MaterialType.transparency,
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: () => _openOnlineSearch(displayKeyword),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+            child: Text(displayKeyword, style: style),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openOnlineSearch(String keyword) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OnlineBookSearchPage(initialKeyword: keyword),
       ),
     );
   }

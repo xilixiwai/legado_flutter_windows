@@ -1,0 +1,53 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/data/database/app_database.dart';
+import 'package:legado_windows/providers/book_source_provider.dart';
+import 'package:legado_windows/providers/search_provider.dart';
+import 'package:legado_windows/ui/search/search_page.dart';
+import 'package:provider/provider.dart';
+
+void main() {
+  testWidgets('standalone online search uses its own provider and keyword', (
+    tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final bookSourceProvider = BookSourceProvider(database);
+    final parentSearchProvider = SearchProvider(database);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: database),
+          ChangeNotifierProvider<BookSourceProvider>.value(
+            value: bookSourceProvider,
+          ),
+          ChangeNotifierProvider<SearchProvider>.value(
+            value: parentSearchProvider,
+          ),
+        ],
+        child: const MaterialApp(
+          home: OnlineBookSearchPage(initialKeyword: 'Test Author'),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final searchPageContext = tester.element(find.byType(SearchPage));
+    final routeSearchProvider = Provider.of<SearchProvider>(
+      searchPageContext,
+      listen: false,
+    );
+    final textField = tester.widget<TextField>(find.byType(TextField));
+
+    expect(routeSearchProvider, isNot(same(parentSearchProvider)));
+    expect(textField.controller?.text, 'Test Author');
+    expect(find.text('\u5728\u7ebf\u641c\u7d22'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    parentSearchProvider.dispose();
+    bookSourceProvider.dispose();
+    await database.close();
+  });
+}

@@ -12,23 +12,50 @@ import '../source/book_source_login_page.dart';
 import 'search_result_page.dart';
 import 'explore_page.dart';
 
+class OnlineBookSearchPage extends StatelessWidget {
+  final String initialKeyword;
+
+  const OnlineBookSearchPage({super.key, required this.initialKeyword});
+
+  @override
+  Widget build(BuildContext context) {
+    final database = context.read<AppDatabase>();
+    return ChangeNotifierProvider(
+      create: (_) => SearchProvider(database),
+      child: SearchPage(initialKeyword: initialKeyword, standalone: true),
+    );
+  }
+}
+
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  final String initialKeyword;
+  final bool standalone;
+
+  const SearchPage({
+    super.key,
+    this.initialKeyword = '',
+    this.standalone = false,
+  });
 
   @override
   State<SearchPage> createState() => _SearchPageState();
 }
 
 class _SearchPageState extends State<SearchPage> {
-  final _searchController = TextEditingController();
+  late final TextEditingController _searchController;
   final _focusNode = FocusNode();
   String? _expandedSourceUrl; // 当前展开的书源 URL
 
   @override
   void initState() {
     super.initState();
+    _searchController = TextEditingController(text: widget.initialKeyword);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (!mounted) return;
+      final initialKeyword = widget.initialKeyword.trim();
+      if (initialKeyword.isNotEmpty) {
+        _performSearch(initialKeyword);
+      } else {
         _focusNode.requestFocus();
       }
     });
@@ -43,7 +70,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<SearchProvider>(
+    final content = Consumer<SearchProvider>(
       builder: (context, provider, child) {
         // 有搜索结果时显示结果页
         if (provider.currentKeyword.isNotEmpty || provider.isSearching) {
@@ -65,20 +92,35 @@ class _SearchPageState extends State<SearchPage> {
             isLoading: provider.isSearching,
             hasMore: provider.hasMore,
             errorMessage: provider.errorMessage,
-            onLoadMore: () => _loadMore(),
-            onBack: () {
-              provider.clearResults();
-              _searchController.clear();
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _focusNode.requestFocus();
-              });
-            },
+            onLoadMore: _loadMore,
+            onBack: widget.standalone
+                ? null
+                : () {
+                    provider.clearResults();
+                    _searchController.clear();
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _focusNode.requestFocus();
+                    });
+                  },
           );
         }
 
         // 搜索空闲时显示发现内容
         return _buildDiscoveryView(provider);
       },
+    );
+
+    if (!widget.standalone) return content;
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: '返回详情页',
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: const Text('在线搜索'),
+      ),
+      body: content,
     );
   }
 

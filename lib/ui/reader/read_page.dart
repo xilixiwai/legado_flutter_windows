@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:desktop_multi_window/desktop_multi_window.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
@@ -461,40 +460,18 @@ class _ReadPageState extends State<ReadPage> {
       // 监听全局配置变化
       _readConfigProvider.addListener(_onGlobalConfigChanged);
       // 注册悬浮窗控制命令处理器
-      DesktopMultiWindow.setMethodHandler(_onLyricsWindowCommand);
       LyricsOverlayService.setActionHandler(_onNativeOverlayAction);
     });
   }
 
-  /// 处理悬浮窗子窗口发来的控制命令
-  Future<dynamic> _onLyricsWindowCommand(
-    MethodCall call,
-    int fromWindowId,
-  ) async {
+  Future<void> _onNativeOverlayAction(String action) async {
     Logger.module(
       DebugFlags.overlayKey,
-      '[主窗口] 收到悬浮窗命令: ${call.method}, from=$fromWindowId',
+      '[Reader] native overlay action: $action',
       tag: 'LyricsOverlay',
     );
-    if (!mounted) return null;
-    switch (call.method) {
-      case 'overlay_log':
-        final payload = call.arguments is Map
-            ? Map<Object?, Object?>.from(call.arguments as Map)
-            : const <Object?, Object?>{};
-        final message = payload['message']?.toString() ?? '子窗口未提供日志内容';
-        final level = payload['level']?.toString() ?? 'debug';
-        final error = payload['error']?.toString();
-        if (level == 'warning') {
-          LogHelper.warning('[悬浮窗子窗口] $message', error: error);
-        } else {
-          Logger.module(
-            DebugFlags.overlayKey,
-            '[悬浮窗子窗口] $message',
-            tag: 'LyricsOverlay',
-          );
-        }
-        break;
+    if (!mounted) return;
+    switch (action) {
       case 'tts_play':
         if (_ttsProvider.isPaused) {
           await _ttsProvider.resume();
@@ -508,8 +485,6 @@ class _ReadPageState extends State<ReadPage> {
         }
         break;
       case 'tts_toggle':
-        // The native overlay sends one toggle command and waits for the
-        // provider state callback before it updates its own playback label.
         if (_ttsProvider.isPlaying) {
           await _ttsProvider.pause();
         } else if (_ttsProvider.isPaused) {
@@ -531,29 +506,7 @@ class _ReadPageState extends State<ReadPage> {
       case 'tts_stop':
         _stopTts();
         break;
-      case 'overlay_frame_changed':
-        final payload = call.arguments is Map
-            ? Map<Object?, Object?>.from(call.arguments as Map)
-            : const <Object?, Object?>{};
-        final left = (payload['left'] as num?)?.toDouble();
-        final top = (payload['top'] as num?)?.toDouble();
-        final width = (payload['width'] as num?)?.toDouble();
-        final height = (payload['height'] as num?)?.toDouble();
-        if (left != null && top != null && width != null && height != null) {
-          await LyricsOverlayService.saveFrame(
-            Rect.fromLTWH(left, top, width, height),
-          );
-        }
-        break;
-      case 'overlay_closed':
-        LyricsOverlayService.markClosedByChild();
-        break;
     }
-    return null;
-  }
-
-  Future<void> _onNativeOverlayAction(String action) async {
-    await _onLyricsWindowCommand(MethodCall(action), 0);
   }
 
   @override
@@ -588,9 +541,6 @@ class _ReadPageState extends State<ReadPage> {
     } catch (_) {}
     try {
       _readConfigProvider.removeListener(_onGlobalConfigChanged);
-    } catch (_) {}
-    try {
-      DesktopMultiWindow.setMethodHandler(null);
     } catch (_) {}
     LyricsOverlayService.setActionHandler(null);
     _cleanupNativeReaderResources(

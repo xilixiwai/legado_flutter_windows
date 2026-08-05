@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+71] - 2026-08-05
+
+### Complete native overlay migration cleanup
+
+- Remove the retired Flutter child-window UI, legacy message bridge, and obsolete frame preferences now that the native companion overlay is the only production path.
+- Remove the desktop_multi_window dependency, generated Windows plugin registration, and the vendored third-party plugin sources, reducing package size and eliminating an extra Flutter engine/plugin lifecycle.
+- Simplify reader-page overlay action handling so native TTS controls route directly through the serialized reader action path.
+
 ## [0.10.10+70] - 2026-08-05
 
 ### Overlay event and rendering performance cleanup

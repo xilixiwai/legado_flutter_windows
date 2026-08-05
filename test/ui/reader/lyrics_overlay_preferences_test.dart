@@ -80,19 +80,4 @@ void main() {
     expect(linked.contentOpacity, 0.48);
     expect(linked.backgroundOpacity, 0.48);
   });
-
-  test('悬浮窗窗口尺寸会限制在安全范围内', () async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('lyrics_overlay_frame_left', 30000);
-    await prefs.setDouble('lyrics_overlay_frame_top', -30000);
-    await prefs.setDouble('lyrics_overlay_frame_width', 100);
-    await prefs.setDouble('lyrics_overlay_frame_height', 2000);
-
-    final frame = await LyricsOverlayPreferences.loadFrame();
-
-    expect(frame.left, 10000);
-    expect(frame.top, -10000);
-    expect(frame.width, 320);
-    expect(frame.height, 720);
-  });
 }

@@ -6,13 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:desktop_multi_window/desktop_multi_window.dart';
 
 import 'config/app_constants.dart';
 import 'config/app_version.dart';
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
-import 'ui/reader/lyrics_overlay.dart';
 import 'providers/book_source_provider.dart';
 import 'providers/search_provider.dart';
 import 'providers/chapter_provider.dart';
@@ -69,27 +67,9 @@ void _preloadSqlite() {
   }
 }
 
-void main(List<String> arguments) async {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final startupWatch = Stopwatch()..start();
-
-  // 检查是否为子窗口（听书悬浮窗）
-  // desktop_multi_window 启动子窗口时传入: ["multi_window", windowId, arguments]
-  if (arguments.length >= 3 &&
-      arguments[0] == 'multi_window' &&
-      arguments[2].contains('lyrics_overlay')) {
-    // 子窗口使用独立 Flutter engine，需自行读取调试配置；悬浮窗诊断日志会
-    // 通过 DesktopMultiWindow 转发到主窗口的“日志查看”页面。
-    PathUtils.init();
-    await PathUtils.ensureDirectories();
-    await LogConfig.init();
-    LyricsOverlayDiagnostics.enableChildLogForwarding();
-    final windowId = int.tryParse(arguments[1]) ?? -1;
-    LogHelper.info('[LyricsOverlay] child window start: windowId=$windowId');
-    final windowController = WindowController.fromWindowId(windowId);
-    runApp(LyricsOverlayApp(windowController: windowController));
-    return;
-  }
 
   // 捕获 Flutter 框架错误（防止 RenderBox was not laid out 刷屏）
   FlutterError.onError = (FlutterErrorDetails details) {

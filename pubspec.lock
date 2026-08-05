@@ -297,13 +297,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "3.1.9"
-  desktop_multi_window:
-    dependency: "direct main"
-    description:
-      path: "third_party/desktop_multi_window"
-      relative: true
-    source: path
-    version: "0.2.1"
   dio:
     dependency: "direct main"
     description:

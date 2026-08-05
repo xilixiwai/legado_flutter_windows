@@ -23,7 +23,7 @@ The companion process is installed beside `legado_windows.exe`. If startup or IP
 
 The POC starts a current-user-only duplex named pipe at `\\.\pipe\legado_overlay_poc_v1`. It uses UTF-8 JSON Lines and validates protocol version `1`, `requestId`, and supported message types.
 
-Supported inbound messages are `hello`, `show`, `hide`, `lyrics`, `style`, and `shutdown`. The POC currently applies `frame.x/y/width/height`, `lyrics.currentIndex`, `lyrics.lines[index,text]`, `style.fontSize`, and `style.alwaysOnTop`; other schema fields are intentionally ignored in this stage. It responds with `ready`, `frameChanged`, `interaction`, `closed`, or `error`.
+Supported inbound messages are `hello`, `show`, `hide`, `lyrics`, `style`, `playback`, and `shutdown`. The managed overlay applies lyric context plus font size, linked or separate opacity, line height, bold/italic, alignment, text-color mode, and always-on-top state. Native actions and style changes are returned through stdout JSON Lines while the command pipe remains write-only for the Flutter client.
 
 Use this PowerShell sample after starting `legado_overlay_poc.exe`:
 

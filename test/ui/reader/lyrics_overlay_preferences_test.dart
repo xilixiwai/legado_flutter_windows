@@ -20,6 +20,7 @@ void main() {
       isBold: true,
       isItalic: true,
       textAlign: TextAlign.left,
+      textColorMode: 3,
       alwaysOnTop: false,
     );
 
@@ -34,6 +35,7 @@ void main() {
     expect(actual.isBold, isTrue);
     expect(actual.isItalic, isTrue);
     expect(actual.textAlign, TextAlign.left);
+    expect(actual.textColorMode, 3);
     expect(actual.alwaysOnTop, isFalse);
   });
 
@@ -45,6 +47,16 @@ void main() {
     expect(actual.opacity, 0.64);
     expect(actual.contentOpacity, 0.64);
     expect(actual.backgroundOpacity, 0.64);
+  });
+
+  test('text color mode is clamped to supported presets', () async {
+    SharedPreferences.setMockInitialValues({
+      'lyrics_overlay_text_color_mode': 99,
+    });
+
+    final actual = await LyricsOverlayPreferences.loadTextStyle();
+
+    expect(actual.textColorMode, 3);
   });
 
   test('background opacity supports fully transparent value', () async {

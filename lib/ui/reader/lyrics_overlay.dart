@@ -32,6 +32,7 @@ abstract final class LyricsOverlayPreferences {
   static const _fontBoldKey = 'lyrics_overlay_font_bold';
   static const _fontItalicKey = 'lyrics_overlay_font_italic';
   static const _textAlignKey = 'lyrics_overlay_text_align';
+  static const _textColorModeKey = 'lyrics_overlay_text_color_mode';
   static const _alwaysOnTopKey = 'lyrics_overlay_always_on_top';
 
   static Future<LyricsOverlayTextStyle> loadTextStyle() async {
@@ -62,6 +63,7 @@ abstract final class LyricsOverlayPreferences {
       isBold: prefs.getBool(_fontBoldKey) ?? false,
       isItalic: prefs.getBool(_fontItalicKey) ?? false,
       textAlign: _parseTextAlign(prefs.getString(_textAlignKey)),
+      textColorMode: (prefs.getInt(_textColorModeKey) ?? 0).clamp(0, 3),
       alwaysOnTop: prefs.getBool(_alwaysOnTopKey) ?? true,
     );
   }
@@ -77,6 +79,7 @@ abstract final class LyricsOverlayPreferences {
       prefs.setBool(_fontBoldKey, style.isBold),
       prefs.setBool(_fontItalicKey, style.isItalic),
       prefs.setString(_textAlignKey, style.textAlign.name),
+      prefs.setInt(_textColorModeKey, style.textColorMode),
       prefs.setBool(_alwaysOnTopKey, style.alwaysOnTop),
     ]);
   }
@@ -112,6 +115,7 @@ class LyricsOverlayTextStyle {
     required this.isBold,
     required this.isItalic,
     required this.textAlign,
+    this.textColorMode = 0,
     required this.alwaysOnTop,
   }) : contentOpacity = contentOpacity ?? opacity,
        backgroundOpacity = backgroundOpacity ?? opacity;
@@ -125,6 +129,9 @@ class LyricsOverlayTextStyle {
   final bool isBold;
   final bool isItalic;
   final TextAlign textAlign;
+
+  /// 0 = ?????1 = ???2 = ???3 = ????
+  final int textColorMode;
   final bool alwaysOnTop;
 
   LyricsOverlayTextStyle copyWith({
@@ -136,6 +143,7 @@ class LyricsOverlayTextStyle {
     bool? isBold,
     bool? isItalic,
     TextAlign? textAlign,
+    int? textColorMode,
     bool? alwaysOnTop,
   }) {
     final nextContentOpacity = contentOpacity ?? opacity ?? this.contentOpacity;
@@ -154,6 +162,7 @@ class LyricsOverlayTextStyle {
       isBold: isBold ?? this.isBold,
       isItalic: isItalic ?? this.isItalic,
       textAlign: textAlign ?? this.textAlign,
+      textColorMode: (textColorMode ?? this.textColorMode).clamp(0, 3),
       alwaysOnTop: alwaysOnTop ?? this.alwaysOnTop,
     );
   }
@@ -403,6 +412,7 @@ class LyricsOverlayService {
             TextAlign.right => 2,
             _ => 1,
           },
+          'textColorMode': textStyle.textColorMode,
           'alwaysOnTop': textStyle.alwaysOnTop,
         },
       });
@@ -618,6 +628,7 @@ class LyricsOverlayService {
     final bold = value['bold'];
     final italic = value['italic'];
     final textAlign = (value['textAlign'] as num?)?.toInt();
+    final textColorMode = (value['textColorMode'] as num?)?.toInt() ?? 0;
     final alwaysOnTop = value['alwaysOnTop'];
     if (opacity == null ||
         !opacity.isFinite ||
@@ -650,6 +661,7 @@ class LyricsOverlayService {
         2 => TextAlign.right,
         _ => TextAlign.center,
       },
+      textColorMode: textColorMode.clamp(0, 3),
       alwaysOnTop: alwaysOnTop,
     );
   }
@@ -671,7 +683,8 @@ class LyricsOverlayService {
         '[NativeOverlay] settings synced: opacity=${style.opacity.toStringAsFixed(2)}, '
         'content=${style.contentOpacity.toStringAsFixed(2)}, '
         'background=${style.backgroundOpacity.toStringAsFixed(2)}, '
-        'font=${style.fontSize.toStringAsFixed(0)}, line=${style.lineHeight.toStringAsFixed(2)}',
+        'font=${style.fontSize.toStringAsFixed(0)}, line=${style.lineHeight.toStringAsFixed(2)}, '
+        'textColor=${style.textColorMode}',
       );
     } catch (error) {
       _logOverlayWarning(

@@ -22,7 +22,7 @@ constexpr wchar_t kWindowTitle[] = L"Legado \u542c\u4e66\u60ac\u6d6e\u7a97";
 constexpr int kToolbarHeight = 42;
 constexpr int kControlButtonCount = 7;
 constexpr int kResizeGrip = 14;
-constexpr int kSettingsHeight = 184;
+constexpr int kSettingsHeight = 214;
 constexpr int kCompactContentHeight = 140;
 constexpr int kMinimumContentHeight = 110;
 constexpr UINT_PTR kDemoTimer = 1;
@@ -75,6 +75,24 @@ const wchar_t* ThemeName(int theme) {
   }
 }
 
+const wchar_t* TextColorName(int mode) {
+  switch (mode) {
+    case 1: return L"\u6df1\u8272";
+    case 2: return L"\u767d\u8272";
+    case 3: return L"\u6696\u9ec4";
+    default: return L"\u81ea\u52a8";
+  }
+}
+
+Rgb ContentTextColor(int mode, const OverlayThemePalette& palette, bool active) {
+  switch (mode) {
+    case 1: return Rgb{24, 61, 87};
+    case 2: return Rgb{242, 255, 255};
+    case 3: return Rgb{255, 214, 128};
+    default: return active ? palette.active_text : palette.body_text;
+  }
+}
+
 struct OverlayState {
   bool always_on_top = true;
   int font_size = 27;
@@ -99,6 +117,7 @@ struct OverlayState {
   bool is_italic = false;
   int text_align = 1;  // 0 = left, 1 = center, 2 = right.
   int theme = 1;  // 0 = midnight, 1 = sky, 2 = lagoon.
+  int text_color_mode = 0;  // 0 = auto, 1 = dark, 2 = white, 3 = warm yellow.
   OverlayPipeServer* pipe = nullptr;
   std::vector<std::wstring> lines = {
       L"\u4e0a\u4e00\u53e5\uff1a\u591c\u8272\u4ece\u7a97\u8fb9\u7f13\u6162\u6d41\u8fc7",
@@ -186,6 +205,7 @@ void EmitStyleChanged(const OverlayState& state) {
       ",\"bold\":" + (state.is_bold ? "true" : "false") +
       ",\"italic\":" + (state.is_italic ? "true" : "false") +
       ",\"textAlign\":" + std::to_string(state.text_align) +
+      ",\"textColorMode\":" + std::to_string(state.text_color_mode) +
       ",\"alwaysOnTop\":" + (state.always_on_top ? "true" : "false") + "}}");
 }
 
@@ -464,8 +484,12 @@ int OverlayThemeRow(const OverlayState& state) {
   return 4 + OverlayOpacityDetailRows(state);
 }
 
-int OverlayOptionsRow(const OverlayState& state) {
+int OverlayTextColorRow(const OverlayState& state) {
   return 5 + OverlayOpacityDetailRows(state);
+}
+
+int OverlayOptionsRow(const OverlayState& state) {
+  return 6 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayCompactHeight(const OverlayState& state, UINT dpi) {
@@ -481,6 +505,10 @@ int OverlayCompactHeight(const OverlayState& state, UINT dpi) {
 
 int OverlayThemeChipWidth(UINT dpi) {
   return MulDiv(58, static_cast<int>(dpi), 96);
+}
+
+int OverlayTextColorChipWidth(UINT dpi) {
+  return MulDiv(54, static_cast<int>(dpi), 96);
 }
 
 int OverlaySliderLabelWidth(UINT dpi) {
@@ -632,7 +660,7 @@ void RenderOverlay(HWND window) {
   if (line_count == 0) {
     RECT empty_bounds{padding, padding, width - padding, height - settings_height - padding};
     DrawTextLine(pixels, width, height, L"\u7b49\u5f85\u6717\u8bfb\u5185\u5bb9\u2026", empty_bounds,
-                 normal_font, palette.body_text,
+                 normal_font, ContentTextColor(state->text_color_mode, palette, false),
                  DT_CENTER | DT_VCENTER | DT_SINGLELINE, content_alpha);
   }
 
@@ -644,7 +672,8 @@ void RenderOverlay(HWND window) {
     const int format = OverlayTextFormat(state->text_align) | DT_TOP | DT_WORDBREAK;
     DrawTextLine(pixels, width, height, state->lines[static_cast<size_t>(line_index)], text_bounds,
                  active ? active_font : normal_font,
-                 active ? palette.active_text : palette.body_text, format, content_alpha);
+                 ContentTextColor(state->text_color_mode, palette, active), format,
+                 content_alpha);
   }
 
   if (toolbar_visible) {
@@ -716,6 +745,19 @@ void RenderOverlay(HWND window) {
       DrawThemeChip(pixels, width, height, toolbar_font, palette, ThemeName(theme),
                     chip_left, theme_y - chip_height / 2, chip_width, chip_height,
                     state->theme == theme);
+    }
+    const int text_color_y = panel_top + row_gap * OverlayTextColorRow(*state);
+    const int text_color_left = padding + MulDiv(44, static_cast<int>(dpi), 96);
+    const int text_color_chip_width = OverlayTextColorChipWidth(dpi);
+    DrawTextLine(pixels, width, height, L"\u6587\u5b57",
+                 RECT{padding, text_color_y - chip_height / 2, text_color_left - 4,
+                      text_color_y + chip_height / 2}, toolbar_font, palette.toolbar_text,
+                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    for (int mode = 0; mode < 4; ++mode) {
+      const int chip_left = text_color_left + mode * (text_color_chip_width + chip_gap);
+      DrawThemeChip(pixels, width, height, toolbar_font, palette, TextColorName(mode),
+                    chip_left, text_color_y - chip_height / 2, text_color_chip_width,
+                    chip_height, state->text_color_mode == mode);
     }
     const int option_y = panel_top + row_gap * OverlayOptionsRow(*state) +
                          MulDiv(1, static_cast<int>(dpi), 96);
@@ -790,6 +832,10 @@ enum class OverlayHitTarget {
   theme_midnight,
   theme_sky,
   theme_lagoon,
+  text_color_auto,
+  text_color_dark,
+  text_color_white,
+  text_color_warm,
   reset,
   back,
 };
@@ -858,6 +904,21 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
       }
     }
   }
+  const int text_color_y = panel_top + row_gap * OverlayTextColorRow(*state);
+  const int text_color_left = padding + MulDiv(44, static_cast<int>(dpi), 96);
+  const int text_color_chip_width = OverlayTextColorChipWidth(dpi);
+  if (point.y >= text_color_y - MulDiv(12, static_cast<int>(dpi), 96) &&
+      point.y <= text_color_y + MulDiv(12, static_cast<int>(dpi), 96)) {
+    for (int mode = 0; mode < 4; ++mode) {
+      const int left = text_color_left + mode * (text_color_chip_width + chip_gap);
+      if (point.x >= left && point.x < left + text_color_chip_width) {
+        return mode == 0 ? OverlayHitTarget::text_color_auto
+             : mode == 1 ? OverlayHitTarget::text_color_dark
+             : mode == 2 ? OverlayHitTarget::text_color_white
+                         : OverlayHitTarget::text_color_warm;
+      }
+    }
+  }
   const int option_y = panel_top + row_gap * OverlayOptionsRow(*state);
   const int back_left = client.right - padding - MulDiv(64, static_cast<int>(dpi), 96);
   if (point.y >= option_y && point.y < option_y + row_gap) {
@@ -880,7 +941,7 @@ void SendCurrentStyle(HWND window) {
     state->pipe->SendStyleChanged(
         state->opacity, state->content_opacity, state->background_opacity,
         state->font_size, state->line_height, state->is_bold, state->is_italic,
-        state->text_align, state->always_on_top);
+        state->text_align, state->text_color_mode, state->always_on_top);
   }
 }
 
@@ -1061,6 +1122,19 @@ void HandleOverlayClick(HWND window, POINT point) {
       WriteSetting(L"theme", state->theme);
       RenderOverlay(window);
       break;
+    case OverlayHitTarget::text_color_auto:
+    case OverlayHitTarget::text_color_dark:
+    case OverlayHitTarget::text_color_white:
+    case OverlayHitTarget::text_color_warm:
+      state->text_color_mode =
+          target == OverlayHitTarget::text_color_auto ? 0
+        : target == OverlayHitTarget::text_color_dark ? 1
+        : target == OverlayHitTarget::text_color_white ? 2
+                                                       : 3;
+      WriteSetting(L"textColorMode", state->text_color_mode);
+      SendCurrentStyle(window);
+      RenderOverlay(window);
+      break;
     case OverlayHitTarget::back:
       SetSettingsVisible(window, false);
       break;
@@ -1074,7 +1148,9 @@ void HandleOverlayClick(HWND window, POINT point) {
       state->is_italic = false;
       state->text_align = 1;
       state->theme = 1;
+      state->text_color_mode = 0;
       WriteSetting(L"theme", state->theme);
+      WriteSetting(L"textColorMode", state->text_color_mode);
       ResizeForCurrentStyle(window);
       SendCurrentStyle(window);
       RenderOverlay(window);
@@ -1319,6 +1395,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
           if (command->has_bold) state->is_bold = command->bold;
           if (command->has_italic) state->is_italic = command->italic;
           if (command->has_text_align) state->text_align = std::clamp(command->text_align, 0, 2);
+          if (command->has_text_color_mode) {
+            state->text_color_mode = std::clamp(command->text_color_mode, 0, 3);
+          }
           ResizeForCurrentStyle(window);
           RenderOverlay(window);
           return 0;
@@ -1421,6 +1500,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   auto state = OverlayState{};
   state.always_on_top = ReadSetting(L"alwaysOnTop", 1) != 0;
   state.theme = std::clamp(ReadSetting(L"theme", 1), 0, 2);
+  state.text_color_mode = std::clamp(ReadSetting(L"textColorMode", 0), 0, 3);
   const RECT frame = RestoreFrame();
   HWND window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW, kWindowClass, kWindowTitle,
                                 WS_POPUP, frame.left, frame.top,
@@ -1564,6 +1644,25 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     const bool themes_hit = hit_theme(0) == OverlayHitTarget::theme_midnight &&
         hit_theme(1) == OverlayHitTarget::theme_sky &&
         hit_theme(2) == OverlayHitTarget::theme_lagoon;
+    const int text_color_y = expanded_panel_top + row_gap * OverlayTextColorRow(state);
+    const int text_color_left = padding + MulDiv(44, static_cast<int>(dpi), 96);
+    const int text_color_chip_width = OverlayTextColorChipWidth(dpi);
+    const auto hit_text_color = [&](int mode) {
+      return HitTestOverlay(
+          window, POINT{text_color_left + mode * (text_color_chip_width + theme_chip_gap) +
+                            text_color_chip_width / 2,
+                        text_color_y});
+    };
+    const bool text_colors_hit =
+        hit_text_color(0) == OverlayHitTarget::text_color_auto &&
+        hit_text_color(1) == OverlayHitTarget::text_color_dark &&
+        hit_text_color(2) == OverlayHitTarget::text_color_white &&
+        hit_text_color(3) == OverlayHitTarget::text_color_warm;
+    HandleOverlayClick(
+        window, POINT{text_color_left + 3 * (text_color_chip_width + theme_chip_gap) +
+                          text_color_chip_width / 2,
+                      text_color_y});
+    const bool text_color_applied = state.text_color_mode == 3;
     const int back_left = client.right - padding - MulDiv(64, static_cast<int>(dpi), 96);
     const POINT back_point{back_left + MulDiv(32, static_cast<int>(dpi), 96),
                            expanded_panel_top + row_gap * OverlayOptionsRow(state) +
@@ -1573,11 +1672,11 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     GetClientRect(window, &client);
     const bool compact_height_restored = client.bottom == OverlayCompactHeight(state, dpi);
     DestroyWindow(window);
-    return controls_hidden && themes_hit && back_hit && slider_live_updates &&
-        slider_release_clears_capture && opacity_toggle_hit &&
-        opacity_details_expanded && separate_content_updates &&
-        zero_background_updates && compact_height_applied && settings_height_applied && compact_height_restored &&
-        hover_row_stays_client && leave_is_delayed ? 0 : 5;
+    return controls_hidden && themes_hit && text_colors_hit && text_color_applied &&
+        back_hit && slider_live_updates && slider_release_clears_capture &&
+        opacity_toggle_hit && opacity_details_expanded && separate_content_updates &&
+        zero_background_updates && compact_height_applied && settings_height_applied &&
+        compact_height_restored && hover_row_stays_client && leave_is_delayed ? 0 : 5;
   }
   if (managed_mode) {
     KillTimer(window, kDemoTimer);

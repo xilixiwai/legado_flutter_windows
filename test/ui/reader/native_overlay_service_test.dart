@@ -59,6 +59,7 @@ void main() {
     expect(lastStyle['opacity'], closeTo(1.0, 0.01));
     expect(lastStyle['contentOpacity'], closeTo(1.0, 0.01));
     expect(lastStyle['backgroundOpacity'], closeTo(1.0, 0.01));
+    expect(lastStyle['textColorMode'], 3);
   });
 
   test(

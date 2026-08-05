@@ -2,6 +2,14 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+72] - 2026-08-05
+
+### Configurable native overlay text colors
+
+- Add a dedicated text-color row to the native overlay settings with Auto, Dark, White, and Warm Yellow presets, so reading text remains legible over light or dark desktop content at low opacity.
+- Keep Auto following the selected overlay theme while manual text colors remain independent from theme changes; active and surrounding sentences use the selected color with font weight preserving the current-sentence distinction.
+- Persist the text-color mode through Flutter preferences and synchronize it across the native IPC style channel, including reset behavior and native hit-test coverage.
+
 ## [0.10.10+71] - 2026-08-05
 
 ### Complete native overlay migration cleanup

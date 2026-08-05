@@ -298,7 +298,8 @@ void OverlayPipeServer::SendAction(const wchar_t* action) {
 void OverlayPipeServer::SendStyleChanged(double opacity, double content_opacity,
                                          double background_opacity, double font_size,
                                          double line_height, bool bold,
-                                         bool italic, int text_align, bool always_on_top) {
+                                         bool italic, int text_align, int text_color_mode,
+                                         bool always_on_top) {
   if (!client_events_enabled_.load()) return;
   SendJsonLine(std::wstring(L"{\"version\":1,\"type\":\"styleChanged\",\"style\":{") +
                L"\"opacity\":" + std::to_wstring(opacity) +
@@ -309,6 +310,7 @@ void OverlayPipeServer::SendStyleChanged(double opacity, double content_opacity,
                L",\"bold\":" + (bold ? L"true" : L"false") +
                L",\"italic\":" + (italic ? L"true" : L"false") +
                L",\"textAlign\":" + std::to_wstring(text_align) +
+               L",\"textColorMode\":" + std::to_wstring(text_color_mode) +
                L",\"alwaysOnTop\":" + (always_on_top ? L"true" : L"false") + L"}}");
 }
 
@@ -536,6 +538,8 @@ void OverlayPipeServer::HandleLine(const std::wstring& line) {
     command->has_bold = FindBoolean(line, L"bold", &command->bold);
     command->has_italic = FindBoolean(line, L"italic", &command->italic);
     command->has_text_align = FindInteger(line, L"textAlign", &command->text_align);
+    command->has_text_color_mode =
+        FindInteger(line, L"textColorMode", &command->text_color_mode);
   } else if (type == L"playback") {
     command->type = OverlayPipeCommand::Type::playback;
     command->has_playing = FindBoolean(line, L"playing", &command->playing);

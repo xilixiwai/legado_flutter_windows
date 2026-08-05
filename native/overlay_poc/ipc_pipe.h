@@ -53,6 +53,8 @@ struct OverlayPipeCommand {
   bool italic = false;
   bool has_text_align = false;
   int text_align = 1;
+  bool has_text_color_mode = false;
+  int text_color_mode = 0;
   std::vector<OverlayPipeLyric> lines;
 };
 
@@ -73,7 +75,7 @@ class OverlayPipeServer {
   void SendStyleChanged(double opacity, double content_opacity,
                         double background_opacity, double font_size,
                         double line_height, bool bold, bool italic,
-                        int text_align, bool always_on_top);
+                        int text_align, int text_color_mode, bool always_on_top);
   void SendClosed(const wchar_t* reason);
 
  private:

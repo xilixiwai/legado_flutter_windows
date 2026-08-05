@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <cmath>
 #include <memory>
@@ -22,12 +23,26 @@ constexpr wchar_t kWindowTitle[] = L"Legado \u542c\u4e66\u60ac\u6d6e\u7a97";
 constexpr int kToolbarHeight = 42;
 constexpr int kControlButtonCount = 7;
 constexpr int kResizeGrip = 14;
-constexpr int kSettingsHeight = 214;
+constexpr int kSettingsHeight = 244;
 constexpr int kCompactContentHeight = 140;
 constexpr int kMinimumContentHeight = 110;
 constexpr UINT_PTR kDemoTimer = 1;
 constexpr UINT_PTR kControlsHideTimer = 2;
 constexpr UINT kControlsHideDelayMs = 320;
+constexpr UINT kOverlayParentExitedMessage = WM_APP + 42;
+constexpr LONGLONG kMaxDiagnosticLogBytes = 1024 * 1024;
+
+volatile LONG g_diagnostic_stage = 0;
+
+class DiagnosticStageScope {
+ public:
+  explicit DiagnosticStageScope(LONG stage)
+      : previous_(InterlockedExchange(&g_diagnostic_stage, stage)) {}
+  ~DiagnosticStageScope() { InterlockedExchange(&g_diagnostic_stage, previous_); }
+
+ private:
+  LONG previous_;
+};
 
 struct Rgb {
   BYTE red;
@@ -118,6 +133,7 @@ struct OverlayState {
   int text_align = 1;  // 0 = left, 1 = center, 2 = right.
   int theme = 1;  // 0 = midnight, 1 = sky, 2 = lagoon.
   int text_color_mode = 0;  // 0 = auto, 1 = dark, 2 = white, 3 = warm yellow.
+  std::string close_reason = "user";
   OverlayPipeServer* pipe = nullptr;
   std::vector<std::wstring> lines = {
       L"\u4e0a\u4e00\u53e5\uff1a\u591c\u8272\u4ece\u7a97\u8fb9\u7f13\u6162\u6d41\u8fc7",
@@ -147,17 +163,68 @@ DWORD ParentPidFromCommandLine(PWSTR command_line) {
   return end == marker || parsed == 0 ? 0 : static_cast<DWORD>(parsed);
 }
 
-std::wstring SettingsPath() {
+std::wstring SettingsDirectory() {
   std::array<wchar_t, MAX_PATH> local_app_data{};
   const DWORD length = GetEnvironmentVariableW(
       L"LOCALAPPDATA", local_app_data.data(), static_cast<DWORD>(local_app_data.size()));
   if (length == 0 || length >= static_cast<DWORD>(local_app_data.size())) {
-    return L"legado_overlay_poc.ini";
+    return L".";
   }
 
   const std::wstring directory = std::wstring(local_app_data.data()) + L"\\LegadoWindows";
   CreateDirectoryW(directory.c_str(), nullptr);
-  return directory + L"\\overlay_poc.ini";
+  return directory;
+}
+
+std::wstring SettingsPath() {
+  return SettingsDirectory() + L"\\overlay_poc.ini";
+}
+
+std::wstring DiagnosticLogPath() {
+  return SettingsDirectory() + L"\\overlay_native.log";
+}
+
+void AppendDiagnosticEvent(const char* event, DWORD code = 0) {
+  if (event == nullptr) return;
+  const std::wstring path = DiagnosticLogPath();
+  HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+
+  LARGE_INTEGER size{};
+  if (GetFileSizeEx(file, &size) && size.QuadPart > kMaxDiagnosticLogBytes) {
+    CloseHandle(file);
+    file = CreateFileW(path.c_str(), GENERIC_WRITE,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+  }
+
+  SYSTEMTIME time{};
+  GetLocalTime(&time);
+  std::array<char, 320> line{};
+  const int length = std::snprintf(
+      line.data(), line.size(),
+      "%04u-%02u-%02u %02u:%02u:%02u.%03u pid=%lu tid=%lu stage=%ld event=%s code=0x%08lx\r\n",
+      time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute,
+      time.wSecond, time.wMilliseconds, GetCurrentProcessId(),
+      GetCurrentThreadId(), InterlockedCompareExchange(&g_diagnostic_stage, 0, 0),
+      event, code);
+  if (length > 0) {
+    const int bytes = std::min(length, static_cast<int>(line.size() - 1));
+    DWORD written = 0;
+    WriteFile(file, line.data(), static_cast<DWORD>(bytes), &written, nullptr);
+  }
+  CloseHandle(file);
+}
+
+LONG WINAPI OverlayUnhandledExceptionFilter(EXCEPTION_POINTERS* exception_info) {
+  const DWORD code = exception_info != nullptr && exception_info->ExceptionRecord != nullptr
+      ? exception_info->ExceptionRecord->ExceptionCode
+      : 0;
+  AppendDiagnosticEvent("fatal_exception", code);
+  return EXCEPTION_EXECUTE_HANDLER;
 }
 
 int ReadSetting(const wchar_t* key, int fallback) {
@@ -492,6 +559,46 @@ int OverlayOptionsRow(const OverlayState& state) {
   return 6 + OverlayOpacityDetailRows(state);
 }
 
+int OverlayActionsRow(const OverlayState& state) {
+  return 7 + OverlayOpacityDetailRows(state);
+}
+
+enum SettingsOptionIndex {
+  kOptionBold,
+  kOptionItalic,
+  kOptionAlignLeft,
+  kOptionAlignCenter,
+  kOptionAlignRight,
+  kOptionReset,
+  kOptionBack,
+  kSettingsOptionCount,
+};
+
+std::array<RECT, kSettingsOptionCount> OverlaySettingsOptionBounds(
+    int width, int panel_top, const OverlayState& state, UINT dpi) {
+  const int padding = MulDiv(18, static_cast<int>(dpi), 96);
+  const int row_gap = MulDiv(30, static_cast<int>(dpi), 96);
+  const int chip_width = MulDiv(54, static_cast<int>(dpi), 96);
+  const int chip_height = MulDiv(20, static_cast<int>(dpi), 96);
+  const int chip_gap = MulDiv(6, static_cast<int>(dpi), 96);
+  const int option_y = panel_top + row_gap * OverlayOptionsRow(state);
+  const int action_y = panel_top + row_gap * OverlayActionsRow(state);
+  std::array<RECT, kSettingsOptionCount> bounds{};
+  for (int index = 0; index < 5; ++index) {
+    const int left = padding + index * (chip_width + chip_gap);
+    bounds[static_cast<size_t>(index)] =
+        RECT{left, option_y - chip_height / 2, left + chip_width,
+             option_y + chip_height / 2};
+  }
+  const int action_width = MulDiv(64, static_cast<int>(dpi), 96);
+  bounds[kOptionReset] = RECT{padding, action_y - chip_height / 2,
+                              padding + action_width, action_y + chip_height / 2};
+  bounds[kOptionBack] = RECT{width - padding - action_width,
+                             action_y - chip_height / 2, width - padding,
+                             action_y + chip_height / 2};
+  return bounds;
+}
+
 int OverlayCompactHeight(const OverlayState& state, UINT dpi) {
   const int font_size = std::clamp(state.font_size, 12, 48);
   const int line_height = std::max(
@@ -579,6 +686,7 @@ void DrawThemeChip(uint32_t* pixels, int width, int height, HFONT font,
 }
 
 void RenderOverlay(HWND window) {
+  DiagnosticStageScope diagnostic_stage(20);
   OverlayState* state = StateFor(window);
   if (state == nullptr) {
     return;
@@ -759,25 +867,28 @@ void RenderOverlay(HWND window) {
                     chip_left, text_color_y - chip_height / 2, text_color_chip_width,
                     chip_height, state->text_color_mode == mode);
     }
-    const int option_y = panel_top + row_gap * OverlayOptionsRow(*state) +
-                         MulDiv(1, static_cast<int>(dpi), 96);
-    const std::wstring style_text = std::wstring(L"\u7c97\u4f53 ") +
-        (state->is_bold ? L"\u5f00" : L"\u5173") + L"    \u659c\u4f53 " +
-        (state->is_italic ? L"\u5f00" : L"\u5173") + L"    \u5bf9\u9f50: " +
-        (state->text_align == 0 ? L"\u5de6" : state->text_align == 2 ? L"\u53f3" : L"\u4e2d") +
-        L"    \u91cd\u7f6e";
-    const int back_left = width - padding - MulDiv(64, static_cast<int>(dpi), 96);
-    DrawTextLine(pixels, width, height, style_text,
-                 RECT{padding, option_y, back_left - MulDiv(6, static_cast<int>(dpi), 96),
-                      option_y + row_gap}, toolbar_font, palette.toolbar_text,
-                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    FillPixelRect(pixels, width, height, back_left, option_y + MulDiv(3, static_cast<int>(dpi), 96),
-                  width - padding, option_y + row_gap - MulDiv(3, static_cast<int>(dpi), 96),
-                  PremultipliedColor(palette.control_surface.red, palette.control_surface.green,
-                                     palette.control_surface.blue, 255));
-    DrawTextLine(pixels, width, height, L"\u8fd4\u56de",
-                 RECT{back_left, option_y, width - padding, option_y + row_gap}, toolbar_font,
-                 palette.toolbar_text, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    const auto option_bounds =
+        OverlaySettingsOptionBounds(width, panel_top, *state, dpi);
+    const wchar_t* option_labels[kSettingsOptionCount] = {
+        L"\u7c97\u4f53", L"\u659c\u4f53", L"\u5de6", L"\u4e2d", L"\u53f3",
+        L"\u91cd\u7f6e", L"\u8fd4\u56de",
+    };
+    const bool option_selected[kSettingsOptionCount] = {
+        state->is_bold,
+        state->is_italic,
+        state->text_align == 0,
+        state->text_align == 1,
+        state->text_align == 2,
+        false,
+        false,
+    };
+    for (int index = 0; index < kSettingsOptionCount; ++index) {
+      const RECT bounds = option_bounds[static_cast<size_t>(index)];
+      DrawThemeChip(pixels, width, height, toolbar_font, palette,
+                    option_labels[index], bounds.left, bounds.top,
+                    bounds.right - bounds.left, bounds.bottom - bounds.top,
+                    option_selected[index]);
+    }
   }
 
   DeleteObject(toolbar_font);
@@ -919,16 +1030,21 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
       }
     }
   }
-  const int option_y = panel_top + row_gap * OverlayOptionsRow(*state);
-  const int back_left = client.right - padding - MulDiv(64, static_cast<int>(dpi), 96);
-  if (point.y >= option_y && point.y < option_y + row_gap) {
-    if (point.x >= back_left) return OverlayHitTarget::back;
-    if (point.x < padding + MulDiv(86, static_cast<int>(dpi), 96)) return OverlayHitTarget::bold;
-    if (point.x < padding + MulDiv(172, static_cast<int>(dpi), 96)) return OverlayHitTarget::italic;
-    if (point.x < padding + MulDiv(270, static_cast<int>(dpi), 96)) return OverlayHitTarget::align_left;
-    if (point.x < padding + MulDiv(350, static_cast<int>(dpi), 96)) return OverlayHitTarget::align_center;
-    if (point.x < padding + MulDiv(430, static_cast<int>(dpi), 96)) return OverlayHitTarget::align_right;
-    return OverlayHitTarget::reset;
+  const auto option_bounds =
+      OverlaySettingsOptionBounds(client.right, panel_top, *state, dpi);
+  const OverlayHitTarget option_targets[kSettingsOptionCount] = {
+      OverlayHitTarget::bold,
+      OverlayHitTarget::italic,
+      OverlayHitTarget::align_left,
+      OverlayHitTarget::align_center,
+      OverlayHitTarget::align_right,
+      OverlayHitTarget::reset,
+      OverlayHitTarget::back,
+  };
+  for (int index = 0; index < kSettingsOptionCount; ++index) {
+    if (PtInRect(&option_bounds[static_cast<size_t>(index)], point)) {
+      return option_targets[index];
+    }
   }
   return OverlayHitTarget::none;
 }
@@ -1320,6 +1436,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       return 0;
     }
     case kOverlayPipeCommandMessage: {
+      DiagnosticStageScope diagnostic_stage(30);
       std::unique_ptr<OverlayPipeCommand> command(
           reinterpret_cast<OverlayPipeCommand*>(lparam));
       OverlayState* state = StateFor(window);
@@ -1406,9 +1523,18 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
           RenderOverlay(window);
           return 0;
         case OverlayPipeCommand::Type::shutdown:
+          state->close_reason = "flutter_shutdown";
+          AppendDiagnosticEvent("flutter_shutdown");
           DestroyWindow(window);
           return 0;
       }
+      return 0;
+    }
+    case kOverlayParentExitedMessage: {
+      OverlayState* state = StateFor(window);
+      if (state != nullptr) state->close_reason = "parent_exit";
+      AppendDiagnosticEvent("parent_exit");
+      DestroyWindow(window);
       return 0;
     }
     case WM_TIMER: {
@@ -1467,10 +1593,17 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       return 0;
     case WM_DESTROY: {
       PersistFrame(window);
-      EmitProcessEvent("{\"type\":\"closed\",\"reason\":\"user\"}");
       OverlayState* state = StateFor(window);
+      const std::string reason = state == nullptr ? "unknown" : state->close_reason;
+      AppendDiagnosticEvent(reason.c_str());
+      EmitProcessEvent(std::string("{\"type\":\"closed\",\"reason\":\"") +
+                       reason + "\"}");
       if (state != nullptr && state->pipe != nullptr) {
-        state->pipe->SendClosed(L"user");
+        const wchar_t* wide_reason = reason == "flutter_shutdown" ? L"flutter_shutdown"
+            : reason == "parent_exit" ? L"parent_exit"
+            : reason == "user" ? L"user"
+                               : L"unknown";
+        state->pipe->SendClosed(wide_reason);
       }
       KillTimer(window, kDemoTimer);
       KillTimer(window, kControlsHideTimer);
@@ -1485,6 +1618,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
 }  // namespace
 
 int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_command) {
+  SetUnhandledExceptionFilter(OverlayUnhandledExceptionFilter);
+  InterlockedExchange(&g_diagnostic_stage, 1);
+  AppendDiagnosticEvent("process_start");
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
   WNDCLASSEXW window_class{};
@@ -1494,6 +1630,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   window_class.lpszClassName = kWindowClass;
   if (RegisterClassExW(&window_class) == 0) {
+    AppendDiagnosticEvent("register_class_failed", GetLastError());
     return 1;
   }
 
@@ -1507,8 +1644,10 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
                                 frame.right - frame.left, frame.bottom - frame.top,
                                 nullptr, nullptr, instance, &state);
   if (window == nullptr) {
+    AppendDiagnosticEvent("create_window_failed", GetLastError());
     return 2;
   }
+  InterlockedExchange(&g_diagnostic_stage, 10);
 
   const bool managed_mode = command_line != nullptr && wcsstr(command_line, L"--managed") != nullptr;
   const bool action_self_test = command_line != nullptr &&
@@ -1578,6 +1717,14 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     GetClientRect(window, &client);
     const int settings_height = OverlaySettingsHeight(state, dpi);
     const bool settings_height_applied = client.bottom == settings_height;
+    RECT settings_frame{};
+    GetWindowRect(window, &settings_frame);
+    const int minimum_settings_width = MulDiv(360, static_cast<int>(dpi), 96);
+    SetWindowPos(window, nullptr, settings_frame.left, settings_frame.top,
+                 minimum_settings_width, settings_height,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    GetClientRect(window, &client);
+    const bool minimum_width_applied = client.right == minimum_settings_width;
     const int panel_top = client.bottom - settings_height;
     const int row_gap = MulDiv(30, static_cast<int>(dpi), 96);
     const int slider_left = padding + OverlaySliderLabelWidth(dpi);
@@ -1663,10 +1810,28 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
                           text_color_chip_width / 2,
                       text_color_y});
     const bool text_color_applied = state.text_color_mode == 3;
-    const int back_left = client.right - padding - MulDiv(64, static_cast<int>(dpi), 96);
-    const POINT back_point{back_left + MulDiv(32, static_cast<int>(dpi), 96),
-                           expanded_panel_top + row_gap * OverlayOptionsRow(state) +
-                               row_gap / 2};
+    const auto option_bounds = OverlaySettingsOptionBounds(
+        client.right, expanded_panel_top, state, dpi);
+    const OverlayHitTarget expected_option_targets[kSettingsOptionCount] = {
+        OverlayHitTarget::bold,
+        OverlayHitTarget::italic,
+        OverlayHitTarget::align_left,
+        OverlayHitTarget::align_center,
+        OverlayHitTarget::align_right,
+        OverlayHitTarget::reset,
+        OverlayHitTarget::back,
+    };
+    bool narrow_options_hit = true;
+    for (int index = 0; index < kSettingsOptionCount; ++index) {
+      const RECT bounds = option_bounds[static_cast<size_t>(index)];
+      const POINT center{(bounds.left + bounds.right) / 2,
+                         (bounds.top + bounds.bottom) / 2};
+      narrow_options_hit = narrow_options_hit &&
+          HitTestOverlay(window, center) == expected_option_targets[index];
+    }
+    const RECT back_bounds = option_bounds[kOptionBack];
+    const POINT back_point{(back_bounds.left + back_bounds.right) / 2,
+                           (back_bounds.top + back_bounds.bottom) / 2};
     const bool back_hit = HitTestOverlay(window, back_point) == OverlayHitTarget::back;
     HandleOverlayClick(window, back_point);
     GetClientRect(window, &client);
@@ -1676,7 +1841,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         back_hit && slider_live_updates && slider_release_clears_capture &&
         opacity_toggle_hit && opacity_details_expanded && separate_content_updates &&
         zero_background_updates && compact_height_applied && settings_height_applied &&
-        compact_height_restored && hover_row_stays_client && leave_is_delayed ? 0 : 5;
+        minimum_width_applied && narrow_options_hit && compact_height_restored &&
+        hover_row_stays_client && leave_is_delayed ? 0 : 5;
   }
   if (managed_mode) {
     KillTimer(window, kDemoTimer);
@@ -1690,9 +1856,12 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   OverlayPipeServer pipe(window);
   state.pipe = &pipe;
   if (!pipe.Start()) {
+    state.close_reason = "pipe_start_failed";
+    AppendDiagnosticEvent("pipe_start_failed", GetLastError());
     DestroyWindow(window);
     return 3;
   }
+  AppendDiagnosticEvent("pipe_ready");
 
   const DWORD parent_pid = ParentPidFromCommandLine(command_line);
   if (parent_pid != 0) {
@@ -1701,7 +1870,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
       std::thread([parent, window] {
         WaitForSingleObject(parent, INFINITE);
         CloseHandle(parent);
-        if (IsWindow(window)) PostMessageW(window, WM_CLOSE, 0, 0);
+        if (IsWindow(window)) PostMessageW(window, kOverlayParentExitedMessage, 0, 0);
       }).detach();
     }
   }
@@ -1713,5 +1882,6 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   }
   state.pipe = nullptr;
   pipe.Stop();
+  AppendDiagnosticEvent("process_exit", static_cast<DWORD>(message.wParam));
   return static_cast<int>(message.wParam);
 }

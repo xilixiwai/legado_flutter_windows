@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
@@ -43,6 +44,66 @@ void main() {
       );
     }
   });
+
+  test('audio resource disposal keeps stop before dispose', () async {
+    final calls = <String>[];
+
+    await disposeTtsAudioResource(
+      stop: () async => calls.add('stop'),
+      dispose: () async => calls.add('dispose'),
+    );
+
+    expect(calls, <String>['stop', 'dispose']);
+  });
+
+  test('audio resource still disposes when stop fails', () async {
+    var disposed = false;
+
+    await expectLater(
+      disposeTtsAudioResource(
+        stop: () async => throw StateError('stop failed'),
+        dispose: () async => disposed = true,
+      ),
+      throwsStateError,
+    );
+
+    expect(disposed, isTrue);
+  });
+
+  test(
+    'stale online TTS temp audio is removed without touching fresh files',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'legado-tts-cleanup-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final now = DateTime(2026, 8, 5, 12);
+      final stale = File(
+        '${directory.path}${Platform.pathSeparator}online-stale.mp3',
+      );
+      final fresh = File(
+        '${directory.path}${Platform.pathSeparator}online-fresh.mp3',
+      );
+      final unrelated = File(
+        '${directory.path}${Platform.pathSeparator}keep.txt',
+      );
+      await stale.writeAsBytes(<int>[1]);
+      await fresh.writeAsBytes(<int>[2]);
+      await unrelated.writeAsString('keep');
+      await stale.setLastModified(now.subtract(const Duration(days: 2)));
+      await fresh.setLastModified(now.subtract(const Duration(hours: 2)));
+
+      final removed = await TtsProvider.cleanupStaleOnlineTtsTempFiles(
+        directory,
+        now: now,
+      );
+
+      expect(removed, 1);
+      expect(await stale.exists(), isFalse);
+      expect(await fresh.exists(), isTrue);
+      expect(await unrelated.exists(), isTrue);
+    },
+  );
 
   test(
     'native audio operations stay serialized under rapid scheduling',

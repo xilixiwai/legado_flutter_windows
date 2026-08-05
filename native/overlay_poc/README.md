@@ -1,8 +1,8 @@
-# Native overlay POC
+# Native overlay companion
 
-This directory contains the isolated Win32 proof of concept described in `docs/adr/ADR-0001-native-overlay-companion.md`.
+This directory contains the production Win32 listening overlay described in `docs/adr/ADR-0001-native-overlay-companion.md`.
 
-It is deliberately not wired into Flutter, TTS, user preferences, or application packaging. The executable uses a per-pixel layered window and Windows non-client hit testing so the operating system, rather than a Flutter pointer loop, owns moving and resizing.
+The companion is launched by Flutter, receives TTS context and style through IPC, and uses a per-pixel layered window so native Windows hit testing and composition own moving, resizing, transparency, and high-DPI behavior.
 
 ## Build
 
@@ -19,9 +19,14 @@ The POC target is built with the existing Windows C++ project. The executable is
 The production reader launches this executable with `--managed`. In that mode the native window starts hidden, Flutter connects through the current-user named pipe, sends the actual TTS lyric context and style, then sends `show`. The old Flutter child window is no longer used as a user-facing overlay or automatic fallback.
 
 The companion process is installed beside `legado_windows.exe`. If startup or IPC fails, the reader logs the failure and continues TTS without opening the obsolete overlay.
-## IPC POC
 
-The POC starts a current-user-only duplex named pipe at `\\.\pipe\legado_overlay_poc_v1`. It uses UTF-8 JSON Lines and validates protocol version `1`, `requestId`, and supported message types.
+## Diagnostics
+
+The native companion writes a bounded diagnostic log to `%LOCALAPPDATA%\LegadoWindows\overlay_native.log`. It records process lifecycle stages, normal close reasons, startup failures, and unhandled Windows exception codes. The file rotates when it exceeds 1 MiB, and Flutter includes its path when the companion exits unexpectedly.
+
+## IPC
+
+The companion starts a current-user-only duplex named pipe at `\\.\pipe\legado_overlay_poc_v1`. It uses UTF-8 JSON Lines and validates protocol version `1`, `requestId`, and supported message types.
 
 Supported inbound messages are `hello`, `show`, `hide`, `lyrics`, `style`, `playback`, and `shutdown`. The managed overlay applies lyric context plus font size, linked or separate opacity, line height, bold/italic, alignment, text-color mode, and always-on-top state. Native actions and style changes are returned through stdout JSON Lines while the command pipe remains write-only for the Flutter client.
 
@@ -58,4 +63,4 @@ The script starts only the hidden POC executable, verifies `ready` and `unknown_
 - Close and reopen the POC. Its frame and always-on-top state should be restored.
 - Move the POC between monitors configured at 100%, 125%, 150%, and 200% scaling.
 
-This POC intentionally does not launch the process from Flutter or read application data. IPC integration and shadow mode remain separate stages.
+The production reader uses managed mode; the standalone demo and self-test flags remain available for native rendering, action-routing, and stress verification.

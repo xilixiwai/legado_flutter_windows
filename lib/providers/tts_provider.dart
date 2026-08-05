@@ -162,6 +162,18 @@ final class TtsSerializedOperationQueue {
 }
 
 @visibleForTesting
+Future<void> disposeTtsAudioResource({
+  required Future<void> Function() stop,
+  required Future<void> Function() dispose,
+}) async {
+  try {
+    await stop();
+  } finally {
+    await dispose();
+  }
+}
+
+@visibleForTesting
 final class TtsNavigationWaitResult<T> {
   const TtsNavigationWaitResult.completed(this.value) : interrupted = false;
 
@@ -247,6 +259,8 @@ class TtsProvider extends ChangeNotifier {
   AudioPlayer? _audioPlayer;
   Directory? _onlineAudioTempDirectory;
   final Set<String> _onlineAudioTempFiles = <String>{};
+  final String _onlineAudioSessionId =
+      '$pid-${DateTime.now().microsecondsSinceEpoch}';
 
   // === 本地高质模式 (sherpa_onnx) ===
   bool _offlineHqReady = false;
@@ -1074,7 +1088,7 @@ class TtsProvider extends ChangeNotifier {
           revision: navigationRevision,
         );
         if (waitResult.interrupted) {
-          LogHelper.debug('[TTS] ????????????????');
+          LogHelper.debug('[TTS] 在线模式：切句已中断旧合成等待');
           continue;
         }
         final audioBytes = waitResult.value;
@@ -1178,7 +1192,7 @@ class TtsProvider extends ChangeNotifier {
     final directory = _onlineAudioTempDirectory ??=
         await _createOnlineAudioTempDirectory();
     final file = File(
-      '${directory.path}${Platform.pathSeparator}online-$generation-$index.mp3',
+      '${directory.path}${Platform.pathSeparator}online-$_onlineAudioSessionId-$generation-$index.mp3',
     );
     await file.writeAsBytes(audioBytes, flush: true);
     _onlineAudioTempFiles.add(file.path);
@@ -1195,18 +1209,53 @@ class TtsProvider extends ChangeNotifier {
     if (!await directory.exists()) {
       await directory.create(recursive: true);
     }
+    final removed = await cleanupStaleOnlineTtsTempFiles(directory);
+    if (removed > 0) {
+      LogHelper.info('[TTS][Online] Cleaned $removed stale temp audio files');
+    }
     return directory;
+  }
+
+  @visibleForTesting
+  static Future<int> cleanupStaleOnlineTtsTempFiles(
+    Directory directory, {
+    DateTime? now,
+    Duration maxAge = const Duration(hours: 24),
+  }) async {
+    if (!await directory.exists()) return 0;
+    final cutoff = (now ?? DateTime.now()).subtract(maxAge);
+    var removed = 0;
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File ||
+          !entity.path.toLowerCase().endsWith('.mp3') ||
+          !entity.uri.pathSegments.last.startsWith('online-')) {
+        continue;
+      }
+      try {
+        final modified = await entity.lastModified();
+        if (modified.isBefore(cutoff)) {
+          await entity.delete();
+          removed++;
+        }
+      } catch (error) {
+        LogHelper.warning(
+          '[TTS][Online] Failed to clean stale temp audio',
+          error: error,
+        );
+      }
+    }
+    return removed;
   }
 
   Future<void> _clearOnlineAudioTempFiles() async {
     final paths = List<String>.from(_onlineAudioTempFiles);
-    _onlineAudioTempFiles.clear();
     for (final path in paths) {
       try {
         final file = File(path);
         if (await file.exists()) {
           await file.delete();
         }
+        _onlineAudioTempFiles.remove(path);
       } catch (error) {
         LogHelper.warning(
           '[TTS][Online] Failed to delete temp audio',
@@ -1982,24 +2031,70 @@ class TtsProvider extends ChangeNotifier {
   @override
   void dispose() {
     _acceptSystemTtsCallbacks = false;
-    _tts.stop();
-    // 停掉 AudioPlayer（释放 native 资源）
-    if (_audioPlayer != null) {
-      try {
-        _audioPlayer!.stop().then((_) => _audioPlayer!.dispose());
-      } catch (_) {}
-      _audioPlayer = null;
+    _speakGeneration++;
+    _sentenceNavigation.interrupt();
+    _state = TtsState.stopped;
+    _isPreparing = false;
+
+    unawaited(
+      _tts.stop().catchError((Object error, StackTrace stackTrace) {
+        LogHelper.warning(
+          '[TTS] Failed to stop system TTS during dispose',
+          error: error,
+        );
+      }),
+    );
+
+    final completionSubscription = _playerCompleteSub;
+    _playerCompleteSub = null;
+    if (completionSubscription != null) {
+      unawaited(
+        completionSubscription.cancel().catchError((
+          Object error,
+          StackTrace stackTrace,
+        ) {
+          LogHelper.warning(
+            '[TTS] Failed to cancel player listener during dispose',
+            error: error,
+          );
+        }),
+      );
     }
-    unawaited(_clearOnlineAudioTempFiles());
-    // 取消播放完成监听器
-    try {
-      _playerCompleteSub?.cancel();
-    } catch (_) {}
-    // 完成所有等待中的 Completer，防止挂起
+
+    // Keep the field valid until earlier native audio operations drain. The
+    // final queued operation detaches and disposes the captured player instead
+    // of dereferencing a field that has already been set to null.
+    final player = _audioPlayer;
+    if (player != null) {
+      unawaited(
+        _audioOperations
+            .run(() async {
+              if (identical(_audioPlayer, player)) {
+                _audioPlayer = null;
+              }
+              try {
+                await disposeTtsAudioResource(
+                  stop: player.stop,
+                  dispose: player.dispose,
+                );
+              } finally {
+                await _clearOnlineAudioTempFiles();
+              }
+            })
+            .catchError((Object error, StackTrace stackTrace) {
+              LogHelper.warning(
+                '[TTS] Failed to dispose native audio player',
+                error: error,
+              );
+            }),
+      );
+    } else {
+      unawaited(_clearOnlineAudioTempFiles());
+    }
+
     if (_sentenceCompleter != null && !_sentenceCompleter!.isCompleted) {
       _sentenceCompleter!.complete();
     }
-    // 销毁长驻 Isolate（先发 shutdown 再 kill）
     _destroyIsolate();
     if (_synthIsolate != null) {
       try {
@@ -2007,7 +2102,6 @@ class TtsProvider extends ChangeNotifier {
       } catch (_) {}
       _synthIsolate = null;
     }
-    // 清理缓存
     _clearTtsCache();
     super.dispose();
   }

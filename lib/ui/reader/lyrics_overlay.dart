@@ -130,7 +130,7 @@ class LyricsOverlayTextStyle {
   final bool isItalic;
   final TextAlign textAlign;
 
-  /// 0 = ?????1 = ???2 = ???3 = ????
+  /// 0 = 跟随主题，1 = 深色，2 = 白色，3 = 暖黄色。
   final int textColorMode;
   final bool alwaysOnTop;
 
@@ -284,6 +284,15 @@ class LyricsOverlayService {
   static bool get isVisible => _isVisible;
   static ValueListenable<bool> get visibilityListenable => _visibilityNotifier;
 
+  static String get _nativeDiagnosticLogPath {
+    final localAppData = Platform.environment['LOCALAPPDATA'];
+    if (localAppData == null || localAppData.isEmpty) {
+      return 'overlay_native.log';
+    }
+    return '$localAppData${Platform.pathSeparator}LegadoWindows'
+        '${Platform.pathSeparator}overlay_native.log';
+  }
+
   static void _setVisible(bool visible) {
     if (_isVisible == visible) return;
     _isVisible = visible;
@@ -378,7 +387,14 @@ class LyricsOverlayService {
           );
       process.exitCode.then((code) {
         if (!identical(_process, process)) return;
-        _logOverlayDebug('[原生悬浮窗] 伴生进程退出: code=$code');
+        if (code == 0) {
+          _logOverlayDebug('[NativeOverlay] companion exited normally');
+        } else {
+          _logOverlayWarning(
+            '[NativeOverlay] companion exited unexpectedly: code=$code, '
+            'diagnosticLog=$_nativeDiagnosticLogPath',
+          );
+        }
         _clearTransport(killProcess: false);
       });
 
@@ -569,7 +585,10 @@ class LyricsOverlayService {
       if (decoded is! Map) return;
       final type = decoded['type']?.toString();
       if (type == 'closed') {
-        _logOverlayDebug('[NativeOverlay] native window closed');
+        final reason = decoded['reason']?.toString() ?? 'unknown';
+        _logOverlayDebug(
+          '[NativeOverlay] native window closed: reason=$reason',
+        );
         _clearTransport(killProcess: false);
         return;
       }

@@ -2,6 +2,16 @@
 
 本项目遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md) 管理版本。版本格式为 `MAJOR.MINOR.PATCH+BUILD`；所有可交付修改都会递增 build number。
 
+## [0.10.10+73] - 2026-08-05
+
+### TTS shutdown safety and native overlay diagnostics
+
+- Fix the TTS provider disposal race by draining queued native audio operations before detaching and disposing the captured player, while interrupting stale synthesis and cancelling completion listeners first.
+- Give each online TTS session unique Windows temp filenames, retain failed deletions for retry, and remove stale audio older than 24 hours on startup.
+- Add a bounded native overlay diagnostic log with lifecycle stages, exception codes, and distinct user, Flutter-shutdown, parent-exit, and startup-failure reasons; unexpected companion exits now point to the log path.
+- Replace the fixed bottom settings hit ranges with shared responsive button rectangles, keeping bold, italic, all alignment choices, reset, and return clickable at the 360-pixel minimum width.
+- Extend text-encoding checks to native and Python sources and reject long question-mark placeholder runs before they reach logs or comments.
+
 ## [0.10.10+72] - 2026-08-05
 
 ### Configurable native overlay text colors

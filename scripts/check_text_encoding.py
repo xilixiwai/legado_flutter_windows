@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
 import sys
 
 
-DEFAULT_ROOTS = ("lib", "test", "docs")
+DEFAULT_ROOTS = ("lib", "test", "docs", "native")
 TEXT_SUFFIXES = {
     ".dart",
     ".md",
@@ -21,6 +22,9 @@ TEXT_SUFFIXES = {
     ".yml",
     ".json",
     ".txt",
+    ".cpp",
+    ".h",
+    ".py",
 }
 SKIP_DIRS = {
     ".dart_tool",
@@ -55,6 +59,7 @@ MOJIBAKE_MARKERS = (
     "\u6d93",
     "\u7f02",
 )
+QUESTION_MARK_RUN = re.compile(r"\?{6,}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -115,7 +120,7 @@ def scan_file(path: Path) -> tuple[list[str], list[tuple[int, str]]]:
         errors.append(f"contains replacement character U+FFFD ({text.count(chr(0xFFFD))})")
 
     for line_no, line in enumerate(text.splitlines(), 1):
-        if any(marker in line for marker in MOJIBAKE_MARKERS):
+        if any(marker in line for marker in MOJIBAKE_MARKERS) or QUESTION_MARK_RUN.search(line):
             marker_hits.append((line_no, line.strip()[:160]))
     return errors, marker_hits
 

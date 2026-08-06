@@ -8,6 +8,7 @@ import 'package:legado_windows/utils/path_utils.dart';
 void main() {
   late File epubFile;
   late String cachePath;
+  late String cacheMetaPath;
 
   setUpAll(() async {
     PathUtils.init();
@@ -61,12 +62,15 @@ void main() {
     );
     await epubFile.writeAsBytes(ZipEncoder().encode(archive)!);
     cachePath = PathUtils.getEpubCachePath('local://${epubFile.path}');
+    cacheMetaPath = PathUtils.getEpubCacheMetaPath('local://${epubFile.path}');
   });
 
   tearDownAll(() async {
     if (await epubFile.exists()) await epubFile.delete();
     final cacheFile = File(cachePath);
     if (await cacheFile.exists()) await cacheFile.delete();
+    final cacheMetaFile = File(cacheMetaPath);
+    if (await cacheMetaFile.exists()) await cacheMetaFile.delete();
   });
 
   test('EPUB 缓存使用与 Book.bookUrl 相同的 local:// 键', () async {
@@ -76,5 +80,26 @@ void main() {
     expect(result.chapters.map((chapter) => chapter.title), ['第一章', '第二章']);
     expect(await File(cachePath).exists(), isTrue);
     expect(await File(cachePath).readAsString(), contains('第一章正文。'));
+    expect(
+      await EpubParser.isCacheValid(epubFile, result.book.bookUrl),
+      isTrue,
+    );
+  });
+
+  test('EPUB 缓存缺少指纹时可自动重建', () async {
+    final result = await EpubParser().parse(epubFile);
+    final metaFile = File(cacheMetaPath);
+    await metaFile.delete();
+
+    expect(
+      await EpubParser.isCacheValid(epubFile, result.book.bookUrl),
+      isFalse,
+    );
+
+    await EpubParser.ensureCache(epubFile, result.book.bookUrl);
+    expect(
+      await EpubParser.isCacheValid(epubFile, result.book.bookUrl),
+      isTrue,
+    );
   });
 }

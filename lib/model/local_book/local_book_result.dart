@@ -16,11 +16,17 @@ class LocalChapter {
   final String title;
   final int startIndex;
   final int endIndex;
+  final bool isVolume;
+  final int level;
+  final String? parentId;
 
   const LocalChapter({
     required this.title,
     required this.startIndex,
     required this.endIndex,
+    this.isVolume = false,
+    this.level = 1,
+    this.parentId,
   });
 
   int get length => endIndex - startIndex;

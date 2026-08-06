@@ -650,6 +650,10 @@ class BookshelfProvider extends ChangeNotifier {
       if (epubCache.existsSync()) {
         epubCache.deleteSync();
       }
+      final epubCacheMeta = File(PathUtils.getEpubCacheMetaPath(bookUrl));
+      if (epubCacheMeta.existsSync()) {
+        epubCacheMeta.deleteSync();
+      }
     } catch (e) {
       LogHelper.warning('[Bookshelf] 清理缓存文件失败', error: e);
     }

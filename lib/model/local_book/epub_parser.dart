@@ -1,10 +1,13 @@
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:archive/archive.dart';
-import 'package:xml/xml.dart';
-import 'package:html/parser.dart' as html_parser;
 import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html_parser;
 import 'package:html_unescape/html_unescape.dart';
+import 'package:path/path.dart' as p;
+import 'package:xml/xml.dart';
+
 import '../../config/app_constants.dart';
 import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
@@ -12,334 +15,839 @@ import '../../utils/path_utils.dart';
 import 'book_file_parser.dart';
 import 'local_book_result.dart';
 
+class EpubBookInfo {
+  final String? title;
+  final String? author;
+  final String? description;
+
+  const EpubBookInfo({this.title, this.author, this.description});
+}
+
 class EpubParser extends BookFileParser {
+  static const int cacheVersion = 2;
+  static final Map<String, Future<void>> _cacheBuilds = {};
+
   @override
   List<String> get supportedExtensions => ['.epub'];
+
+  /// 只校验 EPUB 包结构并读取元数据，不生成章节正文缓存。
+  Future<EpubBookInfo> inspect(File file) async {
+    final package = await _openPackage(file);
+    return EpubBookInfo(
+      title: _nonEmpty(package.metadata.title),
+      author: _nonEmpty(package.metadata.author),
+      description: _nonEmpty(package.metadata.description),
+    );
+  }
+
+  /// 判断现有正文缓存是否由当前解析格式生成，且源文件没有变化。
+  static Future<bool> isCacheValid(File file, String bookUrl) async {
+    final cacheFile = File(PathUtils.getEpubCachePath(bookUrl));
+    final metaFile = File(PathUtils.getEpubCacheMetaPath(bookUrl));
+    if (!await cacheFile.exists() || !await metaFile.exists()) return false;
+
+    try {
+      final meta = jsonDecode(await metaFile.readAsString());
+      if (meta is! Map<String, dynamic>) return false;
+      final stat = await file.stat();
+      return meta['version'] == cacheVersion &&
+          meta['sourceSize'] == stat.size &&
+          meta['sourceModified'] == stat.modified.millisecondsSinceEpoch;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 确保 EPUB 正文缓存存在且对应当前源文件。
+  ///
+  /// 阅读器的正文读取、字数预加载和章节初始化可能同时触发这里。用书籍
+  /// 地址合并同一轮构建，避免多个调用同时解压同一个 EPUB，造成重复 IO 或
+  /// 互相覆盖半成品缓存。
+  static Future<void> ensureCache(File file, String bookUrl) async {
+    if (await isCacheValid(file, bookUrl)) return;
+
+    final pending = _cacheBuilds[bookUrl];
+    if (pending != null) {
+      await pending;
+      return;
+    }
+
+    final future = EpubParser().parse(file).then((_) {});
+    _cacheBuilds[bookUrl] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_cacheBuilds[bookUrl], future)) {
+        _cacheBuilds.remove(bookUrl);
+      }
+    }
+  }
 
   @override
   Future<LocalBookResult> parse(File file) async {
     LogHelper.info('[EPUB] 开始解析: ${file.path}');
     final bookUrl = '${AppConstants.localScheme}${file.path}';
+    final package = await _openPackage(file);
 
-    final bytes = await file.readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
-
-    // 1. 解析 container.xml 找到 OPF 文件路径
-    final opfPath = _findOpfPath(archive);
-    if (opfPath == null) {
-      throw Exception('无法找到 OPF 文件');
-    }
-    LogHelper.debug('[EPUB] OPF 路径: $opfPath');
-
-    // 2. 解析 OPF 获取元数据和章节列表
-    final opfEntry = archive.findFile(opfPath);
-    if (opfEntry == null) {
-      throw Exception('无法读取 OPF 文件: $opfPath');
-    }
-    final opfContent = utf8.decode(opfEntry.content as List<int>);
-    final opfDir = _dirname(opfPath);
-    final metadata = _parseOpf(opfContent, opfDir);
-
-    // 3. 按 spine 顺序提取章节内容
-    final chapters = <_EpubChapter>[];
-    for (final item in metadata.spineItems) {
-      final href = item.href;
-      final fullPath = opfDir.isNotEmpty ? '$opfDir/$href' : href;
-      final entry = archive.findFile(fullPath);
-      if (entry == null) {
-        LogHelper.warning('[EPUB] 章节文件未找到: $fullPath');
-        continue;
-      }
-
-      final xhtmlContent = utf8.decode(entry.content as List<int>);
-      final plainText = _htmlToPlainText(xhtmlContent);
-      if (plainText.trim().isEmpty) continue;
-
-      final title =
-          _extractTitleFromXhtml(xhtmlContent) ?? '第${chapters.length + 1}章';
-      chapters.add(_EpubChapter(title: title, content: plainText));
-    }
+    final tocEntries = _parseTableOfContents(package);
+    final chapters = tocEntries.isNotEmpty
+        ? _buildChaptersFromToc(package, tocEntries)
+        : _buildChaptersFromSpine(package);
 
     if (chapters.isEmpty) {
-      throw Exception('EPUB 未包含任何章节内容');
+      throw const FormatException('EPUB 未包含任何可阅读章节');
     }
 
-    // 4. 拼接所有章节为纯文本，保存到缓存文件
     final buffer = StringBuffer();
     final localChapters = <LocalChapter>[];
     for (final chapter in chapters) {
+      if (buffer.isNotEmpty) buffer.write('\n\n');
       final startIndex = buffer.length;
-      if (buffer.isNotEmpty) {
-        buffer.write('\n\n');
-      }
       buffer.write(chapter.title);
-      buffer.write('\n\n');
-      buffer.write(chapter.content);
+      if (chapter.content.isNotEmpty) {
+        buffer.write('\n\n');
+        buffer.write(chapter.content);
+      }
       final endIndex = buffer.length;
       localChapters.add(
         LocalChapter(
           title: chapter.title,
           startIndex: startIndex,
           endIndex: endIndex,
+          isVolume: chapter.isVolume,
+          level: chapter.level,
+          parentId: chapter.parentId,
         ),
       );
     }
 
     final fullContent = buffer.toString();
-
-    // 5. 保存到缓存文件（供 readChapterContent 使用）
-    // 缓存键必须和数据库中的 bookUrl 完全一致。
-    // 旧实现这里使用原始文件路径，而阅读器使用 local://文件路径读取，
-    // 两者的 hash 不同，导致 EPUB 已解析但正文缓存永远找不到。
     final cachePath = PathUtils.getEpubCachePath(bookUrl);
     final cacheFile = File(cachePath);
     await cacheFile.parent.create(recursive: true);
     await cacheFile.writeAsString(fullContent, flush: true);
+
+    final stat = await file.stat();
+    await File(PathUtils.getEpubCacheMetaPath(bookUrl)).writeAsString(
+      jsonEncode({
+        'version': cacheVersion,
+        'sourceSize': stat.size,
+        'sourceModified': stat.modified.millisecondsSinceEpoch,
+      }),
+      flush: true,
+    );
     LogHelper.info('[EPUB] 缓存文件已保存: $cachePath (${fullContent.length} 字符)');
 
-    // 6. 构建 Book 对象
+    final metadata = package.metadata;
     final book = Book(
       bookUrl: bookUrl,
-      name: metadata.title ?? _basenameWithoutExt(file.path),
-      author: metadata.author ?? '',
-      coverUrl: null,
-      intro: metadata.description,
+      name: _nonEmpty(metadata.title) ?? _basenameWithoutExt(file.path),
+      author: _nonEmpty(metadata.author) ?? '',
+      intro: _nonEmpty(metadata.description),
       origin: AppConstants.localOrigin,
+      originName: p.basename(file.path),
       charset: 'utf-8',
+      totalChapterNum: localChapters.length,
+      latestChapterTitle: localChapters.last.title,
+      latestChapterTime: stat.modified.millisecondsSinceEpoch,
     );
 
-    LogHelper.info('[EPUB] 解析完成: ${metadata.title}, ${chapters.length} 章');
+    LogHelper.info(
+      '[EPUB] 解析完成: ${book.name}, ${localChapters.length} 章 '
+      '(目录=${tocEntries.isNotEmpty ? "TOC" : "spine"})',
+    );
     return LocalBookResult(
       book: book,
       chapters: localChapters,
-      fullContent: '', // 内容已写入缓存文件，不占用内存
+      fullContent: '',
     );
   }
 
-  /// 从 container.xml 找到 OPF 文件路径
+  Future<_EpubPackage> _openPackage(File file) async {
+    if (!await file.exists()) {
+      throw FileSystemException('EPUB 文件不存在', file.path);
+    }
+    if (await file.length() <= 0) {
+      throw const FormatException('EPUB 文件为空');
+    }
+
+    final bytes = await file.readAsBytes();
+    final Archive archive;
+    try {
+      archive = ZipDecoder().decodeBytes(bytes);
+    } catch (e) {
+      throw FormatException('EPUB ZIP 结构损坏: $e');
+    }
+
+    final opfPath = _findOpfPath(archive);
+    if (opfPath == null) {
+      throw const FormatException('EPUB 缺少 META-INF/container.xml 或 OPF 路径');
+    }
+    final opfEntry = archive.findFile(opfPath);
+    if (opfEntry == null) {
+      throw FormatException('EPUB 无法读取 OPF 文件: $opfPath');
+    }
+
+    final opfContent = _decodeText(_entryBytes(opfEntry));
+    final metadata = _parseOpf(opfContent, opfPath);
+    if (metadata.spineItems.isEmpty) {
+      throw const FormatException('EPUB spine 为空');
+    }
+    return _EpubPackage(archive: archive, metadata: metadata);
+  }
+
   String? _findOpfPath(Archive archive) {
     final containerEntry = archive.findFile('META-INF/container.xml');
     if (containerEntry == null) return null;
 
-    final xml = utf8.decode(containerEntry.content as List<int>);
-    final doc = XmlDocument.parse(xml);
-    final rootfiles = doc.findAllElements('rootfile');
-    for (final rf in rootfiles) {
-      final path = rf.getAttribute('full-path');
-      if (path != null && path.isNotEmpty) return path;
+    try {
+      final doc = XmlDocument.parse(_decodeText(_entryBytes(containerEntry)));
+      for (final element in doc.descendants.whereType<XmlElement>()) {
+        if (element.name.local != 'rootfile') continue;
+        final path = element.getAttribute('full-path');
+        if (path != null && path.trim().isNotEmpty) {
+          return _normalizeArchivePath(path);
+        }
+      }
+    } catch (e) {
+      LogHelper.warning('[EPUB] container.xml 解析失败', error: e);
     }
     return null;
   }
 
-  /// 解析 OPF 文件
-  _OpfMetadata _parseOpf(String opfContent, String opfDir) {
+  _OpfMetadata _parseOpf(String opfContent, String opfPath) {
     final doc = XmlDocument.parse(opfContent);
+    final metadataElement = _firstElement(doc, 'metadata');
+    final title = metadataElement == null
+        ? null
+        : _elementTexts(metadataElement, 'title').firstOrNull;
+    final authors = metadataElement == null
+        ? const <String>[]
+        : _elementTexts(metadataElement, 'creator');
+    final description = metadataElement == null
+        ? null
+        : _elementTexts(metadataElement, 'description').firstOrNull;
 
-    // 提取元数据
-    String? title;
-    String? author;
-    String? description;
-    String? coverImagePath;
-
-    final metadata = doc.findAllElements('metadata').firstOrNull;
-    if (metadata != null) {
-      title = _getElementText(metadata, 'title');
-      author = _getElementText(metadata, 'creator');
-      description = _getElementText(metadata, 'description');
+    String? coverId;
+    if (metadataElement != null) {
+      for (final element
+          in metadataElement.descendants.whereType<XmlElement>()) {
+        if (element.name.local == 'meta' &&
+            element.getAttribute('name')?.toLowerCase() == 'cover') {
+          coverId = element.getAttribute('content');
+          break;
+        }
+      }
     }
 
-    // 构建 id -> href 映射
     final manifest = <String, _ManifestItem>{};
-    final manifestEl = doc.findAllElements('manifest').firstOrNull;
-    if (manifestEl != null) {
-      for (final item in manifestEl.findAllElements('item')) {
-        final id = item.getAttribute('id') ?? '';
-        final href = item.getAttribute('href') ?? '';
-        final mediaType = item.getAttribute('media-type') ?? '';
-        if (id.isNotEmpty && href.isNotEmpty) {
-          manifest[id] = _ManifestItem(
-            id: id,
-            href: _decodeHref(href),
-            mediaType: mediaType,
-          );
-        }
-        // 检测封面图
-        if (mediaType.startsWith('image/') &&
-            (id.toLowerCase().contains('cover') ||
-                href.toLowerCase().contains('cover'))) {
-          coverImagePath = opfDir.isNotEmpty ? '$opfDir/$href' : href;
-        }
+    final manifestElement = _firstElement(doc, 'manifest');
+    if (manifestElement != null) {
+      for (final item in manifestElement.descendants.whereType<XmlElement>()) {
+        if (item.name.local != 'item') continue;
+        final id = item.getAttribute('id')?.trim() ?? '';
+        final href = item.getAttribute('href')?.trim() ?? '';
+        if (id.isEmpty || href.isEmpty) continue;
+        manifest[id] = _ManifestItem(
+          id: id,
+          href: _decodeHref(href),
+          path: _resolveArchivePath(opfPath, href),
+          mediaType: item.getAttribute('media-type') ?? '',
+          properties: item.getAttribute('properties') ?? '',
+        );
       }
     }
 
-    // 提取 spine（阅读顺序）
     final spineItems = <_ManifestItem>[];
-    final spineEl = doc.findAllElements('spine').firstOrNull;
-    if (spineEl != null) {
-      for (final itemRef in spineEl.findAllElements('itemref')) {
-        final idRef = itemRef.getAttribute('idref') ?? '';
-        if (manifest.containsKey(idRef)) {
-          final item = manifest[idRef]!;
-          // 只包含 XHTML 内容文件
-          if (item.mediaType.contains('html') ||
-              item.mediaType.contains('xml')) {
-            spineItems.add(item);
-          }
-        }
+    final spineElement = _firstElement(doc, 'spine');
+    final tocId = spineElement?.getAttribute('toc');
+    if (spineElement != null) {
+      for (final itemRef in spineElement.descendants.whereType<XmlElement>()) {
+        if (itemRef.name.local != 'itemref') continue;
+        final item = manifest[itemRef.getAttribute('idref')];
+        if (item != null && item.isHtml) spineItems.add(item);
       }
     }
+
+    final tocItem =
+        manifest[tocId] ??
+        manifest.values
+            .where((item) => item.mediaType == 'application/x-dtbncx+xml')
+            .firstOrNull;
+    final navItem = manifest.values
+        .where(
+          (item) => item.properties
+              .split(RegExp(r'\s+'))
+              .map((value) => value.toLowerCase())
+              .contains('nav'),
+        )
+        .firstOrNull;
+
+    _ManifestItem? coverItem = coverId == null ? null : manifest[coverId];
+    coverItem ??= manifest.values
+        .where(
+          (item) =>
+              item.mediaType.startsWith('image/') &&
+              ('${item.id} ${item.href}').toLowerCase().contains('cover'),
+        )
+        .firstOrNull;
 
     return _OpfMetadata(
-      title: title,
-      author: author,
-      description: description,
-      coverImagePath: coverImagePath,
+      title: _nonEmpty(title),
+      author: authors.where((value) => value.trim().isNotEmpty).join('；'),
+      description: _nonEmpty(description),
+      coverImagePath: coverItem?.path,
       spineItems: spineItems,
+      tocItem: tocItem,
+      navItem: navItem,
     );
   }
 
-  /// XHTML 转纯文本
-  String _htmlToPlainText(String xhtml) {
-    try {
-      final doc = html_parser.parse(xhtml);
-      final buffer = StringBuffer();
+  List<_TocEntry> _parseTableOfContents(_EpubPackage package) {
+    final navItem = package.metadata.navItem;
+    if (navItem != null) {
+      final entries = _parseNavDocument(package.archive, navItem);
+      if (entries.isNotEmpty) return entries;
+    }
 
-      void walkNode(dynamic node) {
-        if (node is dom.Element) {
-          final tag = node.localName?.toLowerCase() ?? '';
-          // 块级标签前换行
-          if ([
-            'p',
-            'div',
-            'h1',
-            'h2',
-            'h3',
-            'h4',
-            'h5',
-            'h6',
-            'br',
-            'li',
-            'blockquote',
-          ].contains(tag)) {
-            if (buffer.isNotEmpty && !buffer.toString().endsWith('\n')) {
-              buffer.write('\n');
-            }
+    final tocItem = package.metadata.tocItem;
+    if (tocItem != null) {
+      final entries = _parseNcx(package.archive, tocItem);
+      if (entries.isNotEmpty) return entries;
+    }
+    return [];
+  }
+
+  List<_TocEntry> _parseNcx(Archive archive, _ManifestItem tocItem) {
+    final entry = archive.findFile(tocItem.path);
+    if (entry == null) return [];
+
+    try {
+      final doc = XmlDocument.parse(_decodeText(_entryBytes(entry)));
+      final navMap = _firstElement(doc, 'navMap');
+      if (navMap == null) return [];
+      final result = <_TocEntry>[];
+
+      void walk(List<XmlElement> nodes, int depth, String? parentId) {
+        for (final node in nodes) {
+          final children = node.children
+              .whereType<XmlElement>()
+              .where((element) => element.name.local == 'navPoint')
+              .toList();
+          final contentElement = node.descendants
+              .whereType<XmlElement>()
+              .where((element) => element.name.local == 'content')
+              .firstOrNull;
+          final src = contentElement?.getAttribute('src')?.trim() ?? '';
+          final title = node.descendants
+              .whereType<XmlElement>()
+              .where((element) => element.name.local == 'text')
+              .map((element) => element.innerText.trim())
+              .where((value) => value.isNotEmpty)
+              .firstOrNull;
+
+          var nextParentId = parentId;
+          if (src.isNotEmpty) {
+            final target = _resolveTarget(tocItem.path, src);
+            final id = 'epub-toc-${result.length}';
+            result.add(
+              _TocEntry(
+                id: id,
+                title: _nonEmpty(title) ?? '无标题章节',
+                path: target.path,
+                fragmentId: target.fragmentId,
+                isVolume: children.isNotEmpty,
+                level: children.isNotEmpty ? depth : depth + 1,
+                parentId: parentId,
+              ),
+            );
+            nextParentId = id;
           }
-          // 标题加空行
-          if (tag.startsWith('h') && tag.length == 2) {
-            buffer.write('\n');
-          }
-          // 递归处理子节点
-          for (final child in node.nodes) {
-            walkNode(child);
-          }
-          // 块级标签后换行
-          if ([
-            'p',
-            'div',
-            'h1',
-            'h2',
-            'h3',
-            'h4',
-            'h5',
-            'h6',
-            'li',
-            'blockquote',
-          ].contains(tag)) {
-            if (!buffer.toString().endsWith('\n')) {
-              buffer.write('\n');
-            }
-          }
-          // br 标签
-          if (tag == 'br') {
-            buffer.write('\n');
-          }
-        } else if (node is dom.Text) {
-          final text = node.text;
-          if (text.isNotEmpty) {
-            buffer.write(text);
-          }
+          walk(children, depth + 1, nextParentId);
         }
       }
 
-      for (final node in doc.body?.nodes ?? []) {
+      final roots = navMap.children
+          .whereType<XmlElement>()
+          .where((element) => element.name.local == 'navPoint')
+          .toList();
+      walk(roots, 0, null);
+      return _deduplicateToc(result);
+    } catch (e) {
+      LogHelper.warning('[EPUB] NCX 目录解析失败，回退 spine', error: e);
+      return [];
+    }
+  }
+
+  List<_TocEntry> _parseNavDocument(Archive archive, _ManifestItem navItem) {
+    final entry = archive.findFile(navItem.path);
+    if (entry == null) return [];
+
+    try {
+      final doc = html_parser.parse(_decodeText(_entryBytes(entry)));
+      final navElements = doc.querySelectorAll('nav');
+      if (navElements.isEmpty) return [];
+      final nav = navElements.firstWhere((element) {
+        final type =
+            element.attributes['epub:type'] ?? element.attributes['type'] ?? '';
+        return type.toLowerCase().split(RegExp(r'\s+')).contains('toc') ||
+            element.id.toLowerCase() == 'toc';
+      }, orElse: () => navElements.first);
+      final rootList = nav.children
+          .where((element) => element.localName?.toLowerCase() == 'ol')
+          .firstOrNull;
+      if (rootList == null) return [];
+
+      final result = <_TocEntry>[];
+      void walk(dom.Element list, int depth, String? parentId) {
+        for (final item in list.children.where(
+          (element) => element.localName?.toLowerCase() == 'li',
+        )) {
+          final directLabel = item.children
+              .where(
+                (element) =>
+                    element.localName?.toLowerCase() == 'a' ||
+                    element.localName?.toLowerCase() == 'span',
+              )
+              .firstOrNull;
+          final nestedList = item.children
+              .where((element) => element.localName?.toLowerCase() == 'ol')
+              .firstOrNull;
+          final href = directLabel?.attributes['href']?.trim() ?? '';
+          var nextParentId = parentId;
+          if (href.isNotEmpty) {
+            final target = _resolveTarget(navItem.path, href);
+            final id = 'epub-toc-${result.length}';
+            result.add(
+              _TocEntry(
+                id: id,
+                title: _nonEmpty(directLabel?.text) ?? '无标题章节',
+                path: target.path,
+                fragmentId: target.fragmentId,
+                isVolume: nestedList != null,
+                level: nestedList != null ? depth : depth + 1,
+                parentId: parentId,
+              ),
+            );
+            nextParentId = id;
+          }
+          if (nestedList != null) walk(nestedList, depth + 1, nextParentId);
+        }
+      }
+
+      walk(rootList, 0, null);
+      return _deduplicateToc(result);
+    } catch (e) {
+      LogHelper.warning('[EPUB] NAV 目录解析失败，回退 NCX/spine', error: e);
+      return [];
+    }
+  }
+
+  List<_TocEntry> _deduplicateToc(List<_TocEntry> entries) {
+    final seen = <String>{};
+    return entries.where((entry) {
+      final key = '${entry.path}#${entry.fragmentId ?? ""}';
+      return seen.add(key);
+    }).toList();
+  }
+
+  List<_EpubChapter> _buildChaptersFromToc(
+    _EpubPackage package,
+    List<_TocEntry> entries,
+  ) {
+    final chapters = <_EpubChapter>[];
+    final spinePaths = package.metadata.spineItems
+        .map((item) => item.path)
+        .toList();
+    final firstTocIndex = spinePaths.indexOf(entries.first.path);
+
+    // 与源项目一致：保留正式目录之前的扉页、序言等可读内容。
+    if (firstTocIndex > 0) {
+      for (var i = 0; i < firstTocIndex; i++) {
+        final path = spinePaths[i];
+        final xhtml = _readArchiveText(package.archive, path);
+        if (xhtml == null) continue;
+        final content = _htmlToPlainText(xhtml);
+        if (content.isEmpty) continue;
+        chapters.add(
+          _EpubChapter(
+            title: _extractTitleFromXhtml(xhtml) ?? '--卷首--',
+            content: content,
+          ),
+        );
+      }
+    }
+
+    for (var i = 0; i < entries.length; i++) {
+      final current = entries[i];
+      final next = i + 1 < entries.length ? entries[i + 1] : null;
+      var content = _extractTocContent(
+        package.archive,
+        spinePaths,
+        current,
+        next,
+      );
+      content = _removeDuplicateLeadingTitle(content, current.title);
+      chapters.add(
+        _EpubChapter(
+          title: current.title,
+          content: content,
+          isVolume: current.isVolume,
+          level: current.level,
+          parentId: current.parentId,
+        ),
+      );
+    }
+    return chapters;
+  }
+
+  String _extractTocContent(
+    Archive archive,
+    List<String> spinePaths,
+    _TocEntry current,
+    _TocEntry? next,
+  ) {
+    final currentIndex = spinePaths.indexOf(current.path);
+    final nextIndex = next == null ? -1 : spinePaths.indexOf(next.path);
+    final parts = <String>[];
+
+    void addRange(String path, String? startId, String? endId) {
+      final xhtml = _readArchiveText(archive, path);
+      if (xhtml == null) return;
+      final text = _htmlRangeToPlainText(xhtml, startId, endId);
+      if (text.isNotEmpty) parts.add(text);
+    }
+
+    if (currentIndex < 0) {
+      addRange(
+        current.path,
+        current.fragmentId,
+        next?.path == current.path ? next?.fragmentId : null,
+      );
+      return parts.join('\n\n');
+    }
+
+    if (next != null && nextIndex == currentIndex) {
+      addRange(current.path, current.fragmentId, next.fragmentId);
+      return parts.join('\n\n');
+    }
+
+    addRange(current.path, current.fragmentId, null);
+    final endExclusive = nextIndex > currentIndex
+        ? nextIndex
+        : spinePaths.length;
+    for (var i = currentIndex + 1; i < endExclusive; i++) {
+      addRange(spinePaths[i], null, null);
+    }
+    if (next != null &&
+        nextIndex > currentIndex &&
+        next.fragmentId != null &&
+        next.fragmentId!.isNotEmpty) {
+      addRange(next.path, null, next.fragmentId);
+    }
+    return parts.join('\n\n');
+  }
+
+  List<_EpubChapter> _buildChaptersFromSpine(_EpubPackage package) {
+    final chapters = <_EpubChapter>[];
+    for (final item in package.metadata.spineItems) {
+      final xhtml = _readArchiveText(package.archive, item.path);
+      if (xhtml == null) {
+        LogHelper.warning('[EPUB] 章节文件未找到: ${item.path}');
+        continue;
+      }
+      final content = _htmlToPlainText(xhtml);
+      if (content.isEmpty) continue;
+      final title = _extractTitleFromXhtml(xhtml) ?? '第${chapters.length + 1}章';
+      chapters.add(
+        _EpubChapter(
+          title: title,
+          content: _removeDuplicateLeadingTitle(content, title),
+        ),
+      );
+    }
+    return chapters;
+  }
+
+  String _htmlRangeToPlainText(
+    String xhtml,
+    String? startFragmentId,
+    String? endFragmentId,
+  ) {
+    try {
+      final doc = _cleanHtmlDocument(xhtml);
+      final body = doc.body;
+      if (body == null) return '';
+      var html = body.innerHtml;
+
+      if (startFragmentId != null && startFragmentId.isNotEmpty) {
+        final start = doc.getElementById(startFragmentId);
+        if (start != null) {
+          final marker = start.outerHtml;
+          final index = html.indexOf(marker);
+          if (index >= 0) html = html.substring(index);
+        }
+      }
+      if (endFragmentId != null &&
+          endFragmentId.isNotEmpty &&
+          endFragmentId != startFragmentId) {
+        final end = doc.getElementById(endFragmentId);
+        if (end != null) {
+          final marker = end.outerHtml;
+          final index = html.indexOf(marker);
+          if (index >= 0) html = html.substring(0, index);
+        }
+      }
+      return _htmlToPlainText('<body>$html</body>');
+    } catch (e) {
+      LogHelper.warning('[EPUB] fragment 正文截取失败，回退完整文档', error: e);
+      return _htmlToPlainText(xhtml);
+    }
+  }
+
+  dom.Document _cleanHtmlDocument(String xhtml) {
+    final doc = html_parser.parse(xhtml);
+    doc
+        .querySelectorAll('script, style, noscript, template')
+        .forEach((element) => element.remove());
+    doc
+        .querySelectorAll('[hidden], [style]')
+        .where((element) {
+          if (element.attributes.containsKey('hidden')) return true;
+          final style = element.attributes['style']?.toLowerCase() ?? '';
+          return RegExp(r'display\s*:\s*none').hasMatch(style);
+        })
+        .toList()
+        .forEach((element) => element.remove());
+    doc.querySelectorAll('rp').forEach((element) => element.remove());
+    return doc;
+  }
+
+  String _htmlToPlainText(String xhtml) {
+    try {
+      final doc = _cleanHtmlDocument(xhtml);
+      final buffer = StringBuffer();
+      const blockTags = {
+        'p',
+        'div',
+        'section',
+        'article',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+        'li',
+        'blockquote',
+        'tr',
+      };
+
+      void newline() {
+        if (buffer.isNotEmpty && !buffer.toString().endsWith('\n')) {
+          buffer.write('\n');
+        }
+      }
+
+      void walkNode(dom.Node node) {
+        if (node is dom.Element) {
+          final tag = node.localName?.toLowerCase() ?? '';
+          if (blockTags.contains(tag) || tag == 'br') newline();
+          for (final child in node.nodes) {
+            walkNode(child);
+          }
+          if (blockTags.contains(tag)) newline();
+        } else if (node is dom.Text && node.text.isNotEmpty) {
+          buffer.write(node.text);
+        }
+      }
+
+      for (final node in doc.body?.nodes ?? const <dom.Node>[]) {
         walkNode(node);
       }
 
-      // 清理多余空行
-      var result = buffer.toString();
-      result = RegExp(r'\n{3,}').allMatches(result).isEmpty
-          ? result
-          : result.replaceAll(RegExp(r'\n{3,}'), '\n\n');
-      result = result.trim();
-
-      // 解码 HTML 实体
-      return HtmlUnescape().convert(result);
+      var result = HtmlUnescape().convert(buffer.toString());
+      result = result.replaceAll(RegExp(r'[ \t\u00a0]+'), ' ');
+      result = result.replaceAll(RegExp(r' *\n *'), '\n');
+      result = result.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+      return result;
     } catch (e) {
       LogHelper.error('[EPUB] HTML 转文本失败', error: e);
       return '';
     }
   }
 
-  /// 从 XHTML 提取标题
   String? _extractTitleFromXhtml(String xhtml) {
     try {
-      final doc = html_parser.parse(xhtml);
-      // 尝试 <h1>-<h3>
-      for (final tag in ['h1', 'h2', 'h3']) {
-        final el = doc.querySelector(tag);
-        if (el != null && el.text.trim().isNotEmpty) {
-          return el.text.trim();
-        }
-      }
-      // 尝试 <title>
-      final titleEl = doc.querySelector('title');
-      if (titleEl != null && titleEl.text.trim().isNotEmpty) {
-        return titleEl.text.trim();
+      final doc = _cleanHtmlDocument(xhtml);
+      for (final tag in ['h1', 'h2', 'h3', 'title']) {
+        final text = doc.querySelector(tag)?.text.trim();
+        if (text != null && text.isNotEmpty) return text;
       }
     } catch (_) {}
     return null;
   }
 
-  String _getElementText(XmlElement parent, String name) {
-    final el = parent.findAllElements(name).firstOrNull;
-    return el?.innerText.trim() ?? '';
+  String _removeDuplicateLeadingTitle(String content, String title) {
+    final lines = content.split('\n');
+    if (lines.isNotEmpty &&
+        _normalizeText(lines.first) == _normalizeText(title)) {
+      lines.removeAt(0);
+      while (lines.isNotEmpty && lines.first.trim().isEmpty) {
+        lines.removeAt(0);
+      }
+    }
+    return lines.join('\n').trim();
+  }
+
+  String _normalizeText(String value) =>
+      value.replaceAll(RegExp(r'\s+'), '').trim();
+
+  String? _readArchiveText(Archive archive, String path) {
+    final entry = archive.findFile(path);
+    if (entry == null) return null;
+    return _decodeText(_entryBytes(entry));
+  }
+
+  List<int> _entryBytes(ArchiveFile entry) {
+    final content = entry.content;
+    if (content is List<int>) return content;
+    throw FormatException('EPUB 条目无法读取: ${entry.name}');
+  }
+
+  String _decodeText(List<int> bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xef &&
+        bytes[1] == 0xbb &&
+        bytes[2] == 0xbf) {
+      return utf8.decode(bytes.sublist(3), allowMalformed: true);
+    }
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
+  XmlElement? _firstElement(XmlNode node, String localName) => node.descendants
+      .whereType<XmlElement>()
+      .where((element) => element.name.local == localName)
+      .firstOrNull;
+
+  List<String> _elementTexts(XmlElement parent, String localName) => parent
+      .descendants
+      .whereType<XmlElement>()
+      .where((element) => element.name.local == localName)
+      .map((element) => element.innerText.trim())
+      .where((value) => value.isNotEmpty)
+      .toList();
+
+  _ArchiveTarget _resolveTarget(String basePath, String href) {
+    final decoded = _decodeHref(href);
+    final hashIndex = decoded.indexOf('#');
+    final pathPart = hashIndex >= 0 ? decoded.substring(0, hashIndex) : decoded;
+    final fragment = hashIndex >= 0 ? decoded.substring(hashIndex + 1) : null;
+    return _ArchiveTarget(
+      path: _resolveArchivePath(basePath, pathPart),
+      fragmentId: _nonEmpty(fragment),
+    );
+  }
+
+  String _resolveArchivePath(String basePath, String href) {
+    final cleanHref = _decodeHref(href).split('?').first.split('#').first;
+    if (cleanHref.startsWith('/')) {
+      return _normalizeArchivePath(cleanHref.substring(1));
+    }
+    final baseDir = p.posix.dirname(basePath);
+    return _normalizeArchivePath(p.posix.join(baseDir, cleanHref));
+  }
+
+  String _normalizeArchivePath(String path) {
+    var normalized = p.posix.normalize(path.replaceAll('\\', '/'));
+    while (normalized.startsWith('./')) {
+      normalized = normalized.substring(2);
+    }
+    return normalized;
   }
 
   String _decodeHref(String href) {
-    return Uri.decodeComponent(href);
+    try {
+      return Uri.decodeComponent(href);
+    } catch (_) {
+      return href;
+    }
   }
 
-  String _dirname(String path) {
-    final lastSlash = path.lastIndexOf('/');
-    return lastSlash > 0 ? path.substring(0, lastSlash) : '';
+  static String? _nonEmpty(String? value) {
+    final normalized = value?.trim();
+    return normalized == null || normalized.isEmpty ? null : normalized;
   }
 
-  String _basenameWithoutExt(String path) {
-    var name = path.replaceAll('\\', '/');
-    final lastSlash = name.lastIndexOf('/');
-    if (lastSlash >= 0) name = name.substring(lastSlash + 1);
-    final lastDot = name.lastIndexOf('.');
-    if (lastDot > 0) name = name.substring(0, lastDot);
-    return name;
-  }
+  String _basenameWithoutExt(String path) => p.basenameWithoutExtension(path);
+}
+
+class _EpubPackage {
+  final Archive archive;
+  final _OpfMetadata metadata;
+
+  const _EpubPackage({required this.archive, required this.metadata});
 }
 
 class _EpubChapter {
   final String title;
   final String content;
-  const _EpubChapter({required this.title, required this.content});
+  final bool isVolume;
+  final int level;
+  final String? parentId;
+
+  const _EpubChapter({
+    required this.title,
+    required this.content,
+    this.isVolume = false,
+    this.level = 1,
+    this.parentId,
+  });
+}
+
+class _TocEntry {
+  final String id;
+  final String title;
+  final String path;
+  final String? fragmentId;
+  final bool isVolume;
+  final int level;
+  final String? parentId;
+
+  const _TocEntry({
+    required this.id,
+    required this.title,
+    required this.path,
+    this.fragmentId,
+    this.isVolume = false,
+    this.level = 1,
+    this.parentId,
+  });
+}
+
+class _ArchiveTarget {
+  final String path;
+  final String? fragmentId;
+
+  const _ArchiveTarget({required this.path, this.fragmentId});
 }
 
 class _ManifestItem {
   final String id;
   final String href;
+  final String path;
   final String mediaType;
+  final String properties;
+
   const _ManifestItem({
     required this.id,
     required this.href,
+    required this.path,
     required this.mediaType,
+    required this.properties,
   });
+
+  bool get isHtml => mediaType.contains('html') || mediaType.contains('xml');
 }
 
 class _OpfMetadata {
@@ -348,11 +856,16 @@ class _OpfMetadata {
   final String? description;
   final String? coverImagePath;
   final List<_ManifestItem> spineItems;
+  final _ManifestItem? tocItem;
+  final _ManifestItem? navItem;
+
   const _OpfMetadata({
     this.title,
     this.author,
     this.description,
     this.coverImagePath,
     required this.spineItems,
+    this.tocItem,
+    this.navItem,
   });
 }

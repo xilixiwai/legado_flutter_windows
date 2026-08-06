@@ -73,6 +73,9 @@ Future<List<ChapterInfo>> _fullScanInIsolate(List<Object?> args) async {
             title: c.title,
             startByte: c.startIndex,
             endByte: c.endIndex,
+            isVolume: c.isVolume,
+            level: c.level,
+            parentId: c.parentId,
           ),
         )
         .toList();
@@ -144,6 +147,9 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
             title: c.title,
             startByte: c.startIndex,
             endByte: c.endIndex,
+            isVolume: c.isVolume,
+            level: c.level,
+            parentId: c.parentId,
           ),
         )
         .toList();
@@ -793,13 +799,17 @@ class _ReadPageState extends State<ReadPage> {
       _chapters = await _readerService.getChaptersFromDb(widget.book);
 
       // 旧版本曾把 EPUB 当作 TXT 扫描并把错误目录写入数据库。只要正式
-      // EPUB 缓存不存在，就丢弃这份旧目录，让快速初始化重新按 spine 解析。
+      // EPUB 缓存不存在、没有指纹，或源文件已变化，就丢弃这份旧目录，
+      // 让快速初始化重新按 spine 解析，避免继续读取过期/错误的章节偏移。
       if (isLocalEpub &&
           _chapters.isNotEmpty &&
-          !await File(
-            PathUtils.getEpubCachePath(widget.book.bookUrl),
-          ).exists()) {
-        LogHelper.info('[Reader] EPUB 正文缓存不存在，忽略旧目录并重新解析');
+          !await EpubParser.isCacheValid(
+            File(
+              widget.book.bookUrl.replaceFirst(AppConstants.localScheme, ''),
+            ),
+            widget.book.bookUrl,
+          )) {
+        LogHelper.info('[Reader] EPUB 正文缓存无效，忽略旧目录并重新解析');
         _chapters = [];
       }
 

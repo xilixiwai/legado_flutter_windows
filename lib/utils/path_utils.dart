@@ -62,4 +62,9 @@ class PathUtils {
     final fileName = '${bookUrl.hashCode.abs()}_epub.txt';
     return p.join(cacheDir, fileName);
   }
+
+  /// EPUB 正文缓存的格式和源文件指纹信息。
+  static String getEpubCacheMetaPath(String bookUrl) {
+    return '${getEpubCachePath(bookUrl)}.meta';
+  }
 }

@@ -103,6 +103,9 @@ class LocalBookReaderService {
               title: c.title,
               startByte: c.startIndex,
               endByte: c.endIndex,
+              isVolume: c.isVolume,
+              level: c.level,
+              parentId: c.parentId,
             ),
           )
           .toList();
@@ -140,7 +143,12 @@ class LocalBookReaderService {
 
     // EPUB 文件从缓存文件读取已转换的纯文本
     if (_isEpub(filePath)) {
-      return _readEpubChapter(book, chapter, silent: silent);
+      return _readEpubChapter(
+        book,
+        chapter,
+        filePath: filePath,
+        silent: silent,
+      );
     }
 
     try {
@@ -185,11 +193,17 @@ class LocalBookReaderService {
   Future<String> _readEpubChapter(
     Book book,
     ChapterInfo chapter, {
+    required String filePath,
     bool silent = false,
   }) async {
     try {
       final cachePath = PathUtils.getEpubCachePath(book.bookUrl);
       var cacheFile = File(cachePath);
+
+      // 目录可能来自旧数据库，而正文缓存可能被清理、切换资料库或因源文件
+      // 更新而失效。直接返回错误会让阅读器持续重试同一个坏状态；这里做一次
+      // 受控重建，后续调用即可复用新缓存。
+      await EpubParser.ensureCache(File(filePath), book.bookUrl);
 
       // 兼容修复前已经导入的书籍：旧版本用原始文件路径计算缓存 hash，
       // 新版本用数据库中的 local:// bookUrl 计算。读取到旧缓存后立即迁移，

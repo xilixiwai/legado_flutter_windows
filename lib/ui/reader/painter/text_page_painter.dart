@@ -21,7 +21,6 @@ class SuperscriptLinkRun {
   String get text => chars.map((char) => char.char).join();
 }
 
-const double superscriptLinkLeadingGap = 2.5;
 const double superscriptLinkTrailingHitSlop = 8;
 
 /// 将同一个 EPUB 脚注链接的连续字符合并为一个绘制单元。

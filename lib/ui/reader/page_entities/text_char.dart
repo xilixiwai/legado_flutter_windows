@@ -1,3 +1,9 @@
+/// 脚注注号绘制时，圆形标记与正文之间的视觉留白。
+const double superscriptLinkLeadingGap = 2.5;
+
+/// 为脚注注号圆形边框与后续正文预留的留白。
+const double superscriptLinkTrailingGap = 3.5;
+
 class TextChar {
   final String char;
   final double width;

@@ -3,6 +3,7 @@ import 'package:legado_windows/model/local_book/epub_content_marker.dart';
 import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_line.dart';
 import 'package:legado_windows/ui/reader/provider/chapter_provider.dart';
+import 'package:legado_windows/ui/reader/painter/text_page_painter.dart';
 
 void main() {
   test('正文段落最后一行不参与两端对齐', () {
@@ -169,5 +170,55 @@ void main() {
       pages.expand((page) => page.lines).map((line) => line.lineText).join(),
       '脚注前缀脚注正文',
     );
+  });
+
+  test('EPUB 连续锚点不会丢失前一个 body 锚点', () {
+    const bodyTarget = 'OEBPS/chapter.xhtml#body-root';
+    const pageTarget = 'OEBPS/chapter.xhtml#page-1';
+    final provider = PageProvider(
+      config: const ReadConfig(enableIndent: false, paragraphSpacing: 0),
+      pageWidth: 420,
+      pageHeight: 800,
+    );
+    final pages = provider.paginate(
+      content: [
+        EpubParagraphMarker.encode(
+          'left',
+          EpubAnchorMarker.encode(
+            'body-root',
+            documentPath: 'OEBPS/chapter.xhtml',
+          ),
+        ),
+        EpubParagraphMarker.encode(
+          'center',
+          '${EpubAnchorMarker.encode('page-1', documentPath: 'OEBPS/chapter.xhtml')}目标章节标题',
+        ),
+      ].join('\n'),
+      chapterIndex: 0,
+    );
+
+    expect(pages.any((page) => page.anchorIds.contains(bodyTarget)), isTrue);
+    expect(pages.any((page) => page.anchorIds.contains(pageTarget)), isTrue);
+  });
+
+  test('EPUB 脚注注号为后续正文预留间隔', () {
+    final provider = PageProvider(
+      config: const ReadConfig(enableIndent: false, paragraphSpacing: 0),
+      pageWidth: 420,
+      pageHeight: 800,
+    );
+    final pages = provider.paginate(
+      content: EpubParagraphMarker.encode(
+        'left',
+        '前文${EpubLinkMarker.encodeOpen('OEBPS/chapter.xhtml#fn10', superscript: true)}10${EpubLinkMarker.close}后文',
+      ),
+      chapterIndex: 0,
+    );
+
+    final line = pages.single.lines.single;
+    final markerRun = collectSuperscriptLinkRuns(line.chars).single;
+    // 注号 run 的布局宽度应包含圆形标记和前后留白，而不是只使用
+    // 隐藏上标字符本身的宽度。
+    expect(markerRun.width, greaterThanOrEqualTo(19 * 0.72 + 1 + 2.5 + 3.5));
   });
 }

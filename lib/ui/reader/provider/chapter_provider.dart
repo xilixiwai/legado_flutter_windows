@@ -28,9 +28,7 @@ class StyledSegment {
 /// 以及样式标记，这些标记在绘制前不会占用可见字符位置，因此搜索也不能
 /// 直接基于带标记的缓存正文计算偏移。
 String displayTextForSearch(String content) {
-  final segments = _removeAnchorMarkers(
-    parseStyledContent(content),
-  );
+  final segments = _removeAnchorMarkers(parseStyledContent(content));
   return segments.map((segment) => segment.text).join();
 }
 
@@ -39,10 +37,7 @@ List<StyledSegment> _removeAnchorMarkers(List<StyledSegment> segments) {
   for (final segment in segments) {
     var start = 0;
     while (start < segment.text.length) {
-      final markerStart = segment.text.indexOf(
-        '[[LEGADO_EPUB_ANCHOR|',
-        start,
-      );
+      final markerStart = segment.text.indexOf('[[LEGADO_EPUB_ANCHOR|', start);
       if (markerStart < 0) {
         final tail = segment.text.substring(start);
         if (tail.isNotEmpty) {
@@ -321,8 +316,8 @@ class PageProvider {
           currentHeight = 0;
         }
 
-        if (line == paragraphLines.first && paragraph.anchorId != null) {
-          currentAnchorIds.add(paragraph.anchorId!);
+        if (line == paragraphLines.first && paragraph.anchorIds.isNotEmpty) {
+          currentAnchorIds.addAll(paragraph.anchorIds);
         }
         currentLines.add(line);
         currentHeight += line.lineHeight + line.topSpacing;
@@ -395,22 +390,22 @@ class PageProvider {
 
   List<TextParagraph> _splitParagraphs(
     String content, {
-    List<String?> anchorIdsByLine = const [],
+    List<Set<String>> anchorIdsByLine = const [],
   }) {
     final paragraphs = <TextParagraph>[];
     final lines = content.split('\n');
     var consecutiveEmpty = 0;
     bool isFirst = true;
     var sourceOffset = 0;
-    String? pendingAnchorId;
+    final pendingAnchorIds = <String>{};
 
     for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       final line = lines[lineIndex];
       final marker = EpubParagraphMarker.tryParse(line);
       final rawText = marker?.text ?? line;
-      final lineAnchorId = lineIndex < anchorIdsByLine.length
+      final lineAnchorIds = lineIndex < anchorIdsByLine.length
           ? anchorIdsByLine[lineIndex]
-          : null;
+          : const <String>{};
       final trimmed = rawText.trim();
       final trimOffset = rawText.indexOf(trimmed);
       final textOffset =
@@ -420,7 +415,7 @@ class PageProvider {
       sourceOffset += line.length + 1;
 
       if (trimmed.isEmpty) {
-        pendingAnchorId = lineAnchorId ?? pendingAnchorId;
+        pendingAnchorIds.addAll(lineAnchorIds);
         consecutiveEmpty++;
         continue;
       }
@@ -450,26 +445,33 @@ class PageProvider {
           alignment: _parseAlignment(marker?.alignment),
           startOffset: textOffset,
           isEpubStyled: marker != null,
-          anchorId: lineAnchorId ?? pendingAnchorId,
+          anchorIds: {...pendingAnchorIds, ...lineAnchorIds},
         ),
       );
-      pendingAnchorId = null;
+      pendingAnchorIds.clear();
     }
 
     return paragraphs;
   }
 
-  List<String?> _extractAnchorIdsByLine(String content) {
-    final result = <String?>[];
+  List<Set<String>> _extractAnchorIdsByLine(String content) {
+    final result = <Set<String>>[];
     for (final line in content.split('\n')) {
       final block = EpubParagraphMarker.tryParse(line);
       final text = block?.text ?? line;
-      final markerStart = text.indexOf('[[LEGADO_EPUB_ANCHOR|');
-      result.add(
-        markerStart < 0
-            ? null
-            : EpubAnchorMarker.tryParsePrefix(text.substring(markerStart)),
-      );
+      final anchors = <String>{};
+      var offset = 0;
+      while (offset < text.length) {
+        final markerStart = text.indexOf('[[LEGADO_EPUB_ANCHOR|', offset);
+        if (markerStart < 0) break;
+        final markerText = text.substring(markerStart);
+        final markerLength = EpubAnchorMarker.prefixLength(markerText);
+        if (markerLength <= 0) break;
+        final anchor = EpubAnchorMarker.tryParsePrefix(markerText);
+        if (anchor != null) anchors.add(anchor);
+        offset = markerStart + markerLength;
+      }
+      result.add(anchors);
     }
     return result;
   }
@@ -539,12 +541,21 @@ class PageProvider {
       final char = text[i];
       final style = _styleAt(globalOffset + i);
       final charFontSize = style.isSuperscript ? fontSize * 0.72 : fontSize;
-      final charWidth = _measureChar(
+      var charWidth = _measureChar(
         char,
         charFontSize,
         isBold: style.isBold,
         isItalic: style.isItalic,
       );
+      if (style.isSuperscript && style.linkTarget != null) {
+        charWidth += _superscriptLinkExtraWidth(
+          text,
+          i,
+          globalOffset,
+          fontSize,
+          style.linkTarget!,
+        );
+      }
 
       // 检查是否需要换行
       if (currentWidth + charWidth > contentWidth && currentChars.isNotEmpty) {
@@ -598,6 +609,51 @@ class PageProvider {
     }
 
     return lines;
+  }
+
+  double _superscriptLinkExtraWidth(
+    String text,
+    int index,
+    int globalOffset,
+    double fontSize,
+    String target,
+  ) {
+    var runStart = index;
+    while (runStart > 0) {
+      final previous = _styleAt(globalOffset + runStart - 1);
+      if (!previous.isSuperscript || previous.linkTarget != target) break;
+      runStart--;
+    }
+
+    var runEnd = index + 1;
+    while (runEnd < text.length) {
+      final next = _styleAt(globalOffset + runEnd);
+      if (!next.isSuperscript || next.linkTarget != target) break;
+      runEnd++;
+    }
+    if (index != runEnd - 1) return 0;
+
+    var rawRunWidth = 0.0;
+    final superscriptFontSize = fontSize * 0.72;
+    for (var i = runStart; i < runEnd; i++) {
+      final runStyle = _styleAt(globalOffset + i);
+      rawRunWidth += _measureChar(
+        text[i],
+        superscriptFontSize,
+        isBold: runStyle.isBold,
+        isItalic: runStyle.isItalic,
+      );
+    }
+
+    // TextPagePainter 会按注号文本宽度绘制圆形标记。把边框和前后留白
+    // 一并计入布局宽度，避免注号压住后一个正文字符。
+    final markerWidth = (rawRunWidth + 4).clamp(
+      superscriptFontSize + 1,
+      double.infinity,
+    );
+    final reservedWidth =
+        superscriptLinkLeadingGap + markerWidth + superscriptLinkTrailingGap;
+    return reservedWidth > rawRunWidth ? reservedWidth - rawRunWidth : 0;
   }
 
   TextLine _createLine(

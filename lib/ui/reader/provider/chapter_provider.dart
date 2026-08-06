@@ -282,14 +282,11 @@ class PageProvider {
         continue;
       }
 
-      final isTitle = _isTitle(trimmed);
       double spacing;
       final normalSpacing = _effectiveParagraphSpacing();
       if (isFirst) {
         spacing = 0;
         isFirst = false;
-      } else if (isTitle) {
-        spacing = _effectiveParagraphSpacing(title: true);
       } else if (consecutiveEmpty > 0) {
         spacing = normalSpacing;
       } else {
@@ -301,8 +298,11 @@ class PageProvider {
         TextParagraph(
           text: trimmed,
           lines: [],
-          isTitle: isTitle,
-          titleLevel: isTitle ? _getTitleLevel(trimmed) : 0,
+          // 正文中的“1.”、“第X节”等可能是列表或普通内容，不能根据
+          // 文本外观自动升级为章节标题。真正的章节标题由 chapterTitle
+          // 单独传入并排版，这也与源项目的正文处理流程一致。
+          isTitle: false,
+          titleLevel: 0,
           paragraphSpacing: spacing,
         ),
       );
@@ -315,22 +315,6 @@ class PageProvider {
     final raw = config.paragraphSpacing * config.fontSize * (title ? 1.5 : 1.0);
     final maxSpacing = config.actualLineHeight * (title ? 0.75 : 0.55);
     return raw.clamp(0.0, maxSpacing);
-  }
-
-  bool _isTitle(String text) {
-    if (text.startsWith('第') && text.contains('章')) return true;
-    if (text.startsWith('第') && text.contains('节')) return true;
-    if (text.startsWith('第') && text.contains('卷')) return true;
-    if (RegExp(r'^\d+[\.、]').hasMatch(text)) return true;
-    if (RegExp(r'^卷[一二三四五六七八九十\d]').hasMatch(text)) return true;
-    if (RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外').hasMatch(text)) return true;
-    return false;
-  }
-
-  int _getTitleLevel(String text) {
-    if (text.startsWith('第') && text.contains('章')) return 1;
-    if (text.startsWith('第') && text.contains('节')) return 2;
-    return 3;
   }
 
   List<TextLine> _paginateTitle(String title) {

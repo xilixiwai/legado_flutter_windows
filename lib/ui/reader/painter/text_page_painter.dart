@@ -142,7 +142,7 @@ class TextPagePainter extends CustomPainter {
     double y,
     double pageWidth,
   ) {
-    final x = config.pagePaddingHorizontal;
+    final x = (pageWidth - line.lineWidth) / 2;
     _drawLineText(canvas, line, x, y, config.fontSize * 1.2, true);
   }
 

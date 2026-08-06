@@ -104,6 +104,15 @@ class LocalBookImportService {
       return null;
     }
 
+    // 下载器或浏览器可能先创建一个 0 字节占位文件。旧流程会把它正常
+    // 写入书架，直到打开时才报“EPUB 文件为空”，既难理解也会留下无效
+    // 书架记录。导入阶段直接拒绝空文件，让批量导入明确计入失败。
+    final fileSize = await file.length();
+    if (fileSize <= 0) {
+      LogHelper.error('本地书籍文件为空，可能尚未下载完成: ${file.path}');
+      return null;
+    }
+
     // 3. 从文件名提取书名
     final fileName = p.basenameWithoutExtension(file.path);
     final bookName = _extractBookNameFromFileName(fileName);

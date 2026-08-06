@@ -32,7 +32,7 @@ void main() {
     expect(bodyLines[paragraphEndIndexes.last].isParagraphEnd, isTrue);
   });
 
-  test('长章节标题按正文区域宽度换行并保持左对齐数据', () {
+  test('长章节标题按正文区域宽度换行', () {
     final provider = PageProvider(
       config: const ReadConfig(enableIndent: false, paragraphSpacing: 0),
       pageWidth: 180,
@@ -54,6 +54,32 @@ void main() {
         (line) => line.lineWidth <= provider.contentWidth + 0.001,
       ),
       isTrue,
+    );
+  });
+
+  test('正文编号列表不会被误判为章节标题', () {
+    final provider = PageProvider(
+      config: const ReadConfig(enableIndent: false, paragraphSpacing: 0),
+      pageWidth: 420,
+      pageHeight: 800,
+    );
+    final pages = provider.paginate(
+      content: '1. 较短的学习目标。\n2. 这是长度不同的第二条学习目标内容。\n第3节不是当前章节标题。',
+      chapterIndex: 0,
+      chapterTitle: '真正的章节标题',
+    );
+    final lines = pages.expand((page) => page.lines).toList();
+    final titleLines = lines.where((line) => line.isTitle).toList();
+    final bodyLines = lines.where((line) => !line.isTitle).toList();
+
+    expect(titleLines.map((line) => line.lineText).join(), '真正的章节标题');
+    expect(
+      bodyLines.map((line) => line.lineText).join(),
+      contains('1. 较短的学习目标。'),
+    );
+    expect(
+      bodyLines.map((line) => line.lineText).join(),
+      contains('第3节不是当前章节标题。'),
     );
   });
 }

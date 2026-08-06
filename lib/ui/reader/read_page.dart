@@ -400,6 +400,7 @@ class _ReadPageState extends State<ReadPage> {
   bool _backgroundScanCompleted = false;
   int _quickScanStartByte = 0;
   String _loadingMessage = '正在加载章节...';
+  String? _initializationError;
   String _currentContent = ''; // 当前章节已清洗的文本（用于窗口缩放重排）
   double _lastPageWidth = 0; // 上次分页时的窗口宽度
   double _lastPageHeight = 0; // 上次分页时的窗口高度
@@ -673,6 +674,7 @@ class _ReadPageState extends State<ReadPage> {
     setState(() {
       _isLoading = true;
       _loadingMessage = '正在打开书籍...';
+      _initializationError = null;
     });
 
     try {
@@ -976,9 +978,24 @@ class _ReadPageState extends State<ReadPage> {
       if (mounted) {
         setState(() {
           _isLoading = false;
+          _initializationError = _readerInitializationMessage(e);
         });
       }
     }
+  }
+
+  String _readerInitializationMessage(Object error) {
+    final message = error.toString();
+    if (message.contains('EPUB 文件为空')) {
+      return 'EPUB 文件为空，可能尚未下载完成\n请重新下载完整文件后再导入';
+    }
+    if (message.contains('EPUB ZIP 结构损坏')) {
+      return 'EPUB 文件结构损坏或下载不完整\n请重新下载后再导入';
+    }
+    if (message.contains('EPUB 文件不存在')) {
+      return '本地 EPUB 文件已移动或删除\n请重新选择文件导入';
+    }
+    return '无法加载章节内容';
   }
 
   Future<void> _backgroundScanChapters() async {
@@ -2864,7 +2881,11 @@ class _ReadPageState extends State<ReadPage> {
             ),
             const SizedBox(height: 16),
             Text(
-              sourceMissing ? '书源已失效' : '没有找到章节',
+              sourceMissing
+                  ? '书源已失效'
+                  : _initializationError != null
+                  ? '本地书籍无法打开'
+                  : '没有找到章节',
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -2873,7 +2894,9 @@ class _ReadPageState extends State<ReadPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              sourceMissing ? '该书籍的书源已删除或未启用\n请重新搜索添加或启用对应书源' : '无法加载章节内容',
+              sourceMissing
+                  ? '该书籍的书源已删除或未启用\n请重新搜索添加或启用对应书源'
+                  : _initializationError ?? '无法加载章节内容',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey[500], fontSize: 13),
             ),

@@ -51,6 +51,49 @@ class EpubImageMarker {
       content.split('\n').map(tryParse).whereType<EpubImageMarker>().toList();
 }
 
+/// EPUB 正文缓存中的显示层标记处理工具。
+///
+/// 搜索使用缓存正文，分页则会剥离块级、锚点和链接标记。两条链路必须
+/// 使用同一套可见文本，否则搜索命中偏移会落在错误页面。
+class EpubContentMarker {
+  static const String _anchorPrefix = '[[LEGADO_EPUB_ANCHOR|';
+
+  static String stripForDisplay(String content) {
+    return content.split('\n').map(_stripLine).join('\n');
+  }
+
+  static String _stripLine(String line) {
+    final block = EpubParagraphMarker.tryParse(line);
+    final text = block?.text ?? line;
+    final result = StringBuffer();
+    var index = 0;
+
+    while (index < text.length) {
+      final link = EpubLinkMarker.tryParseOpen(text, index);
+      if (link != null) {
+        index += link.length;
+        continue;
+      }
+      if (text.startsWith(EpubLinkMarker.close, index)) {
+        index += EpubLinkMarker.close.length;
+        continue;
+      }
+      if (text.startsWith(_anchorPrefix, index)) {
+        final markerLength = EpubAnchorMarker.prefixLength(
+          text.substring(index),
+        );
+        if (markerLength > 0) {
+          index += markerLength;
+          continue;
+        }
+      }
+      result.write(text[index]);
+      index++;
+    }
+    return result.toString();
+  }
+}
+
 /// EPUB 块级元素的排版元数据。
 ///
 /// 正文缓存仍然使用文本格式，避免改动章节偏移和搜索链路；这个前缀会在

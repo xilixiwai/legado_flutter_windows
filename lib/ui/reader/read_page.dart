@@ -4511,9 +4511,9 @@ class _ReadPageState extends State<ReadPage> {
             continue;
           }
 
-          final cleaned = _sanitizeText(
-            _stripDuplicateTitle(content, chapterTitle),
-          );
+          // 搜索内容必须与打开章节时使用同一套清洗规则，否则替换规则和
+          // EPUB 排版标记会改变命中偏移，点击结果后可能看起来没有跳转。
+          final cleaned = _prepareChapterContent(content, chapterTitle);
           if (cleaned.trim().length < 10) {
             skippedChapters++;
             continue;
@@ -4597,6 +4597,16 @@ class _ReadPageState extends State<ReadPage> {
 
   int _displayOffsetForContentOffset(int contentOffset) {
     if (_currentContent.isEmpty || contentOffset <= 0) return 0;
+
+    final safeOffset = contentOffset.clamp(0, _currentContent.length);
+    if (_isLocalEpubBook) {
+      // EPUB 搜索结果来自带有 BLOCK/LINK/ANCHOR 标记的缓存正文，而分页
+      // 使用的是剥离标记后的可见文本。只转换命中点之前的前缀，保留搜索
+      // 偏移在清洗过程中的相对位置。
+      return EpubContentMarker.stripForDisplay(
+        _currentContent.substring(0, safeOffset),
+      ).length;
+    }
 
     var displayOffset = 0;
     var rawOffset = 0;

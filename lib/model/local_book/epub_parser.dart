@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 6;
+  static const int cacheVersion = 7;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -646,8 +646,18 @@ class EpubParser extends BookFileParser {
           if (index >= 0) html = html.substring(0, index);
         }
       }
+      final bodyAnchorId = body.attributes['id'] ?? body.attributes['name'];
+      final includeBodyAnchor =
+          bodyAnchorId != null &&
+          bodyAnchorId.trim().isNotEmpty &&
+          (startFragmentId == null ||
+              startFragmentId.isEmpty ||
+              startFragmentId == bodyAnchorId);
+      final bodyAnchorAttribute = includeBodyAnchor
+          ? ' id="${const HtmlEscape(HtmlEscapeMode.attribute).convert(bodyAnchorId.trim())}"'
+          : '';
       return _htmlToPlainText(
-        '<body>$html</body>',
+        '<body$bodyAnchorAttribute>$html</body>',
         documentPath: documentPath,
         images: images,
         styles: documentStyles,
@@ -825,12 +835,7 @@ class EpubParser extends BookFileParser {
       }
 
       final body = doc.body;
-      final bodyAlignment = body == null
-          ? 'left'
-          : documentStyles.alignmentFor(body, 'left');
-      for (final node in body?.nodes ?? const <dom.Node>[]) {
-        walkNode(node, bodyAlignment);
-      }
+      if (body != null) walkNode(body);
       flushBlock();
       return blocks.join('\n');
     } catch (e) {

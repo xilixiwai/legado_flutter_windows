@@ -35,14 +35,27 @@ void main() {
   </metadata>
   <manifest>
     <item id="style" href="style.css" media-type="text/css"/>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
     <item id="chapter1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>
     <item id="chapter2" href="chapter2.xhtml" media-type="application/xhtml+xml"/>
   </manifest>
-  <spine>
+  <spine toc="ncx">
     <itemref idref="chapter1"/>
     <itemref idref="chapter2"/>
   </spine>
 </package>''',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'OEBPS/toc.ncx',
+          '''<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <navMap>
+    <navPoint id="chapter1"><navLabel><text>第一章</text></navLabel><content src="chapter1.xhtml"/></navPoint>
+    <navPoint id="chapter2"><navLabel><text>第二章</text></navLabel><content src="chapter2.xhtml#chapter2-root"/></navPoint>
+  </navMap>
+</ncx>''',
         ),
       )
       ..addFile(
@@ -67,7 +80,7 @@ void main() {
         ArchiveFile.string(
           'OEBPS/chapter2.xhtml',
           '<html><head><link rel="stylesheet" href="style.css"/></head>'
-              '<body><h1>第二章</h1><p class="right-block">第二章正文。</p></body></html>',
+              '<body id="chapter2-root"><h1>第二章</h1><p class="right-block">第二章正文。</p></body></html>',
         ),
       );
 
@@ -109,6 +122,12 @@ void main() {
     expect(
       await File(cachePath).readAsString(),
       contains('[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter1.xhtml%23fn1]]'),
+    );
+    expect(
+      await File(cachePath).readAsString(),
+      contains(
+        '[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter2.xhtml%23chapter2-root]]',
+      ),
     );
     expect(await File(cachePath).readAsString(), contains('脚注前缀'));
     expect(await File(cachePath).readAsString(), contains('脚注正文'));

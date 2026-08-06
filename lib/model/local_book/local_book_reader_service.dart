@@ -182,6 +182,38 @@ class LocalBookReaderService {
     }
   }
 
+  Future<int?> findEpubAnchorChapter(
+    Book book,
+    List<ChapterInfo> chapters,
+    String anchorMarker,
+  ) async {
+    final filePath = _getFilePath(book.bookUrl);
+    if (!_isEpub(filePath) || chapters.isEmpty || anchorMarker.isEmpty) {
+      return null;
+    }
+
+    try {
+      await EpubParser.ensureCache(File(filePath), book.bookUrl);
+      final cacheFile = File(PathUtils.getEpubCachePath(book.bookUrl));
+      if (!await cacheFile.exists()) return null;
+      final content = await cacheFile.readAsString();
+      final markerOffset = content.indexOf(anchorMarker);
+      if (markerOffset < 0) return null;
+
+      for (var i = 0; i < chapters.length; i++) {
+        final chapter = chapters[i];
+        if (markerOffset >= chapter.startByte &&
+            markerOffset < chapter.endByte) {
+          return i;
+        }
+      }
+      return null;
+    } catch (e) {
+      LogHelper.warning('[EPUB] 定位脚注所属章节失败', error: e);
+      return null;
+    }
+  }
+
   Future<void> saveChaptersToDb(
     String bookUrl,
     List<ChapterInfo> chapters,

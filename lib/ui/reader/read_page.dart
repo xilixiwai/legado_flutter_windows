@@ -2988,6 +2988,7 @@ class _ReadPageState extends State<ReadPage> {
       onPreviousPage: _previousPage,
       onToggleMenu: _toggleMenu,
       onUserInteraction: _pausePreloadingForInteraction,
+      onLinkTap: _handleEpubLinkTap,
       searchKeyword: _currentSearchKeyword.isNotEmpty
           ? _currentSearchKeyword
           : null,
@@ -3019,6 +3020,73 @@ class _ReadPageState extends State<ReadPage> {
     _boundaryPreviewTasks.clear();
     _boundaryPreviewGeneration++;
     await _loadChapterContent();
+  }
+
+  Future<void> _handleEpubLinkTap(String target) async {
+    if (_isLoading || _pages.isEmpty || !_isLocalEpubBook) return;
+
+    final separator = target.lastIndexOf('#');
+    if (separator <= 0 || separator >= target.length - 1) {
+      LogHelper.warning('[EPUB] 无效的内部链接: $target');
+      return;
+    }
+
+    final targetPage = _findEpubAnchorPage(target);
+    if (targetPage != null) {
+      _jumpToEpubAnchorPage(targetPage);
+      return;
+    }
+
+    final targetPath = target.substring(0, separator);
+    final fragmentId = target.substring(separator + 1);
+    final marker = EpubAnchorMarker.encode(
+      fragmentId,
+      documentPath: targetPath,
+    );
+    final targetChapterIndex = await _readerService.findEpubAnchorChapter(
+      widget.book,
+      _chapters,
+      marker,
+    );
+
+    if (targetChapterIndex == null) {
+      LogHelper.warning('[EPUB] 未找到内部链接锚点: $target');
+      return;
+    }
+
+    if (targetChapterIndex != _currentChapterIndex) {
+      await _saveCurrentPosition();
+      if (!mounted) return;
+      setState(() {
+        _currentChapterIndex = targetChapterIndex;
+      });
+      await _loadChapterContent();
+      if (!mounted) return;
+    }
+
+    final loadedTargetPage = _findEpubAnchorPage(target);
+    if (loadedTargetPage == null) {
+      LogHelper.warning('[EPUB] 锚点章节已加载但分页定位失败: $target');
+      return;
+    }
+    _jumpToEpubAnchorPage(loadedTargetPage);
+  }
+
+  int? _findEpubAnchorPage(String target) {
+    for (var i = 0; i < _pages.length; i++) {
+      if (_pages[i].anchorIds.contains(target)) return i;
+    }
+    return null;
+  }
+
+  void _jumpToEpubAnchorPage(int pageIndex) {
+    if (!mounted || pageIndex < 0 || pageIndex >= _pages.length) return;
+    setState(() {
+      _currentPageIndex = pageIndex;
+      _updateBookmarkState();
+    });
+    _countPageWords();
+    unawaited(_saveCurrentPosition());
   }
 
   Widget _buildTopBar() {

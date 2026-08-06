@@ -8,6 +8,9 @@ class TextChar {
   final bool isSpace;
   final bool isBold;
   final bool isItalic;
+  final bool isLink;
+  final String? linkTarget;
+  final bool isSuperscript;
 
   const TextChar({
     required this.char,
@@ -19,9 +22,21 @@ class TextChar {
     this.isSpace = false,
     this.isBold = false,
     this.isItalic = false,
+    this.isLink = false,
+    this.linkTarget,
+    this.isSuperscript = false,
   });
 
-  static TextChar fromChar(String char, {double width = 0, double height = 0, bool isBold = false, bool isItalic = false}) {
+  static TextChar fromChar(
+    String char, {
+    double width = 0,
+    double height = 0,
+    bool isBold = false,
+    bool isItalic = false,
+    bool isLink = false,
+    String? linkTarget,
+    bool isSuperscript = false,
+  }) {
     return TextChar(
       char: char,
       width: width,
@@ -30,11 +45,16 @@ class TextChar {
       isSpace: char == ' ',
       isBold: isBold,
       isItalic: isItalic,
+      isLink: isLink,
+      linkTarget: linkTarget,
+      isSuperscript: isSuperscript,
     );
   }
 
   static bool _isPunctuation(String char) {
-    const punctuation = '，。！？、；：""''（）【】《》…—·';
+    const punctuation =
+        '，。！？、；：""'
+        '（）【】《》…—·';
     return punctuation.contains(char);
   }
 
@@ -44,6 +64,9 @@ class TextChar {
     double? height,
     double? x,
     double? y,
+    bool? isLink,
+    String? linkTarget,
+    bool? isSuperscript,
   }) {
     return TextChar(
       char: char ?? this.char,
@@ -55,6 +78,9 @@ class TextChar {
       isSpace: isSpace,
       isBold: isBold,
       isItalic: isItalic,
+      isLink: isLink ?? this.isLink,
+      linkTarget: linkTarget ?? this.linkTarget,
+      isSuperscript: isSuperscript ?? this.isSuperscript,
     );
   }
 

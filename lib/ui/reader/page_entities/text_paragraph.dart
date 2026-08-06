@@ -9,6 +9,7 @@ class TextParagraph {
   final TextLineAlignment alignment;
   final int startOffset;
   final bool isEpubStyled;
+  final String? anchorId;
 
   const TextParagraph({
     required this.text,
@@ -19,6 +20,7 @@ class TextParagraph {
     this.alignment = TextLineAlignment.left,
     this.startOffset = 0,
     this.isEpubStyled = false,
+    this.anchorId,
   });
 
   double get height => lines.fold(0.0, (sum, line) => sum + line.lineHeight);
@@ -32,6 +34,7 @@ class TextParagraph {
     TextLineAlignment? alignment,
     int? startOffset,
     bool? isEpubStyled,
+    String? anchorId,
   }) {
     return TextParagraph(
       text: text ?? this.text,
@@ -42,6 +45,7 @@ class TextParagraph {
       alignment: alignment ?? this.alignment,
       startOffset: startOffset ?? this.startOffset,
       isEpubStyled: isEpubStyled ?? this.isEpubStyled,
+      anchorId: anchorId ?? this.anchorId,
     );
   }
 }

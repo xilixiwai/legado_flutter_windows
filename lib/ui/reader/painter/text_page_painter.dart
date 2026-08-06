@@ -193,7 +193,9 @@ class TextPagePainter extends CustomPainter {
       var runEnd = runStart + 1;
       while (runEnd < line.chars.length &&
           line.chars[runEnd].isBold == style.isBold &&
-          line.chars[runEnd].isItalic == style.isItalic) {
+          line.chars[runEnd].isItalic == style.isItalic &&
+          line.chars[runEnd].isLink == style.isLink &&
+          line.chars[runEnd].isSuperscript == style.isSuperscript) {
         runEnd++;
       }
       final runChars = line.chars.sublist(runStart, runEnd);
@@ -202,8 +204,12 @@ class TextPagePainter extends CustomPainter {
         TextSpan(
           text: runText,
           style: TextStyle(
-            fontSize: fontSize,
-            color: config.effectiveTextColor,
+            fontSize: style.isSuperscript ? fontSize * 0.72 : fontSize,
+            color: style.isSuperscript
+                ? Colors.transparent
+                : style.isLink
+                ? const Color(0xFFFF6B22)
+                : config.effectiveTextColor,
             fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
             letterSpacing: config.letterSpacing,
             fontWeight: (style.isBold || config.fontBold)
@@ -212,6 +218,9 @@ class TextPagePainter extends CustomPainter {
             fontStyle: (style.isItalic || config.fontItalic)
                 ? FontStyle.italic
                 : FontStyle.normal,
+            decoration: style.isLink && !style.isSuperscript
+                ? TextDecoration.underline
+                : null,
           ),
         ),
       );
@@ -313,6 +322,69 @@ class TextPagePainter extends CustomPainter {
     }
 
     tp.paint(canvas, Offset(x, y));
+    if (line.chars.any((char) => char.isLink && char.isSuperscript)) {
+      _drawSuperscriptLinks(canvas, line, x, y, fontSize);
+    }
+  }
+
+  void _drawSuperscriptLinks(
+    Canvas canvas,
+    TextLine line,
+    double x,
+    double y,
+    double fontSize,
+  ) {
+    var currentX = x;
+    for (final char in line.chars) {
+      if (!char.isLink || !char.isSuperscript) {
+        currentX += char.width;
+        continue;
+      }
+      final charFontSize = fontSize * 0.72;
+      final drawY = y - fontSize * 0.12;
+      final textPainter = TextPainter(
+        text: TextSpan(
+          text: char.char,
+          style: TextStyle(
+            fontSize: charFontSize,
+            color: const Color(0xFFFF6B22),
+            fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
+            letterSpacing: config.letterSpacing,
+            fontWeight: (char.isBold || config.fontBold)
+                ? FontWeight.bold
+                : FontWeight.normal,
+            fontStyle: (char.isItalic || config.fontItalic)
+                ? FontStyle.italic
+                : FontStyle.normal,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+
+      final diameter = char.width + 4 > charFontSize + 2
+          ? char.width + 4
+          : charFontSize + 2;
+      final center = Offset(
+        currentX + char.width / 2,
+        drawY + textPainter.height / 2,
+      );
+      canvas.drawCircle(
+        center,
+        diameter / 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = const Color(0xFFFF6B22),
+      );
+      textPainter.paint(
+        canvas,
+        Offset(
+          center.dx - textPainter.width / 2,
+          center.dy - textPainter.height / 2,
+        ),
+      );
+      currentX += char.width;
+    }
   }
 
   int _syntheticIndentLength(String text) {

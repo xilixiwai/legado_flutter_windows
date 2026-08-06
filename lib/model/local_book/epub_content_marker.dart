@@ -77,3 +77,68 @@ class EpubParagraphMarker {
     );
   }
 }
+
+class EpubAnchorMarker {
+  static const String _prefix = '[[LEGADO_EPUB_ANCHOR|';
+  static const String _suffix = ']]';
+
+  static String encode(String id, {String? documentPath}) {
+    final key = documentPath == null || documentPath.isEmpty
+        ? id
+        : '$documentPath#$id';
+    return '$_prefix${Uri.encodeComponent(key)}$_suffix';
+  }
+
+  static String? tryParsePrefix(String value) {
+    if (!value.startsWith(_prefix)) return null;
+    final end = value.indexOf(_suffix, _prefix.length);
+    if (end < 0) return null;
+    try {
+      return Uri.decodeComponent(value.substring(_prefix.length, end));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static int prefixLength(String value) {
+    if (!value.startsWith(_prefix)) return 0;
+    final end = value.indexOf(_suffix, _prefix.length);
+    return end < 0 ? 0 : end + _suffix.length;
+  }
+}
+
+class EpubLinkMarker {
+  static const String _openPrefix = '[[LEGADO_EPUB_LINK|';
+  static const String _openSuffix = ']]';
+  static const String close = '[[/LEGADO_EPUB_LINK]]';
+
+  static String encodeOpen(String target, {bool superscript = false}) {
+    final encodedTarget = Uri.encodeComponent(target);
+    return '$_openPrefix$encodedTarget|${superscript ? 1 : 0}$_openSuffix';
+  }
+
+  static ({String target, bool superscript, int length})? tryParseOpen(
+    String value,
+    int offset,
+  ) {
+    if (offset < 0 ||
+        offset >= value.length ||
+        !value.startsWith(_openPrefix, offset)) {
+      return null;
+    }
+    final end = value.indexOf(_openSuffix, offset + _openPrefix.length);
+    if (end < 0) return null;
+    final payload = value.substring(offset + _openPrefix.length, end);
+    final separator = payload.lastIndexOf('|');
+    if (separator <= 0) return null;
+    try {
+      return (
+        target: Uri.decodeComponent(payload.substring(0, separator)),
+        superscript: payload.substring(separator + 1) == '1',
+        length: end + _openSuffix.length - offset,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}

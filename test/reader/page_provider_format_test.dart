@@ -109,4 +109,43 @@ void main() {
       isNot(contains('LEGADO_EPUB')),
     );
   });
+
+  test('EPUB 脚注标记与正文同行并保留内部跳转锚点', () {
+    const target = 'OEBPS/chapter1.xhtml#fn1';
+    final provider = PageProvider(
+      config: const ReadConfig(
+        enableIndent: false,
+        enableTextStyles: false,
+        paragraphSpacing: 0,
+      ),
+      pageWidth: 420,
+      pageHeight: 800,
+    );
+    final pages = provider.paginate(
+      content: [
+        EpubParagraphMarker.encode(
+          'left',
+          '正文内容${EpubLinkMarker.encodeOpen(target, superscript: true)}注${EpubLinkMarker.close}',
+        ),
+        EpubParagraphMarker.encode(
+          'left',
+          '${EpubAnchorMarker.encode('fn1', documentPath: 'OEBPS/chapter1.xhtml')}脚注正文',
+        ),
+      ].join('\n'),
+      chapterIndex: 0,
+    );
+    final lines = pages.expand((page) => page.lines).toList();
+    final noteLine = lines.firstWhere((line) => line.lineText.contains('正文内容'));
+    final noteChar = noteLine.chars.firstWhere((char) => char.char == '注');
+
+    expect(noteLine.lineText, contains('正文内容注'));
+    expect(noteChar.isLink, isTrue);
+    expect(noteChar.isSuperscript, isTrue);
+    expect(noteChar.linkTarget, target);
+    expect(pages.any((page) => page.anchorIds.contains(target)), isTrue);
+    expect(
+      lines.map((line) => line.lineText).join(),
+      isNot(contains('LEGADO_EPUB')),
+    );
+  });
 }

@@ -11,10 +11,14 @@ class StyledSegment {
   final String text;
   final bool isBold;
   final bool isItalic;
+  final String? linkTarget;
+  final bool isSuperscript;
   const StyledSegment({
     required this.text,
     this.isBold = false,
     this.isItalic = false,
+    this.linkTarget,
+    this.isSuperscript = false,
   });
 }
 
@@ -33,6 +37,23 @@ List<StyledSegment> parseStyledContent(String content) {
   }
 
   while (i < content.length) {
+    final link = EpubLinkMarker.tryParseOpen(content, i);
+    if (link != null) {
+      final end = content.indexOf(EpubLinkMarker.close, i + link.length);
+      if (end != -1) {
+        flush();
+        segments.add(
+          StyledSegment(
+            text: content.substring(i + link.length, end),
+            linkTarget: link.target,
+            isSuperscript: link.superscript,
+          ),
+        );
+        i = end + EpubLinkMarker.close.length;
+        continue;
+      }
+    }
+
     // **bold**
     if (i + 1 < content.length && content[i] == '*' && content[i + 1] == '*') {
       final end = content.indexOf('**', i + 2);
@@ -149,21 +170,31 @@ class PageProvider {
 
     // 根据配置决定是否解析样式标记
     final bool enableStyles = _enableTextStyles;
-    final List<StyledSegment> styledSegments;
-    final String plainContent;
-    if (enableStyles) {
-      styledSegments = parseStyledContent(content);
-      _currentStyledSegments = styledSegments;
-      plainContent = styledSegments.map((s) => s.text).join();
-    } else {
-      styledSegments = [StyledSegment(text: content)];
-      _currentStyledSegments = styledSegments;
-      plainContent = content;
-    }
+    final parsedSegments = parseStyledContent(content);
+    final styledSegments = _removeAnchorMarkers(
+      enableStyles
+          ? parsedSegments
+          : parsedSegments
+                .map(
+                  (segment) => StyledSegment(
+                    text: segment.text,
+                    linkTarget: segment.linkTarget,
+                    isSuperscript: segment.isSuperscript,
+                  ),
+                )
+                .toList(),
+    );
+    _currentStyledSegments = styledSegments;
+    final plainContent = styledSegments.map((s) => s.text).join();
+    final anchorIdsByLine = _extractAnchorIdsByLine(content);
 
     final pages = <TextPage>[];
-    final paragraphs = _splitParagraphs(plainContent);
+    final paragraphs = _splitParagraphs(
+      plainContent,
+      anchorIdsByLine: anchorIdsByLine,
+    );
     var currentLines = <TextLine>[];
+    var currentAnchorIds = <String>{};
     var currentHeight = 0.0;
     var pageIndex = 0;
 
@@ -221,13 +252,18 @@ class PageProvider {
                   : 0,
               pageHeight: pageHeight,
               pageWidth: pageWidth,
+              anchorIds: Set<String>.from(currentAnchorIds),
             ),
           );
           pageIndex++;
           currentLines.clear();
+          currentAnchorIds = <String>{};
           currentHeight = 0;
         }
 
+        if (line == paragraphLines.first && paragraph.anchorId != null) {
+          currentAnchorIds.add(paragraph.anchorId!);
+        }
         currentLines.add(line);
         currentHeight += line.lineHeight + line.topSpacing;
       }
@@ -246,6 +282,7 @@ class PageProvider {
               : 0,
           pageHeight: pageHeight,
           pageWidth: pageWidth,
+          anchorIds: Set<String>.from(currentAnchorIds),
         ),
       );
     }
@@ -296,16 +333,24 @@ class PageProvider {
     }
   }
 
-  List<TextParagraph> _splitParagraphs(String content) {
+  List<TextParagraph> _splitParagraphs(
+    String content, {
+    List<String?> anchorIdsByLine = const [],
+  }) {
     final paragraphs = <TextParagraph>[];
     final lines = content.split('\n');
     var consecutiveEmpty = 0;
     bool isFirst = true;
     var sourceOffset = 0;
+    String? pendingAnchorId;
 
-    for (final line in lines) {
+    for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      final line = lines[lineIndex];
       final marker = EpubParagraphMarker.tryParse(line);
       final rawText = marker?.text ?? line;
+      final lineAnchorId = lineIndex < anchorIdsByLine.length
+          ? anchorIdsByLine[lineIndex]
+          : null;
       final trimmed = rawText.trim();
       final trimOffset = rawText.indexOf(trimmed);
       final textOffset =
@@ -315,6 +360,7 @@ class PageProvider {
       sourceOffset += line.length + 1;
 
       if (trimmed.isEmpty) {
+        pendingAnchorId = lineAnchorId ?? pendingAnchorId;
         consecutiveEmpty++;
         continue;
       }
@@ -344,11 +390,71 @@ class PageProvider {
           alignment: _parseAlignment(marker?.alignment),
           startOffset: textOffset,
           isEpubStyled: marker != null,
+          anchorId: lineAnchorId ?? pendingAnchorId,
         ),
       );
+      pendingAnchorId = null;
     }
 
     return paragraphs;
+  }
+
+  List<StyledSegment> _removeAnchorMarkers(List<StyledSegment> segments) {
+    final result = <StyledSegment>[];
+    for (final segment in segments) {
+      var start = 0;
+      while (start < segment.text.length) {
+        final markerStart = segment.text.indexOf(
+          '[[LEGADO_EPUB_ANCHOR|',
+          start,
+        );
+        if (markerStart < 0) {
+          final tail = segment.text.substring(start);
+          if (tail.isNotEmpty) {
+            result.add(_copySegmentWithText(segment, tail));
+          }
+          break;
+        }
+        final markerText = segment.text.substring(markerStart);
+        final markerLength = EpubAnchorMarker.prefixLength(markerText);
+        if (markerLength == 0) {
+          result.add(
+            _copySegmentWithText(segment, segment.text.substring(start)),
+          );
+          break;
+        }
+        if (markerStart > start) {
+          result.add(
+            _copySegmentWithText(
+              segment,
+              segment.text.substring(start, markerStart),
+            ),
+          );
+        }
+        start = markerStart + markerLength;
+      }
+    }
+    return result;
+  }
+
+  StyledSegment _copySegmentWithText(StyledSegment segment, String text) {
+    return StyledSegment(
+      text: text,
+      isBold: segment.isBold,
+      isItalic: segment.isItalic,
+      linkTarget: segment.linkTarget,
+      isSuperscript: segment.isSuperscript,
+    );
+  }
+
+  List<String?> _extractAnchorIdsByLine(String content) {
+    final result = <String?>[];
+    for (final line in content.split('\n')) {
+      final block = EpubParagraphMarker.tryParse(line);
+      final text = block?.text ?? line;
+      result.add(EpubAnchorMarker.tryParsePrefix(text));
+    }
+    return result;
   }
 
   double _effectiveParagraphSpacing({bool title = false}) {
@@ -414,7 +520,14 @@ class PageProvider {
 
     for (int i = 0; i < text.length; i++) {
       final char = text[i];
-      final charWidth = _measureChar(char, fontSize);
+      final style = _styleAt(globalOffset + i);
+      final charFontSize = style.isSuperscript ? fontSize * 0.72 : fontSize;
+      final charWidth = _measureChar(
+        char,
+        charFontSize,
+        isBold: style.isBold,
+        isItalic: style.isItalic,
+      );
 
       // 检查是否需要换行
       if (currentWidth + charWidth > contentWidth && currentChars.isNotEmpty) {
@@ -441,9 +554,12 @@ class PageProvider {
         TextChar.fromChar(
           char,
           width: charWidth,
-          height: fontSize,
-          isBold: _isCharBold(globalOffset + i),
-          isItalic: _isCharItalic(globalOffset + i),
+          height: charFontSize,
+          isBold: style.isBold,
+          isItalic: style.isItalic,
+          isLink: style.linkTarget != null,
+          linkTarget: style.linkTarget,
+          isSuperscript: style.isSuperscript,
         ),
       );
       currentWidth += charWidth;
@@ -495,6 +611,16 @@ class PageProvider {
 
   static final Map<String, double> _charWidthCache = {};
 
+  StyledSegment _styleAt(int globalIndex) {
+    if (_currentStyledSegments == null) return const StyledSegment(text: '');
+    var offset = 0;
+    for (final segment in _currentStyledSegments!) {
+      if (globalIndex < offset + segment.text.length) return segment;
+      offset += segment.text.length;
+    }
+    return const StyledSegment(text: '');
+  }
+
   double _measureChar(
     String char,
     double fontSize, {
@@ -532,26 +658,6 @@ class PageProvider {
       textPainter.layout();
       return textPainter.width;
     });
-  }
-
-  bool _isCharBold(int globalIndex) {
-    if (_currentStyledSegments == null) return false;
-    var offset = 0;
-    for (final seg in _currentStyledSegments!) {
-      if (globalIndex < offset + seg.text.length) return seg.isBold;
-      offset += seg.text.length;
-    }
-    return false;
-  }
-
-  bool _isCharItalic(int globalIndex) {
-    if (_currentStyledSegments == null) return false;
-    var offset = 0;
-    for (final seg in _currentStyledSegments!) {
-      if (globalIndex < offset + seg.text.length) return seg.isItalic;
-      offset += seg.text.length;
-    }
-    return false;
   }
 
   bool _shouldBreakBefore(String current, String previous) {

@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 4;
+  static const int cacheVersion = 5;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -695,6 +695,7 @@ class EpubParser extends BookFileParser {
         'div',
         'section',
         'article',
+        'aside',
         'h1',
         'h2',
         'h3',
@@ -702,7 +703,14 @@ class EpubParser extends BookFileParser {
         'h5',
         'h6',
         'li',
+        'ol',
+        'ul',
+        'dl',
+        'dt',
+        'dd',
         'blockquote',
+        'figure',
+        'figcaption',
         'tr',
         'td',
         'th',
@@ -732,7 +740,11 @@ class EpubParser extends BookFileParser {
         buffer.write(text);
       }
 
-      void walkNode(dom.Node node, [String inheritedAlignment = 'left']) {
+      void walkNode(
+        dom.Node node, [
+        String inheritedAlignment = 'left',
+        bool superscript = false,
+      ]) {
         if (node is dom.Element) {
           final tag = node.localName?.toLowerCase() ?? '';
           if (tag == 'img' || tag == 'image') {
@@ -763,13 +775,44 @@ class EpubParser extends BookFileParser {
             node,
             inheritedAlignment,
           );
+          final isSuperscript =
+              superscript || tag == 'sup' || _isEpubNoteref(node);
           if (tag == 'br') {
             appendText('\n', alignment);
             return;
           }
-          if (blockTags.contains(tag)) flushBlock();
+          if (blockTags.contains(tag)) {
+            flushBlock();
+            final anchorId = node.attributes['id'] ?? node.attributes['name'];
+            if (anchorId != null && anchorId.trim().isNotEmpty) {
+              appendText(
+                EpubAnchorMarker.encode(
+                  anchorId.trim(),
+                  documentPath: documentPath,
+                ),
+                alignment,
+              );
+            }
+          }
+          if (tag == 'a') {
+            final target = _resolveInternalLinkTarget(
+              documentPath,
+              node.attributes['href'],
+            );
+            if (target != null) {
+              appendText(
+                EpubLinkMarker.encodeOpen(target, superscript: isSuperscript),
+                alignment,
+              );
+              for (final child in node.nodes) {
+                walkNode(child, alignment, isSuperscript);
+              }
+              appendText(EpubLinkMarker.close, alignment);
+              return;
+            }
+          }
           for (final child in node.nodes) {
-            walkNode(child, alignment);
+            walkNode(child, alignment, isSuperscript);
           }
           if (blockTags.contains(tag)) flushBlock();
         } else if (node is dom.Text && node.text.isNotEmpty) {
@@ -801,6 +844,33 @@ class EpubParser extends BookFileParser {
       }
     } catch (_) {}
     return null;
+  }
+
+  bool _isEpubNoteref(dom.Element element) {
+    final type =
+        (element.attributes['epub:type'] ??
+                element.attributes['type'] ??
+                element.attributes['role'] ??
+                '')
+            .toLowerCase();
+    final classes = element.classes.map((value) => value.toLowerCase());
+    return type.split(RegExp(r'\s+')).contains('noteref') ||
+        type.contains('doc-noteref') ||
+        classes.any(
+          (value) =>
+              value == 'noteref' ||
+              value.contains('footnote') && value.contains('ref'),
+        );
+  }
+
+  String? _resolveInternalLinkTarget(String basePath, String? href) {
+    if (href == null || href.trim().isEmpty) return null;
+    final decoded = _decodeHref(href.trim());
+    if (decoded.contains('://') || decoded.startsWith('mailto:')) return null;
+    final target = _resolveTarget(basePath, decoded);
+    final fragment = target.fragmentId;
+    if (fragment == null || fragment.isEmpty) return null;
+    return '${target.path}#$fragment';
   }
 
   String _removeDuplicateLeadingTitle(String content, String title) {
@@ -974,7 +1044,9 @@ class EpubParser extends BookFileParser {
     final pathPart = hashIndex >= 0 ? decoded.substring(0, hashIndex) : decoded;
     final fragment = hashIndex >= 0 ? decoded.substring(hashIndex + 1) : null;
     return _ArchiveTarget(
-      path: _resolveArchivePath(basePath, pathPart),
+      path: pathPart.isEmpty
+          ? basePath
+          : _resolveArchivePath(basePath, pathPart),
       fragmentId: _nonEmpty(fragment),
     );
   }

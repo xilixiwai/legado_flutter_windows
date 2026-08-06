@@ -8,6 +8,7 @@ class TextPage {
   final int startOffset;
   final double pageHeight;
   final double pageWidth;
+  final Set<String> anchorIds;
 
   const TextPage({
     required this.lines,
@@ -17,6 +18,7 @@ class TextPage {
     this.startOffset = 0,
     this.pageHeight = 0,
     this.pageWidth = 0,
+    this.anchorIds = const {},
   });
 
   int get lineCount => lines.length;
@@ -38,6 +40,7 @@ class TextPage {
     int? startOffset,
     double? pageHeight,
     double? pageWidth,
+    Set<String>? anchorIds,
   }) {
     return TextPage(
       lines: lines ?? this.lines,
@@ -47,9 +50,11 @@ class TextPage {
       startOffset: startOffset ?? this.startOffset,
       pageHeight: pageHeight ?? this.pageHeight,
       pageWidth: pageWidth ?? this.pageWidth,
+      anchorIds: anchorIds ?? this.anchorIds,
     );
   }
 
   @override
-  String toString() => 'TextPage(pageIndex: $pageIndex, lines: ${lines.length})';
+  String toString() =>
+      'TextPage(pageIndex: $pageIndex, lines: ${lines.length})';
 }

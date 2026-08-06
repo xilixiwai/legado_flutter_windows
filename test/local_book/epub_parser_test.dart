@@ -55,7 +55,11 @@ void main() {
         ArchiveFile.string(
           'OEBPS/chapter1.xhtml',
           '<html><head><style>.center-block { text-align: center; }</style></head>'
-              '<body><h1>第一章</h1><p class="center-block">第一章正文。</p></body></html>',
+              '<body><h1>第一章</h1>'
+              '<p class="center-block">第一章正文。'
+              '<a epub:type="noteref" href="#fn1">注</a></p>'
+              '<aside id="fn1" epub:type="footnote"><p>脚注正文</p></aside>'
+              '</body></html>',
         ),
       )
       ..addFile(
@@ -97,6 +101,15 @@ void main() {
       await File(cachePath).readAsString(),
       contains('[[LEGADO_EPUB_BLOCK|right]]第二章正文。'),
     );
+    expect(
+      await File(cachePath).readAsString(),
+      contains('[[LEGADO_EPUB_LINK|OEBPS%2Fchapter1.xhtml%23fn1|1]]注'),
+    );
+    expect(
+      await File(cachePath).readAsString(),
+      contains('[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter1.xhtml%23fn1]]'),
+    );
+    expect(await File(cachePath).readAsString(), contains('脚注正文'));
     expect(
       await EpubParser.isCacheValid(epubFile, result.book.bookUrl),
       isTrue,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'page_entities/text_page.dart';
+import 'page_entities/text_line.dart';
 import 'page_entities/read_config.dart';
 import 'page_view/page_view.dart';
 import 'painter/text_page_painter.dart';
@@ -60,6 +61,7 @@ class ReadView extends StatefulWidget {
   final VoidCallback? onToggleMenu;
   final VoidCallback? onUserInteraction;
   final Function(int lineIndex)? onLineTap;
+  final FutureOr<void> Function(String target)? onLinkTap;
   final Function(String selectedText)? onSearch;
   final FutureOr<void> Function()? onReplaceRulesChanged;
 
@@ -94,6 +96,7 @@ class ReadView extends StatefulWidget {
     this.onToggleMenu,
     this.onUserInteraction,
     this.onLineTap,
+    this.onLinkTap,
     this.onSearch,
     this.onReplaceRulesChanged,
     this.searchKeyword,
@@ -431,6 +434,29 @@ class _ReadViewState extends State<ReadView>
     final screenWidth = MediaQuery.of(context).size.width;
     final tapX = details.globalPosition.dx;
 
+    final lineIndex = _getLineIndexAtPosition(details.localPosition.dy);
+    if (lineIndex >= 0) {
+      final page = _selectionPage;
+      final line = page.lines[lineIndex];
+      final pageWidth =
+          (context.findRenderObject() as RenderBox?)?.size.width ?? screenWidth;
+      final lineStartX = _lineStartX(line, pageWidth);
+      const hitSlop = 4.0;
+      if (details.localPosition.dx >= lineStartX - hitSlop &&
+          details.localPosition.dx <= lineStartX + line.lineWidth + hitSlop) {
+        final target = _getLinkTargetAtPosition(
+          line,
+          details.localPosition.dx,
+          lineStartX,
+        );
+        if (target != null && widget.onLinkTap != null) {
+          widget.onUserInteraction?.call();
+          unawaited(Future.sync(() => widget.onLinkTap!(target)));
+          return;
+        }
+      }
+    }
+
     // 左侧 1/3 区域点击 - 上一页
     if (tapX < screenWidth / 3) {
       LogHelper.debug('[翻页] 点击左侧上一页', module: DebugFlags.pageFlipKey);
@@ -563,61 +589,43 @@ class _ReadViewState extends State<ReadView>
     final text = line.lineText;
     if (text.isEmpty) return 0;
 
-    final tp = TextPainter(
-      text: _buildLineTextSpan(page, lineIndex),
-      textDirection: TextDirection.ltr,
-    );
-    tp.layout();
-
     final pageWidth =
         (context.findRenderObject() as RenderBox?)?.size.width ??
         MediaQuery.of(context).size.width;
-    final lineStartX = line.isTitle
-        ? (pageWidth - line.lineWidth) / 2
-        : widget.config.pagePaddingHorizontal;
-    final pos = tp.getPositionForOffset(Offset(x - lineStartX, 0));
-    return pos.offset.clamp(0, text.length).toInt();
+    final lineStartX = _lineStartX(line, pageWidth);
+    final relativeX = x - lineStartX;
+    if (relativeX <= 0) return 0;
+    var currentX = 0.0;
+    for (var i = 0; i < line.chars.length; i++) {
+      final nextX = currentX + line.chars[i].width;
+      if (relativeX < (currentX + nextX) / 2) return i;
+      currentX = nextX;
+    }
+    return text.length;
   }
 
-  TextSpan _buildLineTextSpan(TextPage page, int lineIndex) {
-    final line = page.lines[lineIndex];
-    final fontSize = line.isTitle
-        ? widget.config.fontSize * 1.2
-        : widget.config.fontSize;
-    final spans = <TextSpan>[];
-    var runStart = 0;
+  double _lineStartX(TextLine line, double pageWidth) {
+    if (line.isTitle) return (pageWidth - line.lineWidth) / 2;
+    final contentWidth = pageWidth - widget.config.pagePaddingHorizontal * 2;
+    final left = widget.config.pagePaddingHorizontal;
+    return switch (line.alignment) {
+      TextLineAlignment.center =>
+        left + ((contentWidth - line.lineWidth).clamp(0.0, contentWidth) / 2),
+      TextLineAlignment.right =>
+        left + (contentWidth - line.lineWidth).clamp(0.0, contentWidth),
+      _ => left,
+    };
+  }
 
-    while (runStart < line.chars.length) {
-      final style = line.chars[runStart];
-      var runEnd = runStart + 1;
-      while (runEnd < line.chars.length &&
-          line.chars[runEnd].isBold == style.isBold &&
-          line.chars[runEnd].isItalic == style.isItalic) {
-        runEnd++;
-      }
-      spans.add(
-        TextSpan(
-          text: line.chars.sublist(runStart, runEnd).map((c) => c.char).join(),
-          style: TextStyle(
-            fontSize: fontSize,
-            color: widget.config.effectiveTextColor,
-            fontFamily: widget.config.fontFamily.isNotEmpty
-                ? widget.config.fontFamily
-                : null,
-            letterSpacing: widget.config.letterSpacing,
-            fontWeight: (style.isBold || widget.config.fontBold)
-                ? FontWeight.bold
-                : FontWeight.normal,
-            fontStyle: (style.isItalic || widget.config.fontItalic)
-                ? FontStyle.italic
-                : FontStyle.normal,
-          ),
-        ),
-      );
-      runStart = runEnd;
+  String? _getLinkTargetAtPosition(TextLine line, double x, double lineStartX) {
+    if (line.chars.isEmpty || line.lineWidth <= 0) return null;
+    final relativeX = (x - lineStartX).clamp(0.0, line.lineWidth);
+    var currentX = 0.0;
+    for (final char in line.chars) {
+      currentX += char.width;
+      if (relativeX <= currentX) return char.linkTarget;
     }
-
-    return TextSpan(children: spans);
+    return null;
   }
 
   void _handlePanStart(DragStartDetails details) {

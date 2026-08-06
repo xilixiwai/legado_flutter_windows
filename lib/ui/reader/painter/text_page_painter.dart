@@ -21,8 +21,6 @@ class SuperscriptLinkRun {
   String get text => chars.map((char) => char.char).join();
 }
 
-const double superscriptLinkTrailingHitSlop = 8;
-
 /// 将同一个 EPUB 脚注链接的连续字符合并为一个绘制单元。
 ///
 /// 多位脚注编号（如 33）应绘制成一个椭圆标记，而不是为每个数字分别画圈。
@@ -378,29 +376,74 @@ class TextPagePainter extends CustomPainter {
       }
     }
 
-    tp.paint(canvas, Offset(x, y));
     if (line.chars.any((char) => char.isLink && char.isSuperscript)) {
-      _drawSuperscriptLinks(canvas, line, x, y, fontSize);
+      // 注号占用的布局宽度可能大于 TextPainter 对隐藏上标字符的原始宽度。
+      // 直接 paint 整行会让后续正文仍然绘制在原位置，导致注号和正文重叠。
+      // 这里按布局后的 TextChar 宽度分段绘制，确保视觉位置与命中区域一致。
+      _drawPositionedLineText(canvas, line, x, y, fontSize);
+    } else {
+      tp.paint(canvas, Offset(x, y));
     }
   }
 
-  void _drawSuperscriptLinks(
+  void _drawPositionedLineText(
     Canvas canvas,
     TextLine line,
     double x,
     double y,
     double fontSize,
   ) {
-    for (final run in collectSuperscriptLinkRuns(line.chars)) {
-      final char = run.chars.first;
-      final charFontSize = fontSize * 0.72;
-      final drawY = y - fontSize * 0.12;
+    var currentX = x;
+    var index = 0;
+    while (index < line.chars.length) {
+      final char = line.chars[index];
+      if (char.isLink && char.isSuperscript) {
+        final target = char.linkTarget;
+        final runStart = index;
+        while (index < line.chars.length &&
+            line.chars[index].isLink &&
+            line.chars[index].isSuperscript &&
+            line.chars[index].linkTarget == target) {
+          index++;
+        }
+        final runChars = line.chars.sublist(runStart, index);
+        final runWidth = runChars.fold<double>(
+          0,
+          (sum, item) => sum + item.width,
+        );
+        _drawSuperscriptLinkRunAt(
+          canvas,
+          SuperscriptLinkRun(chars: runChars, startX: 0, width: runWidth),
+          currentX,
+          y,
+          fontSize,
+        );
+        currentX += runWidth;
+        continue;
+      }
+
+      final styleSuperscript = char.isSuperscript;
+      var runEnd = index + 1;
+      while (runEnd < line.chars.length) {
+        final next = line.chars[runEnd];
+        if (next.isLink && next.isSuperscript) break;
+        if (next.isBold != char.isBold ||
+            next.isItalic != char.isItalic ||
+            next.isLink != char.isLink ||
+            next.isSuperscript != styleSuperscript) {
+          break;
+        }
+        runEnd++;
+      }
+      final runChars = line.chars.sublist(index, runEnd);
       final textPainter = TextPainter(
         text: TextSpan(
-          text: run.text,
+          text: runChars.map((item) => item.char).join(),
           style: TextStyle(
-            fontSize: charFontSize,
-            color: const Color(0xFFFF6B22),
+            fontSize: styleSuperscript ? fontSize * 0.72 : fontSize,
+            color: char.isLink
+                ? const Color(0xFFFF6B22)
+                : config.effectiveTextColor,
             fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
             letterSpacing: config.letterSpacing,
             fontWeight: (char.isBold || config.fontBold)
@@ -409,43 +452,77 @@ class TextPagePainter extends CustomPainter {
             fontStyle: (char.isItalic || config.fontItalic)
                 ? FontStyle.italic
                 : FontStyle.normal,
+            decoration: char.isLink ? TextDecoration.underline : null,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-
-      final markerHeight = textPainter.height + 2 > charFontSize + 1
-          ? textPainter.height + 2
-          : charFontSize + 1;
-      final markerWidth = textPainter.width + 4 > markerHeight
-          ? textPainter.width + 4
-          : markerHeight;
-      final center = Offset(
-        x + run.startX + superscriptLinkLeadingGap + markerWidth / 2,
-        drawY + textPainter.height / 2,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: center,
-            width: markerWidth,
-            height: markerHeight,
-          ),
-          Radius.circular(markerHeight / 2),
-        ),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = const Color(0xFFFF6B22),
-      );
-      textPainter.paint(
-        canvas,
-        Offset(
-          center.dx - textPainter.width / 2,
-          center.dy - textPainter.height / 2,
-        ),
-      );
+      textPainter.paint(canvas, Offset(currentX, y));
+      currentX += runChars.fold<double>(0, (sum, item) => sum + item.width);
+      index = runEnd;
     }
+  }
+
+  void _drawSuperscriptLinkRunAt(
+    Canvas canvas,
+    SuperscriptLinkRun run,
+    double startX,
+    double y,
+    double fontSize,
+  ) {
+    final char = run.chars.first;
+    final charFontSize = fontSize * 0.72;
+    final drawY = y - fontSize * 0.12;
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: run.text,
+        style: TextStyle(
+          fontSize: charFontSize,
+          color: const Color(0xFFFF6B22),
+          fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
+          letterSpacing: config.letterSpacing,
+          fontWeight: (char.isBold || config.fontBold)
+              ? FontWeight.bold
+              : FontWeight.normal,
+          fontStyle: (char.isItalic || config.fontItalic)
+              ? FontStyle.italic
+              : FontStyle.normal,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final markerHeight = textPainter.height + 2 > charFontSize + 1
+        ? textPainter.height + 2
+        : charFontSize + 1;
+    final markerWidth = textPainter.width + 4 > markerHeight
+        ? textPainter.width + 4
+        : markerHeight;
+    final center = Offset(
+      startX + superscriptLinkLeadingGap + markerWidth / 2,
+      drawY + textPainter.height / 2,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: center,
+          width: markerWidth,
+          height: markerHeight,
+        ),
+        Radius.circular(markerHeight / 2),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0xFFFF6B22),
+    );
+    textPainter.paint(
+      canvas,
+      Offset(
+        center.dx - textPainter.width / 2,
+        center.dy - textPainter.height / 2,
+      ),
+    );
   }
 
   int _syntheticIndentLength(String text) {
@@ -496,7 +573,16 @@ class TextPagePainter extends CustomPainter {
   ) {
     final spaceCount = line.chars.where((c) => c.isSpace).length;
     if (spaceCount == 0) {
-      _drawLineText(canvas, line, x, y, config.fontSize, false);
+      if (line.chars.any((char) => char.isLink && char.isSuperscript)) {
+        _drawPositionedLineText(canvas, line, x, y, config.fontSize);
+      } else {
+        _drawLineText(canvas, line, x, y, config.fontSize, false);
+      }
+      return;
+    }
+
+    if (line.chars.any((char) => char.isLink && char.isSuperscript)) {
+      _drawPositionedJustifiedLine(canvas, line, x, y, contentWidth);
       return;
     }
 
@@ -521,6 +607,67 @@ class TextPagePainter extends CustomPainter {
     }
   }
 
+  void _drawPositionedJustifiedLine(
+    Canvas canvas,
+    TextLine line,
+    double x,
+    double y,
+    double contentWidth,
+  ) {
+    final spaceCount = line.chars.where((c) => c.isSpace).length;
+    final extraSpacePerWord = spaceCount == 0
+        ? 0.0
+        : (contentWidth - line.lineWidth) / spaceCount;
+    var currentX = x;
+    var index = 0;
+    while (index < line.chars.length) {
+      final char = line.chars[index];
+      if (char.isLink && char.isSuperscript) {
+        final start = index;
+        final target = char.linkTarget;
+        while (index < line.chars.length &&
+            line.chars[index].isLink &&
+            line.chars[index].isSuperscript &&
+            line.chars[index].linkTarget == target) {
+          index++;
+        }
+        final runChars = line.chars.sublist(start, index);
+        final runWidth = runChars.fold<double>(
+          0,
+          (sum, item) => sum + item.width,
+        );
+        _drawSuperscriptLinkRunAt(
+          canvas,
+          SuperscriptLinkRun(chars: runChars, startX: 0, width: runWidth),
+          currentX,
+          y,
+          config.fontSize,
+        );
+        currentX += runWidth;
+        continue;
+      }
+      if (char.isSpace) {
+        currentX += char.width + extraSpacePerWord;
+      } else {
+        _drawSingleChar(
+          canvas,
+          char.char,
+          currentX,
+          y,
+          char.isSuperscript ? config.fontSize * 0.72 : config.fontSize,
+          isBold: char.isBold,
+          isItalic: char.isItalic,
+          color: char.isLink
+              ? const Color(0xFFFF6B22)
+              : config.effectiveTextColor,
+          decoration: char.isLink ? TextDecoration.underline : null,
+        );
+        currentX += char.width;
+      }
+      index++;
+    }
+  }
+
   void _drawSingleChar(
     Canvas canvas,
     String char,
@@ -529,13 +676,15 @@ class TextPagePainter extends CustomPainter {
     double fontSize, {
     bool isBold = false,
     bool isItalic = false,
+    Color? color,
+    TextDecoration? decoration,
   }) {
     final textPainter = TextPainter(
       text: TextSpan(
         text: char,
         style: TextStyle(
           fontSize: fontSize,
-          color: config.effectiveTextColor,
+          color: color ?? config.effectiveTextColor,
           fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
           letterSpacing: config.letterSpacing,
           fontWeight: (isBold || config.fontBold)
@@ -544,6 +693,7 @@ class TextPagePainter extends CustomPainter {
           fontStyle: (isItalic || config.fontItalic)
               ? FontStyle.italic
               : FontStyle.normal,
+          decoration: decoration,
         ),
       ),
       textDirection: TextDirection.ltr,

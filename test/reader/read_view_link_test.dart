@@ -16,7 +16,8 @@ void main() {
         TextChar.fromChar('文', width: 20, height: 20),
         TextChar.fromChar(
           '注',
-          width: 14,
+          // 生产分页器会把圆形注号和前后留白一并计入该 run 的宽度。
+          width: 25,
           height: 14,
           isLink: true,
           linkTarget: target,
@@ -25,7 +26,7 @@ void main() {
         TextChar.fromChar('后', width: 20, height: 20),
       ],
       lineHeight: 40,
-      lineWidth: 74,
+      lineWidth: 85,
       alignment: TextLineAlignment.center,
       isParagraphEnd: true,
       isEpubStyled: true,
@@ -60,11 +61,17 @@ void main() {
     final topLeft = tester.getTopLeft(find.byType(ReadView));
     final viewWidth = tester.getSize(find.byType(ReadView)).width;
     final lineStartX = 20 + (viewWidth - 40 - line.lineWidth) / 2;
-    // 点击位置已经超过脚注字符本身的 54px 右边界，但仍位于绘制出的
-    // 圆角标记内，不能误判为后面的普通文字。
+    // 点击圆形标记右半部分，仍应命中脚注；注号宽度包含真实视觉留白。
     await tester.tapAt(topLeft + Offset(lineStartX + 58, 35));
     await tester.pump();
 
     expect(tappedTarget, target);
+
+    tappedTarget = null;
+    // 注号 run 已经包含尾部留白，点击后续正文时不能继续命中脚注。
+    await tester.tapAt(topLeft + Offset(lineStartX + 70, 35));
+    await tester.pump();
+
+    expect(tappedTarget, isNull);
   });
 }

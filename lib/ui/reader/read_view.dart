@@ -449,6 +449,15 @@ class _ReadViewState extends State<ReadView>
           details.localPosition.dx,
           lineStartX,
         );
+        if (line.chars.any((char) => char.isLink)) {
+          LogHelper.info(
+            '[EPUB-TAP] x=${details.localPosition.dx.toStringAsFixed(1)} '
+            'y=${details.localPosition.dy.toStringAsFixed(1)} line=$lineIndex '
+            'lineStart=${lineStartX.toStringAsFixed(1)} '
+            'relativeX=${(details.localPosition.dx - lineStartX).toStringAsFixed(1)} '
+            'target=${target ?? '<none>'} text="${line.lineText}"',
+          );
+        }
         if (target != null && widget.onLinkTap != null) {
           widget.onUserInteraction?.call();
           unawaited(Future.sync(() => widget.onLinkTap!(target)));
@@ -625,7 +634,9 @@ class _ReadViewState extends State<ReadView>
     // 覆盖范围命中，避免点击圆角标记右侧时落到后一个普通字符上。
     for (final run in collectSuperscriptLinkRuns(line.chars)) {
       final visualStart = run.startX;
-      final visualEnd = run.startX + run.width + superscriptLinkTrailingHitSlop;
+      // run.width 已包含圆形标记及前后留白，不能再向右扩展，否则会把
+      // 后续正文字符误判成注号点击。
+      final visualEnd = run.startX + run.width;
       if (relativeX >= visualStart && relativeX <= visualEnd) {
         return run.chars.first.linkTarget;
       }

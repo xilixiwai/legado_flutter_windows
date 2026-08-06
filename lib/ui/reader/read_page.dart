@@ -3025,6 +3025,11 @@ class _ReadPageState extends State<ReadPage> {
   Future<void> _handleEpubLinkTap(String target) async {
     if (_isLoading || _pages.isEmpty || !_isLocalEpubBook) return;
 
+    LogHelper.info(
+      '[EPUB-LINK] tap target=$target currentChapter=$_currentChapterIndex '
+      'currentPage=$_currentPageIndex pageCount=${_pages.length}',
+    );
+
     final separator = target.lastIndexOf('#');
     if (separator <= 0 || separator >= target.length - 1) {
       LogHelper.warning('[EPUB] 无效的内部链接: $target');
@@ -3033,6 +3038,7 @@ class _ReadPageState extends State<ReadPage> {
 
     final targetPage = _findEpubAnchorPage(target);
     if (targetPage != null) {
+      LogHelper.info('[EPUB-LINK] 当前章节命中目标页: target=$target page=$targetPage');
       _jumpToEpubAnchorPage(targetPage);
       return;
     }
@@ -3047,6 +3053,11 @@ class _ReadPageState extends State<ReadPage> {
       widget.book,
       _chapters,
       marker,
+    );
+
+    LogHelper.info(
+      '[EPUB-LINK] 目标章节查找: target=$target marker=$marker '
+      'chapterIndex=$targetChapterIndex',
     );
 
     if (targetChapterIndex == null) {
@@ -3065,6 +3076,19 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     final loadedTargetPage = _findEpubAnchorPage(target);
+    final matchingPages = <int>[];
+    for (var i = 0; i < _pages.length; i++) {
+      if (_pages[i].anchorIds.any(
+        (anchor) => EpubAnchorMarker.matchesTarget(anchor, target),
+      )) {
+        matchingPages.add(i);
+      }
+    }
+    LogHelper.info(
+      '[EPUB-LINK] 目标章节已加载: chapter=$_currentChapterIndex '
+      'title="${_chapterTitle(_currentChapterIndex)}" '
+      'matchingPages=$matchingPages targetPage=$loadedTargetPage',
+    );
     if (loadedTargetPage == null) {
       LogHelper.warning('[EPUB] 锚点章节已加载但分页定位失败: $target');
       return;

@@ -127,6 +127,16 @@ void main() {
       await File(cachePath).readAsString(),
       contains('[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter2.xhtml%23chapter2-root]]'),
     );
+    final chapter2Marker =
+        '[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter2.xhtml%23chapter2-root]]';
+    final chapter2Content = await File(cachePath).readAsString();
+    final chapter2MarkerOffset = chapter2Content.indexOf(chapter2Marker);
+    expect(
+      chapter2MarkerOffset,
+      greaterThanOrEqualTo(result.chapters[1].startIndex),
+    );
+    expect(chapter2MarkerOffset, lessThan(result.chapters[1].endIndex));
+    expect(chapter2MarkerOffset < result.chapters[0].endIndex, isFalse);
     expect(await File(cachePath).readAsString(), contains('脚注前缀'));
     expect(await File(cachePath).readAsString(), contains('脚注正文'));
     final cachedContent = await File(cachePath).readAsString();

@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 8;
+  static const int cacheVersion = 9;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -626,12 +626,17 @@ class EpubParser extends BookFileParser {
       final doc = _cleanHtmlDocument(xhtml);
       final body = doc.body;
       if (body == null) return '';
+      final bodyAnchorId = body.attributes['id'] ?? body.attributes['name'];
       var html = body.innerHtml;
 
       if (startFragmentId != null && startFragmentId.isNotEmpty) {
         final start = doc.getElementById(startFragmentId);
         if (start != null) {
-          if (!identical(start, body)) {
+          final startIsBody =
+              identical(start, body) ||
+              startFragmentId == bodyAnchorId ||
+              start.localName?.toLowerCase() == 'body';
+          if (!startIsBody) {
             final marker = start.outerHtml;
             final index = html.indexOf(marker);
             if (index >= 0) html = html.substring(index);
@@ -641,12 +646,21 @@ class EpubParser extends BookFileParser {
       if (endFragmentId != null &&
           endFragmentId.isNotEmpty &&
           endFragmentId != startFragmentId) {
+        if (endFragmentId == bodyAnchorId) {
+          // html 包对 XHTML body 的 getElementById 可能返回 null，必须先用
+          // body 自身属性判断；从文档开头截到 body 根节点的范围本来就是空。
+          return '';
+        }
         final end = doc.getElementById(endFragmentId);
         if (end != null) {
-          if (identical(end, body)) {
+          final endIsBody =
+              identical(end, body) || end.localName?.toLowerCase() == 'body';
+          if (endIsBody) {
             // 下一个目录项指向下一个 XHTML 的 body 根节点时，当前文档到
             // body 的范围为空，不能把整个下一个文档追加到当前章节。
-            html = '';
+            // 空范围不能继续包装成 body，否则 body 自身的 id 会被输出成
+            // 锚点标记，导致目标锚点被错误归入上一章节。
+            return '';
           } else {
             final marker = end.outerHtml;
             final index = html.indexOf(marker);
@@ -654,7 +668,6 @@ class EpubParser extends BookFileParser {
           }
         }
       }
-      final bodyAnchorId = body.attributes['id'] ?? body.attributes['name'];
       final includeBodyAnchor =
           bodyAnchorId != null &&
           bodyAnchorId.trim().isNotEmpty &&

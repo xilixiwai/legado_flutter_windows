@@ -8,6 +8,9 @@ class TextLine {
   final int startOffset;
   final bool isTitle;
   final bool isImage;
+  final String? imagePath;
+  final double imageWidth;
+  final double imageHeight;
   final double topSpacing;
 
   const TextLine({
@@ -18,6 +21,9 @@ class TextLine {
     this.startOffset = 0,
     this.isTitle = false,
     this.isImage = false,
+    this.imagePath,
+    this.imageWidth = 0,
+    this.imageHeight = 0,
     this.topSpacing = 0,
   });
 
@@ -35,6 +41,9 @@ class TextLine {
     int? startOffset,
     bool? isTitle,
     bool? isImage,
+    String? imagePath,
+    double? imageWidth,
+    double? imageHeight,
     double? topSpacing,
   }) {
     return TextLine(
@@ -45,6 +54,9 @@ class TextLine {
       startOffset: startOffset ?? this.startOffset,
       isTitle: isTitle ?? this.isTitle,
       isImage: isImage ?? this.isImage,
+      imagePath: imagePath ?? this.imagePath,
+      imageWidth: imageWidth ?? this.imageWidth,
+      imageHeight: imageHeight ?? this.imageHeight,
       topSpacing: topSpacing ?? this.topSpacing,
     );
   }

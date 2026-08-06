@@ -67,4 +67,10 @@ class PathUtils {
   static String getEpubCacheMetaPath(String bookUrl) {
     return '${getEpubCachePath(bookUrl)}.meta';
   }
+
+  /// EPUB 内嵌图片等资源的解压目录。
+  static String getEpubAssetDir(String bookUrl) {
+    final fileName = '${bookUrl.hashCode.abs()}_epub_assets';
+    return p.join(cacheDir, fileName);
+  }
 }

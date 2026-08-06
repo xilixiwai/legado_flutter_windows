@@ -13,6 +13,7 @@ import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
 import '../../utils/path_utils.dart';
 import 'book_file_parser.dart';
+import 'epub_content_marker.dart';
 import 'local_book_result.dart';
 
 class EpubBookInfo {
@@ -24,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 2;
+  static const int cacheVersion = 3;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -50,7 +51,20 @@ class EpubParser extends BookFileParser {
       final meta = jsonDecode(await metaFile.readAsString());
       if (meta is! Map<String, dynamic>) return false;
       final stat = await file.stat();
-      return meta['version'] == cacheVersion &&
+      final imageCount = meta['imageCount'] as int? ?? 0;
+      var assetsValid = imageCount == 0;
+      if (imageCount > 0) {
+        final assetDir = Directory(PathUtils.getEpubAssetDir(bookUrl));
+        if (await assetDir.exists()) {
+          final extractedCount = await assetDir
+              .list(recursive: true, followLinks: false)
+              .where((entity) => entity is File)
+              .length;
+          assetsValid = extractedCount >= imageCount;
+        }
+      }
+      return assetsValid &&
+          meta['version'] == cacheVersion &&
           meta['sourceSize'] == stat.size &&
           meta['sourceModified'] == stat.modified.millisecondsSinceEpoch;
     } catch (_) {
@@ -88,11 +102,12 @@ class EpubParser extends BookFileParser {
     LogHelper.info('[EPUB] 开始解析: ${file.path}');
     final bookUrl = '${AppConstants.localScheme}${file.path}';
     final package = await _openPackage(file);
+    final images = await _extractImages(package.archive, bookUrl);
 
     final tocEntries = _parseTableOfContents(package);
     final chapters = tocEntries.isNotEmpty
-        ? _buildChaptersFromToc(package, tocEntries)
-        : _buildChaptersFromSpine(package);
+        ? _buildChaptersFromToc(package, tocEntries, images)
+        : _buildChaptersFromSpine(package, images);
 
     if (chapters.isEmpty) {
       throw const FormatException('EPUB 未包含任何可阅读章节');
@@ -133,6 +148,7 @@ class EpubParser extends BookFileParser {
         'version': cacheVersion,
         'sourceSize': stat.size,
         'sourceModified': stat.modified.millisecondsSinceEpoch,
+        'imageCount': images.length,
       }),
       flush: true,
     );
@@ -454,6 +470,7 @@ class EpubParser extends BookFileParser {
   List<_EpubChapter> _buildChaptersFromToc(
     _EpubPackage package,
     List<_TocEntry> entries,
+    Map<String, _ExtractedImage> images,
   ) {
     final chapters = <_EpubChapter>[];
     final spinePaths = package.metadata.spineItems
@@ -467,7 +484,11 @@ class EpubParser extends BookFileParser {
         final path = spinePaths[i];
         final xhtml = _readArchiveText(package.archive, path);
         if (xhtml == null) continue;
-        final content = _htmlToPlainText(xhtml);
+        final content = _htmlToPlainText(
+          xhtml,
+          documentPath: path,
+          images: images,
+        );
         if (content.isEmpty) continue;
         chapters.add(
           _EpubChapter(
@@ -486,6 +507,7 @@ class EpubParser extends BookFileParser {
         spinePaths,
         current,
         next,
+        images,
       );
       content = _removeDuplicateLeadingTitle(content, current.title);
       chapters.add(
@@ -506,6 +528,7 @@ class EpubParser extends BookFileParser {
     List<String> spinePaths,
     _TocEntry current,
     _TocEntry? next,
+    Map<String, _ExtractedImage> images,
   ) {
     final currentIndex = spinePaths.indexOf(current.path);
     final nextIndex = next == null ? -1 : spinePaths.indexOf(next.path);
@@ -514,7 +537,13 @@ class EpubParser extends BookFileParser {
     void addRange(String path, String? startId, String? endId) {
       final xhtml = _readArchiveText(archive, path);
       if (xhtml == null) return;
-      final text = _htmlRangeToPlainText(xhtml, startId, endId);
+      final text = _htmlRangeToPlainText(
+        xhtml,
+        startId,
+        endId,
+        documentPath: path,
+        images: images,
+      );
       if (text.isNotEmpty) parts.add(text);
     }
 
@@ -548,7 +577,10 @@ class EpubParser extends BookFileParser {
     return parts.join('\n\n');
   }
 
-  List<_EpubChapter> _buildChaptersFromSpine(_EpubPackage package) {
+  List<_EpubChapter> _buildChaptersFromSpine(
+    _EpubPackage package,
+    Map<String, _ExtractedImage> images,
+  ) {
     final chapters = <_EpubChapter>[];
     for (final item in package.metadata.spineItems) {
       final xhtml = _readArchiveText(package.archive, item.path);
@@ -556,7 +588,11 @@ class EpubParser extends BookFileParser {
         LogHelper.warning('[EPUB] 章节文件未找到: ${item.path}');
         continue;
       }
-      final content = _htmlToPlainText(xhtml);
+      final content = _htmlToPlainText(
+        xhtml,
+        documentPath: item.path,
+        images: images,
+      );
       if (content.isEmpty) continue;
       final title = _extractTitleFromXhtml(xhtml) ?? '第${chapters.length + 1}章';
       chapters.add(
@@ -572,8 +608,10 @@ class EpubParser extends BookFileParser {
   String _htmlRangeToPlainText(
     String xhtml,
     String? startFragmentId,
-    String? endFragmentId,
-  ) {
+    String? endFragmentId, {
+    required String documentPath,
+    required Map<String, _ExtractedImage> images,
+  }) {
     try {
       final doc = _cleanHtmlDocument(xhtml);
       final body = doc.body;
@@ -598,10 +636,18 @@ class EpubParser extends BookFileParser {
           if (index >= 0) html = html.substring(0, index);
         }
       }
-      return _htmlToPlainText('<body>$html</body>');
+      return _htmlToPlainText(
+        '<body>$html</body>',
+        documentPath: documentPath,
+        images: images,
+      );
     } catch (e) {
       LogHelper.warning('[EPUB] fragment 正文截取失败，回退完整文档', error: e);
-      return _htmlToPlainText(xhtml);
+      return _htmlToPlainText(
+        xhtml,
+        documentPath: documentPath,
+        images: images,
+      );
     }
   }
 
@@ -623,7 +669,11 @@ class EpubParser extends BookFileParser {
     return doc;
   }
 
-  String _htmlToPlainText(String xhtml) {
+  String _htmlToPlainText(
+    String xhtml, {
+    required String documentPath,
+    required Map<String, _ExtractedImage> images,
+  }) {
     try {
       final doc = _cleanHtmlDocument(xhtml);
       final buffer = StringBuffer();
@@ -652,6 +702,28 @@ class EpubParser extends BookFileParser {
       void walkNode(dom.Node node) {
         if (node is dom.Element) {
           final tag = node.localName?.toLowerCase() ?? '';
+          if (tag == 'img' || tag == 'image') {
+            final source =
+                node.attributes['src'] ??
+                node.attributes['xlink:href'] ??
+                node.attributes['href'];
+            if (source != null && source.trim().isNotEmpty) {
+              final archivePath = _resolveArchivePath(documentPath, source);
+              final image = images[archivePath];
+              if (image != null) {
+                newline();
+                buffer.write(
+                  EpubImageMarker.encode(
+                    path: image.path,
+                    width: image.width,
+                    height: image.height,
+                  ),
+                );
+                newline();
+              }
+            }
+            return;
+          }
           if (blockTags.contains(tag) || tag == 'br') newline();
           for (final child in node.nodes) {
             walkNode(child);
@@ -690,9 +762,21 @@ class EpubParser extends BookFileParser {
 
   String _removeDuplicateLeadingTitle(String content, String title) {
     final lines = content.split('\n');
-    if (lines.isNotEmpty &&
-        _normalizeText(lines.first) == _normalizeText(title)) {
-      lines.removeAt(0);
+    final normalizedTitle = _normalizeText(title);
+    var matchedLineCount = 0;
+    var combined = '';
+    for (var i = 0; i < lines.length && i < 4; i++) {
+      final line = _normalizeText(lines[i]);
+      if (line.isEmpty) continue;
+      combined += line;
+      if (combined == normalizedTitle) {
+        matchedLineCount = i + 1;
+        break;
+      }
+      if (!normalizedTitle.startsWith(combined)) break;
+    }
+    if (matchedLineCount > 0) {
+      lines.removeRange(0, matchedLineCount);
       while (lines.isNotEmpty && lines.first.trim().isEmpty) {
         lines.removeAt(0);
       }
@@ -702,6 +786,108 @@ class EpubParser extends BookFileParser {
 
   String _normalizeText(String value) =>
       value.replaceAll(RegExp(r'\s+'), '').trim();
+
+  Future<Map<String, _ExtractedImage>> _extractImages(
+    Archive archive,
+    String bookUrl,
+  ) async {
+    final assetDir = Directory(PathUtils.getEpubAssetDir(bookUrl));
+    if (await assetDir.exists()) {
+      await assetDir.delete(recursive: true);
+    }
+    final result = <String, _ExtractedImage>{};
+    const imageExtensions = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'};
+
+    for (final entry in archive.files) {
+      if (!entry.isFile) continue;
+      final archivePath = _normalizeArchivePath(entry.name);
+      if (archivePath.startsWith('../') ||
+          !imageExtensions.contains(
+            p.posix.extension(archivePath).toLowerCase(),
+          )) {
+        continue;
+      }
+      try {
+        final bytes = _entryBytes(entry);
+        final size = _readImageSize(bytes) ?? const _ImageSize(1200, 800);
+        final localPath = p.joinAll([
+          assetDir.path,
+          ...archivePath.split('/').where((part) => part.isNotEmpty),
+        ]);
+        final output = File(localPath);
+        await output.parent.create(recursive: true);
+        await output.writeAsBytes(bytes, flush: true);
+        result[archivePath] = _ExtractedImage(
+          path: output.path,
+          width: size.width,
+          height: size.height,
+        );
+      } catch (e) {
+        LogHelper.warning('[EPUB] 图片资源提取失败: $archivePath', error: e);
+      }
+    }
+    return result;
+  }
+
+  _ImageSize? _readImageSize(List<int> bytes) {
+    if (bytes.length >= 24 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4e &&
+        bytes[3] == 0x47) {
+      return _ImageSize(_readUint32(bytes, 16), _readUint32(bytes, 20));
+    }
+    if (bytes.length >= 10 &&
+        (ascii.decode(bytes.sublist(0, 6), allowInvalid: true) == 'GIF87a' ||
+            ascii.decode(bytes.sublist(0, 6), allowInvalid: true) ==
+                'GIF89a')) {
+      return _ImageSize(bytes[6] | (bytes[7] << 8), bytes[8] | (bytes[9] << 8));
+    }
+    if (bytes.length >= 4 && bytes[0] == 0xff && bytes[1] == 0xd8) {
+      var offset = 2;
+      while (offset + 8 < bytes.length) {
+        if (bytes[offset] != 0xff) {
+          offset++;
+          continue;
+        }
+        final marker = bytes[offset + 1];
+        if (marker == 0xd8 || marker == 0xd9) {
+          offset += 2;
+          continue;
+        }
+        final length = (bytes[offset + 2] << 8) | bytes[offset + 3];
+        if (length < 2 || offset + length + 2 > bytes.length) break;
+        const startOfFrameMarkers = {
+          0xc0,
+          0xc1,
+          0xc2,
+          0xc3,
+          0xc5,
+          0xc6,
+          0xc7,
+          0xc9,
+          0xca,
+          0xcb,
+          0xcd,
+          0xce,
+          0xcf,
+        };
+        if (startOfFrameMarkers.contains(marker)) {
+          final height = (bytes[offset + 5] << 8) | bytes[offset + 6];
+          final width = (bytes[offset + 7] << 8) | bytes[offset + 8];
+          if (width > 0 && height > 0) return _ImageSize(width, height);
+        }
+        offset += length + 2;
+      }
+    }
+    return null;
+  }
+
+  int _readUint32(List<int> bytes, int offset) =>
+      (bytes[offset] << 24) |
+      (bytes[offset + 1] << 16) |
+      (bytes[offset + 2] << 8) |
+      bytes[offset + 3];
 
   String? _readArchiveText(Archive archive, String path) {
     final entry = archive.findFile(path);
@@ -830,6 +1016,25 @@ class _ArchiveTarget {
   final String? fragmentId;
 
   const _ArchiveTarget({required this.path, this.fragmentId});
+}
+
+class _ExtractedImage {
+  final String path;
+  final int width;
+  final int height;
+
+  const _ExtractedImage({
+    required this.path,
+    required this.width,
+    required this.height,
+  });
+}
+
+class _ImageSize {
+  final int width;
+  final int height;
+
+  const _ImageSize(this.width, this.height);
 }
 
 class _ManifestItem {

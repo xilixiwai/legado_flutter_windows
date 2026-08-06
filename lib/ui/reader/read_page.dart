@@ -21,6 +21,7 @@ import '../../model/book_chapter_list.dart';
 import '../../model/local_book/local_book_reader_service.dart';
 import '../../model/local_book/txt_parser.dart';
 import '../../model/local_book/epub_parser.dart';
+import '../../model/local_book/epub_content_marker.dart';
 import '../../utils/path_utils.dart';
 import '../../config/app_constants.dart';
 import '../../utils/logger.dart';
@@ -431,6 +432,8 @@ class _ReadPageState extends State<ReadPage> {
   int _searchHighlightVersion = 0;
   bool _startTtsAfterChapterLoad = false;
   ui.Image? _bgImage;
+  final Map<String, ui.Image> _epubInlineImages = {};
+  int _epubImageLoadGeneration = 0;
 
   // 阅读会话追踪
   DateTime? _sessionStart;
@@ -601,6 +604,9 @@ class _ReadPageState extends State<ReadPage> {
       stopTts: shouldStopTts,
       hideOverlay: shouldHideOverlay,
     );
+    _disposeEpubInlineImages();
+    _bgImage?.dispose();
+    _bgImage = null;
     _focusNode.dispose();
     super.dispose();
     LogHelper.debug('[Reader] dispose 完成');
@@ -891,6 +897,8 @@ class _ReadPageState extends State<ReadPage> {
           pageWidth: size.width,
           pageHeight: size.height,
         );
+        await _loadEpubInlineImages(result.content);
+        if (!mounted) return;
         final pages = _pageProvider.paginate(
           content: result.content,
           chapterIndex: 0,
@@ -1514,6 +1522,9 @@ class _ReadPageState extends State<ReadPage> {
 
       _currentContent = cleanedContent;
 
+      await _loadEpubInlineImages(cleanedContent);
+      if (!isLoadActive()) return;
+
       // 计算并缓存章节字数
       final wordCount = _calculateWordCount(cleanedContent);
       _chapterWordCounts[_currentChapterIndex] = wordCount;
@@ -2051,6 +2062,8 @@ class _ReadPageState extends State<ReadPage> {
       title,
       bodyRules: bodyRules,
     );
+    await _loadEpubInlineImages(cleanedContent, retainExisting: true);
+    if (!mounted) return const [];
     final previewProvider = page.PageProvider(
       config: _config,
       pageWidth: size.width,
@@ -2947,6 +2960,7 @@ class _ReadPageState extends State<ReadPage> {
       flipStyle: _config.flipStyle,
       config: _config,
       backgroundImage: _bgImage,
+      inlineImages: _epubInlineImages,
       onNextPage: _nextPage,
       onPreviousPage: _previousPage,
       onToggleMenu: _toggleMenu,
@@ -3784,6 +3798,98 @@ class _ReadPageState extends State<ReadPage> {
         setState(() => _bgImage = null);
       }
     }
+  }
+
+  bool get _isLocalEpubBook {
+    final path = widget.book.bookUrl
+        .replaceFirst(AppConstants.localScheme, '')
+        .toLowerCase();
+    return path.endsWith('.epub');
+  }
+
+  Future<void> _loadEpubInlineImages(
+    String content, {
+    bool retainExisting = false,
+  }) async {
+    if (!_isLocalEpubBook) {
+      if (!retainExisting) _disposeEpubInlineImages();
+      return;
+    }
+
+    final markers = EpubImageMarker.extract(content);
+    final requiredPaths = markers.map((marker) => marker.path).toSet();
+    final generation = retainExisting
+        ? _epubImageLoadGeneration
+        : ++_epubImageLoadGeneration;
+    final loaded = <String, ui.Image>{};
+
+    for (final marker in markers) {
+      if (_epubInlineImages.containsKey(marker.path) ||
+          loaded.containsKey(marker.path)) {
+        continue;
+      }
+      try {
+        final file = File(marker.path);
+        if (!await file.exists()) {
+          LogHelper.warning('[EPUB] 内嵌图片文件不存在: ${marker.path}');
+          continue;
+        }
+        final bytes = await file.readAsBytes();
+        final image = await _decodeEpubImage(bytes, marker.width);
+        if (!mounted ||
+            (!retainExisting && generation != _epubImageLoadGeneration)) {
+          image.dispose();
+          continue;
+        }
+        loaded[marker.path] = image;
+      } catch (e, stackTrace) {
+        LogHelper.warning(
+          '[EPUB] 内嵌图片加载失败: ${marker.path}',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+
+    if (!mounted ||
+        (!retainExisting && generation != _epubImageLoadGeneration)) {
+      for (final image in loaded.values) {
+        image.dispose();
+      }
+      return;
+    }
+
+    if (!retainExisting) {
+      final stalePaths = _epubInlineImages.keys
+          .where((path) => !requiredPaths.contains(path))
+          .toList();
+      for (final path in stalePaths) {
+        _epubInlineImages.remove(path)?.dispose();
+      }
+    }
+    _epubInlineImages.addAll(loaded);
+  }
+
+  Future<ui.Image> _decodeEpubImage(Uint8List bytes, int sourceWidth) async {
+    const maxDecodedWidth = 1600;
+    final codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: sourceWidth > maxDecodedWidth ? maxDecodedWidth : null,
+    );
+    try {
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  void _disposeEpubInlineImages() {
+    _epubImageLoadGeneration++;
+    for (final image in _epubInlineImages.values) {
+      image.dispose();
+    }
+    _epubInlineImages.clear();
   }
 
   void _showEncodingSelector() {

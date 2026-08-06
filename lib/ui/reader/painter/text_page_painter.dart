@@ -23,6 +23,7 @@ class TextPagePainter extends CustomPainter {
   final int pageStartOffset;
   final bool drawBackground;
   final bool drawContent;
+  final Map<String, ui.Image> inlineImages;
 
   TextPagePainter({
     required this.page,
@@ -41,6 +42,7 @@ class TextPagePainter extends CustomPainter {
     this.pageStartOffset = 0,
     this.drawBackground = true,
     this.drawContent = true,
+    this.inlineImages = const {},
   });
 
   @override
@@ -105,11 +107,33 @@ class TextPagePainter extends CustomPainter {
     double pageWidth,
     bool isCurrentLine,
   ) {
-    if (line.isTitle) {
+    if (line.isImage) {
+      _drawImageLine(canvas, line, y, pageWidth);
+    } else if (line.isTitle) {
       _drawTitleLine(canvas, line, y, pageWidth);
     } else {
       _drawTextLine(canvas, line, y, pageWidth, isCurrentLine);
     }
+  }
+
+  void _drawImageLine(
+    Canvas canvas,
+    TextLine line,
+    double y,
+    double pageWidth,
+  ) {
+    final path = line.imagePath;
+    final image = path == null ? null : inlineImages[path];
+    if (image == null || line.imageWidth <= 0 || line.imageHeight <= 0) {
+      return;
+    }
+    final x = (pageWidth - line.imageWidth) / 2;
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromLTWH(x, y, line.imageWidth, line.imageHeight),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
   }
 
   void _drawTitleLine(

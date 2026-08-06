@@ -45,6 +45,7 @@ class ReadView extends StatefulWidget {
   final TextPage page;
   final ReadConfig config;
   final ui.Image? backgroundImage;
+  final Map<String, ui.Image> inlineImages;
   final TextPage? nextPage;
   final TextPage? previousPage;
   final TextPage? nextNextPage;
@@ -78,6 +79,7 @@ class ReadView extends StatefulWidget {
     required this.page,
     required this.config,
     this.backgroundImage,
+    this.inlineImages = const {},
     this.nextPage,
     this.previousPage,
     this.nextNextPage,
@@ -915,6 +917,7 @@ class _ReadViewState extends State<ReadView>
         secondaryPage: _scrollSecondaryPreviewPage,
         config: widget.config,
         backgroundImage: widget.backgroundImage,
+        inlineImages: widget.inlineImages,
         offset: _scrollVisualOffset,
         isForward: _scrollPreviewForward,
         currentLineIndex: _currentLineIndex,
@@ -953,6 +956,7 @@ class _ReadViewState extends State<ReadView>
           secondaryPage: secondaryPage,
           config: widget.config,
           backgroundImage: widget.backgroundImage,
+          inlineImages: widget.inlineImages,
           offset: 0,
           isForward: true,
           currentLineIndex: _currentLineIndex,
@@ -978,6 +982,7 @@ class _ReadViewState extends State<ReadView>
         toPage: _animToPage!,
         config: widget.config,
         backgroundImage: widget.backgroundImage,
+        inlineImages: widget.inlineImages,
         animation: _animController!,
         style: widget.flipStyle,
         isForward: _isForward,
@@ -1000,6 +1005,7 @@ class _ReadViewState extends State<ReadView>
       page: widget.page,
       config: widget.config,
       backgroundImage: widget.backgroundImage,
+      inlineImages: widget.inlineImages,
       currentLineIndex: _currentLineIndex,
       searchKeyword: widget.searchKeyword,
       searchHitStartOffset: widget.searchHitStartOffset,
@@ -1172,6 +1178,7 @@ class _ScrollPreviewPainter extends CustomPainter {
   final TextPage? secondaryPage;
   final ReadConfig config;
   final ui.Image? backgroundImage;
+  final Map<String, ui.Image> inlineImages;
   final double offset;
   final bool isForward;
   final int currentLineIndex;
@@ -1193,6 +1200,7 @@ class _ScrollPreviewPainter extends CustomPainter {
     this.secondaryPage,
     required this.config,
     this.backgroundImage,
+    this.inlineImages = const {},
     required this.offset,
     required this.isForward,
     this.currentLineIndex = -1,
@@ -1220,6 +1228,7 @@ class _ScrollPreviewPainter extends CustomPainter {
       page: page,
       config: config,
       backgroundImage: backgroundImage,
+      inlineImages: inlineImages,
       drawBackground: drawBackground,
       drawContent: drawContent,
       currentLineIndex: lineIdx,
@@ -1330,6 +1339,7 @@ class _AnimationPainter extends CustomPainter {
   final TextPage toPage;
   final ReadConfig config;
   final ui.Image? backgroundImage;
+  final Map<String, ui.Image> inlineImages;
   final Animation<double> animation;
   final PageFlipStyle style;
   final bool isForward;
@@ -1350,6 +1360,7 @@ class _AnimationPainter extends CustomPainter {
     required this.toPage,
     required this.config,
     this.backgroundImage,
+    this.inlineImages = const {},
     required this.animation,
     required this.style,
     required this.isForward,
@@ -1373,6 +1384,7 @@ class _AnimationPainter extends CustomPainter {
       page: page,
       config: config,
       backgroundImage: backgroundImage,
+      inlineImages: inlineImages,
       currentLineIndex: lineIdx,
       searchKeyword: searchKeyword,
       searchHitStartOffset: searchHitStartOffset,

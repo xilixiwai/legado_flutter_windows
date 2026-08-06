@@ -654,6 +654,10 @@ class BookshelfProvider extends ChangeNotifier {
       if (epubCacheMeta.existsSync()) {
         epubCacheMeta.deleteSync();
       }
+      final epubAssets = Directory(PathUtils.getEpubAssetDir(bookUrl));
+      if (epubAssets.existsSync()) {
+        epubAssets.deleteSync(recursive: true);
+      }
     } catch (e) {
       LogHelper.warning('[Bookshelf] 清理缓存文件失败', error: e);
     }

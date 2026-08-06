@@ -5,12 +5,17 @@ import '../page_entities/text_char.dart';
 import '../page_entities/text_paragraph.dart';
 import '../page_entities/read_config.dart';
 import '../../../utils/logger.dart';
+import '../../../model/local_book/epub_content_marker.dart';
 
 class StyledSegment {
   final String text;
   final bool isBold;
   final bool isItalic;
-  const StyledSegment({required this.text, this.isBold = false, this.isItalic = false});
+  const StyledSegment({
+    required this.text,
+    this.isBold = false,
+    this.isItalic = false,
+  });
 }
 
 /// 将包含格式标记的文本解析为样式段列表
@@ -33,57 +38,75 @@ List<StyledSegment> parseStyledContent(String content) {
       final end = content.indexOf('**', i + 2);
       if (end != -1) {
         flush();
-        segments.add(StyledSegment(text: content.substring(i + 2, end), isBold: true));
+        segments.add(
+          StyledSegment(text: content.substring(i + 2, end), isBold: true),
+        );
         i = end + 2;
         continue;
       }
     }
     // *italic* (单个星号，排除 ** 的情况)
-    if (content[i] == '*' && (i + 1 >= content.length || content[i + 1] != '*') && (i == 0 || content[i - 1] != '*')) {
+    if (content[i] == '*' &&
+        (i + 1 >= content.length || content[i + 1] != '*') &&
+        (i == 0 || content[i - 1] != '*')) {
       final end = content.indexOf('*', i + 1);
       if (end != -1) {
         flush();
-        segments.add(StyledSegment(text: content.substring(i + 1, end), isItalic: true));
+        segments.add(
+          StyledSegment(text: content.substring(i + 1, end), isItalic: true),
+        );
         i = end + 1;
         continue;
       }
     }
     // <b>bold</b>
-    if (i + 2 < content.length && content.substring(i, i + 3).toLowerCase() == '<b>') {
+    if (i + 2 < content.length &&
+        content.substring(i, i + 3).toLowerCase() == '<b>') {
       final end = content.toLowerCase().indexOf('</b>', i + 3);
       if (end != -1) {
         flush();
-        segments.add(StyledSegment(text: content.substring(i + 3, end), isBold: true));
+        segments.add(
+          StyledSegment(text: content.substring(i + 3, end), isBold: true),
+        );
         i = end + 4;
         continue;
       }
     }
     // <i>italic</i>
-    if (i + 2 < content.length && content.substring(i, i + 3).toLowerCase() == '<i>') {
+    if (i + 2 < content.length &&
+        content.substring(i, i + 3).toLowerCase() == '<i>') {
       final end = content.toLowerCase().indexOf('</i>', i + 3);
       if (end != -1) {
         flush();
-        segments.add(StyledSegment(text: content.substring(i + 3, end), isItalic: true));
+        segments.add(
+          StyledSegment(text: content.substring(i + 3, end), isItalic: true),
+        );
         i = end + 4;
         continue;
       }
     }
     // <strong>bold</strong>
-    if (i + 7 < content.length && content.substring(i, i + 8).toLowerCase() == '<strong>') {
+    if (i + 7 < content.length &&
+        content.substring(i, i + 8).toLowerCase() == '<strong>') {
       final end = content.toLowerCase().indexOf('</strong>', i + 8);
       if (end != -1) {
         flush();
-        segments.add(StyledSegment(text: content.substring(i + 8, end), isBold: true));
+        segments.add(
+          StyledSegment(text: content.substring(i + 8, end), isBold: true),
+        );
         i = end + 9;
         continue;
       }
     }
     // <em>italic</em>
-    if (i + 3 < content.length && content.substring(i, i + 4).toLowerCase() == '<em>') {
+    if (i + 3 < content.length &&
+        content.substring(i, i + 4).toLowerCase() == '<em>') {
       final end = content.toLowerCase().indexOf('</em>', i + 4);
       if (end != -1) {
         flush();
-        segments.add(StyledSegment(text: content.substring(i + 4, end), isItalic: true));
+        segments.add(
+          StyledSegment(text: content.substring(i + 4, end), isItalic: true),
+        );
         i = end + 5;
         continue;
       }
@@ -148,31 +171,42 @@ class PageProvider {
     if (chapterTitle.isNotEmpty) {
       final titleLine = _createTitleLine(chapterTitle);
       currentLines.add(titleLine);
-      currentHeight += titleLine.lineHeight + config.paragraphSpacing * config.fontSize;
+      currentHeight +=
+          titleLine.lineHeight + config.paragraphSpacing * config.fontSize;
     }
 
     int charOffset = 0;
     for (final paragraph in paragraphs) {
-      final paragraphLines = _paginateParagraph(paragraph, paragraphStartOffset: charOffset);
+      final image = EpubImageMarker.tryParse(paragraph.text);
+      final paragraphLines = image == null
+          ? _paginateParagraph(paragraph, paragraphStartOffset: charOffset)
+          : [_createImageLine(image, startOffset: charOffset)];
       charOffset += paragraph.text.length;
 
       // 设置段落首行的 topSpacing（渲染时会加上这段间距）
       if (paragraphLines.isNotEmpty && paragraph.paragraphSpacing > 0) {
         final firstLine = paragraphLines[0];
-        paragraphLines[0] = firstLine.copyWith(topSpacing: paragraph.paragraphSpacing);
+        paragraphLines[0] = firstLine.copyWith(
+          topSpacing: paragraph.paragraphSpacing,
+        );
       }
 
       for (final line in paragraphLines) {
-        if (currentHeight + line.lineHeight + line.topSpacing > contentHeight && currentLines.isNotEmpty) {
-          pages.add(TextPage(
-            lines: List.from(currentLines),
-            pageIndex: pageIndex,
-            chapterIndex: chapterIndex,
-            chapterTitle: chapterTitle,
-            startOffset: currentLines.isNotEmpty ? currentLines.first.startOffset : 0,
-            pageHeight: pageHeight,
-            pageWidth: pageWidth,
-          ));
+        if (currentHeight + line.lineHeight + line.topSpacing > contentHeight &&
+            currentLines.isNotEmpty) {
+          pages.add(
+            TextPage(
+              lines: List.from(currentLines),
+              pageIndex: pageIndex,
+              chapterIndex: chapterIndex,
+              chapterTitle: chapterTitle,
+              startOffset: currentLines.isNotEmpty
+                  ? currentLines.first.startOffset
+                  : 0,
+              pageHeight: pageHeight,
+              pageWidth: pageWidth,
+            ),
+          );
           pageIndex++;
           currentLines.clear();
           currentHeight = 0;
@@ -185,19 +219,44 @@ class PageProvider {
 
     // 添加最后一页
     if (currentLines.isNotEmpty) {
-      pages.add(TextPage(
-        lines: List.from(currentLines),
-        pageIndex: pageIndex,
-        chapterIndex: chapterIndex,
-        chapterTitle: chapterTitle,
-        startOffset: currentLines.isNotEmpty ? currentLines.first.startOffset : 0,
-        pageHeight: pageHeight,
-        pageWidth: pageWidth,
-      ));
+      pages.add(
+        TextPage(
+          lines: List.from(currentLines),
+          pageIndex: pageIndex,
+          chapterIndex: chapterIndex,
+          chapterTitle: chapterTitle,
+          startOffset: currentLines.isNotEmpty
+              ? currentLines.first.startOffset
+              : 0,
+          pageHeight: pageHeight,
+          pageWidth: pageWidth,
+        ),
+      );
     }
 
     _cache[cacheKey] = pages;
     return pages;
+  }
+
+  TextLine _createImageLine(EpubImageMarker image, {required int startOffset}) {
+    final sourceWidth = image.width.toDouble().clamp(1.0, double.infinity);
+    final sourceHeight = image.height.toDouble().clamp(1.0, double.infinity);
+    final widthScale = contentWidth / sourceWidth;
+    final heightScale = contentHeight / sourceHeight;
+    final scale = widthScale < 1.0 ? widthScale : 1.0;
+    final safeScale = (sourceHeight * scale > contentHeight)
+        ? heightScale
+        : scale;
+    return TextLine(
+      chars: const [],
+      lineHeight: sourceHeight * safeScale,
+      lineWidth: sourceWidth * safeScale,
+      startOffset: startOffset,
+      isImage: true,
+      imagePath: image.path,
+      imageWidth: sourceWidth * safeScale,
+      imageHeight: sourceHeight * safeScale,
+    );
   }
 
   List<TextParagraph> _splitParagraphs(String content) {
@@ -229,13 +288,15 @@ class PageProvider {
       }
       consecutiveEmpty = 0;
 
-      paragraphs.add(TextParagraph(
-        text: trimmed,
-        lines: [],
-        isTitle: isTitle,
-        titleLevel: isTitle ? _getTitleLevel(trimmed) : 0,
-        paragraphSpacing: spacing,
-      ));
+      paragraphs.add(
+        TextParagraph(
+          text: trimmed,
+          lines: [],
+          isTitle: isTitle,
+          titleLevel: isTitle ? _getTitleLevel(trimmed) : 0,
+          paragraphSpacing: spacing,
+        ),
+      );
     }
 
     return paragraphs;
@@ -267,7 +328,13 @@ class PageProvider {
     final chars = <TextChar>[];
     for (final char in title.split('')) {
       final charWidth = _measureChar(char, config.fontSize * 1.2);
-      chars.add(TextChar.fromChar(char, width: charWidth, height: config.fontSize * 1.2));
+      chars.add(
+        TextChar.fromChar(
+          char,
+          width: charWidth,
+          height: config.fontSize * 1.2,
+        ),
+      );
     }
 
     return TextLine(
@@ -278,10 +345,15 @@ class PageProvider {
     );
   }
 
-  List<TextLine> _paginateParagraph(TextParagraph paragraph, {int paragraphStartOffset = 0}) {
+  List<TextLine> _paginateParagraph(
+    TextParagraph paragraph, {
+    int paragraphStartOffset = 0,
+  }) {
     final lines = <TextLine>[];
     final text = paragraph.text;
-    final fontSize = paragraph.isTitle ? config.fontSize * 1.2 : config.fontSize;
+    final fontSize = paragraph.isTitle
+        ? config.fontSize * 1.2
+        : config.fontSize;
     final indent = config.enableIndent && !paragraph.isTitle ? '　　' : '';
     final globalOffset = paragraphStartOffset;
 
@@ -294,7 +366,9 @@ class PageProvider {
       for (int i = 0; i < indent.length; i++) {
         final char = indent[i];
         final charWidth = _measureChar(char, fontSize);
-        currentChars.add(TextChar.fromChar(char, width: charWidth, height: fontSize));
+        currentChars.add(
+          TextChar.fromChar(char, width: charWidth, height: fontSize),
+        );
         currentWidth += charWidth;
       }
     }
@@ -322,12 +396,15 @@ class PageProvider {
         }
       }
 
-      currentChars.add(TextChar.fromChar(char,
-        width: charWidth,
-        height: fontSize,
-        isBold: _isCharBold(globalOffset + i),
-        isItalic: _isCharItalic(globalOffset + i),
-      ));
+      currentChars.add(
+        TextChar.fromChar(
+          char,
+          width: charWidth,
+          height: fontSize,
+          isBold: _isCharBold(globalOffset + i),
+          isItalic: _isCharItalic(globalOffset + i),
+        ),
+      );
       currentWidth += charWidth;
     }
 
@@ -354,8 +431,11 @@ class PageProvider {
     double? width,
     int startOffset = 0,
   }) {
-    final double lineWidth = width ?? chars.fold<double>(0.0, (sum, c) => sum + c.width);
-    final lineHeight = isTitle ? config.actualLineHeight * 1.3 : config.actualLineHeight;
+    final double lineWidth =
+        width ?? chars.fold<double>(0.0, (sum, c) => sum + c.width);
+    final lineHeight = isTitle
+        ? config.actualLineHeight * 1.3
+        : config.actualLineHeight;
 
     return TextLine(
       chars: chars,
@@ -368,7 +448,12 @@ class PageProvider {
 
   static final Map<String, double> _charWidthCache = {};
 
-  double _measureChar(String char, double fontSize, {bool isBold = false, bool isItalic = false}) {
+  double _measureChar(
+    String char,
+    double fontSize, {
+    bool isBold = false,
+    bool isItalic = false,
+  }) {
     final code = char.codeUnitAt(0);
     if (code >= 0x4E00 && code <= 0x9FFF) {
       return fontSize;
@@ -381,8 +466,8 @@ class PageProvider {
     }
     final effectiveBold = isBold || config.fontBold;
     final effectiveItalic = isItalic || config.fontItalic;
-    // ignore: unnecessary_brace_in_string_interps
-    final key = '${code}_${fontSize}_${config.fontFamily}_${config.letterSpacing}_${effectiveBold}_${effectiveItalic}';
+    final key =
+        '${code}_${fontSize}_${config.fontFamily}_${config.letterSpacing}_${effectiveBold}_$effectiveItalic';
     return _charWidthCache.putIfAbsent(key, () {
       final textPainter = TextPainter(
         text: TextSpan(

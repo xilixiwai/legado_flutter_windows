@@ -29,8 +29,8 @@ class BookshelfProvider extends ChangeNotifier {
   List<Book> _allBooks = []; // 全量书籍缓存
   List<BookGroup> _groups = [];
   int _selectedGroupId = BookGroup.idAll;
-  // 默认保持“最近加入优先”，新导入的本地书籍不会被未阅读的旧书压到后面。
-  BookshelfSort _sortBy = BookshelfSort.lastAdded;
+  // 默认按最近活跃排序：已阅读书籍按最近阅读时间，新书按添加时间。
+  BookshelfSort _sortBy = BookshelfSort.lastRead;
   BookshelfView _viewMode = BookshelfView.grid;
   bool _isLoading = false;
   bool _isRefreshing = false;
@@ -44,6 +44,7 @@ class BookshelfProvider extends ChangeNotifier {
   Future<void>? _loadBooksTask;
   bool _reloadAfterCurrentLoad = false;
   bool _isBookshelfVisible = false; // 书架页面是否可见
+  bool _sortWasExplicitlySet = false;
 
   BookshelfProvider(this._database) {
     _bookDao = BookDao(_database);
@@ -398,7 +399,19 @@ class BookshelfProvider extends ChangeNotifier {
         case BookshelfSort.manual:
           return a.order.compareTo(b.order);
         case BookshelfSort.lastRead:
-          return b.durChapterTime.compareTo(a.durChapterTime);
+          final bAdded = b.lastCheckTime > b.syncTime
+              ? b.lastCheckTime
+              : b.syncTime;
+          final aAdded = a.lastCheckTime > a.syncTime
+              ? a.lastCheckTime
+              : a.syncTime;
+          final bActive = b.durChapterTime > bAdded ? b.durChapterTime : bAdded;
+          final aActive = a.durChapterTime > aAdded ? a.durChapterTime : aAdded;
+          final activeResult = bActive.compareTo(aActive);
+          if (activeResult != 0) return activeResult;
+          final readResult = b.durChapterTime.compareTo(a.durChapterTime);
+          if (readResult != 0) return readResult;
+          return b.bookUrl.compareTo(a.bookUrl);
         case BookshelfSort.lastAdded:
           final bAdded = b.lastCheckTime > 0 ? b.lastCheckTime : b.syncTime;
           final aAdded = a.lastCheckTime > 0 ? a.lastCheckTime : a.syncTime;
@@ -469,6 +482,7 @@ class BookshelfProvider extends ChangeNotifier {
 
   static const _keyViewMode = 'bookshelf_view_mode';
   static const _keyGridColumnCount = 'bookshelf_grid_columns';
+  static const _keySortMode = 'bookshelf_sort_mode';
 
   Future<void> _loadSettings() async {
     try {
@@ -478,6 +492,14 @@ class BookshelfProvider extends ChangeNotifier {
         _viewMode = BookshelfView.values[viewModeIndex];
       }
       _gridColumnCount = (prefs.getInt(_keyGridColumnCount) ?? 4).clamp(3, 10);
+      final sortIndex =
+          prefs.getInt(_keySortMode) ?? BookshelfSort.lastRead.index;
+      if (!_sortWasExplicitlySet &&
+          sortIndex >= 0 &&
+          sortIndex < BookshelfSort.values.length) {
+        _sortBy = BookshelfSort.values[sortIndex];
+        _applySorting();
+      }
       notifyListeners();
     } catch (_) {}
   }
@@ -487,6 +509,7 @@ class BookshelfProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_keyViewMode, _viewMode.index);
       await prefs.setInt(_keyGridColumnCount, _gridColumnCount);
+      await prefs.setInt(_keySortMode, _sortBy.index);
     } catch (_) {}
   }
 
@@ -526,10 +549,12 @@ class BookshelfProvider extends ChangeNotifier {
     );
   }
 
-  void setSortBy(BookshelfSort sort) {
+  Future<void> setSortBy(BookshelfSort sort) async {
+    _sortWasExplicitlySet = true;
     _sortBy = sort;
     _applySorting();
     notifyListeners();
+    await _saveSettings();
   }
 
   void setViewMode(BookshelfView mode) {

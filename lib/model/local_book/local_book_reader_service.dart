@@ -7,6 +7,7 @@ import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
 import '../../utils/path_utils.dart';
 import 'txt_parser.dart';
+import 'epub_content_marker.dart';
 import 'epub_parser.dart';
 
 class ChapterInfo {
@@ -197,7 +198,10 @@ class LocalBookReaderService {
       final cacheFile = File(PathUtils.getEpubCachePath(book.bookUrl));
       if (!await cacheFile.exists()) return null;
       final content = await cacheFile.readAsString();
-      final markerOffset = content.indexOf(anchorMarker);
+      final requestedTarget = EpubAnchorMarker.tryParsePrefix(anchorMarker);
+      final markerOffset = requestedTarget == null
+          ? content.indexOf(anchorMarker)
+          : _findEpubAnchorOffset(content, requestedTarget);
       if (markerOffset < 0) return null;
 
       for (var i = 0; i < chapters.length; i++) {
@@ -212,6 +216,20 @@ class LocalBookReaderService {
       LogHelper.warning('[EPUB] 定位脚注所属章节失败', error: e);
       return null;
     }
+  }
+
+  int _findEpubAnchorOffset(String content, String requestedTarget) {
+    final markerPattern = RegExp(
+      r'\[\[LEGADO_EPUB_ANCHOR\|([^\]]+)\]\]',
+    );
+    for (final match in markerPattern.allMatches(content)) {
+      final storedTarget = EpubAnchorMarker.tryParsePrefix(match.group(0)!);
+      if (storedTarget != null &&
+          EpubAnchorMarker.matchesTarget(storedTarget, requestedTarget)) {
+        return match.start;
+      }
+    }
+    return -1;
   }
 
   Future<void> saveChaptersToDb(

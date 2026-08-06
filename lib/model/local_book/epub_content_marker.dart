@@ -148,6 +148,56 @@ class EpubAnchorMarker {
     final end = value.indexOf(_suffix, _prefix.length);
     return end < 0 ? 0 : end + _suffix.length;
   }
+
+  /// 比较正文中的锚点键和链接目标。
+  ///
+  /// 部分 EPUB 的链接使用相对包根路径，而正文解析时使用带 OPF 目录的
+  /// 完整路径（或反过来）。片段 id 仍然是精确匹配，路径则允许一方是
+  /// 另一方的目录后缀，避免这类合法的路径表示差异导致脚注无法跳转。
+  static bool matchesTarget(String storedKey, String requestedTarget) {
+    final stored = _splitTarget(storedKey);
+    final requested = _splitTarget(requestedTarget);
+    if (stored.fragment != requested.fragment ||
+        stored.fragment.isEmpty ||
+        requested.fragment.isEmpty) {
+      return false;
+    }
+    if (stored.path == requested.path) return true;
+    return stored.path.endsWith('/${requested.path}') ||
+        requested.path.endsWith('/${stored.path}');
+  }
+
+  static ({String path, String fragment}) _splitTarget(String value) {
+    final decoded = _decode(value.trim());
+    final separator = decoded.lastIndexOf('#');
+    final rawPath = separator < 0 ? decoded : decoded.substring(0, separator);
+    final rawFragment = separator < 0 ? '' : decoded.substring(separator + 1);
+    return (
+      path: _normalizePath(rawPath),
+      fragment: rawFragment,
+    );
+  }
+
+  static String _normalizePath(String value) {
+    final parts = <String>[];
+    for (final part in value.replaceAll('\\', '/').split('/')) {
+      if (part.isEmpty || part == '.') continue;
+      if (part == '..') {
+        if (parts.isNotEmpty) parts.removeLast();
+        continue;
+      }
+      parts.add(part);
+    }
+    return parts.join('/').toLowerCase();
+  }
+
+  static String _decode(String value) {
+    try {
+      return Uri.decodeComponent(value);
+    } catch (_) {
+      return value;
+    }
+  }
 }
 
 class EpubLinkMarker {

@@ -3074,7 +3074,11 @@ class _ReadPageState extends State<ReadPage> {
 
   int? _findEpubAnchorPage(String target) {
     for (var i = 0; i < _pages.length; i++) {
-      if (_pages[i].anchorIds.contains(target)) return i;
+      if (_pages[i].anchorIds.any(
+        (anchor) => EpubAnchorMarker.matchesTarget(anchor, target),
+      )) {
+        return i;
+      }
     }
     return null;
   }

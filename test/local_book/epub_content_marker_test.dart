@@ -36,4 +36,14 @@ void main() {
       '${EpubParagraphMarker.encode('left', '约束正文')}',
     );
   });
+
+  test('锚点路径允许包根目录前缀差异', () {
+    expect(
+      EpubAnchorMarker.matchesTarget(
+        'OPS/text/part0004.html#3Q280-abc',
+        'text/part0004.html#3Q280-abc',
+      ),
+      isTrue,
+    );
+  });
 }

@@ -22,9 +22,10 @@ void main() {
           linkTarget: target,
           isSuperscript: true,
         ),
+        TextChar.fromChar('后', width: 20, height: 20),
       ],
       lineHeight: 40,
-      lineWidth: 54,
+      lineWidth: 74,
       alignment: TextLineAlignment.center,
       isParagraphEnd: true,
       isEpubStyled: true,
@@ -59,7 +60,9 @@ void main() {
     final topLeft = tester.getTopLeft(find.byType(ReadView));
     final viewWidth = tester.getSize(find.byType(ReadView)).width;
     final lineStartX = 20 + (viewWidth - 40 - line.lineWidth) / 2;
-    await tester.tapAt(topLeft + Offset(lineStartX + 47, 35));
+    // 点击位置已经超过脚注字符本身的 54px 右边界，但仍位于绘制出的
+    // 圆角标记内，不能误判为后面的普通文字。
+    await tester.tapAt(topLeft + Offset(lineStartX + 58, 35));
     await tester.pump();
 
     expect(tappedTarget, target);

@@ -3,8 +3,66 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../page_entities/read_config.dart';
+import '../page_entities/text_char.dart';
 import '../page_entities/text_line.dart';
 import '../page_entities/text_page.dart';
+
+class SuperscriptLinkRun {
+  final List<TextChar> chars;
+  final double startX;
+  final double width;
+
+  const SuperscriptLinkRun({
+    required this.chars,
+    required this.startX,
+    required this.width,
+  });
+
+  String get text => chars.map((char) => char.char).join();
+}
+
+const double superscriptLinkLeadingGap = 2.5;
+const double superscriptLinkTrailingHitSlop = 8;
+
+/// 将同一个 EPUB 脚注链接的连续字符合并为一个绘制单元。
+///
+/// 多位脚注编号（如 33）应绘制成一个椭圆标记，而不是为每个数字分别画圈。
+List<SuperscriptLinkRun> collectSuperscriptLinkRuns(List<TextChar> chars) {
+  final runs = <SuperscriptLinkRun>[];
+  var index = 0;
+  var currentX = 0.0;
+  while (index < chars.length) {
+    final char = chars[index];
+    if (!char.isLink || !char.isSuperscript) {
+      currentX += char.width;
+      index++;
+      continue;
+    }
+
+    final startX = currentX;
+    final runChars = <TextChar>[];
+    final target = char.linkTarget;
+    while (index < chars.length) {
+      final current = chars[index];
+      if (!current.isLink ||
+          !current.isSuperscript ||
+          current.linkTarget != target) {
+        break;
+      }
+      runChars.add(current);
+      currentX += current.width;
+      index++;
+    }
+    runs.add(
+      SuperscriptLinkRun(
+        chars: runChars,
+        startX: startX,
+        width: currentX - startX,
+      ),
+    );
+  }
+  return runs;
+}
 
 class TextPagePainter extends CustomPainter {
   final TextPage page;
@@ -334,17 +392,13 @@ class TextPagePainter extends CustomPainter {
     double y,
     double fontSize,
   ) {
-    var currentX = x;
-    for (final char in line.chars) {
-      if (!char.isLink || !char.isSuperscript) {
-        currentX += char.width;
-        continue;
-      }
+    for (final run in collectSuperscriptLinkRuns(line.chars)) {
+      final char = run.chars.first;
       final charFontSize = fontSize * 0.72;
       final drawY = y - fontSize * 0.12;
       final textPainter = TextPainter(
         text: TextSpan(
-          text: char.char,
+          text: run.text,
           style: TextStyle(
             fontSize: charFontSize,
             color: const Color(0xFFFF6B22),
@@ -361,16 +415,25 @@ class TextPagePainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
 
-      final diameter = char.width + 4 > charFontSize + 2
-          ? char.width + 4
-          : charFontSize + 2;
+      final markerHeight = textPainter.height + 2 > charFontSize + 1
+          ? textPainter.height + 2
+          : charFontSize + 1;
+      final markerWidth = textPainter.width + 4 > markerHeight
+          ? textPainter.width + 4
+          : markerHeight;
       final center = Offset(
-        currentX + char.width / 2,
+        x + run.startX + superscriptLinkLeadingGap + markerWidth / 2,
         drawY + textPainter.height / 2,
       );
-      canvas.drawCircle(
-        center,
-        diameter / 2,
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: center,
+            width: markerWidth,
+            height: markerHeight,
+          ),
+          Radius.circular(markerHeight / 2),
+        ),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1
@@ -383,7 +446,6 @@ class TextPagePainter extends CustomPainter {
           center.dy - textPainter.height / 2,
         ),
       );
-      currentX += char.width;
     }
   }
 

@@ -620,6 +620,17 @@ class _ReadViewState extends State<ReadView>
   String? _getLinkTargetAtPosition(TextLine line, double x, double lineStartX) {
     if (line.chars.isEmpty || line.lineWidth <= 0) return null;
     final relativeX = (x - lineStartX).clamp(0.0, line.lineWidth);
+
+    // 脚注气泡会比原始上标字符略宽，并向右留出视觉间距。先按实际气泡
+    // 覆盖范围命中，避免点击圆角标记右侧时落到后一个普通字符上。
+    for (final run in collectSuperscriptLinkRuns(line.chars)) {
+      final visualStart = run.startX;
+      final visualEnd = run.startX + run.width + superscriptLinkTrailingHitSlop;
+      if (relativeX >= visualStart && relativeX <= visualEnd) {
+        return run.chars.first.linkTarget;
+      }
+    }
+
     var currentX = 0.0;
     for (final char in line.chars) {
       currentX += char.width;

@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 5;
+  static const int cacheVersion = 6;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -781,18 +781,22 @@ class EpubParser extends BookFileParser {
             appendText('\n', alignment);
             return;
           }
+          final anchorId = node.attributes['id'] ?? node.attributes['name'];
           if (blockTags.contains(tag)) {
             flushBlock();
-            final anchorId = node.attributes['id'] ?? node.attributes['name'];
-            if (anchorId != null && anchorId.trim().isNotEmpty) {
-              appendText(
-                EpubAnchorMarker.encode(
-                  anchorId.trim(),
-                  documentPath: documentPath,
-                ),
-                alignment,
-              );
-            }
+          }
+          // EPUB 的脚注目标经常写成 <a id="fn1"></a> 或把 id 放在
+          // span 等行内元素上。旧实现只记录块级元素的 id，点击这类脚注时
+          // 会出现“未找到内部链接锚点”。锚点本身不参与显示，因此可安全地
+          // 插入当前文本流，并在分页前剥离。
+          if (anchorId != null && anchorId.trim().isNotEmpty) {
+            appendText(
+              EpubAnchorMarker.encode(
+                anchorId.trim(),
+                documentPath: documentPath,
+              ),
+              alignment,
+            );
           }
           if (tag == 'a') {
             final target = _resolveInternalLinkTarget(

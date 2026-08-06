@@ -452,7 +452,12 @@ class PageProvider {
     for (final line in content.split('\n')) {
       final block = EpubParagraphMarker.tryParse(line);
       final text = block?.text ?? line;
-      result.add(EpubAnchorMarker.tryParsePrefix(text));
+      final markerStart = text.indexOf('[[LEGADO_EPUB_ANCHOR|');
+      result.add(
+        markerStart < 0
+            ? null
+            : EpubAnchorMarker.tryParsePrefix(text.substring(markerStart)),
+      );
     }
     return result;
   }

@@ -148,4 +148,26 @@ void main() {
       isNot(contains('LEGADO_EPUB')),
     );
   });
+
+  test('EPUB 行内锚点会保留到目标段落所在页面', () {
+    const target = 'OEBPS/chapter1.xhtml#inline-note';
+    final provider = PageProvider(
+      config: const ReadConfig(enableIndent: false, paragraphSpacing: 0),
+      pageWidth: 420,
+      pageHeight: 800,
+    );
+    final pages = provider.paginate(
+      content: EpubParagraphMarker.encode(
+        'left',
+        '脚注前缀${EpubAnchorMarker.encode('inline-note', documentPath: 'OEBPS/chapter1.xhtml')}脚注正文',
+      ),
+      chapterIndex: 0,
+    );
+
+    expect(pages.any((page) => page.anchorIds.contains(target)), isTrue);
+    expect(
+      pages.expand((page) => page.lines).map((line) => line.lineText).join(),
+      '脚注前缀脚注正文',
+    );
+  });
 }

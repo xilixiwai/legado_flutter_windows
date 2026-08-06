@@ -58,7 +58,8 @@ void main() {
               '<body><h1>第一章</h1>'
               '<p class="center-block">第一章正文。'
               '<a epub:type="noteref" href="#fn1">注</a></p>'
-              '<aside id="fn1" epub:type="footnote"><p>脚注正文</p></aside>'
+              '<aside epub:type="footnote"><p>脚注前缀'
+              '<a id="fn1"></a>脚注正文</p></aside>'
               '</body></html>',
         ),
       )
@@ -109,6 +110,7 @@ void main() {
       await File(cachePath).readAsString(),
       contains('[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter1.xhtml%23fn1]]'),
     );
+    expect(await File(cachePath).readAsString(), contains('脚注前缀'));
     expect(await File(cachePath).readAsString(), contains('脚注正文'));
     expect(
       await EpubParser.isCacheValid(epubFile, result.book.bookUrl),

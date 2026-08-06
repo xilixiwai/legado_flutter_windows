@@ -71,8 +71,11 @@ void main() {
               '<body><h1>第一章</h1>'
               '<p class="center-block">第一章正文。'
               '<a epub:type="noteref" href="#fn1">注</a></p>'
+              '<p>图片脚注前<a class="footnote" href="#fn2">'
+              '<img src="../Images/note.png" alt="" /></a>图片脚注后</p>'
               '<aside epub:type="footnote"><p>脚注前缀'
-              '<a id="fn1"></a>脚注正文</p></aside>'
+              '<a id="fn1"></a>脚注正文</p>'
+              '<p id="fn2">图片脚注正文</p></aside>'
               '</body></html>',
         ),
       )
@@ -118,6 +121,16 @@ void main() {
     expect(
       await File(cachePath).readAsString(),
       contains('[[LEGADO_EPUB_LINK|OEBPS%2Fchapter1.xhtml%23fn1|1]]注'),
+    );
+    expect(
+      await File(cachePath).readAsString(),
+      contains(
+        '图片脚注前[[LEGADO_EPUB_LINK|OEBPS%2Fchapter1.xhtml%23fn2|1]]注[[/LEGADO_EPUB_LINK]]图片脚注后',
+      ),
+    );
+    expect(
+      await File(cachePath).readAsString(),
+      isNot(contains('LEGADO_EPUB_IMAGE')),
     );
     expect(
       await File(cachePath).readAsString(),

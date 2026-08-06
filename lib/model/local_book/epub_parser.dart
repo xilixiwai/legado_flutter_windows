@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 9;
+  static const int cacheVersion = 10;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -779,6 +779,14 @@ class EpubParser extends BookFileParser {
         if (node is dom.Element) {
           final tag = node.localName?.toLowerCase() ?? '';
           if (tag == 'img' || tag == 'image') {
+            if (superscript) {
+              // 很多中文 EPUB 使用 <a class="footnote"><img
+              // src="note.png"></a> 表示行内脚注。把这种小图当成整行图片
+              // 会拆断段落且丢失点击目标；阅读器统一显示为可点击“注”号。
+              final alt = node.attributes['alt']?.trim() ?? '';
+              appendText(alt.isEmpty ? '注' : alt, inheritedAlignment);
+              return;
+            }
             final source =
                 node.attributes['src'] ??
                 node.attributes['xlink:href'] ??
@@ -884,8 +892,21 @@ class EpubParser extends BookFileParser {
                 '')
             .toLowerCase();
     final classes = element.classes.map((value) => value.toLowerCase());
+    final tag = element.localName?.toLowerCase();
+    final href = element.attributes['href']?.trim() ?? '';
+    final isFootnoteAnchor =
+        tag == 'a' &&
+        href.isNotEmpty &&
+        classes.any(
+          (value) =>
+              value == 'footnote' ||
+              value == 'foot-note' ||
+              value == 'note-ref' ||
+              value == 'note-link',
+        );
     return type.split(RegExp(r'\s+')).contains('noteref') ||
         type.contains('doc-noteref') ||
+        isFootnoteAnchor ||
         classes.any(
           (value) =>
               value == 'noteref' ||

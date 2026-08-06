@@ -436,31 +436,43 @@ class TextPagePainter extends CustomPainter {
         runEnd++;
       }
       final runChars = line.chars.sublist(index, runEnd);
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: runChars.map((item) => item.char).join(),
-          style: TextStyle(
-            fontSize: styleSuperscript ? fontSize * 0.72 : fontSize,
-            color: char.isLink
-                ? const Color(0xFFFF6B22)
-                : config.effectiveTextColor,
-            fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
-            letterSpacing: config.letterSpacing,
-            fontWeight: (char.isBold || config.fontBold)
-                ? FontWeight.bold
-                : FontWeight.normal,
-            fontStyle: (char.isItalic || config.fontItalic)
-                ? FontStyle.italic
-                : FontStyle.normal,
-            decoration: char.isLink ? TextDecoration.underline : null,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      textPainter.paint(canvas, Offset(currentX, y));
-      currentX += runChars.fold<double>(0, (sum, item) => sum + item.width);
+      currentX += _drawTextCharRun(canvas, runChars, currentX, y, fontSize);
       index = runEnd;
     }
+  }
+
+  double _drawTextCharRun(
+    Canvas canvas,
+    List<TextChar> chars,
+    double x,
+    double y,
+    double fontSize,
+  ) {
+    if (chars.isEmpty) return 0;
+    final style = chars.first;
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: chars.map((item) => item.char).join(),
+        style: TextStyle(
+          fontSize: style.isSuperscript ? fontSize * 0.72 : fontSize,
+          color: style.isLink
+              ? const Color(0xFFFF6B22)
+              : config.effectiveTextColor,
+          fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
+          letterSpacing: config.letterSpacing,
+          fontWeight: (style.isBold || config.fontBold)
+              ? FontWeight.bold
+              : FontWeight.normal,
+          fontStyle: (style.isItalic || config.fontItalic)
+              ? FontStyle.italic
+              : FontStyle.normal,
+          decoration: style.isLink ? TextDecoration.underline : null,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    textPainter.paint(canvas, Offset(x, y));
+    return chars.fold<double>(0, (sum, item) => sum + item.width);
   }
 
   void _drawSuperscriptLinkRunAt(
@@ -648,23 +660,31 @@ class TextPagePainter extends CustomPainter {
       }
       if (char.isSpace) {
         currentX += char.width + extraSpacePerWord;
+        index++;
       } else {
-        _drawSingleChar(
+        final runStart = index;
+        var runEnd = index + 1;
+        while (runEnd < line.chars.length) {
+          final next = line.chars[runEnd];
+          if (next.isSpace || next.isLink && next.isSuperscript) break;
+          if (next.isBold != char.isBold ||
+              next.isItalic != char.isItalic ||
+              next.isLink != char.isLink ||
+              next.isSuperscript != char.isSuperscript) {
+            break;
+          }
+          runEnd++;
+        }
+        final runChars = line.chars.sublist(runStart, runEnd);
+        currentX += _drawTextCharRun(
           canvas,
-          char.char,
+          runChars,
           currentX,
           y,
-          char.isSuperscript ? config.fontSize * 0.72 : config.fontSize,
-          isBold: char.isBold,
-          isItalic: char.isItalic,
-          color: char.isLink
-              ? const Color(0xFFFF6B22)
-              : config.effectiveTextColor,
-          decoration: char.isLink ? TextDecoration.underline : null,
+          config.fontSize,
         );
-        currentX += char.width;
+        index = runEnd;
       }
-      index++;
     }
   }
 

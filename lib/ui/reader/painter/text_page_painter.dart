@@ -142,8 +142,7 @@ class TextPagePainter extends CustomPainter {
     double y,
     double pageWidth,
   ) {
-    final lineWidth = line.lineWidth;
-    final x = (pageWidth - lineWidth) / 2;
+    final x = config.pagePaddingHorizontal;
     _drawLineText(canvas, line, x, y, config.fontSize * 1.2, true);
   }
 
@@ -158,7 +157,9 @@ class TextPagePainter extends CustomPainter {
     final contentWidth = pageWidth - config.pagePaddingHorizontal * 2;
     final lineWidth = line.lineWidth;
 
-    if (config.enableJustify && lineWidth < contentWidth) {
+    if (!line.isParagraphEnd &&
+        config.enableJustify &&
+        lineWidth < contentWidth) {
       _drawJustifiedLine(canvas, line, x, y, contentWidth);
     } else {
       _drawLineText(canvas, line, x, y, config.fontSize, false);

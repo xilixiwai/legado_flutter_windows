@@ -7,6 +7,7 @@ class TextLine {
   final double top;
   final int startOffset;
   final bool isTitle;
+  final bool isParagraphEnd;
   final bool isImage;
   final String? imagePath;
   final double imageWidth;
@@ -20,6 +21,7 @@ class TextLine {
     this.top = 0,
     this.startOffset = 0,
     this.isTitle = false,
+    this.isParagraphEnd = false,
     this.isImage = false,
     this.imagePath,
     this.imageWidth = 0,
@@ -40,6 +42,7 @@ class TextLine {
     double? top,
     int? startOffset,
     bool? isTitle,
+    bool? isParagraphEnd,
     bool? isImage,
     String? imagePath,
     double? imageWidth,
@@ -53,6 +56,7 @@ class TextLine {
       top: top ?? this.top,
       startOffset: startOffset ?? this.startOffset,
       isTitle: isTitle ?? this.isTitle,
+      isParagraphEnd: isParagraphEnd ?? this.isParagraphEnd,
       isImage: isImage ?? this.isImage,
       imagePath: imagePath ?? this.imagePath,
       imageWidth: imageWidth ?? this.imageWidth,

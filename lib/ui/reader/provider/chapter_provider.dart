@@ -169,10 +169,13 @@ class PageProvider {
 
     // 添加标题行
     if (chapterTitle.isNotEmpty) {
-      final titleLine = _createTitleLine(chapterTitle);
-      currentLines.add(titleLine);
-      currentHeight +=
-          titleLine.lineHeight + config.paragraphSpacing * config.fontSize;
+      final titleLines = _paginateTitle(chapterTitle);
+      currentLines.addAll(titleLines);
+      currentHeight += titleLines.fold<double>(
+        0,
+        (height, line) => height + line.lineHeight,
+      );
+      currentHeight += config.paragraphSpacing * config.fontSize;
     }
 
     int charOffset = 0;
@@ -182,6 +185,11 @@ class PageProvider {
           ? _paginateParagraph(paragraph, paragraphStartOffset: charOffset)
           : [_createImageLine(image, startOffset: charOffset)];
       charOffset += paragraph.text.length;
+
+      if (paragraphLines.isNotEmpty) {
+        paragraphLines[paragraphLines.length - 1] = paragraphLines.last
+            .copyWith(isParagraphEnd: true);
+      }
 
       // 设置段落首行的 topSpacing（渲染时会加上这段间距）
       if (paragraphLines.isNotEmpty && paragraph.paragraphSpacing > 0) {
@@ -252,6 +260,7 @@ class PageProvider {
       lineHeight: sourceHeight * safeScale,
       lineWidth: sourceWidth * safeScale,
       startOffset: startOffset,
+      isParagraphEnd: true,
       isImage: true,
       imagePath: image.path,
       imageWidth: sourceWidth * safeScale,
@@ -324,25 +333,31 @@ class PageProvider {
     return 3;
   }
 
-  TextLine _createTitleLine(String title) {
+  List<TextLine> _paginateTitle(String title) {
+    final lines = <TextLine>[];
     final chars = <TextChar>[];
-    for (final char in title.split('')) {
-      final charWidth = _measureChar(char, config.fontSize * 1.2);
-      chars.add(
-        TextChar.fromChar(
-          char,
-          width: charWidth,
-          height: config.fontSize * 1.2,
-        ),
+    final fontSize = config.fontSize * 1.2;
+    var width = 0.0;
+
+    void flush() {
+      if (chars.isEmpty) return;
+      lines.add(
+        _createLine(List<TextChar>.from(chars), fontSize, true, width: width),
       );
+      chars.clear();
+      width = 0;
     }
 
-    return TextLine(
-      chars: chars,
-      lineHeight: config.actualLineHeight * 1.3,
-      lineWidth: chars.fold(0.0, (sum, c) => sum + c.width),
-      isTitle: true,
-    );
+    for (final char in title.split('')) {
+      final charWidth = _measureChar(char, fontSize);
+      if (width + charWidth > contentWidth && chars.isNotEmpty) {
+        flush();
+      }
+      chars.add(TextChar.fromChar(char, width: charWidth, height: fontSize));
+      width += charWidth;
+    }
+    flush();
+    return lines;
   }
 
   List<TextLine> _paginateParagraph(

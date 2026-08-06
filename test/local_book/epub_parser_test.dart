@@ -125,12 +125,12 @@ void main() {
     );
     expect(
       await File(cachePath).readAsString(),
-      contains(
-        '[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter2.xhtml%23chapter2-root]]',
-      ),
+      contains('[[LEGADO_EPUB_ANCHOR|OEBPS%2Fchapter2.xhtml%23chapter2-root]]'),
     );
     expect(await File(cachePath).readAsString(), contains('脚注前缀'));
     expect(await File(cachePath).readAsString(), contains('脚注正文'));
+    final cachedContent = await File(cachePath).readAsString();
+    expect(cachedContent.split('第二章正文。').length - 1, 1);
     expect(
       await EpubParser.isCacheValid(epubFile, result.book.bookUrl),
       isTrue,

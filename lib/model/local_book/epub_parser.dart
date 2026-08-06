@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 7;
+  static const int cacheVersion = 8;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -631,9 +631,11 @@ class EpubParser extends BookFileParser {
       if (startFragmentId != null && startFragmentId.isNotEmpty) {
         final start = doc.getElementById(startFragmentId);
         if (start != null) {
-          final marker = start.outerHtml;
-          final index = html.indexOf(marker);
-          if (index >= 0) html = html.substring(index);
+          if (!identical(start, body)) {
+            final marker = start.outerHtml;
+            final index = html.indexOf(marker);
+            if (index >= 0) html = html.substring(index);
+          }
         }
       }
       if (endFragmentId != null &&
@@ -641,9 +643,15 @@ class EpubParser extends BookFileParser {
           endFragmentId != startFragmentId) {
         final end = doc.getElementById(endFragmentId);
         if (end != null) {
-          final marker = end.outerHtml;
-          final index = html.indexOf(marker);
-          if (index >= 0) html = html.substring(0, index);
+          if (identical(end, body)) {
+            // 下一个目录项指向下一个 XHTML 的 body 根节点时，当前文档到
+            // body 的范围为空，不能把整个下一个文档追加到当前章节。
+            html = '';
+          } else {
+            final marker = end.outerHtml;
+            final index = html.indexOf(marker);
+            if (index >= 0) html = html.substring(0, index);
+          }
         }
       }
       final bodyAnchorId = body.attributes['id'] ?? body.attributes['name'];

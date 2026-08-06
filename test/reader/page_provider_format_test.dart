@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/model/local_book/epub_content_marker.dart';
 import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
+import 'package:legado_windows/ui/reader/page_entities/text_line.dart';
 import 'package:legado_windows/ui/reader/provider/chapter_provider.dart';
 
 void main() {
@@ -80,6 +82,31 @@ void main() {
     expect(
       bodyLines.map((line) => line.lineText).join(),
       contains('第3节不是当前章节标题。'),
+    );
+  });
+
+  test('EPUB 段落对齐标记会传递到分页行', () {
+    final provider = PageProvider(
+      config: const ReadConfig(enableIndent: false, paragraphSpacing: 0),
+      pageWidth: 420,
+      pageHeight: 800,
+    );
+    final pages = provider.paginate(
+      content: [
+        EpubParagraphMarker.encode('right', '右对齐段落'),
+        EpubParagraphMarker.encode('center', '居中段落'),
+        EpubParagraphMarker.encode('justify', '两端对齐段落'),
+      ].join('\n'),
+      chapterIndex: 0,
+    );
+    final lines = pages.expand((page) => page.lines).toList();
+
+    expect(lines[0].alignment, TextLineAlignment.right);
+    expect(lines[1].alignment, TextLineAlignment.center);
+    expect(lines[2].alignment, TextLineAlignment.justify);
+    expect(
+      lines.map((line) => line.lineText).join(),
+      isNot(contains('LEGADO_EPUB')),
     );
   });
 }

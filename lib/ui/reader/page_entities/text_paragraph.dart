@@ -6,6 +6,9 @@ class TextParagraph {
   final bool isTitle;
   final int titleLevel;
   final double paragraphSpacing;
+  final TextLineAlignment alignment;
+  final int startOffset;
+  final bool isEpubStyled;
 
   const TextParagraph({
     required this.text,
@@ -13,6 +16,9 @@ class TextParagraph {
     this.isTitle = false,
     this.titleLevel = 0,
     this.paragraphSpacing = 0,
+    this.alignment = TextLineAlignment.left,
+    this.startOffset = 0,
+    this.isEpubStyled = false,
   });
 
   double get height => lines.fold(0.0, (sum, line) => sum + line.lineHeight);
@@ -23,6 +29,9 @@ class TextParagraph {
     bool? isTitle,
     int? titleLevel,
     double? paragraphSpacing,
+    TextLineAlignment? alignment,
+    int? startOffset,
+    bool? isEpubStyled,
   }) {
     return TextParagraph(
       text: text ?? this.text,
@@ -30,6 +39,9 @@ class TextParagraph {
       isTitle: isTitle ?? this.isTitle,
       titleLevel: titleLevel ?? this.titleLevel,
       paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
+      alignment: alignment ?? this.alignment,
+      startOffset: startOffset ?? this.startOffset,
+      isEpubStyled: isEpubStyled ?? this.isEpubStyled,
     );
   }
 }

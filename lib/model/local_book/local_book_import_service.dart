@@ -11,6 +11,7 @@ import '../../utils/logger.dart';
 class LocalBookImportService {
   final AppDatabase _db;
   late final BookDao _bookDao;
+  int _lastImportTime = 0;
 
   LocalBookImportService(this._db) {
     _bookDao = BookDao(_db);
@@ -117,6 +118,9 @@ class LocalBookImportService {
     final fileName = p.basenameWithoutExtension(file.path);
     final bookName = _extractBookNameFromFileName(fileName);
     final author = _extractAuthorFromFileName(fileName);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final addedAt = now <= _lastImportTime ? _lastImportTime + 1 : now;
+    _lastImportTime = addedAt;
 
     // 4. 创建书籍对象
     final bookUrl = '${AppConstants.localScheme}${file.path}';
@@ -126,6 +130,8 @@ class LocalBookImportService {
       originName: '本地书籍',
       name: bookName,
       author: author,
+      lastCheckTime: addedAt,
+      syncTime: addedAt,
     );
 
     // 5. 检查是否已添加

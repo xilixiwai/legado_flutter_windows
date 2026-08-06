@@ -34,6 +34,7 @@ void main() {
     <dc:creator>测试作者</dc:creator>
   </metadata>
   <manifest>
+    <item id="style" href="style.css" media-type="text/css"/>
     <item id="chapter1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>
     <item id="chapter2" href="chapter2.xhtml" media-type="application/xhtml+xml"/>
   </manifest>
@@ -46,14 +47,22 @@ void main() {
       )
       ..addFile(
         ArchiveFile.string(
+          'OEBPS/style.css',
+          '.right-block { text-align: right; }',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
           'OEBPS/chapter1.xhtml',
-          '<html><body><h1>第一章</h1><p>第一章正文。</p></body></html>',
+          '<html><head><style>.center-block { text-align: center; }</style></head>'
+              '<body><h1>第一章</h1><p class="center-block">第一章正文。</p></body></html>',
         ),
       )
       ..addFile(
         ArchiveFile.string(
           'OEBPS/chapter2.xhtml',
-          '<html><body><h1>第二章</h1><p>第二章正文。</p></body></html>',
+          '<html><head><link rel="stylesheet" href="style.css"/></head>'
+              '<body><h1>第二章</h1><p class="right-block">第二章正文。</p></body></html>',
         ),
       );
 
@@ -80,6 +89,14 @@ void main() {
     expect(result.chapters.map((chapter) => chapter.title), ['第一章', '第二章']);
     expect(await File(cachePath).exists(), isTrue);
     expect(await File(cachePath).readAsString(), contains('第一章正文。'));
+    expect(
+      await File(cachePath).readAsString(),
+      contains('[[LEGADO_EPUB_BLOCK|center]]第一章正文。'),
+    );
+    expect(
+      await File(cachePath).readAsString(),
+      contains('[[LEGADO_EPUB_BLOCK|right]]第二章正文。'),
+    );
     expect(
       await EpubParser.isCacheValid(epubFile, result.book.bookUrl),
       isTrue,

@@ -178,13 +178,21 @@ class PageProvider {
       currentHeight += config.paragraphSpacing * config.fontSize;
     }
 
-    int charOffset = 0;
     for (final paragraph in paragraphs) {
       final image = EpubImageMarker.tryParse(paragraph.text);
       final paragraphLines = image == null
-          ? _paginateParagraph(paragraph, paragraphStartOffset: charOffset)
-          : [_createImageLine(image, startOffset: charOffset)];
-      charOffset += paragraph.text.length;
+          ? _paginateParagraph(
+              paragraph,
+              paragraphStartOffset: paragraph.startOffset,
+            )
+          : [
+              _createImageLine(
+                image,
+                startOffset: paragraph.startOffset,
+                alignment: paragraph.alignment,
+                isEpubStyled: paragraph.isEpubStyled,
+              ),
+            ];
 
       if (paragraphLines.isNotEmpty) {
         paragraphLines[paragraphLines.length - 1] = paragraphLines.last
@@ -246,7 +254,12 @@ class PageProvider {
     return pages;
   }
 
-  TextLine _createImageLine(EpubImageMarker image, {required int startOffset}) {
+  TextLine _createImageLine(
+    EpubImageMarker image, {
+    required int startOffset,
+    TextLineAlignment alignment = TextLineAlignment.left,
+    bool isEpubStyled = false,
+  }) {
     final sourceWidth = image.width.toDouble().clamp(1.0, double.infinity);
     final sourceHeight = image.height.toDouble().clamp(1.0, double.infinity);
     final widthScale = contentWidth / sourceWidth;
@@ -265,7 +278,22 @@ class PageProvider {
       imagePath: image.path,
       imageWidth: sourceWidth * safeScale,
       imageHeight: sourceHeight * safeScale,
+      alignment: alignment,
+      isEpubStyled: isEpubStyled,
     );
+  }
+
+  TextLineAlignment _parseAlignment(String? alignment) {
+    switch (alignment) {
+      case 'center':
+        return TextLineAlignment.center;
+      case 'right':
+        return TextLineAlignment.right;
+      case 'justify':
+        return TextLineAlignment.justify;
+      default:
+        return TextLineAlignment.left;
+    }
   }
 
   List<TextParagraph> _splitParagraphs(String content) {
@@ -273,9 +301,18 @@ class PageProvider {
     final lines = content.split('\n');
     var consecutiveEmpty = 0;
     bool isFirst = true;
+    var sourceOffset = 0;
 
     for (final line in lines) {
-      final trimmed = line.trim();
+      final marker = EpubParagraphMarker.tryParse(line);
+      final rawText = marker?.text ?? line;
+      final trimmed = rawText.trim();
+      final trimOffset = rawText.indexOf(trimmed);
+      final textOffset =
+          sourceOffset +
+          (marker == null ? 0 : line.length - rawText.length) +
+          (trimOffset < 0 ? 0 : trimOffset);
+      sourceOffset += line.length + 1;
 
       if (trimmed.isEmpty) {
         consecutiveEmpty++;
@@ -304,6 +341,9 @@ class PageProvider {
           isTitle: false,
           titleLevel: 0,
           paragraphSpacing: spacing,
+          alignment: _parseAlignment(marker?.alignment),
+          startOffset: textOffset,
+          isEpubStyled: marker != null,
         ),
       );
     }
@@ -385,6 +425,8 @@ class PageProvider {
               currentChars,
               fontSize,
               paragraph.isTitle,
+              alignment: paragraph.alignment,
+              isEpubStyled: paragraph.isEpubStyled,
               width: currentWidth,
               startOffset: currentLineStartOffset,
             ),
@@ -414,6 +456,8 @@ class PageProvider {
           currentChars,
           fontSize,
           paragraph.isTitle,
+          alignment: paragraph.alignment,
+          isEpubStyled: paragraph.isEpubStyled,
           width: currentWidth,
           startOffset: currentLineStartOffset,
         ),
@@ -429,6 +473,8 @@ class PageProvider {
     bool isTitle, {
     double? width,
     int startOffset = 0,
+    TextLineAlignment alignment = TextLineAlignment.left,
+    bool isEpubStyled = false,
   }) {
     final double lineWidth =
         width ?? chars.fold<double>(0.0, (sum, c) => sum + c.width);
@@ -442,6 +488,8 @@ class PageProvider {
       lineWidth: lineWidth,
       startOffset: startOffset,
       isTitle: isTitle,
+      alignment: alignment,
+      isEpubStyled: isEpubStyled,
     );
   }
 

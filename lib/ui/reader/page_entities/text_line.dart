@@ -1,5 +1,7 @@
 import 'text_char.dart';
 
+enum TextLineAlignment { left, center, right, justify }
+
 class TextLine {
   final List<TextChar> chars;
   final double lineHeight;
@@ -13,6 +15,8 @@ class TextLine {
   final double imageWidth;
   final double imageHeight;
   final double topSpacing;
+  final TextLineAlignment alignment;
+  final bool isEpubStyled;
 
   const TextLine({
     required this.chars,
@@ -27,6 +31,8 @@ class TextLine {
     this.imageWidth = 0,
     this.imageHeight = 0,
     this.topSpacing = 0,
+    this.alignment = TextLineAlignment.left,
+    this.isEpubStyled = false,
   });
 
   String get lineText => chars.map((c) => c.char).join();
@@ -48,6 +54,8 @@ class TextLine {
     double? imageWidth,
     double? imageHeight,
     double? topSpacing,
+    TextLineAlignment? alignment,
+    bool? isEpubStyled,
   }) {
     return TextLine(
       chars: chars ?? this.chars,
@@ -62,6 +70,8 @@ class TextLine {
       imageWidth: imageWidth ?? this.imageWidth,
       imageHeight: imageHeight ?? this.imageHeight,
       topSpacing: topSpacing ?? this.topSpacing,
+      alignment: alignment ?? this.alignment,
+      isEpubStyled: isEpubStyled ?? this.isEpubStyled,
     );
   }
 

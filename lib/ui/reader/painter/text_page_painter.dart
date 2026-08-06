@@ -153,13 +153,23 @@ class TextPagePainter extends CustomPainter {
     double pageWidth,
     bool isCurrentLine,
   ) {
-    final x = config.pagePaddingHorizontal;
     final contentWidth = pageWidth - config.pagePaddingHorizontal * 2;
     final lineWidth = line.lineWidth;
+    final left = config.pagePaddingHorizontal;
+    final x = switch (line.alignment) {
+      TextLineAlignment.center =>
+        left + ((contentWidth - lineWidth).clamp(0.0, contentWidth) / 2),
+      TextLineAlignment.right =>
+        left + (contentWidth - lineWidth).clamp(0.0, contentWidth),
+      _ => left,
+    };
 
-    if (!line.isParagraphEnd &&
-        config.enableJustify &&
-        lineWidth < contentWidth) {
+    final shouldJustify =
+        line.alignment == TextLineAlignment.justify ||
+        (line.alignment == TextLineAlignment.left &&
+            !line.isEpubStyled &&
+            config.enableJustify);
+    if (!line.isParagraphEnd && shouldJustify && lineWidth < contentWidth) {
       _drawJustifiedLine(canvas, line, x, y, contentWidth);
     } else {
       _drawLineText(canvas, line, x, y, config.fontSize, false);

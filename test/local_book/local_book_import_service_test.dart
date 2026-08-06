@@ -30,4 +30,18 @@ void main() {
     expect(result, isNull);
     expect(await database.select(database.books).get(), isEmpty);
   });
+
+  test('导入本地书籍时记录新增时间', () async {
+    final file = File('${tempDir.path}${Platform.pathSeparator}新书.txt');
+    await file.writeAsString('第一章\n正文');
+
+    final result = await LocalBookImportService(database).addBookFromFile(file);
+
+    expect(result, isNotNull);
+    expect(result!.lastCheckTime, greaterThan(0));
+    expect(result.syncTime, result.lastCheckTime);
+    final saved = await database.select(database.books).getSingle();
+    expect(saved.lastCheckTime, result.lastCheckTime);
+    expect(saved.syncTime, result.syncTime);
+  });
 }

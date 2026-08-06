@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 3;
+  static const int cacheVersion = 4;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -103,11 +103,12 @@ class EpubParser extends BookFileParser {
     final bookUrl = '${AppConstants.localScheme}${file.path}';
     final package = await _openPackage(file);
     final images = await _extractImages(package.archive, bookUrl);
+    final styles = _EpubStyleResolver.fromArchive(package.archive);
 
     final tocEntries = _parseTableOfContents(package);
     final chapters = tocEntries.isNotEmpty
-        ? _buildChaptersFromToc(package, tocEntries, images)
-        : _buildChaptersFromSpine(package, images);
+        ? _buildChaptersFromToc(package, tocEntries, images, styles)
+        : _buildChaptersFromSpine(package, images, styles);
 
     if (chapters.isEmpty) {
       throw const FormatException('EPUB 未包含任何可阅读章节');
@@ -471,6 +472,7 @@ class EpubParser extends BookFileParser {
     _EpubPackage package,
     List<_TocEntry> entries,
     Map<String, _ExtractedImage> images,
+    _EpubStyleResolver styles,
   ) {
     final chapters = <_EpubChapter>[];
     final spinePaths = package.metadata.spineItems
@@ -488,6 +490,7 @@ class EpubParser extends BookFileParser {
           xhtml,
           documentPath: path,
           images: images,
+          styles: styles,
         );
         if (content.isEmpty) continue;
         chapters.add(
@@ -508,6 +511,7 @@ class EpubParser extends BookFileParser {
         current,
         next,
         images,
+        styles,
       );
       content = _removeDuplicateLeadingTitle(content, current.title);
       chapters.add(
@@ -529,6 +533,7 @@ class EpubParser extends BookFileParser {
     _TocEntry current,
     _TocEntry? next,
     Map<String, _ExtractedImage> images,
+    _EpubStyleResolver styles,
   ) {
     final currentIndex = spinePaths.indexOf(current.path);
     final nextIndex = next == null ? -1 : spinePaths.indexOf(next.path);
@@ -543,6 +548,7 @@ class EpubParser extends BookFileParser {
         endId,
         documentPath: path,
         images: images,
+        styles: styles,
       );
       if (text.isNotEmpty) parts.add(text);
     }
@@ -580,6 +586,7 @@ class EpubParser extends BookFileParser {
   List<_EpubChapter> _buildChaptersFromSpine(
     _EpubPackage package,
     Map<String, _ExtractedImage> images,
+    _EpubStyleResolver styles,
   ) {
     final chapters = <_EpubChapter>[];
     for (final item in package.metadata.spineItems) {
@@ -592,6 +599,7 @@ class EpubParser extends BookFileParser {
         xhtml,
         documentPath: item.path,
         images: images,
+        styles: styles,
       );
       if (content.isEmpty) continue;
       final title = _extractTitleFromXhtml(xhtml) ?? '第${chapters.length + 1}章';
@@ -611,8 +619,10 @@ class EpubParser extends BookFileParser {
     String? endFragmentId, {
     required String documentPath,
     required Map<String, _ExtractedImage> images,
+    required _EpubStyleResolver styles,
   }) {
     try {
+      final documentStyles = styles.withDocumentStyles(xhtml);
       final doc = _cleanHtmlDocument(xhtml);
       final body = doc.body;
       if (body == null) return '';
@@ -640,6 +650,7 @@ class EpubParser extends BookFileParser {
         '<body>$html</body>',
         documentPath: documentPath,
         images: images,
+        styles: documentStyles,
       );
     } catch (e) {
       LogHelper.warning('[EPUB] fragment 正文截取失败，回退完整文档', error: e);
@@ -647,6 +658,7 @@ class EpubParser extends BookFileParser {
         xhtml,
         documentPath: documentPath,
         images: images,
+        styles: styles.withDocumentStyles(xhtml),
       );
     }
   }
@@ -673,10 +685,11 @@ class EpubParser extends BookFileParser {
     String xhtml, {
     required String documentPath,
     required Map<String, _ExtractedImage> images,
+    required _EpubStyleResolver styles,
   }) {
     try {
+      final documentStyles = styles.withDocumentStyles(xhtml);
       final doc = _cleanHtmlDocument(xhtml);
-      final buffer = StringBuffer();
       const blockTags = {
         'p',
         'div',
@@ -691,15 +704,35 @@ class EpubParser extends BookFileParser {
         'li',
         'blockquote',
         'tr',
+        'td',
+        'th',
       };
+      final blocks = <String>[];
+      final buffer = StringBuffer();
+      var bufferAlignment = 'left';
 
-      void newline() {
-        if (buffer.isNotEmpty && !buffer.toString().endsWith('\n')) {
-          buffer.write('\n');
-        }
+      String normalize(String value) {
+        var result = HtmlUnescape().convert(value);
+        result = result.replaceAll(RegExp(r'[ \t\u00a0]+'), ' ');
+        result = result.replaceAll(RegExp(r' *\n *'), '\n');
+        return result.trim();
       }
 
-      void walkNode(dom.Node node) {
+      void flushBlock() {
+        final text = normalize(buffer.toString());
+        if (text.isNotEmpty) {
+          blocks.add(EpubParagraphMarker.encode(bufferAlignment, text));
+        }
+        buffer.clear();
+        bufferAlignment = 'left';
+      }
+
+      void appendText(String text, String alignment) {
+        if (buffer.isEmpty) bufferAlignment = alignment;
+        buffer.write(text);
+      }
+
+      void walkNode(dom.Node node, [String inheritedAlignment = 'left']) {
         if (node is dom.Element) {
           final tag = node.localName?.toLowerCase() ?? '';
           if (tag == 'img' || tag == 'image') {
@@ -711,38 +744,48 @@ class EpubParser extends BookFileParser {
               final archivePath = _resolveArchivePath(documentPath, source);
               final image = images[archivePath];
               if (image != null) {
-                newline();
-                buffer.write(
-                  EpubImageMarker.encode(
-                    path: image.path,
-                    width: image.width,
-                    height: image.height,
-                  ),
+                flushBlock();
+                final marker = EpubImageMarker.encode(
+                  path: image.path,
+                  width: image.width,
+                  height: image.height,
                 );
-                newline();
+                blocks.add(
+                  inheritedAlignment == 'left'
+                      ? marker
+                      : EpubParagraphMarker.encode(inheritedAlignment, marker),
+                );
               }
             }
             return;
           }
-          if (blockTags.contains(tag) || tag == 'br') newline();
-          for (final child in node.nodes) {
-            walkNode(child);
+          final alignment = documentStyles.alignmentFor(
+            node,
+            inheritedAlignment,
+          );
+          if (tag == 'br') {
+            appendText('\n', alignment);
+            return;
           }
-          if (blockTags.contains(tag)) newline();
+          if (blockTags.contains(tag)) flushBlock();
+          for (final child in node.nodes) {
+            walkNode(child, alignment);
+          }
+          if (blockTags.contains(tag)) flushBlock();
         } else if (node is dom.Text && node.text.isNotEmpty) {
-          buffer.write(node.text);
+          appendText(node.text, inheritedAlignment);
         }
       }
 
-      for (final node in doc.body?.nodes ?? const <dom.Node>[]) {
-        walkNode(node);
+      final body = doc.body;
+      final bodyAlignment = body == null
+          ? 'left'
+          : documentStyles.alignmentFor(body, 'left');
+      for (final node in body?.nodes ?? const <dom.Node>[]) {
+        walkNode(node, bodyAlignment);
       }
-
-      var result = HtmlUnescape().convert(buffer.toString());
-      result = result.replaceAll(RegExp(r'[ \t\u00a0]+'), ' ');
-      result = result.replaceAll(RegExp(r' *\n *'), '\n');
-      result = result.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
-      return result;
+      flushBlock();
+      return blocks.join('\n');
     } catch (e) {
       LogHelper.error('[EPUB] HTML 转文本失败', error: e);
       return '';
@@ -766,7 +809,8 @@ class EpubParser extends BookFileParser {
     var matchedLineCount = 0;
     var combined = '';
     for (var i = 0; i < lines.length && i < 4; i++) {
-      final line = _normalizeText(lines[i]);
+      final marker = EpubParagraphMarker.tryParse(lines[i]);
+      final line = _normalizeText(marker?.text ?? lines[i]);
       if (line.isEmpty) continue;
       combined += line;
       if (combined == normalizedTitle) {
@@ -973,6 +1017,186 @@ class _EpubPackage {
   final _OpfMetadata metadata;
 
   const _EpubPackage({required this.archive, required this.metadata});
+}
+
+class _EpubStyleResolver {
+  final List<_EpubCssRule> _rules;
+
+  const _EpubStyleResolver(this._rules);
+
+  factory _EpubStyleResolver.fromArchive(Archive archive) {
+    final rules = <_EpubCssRule>[];
+    for (final entry in archive.files) {
+      if (!entry.isFile ||
+          p.posix.extension(entry.name).toLowerCase() != '.css') {
+        continue;
+      }
+      final content = entry.content;
+      if (content is! List<int>) continue;
+      rules.addAll(
+        _parseCss(
+          utf8.decode(content, allowMalformed: true),
+          startOrder: rules.length,
+        ),
+      );
+    }
+    return _EpubStyleResolver(rules);
+  }
+
+  _EpubStyleResolver withDocumentStyles(String xhtml) {
+    final doc = html_parser.parse(xhtml);
+    final embeddedCss = doc
+        .querySelectorAll('style')
+        .map((element) => element.text)
+        .where((text) => text.trim().isNotEmpty)
+        .join('\n');
+    if (embeddedCss.isEmpty) return this;
+    return _EpubStyleResolver([
+      ..._rules,
+      ..._parseCss(embeddedCss, startOrder: _rules.length),
+    ]);
+  }
+
+  static List<_EpubCssRule> _parseCss(String css, {required int startOrder}) {
+    final rules = <_EpubCssRule>[];
+    final cleaned = css.replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
+    var order = startOrder;
+    for (final match in RegExp(
+      r'([^{}]+)\{([^{}]*)\}',
+      dotAll: true,
+    ).allMatches(cleaned)) {
+      final declaration = RegExp(
+        r'text-align\s*:\s*([\w-]+)',
+        caseSensitive: false,
+      ).firstMatch(match.group(2) ?? '');
+      final alignment = _normalizeAlignment(declaration?.group(1));
+      if (alignment == null) continue;
+      for (final selector in (match.group(1) ?? '').split(',')) {
+        final trimmed = selector.trim();
+        if (trimmed.isEmpty || trimmed.startsWith('@')) continue;
+        rules.add(
+          _EpubCssRule(
+            selector: trimmed,
+            alignment: alignment,
+            specificity: _specificity(trimmed),
+            order: order++,
+          ),
+        );
+      }
+    }
+    return rules;
+  }
+
+  String alignmentFor(dom.Element element, String inherited) {
+    final inline = _normalizeAlignment(
+      RegExp(
+        r'text-align\s*:\s*([\w-]+)',
+        caseSensitive: false,
+      ).firstMatch(element.attributes['style'] ?? '')?.group(1),
+    );
+    if (inline != null) return inline;
+
+    final attribute = _normalizeAlignment(element.attributes['align']);
+    if (attribute != null) return attribute;
+
+    _EpubCssRule? best;
+    for (final rule in _rules) {
+      if (!_matches(rule.selector, element)) continue;
+      if (best == null ||
+          rule.specificity > best.specificity ||
+          (rule.specificity == best.specificity && rule.order > best.order)) {
+        best = rule;
+      }
+    }
+    return best?.alignment ?? inherited;
+  }
+
+  static String? _normalizeAlignment(String? value) {
+    switch (value?.trim().toLowerCase()) {
+      case 'center':
+      case 'middle':
+        return 'center';
+      case 'right':
+      case 'end':
+        return 'right';
+      case 'justify':
+        return 'justify';
+      case 'left':
+      case 'start':
+        return 'left';
+    }
+    return null;
+  }
+
+  static int _specificity(String selector) {
+    final ids = RegExp(r'#[\w-]+').allMatches(selector).length;
+    final classes = RegExp(
+      r'\.[\w-]+|\[[^]]+\]|:[\w-]+',
+    ).allMatches(selector).length;
+    final tags = selector
+        .split(RegExp(r'[\s>+~]+'))
+        .where(
+          (part) =>
+              part.isNotEmpty &&
+              !part.startsWith('.') &&
+              !part.startsWith('#') &&
+              !part.startsWith(':') &&
+              part != '*',
+        )
+        .length;
+    return ids * 100 + classes * 10 + tags;
+  }
+
+  static bool _matches(String selector, dom.Element element) {
+    final simple = selector.trim();
+    if (simple.contains(',') || simple.contains('+') || simple.contains('~')) {
+      return false;
+    }
+    final parts = simple
+        .split(RegExp(r'\s+|>'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty || !_matchesSimple(parts.last, element)) return false;
+
+    dom.Element? ancestor = element.parent;
+    for (var i = parts.length - 2; i >= 0; i--) {
+      while (ancestor != null && !_matchesSimple(parts[i], ancestor)) {
+        ancestor = ancestor.parent;
+      }
+      if (ancestor == null) return false;
+      ancestor = ancestor.parent;
+    }
+    return true;
+  }
+
+  static bool _matchesSimple(String selector, dom.Element element) {
+    final token = selector.replaceAll(RegExp(r':[^.#\[]+(?:\([^)]*\))?'), '');
+    final tag = RegExp(r'^[a-zA-Z][\w-]*').firstMatch(token)?.group(0);
+    if (tag != null &&
+        tag.toLowerCase() != (element.localName ?? '').toLowerCase()) {
+      return false;
+    }
+    final id = RegExp(r'#([\w-]+)').firstMatch(token)?.group(1);
+    if (id != null && element.id != id) return false;
+    for (final classMatch in RegExp(r'\.([\w-]+)').allMatches(token)) {
+      if (!element.classes.contains(classMatch.group(1))) return false;
+    }
+    return true;
+  }
+}
+
+class _EpubCssRule {
+  final String selector;
+  final String alignment;
+  final int specificity;
+  final int order;
+
+  const _EpubCssRule({
+    required this.selector,
+    required this.alignment,
+    required this.specificity,
+    required this.order,
+  });
 }
 
 class _EpubChapter {

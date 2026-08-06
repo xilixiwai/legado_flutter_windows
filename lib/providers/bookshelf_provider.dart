@@ -29,7 +29,8 @@ class BookshelfProvider extends ChangeNotifier {
   List<Book> _allBooks = []; // 全量书籍缓存
   List<BookGroup> _groups = [];
   int _selectedGroupId = BookGroup.idAll;
-  BookshelfSort _sortBy = BookshelfSort.lastRead;
+  // 默认保持“最近加入优先”，新导入的本地书籍不会被未阅读的旧书压到后面。
+  BookshelfSort _sortBy = BookshelfSort.lastAdded;
   BookshelfView _viewMode = BookshelfView.grid;
   bool _isLoading = false;
   bool _isRefreshing = false;
@@ -399,7 +400,10 @@ class BookshelfProvider extends ChangeNotifier {
         case BookshelfSort.lastRead:
           return b.durChapterTime.compareTo(a.durChapterTime);
         case BookshelfSort.lastAdded:
-          return b.lastCheckTime.compareTo(a.lastCheckTime);
+          final bAdded = b.lastCheckTime > 0 ? b.lastCheckTime : b.syncTime;
+          final aAdded = a.lastCheckTime > 0 ? a.lastCheckTime : a.syncTime;
+          final result = bAdded.compareTo(aAdded);
+          return result != 0 ? result : b.bookUrl.compareTo(a.bookUrl);
         case BookshelfSort.name:
           return a.name.compareTo(b.name);
       }

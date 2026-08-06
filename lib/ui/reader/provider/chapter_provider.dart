@@ -271,14 +271,17 @@ class PageProvider {
               paragraph,
               paragraphStartOffset: paragraph.startOffset,
             )
-          : [
-              _createImageLine(
-                image,
-                startOffset: paragraph.startOffset,
-                alignment: paragraph.alignment,
-                isEpubStyled: paragraph.isEpubStyled,
+          : _createImageLines(
+              image,
+              startOffset: paragraph.startOffset,
+              alignment: paragraph.alignment,
+              isEpubStyled: paragraph.isEpubStyled,
+              firstPageAvailableHeight: _imageFirstPageAvailableHeight(
+                currentLines: currentLines,
+                currentHeight: currentHeight,
+                paragraphSpacing: paragraph.paragraphSpacing,
               ),
-            ];
+            );
 
       if (paragraphLines.isNotEmpty) {
         paragraphLines[paragraphLines.length - 1] = paragraphLines.last
@@ -346,33 +349,71 @@ class PageProvider {
     return pages;
   }
 
-  TextLine _createImageLine(
+  double _imageFirstPageAvailableHeight({
+    required List<TextLine> currentLines,
+    required double currentHeight,
+    required double paragraphSpacing,
+  }) {
+    final available = contentHeight - currentHeight - paragraphSpacing;
+    final emptyPageAvailable = (contentHeight - paragraphSpacing).clamp(
+      1.0,
+      contentHeight,
+    );
+    if (currentLines.isEmpty) return emptyPageAvailable;
+
+    // Do not leave a tiny image fragment at the bottom of a page. A title or
+    // caption normally leaves enough room and should stay attached to the
+    // image; ordinary text with only a few pixels left starts the image on
+    // the next page instead.
+    final minimumFragmentHeight = config.actualLineHeight * 4;
+    return available >= minimumFragmentHeight ? available : emptyPageAvailable;
+  }
+
+  List<TextLine> _createImageLines(
     EpubImageMarker image, {
     required int startOffset,
     TextLineAlignment alignment = TextLineAlignment.left,
     bool isEpubStyled = false,
+    required double firstPageAvailableHeight,
   }) {
     final sourceWidth = image.width.toDouble().clamp(1.0, double.infinity);
     final sourceHeight = image.height.toDouble().clamp(1.0, double.infinity);
     final widthScale = contentWidth / sourceWidth;
-    final heightScale = contentHeight / sourceHeight;
     final scale = widthScale < 1.0 ? widthScale : 1.0;
-    final safeScale = (sourceHeight * scale > contentHeight)
-        ? heightScale
-        : scale;
-    return TextLine(
-      chars: const [],
-      lineHeight: sourceHeight * safeScale,
-      lineWidth: sourceWidth * safeScale,
-      startOffset: startOffset,
-      isParagraphEnd: true,
-      isImage: true,
-      imagePath: image.path,
-      imageWidth: sourceWidth * safeScale,
-      imageHeight: sourceHeight * safeScale,
-      alignment: alignment,
-      isEpubStyled: isEpubStyled,
-    );
+    final displayWidth = sourceWidth * scale;
+    final displayHeight = sourceHeight * scale;
+    final lines = <TextLine>[];
+    var sourceTop = 0.0;
+    var remainingHeight = displayHeight;
+    var availableHeight = firstPageAvailableHeight.clamp(1.0, contentHeight);
+
+    while (remainingHeight > 0.01) {
+      final sliceHeight = remainingHeight < availableHeight
+          ? remainingHeight
+          : availableHeight;
+      final sourceSliceHeight = sliceHeight / displayHeight;
+      lines.add(
+        TextLine(
+          chars: const [],
+          lineHeight: sliceHeight,
+          lineWidth: displayWidth,
+          startOffset: startOffset,
+          isParagraphEnd: false,
+          isImage: true,
+          imagePath: image.path,
+          imageWidth: displayWidth,
+          imageHeight: sliceHeight,
+          imageSourceTop: sourceTop,
+          imageSourceHeight: sourceSliceHeight,
+          alignment: alignment,
+          isEpubStyled: isEpubStyled,
+        ),
+      );
+      sourceTop += sourceSliceHeight;
+      remainingHeight -= sliceHeight;
+      availableHeight = contentHeight;
+    }
+    return lines;
   }
 
   TextLineAlignment _parseAlignment(String? alignment) {

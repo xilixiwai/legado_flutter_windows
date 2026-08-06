@@ -183,9 +183,17 @@ class TextPagePainter extends CustomPainter {
       return;
     }
     final x = (pageWidth - line.imageWidth) / 2;
+    final sourceTopFraction = line.imageSourceTop.clamp(0.0, 1.0);
+    final sourceHeightFraction = line.imageSourceHeight.clamp(
+      0.0,
+      1.0 - sourceTopFraction,
+    );
+    final sourceTop = image.height * sourceTopFraction;
+    final sourceHeight = image.height * sourceHeightFraction;
+    if (sourceHeight <= 0) return;
     canvas.drawImageRect(
       image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromLTWH(0, sourceTop, image.width.toDouble(), sourceHeight),
       Rect.fromLTWH(x, y, line.imageWidth, line.imageHeight),
       Paint()..filterQuality = FilterQuality.medium,
     );

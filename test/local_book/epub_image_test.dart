@@ -132,4 +132,46 @@ void main() {
       expect(imageLine.imageHeight, 100);
     },
   );
+
+  test(
+    'PageProvider keeps a long EPUB image attached to its caption and splits it',
+    () {
+      final marker = EpubImageMarker.encode(
+        path: r'C:\cache\table.jpg',
+        width: 1388,
+        height: 1500,
+      );
+      final provider = PageProvider(
+        config: const ReadConfig(),
+        pageWidth: 1743,
+        pageHeight: 921,
+      );
+
+      final pages = provider.paginate(
+        content:
+            '${EpubParagraphMarker.encode('center', '表1 成熟技术与破坏性技术')}\n'
+            '${EpubParagraphMarker.encode('center', marker)}',
+        chapterIndex: 0,
+      );
+      final imageLines = pages
+          .expand((page) => page.lines)
+          .where((line) => line.isImage)
+          .toList();
+
+      expect(pages, hasLength(2));
+      expect(pages.first.lines.first.lineText, endsWith('表1 成熟技术与破坏性技术'));
+      expect(pages.first.lines.any((line) => line.isImage), isTrue);
+      expect(imageLines, hasLength(2));
+      expect(imageLines.first.imageSourceTop, 0);
+      expect(imageLines.first.imageSourceHeight, inInclusiveRange(0.4, 0.7));
+      expect(
+        imageLines.last.imageSourceTop,
+        closeTo(imageLines.first.imageSourceHeight, 0.001),
+      );
+      expect(
+        imageLines.first.imageSourceHeight + imageLines.last.imageSourceHeight,
+        closeTo(1, 0.001),
+      );
+    },
+  );
 }

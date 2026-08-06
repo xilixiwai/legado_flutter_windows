@@ -20,6 +20,8 @@ import '../../data/dao/book_chapter_dao.dart';
 import '../../model/book_chapter_list.dart';
 import '../../model/local_book/local_book_reader_service.dart';
 import '../../model/local_book/txt_parser.dart';
+import '../../model/local_book/epub_parser.dart';
+import '../../utils/path_utils.dart';
 import '../../config/app_constants.dart';
 import '../../utils/logger.dart';
 import 'provider/chapter_provider.dart' as page;
@@ -59,6 +61,23 @@ Future<List<ChapterInfo>> _fullScanInIsolate(List<Object?> args) async {
   TextEncodingDecode.resetErrorFlags();
   final bookUrl = args[0] as String;
   final extraPatterns = (args[1] as List<dynamic>).cast<String>();
+  final filePath = bookUrl.replaceFirst(AppConstants.localScheme, '');
+
+  // EPUB 不是纯文本，不能交给 TXT 章节正则扫描。EPUB 的 spine 才是
+  // 可靠的阅读顺序，解析器同时负责生成正文缓存。
+  if (filePath.toLowerCase().endsWith('.epub')) {
+    final result = await EpubParser().parse(File(filePath));
+    return result.chapters
+        .map(
+          (c) => ChapterInfo(
+            title: c.title,
+            startByte: c.startIndex,
+            endByte: c.endIndex,
+          ),
+        )
+        .toList();
+  }
+
   final charsetName = args.length > 2 ? args[2] as String? : null;
   TextEncodingType? encoding;
   if (charsetName != null && charsetName.isNotEmpty) {
@@ -76,7 +95,6 @@ Future<List<ChapterInfo>> _fullScanInIsolate(List<Object?> args) async {
         ? TextEncodingType.latin1
         : null;
   }
-  final filePath = bookUrl.replaceFirst(AppConstants.localScheme, '');
   final offsets = await TxtParser.fullScanChapters(
     filePath,
     extraPatterns: extraPatterns,
@@ -117,6 +135,36 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
   final extraPatterns = (args[1] as List<dynamic>).cast<String>();
   final filePath = bookUrl.replaceFirst(AppConstants.localScheme, '');
   final file = File(filePath);
+
+  if (filePath.toLowerCase().endsWith('.epub')) {
+    final result = await EpubParser().parse(file);
+    final chapters = result.chapters
+        .map(
+          (c) => ChapterInfo(
+            title: c.title,
+            startByte: c.startIndex,
+            endByte: c.endIndex,
+          ),
+        )
+        .toList();
+    if (chapters.isEmpty) {
+      throw StateError('EPUB 未包含可阅读章节');
+    }
+
+    final cacheFile = File(PathUtils.getEpubCachePath(bookUrl));
+    final cachedContent = await cacheFile.readAsString();
+    final firstChapter = chapters.first;
+    var previewEnd = firstChapter.endByte;
+    final maxPreviewEnd = firstChapter.startByte + 102400;
+    if (previewEnd > maxPreviewEnd) previewEnd = maxPreviewEnd;
+    final preview = cachedContent.substring(
+      firstChapter.startByte,
+      previewEnd > cachedContent.length ? cachedContent.length : previewEnd,
+    );
+
+    return _QuickInitResult(chapters, preview, TextEncodingType.utf8);
+  }
+
   final fileSize = await file.length();
 
   final sampleRaf = await file.open(mode: FileMode.read);
@@ -741,7 +789,19 @@ class _ReadPageState extends State<ReadPage> {
         return;
       }
 
+      final isLocalEpub = widget.book.bookUrl.toLowerCase().endsWith('.epub');
       _chapters = await _readerService.getChaptersFromDb(widget.book);
+
+      // 旧版本曾把 EPUB 当作 TXT 扫描并把错误目录写入数据库。只要正式
+      // EPUB 缓存不存在，就丢弃这份旧目录，让快速初始化重新按 spine 解析。
+      if (isLocalEpub &&
+          _chapters.isNotEmpty &&
+          !await File(
+            PathUtils.getEpubCachePath(widget.book.bookUrl),
+          ).exists()) {
+        LogHelper.info('[Reader] EPUB 正文缓存不存在，忽略旧目录并重新解析');
+        _chapters = [];
+      }
 
       if (_chapters.isEmpty) {
         // 加载按书章节正则规则
@@ -784,6 +844,11 @@ class _ReadPageState extends State<ReadPage> {
           LogHelper.debug('[Reader] 首章 startByte: ${_chapters[0].startByte}');
         }
         _readerService.detectedEncoding = result.encoding;
+        if (isLocalEpub) {
+          // EPUB 快速初始化已经完成正式解析，立即持久化 spine 目录，
+          // 下次打开无需再次解压，也避免回到 TXT 的二进制扫描路径。
+          await _readerService.saveChaptersToDb(widget.book.bookUrl, _chapters);
+        }
         if (widget.book.charset == null || widget.book.charset!.isEmpty) {
           final bookDao = BookDao(db);
           final charsetName = result.encoding == TextEncodingType.utf8
@@ -800,7 +865,9 @@ class _ReadPageState extends State<ReadPage> {
           await bookDao.updateBookCharset(widget.book.bookUrl, charsetName);
           _currentCharset = charsetName;
         }
-        _needsBackgroundScan = _chapters.isNotEmpty;
+        // EPUB 在快速初始化阶段已经按 spine 完成解析并写入缓存；
+        // 再按 TXT 规则后台扫描会把 ZIP 二进制误判为章节，也会重复解压。
+        _needsBackgroundScan = _chapters.isNotEmpty && !isLocalEpub;
 
         // 记录快速扫描内容的起始偏移，用于后续匹配
         _quickScanStartByte = _chapters.isNotEmpty ? _chapters[0].startByte : 0;

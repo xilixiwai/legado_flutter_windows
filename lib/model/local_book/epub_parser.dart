@@ -19,6 +19,7 @@ class EpubParser extends BookFileParser {
   @override
   Future<LocalBookResult> parse(File file) async {
     LogHelper.info('[EPUB] 开始解析: ${file.path}');
+    final bookUrl = '${AppConstants.localScheme}${file.path}';
 
     final bytes = await file.readAsBytes();
     final archive = ZipDecoder().decodeBytes(bytes);
@@ -87,7 +88,10 @@ class EpubParser extends BookFileParser {
     final fullContent = buffer.toString();
 
     // 5. 保存到缓存文件（供 readChapterContent 使用）
-    final cachePath = PathUtils.getEpubCachePath(file.path);
+    // 缓存键必须和数据库中的 bookUrl 完全一致。
+    // 旧实现这里使用原始文件路径，而阅读器使用 local://文件路径读取，
+    // 两者的 hash 不同，导致 EPUB 已解析但正文缓存永远找不到。
+    final cachePath = PathUtils.getEpubCachePath(bookUrl);
     final cacheFile = File(cachePath);
     await cacheFile.parent.create(recursive: true);
     await cacheFile.writeAsString(fullContent, flush: true);
@@ -95,7 +99,7 @@ class EpubParser extends BookFileParser {
 
     // 6. 构建 Book 对象
     final book = Book(
-      bookUrl: 'local://${file.path}',
+      bookUrl: bookUrl,
       name: metadata.title ?? _basenameWithoutExt(file.path),
       author: metadata.author ?? '',
       coverUrl: null,

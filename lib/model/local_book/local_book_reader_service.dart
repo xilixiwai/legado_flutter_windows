@@ -189,7 +189,28 @@ class LocalBookReaderService {
   }) async {
     try {
       final cachePath = PathUtils.getEpubCachePath(book.bookUrl);
-      final cacheFile = File(cachePath);
+      var cacheFile = File(cachePath);
+
+      // 兼容修复前已经导入的书籍：旧版本用原始文件路径计算缓存 hash，
+      // 新版本用数据库中的 local:// bookUrl 计算。读取到旧缓存后立即迁移，
+      // 后续阅读和删除书籍都只需要维护统一的新路径。
+      if (!await cacheFile.exists()) {
+        final legacyPath = PathUtils.getEpubCachePath(
+          _getFilePath(book.bookUrl),
+        );
+        final legacyFile = File(legacyPath);
+        if (legacyPath != cachePath && await legacyFile.exists()) {
+          try {
+            await cacheFile.parent.create(recursive: true);
+            await legacyFile.copy(cachePath);
+            cacheFile = File(cachePath);
+            LogHelper.info('[EPUB] 已迁移旧缓存: $legacyPath -> $cachePath');
+          } catch (e) {
+            LogHelper.warning('[EPUB] 迁移旧缓存失败，继续读取旧路径', error: e);
+            cacheFile = legacyFile;
+          }
+        }
+      }
       if (!await cacheFile.exists()) {
         LogHelper.error('[EPUB] 缓存文件不存在: $cachePath');
         return 'EPUB 缓存文件不存在，请重新导入';

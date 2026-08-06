@@ -1,0 +1,80 @@
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/model/local_book/epub_parser.dart';
+import 'package:legado_windows/utils/path_utils.dart';
+
+void main() {
+  late File epubFile;
+  late String cachePath;
+
+  setUpAll(() async {
+    PathUtils.init();
+    PathUtils.usePrivateStorage(false);
+    await PathUtils.ensureDirectories();
+
+    final archive = Archive()
+      ..addFile(
+        ArchiveFile.string('META-INF/container.xml', '''<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>'''),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'OEBPS/content.opf',
+          '''<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>缓存键测试</dc:title>
+    <dc:creator>测试作者</dc:creator>
+  </metadata>
+  <manifest>
+    <item id="chapter1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="chapter2" href="chapter2.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="chapter1"/>
+    <itemref idref="chapter2"/>
+  </spine>
+</package>''',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'OEBPS/chapter1.xhtml',
+          '<html><body><h1>第一章</h1><p>第一章正文。</p></body></html>',
+        ),
+      )
+      ..addFile(
+        ArchiveFile.string(
+          'OEBPS/chapter2.xhtml',
+          '<html><body><h1>第二章</h1><p>第二章正文。</p></body></html>',
+        ),
+      );
+
+    epubFile = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}legado_epub_cache_key_test.epub',
+    );
+    await epubFile.writeAsBytes(ZipEncoder().encode(archive)!);
+    cachePath = PathUtils.getEpubCachePath('local://${epubFile.path}');
+  });
+
+  tearDownAll(() async {
+    if (await epubFile.exists()) await epubFile.delete();
+    final cacheFile = File(cachePath);
+    if (await cacheFile.exists()) await cacheFile.delete();
+  });
+
+  test('EPUB 缓存使用与 Book.bookUrl 相同的 local:// 键', () async {
+    final result = await EpubParser().parse(epubFile);
+
+    expect(result.book.bookUrl, 'local://${epubFile.path}');
+    expect(result.chapters.map((chapter) => chapter.title), ['第一章', '第二章']);
+    expect(await File(cachePath).exists(), isTrue);
+    expect(await File(cachePath).readAsString(), contains('第一章正文。'));
+  });
+}

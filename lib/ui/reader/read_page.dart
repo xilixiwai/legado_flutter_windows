@@ -3421,6 +3421,8 @@ class _ReadPageState extends State<ReadPage> {
                   },
               onSearchHitTap: (hit, keyword) {
                 setState(() {
+                  // 点击搜索结果后关闭左侧面板，确保用户能立即看到定位后的正文。
+                  _showNavigationPanel = false;
                   if (keyword.isNotEmpty) {
                     _currentSearchKeyword = keyword;
                   }
@@ -4514,13 +4516,18 @@ class _ReadPageState extends State<ReadPage> {
           // 搜索内容必须与打开章节时使用同一套清洗规则，否则替换规则和
           // EPUB 排版标记会改变命中偏移，点击结果后可能看起来没有跳转。
           final cleaned = _prepareChapterContent(content, chapterTitle);
-          if (cleaned.trim().length < 10) {
+          // EPUB 分页会移除排版/链接/锚点标记，搜索也必须使用同一份可见文本，
+          // 否则命中偏移会落在错误页面，表现为点击结果没有跳转。
+          final searchableContent = _isLocalEpubBook
+              ? page.displayTextForSearch(cleaned)
+              : cleaned;
+          if (searchableContent.trim().length < 10) {
             skippedChapters++;
             continue;
           }
 
           final hits = TextSearchService.searchInSingleChapter(
-            content: cleaned,
+            content: searchableContent,
             chapterTitle: chapterTitle,
             chapterIndex: i,
             keyword: keyword,
@@ -4600,12 +4607,8 @@ class _ReadPageState extends State<ReadPage> {
 
     final safeOffset = contentOffset.clamp(0, _currentContent.length);
     if (_isLocalEpubBook) {
-      // EPUB 搜索结果来自带有 BLOCK/LINK/ANCHOR 标记的缓存正文，而分页
-      // 使用的是剥离标记后的可见文本。只转换命中点之前的前缀，保留搜索
-      // 偏移在清洗过程中的相对位置。
-      return EpubContentMarker.stripForDisplay(
-        _currentContent.substring(0, safeOffset),
-      ).length;
+      // EPUB 搜索已经基于分页使用的可见文本计算偏移，直接使用即可。
+      return safeOffset.toInt();
     }
 
     var displayOffset = 0;
@@ -4654,6 +4657,10 @@ class _ReadPageState extends State<ReadPage> {
         break;
       }
     }
+    LogHelper.info(
+      '[SearchJump] displayOffset=$charOffset targetPage=$targetPage/${_pages.length} currentPage=$_currentPageIndex targetStart=${_pages[targetPage].startOffset}',
+      tag: 'Search',
+    );
     setState(() {
       _currentPageIndex = targetPage;
     });

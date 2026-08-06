@@ -22,6 +22,66 @@ class StyledSegment {
   });
 }
 
+/// 返回阅读器实际用于分页的可见文本。
+///
+/// 搜索偏移必须和分页偏移来自同一份文本。EPUB 正文可能包含链接、锚点
+/// 以及样式标记，这些标记在绘制前不会占用可见字符位置，因此搜索也不能
+/// 直接基于带标记的缓存正文计算偏移。
+String displayTextForSearch(String content) {
+  final segments = _removeAnchorMarkers(
+    parseStyledContent(content),
+  );
+  return segments.map((segment) => segment.text).join();
+}
+
+List<StyledSegment> _removeAnchorMarkers(List<StyledSegment> segments) {
+  final result = <StyledSegment>[];
+  for (final segment in segments) {
+    var start = 0;
+    while (start < segment.text.length) {
+      final markerStart = segment.text.indexOf(
+        '[[LEGADO_EPUB_ANCHOR|',
+        start,
+      );
+      if (markerStart < 0) {
+        final tail = segment.text.substring(start);
+        if (tail.isNotEmpty) {
+          result.add(_copySegmentWithText(segment, tail));
+        }
+        break;
+      }
+      final markerText = segment.text.substring(markerStart);
+      final markerLength = EpubAnchorMarker.prefixLength(markerText);
+      if (markerLength == 0) {
+        result.add(
+          _copySegmentWithText(segment, segment.text.substring(start)),
+        );
+        break;
+      }
+      if (markerStart > start) {
+        result.add(
+          _copySegmentWithText(
+            segment,
+            segment.text.substring(start, markerStart),
+          ),
+        );
+      }
+      start = markerStart + markerLength;
+    }
+  }
+  return result;
+}
+
+StyledSegment _copySegmentWithText(StyledSegment segment, String text) {
+  return StyledSegment(
+    text: text,
+    isBold: segment.isBold,
+    isItalic: segment.isItalic,
+    linkTarget: segment.linkTarget,
+    isSuperscript: segment.isSuperscript,
+  );
+}
+
 /// 将包含格式标记的文本解析为样式段列表
 /// 支持：**粗体** *斜体* <b></b> <i></i> <strong></strong> <em></em>
 List<StyledSegment> parseStyledContent(String content) {
@@ -397,54 +457,6 @@ class PageProvider {
     }
 
     return paragraphs;
-  }
-
-  List<StyledSegment> _removeAnchorMarkers(List<StyledSegment> segments) {
-    final result = <StyledSegment>[];
-    for (final segment in segments) {
-      var start = 0;
-      while (start < segment.text.length) {
-        final markerStart = segment.text.indexOf(
-          '[[LEGADO_EPUB_ANCHOR|',
-          start,
-        );
-        if (markerStart < 0) {
-          final tail = segment.text.substring(start);
-          if (tail.isNotEmpty) {
-            result.add(_copySegmentWithText(segment, tail));
-          }
-          break;
-        }
-        final markerText = segment.text.substring(markerStart);
-        final markerLength = EpubAnchorMarker.prefixLength(markerText);
-        if (markerLength == 0) {
-          result.add(
-            _copySegmentWithText(segment, segment.text.substring(start)),
-          );
-          break;
-        }
-        if (markerStart > start) {
-          result.add(
-            _copySegmentWithText(
-              segment,
-              segment.text.substring(start, markerStart),
-            ),
-          );
-        }
-        start = markerStart + markerLength;
-      }
-    }
-    return result;
-  }
-
-  StyledSegment _copySegmentWithText(StyledSegment segment, String text) {
-    return StyledSegment(
-      text: text,
-      isBold: segment.isBold,
-      isItalic: segment.isItalic,
-      linkTarget: segment.linkTarget,
-      isSuperscript: segment.isSuperscript,
-    );
   }
 
   List<String?> _extractAnchorIdsByLine(String content) {

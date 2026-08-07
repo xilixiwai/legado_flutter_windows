@@ -9,6 +9,7 @@ void main() {
 
     expect(pubspec, contains('version: ${AppVersion.fullVersion}'));
     expect(AppVersion.releaseChannel, isNotEmpty);
-    expect(AppVersion.displayVersion, '${AppVersion.fullVersion} (Beta)');
+    expect(AppVersion.releaseChannel, 'Stable');
+    expect(AppVersion.displayVersion, '${AppVersion.fullVersion} (Stable)');
   });
 }

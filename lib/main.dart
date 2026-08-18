@@ -214,8 +214,6 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
           ? (_privateDatabase ??= AppDatabase.atPath(PathUtils.privateDbPath))
           : (_publicDatabase ??= AppDatabase());
       if (!mounted || revision != _switchRevision) return;
-      await _ttsProvider.switchDatabase(nextDatabase);
-      if (!mounted || revision != _switchRevision) return;
 
       setState(() {
         _database = nextDatabase;

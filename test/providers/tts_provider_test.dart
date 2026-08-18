@@ -1,10 +1,78 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
+import 'package:legado_windows/data/dao/http_tts_dao.dart';
+import 'package:legado_windows/data/database/app_database.dart';
+import 'package:legado_windows/model/online_tts_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'restores the persisted online engine before binding its definition',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'tts_engine_mode': 'online',
+        'tts_online_engine': 'Test online engine',
+      });
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      await HttpTtsDao(database).importHttpTts([
+        const OnlineTtsEngine(
+          name: 'Test online engine',
+          url: 'https://example.com/tts',
+        ).toDbCompanion(),
+      ]);
+
+      final provider = TtsProvider(database);
+      addTearDown(provider.dispose);
+      await provider.initialization;
+
+      expect(provider.engineMode, TtsEngineMode.online);
+      expect(provider.currentOnlineEngine, 'Test online engine');
+    },
+  );
+
+  test(
+    'online TTS engines stay in the application settings database',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final publicDatabase = AppDatabase.forTesting(NativeDatabase.memory());
+      final privateDatabase = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(publicDatabase.close);
+      addTearDown(privateDatabase.close);
+
+      final provider = TtsProvider(publicDatabase);
+      addTearDown(provider.dispose);
+      await provider.initialization;
+      await provider.saveOnlineEngine(
+        const OnlineTtsEngine(
+          name: 'Shared online engine',
+          url: 'https://example.com/tts',
+        ),
+      );
+      await provider.setEngineMode(
+        TtsEngineMode.online,
+        engineName: 'Shared online engine',
+      );
+
+      expect(provider.currentOnlineEngine, 'Shared online engine');
+      expect(
+        OnlineTtsService.engines.map((engine) => engine.name),
+        contains('Shared online engine'),
+      );
+      expect(
+        await HttpTtsDao(publicDatabase).getEnabledHttpTts(),
+        hasLength(1),
+      );
+      expect(await HttpTtsDao(privateDatabase).getEnabledHttpTts(), isEmpty);
+    },
+  );
+
   test('Windows local HQ engine uses the safe reader fallback', () {
     expect(
       TtsProvider.shouldFallbackLocalHqOnWindows(

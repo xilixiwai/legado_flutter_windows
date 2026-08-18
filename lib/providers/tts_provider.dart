@@ -237,7 +237,7 @@ class TtsProvider extends ChangeNotifier {
   static const _kPrefPitch = 'tts_pitch';
   static const _kPrefVolume = 'tts_volume';
 
-  late HttpTtsDao _httpTtsDao;
+  final HttpTtsDao _httpTtsDao;
   final FlutterTts _tts = FlutterTts();
 
   static bool _sherpaOnnxInitialized = false;
@@ -302,6 +302,7 @@ class TtsProvider extends ChangeNotifier {
   static const int _maxTtsCacheSize = 80;
   final Map<String, Uint8List> _ttsAudioCache = {};
   final List<String> _ttsCacheOrder = []; // LRU 顺序，越新越靠后
+  late final Future<void> _initialization;
 
   TtsState get state => _state;
   double get speechRate => _speechRate;
@@ -370,47 +371,56 @@ class TtsProvider extends ChangeNotifier {
   bool get hasVoicesLoaded => _voicesLoaded;
 
   TtsProvider(AppDatabase database) : _httpTtsDao = HttpTtsDao(database) {
-    _initTts();
-    _loadPersistedSettings();
-    _loadPersistedModelPath();
-    _loadPersistedSid();
-    _loadOnlineEngines();
+    _initialization = _initialize();
+    unawaited(_initialization);
   }
 
-  /// 切换资料库时保留原生 TTS/播放器实例，仅刷新在线引擎配置。
-  ///
-  /// 阅读页卸载会异步停止播放；若同时 dispose TTS Provider，Windows 原生
-  /// 播放器可能收到释放后的调用。将 Provider 保持到应用退出可避免该竞态。
-  Future<void> switchDatabase(AppDatabase database) async {
-    _httpTtsDao = HttpTtsDao(database);
+  @visibleForTesting
+  Future<void> get initialization => _initialization;
+
+  Future<void> _initialize() async {
+    // Engine profiles are application settings. Restore the selected profile
+    // before loading the database-backed definitions so the startup path can
+    // bind the persisted name in one pass.
+    await _initTts();
+    await _loadPersistedSettings();
+    await _loadPersistedModelPath();
+    await _loadPersistedSid();
     await _loadOnlineEngines();
   }
 
   Future<void> _loadOnlineEngines() async {
     try {
       await OnlineTtsService.loadFromDatabase(_httpTtsDao);
-      if (_engineMode == TtsEngineMode.online &&
-          _currentOnlineEngine != null &&
-          !OnlineTtsService.engines.any(
-            (e) => e.name == _currentOnlineEngine,
-          )) {
-        _currentOnlineEngine = null;
-        _currentOnlineEngineConfig = null;
-        _engineMode = TtsEngineMode.local;
-      }
-      if (_engineMode == TtsEngineMode.online && _currentOnlineEngine != null) {
-        try {
-          _currentOnlineEngineConfig = OnlineTtsService.engines.firstWhere(
-            (e) => e.name == _currentOnlineEngine,
-          );
-        } catch (_) {
-          _currentOnlineEngineConfig = null;
-        }
-      }
+      _bindCurrentOnlineEngine();
       notifyListeners();
     } catch (e) {
       LogHelper.warning('[TTS] Failed to load online engines', error: e);
     }
+  }
+
+  void _bindCurrentOnlineEngine() {
+    if (_engineMode != TtsEngineMode.online) return;
+
+    final engines = OnlineTtsService.engines;
+    if (engines.isEmpty) {
+      _currentOnlineEngineConfig = null;
+      return;
+    }
+
+    final selected = _currentOnlineEngine;
+    OnlineTtsEngine? matching;
+    if (selected != null) {
+      for (final engine in engines) {
+        if (engine.name == selected) {
+          matching = engine;
+          break;
+        }
+      }
+    }
+    final resolved = matching ?? engines.first;
+    _currentOnlineEngine = resolved.name;
+    _currentOnlineEngineConfig = resolved;
   }
 
   Future<void> saveOnlineEngine(OnlineTtsEngine engine) async {

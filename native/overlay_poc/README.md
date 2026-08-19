@@ -20,6 +20,12 @@ The production reader launches this executable with `--managed`. In that mode th
 
 The companion process is installed beside `legado_windows.exe`. If startup or IPC fails, the reader logs the failure and continues TTS without opening the obsolete overlay.
 
+The compact toolbar/drag strip and resize border remain interactive. While the
+pointer is over the lyric body, the window combines transparent hit testing
+with the Win32 transparent extended style so clicks can reach applications in
+other processes; moving to the toolbar, border, or Settings restores normal
+interaction.
+
 ## Diagnostics
 
 The native companion writes a bounded diagnostic log to `%LOCALAPPDATA%\LegadoWindows\overlay_native.log`. It records process lifecycle stages, normal close reasons, startup failures, and unhandled Windows exception codes. The file rotates when it exceeds 1 MiB, and Flutter includes its path when the companion exits unexpectedly.
@@ -60,6 +66,7 @@ The script starts only the hidden POC executable, verifies `ready` and `unknown_
 
 - Drag the top toolbar for 30 seconds. The window should follow the pointer without a white or black backing surface.
 - Drag the lower-right corner to resize. The amount of surrounding context should change with height.
+- Click through the lyric body and confirm the application behind it receives the click; then confirm the top control strip, resize border, and Settings panel still respond.
 - Press `F` to toggle always-on-top, `+`/`-` to change font size, and `H` to move the highlighted demo line.
 - Send the sample IPC messages and confirm the named-pipe response plus current-line highlight.
 - Close and reopen the POC. Its frame and always-on-top state should be restored.

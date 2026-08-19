@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
-import '../../providers/tts_provider.dart' show TtsProvider, TtsState, TtsEngineMode;
+import '../../providers/tts_provider.dart'
+    show TtsProvider, TtsState, TtsEngineMode;
 import '../../ui/settings/tts_engine_page.dart';
 
 class TtsControlBar extends StatelessWidget {
-  const TtsControlBar({super.key});
+  final VoidCallback onHide;
+
+  const TtsControlBar({super.key, required this.onHide});
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +47,8 @@ class TtsControlBar extends StatelessWidget {
     final total = provider.sentences.isNotEmpty
         ? provider.sentences.length
         : provider.isPreparing
-            ? 0
-            : 1;
+        ? 0
+        : 1;
     final current = provider.currentSentenceIndex + 1;
     final progress = total > 0 ? current / total : 0.0;
 
@@ -113,8 +116,15 @@ class TtsControlBar extends StatelessWidget {
         ),
         IconButton(
           icon: const Icon(Icons.settings, color: Colors.white),
-          onPressed: isPreparing ? null : () => _showSettings(context, provider),
+          onPressed: isPreparing
+              ? null
+              : () => _showSettings(context, provider),
           tooltip: '设置',
+        ),
+        IconButton(
+          icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white),
+          onPressed: onHide,
+          tooltip: '隐藏控制条',
         ),
       ],
     );
@@ -215,10 +225,7 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
   }) {
     return Row(
       children: [
-        SizedBox(
-          width: 50,
-          child: Text(label),
-        ),
+        SizedBox(width: 50, child: Text(label)),
         Expanded(
           child: Slider(
             value: value,
@@ -230,10 +237,7 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
         ),
         SizedBox(
           width: 40,
-          child: Text(
-            value.toStringAsFixed(1),
-            textAlign: TextAlign.right,
-          ),
+          child: Text(value.toStringAsFixed(1), textAlign: TextAlign.right),
         ),
       ],
     );
@@ -250,7 +254,10 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 8),
-            const Text('朗读引擎', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+            const Text(
+              '朗读引擎',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
             // 引擎下拉选择
             DropdownButton<TtsEngineMode>(
@@ -258,9 +265,18 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
               isExpanded: true,
               underline: const Divider(height: 1),
               items: const [
-                DropdownMenuItem(value: TtsEngineMode.local, child: Text('系统语音')),
-                DropdownMenuItem(value: TtsEngineMode.localHq, child: Text('本地高质')),
-                DropdownMenuItem(value: TtsEngineMode.online, child: Text('在线引擎')),
+                DropdownMenuItem(
+                  value: TtsEngineMode.local,
+                  child: Text('系统语音'),
+                ),
+                DropdownMenuItem(
+                  value: TtsEngineMode.localHq,
+                  child: Text('本地高质'),
+                ),
+                DropdownMenuItem(
+                  value: TtsEngineMode.online,
+                  child: Text('在线引擎'),
+                ),
               ],
               onChanged: (selected) {
                 if (selected == null) return;
@@ -293,7 +309,9 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
                             Navigator.pop(context); // 关设置面板
                             Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (_) => const TtsEnginePage()),
+                              MaterialPageRoute(
+                                builder: (_) => const TtsEnginePage(),
+                              ),
                             );
                           },
                           child: const Text('去配置'),
@@ -389,7 +407,12 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
     {'sid': 47, 'name': 'zf_xiaoni', 'gender': '女', 'style': '温柔'},
     {'sid': 48, 'name': 'zf_xiaoni (alt)', 'gender': '女', 'style': '温柔'},
     {'sid': 49, 'name': 'zf_xiaoxiao', 'gender': '女', 'style': '明亮（类似晓晓）'},
-    {'sid': 50, 'name': 'zf_xiaoxiao (alt)', 'gender': '女', 'style': '明亮（类似晓晓）'},
+    {
+      'sid': 50,
+      'name': 'zf_xiaoxiao (alt)',
+      'gender': '女',
+      'style': '明亮（类似晓晓）',
+    },
     {'sid': 51, 'name': 'zm_yunjian', 'gender': '男', 'style': '沉稳'},
     {'sid': 52, 'name': 'zm_yunxi', 'gender': '男', 'style': '温和（类似云希）'},
     {'sid': 53, 'name': 'zm_yunxia', 'gender': '男', 'style': '厚重'},
@@ -408,7 +431,10 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
       children: [
         const Padding(
           padding: EdgeInsets.only(bottom: 4),
-          child: Text('中文说话人', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+          child: Text(
+            '中文说话人',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          ),
         ),
         SizedBox(
           height: 180,
@@ -430,7 +456,10 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: s['gender'] == '女'
                             ? Colors.pink.shade50
@@ -439,7 +468,10 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
                       ),
                       child: Text(
                         s['gender'] as String,
-                        style: TextStyle(fontSize: 11, color: s['gender'] == '女' ? Colors.pink : Colors.blue),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: s['gender'] == '女' ? Colors.pink : Colors.blue,
+                        ),
                       ),
                     ),
                   ],
@@ -477,9 +509,9 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
         isExpanded: true,
         underline: const Divider(height: 1),
         hint: const Text('选择在线引擎'),
-        items: onlineEngines.map((name) =>
-          DropdownMenuItem(value: name, child: Text(name))
-        ).toList(),
+        items: onlineEngines
+            .map((name) => DropdownMenuItem(value: name, child: Text(name)))
+            .toList(),
         onChanged: (value) {
           if (value != null) {
             provider.setEngineMode(TtsEngineMode.online, engineName: value);

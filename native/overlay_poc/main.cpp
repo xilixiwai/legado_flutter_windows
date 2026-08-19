@@ -28,7 +28,9 @@ constexpr int kCompactContentHeight = 140;
 constexpr int kMinimumContentHeight = 110;
 constexpr UINT_PTR kDemoTimer = 1;
 constexpr UINT_PTR kControlsHideTimer = 2;
+constexpr UINT_PTR kClickThroughPollTimer = 3;
 constexpr UINT kControlsHideDelayMs = 320;
+constexpr UINT kClickThroughPollIntervalMs = 40;
 constexpr UINT kOverlayParentExitedMessage = WM_APP + 42;
 constexpr LONGLONG kMaxDiagnosticLogBytes = 1024 * 1024;
 
@@ -119,6 +121,7 @@ struct OverlayState {
   bool show_settings = false;
   bool controls_visible = false;
   bool tracking_mouse_leave = false;
+  bool click_through_active = false;
   // 0 means no active slider; otherwise this stores OverlayHitTarget's value.
   // Keep it integral because OverlayHitTarget is declared below this state type.
   int active_slider = 0;
@@ -533,6 +536,53 @@ RECT OverlayControlBounds(int width, UINT dpi) {
 int OverlaySettingsHeight(const OverlayState& state, UINT dpi) {
   const int extra_height = state.opacity_details_expanded ? 60 : 0;
   return MulDiv(kSettingsHeight + extra_height, static_cast<int>(dpi), 96);
+}
+
+bool IsOverlayInteractiveAt(HWND window, POINT screen_point) {
+  const OverlayState* state = StateFor(window);
+  if (state == nullptr) return true;
+  RECT frame{};
+  if (!GetWindowRect(window, &frame) || PtInRect(&frame, screen_point) == FALSE) {
+    return true;
+  }
+
+  POINT point = screen_point;
+  ScreenToClient(window, &point);
+  RECT client{};
+  GetClientRect(window, &client);
+  const UINT dpi = GetDpiForWindow(window);
+  const int resize_grip = MulDiv(kResizeGrip, static_cast<int>(dpi), 96);
+  if (point.x < resize_grip || point.x >= client.right - resize_grip ||
+      point.y < resize_grip || point.y >= client.bottom - resize_grip) {
+    return true;
+  }
+  if (state->show_settings) return true;
+
+  const RECT controls = OverlayControlBounds(client.right, dpi);
+  return point.y >= controls.top && point.y < controls.bottom;
+}
+
+void SetOverlayClickThrough(HWND window, bool enabled) {
+  OverlayState* state = StateFor(window);
+  if (state == nullptr) return;
+  if (state->show_settings) enabled = false;
+  if (state->click_through_active == enabled) return;
+
+  LONG_PTR styles = GetWindowLongPtrW(window, GWL_EXSTYLE);
+  const LONG_PTR updated = enabled ? styles | WS_EX_TRANSPARENT
+                                   : styles & ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT);
+  if (updated != styles) {
+    SetWindowLongPtrW(window, GWL_EXSTYLE, updated);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                     SWP_FRAMECHANGED);
+  }
+  state->click_through_active = enabled;
+  if (enabled) {
+    SetTimer(window, kClickThroughPollTimer, kClickThroughPollIntervalMs, nullptr);
+  } else {
+    KillTimer(window, kClickThroughPollTimer);
+  }
 }
 
 int OverlayOpacityDetailRows(const OverlayState& state) {
@@ -1079,6 +1129,7 @@ void ResizeForCurrentStyle(HWND window) {
 void SetSettingsVisible(HWND window, bool visible) {
   OverlayState* state = StateFor(window);
   if (state == nullptr || state->show_settings == visible) return;
+  SetOverlayClickThrough(window, false);
   RECT frame{};
   if (!GetWindowRect(window, &frame)) return;
   const UINT dpi = GetDpiForWindow(window);
@@ -1395,7 +1446,15 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
           point.y >= client.bottom - OverlaySettingsHeight(*state, dpi)) {
         return HTCLIENT;
       }
-      return HTCLIENT;
+      const RECT controls = OverlayControlBounds(client.right, dpi);
+      if (point.y >= controls.top && point.y < controls.bottom) {
+        // Keep the compact control/drag strip interactive even while the
+        // controls are hidden. The reading body below it must not consume
+        // clicks intended for applications behind the overlay.
+        return HTCLIENT;
+      }
+      SetOverlayClickThrough(window, true);
+      return HTTRANSPARENT;
     }
     case WM_LBUTTONDOWN: {
       OverlayState* state = StateFor(window);
@@ -1445,6 +1504,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       }
       switch (command->type) {
         case OverlayPipeCommand::Type::show:
+          SetOverlayClickThrough(window, false);
           if (command->has_frame) {
             const UINT dpi = GetDpiForWindow(window);
             const int min_width = MulDiv(360, static_cast<int>(dpi), 96);
@@ -1458,6 +1518,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
           RenderOverlay(window);
           return 0;
         case OverlayPipeCommand::Type::hide:
+          SetOverlayClickThrough(window, false);
           ShowWindow(window, SW_HIDE);
           return 0;
         case OverlayPipeCommand::Type::lyrics: {
@@ -1539,6 +1600,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     }
     case WM_TIMER: {
       OverlayState* state = StateFor(window);
+      if (wparam == kClickThroughPollTimer) {
+        POINT cursor{};
+        if (state == nullptr || !GetCursorPos(&cursor) ||
+            IsOverlayInteractiveAt(window, cursor)) {
+          SetOverlayClickThrough(window, false);
+        }
+        return 0;
+      }
       if (wparam == kControlsHideTimer) {
         KillTimer(window, kControlsHideTimer);
         if (state == nullptr || state->show_settings || !state->controls_visible) return 0;
@@ -1607,6 +1676,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       }
       KillTimer(window, kDemoTimer);
       KillTimer(window, kControlsHideTimer);
+      KillTimer(window, kClickThroughPollTimer);
       PostQuitMessage(0);
       return 0;
     }
@@ -1710,6 +1780,15 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     ClientToScreen(window, &blank_row_point);
     const bool hover_row_stays_client = WindowProc(
         window, WM_NCHITTEST, 0, MAKELPARAM(blank_row_point.x, blank_row_point.y)) == HTCLIENT;
+    POINT content_point{client.right / 2,
+                        std::min(client.bottom - padding, controls.bottom + padding)};
+    ClientToScreen(window, &content_point);
+    const bool reading_body_is_click_through = WindowProc(
+        window, WM_NCHITTEST, 0,
+        MAKELPARAM(content_point.x, content_point.y)) == HTTRANSPARENT;
+    const bool reading_body_uses_transparent_style =
+        (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0;
+    SetOverlayClickThrough(window, false);
     WindowProc(window, WM_MOUSELEAVE, 0, 0);
     const bool leave_is_delayed = state.controls_visible;
     KillTimer(window, kControlsHideTimer);
@@ -1842,7 +1921,9 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         opacity_toggle_hit && opacity_details_expanded && separate_content_updates &&
         zero_background_updates && compact_height_applied && settings_height_applied &&
         minimum_width_applied && narrow_options_hit && compact_height_restored &&
-        hover_row_stays_client && leave_is_delayed ? 0 : 5;
+        hover_row_stays_client && reading_body_is_click_through &&
+        reading_body_uses_transparent_style &&
+        leave_is_delayed ? 0 : 5;
   }
   if (managed_mode) {
     KillTimer(window, kDemoTimer);

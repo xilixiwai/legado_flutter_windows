@@ -52,6 +52,7 @@ import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/source_variable_utils.dart';
 import 'tts_control_bar.dart';
+import 'tts_page_sync.dart';
 import 'lyrics_overlay.dart';
 import 'widgets/percentage_slider_row.dart';
 import '../source/book_source_login_page.dart';
@@ -432,6 +433,12 @@ class _ReadPageState extends State<ReadPage> {
   OverlayEntry? _activeHighlightOverlay;
   int _searchHighlightVersion = 0;
   bool _startTtsAfterChapterLoad = false;
+  bool _showTtsControlBar = false;
+  int? _ttsStartOffset;
+  List<TextPage>? _ttsTrackedPages;
+  List<String>? _ttsTrackedSentences;
+  List<int> _ttsSentencePageIndices = const [];
+  int _lastTtsSentenceIndex = -1;
   ui.Image? _bgImage;
   final Map<String, ui.Image> _epubInlineImages = {};
   int _epubImageLoadGeneration = 0;
@@ -2790,13 +2797,18 @@ class _ReadPageState extends State<ReadPage> {
                   if (_showMenu && !_showNavigationPanel) _buildLeftNavButton(),
                   // 规则切换加载提示
                   if (_isProcessingRules) _buildProcessingOverlay(),
-                  // TTS 控制条（始终存在，Consumer 内部控制显隐）
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: TtsControlBar(),
-                  ),
+                  if (_showTtsControlBar)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: TtsControlBar(
+                        onHide: () {
+                          if (!mounted) return;
+                          setState(() => _showTtsControlBar = false);
+                        },
+                      ),
+                    ),
                   // 右下角进度文字（始终显示）
                   if (_pages.isNotEmpty && !_isLoading) _buildProgressText(),
                   // 导航面板覆盖层（从左侧滑出）
@@ -3735,6 +3747,9 @@ class _ReadPageState extends State<ReadPage> {
     LogHelper.info(
       '[Reader][TTS] start button pressed: chapter=$_currentChapterIndex, page=$_currentPageIndex, pages=${_pages.length}',
     );
+    if (!_showTtsControlBar && mounted) {
+      setState(() => _showTtsControlBar = true);
+    }
     unawaited(_startTtsSafely());
   }
 
@@ -3762,6 +3777,7 @@ class _ReadPageState extends State<ReadPage> {
           .sublist(_currentPageIndex)
           .map((p) => p.pageText)
           .join('\n');
+      _prepareTtsPageTracking();
       LogHelper.info(
         '[Reader][TTS] text assembled: remainingPages=$pageCount, chars=${text.length}',
       );
@@ -3804,6 +3820,10 @@ class _ReadPageState extends State<ReadPage> {
     final tts = _ttsProvider;
     final overlayVisible = LyricsOverlayService.isVisible;
 
+    if (tts.isPlaying || tts.isPaused) {
+      _syncReaderPageWithTts(tts);
+    }
+
     // 同步当前朗读句子到悬浮窗
     if (overlayVisible && tts.isPlaying) {
       final idx = tts.currentSentenceIndex;
@@ -3832,6 +3852,60 @@ class _ReadPageState extends State<ReadPage> {
         }
       });
     }
+  }
+
+  void _prepareTtsPageTracking() {
+    _ttsStartOffset = _currentPageStartOffset();
+    _ttsTrackedPages = null;
+    _ttsTrackedSentences = null;
+    _ttsSentencePageIndices = const [];
+    _lastTtsSentenceIndex = -1;
+  }
+
+  void _syncReaderPageWithTts(TtsProvider tts) {
+    if (_pages.isEmpty || tts.sentences.isEmpty || _ttsStartOffset == null) {
+      return;
+    }
+
+    if (!identical(_ttsTrackedPages, _pages) ||
+        !identical(_ttsTrackedSentences, tts.sentences)) {
+      final startPage = _pageIndexForOffset(_ttsStartOffset);
+      final relativePages = TtsPageSync.mapSentencesToPages(
+        pageTexts: _pages
+            .sublist(startPage)
+            .map((page) => page.pageText)
+            .toList(growable: false),
+        sentences: tts.sentences,
+      );
+      _ttsSentencePageIndices = relativePages
+          .map((pageIndex) => startPage + pageIndex)
+          .toList(growable: false);
+      _ttsTrackedPages = _pages;
+      _ttsTrackedSentences = tts.sentences;
+      _lastTtsSentenceIndex = -1;
+    }
+
+    final sentenceIndex = tts.currentSentenceIndex;
+    if (sentenceIndex < 0 ||
+        sentenceIndex >= _ttsSentencePageIndices.length ||
+        sentenceIndex == _lastTtsSentenceIndex) {
+      return;
+    }
+    _lastTtsSentenceIndex = sentenceIndex;
+
+    final targetPage = _ttsSentencePageIndices[sentenceIndex]
+        .clamp(0, _pages.length - 1)
+        .toInt();
+    if (targetPage == _currentPageIndex) return;
+
+    LogHelper.debug(
+      '[Reader][TTS] 正文跟随: sentence=$sentenceIndex page=$_currentPageIndex->$targetPage',
+    );
+    setState(() {
+      _currentPageIndex = targetPage;
+      _updateBookmarkState();
+    });
+    unawaited(_saveCurrentPosition());
   }
 
   /// 切换听书悬浮窗
@@ -4197,6 +4271,28 @@ class _ReadPageState extends State<ReadPage> {
                     MaterialPageRoute(
                       builder: (context) => const TtsEnginePage(),
                     ),
+                  );
+                },
+              ),
+              Consumer<TtsProvider>(
+                builder: (context, tts, _) {
+                  if (tts.state == TtsState.stopped) {
+                    return const SizedBox.shrink();
+                  }
+                  return SwitchListTile(
+                    secondary: Icon(
+                      _showTtsControlBar
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
+                    title: const Text('显示朗读控制条'),
+                    subtitle: const Text('仅切换正文页控件，不会停止朗读'),
+                    value: _showTtsControlBar,
+                    onChanged: (value) {
+                      Navigator.pop(context);
+                      if (!mounted) return;
+                      setState(() => _showTtsControlBar = value);
+                    },
                   );
                 },
               ),

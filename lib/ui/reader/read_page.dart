@@ -704,16 +704,22 @@ class _ReadPageState extends State<ReadPage> {
         );
       }
 
-      // 离线优先：先恢复本机目录快照，确保已下载正文继续沿用原章节 URL。
-      // 本机没有快照时，才尝试手机端 Web Service，最后才请求书源目录。
+      // 离线优先：先恢复普通书源或 Web Service 留在本机的目录，确保已下载
+      // 正文继续沿用原章节 URL。没有本机目录时，才尝试手机服务和书源。
       final boundServer = await WebServiceReaderService.getBoundServer(
         _cacheDao!,
         widget.book.bookUrl,
       );
-      final cachedChapters = await WebServiceReaderService.getCachedChapters(
-        _cacheDao!,
-        bookUrl: widget.book.bookUrl,
+      var cachedChapters = await BookChapterListService.getStoredChapterList(
+        book: widget.book,
+        cacheDao: _cacheDao,
       );
+      if (cachedChapters.isEmpty) {
+        cachedChapters = await WebServiceReaderService.getCachedChapters(
+          _cacheDao!,
+          bookUrl: widget.book.bookUrl,
+        );
+      }
       if (cachedChapters.isNotEmpty) {
         _onlineChapters = cachedChapters;
         // 保留已绑定服务，正文缓存未命中时仍可再向手机端补取。

@@ -1,4 +1,11 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/data/dao/cache_dao.dart';
+import 'package:legado_windows/data/database/app_database.dart'
+    hide Book, BookSource;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
@@ -54,6 +61,36 @@ void main() {
       expect(analyzeUrl.headers['X-Source'], 'source');
       expect(analyzeUrl.headers['X-Toc'], 'toc');
       expect(analyzeUrl.headers['Referer'], 'https://example.com/book/1');
+    });
+
+    test('restores persistent chapters without requiring a source', () async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      const book = Book(
+        bookUrl: 'https://example.com/book/offline',
+        name: '离线书籍',
+      );
+      final chapter = BookChapter(
+        url: 'https://example.com/chapter/1',
+        title: '第一章',
+        baseUrl: book.bookUrl,
+        bookUrl: book.bookUrl,
+        index: 0,
+      );
+      final hash = md5
+          .convert(utf8.encode(book.bookUrl))
+          .toString()
+          .substring(0, 12);
+      await CacheDao(
+        database,
+      ).saveCache('toc_$hash', jsonEncode([chapter.toJson()]), 0);
+
+      final chapters = await BookChapterListService.getStoredChapterList(
+        book: book,
+        cacheDao: CacheDao(database),
+      );
+
+      expect(chapters, [chapter]);
     });
 
     test('parses TocRule source-project extra fields', () {

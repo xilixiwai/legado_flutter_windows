@@ -53,6 +53,52 @@ class BookChapterListService {
     return null;
   }
 
+  /// 读取已保存的目录，不依赖书源或网络。
+  ///
+  /// 在线正文缓存以章节 URL 为键。书源被删除、禁用或暂时不可用时，必须先
+  /// 恢复这份目录，才能继续读取已经下载到本机的正文。
+  static Future<List<BookChapter>> getStoredChapterList({
+    required Book book,
+    CacheDao? cacheDao,
+  }) async {
+    final cacheKey = _cacheKey(book.bookUrl);
+    final memCache = _memoryCache[cacheKey];
+    if (memCache != null) {
+      _memoryCache.remove(cacheKey);
+      _memoryCache[cacheKey] = memCache;
+      LogHelper.info(
+        '[目录缓存] 离线命中内存缓存: ${book.name} (${memCache.chapters.length} 章)',
+      );
+      return memCache.chapters;
+    }
+
+    if (cacheDao == null) return const [];
+    final cached = await cacheDao.getCacheValue(cacheKey);
+    if (cached == null || cached.isEmpty) return const [];
+
+    try {
+      final jsonList = json.decode(cached);
+      if (jsonList is! List) return const [];
+      final chapters = jsonList
+          .whereType<Map>()
+          .map(
+            (value) => BookChapter.fromJson(
+              Map<String, dynamic>.from(value),
+            ).copyWith(bookUrl: book.bookUrl),
+          )
+          .toList();
+      if (chapters.isEmpty) return const [];
+
+      _evictIfNeeded();
+      _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
+      LogHelper.info('[目录缓存] 离线命中持久化缓存: ${book.name} (${chapters.length} 章)');
+      return chapters;
+    } catch (e) {
+      LogHelper.warning('[目录缓存] 离线缓存解析失败', error: e);
+      return const [];
+    }
+  }
+
   /// 缓存淘汰：超过上限时移除最久未访问的条目（LRU）
   static void _evictIfNeeded() {
     while (_memoryCache.length >= _maxMemoryCacheSize) {
@@ -69,44 +115,13 @@ class BookChapterListService {
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) async {
-    final cacheKey = _cacheKey(book.bookUrl);
-
-    // 检查内存缓存（命中时移到末尾，维护 LRU 顺序）
-    if (!forceRefresh && _memoryCache.containsKey(cacheKey)) {
-      final memCache = _memoryCache.remove(cacheKey)!;
-      _memoryCache[cacheKey] = memCache;
-      LogHelper.info(
-        '[目录缓存] 命中内存缓存: ${book.name} (${memCache.chapters.length} 章), 跳过网络请求',
+    if (!forceRefresh) {
+      final storedChapters = await getStoredChapterList(
+        book: book,
+        cacheDao: cacheDao,
       );
-      return memCache.chapters;
-    }
-
-    // 检查持久化缓存
-    if (cacheDao != null && !forceRefresh) {
-      final cached = await cacheDao.getCacheValue(cacheKey);
-      if (cached != null) {
-        try {
-          final List<dynamic> jsonList = json.decode(cached);
-          final chapters = jsonList
-              .map((j) => BookChapter.fromJson(j as Map<String, dynamic>))
-              .toList();
-          // 回填内存缓存
-          _evictIfNeeded();
-          _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
-          // ===== 诊断日志 3/3: 读取缓存后 =====
-          if (chapters.isNotEmpty) {
-            LogHelper.info(
-              '[CACHE_LOAD] firstChapter: url=${chapters.first.url}, title=${chapters.first.title}',
-            );
-          }
-          LogHelper.info(
-            '[目录缓存] 命中持久化缓存: ${book.name} (${chapters.length} 章), 跳过网络请求',
-          );
-          return chapters;
-        } catch (e) {
-          LogHelper.warning('目录缓存解析失败，重新获取', error: e);
-        }
-      } else {
+      if (storedChapters.isNotEmpty) return storedChapters;
+      if (cacheDao != null) {
         LogHelper.debug('[目录缓存] 持久化缓存未命中，需要网络请求');
       }
     }

@@ -87,7 +87,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
           if (widget.onBack != null) ...[
             IconButton(
               icon: const Icon(Icons.arrow_back),
-              tooltip: 'Back to search',
+              tooltip: '返回搜索',
               onPressed: widget.onBack,
             ),
             const SizedBox(width: 4),

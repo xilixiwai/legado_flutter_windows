@@ -34,4 +34,23 @@ void main() {
     expect(find.text('搜索失败'), findsOneWidget);
     expect(find.text('搜索失败: 网络连接超时'), findsOneWidget);
   });
+
+  testWidgets('uses Chinese tooltip for the back-to-search button', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SearchResultPage(
+            results: const [],
+            hasMore: false,
+            onBack: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byTooltip('返回搜索'), findsOneWidget);
+    expect(find.byTooltip('Back to search'), findsNothing);
+  });
 }

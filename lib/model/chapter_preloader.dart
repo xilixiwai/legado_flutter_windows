@@ -15,6 +15,24 @@ typedef ChapterContentLoader =
       String? nextChapterUrl,
     );
 
+class BatchCacheResult {
+  const BatchCacheResult({
+    required this.total,
+    required this.processed,
+    required this.skipped,
+    required this.downloaded,
+    required this.failed,
+    required this.cancelled,
+  });
+
+  final int total;
+  final int processed;
+  final int skipped;
+  final int downloaded;
+  final int failed;
+  final bool cancelled;
+}
+
 class ChapterPreloader {
   ChapterPreloader([this._defaultContentLoader]);
 
@@ -330,18 +348,18 @@ class ChapterPreloader {
     );
   }
 
-  bool _batchCancelled = false;
+  int _batchCacheGeneration = 0;
 
   /// 取消正在进行的批量缓存
   void cancelBatchCache() {
-    _batchCancelled = true;
+    _batchCacheGeneration++;
   }
 
   /// 批量缓存指定范围的章节
   /// [start] 起始章节索引（含）
   /// [end] 结束章节索引（含）
   /// [onProgress] 进度回调 (current, total, skipped, downloaded, failed)
-  Future<void> batchCache({
+  Future<BatchCacheResult> batchCache({
     required List<BookChapter> chapters,
     required int start,
     required int end,
@@ -355,31 +373,70 @@ class ChapterPreloader {
     )?
     onProgress,
   }) async {
-    if (_source == null || _book == null) return;
+    final batchGeneration = ++_batchCacheGeneration;
+    bool isCancelled() => batchGeneration != _batchCacheGeneration;
+
+    if (_source == null || _book == null) {
+      return const BatchCacheResult(
+        total: 0,
+        processed: 0,
+        skipped: 0,
+        downloaded: 0,
+        failed: 0,
+        cancelled: false,
+      );
+    }
     if (_preloadDisabled ||
         SourceTypeUtils.isVideoBook(book: _book!, source: _source)) {
       Logger.info('视频源不执行正文批量缓存', tag: 'Cache');
       onProgress?.call(0, 0, 0, 0, 0);
-      return;
+      return const BatchCacheResult(
+        total: 0,
+        processed: 0,
+        skipped: 0,
+        downloaded: 0,
+        failed: 0,
+        cancelled: false,
+      );
     }
 
-    _batchCancelled = false;
     final total = end - start + 1;
     var skipped = 0;
     var downloaded = 0;
     var failed = 0;
+    var processed = 0;
+
+    BatchCacheResult finish({required bool cancelled}) {
+      final result = BatchCacheResult(
+        total: total,
+        processed: processed,
+        skipped: skipped,
+        downloaded: downloaded,
+        failed: failed,
+        cancelled: cancelled,
+      );
+      final summary =
+          'processed=${result.processed}/${result.total}, '
+          'skipped=${result.skipped}, downloaded=${result.downloaded}, '
+          'failed=${result.failed}';
+      Logger.info(
+        cancelled ? '批量缓存已取消: $summary' : '批量缓存完成: $summary',
+        tag: 'Cache',
+      );
+      return result;
+    }
 
     Logger.info('批量缓存开始: chapters[$start-$end], total=$total', tag: 'Cache');
 
     for (var i = start; i <= end; i++) {
-      if (_batchCancelled) {
-        Logger.info('批量缓存取消: 已处理 $i/$total', tag: 'Cache');
-        break;
+      if (isCancelled()) {
+        return finish(cancelled: true);
       }
 
       final chapter = chapters[i];
       if (chapter.isVolume) {
         skipped++;
+        processed++;
         onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
         continue;
       }
@@ -390,8 +447,12 @@ class ChapterPreloader {
         chapter.url,
       );
       final existing = await cacheDao.getCacheValue(cacheKey);
+      if (isCancelled()) {
+        return finish(cancelled: true);
+      }
       if (existing != null && existing.isNotEmpty) {
         skipped++;
+        processed++;
         onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
         continue;
       }
@@ -402,6 +463,9 @@ class ChapterPreloader {
           cacheDao: cacheDao,
           nextChapterUrl: _nextReadableChapterUrl(chapters, i),
         );
+        if (isCancelled()) {
+          return finish(cancelled: true);
+        }
         if (content != null && content.isNotEmpty) {
           downloaded++;
           // 同时写入内存缓存
@@ -414,12 +478,13 @@ class ChapterPreloader {
         Logger.warning('批量缓存失败: ${chapter.title}', tag: 'Cache', error: e);
       }
 
+      processed++;
+      if (isCancelled()) {
+        return finish(cancelled: true);
+      }
       onProgress?.call(i - start + 1, total, skipped, downloaded, failed);
     }
 
-    Logger.info(
-      '批量缓存完成: skipped=$skipped, downloaded=$downloaded, failed=$failed',
-      tag: 'Cache',
-    );
+    return finish(cancelled: false);
   }
 }

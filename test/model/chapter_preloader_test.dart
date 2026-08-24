@@ -230,6 +230,57 @@ void main() {
         expect(loads, isEmpty);
       },
     );
+
+    test(
+      'batch cache stops after cancellation without another progress update',
+      () async {
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        final cacheDao = CacheDao(database);
+        final firstLoadStarted = Completer<void>();
+        final releaseFirstLoad = Completer<void>();
+        final loads = <int>[];
+        final progressUpdates = <int>[];
+        final preloader = ChapterPreloader((
+          source,
+          book,
+          chapter,
+          cacheDao,
+          nextChapterUrl,
+        ) async {
+          loads.add(chapter.index);
+          if (chapter.index == 0) {
+            firstLoadStarted.complete();
+            await releaseFirstLoad.future;
+          }
+          return 'content ${chapter.index}';
+        });
+        preloader.configure(source: _source, book: _book, cacheDao: cacheDao);
+
+        final task = preloader.batchCache(
+          chapters: _chapters(3),
+          start: 0,
+          end: 2,
+          cacheDao: cacheDao,
+          onProgress: (current, total, skipped, downloaded, failed) {
+            progressUpdates.add(current);
+          },
+        );
+        await firstLoadStarted.future;
+        preloader.cancelBatchCache();
+        releaseFirstLoad.complete();
+
+        final result = await task;
+
+        expect(result.cancelled, isTrue);
+        expect(result.total, 3);
+        expect(result.processed, 0);
+        expect(loads, [0]);
+        expect(progressUpdates, isEmpty);
+        expect(preloader.cacheSize, 0);
+      },
+    );
+
     test(
       'drops stale queued chapters after the reading position changes',
       () async {

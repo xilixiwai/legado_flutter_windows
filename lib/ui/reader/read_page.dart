@@ -4392,145 +4392,186 @@ class _ReadPageState extends State<ReadPage> {
     int skipped = 0;
     int downloaded = 0;
     int failed = 0;
+    var dialogOpen = true;
+    var batchFinished = false;
+    final pageContext = context;
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('批量缓存章节'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!isCaching) ...[
-                    Text(
-                      '共 ${chapters.length} 章',
-                      style: const TextStyle(color: Colors.grey),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: startController,
-                            decoration: const InputDecoration(
-                              labelText: '起始章节',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            keyboardType: TextInputType.number,
-                          ),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
-                          child: Text('—'),
-                        ),
-                        Expanded(
-                          child: TextField(
-                            controller: endController,
-                            decoration: const InputDecoration(
-                              labelText: '结束章节',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            keyboardType: TextInputType.number,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ] else ...[
-                    LinearProgressIndicator(
-                      value: total > 0 ? progress / total : null,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '$progress / $total',
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '已缓存: $downloaded  跳过: $skipped  失败: $failed',
-                      style: const TextStyle(color: Colors.grey, fontSize: 12),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                if (!isCaching)
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('取消'),
-                  ),
-                if (!isCaching)
-                  FilledButton(
-                    onPressed: () {
-                      final startIdx =
-                          (int.tryParse(startController.text) ?? 1) - 1;
-                      final endIdx =
-                          (int.tryParse(endController.text) ??
-                              chapters.length) -
-                          1;
-                      if (startIdx < 0 ||
-                          endIdx >= chapters.length ||
-                          startIdx > endIdx) {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(const SnackBar(content: Text('章节范围无效')));
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              void closeDialog({bool cancelBatchCache = false}) {
+                if (cancelBatchCache) {
+                  _preloader.cancelBatchCache();
+                }
+                dialogOpen = false;
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext);
+                }
+              }
+
+              Future<void> runBatchCache(int startIdx, int endIdx) async {
+                try {
+                  final result = await _preloader.batchCache(
+                    chapters: chapters,
+                    start: startIdx,
+                    end: endIdx,
+                    cacheDao: _cacheDao!,
+                    onProgress: (current, t, s, d, f) {
+                      if (!dialogOpen || !mounted || !dialogContext.mounted) {
                         return;
                       }
                       setDialogState(() {
-                        isCaching = true;
-                        total = endIdx - startIdx + 1;
-                        progress = 0;
+                        progress = current;
+                        total = t;
+                        skipped = s;
+                        downloaded = d;
+                        failed = f;
                       });
-                      _preloader
-                          .batchCache(
-                            chapters: chapters,
-                            start: startIdx,
-                            end: endIdx,
-                            cacheDao: _cacheDao!,
-                            onProgress: (current, t, s, d, f) {
-                              if (mounted) {
-                                setDialogState(() {
-                                  progress = current;
-                                  total = t;
-                                  skipped = s;
-                                  downloaded = d;
-                                  failed = f;
-                                });
-                              }
-                            },
-                          )
-                          .then((_) {
-                            if (mounted && dialogContext.mounted) {
-                              Navigator.pop(dialogContext);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '批量缓存完成: 已缓存$downloaded, 跳过$skipped, 失败$failed',
-                                  ),
-                                ),
-                              );
-                            }
-                          });
                     },
-                    child: const Text('开始缓存'),
-                  ),
-                if (isCaching)
-                  TextButton(
-                    onPressed: () {
-                      _preloader.cancelBatchCache();
-                      Navigator.pop(dialogContext);
-                    },
-                    child: const Text('取消'),
-                  ),
-              ],
-            );
-          },
-        );
-      },
+                  );
+                  batchFinished = true;
+                  if (!dialogOpen || !mounted || !dialogContext.mounted) return;
+
+                  closeDialog();
+                  if (!result.cancelled) {
+                    ScaffoldMessenger.of(pageContext).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          '批量缓存完成: 已缓存${result.downloaded}, '
+                          '跳过${result.skipped}, 失败${result.failed}',
+                        ),
+                      ),
+                    );
+                  }
+                } catch (error, stackTrace) {
+                  batchFinished = true;
+                  LogHelper.error(
+                    '批量缓存任务异常',
+                    error: error,
+                    stackTrace: stackTrace,
+                  );
+                  if (!dialogOpen || !mounted || !dialogContext.mounted) return;
+                  closeDialog();
+                  ScaffoldMessenger.of(pageContext).showSnackBar(
+                    const SnackBar(content: Text('批量缓存异常中断，请查看日志')),
+                  );
+                }
+              }
+
+              return AlertDialog(
+                title: const Text('批量缓存章节'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!isCaching) ...[
+                      Text(
+                        '共 ${chapters.length} 章',
+                        style: const TextStyle(color: Colors.grey),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: startController,
+                              decoration: const InputDecoration(
+                                labelText: '起始章节',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              keyboardType: TextInputType.number,
+                            ),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 8),
+                            child: Text('—'),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              controller: endController,
+                              decoration: const InputDecoration(
+                                labelText: '结束章节',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              keyboardType: TextInputType.number,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else ...[
+                      LinearProgressIndicator(
+                        value: total > 0 ? progress / total : null,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '$progress / $total',
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '已缓存: $downloaded  跳过: $skipped  失败: $failed',
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                actions: [
+                  if (!isCaching)
+                    TextButton(onPressed: closeDialog, child: const Text('取消')),
+                  if (!isCaching)
+                    FilledButton(
+                      onPressed: () {
+                        final startIdx =
+                            (int.tryParse(startController.text) ?? 1) - 1;
+                        final endIdx =
+                            (int.tryParse(endController.text) ??
+                                chapters.length) -
+                            1;
+                        if (startIdx < 0 ||
+                            endIdx >= chapters.length ||
+                            startIdx > endIdx) {
+                          ScaffoldMessenger.of(pageContext).showSnackBar(
+                            const SnackBar(content: Text('章节范围无效')),
+                          );
+                          return;
+                        }
+                        setDialogState(() {
+                          isCaching = true;
+                          total = endIdx - startIdx + 1;
+                          progress = 0;
+                        });
+                        unawaited(runBatchCache(startIdx, endIdx));
+                      },
+                      child: const Text('开始缓存'),
+                    ),
+                  if (isCaching)
+                    TextButton(
+                      onPressed: () {
+                        closeDialog(cancelBatchCache: true);
+                      },
+                      child: const Text('取消'),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ).whenComplete(() {
+        dialogOpen = false;
+        if (isCaching && !batchFinished) {
+          _preloader.cancelBatchCache();
+        }
+        startController.dispose();
+        endController.dispose();
+      }),
     );
   }
 

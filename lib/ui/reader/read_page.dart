@@ -718,12 +718,33 @@ class _ReadPageState extends State<ReadPage> {
           if (chapters.isNotEmpty) {
             _webServiceServer = boundServer;
             _onlineChapters = chapters;
+            await WebServiceReaderService.saveCachedChapters(
+              _cacheDao!,
+              bookUrl: widget.book.bookUrl,
+              chapters: chapters,
+            );
             LogHelper.info(
               '[Reader] 使用 Web Service 缓存目录: ${chapters.length} 章',
             );
           }
         } catch (e) {
           LogHelper.warning('[Reader] Web Service 目录不可用，回退书源', error: e);
+        }
+
+        // 手机端 Web Service 未启动时，仍使用上次同步到本机的目录快照。
+        // 这样章节 URL 与本机正文缓存保持一致，已下载章节可以离线阅读。
+        if (_onlineChapters == null) {
+          final cachedChapters =
+              await WebServiceReaderService.getCachedChapters(
+                _cacheDao!,
+                bookUrl: widget.book.bookUrl,
+              );
+          if (cachedChapters.isNotEmpty) {
+            _onlineChapters = cachedChapters;
+            LogHelper.info(
+              '[Reader] Web Service 不可用，使用本机缓存目录: ${cachedChapters.length} 章',
+            );
+          }
         }
       }
 

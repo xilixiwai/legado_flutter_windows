@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/dao/cache_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/data/entities/book.dart';
+import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/model/web_service_reader_service.dart';
 
 void main() {
@@ -74,6 +75,44 @@ void main() {
       await WebServiceReaderService.getBoundServer(cacheDao, bookUrl),
       isNull,
     );
+  });
+
+  test('persists Web Service chapters for offline cache matching', () async {
+    final cacheDao = CacheDao(database);
+    const bookUrl = 'https://book.example/1';
+    final chapters = [
+      const BookChapter(
+        title: '第一章',
+        url: 'https://chapter.example/1',
+        baseUrl: bookUrl,
+        bookUrl: bookUrl,
+        index: 0,
+      ),
+      const BookChapter(
+        title: '第二章',
+        url: 'https://chapter.example/2',
+        baseUrl: bookUrl,
+        bookUrl: bookUrl,
+        index: 1,
+      ),
+    ];
+
+    await WebServiceReaderService.saveCachedChapters(
+      cacheDao,
+      bookUrl: bookUrl,
+      chapters: chapters,
+    );
+
+    final cached = await WebServiceReaderService.getCachedChapters(
+      cacheDao,
+      bookUrl: bookUrl,
+    );
+    expect(cached, hasLength(2));
+    expect(cached.map((chapter) => chapter.url), [
+      'https://chapter.example/1',
+      'https://chapter.example/2',
+    ]);
+    expect(cached.map((chapter) => chapter.bookUrl), everyElement(bookUrl));
   });
 }
 

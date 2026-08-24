@@ -25,10 +25,14 @@ class WebServiceReaderService {
           );
 
   static const _mappingPrefix = 'web_service_book_';
+  static const _chapterSnapshotPrefix = 'web_service_toc_';
   final Dio _dio;
 
   static String _key(String bookUrl) =>
       '$_mappingPrefix${md5.convert(utf8.encode(bookUrl)).toString()}';
+
+  static String _chapterSnapshotKey(String bookUrl) =>
+      '$_chapterSnapshotPrefix${md5.convert(utf8.encode(bookUrl)).toString()}';
 
   static Future<void> bindBook(
     CacheDao cacheDao, {
@@ -62,6 +66,50 @@ class WebServiceReaderService {
 
   static Future<void> unbindBook(CacheDao cacheDao, String bookUrl) async {
     await cacheDao.deleteCache(_key(bookUrl));
+  }
+
+  /// 保存 Web Service 返回的目录快照。
+  ///
+  /// 正文缓存以章节 URL 为键；手机端 Web Service 离线时，必须恢复同一份
+  /// 目录，才能继续命中已下载的正文，而不是重新从书源生成可能不同的章节 URL。
+  static Future<void> saveCachedChapters(
+    CacheDao cacheDao, {
+    required String bookUrl,
+    required List<BookChapter> chapters,
+  }) async {
+    if (chapters.isEmpty) return;
+    final encoded = jsonEncode(
+      chapters.map((chapter) => chapter.toJson()).toList(),
+    );
+    await cacheDao.saveCache(_chapterSnapshotKey(bookUrl), encoded, 0);
+  }
+
+  /// 读取最后一次成功获取的 Web Service 目录快照。
+  ///
+  /// 返回空列表表示本机尚无可用快照或缓存内容损坏；调用方随后可正常回退书源。
+  static Future<List<BookChapter>> getCachedChapters(
+    CacheDao cacheDao, {
+    required String bookUrl,
+  }) async {
+    final cached = await cacheDao.getCacheValue(_chapterSnapshotKey(bookUrl));
+    if (cached == null || cached.isEmpty) return const [];
+
+    try {
+      final values = jsonDecode(cached);
+      if (values is! List) return const [];
+      return values
+          .whereType<Map>()
+          .map(
+            (value) => BookChapter.fromJson(
+              Map<String, dynamic>.from(value),
+            ).copyWith(bookUrl: bookUrl),
+          )
+          .where((chapter) => chapter.url.isNotEmpty)
+          .toList();
+    } catch (e) {
+      LogHelper.warning('[WebService] 本机目录快照解析失败', error: e);
+      return const [];
+    }
   }
 
   Future<List<BookChapter>> fetchChapters({

@@ -6,7 +6,7 @@
 version: MAJOR.MINOR.PATCH+BUILD
 ```
 
-当前基线为 **`1.0.3+99`（Stable）**。
+当前基线为 **`1.0.5+101`（Stable）**。
 
 ## 版本字段规则
 

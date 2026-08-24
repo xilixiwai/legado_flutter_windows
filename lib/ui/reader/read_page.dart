@@ -704,12 +704,22 @@ class _ReadPageState extends State<ReadPage> {
         );
       }
 
-      // Web Service 优先：读取服务端已缓存的目录；服务不可用时回退书源。
+      // 离线优先：先恢复本机目录快照，确保已下载正文继续沿用原章节 URL。
+      // 本机没有快照时，才尝试手机端 Web Service，最后才请求书源目录。
       final boundServer = await WebServiceReaderService.getBoundServer(
         _cacheDao!,
         widget.book.bookUrl,
       );
-      if (boundServer != null && boundServer.isNotEmpty) {
+      final cachedChapters = await WebServiceReaderService.getCachedChapters(
+        _cacheDao!,
+        bookUrl: widget.book.bookUrl,
+      );
+      if (cachedChapters.isNotEmpty) {
+        _onlineChapters = cachedChapters;
+        // 保留已绑定服务，正文缓存未命中时仍可再向手机端补取。
+        _webServiceServer = boundServer;
+        LogHelper.info('[Reader] 优先使用本机缓存目录: ${cachedChapters.length} 章');
+      } else if (boundServer != null && boundServer.isNotEmpty) {
         try {
           final chapters = await _webServiceReader!.fetchChapters(
             serverUrl: boundServer,
@@ -729,22 +739,6 @@ class _ReadPageState extends State<ReadPage> {
           }
         } catch (e) {
           LogHelper.warning('[Reader] Web Service 目录不可用，回退书源', error: e);
-        }
-
-        // 手机端 Web Service 未启动时，仍使用上次同步到本机的目录快照。
-        // 这样章节 URL 与本机正文缓存保持一致，已下载章节可以离线阅读。
-        if (_onlineChapters == null) {
-          final cachedChapters =
-              await WebServiceReaderService.getCachedChapters(
-                _cacheDao!,
-                bookUrl: widget.book.bookUrl,
-              );
-          if (cachedChapters.isNotEmpty) {
-            _onlineChapters = cachedChapters;
-            LogHelper.info(
-              '[Reader] Web Service 不可用，使用本机缓存目录: ${cachedChapters.length} 章',
-            );
-          }
         }
       }
 

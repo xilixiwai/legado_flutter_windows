@@ -6,6 +6,7 @@ import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../providers/book_source_provider.dart';
+import '../../model/book_url_migration_service.dart';
 import '../../model/web_book.dart';
 import '../../utils/logger.dart';
 
@@ -22,6 +23,7 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
   Map<String, List<Book>> _booksBySource = {};
   final Set<String> _selectedBookUrls = {};
   String? _targetSourceUrl;
+  bool _replaceDomainOnly = false;
   bool _loading = true;
   bool _migrating = false;
   bool _cancelled = false;
@@ -44,21 +46,28 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
   Future<void> _loadBooks() async {
     setState(() => _loading = true);
     final db = context.read<AppDatabase>();
-    final rows = await db.customSelect(
-      'SELECT book_url, origin, origin_name, name, author FROM books WHERE origin != ? AND origin != ? ORDER BY origin, name',
-      variables: [
-        Variable.withString(AppConstants.localOrigin),
-        Variable.withString(AppConstants.localBookOrigin),
-      ],
-    ).get();
+    final rows = await db
+        .customSelect(
+          'SELECT book_url, toc_url, origin, origin_name, name, author FROM books WHERE origin != ? AND origin != ? ORDER BY origin, name',
+          variables: [
+            Variable.withString(AppConstants.localOrigin),
+            Variable.withString(AppConstants.localBookOrigin),
+          ],
+        )
+        .get();
 
-    _allBooks = rows.map((r) => Book(
-      bookUrl: r.read<String>('book_url'),
-      origin: r.read<String>('origin'),
-      originName: r.read<String?>('origin_name') ?? '',
-      name: r.read<String?>('name') ?? '',
-      author: r.read<String?>('author') ?? '',
-    )).toList();
+    _allBooks = rows
+        .map(
+          (r) => Book(
+            bookUrl: r.read<String>('book_url'),
+            tocUrl: r.read<String?>('toc_url') ?? '',
+            origin: r.read<String>('origin'),
+            originName: r.read<String?>('origin_name') ?? '',
+            name: r.read<String?>('name') ?? '',
+            author: r.read<String?>('author') ?? '',
+          ),
+        )
+        .toList();
 
     // 按源分组
     _booksBySource = {};
@@ -86,7 +95,10 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
             Center(
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: Text('已选 ${_selectedBookUrls.length}', style: const TextStyle(fontSize: 14)),
+                child: Text(
+                  '已选 ${_selectedBookUrls.length}',
+                  style: const TextStyle(fontSize: 14),
+                ),
               ),
             ),
         ],
@@ -94,25 +106,34 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _allBooks.isEmpty
-              ? const Center(child: Text('没有在线书籍', style: TextStyle(color: Colors.grey)))
-              : Column(
-                  children: [
-                    // 目标源选择
-                    _buildTargetSourcePicker(sources),
-                    // 状态信息
-                    if (_statusMessage.isNotEmpty)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        color: Colors.blue[50],
-                        child: Text(_statusMessage, style: TextStyle(fontSize: 12, color: Colors.blue[700])),
-                      ),
-                    // 书籍列表
-                    Expanded(child: _buildBookList()),
-                    // 操作按钮
-                    _buildActionButtons(),
-                  ],
-                ),
+          ? const Center(
+              child: Text('没有在线书籍', style: TextStyle(color: Colors.grey)),
+            )
+          : Column(
+              children: [
+                // 目标源选择
+                _buildTargetSourcePicker(sources),
+                _buildMigrationModePicker(),
+                // 状态信息
+                if (_statusMessage.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    color: Colors.blue[50],
+                    child: Text(
+                      _statusMessage,
+                      style: TextStyle(fontSize: 12, color: Colors.blue[700]),
+                    ),
+                  ),
+                // 书籍列表
+                Expanded(child: _buildBookList()),
+                // 操作按钮
+                _buildActionButtons(),
+              ],
+            ),
     );
   }
 
@@ -129,10 +150,18 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
               value: _targetSourceUrl,
               isExpanded: true,
               hint: const Text('选择目标书源'),
-              items: sources.map((s) => DropdownMenuItem(
-                value: s.bookSourceUrl,
-                child: Text(s.bookSourceName, maxLines: 1, overflow: TextOverflow.ellipsis),
-              )).toList(),
+              items: sources
+                  .map(
+                    (s) => DropdownMenuItem(
+                      value: s.bookSourceUrl,
+                      child: Text(
+                        s.bookSourceName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
               onChanged: (v) => setState(() => _targetSourceUrl = v),
             ),
           ),
@@ -141,12 +170,25 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
     );
   }
 
+  Widget _buildMigrationModePicker() {
+    return SwitchListTile.adaptive(
+      title: const Text('仅替换主域名，不搜索'),
+      subtitle: const Text('保留书籍 URL 的路径、参数和锚点，仅替换所属书源与主域名'),
+      value: _replaceDomainOnly,
+      onChanged: _migrating
+          ? null
+          : (value) => setState(() => _replaceDomainOnly = value),
+    );
+  }
+
   Widget _buildBookList() {
     return ListView(
       children: _booksBySource.entries.map((entry) {
         final sourceUrl = entry.key;
         final books = entry.value;
-        final allSelected = books.every((b) => _selectedBookUrls.contains(b.bookUrl));
+        final allSelected = books.every(
+          (b) => _selectedBookUrls.contains(b.bookUrl),
+        );
 
         return ExpansionTile(
           initiallyExpanded: true,
@@ -168,27 +210,43 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
             },
           ),
           title: Text(
-            books.first.originName.isNotEmpty ? books.first.originName : sourceUrl,
+            books.first.originName.isNotEmpty
+                ? books.first.originName
+                : sourceUrl,
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
           ),
-          subtitle: Text('${books.length} 本书', style: TextStyle(fontSize: 12, color: Colors.grey[500])),
-          children: books.map((book) => ListTile(
-            dense: true,
-            leading: Checkbox(
-              value: _selectedBookUrls.contains(book.bookUrl),
-              onChanged: (v) {
-                setState(() {
-                  if (v == true) {
-                    _selectedBookUrls.add(book.bookUrl);
-                  } else {
-                    _selectedBookUrls.remove(book.bookUrl);
-                  }
-                });
-              },
-            ),
-            title: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(book.author, style: TextStyle(fontSize: 12, color: Colors.grey[500])),
-          )).toList(),
+          subtitle: Text(
+            '${books.length} 本书',
+            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+          ),
+          children: books
+              .map(
+                (book) => ListTile(
+                  dense: true,
+                  leading: Checkbox(
+                    value: _selectedBookUrls.contains(book.bookUrl),
+                    onChanged: (v) {
+                      setState(() {
+                        if (v == true) {
+                          _selectedBookUrls.add(book.bookUrl);
+                        } else {
+                          _selectedBookUrls.remove(book.bookUrl);
+                        }
+                      });
+                    },
+                  ),
+                  title: Text(
+                    book.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    book.author,
+                    style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                  ),
+                ),
+              )
+              .toList(),
         );
       }).toList(),
     );
@@ -227,19 +285,28 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
                     }
                   });
                 },
-                child: Text(_selectedBookUrls.length == _allBooks.length ? '取消全选' : '全选'),
+                child: Text(
+                  _selectedBookUrls.length == _allBooks.length ? '取消全选' : '全选',
+                ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               flex: 2,
               child: ElevatedButton(
-                onPressed: _selectedBookUrls.isEmpty || _targetSourceUrl == null || _migrating
+                onPressed:
+                    _selectedBookUrls.isEmpty ||
+                        _targetSourceUrl == null ||
+                        _migrating
                     ? null
                     : _startMigration,
                 child: _migrating
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('批量换源'),
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(_replaceDomainOnly ? '替换主域名' : '批量换源'),
               ),
             ),
           ],
@@ -251,16 +318,20 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
   Future<void> _startMigration() async {
     final targetSourceUrl = _targetSourceUrl!;
     final sources = context.read<BookSourceProvider>().sources;
-    final targetSource = sources.where((s) => s.bookSourceUrl == targetSourceUrl).firstOrNull;
+    final targetSource = sources
+        .where((s) => s.bookSourceUrl == targetSourceUrl)
+        .firstOrNull;
     if (targetSource == null) return;
 
     setState(() {
       _migrating = true;
       _cancelled = false;
-      _statusMessage = '开始换源...';
+      _statusMessage = _replaceDomainOnly ? '开始替换主域名...' : '开始换源...';
     });
 
-    final selectedBooks = _allBooks.where((b) => _selectedBookUrls.contains(b.bookUrl)).toList();
+    final selectedBooks = _allBooks
+        .where((b) => _selectedBookUrls.contains(b.bookUrl))
+        .toList();
     var successCount = 0;
     var failCount = 0;
 
@@ -270,11 +341,27 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
       final book = selectedBooks[i];
       if (mounted) {
         setState(() {
-          _statusMessage = '正在匹配 (${i + 1}/${selectedBooks.length}): ${book.name}';
+          _statusMessage = _replaceDomainOnly
+              ? '正在替换 (${i + 1}/${selectedBooks.length}): ${book.name}'
+              : '正在匹配 (${i + 1}/${selectedBooks.length}): ${book.name}';
         });
       }
 
       try {
+        final db = context.read<AppDatabase>();
+        if (_replaceDomainOnly) {
+          await BookUrlMigrationService.migrateDomain(
+            database: db,
+            book: book,
+            targetSource: targetSource,
+          );
+          successCount++;
+          LogHelper.info(
+            '[换源] 主域名替换成功: ${book.name} -> ${targetSource.bookSourceName}',
+          );
+          continue;
+        }
+
         // 在目标源搜索同名同作者的书（网络异常时重试 1 次）
         List<dynamic> searchResults = [];
         var retryCount = 0;
@@ -292,7 +379,10 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
             retryCount++;
             LogHelper.warning('[换源] 请求失败，2秒后重试: ${book.name}', error: e);
             if (mounted) {
-              setState(() => _statusMessage = '请求失败，重试中 (${i + 1}/${selectedBooks.length}): ${book.name}');
+              setState(
+                () => _statusMessage =
+                    '请求失败，重试中 (${i + 1}/${selectedBooks.length}): ${book.name}',
+              );
             }
             await Future.delayed(const Duration(seconds: 2));
           }
@@ -300,28 +390,34 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
         if (_cancelled || !mounted) break;
 
         // 精确匹配：书名+作者
-        final match = searchResults.where((r) =>
-          _normalize(r.name) == _normalize(book.name) &&
-          _normalize(r.author) == _normalize(book.author)
-        ).firstOrNull;
+        final match = searchResults
+            .where(
+              (r) =>
+                  _normalize(r.name) == _normalize(book.name) &&
+                  _normalize(r.author) == _normalize(book.author),
+            )
+            .firstOrNull;
 
         // 模糊匹配：仅书名
-        final fuzzyMatch = match ?? searchResults.where((r) =>
-          _normalize(r.name) == _normalize(book.name)
-        ).firstOrNull;
+        final fuzzyMatch =
+            match ??
+            searchResults
+                .where((r) => _normalize(r.name) == _normalize(book.name))
+                .firstOrNull;
 
         if (fuzzyMatch != null) {
           // 更新书籍的源信息
-          final db = context.read<AppDatabase>();
-          await (db.update(db.books)..where((t) => t.bookUrl.equals(book.bookUrl)))
-              .write(BooksCompanion(
-            origin: Value(targetSourceUrl),
-            originName: Value(targetSource.bookSourceName),
-            bookUrl: Value(fuzzyMatch.bookUrl),
-            tocUrl: Value(fuzzyMatch.tocUrl.toString()),
-          ));
+          await BookUrlMigrationService.migrateBook(
+            database: db,
+            book: book,
+            targetSource: targetSource,
+            newBookUrl: fuzzyMatch.bookUrl,
+            newTocUrl: fuzzyMatch.tocUrl.toString(),
+          );
           successCount++;
-          LogHelper.info('[换源] 成功: ${book.name} -> ${targetSource.bookSourceName}');
+          LogHelper.info(
+            '[换源] 成功: ${book.name} -> ${targetSource.bookSourceName}',
+          );
         } else {
           failCount++;
           LogHelper.warning('[换源] 未匹配: ${book.name}');

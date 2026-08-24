@@ -68,6 +68,29 @@ class WebServiceReaderService {
     await cacheDao.deleteCache(_key(bookUrl));
   }
 
+  /// Copies the Web Service binding and chapter snapshot to a migrated book URL.
+  static Future<int> copyBookCaches(
+    CacheDao cacheDao, {
+    required String oldBookUrl,
+    required String newBookUrl,
+  }) async {
+    var copied = 0;
+    for (final keys in [
+      (_key(oldBookUrl), _key(newBookUrl)),
+      (_chapterSnapshotKey(oldBookUrl), _chapterSnapshotKey(newBookUrl)),
+    ]) {
+      final oldCache = await cacheDao.getCacheByKey(keys.$1);
+      if (oldCache == null) continue;
+      final value = oldCache.value;
+      if (value == null || value.isEmpty) continue;
+      final deadline = oldCache.deadline;
+      if (await cacheDao.getCacheByKey(keys.$2) != null) continue;
+      await cacheDao.saveCache(keys.$2, value, deadline);
+      copied++;
+    }
+    return copied;
+  }
+
   /// 保存 Web Service 返回的目录快照。
   ///
   /// 正文缓存以章节 URL 为键；手机端 Web Service 离线时，必须恢复同一份

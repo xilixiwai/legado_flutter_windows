@@ -32,6 +32,9 @@ class BookChapterListService {
     return 'toc_$hash';
   }
 
+  /// 目录持久化缓存键，供 URL 迁移时保留已有目录使用。
+  static String tocCacheKey(String bookUrl) => _cacheKey(bookUrl);
+
   /// 清除指定书籍的缓存
   static void clearCache(String bookUrl) {
     final key = _cacheKey(bookUrl);

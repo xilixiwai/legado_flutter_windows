@@ -21,6 +21,7 @@ import '../utils/source_image_decode.dart';
 import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
+import 'web_view_fallback_request.dart';
 
 typedef ContentWebViewLoader =
     Future<String?> Function(
@@ -505,7 +506,6 @@ class BookContentService {
           chapterInfo: chapterMap,
         );
 
-        String? response;
         if (currentAnalyzeUrl.useWebView) {
           // 使用 WebView 加载（JS 动态渲染的页面）
           Logger.module(
@@ -513,17 +513,19 @@ class BookContentService {
             'WebView 加载: ${currentAnalyzeUrl.url}',
             tag: 'Network',
           );
-          response = await _loadWithWebView(
+        }
+        final response = await WebViewFallbackRequest.fetch(
+          useWebView: currentAnalyzeUrl.useWebView,
+          url: currentAnalyzeUrl.url,
+          webViewAttempt: () => _loadWithWebView(
             currentAnalyzeUrl.url,
             webJs: currentAnalyzeUrl.webJs,
             headers: currentAnalyzeUrl.headers,
             proxy: currentAnalyzeUrl.proxy,
             waitForJs: _webViewWaitForJs(currentAnalyzeUrl),
-          );
-        } else {
-          // 使用 AnalyzeUrl 执行请求
-          response = await currentAnalyzeUrl.request();
-        }
+          ),
+          plainAttempt: currentAnalyzeUrl.request,
+        );
 
         if (response == null) {
           Logger.warning('内容页面响应为空: $currentUrl', tag: 'Network');
@@ -659,15 +661,18 @@ class BookContentService {
                 chapterInfo: chapterMap,
               );
 
-              final extraResponse = nextAnalyzeUrl.useWebView
-                  ? await _loadWithWebView(
-                      nextAnalyzeUrl.url,
-                      webJs: nextAnalyzeUrl.webJs,
-                      headers: nextAnalyzeUrl.headers,
-                      proxy: nextAnalyzeUrl.proxy,
-                      waitForJs: _webViewWaitForJs(nextAnalyzeUrl),
-                    )
-                  : await nextAnalyzeUrl.request();
+              final extraResponse = await WebViewFallbackRequest.fetch(
+                useWebView: nextAnalyzeUrl.useWebView,
+                url: nextAnalyzeUrl.url,
+                webViewAttempt: () => _loadWithWebView(
+                  nextAnalyzeUrl.url,
+                  webJs: nextAnalyzeUrl.webJs,
+                  headers: nextAnalyzeUrl.headers,
+                  proxy: nextAnalyzeUrl.proxy,
+                  waitForJs: _webViewWaitForJs(nextAnalyzeUrl),
+                ),
+                plainAttempt: nextAnalyzeUrl.request,
+              );
               if (extraResponse != null) {
                 final debugHtmlFile = await _saveDebugHtml(
                   sourceName: effectiveSource.bookSourceName,

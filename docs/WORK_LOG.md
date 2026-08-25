@@ -83,6 +83,41 @@
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
 
+### 1.0.14+110 — 2026-08-26 — 无头 WebView 取不到正文时回退普通请求
+
+**推翻 1.0.13+109 的第 3 条结论。** 那条把用户报的"验证卡住、退出正文才出来正文日志"判成"日志时序错觉，不是获取时机错了"，只做了快速失败（`_maxChallengeAttempts = 3`）。用户明确反对，重查日志（`2026-08-26T00:57` 会话）后确认**是真缺陷**，且根因与日志时序无关：
+
+```
+00:57:16.204  [WebView] Start loading .../4410.html      ← 正文走无头 WebView
+00:57:20.566  [WebView] 无头环境无法完成安全验证，放弃等待   ← 3 次即弃（1.0.13 的改动生效了）
+00:57:20.576  [Network] 内容页面响应为空 …{"webView":true} ← 直接 break，没有回退
+00:57:20.607  4411.html 同样流程失败
+00:57:24.842  4412.html 同样流程失败
+00:57:27.083  [BookInfo] 开始获取书籍详情（普通 Dio，headers 带 cf_clearance）
+00:57:27.948  [BookInfo] 获取页面内容成功: length=10841 ← 同域名普通请求成功，解析出 704 章
+```
+
+**决定性事实**：同一个域名，无头 WebView 永远过不了验证，而**普通 Dio 请求带上库里已存的 `cf_clearance` 是通的**。用户看到的"退出时才出来的内容日志"就是这条 BookInfo 的 Dio 成功日志——它本身没错，错的是正文这条路只走 WebView、失败就 `break`，把一条已被证明可用的路扔掉了。
+
+**为什么无头 WebView 过不去而 Dio 能过**：`cf_clearance` 绑定客户端指纹（UA + TLS/JA3 + IP）。库里那份是 Dio 侧拿到的，注进 WebView2 不通过校验；加上无头环境没有人工点击，交互式验证结构性无解。这不是等待时间不够的问题，**加长超时或增加重试都无效**。
+
+**修复**：新增 `lib/model/web_view_fallback_request.dart`，`useWebView` 为真时先试 WebView，取不到内容就回退 `analyzeUrl.request()`（复用同一份 headers，因此天然带上 `cf_clearance`）。接入三处此前"失败即 break"的调度点：正文首页、正文续页（`book_content.dart`）、目录（`book_chapter_list.dart`）。
+
+**这不是新架构**：`web_book.dart:356` 的搜索/详情路径**本来就有**这个回退（`WebView 加载失败…降级到 HTTP 请求`）。正文和目录是当初漏掉的两处，本次是补齐一致性，不是发明新机制。判断同类问题时以 `web_book.dart` 那段为既有范式。
+
+**站点级冷却**：`WebViewLoader` 新增 `_challengeBlockedHosts`（host → 时间戳，10 分钟）。放弃验证时标记，验证通过或命中正文 DOM 提前返回时清除。`isChallengeBlocked()` 供三处调度点与 `web_book.dart` 跳过注定失败的探测。动机是日志里那 3 章连续各白等约 4 秒——不加冷却，回退虽能出内容，但每章仍要先付一次探测代价。
+
+**关键设计点，勿简化**：
+- 回退前用 `WebViewLoader.loadGeneration` 比对代数，**取消导致的空结果不回退**。否则用户退出阅读器时 `cancelAll()` 打断的请求会被"抢救"成一轮新的 Dio 请求，等于退出后还在联网。这正是上一版误判的那个 dispose 时序场景，现在被显式挡住。
+- 冷却按 **host** 而非完整 URL，因为验证是站点级的。
+- 保留 `_hasUsablePageContent` 提前返回分支并在该分支清除标记（有些站点验证页里已带正文 DOM，2026-08-24 真实命中过）。
+
+**已知限制（真取舍，非缺陷）**：若某站点正文确实依赖浏览器执行 JS 生成，回退拿到的原始 HTML 可能解析不出内容。此时结果与修复前同为空，不会更差，所以无条件回退是安全的。
+
+**测试**：新增 `test/model/web_view_fallback_request_test.dart` 10 个用例，覆盖不用 WebView / WebView 成功不回退 / 返回 null 回退 / 返回空串回退 / 站点被拦截跳过探测 / 取消不回退，以及冷却注册表的同主机命中、跨主机隔离、非法 URL 不误标记。`_waitForStableHtml` 里的接线仍未测（依赖真实 `WebviewController`，同 1.0.13 的记录），故把注册表逻辑拆成可单测的静态方法并加 `markChallengeBlockedForTest` / `clearChallengeBlocks` 两个测试口。
+
+**验证**：`dart analyze lib` 0 issue；`flutter test` 834 通过 4 跳过（较上版 +10）。未跑 Windows Release 构建，也**未在真机验证该站点正文能解析成功**——只证明了普通请求能拿到该域名的 HTML（BookInfo 日志），正文规则能否解析出内容需用户实测。
+
 ### 1.0.13+109 — 2026-08-25 — 换源目录缓存改写 + 三处相关修复
 
 用户一次报了四个问题，全部用 `logs/legado-runtime.log`（2026-08-25 22:04 会话）和 `data/legado_private.db` 实测定位，四个都是真缺陷。
@@ -107,7 +142,7 @@
 
 但顺带发现一个真缺陷并修掉：`_readChapterContentForPreview` 原本 `if (_webServiceServer != null || source == null) return '';`，绑定了 Web Service 就永不回退书源，与正文主路径（`:1527` 会回退）不一致。改为只在 `source == null` 时返回空。
 
-**3. WebView 安全验证的"顺序问题"（核实后是日志时序错觉）**
+**3. ~~WebView 安全验证的"顺序问题"（核实后是日志时序错觉）~~ 本段结论已被 1.0.14+110 推翻，仅存档；判断此类问题以那条为准**
 
 用户观察到"退出正文后才触发正文获取"。实测不是这样：请求全程在跑，20 次轮询不是超时结束的，而是退出阅读器触发 `cancelAll()` → `_waitForStableHtml` 返回后被 `_isCancelled` 拦成 null → `内容页面响应为空` 在 22:14:46.234 才打出，而 dispose 在 46.112。**是失败日志滞后到 dispose 之后，不是获取时机错了。**
 

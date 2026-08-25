@@ -17,6 +17,7 @@ import '../utils/source_variable_utils.dart';
 import '../utils/text_sanitizer.dart';
 import '../loader/web_view_loader.dart';
 import 'analyze_url.dart';
+import 'web_view_fallback_request.dart';
 
 class BookChapterListService {
   static const int _maxPages = 50;
@@ -209,15 +210,18 @@ class BookChapterListService {
         );
         final requestUrl = analyzeUrl.url;
 
-        final response = analyzeUrl.useWebView
-            ? await WebViewLoader.load(
-                requestUrl,
-                webJs: analyzeUrl.webJs,
-                headers: analyzeUrl.headers,
-                proxy: analyzeUrl.proxy,
-                waitForJs: _webViewWaitForJs(analyzeUrl),
-              )
-            : await analyzeUrl.request();
+        final response = await WebViewFallbackRequest.fetch(
+          useWebView: analyzeUrl.useWebView,
+          url: requestUrl,
+          webViewAttempt: () => WebViewLoader.load(
+            requestUrl,
+            webJs: analyzeUrl.webJs,
+            headers: analyzeUrl.headers,
+            proxy: analyzeUrl.proxy,
+            waitForJs: _webViewWaitForJs(analyzeUrl),
+          ),
+          plainAttempt: analyzeUrl.request,
+        );
 
         if (response == null) {
           LogHelper.warning('目录页面响应为空: $currentUrl');

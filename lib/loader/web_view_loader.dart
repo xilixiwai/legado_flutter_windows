@@ -385,6 +385,61 @@ class WebViewLoader {
   /// where the challenge clears itself.
   static const _maxChallengeAttempts = 3;
 
+  /// Hosts where the headless WebView has just failed a security challenge.
+  ///
+  /// Failing that challenge is structural, not transient: without user
+  /// interaction the page never clears. Repeating the full probe for every
+  /// following chapter costs seconds each time and always ends the same way,
+  /// so callers consult this to skip straight to a plain HTTP request.
+  static final Map<String, DateTime> _challengeBlockedHosts = {};
+
+  /// How long a host stays marked before the headless probe is retried.
+  static const _challengeBlockDuration = Duration(minutes: 10);
+
+  /// Whether [url]'s host recently defeated the headless challenge probe.
+  static bool isChallengeBlocked(String url) {
+    final host = _hostOf(url);
+    if (host == null) return false;
+    final blockedAt = _challengeBlockedHosts[host];
+    if (blockedAt == null) return false;
+    if (DateTime.now().difference(blockedAt) >= _challengeBlockDuration) {
+      _challengeBlockedHosts.remove(host);
+      return false;
+    }
+    return true;
+  }
+
+  /// Generation counter observed by in-flight loads; changes on [cancelAll].
+  ///
+  /// Callers capture this before a load and compare afterwards to tell a real
+  /// failure from a cancellation, so they do not retry work the user abandoned.
+  static int get loadGeneration => _cancelGeneration;
+
+  static void _markChallengeBlocked(String url) {
+    final host = _hostOf(url);
+    if (host == null) return;
+    _challengeBlockedHosts[host] = DateTime.now();
+  }
+
+  static void _clearChallengeBlock(String url) {
+    final host = _hostOf(url);
+    if (host == null) return;
+    _challengeBlockedHosts.remove(host);
+  }
+
+  static String? _hostOf(String url) {
+    final host = Uri.tryParse(url)?.host;
+    if (host == null || host.isEmpty) return null;
+    return host.toLowerCase();
+  }
+
+  @visibleForTesting
+  static void markChallengeBlockedForTest(String url) =>
+      _markChallengeBlocked(url);
+
+  @visibleForTesting
+  static void clearChallengeBlocks() => _challengeBlockedHosts.clear();
+
   static Future<String?> _waitForStableHtml(
     WebviewController controller,
     String url, {
@@ -408,12 +463,14 @@ class WebViewLoader {
         if (isCancelled()) return lastHtml;
         if (challenge && _hasUsablePageContent(html)) {
           LogHelper.info('[WebView] 检测到正文DOM，提前结束安全验证等待: $url');
+          _clearChallengeBlock(url);
           return html;
         }
         if (!challenge) {
           if (challengeAttempts > 0) {
             LogHelper.info('[WebView] 安全验证完成: $url');
           }
+          _clearChallengeBlock(url);
           return html;
         }
         challengeAttempts++;
@@ -421,6 +478,7 @@ class WebViewLoader {
           LogHelper.warning(
             '[WebView] 无头环境无法完成安全验证，放弃等待: $url',
           );
+          _markChallengeBlocked(url);
           return null;
         }
         LogHelper.info('[WebView] 检测到安全验证页，继续等待: $attempt');
@@ -431,6 +489,7 @@ class WebViewLoader {
 
     if (challengeAttempts > 0) {
       LogHelper.warning('[WebView] 安全验证等待超时，不返回验证页 HTML: $url');
+      _markChallengeBlocked(url);
       return null;
     }
     return lastHtml;

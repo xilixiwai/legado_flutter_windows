@@ -353,7 +353,10 @@ class WebBook {
       );
 
       // 如果使用 WebView 加载
-      if (useWebView) {
+      if (useWebView && WebViewLoader.isChallengeBlocked(url)) {
+        // 该站点刚刚证明无头环境过不了安全验证，跳过探测直接走 HTTP。
+        LogHelper.warning('WebView 站点无法通过无头安全验证，直接改用 HTTP 请求: $url');
+      } else if (useWebView) {
         LogHelper.info('使用 WebView 加载: $url');
         final result = await WebViewLoader.tryLoad(
           url,

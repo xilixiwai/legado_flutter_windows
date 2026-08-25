@@ -21,7 +21,33 @@
 
 ## 进行中
 
-（无）
+### 第二批小修复（已调研完，未动代码）
+
+目标四项：`[悬浮窗]` 日志归错模块、`reader_drawer.dart` 同分支三元、两处诊断日志残留、TTS 日志惰性求值。**当前仓库尚无任何相关改动**，下面是已确认的事实,可直接据此动手。
+
+**1. `[悬浮窗]` 日志归错模块（read_page.dart）**
+
+先纠正一个此前的错误判断：`DebugFlags.overlayKey`（界面标题「听书悬浮窗」）**不是死开关**。`lib/ui/reader/lyrics_overlay.dart:182` 用的是 `Logger.module(DebugFlags.overlayKey, ...)`，显式传模块，开关对它是生效的。
+
+真正的问题只在 `read_page.dart` 的 `_onTtsStateChanged` 里那两条 `LogHelper.debug('[悬浮窗] ...')`：它们走消息推断，而 `logger.dart` 的 `_inferModule` 把 `[悬浮窗]` 归到了 `readerKey`（和 `[Reader]`、`[Restore]` 同一分支）。
+
+注意默认值：`reader = true`、`overlay = false`。所以把这两条改归 `overlayKey` 后，它们会从「默认可见」变成「默认隐藏」——这符合开关本意（tip 写的就是记录悬浮窗流程），也能减少长时间听书的日志量，但属于可感知的行为变化，需在 CHANGELOG 说明。
+
+**2. TTS 日志惰性求值（同一处代码）**
+
+`_onTtsStateChanged` 每次 TTS 通知都会先把字符串拼好（含 `text.length > 30 ? text.substring(0, 30) : text`）再交给 `LogHelper.debug`，被级别门槛丢掉也已经算完了。听书时每句触发一次。
+
+已确认 `lib/` 内**没有任何现成的惰性日志写法**（`isDebugEnabled` / `DebugFlags.isEnabled` 在 `logger.dart` 之外零引用），所以要么新增一个接受回调的日志 API，要么在调用点用 `if (LogConfig.isDebugEnabled(DebugFlags.overlayKey))` 包一层。倾向后者：改动面小，不引入新 API。`LogConfig.isDebugEnabled(module)` 已存在（`logger.dart`，返回 `isDebugMode && DebugFlags.isEnabled(module)`）。
+
+**3. `reader_drawer.dart:929` 同分支三元**
+
+`highlightOnlyCurrent ? const TextStyle(color: Colors.red, fontWeight: FontWeight.bold) : const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)` —— 两个分支完全相同。删三元保留一个 `TextStyle` 即可。**但先确认 `highlightOnlyCurrent` 的本意**：命名暗示"只高亮当前命中"应该有不同样式，可能是未完成的功能而非纯冗余。若属未完成功能，应问用户要不要补，而不是直接抹掉参数。
+
+**4. `reader_drawer.dart:901 / 949` 诊断日志残留**
+
+`[SearchTile]` 和 `[SearchTileBuild]` 两条，由 `_previewLogCount <= 3` 限制每次搜索只出前 3 条。是 `Logger.info`（info 级不受模块开关控制，会落盘）。是当初排查搜索高亮的临时诊断，问题已解决，可整段删除（含 `_previewLogCount` 计数器，若无其他用途）。
+
+**验收要求**：改完跑 `dart analyze lib`（基线 2 条既有 info）、`flutter test`（基线 820 通过 4 跳过）、`python scripts/check_text_encoding.py`，然后按 `docs/VERSIONING.md` 升 PATCH 版本、写 CHANGELOG、回写本文件、中文提交推送。
 
 ## 技术决策
 
@@ -61,6 +87,12 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.9+105 — 2026-08-25 — 记录第二批修复的调研结论
+
+- 仅更新 `docs/WORK_LOG.md`「进行中」，无代码改动。
+- 纠正上一条交付中的一个错误判断：`DebugFlags.overlayKey` 并非失效开关，`lyrics_overlay.dart` 通过 `Logger.module` 显式传模块，开关生效；归类错误只发生在 `read_page.dart` 依赖消息推断的两条日志上。
+- 记录了 `lib/` 内没有现成惰性日志写法这一事实，避免下一个模型重复搜索。
 
 ### 1.0.8+104 — 2026-08-25 — 新增交接日志 + 清理死代码
 

@@ -3849,12 +3849,22 @@ class _ReadPageState extends State<ReadPage> {
     if (overlayVisible && tts.isPlaying) {
       final idx = tts.currentSentenceIndex;
       final sentencesLen = tts.sentences.length;
-      LogHelper.debug('[悬浮窗] TTS播放中: idx=$idx, sentences=$sentencesLen');
-      if (idx >= 0 && idx < sentencesLen) {
-        final text = tts.sentences[idx];
+      // 逐句触发，日志字符串只在「听书悬浮窗」调试开关开启时才拼接
+      final logOverlay = LogConfig.isDebugEnabled(DebugFlags.overlayKey);
+      if (logOverlay) {
         LogHelper.debug(
-          '[悬浮窗] 更新歌词上下文: "${text.length > 30 ? text.substring(0, 30) : text}..."',
+          '[悬浮窗] TTS播放中: idx=$idx, sentences=$sentencesLen',
+          module: DebugFlags.overlayKey,
         );
+      }
+      if (idx >= 0 && idx < sentencesLen) {
+        if (logOverlay) {
+          final text = tts.sentences[idx];
+          LogHelper.debug(
+            '[悬浮窗] 更新歌词上下文: "${text.length > 30 ? text.substring(0, 30) : text}..."',
+            module: DebugFlags.overlayKey,
+          );
+        }
         LyricsOverlayService.updateLyrics(tts.sentences, idx);
       }
       LyricsOverlayService.setPlaying(true);

@@ -244,7 +244,6 @@ class _ReaderDrawerState extends State<ReaderDrawer>
     _lastSearchKeyword = keyword;
     _searchThrottle?.cancel();
     _pendingBatch.clear();
-    _SearchResultTile.resetPreviewLog();
     setState(() {
       _searchResults.clear();
       _isSearching = true;
@@ -843,11 +842,7 @@ class _SearchResultTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
-                    _buildPreview(
-                      preview,
-                      keyword,
-                      highlightOnlyCurrent: isCurrent,
-                    ),
+                    _buildPreview(preview, keyword),
                   ],
                 ),
               ),
@@ -881,28 +876,9 @@ class _SearchResultTile extends StatelessWidget {
     return preview;
   }
 
-  static int _previewLogCount = 0;
-  static void resetPreviewLog() => _previewLogCount = 0;
-
-  Widget _buildPreview(
-    String context,
-    String keyword, {
-    bool highlightOnlyCurrent = false,
-  }) {
+  Widget _buildPreview(String context, String keyword) {
     final safeContext = TextSanitizer.displayText(context);
     final safeKeyword = TextSanitizer.displayText(keyword);
-
-    // 诊断：打印 _buildPreview 实际收到的文本
-    if (_previewLogCount < 3) {
-      _previewLogCount++;
-      final contains =
-          safeKeyword.isNotEmpty &&
-          safeContext.toLowerCase().contains(safeKeyword.toLowerCase());
-      Logger.info(
-        '[SearchTile] keyword="$safeKeyword" contains=$contains input="${safeContext.substring(0, safeContext.length.clamp(0, 80))}"',
-        tag: 'Search',
-      );
-    }
 
     if (safeKeyword.isEmpty) {
       return Text(
@@ -926,9 +902,10 @@ class _SearchResultTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: safeContext.substring(idx, idx + safeKeyword.length),
-          style: highlightOnlyCurrent
-              ? const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)
-              : const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: Colors.red,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       );
       lastEnd = idx + safeKeyword.length;
@@ -936,20 +913,6 @@ class _SearchResultTile extends StatelessWidget {
     }
     if (lastEnd < safeContext.length) {
       spans.add(TextSpan(text: safeContext.substring(lastEnd)));
-    }
-
-    // 诊断：打印最终渲染的文本拼接结果
-    if (_previewLogCount <= 3) {
-      final rendered = spans.map((s) => s.text ?? '').join();
-      final highlightedCount = spans.where((s) => s.style != null).length;
-      final keywordIdx =
-          rendered.toLowerCase().contains(safeKeyword.toLowerCase())
-          ? rendered.toLowerCase().indexOf(safeKeyword.toLowerCase())
-          : -1;
-      Logger.info(
-        '[SearchTileBuild] spans=${spans.length} highlighted=$highlightedCount len=${rendered.length} keywordAt=$keywordIdx',
-        tag: 'Search',
-      );
     }
 
     return RichText(

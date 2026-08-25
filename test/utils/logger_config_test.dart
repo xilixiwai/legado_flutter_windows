@@ -67,6 +67,29 @@ void main() {
     expect(LogBuffer.logs.join('\n'), contains('[目录] chapterList rule'));
   });
 
+  test('悬浮窗日志归入听书悬浮窗开关而非阅读器开关', () async {
+    await LogConfig.setDebugMode(true);
+
+    // 阅读器开关默认开启，悬浮窗开关默认关闭；
+    // 悬浮窗日志必须受后者控制，否则听书时会逐句刷屏。
+    expect(DebugFlags.valueOf(DebugFlags.readerKey), isTrue);
+    expect(DebugFlags.valueOf(DebugFlags.overlayKey), isFalse);
+
+    LogBuffer.clear();
+    LogHelper.debug('[悬浮窗] TTS播放中: idx=1, sentences=10');
+    expect(LogBuffer.logs, isEmpty);
+
+    await LogConfig.setDebugFlag(DebugFlags.overlayKey, true);
+    LogHelper.debug('[悬浮窗] TTS播放中: idx=1, sentences=10');
+    expect(LogBuffer.logs.join('\n'), contains('[悬浮窗] TTS播放中'));
+
+    // 阅读器日志不受悬浮窗开关影响
+    await LogConfig.setDebugFlag(DebugFlags.overlayKey, false);
+    LogBuffer.clear();
+    LogHelper.debug('[Reader] dispose 开始');
+    expect(LogBuffer.logs.join('\n'), contains('[Reader] dispose 开始'));
+  });
+
   test(
     'persistent runtime log keeps only one bounded previous generation',
     () async {

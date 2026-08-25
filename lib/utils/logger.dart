@@ -857,9 +857,8 @@ class LogHelper {
         message.contains('[翻页]')) {
       return DebugFlags.pageFlipKey;
     }
-    if (message.contains('[Reader]') ||
-        message.contains('[Restore]') ||
-        message.contains('[悬浮窗]')) {
+    if (message.contains('[悬浮窗]')) return DebugFlags.overlayKey;
+    if (message.contains('[Reader]') || message.contains('[Restore]')) {
       return DebugFlags.readerKey;
     }
     if (message.contains('[目录缓存]') || message.contains('[Cache]')) {

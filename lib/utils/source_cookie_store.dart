@@ -49,6 +49,43 @@ class SourceCookieStore {
     }
   }
 
+  /// Combines two Cookie header values, with [second] winning per name.
+  ///
+  /// Duplicate names collapse to one entry.
+  static String mergeCookieStrings(String? first, String? second) {
+    final merged = _parseCookie(first ?? '')..addAll(_parseCookie(second ?? ''));
+    return merged.entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('; ');
+  }
+
+  /// Folds [cookie] into whatever is already stored for [host].
+  ///
+  /// Cookies observed in a browser jar are a *subset* view, not the whole
+  /// truth: a freshly created headless WebView only knows the cookies the site
+  /// just set, so writing that view back with [save] deletes everything it
+  /// happens not to contain — a source's login session above all. Merging can
+  /// only ever keep more than it had, so it is the right default for anything
+  /// syncing observed cookies back into the store.
+  ///
+  /// Values from [cookie] win per name, since they are the newer observation.
+  /// Duplicate names collapse, which also repairs entries recorded before this
+  /// existed: a browser may legitimately report one name several times under
+  /// different domain or path scopes.
+  static void merge(String host, String cookie, {bool persist = true}) {
+    final cleanHost = _normalizeHost(host);
+    if (cleanHost.isEmpty) return;
+    if (_parseCookie(cookie).isEmpty) return;
+
+    final rendered = mergeCookieStrings(_cookiesByHost[cleanHost], cookie);
+    if (rendered.isEmpty) return;
+
+    _cookiesByHost[cleanHost] = rendered;
+    if (persist) {
+      _persistCookie(cleanHost, rendered);
+    }
+  }
+
   static void remove(String host, {bool persist = true}) {
     final cleanHost = _normalizeHost(host);
     if (cleanHost.isEmpty) return;

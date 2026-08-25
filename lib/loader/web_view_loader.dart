@@ -562,7 +562,9 @@ class WebViewLoader {
       final cookie = await controller.getCookies(url);
       if (cookie.trim().isEmpty) return;
       final host = Uri.tryParse(url)?.host ?? url;
-      SourceCookieStore.save(host, cookie);
+      // Merge, never replace: this jar is a subset view and would otherwise
+      // delete the source's login cookie. See SourceCookieStore.merge.
+      SourceCookieStore.merge(host, cookie);
       LogHelper.debug('[WebView] 已同步 Cookie: $host');
     } catch (e) {
       LogHelper.debug('[WebView] 同步 Cookie 失败: $e');

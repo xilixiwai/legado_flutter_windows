@@ -83,6 +83,30 @@
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
 
+### 1.0.15+111 — 2026-08-26 — Cookie 同步改为合并，修复登录态被无头 jar 冲掉
+
+用户提出"无头 WebView 是不是没读到登录后的 cookie"。核实后：**cookie 读取管道本身是通的，但回写会破坏登录态**，是真缺陷。
+
+**先排除的错误假设（记下来免得重查）**：我一开始怀疑 `book_source_login_page._cacheCurrentWebViewCookies` 只写了 `cookieDao` 没更内存 store。错的——`CookieDao.saveCookie:31` 第一行就是 `SourceCookieStore.save(host, cookie, persist: false)`，库与内存同步更新。管道完整：登录页读 jar → `saveCookie`（库+内存）→ `withCookie()` 读内存 → `Cookie` 头 → `WebViewLoader._applyRequestCookies` → CDP `Network.setCookies`。`third_party/webview_windows` 的 `setCookies` 也正确把 header 串转成了 CDP 的 `{cookies:[{name,value,url,path,secure}]}`。
+
+**另一个无效的排查手段**：`[WebView] 已注入请求 Cookie` / `已同步 Cookie` 这两条日志在 `logs/` 里是 0 次，但**不能据此断定注入没发生**——`DebugFlags.webView` 默认 `false`（`logger.dart:173`），这两条 `LogHelper.debug` 被抑制了。要验证注入结果必须先开「WebView 加载」开关。
+
+**真缺陷**：`_syncCookies` 用 `SourceCookieStore.save()`，而 `save` 是**覆盖**（`_cookiesByHost[host] = cookie`，非合并）。它把无头 WebView jar 的内容整份写回内存并持久化。jar 是**子集视图**——新建的无头 controller 通常只有站点刚下发的验证 cookie——所以 jar 里没有的项（登录会话 cookie 首当其冲）在库里被删掉。且 `_syncCookies` 在验证轮询循环里**每秒调用一次**（`web_view_loader.dart:457`），撞一次验证页就反复冲刷。
+
+**实测证据**（`data/legado_private.db`，一次性脚本查完即删）：`🚬 第一版主171`（`banzhu44444444.net`）是库里**唯一配 `loginUrl` 且 `enabled_cookie_jar=1`** 的书源，而它的 cookie 只剩 `cf_clearance` + 4 个百度统计 `Hm_*`，**没有任何会话/登录态 cookie**。同时每个名字都存了两份（10 项仅 5 个不同名），与用户贴的 Dio 请求头里 `cf_clearance` 出现两次一致。重复来源：CDP `Network.getCookies` 对同名但 domain/path 作用域不同的 cookie 会各返回一条，`third_party` 的 `getCookies` 直接 `join('; ')` 未去重，`save` 再原样存下。
+
+**修复**：新增 `SourceCookieStore.merge()`（按名合并，新观测值优先）与公共 `mergeCookieStrings()`；`_syncCookies` 改用 `merge`。合并天然去重，所以**已存的重复项会在下次同步时自愈**，不需要迁移脚本。同时把 `book_source_login_page._mergeCookieStrings`（私有重复实现）改为复用 `SourceCookieStore.mergeCookieStrings`，行为不变。
+
+**判断口径**：凡是把"浏览器观测到的 cookie"回写 store 的地方都必须用 `merge`，不能用 `save`。`save` 只适合"这就是该 host 的全部 cookie"的场景（如登录页保存已合并好的完整集合、用户手动输入）。
+
+**已知取舍**：合并会保留服务端主动删除的 cookie（我们看不到删除信号，只看到值）。相比冲掉登录态，多留一个失效 cookie 的代价可忽略——服务端会忽略它。
+
+**未能证明的部分**：无法判断该书源的登录 cookie 是"曾存在后被冲掉"还是"从未成功获取"，因为库里现在没有它。所以**不宣称本次修复能恢复登录态**，只能防止再被冲掉；CHANGELOG 里已请用户重新登录一次。同理，`Network.setCookies` 注入是否曾静默失败也未证实（失败会抛 `PlatformException` 被 catch 成 warning，而该 warning 默认不输出）。若用户重新登录后仍掉登录态，下一步就是开「WebView 加载」开关复现，确认注入返回值。
+
+**测试**：`test/utils/source_cookie_store_test.dart` 新增 7 个用例，核心那条直接编码本缺陷场景——已存 `PHPSESSID` + 旧 `cf_clearance`，合并只带 `cf_clearance` 的 jar 视图后，`PHPSESSID` 必须仍在。另覆盖同名取新值、重复项自愈、空 cookie 不清空、合并结果持久化，以及 `mergeCookieStrings` 的覆盖与空值。
+
+**验证**：`dart analyze lib` 0 issue；`flutter test` 841 通过 4 跳过（较上版 +7）。未跑 Windows Release 构建，未在真机验证登录态保持（需用户重新登录后观察）。
+
 ### 1.0.14+110 — 2026-08-26 — 无头 WebView 取不到正文时回退普通请求
 
 **推翻 1.0.13+109 的第 3 条结论。** 那条把用户报的"验证卡住、退出正文才出来正文日志"判成"日志时序错觉，不是获取时机错了"，只做了快速失败（`_maxChallengeAttempts = 3`）。用户明确反对，重查日志（`2026-08-26T00:57` 会话）后确认**是真缺陷**，且根因与日志时序无关：

@@ -12,6 +12,7 @@ import '../../utils/source_login_script_runner.dart';
 import '../../utils/source_login_check_evaluator.dart';
 import '../../utils/source_login_url_resolver.dart';
 import '../../utils/source_login_header_store.dart';
+import '../../utils/source_cookie_store.dart';
 import '../../utils/text_sanitizer.dart';
 
 class BookSourceLoginPage extends StatefulWidget {
@@ -788,28 +789,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     return urls;
   }
 
-  String _mergeCookieStrings(String? first, String? second) {
-    final cookies = <String, String>{};
-    void add(String? cookie) {
-      final value = cookie?.trim();
-      if (value == null || value.isEmpty) return;
-      for (final part in value.split(';')) {
-        final trimmed = part.trim();
-        if (trimmed.isEmpty) continue;
-        final index = trimmed.indexOf('=');
-        if (index <= 0) continue;
-        final key = trimmed.substring(0, index).trim();
-        if (key.isEmpty) continue;
-        cookies[key] = trimmed.substring(index + 1).trim();
-      }
-    }
-
-    add(first);
-    add(second);
-    return cookies.entries
-        .map((entry) => '${entry.key}=${entry.value}')
-        .join('; ');
-  }
+  String _mergeCookieStrings(String? first, String? second) =>
+      SourceCookieStore.mergeCookieStrings(first, second);
 
   void _showManualCookieDialog() {
     final controller = TextEditingController();

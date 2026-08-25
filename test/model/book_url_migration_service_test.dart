@@ -119,19 +119,21 @@ void main() {
           .read<String>('book_url'),
       newBookUrl,
     );
+    const newChapterUrl = 'https://www.22222.net/57/57935/1.html';
     expect(
       await cacheDao.getCacheValue(
-        BookContentService.contentCacheKey(newBookUrl, chapter.url),
+        BookContentService.contentCacheKey(newBookUrl, newChapterUrl),
       ),
       '已缓存正文',
     );
-    expect(
-      (await BookChapterListService.getStoredChapterList(
-        book: book.copyWith(bookUrl: newBookUrl),
-        cacheDao: cacheDao,
-      )).single.url,
-      chapter.url,
-    );
+    final storedChapter =
+        (await BookChapterListService.getStoredChapterList(
+          book: book.copyWith(bookUrl: newBookUrl),
+          cacheDao: cacheDao,
+        )).single;
+    expect(storedChapter.url, newChapterUrl);
+    expect(storedChapter.baseUrl, newBookUrl);
+    expect(storedChapter.bookUrl, newBookUrl);
     expect(
       await WebServiceReaderService.getBoundServer(cacheDao, newBookUrl),
       'https://phone.example',
@@ -151,5 +153,56 @@ void main() {
           .getSingle();
       expect(row.read<int>('count'), 1, reason: '$table 应迁移到新书籍 URL');
     }
+  });
+
+  test('目录改写只移动原主机的章节 URL，保留其他站点的地址', () {
+    const chapters = [
+      BookChapter(
+        url: 'https://www.111111.net/57/57935/1.html',
+        title: '第一章',
+        baseUrl: 'https://www.111111.net/57/57935/',
+        bookUrl: 'https://www.111111.net/57/57935/',
+        index: 0,
+      ),
+      BookChapter(
+        url: 'https://cdn.other.net/57/57935/2.html',
+        title: '第二章',
+        baseUrl: 'https://www.111111.net/57/57935/',
+        bookUrl: 'https://www.111111.net/57/57935/',
+        index: 1,
+      ),
+    ];
+
+    final rewritten = BookUrlMigrationService.rewriteTocChapterUrls(
+      encodedToc: jsonEncode(chapters.map((c) => c.toJson()).toList()),
+      oldBookUrl: 'https://www.111111.net/57/57935/',
+      newBookUrl: 'https://www.22222.net/57/57935/',
+      targetSourceUrl: 'https://www.22222.net',
+    );
+
+    final decoded = (jsonDecode(rewritten!) as List)
+        .cast<Map<String, dynamic>>();
+    expect(decoded[0]['url'], 'https://www.22222.net/57/57935/1.html');
+    expect(
+      decoded[1]['url'],
+      'https://cdn.other.net/57/57935/2.html',
+      reason: '第三方主机的章节地址不属于本次换源，应原样保留',
+    );
+    for (final chapter in decoded) {
+      expect(chapter['baseUrl'], 'https://www.22222.net/57/57935/');
+      expect(chapter['bookUrl'], 'https://www.22222.net/57/57935/');
+    }
+  });
+
+  test('目录缓存无法解析时不写入新键，避免留下不可用缓存', () {
+    expect(
+      BookUrlMigrationService.rewriteTocChapterUrls(
+        encodedToc: '这不是 JSON',
+        oldBookUrl: 'https://www.111111.net/57/57935/',
+        newBookUrl: 'https://www.22222.net/57/57935/',
+        targetSourceUrl: 'https://www.22222.net',
+      ),
+      isNull,
+    );
   });
 }

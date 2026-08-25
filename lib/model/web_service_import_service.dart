@@ -128,6 +128,7 @@ class WebServiceImportService {
     final books = selectedBooks.toList(growable: false);
     final existingBooks = await _bookDao.getAllBookEntities();
     final byUrl = {for (final book in existingBooks) book.bookUrl: book};
+    final importedAt = DateTime.now().millisecondsSinceEpoch;
     var imported = 0;
     var merged = 0;
     var skippedLocal = 0;
@@ -158,14 +159,23 @@ class WebServiceImportService {
                 source: overriddenSource,
               );
         if (!match.isResolved) unmatched++;
+        // The phone's own timestamps would scatter freshly imported books into
+        // the middle of the shelf, so stamp the import itself as the activity
+        // that puts them first.
         final incoming = match.source == null
-            ? importedBook.copyWith(group: 0, order: 0, originOrder: 0)
+            ? importedBook.copyWith(
+                group: 0,
+                order: 0,
+                originOrder: 0,
+                syncTime: importedAt,
+              )
             : importedBook.copyWith(
                 origin: match.source!.bookSourceUrl,
                 originName: match.source!.bookSourceName,
                 group: 0,
                 order: 0,
                 originOrder: 0,
+                syncTime: importedAt,
               );
 
         final existing =

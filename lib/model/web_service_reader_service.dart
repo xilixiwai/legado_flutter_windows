@@ -7,6 +7,7 @@ import '../data/dao/cache_dao.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../utils/logger.dart';
+import 'book_url_migration_service.dart';
 import 'web_service_import_service.dart';
 
 /// Reads the already cached book data exposed by Legado Web Service.
@@ -69,22 +70,38 @@ class WebServiceReaderService {
   }
 
   /// Copies the Web Service binding and chapter snapshot to a migrated book URL.
+  ///
+  /// When [targetSourceUrl] is set the move is a domain replacement, so the
+  /// snapshot's chapter URLs are rehosted as well; copying them verbatim would
+  /// keep pointing the reader at the previous site.
   static Future<int> copyBookCaches(
     CacheDao cacheDao, {
     required String oldBookUrl,
     required String newBookUrl,
+    String? targetSourceUrl,
   }) async {
     var copied = 0;
+    final snapshotKey = _chapterSnapshotKey(oldBookUrl);
     for (final keys in [
       (_key(oldBookUrl), _key(newBookUrl)),
-      (_chapterSnapshotKey(oldBookUrl), _chapterSnapshotKey(newBookUrl)),
+      (snapshotKey, _chapterSnapshotKey(newBookUrl)),
     ]) {
       final oldCache = await cacheDao.getCacheByKey(keys.$1);
       if (oldCache == null) continue;
-      final value = oldCache.value;
+      var value = oldCache.value;
       if (value == null || value.isEmpty) continue;
       final deadline = oldCache.deadline;
       if (await cacheDao.getCacheByKey(keys.$2) != null) continue;
+      if (keys.$1 == snapshotKey && targetSourceUrl != null) {
+        final rewritten = BookUrlMigrationService.rewriteTocChapterUrls(
+          encodedToc: value,
+          oldBookUrl: oldBookUrl,
+          newBookUrl: newBookUrl,
+          targetSourceUrl: targetSourceUrl,
+        );
+        if (rewritten == null) continue;
+        value = rewritten;
+      }
       await cacheDao.saveCache(keys.$2, value, deadline);
       copied++;
     }

@@ -61,7 +61,7 @@
 
 **给后续模型的判断口径**：`BookUrlMigrationService` 是线上路径，换源相关改动都在它里面做；`BookSourceMigration` 是有测试覆盖但未接线的书源级迁移储备，`cleanSourceConfig()` / `fixBookSourceData()` 两个数据修复工具同理（仅被未接线的 `book_source_migration_page.dart` 调用）。多模型协作的混淆用本文档消除，不要靠删代码消除。要接线或要删除，都先问用户。
 
-**已知设计取舍（非缺陷）**：`migrateBook` 迁移后**不改写 `chapters.url`**，章节 URL 仍指向旧域名，`test/model/book_url_migration_service_test.dart:129` 显式断言了这一点。这样已缓存正文（按 `bookUrl + chapter.url` 作键）在换域名后仍能命中；换源后重新拉取目录时章节 URL 才会更新为新域名。如果用户反馈"换域名后未缓存章节抓取失败"，根因在这里，届时再评估是否需要同步改写 `chapters.url`。
+**~~已知设计取舍（非缺陷）~~已于 1.0.13+109 修复，本段仅存档**：此前认为「`migrateBook` 迁移后不改写章节 URL」是可接受取舍。用户随后确实反馈了"换源后仍从旧网站抓取"，且实测发现当时的分析找错了位置——目录不在 `chapters` 表（该表为空），而在 `caches` 表的 `toc_*` 键里，问题出在 TOC 缓存被逐字节复制。现在 `migrateDomain` 会改写目录缓存内的章节地址，详见交付记录 1.0.13+109。**判断换源缓存问题时以那条为准，不要再依据本段。**
 
 ## 不要动的地方
 
@@ -82,6 +82,48 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.13+109 — 2026-08-25 — 换源目录缓存改写 + 三处相关修复
+
+用户一次报了四个问题，全部用 `logs/legado-runtime.log`（2026-08-25 22:04 会话）和 `data/legado_private.db` 实测定位，四个都是真缺陷。
+
+**1. 换源后仍抓旧站（本次主要修复）**
+
+这条推翻了 1.0.11+107 记录的「已知设计取舍」。当时判断"迁移后不改写 `chapters.url`，已缓存正文仍能命中"是可接受的，并预言"若用户反馈换域名后抓取失败，根因在这里"。用户现在反馈了，实测确认根因还要更靠前一层：
+
+`PRAGMA` 查库发现 `chapters` 表**是空的**——目录不存在于 `chapters`，而是以 JSON 存在 `caches` 表的 `toc_<md5(bookUrl)[:12]>` 键下。所以问题不在 `chapters.url`，而在 `_copyBookCaches` 把旧 TOC **整份逐字节复制**到新键。实测证据：`toc_2751c867e411`（= md5 of 新 URL `banzhu44444444.net/57/57159/`）的内容全是 `banzhu55555555.net`，且长度 30378 与旧键 `toc_d9b79abc2886` 完全相同。
+
+修复：`migrateDomain` 传 `rewriteChapterAuthority: true` → `_copyBookCaches` 收到 `targetSourceUrl` → 走新增的 `_copyRewrittenToc`，用 `rewriteTocChapterUrls` 改写每条章节的 `url`/`baseUrl`/`nextUrl`，并把正文/rawhtml/图片缓存按**新章节 URL** 重新建键。
+
+**关键设计点，勿简化**：改写只对 `migrateDomain` 生效，普通 `migrateBook`（按书名作者搜索匹配的换源）**必须不改写**。后者的新书源章节路径完全不同，按 authority 改写会凭空造出从未存在的 URL。这就是加 `rewriteChapterAuthority` 布尔参数而非无条件改写的原因。改写内部用已有的 `replaceMatchingAuthority`，天然只动 host 与旧书籍 host 相同的地址，第三方 CDN 图片地址不受影响（有测试覆盖）。
+
+`rewriteTocChapterUrls` 原本加了 `@visibleForTesting`，但 `WebServiceReaderService.copyBookCaches` 要跨文件调用它改写自己的目录快照，analyze 报 `invalid_use_of_visible_for_testing_member`，已去掉注解——它现在是正式的跨文件 API。
+
+`test/model/book_url_migration_service_test.dart` 原有两处断言编码的正是旧行为（正文缓存按旧章节 URL 建键、TOC 保留旧章节 URL），已按修复后的语义更新，不是测试挂了去迁就实现。
+
+**2. 已缓存章节不触发 Web Service 报错（核实为非缺陷）**
+
+用户问那条 `Web Service 正文不可用` 是否也发生在已缓存章节上。日志实测：不会。`_loadWebServiceChapterContent` 先查本机缓存命中即返回（`read_page.dart:1959-1967`），22:06:27 起连续五条 `命中本机正文缓存` 零联网；报错的 `今日请假` 是未缓存章节。**这条不用再查。**
+
+但顺带发现一个真缺陷并修掉：`_readChapterContentForPreview` 原本 `if (_webServiceServer != null || source == null) return '';`，绑定了 Web Service 就永不回退书源，与正文主路径（`:1527` 会回退）不一致。改为只在 `source == null` 时返回空。
+
+**3. WebView 安全验证的"顺序问题"（核实后是日志时序错觉）**
+
+用户观察到"退出正文后才触发正文获取"。实测不是这样：请求全程在跑，20 次轮询不是超时结束的，而是退出阅读器触发 `cancelAll()` → `_waitForStableHtml` 返回后被 `_isCancelled` 拦成 null → `内容页面响应为空` 在 22:14:46.234 才打出，而 dispose 在 46.112。**是失败日志滞后到 dispose 之后，不是获取时机错了。**
+
+按用户选择改为快速失败：`_maxChallengeAttempts = 3`。无头 WebView2 没有用户交互，Cloudflare 验证永远过不去，原先那 20 秒是纯空等。注意保留了 `_hasUsablePageContent` 提前返回分支——有些站点验证页里已带正文 DOM，那条路径（日志 `检测到正文DOM，提前结束安全验证等待`）在 2026-08-24 真实命中过，不要因为"都过不了验证"就把它删了。
+
+token 侧核实无问题：`_syncCookies` 每轮轮询都存并持久化到 `cookies` 表，`book_source_provider.dart:44` 已接 `attachPersistence`；`main.dart:241` 的 `replaceAll({})` 只在切换隐私资料库时清，属预期隔离。拿不到的只是 cf_clearance，无头环境的固有限制。
+
+**未加测试**：`_waitForStableHtml` 依赖真实 `WebviewController`，`test/loader/web_view_loader_test.dart` 现有 20+ 个用例全是纯静态 helper。为一个循环计数上限搭 controller mock 不成比例，故未加。若日后要给该循环补测试，需先抽出 controller 接口。
+
+**4. 导入书不在书架首位**
+
+`parseBookItem` 原样保留手机端的 `syncTime`/`lastCheckTime`/`durChapterTime`，而 `_applySorting` 的 `lastRead` 取这三者最大值（`bookshelf_provider.dart:401-414`），导入书因此按手机旧时间落在书架中间。修复：导入时把 `syncTime` 盖为导入时刻，**不动 `durChapterTime`**（那是真实阅读进度时间，覆盖它会污染进度语义）。`_mergeBook` 不覆写 `syncTime`，所以重复导入同样会冒到首位，这是预期行为。
+
+**验证**：`dart analyze lib` 0 issue；`flutter test` 824 通过 4 跳过（较上版 +3，即新增的三个测试）。未跑 Windows Release 构建。
+
+**给后续模型**：「技术决策」里那条「已知设计取舍（非缺陷）」已被本次修复取代，判断换源缓存问题时以本条为准。
 
 ### 1.0.12+108 — 2026-08-25 — 修复详情页 mounted 判断顺序，analyze 清零
 

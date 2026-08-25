@@ -377,6 +377,14 @@ class WebViewLoader {
     }
   }
 
+  /// Attempts spent waiting on a security challenge before giving up.
+  ///
+  /// A headless WebView offers no way to complete an interactive challenge, so
+  /// polling past the point where the page might still settle on its own only
+  /// holds the reader on a blank screen. A few probes still cover the case
+  /// where the challenge clears itself.
+  static const _maxChallengeAttempts = 3;
+
   static Future<String?> _waitForStableHtml(
     WebviewController controller,
     String url, {
@@ -385,7 +393,7 @@ class WebViewLoader {
   }) async {
     final deadline = DateTime.now().add(timeout);
     String? lastHtml;
-    var challengeSeen = false;
+    var challengeAttempts = 0;
     var attempt = 0;
 
     while (DateTime.now().isBefore(deadline)) {
@@ -403,19 +411,25 @@ class WebViewLoader {
           return html;
         }
         if (!challenge) {
-          if (challengeSeen) {
+          if (challengeAttempts > 0) {
             LogHelper.info('[WebView] 安全验证完成: $url');
           }
           return html;
         }
-        challengeSeen = true;
+        challengeAttempts++;
+        if (challengeAttempts >= _maxChallengeAttempts) {
+          LogHelper.warning(
+            '[WebView] 无头环境无法完成安全验证，放弃等待: $url',
+          );
+          return null;
+        }
         LogHelper.info('[WebView] 检测到安全验证页，继续等待: $attempt');
       }
 
       await Future.delayed(const Duration(seconds: 1));
     }
 
-    if (challengeSeen) {
+    if (challengeAttempts > 0) {
       LogHelper.warning('[WebView] 安全验证等待超时，不返回验证页 HTML: $url');
       return null;
     }

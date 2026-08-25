@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/data/dao/book_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart'
     hide Book, BookSource;
 import 'package:legado_windows/data/entities/book.dart';
@@ -112,5 +114,41 @@ void main() {
           : false,
       timeout: const Timeout(Duration(seconds: 45)),
     );
+
+    test('导入的书籍按导入时间排到书架首位，不沿用手机端旧时间戳', () async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      const phoneTimestamp = 1600000000000; // 远早于本次导入
+      const imported = Book(
+        bookUrl: 'https://example.com/book/1',
+        tocUrl: 'https://example.com/book/1',
+        origin: 'https://example.com',
+        originName: '示例书源',
+        name: '导入的书',
+        author: '作者',
+        syncTime: phoneTimestamp,
+        lastCheckTime: phoneTimestamp,
+        durChapterTime: phoneTimestamp,
+      );
+      final before = DateTime.now().millisecondsSinceEpoch;
+
+      final result = await WebServiceImportService(
+        database,
+      ).importBooks(const [imported], const []);
+
+      expect(result.imported, 1);
+      final saved = await BookDao(database).getBookByUrl(imported.bookUrl);
+      expect(saved, isNotNull);
+      expect(
+        saved!.syncTime,
+        greaterThanOrEqualTo(before),
+        reason: '书架"最近阅读"排序取 syncTime 等字段的最大值，导入必须刷新它',
+      );
+      expect(
+        saved.durChapterTime,
+        phoneTimestamp,
+        reason: '手机端的阅读进度时间不应被导入动作覆盖',
+      );
+    });
   });
 }

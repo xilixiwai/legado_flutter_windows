@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../data/dao/cache_dao.dart';
@@ -62,12 +64,18 @@ class BookUrlMigrationService {
   }
 
   /// Migrates a book to a new source while preserving related local records.
+  ///
+  /// [rewriteChapterAuthority] is set only for a pure domain replacement, where
+  /// the chapter paths stay valid and just move to the new host. A regular
+  /// change of source resolves entirely different chapter paths, so rewriting
+  /// the authority there would fabricate URLs that never existed.
   static Future<void> migrateBook({
     required AppDatabase database,
     required Book book,
     required BookSource targetSource,
     required String newBookUrl,
     required String newTocUrl,
+    bool rewriteChapterAuthority = false,
   }) async {
     final oldBookUrl = book.bookUrl;
     if (oldBookUrl.isEmpty || newBookUrl.isEmpty) {
@@ -124,6 +132,9 @@ class BookUrlMigrationService {
         oldBookUrl: oldBookUrl,
         newBookUrl: newBookUrl,
         chapters: chapters,
+        targetSourceUrl: rewriteChapterAuthority
+            ? targetSource.bookSourceUrl
+            : null,
       );
     }
   }
@@ -151,6 +162,7 @@ class BookUrlMigrationService {
         originalBookUrl: book.bookUrl,
         targetSourceUrl: targetSource.bookSourceUrl,
       ),
+      rewriteChapterAuthority: true,
     );
   }
 
@@ -179,37 +191,120 @@ class BookUrlMigrationService {
     required String oldBookUrl,
     required String newBookUrl,
     required List<BookChapter> chapters,
+    String? targetSourceUrl,
   }) async {
     var copied = 0;
-    copied += await _copyCache(
-      cacheDao,
-      BookChapterListService.tocCacheKey(oldBookUrl),
-      BookChapterListService.tocCacheKey(newBookUrl),
-    );
+    if (targetSourceUrl == null) {
+      copied += await _copyCache(
+        cacheDao,
+        BookChapterListService.tocCacheKey(oldBookUrl),
+        BookChapterListService.tocCacheKey(newBookUrl),
+      );
+    } else {
+      copied += await _copyRewrittenToc(
+        cacheDao,
+        oldBookUrl: oldBookUrl,
+        newBookUrl: newBookUrl,
+        targetSourceUrl: targetSourceUrl,
+      );
+    }
     copied += await WebServiceReaderService.copyBookCaches(
       cacheDao,
       oldBookUrl: oldBookUrl,
       newBookUrl: newBookUrl,
+      targetSourceUrl: targetSourceUrl,
     );
     for (final chapter in chapters) {
+      // A domain move keeps the chapter path, so the copied content must be
+      // re-keyed to the new host; otherwise the reader looks it up under a URL
+      // the refreshed table of contents will never produce again.
+      final newChapterUrl = targetSourceUrl == null
+          ? chapter.url
+          : replaceMatchingAuthority(
+              url: chapter.url,
+              originalBookUrl: oldBookUrl,
+              targetSourceUrl: targetSourceUrl,
+            );
       for (final keys in [
         (
           BookContentService.contentCacheKey(oldBookUrl, chapter.url),
-          BookContentService.contentCacheKey(newBookUrl, chapter.url),
+          BookContentService.contentCacheKey(newBookUrl, newChapterUrl),
         ),
         (
           BookContentService.rawHtmlCacheKey(oldBookUrl, chapter.url),
-          BookContentService.rawHtmlCacheKey(newBookUrl, chapter.url),
+          BookContentService.rawHtmlCacheKey(newBookUrl, newChapterUrl),
         ),
         (
           BookContentService.imageCacheKey(oldBookUrl, chapter.url),
-          BookContentService.imageCacheKey(newBookUrl, chapter.url),
+          BookContentService.imageCacheKey(newBookUrl, newChapterUrl),
         ),
       ]) {
         copied += await _copyCache(cacheDao, keys.$1, keys.$2);
       }
     }
     LogHelper.info('[换源] 已迁移 $copied 项本机缓存');
+  }
+
+  /// Copies the stored table of contents, moving every chapter URL that still
+  /// points at the previous host onto the new one.
+  static Future<int> _copyRewrittenToc(
+    CacheDao cacheDao, {
+    required String oldBookUrl,
+    required String newBookUrl,
+    required String targetSourceUrl,
+  }) async {
+    final oldKey = BookChapterListService.tocCacheKey(oldBookUrl);
+    final newKey = BookChapterListService.tocCacheKey(newBookUrl);
+    final oldCache = await cacheDao.getCacheByKey(oldKey);
+    if (oldCache == null) return 0;
+    final value = oldCache.value;
+    if (value == null || value.isEmpty) return 0;
+    if (await cacheDao.getCacheByKey(newKey) != null) return 0;
+
+    final rewritten = rewriteTocChapterUrls(
+      encodedToc: value,
+      oldBookUrl: oldBookUrl,
+      newBookUrl: newBookUrl,
+      targetSourceUrl: targetSourceUrl,
+    );
+    if (rewritten == null) return 0;
+    await cacheDao.saveCache(newKey, rewritten, oldCache.deadline);
+    return 1;
+  }
+
+  /// Rewrites the host of every chapter entry inside an encoded chapter list.
+  ///
+  /// Returns null when the payload cannot be decoded, so the caller can leave
+  /// the cache untouched rather than replacing it with something unusable.
+  static String? rewriteTocChapterUrls({
+    required String encodedToc,
+    required String oldBookUrl,
+    required String newBookUrl,
+    required String targetSourceUrl,
+  }) {
+    try {
+      final decoded = jsonDecode(encodedToc);
+      if (decoded is! List) return null;
+      final rewritten = decoded.whereType<Map>().map((value) {
+        final chapter = Map<String, dynamic>.from(value);
+        for (final field in const ['url', 'baseUrl', 'nextUrl']) {
+          final raw = chapter[field]?.toString();
+          if (raw == null || raw.isEmpty) continue;
+          chapter[field] = replaceMatchingAuthority(
+            url: raw,
+            originalBookUrl: oldBookUrl,
+            targetSourceUrl: targetSourceUrl,
+          );
+        }
+        chapter['bookUrl'] = newBookUrl;
+        return chapter;
+      }).toList();
+      if (rewritten.isEmpty) return null;
+      return jsonEncode(rewritten);
+    } catch (e) {
+      LogHelper.warning('[换源] 目录缓存改写失败，跳过复制', error: e);
+      return null;
+    }
   }
 
   static Future<int> _copyCache(

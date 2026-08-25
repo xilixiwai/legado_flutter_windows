@@ -2023,7 +2023,9 @@ class _ReadPageState extends State<ReadPage> {
       if (webServiceContent != null && webServiceContent.isNotEmpty) {
         return webServiceContent;
       }
-      if (_webServiceServer != null || source == null) return '';
+      // A bound but unreachable Web Service must still fall through to the
+      // book source, matching the main content path.
+      if (source == null) return '';
       return await BookContentService.getContent(
             source: source,
             book: widget.book,

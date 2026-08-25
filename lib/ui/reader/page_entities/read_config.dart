@@ -1,6 +1,6 @@
 import 'dart:ui';
 import '../../../config/app_constants.dart';
-import '../page_view/page_view.dart';
+import 'page_flip_style.dart';
 
 enum ProgressDisplay { pageNumber, percentage }
 

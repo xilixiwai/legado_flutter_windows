@@ -11,6 +11,7 @@
 - 兼容源项目时以 `D:\BigModel\legado-beta` 为主要参考。
 - 不删除用户已有改动，不做无关重构。
 - 每次形成可交付的修改时，都必须按 `docs/VERSIONING.md` 更新版本号和 `CHANGELOG.md`，再提交、推送。
+- 本项目由多个 AI 模型交替开发：动手前先读 `docs/WORK_LOG.md`，交付时回写该文件。
 
 ## 版本与 Git 交付（强制）
 
@@ -21,6 +22,7 @@
 3. 交付前必须依次检查 `git status --short` 和 `git diff --stat`，确认改动范围；随后执行 `git add -A`、中文提交信息、`git push origin <当前分支>`，再确认工作区干净且推送成功。
 4. 不得将用户已有的无关改动混入提交；遇到无法安全合并的改动先说明冲突范围。远程推送失败时必须报告失败原因和当前本地提交状态，不得将其表述为已交付。
 5. 版本同步后至少运行 `flutter test test/config/app_version_test.dart`；其余验证范围按本文件对应模块要求执行。
+6. 必须在 `docs/WORK_LOG.md` 的「交付记录」新增一条，版本号与 `CHANGELOG.md` 一致。`CHANGELOG.md` 写用户可感知的变更，`WORK_LOG.md` 写过程信息：当前基线、技术决策及理由、不要改动的结论。工作中途被打断时更新其「进行中」小节，写明下一步的具体动作。
 
 ## 编码与文本读取循环
 
@@ -225,5 +227,6 @@ dart format path/to/file.dart
 - 用户提出的问题有明确处理结果。
 - 已说明根因或保留风险。
 - 必要测试已执行并记录结果。
+- 版本号、`CHANGELOG.md` 和 `docs/WORK_LOG.md` 已同步更新。
 - 代码已本地提交并推送。
 - 工作区干净。

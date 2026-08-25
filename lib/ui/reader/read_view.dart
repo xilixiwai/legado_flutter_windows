@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'page_entities/text_page.dart';
 import 'page_entities/text_line.dart';
 import 'page_entities/read_config.dart';
-import 'page_view/page_view.dart';
+import 'page_entities/page_flip_style.dart';
 import 'painter/text_page_painter.dart';
 import '../settings/replace_rule_edit_page.dart';
 import '../../utils/logger.dart';

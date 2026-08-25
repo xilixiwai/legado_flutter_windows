@@ -2,6 +2,8 @@
 
 本文件帮助 AI 编程工具快速理解项目结构和开发规范。
 
+> **多模型协作**：本项目由多个 AI 模型交替开发。动手前必须先读 `docs/WORK_LOG.md`，它记录当前基线、进行中的工作、已定的技术决策和明确不要改动的地方；每次交付后也必须回写该文件。
+
 ## 项目简介
 
 Legado 阅读 Windows 桌面版，基于 Flutter 的多源网络小说阅读器。
@@ -9,7 +11,7 @@ Legado 阅读 Windows 桌面版，基于 Flutter 的多源网络小说阅读器�
 - **技术栈**: Flutter 3.12+ / Dart 3.x
 - **平台**: Windows Desktop
 - **状态管理**: Provider + ChangeNotifier
-- **数据库**: Drift (SQLite)，schemaVersion = 4
+- **数据库**: Drift (SQLite)，schemaVersion = 14
 - **网络**: Dio
 - **解析引擎**: XPath / JsonPath / Jsoup / 正则 / JavaScript
 
@@ -31,7 +33,7 @@ lib/
 │   ├── book_content.dart
 │   ├── chapter_preloader.dart
 │   └── content_processor.dart
-├── providers/                # 状态管理（12 个 Provider）
+├── providers/                # 状态管理（14 个 Provider）
 ├── ui/                       # 界面层
 │   ├── bookshelf/            # 书架
 │   ├── reader/               # 阅读器（最复杂的模块）
@@ -95,9 +97,13 @@ Service (Model 层) → 网络 / 文件
 - UI 层通过 `Consumer<XxxProvider>` 或 `context.read<XxxProvider>()` 访问
 - 跨 Provider 依赖：在 UI 层协调，不在 Provider 构造函数中注入
 
+### 翻页动画
+
+翻页动画统一在 `lib/ui/reader/read_view.dart` 的 `_AnimationPainter` 中实现，`PageFlipStyle` 枚举定义在 `lib/ui/reader/page_entities/page_flip_style.dart`。早期基于 `PageDelegate` 的 `page_view/` 方案已删除，不要重建，详见 `docs/WORK_LOG.md`。
+
 ### 阅读器模块注意事项
 
-`lib/ui/reader/read_page.dart` 是最复杂的文件（3000+ 行），包含：
+`lib/ui/reader/read_page.dart` 是最复杂的文件（6000+ 行），包含：
 - 章节加载与分页
 - 翻页逻辑（上下章、跳过卷标题）
 - TTS 朗读控制

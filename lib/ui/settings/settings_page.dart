@@ -13,7 +13,7 @@ import '../../model/backup_service.dart';
 import '../../utils/path_utils.dart';
 import '../../utils/logger.dart';
 import '../reader/page_entities/read_config.dart';
-import '../reader/page_view/page_view.dart';
+import '../reader/page_entities/page_flip_style.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'txt_toc_rule_settings_page.dart';

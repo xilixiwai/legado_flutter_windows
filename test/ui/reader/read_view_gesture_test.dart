@@ -7,7 +7,7 @@ import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_char.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_line.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_page.dart';
-import 'package:legado_windows/ui/reader/page_view/page_view.dart';
+import 'package:legado_windows/ui/reader/page_entities/page_flip_style.dart';
 import 'package:legado_windows/ui/reader/read_view.dart';
 
 void main() {

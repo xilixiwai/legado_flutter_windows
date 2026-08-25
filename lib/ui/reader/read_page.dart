@@ -28,7 +28,7 @@ import '../../utils/logger.dart';
 import 'provider/chapter_provider.dart' as page;
 import 'page_entities/text_page.dart';
 import 'page_entities/read_config.dart';
-import 'page_view/page_view.dart';
+import 'page_entities/page_flip_style.dart';
 import 'read_view.dart';
 import 'book_toc_rule_page.dart';
 import '../../data/dao/reading_session_dao.dart';

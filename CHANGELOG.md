@@ -1,5 +1,18 @@
 # 变更记录
 
+## [1.0.8+104] - 2026-08-25
+
+### 新增多模型协作交接日志
+
+- 新增 `docs/WORK_LOG.md`，记录当前基线、进行中的工作、已定技术决策和不要改动的结论，供多个 AI 模型交替开发时交接；`AGENTS.md` 与 `docs/DEVELOPMENT_LOOP.md` 已要求每次交付同步更新该文件。
+
+### 清理未使用代码
+
+- 删除早期未接入的 `lib/ui/reader/page_view/` 翻页方案（`ReadPageView` 与 4 个 delegate）；翻页动画的实际实现一直是 `read_view.dart`，本次删除不影响任何翻页行为。
+- `PageFlipStyle` 枚举迁至 `lib/ui/reader/page_entities/page_flip_style.dart`。
+- 删除无引用的正文搜索弹窗 `text_search_sheet.dart` 和 `utils/error_handler.dart`；正文搜索的线上实现在阅读器抽屉和阅读页，未受影响。
+- 修正 `AGENTS.md` 中过期的数据库版本、Provider 数量和阅读页行数。
+
 ## [1.0.7+103] - 2026-08-24
 
 ### 批量换源主域名替换

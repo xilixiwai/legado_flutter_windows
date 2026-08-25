@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_constants.dart';
 import '../ui/reader/page_entities/read_config.dart';
-import '../ui/reader/page_view/page_view.dart';
+import '../ui/reader/page_entities/page_flip_style.dart';
 import '../ui/theme/app_theme.dart';
 import '../utils/logger.dart';
 

@@ -282,7 +282,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
                     : const Icon(Icons.download),
                 label: Text(
                   _importing
-                      ? '正在导入 ${_importProcessed}/${_importTotal}'
+                      ? '正在导入 $_importProcessed/$_importTotal'
                       : '导入 ${_selectedSourceUrls.length} 个书源、${_selectedBookIndexes.length} 本书',
                 ),
               ),

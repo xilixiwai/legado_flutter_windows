@@ -15,7 +15,7 @@
 ## 当前基线
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
-- `dart analyze lib`：0 error，2 条既有 info（`web_service_import_page.dart:285` 字符串插值花括号）
+- `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
 - `flutter test`：全量通过，4 项按环境跳过
 - 分支：`master`，直接提交推送，不新建分支
 
@@ -82,6 +82,24 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.12+108 — 2026-08-25 — 修复详情页 mounted 判断顺序，analyze 清零
+
+从 `logs/legado-runtime.log` 里捞出一个真实未修复缺陷并修掉：
+
+`book_info_page.dart` 的 `_preloadChapters()` 把 `context.read<BookDetailProvider>()` 写在了 `if (!mounted)` **之前**，守卫存在但位置晚了一行。该方法唯一调用点在 `_loadBookData()` 里、紧跟 `await _loadBookInfo()` 之后，所以用户在详情页加载网络请求期间退出，方法一进来就读 `context` 抛异常。日志中 `2026-08-21T00:42:13` 有完整栈，指向 `book_info_page.dart:123:29`。只在 `_dbBook == null`（书不在书架、从搜索结果打开）时触发，因为 `??` 左侧非空就不会读 `context`。修复即把 `mounted` 判断提到读 `context` 之前。
+
+顺带把 `web_service_import_page.dart:285` 的字符串插值多余花括号去掉，**`dart analyze lib` 现在 0 issue**。
+
+**排查手法留档，同类问题可复用**：写脚本扫"方法内 `context.read` 出现在首个 `!mounted` 判断之前"，得到 24 处命中，但逐个核对后**只有 `book_info_page` 这一处是真缺陷**。其余全是正确写法——`context.read` 在首个 `await` 之前同步执行，此时组件必然还挂载，await 之后再用 `if (!mounted) return` 守卫即可（样例见 `book_source_page.dart:582`、`txt_toc_rule_settings_page.dart:35`）。判定要点是**该方法是否可能在调用方 await 之后才开始执行**，不是 `context` 和 `mounted` 的字面先后。不要拿这个扫描结果批量改代码。
+
+**未加 widget 测试**：`BookInfoPage` 目前没有任何测试脚手架，为一处守卫顺序调整搭建 Provider 全套装配不成比例。已用 `dart analyze` 和全量测试（821 通过）验证。若日后给该页补测试，这条是首选用例：详情页加载中途 pop，不应抛 `no longer has a context`。
+
+**日志里其余告警的核实结果**（均非当前缺陷，不用再查）：
+- `setState() called after dispose()` / `_StatefulBuilderState`（批量缓存弹窗）：日志时间 `2026-08-21`，早于 `1.0.3+99` 的修复，已解决。
+- Edge 在线 TTS 重试风暴（66 次重试、32 次最终失败、23 次合成空内容）：全部集中在 `2026-08-04`，当前日志 0 次。属 1.0.0 之前的历史记录。
+- EPUB 缓存文件不存在、Windows local HQ TTS ABI mismatch：同为 `2026-08-04` 前后的历史记录，ABI 不匹配已有回退到系统 TTS 的保护。
+- 书源解析类告警（响应为空、未匹配、连接超时、找不到书源）：属目标站点或书源规则问题，非本项目缺陷。
 
 ### 1.0.11+107 — 2026-08-25 — 第三批核实结论：换源迁移不需要改动
 

@@ -120,13 +120,15 @@ class _BookInfoPageState extends State<BookInfoPage> {
 
   /// 预加载章节列表（不阻塞 UI，确保目录页数据 ready）
   void _preloadChapters() async {
+    // 必须先判断 mounted：调用方在 await 网络请求之后才触发本方法，
+    // 若用户此时已退出详情页，读取 context 会直接抛异常。
+    if (!mounted) {
+      LogHelper.warning('[目录预加载] !mounted, 跳过');
+      return;
+    }
     final book = _dbBook ?? context.read<BookDetailProvider>().book;
     if (book == null) {
       LogHelper.warning('[目录预加载] book==null, 跳过');
-      return;
-    }
-    if (!mounted) {
-      LogHelper.warning('[目录预加载] !mounted, 跳过');
       return;
     }
 

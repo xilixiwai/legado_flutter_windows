@@ -452,9 +452,14 @@ class BookContentService {
       'chapter: url=${chapter.url}, title=${chapter.title}, index=${chapter.index}',
       tag: 'Parser',
     );
+    // 规则对同一书源的每一章都是同一份，打全文只是重复：一条 <js> 正文规则
+    // 动辄几 KB，而预加载会让每次进书打上四五遍，把真正的解析过程冲掉。
+    // 解析失败时下面 contentParts.isEmpty 那支仍会打出规则用于诊断。
+    final ruleContent = contentRule.content!;
     Logger.module(
       'parser',
-      'ruleContent: ${contentRule.content}',
+      'ruleContent: ${_shortLog(ruleContent, maxLength: 200)}'
+      '${ruleContent.length > 200 ? '（共 ${ruleContent.length} 字符）' : ''}',
       tag: 'Parser',
     );
 

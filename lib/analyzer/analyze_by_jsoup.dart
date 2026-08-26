@@ -178,6 +178,30 @@ class AnalyzeByJSoup {
     return [];
   }
 
+  /// 元素自身的直接文本（不含后代元素的文本），对应 jsoup 的 ownText()。
+  static String _ownText(Element element) {
+    final buffer = StringBuffer();
+    for (final node in element.nodes) {
+      if (node.nodeType == Node.TEXT_NODE) {
+        buffer.write(node.text ?? '');
+      }
+    }
+    return buffer.toString();
+  }
+
+  /// `text.xxx` 规则：匹配自身文本包含 xxx 的元素。
+  ///
+  /// 对应上游 `getElementsContainingOwnText`。此前用的是递归的 `element.text`，
+  /// 那样每个祖先元素都会拼接一遍全部后代文本，在正文页上是文档规模的 O(n²)，
+  /// 单次匹配要花近一秒；而且 `<html>`/`<body>` 这些祖先都会命中，
+  /// 取 `@href` 时拿到的是没有该属性的祖先，规则等于必然失败。
+  static List<Element> _filterByOwnText(
+    Iterable<Element> elements,
+    String searchText,
+  ) {
+    return elements.where((e) => _ownText(e).contains(searchText)).toList();
+  }
+
   List<dynamic> _getElementsFromDocument(Document doc, String rule) {
     LogHelper.debug('[JSoup] 查询规则: $rule');
     rule = _normalizeExtractType(rule);
@@ -201,12 +225,7 @@ class AnalyzeByJSoup {
       return [doc.documentElement];
     }
     if (rule.startsWith('text.')) {
-      final searchText = rule.substring(5);
-      final results = doc
-          .querySelectorAll('*')
-          .where((e) => e.text.contains(searchText))
-          .toList();
-      return results;
+      return _filterByOwnText(doc.querySelectorAll('*'), rule.substring(5));
     }
     if (rule == 'children') {
       return doc.children.toList();
@@ -427,11 +446,10 @@ class AnalyzeByJSoup {
         return [value];
       }
       if (rule.startsWith('text.')) {
-        final searchText = rule.substring(5);
-        return element
-            .querySelectorAll('*')
-            .where((e) => e.text.contains(searchText))
-            .toList();
+        return _filterByOwnText(
+          element.querySelectorAll('*'),
+          rule.substring(5),
+        );
       }
       if (attr.startsWith('tag.') || rule.startsWith('tag.')) {
         final tagRule = attr.startsWith('tag.') ? attr : rule;
@@ -587,11 +605,10 @@ class AnalyzeByJSoup {
     }
     final textMatch = RegExp(r'^text\.(.+)$').firstMatch(base);
     if (textMatch != null) {
-      final searchText = textMatch.group(1)!;
-      return _querySelectorAll(
-        parent,
-        '*',
-      ).where((element) => element.text.contains(searchText)).toList();
+      return _filterByOwnText(
+        _querySelectorAll(parent, '*'),
+        textMatch.group(1)!,
+      );
     }
     return _querySelectorAll(parent, _preprocessLegadoRule(base));
   }

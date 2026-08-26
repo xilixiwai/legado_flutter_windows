@@ -267,6 +267,35 @@ void main() {
       });
     });
 
+    group('text. rules match own text only', () {
+      const pagedHtml = '''
+      <html><body>
+        <div id="nr">正文内容</div>
+        <div class="nav">
+          <a href="/read/1/1.html">上一页</a>
+          <a href="/read/1/3.html">下一页</a>
+        </div>
+      </body></html>
+      ''';
+
+      test('text.xxx@href 取到的是带 href 的 a 而非祖先', () {
+        final analyzer = AnalyzeByJSoup(pagedHtml);
+        final result = analyzer.getStringList('text.下一页@href');
+        expect(result, ['/read/1/3.html']);
+      });
+
+      test('text.xxx 只命中直接包含该文本的元素', () {
+        final analyzer = AnalyzeByJSoup(pagedHtml);
+        final result = analyzer.getStringList('text.下一页');
+        expect(result, ['下一页']);
+      });
+
+      test('文本不存在时返回空', () {
+        final analyzer = AnalyzeByJSoup(pagedHtml);
+        expect(analyzer.getStringList('text.没有这个词@href'), isEmpty);
+      });
+    });
+
     group('combination rules', () {
       test('&& combines results', () {
         final analyzer = AnalyzeByJSoup(html);

@@ -172,5 +172,26 @@ void main() {
       final result = await dao.getBookSourceByUrl('https://source1.com');
       expect(result!.lastUpdateTime, greaterThan(0));
     });
+
+    test('清空 loginUrl 后能真正落库', () async {
+      await dao.insertBookSource(
+        BookSourcesCompanion.insert(
+          bookSourceUrl: 'https://source1.com',
+          bookSourceName: '带登录的书源',
+          loginUrl: const Value('https://source1.com/login'),
+        ),
+      );
+
+      await dao.updateBookSource(
+        BookSourcesCompanion(
+          bookSourceUrl: const Value('https://source1.com'),
+          bookSourceName: const Value('带登录的书源'),
+          loginUrl: const Value(null),
+        ),
+      );
+
+      final result = await dao.getBookSourceByUrl('https://source1.com');
+      expect(result!.loginUrl, null);
+    });
   });
 }

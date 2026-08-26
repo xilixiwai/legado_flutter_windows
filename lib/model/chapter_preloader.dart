@@ -2,6 +2,7 @@ import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../data/entities/book_source.dart';
 import '../data/dao/cache_dao.dart';
+import '../loader/web_view_loader.dart';
 import '../model/book_content.dart';
 import '../utils/logger.dart';
 import '../utils/source_type_utils.dart';
@@ -46,9 +47,16 @@ class ChapterPreloader {
     caseSensitive: false,
   );
 
+  /// 自动预加载连续失败多少次后放弃该章节，与上游 `ReadBook.preDownload` 一致。
+  ///
+  /// 站点挡住某一章时重试通常还是同样的结果，无上限重试会让每次翻页都
+  /// 重新排一遍注定失败的请求。用户主动打开该章仍会照常请求，不受此限。
+  static const int _maxPreloadFailures = 3;
+
   final Map<String, String> _contentCache = {};
   final Map<String, DateTime> _cacheTimestamps = {};
   final Set<String> _loadingUrls = {};
+  final Map<String, int> _preloadFailures = {};
   final ChapterContentLoader? _defaultContentLoader;
   ChapterContentLoader? _configuredContentLoader;
 
@@ -95,7 +103,13 @@ class ChapterPreloader {
       return null;
     }
 
-    return await _fetchAndCache(chapter);
+    final content = await _fetchAndCache(chapter);
+    // 用户打开这一章成功了，说明站点不再拒绝它：清掉预加载退避计数，否则
+    // 内存缓存被挤出后这一章会一直进不了预加载。
+    if (content != null && content.isNotEmpty) {
+      _preloadFailures.remove(cacheKey);
+    }
+    return content;
   }
 
   Future<String?> _fetchAndCache(
@@ -215,7 +229,7 @@ class ChapterPreloader {
       }
       final chapter = chapters[i];
       if (chapter.isVolume) continue; // 跳过卷标题
-      if (_usesWebView(chapter)) {
+      if (_shouldSkipWebViewPreload(chapter)) {
         Logger.module(
           'preload',
           'Skip WebView chapter auto-preload: ${chapter.title}',
@@ -226,16 +240,33 @@ class ChapterPreloader {
 
       final cacheKey = chapter.url;
 
+      if ((_preloadFailures[cacheKey] ?? 0) >= _maxPreloadFailures) {
+        Logger.module(
+          'preload',
+          '连续失败 $_maxPreloadFailures 次，不再自动预加载: ${chapter.title}',
+          tag: 'Preload',
+        );
+        continue;
+      }
+
       if (_contentCache.containsKey(cacheKey)) {
         cachedCount++;
       } else if (_loadingUrls.contains(cacheKey)) {
         loadingCount++;
       } else {
         newCount++;
-        await _fetchAndCache(
+        final content = await _fetchAndCache(
           chapter,
           nextChapterUrl: _nextReadableChapterUrl(chapters, i),
         );
+        // 任务被新的阅读位置取代时不记失败：那不是站点拒绝，是我们主动放弃。
+        if (generation == _preloadGeneration) {
+          if (content == null || content.isEmpty) {
+            _preloadFailures[cacheKey] = (_preloadFailures[cacheKey] ?? 0) + 1;
+          } else {
+            _preloadFailures.remove(cacheKey);
+          }
+        }
         if (i + 1 < endIndex && generation == _preloadGeneration) {
           // Yield before the next chapter to keep foreground reading responsive.
           await Future<void>.delayed(_betweenChapterPreloadDelay);
@@ -253,6 +284,34 @@ class ChapterPreloader {
   static bool _usesWebView(BookChapter chapter) =>
       _webViewMarker.hasMatch(chapter.url);
 
+  /// 是否跳过这一章的自动预加载。
+  ///
+  /// 桌面端把 WebView2 的创建、加载、销毁全局串成了一条队列（见
+  /// `WebViewLoader.load`），因为并发操作 controller 会让阅读器进程崩掉。
+  /// 代价是后台预载的 WebView 会顶住前台正在读的那一章 —— 队头阻塞，所以
+  /// 带 WebView 标记的章节此前一律不预载。
+  ///
+  /// 但主机一旦被判定过不了无头安全验证，`WebViewFallbackRequest` 就不再起
+  /// WebView，直接走普通请求。这种章节压根不进那条队列，堵不到任何人，跳过
+  /// 它只是白白丢掉预加载。上游没有这条跳过（`ReadBook.preDownload` 对
+  /// webView 章节一视同仁），因为它每个请求 new 一个自己的 WebView，没有
+  /// 全局队列可堵。
+  ///
+  /// 地址里的 `,{...}` 配置后缀会先截掉：`isChallengeBlocked` 靠
+  /// `Uri.parse` 取 host，带上后缀未必解得出来。解不出 host 时它返回
+  /// false，落回跳过，是安全的方向。
+  static bool _shouldSkipWebViewPreload(BookChapter chapter) {
+    if (!_usesWebView(chapter)) return false;
+    return !WebViewLoader.isChallengeBlocked(_urlWithoutOptions(chapter.url));
+  }
+
+  /// 去掉 `url,{"webView":true}` 里的配置部分，只留地址。
+  static String _urlWithoutOptions(String url) {
+    final match = RegExp(r'\s*,\s*(?=\{)').firstMatch(url);
+    if (match == null) return url;
+    return url.substring(0, match.start);
+  }
+
   void cancelPendingPreloads() {
     _preloadGeneration++;
   }
@@ -262,6 +321,7 @@ class ChapterPreloader {
     _contentCache.clear();
     _cacheTimestamps.clear();
     _loadingUrls.clear();
+    _preloadFailures.clear();
   }
 
   /// 清除指定章节的缓存，下次加载时会重新请求网络
@@ -270,12 +330,15 @@ class ChapterPreloader {
     _contentCache.remove(cacheKey);
     _cacheTimestamps.remove(cacheKey);
     _loadingUrls.remove(cacheKey);
+    // 用户主动要求重新抓这一章，失败计数一并归零，否则退避会一直挡着。
+    _preloadFailures.remove(cacheKey);
     Logger.module('preload', '已清除章节缓存: ${chapter.title}', tag: 'Preload');
   }
 
   void clearBookCache(String bookUrl) {
     _contentCache.removeWhere((key, _) => key.startsWith(bookUrl));
     _cacheTimestamps.removeWhere((key, _) => key.startsWith(bookUrl));
+    _preloadFailures.removeWhere((key, _) => key.startsWith(bookUrl));
     Logger.module('preload', '书籍缓存已清除', tag: 'Preload');
   }
 

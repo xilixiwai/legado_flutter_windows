@@ -9,6 +9,7 @@ import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/model/book_content.dart';
 import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/data/entities/book_source.dart';
+import 'package:legado_windows/loader/web_view_loader.dart';
 import 'package:legado_windows/model/chapter_preloader.dart';
 
 void main() {
@@ -43,6 +44,8 @@ void main() {
     });
 
     test('skips WebView chapters during automatic preloading', () async {
+      WebViewLoader.clearChallengeBlocks();
+      addTearDown(WebViewLoader.clearChallengeBlocks);
       final loadedIndexes = <int>[];
       final preloader = ChapterPreloader((
         source,
@@ -64,6 +67,127 @@ void main() {
 
       expect(loadedIndexes, [2, 3]);
       expect(preloader.cacheSize, 2);
+    });
+
+    test(
+      'preloads WebView chapters whose host cannot pass the headless challenge',
+      () async {
+        // 主机被判定过不了无头验证后，这类章节直接走普通请求，不再排进
+        // WebView 队列，也就堵不到前台阅读，跳过它只是白丢预加载。
+        WebViewLoader.clearChallengeBlocks();
+        addTearDown(WebViewLoader.clearChallengeBlocks);
+        WebViewLoader.markChallengeBlockedForTest('https://example.com/');
+        final loadedIndexes = <int>[];
+        final preloader = ChapterPreloader((
+          source,
+          book,
+          chapter,
+          cacheDao,
+          nextChapterUrl,
+        ) async {
+          loadedIndexes.add(chapter.index);
+          return 'content ${chapter.index}';
+        });
+        preloader.configure(source: _source, book: _book, preloadCount: 3);
+        final chapters = _chapters(4);
+        chapters[1] = chapters[1].copyWith(
+          url: 'https://example.com/chapter/1,{"webView":true}',
+        );
+
+        await preloader.preloadNextChapters(chapters, 0);
+
+        expect(loadedIndexes, [1, 2, 3]);
+        expect(preloader.cacheSize, 3);
+      },
+    );
+
+    test('gives up on a chapter after three failed preloads', () async {
+      final attempts = <int>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      ) async {
+        attempts.add(chapter.index);
+        return null;
+      });
+      preloader.configure(source: _source, book: _book, preloadCount: 1);
+      final chapters = _chapters(2);
+
+      for (var round = 0; round < 5; round++) {
+        await preloader.preloadNextChapters(chapters, 0);
+      }
+
+      expect(attempts, [1, 1, 1]);
+    });
+
+    test('a successful preload clears earlier failures', () async {
+      var failuresLeft = 2;
+      final attempts = <int>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      ) async {
+        attempts.add(chapter.index);
+        if (failuresLeft > 0) {
+          failuresLeft--;
+          return null;
+        }
+        return 'content ${chapter.index}';
+      });
+      preloader.configure(source: _source, book: _book, preloadCount: 1);
+      final chapters = _chapters(2);
+
+      // 两次失败后成功一次，计数归零；再次失败也不会立刻触到上限。
+      for (var round = 0; round < 3; round++) {
+        await preloader.preloadNextChapters(chapters, 0);
+      }
+      preloader.invalidate(chapters[1]);
+      failuresLeft = 1;
+      await preloader.preloadNextChapters(chapters, 0);
+
+      expect(attempts, [1, 1, 1, 1]);
+      expect(preloader.isCached(chapters[1]), isFalse);
+    });
+
+    test('a cancelled preload does not count as a failure', () async {
+      final firstStarted = Completer<void>();
+      final releaseFirst = Completer<void>();
+      final attempts = <int>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      ) async {
+        attempts.add(chapter.index);
+        if (attempts.length == 1) {
+          firstStarted.complete();
+          await releaseFirst.future;
+          return null;
+        }
+        return 'content ${chapter.index}';
+      });
+      preloader.configure(source: _source, book: _book, preloadCount: 1);
+      final chapters = _chapters(3);
+
+      final stale = preloader.preloadNextChapters(chapters, 0);
+      await firstStarted.future;
+      final latest = preloader.preloadNextChapters(chapters, 1);
+      releaseFirst.complete();
+      await Future.wait([stale, latest]);
+
+      // 章节 1 在被取代的那一轮返回了空，但那是我们主动放弃，不该记账。
+      await preloader.preloadNextChapters(chapters, 0);
+
+      expect(attempts, [1, 2, 1]);
+      expect(preloader.isCached(chapters[1]), isTrue);
     });
 
     test('allows a reader setting of zero to disable preloading', () async {

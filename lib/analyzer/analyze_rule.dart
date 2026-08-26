@@ -35,6 +35,13 @@ class SourceRule {
   final bool isOnlyOne; // 正则 OnlyOne 模式
   final Map<String, String> putMap;
 
+  /// 是否为一个 `||` 备选分支的起始规则。
+  ///
+  /// `a||b@js:x` 会被摊平成 `[a, b, x]`，摊平后无法区分「a 和 b 是两个候选」
+  /// 与「a→b 是链式两段」。链式要求前段失配时把空值传给后段，备选要求失配的
+  /// 候选不消耗内容、留给下一个候选，两者相反。靠这个标记恢复分支边界。
+  final bool isAlternativeStart;
+
   SourceRule({
     required this.rule,
     required this.mode,
@@ -43,7 +50,19 @@ class SourceRule {
     this.replaceFirst = false,
     this.isOnlyOne = false,
     this.putMap = const {},
+    this.isAlternativeStart = false,
   });
+
+  SourceRule asAlternativeStart() => SourceRule(
+    rule: rule,
+    mode: mode,
+    replaceRegex: replaceRegex,
+    replacement: replacement,
+    replaceFirst: replaceFirst,
+    isOnlyOne: isOnlyOne,
+    putMap: putMap,
+    isAlternativeStart: true,
+  );
 }
 
 class _PutRuleExtraction {
@@ -148,6 +167,14 @@ class AnalyzeRule {
 
     for (var i = 0; i < ruleList.length; i++) {
       final sourceRule = ruleList[i];
+
+      // 进入新的 || 备选分支：把内容重置回原始页面。
+      // 上一个分支可能已经把 result 推进成了空值（见下方空结果分支），
+      // 不重置的话后续候选就没有内容可匹配。
+      if (sourceRule.isAlternativeStart && i > 0) {
+        result = _content;
+      }
+
       _putRule(sourceRule.putMap);
       final madeUpSourceRule = _makeUpSourceRule(sourceRule, result);
 
@@ -222,6 +249,15 @@ class AnalyzeRule {
           return _getAbsoluteUrl(resultStr);
         }
         return resultStr;
+      }
+
+      // 本阶段没取到值。若下一条是链式续段（而非新的 || 分支起点），必须把空值
+      // 推进给它——保持 result 不动会让后段拿到原始整页 HTML，书源里常见的
+      // `for (let i in result) {...} result` 会把整页 HTML 原样返回，被上层当成
+      // 地址使用。对齐上游 AnalyzeRule 无条件推进 result 的行为。
+      final hasNext = i + 1 < ruleList.length;
+      if (hasNext && !ruleList[i + 1].isAlternativeStart) {
+        result = '';
       }
     }
 
@@ -1449,15 +1485,17 @@ class AnalyzeRule {
       return rules;
     }
 
-    // 处理 || 备用规则：先尝试第一个，为空则尝试第二个
+    // 处理 || 备用规则：先尝试第一个，为空则尝试第二个。
+    // 摊平进同一列表，用 isAlternativeStart 保留分支边界供取值时分组。
     if (ruleStr.contains('||')) {
       final alternatives = ruleStr.split('||');
       for (final alt in alternatives) {
         final trimmed = alt.trim();
-        if (trimmed.isNotEmpty) {
-          final altRules = _splitSourceRule(trimmed);
-          rules.addAll(altRules);
-        }
+        if (trimmed.isEmpty) continue;
+        final altRules = _splitSourceRule(trimmed);
+        if (altRules.isEmpty) continue;
+        rules.add(altRules.first.asAlternativeStart());
+        rules.addAll(altRules.skip(1));
       }
       _ruleCache[ruleStr] = rules;
       return rules;

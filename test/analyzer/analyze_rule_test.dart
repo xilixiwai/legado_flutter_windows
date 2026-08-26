@@ -590,5 +590,79 @@ list
         skip: !jsRuntimeAvailable,
       );
     });
+
+    group('链式规则中间阶段返回空', () {
+      const html = '''
+        <html><body>
+          <div class="b"><a href="/from-b.html">B</a></div>
+        </body></html>
+      ''';
+
+      test(
+        '前段选择器失配时，JS 阶段不应拿到整页 HTML',
+        () {
+          // 站点没有 .missing 这个元素时，链式的 JS 阶段应当拿到空值。
+          // 此前「非空才推进 result」会让 result 停在原始页面内容，
+          // JS 里的 result 被绑定成整页 HTML，书源常见的
+          // `for (let i in result) {...} result` 会把整页 HTML 原样返回，
+          // 被上层当成下一页地址，拼出畸形 URL 后雪球式请求。
+          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+            ..setContent(html);
+
+          final result = rule.getString('.missing@tag.a@href@js:result');
+
+          expect(
+            result,
+            isEmpty,
+            reason: '前段失配应得到空值，而不是整页 HTML',
+          );
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        '|| 备选仍然生效：前一个候选失配时用后一个',
+        () {
+          // 备选依赖的也是「失败候选不消耗内容」，修链式时不能破坏这条。
+          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+            ..setContent(html);
+
+          expect(
+            rule.getString('.a@tag.a@href||.b@tag.a@href'),
+            '/from-b.html',
+          );
+        },
+      );
+
+      test(
+        '|| 与 @js: 混用时备选仍然生效',
+        () {
+          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+            ..setContent(html);
+
+          expect(
+            rule.getString('.a@tag.a@href||.b@tag.a@href@js:result'),
+            '/from-b.html',
+          );
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        '前一个备选的链式整体失败后，仍会回退到后一个备选',
+        () {
+          // 第一个候选是 .missing@href@js:result，整条链失败并把 result 推进成空；
+          // 进入第二个候选时必须重置回原始内容，否则没有内容可匹配。
+          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+            ..setContent(html);
+
+          expect(
+            rule.getString('.missing@tag.a@href@js:result||.b@tag.a@href'),
+            '/from-b.html',
+          );
+        },
+        skip: !jsRuntimeAvailable,
+      );
+    });
   });
 }

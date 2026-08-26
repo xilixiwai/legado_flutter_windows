@@ -567,6 +567,28 @@ result''',
       );
     });
 
+    test('链式规则失配时不把整页 HTML 当下一页（单值路径）', () {
+      // banzhu 那类站点：.chapterPages 只出现在 <style> 的 CSS 声明里，
+      // 没有元素带这个 class。链式的 JS 段此前会拿到整页 HTML 并原样返回，
+      // 被当成下一页地址。
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <html><head><style>.chapterPages{ line-height:25px; }</style></head>
+          <body>
+            <div class="page-content"><p>正文</p></div>
+          </body></html>
+        ''',
+        contentRule: const ContentRule(
+          content: '.page-content@html',
+          nextContentUrl: r'.chapterPages@tag.a!0@href@js:'
+              'for (let i in result) { result[i] = String(result[i]); }\nresult',
+        ),
+        baseUrl: 'https://www.example.net/58/58294/12371.html',
+      );
+
+      expect(urls, isEmpty);
+    });
+
     test('分页规则取到整页 HTML 时不产生下一页', () {
       final urls = BookContentService.nextContentUrlsForTest(
         content: '''

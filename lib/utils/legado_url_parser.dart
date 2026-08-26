@@ -166,7 +166,11 @@ class LegadoUrlParser {
         return _ParsedUrl(url, Map<String, dynamic>.from(decoded));
       }
     } catch (e) {
-      LogHelper.warning('[URL] URL配置JSON解析失败: $jsonPart', error: e);
+      // 截断：规则失配时这里可能收到整页 HTML，全文打进日志会把有用信息冲掉。
+      final preview = jsonPart.length > 200
+          ? '${jsonPart.substring(0, 200).replaceAll('\n', '\\n')}...（共 ${jsonPart.length} 字符）'
+          : jsonPart.replaceAll('\n', '\\n');
+      LogHelper.warning('[URL] URL配置JSON解析失败: $preview', error: e);
     }
     return _ParsedUrl(url, const {});
   }

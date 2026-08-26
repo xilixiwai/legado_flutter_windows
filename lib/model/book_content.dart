@@ -645,7 +645,11 @@ class BookContentService {
           // 单个URL，继续循环
           final nextUrl = nextUrls.first;
           if (!visitedUrls.add(nextUrl)) break;
-          Logger.module('parser', '下一页: $nextUrl', tag: 'Parser');
+          Logger.module(
+            'parser',
+            '下一页: ${_shortLog(nextUrl, maxLength: 200)}',
+            tag: 'Parser',
+          );
           currentUrl = nextUrl;
         } else {
           // URL数组，依次请求并拼接内容
@@ -1433,6 +1437,17 @@ class BookContentService {
       // getStringList 取不到（或被过滤成空）时再走一次单值路径：
       // 两者的过滤规则不同，getStringList 空不代表这里也空。
       final nextUrl = rule.getString(ruleStr, isUrl: true);
+
+      // 单值路径也要过形态校验。多值路径在 _normalizeNextContentUrls 里已经过了，
+      // 这里漏掉过一次：规则失配时曾把整页 HTML 当地址，拼出畸形 URL 后站点回
+      // 400/414，又拿错误页继续拼，一章滚出十几次无效请求。
+      if (nextUrl.isNotEmpty && !_looksLikeUrl(nextUrl)) {
+        Logger.warning(
+          '下一页规则取到的值不像地址，已忽略: 长度=${nextUrl.length}',
+          tag: 'Parser',
+        );
+        return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
+      }
 
       if (nextUrl.isEmpty) {
         // 正文分页的正常终点。此前只有 Rule 模块那条「所有规则均未匹配」，

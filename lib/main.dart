@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -109,6 +110,17 @@ void main() async {
   };
 
   _preloadSqlite();
+
+  // 隐私模式会同时持有公共库和私密库两个 AppDatabase 实例，drift 在 debug
+  // 构建下会为此打出「created the database class multiple times」警告并附一整
+  // 段栈。它只按 runtimeType 计数，不比对 QueryExecutor —— 而这两个实例指向
+  // 不同文件（PathUtils.dbPath 与 privateDbPath），executor 各自独立，不存在
+  // 警告里说的那种竞争。切换模式时也不能关掉旧库（见 PrivacySessionRoot
+  // ._switchDatabase 的注释），所以两个实例必然并存，警告每次切换都会重复。
+  //
+  // 抑制它的代价：若以后真的对同一个文件开了两个实例，drift 不会再提醒。
+  // 判断依据是路径来自 PathUtils 的两个常量 getter，不随运行状态变化。
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   // 初始化路径
   PathUtils.init();

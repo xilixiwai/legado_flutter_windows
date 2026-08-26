@@ -222,6 +222,108 @@ void main() {
     );
   });
 
+  group('目录反序时机', () {
+    const source = BookSource(
+      bookSourceUrl: 'https://example.com',
+      bookSourceName: 'Test Source',
+    );
+    const book = Book(
+      bookUrl: 'https://example.com/book/1',
+      tocUrl: 'https://example.com/book/1',
+      name: 'Demo',
+    );
+
+    test('识别 chapterList 的 - 前缀', () {
+      expect(
+        BookChapterListService.shouldReverseToc(
+          const TocRule(chapterList: '-li'),
+        ),
+        isTrue,
+      );
+      expect(
+        BookChapterListService.shouldReverseToc(
+          const TocRule(chapterList: 'li'),
+        ),
+        isFalse,
+      );
+      expect(
+        BookChapterListService.shouldReverseToc(const TocRule()),
+        isFalse,
+      );
+    });
+
+    test('单页解析不再逐页反序，保持文档顺序', () {
+      // 逐页反序会把多页倒序站点拼错，反序改到全部页抓完后整体做一次。
+      final chapters = BookChapterListService.parseChapterListForTest(
+        content: '''
+          <ul>
+            <li><a href="/c3.html">第三章</a></li>
+            <li><a href="/c2.html">第二章</a></li>
+            <li><a href="/c1.html">第一章</a></li>
+          </ul>
+        ''',
+        source: source,
+        book: book,
+        tocRule: const TocRule(
+          chapterList: '-li',
+          chapterName: 'a@text',
+          chapterUrl: 'a@href',
+        ),
+        pageUrl: 'https://example.com/book/1',
+      );
+
+      expect(chapters.map((c) => c.title).toList(), ['第三章', '第二章', '第一章']);
+    });
+
+    test('倒序站点多页：整体反序才能拼对顺序', () {
+      // 站点第 1 页放最新章节，这是 - 前缀最常见的用途。
+      const page1 = '''
+        <ul>
+          <li><a href="/c6.html">第六章</a></li>
+          <li><a href="/c5.html">第五章</a></li>
+          <li><a href="/c4.html">第四章</a></li>
+        </ul>
+      ''';
+      const page2 = '''
+        <ul>
+          <li><a href="/c3.html">第三章</a></li>
+          <li><a href="/c2.html">第二章</a></li>
+          <li><a href="/c1.html">第一章</a></li>
+        </ul>
+      ''';
+      const tocRule = TocRule(
+        chapterList: '-li',
+        chapterName: 'a@text',
+        chapterUrl: 'a@href',
+      );
+
+      List<BookChapter> parse(String content) =>
+          BookChapterListService.parseChapterListForTest(
+            content: content,
+            source: source,
+            book: book,
+            tocRule: tocRule,
+            pageUrl: 'https://example.com/book/1',
+          );
+
+      // 复现抓取流程：逐页解析 -> 拼接 -> 去重 -> 整体反序
+      final merged = [...parse(page1), ...parse(page2)];
+      final deduped = BookChapterListService.dedupeChaptersForTest(merged);
+      final result = BookChapterListService.shouldReverseToc(tocRule)
+          ? deduped.reversed.toList()
+          : deduped;
+
+      expect(result.map((c) => c.title).toList(), [
+        '第一章',
+        '第二章',
+        '第三章',
+        '第四章',
+        '第五章',
+        '第六章',
+      ]);
+    });
+  });
+
   group('目录去重', () {
     BookChapter ch(String url, String title, {bool isVolume = false}) {
       return BookChapter(

@@ -291,6 +291,14 @@ class BookChapterListService {
     // 整份目录会被追加两遍。
     chapters = _dedupeChapters(chapters);
 
+    // chapterList 规则以 - 开头表示倒序目录，对拼接后的完整列表反序。
+    // 对应上游 BookChapterList 的 chapterList.reverse()：必须整体反序，
+    // 逐页反序会把「最新章节在第一页」的倒序站点拼成错误顺序。
+    if (shouldReverseToc(tocRule)) {
+      chapters = chapters.reversed.toList();
+      LogHelper.debug('[目录] 已整体反序: ${chapters.length} 章');
+    }
+
     // 设置章节索引
     for (var i = 0; i < chapters.length; i++) {
       chapters[i] = chapters[i].copyWith(index: i);
@@ -348,6 +356,13 @@ class BookChapterListService {
   @visibleForTesting
   static List<BookChapter> dedupeChaptersForTest(List<BookChapter> chapters) =>
       _dedupeChapters(chapters);
+
+  /// chapterList 规则以 `-` 开头表示目录需要倒序。
+  @visibleForTesting
+  static bool shouldReverseToc(TocRule tocRule) {
+    final rule = tocRule.chapterList;
+    return rule != null && rule.startsWith('-');
+  }
 
   /// 按章节地址去重，保留首次出现的顺序。
   ///
@@ -667,9 +682,11 @@ class BookChapterListService {
       LogHelper.error('[目录] 解析章节目录失败', error: e, stackTrace: stackTrace);
     }
 
-    // 反序处理
+    // 反序不在这里做。多页目录必须对拼接后的完整列表反序，逐页反序会把
+    // 「最新章节在第一页」的倒序站点拼错。见 _fetchAndParseChapters 里
+    // 去重之后那一步，对应上游 BookChapterList 的 chapterList.reverse()。
     if (shouldReverse) {
-      chapters = chapters.reversed.toList();
+      LogHelper.debug('[目录] chapterList 规则带 - 前缀，待全部页抓完后整体反序');
     }
 
     // 汇总日志（唯一输出）

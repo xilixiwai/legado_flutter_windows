@@ -62,51 +62,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
       return;
     }
 
-    // 2. 尝试从数据库读取
-    try {
-      final db = context.read<AppDatabase>();
-      final bookDao = BookDao(db);
-      final dbBook = await bookDao.getBookByUrl(url);
-
-      if (dbBook != null && mounted) {
-        // 数据库中有 → 使用数据库数据（包含阅读进度）
-        // 将数据库 Book 转换为实体 Book
-        final book = _fromDbModel(dbBook);
-        LogHelper.info(
-          '[BookInfoPage] 从数据库读取书籍: ${book.name}, durChapterIndex=${book.durChapterIndex}',
-        );
-        setState(() => _dbBook = book);
-
-        // 同时更新 BookDetailProvider 的数据
-        final provider = context.read<BookDetailProvider>();
-        provider.setBook(book);
-      } else {
-        LogHelper.info('[BookInfoPage] 数据库中无此书，检查临时进度');
-
-        // 数据库中没有，检查是否有临时进度
-        final tempProgress = TempProgressManager().getProgress(url);
-        if (tempProgress != null && mounted) {
-          final tempIndex = tempProgress['chapterIndex'] as int? ?? 0;
-          final tempPos = tempProgress['chapterPos'] as int? ?? 0;
-          final tempTitle = tempProgress['chapterTitle'] as String?;
-          LogHelper.info('[BookInfoPage] 使用临时进度: 章节=$tempIndex, 页=$tempPos');
-
-          // 创建带临时进度的 Book 对象
-          final provider = context.read<BookDetailProvider>();
-          if (provider.book != null) {
-            final bookWithProgress = provider.book!.copyWith(
-              durChapterIndex: tempIndex,
-              durChapterPos: tempPos,
-              durChapterTitle: tempTitle,
-            );
-            setState(() => _dbBook = bookWithProgress);
-            provider.setBook(bookWithProgress);
-          }
-        }
-      }
-    } catch (e) {
-      LogHelper.error('[BookInfoPage] 从数据库读取书籍失败', error: e);
-    }
+    // 2. 读取本机已保存的阅读进度
+    await _applyProgressFromStores(url);
 
     // 3. 继续加载详情页规则（获取最新简介、最新章节等信息）
     // 必须等待完成，避免 loadBookInfo 的网络请求覆盖阅读进度
@@ -116,6 +73,65 @@ class _BookInfoPageState extends State<BookInfoPage> {
     _preloadChapters();
     if (!mounted) return;
     _ensureLocalBookStats(context.read<BookDetailProvider>().book ?? _dbBook);
+  }
+
+  /// 从阅读器返回后只刷新阅读进度。
+  /// 详情页字段（简介、最新章节等）刚进页面时已经抓过，重复请求既慢又白费流量，
+  /// 因此这里不再调用 _loadBookInfo()。
+  Future<void> _refreshAfterReader() async {
+    final url = widget.bookUrl ?? widget.searchBook?.bookUrl;
+    if (url == null) return;
+    await _applyProgressFromStores(url);
+    if (!mounted) return;
+    _ensureLocalBookStats(context.read<BookDetailProvider>().book ?? _dbBook);
+  }
+
+  /// 读取阅读进度：书架书籍取数据库，非书架书籍取内存临时进度。
+  Future<void> _applyProgressFromStores(String url) async {
+    try {
+      final db = context.read<AppDatabase>();
+      final bookDao = BookDao(db);
+      final dbBook = await bookDao.getBookByUrl(url);
+      if (!mounted) return;
+
+      if (dbBook != null) {
+        // 数据库中有 → 使用数据库数据（包含阅读进度）
+        // 将数据库 Book 转换为实体 Book
+        final book = _fromDbModel(dbBook);
+        LogHelper.info(
+          '[BookInfoPage] 从数据库读取书籍: ${book.name}, durChapterIndex=${book.durChapterIndex}',
+        );
+        setState(() => _dbBook = book);
+
+        // 同时更新 BookDetailProvider 的数据
+        context.read<BookDetailProvider>().setBook(book);
+        return;
+      }
+
+      LogHelper.info('[BookInfoPage] 数据库中无此书，检查临时进度');
+
+      // 数据库中没有，检查是否有临时进度
+      final tempProgress = TempProgressManager().getProgress(url);
+      if (tempProgress == null) return;
+      final tempIndex = tempProgress['chapterIndex'] as int? ?? 0;
+      final tempPos = tempProgress['chapterPos'] as int? ?? 0;
+      final tempTitle = tempProgress['chapterTitle'] as String?;
+      LogHelper.info('[BookInfoPage] 使用临时进度: 章节=$tempIndex, 页=$tempPos');
+
+      // 创建带临时进度的 Book 对象
+      final provider = context.read<BookDetailProvider>();
+      final current = provider.book;
+      if (current == null) return;
+      final bookWithProgress = current.copyWith(
+        durChapterIndex: tempIndex,
+        durChapterPos: tempPos,
+        durChapterTitle: tempTitle,
+      );
+      setState(() => _dbBook = bookWithProgress);
+      provider.setBook(bookWithProgress);
+    } catch (e) {
+      LogHelper.error('[BookInfoPage] 从数据库读取书籍失败', error: e);
+    }
   }
 
   /// 预加载章节列表（不阻塞 UI，确保目录页数据 ready）
@@ -1050,9 +1066,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
             : ReadPage(book: bookToUse!, source: source),
       ),
     ).then((_) {
-      // 从正文页返回后，刷新书籍数据（阅读进度、目录等）
+      // 从正文页返回后，只刷新阅读进度，不重复请求详情页
       if (mounted) {
-        _loadBookData();
+        _refreshAfterReader();
       }
     });
   }
@@ -1244,9 +1260,9 @@ class _BookInfoPageState extends State<BookInfoPage> {
                   ),
           ),
         ).then((_) {
-          // 从正文页返回后，刷新书籍数据
+          // 从正文页返回后，只刷新阅读进度，不重复请求详情页
           if (mounted) {
-            _loadBookData();
+            _refreshAfterReader();
           }
         });
       }

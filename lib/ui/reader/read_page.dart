@@ -645,6 +645,14 @@ class _ReadPageState extends State<ReadPage> {
     );
   }
 
+  /// 退出阅读器：先落盘进度再 pop。
+  /// dispose 在路由动画结束后才执行，而上一页的返回回调此时已经跑完，
+  /// 只靠 dispose 保存会让详情页/书架读到上一次的旧进度。
+  void _exitReader() {
+    _saveProgressSync();
+    Navigator.pop(context);
+  }
+
   /// 同步保存进度（用于 dispose 中，确保保存完成）
   void _saveProgressSync() {
     try {
@@ -2782,7 +2790,7 @@ class _ReadPageState extends State<ReadPage> {
           _hideMenu();
           return KeyEventResult.handled;
         } else {
-          Navigator.pop(context);
+          _exitReader();
           return KeyEventResult.handled;
         }
 
@@ -3179,7 +3187,7 @@ class _ReadPageState extends State<ReadPage> {
             IconButton(
               icon: const Icon(Icons.arrow_back, color: Colors.white),
               tooltip: '返回书架',
-              onPressed: () => Navigator.pop(context),
+              onPressed: _exitReader,
             ),
             const SizedBox(width: 8),
             Expanded(

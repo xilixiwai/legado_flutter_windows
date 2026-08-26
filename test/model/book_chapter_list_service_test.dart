@@ -221,4 +221,75 @@ void main() {
       skip: !jsRuntimeAvailable,
     );
   });
+
+  group('目录去重', () {
+    BookChapter ch(String url, String title, {bool isVolume = false}) {
+      return BookChapter(
+        url: url,
+        title: title,
+        isVolume: isVolume,
+        baseUrl: 'https://example.com/book/1/',
+        bookUrl: 'https://example.com/book/1/',
+        index: 0,
+      );
+    }
+
+    test('同一地址重复出现时只保留一条', () {
+      final chapters = [
+        ch('/58/58260/10142.html', '沉羽（1）'),
+        ch('/58/58260/10143.html', '沉羽（2）'),
+        // 站点分页别名地址返回了同一页，整份目录被追加了两遍
+        ch('/58/58260/10142.html', '沉羽（1）'),
+        ch('/58/58260/10143.html', '沉羽（2）'),
+      ];
+
+      final result = BookChapterListService.dedupeChaptersForTest(chapters);
+
+      expect(result.length, 2);
+      expect(result[0].url, '/58/58260/10142.html');
+      expect(result[1].url, '/58/58260/10143.html');
+    });
+
+    test('保留首次出现的顺序', () {
+      final chapters = [
+        ch('/c/3.html', '第三章'),
+        ch('/c/1.html', '第一章'),
+        ch('/c/3.html', '第三章'),
+        ch('/c/2.html', '第二章'),
+      ];
+
+      final result = BookChapterListService.dedupeChaptersForTest(chapters);
+
+      expect(result.map((c) => c.url).toList(), [
+        '/c/3.html',
+        '/c/1.html',
+        '/c/2.html',
+      ]);
+    });
+
+    test('无地址的卷标题按标题区分，不同名的都保留', () {
+      final chapters = [
+        ch('', '第一卷', isVolume: true),
+        ch('/c/1.html', '第一章'),
+        ch('', '第二卷', isVolume: true),
+        ch('', '第一卷', isVolume: true),
+      ];
+
+      final result = BookChapterListService.dedupeChaptersForTest(chapters);
+
+      expect(result.length, 3);
+      expect(result.map((c) => c.title).toList(), ['第一卷', '第一章', '第二卷']);
+    });
+
+    test('没有重复时原样返回', () {
+      final chapters = [
+        ch('/c/1.html', '第一章'),
+        ch('/c/2.html', '第二章'),
+      ];
+
+      final result = BookChapterListService.dedupeChaptersForTest(chapters);
+
+      expect(result.length, 2);
+    });
+  });
 }

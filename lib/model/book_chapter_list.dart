@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../utils/url_utils.dart';
@@ -196,6 +197,9 @@ class BookChapterListService {
             ),
           );
     var pageCount = 0;
+    // 记录访问过的全部目录页地址，对应上游的 nextUrlList。只比对上一个地址
+    // 挡不住 A→B→A 这类环。
+    final visitedUrls = <String>{currentUrl};
 
     while (currentUrl.isNotEmpty && pageCount < _maxPages) {
       pageCount++;
@@ -264,7 +268,7 @@ class BookChapterListService {
           baseUrl: requestUrl,
         );
 
-        if (nextUrl.isNotEmpty && nextUrl != currentUrl) {
+        if (nextUrl.isNotEmpty && visitedUrls.add(nextUrl)) {
           LogHelper.debug('存在下一页目录: $nextUrl');
           currentUrl = nextUrl;
         } else {
@@ -280,6 +284,12 @@ class BookChapterListService {
         break;
       }
     }
+
+    // 去重后再编号，与上游 BookChapterList 的顺序一致。
+    // 有的站点「下一页目录」指向同一页的别名地址（如 /58/58260/ 与
+    // /58/58260_1/），字符串不同但内容相同，只比对上一个地址挡不住，
+    // 整份目录会被追加两遍。
+    chapters = _dedupeChapters(chapters);
 
     // 设置章节索引
     for (var i = 0; i < chapters.length; i++) {
@@ -333,6 +343,31 @@ class BookChapterListService {
     required String url,
   }) {
     return _buildTocAnalyzeUrl(source: source, book: book, url: url);
+  }
+
+  @visibleForTesting
+  static List<BookChapter> dedupeChaptersForTest(List<BookChapter> chapters) =>
+      _dedupeChapters(chapters);
+
+  /// 按章节地址去重，保留首次出现的顺序。
+  ///
+  /// 对应上游 `BookChapterList` 里那次 `LinkedHashSet` 去重。卷标题没有地址，
+  /// 按「标题 + 是否卷名」区分，避免把同名卷标题误删。
+  static List<BookChapter> _dedupeChapters(List<BookChapter> chapters) {
+    final seen = <String>{};
+    final result = <BookChapter>[];
+    for (final chapter in chapters) {
+      final key = chapter.url.isNotEmpty
+          ? 'u:${chapter.url}'
+          : 't:${chapter.isVolume}:${chapter.title}';
+      if (seen.add(key)) result.add(chapter);
+    }
+    if (result.length != chapters.length) {
+      LogHelper.info(
+        '目录去重: ${chapters.length} -> ${result.length} 章（站点分页返回了重复内容）',
+      );
+    }
+    return result;
   }
 
   static List<BookChapter> parseChapterListForTest({

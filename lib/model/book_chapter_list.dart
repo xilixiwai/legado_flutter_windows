@@ -455,6 +455,8 @@ class BookChapterListService {
         variables: _bookToJsMap(book, extraVariables: bookVariables),
       ),
       bookInfo: _bookToJsMap(book, extraVariables: bookVariables),
+      sourceKey: source.bookSourceUrl,
+      concurrentRate: source.concurrentRate,
     );
   }
 

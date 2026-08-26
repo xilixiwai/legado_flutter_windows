@@ -17,6 +17,7 @@ import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/source_variable_utils.dart';
 import 'concurrent_rate_limiter.dart';
+import 'source_rate_limiter.dart';
 import 'dio_helper.dart';
 import 'book_info.dart';
 import '../loader/web_view_loader.dart';
@@ -129,6 +130,8 @@ class WebBook {
         useWebView: useWebView,
         webJs: webJs,
         webViewDelayTime: webViewDelayTime,
+        sourceKey: source.bookSourceUrl,
+        concurrentRate: source.concurrentRate,
         retry: retry,
       );
       if (response != null) {
@@ -295,6 +298,8 @@ class WebBook {
         charset: charset,
         urlHeaders: request.headers,
         enabledCookieJar: source.enabledCookieJar == true,
+        sourceKey: source.bookSourceUrl,
+        concurrentRate: source.concurrentRate,
       );
       if (ajaxResponse != null) {
         ajaxCache[request.cacheKey] = ajaxResponse;
@@ -318,6 +323,42 @@ class WebBook {
     Map<String, dynamic>? urlHeaders, // URL 级别 headers
     bool enabledCookieJar = false,
     bool useWebView = false, // 是否使用 WebView 加载
+    String? webJs,
+    int webViewDelayTime = 0,
+    int retry = 0,
+    String? sourceKey,
+    String? concurrentRate,
+  }) {
+    // 书源声明的限流对搜索同样生效，与上游一致（上游所有请求都过 AnalyzeUrl）。
+    return SourceRateLimiter(
+      sourceKey: sourceKey,
+      concurrentRate: concurrentRate,
+    ).withLimit(
+      () => _fetchUrlInner(
+        url: url,
+        header: header,
+        method: method,
+        body: body,
+        charset: charset,
+        urlHeaders: urlHeaders,
+        enabledCookieJar: enabledCookieJar,
+        useWebView: useWebView,
+        webJs: webJs,
+        webViewDelayTime: webViewDelayTime,
+        retry: retry,
+      ),
+    );
+  }
+
+  static Future<String?> _fetchUrlInner({
+    required String url,
+    String? header,
+    String method = 'GET',
+    String? body,
+    String? charset,
+    Map<String, dynamic>? urlHeaders,
+    bool enabledCookieJar = false,
+    bool useWebView = false,
     String? webJs,
     int webViewDelayTime = 0,
     int retry = 0,
@@ -423,7 +464,9 @@ class WebBook {
       if (retry > 0) {
         LogHelper.debug('[HTTP] 重试剩余次数: $retry | $url');
         await Future.delayed(const Duration(milliseconds: 500));
-        return _fetchUrl(
+        // 递归调 Inner 而非 _fetchUrl：重试要在同一次限流配额内完成。
+        // 调外层包装会在配额未释放时再次申请，间隔模式下必然自锁。
+        return _fetchUrlInner(
           url: url,
           header: header,
           method: method,
@@ -1043,6 +1086,8 @@ class WebBook {
         webJs: webJs,
         webViewDelayTime: webViewDelayTime,
         retry: retry,
+        sourceKey: source.bookSourceUrl,
+        concurrentRate: source.concurrentRate,
       );
       if (response != null) {
         response = await _applyBodyJs(

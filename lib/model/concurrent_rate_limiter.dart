@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:collection';
 
-/// 并发速率限制器
-/// 支持 concurrentRate 格式: "并发数,间隔毫秒" 例如 "100,200"
+/// 通用并发限制器：限制同时执行的任务数，并可要求任务之间保持最小间隔。
+///
+/// 目前用于搜索时限制同时请求的书源数量。
+///
+/// 注意：这里跟书源的 `concurrentRate` 字段没有关系。书源声明的限流由
+/// [SourceRateLimiter] 处理，它按书源分组、格式与上游一致。
 class ConcurrentRateLimiter {
   final int maxConcurrent;
   final int intervalMs;
@@ -15,22 +19,6 @@ class ConcurrentRateLimiter {
     this.maxConcurrent = 5,
     this.intervalMs = 0,
   });
-
-  /// 从 concurrentRate 字符串解析，格式: "并发数,间隔毫秒"
-  factory ConcurrentRateLimiter.parse(String? concurrentRate) {
-    if (concurrentRate == null || concurrentRate.isEmpty) {
-      return ConcurrentRateLimiter(maxConcurrent: 5, intervalMs: 0);
-    }
-
-    final parts = concurrentRate.split(',');
-    final maxConcurrent = int.tryParse(parts[0].trim()) ?? 5;
-    final intervalMs = parts.length > 1 ? (int.tryParse(parts[1].trim()) ?? 0) : 0;
-
-    return ConcurrentRateLimiter(
-      maxConcurrent: maxConcurrent.clamp(1, 100),
-      intervalMs: intervalMs.clamp(0, 10000),
-    );
-  }
 
   /// 获取一个执行许可，执行完成后必须调用 [release]
   Future<void> acquire() async {

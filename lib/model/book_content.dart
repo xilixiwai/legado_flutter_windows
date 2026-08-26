@@ -507,6 +507,8 @@ class BookContentService {
           headerMap: _headersForRequest(effectiveSource, currentUrl),
           bookInfo: bookMap,
           chapterInfo: chapterMap,
+          sourceKey: effectiveSource.bookSourceUrl,
+          concurrentRate: effectiveSource.concurrentRate,
         );
 
         if (currentAnalyzeUrl.useWebView) {
@@ -662,6 +664,8 @@ class BookContentService {
                 headerMap: _headersForRequest(effectiveSource, url),
                 bookInfo: bookMap,
                 chapterInfo: chapterMap,
+                sourceKey: effectiveSource.bookSourceUrl,
+                concurrentRate: effectiveSource.concurrentRate,
               );
 
               final extraResponse = await WebViewFallbackRequest.fetch(
@@ -1857,6 +1861,8 @@ class BookContentService {
       headerMap: _headersForRequest(source, chapter.url),
       bookInfo: _bookToJsMap(book),
       chapterInfo: _chapterToJsMap(chapter),
+      sourceKey: source.bookSourceUrl,
+      concurrentRate: source.concurrentRate,
     );
 
     try {

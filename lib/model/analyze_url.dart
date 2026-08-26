@@ -8,6 +8,7 @@ import '../utils/logger.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/url_utils.dart';
 import 'dio_helper.dart';
+import 'source_rate_limiter.dart';
 
 /// URL 请求方法
 enum RequestMethod { GET, POST }
@@ -20,6 +21,12 @@ class AnalyzeUrl {
   final Map<String, String>? headerMap;
   final Map<String, String>? bookInfo;
   final Map<String, String>? chapterInfo;
+
+  /// 书源地址，作为限流的分组 key。不传则不限流。
+  final String? sourceKey;
+
+  /// 书源声明的 `concurrentRate`。不传则不限流。
+  final String? concurrentRate;
 
   late String url;
   late String urlNoQuery;
@@ -41,9 +48,16 @@ class AnalyzeUrl {
     this.headerMap,
     this.bookInfo,
     this.chapterInfo,
+    this.sourceKey,
+    this.concurrentRate,
   }) {
     _init();
   }
+
+  /// 书源声明的限流。所有请求都要过这一道，与上游把限流器接在 AnalyzeUrl
+  /// 上的位置一致。
+  SourceRateLimiter get _rateLimiter =>
+      SourceRateLimiter(sourceKey: sourceKey, concurrentRate: concurrentRate);
 
   /// 初始化：解析 URL 和配置
   void _init() {
@@ -116,7 +130,10 @@ class AnalyzeUrl {
       LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
       return null;
     }
+    return _rateLimiter.withLimit(_requestInner);
+  }
 
+  Future<String?> _requestInner() async {
     final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {
@@ -169,7 +186,10 @@ class AnalyzeUrl {
       LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
       return null;
     }
+    return _rateLimiter.withLimit(_requestResponseInner);
+  }
 
+  Future<Response?> _requestResponseInner() async {
     final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {

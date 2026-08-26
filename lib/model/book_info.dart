@@ -14,6 +14,7 @@ import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
 import 'dio_helper.dart';
+import 'source_rate_limiter.dart';
 
 class _BookInfoParseResult {
   final Book book;
@@ -59,6 +60,8 @@ class BookInfoService {
         header: source.header,
         charset: source.charset,
         enabledCookieJar: source.enabledCookieJar == true,
+        sourceKey: source.bookSourceUrl,
+        concurrentRate: source.concurrentRate,
       );
 
       if (response == null) {
@@ -369,6 +372,28 @@ class BookInfoService {
   }
 
   static Future<String?> _fetchUrl({
+    required String url,
+    String? header,
+    String? charset,
+    bool enabledCookieJar = false,
+    String? sourceKey,
+    String? concurrentRate,
+  }) {
+    // 书源声明的限流对详情页同样生效，与上游一致（上游所有请求都过 AnalyzeUrl）。
+    return SourceRateLimiter(
+      sourceKey: sourceKey,
+      concurrentRate: concurrentRate,
+    ).withLimit(
+      () => _fetchUrlInner(
+        url: url,
+        header: header,
+        charset: charset,
+        enabledCookieJar: enabledCookieJar,
+      ),
+    );
+  }
+
+  static Future<String?> _fetchUrlInner({
     required String url,
     String? header,
     String? charset,

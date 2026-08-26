@@ -1467,12 +1467,35 @@ class BookContentService {
   }) {
     final normalized = urls
         .where((url) => url.trim().isNotEmpty)
+        .where(_looksLikeUrl)
         .map((url) => _getAbsoluteUrl(url, baseUrl))
         .where((url) => url != baseUrl)
         .where((url) => !_isSameContentUrl(url, nextChapterUrl, baseUrl))
         .toSet();
     return _filterNextChapterLikeUrls(normalized, content, baseUrl);
   }
+
+  /// 分页规则取到的候选值是否像个 URL。
+  ///
+  /// 规则没命中时，链式取值有可能把整页 HTML 当作结果交回来。此前会拿它去拼
+  /// 绝对地址、发请求、再对错误响应继续拼下一页，一章能套出十几次无效请求。
+  static bool _looksLikeUrl(String value) {
+    final trimmed = value.trim();
+    // 2048 是各浏览器普遍的 URL 长度上限，正常分页地址远小于此。
+    if (trimmed.length > 2048) return false;
+    if (trimmed.contains('\n') || trimmed.contains('\r')) return false;
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('<!doctype') ||
+        lower.contains('<html') ||
+        lower.contains('<script') ||
+        lower.contains('</')) {
+      return false;
+    }
+    return true;
+  }
+
+  @visibleForTesting
+  static bool looksLikeUrlForTest(String value) => _looksLikeUrl(value);
 
   static List<String> _filterNextChapterLikeUrls(
     Iterable<String> urls,

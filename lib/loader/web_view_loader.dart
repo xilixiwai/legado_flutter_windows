@@ -458,6 +458,10 @@ class WebViewLoader {
 
       final html = await _getHtmlContent(controller);
       if (html != null && html.isNotEmpty) {
+        if (_isBrowserErrorPage(html)) {
+          LogHelper.warning('[WebView] 取到的是浏览器网络错误页，放弃 WebView: $url');
+          return null;
+        }
         lastHtml = html;
         final challenge = await _isChallengePage(controller, html);
         if (isCancelled()) return lastHtml;
@@ -493,6 +497,25 @@ class WebViewLoader {
       return null;
     }
     return lastHtml;
+  }
+
+  @visibleForTesting
+  static bool isBrowserErrorPageForTest(String html) =>
+      _isBrowserErrorPage(html);
+
+  /// Chromium/Edge 自身的网络错误页（`ERR_CONNECTION_CLOSED` 一类）。
+  ///
+  /// 站点连不上时 WebView2 会把这个错误页当作页面内容交回来，长度可达几十万
+  /// 字符。上层「非空即成功」的判断于是把它当成正文，书源规则在错误页上匹配，
+  /// 结果全空——而普通请求此时往往是好的（它复用了已保存的验证/登录 Cookie）。
+  /// 识别出错误页并当作失败，才能让回退真正生效。
+  static bool _isBrowserErrorPage(String html) {
+    if (!html.contains('id="main-frame-error"') &&
+        !html.contains('id="sub-frame-error"')) {
+      return false;
+    }
+    return html.contains('interstitial-wrapper') ||
+        html.contains('loadTimeDataRaw');
   }
 
   static Future<bool> _isChallengePage(
@@ -649,6 +672,10 @@ class WebViewLoader {
 
       final html = await _getHtmlContent(controller);
       if (html == null || html.isEmpty) continue;
+      if (_isBrowserErrorPage(html)) {
+        LogHelper.warning('[WebView] 取到的是浏览器网络错误页，放弃 WebView: $url');
+        return null;
+      }
 
       latestHtml = html;
       if (html == lastHtml) {

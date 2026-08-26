@@ -541,6 +541,49 @@ result''',
       expect(urls, ['http://wap.ujxsw.org/read/129363/52025447_2.html']);
     });
 
+    test('分页候选值是整页 HTML 时不当作 URL', () {
+      expect(BookContentService.looksLikeUrlForTest('/read/1_2.html'), isTrue);
+      expect(
+        BookContentService.looksLikeUrlForTest('https://a.com/read/1_2.html'),
+        isTrue,
+      );
+      expect(
+        BookContentService.looksLikeUrlForTest(
+          '<!DOCTYPE HTML><HTML><HEAD><TITLE>Bad Request</TITLE></HEAD></HTML>',
+        ),
+        isFalse,
+      );
+      expect(
+        BookContentService.looksLikeUrlForTest('<html><body>正文</body></html>'),
+        isFalse,
+      );
+      expect(
+        BookContentService.looksLikeUrlForTest('/read/1_2.html\n/read/1_3.html'),
+        isFalse,
+      );
+      expect(
+        BookContentService.looksLikeUrlForTest('/read/${'a' * 3000}.html'),
+        isFalse,
+      );
+    });
+
+    test('分页规则取到整页 HTML 时不产生下一页', () {
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <div id="main-frame-error" class="interstitial-wrapper">
+            <div class="error-code">ERR_CONNECTION_CLOSED</div>
+          </div>
+        ''',
+        contentRule: const ContentRule(
+          content: '.page-content@html',
+          nextContentUrl: r'.chapterPages@tag.a!0@href',
+        ),
+        baseUrl: 'https://www.example.net/46/46536/7583.html',
+      );
+
+      expect(urls, isEmpty);
+    });
+
     test('text.下一页@href 在分页末页返回空', () {
       final urls = BookContentService.nextContentUrlsForTest(
         content: '''

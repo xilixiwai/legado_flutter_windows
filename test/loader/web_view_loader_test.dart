@@ -313,4 +313,59 @@ void main() {
       expect(state.value, 'plain text');
     });
   });
+
+  group('WebViewLoader 浏览器错误页识别', () {
+    test('识别 Edge/Chromium 网络错误页', () {
+      const html = '''
+        <body>
+          <div id="content">
+            <div id="main-frame-error" class="interstitial-wrapper ">
+              <div class="icon icon-elixir-thinking"></div>
+              <div class="error-code">ERR_CONNECTION_CLOSED</div>
+            </div>
+          </div>
+          <script>var loadTimeDataRaw = {"errorCode":"ERR_CONNECTION_CLOSED"};</script>
+        </body>
+      ''';
+
+      expect(WebViewLoader.isBrowserErrorPageForTest(html), isTrue);
+    });
+
+    test('识别子框架错误页', () {
+      const html = '''
+        <body>
+          <div id="sub-frame-error">
+            <div id="sub-frame-error-details">关闭了连接。</div>
+          </div>
+          <script>var loadTimeDataRaw = {"errorCode":"ERR_FAILED"};</script>
+        </body>
+      ''';
+
+      expect(WebViewLoader.isBrowserErrorPageForTest(html), isTrue);
+    });
+
+    test('正常正文页不会被误判', () {
+      const html = '''
+        <html><body>
+          <div class="page-content">
+            <p>这是真正的正文内容，足够长以便解析器判定可用。</p>
+          </div>
+          <div class="chapterPages"><a href="/read/1_2.html">下一页</a></div>
+        </body></html>
+      ''';
+
+      expect(WebViewLoader.isBrowserErrorPageForTest(html), isFalse);
+    });
+
+    test('仅出现 interstitial-wrapper 不足以判定', () {
+      const html = '''
+        <html><body>
+          <div class="interstitial-wrapper">站点自己的排版容器</div>
+          <div class="page-content"><p>正文</p></div>
+        </body></html>
+      ''';
+
+      expect(WebViewLoader.isBrowserErrorPageForTest(html), isFalse);
+    });
+  });
 }

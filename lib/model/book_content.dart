@@ -487,6 +487,9 @@ class BookContentService {
     var currentUrl = chapter.url;
     var pageCount = 0;
     const maxPages = 10;
+    // 记录访问过的全部正文页地址，对应上游 BookContent 的 nextUrlList。
+    // 只比对上一个地址挡不住 A→B→A 这类环。
+    final visitedUrls = <String>{currentUrl};
 
     while (currentUrl.isNotEmpty && pageCount < maxPages) {
       pageCount++;
@@ -639,7 +642,7 @@ class BookContentService {
         if (nextUrls.length == 1) {
           // 单个URL，继续循环
           final nextUrl = nextUrls.first;
-          if (nextUrl == currentUrl) break;
+          if (!visitedUrls.add(nextUrl)) break;
           Logger.module('parser', '下一页: $nextUrl', tag: 'Parser');
           currentUrl = nextUrl;
         } else {

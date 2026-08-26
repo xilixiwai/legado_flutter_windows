@@ -1423,9 +1423,14 @@ class BookContentService {
         );
       }
 
+      // getStringList 取不到（或被过滤成空）时再走一次单值路径：
+      // 两者的过滤规则不同，getStringList 空不代表这里也空。
       final nextUrl = rule.getString(ruleStr, isUrl: true);
 
       if (nextUrl.isEmpty) {
+        // 正文分页的正常终点。此前只有 Rule 模块那条「所有规则均未匹配」，
+        // 看着像解析出错，实际是本章最后一页。
+        Logger.module('parser', '无下一页，本章分页抓取结束', tag: 'Parser');
         return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
       }
 

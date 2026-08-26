@@ -523,6 +523,42 @@ result''',
       expect(urls, ['http://wap.ujxsw.org/read/27887/17364589_2.html']);
     });
 
+    test('text.下一页@href 在分页首页取到下一页', () {
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <div id="nr">正文第一页</div>
+          <div class="page">
+            <a href="/read/129363/52025447_2.html">下一页</a>
+          </div>
+        ''',
+        contentRule: const ContentRule(
+          content: '#nr@html',
+          nextContentUrl: 'text.下一页@href',
+        ),
+        baseUrl: 'http://wap.ujxsw.org/read/129363/52025447.html',
+      );
+
+      expect(urls, ['http://wap.ujxsw.org/read/129363/52025447_2.html']);
+    });
+
+    test('text.下一页@href 在分页末页返回空', () {
+      final urls = BookContentService.nextContentUrlsForTest(
+        content: '''
+          <div id="nr">正文最后一页</div>
+          <div class="page">
+            <a href="/read/129363/52025447_2.html">上一页</a>
+          </div>
+        ''',
+        contentRule: const ContentRule(
+          content: '#nr@html',
+          nextContentUrl: 'text.下一页@href',
+        ),
+        baseUrl: 'http://wap.ujxsw.org/read/129363/52025447_3.html',
+      );
+
+      expect(urls, isEmpty);
+    });
+
     test('normalizes direct relative payAction URL', () async {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',

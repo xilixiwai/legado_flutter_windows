@@ -119,9 +119,9 @@
 ⑦ read_page 重构
    ⑦-1 只读调查   已完成 1.0.46+142
    ⑦-2 State Map  已完成 1.0.46+142 → docs/READ_PAGE_STATE_MAP.md
-   ⑦-3 行为回归点确认                  ← 下一步
-   ⑦-4 设计拆分边界（核心状态归属）
-   ⑦-5 抽第一个 Controller（已定：阅读会话簇）
+   ⑦-3 行为回归点确认  已完成 1.0.47+143（会话簇 8 条 + 手动回归 4 步）
+   ⑦-4 设计拆分边界    已完成 1.0.47+143（结论：5 个核心字段同属一个 Controller）
+   ⑦-5 抽第一个 Controller（已定：阅读会话簇）  ← 下一步，⑦ 里第一次真改代码
    ⑦-6 回归        ⑦-7 再抽下一个
 ⑧ 删 RSS 系统（待用户拍板，见下「RSS 去留」）
 ```
@@ -395,6 +395,24 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.47+143 — 2026-08-27 — ⑦-3 回归确认点 + ⑦-4 拆分边界
+
+纯文档，零代码改动。产出补进 `docs/READ_PAGE_STATE_MAP.md` 的第七、八节（现 195 → 约 210 行）。
+
+**⑦-4 的结论：`_pages` 不能交给 `PageProvider`。** 这是卡住整个 ⑦ 的问题，答案在 `chapter_provider.dart:198`——`PageProvider` 的 `config` / `pageWidth` / `pageHeight` 全是 `final`，另带 `_cache`。它是「给定配置和几何下的纯分页器」，配置或窗口一变就得 new 一个，全文件 5 处构造。2332 那处注释写明「创建新的 PageProvider（**空缓存**），确保使用最新 config」——**丢缓存是有意的**。所以它不可能持有 `_pages`。
+
+由此定归属：`_currentContent` / `_currentChapterIndex` / `_currentPageIndex` / `_chapters` / `_onlineChapters` **必须同属一个 Controller**（叫「正文内容与位置」），因为 `_pages` 是它们的函数——换章 → 换 content → 重分页 → 页码用 `_pageIndexForOffset` 重新落位。拆到不同 Controller 等于把一条计算链切断再用回调缝回来。其余四簇都是它的**消费者**，只读不改。这也解释了为什么抽取顺序能从外向内：先把消费者一个个拿走，最后剩下的自然就是核心。
+
+**⑦-4 不需要写代码**，定归属就是定那张表。
+
+**⑦-3 钉了 8 条会话簇行为**，全部从代码读出、逐条核对过行号。最容易在重构中弄坏的是第 2 条：`_startReadingSession` 首行 `if (_sessionActive) return;`，而 1645 位于 `_loadChapterContent`（1457–1671）内、每次加载章节都执行。**去掉这个 guard 会静默丢数据**——`_sessionStart = DateTime.now(); _sessionWords = 0;` 把上次 30 秒落库以来累积的那段直接抹掉，换章越勤丢得越多，不报错、统计只是偏小。
+
+**写这节时自己出过一个错，值得记**：我先写成「换章重开会话会变成 N 条碎记录」，核对 DAO 时发现 `insertSession` 是普通 `INSERT`、每次 `_saveSession` 落一行——读 90 秒本来就产生 3 行（定时器 3 次）+ 退出补 1 行。**行数不等于会话数**，所以验证只能看总时长，不能数行数。已改正。教训：写回归确认点时，「可观察量」必须顺着调用链一直核到落库语句，中途停下来靠命名推断就会写出验不了的检查项。
+
+另外发现 DAO 层有第二道门槛 `if (durationMs <= 0 && wordsRead <= 0) return;`（`reading_session_dao.dart:132`），和 `_saveSession` 的 1 秒门槛是两道独立过滤，抽 Controller 只影响后者。
+
+**一条既有性质明确不在 ⑦-5 范围**：`dispose` 是同步的，而 `_saveSession` 写库是 fire-and-forget + `.catchError((_) {})`，退出瞬间进程若立刻结束，最后一段有丢失可能。抽 Controller 时保持一致，改它要动 dispose 的同步语义，属于另一件事。
 
 ### 1.0.46+142 — 2026-08-27 — ⑦-1 只读调查 + ⑦-2 State Map
 

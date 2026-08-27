@@ -1,7 +1,12 @@
 # read_page.dart 状态地图
 
-⑦ 重构的参考底稿，⑦-1（只读调查）与 ⑦-2（State Map）的产出。
-**这份文档只描述现状，不是设计方案。** 拆分方案在 ⑦-4 定，落地记录在 `WORK_LOG.md`。
+⑦ 重构的参考底稿，⑦-1 到 ⑦-4 的产出。
+
+- 一到六节：**现状量测**（⑦-1 只读调查、⑦-2 State Map）
+- 七节：**设计决定**（⑦-4 核心状态归属）
+- 八节：**回归确认点**（⑦-3，会话簇抽取前钉住的行为）
+
+每一步的落地记录在 `WORK_LOG.md`，这里只放后续要反复回查的参照内容。
 
 基线：`lib/ui/reader/read_page.dart` 6119 行，7 个类。
 
@@ -132,6 +137,68 @@ _saveCurrentPosition();
 - **不对 `_ReadPageState` 的私有字段写测试。** 理由见 `WORK_LOG.md`「阅读器测试为什么不在 ⑦ 之前做」。测试跟着抽出来的 Controller 走。
 - **`read_view.dart` 的回调面先不动。** `_buildReadView` 给 `ReadView` 传 24 个参数，看着该收拢，但那是渲染层接口，改它牵动 1715 行的 `read_view.dart`。两件事分开做。
 
-## 七、调查方法备忘
+## 七、⑦-4 的结论：核心状态归谁
+
+先回答那个卡住整个 ⑦ 的问题——`_pages` 能不能交给已有的 `PageProvider`？**不能。**
+
+`PageProvider`（`provider/chapter_provider.dart:198`）的 `config` / `pageWidth` / `pageHeight` 都是 **final**，另带一个 `_cache`。它是「给定配置和窗口尺寸下的纯分页器」，不是状态持有者。配置变或窗口变就必须 new 一个——全文件 5 处构造（495 / 933 / 1509 / 2332 / 2423），其中 2332 的注释写明「创建新的 PageProvider（**空缓存**），确保使用最新 config」，**丢缓存是有意的**，不是疏漏。
+
+495 那处用 `pageWidth: 0, pageHeight: 0` 构造，是 `MediaQuery` 还拿不到时的占位——初始化顺序的权宜之计，抽的时候别当成正常状态。
+
+所以归属结论：
+
+| 东西 | 性质 | 归属 |
+| --- | --- | --- |
+| `PageProvider` | 纯分页器，按（config, 几何）不可变 | 保持现状，不动 |
+| `_pages` | **派生状态** = `paginate(_currentContent, _currentChapterIndex)` | 跟着 `_currentContent` 走 |
+| `_currentContent` / `_currentChapterIndex` / `_currentPageIndex` / `_chapters` / `_onlineChapters` | 真源状态 | **同一个所有者** |
+
+**这 5 个字段必须同属一个 Controller**，因为 `_pages` 是它们的函数：换章 → 换 content → 重分页 → 页码要重新落位（`_pageIndexForOffset`）。把它们拆到不同 Controller，等于把一条计算链切断再用回调缝回来。
+
+叫它「正文内容与位置」Controller。剩下四簇（会话、字数、书签、TTS）都是**它的消费者**，只读它、不改它——这就是抽取顺序能从外向内的原因：先把消费者一个个拿走，最后剩下的自然就是这个核心。
+
+**⑦-4 到此完成，不需要单独写代码。** 定归属就是定这张表。
+
+## 八、⑦-3：阅读会话簇的回归确认点
+
+抽会话簇之前，先把它**现在**的行为钉下来。以下每条都是从代码读出来的，不是设想。
+
+### 必须保持的行为
+
+| # | 行为 | 依据 |
+| --- | --- | --- |
+| 1 | 进阅读器、章节加载完成后开始计时 | `_startReadingSession()` 在 1645，位于 `_loadChapterContent` 内 |
+| 2 | **换章不重开计时**——`_sessionStart` / `_sessionWords` 不被重置 | `_startReadingSession` 首行 `if (_sessionActive) return;`。1645 位于 `_loadChapterContent`（1457–1671）内，每次加载章节都会执行，靠这个 guard 变成空操作 |
+| 3 | 翻页累加当前页中文字符数 | `_countPageWords()` 在 2542 / 2563 / 2584 / 3148 |
+| 4 | 每 30 秒落一次库 | `Timer.periodic(Duration(seconds: 30), (_) => _saveSession())` |
+| 5 | 落库后计时和字数从零重开（不是累计快照）| `_saveSession` 里 `_sessionStart = DateTime.now(); _sessionWords = 0;` |
+| 6 | **不足 1 秒的片段丢弃** | `_saveSession` 里 `if (elapsed < 1000) return;` |
+| 7 | 退出阅读器时补落最后一段 | `dispose` 587 调 `_endReadingSession()`，它先 `_saveSession()` 再清状态 |
+| 8 | 退出后统计页能看到这次时长与字数 | 抽屉 → 阅读统计（`main.dart:1017`）|
+
+**第 2 条最容易在重构中弄坏，而且是静默丢数据。** 如果抽出来的 Controller 去掉那个 guard、改成「每次加载章节都 start」，那么 `_sessionStart = DateTime.now(); _sessionWords = 0;` 会把**上次 30 秒落库以来累积的那一段直接抹掉**——换章越勤，丢得越多。不会报错，统计只是偏小。
+
+注意库里的行数**不等于**会话数：`insertSession` 是普通 `INSERT`，每次 `_saveSession` 落一行。读 90 秒会产生 3 行（定时器 3 次）加退出补一行。所以验证要看总时长，不能数行数。
+
+**第 6 条也容易丢。** 那个 1 秒门槛是防抖——快速翻章会连续触发加载，没有它会写入一堆毫秒级垃圾记录。
+
+**第 5 条决定了数据语义**：库里存的是「一段段增量」，不是「当前累计值」。统计口径是 `COALESCE(SUM(duration_ms), 0)`（`reading_session_dao.dart:24`、`:145`、`:159`，另带 `is_visible = 1` 过滤）。抽的时候如果改成存累计值，SUM 会把同一段时间重复累加。
+
+DAO 层还有第二道门槛：`_insertSessionInternal` 里 `if (durationMs <= 0 && wordsRead <= 0) return;`（`:132`）。它和 `_saveSession` 的 1 秒门槛是**两道独立的过滤**，抽 Controller 只影响后者。
+
+### 手动回归怎么点（⑦-6 用）
+
+1. 进一本书读 2 分钟以上、翻若干页、跨至少一次章 → 退出 → 抽屉「阅读统计」看今日时长和字数是否合理（时长 ≈ 真实停留，字数 ≈ 翻过的页数 × 每页中文字数）。
+2. 进书后**立刻退出**（不到 1 秒）→ 统计不应新增记录。
+3. 进书读 > 30 秒**不退出**，直接看统计页 → 应已有记录（验证定时保存，不依赖退出）。
+4. 连续跨 3 章、期间不停留（每章几秒就翻走）→ 总时长应约等于真实停留时间。若明显偏小，就是第 2 条被弄坏了（换章重置了计时）。
+
+**`_sessionDb` 必须保留独立持有 DB 引用的性质**——注释写明「持有 DB 引用，避免 dispose 后 context 失效」。抽出去后如果改成用 `BuildContext` 取，第 7 条会在退出时静默失败。
+
+### 已知的既有性质（不在这次改动范围）
+
+`dispose` 是同步的，而 `_saveSession` 的写库是 `fire-and-forget` 加 `.catchError((_) {})`。退出瞬间进程若立刻结束，最后一段有丢失可能。这是**现状**，抽 Controller 时保持一致即可，不在 ⑦-5 里顺手改——改它要动 dispose 的同步语义，属于另一件事。
+
+## 九、调查方法备忘
 
 用宽松 alternation 的正则在这个文件上跑批量匹配会卡死工具链——`_SettingsPanelState` 那 880 行回调密集，单行会被多个分支重复命中。**先 `grep -c` 确认量级，或直接 `| head`**，再跑完整匹配。

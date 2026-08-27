@@ -10,10 +10,118 @@
 #include <memory>
 #include <sstream>
 
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <vector>
+
 typedef std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> FlutterResult;
 //typedef flutter::MethodResult<flutter::EncodableValue>* PFlutterResult;
 
 std::unique_ptr<flutter::MethodChannel<>> methodChannel;
+
+// ---------------------------------------------------------------------------
+// Platform thread marshalling.
+//
+// Speech completion arrives on a background thread: the WinRT path is called
+// from MediaPlayer.MediaEnded, and the SAPI path from a thread pool thread
+// created by RegisterWaitForSingleObject. Calling MethodChannel::InvokeMethod
+// or MethodResult::Success from there makes the engine log:
+//
+//   The 'flutter_tts' channel sent a message from native to Flutter on a
+//   non-platform thread.
+//
+// The engine states this may drop messages or crash. Queue the work instead
+// and PostMessage to the top level window; its window procedure is pumped by
+// the platform thread, so the queued tasks run on the platform thread.
+// ---------------------------------------------------------------------------
+namespace flutter_tts_threading {
+
+// Private message id for the message-only window created below.
+constexpr UINT kRunTasksMessage = WM_APP + 0x51;
+constexpr wchar_t kWindowClassName[] = L"FlutterTtsPlatformThreadDispatcher";
+
+std::mutex g_mutex;
+std::vector<std::function<void()>> g_tasks;
+HWND g_window = nullptr;
+bool g_on_platform_thread_available = false;
+
+void DrainTasks() {
+	std::vector<std::function<void()>> tasks;
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		tasks.swap(g_tasks);
+	}
+	for (const auto& task : tasks) {
+		task();
+	}
+}
+
+// Schedules |task| to run on the platform thread.
+//
+// Before the window handle is known (in practice only until registration
+// finishes) this falls back to running inline. That keeps the previous
+// behaviour rather than dropping the notification, because a dropped
+// completion would hang awaitSpeakCompletion forever.
+void PostToPlatformThread(std::function<void()> task) {
+	if (!g_on_platform_thread_available || g_window == nullptr) {
+		task();
+		return;
+	}
+	{
+		std::lock_guard<std::mutex> lock(g_mutex);
+		g_tasks.push_back(std::move(task));
+	}
+	if (!::PostMessage(g_window, kRunTasksMessage, 0, 0)) {
+		// The window is gone or its queue is full; run inline so the
+		// notification is not lost.
+		DrainTasks();
+	}
+}
+
+LRESULT CALLBACK DispatcherWindowProc(HWND hwnd, UINT message, WPARAM wparam,
+                                      LPARAM lparam) {
+	if (message == kRunTasksMessage) {
+		// This window is created on the platform thread, so its messages are
+		// dispatched by that thread's message loop: this runs on the platform
+		// thread.
+		DrainTasks();
+		return 0;
+	}
+	return ::DefWindowProc(hwnd, message, wparam, lparam);
+}
+
+// Creates the message-only window used to hop back onto the platform thread.
+// Must be called on the platform thread, which plugin registration runs on.
+//
+// A dedicated window is used rather than RegisterTopLevelWindowProcDelegate
+// because that delegate only observes messages delivered to the top level
+// window, and the handle reachable from the registrar is the child window
+// hosting the Flutter view. Owning the window makes the ownership of the
+// message loop explicit.
+void Initialize(flutter::PluginRegistrarWindows* registrar) {
+	if (g_on_platform_thread_available) return;
+
+	WNDCLASSEX window_class{};
+	window_class.cbSize = sizeof(WNDCLASSEX);
+	window_class.lpfnWndProc = DispatcherWindowProc;
+	window_class.hInstance = ::GetModuleHandle(nullptr);
+	window_class.lpszClassName = kWindowClassName;
+	// A duplicate registration is expected if the engine is restarted in the
+	// same process; reuse the existing class in that case.
+	if (::RegisterClassEx(&window_class) == 0 &&
+	    ::GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+		return;
+	}
+
+	g_window = ::CreateWindowEx(0, kWindowClassName, L"", 0, 0, 0, 0, 0,
+	                            HWND_MESSAGE, nullptr,
+	                            ::GetModuleHandle(nullptr), nullptr);
+	if (g_window == nullptr) return;
+	g_on_platform_thread_available = true;
+}
+
+}  // namespace flutter_tts_threading
 
 #if defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_DESKTOP_APP)
 #include <winrt/Windows.Media.SpeechSynthesis.h>
@@ -72,6 +180,7 @@ namespace {
 			[plugin_pointer = plugin.get()](const auto& call, auto result) {
 			plugin_pointer->HandleMethodCall(call, std::move(result));
 		});
+		flutter_tts_threading::Initialize(registrar);
 		registrar->AddPlugin(std::move(plugin));
 	}
 
@@ -81,9 +190,15 @@ namespace {
 			mPlayer.MediaEnded([=](Windows::Media::Playback::MediaPlayer const& sender,
 				Windows::Foundation::IInspectable const& args)
 				{
-				    methodChannel->InvokeMethod("speak.onComplete", NULL);
-				    completePendingSpeakResult(1);
+					// MediaEnded fires on a WinRT background thread. isSpeaking is
+					// this plugin's own state so it is updated inline, but the
+					// notification to Dart and the MethodResult completion have to
+					// go back to the platform thread.
 					isSpeaking = false;
+					flutter_tts_threading::PostToPlatformThread([this] {
+						methodChannel->InvokeMethod("speak.onComplete", NULL);
+						completePendingSpeakResult(1);
+					});
 				});
 	}
 
@@ -114,12 +229,17 @@ namespace {
 		} catch (const winrt::hresult_error& error) {
 			isSpeaking = false;
 			isPaused = false;
-			if (methodChannel) {
-				methodChannel->InvokeMethod(
-					"speak.onError",
-					std::make_unique<flutter::EncodableValue>(to_string(error.message())));
-			}
-			completePendingSpeakResult(0);
+			// After co_await the coroutine resumes on a thread pool thread, so
+			// this is no longer the platform thread.
+			const std::string message = to_string(error.message());
+			flutter_tts_threading::PostToPlatformThread([this, message] {
+				if (methodChannel) {
+					methodChannel->InvokeMethod(
+						"speak.onError",
+						std::make_unique<flutter::EncodableValue>(message));
+				}
+				completePendingSpeakResult(0);
+			});
 		}
 	}
 
@@ -308,6 +428,7 @@ namespace {
 			plugin_pointer->HandleMethodCall(call, std::move(result));
 		});
 
+		flutter_tts_threading::Initialize(registrar);
 		registrar->AddPlugin(std::move(plugin));
 	}
 
@@ -335,15 +456,19 @@ namespace {
 		::CoUninitialize();
 	}
 
+    // RegisterWaitForSingleObject invokes both callbacks on a thread pool
+    // thread, so Success and InvokeMethod must be marshalled back.
     void CALLBACK setResult(PVOID lpParam, BOOLEAN TimerOrWaitFired)
     {
         flutter::MethodResult<flutter::EncodableValue>* p = (flutter::MethodResult<flutter::EncodableValue>*) lpParam;
-        p->Success(1);
+        flutter_tts_threading::PostToPlatformThread([p] { p->Success(1); });
     }
 
     void CALLBACK onCompletion(PVOID lpParam, BOOLEAN TimerOrWaitFired)
     {
-        methodChannel->InvokeMethod("speak.onComplete", NULL);
+        flutter_tts_threading::PostToPlatformThread([] {
+            methodChannel->InvokeMethod("speak.onComplete", NULL);
+        });
     }
 
 	bool FlutterTtsPlugin::speaking()

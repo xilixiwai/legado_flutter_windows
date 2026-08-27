@@ -1,5 +1,29 @@
 # 变更记录
 
+## [1.0.37+133] - 2026-08-27
+
+### flutter_tts 的完成通知不再跨线程发往 Dart
+
+朗读时引擎会打出：
+
+```
+The 'flutter_tts' channel sent a message from native to Flutter on a
+non-platform thread. ... may result in data loss or crashes
+```
+
+原生插件在后台线程上直接调了平台通道。两处越线：
+
+- **WinRT 路径**（Windows 桌面实际编译的分支）：`MediaPlayer.MediaEnded` 回调在 WinRT 后台线程触发，里面直接 `InvokeMethod("speak.onComplete")` 并完成 `MethodResult`。`asyncSpeak` 的 `catch` 块同样越线——`co_await` 之后协程在线程池线程上恢复，`speak.onError` 是在那里发的。
+- **SAPI 路径**：`RegisterWaitForSingleObject` 的两个回调 `onCompletion` / `setResult` 跑在线程池线程上。该分支在桌面构建里不参与编译，一并修掉但无法编译验证。
+
+改为把这些调用排队后 `PostMessage` 给一个插件自建的 message-only 窗口，其窗口过程由平台线程的消息循环派发，任务因而在平台线程上执行。拿不到窗口句柄时退化为就地执行——宁可保留原行为，也不能把通知丢掉，丢掉会让 `awaitSpeakCompletion` 永久挂住。
+
+**没有用 `RegisterTopLevelWindowProcDelegate`**：它只能看到发给顶层窗口的消息，而 registrar 能拿到的 `GetNativeWindow()` 是承载 Flutter 视图的子窗口。先按那个思路写过两版，都让朗读永远不结束——新增的 `integration_test/tts_platform_thread_test.dart` 抓住了这两次回归（原版通过、改动版 20 秒超时），最终改为自建窗口才通过。
+
+**验证到哪一步（如实说明）**：`integration_test/tts_platform_thread_test.dart` 跑真实插件，确认 `awaitSpeakCompletion` 的 `speak()` 会返回、`onComplete` 能收到，即投递链路是通的。但那行引擎警告由 `shell.cc` 的 `FML_LOG` 输出，集成测试框架不转发，因此**警告是否真的消失未能自动化确认**——原版和修复版在测试输出里都不含该行。需要实际朗读一次比对控制台。
+
+第三方插件文件保持纯 ASCII 注释（与其原有风格一致）：中文注释在代码页 936 下会触发 `C4819`，而该工程把警告当作错误，加 BOM 虽能过但依赖 BOM 不被工具剥掉，太脆。
+
 ## [1.0.36+132] - 2026-08-27
 
 ### 「显示朗读控制条」开关移出「更多」菜单，并修掉控制条遮挡底部菜单

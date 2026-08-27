@@ -116,7 +116,13 @@
 ⑤.5 RSS 1.0 / RDF 解析修复            已完成 1.0.44+140
 ⑥ 第三方 fork 补丁文档                 已完成 1.0.45+141
               实际范围比原计划大：flutter_tts 那份也过期了，一起补。
-⑦ read_page 重构                       ← 下一步
+⑦ read_page 重构
+   ⑦-1 只读调查   已完成 1.0.46+142
+   ⑦-2 State Map  已完成 1.0.46+142 → docs/READ_PAGE_STATE_MAP.md
+   ⑦-3 行为回归点确认                  ← 下一步
+   ⑦-4 设计拆分边界（核心状态归属）
+   ⑦-5 抽第一个 Controller（已定：阅读会话簇）
+   ⑦-6 回归        ⑦-7 再抽下一个
 ⑧ 删 RSS 系统（待用户拍板，见下「RSS 去留」）
 ```
 
@@ -300,6 +306,22 @@
 
 ⑦-4 必须先定清楚谁持有 `currentBook` / `currentChapter` / `content` / `pageIndex`。否则五个 Controller 都要这几个状态，结果只是把「一个 6119 行 State」变成「五个互相耦合的 Controller」。
 
+#### ⑦-1 / ⑦-2 的实际结果（1.0.46+142）
+
+**状态地图独立成文：`docs/READ_PAGE_STATE_MAP.md`。** 没写进本文件——它是 ⑦-3 到 ⑦-7 每一步都要回查的参照表，而 WORK_LOG 是按时间追加的过程记录，混在一起后面翻不动（本文件已 640+ 行）。
+
+**⑦-4 的前提被实测证实了，而且比预想的更集中。** 按引用次数排：`_currentChapterIndex` 136、`_pages` 90、`_currentPageIndex` 75、`_onlineChapters` 66、`_chapters` 60——**前 5 个字段合计 427 次引用**。原计划提的 4 个名字（`currentBook` / `currentChapter` / `content` / `pageIndex`）大致对上，但实际要定归属的是这 5 个，且 `_chapters` / `_onlineChapters` 是一对（`_chapterCount` 是 `_onlineChapters?.length ?? _chapters.length` 的只读 getter，在线源优先），不能分开处理。
+
+**⑦-5 的第一个 Controller 已经定了：阅读会话簇。** 它是唯一完全封闭的簇——6 个字段、5 个方法、对外仅 3 个接触点（1645 启动、587 dispose 结束、翻页 4 处计字）。唯一接触页面状态的 `_countPageWords` 只是「取当前页文本、数中文字符、累加」，把依赖方向反过来（页面推文本给会话，而不是会话读页面）就彻底解耦。抽出来后不依赖 `BuildContext`、不依赖 13 个 Provider，只依赖 `AppDatabase`——**这是「测试跟着 Controller 走」的第一个兑现点**。
+
+**其余三簇的顺序按耦合定**：字数统计（较干净，但 `_loadChapterContent` 有两处反向直写 `_chapterWordCounts`，抽的时候得改成调用）→ 书签（中等，`_jumpToBookmark` 回调 `_loadChapterContent`）→ TTS（最重，3848–4042 段内 `_pages` 11 次、`_currentPageIndex` 8 次，且朗读驱动翻页、翻页又同步朗读位置，是真双向依赖）。**TTS 必须等核心状态归属定了再动**，先抽它等于在没有地基的情况下拆承重墙。
+
+**一个现成的边界提示**：四处翻页点（2542 / 2563 / 2584 / 3148）代码形状完全一致——`setState(页码 + _updateBookmarkState)` → `_countPageWords()` → `_saveCurrentPosition()`。三步分属 UI、会话、持久化三个关注点，重复四次。抽完 Controller 后这里应该收敛成一次「页码变更」通知让各方订阅，而不是在四处手写三行。
+
+**`_SettingsPanel` 划出 ⑦ 范围**（5210–6119，约 910 行，含 `_ReaderSettingsScrollBehavior`）。它只通过 `showModalBottomSheet` 打开、本来就是独立块，搬进 `widgets/` 属于纯位移，没有实际收益，还会给每个 ⑦ 子步的 diff 混进 900 行噪音。真要搬，单独一版。
+
+**记一条工具教训**：用宽松 alternation 的正则在这个 6119 行文件上跑批量方法匹配，把工具链卡死了整整几轮——`_SettingsPanelState` 那 880 行回调密集，单行会被多个分支重复命中。**先 `grep -c` 确认量级、或直接 `| head`**，再跑完整匹配。已写进状态地图的「调查方法备忘」。
+
 #### ⑥ 为什么是写文档而不是做隔离层
 
 `webview_windows` 只有 4 处引用（`lib/loader/web_view_loader.dart`、`lib/ui/reader/video_player_page.dart`、`lib/ui/source/book_source_login_page.dart`、`lib/ui/subscription/article_list_page.dart`），本来就是隔离的，再加 Adapter 层只是增加代码。真实风险是上游停更（最新版就是 0.4.0）后没人知道 fork 改了什么。`third_party/flutter_tts` 有 `LEGADO_PATCHES.md`，`webview_windows` 没有——补齐它，外加一份 KNOWN_RISKS（WebView2 版本变化、Windows API 兼容性、Cloudflare 验证行为、Cookie/Storage、JS 通信）。
@@ -373,6 +395,16 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.46+142 — 2026-08-27 — ⑦-1 只读调查 + ⑦-2 State Map
+
+纯调查，零代码改动。产出是 `docs/READ_PAGE_STATE_MAP.md`（137 行），过程结论在上面「⑦-1 / ⑦-2 的实际结果」。
+
+一句话摘要：`_ReadPageState` 4960 行 / 121 方法 / ~70 字段 / 97 处 setState；5 个核心状态字段合计 427 次引用，是 ⑦-4 要定归属的对象；4 个候选簇按耦合排序，⑦-5 抽阅读会话簇（唯一完全封闭的那个）。
+
+**⑦-1 和 ⑦-2 合并成一版交付**，因为两者产出是同一份文档——⑦-1 是量测、⑦-2 是把量测整理成表，拆成两版会出现「前一版没有可交付物」的空版本。
+
+**下一步 ⑦-3（行为回归点确认）不需要写代码**，是把 `docs/DEVELOPMENT_LOOP.md`「UI 改动验收」第 3 条那份清单对着会话簇的实际行为落成具体确认项（进阅读器开始计时、翻页累加字数、退出写入 DB、30 秒定时保存）。可以和 ⑦-4 合并成一版。
 
 ### 1.0.45+141 — 2026-08-27 — ⑥ 第三方 fork 补丁文档
 

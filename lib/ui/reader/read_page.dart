@@ -3224,35 +3224,8 @@ class _ReadPageState extends State<ReadPage> {
               tooltip: _isCurrentPageBookmarked ? '取消书签' : '添加书签',
               onPressed: _addBookmark,
             ),
-            // TTS 朗读按钮 — 使用 Consumer 响应 TTS 状态变化
-            Consumer<TtsProvider>(
-              builder: (context, tts, _) {
-                final isPlaying =
-                    tts.state == TtsState.playing ||
-                    tts.state == TtsState.paused;
-                return IconButton(
-                  icon: Icon(
-                    isPlaying ? Icons.volume_up : Icons.volume_up_outlined,
-                    color: isPlaying ? Colors.lightBlue : Colors.white,
-                  ),
-                  tooltip: isPlaying ? '停止朗读' : '朗读',
-                  onPressed: isPlaying ? _stopTts : _startTts,
-                );
-              },
-            ),
-            // 听书悬浮窗按钮
-            // Rebuild only this button when overlay visibility changes.
-            ValueListenableBuilder<bool>(
-              valueListenable: LyricsOverlayService.visibilityListenable,
-              builder: (context, isVisible, _) => IconButton(
-                icon: Icon(
-                  isVisible ? Icons.lyrics : Icons.lyrics_outlined,
-                  color: isVisible ? Colors.lightBlue : Colors.white,
-                ),
-                tooltip: isVisible ? '关闭听书悬浮窗' : '听书悬浮窗',
-                onPressed: _toggleLyricsOverlay,
-              ),
-            ),
+            // 朗读与听书悬浮窗的开关在底部菜单（对齐上游把「朗读」放在底部的
+            // 做法）。顶栏只保留刷新、缓存、书签这些偶尔用一次的操作。
             IconButton(
               icon: const Icon(Icons.more_vert, color: Colors.white),
               tooltip: '更多',
@@ -3307,24 +3280,38 @@ class _ReadPageState extends State<ReadPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            // 章节信息
-            Text(
-              _chapterCount > 0 ? _chapterTitle(_currentChapterIndex) : '',
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            const SizedBox(height: 4),
+            // 章节信息 + 两侧章节切换
+            Row(
+              children: [
+                _buildChapterNavButton(
+                  icon: Icons.arrow_back_ios,
+                  label: '上一章',
+                  onPressed: _previousChapter,
+                  trailingIcon: false,
+                ),
+                Expanded(
+                  child: Text(
+                    _chapterCount > 0 ? _chapterTitle(_currentChapterIndex) : '',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                _buildChapterNavButton(
+                  icon: Icons.arrow_forward_ios,
+                  label: '下一章',
+                  onPressed: _nextChapter,
+                  trailingIcon: true,
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             // 操作按钮
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _buildBottomButton(
-                  icon: Icons.arrow_back_ios,
-                  label: '上一章',
-                  onPressed: _previousChapter,
-                ),
                 _buildBottomButton(
                   icon: Icons.list,
                   label: '目录',
@@ -3346,15 +3333,36 @@ class _ReadPageState extends State<ReadPage> {
                     });
                   },
                 ),
+                // 朗读开关：跟随 TTS 状态高亮
+                Consumer<TtsProvider>(
+                  builder: (context, tts, _) {
+                    final isPlaying =
+                        tts.state == TtsState.playing ||
+                        tts.state == TtsState.paused;
+                    return _buildBottomButton(
+                      icon: isPlaying
+                          ? Icons.volume_up
+                          : Icons.volume_up_outlined,
+                      label: isPlaying ? '停止' : '朗读',
+                      isActive: isPlaying,
+                      onPressed: isPlaying ? _stopTts : _startTts,
+                    );
+                  },
+                ),
+                // 听书悬浮窗开关：只在可见性变化时重建这一个按钮
+                ValueListenableBuilder<bool>(
+                  valueListenable: LyricsOverlayService.visibilityListenable,
+                  builder: (context, isVisible, _) => _buildBottomButton(
+                    icon: isVisible ? Icons.lyrics : Icons.lyrics_outlined,
+                    label: '悬浮窗',
+                    isActive: isVisible,
+                    onPressed: _toggleLyricsOverlay,
+                  ),
+                ),
                 _buildBottomButton(
                   icon: Icons.text_fields,
                   label: '设置',
                   onPressed: _showSettingsPanel,
-                ),
-                _buildBottomButton(
-                  icon: Icons.arrow_forward_ios,
-                  label: '下一章',
-                  onPressed: _nextChapter,
                 ),
               ],
             ),
@@ -3625,25 +3633,61 @@ class _ReadPageState extends State<ReadPage> {
     required IconData icon,
     required String label,
     required VoidCallback onPressed,
+    // 朗读和听书悬浮窗是开关，激活时整个按钮（图标 + 文字）变蓝，
+    // 和它们原先在顶栏时的高亮方式保持一致。
+    bool isActive = false,
   }) {
+    final color = isActive ? Colors.lightBlue : Colors.white;
     return InkWell(
       onTap: () {
         onPressed();
       },
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: Colors.white, size: 24),
+            Icon(icon, color: color, size: 24),
             const SizedBox(height: 4),
-            Text(
-              label,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
-            ),
+            Text(label, style: TextStyle(color: color, fontSize: 12)),
           ],
         ),
+      ),
+    );
+  }
+
+  /// 进度条两侧的章节切换按钮。
+  ///
+  /// 上游把「上一章 / 下一章」放在进度条行而不是图标行，这样图标行不会因为
+  /// 塞进朗读和悬浮窗而挤成八个。
+  Widget _buildChapterNavButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+    required bool trailingIcon,
+  }) {
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!trailingIcon) ...[
+            Icon(icon, size: 16),
+            const SizedBox(width: 4),
+          ],
+          Text(label, style: const TextStyle(fontSize: 13)),
+          if (trailingIcon) ...[
+            const SizedBox(width: 4),
+            Icon(icon, size: 16),
+          ],
+        ],
       ),
     );
   }
@@ -4337,20 +4381,8 @@ class _ReadPageState extends State<ReadPage> {
                   );
                 },
               ),
-              ValueListenableBuilder<bool>(
-                valueListenable: LyricsOverlayService.visibilityListenable,
-                builder: (context, isVisible, _) => ListTile(
-                  leading: Icon(
-                    isVisible ? Icons.lyrics : Icons.lyrics_outlined,
-                  ),
-                  title: Text(isVisible ? '关闭听书悬浮窗' : '听书悬浮窗'),
-                  subtitle: const Text('在悬浮窗中显示当前朗读内容'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _toggleLyricsOverlay();
-                  },
-                ),
-              ),
+              // 听书悬浮窗的开关已移到底部菜单。这里不再重复一份：两处入口都
+              // 只在菜单展开时可见，留着等于同一个开关有两个位置。
               if (_canRunCurrentChapterPayAction)
                 ListTile(
                   leading: const Icon(Icons.lock_open),

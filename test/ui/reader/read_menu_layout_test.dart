@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:legado_windows/data/database/app_database.dart' hide Book;
+import 'package:legado_windows/data/entities/book.dart';
+import 'package:legado_windows/providers/bookmark_provider.dart';
+import 'package:legado_windows/providers/bookshelf_provider.dart';
+import 'package:legado_windows/providers/read_config_provider.dart';
+import 'package:legado_windows/providers/reading_stats_provider.dart';
+import 'package:legado_windows/providers/replace_rule_provider.dart';
+import 'package:legado_windows/providers/tts_provider.dart';
+import 'package:legado_windows/ui/reader/read_page.dart';
+
+/// 阅读菜单的按钮归属回归。
+///
+/// 朗读和听书悬浮窗的开关属于底部菜单（对齐上游把「朗读」放在底部行的做法），
+/// 顶栏只留刷新、缓存、书签这些偶尔用一次的操作。这里断言的是「在哪一栏」，
+/// 用纵向位置判断，不依赖具体图标或文案。
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory tempDir;
+  late File bookFile;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    tempDir = await Directory.systemTemp.createTemp('read_menu_test');
+    bookFile = File('${tempDir.path}/sample.txt');
+    await bookFile.writeAsString(
+      List.generate(
+        30,
+        (i) => '第${i + 1}章 测试章节\n\n这是第${i + 1}章的正文内容。' * 3,
+      ).join('\n\n'),
+    );
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  Future<void> pumpReader(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+
+    final book = Book(
+      bookUrl: bookFile.path,
+      name: '测试书籍',
+      author: '测试作者',
+      origin: 'loc_book',
+      originName: '本地书籍',
+      tocUrl: bookFile.path,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: database),
+          ChangeNotifierProvider(create: (_) => BookshelfProvider(database)),
+          ChangeNotifierProvider(create: (_) => BookmarkProvider(database)),
+          ChangeNotifierProvider(create: (_) => ReadingStatsProvider(database)),
+          ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(database)),
+          ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
+          ChangeNotifierProvider(create: (_) => TtsProvider(database)),
+        ],
+        child: MaterialApp(
+          home: ReadPage(book: book, useIsolate: false),
+        ),
+      ),
+    );
+    // 本地书解析和分页都是异步的。不能用 pumpAndSettle：加载指示器会一直
+    // 排帧，永远等不到静止。改成推进固定时长。
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  testWidgets('朗读与悬浮窗开关位于底部菜单，不在顶栏', (tester) async {
+    await pumpReader(tester);
+
+    // 菜单默认收起，先点正文中央唤出。
+    await tester.tapAt(const Offset(600, 450));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final slider = find.byType(Slider);
+    expect(slider, findsOneWidget, reason: '底部菜单应已展开');
+    final sliderY = tester.getCenter(slider).dy;
+
+    for (final label in ['朗读', '悬浮窗']) {
+      final button = find.text(label);
+      expect(button, findsOneWidget, reason: '$label 开关应出现在菜单里');
+      expect(
+        tester.getCenter(button).dy,
+        greaterThan(sliderY),
+        reason: '$label 应在进度条下方的底部按钮行，而不是顶栏',
+      );
+    }
+  });
+
+  testWidgets('上一章下一章移到进度条行，与图标行分开', (tester) async {
+    await pumpReader(tester);
+
+    await tester.tapAt(const Offset(600, 450));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final sliderY = tester.getCenter(find.byType(Slider)).dy;
+    final catalogY = tester.getCenter(find.text('目录')).dy;
+
+    for (final label in ['上一章', '下一章']) {
+      final button = find.text(label);
+      expect(button, findsOneWidget);
+      final y = tester.getCenter(button).dy;
+      expect(y, greaterThan(sliderY), reason: '$label 在进度条下方');
+      expect(
+        y,
+        lessThan(catalogY),
+        reason: '$label 应在图标行上方的章节行，不再挤在图标行里',
+      );
+    }
+  });
+
+  testWidgets('底部图标行是六个按钮', (tester) async {
+    await pumpReader(tester);
+
+    await tester.tapAt(const Offset(600, 450));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    for (final label in ['目录', '详情', '搜索', '朗读', '悬浮窗', '设置']) {
+      expect(find.text(label), findsOneWidget, reason: '$label 应在底部图标行');
+    }
+  });
+}

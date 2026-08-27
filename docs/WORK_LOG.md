@@ -121,8 +121,11 @@
    ⑦-2 State Map  已完成 1.0.46+142 → docs/READ_PAGE_STATE_MAP.md
    ⑦-3 行为回归点确认  已完成 1.0.47+143（会话簇 8 条 + 手动回归 4 步）
    ⑦-4 设计拆分边界    已完成 1.0.47+143（结论：5 个核心字段同属一个 Controller）
-   ⑦-5 抽第一个 Controller（已定：阅读会话簇）  ← 下一步，⑦ 里第一次真改代码
-   ⑦-6 回归        ⑦-7 再抽下一个
+   ⑦-5 抽第一个 Controller（阅读会话簇）  已完成 1.0.48+144
+                 → lib/ui/reader/reading_session_controller.dart
+                 read_page 6119 → 6062 行；新增 11 条单元测试
+   ⑦-6 回归      已随 ⑦-5 完成（11 条测试 + 变异验证两处 guard）
+   ⑦-7 再抽下一个（下一步：章节字数簇）  ← 下一步
 ⑧ 删 RSS 系统（待用户拍板，见下「RSS 去留」）
 ```
 
@@ -395,6 +398,29 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.48+144 — 2026-08-27 — ⑦-5 抽出 ReadingSessionController（⑦ 里第一次真改代码）
+
+产出 `lib/ui/reader/reading_session_controller.dart`（117 行）+ `test/reader/reading_session_controller_test.dart`（191 行，11 条）。`read_page.dart` 6119 → 6062 行，删掉 6 个字段（`_sessionStart` / `_sessionWords` / `_sessionTimer` / `_sessionActive` / `_sessionDb`）和 4 个私有方法（`_startReadingSession` / `_saveSession` / `_endReadingSession` / `_countChineseChars`），只留一个 `_session` 字段和改写后的 `_countPageWords`。
+
+**依赖反转是这次能抽出来的唯一原因，不是风格选择。** 原来的 `_countPageWords` 直接读 `_pages[_currentPageIndex]`，也就是会话簇伸手去拿页面状态——只要方向是这样，它就必须长在 `_ReadPageState` 里面，因为 `_pages` 和 `_currentPageIndex` 按 ⑦-4 的结论归核心所有。改成页面把当页文本推给会话（`addPageText(String)`）之后，Controller 不认识页面、不认识 `BuildContext`、不认识 13 个 Provider，只认 `AppDatabase`。这是 ⑦-2 里「测试跟着 Controller 走」的第一个兑现点：会话逻辑此前一行测试都没有，因为测它得先起一个阅读页。
+
+**⑥-3 那 8 条行为逐条落成了测试，并且验证过测试不是摆设。** 做了两次变异：
+- 去掉 `start()` 的 `if (_active) return;` → 行为2「重复 start 不清零已累计字数」失败；
+- 去掉 `save()` 的 `elapsed < 1000` 门槛 → 行为4「不足 1 秒不落库」失败。
+
+两处都恢复原样后 11 条全绿。这一步值得记下来：⑦ 后面每抽一簇都会写一批「现状测试」，而现状测试最容易写成永远为真的废话，抽完顺手做一次变异比多写三条断言有用。
+
+**三个刻意保留的既有设计**（改任何一个都会静默失效，不是能顺手优化的地方）：
+1. Controller 自己持有 `AppDatabase` 引用，`start()` 时传入。不能在 `end()` 里现查 `context.read<AppDatabase>()`——`end()` 在 `dispose` 中调用，那时 context 已失效，退出前最后一段时长会静默丢掉。
+2. `if (_active) return;` 保留在 `start()` 首行。调用点在 `_loadChapterContent` 内（原 1645，现 1642），**每次加载章节都执行**，重入会把上次 30 秒落库以来累积的时长与字数清零。不报错，只是统计偏小，换章越勤丢得越多。
+3. 落库仍是 fire-and-forget + `.catchError((_) {})`。`dispose` 同步，不能 await。这条已在 ⑦-3 记为「既有性质、明确不在范围内」。
+
+**书名不再每次落库时现取。** 原来写的是 `widget.book.name`（每次 `_saveSession` 求值），现在 `start()` 时存一份。`widget.book` 在阅读页生命周期内不变，行为等价；实测确认书名仍正确写入 `reading_sessions.book_name`（统计页按 book_url 分组时靠它显示书名）。
+
+`countChineseChars` 提成 `static` 公开方法，统计范围（CJK 基本区 + 扩展 A 起点段 + CJK 标点 + 全角区）一字未改，单独测了边界：拉丁字母与空白不计、全角句号计入、扩展区 `㐀` 计入。
+
+**下一簇定为章节字数（⑦-7）。** 按 ⑦-2 的耦合排序它是第二个。注意它比会话簇难一点：`_chapterWordCounts` 不是纯消费者——本版实测 13 处引用，其中 5 处写：`1428` / `1580`（加载章节时按当前索引写）、`1807` / `1860`（字数预加载批量写）、`1150` / `4220`（切规则和换源时 `clear()`），抽之前得先确认这两处到底谁该拥有它。
 
 ### 1.0.47+143 — 2026-08-27 — ⑦-3 回归确认点 + ⑦-4 拆分边界
 

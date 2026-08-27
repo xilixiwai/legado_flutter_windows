@@ -31,7 +31,7 @@ import 'page_entities/read_config.dart';
 import 'page_entities/page_flip_style.dart';
 import 'read_view.dart';
 import 'book_toc_rule_page.dart';
-import '../../data/dao/reading_session_dao.dart';
+import 'reading_session_controller.dart';
 import '../../providers/bookmark_provider.dart';
 import '../../data/entities/bookmark.dart';
 import 'reader_drawer.dart';
@@ -443,11 +443,8 @@ class _ReadPageState extends State<ReadPage> {
   final Map<String, ui.Image> _epubInlineImages = {};
   int _epubImageLoadGeneration = 0;
 
-  // 阅读会话追踪
-  DateTime? _sessionStart;
-  int _sessionWords = 0;
-  Timer? _sessionTimer;
-  bool _sessionActive = false;
+  // 阅读会话追踪，见 reading_session_controller.dart
+  final ReadingSessionController _session = ReadingSessionController();
   int _chapterLoadGeneration = 0;
 
   // 规则切换状态
@@ -584,7 +581,7 @@ class _ReadPageState extends State<ReadPage> {
     _batchLoadCanceller?.complete();
     _cancelPendingReflow();
     _preloadStartTimer?.cancel();
-    _endReadingSession();
+    _session.end();
 
     // 使用同步方式保存进度，确保退出时进度被持久化
     _saveProgressSync();
@@ -1642,7 +1639,11 @@ class _ReadPageState extends State<ReadPage> {
         });
       }
 
-      _startReadingSession();
+      _session.start(
+        db: _db,
+        bookUrl: widget.book.bookUrl,
+        bookName: widget.book.name,
+      );
 
       // 预加载后续章节（仅在线书源生效）
       _triggerPreload();
@@ -3589,71 +3590,13 @@ class _ReadPageState extends State<ReadPage> {
     );
   }
 
-  // === 阅读会话追踪 ===
-  AppDatabase? _sessionDb; // 持有 DB 引用，避免 dispose 后 context 失效
-
-  void _startReadingSession() {
-    if (_sessionActive) return;
-    _sessionActive = true;
-    _sessionStart = DateTime.now();
-    _sessionWords = 0;
-    _sessionDb = _db;
-    ReadingSessionDao(_db).ensureReady().catchError((_) {});
-    _sessionTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => _saveSession(),
-    );
-  }
-
-  void _saveSession() {
-    if (!_sessionActive || _sessionStart == null || _sessionDb == null) return;
-    final elapsed = DateTime.now().difference(_sessionStart!).inMilliseconds;
-    if (elapsed < 1000) return;
-    // 先重置状态，防止重复保存
-    final db = _sessionDb!;
-    final words = _sessionWords;
-    _sessionStart = DateTime.now();
-    _sessionWords = 0;
-    // 异步写入 DB（fire-and-forget，不阻塞 UI）
-    ReadingSessionDao(db)
-        .insertSession(
-          bookUrl: widget.book.bookUrl,
-          bookName: widget.book.name,
-          durationMs: elapsed,
-          wordsRead: words,
-        )
-        .catchError((_) {});
-  }
-
-  void _endReadingSession() {
-    _saveSession();
-    _sessionActive = false;
-    _sessionTimer?.cancel();
-    _sessionTimer = null;
-    _sessionStart = null;
-    _sessionDb = null;
-  }
-
-  int _countChineseChars(String text) {
-    if (text.isEmpty) return 0;
-    int c = 0;
-    for (final r in text.runes) {
-      if ((r >= 0x4E00 && r <= 0x9FFF) ||
-          (r >= 0x3400 && r <= 0x4DBF) ||
-          (r >= 0x3000 && r <= 0x303F) ||
-          (r >= 0xFF00 && r <= 0xFFEF)) {
-        c++;
-      }
-    }
-    return c;
-  }
-
+  /// 把当前页的文本推给会话追踪。翻页后调用。
+  ///
+  /// 会话不认识页面状态，方向是页面往外推，见 ReadingSessionController。
   void _countPageWords() {
-    if (!_sessionActive || _currentPageIndex >= _pages.length) return;
+    if (!_session.isActive || _currentPageIndex >= _pages.length) return;
     final p = _pages[_currentPageIndex];
-    _sessionWords += _countChineseChars(
-      p.lines.map((l) => l.lineText).join(''),
-    );
+    _session.addPageText(p.lines.map((l) => l.lineText).join(''));
   }
 
   Widget _buildBottomButton({

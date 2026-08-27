@@ -1,14 +1,15 @@
 # read_page.dart 状态地图
 
-⑦ 重构的参考底稿，⑦-1 到 ⑦-4 的产出。
+⑦ 重构的参考底稿，⑦-1 到 ⑦-5 的产出。
 
 - 一到六节：**现状量测**（⑦-1 只读调查、⑦-2 State Map）
 - 七节：**设计决定**（⑦-4 核心状态归属）
 - 八节：**回归确认点**（⑦-3，会话簇抽取前钉住的行为）
+- 十节：**已抽出的 Controller**（⑦-5 起，每抽一个补一条）
 
 每一步的落地记录在 `WORK_LOG.md`，这里只放后续要反复回查的参照内容。
 
-基线：`lib/ui/reader/read_page.dart` 6119 行，7 个类。
+一到六节的行号是 ⑦-1 时的量测，基线 `read_page.dart` **6119 行**；⑦-5 之后是 **6062 行**，会话簇相关行号已失效（见第十节）。其余簇的行号在动手抽之前都要重新核一遍，不要直接照抄。
 
 ## 一、文件结构
 
@@ -52,7 +53,9 @@
 
 按耦合从低到高排，这也是建议的抽取顺序（一版一个）。
 
-### 1. 阅读会话簇 —— 完全封闭，建议作为 ⑦-5 的第一个
+### 1. 阅读会话簇 —— 完全封闭 ✅ 已于 ⑦-5 抽出（1.0.48+144）
+
+> 以下是抽取前的量测，保留作为「一个簇长什么样才算可抽」的样本。落地结果见第十节。
 
 字段（6）：`_sessionStart` / `_sessionWords` / `_sessionTimer` / `_sessionActive` / `_sessionDb` / （`_db` 只读）
 方法（5）：`_startReadingSession` / `_saveSession` / `_endReadingSession` / `_countChineseChars` / `_countPageWords`
@@ -81,13 +84,23 @@ void _countPageWords() {
 
 抽出来后它不依赖 `BuildContext`、不依赖 13 个 Provider，只依赖 `AppDatabase`，**可以写真正的单元测试**——这正是「测试跟着 Controller 走」的第一个兑现点。
 
-### 2. 字数统计簇 —— 较干净，但有反向写入
+### 2. 字数统计簇 —— 较干净，但有反向写入 ← ⑦-7 的目标
 
 字段：`_chapterWordCounts` / `_isBatchLoadingCancelled` / `_batchLoadCanceller`
 方法：`_batchLoadWordCounts` / `_loadCachedWordCounts` / `_clearWordCountCache` / `_calculateWordCount`
 另依赖：`_chapters` / `_cacheDao` / `_readerService`
 
-**注意反向写入**：`_loadChapterContent` 在 1430 和 1582 两处直接写 `_chapterWordCounts[_currentChapterIndex] = wordCount`。抽 Controller 时这两处得改成调用，否则 Controller 持有的 Map 被外部直接改，等于没封装。
+**注意反向写入。** `_chapterWordCounts` 全文件 13 处引用（行号按 1.0.48+144 重核），其中 **5 处写**：
+
+| 行 | 写法 | 场合 |
+| --- | --- | --- |
+| 1428 / 1580 | `[_currentChapterIndex] = wordCount` | 加载章节时按当前索引写 |
+| 1807 / 1860 | `[i] = wordCount` / `[index] = wordCount` | 字数预加载批量写 |
+| 1150 / 4220 | `.clear()` | 切规则、换源时整体失效 |
+
+其余为读：`1190` / `1741` / `1756` / `1765`（日志与「哪些没缓存」判断）、`3452`（`chapterWordCounts:` 传给下层 Widget）。
+
+抽 Controller 时这 5 处都得改成方法调用，否则 Controller 持有的 Map 被外部直接改，等于没封装。**比会话簇难的地方在这里**：会话簇是纯消费者（只读页面状态），这个簇是被多方写入的共享缓存，抽之前先定清楚「谁有权写、什么时候整体失效」。
 
 ### 3. 书签簇 —— 中等耦合
 
@@ -202,3 +215,40 @@ DAO 层还有第二道门槛：`_insertSessionInternal` 里 `if (durationMs <= 0
 ## 九、调查方法备忘
 
 用宽松 alternation 的正则在这个文件上跑批量匹配会卡死工具链——`_SettingsPanelState` 那 880 行回调密集，单行会被多个分支重复命中。**先 `grep -c` 确认量级，或直接 `| head`**，再跑完整匹配。
+
+**抽完一簇顺手做一次变异验证。** ⑦ 后面每一簇都会带一批「现状测试」，而现状测试最容易写成永远为真的废话。做法：把刚抽出的 Controller 里最关键的 1–2 个 guard 临时删掉，确认对应测试真的红，再恢复。比多写三条断言有用。
+
+## 十、已抽出的 Controller
+
+### 1. `ReadingSessionController`（⑦-5，1.0.48+144）
+
+`lib/ui/reader/reading_session_controller.dart`，117 行；测试 `test/reader/reading_session_controller_test.dart`，11 条。
+
+对外 4 个方法：
+
+| 方法 | 由谁调 | 说明 |
+| --- | --- | --- |
+| `start({db, bookUrl, bookName})` | `_loadChapterContent` 内（现 1642） | 重入被 `if (_active) return;` 拦住 |
+| `addPageText(String)` | `_countPageWords`，翻页 4 处间接调 | **依赖反转点** |
+| `save()` | 30 秒定时器 + `end()` | 落一条增量记录 |
+| `end()` | `dispose`（现 584） | 补最后一段并停止 |
+
+`read_page.dart` 侧只剩一个 `_session` 字段和退化后的 `_countPageWords`：
+
+```dart
+void _countPageWords() {
+  if (!_session.isActive || _currentPageIndex >= _pages.length) return;
+  final p = _pages[_currentPageIndex];
+  _session.addPageText(p.lines.map((l) => l.lineText).join(''));
+}
+```
+
+**这个形状是后面每一簇的模板**：核心状态（`_pages` / `_currentPageIndex`）留在 State，Controller 只收成品数据。判空仍留在 State 一侧，因为 `_pages` 的所有权在那边。
+
+三个不能动的性质（改任一个都是静默失效，不报错）：
+
+1. Controller 自持 `AppDatabase`，`start()` 传入。不能在 `end()` 里现查 context——`end()` 在 `dispose` 中跑，context 已失效。
+2. `start()` 首行的重入拦截。调用点每次加载章节都执行，重入会清零上次落库以来的累计。
+3. 落库仍是 fire-and-forget（第八节已记为既有性质）。
+
+一处等价改写：书名由「每次落库现取 `widget.book.name`」改为 `start()` 时存一份。`widget.book` 在阅读页生命周期内不变，已实测 `book_name` 仍正确写入。

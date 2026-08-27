@@ -62,13 +62,11 @@ class RssService {
     }
   }
 
-  /// 解析 RSS 2.0 格式
+  /// 解析 RSS 2.0 与 RSS 1.0（RDF）格式
   static List<RssArticle> _parseRss(XmlElement root, String feedUrl) {
     final articles = <RssArticle>[];
-    final channel = root.findElements('channel').firstOrNull;
-    if (channel == null) return [];
 
-    for (final item in channel.findElements('item')) {
+    for (final item in _findRssItems(root)) {
       final title = _getText(item, 'title');
       final link = _getText(item, 'link');
       if (title.isEmpty || link.isEmpty) continue;
@@ -83,12 +81,31 @@ class RssService {
           _getText(item, 'content:encoded'),
           _getText(item, 'description'),
         ]),
-        pubDate: _parseDate(_getText(item, 'pubDate')),
+        // RSS 1.0 没有 pubDate，用 Dublin Core 的 dc:date（ISO 8601）。
+        // 文章列表按 pubDate 倒序排，取不到会全为 0、顺序变成随机。
+        pubDate: _parseDate(_firstNonEmpty([
+          _getText(item, 'pubDate'),
+          _getText(item, 'dc:date'),
+        ])),
       ));
     }
 
     LogHelper.info('[RSS] 解析 RSS 完成: ${articles.length} 篇文章');
     return articles;
+  }
+
+  /// 找出 feed 里的 item 节点，兼容 RSS 2.0 与 RSS 1.0 两种结构。
+  ///
+  /// RSS 2.0 里 `<item>` 在 `<channel>` 内部；RSS 1.0 / RDF 里它是 `<channel>`
+  /// 的**兄弟节点**，channel 里只放 `<items><rdf:Seq>` 索引。上游 Kotlin 版用的
+  /// 是 pull parser，在整篇文档里认 `item` 标签、根本不看 channel，所以两种结构
+  /// 都能过；这里按同样的口径取。
+  static Iterable<XmlElement> _findRssItems(XmlElement root) {
+    final channel = root.findElements('channel').firstOrNull;
+    final inChannel = channel?.findElements('item') ?? const <XmlElement>[];
+    if (inChannel.isNotEmpty) return inChannel;
+    // channel 里没有（RSS 1.0），退回根节点下找。
+    return root.findElements('item');
   }
 
   /// 解析 Atom 格式

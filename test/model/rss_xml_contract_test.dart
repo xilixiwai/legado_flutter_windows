@@ -169,17 +169,14 @@ void main() {
       expect(articles.first.title, 'RDF 文章');
     });
 
-    test('真实 RSS 1.0 结构（item 是 channel 的兄弟）目前解析不出文章', () {
-      // 这是**现状**测试，不是期望行为。
+    test('真实 RSS 1.0 结构（item 是 channel 的兄弟）能解析出文章', () {
+      // 这条原来是**现状**测试，锁住"0 篇"——RSS 1.0 / RDF 规范里 <item> 和
+      // <channel> 是同级的，channel 里只放 <items><rdf:Seq> 索引，而当时
+      // `_parseRss` 只在 channel 内部找 item，所以真实 RDF Feed 一篇都出不来，
+      // 根元素 rdf 的那条分支形同虚设。
       //
-      // RSS 1.0 / RDF 规范里 <item> 和 <channel> 是同级的，channel 里只放
-      // <items><rdf:Seq> 的索引。而 `_parseRss` 只在 channel 内部找 item
-      // （rss_service.dart:71），所以真实 RDF Feed 会得到 0 篇。
-      //
-      // 根元素 rdf 的分支（rss_service.dart:51）等于形同虚设。
-      //
-      // 锁住 0 是为了：xml 6→7 升级后这条依然是 0，就说明升级没引入新变化；
-      // 将来真去修 RDF 支持时，这条会失败，那正是提醒改动生效的信号。
+      // 1.0.44+140 修掉了（item 在 channel 内找不到就退回根节点找），这条随之
+      // 翻成期望测试。锁 0 的历史用途已经完成：它证明了 xml 6→7 升级没引入新变化。
       const xml = '''<?xml version="1.0" encoding="utf-8"?>
 <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
          xmlns="http://purl.org/rss/1.0/">
@@ -200,7 +197,93 @@ void main() {
 </rdf:RDF>
 ''';
 
-      expect(RssService.parseFeedXml(xml, feedUrl), isEmpty);
+      final articles = RssService.parseFeedXml(xml, feedUrl);
+
+      expect(articles, hasLength(1));
+      expect(articles.first.title, 'RDF 真实结构文章');
+      expect(articles.first.link, 'https://example.com/1');
+      expect(articles.first.description, '摘要');
+      // channel 里的 <items><rdf:Seq><rdf:li> 索引不能被当成文章混进来。
+      expect(articles.map((a) => a.title), isNot(contains('站点')));
+    });
+
+    test('RSS 1.0 的 dc:date 作为发布时间', () {
+      // RSS 1.0 没有 pubDate，时间走 Dublin Core 的 dc:date（ISO 8601）。
+      // 文章列表按 pubDate 倒序排（rss_article_dao.dart:12），取不到会全为 0、
+      // 顺序变随机——所以这条不是锦上添花。
+      const xml = '''<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:dc="http://purl.org/dc/elements/1.1/"
+         xmlns="http://purl.org/rss/1.0/">
+  <channel rdf:about="https://example.com/">
+    <title>站点</title>
+  </channel>
+  <item rdf:about="https://example.com/old">
+    <title>旧文章</title>
+    <link>https://example.com/old</link>
+    <dc:date>2024-01-02T03:04:05Z</dc:date>
+  </item>
+  <item rdf:about="https://example.com/new">
+    <title>新文章</title>
+    <link>https://example.com/new</link>
+    <dc:date>2026-08-27T10:00:00Z</dc:date>
+  </item>
+</rdf:RDF>
+''';
+
+      final articles = RssService.parseFeedXml(xml, feedUrl);
+
+      expect(articles, hasLength(2));
+      expect(
+        articles.first.pubDate,
+        DateTime.utc(2024, 1, 2, 3, 4, 5).millisecondsSinceEpoch,
+      );
+      expect(
+        articles.last.pubDate,
+        DateTime.utc(2026, 8, 27, 10).millisecondsSinceEpoch,
+      );
+    });
+
+    test('RSS 2.0 的 pubDate 优先于 dc:date', () {
+      // 两个都在时不能被 dc:date 顶掉——RSS 2.0 的正路是 pubDate。
+      const xml = '''
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <item>
+      <title>两种时间都有</title>
+      <link>https://example.com/both</link>
+      <pubDate>2026-03-04T05:06:07Z</pubDate>
+      <dc:date>2020-01-01T00:00:00Z</dc:date>
+    </item>
+  </channel>
+</rss>
+''';
+
+      final articles = RssService.parseFeedXml(xml, feedUrl);
+
+      expect(articles, hasLength(1));
+      expect(
+        articles.first.pubDate,
+        DateTime.utc(2026, 3, 4, 5, 6, 7).millisecondsSinceEpoch,
+      );
+    });
+
+    test('channel 内有 item 时不会再去根节点找（RSS 2.0 不受影响）', () {
+      // 兼容 RSS 1.0 的做法是"channel 里找不到才退回根节点"。这条钉住优先级：
+      // 结构正常的 RSS 2.0 只认 channel 里的那些，根节点下的野 item 不混进来。
+      const xml = '''
+<rss version="2.0">
+  <channel>
+    <item><title>正常文章</title><link>https://example.com/ok</link></item>
+  </channel>
+  <item><title>channel 外的野 item</title><link>https://example.com/stray</link></item>
+</rss>
+''';
+
+      final articles = RssService.parseFeedXml(xml, feedUrl);
+
+      expect(articles, hasLength(1));
+      expect(articles.first.title, '正常文章');
     });
 
     test('Atom 的 link 走 href 属性而非元素文本', () {

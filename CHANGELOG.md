@@ -1,5 +1,21 @@
 # 变更记录
 
+## [1.0.32+128] - 2026-08-27
+
+### 对外分发的打包流程，以及一处会泄露开发机路径的提示文字
+
+准备把绿色版发到 Gitee Release（再同步到 GitHub）时，发现直接压缩产物目录会连带发出开发机的内容。
+
+- **「TTS 书源」页的模型目录对话框，提示文字里写的是开发机的真实路径** `D:\BigModel\legado_windows\TtsModel\...`。这行字对所有用户可见，已改成通用示例 `例如 D:\TtsModel\kokoro-multi-lang-v1_0`。
+- **新增 `scripts/package_release.ps1`**，从产物目录复制副本再清理后压缩，不改动原目录，可反复运行。应用把可写数据放在当前工作目录下（`PathUtils.projectRoot`），所以在产物目录里运行过一次就会留下 `data\legado.db`（书架、书源、阅读进度、Cookie）、`data\legado_private.db`、`book_cache\`（章节与封面缓存）和 `logs\`（含绝对路径）；同目录还有与正式功能无关的 `legado_overlay_poc.exe`。脚本剔除这些，放进 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`README.md`，输出 `dist\legado-windows-<版本>-x64.zip` 并打印 SHA256。
+- 打包前自检按**白名单**执行：顶层只允许产物文件和随包文档，多出任何东西就报错退出且不产出 zip。此前按 `.db`/`.log` 后缀排查的写法漏掉了空的 `book_cache\` 目录——枚举已知的坏东西会漏，白名单不会。
+- zip 的版本号取自 exe 内嵌的 `FileVersion` 而非 `pubspec.yaml`，确保包名与「关于」页一致；两者不符时警告。
+- `docs/VERSIONING.md` 补「对外分发」一节，含发布前确认清单与 TTS 默认行为说明。基线更新到当前版本（原文停在 `1.0.7+103`）。
+
+**TTS 说明**：新装用户默认走系统 TTS，开箱即用，不需要模型文件。sherpa-onnx 离线高音质引擎是可选项，模型目录由用户自行指定、存在 `%APPDATA%` 下，不随包分发；保存的路径若不存在，只会让该引擎不可用，系统 TTS 照常工作。
+
+**已核实无泄露**：仓库 504 个跟踪文件中无资料库、日志或缓存；`spec.md`、`tasks.md`、`checklist.md` 和 `windows/flutter/ephemeral/` 已被 `.gitignore` 覆盖；SharedPreferences 存在 `%APPDATA%\legado_windows\` 而非产物目录。已从解压后的干净目录启动验证，能自建资料库、日志无报错。
+
 ## [1.0.31+127] - 2026-08-27
 
 ### 补一条抽屉切页的回归测试

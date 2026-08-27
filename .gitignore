@@ -6,6 +6,9 @@ tasks.md
 # 缓存与数据
 book_cache/
 /data/
+
+# 打包产物（scripts/package_release.ps1 的输出）
+/dist/
 debug_search/
 debug_content_html/
 debug_web_html/

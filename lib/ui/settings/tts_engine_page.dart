@@ -355,8 +355,8 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
         content: TextField(
           controller: controller,
           decoration: const InputDecoration(
-            hintText:
-                'D:\\BigModel\\legado_windows\\TtsModel\\kokoro-multi-lang-v1_0',
+            // 提示文字对所有用户可见，不能放开发机的真实路径。
+            hintText: r'例如 D:\TtsModel\kokoro-multi-lang-v1_0',
             border: OutlineInputBorder(),
           ),
         ),

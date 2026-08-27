@@ -6,7 +6,7 @@
 version: MAJOR.MINOR.PATCH+BUILD
 ```
 
-当前基线为 **`1.0.7+103`（Stable）**。
+当前基线为 **`1.0.32+128`（Stable）**。
 
 ## 版本字段规则
 
@@ -55,3 +55,53 @@ version: MAJOR.MINOR.PATCH+BUILD
 - 安装包版本、应用“关于”页、`pubspec.yaml` 和发布说明的版本完全一致。
 
 正式版发布后，新增完整能力递增 MINOR，兼容性、稳定性和性能修复递增 PATCH，BUILD 始终连续递增。
+
+## 对外分发
+
+分发形态是**绿色版 zip**：解压即用，数据放在程序目录旁边，卸载就是删目录。发布到 Gitee Release，由仓库镜像同步到 GitHub。
+
+### 为什么不能直接压缩产物目录
+
+应用把可写数据放在**当前工作目录**下（`lib/utils/path_utils.dart` 的 `projectRoot = Directory.current.path`）。只要在产物目录里运行过一次，就会留下：
+
+| 路径 | 内容 |
+| --- | --- |
+| `data\legado.db` | 书架、书源、阅读进度、Cookie |
+| `data\legado_private.db` | 隐私模式资料库 |
+| `book_cache\` | 章节正文与封面缓存（`private\` 为隐私模式） |
+| `logs\` | 运行日志，含开发机的绝对路径 |
+
+同目录还有 `legado_overlay_poc.exe`（原生浮层实验产物，见 `docs/adr/ADR-0001`），与正式功能无关。
+
+直接压缩会把开发机的阅读记录和真实路径一起发出去。
+
+### 打包步骤
+
+```powershell
+flutter build windows --release
+pwsh -File scripts\package_release.ps1
+```
+
+产出 `dist\legado-windows-<版本>-x64.zip`，并打印 SHA256。脚本从产物目录复制副本再清理，不改动原目录，可反复运行。
+
+脚本做三件事：剔除上表所有运行痕迹与无关产物；把 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`README.md` 放进包里；打包前自检。
+
+**自检按白名单执行**——顶层只允许产物文件和随包文档，多出任何东西就报错退出（退出码 1），不产出 zip。这条规则是有来由的：早先版本只按 `.db`/`.log` 后缀排查，漏掉了空的 `book_cache\` 目录；枚举已知的坏东西永远会漏，白名单不会。
+
+zip 名里的 `+` 换成 `-`（部分下载器对 `+` 处理有问题）。版本号取自 exe 内嵌的 `FileVersion`，而不是读 `pubspec.yaml`——这样 zip 名必然和用户在「关于」页看到的一致，避免改了版本号但忘记重新编译就打包。若两者不一致，脚本会警告。
+
+### 发布前确认
+
+- `dart analyze lib` 无 error，`flutter test` 全量通过。
+- 版本号在 `pubspec.yaml`、`lib/config/app_version.dart`、exe 内嵌属性三处一致（`flutter test test/config/app_version_test.dart` 覆盖前两处，打包脚本核对第三处）。
+- **从解压后的干净目录启动一次**，确认能起窗口、自建 `data\legado.db`、日志无报错。产物目录里能跑不代表包能跑：那里可能残留着依赖文件。
+- 代码里不能出现开发机的真实路径。界面上的提示文字尤其容易漏——它对所有用户可见。检查：`grep -rn "BigModel\|C:\\\\Users" lib/`
+- Git 标签 `vX.Y.Z+BUILD` 已推送，指向已验证的 `master` 提交。
+
+### TTS 的默认行为
+
+新装用户默认走**系统 TTS**（`TtsEngineMode.local`），开箱即用，不需要任何模型文件。
+
+sherpa-onnx 离线高音质引擎是可选项：模型目录由用户在「TTS 书源」页自行指定，路径存在 `%APPDATA%\legado_windows\shared_preferences.json`（不在 zip 里，不随包分发）。若保存的路径在当前机器上不存在，`initOfflineHqTts` 会记录错误并把 `_offlineHqReady` 置回 false，系统 TTS 照常工作，不会崩。
+
+因此模型不打进发布包——每个用户的选择不同，也不该由发布方替他们决定。

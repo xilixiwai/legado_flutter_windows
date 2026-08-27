@@ -1,5 +1,23 @@
 # 变更记录
 
+## [1.0.45+141] - 2026-08-27
+
+### 给两个第三方 fork 补上补丁文档
+
+`third_party/` 下有两个改过的第三方包副本，都是通过 `pubspec.yaml` 指到本地目录挂进来的。这意味着 pub 上的版本号只是个声明位，实际编译进去的永远是本地这份——**升级依赖、换机器重建、或者合并上游新版时，没有文档就没人知道改了什么、为什么改**。
+
+`webview_windows` 之前是零文档。现在 `third_party/webview_windows/LEGADO_PATCHES.md` 记全了相对上游 0.4.0 的 5 组补丁：CDP cookie 读写（本 fork 存在的主要原因，书源登录和安全验证都依赖它）、Flutter 3.x 的两处废弃 API 迁移、测试用的 cookie 参数解析函数、CMake 的 NuGet 下载竞态修复、SDK 约束放开到 Dart 3。
+
+`flutter_tts` 原有文档只写了第一个补丁，昨天 `ad5fc9f8` 改了它的 C++ 但没更文档——正是这一步要防的情况。现已补上跨线程通知那一组，并把文档统一成中文（原文是英文，与仓库其余文档不一致）。
+
+两份文档都带**已知风险**段：CDP 依赖 WebView2 Runtime 的 DevTools 协议，微软改返回结构的话表现是静默失败（cookie 取空、日志只有一行 debug、症状是"登录过的源又要登录"）；`webviewCookieParamsForTest` 名字带 `ForTest` 但生产代码在用，改名会弄坏写 cookie 的路径；`flutter_tts` 的 SAPI 分支桌面构建不编译，那部分改动编译器没检查过。
+
+`webview_windows` 那份还写了怎么验证 fork 没被悄悄换掉：跟 pub 缓存里的 0.4.0 对比，**必须加 `--strip-trailing-cr`**——本地副本是 CRLF，不加的话 43 个文件全报"differ"，真正有内容差异的只有 6 个。
+
+纯文档，未改任何代码。
+
+**验证**：`dart analyze --fatal-infos lib test` 无问题；`flutter test` 925 通过 / 4 按环境跳过（与上一版持平）。
+
 ## [1.0.44+140] - 2026-08-27
 
 ### 修复 RSS 1.0（RDF）源订阅后一篇文章都刷不出来

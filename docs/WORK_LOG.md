@@ -114,8 +114,10 @@
              file_picker 12 是联邦插件，Windows 实现自带 win32 ^6.3.0，三个包锁在一起。
    D. 声明位  已由 ⑤B 吸收——petitparser 声明就是卡住 xml 7 的那道约束，已删除。
 ⑤.5 RSS 1.0 / RDF 解析修复            已完成 1.0.44+140
-⑥ webview_windows fork 文档
-⑦ read_page 重构
+⑥ 第三方 fork 补丁文档                 已完成 1.0.45+141
+              实际范围比原计划大：flutter_tts 那份也过期了，一起补。
+⑦ read_page 重构                       ← 下一步
+⑧ 删 RSS 系统（待用户拍板，见下「RSS 去留」）
 ```
 
 #### 排序理由（避免后续模型重新推翻）
@@ -302,6 +304,56 @@
 
 `webview_windows` 只有 4 处引用（`lib/loader/web_view_loader.dart`、`lib/ui/reader/video_player_page.dart`、`lib/ui/source/book_source_login_page.dart`、`lib/ui/subscription/article_list_page.dart`），本来就是隔离的，再加 Adapter 层只是增加代码。真实风险是上游停更（最新版就是 0.4.0）后没人知道 fork 改了什么。`third_party/flutter_tts` 有 `LEGADO_PATCHES.md`，`webview_windows` 没有——补齐它，外加一份 KNOWN_RISKS（WebView2 版本变化、Windows API 兼容性、Cloudflare 验证行为、Cookie/Storage、JS 通信）。
 
+#### ⑥ 的实际结果（1.0.45+141）
+
+**KNOWN_RISKS 没有单独成文，做成了 `LEGADO_PATCHES.md` 里的一个段。** 原计划列的 5 个风险维度（WebView2 版本变化、Windows API 兼容性、Cloudflare 验证行为、Cookie/Storage、JS 通信）实际收敛成 4 条，因为**风险只在补丁处**——没改过的代码，风险等于上游风险，写进本项目文档只是噪音。JS 通信这一项本 fork 完全没碰，删掉了。
+
+**比对 fork 与上游必须加 `--strip-trailing-cr`。** 本地副本是 CRLF，直接 `diff -rq` 会报 43 个文件全部「differ」，真正有内容差异的只有 6 个。这个坑写进了文档的验证章节——不写的话，下次有人想核对 fork 会第一步就被 43 个假差异卡住，进而以为整个包都被改过。
+
+**5 组补丁清单**（相对上游 0.4.0）：
+
+| 补丁 | 文件 | 性质 |
+|---|---|---|
+| ① CDP cookie 读写 | `webview.dart` / `webview.cc` / `.h` / `webview_bridge.cc` | fork 存在的主要原因 |
+| ② Flutter 3.x 废弃 API | `webview.dart` | 跟 Flutter 版本走 |
+| ③ `webviewCookieParamsForTest` | `webview.dart` | 可测性 |
+| ④ NuGet 下载竞态 | `CMakeLists.txt` | 构建可靠性 |
+| ⑤ SDK 约束放开到 Dart 3 | `pubspec.yaml` | 必需 |
+
+①走 `CallDevToolsProtocolMethod` 的 `Network.getCookies` / `setCookies`，不是 `ICoreWebView2CookieManager`——CDP 一次调用能按 URL 批量读写，不用逐个构造 `ICoreWebView2Cookie`。
+
+**顺带修掉一个当场发现的同类问题：`flutter_tts` 的文档已经过期。** 昨天 `ad5fc9f8` 改了它的 C++（跨线程通知）但没更 `LEGADO_PATCHES.md`，文档只记着 8-04 那个空指针补丁。这正是 ⑥ 要防的情况本身，所以没留到以后——补齐第二组补丁，并把该文件从英文改成中文（原文英文，与 `docs/` 下其余文档不一致）。
+
+**教训：fork 文档要跟改动同批交付，不能事后补。** ⑥ 之所以存在，就是因为 `webview_windows` 的补丁散在 3 个 commit（`b391337f` / `866d6c08` / `679b6c01`）里、跨一个半月，重建这份清单需要逐个 `git show` 比对上游。改 fork 的那一版顺手写一行文档，成本是几分钟。
+
+#### RSS 去留：分析与建议（2026-08-27，待用户拍板）
+
+用户提出「感觉 RSS 实用性不高」。这是产品决定，归用户；下面是支撑判断的事实。
+
+**关键事实：本项目的 `RssSource` 是上游的阉割版。** 上游有 7 个规则字段（`ruleArticles` / `ruleTitle` / `rulePubDate` / `ruleDescription` / `ruleImage` / `ruleLink` / `ruleContent`），本项目**一个都没有**。上游 `RssParserByRule` 的逻辑是「有规则走规则，没规则 fallback 到 `RssParserDefault` 的默认 XML 解析」——本项目只实现了 fallback 那一半。
+
+**推论：「删 RSS 会丢上游兼容性」这个理由不成立。** 上游 RSS 的主路径（规则驱动）在本项目对应的是**订阅系统**（有完整 `AnalyzeRule` 引擎），不是 RSS 系统。反过来说，从上游导入的 RSS 源到本项目会半残，因为规则字段用不上。
+
+**两套系统不重复，但也不互替：**
+
+| | RSS 系统 | 订阅系统 |
+|---|---|---|
+| 入口 | 抽屉 → 阅读工具 → RSS 阅读 | 底部导航第 3 格（主入口）|
+| lib 代码量 | 1730 行 / 23 文件 | 约 4200 行 |
+| test | 1065 行 | — |
+| 解析 | 真 RSS/Atom XML | 规则引擎 |
+| 数据表 | 4 张（`rssSources` / `rssArticles` / `rssStars` / `rssReadRecords`）| 独立 |
+
+**订阅系统不能解析 RSS XML**，实测：`subscription_parser.dart:568-600` 的 `_parseContent` 只有 JSON / HTML / 纯文本三个分支，没有 XML 分支；`analyze_by_jsoup.dart:11-23` 的 `isXml` 参数**零调用者**，所以永远按 HTML 解析。所以删掉 RSS 就没有「粘贴一个裸 feed URL 直接能读」的路径了。订阅系统的内置源是 `http://yckceo.vip`（源仓库(官方纯净)），定位是源仓库工具，不是新闻阅读器。
+
+**建议：删，但排在 ⑦ 之后当 ⑧。**
+
+删的理由——存在假设是「有人会粘贴裸 feed URL」，而 ⑤.5 刚修的 RSS 1.0 bug 证明真实 RDF feed **恒定 0 篇文章且从未有人报过**，说明这条路没被走过；要让它真有用得补那 7 个规则字段，那是新功能开发不是维护。
+
+排后面的理由——删 4 张表要 `schemaVersion` 14→15 迁移，**不可逆**；而持有成本接近零（独立 DAO / 独立页面 / 独立 provider，不与 `read_page` 耦合，不阻塞 ⑥ ⑦）。正好 ⑤C 还有 12 条手动验收待点，那次顺手试 RSS 页，确认没在用再删。
+
+**`rssStars` 表和 `RssStarDao` 已是纯死代码**（53 + 16 生成 + 156 测试行，lib 内零消费者，对比 `RssReadRecordDao` 在 `rss_provider.dart` 有 6 处调用）。它跟着同一次迁移走，不单独删——单独删也要动 `schemaVersion`，那就是白付一次迁移风险。
+
 ## 不要动的地方
 
 ### 未接入但有测试覆盖的 entity / DAO
@@ -321,6 +373,18 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.45+141 — 2026-08-27 — ⑥ 第三方 fork 补丁文档
+
+纯文档，零代码改动。过程结论在上面「⑥ 的实际结果（1.0.45+141）」。
+
+一句话摘要：`third_party/webview_windows/LEGADO_PATCHES.md` 从零写出，记全 5 组补丁 + 4 条已知风险 + 验证方法；`third_party/flutter_tts/LEGADO_PATCHES.md` 补上昨天 `ad5fc9f8` 那组改动（原文档已过期），并统一为中文。
+
+**范围比原计划大一项，是有意的**：原计划只写 `webview_windows`。开工后发现 `flutter_tts` 那份也过期——昨天改了 C++ 没更文档。这正是 ⑥ 要防的情况，留到以后就是明知有洞不补，所以同批修掉。
+
+**重建补丁清单的成本值得记下来**：`webview_windows` 的 5 组补丁散在 `b391337f`（初次 vendor，同时夹带了 cookie 读 + Flutter API 迁移）、`866d6c08`（CMake）、`679b6c01`（cookie 写）三个 commit，跨一个半月。要还原「相对上游改了什么」，得把 pub 缓存里的 0.4.0 拉出来逐文件比对，还得先踩过 CRLF 那个坑。**结论：改 fork 的那一版就该顺手写文档，事后重建贵一个数量级。**
+
+**验证**：analyze `--fatal-infos lib test` 干净；`flutter test` 925 / 4 跳过（与上版持平，纯文档不涉及测试）。文档里的每条事实都当场核对过：6 个差异文件数、`@visibleForTesting` 标注与生产调用点、`flutter_tts` 的挂载方式（是 `dependencies` 里的 `path:`，**不是** `dependency_overrides`——初稿写错，已改）。
 
 ### 1.0.44+140 — 2026-08-27 — ⑤.5 RSS 1.0（RDF）解析修复
 

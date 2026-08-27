@@ -59,7 +59,7 @@ void main() {
       '${Directory.systemTemp.path}${Platform.pathSeparator}'
       'legado_epub_image_${DateTime.now().microsecondsSinceEpoch}.epub',
     );
-    await epubFile.writeAsBytes(ZipEncoder().encode(archive)!);
+    await epubFile.writeAsBytes(ZipEncoder().encode(archive));
     bookUrl = 'local://${epubFile.path}';
   });
 

@@ -16,7 +16,7 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**922 通过 / 4 按环境跳过 / 约 45 秒**（1.0.40+136 实测）
+- `flutter test`：**922 通过 / 4 按环境跳过 / 约 45 秒**（1.0.42+138 实测）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
@@ -106,9 +106,11 @@
              实际做的：升 dio / drift + drift_dev / lucide_icons_flutter /
              json_serializable；删 5 个零引用依赖。
              原计划里的 shimmer、uuid 是死依赖，删而非升。
-   B. 解析批  xml 6→7 + archive 3→4、json_path 0.7→0.9
+   B. 解析批  已完成 1.0.42+138
+             xml 6→7 + archive 3→4 + json_path 0.7→0.9 + 删 petitparser 声明。
+             json_path 原计划单独一批，实际拆不开（见下「⑤B 的实际结果」）。
    C. 平台批  file_picker 8→12 + win32 5→6 + window_manager 0.4→0.5
-   D. 声明位  审计 petitparser direct dependency
+   D. 声明位  已由 ⑤B 吸收——petitparser 声明就是卡住 xml 7 的那道约束，已删除。
 ⑥ webview_windows fork 文档
 ⑦ read_page 重构
 ```
@@ -154,6 +156,24 @@
 
 **`drift` 在安全批内部单独一小步。** 业务风险低，但生成物噪音风险不低——`app_database.g.dart` 有 23788 行，重跑 `build_runner` 的 diff 会很大。执行时先升其他 minor/patch 包 → analyze + test → 再升 `drift` + `drift_dev`（必须同时，版本错配会生成失败）→ 重跑 `build_runner` → 检查 diff → analyze + test。仍算同一个可回滚单元。
 
+#### ⑤B 的实际结果（1.0.42+138，2026-08-27）
+
+上面那节是**开工前**的预判，这节是**做完后**的事实。有三处和预判不一样，后续别按预判复述。
+
+**1. `json_path` 拆不开，被迫并入本批。** `xml 7` 要 `petitparser ^7.0.2`，`json_path 0.7.6` 要 `petitparser ^6.0.1`，互斥。所以"⑤B 只升 xml + archive、json_path 留到后面"不可执行。连带把 `pubspec.yaml` 里 `petitparser: ^6.0.0` 这句零 import 的声明删了——它正是卡住升级的那道自设约束，⑤D 至此没有剩余工作。
+
+**教训**：给一个自己不 import 的包维护版本约束，只会在别的包要升级时挡路。`pubspec.yaml` 里已就近留了注释，别再加回来。
+
+**2. 最大的风险点没出事，出事的是没预判到的那个。** 预判表里排第二三位的 `content:encoded` / `media:content` 限定名查找，在 `xml 7` 的命名空间重构下原样通过——契约测试直接证明。真正的问题在排第一位那行，但表现和预判相反：不是"抛 `FormatException`，整本书打不开"，而是 **`FormatException` 再也不会抛**。`archive 4.x` 把 `content` 从 `dynamic` 改成 `Uint8List get content => readBytes() ?? _emptyData;`，读取失败返回空字节而非 null，于是坏章节会静默渲染成空白页。已在 `_entryBytes` 和 `_EpubStyleResolver.fromArchive` 两处改用仍然可空的 `readBytes()`。
+
+**这类问题测试抓不到**：`dart analyze` 只报两条 always-true / always-false 提示，922 项测试全绿。是逐行比对 `archive 4.2.0` 与 `3.6.1` 源码才认出来的。**跨大版本升级时，把变更包里被项目直接调用的 API 拉出源码对一遍，不要只看 CHANGELOG 和测试结果。**
+
+**3. 契约测试里那条"声明可空 + 判空"的写法，升级后自己变成了 info。** 预判说别写 `!` 是对的（3.x 可空），但升上去之后 `encode` 已非空，"可空 + 判空"触发 `unnecessary_nullable_for_final_variable_declarations`，同样卡 `--fatal-infos`。已简化成直接赋值。**跨可空性变更的夹具写法，升级前后必然有一次要改，这是正常的，不是夹具写错了。**
+
+**影响面（已核实，可直接引用）**：`archive` 全仓仅 `epub_parser.dart` 一个 import；`xml` 三个 import——`epub_parser.dart`、`rss_service.dart` 各有契约测试，`analyze_by_jsoup.dart` 的 xml 分支要 `isXml: true` 而全仓无调用方传它，走不到（保留是为了对齐上游 Kotlin 版的 XML 书源支持，别当冗余删掉）。`json_path` 的 `read()` 与 `JsonPathMatch.value` 签名在 0.7.6 与 0.9.0 之间字节一致，公开 API 没变，已有 28 项 `analyze_by_jsonpath_test.dart` 覆盖。
+
+**RSS 1.0 / RDF 那条现状仍未修**（升级不涉及它）。要不要修是留给用户的独立决定。
+
 #### 阅读器测试为什么不在 ⑦ 之前做
 
 曾考虑在重构前先补一批"用户可观察行为"测试当安全网（加载章节 → 显示正文、切章 → 页码重置、启动 TTS → 从当前位置开始）。**这个方案被否决**，两条理由：
@@ -198,6 +218,16 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.42+138 — 2026-08-27 — ⑤B 解析批：xml 6→7 + archive 3→4 + json_path 0.7→0.9
+
+三个大版本跨越捆成一个可回滚单元。**过程结论写在上面「⑤B 的实际结果」那一节**，包括三处与开工前预判不符的地方——不要只读「开工前必读」就复述结论，那节是预判。
+
+一句话摘要：预判为最大风险的 `xml 7` 命名空间重构安然无恙（④ 预埋的契约测试当场证明），真出问题的是 `archive 4.x` 把 `ArchiveFile.content` 从 `dynamic` 改成非空 `Uint8List`，让 EPUB 坏章节从"报错"退化成"静默空白页"。已改用 `readBytes()` 修复。
+
+**这一批验证做满了，因为它同时压着 EPUB 和 RSS 两条解析链路**：analyze `--fatal-infos lib test` 干净；`flutter test` 922 / 4 跳过；`flutter build windows --debug` 成功（36.7 秒）；`test/live/` 带 `RUN_LIVE_SOURCE_TESTS=true` 跑真实网络 3 个用例全通过（4734 章目录解析、发现页 21 本、多页正文、下一章）。
+
+**给 ⑤C 平台批的提醒**：这一批之所以能定位到 `archive` 的静默行为变化，靠的是"把被项目直接调用的 API 拉出两个版本的源码逐行比对"，不是靠测试。⑤C 的 `file_picker` 8→12 跨了四个大版本且没有自动化测试覆盖（涉及文件对话框），更需要这套做法 + 开工前就定好的手动验收清单。
 
 ### 1.0.41+137 — 2026-08-27 — ⑤A 安全批：升 5 个包，删 5 个死依赖
 

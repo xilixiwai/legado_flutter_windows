@@ -56,15 +56,8 @@ void main() {
 
   /// 把一组 zip 条目写成真实 epub 文件，并同步 [bookUrl]。
   Future<File> writeEpub(Archive archive, {String name = 'book.epub'}) async {
-    // 故意声明成可空再判空，而不是写 `encode(archive)!`：
-    // archive 3.x 的 encode 返回 `List<int>?`，4.x 返回非空 `List<int>`。
-    // 用 `!` 在 4.x 下会触发 unnecessary_non_null_assertion（info 级），
-    // 而 pre-push 钩子跑的是 `--fatal-infos`，那会直接把升级卡住。
-    // 这种写法两个大版本都能编译，升级时不用回来改测试。
-    final List<int>? bytes = ZipEncoder().encode(archive);
-    if (bytes == null) {
-      fail('ZipEncoder 返回空字节，测试夹具构造失败');
-    }
+    // archive 4.x 起 encode 返回非空 List<int>（3.x 是可空的）。
+    final bytes = ZipEncoder().encode(archive);
     final file = File('${tempDir.path}${Platform.pathSeparator}$name');
     await file.writeAsBytes(bytes, flush: true);
     bookUrl = 'local://${file.path}';

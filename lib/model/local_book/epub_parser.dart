@@ -1061,9 +1061,15 @@ class EpubParser extends BookFileParser {
   }
 
   List<int> _entryBytes(ArchiveFile entry) {
-    final content = entry.content;
-    if (content is List<int>) return content;
-    throw FormatException('EPUB 条目无法读取: ${entry.name}');
+    // 用 readBytes() 而不是 content：archive 4.x 的 `content` 在解压失败时
+    // 静默返回 Uint8List(0)（archive_file.dart 里 `readBytes() ?? _emptyData`），
+    // 读不出来和真的空文件就分不开了，坏章节会渲染成空白而不是报错。
+    // readBytes() 仍然返回可空，保留了这个区分。
+    final bytes = entry.readBytes();
+    if (bytes == null) {
+      throw FormatException('EPUB 条目无法读取: ${entry.name}');
+    }
+    return bytes;
   }
 
   String _decodeText(List<int> bytes) {
@@ -1154,8 +1160,11 @@ class _EpubStyleResolver {
           p.posix.extension(entry.name).toLowerCase() != '.css') {
         continue;
       }
-      final content = entry.content;
-      if (content is! List<int>) continue;
+      // 同 _entryBytes：archive 4.x 的 `content` 会把读取失败伪装成空字节，
+      // 用 readBytes() 才能把"读不出来"和"空文件"分开。这里读不出来就跳过，
+      // 样式缺失不该让整本书打不开。
+      final content = entry.readBytes();
+      if (content == null) continue;
       rules.addAll(
         _parseCss(
           utf8.decode(content, allowMalformed: true),

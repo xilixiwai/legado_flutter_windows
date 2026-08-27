@@ -1,7 +1,7 @@
 name: legado_windows
 description: "Legado 阅读3.0 Windows 桌面版"
 publish_to: 'none'
-version: 1.0.41+137
+version: 1.0.42+138
 
 environment:
   sdk: ^3.12.0
@@ -25,9 +25,11 @@ dependencies:
   # === 解析引擎 ===
   html: ^0.15.4
   html_unescape: ^2.0.0
-  xml: ^6.5.0
-  json_path: ^0.7.6
-  petitparser: ^6.0.0
+  xml: ^7.0.1
+  json_path: ^0.9.0
+  # petitparser 不在这里声明：全仓零 import，它是 xml / json_path 的传递依赖。
+  # 曾经声明成 ^6.0.0，结果 xml 6→7 升级时反而被自己的约束卡住
+  # （xml 7 要 petitparser ^7.0.2）。别再加回来。
   xpath_selector: ^3.0.1
   xpath_selector_html_parser: ^3.0.1
 
@@ -47,7 +49,7 @@ dependencies:
   flutter_js: ^0.8.7
   crypto: ^3.0.6
   encrypt: ^5.0.3
-  archive: ^3.6.1
+  archive: ^4.2.0
   webview_windows: ^0.4.0
   flutter_tts:
     path: third_party/flutter_tts

@@ -1,5 +1,35 @@
 # 变更记录
 
+## [1.0.42+138] - 2026-08-27
+
+### 解析依赖升级（xml 6→7、archive 3→4、json_path 0.7→0.9），并修掉 EPUB 坏章节静默变空白
+
+这一批是三个大版本跨越，都动了解析链路，所以捆成一个可回滚单元。
+
+| 包 | 版本 | 风险 |
+|---|---|---|
+| `xml` | 6.5.0 → 7.0.1 | 命名空间在解析期就地解析，带前缀的元素查找语义可能变 |
+| `archive` | 3.6.1 → 4.2.0 | `ArchiveFile.content` 由 `dynamic` 改成非空 `Uint8List` |
+| `json_path` | 0.7.6 → 0.9.0 | 被动升级，见下 |
+
+**三个包必须同时升，拆不开。** 原计划把 `json_path` 放在后面单独一批，动手才发现 `xml 7` 要求 `petitparser ^7.0.2`，而 `json_path 0.7.6` 锁死 `petitparser ^6.0.1`——两者互斥。同时 `pubspec.yaml` 里那句 `petitparser: ^6.0.0` 是全仓零 import 的直接声明，等于自己给自己设了一道卡口。删掉该声明（它本来就是 `xml` / `json_path` 的传递依赖），`json_path` 一并升到 0.9.0，约束才解开。
+
+**唯一的功能修复：EPUB 坏章节不再静默渲染成空白。**
+
+`archive 4.x` 把 `ArchiveFile.content` 从 `dynamic` 改成了 `Uint8List get content => readBytes() ?? _emptyData;`——解压失败时返回空字节而不是 null。后果是 `epub_parser.dart` 里原有的 `FormatException` 永远不会再触发，一个读不出来的章节会当成"空章节"渲染成空白页，而样式解析器的"跳过读不出的文件"会悄悄变成"解析空字符串"。两处都改用仍然可空的 `readBytes()`，把"读不出来"和"真的是空文件"重新分开。
+
+这个问题 `dart analyze` 只报成两条 always-true / always-false 的提示，测试全绿也发现不了——是照着 `archive 4.2.0` 源码逐行比对 3.6.1 才认出来的。
+
+**`xml 7` 没有破坏带前缀的元素查找**，这是整批最大的风险点。上一版（1.0.40+136）预埋的契约测试直接覆盖了 `content:encoded` 压过 `description`、`media:content` 读 url 属性这两处，升级后原样通过。顺带发现 `xml 7` 改了一句解析异常的措辞（`Missing </title>` → `Missing closing tag </title>`），项目里断言的是"返回空列表"而不是异常文本，不受影响。
+
+**`json_path` 是个非事件。** 0.8/0.9 的 CHANGELOG 只有 petitparser / SDK 版本和内部类型微调；比对 0.7.6 与 0.9.0 源码，`read()` 与 `JsonPathMatch.value` 签名字节一致，公开 API 没变。已有的 28 个 `analyze_by_jsonpath_test.dart` 测试（含通配符、过滤表达式、`&&` / `||` / `%%` 四种运算符）全部通过。
+
+**影响面核查**（改完才敢说范围）：`archive` 全仓只有 `epub_parser.dart` 一个 import，就是改掉的那个文件；`xml` 有三个 import，`epub_parser.dart` 和 `rss_service.dart` 各有契约测试覆盖，`analyze_by_jsoup.dart` 的 xml 分支需要 `isXml: true` 而全仓无调用方传它，走不到。
+
+**验证**：`dart analyze --fatal-infos lib test` 无问题；`flutter test` 922 通过 / 4 按环境跳过；`flutter build windows --debug` 成功；`test/live/` 带 `RUN_LIVE_SOURCE_TESTS=true` 跑真实网络，3 个用例全通过（含 4734 章的目录解析、发现页、多页正文、下一章）。
+
+路线图里的 ⑤D「审计 petitparser 直接依赖」已被这一批吸收——升级时它就是拦路的那道约束，声明已删除。
+
 ## [1.0.41+137] - 2026-08-27
 
 ### 依赖安全批升级，并删掉 5 个零引用的死依赖

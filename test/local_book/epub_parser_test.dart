@@ -90,7 +90,7 @@ void main() {
     epubFile = File(
       '${Directory.systemTemp.path}${Platform.pathSeparator}legado_epub_cache_key_test.epub',
     );
-    await epubFile.writeAsBytes(ZipEncoder().encode(archive)!);
+    await epubFile.writeAsBytes(ZipEncoder().encode(archive));
     cachePath = PathUtils.getEpubCachePath('local://${epubFile.path}');
     cacheMetaPath = PathUtils.getEpubCacheMetaPath('local://${epubFile.path}');
   });

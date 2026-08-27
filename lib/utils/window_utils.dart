@@ -43,31 +43,7 @@ class WindowUtils {
     }
   }
 
-  static Future<void> setWindowSize(Size size) async {
-    await windowManager.setSize(size);
-  }
-
-  static Future<void> setMinimumSize(Size size) async {
-    await windowManager.setMinimumSize(size);
-  }
-
-  static Future<void> centerWindow() async {
-    await windowManager.center();
-  }
-
-  static Future<void> setFullScreen(bool isFullScreen) async {
-    await windowManager.setFullScreen(isFullScreen);
-  }
-
-  static Future<void> setTitle(String title) async {
-    await windowManager.setTitle(title);
-  }
-
   static bool isDesktop() {
     return Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-  }
-
-  static bool isMobile() {
-    return Platform.isAndroid || Platform.isIOS;
   }
 }

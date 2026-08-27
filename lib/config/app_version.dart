@@ -3,8 +3,8 @@
 /// 修改版本时必须同步更新 `pubspec.yaml` 的 `version` 字段，并运行
 /// `test/config/app_version_test.dart`，确保打包版本和界面展示版本一致。
 abstract final class AppVersion {
-  static const String semanticVersion = '1.0.51';
-  static const int buildNumber = 147;
+  static const String semanticVersion = '1.0.52';
+  static const int buildNumber = 148;
   static const String releaseChannel = 'Stable';
 
   static const String fullVersion = '$semanticVersion+$buildNumber';

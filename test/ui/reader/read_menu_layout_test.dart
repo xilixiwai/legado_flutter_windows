@@ -15,6 +15,7 @@ import 'package:legado_windows/providers/reading_stats_provider.dart';
 import 'package:legado_windows/providers/replace_rule_provider.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/reader/read_page.dart';
+import 'package:legado_windows/ui/reader/tts_control_bar.dart';
 
 /// 阅读菜单的按钮归属回归。
 ///
@@ -143,5 +144,48 @@ void main() {
     for (final label in ['目录', '详情', '搜索', '朗读', '悬浮窗', '设置']) {
       expect(find.text(label), findsOneWidget, reason: '$label 应在底部图标行');
     }
+  });
+
+  testWidgets('朗读控制条不遮挡底部菜单', (tester) async {
+    await pumpReader(tester);
+
+    await tester.tapAt(const Offset(600, 450));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // 点「朗读」会同步把控制条打开（TTS 本身在测试环境里起不来，不影响这里）。
+    await tester.tap(find.text('朗读'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final controlBar = find.byType(TtsControlBar);
+    if (controlBar.evaluate().isEmpty) {
+      // 测试环境拿不到 TTS 引擎时控制条可能不出现，跳过而不是假装通过。
+      markTestSkipped('测试环境未能打开朗读控制条');
+      return;
+    }
+
+    // 控制条与底部菜单必须纵向分开：控制条整体位于图标行上方。
+    final controlBarRect = tester.getRect(controlBar);
+    final catalogRect = tester.getRect(find.text('目录'));
+    expect(
+      controlBarRect.bottom,
+      lessThanOrEqualTo(catalogRect.top),
+      reason: '控制条压住了底部按钮行，收起它的开关会点不到',
+    );
+  });
+
+  testWidgets('未朗读时不显示控制条开关', (tester) async {
+    await pumpReader(tester);
+
+    await tester.tapAt(const Offset(600, 450));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // 控制条开关只在朗读时有意义，不该常驻占一个位置。
+    expect(find.text('控制条'), findsNothing);
   });
 }

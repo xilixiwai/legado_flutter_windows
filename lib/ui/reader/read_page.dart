@@ -2823,23 +2823,12 @@ class _ReadPageState extends State<ReadPage> {
                 children: [
                   _buildReadView(),
                   if (_showMenu) _buildTopBar(),
-                  if (_showMenu) _buildBottomBar(),
                   // 左侧 → 按钮（菜单显示且面板未打开时）
                   if (_showMenu && !_showNavigationPanel) _buildLeftNavButton(),
                   // 规则切换加载提示
                   if (_isProcessingRules) _buildProcessingOverlay(),
-                  if (_showTtsControlBar)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: TtsControlBar(
-                        onHide: () {
-                          if (!mounted) return;
-                          setState(() => _showTtsControlBar = false);
-                        },
-                      ),
-                    ),
+                  // 朗读控制条 + 底部菜单，纵向堆叠
+                  _buildBottomArea(),
                   // 右下角进度文字（始终显示）
                   if (_pages.isNotEmpty && !_isLoading) _buildProgressText(),
                   // 导航面板覆盖层（从左侧滑出）
@@ -3237,13 +3226,35 @@ class _ReadPageState extends State<ReadPage> {
     );
   }
 
-  Widget _buildBottomBar() {
+  /// 屏幕底部区域：朗读控制条叠在底部菜单之上，两者纵向堆叠而非互相遮挡。
+  ///
+  /// 原先它们各自 `Positioned(bottom: 0)`，控制条在 Stack 里排在后面，于是
+  /// 朗读时打开菜单，控制条会盖住整行底部按钮——包括用来收起它自己的那个开关。
+  Widget _buildBottomArea() {
+    if (!_showMenu && !_showTtsControlBar) return const SizedBox.shrink();
     return Positioned(
       bottom: 0,
       left: 0,
       right: 0,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_showTtsControlBar)
+            TtsControlBar(
+              onHide: () {
+                if (!mounted) return;
+                setState(() => _showTtsControlBar = false);
+              },
+            ),
+          if (_showMenu) _buildBottomBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomBar() {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
           color: Colors.black87,
           boxShadow: [
@@ -3309,66 +3320,82 @@ class _ReadPageState extends State<ReadPage> {
             ),
             const SizedBox(height: 12),
             // 操作按钮
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildBottomButton(
-                  icon: Icons.list,
-                  label: '目录',
-                  onPressed: _openNavigationPanel,
-                ),
-                _buildBottomButton(
-                  icon: Icons.info_outline,
-                  label: '详情',
-                  onPressed: _goToBookInfo,
-                ),
-                _buildBottomButton(
-                  icon: Icons.search,
-                  label: '搜索',
-                  onPressed: () {
-                    _navSearchKeyword = ''; // 不自动搜索，让用户手动输入
-                    setState(() {
-                      _showNavigationPanel = true;
-                      _navInitialTab = 2;
-                    });
-                  },
-                ),
-                // 朗读开关：跟随 TTS 状态高亮
-                Consumer<TtsProvider>(
-                  builder: (context, tts, _) {
-                    final isPlaying =
-                        tts.state == TtsState.playing ||
-                        tts.state == TtsState.paused;
-                    return _buildBottomButton(
-                      icon: isPlaying
-                          ? Icons.volume_up
-                          : Icons.volume_up_outlined,
-                      label: isPlaying ? '停止' : '朗读',
-                      isActive: isPlaying,
-                      onPressed: isPlaying ? _stopTts : _startTts,
-                    );
-                  },
-                ),
-                // 听书悬浮窗开关：只在可见性变化时重建这一个按钮
-                ValueListenableBuilder<bool>(
-                  valueListenable: LyricsOverlayService.visibilityListenable,
-                  builder: (context, isVisible, _) => _buildBottomButton(
-                    icon: isVisible ? Icons.lyrics : Icons.lyrics_outlined,
-                    label: '悬浮窗',
-                    isActive: isVisible,
-                    onPressed: _toggleLyricsOverlay,
-                  ),
-                ),
-                _buildBottomButton(
-                  icon: Icons.text_fields,
-                  label: '设置',
-                  onPressed: _showSettingsPanel,
-                ),
-              ],
-            ),
+            _buildBottomActionRow(),
           ],
         ),
-      ),
+      );
+  }
+
+  /// 底部图标行。
+  ///
+  /// 平时六个按钮；朗读中在「停止」后面插入「控制条」开关，共七个。所有按钮都
+  /// 是 Row 的直接子节点，spaceEvenly 才能均匀分布——若把某两个包进内层 Row，
+  /// 它们会被当成一个槽位，朗读时间距就会歪。
+  Widget _buildBottomActionRow() {
+    return Consumer<TtsProvider>(
+      builder: (context, tts, _) {
+        final isPlaying =
+            tts.state == TtsState.playing || tts.state == TtsState.paused;
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _buildBottomButton(
+              icon: Icons.list,
+              label: '目录',
+              onPressed: _openNavigationPanel,
+            ),
+            _buildBottomButton(
+              icon: Icons.info_outline,
+              label: '详情',
+              onPressed: _goToBookInfo,
+            ),
+            _buildBottomButton(
+              icon: Icons.search,
+              label: '搜索',
+              onPressed: () {
+                _navSearchKeyword = ''; // 不自动搜索，让用户手动输入
+                setState(() {
+                  _showNavigationPanel = true;
+                  _navInitialTab = 2;
+                });
+              },
+            ),
+            _buildBottomButton(
+              icon: isPlaying ? Icons.volume_up : Icons.volume_up_outlined,
+              label: isPlaying ? '停止' : '朗读',
+              isActive: isPlaying,
+              onPressed: isPlaying ? _stopTts : _startTts,
+            ),
+            // 控制条自己带收起按钮，但收起后重新打开的入口原先只在「更多」菜单
+            // 里，很难找到。它只在朗读时有意义，所以不常驻。
+            if (isPlaying)
+              _buildBottomButton(
+                icon: _showTtsControlBar
+                    ? Icons.visibility
+                    : Icons.visibility_outlined,
+                label: '控制条',
+                isActive: _showTtsControlBar,
+                onPressed: () =>
+                    setState(() => _showTtsControlBar = !_showTtsControlBar),
+              ),
+            // 听书悬浮窗开关：只在可见性变化时重建这一个按钮
+            ValueListenableBuilder<bool>(
+              valueListenable: LyricsOverlayService.visibilityListenable,
+              builder: (context, isVisible, _) => _buildBottomButton(
+                icon: isVisible ? Icons.lyrics : Icons.lyrics_outlined,
+                label: '悬浮窗',
+                isActive: isVisible,
+                onPressed: _toggleLyricsOverlay,
+              ),
+            ),
+            _buildBottomButton(
+              icon: Icons.text_fields,
+              label: '设置',
+              onPressed: _showSettingsPanel,
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -4359,28 +4386,8 @@ class _ReadPageState extends State<ReadPage> {
                   );
                 },
               ),
-              Consumer<TtsProvider>(
-                builder: (context, tts, _) {
-                  if (tts.state == TtsState.stopped) {
-                    return const SizedBox.shrink();
-                  }
-                  return SwitchListTile(
-                    secondary: Icon(
-                      _showTtsControlBar
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                    ),
-                    title: const Text('显示朗读控制条'),
-                    subtitle: const Text('仅切换正文页控件，不会停止朗读'),
-                    value: _showTtsControlBar,
-                    onChanged: (value) {
-                      Navigator.pop(context);
-                      if (!mounted) return;
-                      setState(() => _showTtsControlBar = value);
-                    },
-                  );
-                },
-              ),
+              // 「显示朗读控制条」已移到底部菜单，朗读中才出现。埋在这里的话，
+              // 用控制条自带的收起按钮关掉之后就很难再找回来。
               // 听书悬浮窗的开关已移到底部菜单。这里不再重复一份：两处入口都
               // 只在菜单展开时可见，留着等于同一个开关有两个位置。
               if (_canRunCurrentChapterPayAction)

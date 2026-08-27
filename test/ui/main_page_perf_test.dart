@@ -137,6 +137,22 @@ void main() {
     expect(find.byTooltip('主菜单'), findsOneWidget);
   });
 
+  testWidgets('抽屉里点标签页会关抽屉并切页', (tester) async {
+    await pumpMainPage(tester, size: const Size(800, 600));
+
+    await tester.tap(find.byTooltip('主菜单'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(of: find.byType(Drawer), matching: find.text('书源')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.text('书源管理'), findsOneWidget);
+  });
+
   test('同一外观的主题只构建一次', () {
     expect(AppTheme.light(), same(AppTheme.light()));
     expect(AppTheme.dark(), same(AppTheme.dark()));

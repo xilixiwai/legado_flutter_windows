@@ -1,5 +1,40 @@
 # 变更记录
 
+## [1.0.41+137] - 2026-08-27
+
+### 依赖安全批升级，并删掉 5 个零引用的死依赖
+
+用户无可感知变化，纯依赖治理。
+
+**升级**（都在原有 caret 约束内，只动 `pubspec.lock`）：
+
+| 包 | 版本 | 说明 |
+|---|---|---|
+| `dio` | 5.10.0 → 5.11.0 | 新增 QUERY 方法 + 3 个修复 |
+| `drift` | 2.34.1 → 2.34.3 | 两处修复都是 Web 端（OPFS / IndexedDB），本项目 Windows-only 不涉及 |
+| `drift_dev` | 2.34.3 → 2.34.5 | 与 `drift` 同批 |
+| `lucide_icons_flutter` | 3.1.15 → 3.1.17 | 图标集 |
+| `json_serializable` | 6.14.0 → 6.14.1 | 代码生成器 |
+
+`drift` 升级后重跑 `build_runner`，**23788 行的 `app_database.g.dart` 字节级完全一致**（md5 未变），全仓 777 个生成产物无一处改动。
+
+**删除 5 个零引用依赖**：`cookie_jar`、`dio_cookie_manager`、`intl`、`convert`、`json5`。
+
+原计划这一批是"升级 shimmer 和 uuid"，动手时才发现这两个包全仓零 import——升级一个没人调用的包没有意义。顺着查下去，一共 7 个直接依赖是死的（含这两个）。为此写了 `scripts/audit_unused_deps.sh` 做一次性排查，避免以后一批一批地绊倒。
+
+逐个的确认依据：
+
+- **`cookie_jar` / `dio_cookie_manager`** — Cookie 是手写管理的：`lib/model/dio_helper.dart` 的 `InterceptorsWrapper` 负责注入请求头，`SourceCookieStore` 负责存取。这两个包从未被 import。
+- **`uuid`** — 全仓唯一的 UUID 生成在 QuickJS 沙箱里，`lib/analyzer/js_extensions.dart:185` 用 JS 手写，走不到 Dart 包。
+- **`intl`** — 没有 `DateFormat` / `NumberFormat` / `Intl.` 的任何调用，也没有 `l10n.yaml` 和 `.arb` 文件，`flutter gen-l10n` 用不上它。`flutter_localizations` 会把它作为传递依赖带进来，删掉直接声明不影响。
+- **`convert`** — 代码里的 `hex` 全是局部变量名，不是 `package:convert` 的 hex codec。实际只用到 `dart:convert`（SDK 库，不是这个包）。
+- **`json5`** — 零引用。
+- **`shimmer`** — 零引用。
+
+删的是 `pubspec.yaml` 里的**直接声明**。`intl`、`convert`、`uuid` 仍作为传递依赖存在于 `pubspec.lock`，别的包需要它们；变的只是"本项目是否主动声明要用"。
+
+**验证方式**：除了 `dart analyze` 0 issue + 922 项测试通过，这一批额外跑了 `flutter build windows`。删依赖这种改动，测试全绿不足以证明安全——测试跑的是 Dart 侧，而插件依赖可能在构建期才暴露缺失。构建通过才是真正的证据。
+
 ## [1.0.40+136] - 2026-08-27
 
 ### 补 EPUB / RSS 解析的行为契约测试，为 xml 6→7、archive 3→4 升级做准备

@@ -72,7 +72,14 @@ dart run build_runner build --delete-conflicting-outputs
 
 # 仅分析单个文件
 dart analyze lib/path/to/file.dart
+
+# 审计零引用的直接依赖（加依赖前后都值得跑一次）
+sh scripts/audit_unused_deps.sh
 ```
+
+**加新依赖前先确认现有的能不能做到。** 项目历史上攒过 9 个零引用的直接依赖（`flutter_riverpod`、`google_fonts`、`shimmer`、`uuid`、`cookie_jar`、`dio_cookie_manager`、`json5`、`intl`、`convert`），都是"先加上以后可能用"留下的。`scripts/audit_unused_deps.sh` 能列出当前零 import 的直接依赖，但输出只是线索——原生插件、代码生成器、lint 规则集本来就不会被 import，每条都要人工确认再动手。
+
+**删依赖后必须跑 `flutter build windows`**，`flutter test` 全绿不足以证明安全：测试只覆盖 Dart 侧，插件类依赖可能只在构建期才暴露缺失。
 
 ## 开发规范
 

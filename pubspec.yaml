@@ -1,7 +1,7 @@
 name: legado_windows
 description: "Legado 阅读3.0 Windows 桌面版"
 publish_to: 'none'
-version: 1.0.40+136
+version: 1.0.41+137
 
 environment:
   sdk: ^3.12.0
@@ -18,9 +18,9 @@ dependencies:
   path: ^1.9.0
 
   # === 网络 ===
+  # Cookie 由 lib/model/dio_helper.dart 的拦截器 + SourceCookieStore 手写管理，
+  # 没有用 cookie_jar / dio_cookie_manager，别再加回来。
   dio: ^5.7.0
-  cookie_jar: ^4.0.0
-  dio_cookie_manager: ^3.1.0
 
   # === 解析引擎 ===
   html: ^0.15.4
@@ -36,21 +36,17 @@ dependencies:
 
   # === UI ===
   cached_network_image: ^3.4.0
-  shimmer: ^3.0.0
   lucide_icons_flutter: ^3.1.15
 
   # === 工具 ===
   json_annotation: ^4.9.0
   collection: ^1.19.0
-  intl: ^0.20.2
   shared_preferences: ^2.3.0
   file_picker: ^8.1.0
   url_launcher: ^6.3.0
-  uuid: ^4.5.0
   flutter_js: ^0.8.7
   crypto: ^3.0.6
   encrypt: ^5.0.3
-  convert: ^3.1.1
   archive: ^3.6.1
   webview_windows: ^0.4.0
   flutter_tts:
@@ -60,7 +56,6 @@ dependencies:
   win32: ^5.15.0
   ffi: ^2.2.0
   charset: ^2.0.1
-  json5: ^0.8.2
 
 dev_dependencies:
   flutter_test:

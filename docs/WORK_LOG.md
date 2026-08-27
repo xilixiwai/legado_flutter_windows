@@ -102,8 +102,10 @@
 ③ pre-push hook（scripts/ 内 + 安装脚本）      已完成 1.0.39+135
 ④ 补 EPUB / RSS 解析测试        已完成 1.0.40+136（⑤B 的前置条件）
 ⑤ 依赖升级，按可回滚单元：
-   A. 安全批  dio / dio_cookie_manager / drift + drift_dev / uuid /
-             lucide_icons_flutter / json_serializable / shimmer
+   A. 安全批  已完成 1.0.41+137
+             实际做的：升 dio / drift + drift_dev / lucide_icons_flutter /
+             json_serializable；删 5 个零引用依赖。
+             原计划里的 shimmer、uuid 是死依赖，删而非升。
    B. 解析批  xml 6→7 + archive 3→4、json_path 0.7→0.9
    C. 平台批  file_picker 8→12 + win32 5→6 + window_manager 0.4→0.5
    D. 声明位  审计 petitparser direct dependency
@@ -196,6 +198,25 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.41+137 — 2026-08-27 — ⑤A 安全批：升 5 个包，删 5 个死依赖
+
+**这一批的计划被现实改写了，后续别按原计划复述。** 原定"升级 shimmer 和 uuid"，动手才发现两个包全仓零 import。升级一个没人调用的包等于零收益还要承担回归风险，所以改成删除。
+
+顺着查了全部直接依赖，这一批查出 7 个死依赖；加上前面 1.0.38+134 删的 `flutter_riverpod`、`google_fonts`，项目累计攒过 9 个零引用的直接声明。新增 `scripts/audit_unused_deps.sh` 做排查，避免以后一批一批地绊倒——脚本输出只是线索，原生插件、代码生成器、lint 规则集都会零 import，每条仍要人工确认。
+
+**`drift` 升级的关键结论**：2.34.1 → 2.34.3 的两处修复都在 Web 端（OPFS 锁、IndexedDB 刷写），Windows-only 项目不涉及。重跑 `build_runner` 后 `app_database.g.dart` **字节级完全一致**（md5 `812490e5...` 未变），777 个生成产物无一处改动。所以这次没有"生成文件 diff 要审"的问题；下次升 drift 若 md5 变了，那才需要逐段看。
+
+**几个当时的判断依据，别重新推翻**：
+
+- `uuid` 看似该保留（项目里确实要生成 ID），但全仓唯一的 UUID 生成在 QuickJS 沙箱里，`lib/analyzer/js_extensions.dart:185` 用 JS 手写的，走不到 Dart 包。
+- `cookie_jar` / `dio_cookie_manager` 看似该保留（`BookSource.enabledCookieJar` 字段还在用），但 Cookie 是手写管理的：`lib/model/dio_helper.dart` 的 `InterceptorsWrapper` 注入请求头，`SourceCookieStore` 负责存取。那个字段只是控制手写逻辑的开关，与包无关。
+- `convert` 的迷惑点在于代码里满是 `hex` —— 全是局部变量名，不是 `package:convert` 的 hex codec。实际用的是 SDK 的 `dart:convert`，同名不同物。
+- `intl` 由 `flutter_localizations` 作为传递依赖带入，没有 `l10n.yaml` 和 `.arb`，`gen-l10n` 用不上。删的只是直接声明。
+
+**`dio` 5.11.0 的三个修复都确认过不涉及本项目**：`responseDecoder` / 自定义 `Transformer` 全仓零使用；唯一的拦截器是 `DioHelper` 的 `InterceptorsWrapper`，`_waitForInterval()` 每次调用新建一个不会失败的 Future，不存在"拦截器共享失败 Future"的场景。`dio_cookie_manager` 3.5.0 那个"caller-provided cookie 去重"修复本来是这批里唯一真正相关的，但包本身已被删掉。
+
+**删依赖必须跑 `flutter build windows`。** 测试全绿不足以证明安全：测试跑的是 Dart 侧，插件类依赖可能只在构建期暴露缺失。这一批构建通过（Debug，29.6 秒）。
 
 ### 1.0.40+136 — 2026-08-27 — 补 EPUB / RSS 解析契约测试
 

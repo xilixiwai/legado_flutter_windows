@@ -203,14 +203,14 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
   /// 从文件导入规则
   Future<void> _importRulesFromFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['json'],
         dialogTitle: '选择规则 JSON 文件',
       );
-      if (result == null || result.files.isEmpty) return;
+      if (picked == null || picked.path == null) return;
 
-      final file = File(result.files.first.path!);
+      final file = File(picked.path!);
       final jsonText = await file.readAsString();
       await _processImportJson(jsonText);
     } catch (e) {
@@ -304,22 +304,25 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
 
       final jsonString = const JsonEncoder.withIndent('  ').convert(jsonList);
 
-      // 选择保存位置
-      final outputPath = await FilePicker.platform.saveFile(
+      // 选择保存位置。file_picker 12 起 saveFile 的 bytes 必填、且由它负责落盘。
+      final savedUri = await FilePicker.saveFile(
         dialogTitle: '导出章节规则',
         fileName: 'chapter_rules_${DateTime.now().millisecondsSinceEpoch}.json',
+        bytes: utf8.encode(jsonString),
+        mimeType: 'application/json',
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
 
-      if (outputPath == null) return;
-
-      final file = File(outputPath);
-      await file.writeAsString(jsonString);
+      if (savedUri == null) return;
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已导出 ${rules.length} 条规则到: $outputPath')),
+          SnackBar(
+            content: Text(
+              '已导出 ${rules.length} 条规则到: ${savedUri.toFilePath()}',
+            ),
+          ),
         );
       }
     } catch (e) {

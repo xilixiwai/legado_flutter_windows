@@ -109,8 +109,11 @@
    B. 解析批  已完成 1.0.42+138
              xml 6→7 + archive 3→4 + json_path 0.7→0.9 + 删 petitparser 声明。
              json_path 原计划单独一批，实际拆不开（见下「⑤B 的实际结果」）。
-   C. 平台批  file_picker 8→12 + win32 5→6 + window_manager 0.4→0.5
+   C. 平台批  代码已完成 1.0.43+139，手动验收 12 条待真人点
+             file_picker 8→12 + win32 5→6 + window_manager 0.4→0.5。
+             file_picker 12 是联邦插件，Windows 实现自带 win32 ^6.3.0，三个包锁在一起。
    D. 声明位  已由 ⑤B 吸收——petitparser 声明就是卡住 xml 7 的那道约束，已删除。
+⑤.5 RSS 1.0 / RDF 解析修复（我定的，不折进升级批；见下）
 ⑥ webview_windows fork 文档
 ⑦ read_page 重构
 ```
@@ -174,6 +177,94 @@
 
 **RSS 1.0 / RDF 那条现状仍未修**（升级不涉及它）。要不要修是留给用户的独立决定。
 
+#### ⑤C 平台批开工前必读（2026-08-27，动 pubspec 之前写的）
+
+**这一批不是版本升级，是两次 API 迁移。** 开工前把三个包的源码对完，结论如下——`file_picker` 和 `win32` 都是整套 API 重做，`window_manager` 才是普通升级。
+
+**验收清单（无法自动化，必须真人点一遍；改完逐条打勾）**
+
+> 改完复核：18 条里有 6 条事后用程序确认掉了（第 1 条量了几何、第 5 条走不到、另外 4 条见「⑤C 的实际结果」）。**剩 12 条要真人点：7–16 全部 + 17、18。**
+
+窗口（`lib/utils/window_utils.dart`，`window_manager`）：
+
+1. ~~启动后窗口居中、尺寸 1200×800、标题「Legado 阅读」~~ —— 已用 Win32 `GetWindowRect` 量过，并和 0.4.3 重编译后的结果逐字节对齐，见下
+2. 最小化 → 还原
+3. 最大化 → 还原
+4. 手动拖拽缩放，**拖到比 800×600 更小时应被挡住**（0.5.0 修了 release 模式下最小尺寸失效，这里现有一处显示后再设一次的兜底，先别删）
+5. ~~全屏切换进出~~ —— **走不到**：`WindowUtils.setFullScreen` 全仓零调用方，界面上没有入口，0.5 重写的 `SetFullScreen` C++ 触发不了
+6. 关闭窗口，进程真的退出
+
+文件（`file_picker`，11 个调用点）：
+
+7. 书架 → 导入本地书（多选 txt + epub），选 2 个文件都进书架
+8. 书架 → 导入书籍文件夹（`getDirectoryPath`），扫描出书
+9. 设置 → 备份数据，**注意新行为：现在先收集全库数据再弹框，点了按钮到弹框之间会有一段延迟**
+10. 设置 → 恢复数据，选上一步的 json，重启后数据在
+11. 设置 → 阅读背景图（单选图片）
+12. 阅读页 → 背景图设置里的选图入口（`read_page.dart:5415`）
+13. 书源管理 → 导入 json 书源（这处原来用 `withData: true` 读字节，改成了 `readAsBytes()`）
+14. 章节规则设置 → 导入规则 json
+15. 章节规则设置 → 导出规则 json，文件真的写出且内容完整
+16. 任意一个对话框里点「取消」，不报错、不留空文件
+
+朗读悬浮窗（`lib/ui/reader/lyrics_overlay.dart`，`win32`）：
+
+17. 开启听书悬浮窗，歌词正常滚动（这条走命名管道，`CreateFile` / `WriteFile` 全部改过签名）
+18. 关闭悬浮窗，子进程退出无残留
+
+**`file_picker` 8→12 的五处破坏性改动，全部命中本项目**
+
+- `FilePickerResult` 被删除。`pickFiles()` 直接返回 `List<PlatformFile>`，取消时返回**空列表而不是 null**，没有 `.files` / `.count` / `.isSinglePick` 包装了。
+- `FilePicker.platform.x` 改成静态 `FilePicker.x`（这是 11.0.0 的改动）。11 个调用点全中。
+- `allowMultiple` 默认变 `true` 且已废弃，单选改用 `pickFile()`（返回 `PlatformFile?`）。
+- `saveFile()` 的 `fileName` 和 `bytes` **变成必填**，返回 `Future<Uri?>` 而不是 `String?`，而且**它自己负责写文件**。
+- `withData` 废弃 → `PlatformFile.readAsBytes()`。
+
+**`saveFile` 这条带来一处真实的行为变化，不是纯重构。** 原来是「弹框拿路径 → 收集数据 → 自己写文件」，`bytes` 必填之下只能反转成「收集数据 → 弹框 → 由它写」。后果：点备份到弹框之间多了一段收集全库数据的延迟；用户取消时这份收集白做。没有别的写法，已列进验收清单第 9 条。
+
+`.extension` / `lockParentWindow` / `withReadStream` / `FilePickerResult` 类型标注全仓都没用到，迁移面比最坏情况小。
+
+**`win32` 5→6 是整个 API 的重新设计**，但本项目只有 `lyrics_overlay.dart` 一个 import，实际只用命名管道那几个：
+
+- `CreateFile` 返回 `Win32Result<HANDLE>`，用 `final Win32Result(value: h, :error) = CreateFile(...)` 解构。
+- `WriteFile` / `CloseHandle` 返回 `Win32Result<bool>`，`success == 0` 的判断要改成 `!success`。
+- `GetLastError()` 不用单独调了，错误码在 `Win32Result.error` 里，而且是在原生侧原子捕获的，比事后再查更可靠。
+- 句柄是扩展类型，判无效用 `handle.isValid` 而不是 `== INVALID_HANDLE_VALUE`。
+- 枚举参数变扩展类型：`0` → `FILE_SHARE_NONE`，`NULL`（hTemplateFile）→ `null`。
+
+**`window_manager` 0.4→0.5 是这批唯一的普通升级。** `window_utils.dart` 用到的 9 个 API 签名全部未变。0.5.0 有两条 Windows 修复正好对着本项目：release 模式最小尺寸失效、全屏改用 frameless 实现。第 4 条验收专门盯这个。
+
+#### ⑤C 的实际结果（1.0.43+139，2026-08-27）
+
+预判基本成立，三处要记下来。
+
+**一、「无法自动化」这句话下得太早了。** 开工前把 18 条全归到手动，实际做完发现 6 条可以用程序验掉：
+
+| 原验收条 | 怎么验掉的 |
+|---|---|
+| 1 窗口几何 | Win32 `GetWindowRect` 直接量：`1200x800` 物理、`POS=253,109`、居中偏移 `0,-24`。再 stash 掉本批改动、退回 0.4.3 重新编译、同一探针再量一次——**逐字节相同** |
+| 5 全屏切换 | `WindowUtils.setFullScreen` 全仓零调用方，界面上根本没入口 |
+| 联邦插件注册 | `windows_file_picker` 是 `dartPluginClass` 纯 Dart 插件，正确位置在 `.dart_tool/flutter_build/dart_plugin_registrant.dart` 的 `Platform.isWindows` 分支，不在 `generated_plugin_registrant.cc` |
+| `path` 会不会是 null | 源码链：`path` = `uri.scheme == 'file' ? uri.toFilePath() : null`，Windows 侧每个结果都过 `WindowsPlatformFile.fromPath()` → `Uri.file(path, windows: true)`，scheme 恒为 `file` |
+| `saveFile` 到底谁写盘 | `windows_file_picker` 里是 `File(savedFilePath).writeAsBytes(bytes)`，所以手写的 `writeAsString` 必须删，留着会写第二遍 |
+| 启动是否活着 | 跑起来 20 秒不退，首帧 600ms，日志无插件注册报错 |
+
+`path` 那条是真有杀伤力的：`main.dart` 和 `local_book_import_service.dart` 都写着 `.where((f) => f.path != null)`，一旦返回 null 就是**静默丢掉全部导入文件**，不报错。
+
+**二、A/B 实测顺带量出一个既有缺陷，但不在这批范围里。** 150% DPI 下 `WindowOptions.size` 落成了物理像素——实际逻辑尺寸只有 800×533，比 `minimumSize` 的 800×600 还小。原因是 `waitUntilReadyToShow` 执行时首帧还没出，`window.devicePixelRatio` 读到 1.0。**0.4.3 和 0.5.2 表现完全一致**，所以不是升级引入的，也不该塞进升级批里改。
+
+**三、`WindowUtils` 有五个方法零调用方**：`setFullScreen` / `setWindowSize` / `setMinimumSize` / `centerWindow` / `setTitle`。只有 `initWindow` 和 `isDesktop` 在用。这批不顺手删——升级批里夹删代码，回滚时说不清是哪一半的锅。留给 ⑦。
+
+**方法上和 ⑤B 一致，而且这次是这批的主力手段**：跨大版本升级时把变更包里被项目直接调用的 API 拉出源码对一遍。这批 `file_picker` 完全没有自动化测试覆盖（原生对话框），CHANGELOG 也不会告诉你 `PlatformFile.path` 的实现细节——`saveFile` 谁写盘、`path` 会不会是 null，两条都是读源码读出来的，都直接决定了代码怎么写。
+
+#### ⑤.5 RSS 1.0 / RDF：为什么单独一版
+
+⑤B 收尾时发现的，不是升级引入的既有缺陷：RSS 1.0（RDF）里 `<item>` 是 `<channel>` 的**兄弟节点**，而 `_parseRss`（`lib/model/rss_service.dart:71`）只在 channel 内部找 item，所以 `:51` 那条 `rdf` 根分支实际是死代码，真实 RDF 源会解析出 0 篇文章。
+
+`test/model/rss_xml_contract_test.dart` 里有一个契约测试把「0 篇」这个现状钉住了——④ 写的时候是当现状测试写的，修的时候要把它翻成期望测试。
+
+**这条我定了要修，也定了不折进 ⑤C。** 改动小且只落在 `rss_service.dart`，但它是功能修复，混进依赖升级批就毁掉了「可回滚单元」这个前提——回滚依赖时会连功能修复一起滚掉。路线图不重排，插在 ⑤C 之后、⑥ 之前。
+
 #### 阅读器测试为什么不在 ⑦ 之前做
 
 曾考虑在重构前先补一批"用户可观察行为"测试当安全网（加载章节 → 显示正文、切章 → 页码重置、启动 TTS → 从当前位置开始）。**这个方案被否决**，两条理由：
@@ -218,6 +309,18 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.43+139 — 2026-08-27 — ⑤C 平台批：file_picker 8→12 + win32 5→6 + window_manager 0.4→0.5
+
+**代码已完成，验收未完成。** 12 条手动验收（文件对话框 10 条 + 朗读悬浮窗 2 条）需要真人点，清单在上面「⑤C 平台批开工前必读」里，逐条打勾。过程结论在「⑤C 的实际结果」那一节。
+
+一句话摘要：三个包锁在一起（`file_picker 12` 联邦化，Windows 实现自带 `win32 ^6.3.0`），11 个 `file_picker` 调用点 + 1 个 `win32` 文件全部迁移，`window_manager` 一行没改。唯一的用户可感知变化是备份数据的等待时机反转——`saveFile` 的 `bytes` 必填迫使「收集数据 → 弹框」，没有别的写法。
+
+**开工前把 18 条验收全归成手动，是判断失误。** 做完发现 6 条能用程序验掉，包括最要紧的那条：`PlatformFile.path` 若在 Windows 返回 null，两处 `.where((f) => f.path != null)` 会静默丢掉全部导入文件。这条靠读源码链确认恒非 null，不用等人点。**教训是先问「这条能不能用程序验」再往手动清单里塞**，不然真人时间浪费在能自动化的部分，反而挤掉真正只能人工的部分。
+
+**A/B 重编译值得当常规手段。** 把本批改动 stash 掉、退回 0.4.3 重新编译、用同一个 Win32 探针再量一次窗口几何，拿到逐字节相同的结果——这比读 diff 断言"没变"硬得多，成本大约两分钟一轮。顺带量出一个既有缺陷（150% DPI 下 `WindowOptions.size` 落成物理像素），因为两个版本都一样，确认了不是这批的锅，也就不该在这批改。
+
+**验证**：analyze `--fatal-infos lib` 干净；`flutter test` 922 / 4 跳过；`flutter build windows --debug` 成功——**这批的 build 比平时重要**，联邦插件只在构建期注册，analyze 和 test 都发现不了注册失败。
 
 ### 1.0.42+138 — 2026-08-27 — ⑤B 解析批：xml 6→7 + archive 3→4 + json_path 0.7→0.9
 

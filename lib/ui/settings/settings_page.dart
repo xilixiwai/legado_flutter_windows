@@ -207,14 +207,14 @@ class _SettingsPageState extends State<SettingsPage> {
                       : '无',
                 ),
                 onTap: () async {
-                  final result = await FilePicker.platform.pickFiles(
+                  final picked = await FilePicker.pickFile(
                     type: FileType.custom,
                     allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
                   );
                   if (!context.mounted) return;
-                  if (result != null && result.files.single.path != null) {
+                  if (picked?.path != null) {
                     context.read<ReadConfigProvider>().setBackgroundImagePath(
-                      result.files.single.path,
+                      picked!.path,
                     );
                   }
                 },

@@ -1,7 +1,7 @@
 name: legado_windows
 description: "Legado 阅读3.0 Windows 桌面版"
 publish_to: 'none'
-version: 1.0.42+138
+version: 1.0.43+139
 
 environment:
   sdk: ^3.12.0
@@ -44,7 +44,7 @@ dependencies:
   json_annotation: ^4.9.0
   collection: ^1.19.0
   shared_preferences: ^2.3.0
-  file_picker: ^8.1.0
+  file_picker: ^12.1.1
   url_launcher: ^6.3.0
   flutter_js: ^0.8.7
   crypto: ^3.0.6
@@ -54,8 +54,8 @@ dependencies:
   flutter_tts:
     path: third_party/flutter_tts
   audioplayers: ^6.1.0
-  window_manager: ^0.4.3
-  win32: ^5.15.0
+  window_manager: ^0.5.2
+  win32: ^6.4.0
   ffi: ^2.2.0
   charset: ^2.0.1
 

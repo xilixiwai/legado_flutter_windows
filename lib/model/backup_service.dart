@@ -10,19 +10,23 @@ class BackupService {
   /// 备份所有数据到用户选择的文件
   static Future<bool> backupData(AppDatabase db) async {
     try {
-      final outputFile = await FilePicker.platform.saveFile(
+      // file_picker 12 起 saveFile 的 bytes 必填、且由它负责落盘，
+      // 所以必须先收集数据再弹框——顺序和 8.x 相反。
+      // 代价是点了备份到弹出对话框之间会等一段收集时间，用户取消则这份收集白做。
+      final data = await _collectAllData(db);
+      final bytes = utf8.encode(json.encode(data, toEncodable: _toEncodable));
+
+      final savedUri = await FilePicker.saveFile(
         dialogTitle: '选择备份保存位置',
         fileName: 'legado_backup_${DateTime.now().millisecondsSinceEpoch}.json',
+        bytes: bytes,
+        mimeType: 'application/json',
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
-      if (outputFile == null) return false;
+      if (savedUri == null) return false;
 
-      final data = await _collectAllData(db);
-      final file = File(outputFile);
-      await file.writeAsString(json.encode(data, toEncodable: _toEncodable));
-
-      LogHelper.info('数据备份完成: $outputFile');
+      LogHelper.info('数据备份完成: ${savedUri.toFilePath()}');
       return true;
     } catch (e) {
       LogHelper.error('备份失败', error: e);
@@ -33,18 +37,16 @@ class BackupService {
   /// 从用户选择的文件恢复数据
   static Future<String> restoreData(AppDatabase db) async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFile(
         dialogTitle: '选择备份文件',
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
-      if (result == null ||
-          result.files.isEmpty ||
-          result.files.first.path == null) {
+      if (picked == null || picked.path == null) {
         return '已取消';
       }
 
-      final file = File(result.files.first.path!);
+      final file = File(picked.path!);
       final jsonStr = await file.readAsString();
       final data = json.decode(jsonStr) as Map<String, dynamic>;
 

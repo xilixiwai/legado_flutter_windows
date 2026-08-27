@@ -5412,11 +5412,11 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   }
 
   Future<void> _pickBackgroundImage() async {
-    final result = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
     );
-    final path = result?.files.single.path;
+    final path = picked?.path;
     if (!mounted || path == null || path.trim().isEmpty) return;
     await context.read<ReadConfigProvider>().addBackgroundImagePreset(path);
     if (!mounted) return;

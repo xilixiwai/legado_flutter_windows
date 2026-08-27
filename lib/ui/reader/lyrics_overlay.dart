@@ -210,22 +210,24 @@ void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
   for (var attempt = 0; attempt < 100; attempt++) {
     final name = pipePath.toNativeUtf16();
     try {
+      // win32 6 起 CreateFile 返回 Win32Result<HANDLE>，句柄在 .value 里；
+      // 枚举参数是扩展类型（0 → FILE_SHARE_NONE，NULL → null）。
       handle = CreateFile(
-        name,
+        PCWSTR(name),
         GENERIC_READ | GENERIC_WRITE,
-        0,
+        FILE_SHARE_NONE,
         nullptr,
         OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL,
-        NULL,
-      );
+        null,
+      ).value;
     } finally {
       calloc.free(name);
     }
-    if (handle != INVALID_HANDLE_VALUE) break;
+    if (handle.isValid) break;
     sleep(const Duration(milliseconds: 50));
   }
-  if (handle == INVALID_HANDLE_VALUE) {
+  if (!handle.isValid) {
     bootstrap.statusPort.send(
       const _NativeOverlayPipeFailure(
         'Native overlay pipe connection timed out.',
@@ -247,10 +249,14 @@ void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
     final written = calloc<Uint32>();
     try {
       buffer.asTypedList(bytes.length).setAll(0, bytes);
-      final success = WriteFile(handle, buffer, bytes.length, written, nullptr);
-      if (success == 0 || written.value != bytes.length) {
+      // win32 6 起 WriteFile 返回 Win32Result<bool>，错误码在 .error 里，
+      // 由原生侧原子捕获，比事后再调 GetLastError() 可靠。
+      final result = WriteFile(handle, buffer, bytes.length, written, nullptr);
+      if (!result.value || written.value != bytes.length) {
         bootstrap.statusPort.send(
-          _NativeOverlayPipeFailure('WriteFile pipe failed: ${GetLastError()}'),
+          _NativeOverlayPipeFailure(
+            'WriteFile pipe failed: ${result.error}',
+          ),
         );
       }
     } finally {

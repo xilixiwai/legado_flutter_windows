@@ -22,18 +22,17 @@ class LocalBookImportService {
     LogHelper.info('开始选择本地书籍文件');
 
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['txt', 'epub'],
-        allowMultiple: false,
       );
 
-      if (result == null || result.files.isEmpty) {
+      if (picked == null || picked.path == null) {
         LogHelper.debug('用户取消选择文件');
         return null;
       }
 
-      final file = File(result.files.first.path!);
+      final file = File(picked.path!);
       return await addBookFromFile(file);
     } catch (e, stackTrace) {
       LogHelper.error('选择文件失败', error: e, stackTrace: stackTrace);
@@ -45,16 +44,15 @@ class LocalBookImportService {
   Future<List<File>> pickMultipleFiles() async {
     LogHelper.info('开始多选本地书籍文件');
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['txt', 'epub'],
-        allowMultiple: true,
       );
-      if (result == null || result.files.isEmpty) {
+      if (picked.isEmpty) {
         LogHelper.debug('用户取消选择文件');
         return [];
       }
-      return result.files
+      return picked
           .where((f) => f.path != null)
           .map((f) => File(f.path!))
           .toList();

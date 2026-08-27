@@ -1,5 +1,39 @@
 # 变更记录
 
+## [1.0.43+139] - 2026-08-27
+
+### 平台依赖升级（file_picker 8→12、win32 5→6、window_manager 0.4→0.5）
+
+这一批**不是版本升级，是两次 API 迁移**：`file_picker` 和 `win32` 都把整套 API 重做了，`window_manager` 才是普通升级。三个包必须同时动——`file_picker 12` 拆成了联邦插件，Windows 实现 `windows_file_picker 1.0.2` 自己依赖 `win32 ^6.3.0`。
+
+| 包 | 版本 | 性质 |
+|---|---|---|
+| `file_picker` | 8.3.7 → 12.1.1 | 联邦化 + 整套 API 重做，11 个调用点全中 |
+| `win32` | 5.15.0 → 6.4.0 | `Win32Result` 包装 + 句柄/枚举改扩展类型 |
+| `window_manager` | 0.4.3 → 0.5.2 | 普通升级，9 个用到的 API 签名全未变 |
+
+**一处真实的行为变化：备份数据的等待时机变了。** `saveFile()` 的 `bytes` 变成必填、且由它负责落盘，原来的「弹框拿路径 → 收集数据 → 自己写文件」只能反转成「收集数据 → 弹框 → 由它写」。所以现在点了「备份数据」到对话框弹出之间会有一段收集全库数据的延迟，用户在对话框上取消则这份收集白做。没有别的写法。`txt_toc_rule_settings_page.dart` 的导出同理，两处手写的 `writeAsString` 都已删掉——留着会写第二遍。
+
+**`file_picker` 的迁移细节**：`FilePickerResult` 被删除，`pickFiles()` 直接返回 `List<PlatformFile>`，**取消时是空列表而不是 null**；单选改用新的 `pickFile()`（返回 `PlatformFile?`）；`FilePicker.platform.x` 改成静态 `FilePicker.x`；`withData: true` 废弃，`book_source_page.dart` 改成 `readAsBytes()`（顺带删掉了那个文件里因此失去最后一个用处的 `dart:io` import）。
+
+**`win32` 的迁移只落在 `lyrics_overlay.dart` 一个文件**（全仓唯一的 import），改的是听书悬浮窗那条命名管道：`CreateFile` 返回 `Win32Result<HANDLE>`，句柄取 `.value`、判无效用 `handle.isValid`；`WriteFile` 返回 `Win32Result<bool>`，错误码从 `GetLastError()` 改成 `result.error`——由原生侧原子捕获，比事后再查可靠；`0` → `FILE_SHARE_NONE`、`NULL` → `null`（枚举和句柄都成了扩展类型）。
+
+**`window_manager` 一行代码都没改。** 但它的 C++ 侧 `SetFullScreen` 在 0.5 里重写了（改 frameless 实现、去掉 `SC_MAXIMIZE`）——本项目走不到：`WindowUtils.setFullScreen` / `setWindowSize` / `setMinimumSize` / `centerWindow` / `setTitle` 五个方法**全仓零调用方**，只有 `initWindow` 和 `isDesktop` 在用。这批不顺手删，等 ⑦ 一起清。
+
+### 这次能自动验证到什么程度
+
+`file_picker` 涉及原生对话框，没有自动化测试覆盖，所以升级前先把 18 条手动验收清单写进了 `docs/WORK_LOG.md`。在交给人点之前，能用程序确认的都确认了：
+
+- **联邦插件真的注册上了**。`windows_file_picker` 是纯 Dart 插件（`dartPluginClass`），不出现在 `generated_plugin_registrant.cc` 里是正常的——它在 `.dart_tool/flutter_build/dart_plugin_registrant.dart` 的 `Platform.isWindows` 分支里，已确认 `FilePickerWindows.registerWith()` 在列。
+- **`PlatformFile.path` 在 Windows 上不会是 null**。这条很要紧：`main.dart` 和 `local_book_import_service.dart` 都有 `.where((f) => f.path != null)`，真返回 null 就会静默丢掉全部导入文件。读了源码——`path` 的实现是 `uri.scheme == 'file' ? uri.toFilePath() : null`，而 Windows 侧每个结果都过 `WindowsPlatformFile.fromPath()` → `Uri.file(path, windows: true)`，scheme 恒为 `file`。
+- **`saveFile` 确实自己写盘**：`windows_file_picker` 里是 `File(savedFilePath).writeAsBytes(bytes)`，删掉手写 write 是对的。
+- **启动烟测**：跑起来 20 秒不退，首帧 600ms，日志无插件注册报错。
+- **窗口几何 A/B 实测**：Win32 `GetWindowRect` 量出 `1200x800` 物理 / `POS=253,109` / 居中偏移 `0,-24`。回退到 0.4.3 重新编译再量，**结果逐字节相同**，所以 0.5 没有改变窗口表现。（顺带量出来一个既有问题：150% DPI 下 `WindowOptions.size` 落成了物理像素，实际逻辑尺寸只有 800×533，比 `minimumSize` 的 800×600 还小——`waitUntilReadyToShow` 时 `devicePixelRatio` 还是 1.0。两个版本都这样，不是这批引入的，也不在这批的范围里。）
+
+**剩下必须真人点的**：文件对话框 10 条、朗读悬浮窗 2 条、窗口最小化/最大化/拖拽缩放/关闭退出 4 条。清单在 `docs/WORK_LOG.md` 的「⑤C 平台批开工前必读」里。
+
+**验证**：`dart analyze --fatal-infos lib` 无问题；`flutter test` 922 通过 / 4 按环境跳过；`flutter build windows --debug` 成功（这批格外要紧，联邦插件只在构建期注册）。
+
 ## [1.0.42+138] - 2026-08-27
 
 ### 解析依赖升级（xml 6→7、archive 3→4、json_path 0.7→0.9），并修掉 EPUB 坏章节静默变空白

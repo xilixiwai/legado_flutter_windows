@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -493,18 +492,15 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   Future<({String name, String content})?> _pickBookSourceJsonFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      // file_picker 12 起 withData 已废弃，改用 readAsBytes() 按需读取。
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['json'],
-        withData: true,
       );
-      if (result == null || result.files.isEmpty) return null;
+      if (file == null) return null;
 
-      final file = result.files.single;
-      final bytes = file.bytes;
-      final content = bytes != null
-          ? utf8.decode(bytes, allowMalformed: true)
-          : await File(file.path!).readAsString();
+      final bytes = await file.readAsBytes();
+      final content = utf8.decode(bytes, allowMalformed: true);
       return (
         name: file.name,
         content: content.replaceFirst(RegExp(r'^\uFEFF'), ''),

@@ -751,16 +751,15 @@ class _MainPageState extends State<MainPage> {
   Future<void> _importFiles() async {
     final provider = context.read<BookshelfProvider>();
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['txt', 'epub'],
-        allowMultiple: true,
         dialogTitle: '选择书籍文件（可多选）',
       );
 
-      if (result == null || result.files.isEmpty) return;
+      if (picked.isEmpty) return;
 
-      final files = result.files
+      final files = picked
           .where((f) => f.path != null)
           .map((f) => File(f.path!))
           .toList();
@@ -780,7 +779,7 @@ class _MainPageState extends State<MainPage> {
   Future<void> _importFolder() async {
     final provider = context.read<BookshelfProvider>();
     try {
-      final directoryPath = await FilePicker.platform.getDirectoryPath(
+      final directoryPath = await FilePicker.getDirectoryPath(
         dialogTitle: '选择书籍文件夹',
       );
 

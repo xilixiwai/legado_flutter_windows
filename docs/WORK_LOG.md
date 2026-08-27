@@ -125,7 +125,12 @@
                  → lib/ui/reader/reading_session_controller.dart
                  read_page 6119 → 6062 行；新增 11 条单元测试
    ⑦-6 回归      已随 ⑦-5 完成（11 条测试 + 变异验证两处 guard）
-   ⑦-7 再抽下一个（下一步：章节字数簇）  ← 下一步
+   ⑦-7 抽章节字数簇  已完成 1.0.49+145
+                 → lib/ui/reader/chapter_word_count_controller.dart
+                 read_page 6062 → 5913 行；18 条测试；顺带修掉一个重复
+                 complete 的既有缺陷
+   ⑦-8 抽书签簇      ← 下一步
+   ⑦-9 抽 TTS 簇（耦合最重，最后做）
 ⑧ 删 RSS 系统（待用户拍板，见下「RSS 去留」）
 ```
 
@@ -398,6 +403,32 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.49+145 — 2026-08-27 — ⑦-7 抽出 ChapterWordCountController
+
+产出 `lib/ui/reader/chapter_word_count_controller.dart`（225 行）+ `test/reader/chapter_word_count_controller_test.dart`（244 行，18 条）。`read_page.dart` 6062 → 5913 行（重构前 6119，累计 -206）。
+
+**这一簇的难点和会话簇完全不同，抽法也不同。** 会话簇是纯消费者，抽出去只需反转依赖方向。字数簇是**被多方写入的共享缓存**——`_chapterWordCounts` 抽取前 13 处引用、5 处写（1428/1580 加载章节时写、1807/1860 预加载批量写、1150/4220 切规则切编码时 `clear()`）。所以这次的重点不是反转方向，而是**收权**：
+
+- 内存 Map 只能通过 `record` / `clear` / `preload` 改；
+- 对外只暴露 `counts` getter，返回 `UnmodifiableMapView`，`ReaderDrawer` 拿到的是只读视图。用视图不用拷贝，是因为抽屉每帧读它，长目录拷贝一次白付成本；
+- 抽取前散在 `_batchLoadWordCounts` 里的 3 处 `setState(() {})` 收成一个 `onUpdated` 回调，宿主在 `initState` 里传 `() { if (mounted) setState(() {}); }`。
+
+**顺带修掉一个既有缺陷：重复 `complete()` 同一个 Completer。** 抽取前有 3 处 `_batchLoadCanceller?.complete()`（581 dispose、1123 切规则、4217 切编码），后两处靠紧跟着重新赋值一个新 Completer 兜住。但 1123 和 1185（重新赋值）之间夹着 3 个 `await`（`saveChaptersToDb` / `_clearWordCountCache` / `_loadChapterContent`）。**在这个窗口里退出阅读页，dispose 的 581 就会对已完成的 Completer 再 complete 一次，抛 StateError。** 窗口窄但真实存在。现在 `cancelPreload()` 内部判 `isCompleted`，调用点不再需要补赋值，这个缺陷一并消失。这不是重构顺手加的防御——是原来分散在调用点的不变量收进来之后暴露出来的，最后一条测试专门钉它。
+
+**做了 4 处变异，全部被测试杀掉**：
+- `counts` 返回裸 Map（不包 `UnmodifiableMapView`）→「外部改不动」失败；
+- 删掉跳过卷标题 →「跳过卷标题」失败；
+- `wordCount > 0` 改成 `>= 0` →「字数为 0 不落库」失败；
+- 删掉 `isCompleted` 判断 → 取消相关 3 条失败。
+
+**一处刻意保留的口径不一致，写进了代码注释。** `record`（加载章节时）算的是**替换净化后的正文**，`preload` 算的是**原始正文**，同一章两条路径的数字可能不同；而 `record` 刻意不写 `caches` 表，所以这个差异不会污染持久缓存。这是抽取前的现状，改它会改变用户看到的数字，不在 ⑦-7 范围内。
+
+`_calculateWordCount` 提成 `ChapterWordCountController.countWords`（static）。注意它和 `ReadingSessionController.countChineseChars` **不是一个口径**：前者数「去 HTML 去空白后的所有字符」（拉丁字母数字都算，用于目录显示章节长度），后者只数中文字符（用于阅读统计）。两个都单独测了边界，别在后续重构里合并。
+
+**踩到的坑：变异脚本崩在半路，留下了一个被改坏的文件。** 第一版脚本用 `subprocess.run([...])` 调 `flutter`，在 Windows 上 `flutter` 是 bat 脚本，不走 shell 起不来，`FileNotFoundError` 打在第一个 mutant 写入之后、恢复之前。接着第二次运行又把「已被改坏的文件」备份成了 baseline。**教训：变异脚本必须先写恢复逻辑（`try/finally`），或者每轮从 git 取原文而不是从上一轮的备份取**；并且改完一定要 `diff` 确认恢复成功再删备份——本次靠 `diff` + `dart analyze` 才发现少了一行 `isVolume` 跳过。
+
+**下一步 ⑦-8 抽书签簇。** 按 ⑦-2 的耦合排序它是第三个，字段 6 个（`_bookmarks` / `_isCurrentPageBookmarked` / `_hasLoadedBookmarks` / 3 个 `_pending*`）。它比字数簇又难一点：`_updateBookmarkState()` 在 4 处翻页里和 `_currentPageIndex` 同一个 `setState` 内调用，也就是它的状态和核心状态在同一帧里联动，动手前要先确认这个联动能不能拆成「翻页后回调」而不改变可感知行为。
 
 ### 1.0.48+144 — 2026-08-27 — ⑦-5 抽出 ReadingSessionController（⑦ 里第一次真改代码）
 

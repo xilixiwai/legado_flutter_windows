@@ -32,6 +32,7 @@ import 'page_entities/page_flip_style.dart';
 import 'read_view.dart';
 import 'book_toc_rule_page.dart';
 import 'reading_session_controller.dart';
+import 'chapter_word_count_controller.dart';
 import '../../providers/bookmark_provider.dart';
 import '../../data/entities/bookmark.dart';
 import 'reader_drawer.dart';
@@ -295,9 +296,8 @@ class _ReadPageState extends State<ReadPage> {
   List<ChapterInfo> _chapters = [];
   List<BookChapter>? _onlineChapters;
   List<TextPage> _pages = [];
-  final Map<int, int> _chapterWordCounts = {};
-  bool _isBatchLoadingCancelled = false; // 字数预加载取消标志
-  Completer<void>? _batchLoadCanceller; // 用于强制取消预加载
+  // 目录里的章节字数，见 chapter_word_count_controller.dart
+  late final ChapterWordCountController _wordCounts;
 
   /// 获取有效章节数量（在线书源优先）
   int get _chapterCount => _onlineChapters?.length ?? _chapters.length;
@@ -455,6 +455,11 @@ class _ReadPageState extends State<ReadPage> {
   void initState() {
     super.initState();
     _config = const ReadConfig();
+    _wordCounts = ChapterWordCountController(
+      onUpdated: () {
+        if (mounted) setState(() {});
+      },
+    );
 
     // 立即从 widget.book 获取进度，避免先显示 0 再跳到正确位置
     if (widget.initialChapterIndex > 0) {
@@ -576,9 +581,8 @@ class _ReadPageState extends State<ReadPage> {
     LogHelper.debug(
       '[Reader] dispose 开始: 章节=$_currentChapterIndex, 页=$_currentPageIndex',
     );
-    _isBatchLoadingCancelled = true;
+    _wordCounts.cancelPreload();
     _chapterLoadGeneration++;
-    _batchLoadCanceller?.complete();
     _cancelPendingReflow();
     _preloadStartTimer?.cancel();
     _session.end();
@@ -1004,7 +1008,7 @@ class _ReadPageState extends State<ReadPage> {
         }
         await _loadChapterContent();
         // 启动分批预加载字数
-        _batchLoadWordCounts();
+        _startWordCountPreload();
       }
     } catch (e, stackTrace) {
       LogHelper.error('[Reader] 初始化失败', error: e, stackTrace: stackTrace);
@@ -1119,8 +1123,7 @@ class _ReadPageState extends State<ReadPage> {
       final oldChapterCount = oldChapters.length;
 
       // 取消正在进行的字数预加载（避免竞态条件）
-      _isBatchLoadingCancelled = true;
-      _batchLoadCanceller?.complete();
+      _wordCounts.cancelPreload();
 
       setState(() {
         // 根据旧章节的 startByte 在新列表中重新定位
@@ -1147,8 +1150,11 @@ class _ReadPageState extends State<ReadPage> {
       await _readerService.saveChaptersToDb(widget.book.bookUrl, chapters);
 
       // 无条件清空所有缓存（规则切换/编码切换可能导致章节边界变化）
-      _chapterWordCounts.clear();
-      await _clearWordCountCache(widget.book.bookUrl); // 等待数据库缓存清除完成
+      // 等待数据库缓存清除完成
+      await _wordCounts.clear(
+        bookUrl: widget.book.bookUrl,
+        cacheDao: _cacheDao,
+      );
       LogHelper.debug(
         '[Reader] 已清空字数缓存: $oldChapterCount → ${chapters.length} 章',
       );
@@ -1180,14 +1186,12 @@ class _ReadPageState extends State<ReadPage> {
         });
       }
 
-      // 重置取消标志并启动新的字数预加载
-      _isBatchLoadingCancelled = false;
-      _batchLoadCanceller = Completer<void>();
-      _batchLoadWordCounts();
+      // 启动新的字数预加载（preload 内部会重置取消状态）
+      _startWordCountPreload();
 
       // 调试日志：确认最终状态
       LogHelper.debug(
-        '[Reader] 规则切换完成: 当前索引=$_currentChapterIndex, 章节列表=${chapters.length} 章, 缓存字数=${_chapterWordCounts.length} 章',
+        '[Reader] 规则切换完成: 当前索引=$_currentChapterIndex, 章节列表=${chapters.length} 章, 缓存字数=${_wordCounts.counts.length} 章',
       );
     } catch (e) {
       LogHelper.error('[Reader] 章节扫描失败', error: e);
@@ -1424,8 +1428,10 @@ class _ReadPageState extends State<ReadPage> {
         );
       }
       _currentContent = cleanedContent;
-      final wordCount = _calculateWordCount(cleanedContent);
-      _chapterWordCounts[_currentChapterIndex] = wordCount;
+      _wordCounts.record(
+        _currentChapterIndex,
+        ChapterWordCountController.countWords(cleanedContent),
+      );
       final pages = _pageProvider.paginate(
         content: cleanedContent,
         chapterIndex: _currentChapterIndex,
@@ -1576,8 +1582,10 @@ class _ReadPageState extends State<ReadPage> {
       if (!isLoadActive()) return;
 
       // 计算并缓存章节字数
-      final wordCount = _calculateWordCount(cleanedContent);
-      _chapterWordCounts[_currentChapterIndex] = wordCount;
+      _wordCounts.record(
+        _currentChapterIndex,
+        ChapterWordCountController.countWords(cleanedContent),
+      );
 
       // 加载背景图片
       _loadBackgroundImage();
@@ -1714,171 +1722,17 @@ class _ReadPageState extends State<ReadPage> {
     return -1; // 未找到
   }
 
-  /// 计算文本字数（去除 HTML 标签后统计）
-  int _calculateWordCount(String content) {
-    if (content.isEmpty) return 0;
-    final plainText = content.replaceAll(_htmlTagRegExp, '');
-    return plainText.replaceAll(_whitespaceRegExp, '').length;
-  }
-
-  /// 分批预加载所有章节字数（仅本地书籍，支持持久化缓存）
-  Future<void> _batchLoadWordCounts() async {
-    if (_chapters.isEmpty || _cacheDao == null) return;
-
-    _isBatchLoadingCancelled = false;
-    _batchLoadCanceller = Completer<void>(); // 创建取消信号
-    final cancelFuture = _batchLoadCanceller!.future; // 取消 Future
-
-    final totalChapters = _chapters.length;
-    const batchSize = 20; // 每批 20 章
-    const batchDelay = Duration(milliseconds: 50); // 批间隔 50ms
-    final startTime = DateTime.now().millisecondsSinceEpoch;
-
-    LogHelper.info('[字数预加载] 开始: 总章节=$totalChapters');
-
-    // 先从数据库读取已缓存的字数
-    await _loadCachedWordCounts();
-    final cachedCount = _chapterWordCounts.length;
-    if (cachedCount > 0) {
-      LogHelper.debug('[字数预加载] 从缓存加载了 $cachedCount 章');
-    }
-
-    // 检查是否已取消
-    if (_isBatchLoadingCancelled) return;
-
-    // 更新 UI
-    if (mounted) setState(() {});
-
-    // 只加载未缓存的章节
-    int loadedCount = 0;
-    const showCount = 3; // 首尾各显示 3 条
-    bool middleLogged = false;
-    final totalUncached = totalChapters - _chapterWordCounts.length;
-    final enableCompression = totalUncached > showCount * 2; // 超过 6 条才压缩
-    for (int start = 0; start < totalChapters; start += batchSize) {
-      if (_isBatchLoadingCancelled) return;
-
-      final end = (start + batchSize).clamp(0, totalChapters);
-      bool hasNewData = false;
-
-      for (int i = start; i < end; i++) {
-        if (_chapterWordCounts.containsKey(i)) continue; // 已缓存，跳过
-        if (i < _chapters.length && _chapters[i].isVolume) continue; // 跳过卷标题
-        if (_isBatchLoadingCancelled) return;
-
-        try {
-          final chapter = _chapters[i];
-
-          // 智能首尾日志：超过 6 条时只显示前 3、后 3，中间用统计替代
-          final uncachedIndex = loadedCount;
-          if (!enableCompression) {
-            LogHelper.debug('[字数预加载] 第${i + 1}章: ${chapter.title}');
-          } else if (uncachedIndex < showCount) {
-            LogHelper.debug('[字数预加载] 第${i + 1}章: ${chapter.title}');
-          } else if (uncachedIndex == showCount && !middleLogged) {
-            LogHelper.debug(
-              '[字数预加载] 中间已处理 ${totalUncached - showCount * 2} 章...',
-            );
-            middleLogged = true;
-          }
-
-          // 使用 Future.any 同时等待读取和取消信号
-          String? content;
-          try {
-            content = await Future.any([
-              _readerService.readChapterContent(
-                widget.book,
-                chapter,
-                silent: true,
-              ),
-              cancelFuture.then((_) => null), // 取消时返回 null
-            ]);
-          } catch (e) {
-            // Future.any 可能抛出异常，忽略
-          }
-
-          // 检查是否被取消
-          if (_isBatchLoadingCancelled || content == null) return;
-
-          final wordCount = _calculateWordCount(content);
-
-          // 只有字数大于 0 才保存，0 表示加载失败，下次会重试
-          if (wordCount > 0) {
-            _chapterWordCounts[i] = wordCount;
-            hasNewData = true;
-            loadedCount++;
-
-            // 后 3 条日志（仅压缩模式下）
-            if (enableCompression &&
-                uncachedIndex >= totalUncached - showCount) {
-              LogHelper.debug('[字数预加载] 第${i + 1}章: ${chapter.title}');
-            }
-
-            // 保存到数据库
-            final cacheKey = 'wordcount_${widget.book.bookUrl}_$i';
-            await _cacheDao!.saveCache(cacheKey, wordCount.toString(), 0);
-          }
-        } catch (e) {
-          // 不设置字数，保持未加载状态，下次打开时会重试
-        }
-      }
-
-      // 每批次输出进度
-      if (hasNewData && end % 100 == 0) {
-        LogHelper.debug('[字数预加载] 进度: $end/$totalChapters');
-      }
-
-      // 更新 UI
-      if (hasNewData && mounted) setState(() {});
-
-      // 等待一段时间，避免卡顿
-      if (end < totalChapters) {
-        await Future.delayed(batchDelay);
-      }
-    }
-
-    final endTime = DateTime.now().millisecondsSinceEpoch;
-    final elapsed = endTime - startTime;
-    LogHelper.info(
-      '[字数预加载] 完成: 新增加载 $loadedCount 章, 总计 ${_chapterWordCounts.length} 章, 耗时 ${elapsed}ms',
+  /// 启动章节字数预加载（仅本地书籍，走 caches 表持久化）。
+  ///
+  /// 不 await：它是后台任务，逐批让出 UI 线程，见 ChapterWordCountController。
+  void _startWordCountPreload() {
+    _wordCounts.preload(
+      bookUrl: widget.book.bookUrl,
+      chapters: _chapters,
+      cacheDao: _cacheDao,
+      readContent: (chapter) =>
+          _readerService.readChapterContent(widget.book, chapter, silent: true),
     );
-  }
-
-  /// 从数据库加载已缓存的字数
-  Future<void> _loadCachedWordCounts() async {
-    if (_cacheDao == null) return;
-    try {
-      final bookUrl = widget.book.bookUrl;
-      // 查询所有以 wordcount_${bookUrl}_ 开头的缓存
-      final allCaches = await _cacheDao!.getAllCaches();
-      for (final cache in allCaches) {
-        if (cache.key.startsWith('wordcount_${bookUrl}_')) {
-          final indexStr = cache.key.replaceFirst('wordcount_${bookUrl}_', '');
-          final index = int.tryParse(indexStr);
-          final wordCount = int.tryParse(cache.value ?? '0');
-          if (index != null && wordCount != null) {
-            _chapterWordCounts[index] = wordCount;
-          }
-        }
-      }
-    } catch (e) {
-      LogHelper.error('[字数预加载] 读取缓存失败', error: e);
-    }
-  }
-
-  /// 清除指定书籍的字数缓存（编码切换/规则切换后调用）
-  Future<void> _clearWordCountCache(String bookUrl) async {
-    if (_cacheDao == null) return;
-    try {
-      final allCaches = await _cacheDao!.getAllCaches();
-      for (final cache in allCaches) {
-        if (cache.key.startsWith('wordcount_${bookUrl}_')) {
-          await _cacheDao!.deleteCache(cache.key);
-        }
-      }
-    } catch (e) {
-      LogHelper.error('[字数预加载] 清除缓存失败', error: e);
-    }
   }
 
   /// 去掉内容开头与章节标题重复的部分
@@ -1899,8 +1753,6 @@ class _ReadPageState extends State<ReadPage> {
   static final RegExp _sanitizeRegex = RegExp(
     r'[\uD800-\uDFFF\uE000-\uF8FF\uFFFD]',
   );
-  static final RegExp _htmlTagRegExp = RegExp(r'<[^>]*>');
-  static final RegExp _whitespaceRegExp = RegExp(r'\s+');
 
   String _sanitizeText(String text) {
     return text.replaceAll(_sanitizeRegex, '');
@@ -3449,7 +3301,7 @@ class _ReadPageState extends State<ReadPage> {
               currentChapterIndex: _currentChapterIndex,
               bookmarks: _bookmarks,
               book: widget.book,
-              chapterWordCounts: _chapterWordCounts,
+              chapterWordCounts: _wordCounts.counts,
               cacheDao: _cacheDao,
               initialTab: _navInitialTab,
               initialSearchKeyword: _navSearchKeyword,
@@ -4213,12 +4065,13 @@ class _ReadPageState extends State<ReadPage> {
                     );
 
                     // 取消正在进行的字数预加载
-                    _isBatchLoadingCancelled = true;
-                    _batchLoadCanceller?.complete();
+                    _wordCounts.cancelPreload();
 
                     // 清空字数缓存（编码切换导致章节重编）
-                    _chapterWordCounts.clear();
-                    _clearWordCountCache(widget.book.bookUrl);
+                    _wordCounts.clear(
+                      bookUrl: widget.book.bookUrl,
+                      cacheDao: _cacheDao,
+                    );
                     LogHelper.debug('[Reader] 编码切换已清空字数缓存');
 
                     setState(() {
@@ -4227,10 +4080,8 @@ class _ReadPageState extends State<ReadPage> {
                     });
                     await _loadChapterContent();
 
-                    // 重置取消标志并启动新的字数预加载
-                    _isBatchLoadingCancelled = false;
-                    _batchLoadCanceller = Completer<void>();
-                    _batchLoadWordCounts();
+                    // 启动新的字数预加载（preload 内部会重置取消状态）
+                    _startWordCountPreload();
                   }
                 },
               ),

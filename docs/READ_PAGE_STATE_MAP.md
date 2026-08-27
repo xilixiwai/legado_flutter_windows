@@ -1,6 +1,6 @@
 # read_page.dart 状态地图
 
-⑦ 重构的参考底稿，⑦-1 到 ⑦-5 的产出。
+⑦ 重构的参考底稿，⑦-1 到 ⑦-7 的产出。
 
 - 一到六节：**现状量测**（⑦-1 只读调查、⑦-2 State Map）
 - 七节：**设计决定**（⑦-4 核心状态归属）
@@ -9,7 +9,7 @@
 
 每一步的落地记录在 `WORK_LOG.md`，这里只放后续要反复回查的参照内容。
 
-一到六节的行号是 ⑦-1 时的量测，基线 `read_page.dart` **6119 行**；⑦-5 之后是 **6062 行**，会话簇相关行号已失效（见第十节）。其余簇的行号在动手抽之前都要重新核一遍，不要直接照抄。
+一到六节的行号是 ⑦-1 时的量测，基线 `read_page.dart` **6119 行**；⑦-5 后 6062 行，⑦-7 后 **5913 行**。会话簇与字数簇的行号已全部失效（见第十节）。**其余簇的行号在动手抽之前都要重新核一遍，不要直接照抄。**
 
 ## 一、文件结构
 
@@ -84,7 +84,9 @@ void _countPageWords() {
 
 抽出来后它不依赖 `BuildContext`、不依赖 13 个 Provider，只依赖 `AppDatabase`，**可以写真正的单元测试**——这正是「测试跟着 Controller 走」的第一个兑现点。
 
-### 2. 字数统计簇 —— 较干净，但有反向写入 ← ⑦-7 的目标
+### 2. 字数统计簇 —— 被多方写入 ✅ 已于 ⑦-7 抽出（1.0.49+145）
+
+> 以下是抽取前的量测，保留作为「被共享写入的簇长什么样」的样本。落地结果见第十节。
 
 字段：`_chapterWordCounts` / `_isBatchLoadingCancelled` / `_batchLoadCanceller`
 方法：`_batchLoadWordCounts` / `_loadCachedWordCounts` / `_clearWordCountCache` / `_calculateWordCount`
@@ -102,12 +104,14 @@ void _countPageWords() {
 
 抽 Controller 时这 5 处都得改成方法调用，否则 Controller 持有的 Map 被外部直接改，等于没封装。**比会话簇难的地方在这里**：会话簇是纯消费者（只读页面状态），这个簇是被多方写入的共享缓存，抽之前先定清楚「谁有权写、什么时候整体失效」。
 
-### 3. 书签簇 —— 中等耦合
+### 3. 书签簇 —— 中等耦合 ← ⑦-8 的目标
 
 字段：`_bookmarks` / `_isCurrentPageBookmarked` / `_hasLoadedBookmarks` / `_pendingBookmarkChapterIndex` / `_pendingBookmarkPercentage` / `_pendingBookmarkOffset`
 方法：`_addBookmark` / `_jumpToBookmark` / `_updateBookmarkState` / `_bookmarkOffset` / `_bookmarkPercentage` / `_bookmarkMatchesCurrentPage`
 
 读 `_currentChapterIndex` / `_pages` / `_currentPageIndex` / `_chapterCount`，且 `_jumpToBookmark` 回调 `_loadChapterContent`——双向。
+
+**动手前先解决这个**：`_updateBookmarkState()` 在 4 处翻页里和 `_currentPageIndex` 处在**同一个 `setState` 内**（见第四节的翻页序列），即书签状态和核心状态在同一帧联动。要确认这个联动能否改成「翻页后回调」而不改变可感知行为——若拆成两帧，理论上会出现一帧「页码已变、书签图标还是旧的」。这是 ⑦-8 的第一个待答问题，不是实现细节。
 
 ### 4. TTS 簇 —— 耦合最重，放最后
 
@@ -216,7 +220,9 @@ DAO 层还有第二道门槛：`_insertSessionInternal` 里 `if (durationMs <= 0
 
 用宽松 alternation 的正则在这个文件上跑批量匹配会卡死工具链——`_SettingsPanelState` 那 880 行回调密集，单行会被多个分支重复命中。**先 `grep -c` 确认量级，或直接 `| head`**，再跑完整匹配。
 
-**抽完一簇顺手做一次变异验证。** ⑦ 后面每一簇都会带一批「现状测试」，而现状测试最容易写成永远为真的废话。做法：把刚抽出的 Controller 里最关键的 1–2 个 guard 临时删掉，确认对应测试真的红，再恢复。比多写三条断言有用。
+**抽完一簇顺手做一次变异验证。** ⑦ 后面每一簇都会带一批「现状测试」，而现状测试最容易写成永远为真的废话。做法：把刚抽出的 Controller 里最关键的几个 guard 临时删掉，确认对应测试真的红，再恢复。比多写三条断言有用。
+
+**变异脚本必须自带恢复，并且改完要 `diff` 确认。** ⑦-7 踩过：脚本在 Windows 上用 `subprocess.run([...])` 调 `flutter` 起不来（bat 脚本要 `shell=True`），`FileNotFoundError` 恰好打在「第一个 mutant 已写入」和「恢复」之间，留下一个被改坏的源文件；第二次运行又把坏文件备份成了 baseline。做法：恢复放 `try/finally`，或每轮从 `git show` 取原文而不是从上一轮备份取；跑完 `diff` + `dart analyze` 确认干净再删备份。
 
 ## 十、已抽出的 Controller
 
@@ -252,3 +258,27 @@ void _countPageWords() {
 3. 落库仍是 fire-and-forget（第八节已记为既有性质）。
 
 一处等价改写：书名由「每次落库现取 `widget.book.name`」改为 `start()` 时存一份。`widget.book` 在阅读页生命周期内不变，已实测 `book_name` 仍正确写入。
+
+### 2. `ChapterWordCountController`（⑦-7，1.0.49+145）
+
+`lib/ui/reader/chapter_word_count_controller.dart`，225 行；测试 `test/reader/chapter_word_count_controller_test.dart`，18 条。
+
+**这个是「被共享写入的簇」的样板**，和会话簇那种纯消费者不同：抽法不是反转依赖方向，而是收权。
+
+| 方法 | 由谁调 | 说明 |
+| --- | --- | --- |
+| `record(index, count)` | 加载章节正文后 2 处 | **刻意不写库**，见下 |
+| `preload({bookUrl, chapters, cacheDao, readContent})` | 初始化、切规则、切编码后 | 内部自己重置取消状态 |
+| `cancelPreload()` | `dispose`、切规则、切编码前 | 内部判 `isCompleted` |
+| `clear({bookUrl, cacheDao})` | 切规则、切编码 | 清内存 + 清库里这本书的键 |
+| `counts` getter | `ReaderDrawer` | `UnmodifiableMapView`，只读活视图 |
+
+三个设计要点：
+
+1. **`counts` 用视图不用拷贝。** 抽屉每帧读它，长目录拷贝一次白付成本；用 `UnmodifiableMapView` 既保住只读又不复制。
+2. **`onUpdated` 回调替代散落的 `setState(() {})`。** 抽取前 `_batchLoadWordCounts` 里有 3 处，现在宿主在 `initState` 传一次 `() { if (mounted) setState(() {}); }`。没上 `ChangeNotifier`——这是页面内的局部状态，不需要跨 Widget 订阅。
+3. **`record` 不写 `caches` 表。** 它算的是替换净化后的正文，`preload` 算的是原始正文，两者口径不同；写进同一张表会让「读过的章」和「预加载的章」数字不一致。保持抽取前的行为，差异只留在内存里。
+
+**`countWords` 与 `ReadingSessionController.countChineseChars` 不是一个口径，别合并**：前者数「去 HTML 去空白后的全部字符」（拉丁字母、数字都算，用于目录显示章节长度），后者只数中文字符（用于阅读统计）。两者各有边界测试。
+
+**抽取过程中修掉的既有缺陷**：抽取前 3 处 `_batchLoadCanceller?.complete()`，后两处靠调用点紧跟着重新赋值新 Completer 兜住，但切规则那处的 `complete()` 和重新赋值之间夹着 3 个 `await`。在这个窗口退出阅读页，`dispose` 会对已完成的 Completer 再 complete 一次抛 `StateError`。现在判 `isCompleted` 收进 `cancelPreload()`，调用点不再需要补赋值。

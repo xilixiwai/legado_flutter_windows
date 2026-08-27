@@ -33,6 +33,7 @@ import 'read_view.dart';
 import 'book_toc_rule_page.dart';
 import 'reading_session_controller.dart';
 import 'chapter_word_count_controller.dart';
+import 'bookmark_controller.dart';
 import '../../providers/bookmark_provider.dart';
 import '../../data/entities/bookmark.dart';
 import 'reader_drawer.dart';
@@ -417,12 +418,8 @@ class _ReadPageState extends State<ReadPage> {
   final Map<String, Future<List<TextPage>>> _boundaryPreviewTasks = {};
   int _boundaryPreviewGeneration = 0;
   bool _isChapterTransitioning = false;
-  List<Bookmark> _bookmarks = [];
-  bool _isCurrentPageBookmarked = false;
-  bool _hasLoadedBookmarks = false;
-  int? _pendingBookmarkChapterIndex;
-  double? _pendingBookmarkPercentage;
-  int? _pendingBookmarkOffset;
+  // 书签，见 bookmark_controller.dart
+  final BookmarkController _bookmarkCtl = BookmarkController();
   bool _showNavigationPanel = false;
   final GlobalKey<State<ReaderDrawer>> _drawerKey =
       GlobalKey<State<ReaderDrawer>>();
@@ -1591,13 +1588,13 @@ class _ReadPageState extends State<ReadPage> {
       _loadBackgroundImage();
 
       // 首次加载时获取书签
-      if (!_hasLoadedBookmarks) {
-        _hasLoadedBookmarks = true;
+      if (!_bookmarkCtl.hasLoaded) {
+        _bookmarkCtl.markLoaded();
         if (!mounted) return;
         final provider = context.read<BookmarkProvider>();
         await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
         if (!isLoadActive()) return;
-        _bookmarks = provider.bookmarks;
+        _bookmarkCtl.replaceAll(provider.bookmarks);
       }
 
       // 空内容章节：不自动跳转，直接显示（用户可手动翻页）
@@ -1617,26 +1614,19 @@ class _ReadPageState extends State<ReadPage> {
       if (isLoadActive()) {
         setState(() {
           _pages = pages;
-          // 优先处理书签跳转
-          if (_pendingBookmarkChapterIndex != null) {
-            if (_currentChapterIndex == _pendingBookmarkChapterIndex) {
-              if (_pendingBookmarkOffset != null) {
-                _currentPageIndex = _pageIndexForOffset(
-                  _pendingBookmarkOffset,
-                  pages,
-                );
-              } else if (_pendingBookmarkPercentage != null) {
-                _currentPageIndex =
-                    (_pendingBookmarkPercentage! * _pages.length).round().clamp(
-                      0,
-                      _pages.length - 1,
-                    );
-              }
+          // 优先处理书签跳转：Controller 只交还落点，页码仍由这里写
+          final hadPendingJump = _bookmarkCtl.hasPendingJump;
+          final jumpTarget = _bookmarkCtl.takeJumpTarget(_currentChapterIndex);
+          if (jumpTarget != null) {
+            if (jumpTarget.offset != null) {
+              _currentPageIndex = _pageIndexForOffset(jumpTarget.offset, pages);
+            } else {
+              _currentPageIndex = (jumpTarget.percentage! * _pages.length)
+                  .round()
+                  .clamp(0, _pages.length - 1);
             }
-            _pendingBookmarkChapterIndex = null;
-            _pendingBookmarkPercentage = null;
-            _pendingBookmarkOffset = null;
-          } else {
+          } else if (!hadPendingJump) {
+            // 有 pending 但落点为空（章节不匹配）时保持页码不动，与抽取前一致
             _currentPageIndex = _getRestoredPageIndex().clamp(
               0,
               _pages.length - 1,
@@ -2141,35 +2131,23 @@ class _ReadPageState extends State<ReadPage> {
     return target.clamp(0, pageList.length - 1);
   }
 
-  int? _bookmarkOffset(Bookmark bookmark) {
-    final pagePos = bookmark.pagePos;
-    if (pagePos == null || pagePos.isEmpty) return null;
-    if (!pagePos.startsWith('offset:')) return null;
-    return int.tryParse(pagePos.substring('offset:'.length));
-  }
-
-  double? _bookmarkPercentage(Bookmark bookmark) {
-    final pagePos = bookmark.pagePos;
-    if (pagePos == null || pagePos.isEmpty || pagePos.startsWith('offset:')) {
+  /// 现算一份当前位置快照给 BookmarkController 用。
+  ///
+  /// 没有有效章节时返回 null，调用方按「当前页无书签」处理。
+  ReaderPagePosition? _currentPagePosition() {
+    if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) {
       return null;
     }
-    return double.tryParse(pagePos);
-  }
-
-  bool _bookmarkMatchesCurrentPage(Bookmark bookmark) {
-    final chapterName = _chapterTitle(_currentChapterIndex);
-    if (bookmark.chapterName != chapterName) return false;
-
-    final offset = _bookmarkOffset(bookmark);
-    if (offset == null || _pages.isEmpty) {
-      return bookmark.pageIndex == _currentPageIndex;
-    }
-
-    final currentStart = _pages[_currentPageIndex].startOffset;
-    final currentEnd = _currentPageIndex < _pages.length - 1
-        ? _pages[_currentPageIndex + 1].startOffset
-        : 1 << 30;
-    return offset >= currentStart && offset < currentEnd;
+    final hasPage =
+        _currentPageIndex >= 0 && _currentPageIndex < _pages.length;
+    return ReaderPagePosition(
+      chapterName: _chapterTitle(_currentChapterIndex),
+      pageIndex: _currentPageIndex,
+      pageStartOffset: hasPage ? _pages[_currentPageIndex].startOffset : null,
+      nextPageStartOffset: hasPage && _currentPageIndex < _pages.length - 1
+          ? _pages[_currentPageIndex + 1].startOffset
+          : null,
+    );
   }
 
   /// 轻量分页：仅用当前内容重新排版（不读磁盘），用于设置预览
@@ -2344,12 +2322,11 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   /// 更新当前页的书签状态（控制工具栏图标 filled/outline）
+  ///
+  /// 纯计算、不自己 setState——调用方都是在自己的 setState 里连着页码一起改的，
+  /// 保持同帧，否则会闪出一帧「页码已变、书签图标还是旧的」。
   void _updateBookmarkState() {
-    if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) {
-      _isCurrentPageBookmarked = false;
-      return;
-    }
-    _isCurrentPageBookmarked = _bookmarks.any(_bookmarkMatchesCurrentPage);
+    _bookmarkCtl.refreshCurrentPageState(_currentPagePosition());
   }
 
   /// 获取要恢复的页码
@@ -3058,12 +3035,12 @@ class _ReadPageState extends State<ReadPage> {
             ],
             IconButton(
               icon: Icon(
-                _isCurrentPageBookmarked
+                _bookmarkCtl.isCurrentPageBookmarked
                     ? Icons.bookmark
                     : Icons.bookmark_border,
                 color: Colors.white,
               ),
-              tooltip: _isCurrentPageBookmarked ? '取消书签' : '添加书签',
+              tooltip: _bookmarkCtl.isCurrentPageBookmarked ? '取消书签' : '添加书签',
               onPressed: _addBookmark,
             ),
             // 朗读与听书悬浮窗的开关在底部菜单（对齐上游把「朗读」放在底部的
@@ -3299,7 +3276,7 @@ class _ReadPageState extends State<ReadPage> {
               key: _drawerKey,
               chapters: _onlineChapters ?? _chapters,
               currentChapterIndex: _currentChapterIndex,
-              bookmarks: _bookmarks,
+              bookmarks: _bookmarkCtl.bookmarks,
               book: widget.book,
               chapterWordCounts: _wordCounts.counts,
               cacheDao: _cacheDao,
@@ -3363,7 +3340,7 @@ class _ReadPageState extends State<ReadPage> {
                 await provider.deleteBookmark(id);
                 await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
                 setState(() {
-                  _bookmarks = provider.bookmarks;
+                  _bookmarkCtl.replaceAll(provider.bookmarks);
                   _updateBookmarkState();
                 });
               },
@@ -3521,16 +3498,21 @@ class _ReadPageState extends State<ReadPage> {
     final chapterName = _chapterTitle(_currentChapterIndex);
 
     // 查找当前页是否已有书签
-    final existing = _bookmarks.where(_bookmarkMatchesCurrentPage);
+    final position = _currentPagePosition();
+    final existing = position == null
+        ? null
+        : _bookmarkCtl.bookmarkOnCurrentPage(position);
 
-    if (existing.isNotEmpty) {
+    if (existing != null) {
       // 已有 → 删除
-      await provider.deleteBookmark(existing.first.id);
+      await provider.deleteBookmark(existing.id);
       await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
       if (mounted) {
         setState(() {
-          _bookmarks = provider.bookmarks;
-          _isCurrentPageBookmarked = false;
+          _bookmarkCtl.replaceAll(
+            provider.bookmarks,
+            currentPageBookmarked: false,
+          );
         });
       }
       if (mounted) {
@@ -3564,8 +3546,10 @@ class _ReadPageState extends State<ReadPage> {
       await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
       if (mounted) {
         setState(() {
-          _bookmarks = provider.bookmarks;
-          _isCurrentPageBookmarked = true;
+          _bookmarkCtl.replaceAll(
+            provider.bookmarks,
+            currentPageBookmarked: true,
+          );
         });
       }
       if (mounted) {
@@ -3607,11 +3591,7 @@ class _ReadPageState extends State<ReadPage> {
     _saveCurrentPosition();
     setState(() {
       _currentChapterIndex = chapterIndex;
-      _pendingBookmarkChapterIndex = chapterIndex;
-      _pendingBookmarkOffset = _bookmarkOffset(bookmark);
-      _pendingBookmarkPercentage = _pendingBookmarkOffset == null
-          ? _bookmarkPercentage(bookmark)
-          : null;
+      _bookmarkCtl.requestJump(chapterIndex: chapterIndex, bookmark: bookmark);
     });
     _loadChapterContent();
   }
@@ -4147,14 +4127,14 @@ class _ReadPageState extends State<ReadPage> {
                 title: Text(
                   '书签列表',
                   style: TextStyle(
-                    color: _bookmarks.isNotEmpty
+                    color: _bookmarkCtl.bookmarks.isNotEmpty
                         ? Theme.of(context).primaryColor
                         : null,
                   ),
                 ),
-                trailing: _bookmarks.isNotEmpty
+                trailing: _bookmarkCtl.bookmarks.isNotEmpty
                     ? Text(
-                        '${_bookmarks.length}',
+                        '${_bookmarkCtl.bookmarks.length}',
                         style: TextStyle(
                           color: Theme.of(context).primaryColor,
                           fontWeight: FontWeight.bold,

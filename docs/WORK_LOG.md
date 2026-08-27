@@ -129,8 +129,11 @@
                  → lib/ui/reader/chapter_word_count_controller.dart
                  read_page 6062 → 5913 行；18 条测试；顺带修掉一个重复
                  complete 的既有缺陷
-   ⑦-8 抽书签簇      ← 下一步
-   ⑦-9 抽 TTS 簇（耦合最重，最后做）
+   ⑦-8 抽书签簇      已完成 1.0.50+146
+                 → lib/ui/reader/bookmark_controller.dart
+                 read_page 5913 → 5893 行（只减 20 行，大头是 UI，留在页面里）；
+                 23 条测试 / 7 处变异全抓；顺带加固一处下标越界、删一处死分支
+   ⑦-9 抽 TTS 簇（耦合最重，最后做）  ← 下一步
 ⑧ 删 RSS 系统（待用户拍板，见下「RSS 去留」）
 ```
 
@@ -403,6 +406,37 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.50+146 — 2026-08-27 — ⑦-8 抽出 BookmarkController
+
+产出 `lib/ui/reader/bookmark_controller.dart`（175 行，3 个类）+ `test/reader/bookmark_controller_test.dart`（241 行，23 条）。`read_page.dart` 5913 → 5893 行。
+
+**行数只减 20 行，这是预期结果不是抽失败了。** 书签簇的代码量大头在界面（书签抽屉、增删对话框、图标按钮的 build 分支），这些留在阅读页是对的。搬走的是判定逻辑，收益在可测性：书签落在哪一页、老书签怎么兼容、跳转落点怎么算，抽取前一行测试都没有，因为测它得先起阅读页。后续如果按行数衡量 ⑦ 的进展，记得书签簇这一步本来就不该看行数。
+
+**⑦-7 留下的「同帧联动」门槛，读代码就消解了，没有变成设计难题。** 我原先记的风险是「`_updateBookmarkState()` 在 4 处翻页里和 `_currentPageIndex` 同一个 `setState` 内调用」。实际读下来：**它自己从不调 `setState`**，它是被包在调用方 `setState` 里的纯计算。所以把它挪进 Controller，帧的时序一个字都没变。这条记下来是因为它反过来说明 ⑦-2 的耦合排序是按「字段引用数」估的，估出来的难点未必是真难点——⑦-9 动手前同样要先读一遍再信排序。
+
+**真正的难点在别处：3 个 `_pending*` 字段会写 `_currentPageIndex`。** 那个字段按 ⑦-4 归核心所有，Controller 不能碰。抽法是**「只返回目标、不写目标」**：`requestJump()` 记下意图，章节加载完成后 `takeJumpTarget(loadedChapterIndex)` 返回一个 `BookmarkJumpTarget`（`offset` 或 `percentage`），页码仍由 `read_page` 自己算自己写。这个「Controller 返回意图、宿主执行写入」的形状，⑦-9 的 TTS 簇大概率要复用——播放推进页码也是同一类跨所有权写入。
+
+**一个必须逐分支核对的老行为：pending 存在但章节对不上时，页码保持不动，不能退回「恢复上次页码」。** 抽取前是靠 `if (_pendingBookmarkChapterIndex != null) { ... } else { 恢复 }` 的结构隐式保证的。抽出去之后 `takeJumpTarget` 只能返回一个值，无法同时表达「有 pending 但没落点」和「没有 pending」，所以宿主侧留了一个 `hadPendingJump` 局部变量：
+
+```dart
+final hadPendingJump = _bookmarkCtl.hasPendingJump;
+final jumpTarget = _bookmarkCtl.takeJumpTarget(_currentChapterIndex);
+if (jumpTarget != null) { ...写页码... }
+else if (!hadPendingJump) { ...恢复上次页码... }
+```
+
+五种情况（匹配+offset / 匹配+百分比 / 匹配但两者皆空 / 章节不匹配 / 无 pending）逐条比对过与抽取前一致。**`takeJumpTarget` 无论返不返回落点都清 pending**，也和抽取前一致（那三个字段是在分支末尾无条件清的），有测试钉住。
+
+**一处刻意的加固，与抽取前行为不同。** 抽取前 `_bookmarkMatchesCurrentPage` 判到偏移区间时只守了 `_pages.isEmpty`，没守 `_currentPageIndex < _pages.length`，越界会抛 `RangeError`（章节切换瞬间这两件事可以不一致）。现在页码越界时 `pageStartOffset` 传 null，退回按页码比较，与老书签走同一条路。**这是差异不是等价改写**，但差异只出现在原来会崩的状态上，所以我按加固处理、不按行为变更处理。
+
+**顺手删掉一处死分支。** `requestJump` 原来判「有 `offset` 就不取 `percentage`」，但两个解析器互斥：`offsetOf` 只在 `offset:` 前缀下返回非空，`percentageOf` 恰好在该前缀下返回 null。三目的第二种结果永远走不到。删掉判定，互斥性改由测试直接钉（对 10 种 `pagePos` 断言「至多一个非空」）。这个死分支是变异验证发现的——`percentage-always-parsed` 那一枪存活，查下去才发现不是测试漏了而是靶点本身是死码。
+
+**做了 7 处变异，全部被测试杀掉**：去掉章节名过滤 / 偏移区间判定换成比页码 / 区间右端改成闭区间 / 末页上界改成 `currentStart` / 落点只在章节匹配时才清 pending / 破坏两个解析器的互斥性 / `replaceAll` 每次都重置图标状态。
+
+变异脚本这次按 ⑦-7 的教训写了 `try/finally` 恢复，跑完 `diff` 确认与原文一致才删备份。但 `bookmark_controller.dart` 是新文件、还没进 git，所以「从 git 取原文」这条退路不存在，只能靠内存里的原文字符串 + finally。**后续对未提交的新文件做变异，先 `git add` 再跑，把退路补上。**
+
+**下一步 ⑦-9 抽 TTS 簇，是 ⑦ 里最后也最难的一步。** ⑦-2 记的是 `_pages` 出现 11 次、`_currentPageIndex` 8 次，且是真双向：播放推进页码、翻页又要同步播放位置。动手前必须做两件事：一是所有行号重新量（read_page 已从 6119 减到 5893，⑦-2 的行号全部失效）；二是先判断双向依赖能不能像 ⑦-8 那样拆成「Controller 返回意图、宿主执行写入」，如果不能，就要考虑把 TTS 拆成两个模块（引擎控制 / 位置同步）而不是一个。
 
 ### 1.0.49+145 — 2026-08-27 — ⑦-7 抽出 ChapterWordCountController
 

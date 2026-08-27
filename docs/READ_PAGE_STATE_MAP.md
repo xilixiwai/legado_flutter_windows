@@ -1,6 +1,6 @@
 # read_page.dart 状态地图
 
-⑦ 重构的参考底稿，⑦-1 到 ⑦-7 的产出。
+⑦ 重构的参考底稿，⑦-1 到 ⑦-8 的产出。
 
 - 一到六节：**现状量测**（⑦-1 只读调查、⑦-2 State Map）
 - 七节：**设计决定**（⑦-4 核心状态归属）
@@ -9,7 +9,7 @@
 
 每一步的落地记录在 `WORK_LOG.md`，这里只放后续要反复回查的参照内容。
 
-一到六节的行号是 ⑦-1 时的量测，基线 `read_page.dart` **6119 行**；⑦-5 后 6062 行，⑦-7 后 **5913 行**。会话簇与字数簇的行号已全部失效（见第十节）。**其余簇的行号在动手抽之前都要重新核一遍，不要直接照抄。**
+一到六节的行号是 ⑦-1 时的量测，基线 `read_page.dart` **6119 行**；⑦-5 后 6062 行，⑦-7 后 5913 行，⑦-8 后 **5893 行**。会话簇、字数簇、书签簇的行号已全部失效（见第十节）。**TTS 簇（⑦-9）的行号在动手抽之前必须重新核一遍，不要直接照抄。**
 
 ## 一、文件结构
 
@@ -104,14 +104,18 @@ void _countPageWords() {
 
 抽 Controller 时这 5 处都得改成方法调用，否则 Controller 持有的 Map 被外部直接改，等于没封装。**比会话簇难的地方在这里**：会话簇是纯消费者（只读页面状态），这个簇是被多方写入的共享缓存，抽之前先定清楚「谁有权写、什么时候整体失效」。
 
-### 3. 书签簇 —— 中等耦合 ← ⑦-8 的目标
+### 3. 书签簇 —— 中等耦合 ✅ 已于 ⑦-8 抽出（1.0.50+146）
+
+以下是抽取前的量测，保留作为样本。抽出后的形状见第十节第 3 条。
 
 字段：`_bookmarks` / `_isCurrentPageBookmarked` / `_hasLoadedBookmarks` / `_pendingBookmarkChapterIndex` / `_pendingBookmarkPercentage` / `_pendingBookmarkOffset`
 方法：`_addBookmark` / `_jumpToBookmark` / `_updateBookmarkState` / `_bookmarkOffset` / `_bookmarkPercentage` / `_bookmarkMatchesCurrentPage`
 
 读 `_currentChapterIndex` / `_pages` / `_currentPageIndex` / `_chapterCount`，且 `_jumpToBookmark` 回调 `_loadChapterContent`——双向。
 
-**动手前先解决这个**：`_updateBookmarkState()` 在 4 处翻页里和 `_currentPageIndex` 处在**同一个 `setState` 内**（见第四节的翻页序列），即书签状态和核心状态在同一帧联动。要确认这个联动能否改成「翻页后回调」而不改变可感知行为——若拆成两帧，理论上会出现一帧「页码已变、书签图标还是旧的」。这是 ⑦-8 的第一个待答问题，不是实现细节。
+**这里原先记了一条「动手前先解决」的同帧联动风险，实际读代码后它不存在。** 原话是「`_updateBookmarkState()` 在 4 处翻页里和 `_currentPageIndex` 处在同一个 `setState` 内，要确认能否改成翻页后回调」。真实情况：**`_updateBookmarkState()` 自己从不调 `setState`**，它是被包在调用方 `setState` 里的纯计算，挪进 Controller 后帧时序完全不变，不需要改成回调。
+
+这条留着不删，因为它说明第三节的耦合排序是按**字段引用数**估出来的，估出来的难点未必是真难点：书签簇真正的难点是 3 个 `_pending*` 要写 `_currentPageIndex`（属核心所有），和同帧无关。**⑦-9 动手前同样要先读一遍代码再信这个排序。**
 
 ### 4. TTS 簇 —— 耦合最重，放最后
 
@@ -224,6 +228,10 @@ DAO 层还有第二道门槛：`_insertSessionInternal` 里 `if (durationMs <= 0
 
 **变异脚本必须自带恢复，并且改完要 `diff` 确认。** ⑦-7 踩过：脚本在 Windows 上用 `subprocess.run([...])` 调 `flutter` 起不来（bat 脚本要 `shell=True`），`FileNotFoundError` 恰好打在「第一个 mutant 已写入」和「恢复」之间，留下一个被改坏的源文件；第二次运行又把坏文件备份成了 baseline。做法：恢复放 `try/finally`，或每轮从 `git show` 取原文而不是从上一轮备份取；跑完 `diff` + `dart analyze` 确认干净再删备份。
 
+**要变异的新文件先 `git add`。** ⑦-8 时 `bookmark_controller.dart` 还没进 git，「从 `git show` 取原文」这条退路不存在，只剩内存里的原文字符串 + `finally` 一层保险。先 `git add` 再跑，退路就补回来了。
+
+**变异存活先怀疑等价变异，别急着补测试。** ⑦-8 有一枪存活，查下去发现靶点是死码（两个互斥解析器之间的优先级判定），正确处理是删掉那段代码、改钉互斥性本身。如果当时直接补一条测试去覆盖它，等于给死码上锁。
+
 ## 十、已抽出的 Controller
 
 ### 1. `ReadingSessionController`（⑦-5，1.0.48+144）
@@ -282,3 +290,46 @@ void _countPageWords() {
 **`countWords` 与 `ReadingSessionController.countChineseChars` 不是一个口径，别合并**：前者数「去 HTML 去空白后的全部字符」（拉丁字母、数字都算，用于目录显示章节长度），后者只数中文字符（用于阅读统计）。两者各有边界测试。
 
 **抽取过程中修掉的既有缺陷**：抽取前 3 处 `_batchLoadCanceller?.complete()`，后两处靠调用点紧跟着重新赋值新 Completer 兜住，但切规则那处的 `complete()` 和重新赋值之间夹着 3 个 `await`。在这个窗口退出阅读页，`dispose` 会对已完成的 Completer 再 complete 一次抛 `StateError`。现在判 `isCompleted` 收进 `cancelPreload()`，调用点不再需要补赋值。
+
+### 3. `BookmarkController`（⑦-8，1.0.50+146）
+
+`lib/ui/reader/bookmark_controller.dart`，175 行；测试 `test/reader/bookmark_controller_test.dart`，23 条。
+
+**这个是「要写别人字段的簇」的样板。** 前两簇都能把状态整体搬走，书签簇不能：3 个 `_pending*` 字段的目的就是写 `_currentPageIndex`，而那个字段按第七节归核心所有。抽法是**「Controller 只返回意图，宿主执行写入」**。
+
+三个类：
+
+| 类 | 作用 |
+| --- | --- |
+| `ReaderPagePosition` | 宿主把「当前在哪」打包传进来：章节名、页码、本页起始偏移、下页起始偏移 |
+| `BookmarkJumpTarget` | Controller 交还落点：`offset` 或 `percentage`，`isEmpty` 表示两者皆空 |
+| `BookmarkController` | 判定与 pending 管理 |
+
+| 方法 | 由谁调 | 说明 |
+| --- | --- | --- |
+| `replaceAll(list, {currentPageBookmarked})` | 加载书签、增删完成后 | 命名参数不传就**不动**图标状态 |
+| `refreshCurrentPageState(position)` | 4 处翻页（在调用方 `setState` 内） | 纯计算，自己不调 `setState` |
+| `bookmarkOnCurrentPage(position)` | `_addBookmark` | 返回落在本页的那条，用于判断「加还是删」 |
+| `requestJump({chapterIndex, bookmark})` | `_jumpToBookmark` | 只记意图，不切章不写页码 |
+| `takeJumpTarget(loadedChapterIndex)` | 章节加载完成、分页出来后 | 取出并**无条件清掉** pending |
+| `matches(bookmark, position)` (static) | 内部 + 测试 | 章节名 → 偏移区间 → 退回比页码 |
+| `offsetOf` / `percentageOf` (static) | 内部 + 测试 | 解析 `pagePos`，两者**互斥** |
+
+四个非改不得的性质：
+
+1. **`takeJumpTarget` 返不返回落点都清 pending。** 与抽取前一致——那三个字段是在 `if (_pendingBookmarkChapterIndex != null)` 分支末尾无条件清的。若改成「只在匹配时清」，跳转失败后 pending 会残留，下一次加载任意章节都可能被劫持。
+2. **宿主侧的 `hadPendingJump` 不能省。** `takeJumpTarget` 只能返回一个值，无法同时表达「有 pending 但没落点」和「没有 pending」，而这两种情况抽取前的行为不同（前者页码不动，后者恢复上次页码）。宿主必须先读 `hasPendingJump` 存进局部变量：
+
+   ```dart
+   final hadPendingJump = _bookmarkCtl.hasPendingJump;
+   final jumpTarget = _bookmarkCtl.takeJumpTarget(_currentChapterIndex);
+   if (jumpTarget != null) { ...写页码... }
+   else if (!hadPendingJump) { ...恢复上次页码... }
+   ```
+
+3. **`matches` 的三级判定顺序：章节名 → 偏移区间（左闭右开，末页上界开放）→ 退回比页码。** 优先用偏移是因为分页会随字号和窗口宽度变，页码不稳；退回比页码是老书签（`pagePos` 存百分比或为空）的兼容路径。
+4. **`replaceAll` 不传 `currentPageBookmarked` 就不动图标状态。** 增删自己知道结果所以显式传；「删了别的页的书签」这种场景不该顺手把当前页图标灭掉。
+
+**与抽取前的一处刻意差异（加固，不是等价改写）**：`_bookmarkMatchesCurrentPage` 原来判偏移区间时只守 `_pages.isEmpty`，没守 `_currentPageIndex < _pages.length`，越界抛 `RangeError`。现在宿主的 `_currentPagePosition()` 在页码越界时把 `pageStartOffset` 传 null，退回按页码比较。差异只出现在原来会崩的状态上。
+
+**删掉的死分支**：`requestJump` 原来判「有 `offset` 就不取 `percentage`」，但 `offsetOf` 只在 `offset:` 前缀下非空、`percentageOf` 恰好在该前缀下返回 null，三目第二种结果走不到。互斥性现在由测试直接钉（10 种 `pagePos` 断言「至多一个非空」）。**这个死分支是变异验证发现的**：那一枪存活后查下去才发现不是测试漏了、是靶点是死码。变异存活先怀疑等价变异，别急着加测试。

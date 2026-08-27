@@ -55,6 +55,7 @@ import '../../model/text_search_service.dart';
 import '../../utils/source_variable_utils.dart';
 import 'tts_control_bar.dart';
 import 'tts_page_tracker.dart';
+import 'full_screen_session.dart';
 import 'lyrics_overlay.dart';
 import 'widgets/percentage_slider_row.dart';
 import '../source/book_source_login_page.dart';
@@ -432,6 +433,9 @@ class _ReadPageState extends State<ReadPage> {
   /// 朗读位置 → 页码的换算与缓存。见 `tts_page_tracker.dart`。
   final TtsPageTracker _ttsTracker = TtsPageTracker();
 
+  /// F11 全屏。还原挂在 `dispose` 里的 `close()` 上，见 `full_screen_session.dart`。
+  final FullScreenSession _fullScreen = FullScreenSession();
+
   /// 纯界面状态，留在页面里：控制条显不显示只有 build 和几处 setState 关心。
   bool _showTtsControlBar = false;
   ui.Image? _bgImage;
@@ -581,6 +585,8 @@ class _ReadPageState extends State<ReadPage> {
     _cancelPendingReflow();
     _preloadStartTimer?.cancel();
     _session.end();
+    // 不管走哪条路退出（Esc / 返回 / 关窗 / 被替换），窗口都要还原。
+    _fullScreen.close();
 
     // 使用同步方式保存进度，确保退出时进度被持久化
     _saveProgressSync();
@@ -2615,13 +2621,22 @@ class _ReadPageState extends State<ReadPage> {
         return KeyEventResult.handled;
 
       case LogicalKeyboardKey.escape:
-        if (_showMenu) {
+        // 全屏优先于退出阅读：全屏时按 Esc 是「退出全屏」而不是「退出这本书」，
+        // 否则全屏下想回到窗口模式只能靠再按一次 F11，不符合习惯。
+        if (_fullScreen.isFullScreen) {
+          unawaited(_fullScreen.toggle());
+          return KeyEventResult.handled;
+        } else if (_showMenu) {
           _hideMenu();
           return KeyEventResult.handled;
         } else {
           _exitReader();
           return KeyEventResult.handled;
         }
+
+      case LogicalKeyboardKey.f11:
+        unawaited(_fullScreen.toggle());
+        return KeyEventResult.handled;
 
       default:
         break;

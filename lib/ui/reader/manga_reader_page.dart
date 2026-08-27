@@ -18,7 +18,7 @@ import '../../providers/chapter_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../utils/logger.dart';
 import '../../utils/text_sanitizer.dart';
-import '../../utils/window_utils.dart';
+import 'full_screen_session.dart';
 
 /// 漫画翻页模式
 enum MangaPageMode {
@@ -72,8 +72,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   Timer? _viewportReanchorTimer;
   bool _isDisposed = false;
 
-  /// 据本页所知，窗口是否处于全屏。见 `_toggleFullscreen` 的注释。
-  bool _enteredFullScreen = false;
+  final FullScreenSession _fullScreen = FullScreenSession();
   double _lastViewportWidth = 0;
 
   static const Duration _viewportReanchorDelay = Duration(milliseconds: 140);
@@ -174,12 +173,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   void dispose() {
     _saveProgressSync();
     _isDisposed = true;
-    // 不管走哪条路退出（Esc / 返回 / 关窗 / 被替换），窗口都要还原。
-    // 靠 dispose 必然执行来保证，而不是靠在每个退出点各写一次。
-    if (_enteredFullScreen) {
-      _enteredFullScreen = false;
-      unawaited(WindowUtils.exitFullScreen());
-    }
+    _fullScreen.close();
     _debounceTimer?.cancel();
     _viewportReanchorTimer?.cancel();
     _autoPageTimer?.cancel();
@@ -628,8 +622,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         case LogicalKeyboardKey.escape:
           // 全屏优先于退出页面：全屏时按 Esc 是「退出全屏」而不是「退出这本书」，
           // 否则全屏下想回到窗口模式只能靠再按一次 F11，不符合习惯。
-          if (_enteredFullScreen) {
-            unawaited(_toggleFullscreen());
+          if (_fullScreen.isFullScreen) {
+            unawaited(_fullScreen.toggle());
           } else if (_showMenu) {
             _toggleMenu();
           } else {
@@ -638,7 +632,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           return KeyEventResult.handled;
 
         case LogicalKeyboardKey.f11:
-          unawaited(_toggleFullscreen());
+          unawaited(_fullScreen.toggle());
           return KeyEventResult.handled;
 
         default:
@@ -835,24 +829,6 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         ),
       ),
     );
-  }
-
-  /// F11 切换全屏。
-  ///
-  /// `_enteredFullScreen` 记的是「据本页所知，窗口现在是否处于全屏」，
-  /// 由 [WindowUtils.toggleFullScreen] 的返回值维护——那个返回值是切换后窗口的
-  /// **真实状态**，切换失败时给的是原状态，所以这个标志不会和窗口脱节。
-  ///
-  /// 退出全屏也走这个方法而不是单独写一个 `_exitFullscreen`：标志的更新只留一处，
-  /// 少一个能写错的地方。
-  Future<void> _toggleFullscreen() async {
-    final nowFullScreen = await WindowUtils.toggleFullScreen();
-    if (_isDisposed) {
-      // 切换途中页面被销毁：dispose 已经跑过、不会再还原，这里补上。
-      if (nowFullScreen) unawaited(WindowUtils.exitFullScreen());
-      return;
-    }
-    _enteredFullScreen = nowFullScreen;
   }
 
   // ==================== 预加载 ====================

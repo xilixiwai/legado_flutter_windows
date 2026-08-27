@@ -39,9 +39,6 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
           _buildSectionHeader('本地系统语音', Icons.volume_up),
           _buildLocalVoicesSection(),
           const Divider(height: 1),
-          // ===== 本地高质引擎（新增） =====
-          _buildLocalHqSection(),
-          const Divider(height: 1),
           // ===== 在线引擎 =====
           _buildSectionHeader('在线 TTS 引擎', Icons.cloud),
           _buildOnlineEnginesSection(),
@@ -69,10 +66,6 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
             ),
             items: const [
               DropdownMenuItem(value: TtsEngineMode.local, child: Text('系统语音')),
-              DropdownMenuItem(
-                value: TtsEngineMode.localHq,
-                child: Text('本地高质'),
-              ),
               DropdownMenuItem(
                 value: TtsEngineMode.online,
                 child: Text('在线引擎'),
@@ -103,14 +96,6 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
                   tts.setEngineMode(TtsEngineMode.online, engineName: name);
                 }
               },
-            ),
-          ],
-          if (tts.engineMode == TtsEngineMode.localHq &&
-              !tts.offlineHqReady) ...[
-            const SizedBox(height: 8),
-            const Text(
-              '本地高质模型未就绪，请先配置模型目录。',
-              style: TextStyle(color: Colors.orange, fontSize: 12),
             ),
           ],
           const SizedBox(height: 8),
@@ -201,12 +186,6 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
       );
       return;
     }
-    if (mode == TtsEngineMode.localHq && !tts.offlineHqReady) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先配置本地高质模型目录')));
-      return;
-    }
     tts.setEngineMode(mode);
   }
 
@@ -267,116 +246,6 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
         );
       }).toList(),
     );
-  }
-
-  Widget _buildLocalHqSection() {
-    final tts = context.watch<TtsProvider>();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListTile(
-          leading: const Icon(Icons.folder),
-          title: const Text('模型目录'),
-          subtitle: Text(
-            tts.offlineHqModelPath ?? '未配置',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: const Icon(Icons.folder_open),
-          onTap: _pickModelDirectory,
-        ),
-        if (tts.offlineHqReady) ...[
-          const ListTile(
-            leading: Icon(Icons.check_circle, color: Colors.green),
-            title: Text('模型已就绪'),
-          ),
-          _buildOfflineSpeakerGrid(tts),
-        ],
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            '从 GitHub Releases 下载 Kokoro 模型，\n'
-            '解压后选择目录，需包含 model.onnx / voices.bin / tokens.txt / lexicons / dict / espeak-ng-data',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-
-  static const List<Map<String, dynamic>> _offlineSpeakers = [
-    {'sid': 45, 'name': 'xiaobei', 'gender': '女', 'style': '自然亲切'},
-    {'sid': 47, 'name': 'xiaoni', 'gender': '女', 'style': '温柔'},
-    {'sid': 49, 'name': 'xiaoxiao', 'gender': '女', 'style': '明亮'},
-    {'sid': 51, 'name': 'yunjian', 'gender': '男', 'style': '沉稳'},
-    {'sid': 52, 'name': 'yunxi', 'gender': '男', 'style': '温和'},
-    {'sid': 53, 'name': 'yunxia', 'gender': '男', 'style': '厚重'},
-  ];
-
-  Widget _buildOfflineSpeakerGrid(TtsProvider tts) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('常用说话人', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _offlineSpeakers.map((speaker) {
-              final sid = speaker['sid'] as int;
-              final selected = sid == tts.selectedOfflineSid;
-              return ChoiceChip(
-                selected: selected,
-                label: Text(
-                  '${speaker['name']} · ${speaker['gender']} · SID $sid',
-                ),
-                onSelected: (_) => tts.selectedOfflineSid = sid,
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _pickModelDirectory() async {
-    final tts = context.read<TtsProvider>();
-    final controller = TextEditingController(
-      text: tts.offlineHqModelPath ?? '',
-    );
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('模型目录路径'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            // 提示文字对所有用户可见，不能放开发机的真实路径。
-            hintText: r'例如 D:\TtsModel\kokoro-multi-lang-v1_0',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('确认'),
-          ),
-        ],
-      ),
-    );
-
-    if (result != null && result.isNotEmpty) {
-      await tts.initOfflineHqTts(result);
-      // 不需要 setState，Provider 的 notifyListeners 会自动刷新 UI
-    }
   }
 
   Widget _buildOnlineEnginesSection() {

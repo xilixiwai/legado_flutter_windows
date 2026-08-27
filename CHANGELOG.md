@@ -1,5 +1,21 @@
 # 变更记录
 
+## [1.0.34+130] - 2026-08-27
+
+### 移除离线高音质 TTS 引擎（sherpa-onnx / KOKORO）
+
+合成音质不达标，且它在 Windows 上其实一直没真正跑起来过。TTS 现在只有两种：**系统语音**（默认）和**在线引擎**。
+
+- **这个引擎在 Windows 上是死代码。** `shouldFallbackLocalHqOnWindows` 对所有 Windows 用户都返回 true——打包的 DLL 暴露的 TTS C API 比解析到的 Dart 封装旧，创建 `OfflineTts` 会直接中止进程且 Dart 的 try/catch 拦不住，所以实际执行路径永远是回退到系统语音。它却带着 `onnxruntime.dll` 和 `sherpa-onnx-c-api.dll` 一起分发。
+- 删除 `sherpa_onnx` 依赖（连带 `pubspec.lock` 里 9 个传递依赖和 `generated_plugins.cmake` 的 `sherpa_onnx_windows`）、常驻合成 Isolate、KOKORO 音色表、只服务离线合成的音频 LRU 缓存、`OfflineTtsTextSanitizer`，以及 `TtsEngineMode` 的 `localHq` 分支。TTS 书源页的模型目录配置和音色选择、阅读页控制条的对应入口一并移除。`tts_provider.dart` 从 2202 行降到 1443 行，三个源文件共净减 1018 行，另删除 53 行的文本清洗器及其测试。
+- **发布包 26.3 MB → 18.6 MB，解压后 66 MB → 45 MB。** 本机那个 1.8 GB 的模型目录也不再需要。
+
+**升级影响**：此前选过「本地高质」的用户会自动回落到系统语音——偏好里存的 `localHq` 匹配不到新枚举，`firstWhere` 的 `orElse` 承担迁移职责（已在该处注释说明，勿当冗余代码删除）。启动时还会清掉 `tts_offline_hq_model_path` 和 `tts_offline_hq_sid` 两个遗留键：模型路径是用户本机的绝对路径，不删会跟着备份和迁移一直走，而已无任何代码读它。迁移有测试覆盖，并在解压后的干净目录实测生效（日志出现「已清理离线高音质引擎的遗留设置」，无 KOKORO 初始化，零 ERROR）。
+
+系统语音与在线引擎的行为、播放参数、阅读页朗读同步均未改动。
+
+**构建提示**：`flutter clean` 会删掉 `third_party/flutter_tts` 需要的 NuGet 包，而该插件的 `CMakeLists.txt` 用 `find_program(NUGET_EXE NAMES nuget)` 在 `PATH` 里找 `nuget.exe`——仓库根目录那份不在 `PATH` 上，会报「nuget.exe not found」。清理后构建需先把仓库根目录加入 `PATH`。已记入 `docs/VERSIONING.md`。
+
 ## [1.0.33+129] - 2026-08-27
 
 ### 打包脚本的行尾与编码固定下来

@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../providers/tts_provider.dart'
     show TtsProvider, TtsState, TtsEngineMode;
-import '../../ui/settings/tts_engine_page.dart';
 
 class TtsControlBar extends StatelessWidget {
   final VoidCallback onHide;
@@ -270,10 +269,6 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
                   child: Text('系统语音'),
                 ),
                 DropdownMenuItem(
-                  value: TtsEngineMode.localHq,
-                  child: Text('本地高质'),
-                ),
-                DropdownMenuItem(
                   value: TtsEngineMode.online,
                   child: Text('在线引擎'),
                 ),
@@ -290,35 +285,6 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
                         TextButton(
                           onPressed: () => Navigator.pop(ctx),
                           child: const Text('知道了'),
-                        ),
-                      ],
-                    ),
-                  );
-                  return;
-                }
-                if (selected == TtsEngineMode.localHq && !tts.offlineHqReady) {
-                  showDialog(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('模型未配置'),
-                      content: const Text('请先在"朗读设置"中配置本地高质模型'),
-                      actions: [
-                        TextButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            Navigator.pop(context); // 关设置面板
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const TtsEnginePage(),
-                              ),
-                            );
-                          },
-                          child: const Text('去配置'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('取消'),
                         ),
                       ],
                     ),
@@ -346,8 +312,6 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
     switch (provider.engineMode) {
       case TtsEngineMode.local:
         return _buildSystemVoiceList(provider);
-      case TtsEngineMode.localHq:
-        return _buildLocalHqSidInput(provider);
       case TtsEngineMode.online:
         return _buildOnlineEngineDropdown(provider);
     }
@@ -397,98 +361,6 @@ class _TtsSettingsSheetState extends State<_TtsSettingsSheet> {
           );
         }).toList(),
       ),
-    );
-  }
-
-  /// 本地高质中文说话人列表（点击选择 SID）
-  static const List<Map<String, dynamic>> _chineseSpeakers = [
-    {'sid': 45, 'name': 'zf_xiaobei', 'gender': '女', 'style': '自然亲切'},
-    {'sid': 46, 'name': 'zf_xiaobei (alt)', 'gender': '女', 'style': '自然亲切'},
-    {'sid': 47, 'name': 'zf_xiaoni', 'gender': '女', 'style': '温柔'},
-    {'sid': 48, 'name': 'zf_xiaoni (alt)', 'gender': '女', 'style': '温柔'},
-    {'sid': 49, 'name': 'zf_xiaoxiao', 'gender': '女', 'style': '明亮（类似晓晓）'},
-    {
-      'sid': 50,
-      'name': 'zf_xiaoxiao (alt)',
-      'gender': '女',
-      'style': '明亮（类似晓晓）',
-    },
-    {'sid': 51, 'name': 'zm_yunjian', 'gender': '男', 'style': '沉稳'},
-    {'sid': 52, 'name': 'zm_yunxi', 'gender': '男', 'style': '温和（类似云希）'},
-    {'sid': 53, 'name': 'zm_yunxia', 'gender': '男', 'style': '厚重'},
-  ];
-
-  Widget _buildLocalHqSidInput(TtsProvider provider) {
-    if (!provider.offlineHqReady) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
-        child: Text('模型未就绪，请先配置', style: TextStyle(color: Colors.grey)),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(bottom: 4),
-          child: Text(
-            '中文说话人',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-          ),
-        ),
-        SizedBox(
-          height: 180,
-          child: ListView(
-            children: _chineseSpeakers.map((s) {
-              final sid = s['sid'] as int;
-              final isSelected = sid == provider.selectedOfflineSid;
-              return ListTile(
-                dense: true,
-                title: Row(
-                  children: [
-                    Text(
-                      s['name'] as String,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: isSelected ? FontWeight.bold : null,
-                        color: isSelected ? Colors.blue : null,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: s['gender'] == '女'
-                            ? Colors.pink.shade50
-                            : Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        s['gender'] as String,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: s['gender'] == '女' ? Colors.pink : Colors.blue,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                subtitle: Text(
-                  'SID $sid · ${s['style']}',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                trailing: isSelected
-                    ? const Icon(Icons.check, size: 18, color: Colors.blue)
-                    : null,
-                onTap: () => provider.selectedOfflineSid = sid,
-              );
-            }).toList(),
-          ),
-        ),
-      ],
     );
   }
 

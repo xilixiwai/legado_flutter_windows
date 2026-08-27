@@ -73,23 +73,6 @@ void main() {
     },
   );
 
-  test('Windows local HQ engine uses the safe reader fallback', () {
-    expect(
-      TtsProvider.shouldFallbackLocalHqOnWindows(
-        engineMode: TtsEngineMode.localHq,
-        isWindows: true,
-      ),
-      isTrue,
-    );
-    expect(
-      TtsProvider.shouldFallbackLocalHqOnWindows(
-        engineMode: TtsEngineMode.localHq,
-        isWindows: false,
-      ),
-      isFalse,
-    );
-  });
-
   test('Windows online TTS uses file-backed audio sources', () {
     expect(
       TtsProvider.shouldUseFileSourceForOnlineTts(isWindows: true),
@@ -99,18 +82,6 @@ void main() {
       TtsProvider.shouldUseFileSourceForOnlineTts(isWindows: false),
       isFalse,
     );
-  });
-
-  test('system and online engines do not use the Windows HQ fallback', () {
-    for (final mode in [TtsEngineMode.local, TtsEngineMode.online]) {
-      expect(
-        TtsProvider.shouldFallbackLocalHqOnWindows(
-          engineMode: mode,
-          isWindows: true,
-        ),
-        isFalse,
-      );
-    }
   });
 
   test('audio resource disposal keeps stop before dispose', () async {
@@ -310,11 +281,33 @@ void main() {
     );
     expect(
       TtsProvider.shouldRestartOnlinePlayback(
-        engineMode: TtsEngineMode.localHq,
+        engineMode: TtsEngineMode.local,
         state: TtsState.paused,
         playbackLoopActive: false,
       ),
       isFalse,
     );
+  });
+
+  test('移除离线高音质引擎后，老偏好回落到系统 TTS 并清掉遗留键', () async {
+    SharedPreferences.setMockInitialValues({
+      'tts_engine_mode': 'localHq',
+      'tts_offline_hq_model_path': r'D:\SomeUser\TtsModel\kokoro',
+      'tts_offline_hq_sid': 45,
+    });
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+
+    final provider = TtsProvider(database);
+    addTearDown(provider.dispose);
+    await provider.initialization;
+
+    // 'localHq' 不再是合法枚举值，firstWhere 的 orElse 会落回系统 TTS。
+    expect(provider.engineMode, TtsEngineMode.local);
+
+    // 模型路径是用户本机的绝对路径，不清掉会跟着备份和迁移一直走。
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('tts_offline_hq_model_path'), isFalse);
+    expect(prefs.containsKey('tts_offline_hq_sid'), isFalse);
   });
 }

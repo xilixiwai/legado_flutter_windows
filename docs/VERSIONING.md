@@ -6,7 +6,7 @@
 version: MAJOR.MINOR.PATCH+BUILD
 ```
 
-当前基线为 **`1.0.33+129`（Stable）**。
+当前基线为 **`1.0.34+130`（Stable）**。
 
 ## 版本字段规则
 
@@ -98,10 +98,32 @@ zip 名里的 `+` 换成 `-`（部分下载器对 `+` 处理有问题）。版�
 - 代码里不能出现开发机的真实路径。界面上的提示文字尤其容易漏——它对所有用户可见。检查：`grep -rn "BigModel\|C:\\\\Users" lib/`
 - Git 标签 `vX.Y.Z+BUILD` 已推送，指向已验证的 `master` 提交。
 
+### 清理后构建需要先修 PATH
+
+`flutter clean` 会删掉 `third_party/flutter_tts` 依赖的 NuGet 包。该插件的 `windows/CMakeLists.txt` 用 `find_program(NUGET_EXE NAMES nuget)` 在 `PATH` 里查找 `nuget.exe`，而仓库根目录那份不在 `PATH` 上，于是报：
+
+```
+CMake Error: nuget.exe not found. Please install it.
+Unable to generate build files
+```
+
+清理后构建前把仓库根目录加进 `PATH`：
+
+```bash
+export PATH="/d/BigModel/legado_windows:$PATH"   # Git Bash
+flutter build windows --release
+```
+
+增量构建不受影响，只有 `flutter clean` 之后需要这一步。
+
+### 产物目录不会自动清理旧文件
+
+`flutter build` 只写入新产物，不删除已不再需要的旧文件。移除一个带原生库的依赖后，它的 DLL 会**继续留在** `build\windows\x64\runner\Release\` 里，跟着打进 zip。
+
+判断产物是否真的瘦下来，必须 `flutter clean` 后重新构建再比对。移除 sherpa-onnx 时就撞到过：增量构建的输出里 `onnxruntime.dll` 和 `sherpa-onnx-c-api.dll` 仍在，看着像没生效。
+
 ### TTS 的默认行为
 
-新装用户默认走**系统 TTS**（`TtsEngineMode.local`），开箱即用，不需要任何模型文件。
+TTS 只有两种引擎：**系统语音**（`TtsEngineMode.local`，默认）和**在线引擎**（用户自行添加的 HTTP TTS 书源）。都不需要模型文件，发布包开箱可用。
 
-sherpa-onnx 离线高音质引擎是可选项：模型目录由用户在「TTS 书源」页自行指定，路径存在 `%APPDATA%\legado_windows\shared_preferences.json`（不在 zip 里，不随包分发）。若保存的路径在当前机器上不存在，`initOfflineHqTts` 会记录错误并把 `_offlineHqReady` 置回 false，系统 TTS 照常工作，不会崩。
-
-因此模型不打进发布包——每个用户的选择不同，也不该由发布方替他们决定。
+sherpa-onnx 离线高音质引擎已于 `1.0.34+130` 移除（音质不达标，且在 Windows 上因 DLL 的 C API 与 Dart 封装不匹配而从未真正执行）。若将来重新引入同类引擎，注意两点：原生库会显著增大发布包（当时是 26.3 MB 对 18.6 MB）；模型路径是用户本机的绝对路径，不能写进任何随包分发的文件或界面提示文字里。

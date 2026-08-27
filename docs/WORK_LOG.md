@@ -16,7 +16,7 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**890 通过 / 4 按环境跳过 / 约 40 秒**（1.0.38+134 实测）
+- `flutter test`：**922 通过 / 4 按环境跳过 / 约 45 秒**（1.0.40+136 实测）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
@@ -100,7 +100,7 @@
 ① 确认基线                                    已完成
 ② 删死依赖 flutter_riverpod + google_fonts     已完成 1.0.38+134
 ③ pre-push hook（scripts/ 内 + 安装脚本）      已完成 1.0.39+135
-④ 补 EPUB / RSS 解析测试        ← ⑤B 的前置条件
+④ 补 EPUB / RSS 解析测试        已完成 1.0.40+136（⑤B 的前置条件）
 ⑤ 依赖升级，按可回滚单元：
    A. 安全批  dio / dio_cookie_manager / drift + drift_dev / uuid /
              lucide_icons_flutter / json_serializable / shimmer
@@ -116,6 +116,35 @@
 **`file_picker` 和 `win32` 必须同批，这是依赖图硬约束不是偏好。** `flutter pub deps` 实测：`file_picker 8.3.7` 自己依赖 `win32`，把它压在 `5.15.0`（`pub outdated` 的 Resolvable 列显示 `5.15.0` 而非 `6.4.0` 就是这个原因）。所以"先升 win32 再升 file_picker"不可执行，必须先 `file_picker` 8→12。这一批同时压着备份数据、本地导书、窗口控制三条链路，是整轮最重的一步。
 
 **`archive` 属于解析批不是杂项。** 唯一引用点 `lib/model/local_book/epub_parser.dart:4`，和 `xml` 在同一个文件里。EPUB 链路会被 `xml` 6→7 和 `archive` 3→4 同时命中，必须同批升、同批测。
+
+#### ⑤B 解析批开工前必读（④ 的产出，2026-08-27）
+
+两个契约测试文件专为这一批而写，它们红了就是升级引入了行为变化，**不要改测试去迁就升级**，先判断是不是真退化：
+
+- `test/model/rss_xml_contract_test.dart`（15 项）
+- `test/local_book/epub_archive_xml_contract_test.dart`（17 项）
+
+锁住的 API 语义，按出事概率排：
+
+| 位置 | 依赖的语义 | 坏掉的表现 |
+|---|---|---|
+| `_entryBytes`（`epub_parser.dart`） | `ArchiveFile.content is List<int>` | 抛 `FormatException`，整本书打不开 |
+| `_getText(item, 'content:encoded')` | `findElements` 按**限定名**匹配 | RSS 正文静默退化成 description |
+| `_getImage` 的 `media:content` | 同上 | 配图丢失 |
+| `_parseOpf` | `element.name.local` 忽略 `dc:` 前缀 | 书名变成文件名、作者空 |
+| `_parseNcx` 的 `walk` | `children.whereType<XmlElement>()` 只取**直接**子元素 | 卷/章层级整体错位 |
+| `writeEpub`（测试夹具） | `ZipEncoder().encode` 的可空性 | 3.x 可空 / 4.x 非空 |
+
+**已锁住的两处现状，不是期望行为**（升级后仍应保持原样；将来真去改它们时这两条会失败，那是改动生效的信号，不是回归）：
+
+1. **真实 RSS 1.0 / RDF Feed 解析结果是 0 篇。** 规范里 `<item>` 与 `<channel>` 同级，channel 内只放 `<items><rdf:Seq>` 索引；`_parseRss` 只在 channel 内部找 item（`lib/model/rss_service.dart:71`），所以根元素 `rdf` 的分支（`:51`）形同虚设。**升级前就存在，与依赖无关。** 要修是独立的一件事，别混进升级批里，否则升级出问题时分不清是谁的责任。
+2. **`_deduplicateToc` 按 `path#fragmentId` 去重**（`lib/model/local_book/epub_parser.dart:463`）。卷和它第一个子章节若都指向同一文件且都无 fragment，后者会被丢掉。写 EPUB 测试夹具时每个 `navPoint` 要配独立文件，否则会误以为是解析 bug。
+
+**写 EPUB 测试夹具的三个坑**（都在测试注释里留了档）：
+
+- 断言正文要读 `PathUtils.getEpubCachePath()` 的缓存文件。`parse()` 返回的 `LocalBookResult.fullContent` **恒为空串**（`epub_parser.dart:179`），正文走缓存落盘。
+- 构造字节用 `utf8.encode`，不要用 `String.codeUnits`（后者是 UTF-16 码元，中文先坏在夹具里）。
+- `ZipEncoder().encode` 写成"声明可空 + 判空"，不要写 `!`。archive 4.x 下 `!` 触发 info 级 `unnecessary_non_null_assertion`，而 pre-push 跑 `--fatal-infos`，会直接卡住升级。
 
 **`petitparser` 是审计任务不是升级任务。** 它是 direct dependency 但 `lib/` 和 `test/` 零 import，实际是 `xpath_selector` / `json_path` 的传递依赖被提上来的。改声明本身不影响行为。先查清为什么它是 direct：若无理由则删除声明，若 pub 解析确实需要主动约束则调到兼容版本。
 
@@ -167,6 +196,18 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.40+136 — 2026-08-27 — 补 EPUB / RSS 解析契约测试
+
+技术栈体检的第 ④ 步，⑤B 解析批的前置条件。新增 32 项测试（15 RSS + 17 EPUB），基线从 890 到 922。
+
+细节见上面「⑤B 解析批开工前必读」，那一节是这一步的真正产出——**动 `xml` 或 `archive` 之前先读它**。
+
+这一步的取舍：
+
+- **测的是依赖的 API 语义，不是"解析功能能用"。** 项目里已有 `epub_parser_test.dart` 等文件覆盖缓存与图片，缺的不是功能覆盖，是"升级后哪个 API 的行为变了"这种定位能力。所以每条测试的注释都写明它锁的是哪一处 API 语义、坏掉会怎样。
+- **发现的两个既有问题按现状锁住，没有顺手修。** RDF Feed 解析不出文章、TOC 去重会吃掉同源子章节——都是升级前就存在的。混进升级批里会让"升级是否引入退化"这个判断失效。
+- **测试写法对两个大版本都可编译。** `ZipEncoder().encode` 的可空性在 archive 3→4 之间变了，用 `!` 会在 4.x 下被 `--fatal-infos` 卡住。声明可空再判空，升级时不用回头改测试。
 
 ### 1.0.39+135 — 2026-08-27 — pre-push 钩子守住 analyze + test 基线
 

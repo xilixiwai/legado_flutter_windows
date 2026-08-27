@@ -1,5 +1,40 @@
 # 变更记录
 
+## [1.0.40+136] - 2026-08-27
+
+### 补 EPUB / RSS 解析的行为契约测试，为 xml 6→7、archive 3→4 升级做准备
+
+新增 32 项测试，全部针对 `package:xml` 和 `package:archive` 的具体 API 语义。用户无可感知变化，纯测试补充。
+
+- `test/model/rss_xml_contract_test.dart`（15 项）
+- `test/local_book/epub_archive_xml_contract_test.dart`（17 项）
+
+基线：analyze 0 issue，922 通过 / 4 按环境跳过（原 890，新增 32 项对得上）。
+
+**为什么先补测试再升级**：`xml` 和 `archive` 这两个升级的失败方式是**静默的**。zip 照样解得开、`XmlDocument.parse` 照样成功、`dart analyze` 干净、程序正常启动——只是书名变成文件名、章节少几条、正文退化成摘要、图片提不出来。没有测试的话，这类退化只能等用户打开一本书才发现。
+
+所以锁的不是"解析大致能用"，是每一处具体的 API 语义：
+
+- `findElements('content:encoded')` / `findElements('media:content')` 走的是**限定名**匹配，一旦改成按本地名匹配，RSS 正文会静默退化成 description
+- `ArchiveFile.content is List<int>` —— `_entryBytes` 的类型判断依赖它，archive 4.x 动了 content 的类型，这是最可能先出事的一处
+- `element.name.local` 忽略 `dc:` / `opf:` 前缀，OPF 元数据全靠它
+- `children.whereType<XmlElement>()` 只取**直接**子元素，NCX 的卷/章分层靠它；若变成取全部后代，层级会整体错位
+- `innerText` 对 CDATA 与 XML 实体的还原
+- `ZipEncoder().encode` 的返回值可空性（3.x 可空、4.x 非空）
+
+**顺带发现两处现状，已按现状锁住，未修改行为**：
+
+1. **真实 RSS 1.0 / RDF Feed 解析不出文章**。规范里 `<item>` 和 `<channel>` 是同级的，channel 内只放 `<items><rdf:Seq>` 索引；而 `_parseRss` 只在 channel 内部找 item（`lib/model/rss_service.dart:71`），所以根元素 `rdf` 的分支（`:51`）等于形同虚设，结果是 0 篇。这是升级前就存在的问题，跟依赖无关，修它属于另一件事，本次不动。
+2. **`_deduplicateToc` 按 `path#fragmentId` 去重**（`lib/model/local_book/epub_parser.dart:463`）。卷和它第一个子章节若都指向同一文件且都无 fragment，后者会被丢掉。
+
+两条都写成"现状测试"而非"期望行为"测试，注释里写明了。用意是：升级后它们仍是原样，说明升级没引入新变化；将来真去改这两处逻辑时，它们会失败，那正是改动生效的信号。
+
+**测试夹具的两个坑**（已在注释里留档，避免下次重踩）：
+
+- 断言正文必须读 `PathUtils.getEpubCachePath()` 指向的缓存文件。`parse()` 返回的 `LocalBookResult.fullContent` **恒为空字符串**（`epub_parser.dart:179`）——正文走缓存落盘，不让整本书常驻内存。
+- 构造字节要用 `utf8.encode`，不能用 `String.codeUnits`。后者给的是 UTF-16 码元，中文在写进 zip 之前就先坏了，测出来的不是解析器的问题。
+- `ZipEncoder().encode` 故意声明成可空再判空，而不是写 `!`。archive 4.x 下 `!` 会触发 info 级的 `unnecessary_non_null_assertion`，而 pre-push 钩子跑 `--fatal-infos`，那会直接把升级卡住。这样写两个大版本都能编译，升级时不用回头改测试。
+
 ## [1.0.39+135] - 2026-08-27
 
 ### 新增 pre-push 钩子，推送前自动守住 analyze + test 基线

@@ -202,6 +202,8 @@ dart format path/to/file.dart
 
 ## Git 备份循环
 
+新克隆先装一次 pre-push 钩子：`sh scripts/install_git_hooks.sh`。装好后第 5 步 `git push` 会自动跑 `dart analyze lib --fatal-infos` 和 `flutter test` 全量（约 40 秒），任一失败即中止推送。这是自动守护，不替代本节其余步骤——版本号、`CHANGELOG.md`、`docs/WORK_LOG.md` 的同步钩子管不了。
+
 每次修改后执行：
 
 > 版本更新先于提交：按 `docs/VERSIONING.md` 递增 `pubspec.yaml` 的 build number，更新 `lib/config/app_version.dart` 与 `CHANGELOG.md`；版本同步测试必须通过。

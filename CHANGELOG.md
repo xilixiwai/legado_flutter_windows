@@ -1,5 +1,33 @@
 # 变更记录
 
+## [1.0.39+135] - 2026-08-27
+
+### 新增 pre-push 钩子，推送前自动守住 analyze + test 基线
+
+`git push` 前自动跑 `dart analyze lib --fatal-infos` 和 `flutter test` 全量，任一失败即中止推送。新克隆装一次：
+
+```bash
+sh scripts/install_git_hooks.sh
+```
+
+用户无可感知变化，纯开发流程改动。
+
+**为什么不是 CI**：仓库主 remote 在 Gitee，`.github/workflows` 放进去不会有任何东西执行。而 `flutter build windows` 需要 MSVC 工具链，加上两个自带 C++ 源码的 fork 插件（`third_party/flutter_tts`、`third_party/webview_windows`）要一起编，真 Windows CI 环境的成本和当前需求不匹配——当前需求只是"别把已知失败推出去"。
+
+**为什么敢跑全量测试**：实测全量 890 项约 40 秒。这个耗时不足以让人养成 `--no-verify` 的习惯，挑子集反而会漏。
+
+**为什么 analyze 带 `--fatal-infos`**：`dart analyze` 默认不把 info 级当失败。实测 `avoid_print` 就是 info 级——不加这个开关，往生产代码里写 `print()` 时钩子退出码是 0，会被放过去，而 `AGENTS.md` 明令避免它。基线是"0 issue"，就得按 0 issue 守。
+
+**为什么钩子写成 sh 而不是 `.ps1`**：git 在 Windows 上用自带的 sh 执行 `.git/hooks/*`，写 sh 少一层 PowerShell 调用，也避开 `.gitattributes` 里记的那个坑（PowerShell 5.1 按 ANSI 读无 BOM 文件，中文会变乱码，所以 `.ps1` 必须存成 UTF-8 with BOM）。
+
+**装进 `.git/hooks/` 的只是转发壳子**，真正的检查在版本库跟踪的 `scripts/pre_push_checks.sh` 里。改检查内容不用重装钩子。没有改 `core.hooksPath`——那样能一步指向脚本目录也不会漂移，但会动用户的仓库配置，影响面更大。
+
+**输出缓冲到临时文件，只在失败时倒出来**：被测代码自己会往 stdout 写东西——`LogHelper` 的 INFO/WARNING、drift 的多实例告警、测试环境下 `flutter_tts` 的 `MissingPluginException` 栈。成功一次两百多行，`--reporter failures-only` 管不住（那些不是测试报告）。刷屏的钩子等于没装。现在成功时只有 4 行。
+
+**纯删除远程引用时跳过检查**：`pre-push` 从 stdin 收到的 local oid 全为 0 时是删除操作，不该触发 40 秒测试。
+
+四条路径都实测过：正常推送通过（36 秒）、纯删除跳过、analyze 有问题时拦住并打印 issue、测试失败时拦住并打印失败断言（退出码 1）。
+
 ## [1.0.38+134] - 2026-08-27
 
 ### 删除两个从未使用的依赖，并标注 spec.md 已过期

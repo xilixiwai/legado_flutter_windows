@@ -15,6 +15,10 @@
 # UTF-8 with BOM；连带把行尾固定为 CRLF，避免检出后与开发时的字节不一致。
 *.ps1 text eol=crlf
 
+# git 钩子由 Windows 上 git 自带的 sh 执行，CRLF 会让 sh 报
+# "bad interpreter: No such file or directory"，必须锁 LF。
+*.sh text eol=lf
+
 *.sln text eol=crlf
 *.vcxproj text eol=crlf
 *.vcxproj.filters text eol=crlf

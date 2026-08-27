@@ -99,7 +99,7 @@
 ```
 ① 确认基线                                    已完成
 ② 删死依赖 flutter_riverpod + google_fonts     已完成 1.0.38+134
-③ pre-push hook（scripts/ 内 + 安装脚本）
+③ pre-push hook（scripts/ 内 + 安装脚本）      已完成 1.0.39+135
 ④ 补 EPUB / RSS 解析测试        ← ⑤B 的前置条件
 ⑤ 依赖升级，按可回滚单元：
    A. 安全批  dio / dio_cookie_manager / drift + drift_dev / uuid /
@@ -167,6 +167,22 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.39+135 — 2026-08-27 — pre-push 钩子守住 analyze + test 基线
+
+技术栈体检的第 ③ 步。新增 `scripts/pre_push_checks.sh`（检查逻辑）和 `scripts/install_git_hooks.sh`（安装入口）。
+
+**接手时先跑 `sh scripts/install_git_hooks.sh`**，`.git/hooks/` 不进版本库，换机器就没有。`AGENTS.md` 和 `docs/DEVELOPMENT_LOOP.md` 都写了这一步。
+
+几个当时定下的取舍，别反复推翻：
+
+- **不做 CI**：remote 在 Gitee，`.github/workflows` 不会执行；Windows + MSVC + 两个 fork C++ 插件的 CI 环境成本与"别推出已知失败"这个需求不匹配。
+- **`--fatal-infos` 必须带**：实测 `avoid_print` 是 info 级，不带这个开关 `dart analyze` 退出码为 0，钩子会放过它。
+- **钩子用 sh 不用 `.ps1`**：git 在 Windows 上用自带 sh 跑钩子，少一层调用，且绕开 `.ps1` 的 BOM 要求。
+- **装的是转发壳子**：真逻辑在 `scripts/pre_push_checks.sh`，改它即时生效。没动 `core.hooksPath`，避免改用户仓库配置。
+- **输出缓冲**：被测代码往 stdout 打日志（`LogHelper`、drift 多实例告警、测试环境 `flutter_tts` 的 `MissingPluginException`），成功一次两百多行，`--reporter failures-only` 管不住。缓冲到临时文件，只在失败时 `cat`。
+
+**钩子不管版本号、`CHANGELOG.md`、`docs/WORK_LOG.md` 的同步**，那几项仍靠 `docs/DEVELOPMENT_LOOP.md` 的流程自觉。
 
 ### 1.0.38+134 — 2026-08-27 — 删除 flutter_riverpod / google_fonts，标注 spec.md 过期
 

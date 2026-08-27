@@ -45,6 +45,16 @@ lib/
 └── utils/                    # 工具类
 ```
 
+## 新克隆的第一步：装 pre-push 钩子
+
+```bash
+sh scripts/install_git_hooks.sh
+```
+
+`.git/hooks/` 不进版本库，所以每个新克隆都要跑一次。装好后 `git push` 前会自动跑 `dart analyze lib --fatal-infos` 和 `flutter test` 全量（约 40 秒），任一失败即中止推送。
+
+检查逻辑在 `scripts/pre_push_checks.sh`，改那份即时生效，不用重装。确认要跳过某次检查时用 `git push --no-verify`。
+
 ## 常用命令
 
 ```bash

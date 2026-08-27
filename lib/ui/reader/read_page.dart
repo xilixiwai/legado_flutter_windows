@@ -54,7 +54,7 @@ import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/source_variable_utils.dart';
 import 'tts_control_bar.dart';
-import 'tts_page_sync.dart';
+import 'tts_page_tracker.dart';
 import 'lyrics_overlay.dart';
 import 'widgets/percentage_slider_row.dart';
 import '../source/book_source_login_page.dart';
@@ -429,13 +429,11 @@ class _ReadPageState extends State<ReadPage> {
   SearchSession? _searchSession; // 搜索会话（集中管理搜索状态）
   OverlayEntry? _activeHighlightOverlay;
   int _searchHighlightVersion = 0;
-  bool _startTtsAfterChapterLoad = false;
+  /// 朗读位置 → 页码的换算与缓存。见 `tts_page_tracker.dart`。
+  final TtsPageTracker _ttsTracker = TtsPageTracker();
+
+  /// 纯界面状态，留在页面里：控制条显不显示只有 build 和几处 setState 关心。
   bool _showTtsControlBar = false;
-  int? _ttsStartOffset;
-  List<TextPage>? _ttsTrackedPages;
-  List<String>? _ttsTrackedSentences;
-  List<int> _ttsSentencePageIndices = const [];
-  int _lastTtsSentenceIndex = -1;
   ui.Image? _bgImage;
   final Map<String, ui.Image> _epubInlineImages = {};
   int _epubImageLoadGeneration = 0;
@@ -1647,9 +1645,10 @@ class _ReadPageState extends State<ReadPage> {
       _triggerPreload();
       _preloadPreviousScrollBoundary();
 
-      // TTS 自动切章：当前章朗读完成后自动启动下一章
-      if (_startTtsAfterChapterLoad && _currentContent.isNotEmpty) {
-        _startTtsAfterChapterLoad = false;
+      // TTS 自动切章：当前章朗读完成后自动启动下一章。
+      // 两个条件的顺序不能换：正文为空时不取用意图，留着等下一次加载——
+      // 这是抽取前的行为（原来的 if 也是先判标志、正文为空就不清标志）。
+      if (_currentContent.isNotEmpty && _ttsTracker.takeAutoStartRequest()) {
         // 简短延迟让 UI 完成渲染再启动 TTS
         Future.delayed(const Duration(milliseconds: 100), () {
           if (isLoadActive()) {
@@ -3654,7 +3653,7 @@ class _ReadPageState extends State<ReadPage> {
           .sublist(_currentPageIndex)
           .map((p) => p.pageText)
           .join('\n');
-      _prepareTtsPageTracking();
+      _ttsTracker.beginFrom(_currentPageStartOffset());
       LogHelper.info(
         '[Reader][TTS] text assembled: remainingPages=$pageCount, chars=${text.length}',
       );
@@ -3734,56 +3733,27 @@ class _ReadPageState extends State<ReadPage> {
         if (!mounted) return;
         final nextIndex = _findNextChapterIndex(_currentChapterIndex);
         if (nextIndex != null) {
-          _startTtsAfterChapterLoad = true;
+          _ttsTracker.requestAutoStartAfterChapterLoad();
           _nextChapter();
         }
       });
     }
   }
 
-  void _prepareTtsPageTracking() {
-    _ttsStartOffset = _currentPageStartOffset();
-    _ttsTrackedPages = null;
-    _ttsTrackedSentences = null;
-    _ttsSentencePageIndices = const [];
-    _lastTtsSentenceIndex = -1;
-  }
-
+  /// 正文跟随朗读位置翻页。
+  ///
+  /// 换算交给 [TtsPageTracker]，写 `_currentPageIndex` 留在这里——那个字段归
+  /// 阅读页所有，Controller 只返回目标页码。
   void _syncReaderPageWithTts(TtsProvider tts) {
-    if (_pages.isEmpty || tts.sentences.isEmpty || _ttsStartOffset == null) {
-      return;
-    }
-
-    if (!identical(_ttsTrackedPages, _pages) ||
-        !identical(_ttsTrackedSentences, tts.sentences)) {
-      final startPage = _pageIndexForOffset(_ttsStartOffset);
-      final relativePages = TtsPageSync.mapSentencesToPages(
-        pageTexts: _pages
-            .sublist(startPage)
-            .map((page) => page.pageText)
-            .toList(growable: false),
-        sentences: tts.sentences,
-      );
-      _ttsSentencePageIndices = relativePages
-          .map((pageIndex) => startPage + pageIndex)
-          .toList(growable: false);
-      _ttsTrackedPages = _pages;
-      _ttsTrackedSentences = tts.sentences;
-      _lastTtsSentenceIndex = -1;
-    }
-
     final sentenceIndex = tts.currentSentenceIndex;
-    if (sentenceIndex < 0 ||
-        sentenceIndex >= _ttsSentencePageIndices.length ||
-        sentenceIndex == _lastTtsSentenceIndex) {
-      return;
-    }
-    _lastTtsSentenceIndex = sentenceIndex;
-
-    final targetPage = _ttsSentencePageIndices[sentenceIndex]
-        .clamp(0, _pages.length - 1)
-        .toInt();
-    if (targetPage == _currentPageIndex) return;
+    final targetPage = _ttsTracker.pageForCurrentSentence(
+      pages: _pages,
+      sentences: tts.sentences,
+      currentSentenceIndex: sentenceIndex,
+      currentPageIndex: _currentPageIndex,
+      resolveStartPage: (offset) => _pageIndexForOffset(offset),
+    );
+    if (targetPage == null) return;
 
     LogHelper.debug(
       '[Reader][TTS] 正文跟随: sentence=$sentenceIndex page=$_currentPageIndex->$targetPage',

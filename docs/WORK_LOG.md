@@ -133,7 +133,12 @@
                  → lib/ui/reader/bookmark_controller.dart
                  read_page 5913 → 5893 行（只减 20 行，大头是 UI，留在页面里）；
                  23 条测试 / 7 处变异全抓；顺带加固一处下标越界、删一处死分支
-   ⑦-9 抽 TTS 簇（耦合最重，最后做）  ← 下一步
+   ⑦-9 抽 TTS 簇      已完成 1.0.51+147
+                 → lib/ui/reader/tts_page_tracker.dart
+                 read_page 5893 → 5863 行（重构前 6119，累计 -256）；
+                 18 条测试 / 7 处变异全抓；「双向依赖」实为两条单向，
+                 未按预案拆两个模块；启停与悬浮窗编排刻意留在页面里
+   ⑦ 收尾（待办）：删 5 个零调用的 WindowUtils 方法
 ⑧ 删 RSS 系统（待用户拍板，见下「RSS 去留」）
 ```
 
@@ -406,6 +411,42 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.51+147 — 2026-08-27 — ⑦-9 抽出 TtsPageTracker（⑦ 的最后一簇）
+
+产出 `lib/ui/reader/tts_page_tracker.dart`（107 行）+ `test/reader/tts_page_tracker_test.dart`（18 条）。`read_page.dart` 5893 → 5863 行（重构前 6119，累计 -256）。
+
+**「双向依赖解不开」这个预判是错的，而且错法值得记。** ⑦-2 记的是「朗读驱动翻页、翻页又要同步朗读位置，这是真双向依赖，不是调个读写方向就能解开的」，⑦-8 收尾时我还写了预案：如果解不开就拆成引擎控制 / 位置同步两个模块。实际重读代码后，双向是**两条方向相反的单向**，不是一条双向：
+
+- 朗读位置 → 页码：换算模块只**返回**目标页码，`_currentPageIndex` 由阅读页自己写（⑦-8 书签簇的形状）；
+- 页码 → 朗读起点：阅读页在启动朗读时把当前页起始偏移**推给**换算模块（⑦-5 会话簇的形状）。
+
+两个已验证过的手法各用一次就够，一个模块解决，预案没用上。**教训：`_pages` 在 A 里出现 11 次、A 又回调 B，只能说明存在双向的**引用**，不等于存在双向的**依赖**。⑦-2 那份耦合排序是按字段引用数估的，它连续两簇都把难点估错了（⑦-8 估成同帧联动、⑦-9 估成不可拆双向）。后续再有类似重构，排序只用来定顺序，别用来预判难度。
+
+**范围是刻意收窄的，不是没抽完。** 抽出去的只有「朗读位置 ↔ 页码」这一件事（原 5 个跟踪字段 + `_startTtsAfterChapterLoad`）。留在阅读页的：
+
+| 留下的 | 为什么 |
+| --- | --- |
+| `_showTtsControlBar` | 纯界面状态，只有 build 和 3 处 `setState` 关心，搬走没有收益 |
+| `_startTts` / `_startTtsSafely` / `_stopTts` | 编排：要读 `_pages` 拼文本、`_hideMenu()`、`_saveCurrentPosition()`、`TtsProvider` |
+| `_onTtsStateChanged` | 一个回调里管三件事（跟随翻页 / 悬浮窗歌词 / 自动切章），本质是分发器 |
+| `_toggleLyricsOverlay` | 只跟 `LyricsOverlayService` 和 `TtsProvider` 打交道，没有页面状态 |
+
+这些搬出去只是把耦合换个地方摆——它们连着 `TtsProvider`、`LyricsOverlayService`、菜单、进度保存四头，模块化不减少连接数。如果后续要继续动，正确的下一刀是拆 `_onTtsStateChanged`（一个回调三件事），不是把整个 TTS 塞进一个类。
+
+**`resolveStartPage` 回调是刻意的，不是图省事。** 起始偏移换算成起始页码要用 `_pageIndexForOffset`，那个方法有 7 处调用（书签跳转、重排锚定、换源对齐），且 `offset == null` 时会读 `_currentPageIndex`——它归核心所有，不能搬进 Tracker，也不该在 Tracker 里重写一遍。传回调进去，Tracker 就不认识分页锚定这件事，只在需要重算映射时调一次（有测试钉「6 次查询只算 1 次映射」）。
+
+**`identical` 比对的是实例不是内容，这是刻意的。** 分页重排会换一个新 List，即使文字完全一样也必须重算，因为页边界可能变了。写了一条测试专门钉这个：`threePages()` 每次造新实例，内容相同但换算必须重跑两次。变异把 `identical` 换成长度比对，立刻被抓。
+
+**一处够不到的防御代码，留着没删。** 目标页码上有个 `clamp(0, pages.length - 1)`。按 `TtsPageSync.mapSentencesToPages` 的契约（返回值不超过 `pageTexts.length - 1`，而 `pageTexts` 来自 `pages.sublist(startPage)`），这个 clamp 数学上够不到。**和 ⑦-8 那个死分支的处理不同**：⑦-8 那个是两个静态解析器之间的优先级判定，死得可以本地证明；这个的前提是**另一个类**的返回值契约，跨模块，clamp 成本是一次整数比较。所以留着，并把「它够不到」写进注释和测试的 reason 里，免得后人再花时间给它写变异。相应地那条测试改成验「句子多于页时不越界」，不谎称在验 clamp。
+
+**自动续读的条件顺序不能换。** 抽取前是 `if (_startTtsAfterChapterLoad && _currentContent.isNotEmpty)`——正文为空时**不清标志**，留着等下一次加载。抽出去后 `takeAutoStartRequest()` 是取用即清的，所以宿主侧必须写成 `if (_currentContent.isNotEmpty && _ttsTracker.takeAutoStartRequest())`，靠短路求值保住原行为。顺序写反就会在「切到一个空章」时静默丢掉续读。代码里加了注释说明。
+
+**变异里有一枪是编译失败，不算测试抓住。** 「起始偏移为 null 时当 0 处理」第一版直接删掉 null 判断，结果类型系统先报错（`int?` 传不进 `int` 参数）。这种算无效变异——它证明的是类型安全，不是测试有效。改成 `startOffset ?? 0` 让它编译通过后重跑，才真被测试抓住。**变异存活要怀疑等价变异，变异「被抓」也要确认是测试红的、不是编译红的。**
+
+⑦-8 记的「新文件先 `git add` 再变异」这次照做了，退路正常。
+
+**⑦ 的主体到此结束**，阅读页从 6119 减到 5863 行，抽出 4 个可单测模块（会话 / 字数 / 书签 / 朗读跟随），新增 70 条测试。剩一个收尾项：删 5 个零调用的 `WindowUtils` 方法（`setFullScreen` / `setWindowSize` / `setMinimumSize` / `centerWindow` / `setTitle`），⑦-1 调查时记下的。之后是 ⑧ 删 RSS，等你拍板。
 
 ### 1.0.50+146 — 2026-08-27 — ⑦-8 抽出 BookmarkController
 

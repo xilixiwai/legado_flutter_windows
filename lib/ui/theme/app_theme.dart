@@ -82,12 +82,25 @@ abstract final class AppTheme {
         _layoutTokens(defaultProfile);
   }
 
+  /// 每套外观的成品主题。`ColorScheme.fromSeed` 要跑一遍 Material 3 的
+  /// 色调板推导，而 MaterialApp 每次重建都会取一次 light 和一次 dark；
+  /// ReadConfigProvider 的任何通知（改字号、行距、夜间模式……）都会触发重建，
+  /// 所以不缓存的话这份纯函数计算会被反复重做。
+  ///
+  /// 键只有 (profile, brightness)，输出不依赖任何运行时状态，缓存条目上限
+  /// 是外观数 × 2，不会无限增长。
+  static final Map<(AppVisualProfile, Brightness), ThemeData> _themeCache = {};
+
   static ThemeData light({AppVisualProfile profile = defaultProfile}) {
-    return _build(Brightness.light, profile);
+    return _cached(profile, Brightness.light);
   }
 
   static ThemeData dark({AppVisualProfile profile = defaultProfile}) {
-    return _build(Brightness.dark, profile);
+    return _cached(profile, Brightness.dark);
+  }
+
+  static ThemeData _cached(AppVisualProfile profile, Brightness brightness) {
+    return _themeCache[(profile, brightness)] ??= _build(brightness, profile);
   }
 
   static ThemeData _build(Brightness brightness, AppVisualProfile profile) {

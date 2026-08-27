@@ -370,6 +370,15 @@ class _MainPageState extends State<MainPage> {
 
   late final List<Widget?> _pageCache = List<Widget?>.filled(4, null);
 
+  /// 已经访问过的主页面下标。IndexedStack 只要继续为该下标产出真实页面，
+  /// 对应的 Element 与 State 就不会被卸载，切回来时不必重新 initState、
+  /// 重新查库、重新布局列表。书源页与订阅页每次构建都要带上随窗口宽度变化的
+  /// showMainMenuButton，不能像书架页那样缓存 Widget 实例，所以用这里的访问
+  /// 记录代替 _pageCache 判断存活。
+  final Set<int> _visitedPages = <int>{0};
+
+  bool? _cachedShowMainMenuButton;
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -457,7 +466,14 @@ class _MainPageState extends State<MainPage> {
                     ),
                   ],
                 ),
-          drawer: _buildDrawer(),
+          // 抽屉抽成独立 Widget：Scaffold 关着抽屉时不会挂载它的 Element，
+          // 但只要 build 方法里现场拼装，那 20 多个 ListTile 的 Widget 对象
+          // 每次 MainPage 重建（搜索框输入、隐私模式通知、切页）都要重新分配。
+          drawer: _MainDrawer(
+            currentIndex: _currentIndex,
+            onSelectPage: _selectMainPage,
+            onShowAbout: _showAboutDialog,
+          ),
         );
       },
     );
@@ -580,7 +596,11 @@ class _MainPageState extends State<MainPage> {
   }
 
   void _selectMainPage(int index) {
-    setState(() => _currentIndex = index);
+    if (index == _currentIndex) return;
+    setState(() {
+      _currentIndex = index;
+      _visitedPages.add(index);
+    });
   }
 
   void _openMainMenu() {
@@ -592,7 +612,7 @@ class _MainPageState extends State<MainPage> {
     required bool isPrivateMode,
   }) {
     return List<Widget>.generate(4, (index) {
-      final shouldBuild = index == _currentIndex || _pageCache[index] != null;
+      final shouldBuild = _visitedPages.contains(index);
       final rawPage = shouldBuild
           ? _pageForIndex(index, showMainMenuButton: !useNavigationRail)
           : const SizedBox.shrink();
@@ -615,27 +635,33 @@ class _MainPageState extends State<MainPage> {
   }
 
   Widget _pageForIndex(int index, {required bool showMainMenuButton}) {
-    if (index == 2) {
-      return BookSourcePage(
-        key: const ValueKey('book-source-page'),
-        onOpenMainMenu: _openMainMenu,
-        showMainMenuButton: showMainMenuButton,
-      );
-    }
-    if (index == 3) {
-      return SubscriptionPage(
-        key: const ValueKey('subscription-page'),
-        onOpenMainMenu: _openMainMenu,
-        showMainMenuButton: showMainMenuButton,
-      );
+    // 缓存的是 Widget 实例本身，不只是为了省一次构造。IndexedStack 的孩子如果
+    // 拿到与上一帧相同的实例，Flutter 会直接跳过整棵子树的重建；每次现场 new
+    // 一个则会让书源页、订阅页在 MainPage 的任何一次 setState（搜索框输入、
+    // 切页、隐私模式通知）里全量重建。
+    // showMainMenuButton 只随窗口跨越导航断点变化。只有书源页和订阅页读它，
+    // 所以换值时只丢这两个，书架页和发现页的 State 不受影响。
+    if (showMainMenuButton != _cachedShowMainMenuButton) {
+      _cachedShowMainMenuButton = showMainMenuButton;
+      _pageCache[2] = null;
+      _pageCache[3] = null;
     }
 
     final cached = _pageCache[index];
     if (cached != null) return cached;
 
     final page = switch (index) {
-      0 => const BookshelfPage(),
       1 => const SearchPage(),
+      2 => BookSourcePage(
+        key: const ValueKey('book-source-page'),
+        onOpenMainMenu: _openMainMenu,
+        showMainMenuButton: showMainMenuButton,
+      ),
+      3 => SubscriptionPage(
+        key: const ValueKey('subscription-page'),
+        onOpenMainMenu: _openMainMenu,
+        showMainMenuButton: showMainMenuButton,
+      ),
       _ => const BookshelfPage(),
     };
     _pageCache[index] = page;
@@ -845,7 +871,50 @@ class _MainPageState extends State<MainPage> {
     }
   }
 
-  Widget _buildDrawer() {
+  void _showAboutDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('关于 Legado'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Legado 阅读 Windows 桌面版'),
+            SizedBox(height: 8),
+            Text('版本: ${AppVersion.displayVersion}'),
+            SizedBox(height: 8),
+            Text('基于 Flutter 构建'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 主菜单抽屉。
+///
+/// 独立成类而不是 `_MainPageState` 的一个 build 方法，是为了让它的重建条件
+/// 只有「当前页下标」和「隐私模式」，而不是 MainPage 的任何一次 setState。
+class _MainDrawer extends StatelessWidget {
+  const _MainDrawer({
+    required this.currentIndex,
+    required this.onSelectPage,
+    required this.onShowAbout,
+  });
+
+  final int currentIndex;
+  final ValueChanged<int> onSelectPage;
+  final VoidCallback onShowAbout;
+
+  @override
+  Widget build(BuildContext context) {
     final privacyMode = context.watch<PrivacyModeProvider>();
     final colorScheme = Theme.of(context).colorScheme;
     return Drawer(
@@ -890,10 +959,10 @@ class _MainPageState extends State<MainPage> {
             title: '主要',
             initiallyExpanded: true,
             children: [
-              _buildDrawerTabItem(AppIcons.library, '书架', 0),
-              _buildDrawerTabItem(AppIcons.discover, '发现', 1),
-              _buildDrawerTabItem(AppIcons.sources, '书源', 2),
-              _buildDrawerTabItem(AppIcons.subscriptions, '订阅', 3),
+              _buildDrawerTabItem(context, AppIcons.library, '书架', 0),
+              _buildDrawerTabItem(context, AppIcons.discover, '发现', 1),
+              _buildDrawerTabItem(context, AppIcons.sources, '书源', 2),
+              _buildDrawerTabItem(context, AppIcons.subscriptions, '订阅', 3),
             ],
           ),
           _buildDrawerSection(
@@ -901,26 +970,31 @@ class _MainPageState extends State<MainPage> {
             title: '书源与规则',
             children: [
               _buildDrawerPageItem(
+                context,
                 AppIcons.changeSource,
                 '批量换源',
                 const BatchSourceChangePage(),
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.manageGroups,
                 '分组管理',
                 const GroupManagementPage(),
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.subscriptions,
                 '书源订阅',
                 const RuleSubPage(),
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.replaceRules,
                 '替换规则',
                 const ReplaceRulePage(),
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.chapterRules,
                 '章节规则',
                 const TxtTocRuleSettingsPage(),
@@ -932,16 +1006,19 @@ class _MainPageState extends State<MainPage> {
             title: '阅读工具',
             children: [
               _buildDrawerPageItem(
+                context,
                 AppIcons.rssReader,
                 'RSS 阅读',
                 const RssPage(),
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.readingStats,
                 '阅读统计',
                 const ReadingStatsPage(),
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.tts,
                 'TTS 书源',
                 const TtsEnginePage(),
@@ -964,11 +1041,13 @@ class _MainPageState extends State<MainPage> {
                 },
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.settings,
                 '设置',
                 const SettingsPage(),
               ),
               _buildDrawerPageItem(
+                context,
                 AppIcons.logs,
                 '日志查看',
                 const LogViewerPage(),
@@ -978,7 +1057,7 @@ class _MainPageState extends State<MainPage> {
                 title: const Text('关于'),
                 onTap: () {
                   Navigator.pop(context);
-                  _showAboutDialog();
+                  onShowAbout();
                 },
               ),
             ],
@@ -1003,9 +1082,14 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
-  Widget _buildDrawerTabItem(IconData icon, String title, int index) {
+  Widget _buildDrawerTabItem(
+    BuildContext context,
+    IconData icon,
+    String title,
+    int index,
+  ) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isSelected = _currentIndex == index;
+    final isSelected = currentIndex == index;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: ListTile(
@@ -1016,14 +1100,19 @@ class _MainPageState extends State<MainPage> {
         selectedColor: colorScheme.onSecondaryContainer,
         shape: const StadiumBorder(),
         onTap: () {
-          setState(() => _currentIndex = index);
           Navigator.pop(context);
+          onSelectPage(index);
         },
       ),
     );
   }
 
-  Widget _buildDrawerPageItem(IconData icon, String title, Widget page) {
+  Widget _buildDrawerPageItem(
+    BuildContext context,
+    IconData icon,
+    String title,
+    Widget page,
+  ) {
     return ListTile(
       leading: Icon(icon),
       title: Text(title),
@@ -1031,32 +1120,6 @@ class _MainPageState extends State<MainPage> {
         Navigator.pop(context);
         Navigator.push(context, MaterialPageRoute(builder: (_) => page));
       },
-    );
-  }
-
-  void _showAboutDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('关于 Legado'),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Legado 阅读 Windows 桌面版'),
-            SizedBox(height: 8),
-            Text('版本: ${AppVersion.displayVersion}'),
-            SizedBox(height: 8),
-            Text('基于 Flutter 构建'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
     );
   }
 }

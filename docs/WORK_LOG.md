@@ -16,7 +16,7 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：全量通过，4 项按环境跳过
+- `flutter test`：**890 通过 / 4 按环境跳过 / 约 40 秒**（1.0.38+134 实测）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
@@ -86,6 +86,68 @@
 
 **给后续模型**：再看到"验证超时取不到正文"，不要去动 `_waitForStableHtml` 的返回值，先确认回退链路是否生效。
 
+### 技术栈体检与治理路线（2026-08-27）
+
+结论先行：**技术栈本身合适，不需要更换。**Flutter 3.44 / Dart 3.12 + Drift + Dio + provider 对"Windows 桌面多源阅读器"是对路的选择。平台耦合度也比预期低——`win32` 只在 1 个文件、`dart:ffi` 2 个、`Platform.isWindows` 4 处、`webview_windows` 4 处，将来出跨平台版本改动面可控。
+
+真正的债务是三块：巨型编排层 `read_page.dart`（6119 行）、依赖版本落后、没有自动化基线守护。
+
+**实测基线（2026-08-27）**：`dart analyze lib` 0 issue；`flutter test` 890 通过 / 4 跳过 / **40 秒**。40 秒这个数字决定了 pre-push hook 可以跑全量测试，不用挑子集。
+
+#### 执行顺序（已与用户确认，不要重排）
+
+```
+① 确认基线                                    已完成
+② 删死依赖 flutter_riverpod + google_fonts     已完成 1.0.38+134
+③ pre-push hook（scripts/ 内 + 安装脚本）
+④ 补 EPUB / RSS 解析测试        ← ⑤B 的前置条件
+⑤ 依赖升级，按可回滚单元：
+   A. 安全批  dio / dio_cookie_manager / drift + drift_dev / uuid /
+             lucide_icons_flutter / json_serializable / shimmer
+   B. 解析批  xml 6→7 + archive 3→4、json_path 0.7→0.9
+   C. 平台批  file_picker 8→12 + win32 5→6 + window_manager 0.4→0.5
+   D. 声明位  审计 petitparser direct dependency
+⑥ webview_windows fork 文档
+⑦ read_page 重构
+```
+
+#### 排序理由（避免后续模型重新推翻）
+
+**`file_picker` 和 `win32` 必须同批，这是依赖图硬约束不是偏好。** `flutter pub deps` 实测：`file_picker 8.3.7` 自己依赖 `win32`，把它压在 `5.15.0`（`pub outdated` 的 Resolvable 列显示 `5.15.0` 而非 `6.4.0` 就是这个原因）。所以"先升 win32 再升 file_picker"不可执行，必须先 `file_picker` 8→12。这一批同时压着备份数据、本地导书、窗口控制三条链路，是整轮最重的一步。
+
+**`archive` 属于解析批不是杂项。** 唯一引用点 `lib/model/local_book/epub_parser.dart:4`，和 `xml` 在同一个文件里。EPUB 链路会被 `xml` 6→7 和 `archive` 3→4 同时命中，必须同批升、同批测。
+
+**`petitparser` 是审计任务不是升级任务。** 它是 direct dependency 但 `lib/` 和 `test/` 零 import，实际是 `xpath_selector` / `json_path` 的传递依赖被提上来的。改声明本身不影响行为。先查清为什么它是 direct：若无理由则删除声明，若 pub 解析确实需要主动约束则调到兼容版本。
+
+**`intl` 跳过。** 0.20.2→0.20.3 被 `flutter_localizations` pin 住，升不了。
+
+**`drift` 在安全批内部单独一小步。** 业务风险低，但生成物噪音风险不低——`app_database.g.dart` 有 23788 行，重跑 `build_runner` 的 diff 会很大。执行时先升其他 minor/patch 包 → analyze + test → 再升 `drift` + `drift_dev`（必须同时，版本错配会生成失败）→ 重跑 `build_runner` → 检查 diff → analyze + test。仍算同一个可回滚单元。
+
+#### 阅读器测试为什么不在 ⑦ 之前做
+
+曾考虑在重构前先补一批"用户可观察行为"测试当安全网（加载章节 → 显示正文、切章 → 页码重置、启动 TTS → 从当前位置开始）。**这个方案被否决**，两条理由：
+
+1. `read_page.dart` 是 `StatefulWidget`，驱动它跑完整链路要先搭起或 mock 掉 `AppDatabase`、13 个 Provider、Dio、`flutter_js`。写出来大半是脚手架，而脚手架本身会在拆 Controller 时跟着坏——正是要避免的结果。
+2. `lib/ui/reader/` 已经有分层，`test/reader/` 那 4 个文件测的正是下层纯逻辑（段落对齐、标题换行、EPUB 脚注锚点、`ReadConfig.copyWith`、脚注编号合并）。这个模式是对的，不是缺陷。
+
+所以：**测试跟着 ⑦ 抽出来的 Controller 走，不在抽之前对着 6119 行的 State 写。** 那批行为清单落地为 ⑦ 的手动回归确认点，`docs/DEVELOPMENT_LOOP.md`「UI 改动验收」第 3 条已有现成清单。
+
+④ 补的是 EPUB / RSS 解析测试——那是 ⑤B 的前置条件，和阅读器无关。
+
+#### ⑦ 的子步拆分
+
+```
+⑦-1 只读调查        ⑦-2 State Map        ⑦-3 行为回归点确认
+⑦-4 设计拆分边界     ⑦-5 抽第一个 Controller
+⑦-6 回归            ⑦-7 再抽下一个
+```
+
+⑦-4 必须先定清楚谁持有 `currentBook` / `currentChapter` / `content` / `pageIndex`。否则五个 Controller 都要这几个状态，结果只是把「一个 6119 行 State」变成「五个互相耦合的 Controller」。
+
+#### ⑥ 为什么是写文档而不是做隔离层
+
+`webview_windows` 只有 4 处引用（`lib/loader/web_view_loader.dart`、`lib/ui/reader/video_player_page.dart`、`lib/ui/source/book_source_login_page.dart`、`lib/ui/subscription/article_list_page.dart`），本来就是隔离的，再加 Adapter 层只是增加代码。真实风险是上游停更（最新版就是 0.4.0）后没人知道 fork 改了什么。`third_party/flutter_tts` 有 `LEGADO_PATCHES.md`，`webview_windows` 没有——补齐它，外加一份 KNOWN_RISKS（WebView2 版本变化、Windows API 兼容性、Cloudflare 验证行为、Cookie/Storage、JS 通信）。
+
 ## 不要动的地方
 
 ### 未接入但有测试覆盖的 entity / DAO
@@ -105,6 +167,26 @@
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.38+134 — 2026-08-27 — 删除 flutter_riverpod / google_fonts，标注 spec.md 过期
+
+技术栈体检的第 ② 步，路线图见「技术决策 → 技术栈体检与治理路线（2026-08-27）」。
+
+两个包全仓零引用，删除后 `flutter pub get` 去掉 4 个（含传递依赖 `riverpod`、`state_notifier`）。验证：`dart analyze lib` 0 issue，`flutter test` 890 通过 / 4 跳过。
+
+**给后续模型**：本项目状态管理就是 `provider` + `ChangeNotifier`，没有在向 Riverpod 迁移，也没有过。
+
+`spec.md` 顶部加了过期声明，但**注意它在 `.gitignore` 里**（`checklist.md`、`tasks.md` 同样），那处加注不进版本库、换机器就没有。所以差异清单在这里也留一份，以下五项 `spec.md` 与实现不符：
+
+| `spec.md` 写的 | 实际实现 |
+| --- | --- |
+| `flutter_riverpod` + `riverpod_annotation` + `riverpod_generator` | `provider` + `ChangeNotifier`，Riverpod 从未接入 |
+| `google_fonts` 自定义字体 | 未使用 |
+| `EventBus` → `Riverpod + Stream` | 无事件总线，跨 Provider 依赖在 UI 层协调 |
+| `freezed` / `flutter_svg` / `share_plus` / `animated_text_kit` | 均未引入 |
+| 「直接定义最终 Schema，不做版本迁移」 | 有完整迁移链，`schemaVersion = 14` |
+
+外键那一项另见本文档「数据库没有任何外键约束」。
 
 ### 1.0.15+111 — 2026-08-26 — Cookie 同步改为合并，修复登录态被无头 jar 冲掉
 

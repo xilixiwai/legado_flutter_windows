@@ -1,5 +1,19 @@
 # 变更记录
 
+## [1.0.38+134] - 2026-08-27
+
+### 删除两个从未使用的依赖，并标注 spec.md 已过期
+
+`flutter_riverpod` 和 `google_fonts` 声明在 `pubspec.yaml` 里，但 `lib/` 和 `test/` 中**零处引用**——全仓搜索 `riverpod` / `GoogleFonts` 只命中依赖声明本身和 `spec.md` 的规划描述。项目的状态管理实际是 `provider` + `ChangeNotifier`（14 个 Provider，注册在 `lib/main.dart`）。
+
+移除后 `flutter pub get` 报告去掉 4 个包：`flutter_riverpod`、`google_fonts` 及其传递依赖 `riverpod`、`state_notifier`。
+
+用户无可感知变化——这两个包从未参与运行，Release 构建本来也不会包含未引用代码。
+
+**为什么值得单独一个版本**：本项目由多个 AI 模型交替开发，`pubspec.yaml` 里挂着 Riverpod 会让接手的模型以为项目正处于 Provider → Riverpod 的迁移中，从而把新代码写成 Riverpod 风格，或者试图"完成"一个根本不存在的迁移。`spec.md` 第 3 节的依赖清单加重了这个误导：它写的是 `flutter_riverpod` + `riverpod_annotation` + `riverpod_generator`，还把 EventBus 的替代方案写成"Riverpod + Stream"。
+
+同时在本机的 `spec.md` 顶部加了过期声明，列出五项与实现不符的关键差异（状态管理、`google_fonts`、事件总线、`freezed`/`flutter_svg`/`share_plus`/`animated_text_kit` 均未引入、"不做版本迁移"实际有完整迁移链且 `schemaVersion = 14`），并指向 `pubspec.yaml`、`AGENTS.md`、`docs/WORK_LOG.md` 作为判断依据。该文件与 `checklist.md`、`tasks.md` 一样在 `.gitignore` 中，**这处加注不进版本库**，因此对应的差异清单也写进了 `docs/WORK_LOG.md`，那份是跟踪的。`spec.md` 正文不改——它是 1.0 之前的规划记录，有存档价值。
+
 ## [1.0.37+133] - 2026-08-27
 
 ### flutter_tts 的完成通知不再跨线程发往 Dart

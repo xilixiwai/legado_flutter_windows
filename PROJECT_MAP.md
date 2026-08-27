@@ -2,15 +2,20 @@
 
 ## 项目概览
 
+> **本文件由 `.trae/skills/project-mapper` 生成，`AGENTS.md` 和 `.trae/rules/debug-workflow.md` 都要求「执行任务前先读它」——所以它过期比不存在更糟：读的人会当真。改动 `lib/` 结构后请重新生成或就地更新。
+> 版本号别再往这里写死，看 `pubspec.yaml`。
+
+## 项目概览
+
 - **项目名称**: legado_windows (Legado 阅读 Windows 桌面版)
-- **版本**: 0.10.0+18（Beta）
+- **版本**: 见 `pubspec.yaml` 与 `lib/config/app_version.dart`（1.0.x Stable 补丁线）
 - **技术栈**: 
-  - Flutter 3.12+
+  - Flutter 3.44 / Dart 3.12
   - 状态管理: Provider + ChangeNotifier
   - 数据库: Drift (SQLite)
   - 网络请求: Dio
   - 解析引擎: HTML/XPath/JsonPath/正则表达式
-  - TTS: flutter_tts + sherpa_onnx
+  - TTS: flutter_tts（离线高音质引擎 sherpa_onnx / KOKORO 已于 b89fbe5e 移除）
 - **平台**: Windows Desktop
 - **功能**: 
   - 多源网络小说阅读器

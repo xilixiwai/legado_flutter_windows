@@ -41,14 +41,14 @@
 
 用 `PRAGMA foreign_key_list(<table>)` 遍历全部 25 张表实测：**没有任何一张表声明外键**，且 `PRAGMA foreign_keys` 为 `0`（未启用）。`test/dao/constraint_test.dart` 测的是主键和唯一约束，不是外键，与实测一致。
 
-注意 `checklist.md` 和 `tasks.md` 里"外键关系已记录（chapters→books）""外键级联删除测试""验证 FK 不报 787 错误"等说法**与当前实现不符**。那两份是 1.0 之前的移植规划文档（源项目 Room 版确实有外键），不是当前实现的描述，不要据此假设有 FK 语义。
+这里原来有一段警告，说 `checklist.md` / `tasks.md` 里"外键关系已记录（chapters→books）""外键级联删除测试""验证 FK 不报 787 错误"的说法与实现不符。**那两份文档已在 1.0.56+152 删除**（1.0 之前的移植规划，源项目 Room 版确实有外键，但本项目没有），警告随之失效。留这句是为了让读到旧提交的人知道那两份文档说的 FK 不成立。
 
 推论：更新 URL 时"先改子表、后改父表"在本项目里不会触发 SQLite 787，因为没有约束可检查；`PRAGMA defer_foreign_keys` 在本项目里是**空操作**，不要为了"保险"到处加。级联删除若有需要，必须在应用层显式实现。
 
 ### 换源 URL 迁移存在两套实现（2026-08-25，已定：保持现状）
 
 - **线上使用**：`lib/model/book_url_migration_service.dart` 的 `BookUrlMigrationService`（1.0.7 起）。迁移面广，覆盖章节、书签、阅读记录、分组、阅读统计、目录/正文缓存和 Web Service 绑定。但在事务内**先更新 6 张子表的 `book_url`、后更新 `books`**，且没有 `PRAGMA defer_foreign_keys`。
-- **已孤立**：`lib/data/database/book_source_migration.dart` 的 `BookSourceMigration`（`tasks.md` T3.5 方案）。写入顺序用 `defer_foreign_keys ON/OFF` 包裹，另有缓存目录合并与冲突改名逻辑，有 `test/dao/book_source_migration_test.dart` 覆盖，并有一个未接入路由的 UI 页 `lib/ui/source/book_source_migration_page.dart`。
+- **已孤立**：`lib/data/database/book_source_migration.dart` 的 `BookSourceMigration`（1.0 之前移植规划里的 T3.5 方案，那份 `tasks.md` 已在 1.0.56+152 删除）。写入顺序用 `defer_foreign_keys ON/OFF` 包裹，另有缓存目录合并与冲突改名逻辑，有 `test/dao/book_source_migration_test.dart` 覆盖，并有一个未接入路由的 UI 页 `lib/ui/source/book_source_migration_page.dart`。
 
 **两者不是重复实现，粒度不同**，这点此前描述有误：
 
@@ -463,7 +463,9 @@ void dispose() {
 
 `lib/data/entities/` 与 `lib/data/dao/` 下有约 20 个文件在 lib 内没有任何 import，例如 `read_record_dao`、`dict_rule_dao`、`keyboard_assist_dao`、`server_dao`、`rss_star_dao`、`cache`、`cookie`、`search_keyword`、`txt_toc_rule`、`http_tts`、`book_list_rule`。
 
-这些是照源项目 21 个 DAO 铺好的预留数据层表面（见 `tasks.md` T3），**大部分在 `test/dao/` 下有对应测试**，不是死代码。删除会连带删掉测试并缩小回归基线。清理前必须先和用户确认。
+这些是照源项目 21 个 DAO 铺好的预留数据层表面（1.0 之前的移植规划要求 21 个 DAO 全铺），**大部分在 `test/dao/` 下有对应测试**，不是死代码。删除会连带删掉测试并缩小回归基线。清理前必须先和用户确认。
+
+其中 `keyboard_assist_dao` 对应一个**明确未实现的功能：翻页快捷键自定义**。键位现在是写死在 `read_page.dart:2599` 的 `_handleKeyEvent` 和 `manga_reader_page.dart` 的键盘分支里的，改不了。这条是从 1.0.56+152 删掉的 `tasks.md` 里救出来的唯一一条活信息（那份文档 T19 有 4 个未打勾项，另外 3 个——键盘翻页、滚轮翻页、点击左右区域翻页——实测都已实现，见 `read_view.dart` 229-301 行和 469-484 行）。要不要做由用户定，代码侧没人在等它。
 
 注意 `read_record_dao`（未接入）与 `rss_read_record_dao`（`rss_provider.dart` 在用）是两个不同文件，容易混淆。
 
@@ -476,6 +478,36 @@ void dispose() {
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.56+152 — 2026-08-27 — 删 4 份过期文档，附全仓 md 盘点
+
+删除：`tasks.md`、`checklist.md`（未跟踪，`.gitignore` 内）、`RULE_ENGINE_TODO.md`、`ANALYZE_URL_IMPLEMENTATION.md`（已跟踪）。
+
+**未跟踪的那两份删了就找不回来**——`.gitignore` 覆盖它们，git 里没有历史。所以删之前把两份都完整读过、把活信息抠出来了，不是按文件名和日期判断的。
+
+**逐份的判断依据：**
+
+| 文件 | 跟踪 | 判断 | 依据 |
+| --- | --- | --- | --- |
+| `tasks.md` | 否 | 删 | 227 行建库计划，4 个未打勾项里 3 个实测已实现，第 4 项已移入本文档 |
+| `checklist.md` | 否 | 删 | 62 行全是「已分析/已规划/已确定」的开工前核对，0 个未打勾，且第 13 行的外键说法与实现相反 |
+| `RULE_ENGINE_TODO.md` | 是 | 删 | 实施顺序 8 项有 7 项划掉，剩「建立规则测试集」——现有 1009 条测试；零引用 |
+| `ANALYZE_URL_IMPLEMENTATION.md` | 是 | 删 | 描述的 `AnalyzeUrl` 缺口已补，兼容矩阵记「已统一到 `LegadoUrlParser`」；零引用 |
+| `spec.md` | 否 | 留 | 1.0 前整体规划，有存档价值，顶部已有过期声明 |
+| `PROJECT_MAP.md` | 是 | 留+修 | 见下 |
+| `claude_instructions.md` / `claude_result.md` | 是 | 留 | 见下 |
+| `docs/SOURCE_COMPATIBILITY_AUDIT_2026-07-08.md` | 是 | 留 | 见下 |
+| `docs/source_compatibility_matrix.md` | 是 | 留 | 同上 |
+
+**`PROJECT_MAP.md` 差点被误删。** 它头部写着「版本 0.10.0+18」「TTS: flutter_tts + sherpa_onnx」（后者 `b89fbe5e` 已移除），看着像典型的过期文档。但它被 `AGENTS.md:214` 和 `.trae/rules/debug-workflow.md:14` 引用，后者写着「每次执行任务前，你都必须先读取 PROJECT_MAP.md 作为理解项目结构的基础」——**它是有人在按它干活的文件，过期比不存在更糟**。实测它提到的 61 个 `lib/` 路径全部还在，结构描述是准的，只有那两处元信息烂了。所以改那两处、并在头部加了「这文件过期比不存在更糟」的警告，不删。
+
+**`claude_instructions.md` / `claude_result.md` 不是文档，是缓冲区。** 两者内容都是 6 月某次任务的残留，看着像垃圾。但 `.trae/skills/claude-executor/SKILL.md` 拿它们当输入/输出文件用（第 33 行读 instructions、第 69 行写 result），而且第 101 行明写「若 `claude_instructions.md` 不存在，报错停止」——**删掉会直接弄坏那个 skill**。内容过期无所谓，它们下次运行会被覆盖。
+
+**两份书源兼容性文档是活的待办，不是过期规划。** 名字带日期（`..._2026-07-08`）最容易被当成快照删掉。抽查了审计里 4 个缺口，全部仍未实现：`isVolume` 只有 `app_database.g.dart` 里的数据库列，`preUpdateJs` / `formatJs` / `imageDecode` 只有 `toc_rule.dart` / `content_rule.dart` 里的实体字段和 JSON 读写，**没有任何逻辑消费它们**——字段解析进来了但没人用。那份审计列了 13 个缺口，是目前唯一一份「相对上游还差什么」的清单。
+
+**这次盘点的通用教训：判断一份文档死没死，不能看名字、日期或内容新旧，要看三件事** —— 谁在引用它（`grep -rl` 全仓）、它是不是工具链的输入输出、它记的待办是否真的还没做（抽查代码，别信文档自己的勾）。这次 9 份候选里有 5 份靠这三条从「该删」翻成了「该留」。
+
+`dart analyze --fatal-infos lib` 无问题；`flutter test` 1009 通过 / 4 按环境跳过。
 
 ### 1.0.55+151 — 2026-08-27 — 正文阅读页接 F11，全屏能力抽成 FullScreenSession
 
@@ -791,7 +823,7 @@ else if (!hadPendingJump) { ...恢复上次页码... }
 
 **给后续模型**：本项目状态管理就是 `provider` + `ChangeNotifier`，没有在向 Riverpod 迁移，也没有过。
 
-`spec.md` 顶部加了过期声明，但**注意它在 `.gitignore` 里**（`checklist.md`、`tasks.md` 同样），那处加注不进版本库、换机器就没有。所以差异清单在这里也留一份，以下五项 `spec.md` 与实现不符：
+`spec.md` 顶部加了过期声明，但**注意它在 `.gitignore` 里**，那处加注不进版本库、换机器就没有。所以差异清单在这里也留一份，以下五项 `spec.md` 与实现不符（同批的 `checklist.md`、`tasks.md` 已在 1.0.56+152 删除，`spec.md` 保留是因为它记的是 1.0 之前的整体规划，有存档价值）：
 
 | `spec.md` 写的 | 实际实现 |
 | --- | --- |

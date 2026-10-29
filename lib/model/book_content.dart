@@ -776,10 +776,16 @@ class BookContentService {
       tag: 'Parser',
     );
 
-    // 写入持久化缓存（永不过期）
+    // 写入持久化缓存（永不过期；bookUrl/kind 供缓存生命周期管理识别）
     if (cacheDao != null && fullContent.isNotEmpty) {
       final key = contentCacheKey(book.bookUrl, chapter.url);
-      await cacheDao.saveCache(key, fullContent, 0); // deadline=0 永不过期
+      await cacheDao.saveCache(
+        key,
+        fullContent,
+        0, // deadline=0 永不过期
+        bookUrl: book.bookUrl,
+        kind: 'content',
+      );
       Logger.module(
         'cache',
         '已写入: ${chapter.title} (${fullContent.length} 字符)',
@@ -793,6 +799,8 @@ class BookContentService {
           rawKey,
           rawParts.join('\n<!--PAGE_BREAK-->\n'),
           0,
+          bookUrl: book.bookUrl,
+          kind: 'rawHtml',
         );
         Logger.module(
           'rawHtml',
@@ -1930,7 +1938,13 @@ class BookContentService {
       if (sourceRegexImageUrls.isNotEmpty) {
         if (cacheDao != null) {
           final key = imageCacheKey(book.bookUrl, chapter.url);
-          await cacheDao.saveCache(key, json.encode(sourceRegexImageUrls), 0);
+          await cacheDao.saveCache(
+            key,
+            json.encode(sourceRegexImageUrls),
+            0,
+            bookUrl: book.bookUrl,
+            kind: 'image',
+          );
         }
         Logger.module(
           'parser',
@@ -1970,6 +1984,8 @@ class BookContentService {
             key,
             json.encode(htmlSourceRegexImageUrls),
             0,
+            bookUrl: book.bookUrl,
+            kind: 'image',
           );
         }
         Logger.module(
@@ -1988,7 +2004,13 @@ class BookContentService {
 
       if (cacheDao != null && imageUrls.isNotEmpty) {
         final key = imageCacheKey(book.bookUrl, chapter.url);
-        await cacheDao.saveCache(key, json.encode(imageUrls), 0);
+        await cacheDao.saveCache(
+          key,
+          json.encode(imageUrls),
+          0,
+          bookUrl: book.bookUrl,
+          kind: 'image',
+        );
         Logger.module(
           'cache',
           '保存漫画图片缓存: ${chapter.title} (${imageUrls.length} 张)',

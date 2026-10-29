@@ -7,13 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config/app_constants.dart';
 import 'config/app_version.dart';
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
-import 'model/temp_progress_manager.dart';
-import 'providers/book_source_provider.dart';
+import 'model/temp_progress_manager.dart';import 'providers/book_source_provider.dart';
 import 'providers/search_provider.dart';
 import 'providers/chapter_provider.dart';
 import 'providers/book_detail_provider.dart';
@@ -303,9 +303,26 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   }
 
   void _scheduleCacheCleanup(AppDatabase database) {
-    CacheDao(database).deleteExpiredCaches().catchError((error) {
+    final dao = CacheDao(database);
+    dao.deleteExpiredCaches().catchError((error) {
       LogHelper.warning('清理过期缓存失败', error: error);
     });
+    // 临时书（未入架）缓存按保留天数自动清理；保留天数 0 = 永不清理。
+    // 在架书籍的缓存不受影响（判定与删除在单条 DELETE 内原子完成）。
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final days =
+            prefs.getInt(CacheDao.retentionDaysPrefKey) ??
+            CacheDao.defaultUnshelvedRetentionDays;
+        final deleted = await dao.deleteUnshelvedBookCaches(days);
+        if (deleted > 0) {
+          LogHelper.info('[Startup] 已清理未入架书籍缓存 $deleted 条');
+        }
+      } catch (error) {
+        LogHelper.warning('清理未入架缓存失败', error: error);
+      }
+    }());
   }
 
   @override

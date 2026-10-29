@@ -268,7 +268,13 @@ class BookUrlMigrationService {
       targetSourceUrl: targetSourceUrl,
     );
     if (rewritten == null) return 0;
-    await cacheDao.saveCache(newKey, rewritten, oldCache.deadline);
+    await cacheDao.saveCache(
+      newKey,
+      rewritten,
+      oldCache.deadline,
+      bookUrl: newBookUrl,
+      kind: 'toc',
+    );
     return 1;
   }
 
@@ -310,8 +316,9 @@ class BookUrlMigrationService {
   static Future<int> _copyCache(
     CacheDao cacheDao,
     String oldKey,
-    String newKey,
-  ) async {
+    String newKey, {
+    String? newBookUrl,
+  }) async {
     final oldCache = await cacheDao.getCacheByKey(oldKey);
     if (oldCache == null) return 0;
     final value = oldCache.value;
@@ -319,7 +326,14 @@ class BookUrlMigrationService {
     final deadline = oldCache.deadline;
     final existing = await cacheDao.getCacheByKey(newKey);
     if (existing != null) return 0;
-    await cacheDao.saveCache(newKey, value, deadline);
+    await cacheDao.saveCache(
+      newKey,
+      value,
+      deadline,
+      // 换源后缓存归属切换到新 bookUrl，类别继承旧行。
+      bookUrl: newBookUrl ?? oldCache.bookUrl,
+      kind: oldCache.kind,
+    );
     return 1;
   }
 }

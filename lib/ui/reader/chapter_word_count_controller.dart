@@ -165,6 +165,8 @@ class ChapterWordCountController {
               'wordcount_${bookUrl}_$i',
               wordCount.toString(),
               0,
+              bookUrl: bookUrl,
+              kind: 'wordcount',
             );
           }
         } catch (e) {

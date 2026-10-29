@@ -1841,6 +1841,8 @@ class _ReadPageState extends State<ReadPage> {
           BookContentService.contentCacheKey(widget.book.bookUrl, chapter.url),
           content,
           0,
+          bookUrl: widget.book.bookUrl,
+          kind: 'content',
         );
       }
       LogHelper.debug('[Reader] 使用 Web Service 正文: ${chapter.title}');

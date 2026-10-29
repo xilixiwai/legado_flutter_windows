@@ -499,6 +499,21 @@ void dispose() {
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
 
+### 1.0.62+158 — 2026-10-30 — 缓存生命周期：v15 归属字段 + 规则化清理器
+
+**产品规则（用户拍板，不得擅改）**：A 在架书缓存不自动过期；B 未入架按最后访问+可配置保留期；C 移出书架转临时缓存、重上架恢复保护；D 自动清理前重验书架状态；E 手动/自动分离。实现对照：
+
+- **v15 迁移**：caches 表加 `book_url`/`kind`/`last_access_at` 三列（`_ensureV15Columns` 幂等，onUpgrade+beforeOpen 双路径）。**旧行三列 NULL → 永不参与自动清理**（历史数据安全的硬保证，不是软策略）。
+- **写路径打标**：全部 saveCache 调用点带 bookUrl/kind（content/toc/rawHtml/image/wordcount/webbind/chapterSnapshot）。**注意 Drift 表名坑**：HttpTTS 的真实表名 `http_t_t_s`。换源迁移 `_copyCache` 继承旧行 kind、book_url 换新值；`bindBooks` 因逐行打标由 saveCaches 改为逐行 saveCache。
+- **读路径 touch**：`getCacheValue` 命中即刷新 last_access_at（fire-and-forget 单行 UPDATE）——保留期基准是最后访问，不是创建时间。
+- **清理器 `deleteUnshelvedBookCaches(days)`**：单条 DELETE 内完成"未入架（book_url NOT IN books）+ 期限（last_access_at < cutoff）+ 类别白名单"判定与删除——规则 D 的竞态由语句级原子性 + Drift 单连接串行保证。days<=0 直接返回（永不清理）。kind 白名单 = content/toc/rawHtml/image；wordcount/webbind/snapshot 只打标不清（边界：非在架书的字数缓存会留存，量小，后续按需扩白名单即可）。
+- **入口**：启动 `_scheduleCacheCleanup`（每次启动跑一次）+ 设置页手动按钮「清理临时书与过期缓存」（按当前保留天数执行）。设置项「临时书缓存保留天数」（`config_cache_retention_days`，int，0=永不；config_ 前缀自动纳入备份）。`deleteBook` 代码未动——它本来就保留 caches 行，现在行有归属可识别，规则 C 天然满足。
+- **UI 细节**：RadioListTile.onChanged 在 Flutter 3.32+ 已弃用且 analyze --fatal-infos 会挡——选择对话框用 SimpleDialogOption+图标实现。
+
+**测试**：新增 `test/dao/cache_lifecycle_test.dart` 13 项——规则 A/B/C/D/E 逐条 + touch 刷新 + NULL 安全 + 类别白名单 + days=0 + deadline 双规则互不干扰 + **真实 v14→v15 迁移**（先建 v15 库 → raw sqlite3 DROP 三列降 user_version=14 → 重开验证补列且历史数据保留、NULL 行不被清理）。全量 1090 通过/4 跳过。
+
+**真人验收（待办）**：设置页改保留天数 → 导入临时书阅读 → 移出书架 → 调短保留期 → 点手动清理 → 确认在架书缓存不被清理（离线打开在架书仍可读）。
+
 ### 1.0.61+157 — 2026-10-30 — 进度保存：写队列串行化 + 关窗钩子 + 临时进度落盘
 
 **诊断结论（先于修改）**：旧覆盖新竞态不存在（`_pendingSave` 串行化由 `8ad375eb` 引入，机制完好，本轮未动）；真正缺陷是**退出生命周期没有任何保存等待**——`_saveProgressSync` fire-and-forget、DB 写入排队微任务、无 `onWindowClose`/`setPreventClose`（全仓 0 命中），进程退出时微任务不保证执行；临时书进度纯内存（`0a211141` 引入时即如此，注释自认）。

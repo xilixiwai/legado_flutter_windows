@@ -44,6 +44,8 @@ class WebServiceReaderService {
       _key(bookUrl),
       WebServiceImportService.normalizeServerUrl(serverUrl),
       0,
+      bookUrl: bookUrl,
+      kind: 'webbind',
     );
   }
 
@@ -54,11 +56,16 @@ class WebServiceReaderService {
     required String serverUrl,
   }) async {
     final normalized = WebServiceImportService.normalizeServerUrl(serverUrl);
-    final values = <String, String>{
-      for (final bookUrl in bookUrls) _key(bookUrl): normalized,
-    };
-    if (values.isEmpty) return;
-    await cacheDao.saveCaches(values);
+    // 逐行保存：每行需要各自的 book_url 打标，通用批量接口无法表达。
+    for (final bookUrl in bookUrls) {
+      await cacheDao.saveCache(
+        _key(bookUrl),
+        normalized,
+        0,
+        bookUrl: bookUrl,
+        kind: 'webbind',
+      );
+    }
   }
 
   static Future<String?> getBoundServer(CacheDao cacheDao, String bookUrl) {
@@ -102,7 +109,13 @@ class WebServiceReaderService {
         if (rewritten == null) continue;
         value = rewritten;
       }
-      await cacheDao.saveCache(keys.$2, value, deadline);
+      await cacheDao.saveCache(
+        keys.$2,
+        value,
+        deadline,
+        bookUrl: newBookUrl,
+        kind: oldCache.kind,
+      );
       copied++;
     }
     return copied;
@@ -121,7 +134,13 @@ class WebServiceReaderService {
     final encoded = jsonEncode(
       chapters.map((chapter) => chapter.toJson()).toList(),
     );
-    await cacheDao.saveCache(_chapterSnapshotKey(bookUrl), encoded, 0);
+    await cacheDao.saveCache(
+      _chapterSnapshotKey(bookUrl),
+      encoded,
+      0,
+      bookUrl: bookUrl,
+      kind: 'chapterSnapshot',
+    );
   }
 
   /// 读取最后一次成功获取的 Web Service 目录快照。

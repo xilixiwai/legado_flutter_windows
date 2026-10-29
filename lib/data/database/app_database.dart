@@ -67,7 +67,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -180,6 +180,9 @@ class AppDatabase extends _$AppDatabase {
           if (from < 14) {
             await _ensureV14Columns();
           }
+          if (from < 15) {
+            await _ensureV15Columns();
+          }
         },
         beforeOpen: (details) async {
           await _ensureBookGroupsIsSystemColumn();
@@ -191,6 +194,7 @@ class AppDatabase extends _$AppDatabase {
           await _ensureV12Columns();
           await _ensureV13Columns();
           await _ensureV14Columns();
+          await _ensureV15Columns();
         },
       );
 
@@ -262,6 +266,23 @@ class AppDatabase extends _$AppDatabase {
       );
     } catch (e) {
       if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  /// v15：caches 表新增书籍关联与生命周期字段。
+  /// 旧行三列为 NULL：NULL book_url 的行永不参与自动清理（历史数据安全）。
+  Future<void> _ensureV15Columns() async {
+    final columnsToAdd = [
+      'ALTER TABLE caches ADD COLUMN book_url TEXT',
+      'ALTER TABLE caches ADD COLUMN kind TEXT',
+      'ALTER TABLE caches ADD COLUMN last_access_at INTEGER',
+    ];
+    for (final sql in columnsToAdd) {
+      try {
+        await customStatement(sql);
+      } catch (e) {
+        if (!e.toString().contains('duplicate column')) rethrow;
+      }
     }
   }
 

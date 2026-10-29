@@ -15,6 +15,7 @@ import '../../providers/subscription_provider.dart';
 import '../../providers/tts_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/cache_dao.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../model/backup_service.dart';
 import '../../utils/path_utils.dart';
 import '../../utils/logger.dart';
@@ -441,16 +442,38 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               ListTile(
                 leading: const Icon(Icons.cleaning_services),
-                title: const Text('清理过期缓存'),
+                title: const Text('清理临时书与过期缓存'),
+                subtitle: const Text('按保留天数清理未加入书架书籍的正文/目录缓存'),
                 onTap: () async {
                   final db = context.read<AppDatabase>();
-                  await CacheDao(db).deleteExpiredCaches();
+                  final dao = CacheDao(db);
+                  await dao.deleteExpiredCaches();
+                  final prefs = await SharedPreferences.getInstance();
+                  final days =
+                      prefs.getInt(CacheDao.retentionDaysPrefKey) ??
+                      CacheDao.defaultUnshelvedRetentionDays;
+                  final deleted = await dao.deleteUnshelvedBookCaches(days);
                   if (context.mounted) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(const SnackBar(content: Text('过期缓存已清理')));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          days <= 0
+                              ? '临时书保留天数为"永不"，仅清理了带期限的过期缓存'
+                              : '已清理 $deleted 条临时书缓存（保留 $days 天）',
+                        ),
+                      ),
+                    );
                   }
                 },
+              ),
+              ListTile(
+                leading: const Icon(Icons.schedule),
+                title: const Text('临时书缓存保留天数'),
+                subtitle: const Text(
+                  '未加入书架的书籍：正文/目录缓存超过保留天数后自动清理；'
+                  '在书架上的书籍不受影响',
+                ),
+                onTap: () => _showRetentionDaysDialog(context),
               ),
               ListTile(
                 leading: const Icon(Icons.delete_sweep, color: Colors.orange),
@@ -1290,6 +1313,59 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _showRetentionDaysDialog(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current =
+        prefs.getInt(CacheDao.retentionDaysPrefKey) ??
+        CacheDao.defaultUnshelvedRetentionDays;
+    const options = <int, String>{
+      0: '永不清理',
+      1: '1 天',
+      3: '3 天',
+      7: '7 天',
+      14: '14 天',
+      30: '30 天',
+    };
+    if (!context.mounted) return;
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('临时书缓存保留天数'),
+        children: [
+          for (final entry in options.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, entry.key),
+              child: Row(
+                children: [
+                  Icon(
+                    entry.key == current
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(entry.value),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected == null || selected == current) return;
+    await prefs.setInt(CacheDao.retentionDaysPrefKey, selected);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            selected <= 0
+                ? '临时书缓存将不再自动清理'
+                : '临时书缓存将保留 ${options[selected]}',
+          ),
+        ),
+      );
+    }
   }
 
   void _showClearDataDialog(BuildContext context) {

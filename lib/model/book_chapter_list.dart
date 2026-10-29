@@ -336,7 +336,13 @@ class BookChapterListService {
       );
       final key = _cacheKey(book.bookUrl);
       final jsonStr = json.encode(chapters.map((c) => c.toJson()).toList());
-      await cacheDao.saveCache(key, jsonStr, 0); // deadline=0 表示永不过期
+      await cacheDao.saveCache(
+        key,
+        jsonStr,
+        0, // deadline=0 表示永不过期
+        bookUrl: book.bookUrl,
+        kind: 'toc',
+      );
       LogHelper.debug(
         '[目录缓存] 已写入持久化缓存: ${book.name} (${chapters.length} 章, 永不过期)',
       );

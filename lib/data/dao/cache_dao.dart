@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/caches_table.dart';
@@ -7,6 +9,22 @@ part 'cache_dao.g.dart';
 @DriftAccessor(tables: [Caches])
 class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
   CacheDao(super.db);
+
+  /// 参与自动清理的缓存类别。只覆盖"正文与目录"广义范围的四类：
+  /// wordcount（字数统计）、webbind（Web 服务绑定）、snapshot 等其他
+  /// 类别只打标不自动清理，避免清理范围越过产品规则。
+  static const List<String> autoCleanKinds = [
+    'content',
+    'toc',
+    'rawHtml',
+    'image',
+  ];
+
+  /// 未入架书缓存保留天数的 SharedPreferences 键（纳入备份，config_ 前缀）。
+  static const String retentionDaysPrefKey = 'config_cache_retention_days';
+
+  /// 未入架书缓存默认保留天数；0 表示永不自动清理。
+  static const int defaultUnshelvedRetentionDays = 7;
 
   Future<List<Cache>> getAllCaches() => select(caches).get();
 
@@ -23,12 +41,23 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
   Future<int> deleteCache(String key) =>
       (delete(caches)..where((t) => t.key.equals(key))).go();
 
-  Future<void> saveCache(String key, String value, int deadline) async {
+  /// 保存缓存。带 [bookUrl] 与 [kind] 的行可被生命周期管理识别；
+  /// last_access_at 记录写入时间，命中读取时会刷新（见 [getCacheValue]）。
+  Future<void> saveCache(
+    String key,
+    String value,
+    int deadline, {
+    String? bookUrl,
+    String? kind,
+  }) async {
     await into(caches).insert(
       CachesCompanion.insert(
         key: key,
         value: Value(value),
         deadline: Value(deadline),
+        bookUrl: Value(bookUrl),
+        kind: Value(kind),
+        lastAccessAt: Value(DateTime.now().millisecondsSinceEpoch),
       ),
       mode: InsertMode.insertOrReplace,
     );
@@ -38,6 +67,8 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
   Future<void> saveCaches(
     Map<String, String> values, {
     int deadline = 0,
+    String? bookUrl,
+    String? kind,
   }) async {
     if (values.isEmpty) return;
     await batch((batch) {
@@ -47,6 +78,9 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
             key: entry.key,
             value: Value(entry.value),
             deadline: Value(deadline),
+            bookUrl: Value(bookUrl),
+            kind: Value(kind),
+            lastAccessAt: Value(DateTime.now().millisecondsSinceEpoch),
           ),
       ], mode: InsertMode.insertOrReplace);
     });
@@ -60,9 +94,24 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
         await deleteCache(key);
         return null;
       }
+      // 命中即刷新最后访问时间（异步，不阻塞调用方）。
+      // 自动清理的保留期以此为基准，最近访问过的临时书缓存不会被清。
+      unawaited(_touch(key));
       return cache.value;
     }
     return null;
+  }
+
+  Future<void> _touch(String key) async {
+    try {
+      await (update(caches)..where((t) => t.key.equals(key))).write(
+        CachesCompanion(
+          lastAccessAt: Value(DateTime.now().millisecondsSinceEpoch),
+        ),
+      );
+    } catch (_) {
+      // touch 失败不影响读取结果；下次命中会再试。
+    }
   }
 
   Future<void> deleteExpiredCaches() async {
@@ -74,6 +123,30 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
               t.deadline.isBiggerThanValue(0),
         ))
         .go();
+  }
+
+  /// 自动清理"未加入书架的书籍"的正文/目录类缓存。
+  ///
+  /// 判定与删除在同一条 DELETE 内完成（规则 D 的竞态要求）：清理执行
+  /// 瞬间已在书架中的书籍（books 表存在其 book_url）不会被删除；清理
+  /// 与加架/阅读在同一数据库连接上串行执行，不存在交错。
+  ///
+  /// [retentionDays] <= 0 表示永不自动清理，直接返回 0。
+  /// `book_url IS NULL` 的历史数据与其他类别（wordcount 等）永不清理。
+  Future<int> deleteUnshelvedBookCaches(int retentionDays) async {
+    if (retentionDays <= 0) return 0;
+    final cutoff = DateTime.now().millisecondsSinceEpoch -
+        retentionDays * Duration.millisecondsPerDay;
+    await customStatement('''
+      DELETE FROM caches
+      WHERE book_url IS NOT NULL
+        AND kind IN (${autoCleanKinds.map((k) => "'$k'").join(', ')})
+        AND last_access_at IS NOT NULL
+        AND last_access_at < ?
+        AND book_url NOT IN (SELECT book_url FROM books)
+    ''', [cutoff]);
+    final changed = await customSelect('SELECT changes() AS n').getSingle();
+    return changed.data['n'] as int? ?? 0;
   }
 
   Future<void> deleteAllCaches() => delete(caches).go();

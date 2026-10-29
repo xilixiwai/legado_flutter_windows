@@ -5,8 +5,14 @@ import 'package:file_picker/file_picker.dart';
 import '../../config/app_constants.dart';
 import '../../config/app_version.dart';
 import '../../providers/bookshelf_provider.dart';
+import '../../providers/book_source_provider.dart';
 import '../../providers/privacy_mode_provider.dart';
 import '../../providers/read_config_provider.dart';
+import '../../providers/replace_rule_provider.dart';
+import '../../providers/rule_sub_provider.dart';
+import '../../providers/rss_provider.dart';
+import '../../providers/subscription_provider.dart';
+import '../../providers/tts_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../model/backup_service.dart';
@@ -338,8 +344,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       title: const Text('恢复数据'),
                       content: Text(
                         isPrivateMode
-                            ? '恢复数据将覆盖当前隐私资料库中的书籍、书签、替换规则等数据，确定继续？'
-                            : '恢复数据将覆盖当前公共资料库中的书籍、书签、替换规则等数据，确定继续？',
+                            ? '恢复将覆盖当前隐私资料库中的书籍、分组、书源、书签、替换规则、阅读记录与设置等数据；章节目录与正文缓存不受影响，目录会在打开书籍时重新抓取。确定继续？'
+                            : '恢复将覆盖当前公共资料库中的书籍、分组、书源、书签、替换规则、阅读记录与设置等数据；章节目录与正文缓存不受影响，目录会在打开书籍时重新抓取。确定继续？',
                       ),
                       actions: [
                         TextButton(
@@ -364,8 +370,32 @@ class _SettingsPageState extends State<SettingsPage> {
                     final result = await BackupService.restoreData(db);
                     if (context.mounted) {
                       if (result == 'ok') {
-                        // 刷新书架和分组
-                        await context.read<BookshelfProvider>().refreshBooks();
+                        // 刷新所有受恢复影响的界面状态。
+                        // 在 await 前同步捕获各 Provider，避免跨异步间隙使用 context。
+                        final bookshelfProvider = context
+                            .read<BookshelfProvider>();
+                        final bookSourceProvider = context
+                            .read<BookSourceProvider>();
+                        final replaceRuleProvider = context
+                            .read<ReplaceRuleProvider>();
+                        final ruleSubProvider = context
+                            .read<RuleSubProvider>();
+                        final ttsProvider = context.read<TtsProvider>();
+                        final rssProvider = context.read<RssProvider>();
+                        final subscriptionProvider = context
+                            .read<SubscriptionProvider>();
+                        final readConfigProvider = context
+                            .read<ReadConfigProvider>();
+                        await bookshelfProvider.refreshBooks();
+                        await Future.wait([
+                          bookSourceProvider.loadSources(),
+                          replaceRuleProvider.loadRules(),
+                          ruleSubProvider.loadSubs(),
+                          ttsProvider.loadVoices(),
+                          rssProvider.loadSources(),
+                          subscriptionProvider.loadSources(),
+                        ]);
+                        await readConfigProvider.load();
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('数据恢复成功')),

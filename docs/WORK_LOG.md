@@ -499,6 +499,25 @@ void dispose() {
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
 
+### 1.0.60+156 — 2026-10-30 — 备份恢复重写：格式配对、事务、范围扩到 17 表
+
+**审计确认的缺陷与修复**（证据见 `AUDIT_REVIEW_2026-10-30.md` §B.1）：
+
+1. **格式断链从第一天就存在**：`git show ba367b8e` 证实最初提交里导出就是扁平结构、恢复就要求 `{version,data}` 包装——历史上从未存在过合法的包装格式文件。修法：导出改为包装格式，恢复端同时接受包装与扁平（判别依据：顶层是否含备份表键），旧备份全部可恢复。
+2. **恢复语义定为覆盖式**（先 DELETE 备份范围内 17 张表再插入），与界面文案一致；整个恢复在一个 `db.transaction` 内，失败回滚。
+3. **表清单驱动，消除手写列**：`BackupService.backupTables`（17 张 = 15 Drift 用户表 + 手写 `book_toc_rules`/`book_group_relations`）+ `excludedTables`（8 张可重建/运行时表：chapters/caches/cookies/search_books/search_keywords/rss_articles/rss_read_records/subscription_articles，理由写在代码注释）。恢复 INSERT 按 `PRAGMA table_info` 与导出行的**列交集**动态生成——schema 加列走默认值、删列自动忽略，不会再像旧版 books 31 列手写清单那样随迁移悄悄丢数据。
+4. **恢复后刷新全部受影响 Provider**（书源/替换规则/规则订阅/TTS/RSS/订阅/阅读设置），不再只刷书架；旧格式备份恢复后重置系统分组 `is_system=1`（group_id<0）。
+
+**过程中踩到的坑（重要，防复发）**：
+
+- **HttpTTS 的 Drift 表名是 `http_t_t_s` 不是 `http_tts`**——Drift 对类名里每个大写字母边界都插入下划线。类型化 API 内部一致所以 DAO 测试全绿，任何 raw SQL 引用必须用真实表名。新测试曾因此 10 个全挂（no such table）。
+- 数据库建库即预置 6 个系统分组（-1 全部 ~ -11 更新失败，`_insertDefaultGroups` 在 beforeOpen 幂等执行）——备份天然包含它们，恢复后 7 行是正确行为；clearAllData 清空后重启会自动重建。
+- `book_group_relations.added_at` NOT NULL 无默认值，测试 seed 必须带。
+
+**测试**：新增 `test/model/backup_service_test.dart` 10 项（隔离 `AppDatabase.forTesting(NativeDatabase.memory())`）：往返一致、历史扁平格式、覆盖语义、设置类型往返（bool/double/int/String 各走对应 setter）、无效文件拒绝（空对象/无表键/非列表/非对象行）、事务回滚（`book_toc_rules` 行缺 NOT NULL 主键列触发失败）、幂等、清空 25 表完整性、**表清单与 sqlite_master 对齐断言（防再漏表）**、缓存不受恢复影响。全量 `flutter test` 1066 通过/4 跳过。
+
+**已知边界**：备份不含 chapters/caches（设计如此，界面文案已说明）；`_toEncodable` 保留为兜底（全部表无 Blob 列，当前无触发路径）；settings 键按前缀（config_/tts_/app_visual_profile + 2 独立键）枚举而非硬编码 13 键。
+
 ### 无版本号（纯文档） — 2026-10-30 — 确立独立项目定位，停止跟踪上游（ADR-0002）
 
 本次为纯文档变更，按任务边界**未递增版本号**（与「文档改动也递增 build」的一般规则冲突，任务书明确豁免），`CHANGELOG.md` 无对应条目。未修改任何代码、测试、依赖与版本号。

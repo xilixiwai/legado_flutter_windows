@@ -152,16 +152,21 @@ void main() {
       expect(t, contains('===第300章 大结局==='));
     });
 
-    test('以省略号结尾的行被排除（行为锁定）', () async {
+    test('省略号结尾：正文列举被拒，真标题按正则判定接受', () async {
       final body = '山有木兮木有枝，心悦君兮君不知。' * 12;
       final file = await writeBook('tail_ellipsis.txt', [
         '第一章 甲\n$body',
         '第三章 未完待续……\n$body',
         '第四章 丙\n$body',
+        '74、75……\n$body',
       ].join('\n'));
       final t = titles(await scan(file));
-      expect(t, isNot(contains('第三章 未完待续……')));
+      // 识别层不再有独立的省略号过滤：「第X章 …」结构词命中目录风格
+      // 正则即接受（真实书样本 ===第299章 我爹说了……（万更求订阅月票）===
+      // 同理）；数字列举由数字序号正则自带的省略号尾排除拦截。
+      expect(t, contains('第三章 未完待续……'));
       expect(t, containsAll(['第一章 甲', '第四章 丙']));
+      expect(t, isNot(contains('74、75……')));
     });
   });
 }

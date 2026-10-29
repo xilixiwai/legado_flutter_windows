@@ -219,7 +219,7 @@ void main() {
 
       // 3. 用 AppDatabase 重新打开 → onUpgrade(from 14) → v15 补列
       final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
-      expect(migrated.schemaVersion, 15);
+      expect(migrated.schemaVersion, 16);
 
       final cols = await migrated
           .customSelect('PRAGMA table_info(caches)')

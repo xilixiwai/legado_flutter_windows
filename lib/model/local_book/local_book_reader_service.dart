@@ -18,6 +18,10 @@ class ChapterInfo {
   final int level;
   final String? parentId;
 
+  /// true 表示等长兜底切分的临时章节（规则未命中任何行），
+  /// 不是正则识别结果；随章节目录持久化，重开后仍可辨识。
+  final bool isFallback;
+
   const ChapterInfo({
     required this.title,
     required this.startByte,
@@ -25,6 +29,7 @@ class ChapterInfo {
     this.isVolume = false,
     this.level = 1,
     this.parentId,
+    this.isFallback = false,
   });
 }
 
@@ -51,84 +56,12 @@ class LocalBookReaderService {
               isVolume: c.isVolume,
               level: c.level,
               parentId: c.parentId,
+              isFallback: c.isFallback,
             ),
           )
           .toList();
     }
     return [];
-  }
-
-  Future<List<ChapterInfo>> quickScan(Book book) async {
-    final filePath = _getFilePath(book.bookUrl);
-    if (!await File(filePath).exists()) {
-      LogHelper.error('file not found: $filePath');
-      return [];
-    }
-
-    // EPUB 文件直接用 EpubParser 解析
-    if (_isEpub(filePath)) {
-      return await backgroundScanChapters(book);
-    }
-
-    final firstChapter = await TxtParser.quickScanFirstChapter(filePath);
-    if (firstChapter != null) {
-      detectedEncoding ??= TxtParser.detectEncoding(
-        await _readSampleBytes(filePath),
-      );
-      return [
-        ChapterInfo(
-          title: firstChapter.title,
-          startByte: firstChapter.startByte,
-          endByte: firstChapter.endByte,
-        ),
-      ];
-    }
-
-    final fileSize = await File(filePath).length();
-    detectedEncoding ??= TxtParser.detectEncoding(
-      await _readSampleBytes(filePath),
-    );
-    return [ChapterInfo(title: 'fulltext', startByte: 0, endByte: fileSize)];
-  }
-
-  Future<List<ChapterInfo>> backgroundScanChapters(Book book) async {
-    final filePath = _getFilePath(book.bookUrl);
-
-    // EPUB 文件用 EpubParser 解析
-    if (_isEpub(filePath)) {
-      final epubParser = EpubParser();
-      final result = await epubParser.parse(File(filePath));
-      final chapters = result.chapters
-          .map(
-            (c) => ChapterInfo(
-              title: c.title,
-              startByte: c.startIndex,
-              endByte: c.endIndex,
-              isVolume: c.isVolume,
-              level: c.level,
-              parentId: c.parentId,
-            ),
-          )
-          .toList();
-      await _saveChapters(book.bookUrl, chapters);
-      return chapters;
-    }
-
-    final offsets = await TxtParser.fullScanChapters(filePath);
-    final chapters = offsets
-        .map(
-          (o) => ChapterInfo(
-            title: o.title,
-            startByte: o.startByte,
-            endByte: o.endByte,
-            isVolume: o.isVolume,
-            level: o.level,
-            parentId: o.parentId,
-          ),
-        )
-        .toList();
-    await _saveChapters(book.bookUrl, chapters);
-    return chapters;
   }
 
   Future<String> readChapterContent(
@@ -314,6 +247,14 @@ class LocalBookReaderService {
   }
 
   Future<void> _saveChapters(String bookUrl, List<ChapterInfo> chapters) async {
+    // 重扫可能改变章节数与顺序，而书签用 chapterUrl（含章节索引）定位。
+    // 先把旧章节按 startByte 对齐到新索引并迁移书签，再删旧目录，
+    // 避免章节重排后书签指向错误的章节。
+    final oldChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
+    if (oldChapters.isNotEmpty) {
+      await _migrateBookmarksForRescan(bookUrl, oldChapters, chapters);
+    }
+
     // 先清除旧章节，防止 (bookUrl, index) UNIQUE 约束冲突
     await _chapterDao.deleteChaptersByBookUrl(bookUrl);
 
@@ -332,9 +273,66 @@ class LocalBookReaderService {
         parentId: Value(chapter.parentId),
         start: Value(chapter.startByte),
         end: Value(chapter.endByte),
+        isFallback: Value(chapter.isFallback),
       );
     }).toList();
 
     await _chapterDao.importChapters(companions);
+  }
+
+  /// 章节重扫后的书签对齐：书签 chapterUrl 里的章节索引按 startByte
+  /// 映射到新列表。startByte 在新目录中不存在的书签保持原样并记日志，
+  /// 不做删除（数据安全优先）。
+  Future<void> _migrateBookmarksForRescan(
+    String bookUrl,
+    List<BookChapterData> oldChapters,
+    List<ChapterInfo> newChapters,
+  ) async {
+    try {
+      final marks = await (_db.select(
+        _db.bookmarks,
+      )..where((tbl) => tbl.bookUrl.equals(bookUrl))).get();
+      if (marks.isEmpty) return;
+
+      final oldStartByIndex = <int, int>{
+        for (final c in oldChapters) c.index: c.start ?? -1,
+      };
+      var moved = 0;
+      for (final mark in marks) {
+        final url = mark.chapterUrl;
+        final tag = '#chapter=';
+        final pos = url.lastIndexOf(tag);
+        if (pos < 0) continue;
+        final oldIndex = int.tryParse(url.substring(pos + tag.length));
+        if (oldIndex == null) continue;
+        final oldStart = oldStartByIndex[oldIndex];
+        if (oldStart == null || oldStart < 0) continue;
+        final newIndex = newChapters.indexWhere(
+          (c) => c.startByte == oldStart && !c.isVolume,
+        );
+        if (newIndex < 0 || newIndex == oldIndex) {
+          if (newIndex < 0) {
+            LogHelper.warning(
+              '[Reader] 书签章节在新目录中未找到对应位置，保持原样: ${mark.chapterName}',
+            );
+          }
+          continue;
+        }
+        await (_db.update(
+          _db.bookmarks,
+        )..where((tbl) => tbl.id.equals(mark.id))).write(
+          BookmarksCompanion(
+            chapterUrl: Value('$bookUrl#chapter=$newIndex'),
+          ),
+        );
+        moved++;
+      }
+      if (moved > 0) {
+        LogHelper.info('[Reader] 章节重扫后已按 startByte 对齐 $moved 条书签');
+      }
+    } catch (e) {
+      // 书签迁移失败不阻断章节保存
+      LogHelper.warning('[Reader] 书签对齐失败，保持原书签不变', error: e);
+    }
   }
 }

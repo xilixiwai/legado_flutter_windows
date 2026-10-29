@@ -20,6 +20,10 @@ class ChapterOffset {
   final int matchPriority;
   final bool fromExtraPattern;
 
+  /// true 表示该条目来自等长兜底切分（规则未命中任何章节行），
+  /// 不是正则识别结果。持久化到 chapters.is_fallback，重开后仍可辨识。
+  final bool isFallback;
+
   const ChapterOffset({
     required this.title,
     required this.startByte,
@@ -29,6 +33,7 @@ class ChapterOffset {
     this.parentId,
     this.matchPriority = 0,
     this.fromExtraPattern = false,
+    this.isFallback = false,
   });
 
   int get length => endByte - startByte;
@@ -125,17 +130,28 @@ class TxtParser extends BookFileParser {
   @override
   List<String> get supportedExtensions => ['.txt'];
 
-  static final _filterRegex = RegExp(r'参考|参见|请见|如图|如表|所示|备注|标签|搜索|收藏');
-
   static final _chapterPatterns = [
     // === 基础规则 ===
-    RegExp(r'^第[零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟０-９\d]+[章节回卷集部篇]', multiLine: true),
+    // 序号限长、排除"章/卷"后黏连动词字（"第三章的比试…"是正文句）、
+    // 排除省略号结尾、尾锚限长。防误报约束由规则文本自身承担，
+    // 识别路径不再有独立的标点/关键词/长度过滤。
+    RegExp(
+      r'^第[零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟０-９\d]{1,8}[章节回卷集部篇](?![的着了是在地和与把就又])[^…]{0,30}$',
+      multiLine: true,
+    ),
     RegExp(r'^Chapter\s+\d+', multiLine: true, caseSensitive: false),
-    RegExp(r'^\d+[\.、]\s*\S+', multiLine: true),
-    RegExp(r'^【.+?】', multiLine: true),
-    RegExp(r'^卷[零一二三四五六七八九十百千万０-９\d]+', multiLine: true),
+    RegExp(r'^\d{1,5}[\.、]\s*[^…\d][^…]{0,24}$', multiLine: true),
+    // 书名号壳：【】整行，或【卷名】后紧跟章节序号词（正文引用【xx】后
+    // 跟普通句子的情况不命中）
+    RegExp(
+      r'^【.+?】$|^【.+?】[ 　]{0,4}第\s{0,4}[\d０-９〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}[章节回卷集部篇话].{0,28}$',
+      multiLine: true,
+    ),
+    RegExp(
+      r'^卷[零一二三四五六七八九十百千万０-９\d]+(?![的着了是在地和与把就又])[^…]{0,25}$',
+      multiLine: true,
+    ),
     RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外', multiLine: true),
-    RegExp(r'^.{0,8}(章|卷|篇)[^。，；：]*$', multiLine: true),
     // === 目录风格 ===
     RegExp(
       r'^[　\s]{0,4}(?:序章|楔子|正文(?=\s|$|[：:（(【\[]—\-·])|终章|后记|尾声|番外|第\s{0,4}[\d０-９〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|集(?![合和])|部(?![分赛游])|篇(?!张))).{0,30}$',
@@ -150,13 +166,18 @@ class TxtParser extends BookFileParser {
       multiLine: true,
     ),
     // === 数字分隔符 ===
-    RegExp(r'^[ 　\t]{0,4}\d{1,5}[:：,.， 、_—\-].{1,30}$', multiLine: true),
+    // 分隔符后不得紧跟数字/句读（"30，50"、"1，代表敌夏派。"是正文列举），
+    // 正文句读不得出现在标题主体。
     RegExp(
-      r'^[ 　\t]{0,4}(?:序章|楔子|正文(?=\s|$|[：:（(【\[]—\-·])|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?)[ 、_—\-].{1,30}$',
+      r'^[ 　\t]{0,4}\d{1,5}[:：,， 、_—\-](?![\d，。！？…])[^。，！？…]{1,27}$',
       multiLine: true,
     ),
     RegExp(
-      r'^[ 　\t]{0,4}(?:序章|楔子|正文(?=\s|$|[：:（(【\[]—\-·])|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?[ 、_—\-]|\d{1,5}章?[:：,.， 、_—\-]).{0,30}$',
+      r'^[ 　\t]{0,4}(?:序章|楔子|正文(?=\s|$|[：:（(【\[]—\-·])|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?)[ 、_—\-](?![\d，。！？…])[^。，！？…]{1,27}$',
+      multiLine: true,
+    ),
+    RegExp(
+      r'^[ 　\t]{0,4}(?:序章|楔子|正文(?=\s|$|[：:（(【\[]—\-·])|终章|后记|尾声|番外|[零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8}章?[ 、_—\-]|\d{1,5}章?[:：,.， 、_—\-])(?![\d，。！？…])[^。，！？…]{1,27}$',
       multiLine: true,
     ),
     // === 英文章节 ===
@@ -170,7 +191,7 @@ class TxtParser extends BookFileParser {
       multiLine: true,
     ),
     RegExp(
-      r'^[ \t　]{0,4}(?:(?:内容|文章)?简介|文案|前言|序章|楔子|正文(?=\s|$|[：:（(【\[]—\-·])|终章|后记|尾声|番外|[卷章][\d０-９零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8})[ 　]{0,4}.{0,30}$',
+      r'^[ \t　]{0,4}(?:(?:内容|文章)?简介|文案|前言|序章|楔子|正文(?=\s|$|[：:（(【\[]—\-·])|终章|后记|尾声|番外|[卷章][\d０-９零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]{1,8})(?![，。的])[ 　]{0,4}.{0,30}$',
       multiLine: true,
     ),
     RegExp(
@@ -183,8 +204,11 @@ class TxtParser extends BookFileParser {
       multiLine: true,
     ),
     // === 通用规则（兜底） ===
+    // 前缀最多 2 个且不能是汉字（"玄九、"不是章节）；"扉页/前言"类词后
+    // 不得直接跟句读；"第N章"后不得黏连动词字。与 BookTocRuleDao
+    // 内置种子里的「通用规则」文本保持一致。
     RegExp(
-      r'^.{0,6}(?:[引楔]子|正文(?=\s|$|[：:（(【\[]—\-·])|[引序前]言|[序终]章|扉页|[上中下][部篇卷]|卷首语|后记|尾声|番外|={2,4}|第\s{0,4}[\d０-９〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|页[、 　]|集(?![合和])|部(?![分是门落])|篇(?!张))).{0,40}$|^.{0,6}[\d０-９零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟a-z]{1,8}[、. 　].{0,20}$',
+      r'^[^\u4e00-\u9fa5]{0,2}(?:(?:[引楔]子|[引序前]言|[序终]章|扉页|卷首语|后记|尾声|番外)(?![，。])|={2,4}|第\s{0,4}[\d０-９〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节(?!课)|卷|页[、 　]|集(?![合和])|部(?![分是门落])|篇(?!张))(?![的着了是在地和与把就又])).{0,38}$|^[^\u4e00-\u9fa5]{0,2}[\d０-９零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟a-z]{1,8}[、. 　][^…]{1,20}$',
       multiLine: true,
       caseSensitive: false,
     ),
@@ -397,43 +421,24 @@ class TxtParser extends BookFileParser {
     return false;
   }
 
+  /// 章节标题判定（正则优先）。
+  ///
+  /// 职责边界：识别层只服从规则。用户正则命中即接受，**不经过任何
+  /// 标题语义过滤**——标点、长度、关键词、省略号都不构成对用户正则
+  /// 结果的否决；防误报约束由规则文本自身承担（尾锚、黏连排除等）。
+  /// 规则过宽导致正文混入时应修正规则本身，而不是在这里加隐藏过滤。
   static bool _isChapterTitle(
     String line, {
     List<CompiledTocPattern> extraPatterns = const [],
   }) {
     final normalized = line.trim();
+    if (normalized.isEmpty) return false;
 
-    // 1. 长度检查（原项目 3-80，放宽到 3-100；序章/楔子/后记等允许 2 字）
-    if (normalized.length > 100) return false;
-    if (normalized.length < 3 &&
-        !_shortStandaloneChapterTitles.contains(normalized)) {
-      return false;
-    }
-
-    // 2. 标点排除
-    if (normalized.contains('。') ||
-        normalized.contains('，') ||
-        normalized.contains('！') ||
-        normalized.contains('？')) {
-      return false;
-    }
-
-    // 2.5 以省略号结尾的行几乎必然是正文陈述或列举（如「74、75……」），
-    // 真实章节标题极少以省略号收尾。放在关键词排除之前，
-    // 免得数字序号兜底把这类正文行捡成章节。
-    if (normalized.endsWith('…')) return false;
-
-    // 3. 关键词排除
-    if (_filterRegex.hasMatch(normalized)) return false;
-
-    if (_shortStandaloneChapterTitles.contains(normalized)) return true;
-
-    // 4. 正则匹配
-    // 如果用户有自定义规则，优先使用用户规则
+    // 用户规则命中即接受
     if (extraPatterns.isNotEmpty) {
       if (_matchesExtraPattern(normalized, extraPatterns)) return true;
-      // 用户规则未匹配时，使用基础内置规则兜底（确保基本格式能被识别）
-      // 这些是用户通常期望的基本匹配，不会与用户规则冲突
+      // 用户规则未命中时，用基础内置规则兜底（确保基本格式能被识别）；
+      // 兜底规则属于内置识别器，防误报约束由其正则文本承担。
       return _basicChapterPatterns.any((p) => p.hasMatch(normalized));
     }
 
@@ -441,14 +446,21 @@ class TxtParser extends BookFileParser {
     return _chapterPatterns.any((p) => p.hasMatch(normalized));
   }
 
-  /// 基础章节规则（用户规则未匹配时的兜底，确保基本格式能被识别）
+  /// 基础章节规则（用户规则未匹配时的兜底，确保基本格式能被识别）。
+  /// 防误报约束由正则文本自身承担：序号限长、"章/卷"后黏连动词字排除、
+  /// 省略号结尾排除、尾锚限长、分隔符后排除数字列举与句读。
   static final _basicChapterPatterns = [
-    RegExp(r'^第[零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟０-９\d]+[章节回卷集部篇]'), // 第X章、第X卷
+    RegExp(
+      r'^第[零一二三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟０-９\d]{1,8}[章节回卷集部篇](?![的着了是在地和与把就又])[^…]{0,30}$',
+    ), // 第X章、第X卷
     RegExp(r'^Chapter\s+\d+', caseSensitive: false), // Chapter X
-    RegExp(r'^\d+[\.、]\s*\S+'), // 数字序号
-    RegExp(r'^【.+?】'), // 书名号标题
-    RegExp(r'^卷[零一二三四五六七八九十百千万０-９\d]+'), // 卷X
+    RegExp(r'^\d{1,5}[\.、]\s*[^…\d][^…]{0,24}$'), // 数字序号
+    RegExp(r'^【.+?】$'), // 书名号标题
+    RegExp(
+      r'^卷[零一二三四五六七八九十百千万０-９\d]+(?![的着了是在地和与把就又])[^…]{0,25}$',
+    ), // 卷X
     RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外'), // 特殊章节
+    RegExp(r'^={3,6}.{1,40}?={1,6}$'), // 等号包裹标题（===第X章===）
   ];
 
   static final _volumePatterns = [
@@ -513,6 +525,7 @@ class TxtParser extends BookFileParser {
     String? parentId,
     int? matchPriority,
     bool? fromExtraPattern,
+    bool? isFallback,
   }) {
     return ChapterOffset(
       title: title ?? offset.title,
@@ -523,6 +536,7 @@ class TxtParser extends BookFileParser {
       parentId: parentId ?? offset.parentId,
       matchPriority: matchPriority ?? offset.matchPriority,
       fromExtraPattern: fromExtraPattern ?? offset.fromExtraPattern,
+      isFallback: isFallback ?? offset.isFallback,
     );
   }
 
@@ -963,7 +977,7 @@ class TxtParser extends BookFileParser {
     if (offsets.isNotEmpty) {
       final last = offsets.last;
       offsets[offsets.length - 1] = _copyOffset(last, endByte: fileSize);
-      offsets = await _splitOversizeChapters(filePath, offsets, encoding);
+      offsets = await splitOversizeChapters(filePath, offsets, encoding);
       // 调试日志：显示解析结果摘要
       final volumeCount = offsets.where((o) => o.isVolume).length;
       final chapterCount = offsets.where((o) => !o.isVolume).length;
@@ -981,10 +995,20 @@ class TxtParser extends BookFileParser {
       return offsets;
     }
 
-    return _splitByFixedLength(fileSize);
+    // 等长兜底：规则未命中任何章节行。这不是识别成功——条目带
+    // isFallback 标记持久化，日志明确说明，避免伪装成正则识别结果。
+    LogHelper.warning(
+      '[TxtParser] 章节规则未命中任何行，按等长切分临时目录（fileSize=$fileSize）',
+    );
+    return splitByFixedLength(fileSize);
   }
 
-  static List<ChapterOffset> _splitByFixedLength(int fileSize) {
+  /// 等长兜底切分：正常章节识别失败时提供临时阅读能力。
+  /// 产物条目 [ChapterOffset.isFallback] 为 true，不冒充识别结果。
+  static List<ChapterOffset> splitByFixedLength(
+    int fileSize, {
+    bool isFallback = true,
+  }) {
     if (fileSize == 0) {
       return [ChapterOffset(title: '全文', startByte: 0, endByte: 0)];
     }
@@ -993,7 +1017,14 @@ class TxtParser extends BookFileParser {
     final chapterCount = max(1, (estimatedChars / charsPerChapter).ceil());
 
     if (chapterCount <= 1) {
-      return [ChapterOffset(title: '全文', startByte: 0, endByte: fileSize)];
+      return [
+        ChapterOffset(
+          title: '全文',
+          startByte: 0,
+          endByte: fileSize,
+          isFallback: isFallback,
+        ),
+      ];
     }
 
     final chapters = <ChapterOffset>[];
@@ -1007,6 +1038,7 @@ class TxtParser extends BookFileParser {
           endByte: (i + 1) < chapterCount
               ? (i + 1) * bytesPerChapter
               : fileSize,
+          isFallback: isFallback,
         ),
       );
     }
@@ -1023,7 +1055,11 @@ class TxtParser extends BookFileParser {
 
   /// 非卷章节超过 [maxChapterBytes] 时按最近的换行位置拆成虚拟分段，
   /// 标题加「（续n）」。卷标题不拆（保持层级结构）。
-  static Future<List<ChapterOffset>> _splitOversizeChapters(
+  ///
+  /// 结构整理层职责：只处理**已识别**的异常大章节的边界，不参与
+  /// 判断标题是否有效。quickInit 与 fullScan 共用本方法，保证
+  /// 首开与重扫的结构整理结果一致。
+  static Future<List<ChapterOffset>> splitOversizeChapters(
     String filePath,
     List<ChapterOffset> offsets,
     TextEncodingType encoding,

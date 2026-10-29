@@ -21,6 +21,7 @@ class Chapters extends Table {
   TextColumn get parentId => text().nullable()();
   TextColumn get variable => text().nullable()();
   TextColumn get imageUrls => text().nullable()(); // 漫画图片URL列表（JSON数组）
+  BoolColumn get isFallback => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {url, bookUrl};

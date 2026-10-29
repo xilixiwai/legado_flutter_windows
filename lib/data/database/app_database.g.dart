@@ -4164,6 +4164,21 @@ class $ChaptersTable extends Chapters
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isFallbackMeta = const VerificationMeta(
+    'isFallback',
+  );
+  @override
+  late final GeneratedColumn<bool> isFallback = GeneratedColumn<bool>(
+    'is_fallback',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_fallback" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     url,
@@ -4185,6 +4200,7 @@ class $ChaptersTable extends Chapters
     parentId,
     variable,
     imageUrls,
+    isFallback,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4331,6 +4347,12 @@ class $ChaptersTable extends Chapters
         imageUrls.isAcceptableOrUnknown(data['image_urls']!, _imageUrlsMeta),
       );
     }
+    if (data.containsKey('is_fallback')) {
+      context.handle(
+        _isFallbackMeta,
+        isFallback.isAcceptableOrUnknown(data['is_fallback']!, _isFallbackMeta),
+      );
+    }
     return context;
   }
 
@@ -4420,6 +4442,10 @@ class $ChaptersTable extends Chapters
         DriftSqlType.string,
         data['${effectivePrefix}image_urls'],
       ),
+      isFallback: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_fallback'],
+      )!,
     );
   }
 
@@ -4449,6 +4475,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
   final String? parentId;
   final String? variable;
   final String? imageUrls;
+  final bool isFallback;
   const BookChapterData({
     required this.url,
     required this.title,
@@ -4469,6 +4496,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     this.parentId,
     this.variable,
     this.imageUrls,
+    required this.isFallback,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4512,6 +4540,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     if (!nullToAbsent || imageUrls != null) {
       map['image_urls'] = Variable<String>(imageUrls);
     }
+    map['is_fallback'] = Variable<bool>(isFallback);
     return map;
   }
 
@@ -4552,6 +4581,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       imageUrls: imageUrls == null && nullToAbsent
           ? const Value.absent()
           : Value(imageUrls),
+      isFallback: Value(isFallback),
     );
   }
 
@@ -4580,6 +4610,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       parentId: serializer.fromJson<String?>(json['parentId']),
       variable: serializer.fromJson<String?>(json['variable']),
       imageUrls: serializer.fromJson<String?>(json['imageUrls']),
+      isFallback: serializer.fromJson<bool>(json['isFallback']),
     );
   }
   @override
@@ -4605,6 +4636,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       'parentId': serializer.toJson<String?>(parentId),
       'variable': serializer.toJson<String?>(variable),
       'imageUrls': serializer.toJson<String?>(imageUrls),
+      'isFallback': serializer.toJson<bool>(isFallback),
     };
   }
 
@@ -4628,6 +4660,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     Value<String?> parentId = const Value.absent(),
     Value<String?> variable = const Value.absent(),
     Value<String?> imageUrls = const Value.absent(),
+    bool? isFallback,
   }) => BookChapterData(
     url: url ?? this.url,
     title: title ?? this.title,
@@ -4652,6 +4685,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     parentId: parentId.present ? parentId.value : this.parentId,
     variable: variable.present ? variable.value : this.variable,
     imageUrls: imageUrls.present ? imageUrls.value : this.imageUrls,
+    isFallback: isFallback ?? this.isFallback,
   );
   BookChapterData copyWithCompanion(ChaptersCompanion data) {
     return BookChapterData(
@@ -4680,6 +4714,9 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
       parentId: data.parentId.present ? data.parentId.value : this.parentId,
       variable: data.variable.present ? data.variable.value : this.variable,
       imageUrls: data.imageUrls.present ? data.imageUrls.value : this.imageUrls,
+      isFallback: data.isFallback.present
+          ? data.isFallback.value
+          : this.isFallback,
     );
   }
 
@@ -4704,7 +4741,8 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
           ..write('level: $level, ')
           ..write('parentId: $parentId, ')
           ..write('variable: $variable, ')
-          ..write('imageUrls: $imageUrls')
+          ..write('imageUrls: $imageUrls, ')
+          ..write('isFallback: $isFallback')
           ..write(')'))
         .toString();
   }
@@ -4730,6 +4768,7 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
     parentId,
     variable,
     imageUrls,
+    isFallback,
   );
   @override
   bool operator ==(Object other) =>
@@ -4753,7 +4792,8 @@ class BookChapterData extends DataClass implements Insertable<BookChapterData> {
           other.level == this.level &&
           other.parentId == this.parentId &&
           other.variable == this.variable &&
-          other.imageUrls == this.imageUrls);
+          other.imageUrls == this.imageUrls &&
+          other.isFallback == this.isFallback);
 }
 
 class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
@@ -4776,6 +4816,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
   final Value<String?> parentId;
   final Value<String?> variable;
   final Value<String?> imageUrls;
+  final Value<bool> isFallback;
   final Value<int> rowid;
   const ChaptersCompanion({
     this.url = const Value.absent(),
@@ -4797,6 +4838,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     this.parentId = const Value.absent(),
     this.variable = const Value.absent(),
     this.imageUrls = const Value.absent(),
+    this.isFallback = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ChaptersCompanion.insert({
@@ -4819,6 +4861,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     this.parentId = const Value.absent(),
     this.variable = const Value.absent(),
     this.imageUrls = const Value.absent(),
+    this.isFallback = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : url = Value(url),
        title = Value(title),
@@ -4845,6 +4888,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     Expression<String>? parentId,
     Expression<String>? variable,
     Expression<String>? imageUrls,
+    Expression<bool>? isFallback,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4867,6 +4911,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
       if (parentId != null) 'parent_id': parentId,
       if (variable != null) 'variable': variable,
       if (imageUrls != null) 'image_urls': imageUrls,
+      if (isFallback != null) 'is_fallback': isFallback,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4891,6 +4936,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     Value<String?>? parentId,
     Value<String?>? variable,
     Value<String?>? imageUrls,
+    Value<bool>? isFallback,
     Value<int>? rowid,
   }) {
     return ChaptersCompanion(
@@ -4913,6 +4959,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
       parentId: parentId ?? this.parentId,
       variable: variable ?? this.variable,
       imageUrls: imageUrls ?? this.imageUrls,
+      isFallback: isFallback ?? this.isFallback,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4977,6 +5024,9 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
     if (imageUrls.present) {
       map['image_urls'] = Variable<String>(imageUrls.value);
     }
+    if (isFallback.present) {
+      map['is_fallback'] = Variable<bool>(isFallback.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5005,6 +5055,7 @@ class ChaptersCompanion extends UpdateCompanion<BookChapterData> {
           ..write('parentId: $parentId, ')
           ..write('variable: $variable, ')
           ..write('imageUrls: $imageUrls, ')
+          ..write('isFallback: $isFallback, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -18017,6 +18068,7 @@ typedef $$ChaptersTableCreateCompanionBuilder =
       Value<String?> parentId,
       Value<String?> variable,
       Value<String?> imageUrls,
+      Value<bool> isFallback,
       Value<int> rowid,
     });
 typedef $$ChaptersTableUpdateCompanionBuilder =
@@ -18040,6 +18092,7 @@ typedef $$ChaptersTableUpdateCompanionBuilder =
       Value<String?> parentId,
       Value<String?> variable,
       Value<String?> imageUrls,
+      Value<bool> isFallback,
       Value<int> rowid,
     });
 
@@ -18144,6 +18197,11 @@ class $$ChaptersTableFilterComposer
 
   ColumnFilters<String> get imageUrls => $composableBuilder(
     column: $table.imageUrls,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isFallback => $composableBuilder(
+    column: $table.isFallback,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -18251,6 +18309,11 @@ class $$ChaptersTableOrderingComposer
     column: $table.imageUrls,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isFallback => $composableBuilder(
+    column: $table.isFallback,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ChaptersTableAnnotationComposer
@@ -18324,6 +18387,11 @@ class $$ChaptersTableAnnotationComposer
 
   GeneratedColumn<String> get imageUrls =>
       $composableBuilder(column: $table.imageUrls, builder: (column) => column);
+
+  GeneratedColumn<bool> get isFallback => $composableBuilder(
+    column: $table.isFallback,
+    builder: (column) => column,
+  );
 }
 
 class $$ChaptersTableTableManager
@@ -18376,6 +18444,7 @@ class $$ChaptersTableTableManager
                 Value<String?> parentId = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
                 Value<String?> imageUrls = const Value.absent(),
+                Value<bool> isFallback = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChaptersCompanion(
                 url: url,
@@ -18397,6 +18466,7 @@ class $$ChaptersTableTableManager
                 parentId: parentId,
                 variable: variable,
                 imageUrls: imageUrls,
+                isFallback: isFallback,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -18420,6 +18490,7 @@ class $$ChaptersTableTableManager
                 Value<String?> parentId = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
                 Value<String?> imageUrls = const Value.absent(),
+                Value<bool> isFallback = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ChaptersCompanion.insert(
                 url: url,
@@ -18441,6 +18512,7 @@ class $$ChaptersTableTableManager
                 parentId: parentId,
                 variable: variable,
                 imageUrls: imageUrls,
+                isFallback: isFallback,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

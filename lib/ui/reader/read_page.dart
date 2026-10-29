@@ -117,6 +117,7 @@ Future<List<ChapterInfo>> _fullScanInIsolate(List<Object?> args) async {
           isVolume: o.isVolume,
           level: o.level,
           parentId: o.parentId,
+          isFallback: o.isFallback,
         ),
       )
       .toList();
@@ -193,38 +194,52 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
     filePath,
     extraPatterns: extraPatterns,
   );
-  final ChapterOffset offset;
+  // 与 fullScan 的结构整理保持一致：
+  // - 找不到任何章节标记 → 同样走等长兜底（带 isFallback 标记），
+  //   首开与重扫结果一致，不再出现"首开 1 章、重扫 1847 段"的落差；
+  // - 首章超大（>1.5MB）→ 按同一套换行拆分规则拆成续段，
+  //   避免首开时用整章分页造成秒级卡顿。
+  List<ChapterOffset> offsets;
   if (firstChapter != null) {
-    offset = firstChapter;
+    offsets = await TxtParser.splitOversizeChapters(filePath, [
+      firstChapter,
+    ], encoding);
   } else {
-    offset = ChapterOffset(title: '全文', startByte: 0, endByte: fileSize);
+    offsets = TxtParser.splitByFixedLength(fileSize);
+    LogHelper.warning(
+      '[TxtParser] quickInit 未找到章节标记，按等长切分临时目录（fileSize=$fileSize）',
+    );
   }
 
   // 只读取 100KB，防止大文件导致 isolate 内存崩溃
   const maxBytes = 102400; // 100KB
+  final first = offsets.first;
   final content = await TxtParser.readChapterContent(
     filePath,
     ChapterOffset(
-      title: offset.title,
-      startByte: offset.startByte,
-      endByte: offset.startByte + maxBytes < offset.endByte
-          ? offset.startByte + maxBytes
-          : offset.endByte,
+      title: first.title,
+      startByte: first.startByte,
+      endByte: first.startByte + maxBytes < first.endByte
+          ? first.startByte + maxBytes
+          : first.endByte,
     ),
     encoding: encoding,
   );
 
   return _QuickInitResult(
-    [
-      ChapterInfo(
-        title: offset.title,
-        startByte: offset.startByte,
-        endByte: offset.endByte,
-        isVolume: offset.isVolume,
-        level: offset.level,
-        parentId: offset.parentId,
-      ),
-    ],
+    offsets
+        .map(
+          (o) => ChapterInfo(
+            title: o.title,
+            startByte: o.startByte,
+            endByte: o.endByte,
+            isVolume: o.isVolume,
+            level: o.level,
+            parentId: o.parentId,
+            isFallback: o.isFallback,
+          ),
+        )
+        .toList(),
     content,
     encoding,
   );
@@ -867,6 +882,9 @@ class _ReadPageState extends State<ReadPage> {
       if (_chapters.isEmpty) {
         // 加载按书章节正则规则
         final ruleDao = BookTocRuleDao(db);
+        // 内置规则文本收紧后，把仍与旧文本一致的规则副本升级到新文本
+        //（用户改过的规则不动，启用状态不动）
+        await ruleDao.ensureBuiltinRulesUpToDate(widget.book.bookUrl);
         var bookRules = await ruleDao.getEnabledRulesForBook(
           widget.book.bookUrl,
         );
@@ -895,6 +913,11 @@ class _ReadPageState extends State<ReadPage> {
         _chapters = result.chapters;
         // 诊断日志：记录章节解析结果
         LogHelper.info('[Reader] 章节解析出的章节数: ${_chapters.length}');
+        if (_chapters.isNotEmpty && _chapters.every((c) => c.isFallback)) {
+          LogHelper.warning(
+            '[Reader] 章节规则未命中任何行，当前目录为等长兜底切分（${_chapters.length} 段临时章节）',
+          );
+        }
         if (_chapters.isNotEmpty) {
           LogHelper.debug(
             '[Reader] 前3章标题: ${_chapters.take(3).map((c) => c.title).toList()}',
@@ -1056,6 +1079,7 @@ class _ReadPageState extends State<ReadPage> {
       // 加载按书章节正则规则
       final db = context.read<AppDatabase>();
       final ruleDao = BookTocRuleDao(db);
+      await ruleDao.ensureBuiltinRulesUpToDate(widget.book.bookUrl);
       var bookRules = await ruleDao.getEnabledRulesForBook(widget.book.bookUrl);
       // 如果该书没有规则记录，先复制内置规则
       if (bookRules.isEmpty) {
@@ -1108,6 +1132,11 @@ class _ReadPageState extends State<ReadPage> {
       LogHelper.debug(
         '[Reader] 规则切换后解析完成: ${chapters.length} 章 (卷=$volumeCount, 章=$chapterCount)',
       );
+      if (chapters.every((c) => c.isFallback)) {
+        LogHelper.warning(
+          '[Reader] 章节规则未命中任何行，目录为等长兜底切分（${chapters.length} 段临时章节），请检查章节规则',
+        );
+      }
       if (chapters.length > 5) {
         LogHelper.debug(
           '[Reader] 前3章: ${chapters.take(3).map((c) => '${c.title}${c.isVolume ? "(卷)" : ""}').toList()}',
@@ -4043,9 +4072,12 @@ class _ReadPageState extends State<ReadPage> {
                       _loadingMessage = '正在重新扫描章节...';
                     });
                   }
+                  // 保留旧目录用于重定位（内存里的目录与 DB 一致）
+                  final oldChapters = List<ChapterInfo>.of(_chapters);
                   await chapterDao.deleteChaptersByBookUrl(widget.book.bookUrl);
                   _readerService.detectedEncoding = null;
                   final ruleDao = BookTocRuleDao(db);
+                  await ruleDao.ensureBuiltinRulesUpToDate(widget.book.bookUrl);
                   final bookRules = await ruleDao.getEnabledRulesForBook(
                     widget.book.bookUrl,
                   );
@@ -4085,7 +4117,20 @@ class _ReadPageState extends State<ReadPage> {
 
                     setState(() {
                       _chapters = freshChapters;
-                      _currentChapterIndex = 0;
+                      // 与 _backgroundScanChapters 一致：按旧章节的
+                      // startByte 在新目录中重定位，避免编码切换后跳回第 0 章
+                      final oldChapter =
+                          _currentChapterIndex < oldChapters.length &&
+                              _currentChapterIndex >= 0
+                          ? oldChapters[_currentChapterIndex]
+                          : null;
+                      final relocated = oldChapter != null
+                          ? freshChapters.indexWhere(
+                              (c) => c.startByte == oldChapter.startByte,
+                            )
+                          : -1;
+                      _currentChapterIndex =
+                          relocated >= 0 ? relocated : 0;
                     });
                     await _loadChapterContent();
 

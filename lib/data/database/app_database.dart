@@ -67,7 +67,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -183,6 +183,9 @@ class AppDatabase extends _$AppDatabase {
           if (from < 15) {
             await _ensureV15Columns();
           }
+          if (from < 16) {
+            await _ensureV16Columns();
+          }
         },
         beforeOpen: (details) async {
           await _ensureBookGroupsIsSystemColumn();
@@ -195,6 +198,7 @@ class AppDatabase extends _$AppDatabase {
           await _ensureV13Columns();
           await _ensureV14Columns();
           await _ensureV15Columns();
+          await _ensureV16Columns();
         },
       );
 
@@ -283,6 +287,18 @@ class AppDatabase extends _$AppDatabase {
       } catch (e) {
         if (!e.toString().contains('duplicate column')) rethrow;
       }
+    }
+  }
+
+  /// v16：chapters 表新增 is_fallback。标记等长兜底切分产生的临时章节，
+  /// 与正则识别结果区分（旧行默认 false = 真实识别，历史数据不受影响）。
+  Future<void> _ensureV16Columns() async {
+    try {
+      await customStatement(
+        'ALTER TABLE chapters ADD COLUMN is_fallback INTEGER NOT NULL DEFAULT 0',
+      );
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
     }
   }
 

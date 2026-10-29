@@ -27,7 +27,8 @@ void main() {
       //  4. 第三章 剑出鞘
       //  5. 第一百零三章 封星诀
       //  6. 第一百零四章 暗流涌动
-      //  7. ===第1014章 最终决战=== （===第1013章 封星诀！=== 被！过滤）
+      //  7. ===第1014章 最终决战===
+      //  7.5 第二十五章！天命难违（含！真标题，正则命中即接受）
       //  8. Chapter 1 The Beginning
       //  9. Chapter 2 The Journey
       // 10. 序章
@@ -38,8 +39,8 @@ void main() {
       // 15. 【卷名】第二十章 逆转乾坤
       // 16. 第二十二话 天命难违
       // 17. 后记
-      expect(chapters.length, 17,
-        reason: '样本文件包含 17 个应被识别的章节标题');
+      expect(chapters.length, 18,
+        reason: '样本文件包含 18 个应被识别的章节标题');
     });
 
     test('基本格式：第X章', () {
@@ -62,13 +63,10 @@ void main() {
         reason: '不含中文标点的符号格式应被识别');
     });
 
-    test('感叹号过滤：含！的标题不应被识别', () {
+    test('感叹号标题：正则命中即接受，不再被标点过滤否决', () {
       final titles = chapters.map((c) => c.title).toList();
-      // ===第1013章 封星诀！=== 包含！，应被过滤
-      expect(titles, isNot(contains('===第1013章 封星诀！===')),
-        reason: '包含！的行应被标点过滤器排除');
-      expect(titles, isNot(contains('第二十五章！天命难违')),
-        reason: '包含！的行应被标点过滤器排除');
+      expect(titles, contains('第二十五章！天命难违'),
+        reason: '含！的真标题应被识别（识别层无标点过滤）');
     });
 
     test('英文章节：Chapter N', () {

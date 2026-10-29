@@ -128,7 +128,10 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
                 label: const Text('试听'),
                 onPressed: tts.isPreparing
                     ? null
-                    : () => tts.speakText('这是一段朗读试听，用来检查当前语音、语速和音量。'),
+                    : () => _previewTts(
+                        tts,
+                        '这是一段朗读试听，用来检查当前语音、语速和音量。',
+                      ),
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
@@ -490,6 +493,28 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
     final tts = context.read<TtsProvider>();
     await tts.setEngineMode(TtsEngineMode.online, engineName: engine.name);
     await tts.speakText('在线朗读试听，当前引擎是${engine.name}。');
+    _reportTtsFailure(tts);
+  }
+
+  /// 试听并回报结果。
+  ///
+  /// 试听是最容易暴露「引擎不通」的入口——这里不把失败说出来，用户只能靠
+  /// 听有没有声音来判断，而在线合成失败原本是完全静默的。
+  Future<void> _previewTts(TtsProvider tts, String text) async {
+    await tts.speakText(text);
+    _reportTtsFailure(tts);
+  }
+
+  void _reportTtsFailure(TtsProvider tts) {
+    if (!mounted) return;
+    final failure = tts.lastFailure;
+    if (failure == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(failure.message),
+        duration: const Duration(seconds: 8),
+      ),
+    );
   }
 
   void _addEngine() {

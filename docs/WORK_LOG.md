@@ -16,7 +16,7 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1009 通过 / 4 按环境跳过 / 约 47 秒**（1.0.55+151 实测）
+- `flutter test`：**1024 通过 / 4 按环境跳过 / 约 44 秒**（1.0.58+154 实测）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
@@ -492,6 +492,32 @@ void dispose() {
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.58+154 — 2026-10-29 — Edge 朗读静默失败：先说清楚，再说能不能修
+
+用户报「点朗读没声音也没提示」。**根因有两层，只有一层是代码的**：
+
+**第一层（服务端，改不了）**：微软 Edge 直连的合成端点从 8-28 之后开始返回 403。证据链三条，互相独立：
+1. 现场探针（裸 TLS 手写 WebSocket 握手，绕过本项目代码）：`voices/list` 返回 `200` + 170998 字节真实语音列表，说明域名、网络、时钟都正常；合成端点 `readaloud/edge/v1` 无论 `Sec-MS-GEC-Version` 取 `140/143/145/146` 四个版本、还是完全不带 `Sec-MS-GEC`，一律 `403`，响应体 0 字节。
+2. 运行日志：`8-25`~`8-28` 有 113 次 `Edge synthesize success`，最后一次 `8-28 02:13:23`；`10-29` 用户测试时 15 次 `Start synthesize`、0 次成功、9 次「直连被微软接口拒绝」。
+3. 409/403 与请求头无关——换 UA、去掉 `Sec-WebSocket-Extensions`、去掉 `Sec-CH-UA` 都复现同一结果。
+
+结论：**换请求头修不了**。TLS 指纹或账号级策略在服务端，Dart 侧无论怎么改都是 403。想恢复在线朗读只能换通道（项目已支持 `createEdgeTtsPresets(baseUrl)` 的 HTTP 代理预设）或换引擎。
+
+**第二层（代码，已修）**：所有失败都被压成 `null`，UI 什么都收不到。`synthesize()` 抓到 403 只 `return null`，`_speakOnline` 数到连续 2 次失败就把状态改成 `paused` 写条日志了事。所以「没声音」和「没提示」是两件事，后者是这次交付实际修掉的东西。
+
+**改动**
+
+| 文件 | 改动 |
+| --- | --- |
+| `lib/model/online_tts_service.dart` | 新增 `OnlineTtsFailureKind` / `OnlineTtsFailure` / `OnlineTtsResult`；`synthesizeDetailed()` 返回带原因的结果，旧的 `synthesize()` 保留为薄包装；`_synthesizeWithEdge` 改为返回结果而非 `null`；新增 `edgeSynthesisOverride` 测试注入点 |
+| `lib/providers/tts_provider.dart` | 新增 `TtsFailure` + `lastFailure`（含自增 `serial`，供界面去重）；403 直接停下（`shouldAbortOnlinePlayback`），不再把整章白请求一遍；播放异常也记录 |
+| `lib/ui/reader/read_page.dart` | `_onTtsStateChanged` 里用 post-frame 弹 SnackBar；按 `serial` 去重，同一次失败只提示一次 |
+| `lib/ui/settings/tts_engine_page.dart` | 试听（本地/在线）失败时同样弹提示 |
+
+**测试**：新增 7 条，全部离线。`edgeSynthesisOverride` 是关键——没有它，回归测试会变成「探测微软服务今天是否可用」。
+
+**不要动的判断**：`_edgeChromiumFullVersion` 仍是 `143.0.3650.75`。虽然没有证据表明它有用，但也没有证据表明改版本号能绕过 403（四个版本都试过），**不要靠猜版本号来"修"这个 403**。
 
 ### 1.0.56+152 — 2026-08-27 — 删 4 份过期文档，附全仓 md 盘点
 

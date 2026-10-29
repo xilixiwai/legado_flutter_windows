@@ -6,10 +6,60 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 
 import '../data/dao/http_tts_dao.dart';
 import '../data/database/app_database.dart';
 import '../utils/logger.dart';
+
+/// 在线合成失败的原因分类。
+///
+/// 分类存在的目的是让「点了朗读却什么都没有」变成一句能看懂的提示：
+/// 调用方拿到 [OnlineTtsFailureKind.edgeForbidden] 就知道重试同一请求没有
+/// 意义，必须换引擎或换通道；拿到 [OnlineTtsFailureKind.network] 才知道是
+/// 链路问题。此前所有失败都被压成 `null`，上层只能数「连续失败几次」，既
+/// 说不清原因，也无法判断该不该继续重试。
+enum OnlineTtsFailureKind {
+  /// 微软 Edge 直连服务拒绝（403）。同一个请求重试不会变好。
+  edgeForbidden,
+
+  /// 连接、握手或读取超时等链路层异常。
+  network,
+
+  /// 服务返回了非 200 状态码。
+  httpStatus,
+
+  /// 拿到了音频数据但不是可播放的 MP3。
+  invalidAudio,
+
+  /// 请求成功但没有音频数据。
+  emptyAudio,
+}
+
+/// 一次在线合成的失败描述。
+///
+/// [detail] 只给日志和技术诊断用，不含 Cookie、令牌或用户文本。
+class OnlineTtsFailure {
+  const OnlineTtsFailure(this.kind, this.detail);
+
+  final OnlineTtsFailureKind kind;
+  final String detail;
+
+  @override
+  String toString() => '${kind.name}: $detail';
+}
+
+/// 在线合成结果：成功时带音频字节，失败时带分类原因。
+class OnlineTtsResult {
+  const OnlineTtsResult.success(this.audio) : failure = null;
+
+  const OnlineTtsResult.failed(this.failure) : audio = null;
+
+  final List<int>? audio;
+  final OnlineTtsFailure? failure;
+
+  bool get isSuccess => audio != null && audio!.isNotEmpty;
+}
 
 class OnlineTtsEngine {
   final String name;
@@ -140,6 +190,19 @@ class OnlineTtsService {
   static Duration _edgeClockSkew = Duration.zero;
   static Future<bool>? _edgeClockSyncInFlight;
 
+  /// 测试用：替换真实的 Edge WebSocket 合成。
+  ///
+  /// 测试必须能在完全不联网的前提下复现「服务拒绝」「返回空数据」这些分支，
+  /// 否则回归测试会变成对微软服务的可用性探测。
+  @visibleForTesting
+  static Future<OnlineTtsResult> Function({
+    required String text,
+    required String voice,
+    required double speed,
+    required double pitch,
+  })?
+  edgeSynthesisOverride;
+
   static final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
@@ -188,7 +251,25 @@ class OnlineTtsService {
     removeEngine(name);
   }
 
+  /// 合成一段文本的音频。
+  ///
+  /// 保留旧的 `List<int>?` 签名；需要区分失败原因时用 [synthesizeDetailed]。
   static Future<List<int>?> synthesize({
+    required String text,
+    required String engineName,
+    double speed = 1.0,
+    double pitch = 1.0,
+  }) async {
+    final result = await synthesizeDetailed(
+      text: text,
+      engineName: engineName,
+      speed: speed,
+      pitch: pitch,
+    );
+    return result.isSuccess ? result.audio : null;
+  }
+
+  static Future<OnlineTtsResult> synthesizeDetailed({
     required String text,
     required String engineName,
     double speed = 1.0,
@@ -205,51 +286,12 @@ class OnlineTtsService {
 
     try {
       if (engine.isEdgeBuiltin) {
-        final edgeVoice = engine.voice ?? 'zh-CN-YunxiNeural';
-        Object? lastError;
-        var retriedAfterClockSync = false;
-        for (var attempt = 1; attempt <= 3; attempt++) {
-          try {
-            final audio = await _synthesizeWithEdge(
-              text: text,
-              voice: edgeVoice,
-              speed: speed,
-              pitch: pitch,
-            );
-            if (audio != null && audio.isNotEmpty) {
-              if (_isLikelyEdgeMp3Audio(audio)) return audio;
-              lastError = FormatException(
-                'Edge returned an incomplete MP3 payload (${audio.length} bytes)',
-              );
-              LogHelper.warning(
-                '[OnlineTTS] Edge returned incomplete audio; retrying: ${audio.length} bytes',
-              );
-            }
-          } on EdgeTtsDirectForbiddenException catch (e) {
-            if (!retriedAfterClockSync) {
-              retriedAfterClockSync = true;
-              if (await _synchronizeEdgeClock(e.serverDate)) {
-                LogHelper.info('[OnlineTTS] Edge clock synchronized, retrying');
-                continue;
-              }
-            }
-            LogHelper.warning('[OnlineTTS] ${e.message}');
-            return null;
-          } catch (e) {
-            lastError = e;
-          }
-          if (attempt < 3) {
-            LogHelper.warning('[OnlineTTS] Edge retry: $attempt/3');
-            await Future.delayed(Duration(milliseconds: 200 * attempt));
-          }
-        }
-        if (lastError != null) {
-          LogHelper.error(
-            '[OnlineTTS] Edge synthesize failed after retries',
-            error: lastError,
-          );
-        }
-        return null;
+        return _synthesizeEdgeWithRetries(
+          engine: engine,
+          text: text,
+          speed: speed,
+          pitch: pitch,
+        );
       }
 
       final body = _buildRequestBody(engine, text, speed, pitch);
@@ -270,17 +312,113 @@ class OnlineTtsService {
         LogHelper.info(
           '[OnlineTTS] Synthesize success: ${audioData?.length ?? 0} bytes',
         );
-        return audioData;
+        if (audioData == null || audioData.isEmpty) {
+          return const OnlineTtsResult.failed(
+            OnlineTtsFailure(
+              OnlineTtsFailureKind.emptyAudio,
+              '响应里没有音频数据',
+            ),
+          );
+        }
+        return OnlineTtsResult.success(audioData);
       }
 
       LogHelper.warning(
         '[OnlineTTS] Synthesize failed: status=${response.statusCode}',
       );
-      return null;
+      return OnlineTtsResult.failed(
+        OnlineTtsFailure(
+          OnlineTtsFailureKind.httpStatus,
+          'HTTP ${response.statusCode}',
+        ),
+      );
     } catch (e) {
       LogHelper.error('[OnlineTTS] Synthesize error', error: e);
-      return null;
+      return OnlineTtsResult.failed(
+        OnlineTtsFailure(OnlineTtsFailureKind.network, e.toString()),
+      );
     }
+  }
+
+  /// Edge 直连的重试策略。
+  ///
+  /// 403 只在首次通过服务器 Date 头校正一次时钟后重试一次，之后直接判定为
+  /// [OnlineTtsFailureKind.edgeForbidden] 返回——这类拒绝是账号/通道层面的，
+  /// 继续重试只会把整章的句子都白白请求一遍。
+  static Future<OnlineTtsResult> _synthesizeEdgeWithRetries({
+    required OnlineTtsEngine engine,
+    required String text,
+    required double speed,
+    required double pitch,
+  }) async {
+    final edgeVoice = engine.voice ?? 'zh-CN-YunxiNeural';
+    final override = edgeSynthesisOverride;
+    if (override != null) {
+      return override(text: text, voice: edgeVoice, speed: speed, pitch: pitch);
+    }
+
+    Object? lastError;
+    OnlineTtsFailure? lastFailure;
+    var retriedAfterClockSync = false;
+
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      try {
+        final result = await _synthesizeWithEdge(
+          text: text,
+          voice: edgeVoice,
+          speed: speed,
+          pitch: pitch,
+        );
+        if (result.isSuccess) {
+          if (_isLikelyEdgeMp3Audio(result.audio!)) return result;
+          lastFailure = OnlineTtsFailure(
+            OnlineTtsFailureKind.invalidAudio,
+            'MP3 数据不完整（${result.audio!.length} 字节）',
+          );
+          LogHelper.warning(
+            '[OnlineTTS] Edge returned incomplete audio; retrying: ${result.audio!.length} bytes',
+          );
+        } else {
+          lastFailure = result.failure;
+        }
+      } on EdgeTtsDirectForbiddenException catch (e) {
+        if (!retriedAfterClockSync) {
+          retriedAfterClockSync = true;
+          if (await _synchronizeEdgeClock(e.serverDate)) {
+            LogHelper.info('[OnlineTTS] Edge clock synchronized, retrying');
+            continue;
+          }
+        }
+        LogHelper.warning('[OnlineTTS] ${e.message}');
+        return OnlineTtsResult.failed(
+          OnlineTtsFailure(OnlineTtsFailureKind.edgeForbidden, e.message),
+        );
+      } catch (e) {
+        lastError = e;
+        lastFailure = OnlineTtsFailure(
+          OnlineTtsFailureKind.network,
+          e.toString(),
+        );
+      }
+      if (attempt < 3) {
+        LogHelper.warning('[OnlineTTS] Edge retry: $attempt/3');
+        await Future.delayed(Duration(milliseconds: 200 * attempt));
+      }
+    }
+
+    if (lastError != null) {
+      LogHelper.error(
+        '[OnlineTTS] Edge synthesize failed after retries',
+        error: lastError,
+      );
+    }
+    return OnlineTtsResult.failed(
+      lastFailure ??
+          const OnlineTtsFailure(
+            OnlineTtsFailureKind.emptyAudio,
+            'Edge 没有返回音频',
+          ),
+    );
   }
 
   static dynamic _buildRequestBody(
@@ -427,7 +565,7 @@ class OnlineTtsService {
     ];
   }
 
-  static Future<List<int>?> _synthesizeWithEdge({
+  static Future<OnlineTtsResult> _synthesizeWithEdge({
     required String text,
     required String voice,
     required double speed,
@@ -492,10 +630,17 @@ class OnlineTtsService {
       LogHelper.info(
         '[OnlineTTS] Edge synthesize success: ${bytes.length} bytes',
       );
-      return bytes.isEmpty ? null : bytes;
+      if (bytes.isEmpty) {
+        return const OnlineTtsResult.failed(
+          OnlineTtsFailure(OnlineTtsFailureKind.emptyAudio, 'Edge 返回 0 字节音频'),
+        );
+      }
+      return OnlineTtsResult.success(bytes);
     } on TimeoutException catch (e) {
       LogHelper.error('[OnlineTTS] Edge synthesize timeout', error: e);
-      return null;
+      return const OnlineTtsResult.failed(
+        OnlineTtsFailure(OnlineTtsFailureKind.network, '等待 Edge 音频超时'),
+      );
     } on EdgeTtsDirectForbiddenException {
       rethrow;
     } catch (e) {
@@ -503,7 +648,9 @@ class OnlineTtsService {
         throw const EdgeTtsDirectForbiddenException();
       }
       LogHelper.error('[OnlineTTS] Edge synthesize error', error: e);
-      return null;
+      return OnlineTtsResult.failed(
+        OnlineTtsFailure(OnlineTtsFailureKind.network, e.toString()),
+      );
     } finally {
       await socket?.close();
     }

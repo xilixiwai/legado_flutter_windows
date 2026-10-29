@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/data/dao/http_tts_dao.dart';
@@ -309,5 +310,110 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.containsKey('tts_offline_hq_model_path'), isFalse);
     expect(prefs.containsKey('tts_offline_hq_sid'), isFalse);
+  });
+
+  group('朗读失败必须变成可见提示', () {
+    test('403 判定为需要立即停止整章朗读', () {
+      expect(
+        TtsProvider.shouldAbortOnlinePlayback(
+          OnlineTtsFailureKind.edgeForbidden,
+        ),
+        isTrue,
+      );
+      for (final kind in <OnlineTtsFailureKind?>[
+        OnlineTtsFailureKind.network,
+        OnlineTtsFailureKind.httpStatus,
+        OnlineTtsFailureKind.invalidAudio,
+        OnlineTtsFailureKind.emptyAudio,
+        null,
+      ]) {
+        expect(
+          TtsProvider.shouldAbortOnlinePlayback(kind),
+          isFalse,
+          reason: '只有 403 才应该直接停下，$kind 仍可继续下一句',
+        );
+      }
+    });
+
+    test('403 的提示指向用户能执行的下一步', () {
+      final message = TtsProvider.buildSynthesisFailureMessage(
+        const OnlineTtsFailure(OnlineTtsFailureKind.edgeForbidden, 'HTTP 403'),
+      );
+
+      expect(message, contains('403'));
+      // 只说"失败了"没用，必须告诉用户改哪个开关。
+      expect(message, contains('代理'));
+      expect(message, contains('系统语音'));
+    });
+
+    test('每一种失败原因都给得出中文提示', () {
+      for (final kind in OnlineTtsFailureKind.values) {
+        final message = TtsProvider.buildSynthesisFailureMessage(
+          OnlineTtsFailure(kind, 'upstream detail'),
+        );
+        expect(message.trim(), isNotEmpty, reason: '$kind 没有提示文案');
+        expect(
+          message.trim().length,
+          greaterThan(10),
+          reason: '$kind 的提示太短，用户看不出发生了什么',
+        );
+        // 提示必须落到界面上，不能带换行或空白占位。
+        expect(message, isNot(contains('\n')));
+      }
+      expect(TtsProvider.buildSynthesisFailureMessage(null), isNotEmpty);
+    });
+
+    test('Edge 直连 403 时朗读不再静默：留下失败记录并退出播放态', () async {
+      SharedPreferences.setMockInitialValues({
+        'tts_engine_mode': 'online',
+        'tts_online_engine': 'Edge 契约引擎',
+      });
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      await HttpTtsDao(database).importHttpTts([
+        const OnlineTtsEngine(
+          name: 'Edge 契约引擎',
+          url: OnlineTtsService.edgeBuiltinUrl,
+          protocol: 'edge',
+          voice: 'zh-CN-YunxiNeural',
+        ).toDbCompanion(),
+      ]);
+
+      // 在线播放会在合成成功后创建原生播放器；这个用例注定拿不到音频，
+      // 把通道探针置空即可，不需要真实媒体栈。
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      for (final channel in const [
+        MethodChannel('xyz.luan/audioplayers'),
+        MethodChannel('xyz.luan/audioplayers.global'),
+      ]) {
+        messenger.setMockMethodCallHandler(channel, (call) async => null);
+      }
+
+      OnlineTtsService.edgeSynthesisOverride =
+          ({
+            required String text,
+            required String voice,
+            required double speed,
+            required double pitch,
+          }) async => const OnlineTtsResult.failed(
+            OnlineTtsFailure(OnlineTtsFailureKind.edgeForbidden, 'HTTP 403'),
+          );
+      addTearDown(() => OnlineTtsService.edgeSynthesisOverride = null);
+
+      final provider = TtsProvider(database);
+      addTearDown(provider.dispose);
+      await provider.initialization;
+
+      await provider.speakText('第一句。第二句。');
+
+      expect(provider.lastFailure, isNotNull);
+      expect(provider.lastFailure!.source, TtsFailureSource.synthesis);
+      expect(provider.lastFailure!.cause, OnlineTtsFailureKind.edgeForbidden);
+      expect(provider.lastFailure!.message, contains('403'));
+      // 修复前这里既不置错也不退出播放态，界面表现为"点了没反应"。
+      expect(provider.state, TtsState.stopped);
+      expect(provider.isPreparing, isFalse);
+    });
   });
 }

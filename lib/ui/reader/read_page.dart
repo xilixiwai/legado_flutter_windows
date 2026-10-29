@@ -438,6 +438,9 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 纯界面状态，留在页面里：控制条显不显示只有 build 和几处 setState 关心。
   bool _showTtsControlBar = false;
+
+  /// 已经提示过的朗读失败序号，避免同一次失败反复弹提示。
+  int _shownTtsFailureSerial = 0;
   ui.Image? _bgImage;
   final Map<String, ui.Image> _epubInlineImages = {};
   int _epubImageLoadGeneration = 0;
@@ -3711,6 +3714,8 @@ class _ReadPageState extends State<ReadPage> {
     final tts = _ttsProvider;
     final overlayVisible = LyricsOverlayService.isVisible;
 
+    _maybeShowTtsFailure(tts);
+
     if (tts.isPlaying || tts.isPaused) {
       _syncReaderPageWithTts(tts);
     }
@@ -3753,6 +3758,33 @@ class _ReadPageState extends State<ReadPage> {
         }
       });
     }
+  }
+
+  /// 朗读失败时给用户一句能看懂的话，而不是「点了没声音也没提示」。
+  ///
+  /// 用 post-frame 排队：`notifyListeners()` 可能发生在 build 期间，直接弹
+  /// SnackBar 会打断当前帧。同一条失败只提示一次（比对失败序号）。
+  void _maybeShowTtsFailure(TtsProvider tts) {
+    final failure = tts.lastFailure;
+    if (failure == null || failure.serial == _shownTtsFailureSerial) return;
+    _shownTtsFailureSerial = failure.serial;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger == null) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(failure.message),
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(
+              label: '知道了',
+              onPressed: messenger.hideCurrentSnackBar,
+            ),
+          ),
+        );
+    });
   }
 
   /// 正文跟随朗读位置翻页。

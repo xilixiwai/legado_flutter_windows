@@ -137,4 +137,93 @@ void main() {
       expect(synchronizedToken, hasLength(64));
     });
   });
+
+  group('OnlineTtsService 合成失败分类', () {
+    const engineName = '契约测试 Edge 引擎';
+
+    setUp(() {
+      OnlineTtsService.clearEngines();
+      OnlineTtsService.addEngine(
+        const OnlineTtsEngine(
+          name: engineName,
+          url: OnlineTtsService.edgeBuiltinUrl,
+          protocol: 'edge',
+          voice: 'zh-CN-YunxiNeural',
+        ),
+      );
+    });
+
+    tearDown(() {
+      OnlineTtsService.edgeSynthesisOverride = null;
+      OnlineTtsService.clearEngines();
+    });
+
+    test('403 被归为 edgeForbidden 而不是静默返回空', () async {
+      OnlineTtsService.edgeSynthesisOverride =
+          ({
+            required String text,
+            required String voice,
+            required double speed,
+            required double pitch,
+          }) async => const OnlineTtsResult.failed(
+            OnlineTtsFailure(OnlineTtsFailureKind.edgeForbidden, 'HTTP 403'),
+          );
+
+      final result = await OnlineTtsService.synthesizeDetailed(
+        text: '测试一句话。',
+        engineName: engineName,
+      );
+
+      expect(result.isSuccess, isFalse);
+      expect(result.failure?.kind, OnlineTtsFailureKind.edgeForbidden);
+
+      // 旧签名仍然只返回 null，但底层原因已经可查。
+      expect(
+        await OnlineTtsService.synthesize(
+          text: '测试一句话。',
+          engineName: engineName,
+        ),
+        isNull,
+      );
+    });
+
+    test('没有任何音频时归为 emptyAudio', () async {
+      OnlineTtsService.edgeSynthesisOverride =
+          ({
+            required String text,
+            required String voice,
+            required double speed,
+            required double pitch,
+          }) async => const OnlineTtsResult.failed(
+            OnlineTtsFailure(OnlineTtsFailureKind.emptyAudio, '0 字节'),
+          );
+
+      final result = await OnlineTtsService.synthesizeDetailed(
+        text: '测试一句话。',
+        engineName: engineName,
+      );
+
+      expect(result.failure?.kind, OnlineTtsFailureKind.emptyAudio);
+    });
+
+    test('拿到音频时返回成功结果', () async {
+      final audio = List<int>.filled(1024, 7);
+      OnlineTtsService.edgeSynthesisOverride =
+          ({
+            required String text,
+            required String voice,
+            required double speed,
+            required double pitch,
+          }) async => OnlineTtsResult.success(audio);
+
+      final result = await OnlineTtsService.synthesizeDetailed(
+        text: '测试一句话。',
+        engineName: engineName,
+      );
+
+      expect(result.isSuccess, isTrue);
+      expect(result.audio, hasLength(1024));
+      expect(result.failure, isNull);
+    });
+  });
 }

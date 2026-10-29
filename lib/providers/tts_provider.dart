@@ -13,6 +13,46 @@ enum TtsEngineMode { local, online }
 
 enum TtsState { playing, paused, stopped }
 
+/// 朗读失败的来源，供界面决定提示措辞。
+enum TtsFailureSource {
+  /// 没有选中可用的在线引擎。
+  engineMissing,
+
+  /// 在线合成没有拿到音频。
+  synthesis,
+
+  /// 拿到了音频但播放失败。
+  playback,
+}
+
+/// 一次朗读失败的记录。
+///
+/// [serial] 每次失败自增，界面据此判断「这条提示是不是已经弹过了」——否则
+/// 用户每停一次、每重试一次都会重复看到同一条提示。
+class TtsFailure {
+  const TtsFailure({
+    required this.source,
+    required this.message,
+    required this.serial,
+    this.cause,
+    this.engineName,
+    this.sentenceIndex,
+  });
+
+  final TtsFailureSource source;
+
+  /// 面向用户的中文提示，不含密码、令牌或用户正文。
+  final String message;
+
+  final int serial;
+
+  /// 底层原因，仅用于日志与测试断言。
+  final OnlineTtsFailureKind? cause;
+
+  final String? engineName;
+  final int? sentenceIndex;
+}
+
 @visibleForTesting
 final class TtsSerializedOperationQueue {
   Future<void> _tail = Future<void>.value();
@@ -134,6 +174,8 @@ class TtsProvider extends ChangeNotifier {
   bool _ttsCompletedNaturally = false;
   bool _isPreparing = false;
   bool _isSpeaking = false;
+  TtsFailure? _lastFailure;
+  int _failureSerial = 0;
   bool _systemAwaitSpeakLoopActive = false;
   int _systemAwaitSpeakLoopToken = 0;
   bool _acceptSystemTtsCallbacks = false;
@@ -177,11 +219,77 @@ class TtsProvider extends ChangeNotifier {
       state == TtsState.paused &&
       !playbackLoopActive;
 
+  /// 403 属于通道级拒绝，继续念下一句只是把整章都白请求一遍。
+  @visibleForTesting
+  static bool shouldAbortOnlinePlayback(OnlineTtsFailureKind? cause) =>
+      cause == OnlineTtsFailureKind.edgeForbidden;
+
+  /// 把合成失败翻译成一句用户能看懂、并且能照着做的提示。
+  @visibleForTesting
+  static String buildSynthesisFailureMessage(OnlineTtsFailure? failure) {
+    if (failure == null) {
+      return '语音合成失败，请检查朗读引擎配置或网络连接。';
+    }
+    switch (failure.kind) {
+      case OnlineTtsFailureKind.edgeForbidden:
+        return 'Edge 语音直连被微软拒绝（403），当前无法在线合成。'
+            '请在「朗读设置」里改用 Edge 代理预设，或切换到系统语音。';
+      case OnlineTtsFailureKind.network:
+        return '语音合成失败：连不上语音服务（${_shortFailureDetail(failure.detail)}）。'
+            '请检查网络后重试。';
+      case OnlineTtsFailureKind.httpStatus:
+        return '语音合成失败：语音服务返回 ${_shortFailureDetail(failure.detail)}，'
+            '请检查朗读引擎配置。';
+      case OnlineTtsFailureKind.invalidAudio:
+        return '语音合成失败：返回的音频数据不完整，请重试。';
+      case OnlineTtsFailureKind.emptyAudio:
+        return '语音合成失败：语音服务没有返回音频，请重试或更换引擎。';
+    }
+  }
+
+  static String _shortFailureDetail(String detail) {
+    final trimmed = detail.trim();
+    if (trimmed.isEmpty) return '未知原因';
+    return trimmed.length <= 60 ? trimmed : '${trimmed.substring(0, 60)}…';
+  }
+
+  void _recordSynthesisFailure(OnlineTtsFailure? failure, int sentenceIndex) {
+    _lastFailure = TtsFailure(
+      source: TtsFailureSource.synthesis,
+      message: buildSynthesisFailureMessage(failure),
+      serial: ++_failureSerial,
+      cause: failure?.kind,
+      engineName: _currentOnlineEngine,
+      sentenceIndex: sentenceIndex,
+    );
+    LogHelper.warning(
+      '[TTS] 朗读失败提示已生成: cause=${failure?.kind.name ?? 'unknown'}, '
+      'engine=${_currentOnlineEngine ?? '-'}',
+    );
+  }
+
+  void _recordPlaybackFailure(Object error) {
+    _lastFailure = TtsFailure(
+      source: TtsFailureSource.playback,
+      message: '音频播放失败：${_shortFailureDetail(error.toString())}',
+      serial: ++_failureSerial,
+      engineName: _currentOnlineEngine,
+    );
+    LogHelper.error('[TTS] 在线音频播放失败提示已生成', error: error);
+  }
+
   TtsEngineMode get engineMode => _engineMode;
   String? get currentOnlineEngine => _currentOnlineEngine;
 
   bool get ttsCompletedNaturally => _ttsCompletedNaturally;
   bool get isPreparing => _isPreparing;
+
+  /// 最近一次朗读失败；为 null 表示当前没有未提示的失败。
+  ///
+  /// 在线合成失败过去只写日志、界面毫无反应，用户看到的就是「点朗读没声音
+  /// 也没提示」。界面拿这个字段弹一次提示后记下 [TtsFailure.serial]，同一
+  /// 次失败就不会重复弹。
+  TtsFailure? get lastFailure => _lastFailure;
 
   bool get hasVoicesLoaded => _voicesLoaded;
 
@@ -647,6 +755,11 @@ class TtsProvider extends ChangeNotifier {
     final engineName = _currentOnlineEngine;
     if (_currentOnlineEngineConfig == null || engineName == null) {
       LogHelper.error('[TTS] 在线模式：未选择引擎');
+      _lastFailure = TtsFailure(
+        source: TtsFailureSource.engineMissing,
+        message: '没有可用的在线朗读引擎，请先在「朗读设置」里选择或添加一个。',
+        serial: ++_failureSerial,
+      );
       _state = TtsState.stopped;
       _ttsCompletedNaturally = false;
       _isPreparing = false;
@@ -677,7 +790,7 @@ class TtsProvider extends ChangeNotifier {
     _state = TtsState.playing;
     notifyListeners();
 
-    final preloadTasks = <int, Future<List<int>?>>{};
+    final preloadTasks = <int, Future<OnlineTtsResult>>{};
     const preloadWindow = 2;
     var consecutiveFailures = 0;
 
@@ -685,7 +798,7 @@ class TtsProvider extends ChangeNotifier {
       if (index < 0 || index >= _sentences.length) return;
       preloadTasks.putIfAbsent(index, () {
         final segmentText = _sentences[index];
-        return OnlineTtsService.synthesize(
+        return OnlineTtsService.synthesizeDetailed(
           text: segmentText,
           engineName: engineName,
           speed: _speechRate,
@@ -715,7 +828,7 @@ class TtsProvider extends ChangeNotifier {
           ensurePreloaded(index + i);
         }
 
-        final waitResult = await _sentenceNavigation.waitFor<List<int>?>(
+        final waitResult = await _sentenceNavigation.waitFor<OnlineTtsResult>(
           preloadTasks[index]!,
           revision: navigationRevision,
         );
@@ -723,7 +836,7 @@ class TtsProvider extends ChangeNotifier {
           LogHelper.debug('[TTS] 在线模式：切句已中断旧合成等待');
           continue;
         }
-        final audioBytes = waitResult.value;
+        final synthesis = waitResult.value;
         preloadTasks.remove(index);
 
         if (myGen != _speakGeneration || _state == TtsState.stopped) {
@@ -731,12 +844,25 @@ class TtsProvider extends ChangeNotifier {
           return;
         }
 
-        if (audioBytes == null || audioBytes.isEmpty) {
+        if (synthesis == null || !synthesis.isSuccess) {
+          final failure = synthesis?.failure;
           consecutiveFailures++;
           LogHelper.error(
-            '[TTS] 在线模式：第${index + 1}句合成返回空数据，连续失败$consecutiveFailures次',
+            '[TTS] 在线模式：第${index + 1}句合成失败'
+            '（${failure?.kind.name ?? 'unknown'}），连续失败$consecutiveFailures次',
           );
+          _recordSynthesisFailure(failure, index);
           _isPreparing = false;
+
+          // 403 是通道级拒绝：同一引擎继续念下一句只是把整章白白请求一遍，
+          // 直接停下把原因说清楚，等用户换引擎或换网络。
+          if (shouldAbortOnlinePlayback(failure?.kind)) {
+            _ttsCompletedNaturally = false;
+            _state = TtsState.stopped;
+            notifyListeners();
+            return;
+          }
+
           _currentSentenceIndex = index + 1;
           notifyListeners();
 
@@ -748,20 +874,18 @@ class TtsProvider extends ChangeNotifier {
           }
 
           if (consecutiveFailures >= 2) {
-            if (_currentOnlineEngineConfig?.isEdgeBuiltin == true) {
-              LogHelper.warning('[TTS] 当前为 Edge 直连引擎，网络或授权异常时可在朗读设置中使用代理预设');
-            }
-            _ttsCompletedNaturally = false;
-            _state = TtsState.paused;
             LogHelper.warning(
               '[TTS] 在线播放循环已暂停；再次播放将从第${_currentSentenceIndex + 1}句重新合成',
             );
+            _ttsCompletedNaturally = false;
+            _state = TtsState.paused;
             notifyListeners();
             return;
           }
           continue;
         }
 
+        final audioBytes = synthesis.audio!;
         consecutiveFailures = 0;
         _isPreparing = false;
         notifyListeners();
@@ -790,6 +914,7 @@ class TtsProvider extends ChangeNotifier {
     } catch (e, stackTrace) {
       if (myGen != _speakGeneration || _state == TtsState.stopped) return;
       LogHelper.error('[TTS] 在线模式播放失败', error: e, stackTrace: stackTrace);
+      _recordPlaybackFailure(e);
       _ttsCompletedNaturally = false;
       _isPreparing = false;
       _state = TtsState.paused;
@@ -1010,6 +1135,7 @@ class TtsProvider extends ChangeNotifier {
       if (!completion.isCompleted) {
         completion.complete();
       }
+      _recordPlaybackFailure(e);
       _ttsCompletedNaturally = false;
       _isPreparing = false;
       _state = TtsState.paused;
@@ -1316,6 +1442,8 @@ class TtsProvider extends ChangeNotifier {
   /// 朗读一段文本（自动分割句子）
   Future<void> speakText(String text) async {
     _lastSpokenText = text; // 保存用于引擎切换后自动重启
+    // 新一轮朗读开始，上一次的失败提示已经过时。
+    _lastFailure = null;
     // 防止按钮快速点击导致的重入
     if (_isSpeaking) {
       LogHelper.warning('[TTS] 正在朗读中，先停止');

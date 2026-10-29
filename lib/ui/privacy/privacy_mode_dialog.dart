@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/privacy_mode_provider.dart';
+import '../../utils/logger.dart';
 
 class PrivacyModeDialog {
   PrivacyModeDialog._();
@@ -35,35 +36,37 @@ class PrivacyModeDialog {
       return;
     }
 
-    while (context.mounted && !privacyMode.isPrivateMode) {
-      final request = await showDialog<_PrivacyUnlockRequest>(
+    // 密码校验在对话框内部完成：错误与异常都就地显示在输入框下方，不会因为
+    // 立刻重新弹出对话框而被遮住，也不会出现“关掉窗口却什么都没发生”。
+    while (true) {
+      if (!context.mounted || privacyMode.isPrivateMode) return;
+      final outcome = await showDialog<_UnlockOutcome>(
         context: context,
-        builder: (_) => const _UnlockPrivacyDialog(),
+        builder: (_) => _UnlockPrivacyDialog(unlock: privacyMode.unlock),
       );
-      if (!context.mounted || request == null) return;
+      if (!context.mounted) return;
+      if (outcome == null || outcome == _UnlockOutcome.cancelled) return;
+      if (outcome == _UnlockOutcome.unlocked) return;
 
-      if (request.forgotPassword) {
-        final shouldClear = await _confirmClearVault(context);
-        if (!shouldClear || !context.mounted) continue;
-        try {
-          await privacyMode.clearVaultAndPassword();
-        } catch (error) {
-          if (!context.mounted) return;
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text('清空隐私资料库失败: $error')));
-          continue;
-        }
+      final shouldClear = await _confirmClearVault(context);
+      if (!shouldClear || !context.mounted) continue;
+      try {
+        await privacyMode.clearVaultAndPassword();
+      } catch (error, stackTrace) {
+        LogHelper.error(
+          '清空隐私资料库失败',
+          error: error,
+          stackTrace: stackTrace,
+        );
         if (!context.mounted) return;
-        await _setPasswordAndUnlock(context, privacyMode);
-        return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('清空隐私资料库失败: ${_describeError(error)}')));
+        continue;
       }
-
-      final unlocked = await privacyMode.unlock(request.password!);
-      if (unlocked || !context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('密码错误，请重试')));
+      if (!context.mounted) return;
+      await _setPasswordAndUnlock(context, privacyMode);
+      return;
     }
   }
 
@@ -79,11 +82,12 @@ class PrivacyModeDialog {
     if (password == null) return;
     try {
       await privacyMode.setPasswordAndUnlock(password);
-    } catch (error) {
+    } catch (error, stackTrace) {
+      LogHelper.error('设置隐私密码失败', error: error, stackTrace: stackTrace);
       if (!context.mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('设置隐私密码失败: $error')));
+      ).showSnackBar(SnackBar(content: Text('设置隐私密码失败: ${_describeError(error)}')));
     }
   }
 
@@ -97,16 +101,20 @@ class PrivacyModeDialog {
   }
 }
 
-class _PrivacyUnlockRequest {
-  const _PrivacyUnlockRequest.password(this.password) : forgotPassword = false;
-  const _PrivacyUnlockRequest.forgot() : password = null, forgotPassword = true;
-
-  final String? password;
-  final bool forgotPassword;
+/// 只取异常的类型与简短描述用于界面提示；不写入密码、哈希或盐。
+String _describeError(Object error) {
+  final text = error.toString();
+  return text.length > 160 ? '${text.substring(0, 160)}…' : text;
 }
 
+enum _UnlockOutcome { unlocked, forgotPassword, cancelled }
+
 class _UnlockPrivacyDialog extends StatefulWidget {
-  const _UnlockPrivacyDialog();
+  const _UnlockPrivacyDialog({required this.unlock});
+
+  /// 密码校验入口。返回 false 表示密码不匹配；抛出异常表示校验过程本身失败
+  /// （例如后台 isolate 不可用、凭据无法解析），两者要给用户不同的反馈。
+  final Future<bool> Function(String password) unlock;
 
   @override
   State<_UnlockPrivacyDialog> createState() => _UnlockPrivacyDialogState();
@@ -115,6 +123,8 @@ class _UnlockPrivacyDialog extends StatefulWidget {
 class _UnlockPrivacyDialogState extends State<_UnlockPrivacyDialog> {
   final _controller = TextEditingController();
   bool _obscureText = true;
+  bool _submitting = false;
+  String? _errorText;
 
   @override
   void dispose() {
@@ -122,48 +132,97 @@ class _UnlockPrivacyDialogState extends State<_UnlockPrivacyDialog> {
     super.dispose();
   }
 
+  Future<void> _submit() async {
+    // 校验期间按钮已禁用；这里再挡一次，避免回车与点击并发触发两次解锁。
+    if (_submitting) return;
+    final password = _controller.text;
+    if (password.isEmpty) {
+      setState(() => _errorText = '请输入密码');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+
+    final bool matched;
+    try {
+      matched = await widget.unlock(password);
+    } catch (error, stackTrace) {
+      LogHelper.error('隐私模式解锁失败', error: error, stackTrace: stackTrace);
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = '解锁失败：${_describeError(error)}';
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    if (matched) {
+      Navigator.pop(context, _UnlockOutcome.unlocked);
+      return;
+    }
+    setState(() {
+      _submitting = false;
+      _errorText = '密码错误，请重试';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('开启隐私模式'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        obscureText: _obscureText,
-        enableSuggestions: false,
-        autocorrect: false,
-        decoration: InputDecoration(
-          labelText: '隐私密码',
-          suffixIcon: IconButton(
-            tooltip: _obscureText ? '显示密码' : '隐藏密码',
-            icon: Icon(_obscureText ? Icons.visibility : Icons.visibility_off),
-            onPressed: () => setState(() => _obscureText = !_obscureText),
+      content: SizedBox(
+        width: 340,
+        child: TextField(
+          controller: _controller,
+          autofocus: true,
+          obscureText: _obscureText,
+          enabled: !_submitting,
+          enableSuggestions: false,
+          autocorrect: false,
+          decoration: InputDecoration(
+            labelText: '隐私密码',
+            errorText: _errorText,
+            suffixIcon: IconButton(
+              tooltip: _obscureText ? '显示密码' : '隐藏密码',
+              icon: Icon(_obscureText ? Icons.visibility : Icons.visibility_off),
+              onPressed: _submitting
+                  ? null
+                  : () => setState(() => _obscureText = !_obscureText),
+            ),
           ),
+          onChanged: (_) {
+            if (_errorText != null) setState(() => _errorText = null);
+          },
+          onSubmitted: (_) => _submit(),
         ),
-        onSubmitted: (value) {
-          if (value.isNotEmpty) {
-            Navigator.pop(context, _PrivacyUnlockRequest.password(value));
-          }
-        },
       ),
       actions: [
         TextButton(
-          onPressed: () =>
-              Navigator.pop(context, const _PrivacyUnlockRequest.forgot()),
+          onPressed: _submitting
+              ? null
+              : () =>
+                    Navigator.pop(context, _UnlockOutcome.forgotPassword),
           child: const Text('忘记密码'),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _submitting
+              ? null
+              : () => Navigator.pop(context, _UnlockOutcome.cancelled),
           child: const Text('取消'),
         ),
         FilledButton(
-          onPressed: () {
-            final password = _controller.text;
-            if (password.isNotEmpty) {
-              Navigator.pop(context, _PrivacyUnlockRequest.password(password));
-            }
-          },
-          child: const Text('开启'),
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('开启'),
         ),
       ],
     );

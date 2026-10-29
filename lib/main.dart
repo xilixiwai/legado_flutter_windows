@@ -53,6 +53,20 @@ import 'utils/source_info_map_store.dart';
 import 'utils/source_login_header_store.dart';
 import 'utils/source_variable_store.dart';
 
+/// 应用级 ScaffoldMessenger。
+///
+/// 资料库切换失败时，页面树可能正处在「切库中 → 恢复」的重建过程中，这时
+/// 用页面级 context 取 ScaffoldMessenger 可能拿不到，提示会丢失。放在
+/// MaterialApp 上保证提示一定显示在用户面前。
+final GlobalKey<ScaffoldMessengerState> _appScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+
+/// 只取异常的类型与简短描述用于界面提示；不写入密码、哈希或盐。
+String _describeError(Object error) {
+  final text = error.toString();
+  return text.length > 160 ? '${text.substring(0, 160)}…' : text;
+}
+
 void _preloadSqlite() {
   try {
     DynamicLibrary.open('sqlite3.dll');
@@ -225,6 +239,11 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       final nextDatabase = usePrivateDatabase
           ? (_privateDatabase ??= AppDatabase.atPath(PathUtils.privateDbPath))
           : (_publicDatabase ??= AppDatabase());
+      if (usePrivateDatabase) {
+        // AppDatabase 走 LazyDatabase，构造时不碰磁盘；不在这里探一次，损坏或
+        // 不可写的私密库会“切换成功”，直到书架第一次查询才静默失败。
+        await nextDatabase.customSelect('SELECT 1').get();
+      }
       if (!mounted || revision != _switchRevision) return;
 
       setState(() {
@@ -236,9 +255,29 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       LogHelper.info('隐私资料库已切换: ${usePrivateDatabase ? 'private' : 'public'}');
     } catch (error, stackTrace) {
       LogHelper.error('切换隐私资料库失败', error: error, stackTrace: stackTrace);
-      if (mounted && revision == _switchRevision) {
-        setState(() => _isSwitchingDatabase = false);
+      if (!mounted || revision != _switchRevision) return;
+      // 先复位切换标记，再回退解锁状态：否则 lock() 的通知会看到
+      // _isSwitchingDatabase 仍为 true，又发起一次反向切换。
+      setState(() => _isSwitchingDatabase = false);
+      if (usePrivateDatabase) {
+        // 缓存根目录也要跟着回退，否则阅读页会继续往私密缓存目录写文件。
+        PathUtils.usePrivateStorage(_usingPrivateDatabase);
       }
+      if (usePrivateDatabase && widget.privacyMode.isPrivateMode) {
+        // 私密库没打开成功，provider 不能停在“已解锁”，否则界面会显示已开启
+        // 隐私模式、书架上却是公共数据。
+        widget.privacyMode.lock();
+      }
+      // 提示推到下一帧：此刻页面树刚脱离「切库中」，ScaffoldMessenger 才挂载。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _appScaffoldMessengerKey.currentState?.showSnackBar(
+          SnackBar(
+            content: Text(
+              '打开私密资料库失败，已保持在公共资料库：${_describeError(error)}',
+            ),
+          ),
+        );
+      });
     }
   }
 
@@ -337,6 +376,7 @@ class _LegadoAppState extends State<LegadoApp> {
         return MaterialApp(
           title: 'Legado 阅读',
           debugShowCheckedModeBanner: false,
+          scaffoldMessengerKey: _appScaffoldMessengerKey,
           locale: const Locale('zh', 'CN'),
           supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
           localizationsDelegates: const [
@@ -473,6 +513,7 @@ class _MainPageState extends State<MainPage> {
             currentIndex: _currentIndex,
             onSelectPage: _selectMainPage,
             onShowAbout: _showAboutDialog,
+            onOpenPrivacyMode: _openPrivacyMode,
           ),
         );
       },
@@ -605,6 +646,16 @@ class _MainPageState extends State<MainPage> {
 
   void _openMainMenu() {
     _scaffoldKey.currentState?.openDrawer();
+  }
+
+  /// 从抽屉进入隐私模式。
+  ///
+  /// 抽屉是独立路由，关闭后 `_MainDrawer` 的 Element 会被卸载，它的
+  /// BuildContext 随之失效。而解锁流程要在对话框里等用户输入密码之后才继续，
+  /// 必须用页面级（State 的）context，否则密码校验与资料库切换都不会执行。
+  void _openPrivacyMode() {
+    Navigator.pop(context);
+    PrivacyModeDialog.show(context);
   }
 
   List<Widget> _buildIndexedPages({
@@ -906,11 +957,17 @@ class _MainDrawer extends StatelessWidget {
     required this.currentIndex,
     required this.onSelectPage,
     required this.onShowAbout,
+    required this.onOpenPrivacyMode,
   });
 
   final int currentIndex;
   final ValueChanged<int> onSelectPage;
   final VoidCallback onShowAbout;
+
+  /// 隐私模式入口。不能在这里直接 `PrivacyModeDialog.show(context)`：抽屉关闭
+  /// 后本 Widget 的 context 会失效，对话框返回时 `context.mounted` 已是 false，
+  /// 解锁流程会被直接中断（见 `_openPrivacyMode`）。
+  final VoidCallback onOpenPrivacyMode;
 
   @override
   Widget build(BuildContext context) {
@@ -1034,10 +1091,7 @@ class _MainDrawer extends StatelessWidget {
                 ),
                 title: Text(privacyMode.isPrivateMode ? '退出隐私模式' : '隐私模式'),
                 subtitle: Text(privacyMode.isPrivateMode ? '已开启' : '未开启'),
-                onTap: () {
-                  Navigator.pop(context);
-                  PrivacyModeDialog.show(context);
-                },
+                onTap: onOpenPrivacyMode,
               ),
               _buildDrawerPageItem(
                 context,

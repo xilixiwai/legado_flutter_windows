@@ -120,7 +120,7 @@ void main() {
       expect(uri.queryParameters['ConnectionId'], 'abcdef');
       expect(uri.queryParameters['TrustedClientToken'], isNotEmpty);
       expect(uri.queryParameters['Sec-MS-GEC'], 'SEC_VALUE');
-      expect(uri.queryParameters['Sec-MS-GEC-Version'], startsWith('1-'));
+      expect(uri.queryParameters['Sec-MS-GEC-Version'], '2-143.0.3650.75');
     });
 
     test('regenerates Edge token with synchronized server clock', () {
@@ -134,7 +134,7 @@ void main() {
       );
 
       expect(synchronizedToken, isNot(localToken));
-      expect(synchronizedToken, hasLength(64));
+      expect(synchronizedToken, hasLength(81));
     });
   });
 

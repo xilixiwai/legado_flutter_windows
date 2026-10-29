@@ -499,6 +499,12 @@ void dispose() {
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
 
+### 1.0.64+160 — 2026-10-30 — 补交 C3 漏提交的 app_database.g.dart
+
+**问题**：513d46bc（v15 缓存迁移）修改了 `caches_table.dart` 并运行 build_runner 再生成 `app_database.g.dart`，但暂存清单漏掉该生成文件——HEAD 起新克隆无法编译（旧生成代码缺 `bookUrl`/`kind`/`lastAccessAt` 三列，`CachesCompanion`/`Cache` 无对应字段）。本机一切正常的原因：工作区文件已再生成，`dart analyze`/`flutter test`/pre-push 全部针对工作区，恰好掩盖漏提交。已安装用户无影响（构建机上有正确文件）。
+
+**修复**：补交 `lib/data/database/app_database.g.dart`（仅此一个代码文件，无其他改动），递增版本号。**教训**：修改 Drift 表后，生成产物落在 `app_database.g.dart`（表生成文件并入此处，不存在独立 `caches_table.g.dart`），暂存清单必须显式包含。
+
 ### 无版本号 — 2026-10-30 — C5 文档统一：纯文档不递增版本号 + 禁用 git add -A
 
 **改动**（纯文档，按新规则不递增版本号、不写 CHANGELOG）：

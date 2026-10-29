@@ -11437,8 +11437,46 @@ class $CachesTable extends Caches with TableInfo<$CachesTable, Cache> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _bookUrlMeta = const VerificationMeta(
+    'bookUrl',
+  );
   @override
-  List<GeneratedColumn> get $columns => [key, value, deadline];
+  late final GeneratedColumn<String> bookUrl = GeneratedColumn<String>(
+    'book_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastAccessAtMeta = const VerificationMeta(
+    'lastAccessAt',
+  );
+  @override
+  late final GeneratedColumn<int> lastAccessAt = GeneratedColumn<int>(
+    'last_access_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    key,
+    value,
+    deadline,
+    bookUrl,
+    kind,
+    lastAccessAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -11471,6 +11509,27 @@ class $CachesTable extends Caches with TableInfo<$CachesTable, Cache> {
         deadline.isAcceptableOrUnknown(data['deadline']!, _deadlineMeta),
       );
     }
+    if (data.containsKey('book_url')) {
+      context.handle(
+        _bookUrlMeta,
+        bookUrl.isAcceptableOrUnknown(data['book_url']!, _bookUrlMeta),
+      );
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('last_access_at')) {
+      context.handle(
+        _lastAccessAtMeta,
+        lastAccessAt.isAcceptableOrUnknown(
+          data['last_access_at']!,
+          _lastAccessAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -11492,6 +11551,18 @@ class $CachesTable extends Caches with TableInfo<$CachesTable, Cache> {
         DriftSqlType.int,
         data['${effectivePrefix}deadline'],
       )!,
+      bookUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}book_url'],
+      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      ),
+      lastAccessAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_access_at'],
+      ),
     );
   }
 
@@ -11505,7 +11576,26 @@ class Cache extends DataClass implements Insertable<Cache> {
   final String key;
   final String? value;
   final int deadline;
-  const Cache({required this.key, this.value, required this.deadline});
+
+  /// 所属书籍的 bookUrl（明文）。历史数据与无主键关联的缓存（如 Web 服务
+  /// 全局键）为 NULL——NULL 行永不参与自动清理。
+  final String? bookUrl;
+
+  /// 缓存类别：content / toc / rawHtml / image / wordcount / webbind /
+  /// snapshot / chapterSnapshot。决定是否纳入自动清理范围。
+  final String? kind;
+
+  /// 最后一次命中读取的时间（毫秒）。自动清理的保留期以此为基准，
+  /// 而不是创建时间。
+  final int? lastAccessAt;
+  const Cache({
+    required this.key,
+    this.value,
+    required this.deadline,
+    this.bookUrl,
+    this.kind,
+    this.lastAccessAt,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -11514,6 +11604,15 @@ class Cache extends DataClass implements Insertable<Cache> {
       map['value'] = Variable<String>(value);
     }
     map['deadline'] = Variable<int>(deadline);
+    if (!nullToAbsent || bookUrl != null) {
+      map['book_url'] = Variable<String>(bookUrl);
+    }
+    if (!nullToAbsent || kind != null) {
+      map['kind'] = Variable<String>(kind);
+    }
+    if (!nullToAbsent || lastAccessAt != null) {
+      map['last_access_at'] = Variable<int>(lastAccessAt);
+    }
     return map;
   }
 
@@ -11524,6 +11623,13 @@ class Cache extends DataClass implements Insertable<Cache> {
           ? const Value.absent()
           : Value(value),
       deadline: Value(deadline),
+      bookUrl: bookUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bookUrl),
+      kind: kind == null && nullToAbsent ? const Value.absent() : Value(kind),
+      lastAccessAt: lastAccessAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAccessAt),
     );
   }
 
@@ -11536,6 +11642,9 @@ class Cache extends DataClass implements Insertable<Cache> {
       key: serializer.fromJson<String>(json['key']),
       value: serializer.fromJson<String?>(json['value']),
       deadline: serializer.fromJson<int>(json['deadline']),
+      bookUrl: serializer.fromJson<String?>(json['bookUrl']),
+      kind: serializer.fromJson<String?>(json['kind']),
+      lastAccessAt: serializer.fromJson<int?>(json['lastAccessAt']),
     );
   }
   @override
@@ -11545,6 +11654,9 @@ class Cache extends DataClass implements Insertable<Cache> {
       'key': serializer.toJson<String>(key),
       'value': serializer.toJson<String?>(value),
       'deadline': serializer.toJson<int>(deadline),
+      'bookUrl': serializer.toJson<String?>(bookUrl),
+      'kind': serializer.toJson<String?>(kind),
+      'lastAccessAt': serializer.toJson<int?>(lastAccessAt),
     };
   }
 
@@ -11552,16 +11664,27 @@ class Cache extends DataClass implements Insertable<Cache> {
     String? key,
     Value<String?> value = const Value.absent(),
     int? deadline,
+    Value<String?> bookUrl = const Value.absent(),
+    Value<String?> kind = const Value.absent(),
+    Value<int?> lastAccessAt = const Value.absent(),
   }) => Cache(
     key: key ?? this.key,
     value: value.present ? value.value : this.value,
     deadline: deadline ?? this.deadline,
+    bookUrl: bookUrl.present ? bookUrl.value : this.bookUrl,
+    kind: kind.present ? kind.value : this.kind,
+    lastAccessAt: lastAccessAt.present ? lastAccessAt.value : this.lastAccessAt,
   );
   Cache copyWithCompanion(CachesCompanion data) {
     return Cache(
       key: data.key.present ? data.key.value : this.key,
       value: data.value.present ? data.value.value : this.value,
       deadline: data.deadline.present ? data.deadline.value : this.deadline,
+      bookUrl: data.bookUrl.present ? data.bookUrl.value : this.bookUrl,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      lastAccessAt: data.lastAccessAt.present
+          ? data.lastAccessAt.value
+          : this.lastAccessAt,
     );
   }
 
@@ -11570,49 +11693,71 @@ class Cache extends DataClass implements Insertable<Cache> {
     return (StringBuffer('Cache(')
           ..write('key: $key, ')
           ..write('value: $value, ')
-          ..write('deadline: $deadline')
+          ..write('deadline: $deadline, ')
+          ..write('bookUrl: $bookUrl, ')
+          ..write('kind: $kind, ')
+          ..write('lastAccessAt: $lastAccessAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(key, value, deadline);
+  int get hashCode =>
+      Object.hash(key, value, deadline, bookUrl, kind, lastAccessAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Cache &&
           other.key == this.key &&
           other.value == this.value &&
-          other.deadline == this.deadline);
+          other.deadline == this.deadline &&
+          other.bookUrl == this.bookUrl &&
+          other.kind == this.kind &&
+          other.lastAccessAt == this.lastAccessAt);
 }
 
 class CachesCompanion extends UpdateCompanion<Cache> {
   final Value<String> key;
   final Value<String?> value;
   final Value<int> deadline;
+  final Value<String?> bookUrl;
+  final Value<String?> kind;
+  final Value<int?> lastAccessAt;
   final Value<int> rowid;
   const CachesCompanion({
     this.key = const Value.absent(),
     this.value = const Value.absent(),
     this.deadline = const Value.absent(),
+    this.bookUrl = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.lastAccessAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CachesCompanion.insert({
     required String key,
     this.value = const Value.absent(),
     this.deadline = const Value.absent(),
+    this.bookUrl = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.lastAccessAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : key = Value(key);
   static Insertable<Cache> custom({
     Expression<String>? key,
     Expression<String>? value,
     Expression<int>? deadline,
+    Expression<String>? bookUrl,
+    Expression<String>? kind,
+    Expression<int>? lastAccessAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (key != null) 'key': key,
       if (value != null) 'value': value,
       if (deadline != null) 'deadline': deadline,
+      if (bookUrl != null) 'book_url': bookUrl,
+      if (kind != null) 'kind': kind,
+      if (lastAccessAt != null) 'last_access_at': lastAccessAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11621,12 +11766,18 @@ class CachesCompanion extends UpdateCompanion<Cache> {
     Value<String>? key,
     Value<String?>? value,
     Value<int>? deadline,
+    Value<String?>? bookUrl,
+    Value<String?>? kind,
+    Value<int?>? lastAccessAt,
     Value<int>? rowid,
   }) {
     return CachesCompanion(
       key: key ?? this.key,
       value: value ?? this.value,
       deadline: deadline ?? this.deadline,
+      bookUrl: bookUrl ?? this.bookUrl,
+      kind: kind ?? this.kind,
+      lastAccessAt: lastAccessAt ?? this.lastAccessAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11643,6 +11794,15 @@ class CachesCompanion extends UpdateCompanion<Cache> {
     if (deadline.present) {
       map['deadline'] = Variable<int>(deadline.value);
     }
+    if (bookUrl.present) {
+      map['book_url'] = Variable<String>(bookUrl.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (lastAccessAt.present) {
+      map['last_access_at'] = Variable<int>(lastAccessAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11655,6 +11815,9 @@ class CachesCompanion extends UpdateCompanion<Cache> {
           ..write('key: $key, ')
           ..write('value: $value, ')
           ..write('deadline: $deadline, ')
+          ..write('bookUrl: $bookUrl, ')
+          ..write('kind: $kind, ')
+          ..write('lastAccessAt: $lastAccessAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -21512,6 +21675,9 @@ typedef $$CachesTableCreateCompanionBuilder =
       required String key,
       Value<String?> value,
       Value<int> deadline,
+      Value<String?> bookUrl,
+      Value<String?> kind,
+      Value<int?> lastAccessAt,
       Value<int> rowid,
     });
 typedef $$CachesTableUpdateCompanionBuilder =
@@ -21519,6 +21685,9 @@ typedef $$CachesTableUpdateCompanionBuilder =
       Value<String> key,
       Value<String?> value,
       Value<int> deadline,
+      Value<String?> bookUrl,
+      Value<String?> kind,
+      Value<int?> lastAccessAt,
       Value<int> rowid,
     });
 
@@ -21543,6 +21712,21 @@ class $$CachesTableFilterComposer
 
   ColumnFilters<int> get deadline => $composableBuilder(
     column: $table.deadline,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bookUrl => $composableBuilder(
+    column: $table.bookUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastAccessAt => $composableBuilder(
+    column: $table.lastAccessAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -21570,6 +21754,21 @@ class $$CachesTableOrderingComposer
     column: $table.deadline,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get bookUrl => $composableBuilder(
+    column: $table.bookUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastAccessAt => $composableBuilder(
+    column: $table.lastAccessAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CachesTableAnnotationComposer
@@ -21589,6 +21788,17 @@ class $$CachesTableAnnotationComposer
 
   GeneratedColumn<int> get deadline =>
       $composableBuilder(column: $table.deadline, builder: (column) => column);
+
+  GeneratedColumn<String> get bookUrl =>
+      $composableBuilder(column: $table.bookUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get lastAccessAt => $composableBuilder(
+    column: $table.lastAccessAt,
+    builder: (column) => column,
+  );
 }
 
 class $$CachesTableTableManager
@@ -21622,11 +21832,17 @@ class $$CachesTableTableManager
                 Value<String> key = const Value.absent(),
                 Value<String?> value = const Value.absent(),
                 Value<int> deadline = const Value.absent(),
+                Value<String?> bookUrl = const Value.absent(),
+                Value<String?> kind = const Value.absent(),
+                Value<int?> lastAccessAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachesCompanion(
                 key: key,
                 value: value,
                 deadline: deadline,
+                bookUrl: bookUrl,
+                kind: kind,
+                lastAccessAt: lastAccessAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -21634,11 +21850,17 @@ class $$CachesTableTableManager
                 required String key,
                 Value<String?> value = const Value.absent(),
                 Value<int> deadline = const Value.absent(),
+                Value<String?> bookUrl = const Value.absent(),
+                Value<String?> kind = const Value.absent(),
+                Value<int?> lastAccessAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CachesCompanion.insert(
                 key: key,
                 value: value,
                 deadline: deadline,
+                bookUrl: bookUrl,
+                kind: kind,
+                lastAccessAt: lastAccessAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

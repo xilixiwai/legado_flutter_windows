@@ -499,6 +499,23 @@ void dispose() {
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
 
+### 1.0.61+157 — 2026-10-30 — 进度保存：写队列串行化 + 关窗钩子 + 临时进度落盘
+
+**诊断结论（先于修改）**：旧覆盖新竞态不存在（`_pendingSave` 串行化由 `8ad375eb` 引入，机制完好，本轮未动）；真正缺陷是**退出生命周期没有任何保存等待**——`_saveProgressSync` fire-and-forget、DB 写入排队微任务、无 `onWindowClose`/`setPreventClose`（全仓 0 命中），进程退出时微任务不保证执行；临时书进度纯内存（`0a211141` 引入时即如此，注释自认）。
+
+**修复（三件套）**：
+
+1. `lib/model/progress_write_queue.dart`（新增）：静态串行队列，`updateBookProgressSync` 的 DB 写入经 `enqueue` 入链（顺序=调用顺序，任务失败只记日志不断链）；`flush()` 供关闭流程排空。独立于 Provider 实例，窗口钩子无需访问 Provider 树。
+2. `lib/utils/window_utils.dart`：`setPreventClose(true)` + `_WindowCloseGuard.onWindowClose` → `flush()`（3s 超时）+ `TempProgressManager.persistNow()`（2s 超时）→ `destroy()`，finally 兜底、防重复触发、**安装失败回退 `setPreventClose(false)` 防关不掉窗**。
+3. `lib/model/temp_progress_manager.dart`：重写为落盘持久化。文件按资料库作用域分（公共 `data/temp_progress.json` / 隐私 `data/temp_progress_private.json`——隐私书 URL 不得泄入公共目录）；写盘 1s 防抖，`persistNow` 串行化；`ensureLoaded` 启动与切库时调用（main.dart 三处挂载：启动加载、切库 `reloadForScope`）；损坏文件按空处理；清空后删文件。`saveProgress`/`clear` 由 void 变 Future（调用点已包 `unawaited`）。
+
+**测试**：新增 `progress_write_queue_test`（4 项：乱序入队串行执行、flush 等待、失败隔离、空 flush）+ `temp_progress_manager_test`（5 项：落盘恢复、clear 落盘、清空删文件、损坏容错、防抖合并）+ `bookshelf_provider_test` 增 2 项（连续 10 次快速更新 flush 后 DB=最后值、双书交替不串写）。全量 1077 通过/4 跳过。
+
+**真人验收（待办，GUI 无法在本环境自动化——需要真人在 Windows 上点）**：
+1. 打开在线书→右键连翻 3 页→立即点 ✕→重启→进度在最后翻到页；
+2. 翻页后立刻点 ✕ 连续 5 次→窗口每次都能关掉（验证钩子不卡关）；
+3. 隐私模式开临时书→翻页→退隐私模式→查公共 `temp_progress.json` 不含隐私书 URL。
+
 ### 1.0.60+156 — 2026-10-30 — 备份恢复重写：格式配对、事务、范围扩到 17 表
 
 **审计确认的缺陷与修复**（证据见 `AUDIT_REVIEW_2026-10-30.md` §B.1）：

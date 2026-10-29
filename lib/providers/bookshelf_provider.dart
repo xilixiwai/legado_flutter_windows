@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,7 @@ import '../data/entities/book.dart';
 import '../data/entities/book_group.dart';
 import '../model/local_book/local_book_import_service.dart';
 import '../model/local_book/local_book_result.dart';
+import '../model/progress_write_queue.dart';
 import '../model/temp_progress_manager.dart';
 import '../utils/logger.dart';
 import '../utils/path_utils.dart';
@@ -242,11 +244,13 @@ class BookshelfProvider extends ChangeNotifier {
       notifyListeners();
     } else {
       // 不在书架中，保存到临时进度
-      TempProgressManager().saveProgress(
-        bookUrl,
-        chapterIndex,
-        chapterPos,
-        chapterTitle,
+      unawaited(
+        TempProgressManager().saveProgress(
+          bookUrl,
+          chapterIndex,
+          chapterPos,
+          chapterTitle,
+        ),
       );
     }
   }
@@ -299,8 +303,9 @@ class BookshelfProvider extends ChangeNotifier {
         chapterTitle,
       )) {
         _notifyProgressListenersDeferred();
-        // 在书架中，写入数据库
-        Future.microtask(() async {
+        // 在书架中，经串行队列写入数据库——窗口关闭流程通过
+        // ProgressWriteQueue.flush() 等待这里的写入完成。
+        ProgressWriteQueue.enqueue(() async {
           try {
             await _bookDao.updateBookProgress(
               bookUrl,
@@ -317,11 +322,13 @@ class BookshelfProvider extends ChangeNotifier {
         // 同步更新内存（立即生效）
       } else {
         // 不在书架中，保存到临时进度
-        TempProgressManager().saveProgress(
-          bookUrl,
-          chapterIndex,
-          chapterPos,
-          chapterTitle,
+        unawaited(
+          TempProgressManager().saveProgress(
+            bookUrl,
+            chapterIndex,
+            chapterPos,
+            chapterTitle,
+          ),
         );
         LogHelper.info('[Bookshelf] 临时保存进度: $bookUrl, 章节=$chapterIndex');
       }

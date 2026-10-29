@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
+import '../model/progress_write_queue.dart';
+import '../model/temp_progress_manager.dart';
 import 'logger.dart';
 
 class WindowUtils {
@@ -9,6 +11,8 @@ class WindowUtils {
   static const double _minHeight = 600;
   static const double _defaultWidth = 1200;
   static const double _defaultHeight = 800;
+
+  static bool _preventCloseInstalled = false;
 
   static Future<void> initWindow() async {
     try {
@@ -24,9 +28,30 @@ class WindowUtils {
 
       // ready-to-show 依赖 Flutter 首帧，不能在 runApp 之前同步等待。
       unawaited(_showMainWindow(windowOptions));
+      unawaited(_installCloseGuard());
     } catch (e) {
       // 子窗口中 window_manager 未注册，跳过初始化
       LogHelper.warning('[WindowUtils] initWindow 跳过（可能是子窗口）', error: e);
+    }
+  }
+
+  /// 拦截窗口关闭：先等阅读进度写库队列与临时进度文件落盘完成，
+  /// 再真正销毁窗口。点标题栏 ✕ 与系统关机都会先走这里。
+  ///
+  /// 等待带上限，保存失败最多延迟几秒关窗，绝不卡住用户。
+  static Future<void> _installCloseGuard() async {
+    if (_preventCloseInstalled) return;
+    _preventCloseInstalled = true;
+    try {
+      await windowManager.setPreventClose(true);
+      windowManager.addListener(_WindowCloseGuard());
+      LogHelper.info('[WindowUtils] 窗口关闭保存钩子已安装');
+    } catch (e) {
+      LogHelper.warning('[WindowUtils] 关闭钩子安装失败，回退为直接关闭', error: e);
+      // 安装失败时必须放开拦截，否则窗口永远关不掉。
+      try {
+        await windowManager.setPreventClose(false);
+      } catch (_) {}
     }
   }
 
@@ -80,5 +105,48 @@ class WindowUtils {
 
   static bool isDesktop() {
     return Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+  }
+}
+
+/// 窗口关闭守卫：拦下第一次关闭请求，等持久化完成后再销毁窗口。
+class _WindowCloseGuard with WindowListener {
+  bool _destroying = false;
+
+  @override
+  void onWindowClose() {
+    if (_destroying) return;
+    _destroying = true;
+    unawaited(_persistThenDestroy());
+  }
+
+  Future<void> _persistThenDestroy() async {
+    try {
+      // 阅读进度写库队列 + 临时进度落盘，各自限时，失败不阻断关闭。
+      await ProgressWriteQueue.flush().timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {
+              LogHelper.warning(
+                '[WindowClose] 进度写库等待超时，放弃等待直接关闭',
+              );
+            },
+          );
+      await TempProgressManager()
+          .persistNow()
+          .timeout(
+            const Duration(seconds: 2),
+            onTimeout: () {
+              LogHelper.warning('[WindowClose] 临时进度落盘超时，放弃等待');
+            },
+          );
+      LogHelper.info('[WindowClose] 退出前持久化完成，关闭窗口');
+    } catch (e) {
+      LogHelper.warning('[WindowClose] 退出前持久化异常，仍继续关闭', error: e);
+    } finally {
+      try {
+        await windowManager.destroy();
+      } catch (e) {
+        LogHelper.error('[WindowClose] 窗口销毁失败', error: e);
+      }
+    }
   }
 }

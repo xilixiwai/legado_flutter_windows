@@ -12,6 +12,7 @@ import 'config/app_constants.dart';
 import 'config/app_version.dart';
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
+import 'model/temp_progress_manager.dart';
 import 'providers/book_source_provider.dart';
 import 'providers/search_provider.dart';
 import 'providers/chapter_provider.dart';
@@ -186,6 +187,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     super.initState();
     // 每次进程启动都固定从公共资料库开始。
     PathUtils.usePrivateStorage(false);
+    unawaited(TempProgressManager().ensureLoaded());
     _publicDatabase = AppDatabase();
     _database = _publicDatabase!;
     _ttsProvider = TtsProvider(_database);
@@ -236,6 +238,8 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       if (!mounted || revision != _switchRevision) return;
 
       PathUtils.usePrivateStorage(usePrivateDatabase);
+      // 临时进度文件按资料库作用域分文件，切换后先落盘旧作用域再加载新作用域。
+      unawaited(TempProgressManager().reloadForScope());
       final nextDatabase = usePrivateDatabase
           ? (_privateDatabase ??= AppDatabase.atPath(PathUtils.privateDbPath))
           : (_publicDatabase ??= AppDatabase());

@@ -1,8 +1,10 @@
 # Legado Windows
 
-Legado 阅读 3.0 Windows 桌面版 — 基于 Flutter 开发的跨平台阅读器。
+Legado 阅读 Windows 桌面版 — 基于 Flutter 开发的多源网络小说阅读器，面向 Windows 桌面环境独立开发和维护。
 
-> 本项目移植自 [legado](https://github.com/gedoor/legado)，在保留核心书源解析能力的基础上，针对 Windows 桌面端进行了适配和优化。
+> 本项目历史上参考了 [legado](https://github.com/gedoor/legado)（Legado 阅读 3.0，Android）的部分功能、设计与实现思路，在保留其书源规则格式兼容能力的基础上，针对 Windows 桌面端独立实现。
+>
+> **独立项目定位**：官方上游仓库已于 2026-05-27 清空并停止更新（[公告](https://github.com/gedoor/legado)）。本项目不再跟踪原项目更新，也不以原项目的维护状态作为开发前提；Legado 社区延续仓库与复刻项目仍保持活跃，仅在遇到具体功能需求或技术问题时作为候选参考之一。背景与参考规则见 [docs/adr/ADR-0002-independent-upstream-policy.md](docs/adr/ADR-0002-independent-upstream-policy.md)。
 
 ## 功能特性
 

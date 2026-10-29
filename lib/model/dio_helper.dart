@@ -11,9 +11,15 @@ class DioHelper {
   static const Duration defaultReceiveTimeout = Duration(seconds: 30);
   static const Duration defaultSendTimeout = Duration(seconds: 10);
 
-  /// 请求频率控制
-  static DateTime _lastRequestTime = DateTime.fromMillisecondsSinceEpoch(0);
+  /// 请求频率控制：按主机串行放行，同一主机相邻请求间隔 ≥[_minIntervalMs]，
+  /// 首个请求立即放行；不同主机互不影响。
+  ///
+  /// 此前的实现是全局共享一个"上次请求时间"：跨站点请求互相等待；
+  /// 且同一瞬间到达的并发请求会读到相同的剩余等待、在约 500ms 后
+  /// 一起放行——既拖慢聚合搜索，又没有真正起到间隔控制作用。
   static const int _minIntervalMs = 500; // 最小间隔 500ms
+  static final Map<String, DateTime> _nextAllowedByHost = {};
+  static final Map<String, Future<void>> _hostGates = {};
 
   /// 创建带默认超时的 Dio 实例（支持 Cookie）
   static Dio create({
@@ -41,11 +47,11 @@ class DioHelper {
       );
     }
 
-    // 添加请求频率控制拦截器
+    // 添加请求频率控制拦截器（按请求目标主机分桶）
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          await _waitForInterval();
+          await _waitForInterval(options.uri.host);
           final loginHeaders = SourceLoginHeaderStore.headersForUrl(
             options.uri.toString(),
           );
@@ -146,15 +152,25 @@ class DioHelper {
     );
   }
 
-  /// 等待请求间隔
-  static Future<void> _waitForInterval() async {
-    final now = DateTime.now();
-    final elapsed = now.difference(_lastRequestTime).inMilliseconds;
-
-    if (elapsed < _minIntervalMs) {
-      await Future.delayed(Duration(milliseconds: _minIntervalMs - elapsed));
-    }
-
-    _lastRequestTime = DateTime.now();
+  /// 等待本主机的放行窗口。
+  ///
+  /// 每个主机一条串行放行链：链上的请求逐个通过，通过时若早于该主机
+  /// 的下次允许时间则等待到点；放行后把允许时间推到"当前 + 500ms"。
+  /// 首个请求立即放行。Dart 单 isolate 内无数据竞争，链式 Future
+  /// 保证顺序，无需加锁。
+  static Future<void> _waitForInterval(String host) {
+    final previous = _hostGates[host] ?? Future<void>.value();
+    final gate = previous.then((_) async {
+      final nextAllowed = _nextAllowedByHost[host];
+      final now = DateTime.now();
+      if (nextAllowed != null && nextAllowed.isAfter(now)) {
+        await Future<void>.delayed(nextAllowed.difference(now));
+      }
+      _nextAllowedByHost[host] = DateTime.now().add(
+        const Duration(milliseconds: _minIntervalMs),
+      );
+    });
+    _hostGates[host] = gate;
+    return gate;
   }
 }

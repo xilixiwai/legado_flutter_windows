@@ -108,10 +108,10 @@ CMake Error: nuget.exe not found. Please install it.
 Unable to generate build files
 ```
 
-清理后构建前把仓库根目录加进 `PATH`：
+清理后构建前把仓库根目录加进 `PATH`（在仓库根目录执行）：
 
 ```bash
-export PATH="/d/BigModel/legado_windows:$PATH"   # Git Bash
+export PATH="$(pwd):$PATH"   # Git Bash
 flutter build windows --release
 ```
 

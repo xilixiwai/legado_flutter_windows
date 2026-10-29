@@ -34,6 +34,17 @@ class ChapterOffset {
   int get length => endByte - startByte;
 }
 
+/// 一条编译成功的用户目录规则。
+///
+/// 编译一次、整个扫描过程复用——旧实现在每一行上对每条规则重新
+/// `RegExp(patternStr)`，几十万行的书会重复构造几十万次。
+class CompiledTocPattern {
+  final String source;
+  final RegExp regex;
+
+  const CompiledTocPattern(this.source, this.regex);
+}
+
 enum TextEncodingType { utf8, utf16le, utf16be, gbk, gb18030, latin1 }
 
 /// 解码 UTF-16 字节。移除头部 BOM（如存在）；增补平面字符按代理对
@@ -306,18 +317,89 @@ class TxtParser extends BookFileParser {
     r'^(?:={2,6})?[　\s]*(?:第\s{0,4}[\d０-９〇零一二两三四五六七八九十百千万壹贰叁肆伍陆柒捌玖拾佰仟]+?\s{0,4}(?:章|节|回|卷|集|部|篇|话)|[Cc]hapter\s+\d+|【.+?】).{0,40}$',
   );
 
-  static bool _matchesExtraPattern(String line, List<String> extraPatterns) {
-    for (final patternStr in extraPatterns) {
+  /// 把用户目录规则字符串编译为可复用的 [CompiledTocPattern] 列表。
+  ///
+  /// Dart 的 RegExp 不支持 `(?i)` 式内联标志（构造时直接抛 FormatException），
+  /// 而从原版 Legado 习惯迁移来的规则常带这些前缀（如内置"通用规则"的
+  /// `(?im)`）。这里把**开头的** `(?imsu)` 组剥出来映射成构造参数：
+  /// i→caseSensitive:false、m→multiLine:true、s→dotAll:true、u→unicode:true。
+  ///
+  /// 带负向关闭（如 `(?i-i)`）或出现在模式中部的内联标志无法安全转换，
+  /// 按编译失败处理：逐条记日志告警并跳过，**绝不静默**；失败清单随
+  /// 返回值带回，供调用方向上报告。默认 `multiLine: true` 与逐行匹配的
+  /// 既有语义一致。
+  static (List<CompiledTocPattern>, List<String>) compileTocPatterns(
+    List<String> patterns,
+  ) {
+    final ok = <CompiledTocPattern>[];
+    final failed = <String>[];
+    for (final raw in patterns) {
+      var body = raw;
+      var caseSensitive = true;
+      var dotAll = false;
+      var unicode = false;
+      // 逐行匹配的既有语义：旧实现对每条用户规则都以 multiLine: true 构造。
+      var multiLine = true;
+      final inline = RegExp(r'^\(\?([a-zA-Z]+)\)').firstMatch(raw);
+      if (inline != null) {
+        const knownFlags = {'i', 'm', 's', 'u'};
+        final flags = inline.group(1)!.split('');
+        // 含未知标志（如 (?L)）时不猜测语义：保留原样交给构造器，
+        // Dart 不支持就会编译失败并走告警路径，而不是丢标志静默偏移。
+        if (flags.every(knownFlags.contains)) {
+          for (final ch in flags) {
+            switch (ch) {
+              case 'i':
+                caseSensitive = false;
+              case 'm':
+                multiLine = true;
+              case 's':
+                dotAll = true;
+              case 'u':
+                unicode = true;
+            }
+          }
+          body = raw.substring(inline.end);
+        }
+      }
       try {
-        if (RegExp(patternStr, multiLine: true).hasMatch(line)) return true;
-      } catch (_) {}
+        ok.add(
+          CompiledTocPattern(
+            raw,
+            RegExp(
+              body,
+              multiLine: multiLine,
+              caseSensitive: caseSensitive,
+              dotAll: dotAll,
+              unicode: unicode,
+            ),
+          ),
+        );
+      } catch (e) {
+        failed.add(raw);
+        LogHelper.warning(
+          '[TxtParser] 目录规则无法编译，已跳过（规则会失效，请检查写法）: '
+          '"${raw.length > 80 ? '${raw.substring(0, 80)}…' : raw}"',
+          error: e,
+        );
+      }
+    }
+    return (ok, failed);
+  }
+
+  static bool _matchesExtraPattern(
+    String line,
+    List<CompiledTocPattern> compiledRules,
+  ) {
+    for (final rule in compiledRules) {
+      if (rule.regex.hasMatch(line)) return true;
     }
     return false;
   }
 
   static bool _isChapterTitle(
     String line, {
-    List<String> extraPatterns = const [],
+    List<CompiledTocPattern> extraPatterns = const [],
   }) {
     final normalized = line.trim();
 
@@ -335,6 +417,11 @@ class TxtParser extends BookFileParser {
         normalized.contains('？')) {
       return false;
     }
+
+    // 2.5 以省略号结尾的行几乎必然是正文陈述或列举（如「74、75……」），
+    // 真实章节标题极少以省略号收尾。放在关键词排除之前，
+    // 免得数字序号兜底把这类正文行捡成章节。
+    if (normalized.endsWith('…')) return false;
 
     // 3. 关键词排除
     if (_filterRegex.hasMatch(normalized)) return false;
@@ -449,6 +536,10 @@ class TxtParser extends BookFileParser {
     final file = File(filePath);
     if (!await file.exists()) return null;
 
+    // 规则编译一次供全部行复用；无法编译的规则在 compileTocPatterns
+    // 里告警并跳过，不会静默失效。
+    final (compiledRules, _) = compileTocPatterns(extraPatterns);
+
     final fileSize = await file.length();
     final raf = await file.open(mode: FileMode.read);
     try {
@@ -506,9 +597,9 @@ class TxtParser extends BookFileParser {
         if (trimmed.isEmpty) continue;
         final isVol = _isVolumeTitle(trimmed);
         final matchedExtra =
-            !isVol && _matchesExtraPattern(trimmed, extraPatterns);
+            !isVol && _matchesExtraPattern(trimmed, compiledRules);
         final isCh =
-            !isVol && _isChapterTitle(trimmed, extraPatterns: extraPatterns);
+            !isVol && _isChapterTitle(trimmed, extraPatterns: compiledRules);
         if (isVol || isCh) {
           final title = _extractTitle(trimmed);
           return ChapterOffset(
@@ -549,6 +640,10 @@ class TxtParser extends BookFileParser {
     final fileSize = await file.length();
     final raf = await file.open(mode: FileMode.read);
     try {
+      // 规则编译一次供全部行复用；无法编译的规则在 compileTocPatterns
+      // 里告警并跳过，不会静默失效。
+      final (compiledRules, _) = compileTocPatterns(extraPatterns);
+
       if (encoding == null) {
         // 64KB 采样：GBK 等双字节编码的文件可能以较长的 ASCII 头开始
         //（书名、网站水印等），采样过短会让编码判定缺少证据。
@@ -562,11 +657,11 @@ class TxtParser extends BookFileParser {
       if (encoding == TextEncodingType.utf16le ||
           encoding == TextEncodingType.utf16be) {
         scanned = await _fullScanUtf16Lines(
-          raf, filePath, fileSize, encoding, extraPatterns,
+          raf, filePath, fileSize, encoding, compiledRules,
         );
       } else {
         scanned = await _fullScanByteLines(
-          raf, filePath, fileSize, encoding, extraPatterns,
+          raf, filePath, fileSize, encoding, compiledRules,
         );
       }
       return await _finalizeScan(filePath, fileSize, encoding, scanned);
@@ -582,7 +677,7 @@ class TxtParser extends BookFileParser {
     String filePath,
     int fileSize,
     TextEncodingType encoding,
-    List<String> extraPatterns,
+    List<CompiledTocPattern> extraPatterns,
   ) async {
     var offsets = <ChapterOffset>[];
     var filePosition = 0;
@@ -659,7 +754,7 @@ class TxtParser extends BookFileParser {
     String filePath,
     int fileSize,
     TextEncodingType encoding,
-    List<String> extraPatterns,
+    List<CompiledTocPattern> extraPatterns,
   ) async {
     var offsets = <ChapterOffset>[];
     var filePosition = 0;
@@ -746,7 +841,7 @@ class TxtParser extends BookFileParser {
     required int lineStartByte,
     required String filePath,
     required int fileSize,
-    required List<String> extraPatterns,
+    required List<CompiledTocPattern> extraPatterns,
     required List<ChapterOffset> offsets,
     required void Function(String url) currentVolumeUrlRef,
     required String? currentVolumeUrl,

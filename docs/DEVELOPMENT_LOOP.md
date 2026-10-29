@@ -17,9 +17,9 @@
 
 适用场景：仓库内任何新增、修改或删除，包括 Dart 代码、测试、文档、配置、资源和开发流程。
 
-1. 任何修改均视为可追踪交付，不因其仅为文档、文案或配置而跳过版本管理。必须按 `docs/VERSIONING.md` 递增 `pubspec.yaml` 的 build number，同步 `lib/config/app_version.dart`，并在 `CHANGELOG.md` 记录本次修改。
+1. 任何修改均视为可追踪交付，不因其仅为文档、文案或配置而跳过版本管理。涉及代码、功能、Bug 修复或影响行为的依赖变更时，必须按 `docs/VERSIONING.md` 递增 `pubspec.yaml` 的 build number，同步 `lib/config/app_version.dart`，并在 `CHANGELOG.md` 记录本次修改。**纯文档修改（文档、流程说明、注释，不含任何代码与用户可见文案）不递增版本号、不写 `CHANGELOG.md`**，但必须在 `docs/WORK_LOG.md` 交付记录中新增一条并标注"无版本号"。
 2. 未完成版本同步、相关验证、本地 Git 提交和远程 Git 推送前，不得声明任务完成。
-3. 交付前必须依次检查 `git status --short` 和 `git diff --stat`，确认改动范围；随后执行 `git add -A`、中文提交信息、`git push origin <当前分支>`，再确认工作区干净且推送成功。
+3. 交付前必须依次检查 `git status --short` 和 `git diff --stat`，确认改动范围；随后**逐文件显式暂存**（`git add <明确清单>`，禁止使用 `git add -A`——它会把无关的未跟踪文件一并纳入）、中文提交信息、`git push origin <当前分支>`，再确认工作区干净且推送成功。
 4. 不得将用户已有的无关改动混入提交；遇到无法安全合并的改动先说明冲突范围。远程推送失败时必须报告失败原因和当前本地提交状态，不得将其表述为已交付。
 5. 版本同步后至少运行 `flutter test test/config/app_version_test.dart`；其余验证范围按本文件对应模块要求执行。
 6. 必须在 `docs/WORK_LOG.md` 的「交付记录」新增一条，版本号与 `CHANGELOG.md` 一致。`CHANGELOG.md` 写用户可感知的变更，`WORK_LOG.md` 写过程信息：当前基线、技术决策及理由、不要改动的结论。工作中途被打断时更新其「进行中」小节，写明下一步的具体动作。
@@ -206,11 +206,11 @@ dart format path/to/file.dart
 
 每次修改后执行：
 
-> 版本更新先于提交：按 `docs/VERSIONING.md` 递增 `pubspec.yaml` 的 build number，更新 `lib/config/app_version.dart` 与 `CHANGELOG.md`；版本同步测试必须通过。
+> 版本更新先于提交：涉及代码、功能、Bug 修复或影响行为的依赖变更时，按 `docs/VERSIONING.md` 递增 `pubspec.yaml` 的 build number，更新 `lib/config/app_version.dart` 与 `CHANGELOG.md`；版本同步测试必须通过。纯文档修改不递增版本号（见「版本与 Git 交付」）。
 
 1. `git status --short`
 2. `git diff --stat`
-3. `git add -A`
+3. 逐文件显式暂存本批修改的文件（禁止 `git add -A`）
 4. `git commit -m "备份：中文说明快照"`
 5. `git push`
 6. 再次确认 `git status --short` 为空

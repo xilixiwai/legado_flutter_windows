@@ -181,7 +181,9 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
   final sampleRaf = await file.open(mode: FileMode.read);
   List<int> sampleBytes;
   try {
-    sampleBytes = await sampleRaf.read(fileSize < 4096 ? fileSize : 4096);
+    // 64KB 采样：GBK 等双字节编码的文件可能以较长 ASCII 头开始，
+    // 采样过短会让编码判定缺少证据（与 TxtParser.fullScanChapters 一致）。
+    sampleBytes = await sampleRaf.read(fileSize < 65536 ? fileSize : 65536);
   } finally {
     await sampleRaf.close();
   }
@@ -3994,7 +3996,15 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   void _showEncodingSelector() {
-    const encodings = ['UTF-8', 'GBK', 'GB18030', 'Latin1', '自动检测'];
+    const encodings = [
+      'UTF-8',
+      'UTF-16LE',
+      'UTF-16BE',
+      'GBK',
+      'GB18030',
+      'Latin1',
+      '自动检测',
+    ];
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(

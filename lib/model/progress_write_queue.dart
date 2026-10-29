@@ -30,9 +30,19 @@ class ProgressWriteQueue {
         });
   }
 
-  /// 等待队列中已排入的任务全部完成。之后入队的任务不在此列——
-  /// 关闭流程里 UI 已停止产生新写入，排空当前链即可。
-  static Future<void> flush() => _tail;
+  /// 等待队列排空：循环等待到「等待期间没有新任务入队」为止。
+  ///
+  /// 排空期间新入队的任务（如关闭瞬间发生的最后一次翻页保存）也会被
+  /// 等到，避免 flush 捕获的链尾之后新追加的写入被进程退出截断。
+  /// 关闭流程的调用点自带超时上限，最坏情况只延迟关闭、不会无限等待。
+  static Future<void> flush() async {
+    while (true) {
+      final tail = _tail;
+      await tail;
+      if (_pendingCount == 0) return;
+      // 等待期间又有任务入队：继续排空（新任务已在 _tail 上）。
+    }
+  }
 
   /// 仅供测试重置队列状态。
   static void resetForTesting() {

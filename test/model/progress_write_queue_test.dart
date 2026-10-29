@@ -54,5 +54,25 @@ void main() {
       await ProgressWriteQueue.flush();
       expect(ProgressWriteQueue.pendingCount, 0);
     });
+
+    test('flush 等待期间新入队的任务也被排空（退出竞态防护）', () async {
+      // 模拟「关闭流程进行中仍有组件提交进度写入」：首个任务执行中途
+      // 又 enqueue 新任务。flush 必须排空到队列真正为空，而不是只等
+      // 调用瞬间的尾部快照——否则新任务会在退出后丢失。
+      final executed = <int>[];
+      ProgressWriteQueue.enqueue(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        executed.add(1);
+        ProgressWriteQueue.enqueue(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          executed.add(2);
+        });
+      });
+
+      await ProgressWriteQueue.flush();
+      expect(executed, [1, 2],
+          reason: 'flush 返回时等待期间入队的任务必须已完成');
+      expect(ProgressWriteQueue.pendingCount, 0);
+    });
   });
 }

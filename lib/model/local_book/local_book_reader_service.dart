@@ -302,7 +302,7 @@ class LocalBookReaderService {
     final raf = await File(filePath).open(mode: FileMode.read);
     try {
       final fileSize = await raf.length();
-      final readSize = fileSize < 4096 ? fileSize : 4096;
+      final readSize = fileSize < 65536 ? fileSize : 65536;
       return await raf.read(readSize);
     } finally {
       await raf.close();

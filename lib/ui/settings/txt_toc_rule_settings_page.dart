@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/txt_toc_rule_dao.dart';
 import '../../utils/logger.dart';
+import '../theme/app_icons.dart';
 
 /// 章节正则规则管理页面
 /// 用户可添加/编辑/启用/禁用自定义章节检测正则规则
@@ -20,6 +21,10 @@ class TxtTocRuleSettingsPage extends StatefulWidget {
 class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
   List<TxtTocRule> _rules = [];
   bool _loading = true;
+  bool _savingOrder = false;
+  bool _changingRules = false;
+
+  bool get _busy => _savingOrder || _changingRules;
 
   @override
   void initState() {
@@ -30,6 +35,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
   }
 
   Future<void> _loadRules() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     try {
       final db = context.read<AppDatabase>();
@@ -47,6 +53,8 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
   }
 
   Future<void> _toggleRule(String name, bool enabled) async {
+    if (_busy) return;
+    setState(() => _changingRules = true);
     try {
       final db = context.read<AppDatabase>();
       final dao = TxtTocRuleDao(db);
@@ -54,22 +62,28 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
       await _loadRules();
     } catch (e) {
       LogHelper.error('切换规则状态失败', error: e);
+    } finally {
+      if (mounted) setState(() => _changingRules = false);
     }
   }
 
   Future<void> _deleteRule(String name) async {
+    if (_busy) return;
+    setState(() => _changingRules = true);
     try {
       final db = context.read<AppDatabase>();
       final dao = TxtTocRuleDao(db);
       await dao.deleteTxtTocRule(name);
       await _loadRules();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已删除规则: $name')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('已删除规则: $name')));
       }
     } catch (e) {
       LogHelper.error('删除规则失败', error: e);
+    } finally {
+      if (mounted) setState(() => _changingRules = false);
     }
   }
 
@@ -83,33 +97,96 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
     int serialNumber = 0,
     String? originalName,
   }) async {
+    if (_busy) return;
+    setState(() => _changingRules = true);
     try {
       final db = context.read<AppDatabase>();
       final dao = TxtTocRuleDao(db);
+
+      // 编辑器也是排序入口。仅调整排序号时复用完整列表保存，
+      // 避免原有 insert 路径因同名主键冲突而丢掉排序操作。
+      if (originalName == name) {
+        final current = await dao.getTxtTocRuleByName(name);
+        if (current != null &&
+            current.rule == rule &&
+            current.isEnabled == isEnabled &&
+            current.sourceId == sourceId &&
+            (current.example ?? '') == (example ?? '') &&
+            (scope == null || current.scope == scope)) {
+          final ordered = (await dao.getAllTxtTocRules())
+              .map((item) => item.name == name
+                  ? item.copyWith(serialNumber: serialNumber)
+                  : item)
+              .toList()
+            ..sort((a, b) {
+              final order = a.serialNumber.compareTo(b.serialNumber);
+              return order != 0 ? order : a.name.compareTo(b.name);
+            });
+          await dao.saveOrder(ordered.map((item) => item.name).toList());
+          await _loadRules();
+          return;
+        }
+      }
 
       // 如果名称已变更，删除旧记录
       if (originalName != null && originalName != name) {
         await dao.deleteTxtTocRule(originalName);
       }
 
-      await dao.insertTxtTocRule(TxtTocRulesCompanion(
-        name: Value(name),
-        rule: Value(rule),
-        isEnabled: Value(isEnabled),
-        scope: Value(scope),
-        sourceId: Value(sourceId),
-        example: Value(example),
-        serialNumber: Value(serialNumber),
-      ));
+      await dao.insertTxtTocRule(
+        TxtTocRulesCompanion(
+          name: Value(name),
+          rule: Value(rule),
+          isEnabled: Value(isEnabled),
+          scope: Value(scope),
+          sourceId: Value(sourceId),
+          example: Value(example),
+          serialNumber: Value(serialNumber),
+        ),
+      );
 
       await _loadRules();
     } catch (e) {
       LogHelper.error('保存规则失败', error: e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('保存失败，规则名可能已存在')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('保存失败，规则名可能已存在')));
       }
+    } finally {
+      if (mounted) setState(() => _changingRules = false);
+    }
+  }
+
+  void _moveRule(int oldIndex, int newIndex) {
+    // onReorderItem 已由 Flutter 调整目标索引，不能再减一。
+    if (_busy || _loading || oldIndex == newIndex) return;
+    final ordered = List<TxtTocRule>.of(_rules);
+    ordered.insert(newIndex, ordered.removeAt(oldIndex));
+    _saveOrder(ordered);
+  }
+
+  Future<void> _saveOrder(List<TxtTocRule> ordered) async {
+    final dao = TxtTocRuleDao(context.read<AppDatabase>());
+    final previous = _rules;
+    setState(() {
+      _rules = ordered;
+      _savingOrder = true;
+    });
+    try {
+      final saved = await dao.saveOrder(
+        ordered.map((rule) => rule.name).toList(),
+      );
+      if (mounted) setState(() => _rules = saved);
+    } catch (error, stackTrace) {
+      LogHelper.error('保存章节规则顺序失败', error: error, stackTrace: stackTrace);
+      if (!mounted) return;
+      setState(() => _rules = previous);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('排序保存失败，已恢复原顺序，请重试')));
+    } finally {
+      if (mounted) setState(() => _savingOrder = false);
     }
   }
 
@@ -225,6 +302,8 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
 
   /// 解析并导入 JSON 规则数据
   Future<void> _processImportJson(String jsonText) async {
+    if (_busy || !mounted) return;
+    setState(() => _changingRules = true);
     try {
       final List<dynamic> jsonList = jsonDecode(jsonText);
       final db = context.read<AppDatabase>();
@@ -249,14 +328,16 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
           final sourceId = (map['sourceId'] as num?)?.toInt() ?? (map['id'] as num?)?.toInt();
           final example = map['example'] as String?;
 
-          rulesToImport.add(TxtTocRulesCompanion(
-            name: Value(name),
-            rule: Value(rule),
-            isEnabled: Value(enable),
-            sourceId: Value(sourceId),
-            example: Value(example),
-            serialNumber: Value(serialNumber),
-          ));
+          rulesToImport.add(
+            TxtTocRulesCompanion(
+              name: Value(name),
+              rule: Value(rule),
+              isEnabled: Value(enable),
+              sourceId: Value(sourceId),
+              example: Value(example),
+              serialNumber: Value(serialNumber),
+            ),
+          );
           successCount++;
         } catch (e) {
           skipCount++;
@@ -282,6 +363,8 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
           SnackBar(content: Text('JSON 格式错误: $e'), backgroundColor: Colors.red),
         );
       }
+    } finally {
+      if (mounted) setState(() => _changingRules = false);
     }
   }
 
@@ -360,33 +443,36 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('章节识别规则'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: '返回',
-          onPressed: () => Navigator.pop(context),
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('章节识别规则'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: '返回',
+            onPressed: _busy ? null : () => Navigator.pop(context),
+          ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.upload_file),
+              tooltip: '批量导入',
+              onPressed: _busy || _loading ? null : _batchImportRules,
+            ),
+            IconButton(
+              icon: const Icon(Icons.download),
+              tooltip: '导出规则',
+              onPressed: _busy || _loading ? null : _exportRules,
+            ),
+            IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: '添加规则',
+              onPressed: _busy || _loading ? null : () => _showRuleEditor(),
+            ),
+          ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.upload_file),
-            tooltip: '批量导入',
-            onPressed: _batchImportRules,
-          ),
-          IconButton(
-            icon: const Icon(Icons.download),
-            tooltip: '导出规则',
-            onPressed: _exportRules,
-          ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: '添加规则',
-            onPressed: () => _showRuleEditor(),
-          ),
-        ],
+        body: AbsorbPointer(absorbing: _busy, child: _buildBody()),
       ),
-      body: _buildBody(),
     );
   }
 
@@ -434,7 +520,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Text(
-            '自定义规则 (${_rules.length})',
+            '自定义规则 (${_rules.length})${_savingOrder ? ' · 正在保存顺序…' : ''}',
             style: TextStyle(
               fontSize: 13,
               color: Colors.grey[600],
@@ -445,17 +531,15 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
         Expanded(
           child: ReorderableListView.builder(
             itemCount: _rules.length,
-            onReorderItem: (oldIndex, newIndex) {
-              setState(() {
-                final item = _rules.removeAt(oldIndex);
-                _rules.insert(newIndex, item);
-              });
-            },
+            onReorderItem: _moveRule,
             itemBuilder: (context, index) {
               final rule = _rules[index];
               return _RuleListTile(
                 key: ValueKey(rule.name),
                 rule: rule,
+                onMoveToTop: index == 0 || _busy
+                    ? null
+                    : () => _moveRule(index, 0),
                 onToggle: (enabled) => _toggleRule(rule.name, enabled),
                 onEdit: () => _showRuleEditor(existing: rule),
                 onDelete: () => _confirmDelete(rule.name),
@@ -473,6 +557,7 @@ class _RuleListTile extends StatelessWidget {
   final ValueChanged<bool> onToggle;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onMoveToTop;
 
   const _RuleListTile({
     super.key,
@@ -480,6 +565,7 @@ class _RuleListTile extends StatelessWidget {
     required this.onToggle,
     required this.onEdit,
     required this.onDelete,
+    required this.onMoveToTop,
   });
 
   @override
@@ -515,10 +601,17 @@ class _RuleListTile extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Switch(
-              value: rule.isEnabled,
-              onChanged: onToggle,
+            GestureDetector(
+              // 禁用时也消费点击，避免穿透到整行的编辑操作。
+              onTap: onMoveToTop == null ? () {} : null,
+              child: IconButton(
+                key: ValueKey('move-to-top-${rule.name}'),
+                icon: const Icon(AppIcons.moveToTop, size: 20),
+                tooltip: '调整到顶部',
+                onPressed: onMoveToTop,
+              ),
             ),
+            Switch(value: rule.isEnabled, onChanged: onToggle),
             PopupMenuButton<String>(
               tooltip: '更多操作',
               onSelected: (value) {

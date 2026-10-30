@@ -16,7 +16,43 @@ class TxtTocRuleDao extends DatabaseAccessor<AppDatabase> with _$TxtTocRuleDaoMi
             ]))
           .get();
 
-  Stream<List<TxtTocRule>> watchAllTxtTocRules() => select(txtTocRules).watch();
+  Stream<List<TxtTocRule>> watchAllTxtTocRules() =>
+      (select(txtTocRules)..orderBy([
+            (t) => OrderingTerm.asc(t.serialNumber),
+            (t) => OrderingTerm.asc(t.name),
+          ]))
+          .watch();
+
+  /// 保存完整列表的展示顺序。只更新排序号，不覆盖规则的其他属性。
+  Future<List<TxtTocRule>> saveOrder(List<String> orderedNames) {
+    final names = List<String>.of(orderedNames);
+    return transaction(() async {
+      final current = await getAllTxtTocRules();
+      final expected = current.map((rule) => rule.name).toSet();
+      if (names.length != expected.length ||
+          names.toSet().length != names.length ||
+          !expected.containsAll(names)) {
+        throw StateError('规则列表已变化，请重新加载后排序');
+      }
+      await batch((batch) {
+        for (var index = 0; index < names.length; index++) {
+          batch.update(
+            txtTocRules,
+            TxtTocRulesCompanion(serialNumber: Value(index)),
+            where: (table) => table.name.equals(names[index]),
+          );
+        }
+      });
+      final saved = await getAllTxtTocRules();
+      for (var index = 0; index < saved.length; index++) {
+        if (saved[index].name != names[index] ||
+            saved[index].serialNumber != index) {
+          throw StateError('规则顺序保存校验失败');
+        }
+      }
+      return saved;
+    });
+  }
 
   Future<TxtTocRule?> getTxtTocRuleByName(String name) =>
       (select(txtTocRules)..where((t) => t.name.equals(name))).getSingleOrNull();

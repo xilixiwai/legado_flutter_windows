@@ -9,6 +9,7 @@ abstract final class AppIcons {
   static const IconData add = LucideIcons.plus;
   static const IconData back = LucideIcons.arrowLeft;
   static const IconData more = LucideIcons.ellipsisVertical;
+  static const IconData moveToTop = LucideIcons.arrowUpToLine;
   static const IconData refresh = LucideIcons.refreshCw;
   static const IconData chapters = LucideIcons.list;
   static const IconData play = LucideIcons.play;

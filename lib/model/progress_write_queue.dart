@@ -1,4 +1,5 @@
 import '../utils/logger.dart';
+import '../utils/close_diagnostics.dart';
 
 /// 阅读进度写库任务的串行队列。
 ///
@@ -19,14 +20,28 @@ class ProgressWriteQueue {
 
   /// 把一个写库任务追加到串行链上。任务在微任务中启动，调用方无需等待。
   static void enqueue(Future<void> Function() task) {
+    final span = CloseDiagnostics.start(
+      'progress_queue_item',
+      fields: {'pendingBefore': _pendingCount},
+    );
     _pendingCount++;
     _tail = _tail
         .then((_) => task())
         .catchError((Object e) {
+          span.finish(
+            result: 'failed',
+            fields: {'errorType': e.runtimeType.toString()},
+          );
           LogHelper.warning('[ProgressQueue] 进度写入任务失败', error: e);
         })
         .whenComplete(() {
           _pendingCount--;
+          span.finish(
+            fields: {
+              'pendingAfter': _pendingCount,
+              'innerResult': 'see_progress_sql',
+            },
+          );
         });
   }
 

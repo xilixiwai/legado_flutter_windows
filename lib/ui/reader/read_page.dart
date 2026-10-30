@@ -1,3 +1,4 @@
+import '../../utils/close_diagnostics.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -602,6 +603,7 @@ class _ReadPageState extends State<ReadPage> {
     LogHelper.debug(
       '[Reader] dispose 开始: 章节=$_currentChapterIndex, 页=$_currentPageIndex',
     );
+    CloseDiagnostics.event('word_count_cancel_requested');
     _wordCounts.cancelPreload();
     _chapterLoadGeneration++;
     _cancelPendingReflow();
@@ -618,6 +620,7 @@ class _ReadPageState extends State<ReadPage> {
       LogHelper.debug('[Reader] 标记书架稍后刷新');
     } catch (_) {}
 
+    CloseDiagnostics.event('chapter_preload_cancel_requested');
     _preloader.clearCache();
     WebViewLoader.cancelAll();
     final shouldStopTts =
@@ -907,7 +910,10 @@ class _ReadPageState extends State<ReadPage> {
         final _QuickInitResult result;
         final args = [widget.book.bookUrl, extraPatterns];
         if (widget.useIsolate) {
-          result = await compute(_quickInitInIsolate, args);
+          result = await CloseDiagnostics.observe(
+            'txt_quick_worker',
+            compute(_quickInitInIsolate, args),
+          );
         } else {
           result = await _quickInitInIsolate(args);
         }
@@ -1112,7 +1118,10 @@ class _ReadPageState extends State<ReadPage> {
       final List<ChapterInfo> chapters;
       final args = [widget.book.bookUrl, extraPatterns, _currentCharset];
       if (widget.useIsolate) {
-        chapters = await compute(_fullScanInIsolate, args);
+        chapters = await CloseDiagnostics.observe(
+          'txt_full_worker',
+          compute(_fullScanInIsolate, args),
+        );
       } else {
         chapters = await _fullScanInIsolate(args);
       }
@@ -1160,6 +1169,7 @@ class _ReadPageState extends State<ReadPage> {
       final oldChapterCount = oldChapters.length;
 
       // 取消正在进行的字数预加载（避免竞态条件）
+      CloseDiagnostics.event('word_count_cancel_requested');
       _wordCounts.cancelPreload();
 
       setState(() {
@@ -1757,12 +1767,18 @@ class _ReadPageState extends State<ReadPage> {
   ///
   /// 不 await：它是后台任务，逐批让出 UI 线程，见 ChapterWordCountController。
   void _startWordCountPreload() {
-    _wordCounts.preload(
-      bookUrl: widget.book.bookUrl,
-      chapters: _chapters,
-      cacheDao: _cacheDao,
-      readContent: (chapter) =>
-          _readerService.readChapterContent(widget.book, chapter, silent: true),
+    CloseDiagnostics.observe(
+      'word_count_preload',
+      _wordCounts.preload(
+        bookUrl: widget.book.bookUrl,
+        chapters: _chapters,
+        cacheDao: _cacheDao,
+        readContent: (chapter) => _readerService.readChapterContent(
+          widget.book,
+          chapter,
+          silent: true,
+        ),
+      ),
     );
   }
 
@@ -3539,10 +3555,7 @@ class _ReadPageState extends State<ReadPage> {
             const SizedBox(width: 4),
           ],
           Text(label, style: const TextStyle(fontSize: 13)),
-          if (trailingIcon) ...[
-            const SizedBox(width: 4),
-            Icon(icon, size: 16),
-          ],
+          if (trailingIcon) ...[const SizedBox(width: 4), Icon(icon, size: 16)],
         ],
       ),
     );
@@ -4122,6 +4135,7 @@ class _ReadPageState extends State<ReadPage> {
                     );
 
                     // 取消正在进行的字数预加载
+                    CloseDiagnostics.event('word_count_cancel_requested');
                     _wordCounts.cancelPreload();
 
                     // 清空字数缓存（编码切换导致章节重编）

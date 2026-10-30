@@ -1,3 +1,4 @@
+import '../utils/close_diagnostics.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -295,7 +296,7 @@ class TtsProvider extends ChangeNotifier {
 
   TtsProvider(AppDatabase database) : _httpTtsDao = HttpTtsDao(database) {
     _initialization = _initialize();
-    unawaited(_initialization);
+    unawaited(CloseDiagnostics.observe('tts_initialization', _initialization));
   }
 
   @visibleForTesting

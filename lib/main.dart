@@ -13,7 +13,8 @@ import 'config/app_constants.dart';
 import 'config/app_version.dart';
 import 'data/database/app_database.dart';
 import 'data/dao/cache_dao.dart';
-import 'model/temp_progress_manager.dart';import 'providers/book_source_provider.dart';
+import 'model/temp_progress_manager.dart';
+import 'providers/book_source_provider.dart';
 import 'providers/search_provider.dart';
 import 'providers/chapter_provider.dart';
 import 'providers/book_detail_provider.dart';
@@ -46,6 +47,7 @@ import 'ui/privacy/privacy_mode_dialog.dart';
 import 'ui/theme/app_icons.dart';
 import 'ui/theme/app_theme.dart';
 import 'utils/logger.dart';
+import 'utils/close_diagnostics.dart';
 import 'utils/window_utils.dart';
 import 'utils/path_utils.dart';
 import 'utils/source_args_store.dart';
@@ -143,6 +145,7 @@ void main() async {
 
   // 初始化日志配置
   await LogConfig.init();
+  await CloseDiagnostics.initialize();
 
   if (WindowUtils.isDesktop()) {
     await WindowUtils.initWindow();
@@ -187,7 +190,12 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     super.initState();
     // 每次进程启动都固定从公共资料库开始。
     PathUtils.usePrivateStorage(false);
-    unawaited(TempProgressManager().ensureLoaded());
+    unawaited(
+      CloseDiagnostics.observe(
+        'startup_temp_load',
+        TempProgressManager().ensureLoaded(),
+      ),
+    );
     _publicDatabase = AppDatabase();
     _database = _publicDatabase!;
     _ttsProvider = TtsProvider(_database);
@@ -202,6 +210,8 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
 
   @override
   void dispose() {
+    CloseDiagnostics.event('root_dispose', phase: 'begin');
+    CloseDiagnostics.disposeHeartbeat();
     widget.privacyMode.removeListener(_handlePrivacyModeChanged);
     _ttsProvider.dispose();
     final databases = <AppDatabase>{?_publicDatabase, ?_privateDatabase};
@@ -276,9 +286,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _appScaffoldMessengerKey.currentState?.showSnackBar(
           SnackBar(
-            content: Text(
-              '打开私密资料库失败，已保持在公共资料库：${_describeError(error)}',
-            ),
+            content: Text('打开私密资料库失败，已保持在公共资料库：${_describeError(error)}'),
           ),
         );
       });
@@ -286,9 +294,23 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   }
 
   Future<void> _closeDatabaseSafely(AppDatabase database) async {
+    final span = CloseDiagnostics.start(
+      'database_close',
+      fields: {
+        'connectionId': identical(database, _publicDatabase)
+            ? 'public'
+            : 'private',
+        'shutdownAwaited': false,
+      },
+    );
     try {
       await database.close();
+      span.finish(result: 'success');
     } catch (error, stackTrace) {
+      span.finish(
+        result: 'failed',
+        fields: {'errorType': error.runtimeType.toString()},
+      );
       LogHelper.error('关闭资料库失败', error: error, stackTrace: stackTrace);
     }
   }
@@ -304,12 +326,16 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
 
   void _scheduleCacheCleanup(AppDatabase database) {
     final dao = CacheDao(database);
-    dao.deleteExpiredCaches().catchError((error) {
+    CloseDiagnostics.observe(
+      'startup_expired_cache_cleanup',
+      dao.deleteExpiredCaches(),
+    ).catchError((error) {
       LogHelper.warning('清理过期缓存失败', error: error);
     });
     // 临时书（未入架）缓存按保留天数自动清理；保留天数 0 = 永不清理。
     // 在架书籍的缓存不受影响（判定与删除在单条 DELETE 内原子完成）。
     unawaited(() async {
+      final span = CloseDiagnostics.start('startup_unshelved_cache_cleanup');
       try {
         final prefs = await SharedPreferences.getInstance();
         final days =
@@ -321,6 +347,12 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
         }
       } catch (error) {
         LogHelper.warning('清理未入架缓存失败', error: error);
+        span.finish(
+          result: 'failed',
+          fields: {'errorType': error.runtimeType.toString()},
+        );
+      } finally {
+        span.finish();
       }
     }());
   }

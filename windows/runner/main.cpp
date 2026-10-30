@@ -9,6 +9,10 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  close_diagnostics::Initialize();
+  struct DiagnosticExit {
+    ~DiagnosticExit() { close_diagnostics::Finalize(); }
+  } diagnostic_exit;
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -54,6 +58,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  close_diagnostics::Record("message_loop_exit", "end", "quit_received");
+  const auto com_start = close_diagnostics::NowUs();
+  close_diagnostics::Record("com_uninitialize", "begin", "running");
   ::CoUninitialize();
+  close_diagnostics::Record("com_uninitialize", "end", "success",
+                            close_diagnostics::NowUs() - com_start);
   return EXIT_SUCCESS;
 }

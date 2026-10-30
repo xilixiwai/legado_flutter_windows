@@ -5,8 +5,11 @@ import 'package:window_manager/window_manager.dart';
 import '../model/progress_write_queue.dart';
 import '../model/temp_progress_manager.dart';
 import 'logger.dart';
+import 'close_diagnostics.dart';
 
 class WindowUtils {
+  @visibleForTesting
+  static WindowListener createCloseGuardForTesting() => _WindowCloseGuard();
   static const double _minWidth = 800;
   static const double _minHeight = 600;
   static const double _defaultWidth = 1200;
@@ -45,8 +48,14 @@ class WindowUtils {
     try {
       await windowManager.setPreventClose(true);
       windowManager.addListener(_WindowCloseGuard());
+      CloseDiagnostics.event('close_guard_installed', result: 'success');
       LogHelper.info('[WindowUtils] 窗口关闭保存钩子已安装');
     } catch (e) {
+      CloseDiagnostics.event(
+        'close_guard_install',
+        result: 'failed',
+        fields: {'errorType': e.runtimeType.toString()},
+      );
       LogHelper.warning('[WindowUtils] 关闭钩子安装失败，回退为直接关闭', error: e);
       // 安装失败时必须放开拦截，否则窗口永远关不掉。
       try {
@@ -114,37 +123,73 @@ class _WindowCloseGuard with WindowListener {
 
   @override
   void onWindowClose() {
+    CloseDiagnostics.closeRequested(duplicate: _destroying);
+    CloseDiagnostics.event(
+      'temp_progress_state',
+      fields: TempProgressManager().diagnosticState,
+    );
     if (_destroying) return;
     _destroying = true;
     unawaited(_persistThenDestroy());
   }
 
   Future<void> _persistThenDestroy() async {
+    var waitTimedOut = false;
     try {
       // 阅读进度写库队列 + 临时进度落盘，各自限时，失败不阻断关闭。
-      await ProgressWriteQueue.flush().timeout(
-            const Duration(seconds: 3),
-            onTimeout: () {
-              LogHelper.warning(
-                '[WindowClose] 进度写库等待超时，放弃等待直接关闭',
-              );
-            },
-          );
-      await TempProgressManager()
-          .persistNow()
-          .timeout(
-            const Duration(seconds: 2),
-            onTimeout: () {
-              LogHelper.warning('[WindowClose] 临时进度落盘超时，放弃等待');
-            },
-          );
-      LogHelper.info('[WindowClose] 退出前持久化完成，关闭窗口');
+      final progressSpan = CloseDiagnostics.start(
+        'progress_flush',
+        fields: {'pending': ProgressWriteQueue.pendingCount},
+      );
+      final progress = ProgressWriteQueue.flush();
+      progressSpan.observe(progress);
+      await progress.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () {
+          waitTimedOut = true;
+          progressSpan.waitTimedOut();
+          LogHelper.warning('[WindowClose] 进度写库等待超时，放弃等待直接关闭');
+        },
+      );
+      final tempSpan = CloseDiagnostics.start('temp_progress_wait');
+      final temp = TempProgressManager().persistNow();
+      tempSpan.observe(temp);
+      await temp.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {
+          waitTimedOut = true;
+          tempSpan.waitTimedOut();
+          LogHelper.warning('[WindowClose] 临时进度落盘超时，放弃等待');
+        },
+      );
+      CloseDiagnostics.event(
+        'persistence_waits_finished',
+        result: waitTimedOut ? 'timeout_continuing' : 'completed_futures',
+        fields: {
+          'pending': ProgressWriteQueue.pendingCount,
+          'allWritesSuccessful': 'unknown_see_individual_tasks',
+        },
+      );
+      LogHelper.info('[WindowClose] 退出前持久化等待结束，开始关闭窗口（保存结果见各任务记录）');
     } catch (e) {
+      CloseDiagnostics.event(
+        'persistence_waits_finished',
+        result: 'failed',
+        fields: {'errorType': e.runtimeType.toString()},
+      );
       LogHelper.warning('[WindowClose] 退出前持久化异常，仍继续关闭', error: e);
     } finally {
+      Logger.observePendingWritesForClose();
+      CloseDiagnostics.snapshot();
+      final destroySpan = CloseDiagnostics.start('window_manager_destroy');
       try {
         await windowManager.destroy();
+        destroySpan.finish(result: 'request_returned_not_process_exit');
       } catch (e) {
+        destroySpan.finish(
+          result: 'failed',
+          fields: {'errorType': e.runtimeType.toString()},
+        );
         LogHelper.error('[WindowClose] 窗口销毁失败', error: e);
       }
     }

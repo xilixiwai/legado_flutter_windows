@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/books_table.dart';
 import '../entities/book.dart' as entity;
+import '../../utils/close_diagnostics.dart';
 
 part 'book_dao.g.dart';
 
@@ -83,12 +84,15 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     int chapterPos,
     String? chapterTitle,
   ) async {
-    await (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
-      BooksCompanion(
-        durChapterIndex: Value(chapterIndex),
-        durChapterPos: Value(chapterPos),
-        durChapterTitle: Value(chapterTitle),
-        durChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
+    await CloseDiagnostics.observe(
+      'progress_sql',
+      (update(books)..where((t) => t.bookUrl.equals(bookUrl))).write(
+        BooksCompanion(
+          durChapterIndex: Value(chapterIndex),
+          durChapterPos: Value(chapterPos),
+          durChapterTitle: Value(chapterTitle),
+          durChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
+        ),
       ),
     );
   }

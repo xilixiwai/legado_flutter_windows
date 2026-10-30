@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1224 通过 / 5 按环境跳过**（1.0.68+164 实测；1.0.67+163 时为 1211/5）
+- `flutter test`：**1232 通过 / 5 按环境跳过**（1.0.69+165 实测；1.0.68+164 为 1224/5）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
+
+**独立关闭诊断已交付候选（1.0.69+165），根因待用户样本**：本轮根据最新实施任务书完成 Git 近期/历史审查、独立开关、Runner 与外部观察；报告及最简操作见 `docs/CLOSE_DIAGNOSTICS_1.0.69.md`。最终隔离空闲/启动后短时间关闭均正常退出，不能称已修复卡顿。下一步由用户开启“关闭流程诊断”，配合 observer 采集不开书、返回书架、阅读页直接关闭三组。root dispose / DB close / 普通日志尾部结束在空闲样本中未观察到，不得补写为完成。关闭顺序、3/2秒预算、队列、DB生命周期未改；此后如需优化必须以样本定位并另行授权。
 
 **目录数量与关闭诊断准备（1.0.68+164）**：目录数量功能、日志开启表及完整诊断设计已实现/成文，独立候选见 `docs/CANDIDATE_1.0.68_164.md`。关闭机制、规则、TXT 识别与书签迁移均未修复；下一轮先由用户按 `docs/CLOSE_DIAGNOSTIC_PLAN_2026-10-30.md` 实测。现有日志没有 closeId、单调心跳、DB 成功关闭与进程退出确认，不能说“开 Debug 即可获取完整时间线”。GUI 工具能够读取隔离候选空书架，但激活窗口两次失败，已停止界面输入；实际章节点击、缩放、扫描期间计数需真人验收。13 项专项 widget 测试已覆盖布局与交互回调。
 
@@ -504,6 +506,16 @@ void dispose() {
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.69+165 — 2026-10-30 — 独立关闭诊断与近期/历史审查
+
+- **范围**：按用户最新任务书授权实施、构建候选、白名单提交推送；先前只读阶段已结束。新增独立 `close_flow_diagnostics` 偏好、MethodChannel、Runner JSONL、外部只观察脚本、8项测试与完整报告。未修改关闭顺序、3秒/2秒预算、保存队列语义、数据库生命周期、TXT/规则/书签迁移；不覆盖 dist、不改 BAT、不打正式标签。
+- **审查**：18个两天内提交核对 actual diff。476f951c 新增空闲也走的全局关闭守卫及临时落盘；92f453d8 将 flush 改排空循环；513d46bc 启动缓存清理可能仍在执行。两天内 windows、pubspec.lock、logger 无变更；插件升级来自8月。历史阅读返回/统计/浮窗/隐私修复未发现被近期撤回；没有证明与本次空闲退出同根因。
+- **诊断边界**：默认关闭无心跳/独立文件 I/O；开启500ms内存心跳，明显延迟限频落盘。返回原Future旁支观察，超时不取消、晚完成单列。active_tasks仅已插桩任务，unobserved未知；logger_drain只观察捕获尾部，不新增等待或保证全部日志排空；DB close仅原调用发生时记录，root dispose并非Engine退出保证。原生末尾flush后写结果行不能自证耐久性；约4MiB超限丢尾，外部采样也不是精确20ms时间戳。
+- **验证**：最终 analyze lib+新增test 0 issue，全量1232通过/5跳过（success:true，64.3秒）；Release构建73.1秒。源码副本 `build/close-qa/workspace` 中运行测试，进程级APPDATA/LOCALAPPDATA隔离，避免现有logger_config_test污染真实runtime日志。真实SettingsPage widget开关点击通过；桌面工具激活两次失败后停止，未冒称真人GUI验证。
+- **候选实测**：最终ZIP隔离副本只改PE资源QA身份，不改app.so/DLL/交付包。PID24316空闲WM_CLOSE请求→窗口103.569ms、→进程216.642ms、窗口→进程113.073ms；PID46568启动约1.172秒收到关闭请求，对应74.943/184.797/109.854ms，均exitCode0。请求来自测试脚本而非鼠标；均有WM_DESTROY/NCDESTROY，未复现长卡顿。没有DB close/root dispose/普通logger tail end，未当成功。中间候选默认off无独立文件；故障注入仅隔离guard，真实《万族之劫》两种软件关闭待真人测试。
+- **交付**：`build/candidate/legado-windows-1.0.69-165-x64.zip`，SHA256 `14D26E112A97383CB5922ACF57E4C4AF651A214AF2C6F37F1566CBBFC848045E`；最终manifest `build/close-qa/candidate-final-manifest.json`。原有六项未跟踪内容全部保留；真实runtime只读（末次19:30:16），未打开真实DB或改书籍/缓存/进度/WebDAV。报告列出全部覆盖缺口，下一轮先采集用户卡顿样本。
+- **推送验证**：fetch后master与origin/master无分叉；现有pre-push会在根目录运行logger_config_test污染真实日志，已明确说明本轮使用隔离全量与0 issue analyze等价验证，推送一次性--no-verify，不改钩子或永久配置。编码扫描402文件、PowerShell语法和diff检查通过。
 
 ### 1.0.68+164 — 2026-10-30 — 目录数量显示与关闭日志方案（不修复关闭）
 

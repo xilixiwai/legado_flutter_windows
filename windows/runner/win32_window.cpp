@@ -1,4 +1,5 @@
 #include "win32_window.h"
+#include "close_diagnostics.h"
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
@@ -178,6 +179,9 @@ Win32Window::MessageHandler(HWND hwnd,
                             UINT const message,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
+  if (message == WM_DESTROY || message == WM_NCDESTROY) {
+    close_diagnostics::WindowMessage(hwnd, message, wparam);
+  }
   switch (message) {
     case WM_DESTROY:
       window_handle_ = nullptr;
@@ -222,6 +226,8 @@ Win32Window::MessageHandler(HWND hwnd,
 }
 
 void Win32Window::Destroy() {
+  const auto start = close_diagnostics::NowUs();
+  close_diagnostics::Record("win32_window_destroy", "begin", "running");
   OnDestroy();
 
   if (window_handle_) {
@@ -231,6 +237,8 @@ void Win32Window::Destroy() {
   if (g_active_window_count == 0) {
     WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
   }
+  close_diagnostics::Record("win32_window_destroy", "end", "success",
+                            close_diagnostics::NowUs() - start);
 }
 
 Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {

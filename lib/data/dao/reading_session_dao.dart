@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
+import '../../utils/close_diagnostics.dart';
 import '../database/app_database.dart';
 
 class ReadingSessionDao {
@@ -119,7 +120,7 @@ class ReadingSessionDao {
           ),
         );
     _pendingWrites[_db] = write;
-    return write;
+    return CloseDiagnostics.observe('reading_session_write', write);
   }
 
   Future<void> _insertSessionInternal({

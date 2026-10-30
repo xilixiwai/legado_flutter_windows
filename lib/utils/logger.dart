@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'close_diagnostics.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
@@ -409,6 +410,35 @@ class Logger {
   static const int _maxPersistentLogBytes = 2 * 1024 * 1024;
   static File? _persistentLogFile;
   static Future<void> _fileWriteQueue = Future<void>.value();
+  static int _persistentPending = 0;
+  static int _persistentFailures = 0;
+
+  /// Observe the captured tail without adding a shutdown wait or draining new writes.
+  static void observePendingWritesForClose() {
+    if (!CloseDiagnostics.enabled) return;
+    final span = CloseDiagnostics.start(
+      'logger_drain',
+      fields: {
+        'pending': _persistentPending,
+        'mode': 'observe_captured_tail_only',
+        'shutdownWaitAdded': false,
+      },
+    );
+    final failures = _persistentFailures;
+    unawaited(
+      _fileWriteQueue.then<void>((_) {
+        span.finish(
+          result: _persistentFailures == failures ? 'tail_completed' : 'failed',
+          fields: {
+            'remaining': _persistentPending,
+            'writeFailures': _persistentFailures,
+            'allFutureLogsDrained': false,
+          },
+        );
+      }),
+    );
+  }
+
   static bool _persistentLogInitialized = false;
   static int _persistentLogBytes = 0;
 
@@ -571,6 +601,7 @@ class Logger {
   static void _persistLog(String message) {
     final file = _persistentLogFile;
     if (file == null) return;
+    _persistentPending++;
     _fileWriteQueue = _fileWriteQueue.then<void>((_) async {
       try {
         final payload = '$message\n';
@@ -599,12 +630,15 @@ class Logger {
         await file.writeAsString(payload, mode: FileMode.append, flush: true);
         _persistentLogBytes += payloadBytes;
       } catch (error, stackTrace) {
+        _persistentFailures++;
         developer.log(
           'write persistent log failed: $error',
           name: _defaultTag,
           level: 900,
           stackTrace: stackTrace,
         );
+      } finally {
+        _persistentPending--;
       }
     });
   }

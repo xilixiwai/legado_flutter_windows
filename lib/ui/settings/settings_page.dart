@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../model/backup_service.dart';
 import '../../utils/path_utils.dart';
 import '../../utils/logger.dart';
+import '../../utils/close_diagnostics.dart';
 import '../reader/page_entities/read_config.dart';
 import '../reader/page_entities/page_flip_style.dart';
 import '../theme/app_icons.dart';
@@ -379,8 +380,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             .read<BookSourceProvider>();
                         final replaceRuleProvider = context
                             .read<ReplaceRuleProvider>();
-                        final ruleSubProvider = context
-                            .read<RuleSubProvider>();
+                        final ruleSubProvider = context.read<RuleSubProvider>();
                         final ttsProvider = context.read<TtsProvider>();
                         final rssProvider = context.read<RssProvider>();
                         final subscriptionProvider = context
@@ -518,6 +518,32 @@ class _SettingsPageState extends State<SettingsPage> {
           _buildSection(
             title: '开发者选项',
             children: [
+              SwitchListTile(
+                secondary: const Icon(AppIcons.logs),
+                title: const Text('关闭流程诊断'),
+                subtitle: Text(
+                  CloseDiagnostics.enabled
+                      ? '已开启，独立于 DEBUG。建议重启后测试空闲关闭。\n${CloseDiagnostics.writerError == null ? CloseDiagnostics.filePath ?? '正在初始化诊断文件' : '诊断写入异常：${CloseDiagnostics.writerError}'}'
+                      : '默认关闭；仅记录阶段、耗时和任务状态，不记录正文或认证信息。',
+                ),
+                value: CloseDiagnostics.enabled,
+                onChanged: (value) async {
+                  await CloseDiagnostics.setEnabled(value);
+                  if (!context.mounted) return;
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        value
+                            ? (CloseDiagnostics.writerError == null
+                                  ? '关闭流程诊断已开启；当前会话立即生效，重启可完整采集启动阶段'
+                                  : '诊断通道异常：${CloseDiagnostics.writerError}')
+                            : '关闭流程诊断已关闭',
+                      ),
+                    ),
+                  );
+                },
+              ),
               SwitchListTile(
                 secondary: const Icon(Icons.bug_report),
                 title: const Text('调试模式'),
@@ -1359,9 +1385,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            selected <= 0
-                ? '临时书缓存将不再自动清理'
-                : '临时书缓存将保留 ${options[selected]}',
+            selected <= 0 ? '临时书缓存将不再自动清理' : '临时书缓存将保留 ${options[selected]}',
           ),
         ),
       );

@@ -5,6 +5,7 @@ import '../data/dao/cache_dao.dart';
 import '../loader/web_view_loader.dart';
 import '../model/book_content.dart';
 import '../utils/logger.dart';
+import '../utils/close_diagnostics.dart';
 import '../utils/source_type_utils.dart';
 
 typedef ChapterContentLoader =
@@ -190,7 +191,7 @@ class ChapterPreloader {
       await _runPreloadNextChapters(chapters, currentIndex, generation);
     }();
     _preloadQueue = task;
-    return task;
+    return CloseDiagnostics.observe('chapter_preload', task);
   }
 
   Future<void> _runPreloadNextChapters(

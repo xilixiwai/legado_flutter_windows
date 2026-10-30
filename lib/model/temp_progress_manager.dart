@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import '../utils/logger.dart';
 import '../utils/path_utils.dart';
+import '../utils/close_diagnostics.dart';
 
 /// 临时书籍进度管理器。
 ///
@@ -26,6 +27,12 @@ class TempProgressManager {
   Timer? _debounce;
   bool _loaded = false;
   Future<void>? _persisting;
+  Map<String, Object?> get diagnosticState => {
+    'debounceActive': _debounce?.isActive ?? false,
+    'persisting': _persisting != null,
+    'loaded': _loaded,
+    'entryCount': _tempProgress.length,
+  };
 
   /// 测试注入的落盘文件路径覆盖。
   static String? pathOverrideForTesting;
@@ -138,6 +145,7 @@ class TempProgressManager {
     _debounce = null;
     final existing = _persisting;
     if (existing != null) {
+      CloseDiagnostics.event('temp_wait_existing', result: 'waiting');
       await existing.catchError((Object _) {});
     }
     if (_persisting != null) {
@@ -154,6 +162,13 @@ class TempProgressManager {
   }
 
   Future<void> _doPersist() async {
+    final span = CloseDiagnostics.start(
+      'temp_file_persist',
+      fields: {
+        'scope': PathUtils.isUsingPrivateStorage ? 'private' : 'public',
+        'entryCount': _tempProgress.length,
+      },
+    );
     try {
       if (!PathUtils.isUsingPrivateStorage || pathOverrideForTesting != null) {
         // 公共作用域（或测试注入路径）才确保目录存在；隐私目录由
@@ -170,7 +185,13 @@ class TempProgressManager {
       final content = jsonEncode(_tempProgress);
       await file.writeAsString(content, flush: true);
     } catch (e) {
+      span.finish(
+        result: 'failed',
+        fields: {'errorType': e.runtimeType.toString()},
+      );
       LogHelper.warning('[TempProgress] 临时进度落盘失败', error: e);
+    } finally {
+      span.finish(result: 'success');
     }
   }
 }

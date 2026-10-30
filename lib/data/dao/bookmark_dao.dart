@@ -1,3 +1,4 @@
+import '../../utils/close_diagnostics.dart';
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/bookmarks_table.dart';
@@ -5,7 +6,8 @@ import '../database/tables/bookmarks_table.dart';
 part 'bookmark_dao.g.dart';
 
 @DriftAccessor(tables: [Bookmarks])
-class BookmarkDao extends DatabaseAccessor<AppDatabase> with _$BookmarkDaoMixin {
+class BookmarkDao extends DatabaseAccessor<AppDatabase>
+    with _$BookmarkDaoMixin {
   BookmarkDao(super.db);
 
   Future<List<Bookmark>> getAllBookmarks() =>
@@ -17,12 +19,22 @@ class BookmarkDao extends DatabaseAccessor<AppDatabase> with _$BookmarkDaoMixin 
   Future<Bookmark?> getBookmarkById(int id) =>
       (select(bookmarks)..where((t) => t.id.equals(id))).getSingleOrNull();
 
-  Future<int> insertBookmark(BookmarksCompanion bookmark) => into(bookmarks).insert(bookmark);
+  Future<int> insertBookmark(BookmarksCompanion bookmark) =>
+      CloseDiagnostics.observe(
+        'bookmark_insert',
+        into(bookmarks).insert(bookmark),
+      );
 
-  Future<bool> updateBookmark(BookmarksCompanion bookmark) => update(bookmarks).replace(bookmark);
+  Future<bool> updateBookmark(BookmarksCompanion bookmark) =>
+      CloseDiagnostics.observe(
+        'bookmark_update',
+        update(bookmarks).replace(bookmark),
+      );
 
-  Future<int> deleteBookmark(int id) =>
-      (delete(bookmarks)..where((t) => t.id.equals(id))).go();
+  Future<int> deleteBookmark(int id) => CloseDiagnostics.observe(
+    'bookmark_delete',
+    (delete(bookmarks)..where((t) => t.id.equals(id))).go(),
+  );
 
   Future<List<Bookmark>> getBookmarksByBookUrl(String bookUrl) =>
       (select(bookmarks)
@@ -58,10 +70,11 @@ class BookmarkDao extends DatabaseAccessor<AppDatabase> with _$BookmarkDaoMixin 
   Future<void> deleteAllBookmarks() => delete(bookmarks).go();
 
   Future<List<Bookmark>> searchBookmarks(String keyword) =>
-      (select(bookmarks)
-            ..where((t) =>
+      (select(bookmarks)..where(
+            (t) =>
                 t.bookName.like('%$keyword%') |
                 t.chapterName.like('%$keyword%') |
-                t.content.like('%$keyword%')))
+                t.content.like('%$keyword%'),
+          ))
           .get();
 }

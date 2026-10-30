@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../utils/close_diagnostics.dart';
 
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
@@ -50,16 +51,19 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
     String? bookUrl,
     String? kind,
   }) async {
-    await into(caches).insert(
-      CachesCompanion.insert(
-        key: key,
-        value: Value(value),
-        deadline: Value(deadline),
-        bookUrl: Value(bookUrl),
-        kind: Value(kind),
-        lastAccessAt: Value(DateTime.now().millisecondsSinceEpoch),
+    await CloseDiagnostics.observe(
+      'cache_write',
+      into(caches).insert(
+        CachesCompanion.insert(
+          key: key,
+          value: Value(value),
+          deadline: Value(deadline),
+          bookUrl: Value(bookUrl),
+          kind: Value(kind),
+          lastAccessAt: Value(DateTime.now().millisecondsSinceEpoch),
+        ),
+        mode: InsertMode.insertOrReplace,
       ),
-      mode: InsertMode.insertOrReplace,
     );
   }
 
@@ -135,16 +139,20 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
   /// `book_url IS NULL` 的历史数据与其他类别（wordcount 等）永不清理。
   Future<int> deleteUnshelvedBookCaches(int retentionDays) async {
     if (retentionDays <= 0) return 0;
-    final cutoff = DateTime.now().millisecondsSinceEpoch -
+    final cutoff =
+        DateTime.now().millisecondsSinceEpoch -
         retentionDays * Duration.millisecondsPerDay;
-    await customStatement('''
+    await customStatement(
+      '''
       DELETE FROM caches
       WHERE book_url IS NOT NULL
         AND kind IN (${autoCleanKinds.map((k) => "'$k'").join(', ')})
         AND last_access_at IS NOT NULL
         AND last_access_at < ?
         AND book_url NOT IN (SELECT book_url FROM books)
-    ''', [cutoff]);
+    ''',
+      [cutoff],
+    );
     final changed = await customSelect('SELECT changes() AS n').getSingle();
     return changed.data['n'] as int? ?? 0;
   }

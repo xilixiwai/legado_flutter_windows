@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../utils/close_diagnostics.dart';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -370,6 +371,7 @@ class LyricsOverlayService {
         '--parent-pid=$pid',
       ]);
       _process = process;
+      CloseDiagnostics.event('overlay_process_started', fields: {'childPid': process.pid});
       _stdoutSubscription = process.stdout
           .transform(utf8.decoder)
           .transform(const LineSplitter())
@@ -392,6 +394,8 @@ class LyricsOverlayService {
             },
           );
       process.exitCode.then((code) {
+        CloseDiagnostics.event('overlay_process_exit_observed',
+            fields: {'childPid': process.pid, 'exitCode': code});
         if (!identical(_process, process)) return;
         if (code == 0) {
           _logOverlayDebug('[NativeOverlay] companion exited normally');

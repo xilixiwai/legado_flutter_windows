@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1211 通过 / 5 按环境跳过**（1.0.67+163 实测；1.0.66+162 时为 1141/5）
+- `flutter test`：**1224 通过 / 5 按环境跳过**（1.0.68+164 实测；1.0.67+163 时为 1211/5）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
+
+**目录数量与关闭诊断准备（1.0.68+164）**：目录数量功能、日志开启表及完整诊断设计已实现/成文，独立候选见 `docs/CANDIDATE_1.0.68_164.md`。关闭机制、规则、TXT 识别与书签迁移均未修复；下一轮先由用户按 `docs/CLOSE_DIAGNOSTIC_PLAN_2026-10-30.md` 实测。现有日志没有 closeId、单调心跳、DB 成功关闭与进程退出确认，不能说“开 Debug 即可获取完整时间线”。GUI 工具能够读取隔离候选空书架，但激活窗口两次失败，已停止界面输入；实际章节点击、缩放、扫描期间计数需真人验收。13 项专项 widget 测试已覆盖布局与交互回调。
 
 **三阶段修复计划状态（用户 2026-10-30 批准，回归调查报告在会话记录）**：第一阶段"章节规则修复"已交付（1.0.66+162）；第二阶段"quickInit 拆分缺口"已并入 1.0.67+163 的职责边界重构一并完成（用户随后下达的专项任务书授权了整轮实施）；第三阶段"关闭流程优化"仍未动工，待实施。关键技术债：TxtParser._chapterPatterns 与 BookTocRuleDao._builtinRules 双份规则定义**未合并**（1.0.67 靠文本同步 + `builtinRulesForTest` 一致性压制），合并在册待议；旧规则副本陈旧问题已由 `ensureBuiltinRulesUpToDate`（精确匹配才升级）大幅缓解。
 
@@ -502,6 +504,17 @@ void dispose() {
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.68+164 — 2026-10-30 — 目录数量显示与关闭日志方案（不修复关闭）
+
+- **范围**：生产代码只改 `read_page.dart`、`reader_drawer.dart`。数量从当前传入列表即时派生；普通目录用“项”，卷数另列，避免将超大章节续段算作原书真实章节；非空且全部 ChapterInfo.isFallback 才显示“临时目录/段”；扫描状态优先。数量行只存在于目录页签，列表控制器、索引和回调不变。
+- **扫描展示**：复用 `_needsBackgroundScan`、`_isProcessingRules`；编码切换仅增加展示用布尔标志，try/finally 复位，不改扫描参数、算法、保存顺序或异常传播。没有新增扫描和数据库字段。
+- **诊断文档**：`docs/CLOSE_DIAGNOSTIC_PLAN_2026-10-30.md` 含现有/缺失日志点、可直接操作的日志开关、完整路径、16 阶段 closeId/QPC/Stopwatch 设计、心跳/后台任务记录、五组真人测试与日志导出/脱敏。新增诊断设计没有接入生产代码。
+- **纠正历史结论**：本文件 1.0.65 条目所称“destroy 全部有超时、✕ 关闭进度安全”不成立。destroy 无明确上限，普通 `_pendingSave` 不属于 ProgressWriteQueue，超时不取消任务，日志未 drain、DB close 未由守卫等待。原记录仅存档，不能作为当前安全或实测耗时证据。
+- **验证**：13 项新增目录 widget 测试通过（普通/续段/卷/兜底/在线、空列表、预览与同长度替换、重开、三页签、章节/书签回调、滚动保持，280/320/420px × 明暗 × 200% 字体）；全量 1224 通过/5 跳过；lib analyze --fatal-infos 0 issue；Windows Release 构建 69.0 秒，EXE 1.0.68+164；编码检查、diff 检查通过。
+- **环境处理**：Dart 分析服务器原默认 perf 目录出现 OS errno 1920；只对验证命令设置 APPDATA/LOCALAPPDATA 至 `build/toc-summary-qa/runtime`，使用现有 PUB_CACHE，未改全局配置。完整 test 结果保存在 `build/toc-summary-qa/test-results.jsonl`。既有 logger_config_test 会向项目 logs 追加测试会话，本次未清理或回滚用户日志；不得把这些 DEBUG 样本当成真人关闭证据。
+- **候选与限制**：ZIP 位于 `build/candidate/legado-windows-1.0.68-164-x64.zip`，SHA256 `B0B387022882B8E4BBBB7CB96E9AFED19F77B459BD464ACD4F13648229354CCF`。为避免系统 SharedPreferences 混用，验收副本只替换 PE CompanyName/ProductName（代码、app.so/DLL 和交付 ZIP 不变），使用独立 CWD；首帧 18ms、空书架控件可读、日志 DB 路径确认为 QA 目录。工具两次 `failed to activate captured window`，未把 GUI 交互记为通过；未导书的本轮测试进程已按 PID+路径核对后结束，仅是测试资源清理，不是正常退出测量。保留 QA 目录及 manifest，禁止把测试副本打包交付。
+- **保留项**：不覆盖 dist、不改 BAT、不建发布标签。原有六项未跟踪路径全部保留；真实数据库只检查文件元数据，未打开连接/读取内容，未修改缓存、阅读进度、WebDAV。下一轮关闭根因仍待真人证据。
 
 ### 1.0.67+163 — 2026-10-30 — 章节识别职责边界重构：正则命中即接受 + 等长兜底标记 + 书签对齐
 

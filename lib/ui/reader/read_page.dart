@@ -468,6 +468,8 @@ class _ReadPageState extends State<ReadPage> {
 
   // 规则切换状态
   bool _isProcessingRules = false;
+  // 仅供目录数量行显示；编码切换沿用原有扫描和保存流程。
+  bool _isEncodingTocScanning = false;
   String _processingMessage = '';
 
   @override
@@ -3325,6 +3327,11 @@ class _ReadPageState extends State<ReadPage> {
             child: ReaderDrawer(
               key: _drawerKey,
               chapters: _onlineChapters ?? _chapters,
+              isScanningChapters:
+                  _onlineChapters == null &&
+                  (_needsBackgroundScan ||
+                      _isProcessingRules ||
+                      _isEncodingTocScanning),
               currentChapterIndex: _currentChapterIndex,
               bookmarks: _bookmarkCtl.bookmarks,
               book: widget.book,
@@ -4091,13 +4098,22 @@ class _ReadPageState extends State<ReadPage> {
                     newCharset,
                   ];
                   List<ChapterInfo> freshChapters;
-                  if (widget.useIsolate) {
-                    freshChapters = await compute(
-                      _fullScanInIsolate,
-                      freshArgs,
-                    );
-                  } else {
-                    freshChapters = await _fullScanInIsolate(freshArgs);
+                  if (mounted) {
+                    setState(() => _isEncodingTocScanning = true);
+                  }
+                  try {
+                    if (widget.useIsolate) {
+                      freshChapters = await compute(
+                        _fullScanInIsolate,
+                        freshArgs,
+                      );
+                    } else {
+                      freshChapters = await _fullScanInIsolate(freshArgs);
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() => _isEncodingTocScanning = false);
+                    }
                   }
                   if (freshChapters.isNotEmpty && mounted) {
                     await _readerService.saveChaptersToDb(

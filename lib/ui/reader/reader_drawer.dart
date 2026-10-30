@@ -7,12 +7,14 @@ import '../../data/entities/book_chapter.dart';
 import '../../data/entities/bookmark.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../config/app_constants.dart';
+import '../../model/local_book/local_book_reader_service.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/logger.dart';
 import '../../utils/text_sanitizer.dart';
 
 class ReaderDrawer extends StatefulWidget {
   final List<dynamic> chapters;
+  final bool isScanningChapters;
   final int currentChapterIndex;
   final List<Bookmark> bookmarks;
   final Book? book;
@@ -44,6 +46,7 @@ class ReaderDrawer extends StatefulWidget {
   const ReaderDrawer({
     super.key,
     required this.chapters,
+    this.isScanningChapters = false,
     required this.currentChapterIndex,
     required this.bookmarks,
     this.book,
@@ -386,7 +389,13 @@ class _ReaderDrawerState extends State<ReaderDrawer>
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildChapterList(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildChapterSummary(),
+                    Expanded(child: _buildChapterList()),
+                  ],
+                ),
                 _buildBookmarkList(),
                 _buildSearchTab(),
               ],
@@ -407,6 +416,40 @@ class _ReaderDrawerState extends State<ReaderDrawer>
     fontWeight: FontWeight.bold,
   );
   static const _wordCountStyle = TextStyle(fontSize: 11, color: Colors.grey);
+
+  Widget _buildChapterSummary() {
+    final chapters = widget.chapters;
+    final String summary;
+    if (widget.isScanningChapters) {
+      summary = '正在扫描 · 当前 ${chapters.length} 项';
+    } else if (chapters.isEmpty) {
+      summary = '章节目录 · 暂无章节';
+    } else if (chapters.every(
+      (chapter) => chapter is ChapterInfo && chapter.isFallback,
+    )) {
+      summary = '临时目录 · 共 ${chapters.length} 段';
+    } else {
+      final volumeCount = chapters
+          .where((chapter) => chapter.isVolume == true)
+          .length;
+      summary = volumeCount == 0
+          ? '章节目录 · 共 ${chapters.length} 项'
+          : '章节目录 · 共 ${chapters.length} 项（$volumeCount 卷）';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Tooltip(
+        message: '按当前目录条目统计，包含卷标题和拆分续段，不等同于原书章节数。',
+        child: Text(
+          summary,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
+        ),
+      ),
+    );
+  }
 
   /// 检查章节是否已缓存
   Future<bool> _isChapterCached(dynamic chapter) async {

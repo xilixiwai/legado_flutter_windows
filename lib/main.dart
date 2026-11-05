@@ -166,11 +166,19 @@ class PrivacySessionRoot extends StatefulWidget {
   const PrivacySessionRoot({
     required this.privacyMode,
     required this.startupWatch,
+    this.databaseFactoryForTesting,
+    this.progressFactoryForTesting,
+    this.dataScopeBuilderForTesting,
     super.key,
   });
 
   final PrivacyModeProvider privacyMode;
   final Stopwatch startupWatch;
+  // 测试替身只替换文件/数据库和页面展示，仍执行真实切换流程。
+  final AppDatabase Function(bool isPrivate)? databaseFactoryForTesting;
+  final TempProgressManager Function(bool isPrivate)? progressFactoryForTesting;
+  final Widget Function(AppDatabase, TempProgressManager)?
+      dataScopeBuilderForTesting;
 
   @override
   State<PrivacySessionRoot> createState() => _PrivacySessionRootState();
@@ -179,10 +187,13 @@ class PrivacySessionRoot extends StatefulWidget {
 class _PrivacySessionRootState extends State<PrivacySessionRoot> {
   late AppDatabase _database;
   late TtsProvider _ttsProvider;
+  late TempProgressManager _tempProgress;
   AppDatabase? _publicDatabase;
   AppDatabase? _privateDatabase;
   bool _usingPrivateDatabase = false;
-  bool _isSwitchingDatabase = false;
+  bool _isSwitchingDatabase = true;
+  bool _progressReady = false;
+  Object? _switchError;
   int _switchRevision = 0;
 
   @override
@@ -190,17 +201,13 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     super.initState();
     // 每次进程启动都固定从公共资料库开始。
     PathUtils.usePrivateStorage(false);
-    unawaited(
-      CloseDiagnostics.observe(
-        'startup_temp_load',
-        TempProgressManager().ensureLoaded(),
-      ),
-    );
-    _publicDatabase = AppDatabase();
+    _tempProgress = _progressForScope(false);
+    _publicDatabase =
+        widget.databaseFactoryForTesting?.call(false) ?? AppDatabase();
     _database = _publicDatabase!;
     _ttsProvider = TtsProvider(_database);
     widget.privacyMode.addListener(_handlePrivacyModeChanged);
-    _scheduleCacheCleanup(_database);
+    unawaited(_switchDatabase(false, _switchRevision));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       LogHelper.info(
         '[Startup] firstFrameMs=${widget.startupWatch.elapsedMilliseconds}',
@@ -228,8 +235,17 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     unawaited(_switchDatabase(targetPrivate, revision));
   }
 
+  TempProgressManager _progressForScope(bool isPrivate) =>
+      widget.progressFactoryForTesting?.call(isPrivate) ??
+      TempProgressManager(isPrivate: isPrivate);
+
   Future<void> _switchDatabase(bool usePrivateDatabase, int revision) async {
     try {
+      // 首次异步等待前标记切换，确保目录准备期间的反向请求也递增代次。
+      setState(() {
+        _isSwitchingDatabase = true;
+        _switchError = null;
+      });
       if (usePrivateDatabase) {
         await PathUtils.ensurePrivateDirectories();
       }
@@ -239,7 +255,6 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       // 清空，避免内存中的公共状态被私密会话复用，或反向泄露。
       _clearSourceSessionState();
       LogBuffer.clear();
-      setState(() => _isSwitchingDatabase = true);
 
       // 先让旧的页面树进入卸载流程。资料库不在模式切换时关闭：阅读页、
       // WebView 和平台插件可能仍有延迟回调，关闭旧 SQLite 会导致这些回调
@@ -247,11 +262,13 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || revision != _switchRevision) return;
 
-      PathUtils.usePrivateStorage(usePrivateDatabase);
-      // 临时进度文件按资料库作用域分文件，切换后先落盘旧作用域再加载新作用域。
-      unawaited(TempProgressManager().reloadForScope());
+      // 内存和保存路径固定属于各自实例。旧页面晚到的回调仍保存旧实例，
+      // 不需要清空旧状态；目标加载完成且代次有效后才一起提交全局作用域。
+      await _tempProgress.persistNow();
+      if (!mounted || revision != _switchRevision) return;
       final nextDatabase = usePrivateDatabase
-          ? (_privateDatabase ??= AppDatabase.atPath(PathUtils.privateDbPath))
+          ? (_privateDatabase ??= widget.databaseFactoryForTesting?.call(true) ??
+              AppDatabase.atPath(PathUtils.privateDbPath))
           : (_publicDatabase ??= AppDatabase());
       if (usePrivateDatabase) {
         // AppDatabase 走 LazyDatabase，构造时不碰磁盘；不在这里探一次，损坏或
@@ -260,8 +277,18 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       }
       if (!mounted || revision != _switchRevision) return;
 
+      final nextProgress = _progressForScope(usePrivateDatabase);
+      await CloseDiagnostics.observe(
+        _progressReady ? 'scope_temp_load' : 'startup_temp_load',
+        nextProgress.ensureLoaded(),
+      );
+      if (!mounted || revision != _switchRevision) return;
+
+      PathUtils.usePrivateStorage(usePrivateDatabase);
       setState(() {
         _database = nextDatabase;
+        _tempProgress = nextProgress;
+        _progressReady = true;
         _usingPrivateDatabase = usePrivateDatabase;
         _isSwitchingDatabase = false;
       });
@@ -270,14 +297,17 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     } catch (error, stackTrace) {
       LogHelper.error('切换隐私资料库失败', error: error, stackTrace: stackTrace);
       if (!mounted || revision != _switchRevision) return;
-      // 先复位切换标记，再回退解锁状态：否则 lock() 的通知会看到
-      // _isSwitchingDatabase 仍为 true，又发起一次反向切换。
-      setState(() => _isSwitchingDatabase = false);
-      if (usePrivateDatabase) {
-        // 缓存根目录也要跟着回退，否则阅读页会继续往私密缓存目录写文件。
-        PathUtils.usePrivateStorage(_usingPrivateDatabase);
-      }
-      if (usePrivateDatabase && widget.privacyMode.isPrivateMode) {
+      // 没有提交过目标作用域，无需回写路径或清空进度。已锁定时不得
+      // 重新展示旧私密页面；启动读取失败也保持阻挡，明确提示重试。
+      final mustBlock = !_progressReady ||
+          (_usingPrivateDatabase && !widget.privacyMode.isPrivateMode);
+      setState(() {
+        _isSwitchingDatabase = mustBlock;
+        _switchError = error;
+      });
+      if (usePrivateDatabase &&
+          !_usingPrivateDatabase &&
+          widget.privacyMode.isPrivateMode) {
         // 私密库没打开成功，provider 不能停在“已解锁”，否则界面会显示已开启
         // 隐私模式、书架上却是公共数据。
         widget.privacyMode.lock();
@@ -286,7 +316,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _appScaffoldMessengerKey.currentState?.showSnackBar(
           SnackBar(
-            content: Text('打开私密资料库失败，已保持在公共资料库：${_describeError(error)}'),
+            content: Text('切换资料库失败，原进度已保留：${_describeError(error)}'),
           ),
         );
       });
@@ -364,32 +394,52 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       child: ChangeNotifierProvider<TtsProvider>.value(
         value: _ttsProvider,
         child: _isSwitchingDatabase
-            ? const _DatabaseSwitchingApp()
-            : AppDataScope(
-                key: ValueKey('database-private-$_usingPrivateDatabase'),
-                database: _database,
-              ),
+            ? _DatabaseSwitchingApp(
+                error: _switchError,
+                onRetry: _handlePrivacyModeChanged,
+              )
+            : widget.dataScopeBuilderForTesting?.call(_database, _tempProgress) ??
+                AppDataScope(
+                  key: ValueKey('database-private-$_usingPrivateDatabase'),
+                  database: _database,
+                  tempProgress: _tempProgress,
+                ),
       ),
     );
   }
 }
 
 class _DatabaseSwitchingApp extends StatelessWidget {
-  const _DatabaseSwitchingApp();
+  const _DatabaseSwitchingApp({this.error, this.onRetry});
+  final Object? error;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: Scaffold(body: Center(child: CircularProgressIndicator())),
+      home: Scaffold(
+        body: Center(
+          child: error == null
+              ? const CircularProgressIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('临时进度或资料库读取/保存失败，原进度已保留'),
+                    TextButton(onPressed: onRetry, child: const Text('重试')),
+                  ],
+                ),
+        ),
+      ),
     );
   }
 }
 
 class AppDataScope extends StatelessWidget {
-  const AppDataScope({required this.database, super.key});
+  const AppDataScope({required this.database, this.tempProgress, super.key});
 
   final AppDatabase database;
+  final TempProgressManager? tempProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -400,7 +450,9 @@ class AppDataScope extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SearchProvider(database)),
         ChangeNotifierProvider(create: (_) => ChapterProvider(database)),
         ChangeNotifierProvider(create: (_) => BookDetailProvider(database)),
-        ChangeNotifierProvider(create: (_) => BookshelfProvider(database)),
+        ChangeNotifierProvider(
+          create: (_) => BookshelfProvider(database, tempProgress: tempProgress),
+        ),
         ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(database)),
         ChangeNotifierProvider(create: (_) => BookmarkProvider(database)),
         ChangeNotifierProvider(create: (_) => ReadingStatsProvider(database)),

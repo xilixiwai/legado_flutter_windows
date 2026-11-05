@@ -152,7 +152,7 @@ class _WindowCloseGuard with WindowListener {
         },
       );
       final tempSpan = CloseDiagnostics.start('temp_progress_wait');
-      final temp = TempProgressManager().persistNow();
+      final temp = TempProgressManager.persistAll();
       tempSpan.observe(temp);
       await temp.timeout(
         const Duration(seconds: 2),

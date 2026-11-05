@@ -22,6 +22,7 @@ enum BookshelfView { grid, list }
 
 class BookshelfProvider extends ChangeNotifier {
   final AppDatabase _database;
+  final TempProgressManager tempProgress;
   late final BookDao _bookDao;
   late final BookChapterDao _chapterDao;
   late final BookGroupDao _groupDao;
@@ -48,7 +49,8 @@ class BookshelfProvider extends ChangeNotifier {
   bool _isBookshelfVisible = false; // 书架页面是否可见
   bool _sortWasExplicitlySet = false;
 
-  BookshelfProvider(this._database) {
+  BookshelfProvider(this._database, {TempProgressManager? tempProgress})
+    : tempProgress = tempProgress ?? TempProgressManager() {
     _bookDao = BookDao(_database);
     _chapterDao = BookChapterDao(_database);
     _groupDao = BookGroupDao(_database);
@@ -245,12 +247,14 @@ class BookshelfProvider extends ChangeNotifier {
     } else {
       // 不在书架中，保存到临时进度
       unawaited(
-        TempProgressManager().saveProgress(
+        tempProgress.saveProgress(
           bookUrl,
           chapterIndex,
           chapterPos,
           chapterTitle,
-        ),
+        ).catchError((Object error) {
+          LogHelper.warning('[Bookshelf] 临时进度更新失败', error: error);
+        }),
       );
     }
   }
@@ -323,12 +327,14 @@ class BookshelfProvider extends ChangeNotifier {
       } else {
         // 不在书架中，保存到临时进度
         unawaited(
-          TempProgressManager().saveProgress(
+          tempProgress.saveProgress(
             bookUrl,
             chapterIndex,
             chapterPos,
             chapterTitle,
-          ),
+          ).catchError((Object error) {
+            LogHelper.warning('[Bookshelf] 临时进度更新失败', error: error);
+          }),
         );
         LogHelper.info('[Bookshelf] 临时保存进度: $bookUrl, 章节=$chapterIndex');
       }

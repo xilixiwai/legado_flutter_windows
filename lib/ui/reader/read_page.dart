@@ -48,7 +48,6 @@ import '../../model/chapter_preloader.dart';
 import '../../model/book_content.dart';
 import '../../model/web_service_reader_service.dart';
 import '../../loader/web_view_loader.dart';
-import '../../model/temp_progress_manager.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../model/content_processor.dart';
@@ -492,7 +491,7 @@ class _ReadPageState extends State<ReadPage> {
       final bookshelf = context.read<BookshelfProvider>();
       if (!bookshelf.hasBook(widget.book.bookUrl)) {
         // 不在书架中，从临时进度恢复
-        final tempProgress = TempProgressManager().getProgress(
+        final tempProgress = bookshelf.tempProgress.getProgress(
           widget.book.bookUrl,
         );
         if (tempProgress != null) {
@@ -2402,7 +2401,9 @@ class _ReadPageState extends State<ReadPage> {
       );
     }
     // 从临时进度恢复（不在书架中的书籍）
-    final tempProgress = TempProgressManager().getProgress(widget.book.bookUrl);
+    final tempProgress = _bookshelfProvider.tempProgress.getProgress(
+      widget.book.bookUrl,
+    );
     if (tempProgress != null &&
         _currentChapterIndex == (tempProgress['chapterIndex'] as int? ?? 0)) {
       return (tempProgress['chapterPos'] as int? ?? 0).clamp(

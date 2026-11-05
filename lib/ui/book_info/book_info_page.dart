@@ -40,6 +40,7 @@ class BookInfoPage extends StatefulWidget {
 }
 
 class _BookInfoPageState extends State<BookInfoPage> {
+  late final TempProgressManager _tempProgress;
   Book? _dbBook; // 从数据库读取的书籍（包含阅读进度）
   _LocalBookStats? _localBookStats;
   String? _loadingLocalStatsBookUrl;
@@ -47,6 +48,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
   @override
   void initState() {
     super.initState();
+    _tempProgress = context.read<BookshelfProvider>().tempProgress;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadBookData();
     });
@@ -111,7 +113,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
       LogHelper.info('[BookInfoPage] 数据库中无此书，检查临时进度');
 
       // 数据库中没有，检查是否有临时进度
-      final tempProgress = TempProgressManager().getProgress(url);
+      final tempProgress = _tempProgress.getProgress(url);
       if (tempProgress == null) return;
       final tempIndex = tempProgress['chapterIndex'] as int? ?? 0;
       final tempPos = tempProgress['chapterPos'] as int? ?? 0;
@@ -1286,7 +1288,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
       if (added && mounted) {
         // 迁移临时进度到数据库
         final bookUrl = provider.book?.bookUrl ?? '';
-        final tempProgress = TempProgressManager().getProgress(bookUrl);
+        final tempProgress = _tempProgress.getProgress(bookUrl);
         if (tempProgress != null) {
           final db = context.read<AppDatabase>();
           final bookDao = BookDao(db);
@@ -1297,7 +1299,8 @@ class _BookInfoPageState extends State<BookInfoPage> {
             tempProgress['chapterTitle'] as String?,
           );
           if (!mounted) return;
-          TempProgressManager().clear(bookUrl);
+          await _tempProgress.clear(bookUrl);
+          if (!mounted) return;
           LogHelper.info('[BookInfoPage] 临时进度已迁移到数据库: $bookUrl');
         }
 

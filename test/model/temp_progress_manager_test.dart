@@ -64,12 +64,18 @@ void main() {
       expect(File(filePath).existsSync(), isFalse);
     });
 
-    test('损坏的进度文件按空处理，不崩溃', () async {
+    test('损坏文件加载失败并保留原文件，修复后可重试', () async {
       File(filePath).writeAsStringSync('{not valid json');
-      await TempProgressManager().ensureLoaded();
+      await expectLater(
+        TempProgressManager().ensureLoaded(),
+        throwsFormatException,
+      );
 
       expect(TempProgressManager().hasProgress('anything'), isFalse);
-      // 损坏文件后正常保存恢复可用
+      await TempProgressManager().persistNow();
+      expect(File(filePath).readAsStringSync(), '{not valid json');
+      // 恢复有效文件后可以重试，不能自动覆盖读取失败的原文件。
+      File(filePath).writeAsStringSync('{}');
       await TempProgressManager().saveProgress('https://book/1', 3, 1);
       await TempProgressManager().persistNow();
       TempProgressManager().resetForTesting();

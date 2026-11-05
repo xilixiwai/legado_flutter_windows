@@ -71,8 +71,9 @@ version: MAJOR.MINOR.PATCH+BUILD
 | `data\legado_private.db` | 隐私模式资料库 |
 | `book_cache\` | 章节正文与封面缓存（`private\` 为隐私模式） |
 | `logs\` | 运行日志，含开发机的绝对路径 |
+| `data\temp_progress.json` / `data\temp_progress_private.json` | 公共 / 私密临时阅读进度 |
 
-同目录还有 `legado_overlay_poc.exe`（原生浮层实验产物，见 `docs/adr/ADR-0001`），与正式功能无关。
+同目录的 `legado_overlay_poc.exe` 是当前 LyricsOverlay 使用的伴生程序，CMake 将其作为运行目标安装，必须随包保留。根 `native_assets.json` 是含构建机绝对路径的旧中间产物，打包时排除；保留实际运行资源 `data/flutter_assets/NativeAssetsManifest.json`。
 
 直接压缩会把开发机的阅读记录和真实路径一起发出去。
 
@@ -82,6 +83,8 @@ version: MAJOR.MINOR.PATCH+BUILD
 flutter build windows --release
 pwsh -File scripts\package_release.ps1
 ```
+
+开发候选使用 `pwsh -File scripts\package_release.ps1 -OutputDir build/candidate`，未经用户确认不得写入正式版 `dist/`。隔离打包回归使用 `python scripts/test_package_release.py`，合成敏感数据仅写入临时目录，不污染真实 Release。
 
 产出 `dist\legado-windows-<版本>-x64.zip`，并打印 SHA256。脚本从产物目录复制副本再清理，不改动原目录，可反复运行。
 

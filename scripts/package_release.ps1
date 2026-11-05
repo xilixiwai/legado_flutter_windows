@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     flutter build windows 的输出目录会混入本机运行痕迹：应用把资料库建在
-    产物目录的 data\legado.db、日志写在 logs\，同目录还有一个与正式功能无关的
-    overlay 实验产物。直接压缩会把开发机的阅读记录、书源和绝对路径一起发出去。
+    产物目录的 data\legado.db、临时阅读进度和 logs\。
+    直接压缩会把开发机的阅读记录、书源和绝对路径一起发出去。
 
     本脚本从产物目录复制一份干净的副本再压缩，不改动原目录，因此可以反复运行。
 
@@ -64,20 +64,22 @@ if ($version -ne $pubspecVersion) {
 #   data\legado_private.db  隐私模式资料库
 #   book_cache\             章节正文与封面缓存（private\ 是隐私模式的）
 #   logs\                   运行日志，含开发机的绝对路径
-# 另外 legado_overlay_poc.exe 是原生浮层实验产物（见 docs/adr/ADR-0001），
-# 与正式功能无关；*.pdb 等是调试符号。
+# legado_overlay_poc.exe 是 LyricsOverlay 使用的运行依赖，必须保留。
+# 根 native_assets.json 是带构建机绝对路径的旧构建中间文件；实际运行使用
+# data/flutter_assets/NativeAssetsManifest.json，不排除该资源。
 $excludeFiles = @(
-    'legado_overlay_poc.exe'
+    'native_assets.json'
 )
 $excludeDirs = @(
     'logs',
     'book_cache'
 )
 $excludeExtensions = @('.pdb', '.lib', '.exp', '.ilk')
-# data\ 不能整个删（里面有 app.so、icudtl.dat、flutter_assets），只删库文件。
+# data\ 不能整个删（里面有 app.so、icudtl.dat、flutter_assets）。
 $excludeDataFiles = @(
     'legado.db', 'legado.db-wal', 'legado.db-shm',
-    'legado_private.db', 'legado_private.db-wal', 'legado_private.db-shm'
+    'legado_private.db', 'legado_private.db-wal', 'legado_private.db-shm',
+    'temp_progress.json', 'temp_progress_private.json'
 )
 
 $stageRoot = Join-Path ([System.IO.Path]::GetTempPath()) "legado-pkg-$([guid]::NewGuid().ToString('N').Substring(0,8))"
@@ -107,7 +109,7 @@ try {
         $target = Join-Path $stageDir "data\$dbFile"
         if (Test-Path $target) {
             Remove-Item $target -Force
-            Write-Host "  移除资料库 data\$dbFile（程序首次启动会自建）" -ForegroundColor DarkGray
+            Write-Host "  移除用户数据 data\$dbFile（程序首次启动会自建）" -ForegroundColor DarkGray
         }
     }
     Get-ChildItem -Path $stageDir -Recurse -File |
@@ -134,7 +136,7 @@ try {
     $leaks = @()
 
     $allowedTopLevel = @(
-        'legado_windows.exe', 'data', 'native_assets.json',
+        'legado_windows.exe', 'legado_overlay_poc.exe', 'data',
         'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'README.md'
     )
     Get-ChildItem -Path $stageDir | ForEach-Object {
@@ -143,8 +145,30 @@ try {
         $leaks += "顶层多出 $($_.Name)（不在分发白名单里）"
     }
 
+    # data 的直属项也必须是运行资源，未知用户文件不能跟着整个 data 目录放行。
+    Get-ChildItem -LiteralPath (Join-Path $stageDir 'data') | ForEach-Object {
+        if ($_.Name -in @('app.so', 'icudtl.dat', 'flutter_assets')) { return }
+        $leaks += "data 下多出 $($_.Name)（不在分发白名单里）"
+    }
+
+    $requiredFiles = @(
+        'legado_windows.exe', 'legado_overlay_poc.exe', 'flutter_windows.dll',
+        'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin',
+        'data\flutter_assets\FontManifest.json',
+        'data\flutter_assets\NativeAssetsManifest.json'
+    )
+    if ($Configuration -eq 'Release') { $requiredFiles += 'data\app.so' }
+    foreach ($required in $requiredFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $stageDir $required) -PathType Leaf)) {
+            throw "产物不完整，缺少运行文件 $required"
+        }
+    }
+
     # 任何形态的资料库、日志、缓存内容都不该在包里。
-    $strayPatterns = @('*.db', '*.db-wal', '*.db-shm', '*.log', '*.pdb')
+    $strayPatterns = @(
+        '*.db', '*.db-wal', '*.db-shm', '*.log', '*.pdb',
+        'temp_progress.json', 'temp_progress_private.json'
+    )
     $stray = Get-ChildItem -Path $stageDir -Recurse -File -Include $strayPatterns -ErrorAction SilentlyContinue
     foreach ($f in $stray) {
         $leaks += "残留数据文件 $($f.FullName.Substring($stageDir.Length + 1))"

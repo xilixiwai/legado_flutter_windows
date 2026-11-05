@@ -25,7 +25,7 @@ class EpubBookInfo {
 }
 
 class EpubParser extends BookFileParser {
-  static const int cacheVersion = 10;
+  static const int cacheVersion = 11;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
   @override
@@ -488,6 +488,7 @@ class EpubParser extends BookFileParser {
         if (xhtml == null) continue;
         final content = _htmlToPlainText(
           xhtml,
+          archive: package.archive,
           documentPath: path,
           images: images,
           styles: styles,
@@ -546,6 +547,7 @@ class EpubParser extends BookFileParser {
         xhtml,
         startId,
         endId,
+        archive: archive,
         documentPath: path,
         images: images,
         styles: styles,
@@ -597,6 +599,7 @@ class EpubParser extends BookFileParser {
       }
       final content = _htmlToPlainText(
         xhtml,
+        archive: package.archive,
         documentPath: item.path,
         images: images,
         styles: styles,
@@ -617,6 +620,7 @@ class EpubParser extends BookFileParser {
     String xhtml,
     String? startFragmentId,
     String? endFragmentId, {
+    required Archive archive,
     required String documentPath,
     required Map<String, _ExtractedImage> images,
     required _EpubStyleResolver styles,
@@ -679,6 +683,7 @@ class EpubParser extends BookFileParser {
           : '';
       return _htmlToPlainText(
         '<body$bodyAnchorAttribute>$html</body>',
+        archive: archive,
         documentPath: documentPath,
         images: images,
         styles: documentStyles,
@@ -687,6 +692,7 @@ class EpubParser extends BookFileParser {
       LogHelper.warning('[EPUB] fragment 正文截取失败，回退完整文档', error: e);
       return _htmlToPlainText(
         xhtml,
+        archive: archive,
         documentPath: documentPath,
         images: images,
         styles: styles.withDocumentStyles(xhtml),
@@ -714,6 +720,7 @@ class EpubParser extends BookFileParser {
 
   String _htmlToPlainText(
     String xhtml, {
+    required Archive archive,
     required String documentPath,
     required Map<String, _ExtractedImage> images,
     required _EpubStyleResolver styles,
@@ -841,6 +848,7 @@ class EpubParser extends BookFileParser {
             final target = _resolveInternalLinkTarget(
               documentPath,
               node.attributes['href'],
+              archive,
             );
             if (target != null) {
               appendText(
@@ -914,14 +922,25 @@ class EpubParser extends BookFileParser {
         );
   }
 
-  String? _resolveInternalLinkTarget(String basePath, String? href) {
+  String? _resolveInternalLinkTarget(
+    String basePath,
+    String? href,
+    Archive archive,
+  ) {
     if (href == null || href.trim().isEmpty) return null;
     final decoded = _decodeHref(href.trim());
     if (decoded.contains('://') || decoded.startsWith('mailto:')) return null;
     final target = _resolveTarget(basePath, decoded);
     final fragment = target.fragmentId;
     if (fragment == null || fragment.isEmpty) return null;
-    return '${target.path}#$fragment';
+    var path = target.path;
+    // 实际 EPUB 存在正文 href 写 .html、包内却只有同名 .xhtml 的情况。
+    // 只在原文件缺失时兼容同目录的确切文件，不合并两种扩展名的锚点。
+    if (path.endsWith('.html') && archive.findFile(path) == null) {
+      final xhtmlPath = '${path.substring(0, path.length - 5)}.xhtml';
+      if (archive.findFile(xhtmlPath)?.isFile == true) path = xhtmlPath;
+    }
+    return '$path#$fragment';
   }
 
   String _removeDuplicateLeadingTitle(String content, String title) {

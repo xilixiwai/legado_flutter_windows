@@ -1,5 +1,19 @@
 # EPUB 正文编号跳转调查
 
+## 1.0.74+170 修复及重新验证（2026-11-05）
+
+从 `3d3dc699` / 1.0.73+169 重新检查：同一本书文件大小及 SHA256 与下文一致，公共书架记录仍指向该文件。21:55 的新增运行日志再次出现 `part0023.html#m1/m2` 点击进入 ReadPage、目标章节为 null，故不是用任意样本代替用户故障。只读 ZIP 检查确认 OPF 为 `OEBPS/content.opf`，manifest 37 项、spine 27 项；本次统计包含书内目录，共 197 个带 fragment 的内部链接，全部为不存在的 `.html`，同目录同名 `.xhtml` 和锚点均存在。此前排除书内目录后的 132 项是不同统计口径。
+
+实际示例：`OEBPS/Text/part0023.xhtml` 中 `href="../Text/part0023.html#m1"`、`#m2` 和返回 `#w1/#w2`；包内只有 `OEBPS/Text/part0023.xhtml`。文件名主体、大小写、相对路径和 fragment 均对应，样本目标没有空格或百分号编码差异。因此已证实故障在文档目标不一致及其锚点匹配，已排除此处点击丢失、目标锚点缺失、A1/A2 新引入回归的解释。未发现另一个需要猜测修复的原因。
+
+生产修改限于 `EpubParser`：将本次解析的 Archive 显式传给 HTML 链接处理；仅原 `.html` 文件不存在、同目录同主体 `.xhtml` 是文件时替换目标。原文件存在时绝不回退，fragment 仍由现有精确匹配处理；替代文件缺少锚点继续返回未找到，不增加文档解析或模糊扫描。该实现比之前建议的提前扫描全部锚点更小，没有增加持久状态。缓存版本从 10 升至 11；ReadPage 既有 `isCacheValid → _quickInitInIsolate → saveChaptersToDb` 初始化会重新生成正文及其章节偏移，无须改阅读页或重新导入。
+
+新增 10 项合成结构回归，不含原书正文；覆盖 TOC/spine、同章及跨文档、name 返回锚点、html/xhtml 同存、精确文件缺锚点、不同目录、fragment 大小写、编码路径和旧缓存失效。定位成功后进一步使用 PageProvider 验证分页保留对应锚点。针对性 36 项通过；只读真实书探针另外 1 项通过，对 197 个链接逐一验证解析目标、章节切片和分页锚点，原 EPUB 哈希前后相同。全量 1327 通过 / 5 跳过（3 个外部真实书源、性能基准、Web Service 环境），lib 静态分析 0 issue，主工作区 Windows Release 构建成功。
+
+证据位于 `build/epub-qa/evidence/`：`actual-epub-structure.json`、`actual-epub-regression.json`、`actual-and-new.log`、`full-tests.log`、`analyze.log`、`release-build.log`。测试使用逐文件核对的隔离源码、内存数据库；真实 EPUB 只作为只读输入，输出缓存仅在隔离目录。本轮未再启动真实书架或操作真实数据库。新增代码的完整 ReadPage GUI 点击及旧数据库自动重建后的真人阅读仍需验收，服务/分页测试不等同于完成实机点击验证。
+
+候选为 `build/candidate/legado-windows-1.0.74-170-x64.zip`，19,745,550 字节，SHA256 `b48b7a9e5568d41aa445017392e9f87c7029daa10224b83756afe06f69e4368e`；完整 35 文件及哈希见相邻 manifest。原调查提交 `387e78a` 保留，本次兼容修复独立提交；下面保留此前调查时的原始状态。
+
 ## 结论与真实复现
 
 在统一后的根目录 BAT 运行版 `1.0.72+168` 上，已复现用户指定书架第一本《大数据时代：生活、工作与思维的大变革》的正文脚注编号不跳转。书文件 SHA256 为 `98fb6c011cb114a0dfd5910276322f4b982cca55490e05c333756832531d8799`，608,203 字节。文件仅只读检查，未复制进 Git，未修改原 EPUB。

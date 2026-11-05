@@ -250,6 +250,7 @@ class PageProvider {
     );
     var currentLines = <TextLine>[];
     var currentAnchorIds = <String>{};
+    var currentAnchorLines = <String, int>{};
     var currentHeight = 0.0;
     var pageIndex = 0;
 
@@ -311,16 +312,21 @@ class PageProvider {
               pageHeight: pageHeight,
               pageWidth: pageWidth,
               anchorIds: Set<String>.from(currentAnchorIds),
+              anchorLineIndices: Map<String, int>.from(currentAnchorLines),
             ),
           );
           pageIndex++;
           currentLines.clear();
           currentAnchorIds = <String>{};
+          currentAnchorLines = <String, int>{};
           currentHeight = 0;
         }
 
         if (line == paragraphLines.first && paragraph.anchorIds.isNotEmpty) {
           currentAnchorIds.addAll(paragraph.anchorIds);
+          for (final anchor in paragraph.anchorIds) {
+            currentAnchorLines.putIfAbsent(anchor, () => currentLines.length);
+          }
         }
         currentLines.add(line);
         currentHeight += line.lineHeight + line.topSpacing;
@@ -341,6 +347,7 @@ class PageProvider {
           pageHeight: pageHeight,
           pageWidth: pageWidth,
           anchorIds: Set<String>.from(currentAnchorIds),
+          anchorLineIndices: Map<String, int>.from(currentAnchorLines),
         ),
       );
     }

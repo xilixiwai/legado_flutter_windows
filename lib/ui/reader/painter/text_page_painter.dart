@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../page_entities/read_config.dart';
@@ -75,6 +76,7 @@ class TextPagePainter extends CustomPainter {
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
   final int searchHighlightVersion;
+  final ValueListenable<String?>? epubLinkHighlight;
   final int pageStartOffset;
   final bool drawBackground;
   final bool drawContent;
@@ -94,11 +96,12 @@ class TextPagePainter extends CustomPainter {
     this.searchHitStartOffset,
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
+    this.epubLinkHighlight,
     this.pageStartOffset = 0,
     this.drawBackground = true,
     this.drawContent = true,
     this.inlineImages = const {},
-  });
+  }) : super(repaint: epubLinkHighlight);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -146,11 +149,27 @@ class TextPagePainter extends CustomPainter {
 
   void _drawPageContent(Canvas canvas, Size size) {
     var currentY = config.pagePaddingVertical;
+    final target = epubLinkHighlight?.value;
+    final anchorLine = target == null ? null : page.anchorLineForTarget(target);
+    var highlightParagraph = false;
 
     for (var i = 0; i < page.lines.length; i++) {
       final line = page.lines[i];
       currentY += line.topSpacing;
+      if (i == anchorLine) highlightParagraph = true;
+      if (highlightParagraph) {
+        canvas.drawRect(
+          Rect.fromLTWH(
+            config.pagePaddingHorizontal,
+            currentY,
+            size.width - config.pagePaddingHorizontal * 2,
+            line.lineHeight,
+          ),
+          Paint()..color = Colors.orange.withValues(alpha: 0.3),
+        );
+      }
       _drawLine(canvas, line, currentY, size.width, i == currentLineIndex);
+      if (line.isParagraphEnd) highlightParagraph = false;
       currentY += line.lineHeight;
     }
   }
@@ -744,6 +763,7 @@ class TextPagePainter extends CustomPainter {
         oldDelegate.searchHitStartOffset != searchHitStartOffset ||
         oldDelegate.searchHitEndOffset != searchHitEndOffset ||
         oldDelegate.searchHighlightVersion != searchHighlightVersion ||
+        oldDelegate.epubLinkHighlight != epubLinkHighlight ||
         oldDelegate.pageStartOffset != pageStartOffset ||
         oldDelegate.drawBackground != drawBackground ||
         oldDelegate.drawContent != drawContent;

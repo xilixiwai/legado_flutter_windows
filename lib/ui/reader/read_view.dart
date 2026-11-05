@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -72,6 +73,7 @@ class ReadView extends StatefulWidget {
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
   final int searchHighlightVersion;
+  final ValueListenable<String?>? epubLinkHighlight;
 
   /// 当前页在章节内容中的起始偏移
   final int pageStartOffset;
@@ -103,6 +105,7 @@ class ReadView extends StatefulWidget {
     this.searchHitStartOffset,
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
+    this.epubLinkHighlight,
     this.pageStartOffset = 0,
   });
 
@@ -161,6 +164,7 @@ class _ReadViewState extends State<ReadView>
   @override
   void initState() {
     super.initState();
+    widget.epubLinkHighlight?.addListener(_revealEpubLinkHighlight);
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 380),
@@ -171,12 +175,16 @@ class _ReadViewState extends State<ReadView>
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_prepareIdleScrollPages());
+      if (mounted) {
+        unawaited(_prepareIdleScrollPages());
+        _revealEpubLinkHighlight();
+      }
     });
   }
 
   @override
   void dispose() {
+    widget.epubLinkHighlight?.removeListener(_revealEpubLinkHighlight);
     _animController?.dispose();
     super.dispose();
   }
@@ -184,6 +192,10 @@ class _ReadViewState extends State<ReadView>
   @override
   void didUpdateWidget(covariant ReadView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.epubLinkHighlight != widget.epubLinkHighlight) {
+      oldWidget.epubLinkHighlight?.removeListener(_revealEpubLinkHighlight);
+      widget.epubLinkHighlight?.addListener(_revealEpubLinkHighlight);
+    }
     if (oldWidget.page != widget.page ||
         oldWidget.flipStyle != widget.flipStyle) {
       _resetScrollPreview();
@@ -222,6 +234,46 @@ class _ReadViewState extends State<ReadView>
     } catch (error) {
       LogHelper.warning('[滚动] 静止页预览失败', error: error);
     }
+  }
+
+  void _revealEpubLinkHighlight() {
+    if (!mounted ||
+        widget.flipStyle != PageFlipStyle.scroll ||
+        _scrollPreviewPage == null ||
+        _scrollVisualOffset == 0) {
+      return;
+    }
+    final target = widget.epubLinkHighlight?.value;
+    if (target == null) return;
+    final lineIndex = widget.page.anchorLineForTarget(target);
+    final box = context.findRenderObject() as RenderBox?;
+    if (lineIndex == null || box == null || !box.hasSize) return;
+
+    var top = widget.config.pagePaddingVertical;
+    for (var i = 0; i < lineIndex; i++) {
+      top += widget.page.lines[i].topSpacing + widget.page.lines[i].lineHeight;
+    }
+    final line = widget.page.lines[lineIndex];
+    top += line.topSpacing;
+    final visibleTop = top - _scrollVisualOffset;
+    final visibleBottom = visibleTop + line.lineHeight;
+    // 已可见的目标不动；仅恢复被连续滚动裁出视口的锚点首行。
+    if (visibleTop >= 0 && visibleBottom <= box.size.height) return;
+    final padding = widget.config.pagePaddingVertical;
+    final offset = visibleTop < 0
+        ? top - padding
+        : top + line.lineHeight - (box.size.height - padding);
+    final adjusted = offset
+        .clamp(
+          _scrollVisualOffset < 0 ? _scrollVisualOffset : 0.0,
+          _scrollVisualOffset > 0 ? _scrollVisualOffset : 0.0,
+        )
+        .toDouble();
+    if (adjusted == _scrollVisualOffset) return;
+    setState(() {
+      _scrollVisualOffset = adjusted;
+      if (adjusted == 0) _resetScrollPreview();
+    });
   }
 
   @override
@@ -964,6 +1016,7 @@ class _ReadViewState extends State<ReadView>
             : null,
         selectionOnPreviewPage: _selectionOnScrollPreviewPage,
         searchHighlightVersion: widget.searchHighlightVersion,
+        epubLinkHighlight: widget.epubLinkHighlight,
       );
     }
 
@@ -1002,6 +1055,7 @@ class _ReadViewState extends State<ReadView>
               ? Colors.blue.withValues(alpha: 0.3)
               : null,
           searchHighlightVersion: widget.searchHighlightVersion,
+          epubLinkHighlight: widget.epubLinkHighlight,
         );
       }
     }
@@ -1029,6 +1083,7 @@ class _ReadViewState extends State<ReadView>
             ? Colors.blue.withValues(alpha: 0.3)
             : null,
         searchHighlightVersion: widget.searchHighlightVersion,
+        epubLinkHighlight: widget.epubLinkHighlight,
       );
     }
     return TextPagePainter(
@@ -1041,6 +1096,7 @@ class _ReadViewState extends State<ReadView>
       searchHitStartOffset: widget.searchHitStartOffset,
       searchHitEndOffset: widget.searchHitEndOffset,
       searchHighlightVersion: widget.searchHighlightVersion,
+      epubLinkHighlight: widget.epubLinkHighlight,
       pageStartOffset: widget.pageStartOffset,
       selectionStartLine: _selStartLine,
       selectionStartChar: _selStartChar,
@@ -1221,6 +1277,7 @@ class _ScrollPreviewPainter extends CustomPainter {
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
   final int searchHighlightVersion;
+  final ValueListenable<String?>? epubLinkHighlight;
   final int pageStartOffset;
   final bool selectionOnPreviewPage;
 
@@ -1243,9 +1300,10 @@ class _ScrollPreviewPainter extends CustomPainter {
     this.searchHitStartOffset,
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
+    this.epubLinkHighlight,
     this.pageStartOffset = 0,
     this.selectionOnPreviewPage = false,
-  });
+  }) : super(repaint: epubLinkHighlight);
 
   TextPagePainter _makePainter(
     TextPage page, {
@@ -1266,6 +1324,7 @@ class _ScrollPreviewPainter extends CustomPainter {
       searchHitStartOffset: searchHitStartOffset,
       searchHitEndOffset: searchHitEndOffset,
       searchHighlightVersion: searchHighlightVersion,
+      epubLinkHighlight: epubLinkHighlight,
       pageStartOffset: pageStartOffset,
       selectionStartLine: includeSelection ? selectionStartLine : null,
       selectionStartChar: includeSelection ? selectionStartChar : null,
@@ -1359,6 +1418,7 @@ class _ScrollPreviewPainter extends CustomPainter {
         oldDelegate.searchHitStartOffset != searchHitStartOffset ||
         oldDelegate.searchHitEndOffset != searchHitEndOffset ||
         oldDelegate.searchHighlightVersion != searchHighlightVersion ||
+        oldDelegate.epubLinkHighlight != epubLinkHighlight ||
         oldDelegate.pageStartOffset != pageStartOffset ||
         oldDelegate.selectionOnPreviewPage != selectionOnPreviewPage;
   }
@@ -1383,6 +1443,7 @@ class _AnimationPainter extends CustomPainter {
   final int? searchHitStartOffset;
   final int? searchHitEndOffset;
   final int searchHighlightVersion;
+  final ValueListenable<String?>? epubLinkHighlight;
   final int pageStartOffset;
 
   _AnimationPainter({
@@ -1404,8 +1465,9 @@ class _AnimationPainter extends CustomPainter {
     this.searchHitStartOffset,
     this.searchHitEndOffset,
     this.searchHighlightVersion = 0,
+    this.epubLinkHighlight,
     this.pageStartOffset = 0,
-  }) : super(repaint: animation);
+  }) : super(repaint: Listenable.merge([animation, epubLinkHighlight]));
 
   double get progress => animation.value;
 
@@ -1420,6 +1482,7 @@ class _AnimationPainter extends CustomPainter {
       searchHitStartOffset: searchHitStartOffset,
       searchHitEndOffset: searchHitEndOffset,
       searchHighlightVersion: searchHighlightVersion,
+      epubLinkHighlight: epubLinkHighlight,
       pageStartOffset: pageStartOffset,
       selectionStartLine: selectionStartLine,
       selectionStartChar: selectionStartChar,
@@ -1710,6 +1773,7 @@ class _AnimationPainter extends CustomPainter {
         oldDelegate.searchHitStartOffset != searchHitStartOffset ||
         oldDelegate.searchHitEndOffset != searchHitEndOffset ||
         oldDelegate.searchHighlightVersion != searchHighlightVersion ||
+        oldDelegate.epubLinkHighlight != epubLinkHighlight ||
         oldDelegate.pageStartOffset != pageStartOffset;
   }
 }

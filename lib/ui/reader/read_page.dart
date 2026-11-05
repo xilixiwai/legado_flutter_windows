@@ -447,6 +447,10 @@ class _ReadPageState extends State<ReadPage> {
   SearchSession? _searchSession; // 搜索会话（集中管理搜索状态）
   OverlayEntry? _activeHighlightOverlay;
   int _searchHighlightVersion = 0;
+  final ValueNotifier<String?> _epubLinkHighlight = ValueNotifier(null);
+  Timer? _epubLinkHighlightTimer;
+  int _epubLinkRequest = 0;
+
   /// 朗读位置 → 页码的换算与缓存。见 `tts_page_tracker.dart`。
   final TtsPageTracker _ttsTracker = TtsPageTracker();
 
@@ -599,6 +603,9 @@ class _ReadPageState extends State<ReadPage> {
 
   @override
   void dispose() {
+    _epubLinkRequest++;
+    _epubLinkHighlightTimer?.cancel();
+    _epubLinkHighlight.dispose();
     LogHelper.debug(
       '[Reader] dispose 开始: 章节=$_currentChapterIndex, 页=$_currentPageIndex',
     );
@@ -2920,6 +2927,7 @@ class _ReadPageState extends State<ReadPage> {
       onToggleMenu: _toggleMenu,
       onUserInteraction: _pausePreloadingForInteraction,
       onLinkTap: _handleEpubLinkTap,
+      epubLinkHighlight: _epubLinkHighlight,
       searchKeyword: _currentSearchKeyword.isNotEmpty
           ? _currentSearchKeyword
           : null,
@@ -2955,6 +2963,17 @@ class _ReadPageState extends State<ReadPage> {
 
   Future<void> _handleEpubLinkTap(String target) async {
     if (_isLoading || _pages.isEmpty || !_isLocalEpubBook) return;
+    final request = ++_epubLinkRequest;
+    final sourceChapter = _currentChapterIndex;
+    final sourcePage = _currentPageIndex;
+    final sourceLoadGeneration = _chapterLoadGeneration;
+    _clearEpubLinkHighlight();
+    bool isSourceActive() =>
+        mounted &&
+        request == _epubLinkRequest &&
+        sourceChapter == _currentChapterIndex &&
+        sourcePage == _currentPageIndex &&
+        sourceLoadGeneration == _chapterLoadGeneration;
 
     LogHelper.info(
       '[EPUB-LINK] tap target=$target currentChapter=$_currentChapterIndex '
@@ -2970,7 +2989,7 @@ class _ReadPageState extends State<ReadPage> {
     final targetPage = _findEpubAnchorPage(target);
     if (targetPage != null) {
       LogHelper.info('[EPUB-LINK] 当前章节命中目标页: target=$target page=$targetPage');
-      _jumpToEpubAnchorPage(targetPage);
+      _jumpToEpubAnchorPage(targetPage, target);
       return;
     }
 
@@ -2985,6 +3004,7 @@ class _ReadPageState extends State<ReadPage> {
       _chapters,
       marker,
     );
+    if (!isSourceActive()) return;
 
     LogHelper.info(
       '[EPUB-LINK] 目标章节查找: target=$target marker=$marker '
@@ -2998,12 +3018,17 @@ class _ReadPageState extends State<ReadPage> {
 
     if (targetChapterIndex != _currentChapterIndex) {
       await _saveCurrentPosition();
-      if (!mounted) return;
+      if (!isSourceActive()) return;
       setState(() {
         _currentChapterIndex = targetChapterIndex;
       });
       await _loadChapterContent();
-      if (!mounted) return;
+      if (!mounted ||
+          request != _epubLinkRequest ||
+          _currentChapterIndex != targetChapterIndex ||
+          _isLoading) {
+        return;
+      }
     }
 
     final loadedTargetPage = _findEpubAnchorPage(target);
@@ -3024,7 +3049,7 @@ class _ReadPageState extends State<ReadPage> {
       LogHelper.warning('[EPUB] 锚点章节已加载但分页定位失败: $target');
       return;
     }
-    _jumpToEpubAnchorPage(loadedTargetPage);
+    _jumpToEpubAnchorPage(loadedTargetPage, target);
   }
 
   int? _findEpubAnchorPage(String target) {
@@ -3038,12 +3063,26 @@ class _ReadPageState extends State<ReadPage> {
     return null;
   }
 
-  void _jumpToEpubAnchorPage(int pageIndex) {
+  void _clearEpubLinkHighlight() {
+    _epubLinkHighlightTimer?.cancel();
+    _epubLinkHighlightTimer = null;
+    _epubLinkHighlight.value = null;
+  }
+
+  void _jumpToEpubAnchorPage(int pageIndex, String target) {
     if (!mounted || pageIndex < 0 || pageIndex >= _pages.length) return;
     setState(() {
       _currentPageIndex = pageIndex;
       _updateBookmarkState();
     });
+    // 只有既有定位流程确认成功才反馈；到期只重绘正文，不重建整个阅读页。
+    if (_pages[pageIndex].anchorLineForTarget(target) != null) {
+      _epubLinkHighlight.value = target;
+      _epubLinkHighlightTimer = Timer(
+        const Duration(seconds: 2),
+        _clearEpubLinkHighlight,
+      );
+    }
     _countPageWords();
     unawaited(_saveCurrentPosition());
   }

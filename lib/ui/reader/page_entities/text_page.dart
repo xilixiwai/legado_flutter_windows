@@ -1,4 +1,5 @@
 import 'text_line.dart';
+import '../../../model/local_book/epub_content_marker.dart';
 
 class TextPage {
   final List<TextLine> lines;
@@ -10,6 +11,9 @@ class TextPage {
   final double pageWidth;
   final Set<String> anchorIds;
 
+  /// 锚点所属段落在本页的首行；仅为绘制定位，不改变分页和正文偏移。
+  final Map<String, int> anchorLineIndices;
+
   const TextPage({
     required this.lines,
     required this.pageIndex,
@@ -19,11 +23,23 @@ class TextPage {
     this.pageHeight = 0,
     this.pageWidth = 0,
     this.anchorIds = const {},
+    this.anchorLineIndices = const {},
   });
 
   int get lineCount => lines.length;
 
   bool get isEmpty => lines.isEmpty;
+
+  int? anchorLineForTarget(String target) {
+    for (final entry in anchorLineIndices.entries) {
+      if (EpubAnchorMarker.matchesTarget(entry.key, target) &&
+          entry.value >= 0 &&
+          entry.value < lines.length) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
 
   String get pageText => lines.map((l) => l.lineText).join('\n');
 
@@ -41,6 +57,7 @@ class TextPage {
     double? pageHeight,
     double? pageWidth,
     Set<String>? anchorIds,
+    Map<String, int>? anchorLineIndices,
   }) {
     return TextPage(
       lines: lines ?? this.lines,
@@ -51,6 +68,7 @@ class TextPage {
       pageHeight: pageHeight ?? this.pageHeight,
       pageWidth: pageWidth ?? this.pageWidth,
       anchorIds: anchorIds ?? this.anchorIds,
+      anchorLineIndices: anchorLineIndices ?? this.anchorLineIndices,
     );
   }
 

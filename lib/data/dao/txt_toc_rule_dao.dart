@@ -59,7 +59,18 @@ class TxtTocRuleDao extends DatabaseAccessor<AppDatabase> with _$TxtTocRuleDaoMi
 
   Future<int> insertTxtTocRule(TxtTocRulesCompanion rule) => into(txtTocRules).insert(rule);
 
-  Future<bool> updateTxtTocRule(TxtTocRulesCompanion rule) => update(txtTocRules).replace(rule);
+  /// 按编辑前的名称更新；重命名冲突或写入失败时保留原记录。
+  Future<void> updateTxtTocRule(
+    String originalName,
+    TxtTocRulesCompanion rule,
+  ) => transaction(() async {
+    final affected = await (update(txtTocRules)
+          ..where((t) => t.name.equals(originalName)))
+        .write(rule);
+    if (affected != 1) {
+      throw StateError('规则更新失败，请重新加载后重试');
+    }
+  });
 
   Future<int> deleteTxtTocRule(String name) =>
       (delete(txtTocRules)..where((t) => t.name.equals(name))).go();

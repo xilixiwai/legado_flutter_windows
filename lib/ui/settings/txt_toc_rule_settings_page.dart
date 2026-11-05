@@ -128,22 +128,20 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
         }
       }
 
-      // 如果名称已变更，删除旧记录
-      if (originalName != null && originalName != name) {
-        await dao.deleteTxtTocRule(originalName);
-      }
-
-      await dao.insertTxtTocRule(
-        TxtTocRulesCompanion(
-          name: Value(name),
-          rule: Value(rule),
-          isEnabled: Value(isEnabled),
-          scope: Value(scope),
-          sourceId: Value(sourceId),
-          example: Value(example),
-          serialNumber: Value(serialNumber),
-        ),
+      final savedRule = TxtTocRulesCompanion(
+        name: Value(name),
+        rule: Value(rule),
+        isEnabled: Value(isEnabled),
+        scope: Value(scope),
+        sourceId: Value(sourceId),
+        example: Value(example),
+        serialNumber: Value(serialNumber),
       );
+      if (originalName == null) {
+        await dao.insertTxtTocRule(savedRule);
+      } else {
+        await dao.updateTxtTocRule(originalName, savedRule);
+      }
 
       await _loadRules();
     } catch (e) {
@@ -729,7 +727,7 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
       name,
       rule,
       _isEnabled,
-      null,
+      widget.existing?.scope,
       widget.existing?.sourceId,
       _testController.text.trim().isNotEmpty ? _testController.text.trim() : null,
       int.tryParse(_serialController.text.trim()) ?? widget.existing?.serialNumber ?? 0,

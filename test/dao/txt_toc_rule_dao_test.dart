@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:drift/drift.dart' hide isNotNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/data/dao/txt_toc_rule_dao.dart';
@@ -106,6 +106,158 @@ void main() {
 
       final all = await dao.getAllTxtTocRules();
       expect(all.isEmpty, true);
+    });
+  });
+
+  group('规则编辑原子保存', () {
+    Future<void> seed() async {
+      await dao.insertTxtTocRule(
+        TxtTocRulesCompanion.insert(
+          name: 'A',
+          rule: const Value('^A'),
+          scope: const Value('isolated-scope'),
+          sourceId: const Value(42),
+          example: const Value('原说明样例'),
+          serialNumber: const Value(7),
+        ),
+      );
+      await dao.insertTxtTocRule(createTxtTocRule(name: 'B', rule: '^B'));
+    }
+
+    test('同名更新正文、样例和启用状态，保留未编辑属性', () async {
+      await seed();
+      final before = (await dao.getTxtTocRuleByName('A'))!;
+      await dao.updateTxtTocRule(
+        'A',
+        const TxtTocRulesCompanion(
+          rule: Value('^New'),
+          example: Value('新说明样例'),
+          isEnabled: Value(false),
+        ),
+      );
+      expect(
+        await dao.getTxtTocRuleByName('A'),
+        before.copyWith(
+          rule: const Value('^New'),
+          example: const Value('新说明样例'),
+          isEnabled: false,
+        ),
+      );
+      expect((await dao.getAllTxtTocRules()).length, 2);
+    });
+
+    test('重命名更新原行，保留行身份及其他属性', () async {
+      await seed();
+      final before = (await dao.getTxtTocRuleByName('A'))!;
+      final identity = await db.customSelect(
+        "SELECT rowid FROM txt_toc_rules WHERE name = 'A'",
+      ).getSingle();
+      await dao.updateTxtTocRule(
+        'A',
+        const TxtTocRulesCompanion(name: Value('Z')),
+      );
+      expect(await dao.getTxtTocRuleByName('A'), isNull);
+      expect(await dao.getTxtTocRuleByName('Z'), before.copyWith(name: 'Z'));
+      final renamedIdentity = await db.customSelect(
+        "SELECT rowid FROM txt_toc_rules WHERE name = 'Z'",
+      ).getSingle();
+      expect(renamedIdentity.read<int>('rowid'), identity.read<int>('rowid'));
+    });
+
+    test('重命名冲突保留双方完整记录', () async {
+      await seed();
+      final before = await dao.getAllTxtTocRules();
+      await expectLater(
+        dao.updateTxtTocRule(
+          'A',
+          const TxtTocRulesCompanion(name: Value('B'), rule: Value('^New')),
+        ),
+        throwsA(isA<Exception>()),
+      );
+      expect(await dao.getAllTxtTocRules(), before);
+    });
+
+    test('写入后触发数据库失败，事务回滚原行及附带更新', () async {
+      await seed();
+      final before = await dao.getAllTxtTocRules();
+      await db.customStatement('''
+        CREATE TRIGGER fail_edit AFTER UPDATE ON txt_toc_rules
+        WHEN OLD.name = 'A' BEGIN
+          UPDATE txt_toc_rules SET rule = 'changed' WHERE name = 'B';
+          SELECT RAISE(FAIL, 'isolated edit failure');
+        END
+      ''');
+      await expectLater(
+        dao.updateTxtTocRule(
+          'A',
+          const TxtTocRulesCompanion(name: Value('Z'), rule: Value('^New')),
+        ),
+        throwsA(isA<Exception>()),
+      );
+      expect(await dao.getAllTxtTocRules(), before);
+    });
+
+    test('原规则已不存在时明确失败，不重新新增', () async {
+      await seed();
+      final before = await dao.getAllTxtTocRules();
+      await expectLater(
+        dao.updateTxtTocRule(
+          'missing',
+          const TxtTocRulesCompanion(name: Value('Z'), rule: Value('^New')),
+        ),
+        throwsStateError,
+      );
+      expect(await dao.getAllTxtTocRules(), before);
+    });
+
+    test('数据库忽略更新时明确失败，保留原记录', () async {
+      await seed();
+      final before = await dao.getAllTxtTocRules();
+      await db.customStatement('''
+        CREATE TRIGGER ignore_edit BEFORE UPDATE ON txt_toc_rules
+        WHEN OLD.name = 'A' BEGIN SELECT RAISE(IGNORE); END
+      ''');
+      await expectLater(
+        dao.updateTxtTocRule(
+          'A',
+          const TxtTocRulesCompanion(rule: Value('^New')),
+        ),
+        throwsStateError,
+      );
+      expect(await dao.getAllTxtTocRules(), before);
+    });
+
+    test('排序后编辑和重命名，关闭重开文件库仍保留内容及优先顺序', () async {
+      final directory = await Directory.systemTemp.createTemp('toc-edit-');
+      final file = File('${directory.path}/isolated.db');
+      AppDatabase? fileDb;
+      try {
+        fileDb = AppDatabase.forTesting(NativeDatabase(file));
+        final writer = TxtTocRuleDao(fileDb);
+        await writer.importTxtTocRules([
+          for (final name in ['A', 'B', 'C'])
+            TxtTocRulesCompanion.insert(name: name, rule: Value('^$name')),
+        ]);
+        await writer.saveOrder(['C', 'A', 'B']);
+        await writer.updateTxtTocRule(
+          'C',
+          const TxtTocRulesCompanion(name: Value('Z'), rule: Value('^New')),
+        );
+        final saved = await writer.getAllTxtTocRules();
+        await fileDb.close();
+        fileDb = null;
+        fileDb = AppDatabase.forTesting(NativeDatabase(file));
+        final reopened = TxtTocRuleDao(fileDb);
+        expect(await reopened.getAllTxtTocRules(), saved);
+        expect((await reopened.getEnabledTxtTocRules()).map((r) => r.name), [
+          'Z', 'A', 'B',
+        ]);
+        expect(saved.first.rule, '^New');
+        expect(saved.map((r) => r.serialNumber), [0, 1, 2]);
+      } finally {
+        await fileDb?.close();
+        await directory.delete(recursive: true);
+      }
     });
   });
 

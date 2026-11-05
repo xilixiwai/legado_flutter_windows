@@ -42,6 +42,8 @@
 
 19:58:18 从原 BAT 实际启动 PID50572，进程路径即上述 Release EXE，首帧 11ms，运行日志确认数据库在项目根目录，窗口显示原书架；随后实际 EPUB 点击复现见 `EPUB_LINK_INVESTIGATION_2026-11-05.md`。本轮未重建或替换该二进制。正常关窗后进程退出。只读清单及逐文件哈希在 `build/runtime-baseline-20261105/evidence/readonly-audit.json`；此前改过 PE 配置身份的隔离冒烟 EXE 不得当作日常 BAT 验收。
 
+当前 A3 交付基线更新为 `1.0.73+169`：主目录 Release EXE 修改时间 2026-11-05 21:07:34 +08:00，SHA256 `33b816a065c9e5f9ce3a6a1210ebc1917bcece325fb7dc82cf9b327eebdabceb`，`app.so` SHA256 `18219662f248ebc98bda3fb9aa63459c84ed23dcbc31ccaa41edd4af7b867f88`。构建使用 `387e78a` 加本版 A3 修改，测试源码摘要 558 个文件逐字节一致；最终提交号及包内文件摘要见 `build/candidate/legado-windows-1.0.73-169-x64.manifest.json`。原 BAT 路径和内容保持不变；21:08:51 已执行，21:08:52 日志确认首帧和原数据库路径。用户中止桌面操作后，收尾只用命令行核验；21:28 查询无阅读器进程，未执行关闭命令，窗口和 A3 GUI 验收仍交由用户，不能写成已验收。候选未覆盖 dist。
+
 后续每次代码交付：
 
 1. 记录分支、HEAD、工作区改动、源码版本和原 BAT 哈希；检查是否已有阅读器进程。

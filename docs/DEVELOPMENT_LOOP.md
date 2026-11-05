@@ -24,6 +24,33 @@
 5. 版本同步后至少运行 `flutter test test/config/app_version_test.dart`；其余验证范围按本文件对应模块要求执行。
 6. 必须在 `docs/WORK_LOG.md` 的「交付记录」新增一条，版本号与 `CHANGELOG.md` 一致。`CHANGELOG.md` 写用户可感知的变更，`WORK_LOG.md` 写过程信息：当前基线、技术决策及理由、不要改动的结论。工作中途被打断时更新其「进行中」小节，写明下一步的具体动作。
 
+## 开发与日常运行基线（2026-11-05 核实）
+
+唯一推荐的日常入口是项目根目录 `启动阅读桌面端.bat`（用户未跟踪文件，不擅自纳入 Git 或覆盖）。它先 `cd /d "%~dp0"`，再 `start "" "%~dp0build\windows\x64\runner\Release\legado_windows.exe"`；不构建、不复制、不传启动参数。沿用此入口和工作目录。
+
+| 用途 | 路径（相对项目根目录） |
+| --- | --- |
+| 日常运行与开发 Release 输出 | `build/windows/x64/runner/Release/legado_windows.exe` |
+| Dart 业务代码产物 | `build/windows/x64/runner/Release/data/app.so` |
+| 候选交付 | `build/candidate/` |
+| 独立正式发布目录，须另行确认才能更新 | `dist/` |
+| 公共 / 私密数据库 | `data/legado.db` / `data/legado_private.db` |
+| 书籍缓存 / 私密缓存 | `book_cache/` / `book_cache/private/` |
+| Windows 偏好设置（含 WebDAV 配置） | `%APPDATA%/com.example/legado_windows/shared_preferences.json` |
+
+核实起点为 `1.0.72+168`，代码提交 `20ed96bf629fa29fed8c619a0aa77340d9023ebe`。日常 EXE 为 167,936 字节，修改时间 2026-11-05 13:15:16 +08:00，FileVersion / ProductVersion 均为 `1.0.72+168`，SHA256 `4f06f6aa27d9bc85138088d2e94f1cc39b60124e599a701658305ce936fd59a8`；`app.so` SHA256 `7d20e14a1e0f06427909d4873163ff049498bbb5ba73085da328a573cbe62062`。两者及另外 29 个运行文件均与 A2 候选包一致。A2 构建日志、Flutter 输入摘要及 CMake 根路径将产物对应到主工作区；A2 / A3 隔离副本各 556 个已跟踪文件与主工作区逐字节一致。
+
+19:58:18 从原 BAT 实际启动 PID50572，进程路径即上述 Release EXE，首帧 11ms，运行日志确认数据库在项目根目录，窗口显示原书架；随后实际 EPUB 点击复现见 `EPUB_LINK_INVESTIGATION_2026-11-05.md`。本轮未重建或替换该二进制。正常关窗后进程退出。只读清单及逐文件哈希在 `build/runtime-baseline-20261105/evidence/readonly-audit.json`；此前改过 PE 配置身份的隔离冒烟 EXE 不得当作日常 BAT 验收。
+
+后续每次代码交付：
+
+1. 记录分支、HEAD、工作区改动、源码版本和原 BAT 哈希；检查是否已有阅读器进程。
+2. 在主项目目录构建 Release。测试可以在隔离副本运行，但必须核对待交付文件一致，记录副本路径；不把源码测试等同于实际 EXE 运行。
+3. 核对 BAT 目标绝对路径、EXE 和 `data/app.so` SHA256、文件版本、构建日志及源码提交。只比较版本号不足以证明一致。
+4. 从原 BAT 启动，核对进程实际路径及运行日志中的数据库路径，再验证本次行为。真实数据不做故障注入；不能为验证改 BAT、重置偏好、迁移数据库或清理缓存。实际阅读会正常写入阅读时间和进度，应如实记录，不能声称数据库逐字节不变。
+5. 候选包只包含当前运行文件白名单，并核对每个包内运行文件哈希；保存版本、源码提交、EXE / app.so / ZIP SHA256、ZIP 大小到本轮 evidence。正式 `dist/` 保持独立。
+6. 分别报告源码测试、Release 构建、实际 BAT 运行、用户人工验收四类结果。隔离副本或合成样本的结论不能替代真实书籍验收。
+
 ## 编码与文本读取循环
 
 适用场景：中文日志、UI 文案、注释、文档、测试样本出现乱码疑似问题。

@@ -1398,7 +1398,7 @@ class _ReadPageState extends State<ReadPage> {
         cacheDao: _cacheDao!,
       );
     }
-    BookChapterListService.clearCache(widget.book.bookUrl);
+    BookChapterListService.clearCache(widget.book.bookUrl, cacheDao: _cacheDao);
     _onlineChapters = await BookChapterListService.getChapterList(
       source: source,
       book: widget.book,

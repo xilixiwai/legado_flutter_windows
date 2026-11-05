@@ -16,12 +16,14 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1279 通过 / 5 按环境跳过**（1.0.71+167 的 A1 修复实测；1.0.70+166 为 1255/5）
+- `flutter test`：**1301 通过 / 5 按环境跳过**（1.0.72+168 的 A2 修复实测；1.0.71+167 为 1279/5）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
 
-**A1 临时进度作用域修复候选（1.0.71+167）已完成自动验证与本地提交，推送受阻，未覆盖正式版**：临时进度按固定文件保留独立实例，旧页面保存回原作用域；目标加载成功后才提交 PathUtils/DB/页面。24 项新增测试覆盖双向切换、空旧状态、迟到回调、并发写入、快速反向切换、失败保留及重试、重启恢复、入架迁移和关闭守卫。真实候选已在独立数据/配置身份下启动并通过关闭按钮退出（exitCode 0）。完整带书阅读、详情页入架和私密密码界面的 GUI 验收未执行，不能以空书架冒烟代替。两次远端推送均在自动审批阶段超时，命令未执行；下一步需重新核对远端 master，将隔离 Git 副本同步到本地提交并执行带原 pre-push 钩子的推送。A2–A8、原关闭超时/取消风险均未修复；正式 dist 保留，候选细节见本版交付记录。
+**A2 目录缓存作用域修复候选（1.0.72+168）已完成自动验证，未覆盖正式版**：MemoryStore 与目录 LRU 按 AppDatabase 实例隔离，旧请求沿用原 DAO 回填；未修改 A1 或根部切换。新增 20 项服务/文件测试及 2 项真实根部切换 widget 测试通过，针对性 70 项、全量 1301/5、lib 分析 0 issue、Windows Release 构建通过。候选独立副本已启动并正常关闭退出，完整真人带书阅读与私密密码界面未验收。详见本版交付记录；后续可在隔离资料库做人工验收，正式发布须另行确认。
+
+**A1 临时进度作用域修复候选（1.0.71+167）已提交并同步远端，未覆盖正式版**：2026-11-05 本轮 fetch 已确认 origin/master 为 `a12436b63c355c8d9e3230599cf5d2eb2b121723`，先前推送受阻状态已解除。A1 临时进度实现本轮未改，相关回归全部通过；完整带书阅读、详情页入架和私密密码界面的 GUI 验收仍未执行。A2 状态见上，其他审计项及原关闭超时/取消风险仍留待独立任务。
 
 **规则排序候选（1.0.70+166）已完成自动验证，待真人验收**：拖动与置顶共用完整列表事务排序，排序失败回滚；文件数据库关闭、重建 DAO 与连接后顺序一致。完整证据与验收见 `docs/RULE_ORDER_1.0.70.md`。保存中采用单操作锁（再次点击不排队），不改当前书籍规则选择、识别、重扫或关闭机制；候选启动/正常退出已隔离冒烟，真实环境鼠标操作与整机应用重启验收仍待用户。
 
@@ -54,6 +56,10 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+### 章节目录静态缓存的数据库归属（2026-11-05，A2）
+
+根部已经固定持有公共/私密 AppDatabase，CacheDao.attachedDatabase 是不可变引用，因此直接按数据库实例身份建立两套独立 Expando 缓存。MemoryStore 所有读写/清除显式带数据库；目录 LRU 从原 DAO 取得缓存，异步回填保留该缓存引用，每库仍最多 20 本且互不淘汰。Expando 避免静态容器永久持有已释放数据库；不另造 scope token、切换代次、锁或通用框架，不耦合 TempProgressManager。不同 DAO 访问同一数据库可共享缓存；同文件重新打开的新实例从原持久化缓存恢复。无 DAO 的独立网络调用没有归属，不读写共享静态缓存；正式调用链均有 DAO。离线读取继续内存→原 DAO，持久化键/JSON/期限及解析排序不变。
 
 ### 临时进度的作用域归属（2026-11-05，A1）
 
@@ -514,6 +520,18 @@ void dispose() {
 ## 交付记录
 
 格式：`版本 — 日期 — 摘要`；只写对后续开发有用的过程信息，用户可感知的变更写在 `CHANGELOG.md`。
+
+### 1.0.72+168 — 2026-11-05 — A2 两套章节目录静态缓存跨资料库隔离
+
+- **重新核实**：起点 master `a12436b63c355c8d9e3230599cf5d2eb2b121723`，1.0.71+167；fetch 后与 origin/master 相同。P5 路径为 ChapterProvider.loadChapters → MemoryStore.get(bookUrl)，ChapterService.fetch → MemoryStore.set；P11 路径为 getStoredChapterList/getChapterList → URL 哈希键静态 LRU，原 DAO 不参与内存寻址。主程序仅清理书源会话状态，两套缓存均仍成立，且仅切库清空无法阻止旧请求回填。
+- **最小实现**：5 个生产文件。MemoryStore 的 set/get/isReady/clear/clearAll 带 AppDatabase；ChapterProvider 的读取/清除沿用自身数据库；ChapterService.fetch 在 await 前取得原 DAO 的数据库，限定强制刷新和最终写入；BookChapterListService 通过 _cacheFor 按 attachedDatabase 获取独立 LRU，getStoredChapterList 和 _fetchAndParseChapters 捕获本库缓存并沿用至回填，clearCache/getCachedChapters 要求显式 DAO；read_page 仅购买后刷新清除处补传原 _cacheDao。未改 main、CacheDao、数据库结构、A1、解析/排序/保留期、Web Service 规则。
+- **作用域机制**：复用现有 AppDatabase/DAO 的固定实例归属；A1 的 _switchRevision 是根部 UI 切换控制，不必传入目录链路。两套 Expando 只增加按数据库分区，不新增锁、代次或框架；旧任务可完成，但只能读写原库。每库最多 20 本，双库同时使用时 LRU 总上限为 40 本；同库仍沿用原 LRU 顺序/淘汰算法。无 DAO 的独立网络请求返回结果但不共享静态缓存；正式调用链均提供 DAO。
+- **测试**：新增 `test/model/chapter_cache_scope_test.dart` 20 项 + `test/ui/privacy_session_chapter_cache_test.dart` 2 项。覆盖双向 MemoryStore/LRU 隔离、相同 URL、空库、同库新 DAO/Provider、单本/全部清除、20 本淘汰、迟到 DB/HTTP 回填、新请求先完成、真实根部反复切换、无书源离线恢复、无 DAO 边界、强制刷新、原 deadline 失效、域名迁移与文件库重开。HTTP 仅 loopback 合成响应，DB 为 NativeDatabase.memory 或 systemTemp 合成文件，无真实用户数据故障注入。
+- **验证结果**：针对性含 A1、目录解析/迁移和版本共 70 项通过（10.236 秒）；完整 Flutter 测试 1301 通过 / 5 环境跳过（success:true，55.512 秒）；`dart analyze lib --fatal-infos` 0 issue；Windows Release 73.9 秒成功，EXE FileVersion/ProductVersion 均为 1.0.72+168。全量在 `build/a2-qa/workspace` 运行，APPDATA/LOCALAPPDATA 独立，复用本机已校验 SQLite 依赖。证据在 `build/a2-qa/evidence/`。初次隔离环境下载 SQLite 超时，未执行测试；新增 widget 测试的真实 I/O/模拟时钟等待问题已修正后重跑通过，未隐藏失败。
+- **离线与兼容**：getStoredChapterList 仍内存→本库 DAO，不需书源/网络；本库空时不读另一库，重开从原 JSON 恢复。持久化 `toc_<MD5前12位>` 键、deadline=0、字段格式与 schemaVersion=16 保持；全量包含章节规则/排序、A1 进度持久化及迁移回归。仅缓存作用域变更，不清空用户缓存/文件。
+- **候选与冒烟**：`build/candidate/legado-windows-1.0.72-168-x64.zip`，19,744,787 字节，35 个文件，SHA256 `05499BB8E01267A8AAF0364DEB1B36E0B82ABBC2C908FF3165855322A74510E5`，ZIP 校验通过。沿用 A1 白名单打包方式，保留线上使用的浮窗 EXE，省略构建目录旧 native_assets.json（含开发机绝对路径），使用 flutter_assets 内的现行清单；未改打包脚本。隔离副本仅改 PE 配置身份，交付 ZIP/app.so/DLL 不变；PID39584 窗口已出现，CloseMainWindow 接受，exitCode0，首帧10ms，stderr 空，DB 日志确认在隔离目录。
+- **交付边界**：11 个文件白名单（5 个生产文件、2 个新测试、4 个版本/日志文件），中文提交；远端关系与推送结果以最终回复及 `build/a2-qa/evidence/` 记录为准。推送使用相同提交的隔离 Git 副本运行原 pre-push 检查，避免原日志测试写入真实项目 logs，不跳过钩子、不强推。原有 9 个未跟踪文件及正式 dist 已逐文件哈希核对不变；未打正式发布标签。
+- **尚未验证/保留风险**：5 项跳过为 3 项实站、大书性能基准及外部 Web Service；真实站点、完整 Windows 带书阅读/私密密码界面未人工验收，启动退出冒烟不能代替。未取消旧请求或改变同库并发刷新原有完成顺序；本轮证明的是跨库归属隔离。其他审计项 A3–A8、B1–B2、C1–C2 均未处理。
 
 ### 1.0.71+167 — 2026-11-05 — A1 临时阅读进度跨资料库作用域修复
 

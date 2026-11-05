@@ -26,9 +26,11 @@ class ChapterService {
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) async {
+    // 归属固定在请求发起时的 DAO，异步返回后不读取全局当前资料库。
+    final database = cacheDao?.attachedDatabase;
     // 强制刷新时，先清除 LRU 内存缓存，确保不走旧数据
     if (forceRefresh) {
-      BookChapterListService.clearCache(book.bookUrl);
+      BookChapterListService.clearCache(book.bookUrl, cacheDao: cacheDao);
       LogHelper.debug('[ChapterService] 强制刷新，已清除 LRU 缓存');
     }
 
@@ -56,7 +58,9 @@ class ChapterService {
     }
 
     // 写入 MemoryStore
-    MemoryStore.set(book.bookUrl, valid);
+    if (database != null) {
+      MemoryStore.set(database, book.bookUrl, valid);
+    }
     LogHelper.info('[ChapterService] fetch 返回: ${valid.length}章');
 
     return valid;

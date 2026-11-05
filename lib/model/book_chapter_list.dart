@@ -23,10 +23,15 @@ import 'web_view_fallback_request.dart';
 class BookChapterListService {
   static const int _maxPages = 50;
 
-  /// 内存缓存（LRU 淘汰，最多缓存 20 本书的目录）
-  static final LinkedHashMap<String, _MemoryCache> _memoryCache =
-      LinkedHashMap();
+  /// 每个数据库独立的 LRU（各最多 20 本书），不延长数据库实例的生命周期。
+  static final _memoryCaches = Expando<LinkedHashMap<String, _MemoryCache>>();
   static const int _maxMemoryCacheSize = 20;
+
+  static LinkedHashMap<String, _MemoryCache>? _cacheFor(CacheDao? cacheDao) {
+    // 无 DAO 的独立网络调用没有可确认的数据库归属，不共享静态缓存。
+    if (cacheDao == null) return null;
+    return _memoryCaches[cacheDao.attachedDatabase] ??= LinkedHashMap();
+  }
 
   /// 生成目录缓存 key
   static String _cacheKey(String bookUrl) {
@@ -38,21 +43,25 @@ class BookChapterListService {
   static String tocCacheKey(String bookUrl) => _cacheKey(bookUrl);
 
   /// 清除指定书籍的缓存
-  static void clearCache(String bookUrl) {
+  static void clearCache(String bookUrl, {required CacheDao? cacheDao}) {
     final key = _cacheKey(bookUrl);
-    _memoryCache.remove(key);
+    _cacheFor(cacheDao)?.remove(key);
     LogHelper.debug('[目录] 清除内存缓存: $bookUrl');
   }
 
   /// 获取内存缓存中的章节列表（不触发网络请求）
   /// 返回 null 表示缓存未命中
-  static List<BookChapter>? getCachedChapters(String bookUrl) {
+  static List<BookChapter>? getCachedChapters(
+    String bookUrl, {
+    required CacheDao? cacheDao,
+  }) {
+    final memoryCache = _cacheFor(cacheDao);
     final key = _cacheKey(bookUrl);
-    final memCache = _memoryCache[key];
+    final memCache = memoryCache?[key];
     if (memCache != null) {
       // 移到末尾，维护 LRU 顺序
-      _memoryCache.remove(key);
-      _memoryCache[key] = memCache;
+      memoryCache!.remove(key);
+      memoryCache[key] = memCache;
       return memCache.chapters;
     }
     return null;
@@ -66,11 +75,12 @@ class BookChapterListService {
     required Book book,
     CacheDao? cacheDao,
   }) async {
+    final memoryCache = _cacheFor(cacheDao);
     final cacheKey = _cacheKey(book.bookUrl);
-    final memCache = _memoryCache[cacheKey];
+    final memCache = memoryCache?[cacheKey];
     if (memCache != null) {
-      _memoryCache.remove(cacheKey);
-      _memoryCache[cacheKey] = memCache;
+      memoryCache!.remove(cacheKey);
+      memoryCache[cacheKey] = memCache;
       LogHelper.info(
         '[目录缓存] 离线命中内存缓存: ${book.name} (${memCache.chapters.length} 章)',
       );
@@ -94,8 +104,8 @@ class BookChapterListService {
           .toList();
       if (chapters.isEmpty) return const [];
 
-      _evictIfNeeded();
-      _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
+      _evictIfNeeded(memoryCache!);
+      memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
       LogHelper.info('[目录缓存] 离线命中持久化缓存: ${book.name} (${chapters.length} 章)');
       return chapters;
     } catch (e) {
@@ -105,9 +115,9 @@ class BookChapterListService {
   }
 
   /// 缓存淘汰：超过上限时移除最久未访问的条目（LRU）
-  static void _evictIfNeeded() {
-    while (_memoryCache.length >= _maxMemoryCacheSize) {
-      _memoryCache.remove(_memoryCache.keys.first);
+  static void _evictIfNeeded(LinkedHashMap<String, _MemoryCache> memoryCache) {
+    while (memoryCache.length >= _maxMemoryCacheSize) {
+      memoryCache.remove(memoryCache.keys.first);
     }
   }
 
@@ -176,6 +186,8 @@ class BookChapterListService {
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) async {
+    // 首次 await 前固定目标缓存；切库期间完成的请求只能回填原数据库。
+    final memoryCache = _cacheFor(cacheDao);
     var chapters = <BookChapter>[];
     var currentUrl = book.tocUrl;
     if (currentUrl.isEmpty) currentUrl = book.bookUrl;
@@ -321,10 +333,10 @@ class BookChapterListService {
     }
 
     // 写入内存缓存
-    if (chapters.isNotEmpty) {
+    if (chapters.isNotEmpty && memoryCache != null) {
       final cacheKey = _cacheKey(book.bookUrl);
-      _evictIfNeeded();
-      _memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
+      _evictIfNeeded(memoryCache);
+      memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
       LogHelper.debug('[目录] 已写入内存缓存: ${book.name} (${chapters.length} 章)');
     }
 

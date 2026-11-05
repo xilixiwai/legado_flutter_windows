@@ -172,7 +172,7 @@ class ChapterProvider extends ChangeNotifier {
 
     // ---- 内存命中：直接 success ----
     if (!forceRefresh) {
-      final cached = MemoryStore.get(bookUrl);
+      final cached = MemoryStore.get(_database, bookUrl);
       if (cached != null && cached.isNotEmpty) {
         _cache[bookUrl] = ChapterStateModel.success(cached);
         LogHelper.debug('[ChapterProvider] 内存命中: ${cached.length}章');
@@ -411,7 +411,7 @@ class ChapterProvider extends ChangeNotifier {
 
   void clearBook(String bookUrl) {
     _cache.remove(bookUrl);
-    MemoryStore.clear(bookUrl);
+    MemoryStore.clear(_database, bookUrl);
     if (_currentBookUrl == bookUrl) {
       _currentBookUrl = null;
     }
@@ -420,7 +420,7 @@ class ChapterProvider extends ChangeNotifier {
   void clearAll() {
     _cache.clear();
     _cacheStatus.clear();
-    MemoryStore.clearAll();
+    MemoryStore.clearAll(_database);
     _currentBookUrl = null;
   }
 }

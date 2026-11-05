@@ -129,6 +129,7 @@ struct OverlayState {
   double opacity = 0.92;
   double content_opacity = 0.92;
   double background_opacity = 0.92;
+  bool hide_text_background = false;
   bool opacity_details_expanded = false;
   double line_height = 1.5;
   bool is_bold = false;
@@ -270,6 +271,7 @@ void EmitStyleChanged(const OverlayState& state) {
       "\"opacity\":" + std::to_string(state.opacity) +
       ",\"contentOpacity\":" + std::to_string(state.content_opacity) +
       ",\"backgroundOpacity\":" + std::to_string(state.background_opacity) +
+      ",\"hideTextBackground\":" + (state.hide_text_background ? "true" : "false") +
       ",\"fontSize\":" + std::to_string(state.font_size) +
       ",\"lineHeight\":" + std::to_string(state.line_height) +
       ",\"bold\":" + (state.is_bold ? "true" : "false") +
@@ -620,6 +622,7 @@ enum SettingsOptionIndex {
   kOptionAlignCenter,
   kOptionAlignRight,
   kOptionReset,
+  kOptionHideTextBackground,
   kOptionBack,
   kSettingsOptionCount,
 };
@@ -646,6 +649,10 @@ std::array<RECT, kSettingsOptionCount> OverlaySettingsOptionBounds(
   bounds[kOptionBack] = RECT{width - padding - action_width,
                              action_y - chip_height / 2, width - padding,
                              action_y + chip_height / 2};
+  const int toggle_width = MulDiv(144, static_cast<int>(dpi), 96);
+  bounds[kOptionHideTextBackground] =
+      RECT{(width - toggle_width) / 2, action_y - chip_height / 2,
+           (width + toggle_width) / 2, action_y + chip_height / 2};
   return bounds;
 }
 
@@ -735,7 +742,7 @@ void DrawThemeChip(uint32_t* pixels, int width, int height, HFONT font,
                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
-void RenderOverlay(HWND window) {
+void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels = nullptr) {
   DiagnosticStageScope diagnostic_stage(20);
   OverlayState* state = StateFor(window);
   if (state == nullptr) {
@@ -804,9 +811,11 @@ void RenderOverlay(HWND window) {
       std::clamp(state->content_opacity, 0.3, 1.0) * 255.0);
   const BYTE background_alpha = static_cast<BYTE>(
       std::clamp(state->background_opacity, 0.0, 1.0) * 255.0);
-  FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
+  if (!state->hide_text_background || state->show_settings) {
+    FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
                   PremultipliedColor(palette.background.red, palette.background.green,
                                      palette.background.blue, background_alpha));
+  }
 
   HFONT toolbar_font = CreateOverlayFont(window, 11, FW_SEMIBOLD);
   HFONT normal_font = CreateOverlayFont(window, body_font_size,
@@ -921,7 +930,7 @@ void RenderOverlay(HWND window) {
         OverlaySettingsOptionBounds(width, panel_top, *state, dpi);
     const wchar_t* option_labels[kSettingsOptionCount] = {
         L"\u7c97\u4f53", L"\u659c\u4f53", L"\u5de6", L"\u4e2d", L"\u53f3",
-        L"\u91cd\u7f6e", L"\u8fd4\u56de",
+        L"\u91cd\u7f6e", L"\u9690\u85cf\u6587\u5b57\u80cc\u666f", L"\u8fd4\u56de",
     };
     const bool option_selected[kSettingsOptionCount] = {
         state->is_bold,
@@ -930,6 +939,7 @@ void RenderOverlay(HWND window) {
         state->text_align == 1,
         state->text_align == 2,
         false,
+        state->hide_text_background,
         false,
     };
     for (int index = 0; index < kSettingsOptionCount; ++index) {
@@ -944,6 +954,27 @@ void RenderOverlay(HWND window) {
   DeleteObject(toolbar_font);
   DeleteObject(normal_font);
   DeleteObject(active_font);
+
+  if (state->hide_text_background && !state->show_settings) {
+    // Zero-alpha pixels cannot receive mouse input on a layered window. Keep
+    // the existing hover/drag strip and resize edges hit-testable (1/255 alpha),
+    // without painting a reading background or changing any text pixels.
+    const RECT controls = OverlayControlBounds(width, dpi);
+    const int grip = MulDiv(kResizeGrip, static_cast<int>(dpi), 96);
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        if (x < grip || x >= width - grip || y < grip || y >= height - grip ||
+            (y >= controls.top && y < controls.bottom)) {
+          auto& pixel = pixels[static_cast<size_t>(y) * width + x];
+          if (pixel == 0) pixel = 0x01000000;
+        }
+      }
+    }
+  }
+  // The existing native self-test uses the exact pixels sent to the compositor.
+  if (rendered_pixels != nullptr) {
+    rendered_pixels->assign(pixels, pixels + pixel_count);
+  }
 
   RECT frame{};
   GetWindowRect(window, &frame);
@@ -998,6 +1029,7 @@ enum class OverlayHitTarget {
   text_color_white,
   text_color_warm,
   reset,
+  hide_text_background,
   back,
 };
 
@@ -1089,6 +1121,7 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
       OverlayHitTarget::align_center,
       OverlayHitTarget::align_right,
       OverlayHitTarget::reset,
+      OverlayHitTarget::hide_text_background,
       OverlayHitTarget::back,
   };
   for (int index = 0; index < kSettingsOptionCount; ++index) {
@@ -1107,7 +1140,8 @@ void SendCurrentStyle(HWND window) {
     state->pipe->SendStyleChanged(
         state->opacity, state->content_opacity, state->background_opacity,
         state->font_size, state->line_height, state->is_bold, state->is_italic,
-        state->text_align, state->text_color_mode, state->always_on_top);
+        state->text_align, state->text_color_mode, state->always_on_top,
+        state->hide_text_background);
   }
 }
 
@@ -1305,10 +1339,16 @@ void HandleOverlayClick(HWND window, POINT point) {
     case OverlayHitTarget::back:
       SetSettingsVisible(window, false);
       break;
+    case OverlayHitTarget::hide_text_background:
+      state->hide_text_background = !state->hide_text_background;
+      SendCurrentStyle(window);
+      RenderOverlay(window);
+      break;
     case OverlayHitTarget::reset:
       state->opacity = 0.92;
       state->content_opacity = 0.92;
       state->background_opacity = 0.92;
+      state->hide_text_background = false;
       state->font_size = 16;
       state->line_height = 1.5;
       state->is_bold = false;
@@ -1562,6 +1602,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             state->background_opacity =
                 std::clamp(command->background_opacity, 0.0, 1.0);
           }
+          if (command->has_hide_text_background) {
+            state->hide_text_background = command->hide_text_background;
+          }
           if (command->has_content_opacity || command->has_background_opacity) {
             state->opacity = std::clamp(
                 (state->content_opacity + state->background_opacity) / 2.0,
@@ -1726,6 +1769,98 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
       wcsstr(command_line, L"--self-test-stress") != nullptr;
   const bool render_self_test = command_line != nullptr &&
       wcsstr(command_line, L"--self-test-render") != nullptr;
+  const bool background_self_test = command_line != nullptr &&
+      wcsstr(command_line, L"--self-test-background") != nullptr;
+  if (background_self_test) {
+    KillTimer(window, kDemoTimer);
+    bool passed = !state.hide_text_background;
+    const UINT dpi = GetDpiForWindow(window);
+    state.lines = {L"\u6587\u5b57\u80cc\u666f\u56de\u5f52\u9a8c\u8bc1"};
+    state.active_line = 0;
+    state.controls_visible = false;
+    // Compare the production renderer with its existing transparent-background
+    // setting across themes, font sizes, alignment and content opacity.
+    for (int theme = 0; theme < 3; ++theme) {
+      for (const int font_size : {16, 48}) {
+        state.theme = theme;
+        state.font_size = font_size;
+        state.text_align = theme;
+        state.content_opacity = theme == 0 ? 0.3 : 0.82;
+        state.is_bold = theme == 1;
+        state.is_italic = theme == 2;
+        ResizeForCurrentStyle(window);
+        state.background_opacity = 0.58;
+        state.hide_text_background = false;
+        std::vector<uint32_t> original, hidden, transparent, restored;
+        RenderOverlay(window, &original);
+        RECT before{};
+        GetWindowRect(window, &before);
+        auto* command = new OverlayPipeCommand{};
+        command->type = OverlayPipeCommand::Type::style;
+        command->has_hide_text_background = true;
+        command->hide_text_background = true;
+        WindowProc(window, kOverlayPipeCommandMessage, 0,
+                   reinterpret_cast<LPARAM>(command));
+        RenderOverlay(window, &hidden);
+        RECT after{};
+        GetWindowRect(window, &after);
+        passed = passed && EqualRect(&before, &after) &&
+            state.hide_text_background && state.background_opacity == 0.58;
+        state.hide_text_background = false;
+        state.background_opacity = 0.0;
+        RenderOverlay(window, &transparent);
+        size_t text_pixels = 0, transparent_pixels = 0, interaction_pixels = 0;
+        passed = passed && hidden.size() == transparent.size() && hidden != original;
+        for (size_t index = 0; index < hidden.size(); ++index) {
+          if (transparent[index] != 0) {
+            ++text_pixels;
+            passed = passed && hidden[index] == transparent[index];
+          } else if (hidden[index] == 0x01000000) {
+            ++interaction_pixels;
+          } else {
+            ++transparent_pixels;
+            passed = passed && hidden[index] == 0;
+          }
+        }
+        passed = passed && text_pixels > 50 && transparent_pixels > 100 &&
+            interaction_pixels > 100;
+        state.background_opacity = 0.58;
+        RenderOverlay(window, &restored);
+        passed = passed && restored == original;
+      }
+    }
+    // Real setting hit-testing, toggle, reset and toolbar remain available.
+    SetSettingsVisible(window, true);
+    RECT client{};
+    GetClientRect(window, &client);
+    const auto bounds = OverlaySettingsOptionBounds(
+        client.right, client.bottom - OverlaySettingsHeight(state, dpi), state, dpi);
+    const RECT toggle = bounds[kOptionHideTextBackground];
+    const POINT center{(toggle.left + toggle.right) / 2, (toggle.top + toggle.bottom) / 2};
+    passed = passed && HitTestOverlay(window, center) == OverlayHitTarget::hide_text_background;
+    HandleOverlayClick(window, center);
+    passed = passed && state.hide_text_background;
+    HandleOverlayClick(window, center);
+    passed = passed && !state.hide_text_background && state.background_opacity == 0.58;
+    HandleOverlayClick(window, center);
+    const RECT reset = bounds[kOptionReset];
+    HandleOverlayClick(window, POINT{(reset.left + reset.right) / 2,
+                                     (reset.top + reset.bottom) / 2});
+    passed = passed && !state.hide_text_background;
+    // The minimum-width settings row must keep all actions separate at high DPI.
+    for (const UINT test_dpi : {96u, 120u, 144u, 192u}) {
+      for (const bool expanded : {false, true}) {
+        state.opacity_details_expanded = expanded;
+        const auto scaled = OverlaySettingsOptionBounds(
+            MulDiv(360, test_dpi, 96), 0, state, test_dpi);
+        passed = passed && scaled[kOptionReset].right < scaled[kOptionHideTextBackground].left &&
+            scaled[kOptionHideTextBackground].right < scaled[kOptionBack].left &&
+            scaled[kOptionHideTextBackground].bottom < OverlaySettingsHeight(state, test_dpi);
+      }
+    }
+    DestroyWindow(window);
+    return passed ? 0 : 6;
+  }
   if (render_self_test) {
     const bool rendered = TextRenderSmokeTest(window);
     const bool value_formatted = SliderValueDisplay(1.5, 1.15, 2.2) == L"1.5";
@@ -1898,6 +2033,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         OverlayHitTarget::align_center,
         OverlayHitTarget::align_right,
         OverlayHitTarget::reset,
+        OverlayHitTarget::hide_text_background,
         OverlayHitTarget::back,
     };
     bool narrow_options_hit = true;

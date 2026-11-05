@@ -5,9 +5,84 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/reader/lyrics_overlay.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Future<void> waitForSavedStyle(bool expected, {double? fontSize}) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 3));
+  while (DateTime.now().isBefore(deadline)) {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('lyrics_overlay_hide_text_background') == expected &&
+        (fontSize == null ||
+            prefs.getDouble('lyrics_overlay_font_size') == fontSize))
+      return;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  fail('Native style was not persisted');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues(<String, Object>{});
+  test('真实浮窗隐藏背景保留文字像素并可恢复及命中设置', () async {
+    final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
+    if (!Platform.isWindows || executable == null || executable.isEmpty) return;
+    final result = await Process.run(executable, const [
+      '--self-test-background',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final styles = const LineSplitter()
+        .convert(result.stdout.toString())
+        .map((line) => jsonDecode(line) as Map<String, dynamic>)
+        .where((event) => event['type'] == 'styleChanged')
+        .toList();
+    expect(
+      styles.map((event) => (event['style'] as Map)['hideTextBackground']),
+      [true, false, true, false],
+    );
+    // Exercise the actual native event serializer -> Dart persistence path.
+    for (final event in styles) {
+      LyricsOverlayService.handleNativeProcessLineForTest(jsonEncode(event));
+      await LyricsOverlayService.hide();
+      await waitForSavedStyle(
+        (event['style'] as Map)['hideTextBackground'] as bool,
+      );
+      final restored = await LyricsOverlayPreferences.loadTextStyle();
+      expect(
+        restored.hideTextBackground,
+        (event['style'] as Map)['hideTextBackground'],
+      );
+    }
+  });
+
+  for (final flag in [true, false, null]) {
+    test('原生样式事件隐藏背景 $flag 保存与旧协议兼容', () async {
+      SharedPreferences.setMockInitialValues({});
+      LyricsOverlayService.handleNativeProcessLineForTest(
+        jsonEncode({
+          'type': 'styleChanged',
+          'style': {
+            'opacity': 0.7,
+            'contentOpacity': 0.82,
+            'backgroundOpacity': 0.58,
+            'fontSize': 24,
+            'lineHeight': 1.5,
+            'bold': true,
+            'italic': true,
+            'textAlign': 2,
+            'textColorMode': 3,
+            'alwaysOnTop': false,
+            if (flag != null) 'hideTextBackground': flag,
+          },
+        }),
+      );
+      await LyricsOverlayService.hide();
+      await waitForSavedStyle(flag ?? false, fontSize: 24);
+      final style = await LyricsOverlayPreferences.loadTextStyle();
+      expect(style.hideTextBackground, flag ?? false);
+      expect(style.backgroundOpacity, 0.58);
+      expect(style.contentOpacity, 0.82);
+      expect(style.isBold, isTrue);
+      expect(style.isItalic, isTrue);
+    });
+  }
   test(
     'native overlay renders readable Chinese text with its palette',
     () async {
@@ -171,8 +246,19 @@ void main() {
       return;
     }
 
+    SharedPreferences.setMockInitialValues({
+      'lyrics_overlay_hide_text_background': true,
+    });
+    final messages = <Map<String, Object>>[];
+    LyricsOverlayService.setSendObserverForTest(messages.add);
+    addTearDown(() => LyricsOverlayService.setSendObserverForTest(null));
     await LyricsOverlayService.show();
     expect(LyricsOverlayService.isVisible, isTrue);
+    expect(
+      (messages.lastWhere((m) => m['type'] == 'style')['style']
+          as Map)['hideTextBackground'],
+      isTrue,
+    );
 
     LyricsOverlayService.updateLyrics(const <String>[
       '上一句上下文',
@@ -196,7 +282,25 @@ void main() {
     // not connect to the old fixed-name pipe or leave the service unavailable.
     await LyricsOverlayService.show();
     expect(LyricsOverlayService.isVisible, isTrue);
+    expect(
+      (messages.lastWhere((m) => m['type'] == 'style')['style']
+          as Map)['hideTextBackground'],
+      isTrue,
+    );
     await LyricsOverlayService.hide();
     expect(LyricsOverlayService.isVisible, isFalse);
+    await LyricsOverlayPreferences.saveTextStyle(
+      (await LyricsOverlayPreferences.loadTextStyle()).copyWith(
+        hideTextBackground: false,
+      ),
+    );
+    await LyricsOverlayService.show();
+    expect(LyricsOverlayService.isVisible, isTrue);
+    expect(
+      (messages.lastWhere((m) => m['type'] == 'style')['style']
+          as Map)['hideTextBackground'],
+      isFalse,
+    );
+    await LyricsOverlayService.hide();
   });
 }

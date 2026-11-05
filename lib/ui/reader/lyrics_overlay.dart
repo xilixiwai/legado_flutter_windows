@@ -28,6 +28,7 @@ abstract final class LyricsOverlayPreferences {
   static const _opacityKey = 'lyrics_overlay_opacity';
   static const _contentOpacityKey = 'lyrics_overlay_content_opacity';
   static const _backgroundOpacityKey = 'lyrics_overlay_background_opacity';
+  static const _hideTextBackgroundKey = 'lyrics_overlay_hide_text_background';
   static const _fontSizeKey = 'lyrics_overlay_font_size';
   static const _lineHeightKey = 'lyrics_overlay_line_height';
   static const _fontBoldKey = 'lyrics_overlay_font_bold';
@@ -59,6 +60,7 @@ abstract final class LyricsOverlayPreferences {
           .toDouble(),
       contentOpacity: contentOpacity,
       backgroundOpacity: backgroundOpacity,
+      hideTextBackground: prefs.getBool(_hideTextBackgroundKey) ?? false,
       fontSize: _readDouble(prefs, _fontSizeKey, 16.0, 12.0, 48.0),
       lineHeight: _readDouble(prefs, _lineHeightKey, 1.5, 1.15, 2.2),
       isBold: prefs.getBool(_fontBoldKey) ?? false,
@@ -75,6 +77,7 @@ abstract final class LyricsOverlayPreferences {
       prefs.setDouble(_opacityKey, style.opacity),
       prefs.setDouble(_contentOpacityKey, style.contentOpacity),
       prefs.setDouble(_backgroundOpacityKey, style.backgroundOpacity),
+      prefs.setBool(_hideTextBackgroundKey, style.hideTextBackground),
       prefs.setDouble(_fontSizeKey, style.fontSize),
       prefs.setDouble(_lineHeightKey, style.lineHeight),
       prefs.setBool(_fontBoldKey, style.isBold),
@@ -111,6 +114,7 @@ class LyricsOverlayTextStyle {
     required this.opacity,
     double? contentOpacity,
     double? backgroundOpacity,
+    this.hideTextBackground = false,
     required this.fontSize,
     required this.lineHeight,
     required this.isBold,
@@ -125,6 +129,7 @@ class LyricsOverlayTextStyle {
   final double opacity;
   final double contentOpacity;
   final double backgroundOpacity;
+  final bool hideTextBackground;
   final double fontSize;
   final double lineHeight;
   final bool isBold;
@@ -139,6 +144,7 @@ class LyricsOverlayTextStyle {
     double? opacity,
     double? contentOpacity,
     double? backgroundOpacity,
+    bool? hideTextBackground,
     double? fontSize,
     double? lineHeight,
     bool? isBold,
@@ -158,6 +164,7 @@ class LyricsOverlayTextStyle {
               .toDouble(),
       contentOpacity: nextContentOpacity,
       backgroundOpacity: nextBackgroundOpacity,
+      hideTextBackground: hideTextBackground ?? this.hideTextBackground,
       fontSize: fontSize ?? this.fontSize,
       lineHeight: lineHeight ?? this.lineHeight,
       isBold: isBold ?? this.isBold,
@@ -430,6 +437,7 @@ class LyricsOverlayService {
           'opacity': textStyle.opacity,
           'contentOpacity': textStyle.contentOpacity,
           'backgroundOpacity': textStyle.backgroundOpacity,
+          'hideTextBackground': textStyle.hideTextBackground,
           'lineHeight': textStyle.lineHeight,
           'bold': textStyle.isBold,
           'italic': textStyle.isItalic,
@@ -659,6 +667,7 @@ class LyricsOverlayService {
     final textAlign = (value['textAlign'] as num?)?.toInt();
     final textColorMode = (value['textColorMode'] as num?)?.toInt() ?? 0;
     final alwaysOnTop = value['alwaysOnTop'];
+    final hideTextBackground = value['hideTextBackground'] ?? false;
     if (opacity == null ||
         !opacity.isFinite ||
         contentOpacity == null ||
@@ -672,6 +681,7 @@ class LyricsOverlayService {
         bold is! bool ||
         italic is! bool ||
         textAlign == null ||
+        hideTextBackground is! bool ||
         alwaysOnTop is! bool) {
       return null;
     }
@@ -681,6 +691,7 @@ class LyricsOverlayService {
           .toDouble(),
       contentOpacity: contentOpacity.clamp(0.3, 1.0).toDouble(),
       backgroundOpacity: backgroundOpacity.clamp(0.0, 1.0).toDouble(),
+      hideTextBackground: hideTextBackground,
       fontSize: fontSize.clamp(12.0, 48.0).toDouble(),
       lineHeight: lineHeight.clamp(1.15, 2.2).toDouble(),
       isBold: bold,

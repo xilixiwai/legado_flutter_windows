@@ -299,12 +299,13 @@ void OverlayPipeServer::SendStyleChanged(double opacity, double content_opacity,
                                          double background_opacity, double font_size,
                                          double line_height, bool bold,
                                          bool italic, int text_align, int text_color_mode,
-                                         bool always_on_top) {
+                                         bool always_on_top, bool hide_text_background) {
   if (!client_events_enabled_.load()) return;
   SendJsonLine(std::wstring(L"{\"version\":1,\"type\":\"styleChanged\",\"style\":{") +
                L"\"opacity\":" + std::to_wstring(opacity) +
                L",\"contentOpacity\":" + std::to_wstring(content_opacity) +
                L",\"backgroundOpacity\":" + std::to_wstring(background_opacity) +
+               L",\"hideTextBackground\":" + (hide_text_background ? L"true" : L"false") +
                L",\"fontSize\":" + std::to_wstring(font_size) +
                L",\"lineHeight\":" + std::to_wstring(line_height) +
                L",\"bold\":" + (bold ? L"true" : L"false") +
@@ -534,6 +535,8 @@ void OverlayPipeServer::HandleLine(const std::wstring& line) {
         FindDouble(line, L"contentOpacity", &command->content_opacity);
     command->has_background_opacity =
         FindDouble(line, L"backgroundOpacity", &command->background_opacity);
+    command->has_hide_text_background =
+        FindBoolean(line, L"hideTextBackground", &command->hide_text_background);
     command->has_line_height = FindDouble(line, L"lineHeight", &command->line_height);
     command->has_bold = FindBoolean(line, L"bold", &command->bold);
     command->has_italic = FindBoolean(line, L"italic", &command->italic);

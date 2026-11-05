@@ -45,6 +45,8 @@ struct OverlayPipeCommand {
   double content_opacity = 0.92;
   bool has_background_opacity = false;
   double background_opacity = 0.92;
+  bool has_hide_text_background = false;
+  bool hide_text_background = false;
   bool has_line_height = false;
   double line_height = 1.5;
   bool has_bold = false;
@@ -75,7 +77,8 @@ class OverlayPipeServer {
   void SendStyleChanged(double opacity, double content_opacity,
                         double background_opacity, double font_size,
                         double line_height, bool bold, bool italic,
-                        int text_align, int text_color_mode, bool always_on_top);
+                        int text_align, int text_color_mode, bool always_on_top,
+                        bool hide_text_background);
   void SendClosed(const wchar_t* reason);
 
  private:

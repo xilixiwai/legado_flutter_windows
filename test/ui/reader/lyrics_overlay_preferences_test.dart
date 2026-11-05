@@ -10,6 +10,76 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('首次启动默认显示背景', () async {
+    expect(LyricsOverlayTextStyle.defaults.hideTextBackground, isFalse);
+    expect(
+      (await LyricsOverlayPreferences.loadTextStyle()).hideTextBackground,
+      isFalse,
+    );
+  });
+
+  test('旧配置没有开关时保留背景及已有样式', () async {
+    SharedPreferences.setMockInitialValues({
+      'lyrics_overlay_content_opacity': 0.82,
+      'lyrics_overlay_background_opacity': 0.58,
+      'lyrics_overlay_font_size': 42.0,
+      'lyrics_overlay_font_bold': true,
+      'lyrics_overlay_text_align': 'right',
+    });
+    final style = await LyricsOverlayPreferences.loadTextStyle();
+    expect(style.hideTextBackground, isFalse);
+    expect(style.contentOpacity, 0.82);
+    expect(style.backgroundOpacity, 0.58);
+    expect(style.fontSize, 42);
+    expect(style.isBold, isTrue);
+    expect(style.textAlign, TextAlign.right);
+  });
+
+  for (final enabled in [true, false]) {
+    test('隐藏文字背景 $enabled 保存后重新加载保持且不重置其他配置', () async {
+      SharedPreferences.setMockInitialValues({
+        'unrelated_setting': 'preserved',
+      });
+      final style = LyricsOverlayTextStyle.defaults.copyWith(
+        contentOpacity: 0.82,
+        backgroundOpacity: 0.58,
+        fontSize: 42,
+        lineHeight: 1.9,
+        isBold: true,
+        isItalic: true,
+        textAlign: TextAlign.right,
+        textColorMode: 3,
+        alwaysOnTop: false,
+      );
+      await LyricsOverlayPreferences.saveTextStyle(
+        style.copyWith(hideTextBackground: !enabled),
+      );
+      await LyricsOverlayPreferences.saveTextStyle(
+        style.copyWith(hideTextBackground: enabled),
+      );
+      final prefs = await SharedPreferences.getInstance();
+      // Recreate the preference cache from the persisted values, as on restart.
+      final stored = {for (final key in prefs.getKeys()) key: prefs.get(key)!};
+      SharedPreferences.setMockInitialValues(stored);
+      final restored = await LyricsOverlayPreferences.loadTextStyle();
+      expect(restored.hideTextBackground, enabled);
+      expect(restored.contentOpacity, style.contentOpacity);
+      expect(restored.backgroundOpacity, style.backgroundOpacity);
+      expect(restored.fontSize, style.fontSize);
+      expect(restored.lineHeight, style.lineHeight);
+      expect(restored.isBold, style.isBold);
+      expect(restored.isItalic, style.isItalic);
+      expect(restored.textAlign, style.textAlign);
+      expect(restored.textColorMode, style.textColorMode);
+      expect(restored.alwaysOnTop, style.alwaysOnTop);
+      expect(
+        (await SharedPreferences.getInstance()).getString('unrelated_setting'),
+        'preserved',
+      );
+      expect(restored.copyWith(fontSize: 24).hideTextBackground, enabled);
+    });
+  }
+
   test('悬浮窗字体样式可保存并恢复', () async {
     const expected = LyricsOverlayTextStyle(
       opacity: 0.70,

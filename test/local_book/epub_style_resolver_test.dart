@@ -15,6 +15,92 @@ String align(EpubStyleResolver r, String id) =>
     r.computedStyleFor(r.context.document.getElementById(id)!).markerAlignment;
 
 void main() {
+  group('limited display block identity', () {
+    bool block(EpubStyleResolver r, String id) =>
+        r.computedStyleFor(r.context.document.getElementById(id)!).isBlock;
+
+    test('tag defaults survive and display does not inherit implicitly', () {
+      final r = resolve(
+        '<div id="parent"><span id="plain">x</span>'
+            '<span id="block" class="block"><span id="child">y</span></span>'
+            '<p id="p">z</p></div>',
+        '.block{display:block;text-align:center}',
+      );
+      expect(block(r, 'parent'), isTrue);
+      expect(block(r, 'p'), isTrue);
+      expect(block(r, 'plain'), isFalse);
+      expect(block(r, 'block'), isTrue);
+      expect(block(r, 'child'), isFalse);
+      expect(align(r, 'block'), 'center');
+      expect(align(r, 'child'), 'center');
+    });
+
+    test('inline, initial, unset and explicit inherit override tag defaults', () {
+      final r = resolve(
+        '<div><span id="inherit" style="display:inherit">a</span>'
+            '<p id="initial" style="display:initial">b</p>'
+            '<p id="unset" style="display:unset">c</p>'
+            '<p id="inline" style="display:inline">d</p></div>'
+            '<span><span id="inheritInline" style="display:inherit">e</span></span>',
+        '',
+      );
+      expect(block(r, 'inherit'), isTrue);
+      for (final id in ['initial', 'unset', 'inline', 'inheritInline']) {
+        expect(block(r, id), isFalse, reason: id);
+      }
+    });
+
+    test('display uses important, specificity, inline and declaration order', () {
+      final r = resolve(
+        '<span id="specific" class="b">a</span>'
+            '<span id="important" class="b" style="display:inline">b</span>'
+            '<span id="inline" class="b" style="display:inline!important">c</span>'
+            '<span id="ordered" class="ordered">d</span>',
+        '#specific{display:inline}.b{display:block}'
+            '#important,#inline{display:block!important}'
+            '.ordered{display:block;display:inline;display:bl/**/ock}',
+      );
+      expect(block(r, 'specific'), isFalse);
+      expect(block(r, 'important'), isTrue);
+      expect(block(r, 'inline'), isFalse);
+      expect(block(r, 'ordered'), isFalse);
+    });
+
+    test(
+      'display resolves document imports without changing other properties',
+      () {
+        final archive = Archive()
+          ..addFile(ArchiveFile.string('Text/block.css', '.x{display:block}'));
+        final r = EpubStyleResolver(
+          EpubDocumentContext(
+            'Text/a.xhtml',
+            '<style>@import "block.css"; .x{text-align:right}</style>'
+                '<span class="x" id="x">a</span>',
+          ),
+          archive,
+        );
+        expect(block(r, 'x'), isTrue);
+        expect(align(r, 'x'), 'right');
+        final other = EpubStyleResolver(
+          EpubDocumentContext(
+            'Text/b.xhtml',
+            '<span class="x" id="x">b</span>',
+          ),
+          archive,
+        );
+        expect(block(other, 'x'), isFalse);
+      },
+    );
+
+    for (final value in ['flex', 'grid', 'table', 'inline-block', 'none']) {
+      test('unsupported display $value keeps the existing tag fallback', () {
+        final r = resolve('<span id="x">x</span>', 'span{display:$value}');
+        expect(block(r, 'x'), isFalse);
+        expect(r.diagnostics, contains(contains('unsupported-display:')));
+      });
+    }
+  });
+
   test('comments do not join invalid value tokens into a valid alignment', () {
     final r = resolve(
       '<p id="x">x</p>',

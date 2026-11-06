@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1387 通过 / 5 按环境跳过**（1.0.78+174 EPUB 第一阶段隔离运行；含显式启用的5项隔离链路测试）
+- `flutter test`：**1397 通过 / 5 按环境跳过**（1.0.79+175 EPUB display 补充隔离运行；含显式启用的6项隔离链路测试）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
+
+**EPUB 第一阶段 display 补充（1.0.79+175，2026-11-07）隔离验收通过，待审核**：用户批准八文件白名单；本轮仅补有限 block/inline 身份及 inherit/initial/unset，复用原 marker、链接、图片、TOC 和 anchor。真实 250 处作者块恢复 248 center / 2 right，14 个块级锚点及大数据 197 个链接全部通过。四书 129 章、1824 页，正文及逐页文字一致；目标书仅增加 498 字符的对齐标记，13 章范围、12 章页 offset 变化，其他三书坐标不变。全量 1397/5、lib及改动测试分析0 issue；474个保护文件和9个原未跟踪文件不变。证据根 `build/epub-display-qa`，提交、一次普通推送及 Bundle 终态见 `evidence/git-delivery.json`。不启动应用，不重建/更新日常 Release，不改真实库/缓存/偏好或 dist，不进入第二阶段；旧书签兼容与真实库上线仍未放行。下面1.0.78记录保留为补充修复前的历史基线。
 
 **EPUB 第一阶段编码（1.0.78+174，2026-11-06）实现与隔离验证已完成，待审核**：固定 csslib 1.0.2 为直接依赖，其他版本不变。完整 DOM 范围与每文档 CSS、有限 selector/cascade/inheritance/text-align 已接原 marker；Service/Painter/PageProvider/配置/DB 不改。四书129章1824页、197链接验证，全量1387通过/5跳过、静态分析0 issue、隔离Windows Release编译通过。精确旧 parser 对照中，可见文本与逐页文字相同；对齐marker改变部分offset，不迁移旧书签。《生成式人工智能基础与实战》span的display:block未受支持，248个center/2个right回退left，已停止该书排版验收。因此全部实书排版及旧库上线未放行；不生成候选、不更新日常Release/dist、不自动进入第二阶段。详见`EPUB_STAGE1_1.0.78.md`；提交、一次普通推送和Bundle终态见`build/epub-stage1-qa/evidence/git-delivery.json`。
 
@@ -76,6 +78,10 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+### EPUB display 仅映射现有块身份（2026-11-07）
+
+用户本轮批准有限 display 补充，取代上一轮“display遗留不实施”的范围限制。现有标签默认集合移入 resolver，逐属性级联计算 block/inline；无声明不继承，显式 inherit 采用父值，initial/unset 回到 inline。其余值诊断并沿用原标签回退，不增加完整布局模型；原 inline display:none 隐藏路径保持。parser 的块入口、出口和对齐共用 isBlock，补上块级链接提前返回前的 flush；不改变原链接编码，跨块链接沿用现有整段解析且已验证。保持 cacheVersion=11，不混用历史缓存，不迁移旧书签；目标书498字符变化严格来自248个left→center和2个left→right，不能据页数和文字相同推断旧offset可用。
 
 ### EPUB 第一阶段仅验证新解析结果，不升级旧库（2026-11-06）
 
@@ -550,6 +556,15 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.79+175 — 2026-11-07 — EPUB 有限 display 块身份补充（隔离验收通过，未发布）
+
+- 起点 master / `3e535b6b`，实现基线 `209fcee5`；仅改两份EPUB产品文件、两份原测试、pubspec版本、AppVersion、CHANGELOG及本日志。版本仅从1.0.78+174递增一次。未改TXT源码/测试/样本、依赖、Service、分页/Painter、DB或cacheVersion。
+- 新增9项CSS测试和1项合成链路测试。CSS 41项通过；合成链路覆盖普通inline不拆块、相邻/嵌套块、块级链接、跨块链接字符目标、8个锚点、同文档TOC范围、图片右对齐及脚注图片。首轮测试PNG无效及同名目录标题误计为作者块，修正测试后通过；产品未为迎合测试改变正文或标题。
+- 四书原始ZIP先复制，基线与修复版使用同一输入/资源路径、同一650×650/19号/1.6行距配置；TXT/meta→内存DB目录往返→Service→PageProvider→Painter贯通。250个源span逐一对应正文marker及分页段落：248 center / 2 right；14个源span锚点、197/197大数据链接均定位至正确章节与目标行。两张代表页离屏绘制已检查，不冒充正式EXE或真人长期阅读验收。
+- 四书26/70/19/14章，356/400/384/684页，共129章1824页；逐页文字、章节身份/顺序、链接/anchor/图片标记及图片行数不变。目标书同路径缓存341773→342271字符（+498），13章区间、12章分页offset变化；其他三书缓存与坐标完全不变。完整旧/新坐标见`evidence/book-0..3.json`和`offset-summary.json`；不操作旧书签、真实缓存或阅读进度。
+- 全量1397通过/5环境跳过（显式启用6项链路，含四实书），lib及两测试分析0 issue，版本测试、编码扫描和完整diff检查通过。独立cwd/profile/temp，445份源码/测试/配置与主目录逐字节一致；474个保护文件及9个原未跟踪文件不变，TXT样本仍6929字节/95CRLF。测试日志、250项映射及保护清单保存在`build/epub-display-qa/evidence`。
+- 本轮不构建候选、不更新日常Release/dist、不启动真实应用。提交前先汇报八文件清单和验证结果，再显式白名单暂存、本地提交及一次普通推送，失败不重试；实际提交号、推送结果和完整历史Bundle路径/大小/SHA256统一记入`evidence/git-delivery.json`与最终回复。仅满足本次补充的隔离验收，真实库上线和第二阶段未批准。
 
 ### 无版本号 — 2026-11-06 — EPUB 第一阶段推送与检查补记
 

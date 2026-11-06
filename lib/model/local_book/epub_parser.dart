@@ -670,31 +670,6 @@ class EpubParser extends BookFileParser {
       final documentStyles = documents.stylesFor(context);
       final activeRange = range ?? context.range();
       final doc = context.document;
-      const blockTags = {
-        'p',
-        'div',
-        'section',
-        'article',
-        'aside',
-        'h1',
-        'h2',
-        'h3',
-        'h4',
-        'h5',
-        'h6',
-        'li',
-        'ol',
-        'ul',
-        'dl',
-        'dt',
-        'dd',
-        'blockquote',
-        'figure',
-        'figcaption',
-        'tr',
-        'td',
-        'th',
-      };
       final blocks = <String>[];
       final buffer = StringBuffer();
       var bufferAlignment = 'left';
@@ -774,8 +749,9 @@ class EpubParser extends BookFileParser {
             return;
           }
           // text-align belongs to the containing block, not its first span.
-          final alignment = blockTags.contains(tag) || tag == 'body'
-              ? documentStyles.computedStyleFor(node).markerAlignment
+          final style = documentStyles.computedStyleFor(node);
+          final alignment = style.isBlock || tag == 'body'
+              ? style.markerAlignment
               : inheritedAlignment;
           final isSuperscript =
               superscript || tag == 'sup' || _isEpubNoteref(node);
@@ -784,7 +760,7 @@ class EpubParser extends BookFileParser {
             return;
           }
           final anchorId = node.attributes['id'] ?? node.attributes['name'];
-          if (blockTags.contains(tag)) {
+          if (style.isBlock) {
             flushBlock();
           }
           // EPUB 的脚注目标经常写成 <a id="fn1"></a> 或把 id 放在
@@ -817,13 +793,14 @@ class EpubParser extends BookFileParser {
                 walkNode(child, alignment, isSuperscript);
               }
               appendText(EpubLinkMarker.close, alignment);
+              if (style.isBlock) flushBlock();
               return;
             }
           }
           for (final child in node.nodes) {
             walkNode(child, alignment, isSuperscript);
           }
-          if (blockTags.contains(tag)) flushBlock();
+          if (style.isBlock) flushBlock();
         } else if (node is dom.Text && node.text.isNotEmpty) {
           appendText(node.text, inheritedAlignment);
         }

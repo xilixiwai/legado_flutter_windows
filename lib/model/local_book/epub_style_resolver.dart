@@ -14,8 +14,14 @@ class EpubComputedStyle {
   final String textAlign;
   final String? source;
   final bool horizontalLtr;
+  final bool isBlock;
 
-  const EpubComputedStyle(this.textAlign, this.source, this.horizontalLtr);
+  const EpubComputedStyle(
+    this.textAlign,
+    this.source,
+    this.horizontalLtr, {
+    this.isBlock = false,
+  });
 
   String get markerAlignment => switch (textAlign) {
     'start' => 'left',
@@ -27,6 +33,35 @@ class EpubComputedStyle {
 /// A resolver belongs to exactly one original document, including all its TOC
 /// ranges. Syntax is delegated to csslib; matching/cascade are deliberately small.
 class EpubStyleResolver {
+  // Preserve the converter's existing tag defaults. Only block/inline flow is
+  // represented; this is not a general CSS layout model.
+  static const _blockTags = {
+    'body',
+    'p',
+    'div',
+    'section',
+    'article',
+    'aside',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'li',
+    'ol',
+    'ul',
+    'dl',
+    'dt',
+    'dd',
+    'blockquote',
+    'figure',
+    'figcaption',
+    'tr',
+    'td',
+    'th',
+  };
+
   final EpubDocumentContext context;
   final Archive archive;
   final List<String> diagnostics = [];
@@ -310,6 +345,17 @@ class EpubStyleResolver {
           }.contains(value)) {
             return;
           }
+        } else if (property == 'display') {
+          if (!const {
+            'block',
+            'inline',
+            'inherit',
+            'initial',
+            'unset',
+          }.contains(value)) {
+            _diagnose('unsupported-display: ${declaration.source}: $value');
+            return;
+          }
         } else if (property != 'direction' && property != 'writing-mode') {
           return;
         }
@@ -376,7 +422,14 @@ class EpubStyleResolver {
       if (direction != null && direction != 'ltr') ltr = false;
       if (writing != null && writing != 'horizontal-tb') ltr = false;
       if (!ltr) _diagnose('unsupported-layout: ${context.path}');
-      return EpubComputedStyle(value, source, ltr);
+      // display is not inherited unless the author explicitly requests it.
+      final isBlock = switch (winners['display']?.declaration.value) {
+        'block' => true,
+        'inline' || 'initial' || 'unset' => false,
+        'inherit' => inherited.isBlock,
+        _ => _blockTags.contains(element.localName?.toLowerCase()),
+      };
+      return EpubComputedStyle(value, source, ltr, isBlock: isBlock);
     });
   }
 }

@@ -7,12 +7,15 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
+import 'package:html_unescape/html_unescape.dart';
 import 'package:path/path.dart' as p;
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/model/local_book/epub_content_marker.dart';
 import 'package:legado_windows/model/local_book/epub_parser.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
 import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
+import 'package:legado_windows/ui/reader/page_entities/text_line.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_page.dart';
 import 'package:legado_windows/ui/reader/painter/text_page_painter.dart';
 import 'package:legado_windows/ui/reader/provider/chapter_provider.dart';
@@ -130,6 +133,189 @@ void main() {
       .replaceAll(RegExp(r'\[\[LEGADO_EPUB_LINK\|[^\]]+\]\]'), '')
       .replaceAll(EpubLinkMarker.close, '')
       .replaceAll(RegExp(r'\[\[LEGADO_EPUB_IMAGE\|[^\]]+\]\]'), '[IMAGE]');
+
+  String normalizedText(String text) => HtmlUnescape()
+      .convert(text)
+      .replaceAll(RegExp(r'[ \t\u00a0]+'), ' ')
+      .trim();
+
+  test(
+    'display block boundaries preserve inline text, links, images and TOC anchors',
+    () async {
+      final file = File(p.join(root!, 'synthetic', 'display.epub'));
+      inside(file.path);
+      await file.parent.create(recursive: true);
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(
+        recorder,
+      ).drawColor(const ui.Color(0xFF2962FF), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(16, 16);
+      final png = (await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      ))!.buffer.asUint8List();
+      image.dispose();
+      picture.dispose();
+      final archive = Archive()
+        ..addFile(
+          ArchiveFile.string(
+            'META-INF/container.xml',
+            '<container><rootfiles><rootfile full-path="O/content.opf"/></rootfiles></container>',
+          ),
+        )
+        ..addFile(
+          ArchiveFile.string(
+            'O/content.opf',
+            '<package><metadata><title>块边界</title></metadata><manifest>'
+                '<item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'
+                '<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>'
+                '</manifest><spine toc="toc"><itemref idref="a"/></spine></package>',
+          ),
+        )
+        ..addFile(
+          ArchiveFile.string(
+            'O/toc.ncx',
+            '<ncx><navMap><navPoint><navLabel><text>甲章</text></navLabel>'
+                '<content src="a.xhtml#start"/></navPoint><navPoint>'
+                '<navLabel><text>乙章</text></navLabel><content src="a.xhtml#next"/>'
+                '</navPoint></navMap></ncx>',
+          ),
+        )
+        ..addFile(
+          ArchiveFile.string(
+            'O/a.xhtml',
+            '<html><head><style>.center{display:block;text-align:center}'
+                '.right{display:block;text-align:right}</style></head><body>'
+                '<p id="start" style="text-align:right">甲<span style="text-align:center">乙</span>丙</p>'
+                '<p>前<span class="center" id="center">中<span>内</span></span>'
+                '后<span class="right" id="right">右</span></p><p>邻段</p>'
+                '<a id="blockLink" class="center" href="#target">整块链接</a>尾段'
+                '<p><a href="#target">跨前<span class="center" id="linkMid">跨中</span>'
+                '跨后</a>链接外</p>'
+                '<p><a href="#imageTarget">图片定位</a></p>'
+                '<p><span class="right" id="imageTarget"><img src="image.png"/></span></p>'
+                '<p><a class="footnote" href="#target"><img src="image.png"/></a>注后</p>'
+                '<section><span id="next" class="center">下一章首块</span>'
+                '<p id="target">目标正文</p></section></body></html>',
+          ),
+        )
+        ..addFile(ArchiveFile.bytes('O/image.png', png));
+      await file.writeAsBytes(ZipEncoder().encode(archive));
+      final url = 'local://${file.path}';
+      cachePaths(url);
+      await assetPathsBeforeParse(file, url);
+      final parsed = await EpubParser().parse(file);
+      cachePaths(url);
+      expect(parsed.chapters.map((c) => c.title), ['甲章', '乙章']);
+      final chapters = parsed.chapters
+          .map(
+            (c) => ChapterInfo(
+              title: c.title,
+              startByte: c.startIndex,
+              endByte: c.endIndex,
+            ),
+          )
+          .toList();
+      await reader.saveChaptersToDb(url, chapters);
+      final stored = await reader.getChaptersFromDb(parsed.book);
+      final texts = <String>[];
+      final allPages = <List<TextPage>>[];
+      for (var i = 0; i < stored.length; i++) {
+        final raw = await reader.readChapterContent(parsed.book, stored[i]);
+        expect(
+          raw,
+          parsed.fullContent.substring(stored[i].startByte, stored[i].endByte),
+        );
+        texts.add(raw);
+        final pages = PageProvider(
+          config: config.copyWith(enableIndent: false),
+          pageWidth: 650,
+          pageHeight: 180,
+        ).paginate(content: raw, chapterIndex: i);
+        allPages.add(pages);
+        for (final page in pages) {
+          expect(
+            await paint(page, config.copyWith(enableIndent: false)),
+            isNotEmpty,
+          );
+        }
+      }
+      final blocks = texts.first
+          .split('\n')
+          .map(EpubParagraphMarker.tryParse)
+          .whereType<({String alignment, String text})>()
+          .map((b) => (b.alignment, visible(b.text)))
+          .where((b) => b.$2.isNotEmpty)
+          .toList();
+      expect(blocks, [
+        ('right', '甲乙丙'),
+        ('left', '前'),
+        ('center', '中内'),
+        ('left', '后'),
+        ('right', '右'),
+        ('left', '邻段'),
+        ('center', '整块链接'),
+        ('left', '尾段'),
+        ('left', '跨前'),
+        ('center', '跨中'),
+        ('left', '跨后链接外'),
+        ('left', '图片定位'),
+        ('right', '[IMAGE]'),
+        ('left', '注注后'),
+      ]);
+      expect(texts.first, isNot(contains('下一章首块')));
+      expect(
+        texts.last,
+        contains(
+          EpubParagraphMarker.encode(
+            'center',
+            '${EpubAnchorMarker.encode('next', documentPath: 'O/a.xhtml')}下一章首块',
+          ),
+        ),
+      );
+      final chars = allPages.first
+          .expand((p) => p.lines)
+          .expand((l) => l.chars);
+      expect(
+        chars
+            .where((c) => c.linkTarget == 'O/a.xhtml#target')
+            .map((c) => c.char)
+            .join(),
+        '整块链接跨前跨中跨后注',
+      );
+      for (final entry in {
+        'start': (0, '甲乙丙'),
+        'center': (0, '中内'),
+        'right': (0, '右'),
+        'blockLink': (0, '整块链接'),
+        'linkMid': (0, '跨中'),
+        'imageTarget': (0, ''),
+        'next': (1, '下一章首块'),
+        'target': (1, '目标正文'),
+      }.entries) {
+        final chapter = await reader.findEpubAnchorChapter(
+          parsed.book,
+          stored,
+          EpubAnchorMarker.encode(entry.key, documentPath: 'O/a.xhtml'),
+        );
+        expect(chapter, entry.value.$1, reason: entry.key);
+        final page = allPages[chapter!].singleWhere(
+          (page) => page.anchorLineForTarget('O/a.xhtml#${entry.key}') != null,
+        );
+        final line =
+            page.lines[page.anchorLineForTarget('O/a.xhtml#${entry.key}')!];
+        expect(line.lineText, entry.value.$2, reason: entry.key);
+        if (entry.key == 'imageTarget') {
+          expect(line.isImage, isTrue);
+          expect(line.alignment, TextLineAlignment.right);
+        }
+      }
+      expect(EpubImageMarker.extract(parsed.fullContent), hasLength(1));
+    },
+    skip: !enabled
+        ? 'Requires explicit isolated EPUB_STAGE1_VALIDATION_ROOT'
+        : false,
+  );
 
   test(
     'isolated TOC ancestor context, DB roundtrip, links and Painter',
@@ -294,6 +480,72 @@ void main() {
             parsed.fullContent,
           );
           final before = await File(sample['before'] as String).readAsString();
+          final baseline = sample['baseline'] == null
+              ? null
+              : jsonDecode(
+                      await File(sample['baseline'] as String).readAsString(),
+                    )
+                    as Map;
+          final oldChapters = baseline?['chapterData'] as List?;
+          if (oldChapters != null) {
+            expect(
+              chapters.map((c) => c.title),
+              oldChapters.map((c) => c['title']),
+              reason: 'Stop book on unexplained TOC identity/order difference',
+            );
+            final blockMarker = RegExp(r'\[\[LEGADO_EPUB_BLOCK\|[^\]]+\]\]');
+            expect(
+              parsed.fullContent.replaceAll(blockMarker, ''),
+              before.replaceAll(blockMarker, ''),
+              reason:
+                  'Only alignment markers may change; preserve text, boundaries, links, anchors and images',
+            );
+          }
+          // These seven source classes are the 250 verified block spans in the
+          // supplied book. Keep the expectation independent of the CSS resolver.
+          final displaySpans = <Map<String, String>>[];
+          if (number == 3) {
+            const classes = {
+              'calibre5': 'center',
+              'calibre8': 'center',
+              'calibre15': 'center',
+              'calibre18': 'center',
+              'calibre34': 'center',
+              'calibre94': 'center',
+              'calibre14': 'right',
+            };
+            final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+            for (final entry in archive.files.where(
+              (e) =>
+                  e.isFile &&
+                  (e.name.endsWith('.xhtml') || e.name.endsWith('.html')),
+            )) {
+              final document = html.parse(utf8.decode(entry.readBytes()!));
+              for (final span in document.querySelectorAll('span')) {
+                final matched = span.classes
+                    .where(classes.containsKey)
+                    .toList();
+                if (matched.isEmpty) continue;
+                expect(matched, hasLength(1));
+                displaySpans.add({
+                  'document': entry.name,
+                  'class': matched.single,
+                  'alignment': classes[matched.single]!,
+                  'text': normalizedText(span.text),
+                  'anchor': span.id,
+                });
+              }
+            }
+            expect(displaySpans, hasLength(250));
+            expect(
+              displaySpans.where((s) => s['alignment'] == 'center'),
+              hasLength(248),
+            );
+            expect(
+              displaySpans.where((s) => s['alignment'] == 'right'),
+              hasLength(2),
+            );
+          }
           final currentVisible = visible(parsed.fullContent);
           final oldVisible = visible(before);
           final evidence = <String, Object?>{
@@ -303,6 +555,7 @@ void main() {
             'oldLength': before.length,
             'newLength': parsed.fullContent.length,
             'visibleEqual': currentVisible == oldVisible,
+            if (oldChapters != null) 'onlyAlignmentMarkersChanged': true,
           };
           final out = File(p.join(root, 'evidence', 'book-$number.json'));
           inside(out.path);
@@ -320,6 +573,8 @@ void main() {
           );
           final pageData = <Map<String, Object?>>[];
           final allPages = <List<TextPage>>[];
+          final renderedBlocks = <String, List<Map<String, int>>>{};
+          final renderedExamples = <String>{};
           var images = 0;
           for (var i = 0; i < stored.length; i++) {
             final raw = await reader.readChapterContent(parsed.book, stored[i]);
@@ -336,7 +591,41 @@ void main() {
               pageHeight: 650,
             ).paginate(content: raw, chapterIndex: i);
             allPages.add(pages);
+            final oldChapter = oldChapters?[i];
+            final oldPages = oldChapter == null
+                ? null
+                : PageProvider(
+                    config: config,
+                    pageWidth: 650,
+                    pageHeight: 650,
+                  ).paginate(
+                    content: before.substring(
+                      oldChapter['start'] as int,
+                      oldChapter['end'] as int,
+                    ),
+                    chapterIndex: i,
+                  );
+            final pageVisibleEqual =
+                oldPages == null ||
+                oldPages.length == pages.length &&
+                    List.generate(
+                      pages.length,
+                      (j) => pages[j].pageText == oldPages[j].pageText,
+                    ).every((v) => v);
+            if (!pageVisibleEqual) {
+              evidence['stoppedChapter'] = i;
+              evidence['pageVisibleEqual'] = false;
+              await out.writeAsString(jsonEncode(evidence));
+            }
+            expect(
+              pageVisibleEqual,
+              isTrue,
+              reason:
+                  'Stop book on unexplained page text difference in chapter $i',
+            );
             final aligns = <String, int>{};
+            final paragraphLines = <TextLine>[];
+            var paragraphPage = 0;
             for (final page in pages) {
               for (final line in page.lines) {
                 aligns.update(
@@ -345,6 +634,44 @@ void main() {
                   ifAbsent: () => 1,
                 );
                 if (line.isImage) images++;
+                if (number == 3 && !line.isImage) {
+                  if (paragraphLines.isEmpty) paragraphPage = page.pageIndex;
+                  paragraphLines.add(line);
+                  if (line.isParagraphEnd) {
+                    final text = normalizedText(
+                      paragraphLines.map((l) => l.lineText).join(),
+                    );
+                    final matches = displaySpans
+                        .where((s) => s['text'] == text)
+                        .toList();
+                    if (matches.isNotEmpty &&
+                        paragraphLines.every((l) => l.isEpubStyled)) {
+                      final alignment = matches.first['alignment']!;
+                      expect(
+                        paragraphLines.every(
+                          (l) => l.alignment.name == alignment,
+                        ),
+                        isTrue,
+                        reason:
+                            'Author display block must reach every rendered line: $text',
+                      );
+                      (renderedBlocks['$alignment\u0000$text'] ??= []).add({
+                        'chapter': i,
+                        'page': paragraphPage,
+                      });
+                      if (renderedExamples.add(alignment)) {
+                        final png = File(
+                          p.join(root, 'evidence', 'span-$alignment.png'),
+                        );
+                        inside(png.path);
+                        await png.writeAsBytes(
+                          await paint(pages[paragraphPage], config),
+                        );
+                      }
+                    }
+                    paragraphLines.clear();
+                  }
+                }
               }
               if (page.lines.any((line) => line.isImage)) {
                 expect(await paint(page, config), isNotEmpty);
@@ -358,6 +685,14 @@ void main() {
               'pageStartOffsets': pages
                   .map((page) => page.startOffset)
                   .toList(),
+              if (oldChapter != null) ...{
+                'oldStart': oldChapter['start'],
+                'oldEnd': oldChapter['end'],
+                'oldPageStartOffsets': oldPages!
+                    .map((p) => p.startOffset)
+                    .toList(),
+                'pageVisibleEqual': pageVisibleEqual,
+              },
               'alignments': aligns,
             });
             if (number == 0 && i == 24) {
@@ -396,6 +731,77 @@ void main() {
             }
           }
           var linked = 0;
+          if (number == 3) {
+            final expected = <String, int>{};
+            for (final span in displaySpans) {
+              expected.update(
+                '${span['alignment']}\u0000${span['text']}',
+                (n) => n + 1,
+                ifAbsent: () => 1,
+              );
+            }
+            final actual = <String, int>{};
+            for (final line in parsed.fullContent.split('\n')) {
+              final block = EpubParagraphMarker.tryParse(line);
+              if (block == null) continue;
+              final key =
+                  '${block.alignment}\u0000${normalizedText(visible(block.text))}';
+              actual.update(key, (n) => n + 1, ifAbsent: () => 1);
+            }
+            for (final entry in expected.entries) {
+              expect(
+                actual[entry.key],
+                entry.value,
+                reason: 'Source span to paragraph marker',
+              );
+              expect(
+                renderedBlocks[entry.key]?.length,
+                entry.value,
+                reason: 'Source span to paginated paragraph',
+              );
+            }
+            var anchorsPassed = 0;
+            for (final span in displaySpans.where(
+              (s) => s['anchor']!.isNotEmpty,
+            )) {
+              final target = '${span['document']}#${span['anchor']}';
+              final chapter = await reader.findEpubAnchorChapter(
+                parsed.book,
+                stored,
+                EpubAnchorMarker.encode(
+                  span['anchor']!,
+                  documentPath: span['document'],
+                ),
+              );
+              expect(chapter, isNotNull, reason: target);
+              final page = allPages[chapter!].singleWhere(
+                (page) => page.anchorLineForTarget(target) != null,
+              );
+              final line = page.lines[page.anchorLineForTarget(target)!];
+              expect(
+                span['text'],
+                startsWith(normalizedText(line.lineText)),
+                reason: target,
+              );
+              expect(line.alignment.name, span['alignment'], reason: target);
+              anchorsPassed++;
+            }
+            expect(anchorsPassed, 14);
+            final displayEvidence = File(
+              p.join(root, 'evidence', 'display-spans.json'),
+            );
+            inside(displayEvidence.path);
+            await displayEvidence.writeAsString(
+              jsonEncode({
+                'sourceSpans': displaySpans,
+                'renderedBlocks': renderedBlocks,
+                'centerPassed': 248,
+                'rightPassed': 2,
+                'anchorsPassed': anchorsPassed,
+              }),
+            );
+            evidence['displaySpansPassed'] = displaySpans.length;
+          }
           if (number == 0) {
             final links =
                 jsonDecode(await File(sample['links'] as String).readAsString())
@@ -432,6 +838,7 @@ void main() {
             'images': images,
             'linksPassed': linked,
           });
+          if (baseline != null) expect(images, baseline['images']);
           await out.writeAsString(jsonEncode(evidence));
           expect(
             sha256.convert(await file.readAsBytes()).toString(),

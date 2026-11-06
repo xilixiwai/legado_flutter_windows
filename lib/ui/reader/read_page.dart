@@ -1972,6 +1972,9 @@ class _ReadPageState extends State<ReadPage> {
       _config.fontSize,
       _config.lineHeight,
       _config.paragraphSpacing,
+      _config.indentSource.name,
+      _config.lineHeightSource.name,
+      _config.paragraphSpacingSource.name,
       _config.letterSpacing,
       _config.pagePaddingHorizontal,
       _config.pagePaddingVertical,
@@ -5111,6 +5114,9 @@ class _ReadPageState extends State<ReadPage> {
 
   bool _requiresRepagination(ReadConfig oldConfig, ReadConfig newConfig) {
     return oldConfig.fontSize != newConfig.fontSize ||
+        oldConfig.indentSource != newConfig.indentSource ||
+        oldConfig.lineHeightSource != newConfig.lineHeightSource ||
+        oldConfig.paragraphSpacingSource != newConfig.paragraphSpacingSource ||
         oldConfig.lineHeight != newConfig.lineHeight ||
         oldConfig.paragraphSpacing != newConfig.paragraphSpacing ||
         oldConfig.letterSpacing != newConfig.letterSpacing ||
@@ -5124,6 +5130,17 @@ class _ReadPageState extends State<ReadPage> {
         oldConfig.fontItalic != newConfig.fontItalic;
   }
 }
+
+@visibleForTesting
+Widget readerSettingsPanelForTest({
+  required ReadConfig config,
+  required ValueChanged<ReadConfig> onPreview,
+  ValueChanged<ReadConfig>? onSaved,
+}) => _SettingsPanel(
+  config: config,
+  onConfigPreview: onPreview,
+  onConfigSaved: onSaved,
+);
 
 class _SettingsPanel extends StatefulWidget {
   final ReadConfig config;
@@ -5153,6 +5170,9 @@ class _ReaderSettingsScrollBehavior extends MaterialScrollBehavior {
 }
 
 class _SettingsPanelState extends State<_SettingsPanel> {
+  late ParagraphStyleSource _indentSource;
+  late ParagraphStyleSource _lineHeightSource;
+  late ParagraphStyleSource _paragraphSpacingSource;
   late double _fontSize;
   late double _lineHeight;
   late bool _rememberPosition;
@@ -5182,6 +5202,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   void initState() {
     super.initState();
     _fontSize = widget.config.fontSize;
+    _indentSource = widget.config.indentSource;
+    _lineHeightSource = widget.config.lineHeightSource;
+    _paragraphSpacingSource = widget.config.paragraphSpacingSource;
     _lineHeight = widget.config.lineHeight;
     _rememberPosition = widget.config.rememberPosition;
     _paragraphSpacing = widget.config.paragraphSpacing;
@@ -5231,6 +5254,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
 
   ReadConfig _buildConfig() {
     return widget.config.copyWith(
+      indentSource: _indentSource,
+      lineHeightSource: _lineHeightSource,
+      paragraphSpacingSource: _paragraphSpacingSource,
       fontSize: _fontSize,
       lineHeight: _lineHeight,
       paragraphSpacing: _paragraphSpacing,
@@ -5309,6 +5335,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     final themed = preset.applyTo(_buildConfig());
     setState(() {
       _fontSize = themed.fontSize;
+      _indentSource = themed.indentSource;
+      _lineHeightSource = themed.lineHeightSource;
+      _paragraphSpacingSource = themed.paragraphSpacingSource;
       _lineHeight = themed.lineHeight;
       _paragraphSpacing = themed.paragraphSpacing;
       _letterSpacing = themed.letterSpacing;
@@ -5396,6 +5425,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     required ValueChanged<double> onChanged,
     String Function(double value)? display,
     bool debouncePreview = true,
+    bool recordValueOnRelease = false,
   }) {
     final text = display?.call(value) ?? value.toStringAsFixed(1);
     return Row(
@@ -5415,6 +5445,12 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               onChanged(v);
               _notifyPreview(debounce: debouncePreview);
             },
+            onChangeEnd: !recordValueOnRelease
+                ? null
+                : (v) {
+                    onChanged(v);
+                    _notifyPreview();
+                  },
           ),
         ),
         SizedBox(
@@ -5776,6 +5812,46 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     );
   }
 
+  Widget _buildParagraphSource(
+    String label,
+    ParagraphStyleSource source,
+    ValueChanged<ParagraphStyleSource> onChanged,
+  ) {
+    return Row(
+      children: [
+        Expanded(child: Text('$label来源')),
+        Expanded(
+          flex: 3,
+          child: DropdownButton<ParagraphStyleSource>(
+            isExpanded: true,
+            key: ValueKey('paragraph-source-$label'),
+            value: source,
+            items: [
+              if (source == ParagraphStyleSource.legacyUnknown)
+                const DropdownMenuItem(
+                  value: ParagraphStyleSource.legacyUnknown,
+                  child: Text('历史未知（保持原设置）', overflow: TextOverflow.ellipsis),
+                ),
+              const DropdownMenuItem(
+                value: ParagraphStyleSource.automatic,
+                child: Text('使用原书段落样式', overflow: TextOverflow.ellipsis),
+              ),
+              const DropdownMenuItem(
+                value: ParagraphStyleSource.user,
+                child: Text('使用用户阅读设置', overflow: TextOverflow.ellipsis),
+              ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => onChanged(value));
+              _notifyPreview();
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildTypographyTab() {
     return _buildTabScroller(
       children: [
@@ -5791,19 +5867,37 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           ),
           _buildSliderRow(
             label: '行距',
+            recordValueOnRelease: true,
             value: _lineHeight,
             min: 1.0,
             max: 3.0,
             divisions: 20,
-            onChanged: (v) => setState(() => _lineHeight = v),
+            onChanged: (v) => setState(() {
+              _lineHeight = v;
+              _lineHeightSource = ParagraphStyleSource.user;
+            }),
+          ),
+          _buildParagraphSource(
+            '行距',
+            _lineHeightSource,
+            (v) => _lineHeightSource = v,
           ),
           _buildSliderRow(
             label: '段距',
+            recordValueOnRelease: true,
             value: _paragraphSpacing,
             min: 0,
             max: 2.0,
             divisions: 20,
-            onChanged: (v) => setState(() => _paragraphSpacing = v),
+            onChanged: (v) => setState(() {
+              _paragraphSpacing = v;
+              _paragraphSpacingSource = ParagraphStyleSource.user;
+            }),
+          ),
+          _buildParagraphSource(
+            '段距',
+            _paragraphSpacingSource,
+            (v) => _paragraphSpacingSource = v,
           ),
           _buildSliderRow(
             label: '字距',
@@ -5838,7 +5932,15 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           _buildSwitchRow(
             label: '首行缩进',
             value: _enableIndent,
-            onChanged: (v) => setState(() => _enableIndent = v),
+            onChanged: (v) => setState(() {
+              _enableIndent = v;
+              _indentSource = ParagraphStyleSource.user;
+            }),
+          ),
+          _buildParagraphSource(
+            '首行缩进',
+            _indentSource,
+            (v) => _indentSource = v,
           ),
           _buildSwitchRow(
             label: '两端对齐',

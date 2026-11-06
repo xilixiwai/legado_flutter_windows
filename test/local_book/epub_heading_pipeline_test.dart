@@ -47,9 +47,13 @@ void main() {
   final root = Platform.environment['EPUB_HEADING_VALIDATION_ROOT'];
   final samplesPath = Platform.environment['EPUB_HEADING_SAMPLES_JSON'];
   final checkEmphasis =
-      Platform.environment['EPUB_EMPHASIS_VALIDATION_ROOT'] != null;
+      Platform.environment['EPUB_EMPHASIS_VALIDATION_ROOT'] != null &&
+      Platform.environment['EPUB_PARAGRAPH_VALIDATION_ROOT'] == null;
   final checkScripts =
-      Platform.environment['EPUB_SCRIPT_VALIDATION_ROOT'] != null;
+      Platform.environment['EPUB_SCRIPT_VALIDATION_ROOT'] != null &&
+      Platform.environment['EPUB_PARAGRAPH_VALIDATION_ROOT'] == null;
+  final checkParagraphs =
+      Platform.environment['EPUB_PARAGRAPH_VALIDATION_ROOT'] != null;
   late AppDatabase db;
   late LocalBookReaderService reader;
   void inside(String path) => expect(
@@ -76,10 +80,19 @@ void main() {
   tearDown(() async {
     if (root != null) await db.close();
   });
-  const config = ReadConfig(
+  final config = ReadConfig(
     fontFamily: 'epub-stage1-test',
     fontSize: 19,
     lineHeight: 1.6,
+    indentSource: checkParagraphs
+        ? ParagraphStyleSource.automatic
+        : ParagraphStyleSource.legacyUnknown,
+    lineHeightSource: checkParagraphs
+        ? ParagraphStyleSource.automatic
+        : ParagraphStyleSource.legacyUnknown,
+    paragraphSpacingSource: checkParagraphs
+        ? ParagraphStyleSource.automatic
+        : ParagraphStyleSource.legacyUnknown,
   );
   Future<List<int>> paint(TextPage page) async {
     final images = <String, ui.Image>{};
@@ -361,9 +374,13 @@ void main() {
           expect(raw, result.fullContent.substring(c.startByte, c.endByte));
           final oldRaw = before.substring(old['start'], old['end']);
           final oldText = compact(
-                checkScripts ? stableImagePaths(oldRaw) : oldRaw,
+                checkScripts || checkParagraphs
+                    ? stableImagePaths(oldRaw)
+                    : oldRaw,
               ),
-              newText = compact(checkScripts ? stableImagePaths(raw) : raw),
+              newText = compact(
+                checkScripts || checkParagraphs ? stableImagePaths(raw) : raw,
+              ),
               title = compact(c.title);
           // The only permitted visible-text delta is suppression of the injected
           // TOC title. Original headings formerly replaced by that title restore
@@ -389,7 +406,7 @@ void main() {
             reason:
                 'Stop on unexplained content difference: book $index chapter $i',
           );
-          if (checkScripts) {
+          if (checkScripts || checkParagraphs) {
             expect(delta, 'same-visible-words');
             expect(
               EpubContentMarker.stripForDisplay(stableImagePaths(raw)),
@@ -487,7 +504,9 @@ void main() {
             for (final line in page.lines) {
               height += line.topSpacing + line.lineHeight;
               if (line.isImage) images++;
-              if (checkEmphasis && !line.isImage && !line.isTitle) {
+              if ((checkEmphasis || checkParagraphs) &&
+                  !line.isImage &&
+                  !line.isTitle) {
                 bodyChars.addAll(line.chars);
                 emphasisChars += line.chars
                     .where((c) => c.epubEmphasis?.isEmpty == false)
@@ -502,7 +521,7 @@ void main() {
                   ),
                   text,
                 );
-                if (checkScripts) {
+                if (checkScripts || checkParagraphs) {
                   if (line.chars.any(
                     (c) => c.bodyFontSize != null || c.isSuperscript,
                   )) {
@@ -561,14 +580,14 @@ void main() {
               lessThanOrEqualTo(650 - config.pagePaddingVertical * 2 + 1e-6),
             );
             final hasEmphasis =
-                checkEmphasis &&
+                (checkEmphasis || checkParagraphs) &&
                 page.lines.any(
                   (l) =>
                       l.titleLevel == 0 &&
                       l.chars.any((c) => c.epubEmphasis?.isEmpty == false),
                 );
             final hasScript =
-                checkScripts &&
+                (checkScripts || checkParagraphs) &&
                 page.lines.any(
                   (l) => l.chars.any((c) => c.bodyFontSize != null),
                 );
@@ -609,7 +628,28 @@ void main() {
             'oldEnd': old['end'],
             'visibleDelta': delta,
             'pageStartOffsets': pages.map((p) => p.startOffset).toList(),
-            'oldPageStartOffsets': old['productionPageStartOffsets'],
+            'oldPageStartOffsets': checkParagraphs
+                ? old['pageStartOffsets']
+                : old['productionPageStartOffsets'],
+            if (checkParagraphs)
+              'legacyPageStartOffsets':
+                  PageProvider(
+                        config: config.copyWith(
+                          indentSource: ParagraphStyleSource.legacyUnknown,
+                          lineHeightSource: ParagraphStyleSource.legacyUnknown,
+                          paragraphSpacingSource:
+                              ParagraphStyleSource.legacyUnknown,
+                        ),
+                        pageWidth: 650,
+                        pageHeight: 650,
+                      )
+                      .paginate(
+                        content: readerContent,
+                        chapterIndex: i,
+                        chapterTitle: c.title,
+                      )
+                      .map((p) => p.startOffset)
+                      .toList(),
             if (checkEmphasis &&
                 jsonEncode(pages.map((p) => p.startOffset).toList()) !=
                     jsonEncode(old['productionPageStartOffsets']))
@@ -630,8 +670,107 @@ void main() {
           });
         }
         final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+
+        final paragraphSamples = <Map<String, Object?>>[];
+        if (checkParagraphs && (index == 1 || index == 2)) {
+          final path = index == 1
+              ? 'text/part0067.html'
+              : 'OEBPS/Text/chapter04.xhtml';
+          final entry = archive.findFile(path)!;
+          final doc = EpubDocumentContext(
+            path,
+            utf8.decode(entry.readBytes()!),
+          );
+          final resolver = EpubStyleResolver(doc, archive);
+          final nodes = doc.document.querySelectorAll(
+            index == 1 ? 'p.preface-text1' : 'blockquote p',
+          );
+          expect(nodes, isNotEmpty);
+          for (final node in nodes) {
+            final phrase = compact(node.text);
+            if (phrase.length < 12) continue;
+            final prefix = phrase.substring(0, 12);
+            final block = result.fullContent
+                .split('\n')
+                .map(EpubParagraphMarker.tryParse)
+                .where(
+                  (b) =>
+                      b?.paragraph != null &&
+                      compact(b!.text).startsWith(prefix),
+                )
+                .first;
+            final style = resolver.computedStyleFor(node);
+            final paragraph = block!.paragraph!;
+            final page = allPages
+                .expand((v) => v)
+                .firstWhere(
+                  (p) => p.lines.any(
+                    (l) => compact(l.lineText).startsWith(prefix),
+                  ),
+                );
+            final line = page.lines.firstWhere(
+              (l) => compact(l.lineText).startsWith(prefix),
+            );
+            expect(paragraph.left.resolve(19, 610), greaterThan(0));
+            expect(
+              line.leftInset,
+              closeTo(
+                paragraph.left.resolve(19, 610) +
+                    (paragraph.indent?.resolve(19, 610) ?? 38),
+                1e-6,
+              ),
+            );
+            if (index == 1) {
+              expect(
+                paragraph.indent!.resolve(19, 610),
+                closeTo(-1.3 * 19, 1e-6),
+              );
+              // body.calibre contributes its own 5pt inside the user's page padding.
+              expect(
+                paragraph.left.resolve(19, 610),
+                closeTo(1.3 * 19 + 5 * 4 / 3, 1e-6),
+              );
+            } else {
+              expect(paragraph.right.resolve(19, 610), greaterThan(0));
+              expect(
+                paragraph.lineHeight!.resolve(19, 610),
+                closeTo(style.headingTypography.height(19), 1e-6),
+              );
+              expect(
+                line.lineHeight,
+                greaterThanOrEqualTo(
+                  paragraph.lineHeight!.resolve(19, 610) - 1e-6,
+                ),
+              );
+            }
+            paragraphSamples.add({
+              'document': path,
+              'text': node.text,
+              'sourceIndent': style.textIndent?.toJson(),
+              'sourceMarginLeft': style.marginLeft.toJson(),
+              'sourceLineHeight': style.headingTypography.lineHeight?.toJson(),
+              'paragraph': Uri.decodeComponent(paragraph.encode()),
+              'left': line.leftInset,
+              'width': line.layoutWidth,
+              'lineHeight': line.lineHeight,
+              'topSpacing': line.topSpacing,
+              'page': page.pageIndex,
+              'offset': line.startOffset,
+            });
+            if (paragraphSamples.length <= 2) {
+              await File(
+                p.join(
+                  root,
+                  'evidence',
+                  'paragraph-$index-${paragraphSamples.length}.png',
+                ),
+              ).writeAsBytes(await paint(page));
+            }
+          }
+          expect(paragraphSamples, isNotEmpty);
+        }
         final scriptSamples = <Map<String, Object?>>[];
-        if (checkScripts) {
+        if (checkScripts || checkParagraphs) {
           final examples = [
             [
               (
@@ -671,7 +810,10 @@ void main() {
           final notePattern = RegExp(r'\[\[LEGADO_EPUB_LINK\|[^|]+\|1\]\]');
           final newNotes = notePattern.allMatches(result.fullContent).length;
           final oldNotes = notePattern.allMatches(before).length;
-          expect(newNotes - oldNotes, [66, 4, 0, 0][index]);
+          expect(
+            newNotes - oldNotes,
+            checkParagraphs ? 0 : [66, 4, 0, 0][index],
+          );
           evidence['footnoteFlagsAdded'] = newNotes - oldNotes;
           evidence['scriptCharacters'] = bodyChars
               .where((c) => c.bodyFontSize != null)
@@ -829,7 +971,7 @@ void main() {
         }
         var linked = 0;
         final emphasisSamples = <Map<String, Object?>>[];
-        if (checkEmphasis) {
+        if (checkEmphasis || checkParagraphs) {
           final examples = [
             [
               (
@@ -1057,6 +1199,7 @@ void main() {
           'emphasisSamples': emphasisSamples,
           'maxHeadingMetricDelta': maxHeadingMetricDelta,
           'linksPassed': linked,
+          if (checkParagraphs) 'paragraphSamples': paragraphSamples,
           'displaySpansPassed': displaySpans,
           'displayAnchorsPassed': displayAnchors,
           if (checkScripts) 'scriptSamples': scriptSamples,

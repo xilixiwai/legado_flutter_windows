@@ -672,6 +672,8 @@ class EpubParser extends BookFileParser {
       final buffer = StringBuffer();
       var bufferAlignment = 'left';
       EpubHeading? activeHeading;
+      EpubParagraphStyle? activeParagraph;
+      var paragraphFirst = true;
 
       String normalize(String value) {
         var result = HtmlUnescape().convert(value);
@@ -689,13 +691,28 @@ class EpubParser extends BookFileParser {
         final text = normalize(buffer.toString());
         if (text.isNotEmpty) {
           final visible = EpubContentMarker.stripForDisplay(text).trim();
-          blocks.add(
-            EpubParagraphMarker.encode(
-              bufferAlignment,
-              text,
-              heading: visible.isEmpty ? null : activeHeading,
-            ),
-          );
+          final parts = activeHeading == null ? text.split('\n') : [text];
+          for (final part in parts) {
+            blocks.add(
+              EpubParagraphMarker.encode(
+                bufferAlignment,
+                part,
+                heading: visible.isEmpty ? null : activeHeading,
+                paragraph: activeHeading != null || activeParagraph == null
+                    ? null
+                    : EpubParagraphStyle(
+                        left: activeParagraph!.left,
+                        right: activeParagraph!.right,
+                        indent: activeParagraph!.indent,
+                        lineHeight: activeParagraph!.lineHeight,
+                        first: paragraphFirst,
+                      ),
+              ),
+            );
+            if (EpubContentMarker.stripForDisplay(part).trim().isNotEmpty) {
+              paragraphFirst = false;
+            }
+          }
         }
         buffer.clear();
         bufferAlignment = 'left';
@@ -803,7 +820,84 @@ class EpubParser extends BookFileParser {
           if (style.isBlock || titleMatch != null) {
             flushBlock();
           }
+          final previousParagraph = activeParagraph;
+          final previousFirst = paragraphFirst;
+          final parentLeft =
+              previousParagraph?.left ?? const EpubParagraphLength();
+          final parentRight =
+              previousParagraph?.right ?? const EpubParagraphLength();
+          if (style.isBlock && activeHeading == null && titleMatch == null) {
+            activeParagraph = EpubParagraphStyle(
+              left:
+                  parentLeft + style.marginLeft.within(parentLeft, parentRight),
+              right:
+                  parentRight +
+                  style.marginRight.within(parentLeft, parentRight),
+              indent: style.textIndent?.within(parentLeft, parentRight),
+              lineHeight: !style.hasAuthorLineHeight
+                  ? null
+                  : EpubParagraphLength.fromHeading(
+                      style.headingTypography.lineHeight ??
+                          style.headingTypography.fontSize.scaled(
+                            style.headingTypography.lineHeightFactor,
+                          ),
+                    ),
+            );
+            paragraphFirst = true;
+          }
           final titleStart = blocks.length;
+          void finishParagraph() {
+            if (style.isBlock &&
+                titleMatch == null &&
+                previousHeading == null) {
+              // A container's margins belong only to its outer boundaries.
+              // Retain individual margins so adjacent/parent-child positive
+              // margins collapse at the final containing width.
+              final visibleBlocks = <int>[
+                for (var i = titleStart; i < blocks.length; i++)
+                  if (EpubContentMarker.stripForDisplay(
+                    blocks[i],
+                  ).trim().isNotEmpty)
+                    i,
+              ];
+              if (visibleBlocks.isNotEmpty) {
+                for (final index in {visibleBlocks.first, visibleBlocks.last}) {
+                  final block = EpubParagraphMarker.tryParse(blocks[index]);
+                  if (block == null ||
+                      block.heading != null ||
+                      EpubImageMarker.tryParse(block.text) != null) {
+                    continue;
+                  }
+                  final updated =
+                      (block.paragraph ?? const EpubParagraphStyle())
+                          .withMargins(
+                            top:
+                                index == visibleBlocks.first &&
+                                    style.hasMarginTop
+                                ? EpubParagraphLength.fromHeading(
+                                    style.headingMarginTop,
+                                  ).within(parentLeft, parentRight)
+                                : null,
+                            bottom:
+                                index == visibleBlocks.last &&
+                                    style.hasMarginBottom
+                                ? EpubParagraphLength.fromHeading(
+                                    style.headingMarginBottom,
+                                  ).within(parentLeft, parentRight)
+                                : null,
+                          );
+                  blocks[index] = EpubParagraphMarker.encode(
+                    block.alignment,
+                    block.text,
+                    paragraph: updated,
+                  );
+                }
+              }
+              activeParagraph = previousParagraph;
+              paragraphFirst = previousFirst;
+            }
+          }
+
           if (titleMatch != null) {
             activeHeading = EpubHeading(
               level: int.parse(titleMatch[1]!),
@@ -852,6 +946,7 @@ class EpubParser extends BookFileParser {
               }
               appendText(EpubLinkMarker.close, alignment);
               if (style.isBlock) flushBlock();
+              finishParagraph();
               activeHeading = previousHeading;
               return;
             }
@@ -860,6 +955,7 @@ class EpubParser extends BookFileParser {
             walkNode(child, alignment, isSuperscript, footnote);
           }
           if (style.isBlock || titleMatch != null) flushBlock();
+          finishParagraph();
           if (titleMatch != null) {
             final fragments = <int>[];
             for (var i = titleStart; i < blocks.length; i++) {

@@ -1,4 +1,5 @@
 import 'package:flutter/painting.dart';
+import '../../../config/app_constants.dart';
 import '../page_entities/text_page.dart';
 import '../page_entities/text_line.dart';
 import '../page_entities/text_char.dart';
@@ -41,7 +42,7 @@ String displayTextForSearch(String content) {
       .split('\n')
       .map((line) {
         final marker = EpubParagraphMarker.tryParse(line);
-        if (marker?.heading == null) return line;
+        if (marker?.heading == null && marker?.paragraph == null) return line;
         // Retain pagination offsets while excluding heading metadata from matches.
         final hidden = List.filled(
           line.length - marker!.text.length,
@@ -571,11 +572,20 @@ class PageProvider {
     var sourceOffset = 0;
     final pendingAnchorIds = <String>{};
     var precedingHeadingMargin = 0.0;
+    var precedingBodyMargin = 0.0;
+    var precedingBodyHasMargin = false;
 
     for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       final line = lines[lineIndex];
       final marker = EpubParagraphMarker.tryParse(line);
       final heading = marker?.heading;
+      final body =
+          marker?.paragraph ??
+          (marker != null &&
+                  heading == null &&
+                  EpubImageMarker.tryParse(marker.text) == null
+              ? const EpubParagraphStyle()
+              : null);
       final rawText = marker?.text ?? line;
       final lineAnchorIds = lineIndex < anchorIdsByLine.length
           ? anchorIdsByLine[lineIndex]
@@ -621,6 +631,44 @@ class PageProvider {
       precedingHeadingMargin = heading != null && heading.last
           ? heading.marginBottom.resolve(config.fontSize, contentWidth)
           : 0;
+      if (body != null &&
+          config.paragraphSpacingSource == ParagraphStyleSource.automatic) {
+        double margin(List<EpubParagraphLength> values) =>
+            values.fold<double>(0, (max, v) {
+              final n = v.resolve(config.fontSize, contentWidth);
+              return n > max ? n : max;
+            });
+        final top = margin(body.before);
+        final authorSpacing =
+            body.before.isNotEmpty || precedingBodyHasMargin || !body.first;
+        if (authorSpacing) {
+          spacing = top > precedingBodyMargin ? top : precedingBodyMargin;
+        } else {
+          spacing = paragraphs.isEmpty
+              ? 0
+              : (ReaderDefaults.paragraphSpacing * config.fontSize).clamp(
+                  0.0,
+                  ReaderDefaults.lineHeight * config.fontSize * .55,
+                );
+        }
+        // A heading's existing spacing is kept independently of body sources.
+        final priorHeading = paragraphs.isEmpty
+            ? null
+            : paragraphs.last.epubHeading;
+        if (priorHeading != null && priorHeading.last) {
+          final bottom = priorHeading.marginBottom.resolve(
+            config.fontSize,
+            contentWidth,
+          );
+          if (bottom > spacing) spacing = bottom;
+        }
+        precedingBodyMargin = margin(body.after);
+        precedingBodyHasMargin = body.after.isNotEmpty;
+      } else {
+        if (precedingBodyMargin > spacing) spacing = precedingBodyMargin;
+        precedingBodyMargin = 0;
+        precedingBodyHasMargin = false;
+      }
 
       paragraphs.add(
         TextParagraph(
@@ -629,6 +677,7 @@ class PageProvider {
           isTitle: heading != null,
           titleLevel: heading?.level ?? 0,
           epubHeading: heading,
+          epubParagraph: body,
           paragraphSpacing: spacing,
           alignment: _parseAlignment(marker?.alignment),
           startOffset: textOffset,
@@ -733,7 +782,33 @@ class PageProvider {
     final fontSize =
         blockType?.fontSize.resolve(config.fontSize) ??
         (paragraph.isTitle ? config.fontSize * 1.2 : config.fontSize);
-    final indent = config.enableIndent && !paragraph.isTitle ? '　　' : '';
+    final body = paragraph.epubParagraph;
+    final authorIndent =
+        body != null && config.indentSource == ParagraphStyleSource.automatic;
+    final indent = !authorIndent && config.enableIndent && !paragraph.isTitle
+        ? '　　'
+        : '';
+    final insetLeft = body?.left.resolve(config.fontSize, contentWidth) ?? 0.0;
+    final insetRight =
+        body?.right.resolve(config.fontSize, contentWidth) ?? 0.0;
+    final bodyWidth = (contentWidth - insetLeft - insetRight).clamp(
+      fontSize,
+      double.infinity,
+    );
+    final firstIndent = authorIndent && body.first
+        ? body.indent?.resolve(config.fontSize, contentWidth) ?? fontSize * 2
+        : 0.0;
+    double lineInset() => insetLeft + (lines.isEmpty ? firstIndent : 0);
+    double lineWidth() => (bodyWidth - (lines.isEmpty ? firstIndent : 0)).clamp(
+      fontSize,
+      double.infinity,
+    );
+    final bodyLineHeight =
+        body != null &&
+            config.lineHeightSource == ParagraphStyleSource.automatic
+        ? body.lineHeight?.resolve(config.fontSize, contentWidth) ??
+              ReaderDefaults.lineHeight * config.fontSize
+        : null;
     final globalOffset = paragraphStartOffset;
     final preciseBody = paragraph.isEpubStyled && paragraph.epubHeading == null;
 
@@ -853,10 +928,10 @@ class PageProvider {
           preciseBody: true,
           entireRun: true,
         );
-        if (runWidth <= contentWidth) wrapWidth = runWidth;
+        if (runWidth <= lineWidth()) wrapWidth = runWidth;
       }
       // 检查是否需要换行
-      if (currentWidth + wrapWidth > contentWidth && currentChars.isNotEmpty) {
+      if (currentWidth + wrapWidth > lineWidth() && currentChars.isNotEmpty) {
         // 检查中文断行规则
         if (_shouldBreakBefore(char, currentChars.last.char)) {
           lines.add(
@@ -867,6 +942,9 @@ class PageProvider {
               alignment: paragraph.alignment,
               isEpubStyled: paragraph.isEpubStyled,
               heading: paragraph.epubHeading,
+              leftInset: lineInset(),
+              layoutWidth: body == null ? null : lineWidth(),
+              bodyLineHeight: bodyLineHeight,
               width: currentWidth,
               startOffset: currentLineStartOffset,
             ),
@@ -916,6 +994,9 @@ class PageProvider {
           alignment: paragraph.alignment,
           isEpubStyled: paragraph.isEpubStyled,
           heading: paragraph.epubHeading,
+          leftInset: lineInset(),
+          layoutWidth: body == null ? null : lineWidth(),
+          bodyLineHeight: bodyLineHeight,
           width: currentWidth,
           startOffset: currentLineStartOffset,
         ),
@@ -1007,12 +1088,15 @@ class PageProvider {
     TextLineAlignment alignment = TextLineAlignment.left,
     bool isEpubStyled = false,
     EpubHeading? heading,
+    double leftInset = 0,
+    double? layoutWidth,
+    double? bodyLineHeight,
   }) {
     final double lineWidth =
         width ?? chars.fold<double>(0.0, (sum, c) => sum + c.width);
     var lineHeight = isTitle
         ? config.actualLineHeight * 1.3
-        : config.actualLineHeight;
+        : bodyLineHeight ?? config.actualLineHeight;
     var baseline = 0.0;
     if (heading != null) {
       var ascent = 0.0;
@@ -1075,6 +1159,8 @@ class PageProvider {
       isEpubStyled: isEpubStyled,
       titleLevel: heading?.level ?? 0,
       headingBaseline: baseline,
+      leftInset: leftInset,
+      layoutWidth: layoutWidth,
     );
   }
 

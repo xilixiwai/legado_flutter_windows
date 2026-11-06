@@ -1,5 +1,6 @@
 import 'text_line.dart';
 import '../../../model/local_book/epub_heading.dart';
+import '../../../model/local_book/epub_paragraph.dart';
 
 class TextParagraph {
   final String text;
@@ -12,6 +13,7 @@ class TextParagraph {
   final bool isEpubStyled;
   final Set<String> anchorIds;
   final EpubHeading? epubHeading;
+  final EpubParagraphStyle? epubParagraph;
 
   const TextParagraph({
     required this.text,
@@ -24,6 +26,7 @@ class TextParagraph {
     this.isEpubStyled = false,
     this.anchorIds = const {},
     this.epubHeading,
+    this.epubParagraph,
   });
 
   double get height => lines.fold(0.0, (sum, line) => sum + line.lineHeight);
@@ -50,6 +53,7 @@ class TextParagraph {
       isEpubStyled: isEpubStyled ?? this.isEpubStyled,
       anchorIds: anchorIds ?? this.anchorIds,
       epubHeading: epubHeading,
+      epubParagraph: epubParagraph,
     );
   }
 }

@@ -160,9 +160,9 @@ class TextPagePainter extends CustomPainter {
       if (highlightParagraph) {
         canvas.drawRect(
           Rect.fromLTWH(
-            config.pagePaddingHorizontal,
+            config.pagePaddingHorizontal + line.leftInset,
             currentY,
-            size.width - config.pagePaddingHorizontal * 2,
+            line.layoutWidth ?? size.width - config.pagePaddingHorizontal * 2,
             line.lineHeight,
           ),
           Paint()..color = Colors.orange.withValues(alpha: 0.3),

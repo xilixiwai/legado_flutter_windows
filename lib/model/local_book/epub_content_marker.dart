@@ -1,5 +1,7 @@
 import 'epub_heading.dart';
+import 'epub_paragraph.dart';
 export 'epub_heading.dart';
+export 'epub_paragraph.dart';
 
 class EpubImageMarker {
   static const String _prefix = '[[LEGADO_EPUB_IMAGE|';
@@ -132,14 +134,27 @@ class EpubParagraphMarker {
   static const String _prefix = '[[LEGADO_EPUB_BLOCK|';
   static const String _suffix = ']]';
 
-  static String encode(String alignment, String text, {EpubHeading? heading}) {
-    final metadata = heading == null ? '' : '|${heading.encode()}';
+  static String encode(
+    String alignment,
+    String text, {
+    EpubHeading? heading,
+    EpubParagraphStyle? paragraph,
+  }) {
+    final metadata = paragraph != null && !paragraph.isEmpty && heading == null
+        ? '|p:${paragraph.encode()}'
+        : heading == null
+        ? ''
+        : '|${heading.encode()}';
     return '$_prefix$alignment$metadata$_suffix$text';
   }
 
-  static ({String alignment, String text, EpubHeading? heading})? tryParse(
-    String value,
-  ) {
+  static ({
+    String alignment,
+    String text,
+    EpubHeading? heading,
+    EpubParagraphStyle? paragraph,
+  })?
+  tryParse(String value) {
     if (!value.startsWith(_prefix)) return null;
     final separator = value.indexOf(_suffix, _prefix.length);
     if (separator < 0) return null;
@@ -152,7 +167,12 @@ class EpubParagraphMarker {
     return (
       alignment: alignment,
       text: value.substring(separator + _suffix.length),
-      heading: payload.length == 2 ? EpubHeading.decode(payload[1]) : null,
+      heading: payload.length == 2 && !payload[1].startsWith('p:')
+          ? EpubHeading.decode(payload[1])
+          : null,
+      paragraph: payload.length == 2 && payload[1].startsWith('p:')
+          ? EpubParagraphStyle.decode(payload[1].substring(2))
+          : null,
     );
   }
 

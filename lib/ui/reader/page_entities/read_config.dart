@@ -4,9 +4,24 @@ import 'page_flip_style.dart';
 
 enum ProgressDisplay { pageNumber, percentage }
 
+/// Missing provenance is deliberately not inferred from a saved numeric value.
+enum ParagraphStyleSource {
+  automatic,
+  user,
+  legacyUnknown;
+
+  static ParagraphStyleSource parse(String? value) => values.firstWhere(
+    (source) => source.name == value,
+    orElse: () => legacyUnknown,
+  );
+}
+
 const Object _readConfigUnset = Object();
 
 class ReadConfig {
+  final ParagraphStyleSource indentSource;
+  final ParagraphStyleSource lineHeightSource;
+  final ParagraphStyleSource paragraphSpacingSource;
   final double fontSize;
   final double lineHeight;
   final double paragraphSpacing;
@@ -30,6 +45,9 @@ class ReadConfig {
   final int preloadCount;
 
   const ReadConfig({
+    this.indentSource = ParagraphStyleSource.legacyUnknown,
+    this.lineHeightSource = ParagraphStyleSource.legacyUnknown,
+    this.paragraphSpacingSource = ParagraphStyleSource.legacyUnknown,
     this.fontSize = ReaderDefaults.fontSize,
     this.lineHeight = ReaderDefaults.lineHeight,
     this.paragraphSpacing = ReaderDefaults.paragraphSpacing,
@@ -70,6 +88,9 @@ class ReadConfig {
   double get actualLineHeight => fontSize * lineHeight;
 
   ReadConfig copyWith({
+    ParagraphStyleSource? indentSource,
+    ParagraphStyleSource? lineHeightSource,
+    ParagraphStyleSource? paragraphSpacingSource,
     double? fontSize,
     double? lineHeight,
     double? paragraphSpacing,
@@ -93,6 +114,10 @@ class ReadConfig {
     int? preloadCount,
   }) {
     return ReadConfig(
+      indentSource: indentSource ?? this.indentSource,
+      lineHeightSource: lineHeightSource ?? this.lineHeightSource,
+      paragraphSpacingSource:
+          paragraphSpacingSource ?? this.paragraphSpacingSource,
       fontSize: fontSize ?? this.fontSize,
       lineHeight: lineHeight ?? this.lineHeight,
       paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
@@ -153,6 +178,10 @@ class ReadThemePreset {
 
   ReadConfig applyTo(ReadConfig base) {
     return base.copyWith(
+      // This preset explicitly assigns all three values below.
+      indentSource: ParagraphStyleSource.user,
+      lineHeightSource: ParagraphStyleSource.user,
+      paragraphSpacingSource: ParagraphStyleSource.user,
       fontSize: fontSize,
       lineHeight: lineHeight,
       paragraphSpacing: paragraphSpacing,

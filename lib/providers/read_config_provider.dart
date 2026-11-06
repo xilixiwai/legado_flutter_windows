@@ -126,6 +126,15 @@ class ReadConfigProvider extends ChangeNotifier {
         prefs.getStringList(_keyBackgroundImagePresets),
       );
       _globalConfig = ReadConfig(
+        indentSource: ParagraphStyleSource.parse(
+          prefs.getString('config_indent_source'),
+        ),
+        lineHeightSource: ParagraphStyleSource.parse(
+          prefs.getString('config_line_height_source'),
+        ),
+        paragraphSpacingSource: ParagraphStyleSource.parse(
+          prefs.getString('config_paragraph_spacing_source'),
+        ),
         fontSize: prefs.getDouble(_keyFontSize) ?? ReaderDefaults.fontSize,
         lineHeight:
             prefs.getDouble(_keyLineHeight) ?? ReaderDefaults.lineHeight,
@@ -197,6 +206,18 @@ class ReadConfigProvider extends ChangeNotifier {
       await prefs.setBool(_keyUseGlobalConfig, _useGlobalConfig);
       await prefs.setDouble(_keyFontSize, _globalConfig.fontSize);
       await prefs.setDouble(_keyLineHeight, _globalConfig.lineHeight);
+      await prefs.setString(
+        'config_indent_source',
+        _globalConfig.indentSource.name,
+      );
+      await prefs.setString(
+        'config_line_height_source',
+        _globalConfig.lineHeightSource.name,
+      );
+      await prefs.setString(
+        'config_paragraph_spacing_source',
+        _globalConfig.paragraphSpacingSource.name,
+      );
       await prefs.setDouble(
         _keyParagraphSpacing,
         _globalConfig.paragraphSpacing,
@@ -364,6 +385,15 @@ class ReadConfigProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final p = _bookConfigPrefix(bookUrl);
       return ReadConfig(
+        indentSource: ParagraphStyleSource.parse(
+          prefs.getString('${p}indentSource'),
+        ),
+        lineHeightSource: ParagraphStyleSource.parse(
+          prefs.getString('${p}lineHeightSource'),
+        ),
+        paragraphSpacingSource: ParagraphStyleSource.parse(
+          prefs.getString('${p}paragraphSpacingSource'),
+        ),
         fontSize: prefs.getDouble('${p}fontSize') ?? ReaderDefaults.fontSize,
         lineHeight:
             prefs.getDouble('${p}lineHeight') ?? ReaderDefaults.lineHeight,
@@ -420,6 +450,15 @@ class ReadConfigProvider extends ChangeNotifier {
       final p = _bookConfigPrefix(bookUrl);
       await prefs.setDouble('${p}fontSize', config.fontSize);
       await prefs.setDouble('${p}lineHeight', config.lineHeight);
+      await prefs.setString('${p}indentSource', config.indentSource.name);
+      await prefs.setString(
+        '${p}lineHeightSource',
+        config.lineHeightSource.name,
+      );
+      await prefs.setString(
+        '${p}paragraphSpacingSource',
+        config.paragraphSpacingSource.name,
+      );
       await prefs.setDouble('${p}paraSpacing', config.paragraphSpacing);
       await prefs.setDouble('${p}letterSpacing', config.letterSpacing);
       await prefs.setString('${p}fontFamily', config.fontFamily);

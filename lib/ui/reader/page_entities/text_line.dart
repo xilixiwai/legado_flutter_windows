@@ -29,6 +29,8 @@ class TextLine {
   final int titleLevel;
   final double headingBaseline;
   final double? bodyBaseline;
+  final double leftInset;
+  final double? layoutWidth;
   bool get usesCharacterGeometry => titleLevel > 0 || bodyBaseline != null;
 
   const TextLine({
@@ -51,6 +53,8 @@ class TextLine {
     this.titleLevel = 0,
     this.headingBaseline = 0,
     this.bodyBaseline,
+    this.leftInset = 0,
+    this.layoutWidth,
   });
 
   String get lineText => chars.map((c) => c.char).join();
@@ -61,8 +65,9 @@ class TextLine {
 
   double leftInPage(double pageWidth, double padding) {
     if (isTitle && titleLevel == 0) return (pageWidth - lineWidth) / 2;
-    final width = pageWidth - padding * 2;
+    final width = layoutWidth ?? pageWidth - padding * 2;
     return padding +
+        leftInset +
         switch (alignment) {
           TextLineAlignment.center => (width - lineWidth).clamp(0.0, width) / 2,
           TextLineAlignment.right => (width - lineWidth).clamp(0.0, width),
@@ -72,6 +77,7 @@ class TextLine {
 
   /// Shared by EPUB heading/body paint, selection and link hit testing.
   List<double> characterLefts(double availableWidth) {
+    availableWidth = layoutWidth ?? availableWidth;
     final spaces = chars.where((c) => c.isSpace).length;
     final extra =
         alignment == TextLineAlignment.justify &&
@@ -154,6 +160,8 @@ class TextLine {
       titleLevel: titleLevel,
       headingBaseline: headingBaseline,
       bodyBaseline: bodyBaseline,
+      leftInset: leftInset,
+      layoutWidth: layoutWidth,
     );
   }
 

@@ -9,9 +9,14 @@ import 'package:path/path.dart' as p;
 
 import 'epub_document_context.dart';
 import 'epub_heading.dart';
+import 'epub_paragraph.dart';
 
 /// Author values only. Reader preferences remain in the existing layout layer.
 class EpubComputedStyle {
+  final EpubParagraphLength? textIndent;
+  final EpubParagraphLength marginLeft, marginRight;
+  final bool hasAuthorLineHeight;
+  final bool hasMarginTop, hasMarginBottom;
   final String textAlign;
   final String? source;
   final bool horizontalLtr;
@@ -40,6 +45,12 @@ class EpubComputedStyle {
     this.verticalAlign = 'baseline',
     this.localShift = const EpubBaselineShift(),
     this.inHeading = false,
+    this.textIndent,
+    this.marginLeft = const EpubParagraphLength(),
+    this.marginRight = const EpubParagraphLength(),
+    this.hasAuthorLineHeight = false,
+    this.hasMarginTop = false,
+    this.hasMarginBottom = false,
   });
 
   String get markerAlignment => switch (textAlign) {
@@ -374,6 +385,24 @@ class EpubStyleResolver {
             expandedProperty: 'margin-bottom',
             expandedValue: parts.length < 3 ? parts.first : parts[2],
           );
+          consider(
+            declaration,
+            specificity,
+            inline,
+            expandedProperty: 'margin-left',
+            expandedValue: parts.length == 4
+                ? parts[3]
+                : parts.length > 1
+                ? parts[1]
+                : parts.first,
+          );
+          consider(
+            declaration,
+            specificity,
+            inline,
+            expandedProperty: 'margin-right',
+            expandedValue: parts.length > 1 ? parts[1] : parts.first,
+          );
           return;
         }
         if (property == 'text-align') {
@@ -431,6 +460,15 @@ class EpubStyleResolver {
             'initial',
             'unset',
           }.contains(value)) {
+            return;
+          }
+        } else if (const {
+          'text-indent',
+          'margin-left',
+          'margin-right',
+        }.contains(property)) {
+          if (!const {'inherit', 'initial', 'unset'}.contains(value) &&
+              EpubParagraphLength.parse(value) == null) {
             return;
           }
         } else if (const {
@@ -676,6 +714,20 @@ class EpubStyleResolver {
         )!;
       }
 
+      EpubParagraphLength? paragraphLength(
+        String property,
+        EpubParagraphLength? parentValue, {
+        bool inherits = false,
+      }) {
+        final v = author(property);
+        if (v == 'inherit' || inherits && (v == null || v == 'unset')) {
+          return parentValue;
+        }
+        if (v == null) return null;
+        if (v == 'initial' || v == 'unset') return const EpubParagraphLength();
+        return EpubParagraphLength.parse(v, font: size, rootFont: rootFont);
+      }
+
       return EpubComputedStyle(
         value,
         source,
@@ -696,6 +748,24 @@ class EpubStyleResolver {
         verticalAlign: vertical,
         localShift: ownShift,
         inHeading: inHeading,
+        textIndent: paragraphLength(
+          'text-indent',
+          inherited.textIndent,
+          inherits: true,
+        ),
+        marginLeft:
+            paragraphLength('margin-left', inherited.marginLeft) ??
+            const EpubParagraphLength(),
+        marginRight:
+            paragraphLength('margin-right', inherited.marginRight) ??
+            const EpubParagraphLength(),
+        hasAuthorLineHeight:
+            heightValue != null &&
+                heightValue != 'inherit' &&
+                heightValue != 'unset' ||
+            inherited.hasAuthorLineHeight,
+        hasMarginTop: author('margin-top') != null,
+        hasMarginBottom: author('margin-bottom') != null,
         headingMarginTop: margin('margin-top', inherited.headingMarginTop),
         headingMarginBottom: margin(
           'margin-bottom',
@@ -764,6 +834,9 @@ class _Declaration {
                 'margin',
                 'margin-top',
                 'margin-bottom',
+                'margin-left',
+                'margin-right',
+                'text-indent',
               }.contains(node.property.toLowerCase())
               ? node.span.text
                     .split(':')

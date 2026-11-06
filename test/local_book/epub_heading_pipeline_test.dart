@@ -16,6 +16,7 @@ import 'package:legado_windows/model/local_book/epub_parser.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
 import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_page.dart';
+import 'package:legado_windows/ui/reader/page_entities/text_char.dart';
 import 'package:legado_windows/ui/reader/painter/text_page_painter.dart';
 import 'package:legado_windows/ui/reader/provider/chapter_provider.dart';
 import 'package:legado_windows/utils/path_utils.dart';
@@ -27,6 +28,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final root = Platform.environment['EPUB_HEADING_VALIDATION_ROOT'];
   final samplesPath = Platform.environment['EPUB_HEADING_SAMPLES_JSON'];
+  final checkEmphasis =
+      Platform.environment['EPUB_EMPHASIS_VALIDATION_ROOT'] != null;
   late AppDatabase db;
   late LocalBookReaderService reader;
   void inside(String path) => expect(
@@ -139,7 +142,17 @@ void main() {
             '<html><head><style>h1{font-size:2em;font-weight:800;text-align:right;margin:10% 0 1em}.small{font-size:.5em;font-weight:400}.hidden{display:none}</style></head><body>'
                 '<h1 class="original"><span id="start" class="small">Chapter</span><br/><a href="#target" id="child">Original</a></h1>'
                 '<p>Body</p><h3><br/>Edges<br/></h3><a href="#target"><h2>Linked heading</h2><p>Linked body</p></a>'
+                '<div style="font-weight:800;font-style:italic"><a href="#target"><p id="body">AA<strong>BB<span style="font-weight:normal;font-style:normal">CC</span>DD</strong><br/>EE</p><p>FF</p></a></div>'
+                '<p>GG<img src="dot.png"/>HH<sup><a href="#target"><b>12</b></a></sup></p>'
                 '<div id="next"><h1 class="hidden">Invisible</h1><p id="target">Destination</p></div></body></html>',
+          ),
+        )
+        ..addFile(
+          ArchiveFile.bytes(
+            'O/dot.png',
+            base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC1EAAAAASUVORK5CYII=',
+            ),
           ),
         );
       await file.writeAsBytes(ZipEncoder().encode(archive));
@@ -179,6 +192,44 @@ void main() {
       );
       expect(pages.first.anchorLineForTarget('O/a.xhtml#child'), 1);
       expect(await paint(pages.first), isNotEmpty);
+      final segments = parseStyledContent(first);
+      for (final expected in [
+        ('AA', 800, true),
+        ('BB', 700, true),
+        ('CC', 400, false),
+        ('DD', 700, true),
+        ('EE', 800, true),
+        ('FF', 800, true),
+      ]) {
+        final run = segments.singleWhere((s) => s.text == expected.$1);
+        expect(run.emphasis!.weight, expected.$2);
+        expect(run.emphasis!.italic, expected.$3);
+        expect(run.linkTarget, 'O/a.xhtml#target');
+      }
+      expect(
+        segments
+            .where((s) => s.text.contains('GG') || s.text.contains('HH'))
+            .every((s) => s.emphasis == null),
+        isTrue,
+      );
+      expect(lines.where((l) => l.isImage), hasLength(1));
+      expect(
+        pages.any((p) => p.anchorLineForTarget('O/a.xhtml#body') != null),
+        isTrue,
+      );
+      final footnote = lines
+          .expand((l) => l.chars)
+          .where((c) => c.isSuperscript)
+          .toList();
+      expect(footnote.map((c) => c.char).join(), '12');
+      expect(
+        footnote.every(
+          (c) =>
+              c.epubEmphasis?.weight == 700 &&
+              c.linkTarget == 'O/a.xhtml#target',
+        ),
+        isTrue,
+      );
     },
     skip: root == null
         ? 'Requires isolated EPUB_HEADING_VALIDATION_ROOT'
@@ -203,6 +254,19 @@ void main() {
             jsonDecode(await File(sample['baseline']).readAsString()) as Map;
         final before = await File(sample['before']).readAsString();
         final result = await EpubParser().parse(file);
+        if (checkEmphasis) {
+          expect(
+            result.fullContent.replaceAll(
+              RegExp(
+                r'\[\[LEGADO_EPUB_EM\|(?:[1-9]00)?\|[01]?\]\]|\[\[/LEGADO_EPUB_EM\]\]',
+              ),
+              '',
+            ),
+            before,
+            reason:
+                'Only emphasis markers may alter the original cache; stop on any other difference',
+          );
+        }
         final chapters = result.chapters
             .map(
               (c) => ChapterInfo(
@@ -242,6 +306,10 @@ void main() {
             <({EpubHeading heading, String text, String alignment})>[];
         var painted = 0;
         var images = 0;
+        var emphasisPainted = 0;
+        var emphasisChars = 0;
+        var maxHeadingMetricDelta = 0.0;
+        final bodyChars = <TextChar>[];
         for (var i = 0; i < stored.length; i++) {
           final c = stored[i];
           final old = oldChapters[i];
@@ -300,6 +368,63 @@ void main() {
                 chapterTitle: c.title,
               );
           expect(pages, isNotEmpty);
+          if (checkEmphasis) {
+            final headings = pages
+                .expand((p) => p.lines)
+                .where((l) => l.titleLevel > 0)
+                .map(
+                  (l) => {
+                    'text': l.lineText,
+                    'level': l.titleLevel,
+                    'alignment': l.alignment.name,
+                    'height': l.lineHeight,
+                    'spacing': l.topSpacing,
+                    'chars': l.chars
+                        .map(
+                          (c) => [
+                            c.headingFontSize,
+                            c.headingWeight,
+                            c.width,
+                            c.height,
+                          ],
+                        )
+                        .toList(),
+                  },
+                )
+                .toList();
+            final oldHeadings = old['headingLines'] as List;
+            expect(headings.length, oldHeadings.length);
+            void matchMetric(List current, List previous, int n) {
+              final difference = ((current[n] as num) - (previous[n] as num))
+                  .abs()
+                  .toDouble();
+              if (difference > maxHeadingMetricDelta) {
+                maxHeadingMetricDelta = difference;
+              }
+              expect(difference, lessThan(.001));
+              current[n] = previous[n];
+            }
+
+            for (var h = 0; h < headings.length; h++) {
+              final chars = headings[h]['chars'] as List;
+              final oldChars = oldHeadings[h]['chars'] as List;
+              expect(chars.length, oldChars.length);
+              for (var n = 0; n < chars.length; n++) {
+                // Skia's glyph cache may round the same fractional font size
+                // differently when body glyphs prime it. Keep all other fields exact.
+                matchMetric(chars[n], oldChars[n], 2);
+                matchMetric(chars[n], oldChars[n], 3);
+              }
+              final heights = [headings[h]['height']];
+              matchMetric(heights, [oldHeadings[h]['height']], 0);
+              headings[h]['height'] = heights.single!;
+            }
+            expect(
+              headings,
+              oldHeadings,
+              reason: 'Stage A typography and line breaks stay identical',
+            );
+          }
           allPages.add(pages);
           final search = displayTextForSearch(readerContent);
           for (final page in pages) {
@@ -307,6 +432,22 @@ void main() {
             for (final line in page.lines) {
               height += line.topSpacing + line.lineHeight;
               if (line.isImage) images++;
+              if (checkEmphasis && !line.isImage && !line.isTitle) {
+                bodyChars.addAll(line.chars);
+                emphasisChars += line.chars
+                    .where((c) => c.epubEmphasis?.isEmpty == false)
+                    .length;
+                final text = line.lineText.startsWith('　　')
+                    ? line.lineText.substring(2)
+                    : line.lineText;
+                expect(
+                  search.substring(
+                    line.startOffset,
+                    line.startOffset + text.length,
+                  ),
+                  text,
+                );
+              }
               if (line.titleLevel > 0 &&
                   !line.isImage &&
                   line.chars.isNotEmpty) {
@@ -341,10 +482,30 @@ void main() {
               height,
               lessThanOrEqualTo(650 - config.pagePaddingVertical * 2 + 1e-6),
             );
-            if (page.lines.any((l) => l.titleLevel > 0 || l.isImage)) {
+            final hasEmphasis =
+                checkEmphasis &&
+                page.lines.any(
+                  (l) =>
+                      l.titleLevel == 0 &&
+                      l.chars.any((c) => c.epubEmphasis?.isEmpty == false),
+                );
+            if (page.lines.any((l) => l.titleLevel > 0 || l.isImage) ||
+                hasEmphasis) {
               final png = await paint(page);
               expect(png, isNotEmpty);
               painted++;
+              if (hasEmphasis) {
+                if (emphasisPainted < 3) {
+                  await File(
+                    p.join(
+                      root,
+                      'evidence',
+                      'emphasis-$index-$emphasisPainted.png',
+                    ),
+                  ).writeAsBytes(png);
+                }
+                emphasisPainted++;
+              }
               if (page.lines.any((l) => l.titleLevel > 0) && i < 8) {
                 await File(
                   p.join(
@@ -365,6 +526,23 @@ void main() {
             'visibleDelta': delta,
             'pageStartOffsets': pages.map((p) => p.startOffset).toList(),
             'oldPageStartOffsets': old['productionPageStartOffsets'],
+            if (checkEmphasis &&
+                jsonEncode(pages.map((p) => p.startOffset).toList()) !=
+                    jsonEncode(old['productionPageStartOffsets']))
+              'withoutAuthorEmphasisPageStartOffsets':
+                  PageProvider(config: config, pageWidth: 650, pageHeight: 650)
+                      .paginate(
+                        content: oldRaw.trimLeft().startsWith(c.title)
+                            ? oldRaw
+                                  .trimLeft()
+                                  .substring(c.title.length)
+                                  .trimLeft()
+                            : oldRaw,
+                        chapterIndex: i,
+                        chapterTitle: c.title,
+                      )
+                      .map((p) => p.startOffset)
+                      .toList(),
           });
         }
         final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
@@ -465,6 +643,136 @@ void main() {
           }
         }
         var linked = 0;
+        final emphasisSamples = <Map<String, Object?>>[];
+        if (checkEmphasis) {
+          final examples = [
+            [
+              (
+                'OEBPS/Text/part0008.xhtml',
+                'i.calibre12',
+                'PLoS ONE',
+                null,
+                true,
+              ),
+            ],
+            [
+              (
+                'text/part0004.html',
+                'p.bodytext-zh',
+                '我们想象的边界即世界的边界',
+                700,
+                null,
+              ),
+              (
+                'text/part0007.html',
+                'i.calibre3',
+                'Fasciculus Medicinae',
+                null,
+                true,
+              ),
+            ],
+            [
+              (
+                'OEBPS/Text/epilogue.xhtml',
+                'b',
+                '1.企业的资源分布取决于客户和投资者',
+                800,
+                null,
+              ),
+              (
+                'OEBPS/Text/chapter01.xhtml',
+                'span.italic',
+                'Data Sources',
+                null,
+                true,
+              ),
+            ],
+            [
+              (
+                'EPUB/xhtml/Section0001_0009.xhtml',
+                'span.calibre16',
+                '职场创新',
+                700,
+                null,
+              ),
+            ],
+          ][index];
+          final bodyText = bodyChars.map((c) => c.char).join();
+          for (final example in examples) {
+            final entry = archive.findFile(example.$1)!;
+            final context = EpubDocumentContext(
+              entry.name,
+              utf8.decode(entry.readBytes()!),
+            );
+            final resolver = EpubStyleResolver(context, archive);
+            final element = context.document
+                .querySelectorAll(example.$2)
+                .firstWhere((e) => e.text.contains(example.$3));
+            final sourceStyle = resolver.computedStyleFor(element).emphasis;
+            if (example.$4 != null) expect(sourceStyle.weight, example.$4);
+            if (example.$5 != null) expect(sourceStyle.italic, example.$5);
+            var found = false;
+            for (
+              var at = bodyText.indexOf(example.$3);
+              at >= 0;
+              at = bodyText.indexOf(example.$3, at + 1)
+            ) {
+              if (bodyChars
+                  .sublist(at, at + example.$3.length)
+                  .every(
+                    (c) =>
+                        c.epubEmphasis?.weight == sourceStyle.weight &&
+                        c.epubEmphasis?.italic == sourceStyle.italic,
+                  )) {
+                found = true;
+                break;
+              }
+            }
+            expect(
+              found,
+              isTrue,
+              reason:
+                  'Source author style must reach painted body characters: ${example.$3}',
+            );
+            final samplePage = allPages.expand((p) => p).firstWhere((page) {
+              final chars = page.lines
+                  .where((l) => !l.isTitle && !l.isImage)
+                  .expand((l) => l.chars)
+                  .toList();
+              final text = chars.map((c) => c.char).join();
+              for (
+                var at = text.indexOf(example.$3);
+                at >= 0;
+                at = text.indexOf(example.$3, at + 1)
+              ) {
+                if (chars
+                    .sublist(at, at + example.$3.length)
+                    .every(
+                      (c) =>
+                          c.epubEmphasis?.weight == sourceStyle.weight &&
+                          c.epubEmphasis?.italic == sourceStyle.italic,
+                    )) {
+                  return true;
+                }
+              }
+              return false;
+            });
+            final samplePng =
+                'emphasis-sample-$index-${emphasisSamples.length}.png';
+            await File(
+              p.join(root, 'evidence', samplePng),
+            ).writeAsBytes(await paint(samplePage));
+            emphasisSamples.add({
+              'document': example.$1,
+              'selector': example.$2,
+              'text': example.$3,
+              'weight': sourceStyle.weight,
+              'italic': sourceStyle.italic,
+              'png': samplePng,
+            });
+          }
+          expect(emphasisPainted, greaterThan(0));
+        }
         var displaySpans = 0;
         var displayAnchors = 0;
         if (index == 3) {
@@ -559,6 +867,10 @@ void main() {
           'headingBlocks': headingBlocks.length,
           'paintedPages': painted,
           'imageLines': images,
+          'emphasisChars': emphasisChars,
+          'emphasisPaintedPages': emphasisPainted,
+          'emphasisSamples': emphasisSamples,
+          'maxHeadingMetricDelta': maxHeadingMetricDelta,
           'linksPassed': linked,
           'displaySpansPassed': displaySpans,
           'displayAnchorsPassed': displayAnchors,

@@ -1,3 +1,5 @@
+import '../../../model/local_book/epub_heading.dart';
+
 /// 脚注注号绘制时，圆形标记与正文之间的视觉留白。
 const double superscriptLinkLeadingGap = 2.5;
 
@@ -21,6 +23,9 @@ class TextChar {
   final int? headingWeight;
   final double headingBaseline;
   final double headingLineHeight;
+  final EpubEmphasis? epubEmphasis;
+  final double? bodyBaseline;
+  final double? glyphWidth;
 
   const TextChar({
     required this.char,
@@ -39,6 +44,9 @@ class TextChar {
     this.headingWeight,
     this.headingBaseline = 0,
     this.headingLineHeight = 0,
+    this.epubEmphasis,
+    this.bodyBaseline,
+    this.glyphWidth,
   });
 
   static TextChar fromChar(
@@ -54,6 +62,9 @@ class TextChar {
     int? headingWeight,
     double headingBaseline = 0,
     double headingLineHeight = 0,
+    EpubEmphasis? epubEmphasis,
+    double? bodyBaseline,
+    double? glyphWidth,
   }) {
     return TextChar(
       char: char,
@@ -70,6 +81,9 @@ class TextChar {
       headingWeight: headingWeight,
       headingBaseline: headingBaseline,
       headingLineHeight: headingLineHeight,
+      epubEmphasis: epubEmphasis,
+      bodyBaseline: bodyBaseline,
+      glyphWidth: glyphWidth,
     );
   }
 
@@ -107,6 +121,9 @@ class TextChar {
       headingWeight: headingWeight,
       headingBaseline: headingBaseline,
       headingLineHeight: headingLineHeight,
+      epubEmphasis: epubEmphasis,
+      bodyBaseline: bodyBaseline,
+      glyphWidth: glyphWidth,
     );
   }
 

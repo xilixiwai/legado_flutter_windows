@@ -705,6 +705,7 @@ class EpubParser extends BookFileParser {
         String text,
         String alignment, [
         EpubHeadingTypography? typography,
+        EpubEmphasis? emphasis,
       ]) {
         if (buffer.isEmpty) bufferAlignment = alignment;
         buffer.write(
@@ -713,6 +714,8 @@ class EpubParser extends BookFileParser {
                   typography,
                   text.replaceAll(RegExp(r'\s+'), ' '),
                 )
+              : activeHeading == null && emphasis != null
+              ? EpubEmphasisMarker.encode(emphasis, text)
               : text,
         );
       }
@@ -880,6 +883,9 @@ class EpubParser extends BookFileParser {
                 : documentStyles
                       .computedStyleFor(node.parent!)
                       .headingTypography,
+            node.parent == null
+                ? null
+                : documentStyles.computedStyleFor(node.parent!).emphasis,
           );
         }
       }

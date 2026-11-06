@@ -72,6 +72,15 @@ class EpubContentMarker {
     var index = 0;
 
     while (index < text.length) {
+      final emphasis = EpubEmphasisMarker.tryParseOpen(text, index);
+      if (emphasis != null) {
+        index += emphasis.length;
+        continue;
+      }
+      if (text.startsWith(EpubEmphasisMarker.close, index)) {
+        index += EpubEmphasisMarker.close.length;
+        continue;
+      }
       final run = EpubHeadingRunMarker.tryParseOpen(text, index);
       if (run != null) {
         index += run.length;

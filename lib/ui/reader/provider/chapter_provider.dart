@@ -14,6 +14,7 @@ class StyledSegment {
   final String? linkTarget;
   final bool isSuperscript;
   final EpubHeadingTypography? headingTypography;
+  final EpubEmphasis? emphasis;
   const StyledSegment({
     required this.text,
     this.isBold = false,
@@ -21,6 +22,7 @@ class StyledSegment {
     this.linkTarget,
     this.isSuperscript = false,
     this.headingTypography,
+    this.emphasis,
   });
 }
 
@@ -91,6 +93,7 @@ StyledSegment _copySegmentWithText(StyledSegment segment, String text) {
     linkTarget: segment.linkTarget,
     isSuperscript: segment.isSuperscript,
     headingTypography: segment.headingTypography,
+    emphasis: segment.emphasis,
   );
 }
 
@@ -112,6 +115,24 @@ List<StyledSegment> parseStyledContent(
   }
 
   while (i < content.length) {
+    final emphasis = EpubEmphasisMarker.tryParseOpen(content, i);
+    if (emphasis != null) {
+      final end = content.indexOf(
+        EpubEmphasisMarker.close,
+        i + emphasis.length,
+      );
+      if (end >= 0) {
+        flush();
+        segments.add(
+          StyledSegment(
+            text: content.substring(i + emphasis.length, end),
+            emphasis: emphasis.style,
+          ),
+        );
+        i = end + EpubEmphasisMarker.close.length;
+        continue;
+      }
+    }
     final headingRun = EpubHeadingRunMarker.tryParseOpen(content, i);
     if (headingRun != null) {
       final end = content.indexOf(
@@ -145,6 +166,7 @@ List<StyledSegment> parseStyledContent(
               isBold: child.isBold,
               isItalic: child.isItalic,
               headingTypography: child.headingTypography,
+              emphasis: child.emphasis,
               linkTarget: link.target,
               isSuperscript: link.superscript,
             ),
@@ -585,7 +607,9 @@ class PageProvider {
           paragraphSpacing: spacing,
           alignment: _parseAlignment(marker?.alignment),
           startOffset: textOffset,
-          isEpubStyled: marker != null,
+          isEpubStyled:
+              marker != null ||
+              _hasEmphasis(textOffset, textOffset + trimmed.length),
           anchorIds: {...pendingAnchorIds, ...lineAnchorIds},
         ),
       );
@@ -686,6 +710,7 @@ class PageProvider {
         (paragraph.isTitle ? config.fontSize * 1.2 : config.fontSize);
     final indent = config.enableIndent && !paragraph.isTitle ? '　　' : '';
     final globalOffset = paragraphStartOffset;
+    final preciseBody = paragraph.isEpubStyled && paragraph.epubHeading == null;
 
     var currentChars = <TextChar>[];
     var currentWidth = 0.0;
@@ -695,9 +720,24 @@ class PageProvider {
     if (indent.isNotEmpty) {
       for (int i = 0; i < indent.length; i++) {
         final char = indent[i];
-        final charWidth = _measureChar(char, fontSize);
+        final metric = preciseBody
+            ? _measureHeadingChar(
+                char,
+                fontSize,
+                config.fontBold ? 700 : 400,
+                italic: config.fontItalic,
+              )
+            : null;
+        final charWidth = metric?.width ?? _measureChar(char, fontSize);
         currentChars.add(
-          TextChar.fromChar(char, width: charWidth, height: fontSize),
+          TextChar.fromChar(
+            char,
+            width: charWidth,
+            height: metric?.height ?? fontSize,
+            epubEmphasis: preciseBody ? const EpubEmphasis() : null,
+            bodyBaseline: metric?.baseline,
+            glyphWidth: metric?.width,
+          ),
         );
         currentWidth += charWidth;
       }
@@ -732,9 +772,25 @@ class PageProvider {
         currentLineStartOffset = globalOffset + i + 1;
         continue;
       }
-      final metrics = headingType == null
+      final emphasis = preciseBody
+          ? style.emphasis ?? const EpubEmphasis()
+          : null;
+      final metrics = headingType != null
+          ? _measureHeadingChar(char, charFontSize, headingType.weight)
+          : emphasis == null
           ? null
-          : _measureHeadingChar(char, charFontSize, headingType.weight);
+          : _measureHeadingChar(
+              char,
+              charFontSize,
+              emphasis.effectiveWeight(
+                enabled: true,
+                forceBold: config.fontBold,
+              ),
+              italic: emphasis.effectiveItalic(
+                enabled: true,
+                forceItalic: config.fontItalic,
+              ),
+            );
       var charWidth =
           metrics?.width ??
           _measureChar(
@@ -750,11 +806,30 @@ class PageProvider {
           globalOffset,
           baseFontSize,
           style.linkTarget!,
+          preciseBody: preciseBody,
         );
       }
 
+      var wrapWidth = charWidth;
+      if (preciseBody &&
+          style.isSuperscript &&
+          style.linkTarget != null &&
+          (i == 0 ||
+              !_styleAt(globalOffset + i - 1).isSuperscript ||
+              _styleAt(globalOffset + i - 1).linkTarget != style.linkTarget)) {
+        final runWidth = _superscriptLinkExtraWidth(
+          text,
+          i,
+          globalOffset,
+          baseFontSize,
+          style.linkTarget!,
+          preciseBody: true,
+          entireRun: true,
+        );
+        if (runWidth <= contentWidth) wrapWidth = runWidth;
+      }
       // 检查是否需要换行
-      if (currentWidth + charWidth > contentWidth && currentChars.isNotEmpty) {
+      if (currentWidth + wrapWidth > contentWidth && currentChars.isNotEmpty) {
         // 检查中文断行规则
         if (_shouldBreakBefore(char, currentChars.last.char)) {
           lines.add(
@@ -780,6 +855,9 @@ class PageProvider {
           char,
           width: charWidth,
           height: metrics?.height ?? charFontSize,
+          epubEmphasis: emphasis,
+          bodyBaseline: preciseBody ? metrics?.baseline : null,
+          glyphWidth: preciseBody ? metrics?.width : null,
           headingFontSize: headingType == null ? null : charFontSize,
           headingWeight: headingType?.weight,
           headingBaseline: metrics?.baseline ?? 0,
@@ -819,8 +897,10 @@ class PageProvider {
     int index,
     int globalOffset,
     double fontSize,
-    String target,
-  ) {
+    String target, {
+    bool preciseBody = false,
+    bool entireRun = false,
+  }) {
     var runStart = index;
     while (runStart > 0) {
       final previous = _styleAt(globalOffset + runStart - 1);
@@ -834,28 +914,54 @@ class PageProvider {
       if (!next.isSuperscript || next.linkTarget != target) break;
       runEnd++;
     }
-    if (index != runEnd - 1) return 0;
+    if (index != runEnd - 1 && (!preciseBody || index != runStart)) return 0;
 
     var rawRunWidth = 0.0;
+    var glyphHeight = 0.0;
     final superscriptFontSize = fontSize * 0.72;
     for (var i = runStart; i < runEnd; i++) {
       final runStyle = _styleAt(globalOffset + i);
-      rawRunWidth += _measureChar(
-        text[i],
-        superscriptFontSize,
-        isBold: runStyle.isBold,
-        isItalic: runStyle.isItalic,
-      );
+      final em = runStyle.emphasis ?? const EpubEmphasis();
+      final metric = preciseBody
+          ? _measureHeadingChar(
+              text[i],
+              superscriptFontSize,
+              em.effectiveWeight(enabled: true, forceBold: config.fontBold),
+              italic: em.effectiveItalic(
+                enabled: true,
+                forceItalic: config.fontItalic,
+              ),
+            )
+          : null;
+      if (metric != null && metric.height > glyphHeight) {
+        glyphHeight = metric.height;
+      }
+      rawRunWidth +=
+          metric?.width ??
+          _measureChar(
+            text[i],
+            superscriptFontSize,
+            isBold: runStyle.isBold,
+            isItalic: runStyle.isItalic,
+          );
     }
 
     // TextPagePainter 会按注号文本宽度绘制圆形标记。把边框和前后留白
     // 一并计入布局宽度，避免注号压住后一个正文字符。
     final markerWidth = (rawRunWidth + 4).clamp(
-      superscriptFontSize + 1,
+      preciseBody && glyphHeight + 2 > superscriptFontSize + 1
+          ? glyphHeight + 2
+          : superscriptFontSize + 1,
       double.infinity,
     );
     final reservedWidth =
         superscriptLinkLeadingGap + markerWidth + superscriptLinkTrailingGap;
+    if (entireRun) return reservedWidth;
+    if (preciseBody) {
+      final padding = (markerWidth - rawRunWidth) / 2;
+      return (index == runStart ? superscriptLinkLeadingGap + padding : 0) +
+          (index == runEnd - 1 ? superscriptLinkTrailingGap + padding : 0);
+    }
     return reservedWidth > rawRunWidth ? reservedWidth - rawRunWidth : 0;
   }
 
@@ -894,8 +1000,20 @@ class PageProvider {
       baseline = (lineHeight - ascent - descent) / 2 + ascent;
     }
 
+    double? bodyBaseline;
+    if (heading == null && isEpubStyled) {
+      var ascent = 0.0, descent = 0.0;
+      for (final c in chars) {
+        final a = c.bodyBaseline ?? 0;
+        if (a > ascent) ascent = a;
+        if (c.height - a > descent) descent = c.height - a;
+      }
+      if (ascent + descent > lineHeight) lineHeight = ascent + descent;
+      bodyBaseline = ascent;
+    }
     return TextLine(
       chars: chars,
+      bodyBaseline: bodyBaseline,
       lineHeight: lineHeight,
       lineWidth: lineWidth,
       startOffset: startOffset,
@@ -912,9 +1030,10 @@ class PageProvider {
   ({double width, double height, double baseline}) _measureHeadingChar(
     String char,
     double size,
-    int weight,
-  ) {
-    final key = '$char/$size/$weight';
+    int weight, {
+    bool italic = false,
+  }) {
+    final key = '$char/$size/$weight/$italic';
     return _headingMetrics.putIfAbsent(key, () {
       final painter = TextPainter(
         text: TextSpan(
@@ -922,6 +1041,7 @@ class PageProvider {
           style: TextStyle(
             fontSize: size,
             fontWeight: FontWeight.values[weight ~/ 100 - 1],
+            fontStyle: italic ? FontStyle.italic : FontStyle.normal,
             fontFamily: config.fontFamily.isEmpty ? null : config.fontFamily,
             letterSpacing: config.letterSpacing,
           ),
@@ -957,6 +1077,17 @@ class PageProvider {
     return low < _segmentEnds.length
         ? _currentStyledSegments![low]
         : const StyledSegment(text: '');
+  }
+
+  bool _hasEmphasis(int start, int end) {
+    var offset = 0;
+    for (final segment in _currentStyledSegments ?? const <StyledSegment>[]) {
+      final next = offset + segment.text.length;
+      if (offset >= end) break;
+      if (next > start && segment.emphasis != null) return true;
+      offset = next;
+    }
+    return false;
   }
 
   double _measureChar(

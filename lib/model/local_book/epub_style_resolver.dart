@@ -20,6 +20,7 @@ class EpubComputedStyle {
   final EpubHeadingTypography headingTypography;
   final EpubHeadingLength headingMarginTop;
   final EpubHeadingLength headingMarginBottom;
+  final EpubEmphasis emphasis;
 
   const EpubComputedStyle(
     this.textAlign,
@@ -30,6 +31,7 @@ class EpubComputedStyle {
     this.headingTypography = const EpubHeadingTypography(),
     this.headingMarginTop = const EpubHeadingLength(),
     this.headingMarginBottom = const EpubHeadingLength(),
+    this.emphasis = const EpubEmphasis(),
   });
 
   String get markerAlignment => switch (textAlign) {
@@ -392,6 +394,17 @@ class EpubStyleResolver {
             _diagnose('unsupported-display: ${declaration.source}: $value');
             return;
           }
+        } else if (property == 'font-style') {
+          if (!const {
+            'normal',
+            'italic',
+            'oblique',
+            'inherit',
+            'initial',
+            'unset',
+          }.contains(value)) {
+            return;
+          }
         } else if (const {
           'font-size',
           'font-weight',
@@ -538,6 +551,18 @@ class EpubStyleResolver {
           level > 0 || tag == 'b' || tag == 'strong' ? 700 : parentType.weight,
         _ => int.parse(weightValue),
       };
+      final parentEmphasis = inherited.emphasis;
+      final authorWeight = weightValue == null
+          ? (tag == 'b' || tag == 'strong' ? 700 : parentEmphasis.weight)
+          : weightValue == 'inherit' || weightValue == 'unset'
+          ? parentEmphasis.weight
+          : weight;
+      final italic = switch (author('font-style')) {
+        'normal' || 'initial' => false,
+        'italic' || 'oblique' => true,
+        'inherit' || 'unset' => parentEmphasis.italic,
+        _ => tag == 'i' || tag == 'em' ? true : parentEmphasis.italic,
+      };
       var factor = parentType.lineHeightFactor;
       var lineHeight = parentType.lineHeight;
       final heightValue = author('line-height');
@@ -594,6 +619,7 @@ class EpubStyleResolver {
           lineHeightFactor: factor,
           lineHeight: lineHeight,
         ),
+        emphasis: EpubEmphasis(weight: authorWeight, italic: italic),
         headingMarginTop: margin('margin-top', inherited.headingMarginTop),
         headingMarginBottom: margin(
           'margin-bottom',

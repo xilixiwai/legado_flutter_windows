@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1410 通过 / 5 按环境跳过**（1.0.80+176 EPUB 标题扩展隔离运行；含四本实书与标题几何回归）
+- `flutter test`：**1421 通过 / 5 按环境跳过**（1.0.81+177 EPUB 正文强调隔离运行；含四本实书、标题和正文交互几何回归）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
+
+**EPUB 第二阶段 B 正文粗体、斜体（1.0.81+177，2026-11-07）自动化隔离验收通过，交付审核**：起点 master / `39c5b653`，远端开工查询与本地一致。仅实现正文有限强调，版本递增一次；四书129章、1871页，去掉新增强调marker后缓存与原版逐字符完全一致，518个标题、197链接、250display块/14锚点通过。全量1421/5；最终静态分析、保护清单及Git/Bundle终态见`build/epub-emphasis-qa/evidence`。实际EXE及30分钟真人阅读未验证；不更新Release/dist、不迁移旧缓存/坐标、不自行开展下一阶段。下列阶段A记录保留为历史。
 
 **EPUB 第二阶段 A 标题有限扩展（1.0.80+176，2026-11-07）自动化隔离验收通过，交付审核**：用户已明确批准标题内部样式段及必要的测量、分页、绘制、选择和命中同步；本条取代下面历史记录的“不进入第二阶段”范围限制，仅实施第二阶段 A。起点 master / `40849fa9`，版本仅递增一次。四书518个可见原标题保留，106处多余目录补充标题取消；197个内部链接、250个display块及14个块锚点回归通过。全量1410/5、lib及改动测试分析0 issue。129章1825→1871页，126章缓存范围、121章分页offset数组变化，无无法解释的可见文字差异。仅标题使用有限样式段，未建设通用富文本；cacheVersion=11、不升级真实缓存或迁移旧坐标。保护474文件及9个原未跟踪文件不变。未启动真实应用、未构建候选或更新日常Release/dist；自动化和离屏结果不代替真人长时阅读验收。证据及Git/Bundle终态见 `build/epub-headings-qa/evidence/git-delivery.json`；完成交付即停止，不启动下一项排版任务。
 
@@ -80,6 +82,12 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+### EPUB 正文强调仅使用可空字重/斜体与已有字符几何（2026-11-07）
+
+在epub_heading.dart复用已有有限样式段所在模块，新增独立EpubEmphasis与叶文本marker；仅含可空weight/italic，不带标题字号或间距。null代表作者未指定，400/false代表normal；每个叶节点使用resolver的计算结果，退出节点不依赖开关栈。支持b/strong、i/em、100–900整百字重、normal/bold/bolder/lighter及inherit/initial/unset；oblique映射FontStyle.italic，不增加角度、字体族、上下标、表格或断行系统。
+
+enableTextStyles关闭时清除作者正文强调；全局粗体将权重提高到至少700（800/900保留），全局斜体强制生效，作者normal只覆盖作者继承。标题沿用阶段A。EPUB正文复用标题的逐字符精确测量/绘制路径，避免逐字测量与整段绘制的字距差异；TextChar仅增加强调、baseline及脚注原始glyphWidth，TextLine共享左右边界，justify扩展空格也纳入选区和命中。脚注气泡按实际字形高度预留宽度、多位注号整体换行；未改Service、数据库或TXT路径。cacheVersion=11，已有缓存仍能读但不会自动补作者样式；新解析的缓存坐标与旧书签/进度不保证兼容，本轮无迁移。
 
 ### EPUB 标题使用有限样式段与现有字符几何（2026-11-07）
 
@@ -564,6 +572,16 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.81+177 — 2026-11-07 — EPUB 正文作者粗体/斜体（隔离验收通过，未发布）
+
+- 起点master / `39c5b6536b252a35f6362913042996ab83287cd5` / 1.0.80+176，远端只读查询相同；跟踪工作区原干净，9个原未跟踪文件保留。Flutter3.44/Dart3.12，沿用依赖，不改lock。版本只增至1.0.81+177一次。
+- 显式16文件：epub_heading/content_marker/parser/style_resolver、TextChar/TextLine、chapter_provider、text_page_painter、read_view；新增epub_emphasis_test和epub_emphasis_geometry_test，扩展epub_heading_pipeline_test；pubspec/AppVersion/CHANGELOG/本日志。精确路径及哈希见`evidence/whitelist.json`、`final-audit.json`。
+- 四书ZIP原始XHTML/CSS→解析marker→独立TXT/meta→内存DB→Service→PageProvider→Painter通过。代表样本PLoS ONE、维特根斯坦引语、Fasciculus Medicinae、800字重的企业资源条目、Data Sources、职场创新均核对源计算样式、TextChar及PNG。四书129章，518个原标题层级、属性、字号、字重、对齐、间距和换行保持，测量浮点差异最大0.0000458px；197内部链接、250display块（248center/2right）、14块锚点通过。129章搜索文本与正文行offset吻合；图片随同绘制。共1197个标题/图片/强调页面离屏绘制，代表PNG已查看核验。
+- 新增11测试：语义/CSS、数值字重、normal与嵌套恢复、跨块、全局开关；真实微软雅黑的四种对齐独立TextPainter尺寸/baseline和逐像素绘制对照、长按拖选复制、链接点击；多位脚注行尾14组边界、第二位选中、气泡边缘命中及后字排除；justify实际扩展空白的链接命中。合成XHTML补充br继承、跨块链接、anchor、图片与脚注邻接。全量`full-tests-final.log`为1421通过/5环境跳过，最终静态分析见`analyze-final.log`，产品和改动测试0 issue。首轮新增justify样本因既有英文不拆词导致未产生扩展空格，改为中英混合并显式断言确有扩展，未修改英文断行策略。
+- 与同物理路径的39c5b653基线相比：去掉本轮强调marker后的完整缓存完全相同（包括换行及其他marker）。四书缓存字符长度283000→290320、376507→384315、315538→323260、604316→878702，新增7320/7808/7722/274386；章节缓存范围变化18/70/17/13，共118章。页数359/421/401/690不变，共1871；4章9个页起始offset变化（框架13/45/51、创新6，均零基索引），位移-1至-50。用原Provider独立对照已确认显著字宽差异均为脚注气泡：实测字形高度纳入预留，例如20.68→26px，防止绘制气泡占用后字命中区；去掉作者强调仍复现相同页offset，故不是正文字符变化。坐标详情见`headings-0..3.json`、`offset-explanation.json`。旧缓存/旧书签未迁移，不承诺新旧坐标可混用。
+- 所有运行在`build/epub-emphasis-qa/workspace`，APPDATA/LOCALAPPDATA/USERPROFILE/TEMP/TMP/TMPDIR隔离，内存数据库。保护474文件及9原未跟踪文件逐字节核查，原TXT样本6929字节/95CRLF保持。完整diff、编码检查、主/隔离源码一致性核验后，用16文件白名单本地中文提交；完整历史Bundle须verify及裸恢复fsck。仅从同一已测workspace保留原pre-push执行一次普通推送，失败不重试；提交号、Bundle路径/hash及实际推送终态记录`evidence/git-delivery.json`，避免日志自引用。
+- 未启动真实应用、未构建候选、未更新日常Release/dist；真实数据库、缓存、书签、偏好、WebDAV不写入。真人长时阅读/性能和正式EXE未验证；英文长词越界属于原有断行范围外问题，本轮未修。未开展上下标或其他排版。
 
 ### 1.0.80+176 — 2026-11-07 — EPUB 标题结构与有限样式段（隔离验收通过，未发布）
 

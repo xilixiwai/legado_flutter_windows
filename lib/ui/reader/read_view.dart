@@ -657,14 +657,16 @@ class _ReadViewState extends State<ReadView>
     final relativeX = x - lineStartX;
     if (relativeX <= 0) return 0;
     var currentX = 0.0;
-    final headingPositions = line.titleLevel > 0
+    final characterPositions = line.usesCharacterGeometry
         ? line.characterLefts(
             pageWidth - widget.config.pagePaddingHorizontal * 2,
           )
         : null;
     for (var i = 0; i < line.chars.length; i++) {
-      if (headingPositions != null) currentX = headingPositions[i];
-      final nextX = currentX + line.chars[i].width;
+      if (characterPositions != null) currentX = characterPositions[i];
+      final nextX = characterPositions == null
+          ? currentX + line.chars[i].width
+          : line.characterRight(i, characterPositions);
       if (relativeX < (currentX + nextX) / 2) return i;
       currentX = nextX;
     }
@@ -677,7 +679,7 @@ class _ReadViewState extends State<ReadView>
 
   String? _getLinkTargetAtPosition(TextLine line, double x, double lineStartX) {
     if (line.chars.isEmpty || line.lineWidth <= 0) return null;
-    if (line.titleLevel > 0) {
+    if (line.usesCharacterGeometry) {
       final width =
           (context.findRenderObject() as RenderBox?)?.size.width ??
           MediaQuery.of(context).size.width;
@@ -687,7 +689,7 @@ class _ReadViewState extends State<ReadView>
       final relative = x - lineStartX;
       for (var i = 0; i < line.chars.length; i++) {
         if (relative >= positions[i] &&
-            relative < positions[i] + line.chars[i].width) {
+            relative < line.characterRight(i, positions)) {
           return line.chars[i].linkTarget;
         }
       }

@@ -1,5 +1,66 @@
 import 'dart:convert';
 
+/// Finite author emphasis, independent of heading sizes and spacing. Null means
+/// no author value; 400/false represent an explicit or inherited CSS normal.
+class EpubEmphasis {
+  final int? weight;
+  final bool? italic;
+  const EpubEmphasis({this.weight, this.italic});
+  bool get isEmpty => weight == null && italic == null;
+
+  int effectiveWeight({required bool enabled, required bool forceBold}) {
+    final value = enabled ? weight ?? 400 : 400;
+    return forceBold && value < 700 ? 700 : value;
+  }
+
+  bool effectiveItalic({required bool enabled, required bool forceItalic}) =>
+      forceItalic || enabled && (italic ?? false);
+}
+
+/// Leaf text runs use computed values, never an opening/closing style stack.
+/// Keep edge whitespace outside markers so the converter's existing whitespace
+/// normalization produces exactly the same visible character sequence.
+class EpubEmphasisMarker {
+  static const prefix = '[[LEGADO_EPUB_EM|';
+  static const close = '[[/LEGADO_EPUB_EM]]';
+  static String encode(EpubEmphasis style, String text) {
+    if (style.isEmpty) return text;
+    final match = RegExp(r'^(\s*)([\s\S]*?)(\s*)$').firstMatch(text)!;
+    if (match[2]!.isEmpty) return text;
+    final italic = style.italic == null
+        ? ''
+        : style.italic!
+        ? '1'
+        : '0';
+    return '${match[1]}$prefix${style.weight ?? ''}|$italic]]${match[2]}$close${match[3]}';
+  }
+
+  static ({EpubEmphasis style, int length})? tryParseOpen(
+    String text,
+    int offset,
+  ) {
+    if (!text.startsWith(prefix, offset)) return null;
+    final end = text.indexOf(']]', offset + prefix.length);
+    if (end < 0) return null;
+    final values = text.substring(offset + prefix.length, end).split('|');
+    if (values.length != 2 || !const {'', '0', '1'}.contains(values[1])) {
+      return null;
+    }
+    final weight = values[0].isEmpty ? null : int.tryParse(values[0]);
+    if (values[0].isNotEmpty &&
+        (weight == null || weight < 100 || weight > 900 || weight % 100 != 0)) {
+      return null;
+    }
+    return (
+      style: EpubEmphasis(
+        weight: weight,
+        italic: values[1].isEmpty ? null : values[1] == '1',
+      ),
+      length: end + 2 - offset,
+    );
+  }
+}
+
 /// Lengths used only by EPUB headings. em is already resolved against the
 /// document ancestors and refers to the reader's base size; percent is a
 /// fraction of the containing width (vertical CSS margins use that width).

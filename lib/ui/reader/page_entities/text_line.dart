@@ -27,6 +27,8 @@ class TextLine {
   final bool isEpubStyled;
   final int titleLevel;
   final double headingBaseline;
+  final double? bodyBaseline;
+  bool get usesCharacterGeometry => titleLevel > 0 || bodyBaseline != null;
 
   const TextLine({
     required this.chars,
@@ -47,6 +49,7 @@ class TextLine {
     this.isEpubStyled = false,
     this.titleLevel = 0,
     this.headingBaseline = 0,
+    this.bodyBaseline,
   });
 
   String get lineText => chars.map((c) => c.char).join();
@@ -66,7 +69,7 @@ class TextLine {
         };
   }
 
-  /// Used by heading paint, selection and link hit testing alike.
+  /// Shared by EPUB heading/body paint, selection and link hit testing.
   List<double> characterLefts(double availableWidth) {
     final spaces = chars.where((c) => c.isSpace).length;
     final extra =
@@ -86,6 +89,12 @@ class TextLine {
         })(),
     ];
   }
+
+  /// Include a justified space's expansion in selection and link hit bounds.
+  double characterRight(int index, List<double> positions) =>
+      index + 1 < positions.length
+      ? positions[index + 1]
+      : positions[index] + chars[index].width;
 
   TextLine copyWith({
     List<TextChar>? chars,
@@ -124,6 +133,7 @@ class TextLine {
       isEpubStyled: isEpubStyled ?? this.isEpubStyled,
       titleLevel: titleLevel,
       headingBaseline: headingBaseline,
+      bodyBaseline: bodyBaseline,
     );
   }
 

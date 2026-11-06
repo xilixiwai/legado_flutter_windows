@@ -240,7 +240,7 @@ class TextPagePainter extends CustomPainter {
     final left = config.pagePaddingHorizontal;
     final x = line.leftInPage(pageWidth, left);
 
-    if (line.titleLevel > 0) {
+    if (line.usesCharacterGeometry) {
       final positions = line.characterLefts(contentWidth);
       final lineIndex = page.lines.indexOf(line);
       final selection = _getSelectionForLine(lineIndex);
@@ -250,7 +250,12 @@ class TextPagePainter extends CustomPainter {
         final text = line.lineText.toLowerCase();
         var start = 0;
         while ((start = text.indexOf(keyword, start)) >= 0) {
-          final absolute = line.startOffset + start;
+          final absolute =
+              line.startOffset +
+              start -
+              (line.titleLevel == 0
+                  ? _syntheticIndentLength(line.lineText)
+                  : 0);
           if (searchHitStartOffset == null ||
               absolute >= searchHitStartOffset! &&
                   (searchHitEndOffset == null ||
@@ -262,7 +267,11 @@ class TextPagePainter extends CustomPainter {
       }
       for (var i = 0; i < line.chars.length; i++) {
         final char = line.chars[i];
-        final charY = y + line.headingBaseline - char.headingBaseline;
+        final charY = line.bodyBaseline != null && char.isSuperscript
+            ? y - config.fontSize * .12
+            : y +
+                  (line.bodyBaseline ?? line.headingBaseline) -
+                  (char.bodyBaseline ?? char.headingBaseline);
         final selected =
             selectionColor != null &&
             _isLineInSelection(lineIndex) &&
@@ -270,13 +279,26 @@ class TextPagePainter extends CustomPainter {
             i < selection.$2;
         if (selected || matches.contains(i)) {
           canvas.drawRect(
-            Rect.fromLTWH(x + positions[i], charY, char.width, char.height),
+            Rect.fromLTWH(
+              x + positions[i],
+              charY,
+              line.characterRight(i, positions) - positions[i],
+              char.height,
+            ),
             Paint()
               ..color = selected
                   ? selectionColor!
                   : Colors.orange.withValues(alpha: .6),
           );
         }
+      }
+      // Highlight every character before drawing grouped footnote bubbles.
+      for (var i = 0; i < line.chars.length; i++) {
+        final char = line.chars[i];
+        final charY =
+            y +
+            (line.bodyBaseline ?? line.headingBaseline) -
+            (char.bodyBaseline ?? char.headingBaseline);
         if (char.isLink && char.isSuperscript) {
           final start = i;
           while (i + 1 < line.chars.length &&
@@ -293,8 +315,10 @@ class TextPagePainter extends CustomPainter {
               width: chars.fold(0.0, (sum, c) => sum + c.width),
             ),
             x + positions[start],
-            charY,
-            char.headingFontSize! / .72,
+            line.bodyBaseline == null ? charY : y,
+            char.headingFontSize == null
+                ? config.fontSize
+                : char.headingFontSize! / .72,
           );
         } else {
           _drawTextCharRun(
@@ -302,7 +326,7 @@ class TextPagePainter extends CustomPainter {
             [char],
             x + positions[i],
             charY,
-            char.headingFontSize!,
+            char.headingFontSize ?? config.fontSize,
           );
         }
       }
@@ -554,12 +578,23 @@ class TextPagePainter extends CustomPainter {
           letterSpacing: config.letterSpacing,
           fontWeight: style.headingWeight != null
               ? FontWeight.values[style.headingWeight! ~/ 100 - 1]
+              : style.epubEmphasis != null
+              ? FontWeight.values[style.epubEmphasis!.effectiveWeight(
+                          enabled: true,
+                          forceBold: config.fontBold,
+                        ) ~/
+                        100 -
+                    1]
               : (style.isBold || config.fontBold)
               ? FontWeight.bold
               : FontWeight.normal,
           fontStyle: style.headingFontSize != null
               ? FontStyle.normal
-              : (style.isItalic || config.fontItalic)
+              : (style.epubEmphasis?.effectiveItalic(
+                      enabled: true,
+                      forceItalic: config.fontItalic,
+                    ) ??
+                    (style.isItalic || config.fontItalic))
               ? FontStyle.italic
               : FontStyle.normal,
           decoration: style.isLink ? TextDecoration.underline : null,
@@ -568,6 +603,7 @@ class TextPagePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout();
     textPainter.paint(canvas, Offset(x, y));
+    textPainter.dispose();
     return chars.fold<double>(0, (sum, item) => sum + item.width);
   }
 
@@ -579,6 +615,43 @@ class TextPagePainter extends CustomPainter {
     double fontSize,
   ) {
     final char = run.chars.first;
+    if (char.epubEmphasis != null) {
+      final glyphWidth = run.chars.fold<double>(
+        0,
+        (v, c) => v + (c.glyphWidth ?? c.width),
+      );
+      final glyphHeight = run.chars
+          .map((c) => c.height)
+          .reduce((a, b) => a > b ? a : b);
+      final markerWidth =
+          run.width - superscriptLinkLeadingGap - superscriptLinkTrailingGap;
+      final markerHeight = glyphHeight + 2;
+      final drawY = y - fontSize * .12;
+      final center = Offset(
+        startX + superscriptLinkLeadingGap + markerWidth / 2,
+        drawY + glyphHeight / 2,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: center,
+            width: markerWidth,
+            height: markerHeight,
+          ),
+          Radius.circular(markerHeight / 2),
+        ),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = const Color(0xFFFF6B22),
+      );
+      var x = center.dx - glyphWidth / 2;
+      for (final c in run.chars) {
+        _drawTextCharRun(canvas, [c], x, drawY, fontSize);
+        x += c.glyphWidth ?? c.width;
+      }
+      return;
+    }
     final charFontSize = fontSize * 0.72;
     final drawY = y - fontSize * 0.12;
     final textPainter = TextPainter(

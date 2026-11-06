@@ -14,6 +14,8 @@ import '../../utils/logger.dart';
 import '../../utils/path_utils.dart';
 import 'book_file_parser.dart';
 import 'epub_content_marker.dart';
+import 'epub_document_context.dart';
+import 'epub_style_resolver.dart';
 import 'local_book_result.dart';
 
 class EpubBookInfo {
@@ -103,12 +105,12 @@ class EpubParser extends BookFileParser {
     final bookUrl = '${AppConstants.localScheme}${file.path}';
     final package = await _openPackage(file);
     final images = await _extractImages(package.archive, bookUrl);
-    final styles = _EpubStyleResolver.fromArchive(package.archive);
+    final documents = _EpubDocuments(package.archive);
 
     final tocEntries = _parseTableOfContents(package);
     final chapters = tocEntries.isNotEmpty
-        ? _buildChaptersFromToc(package, tocEntries, images, styles)
-        : _buildChaptersFromSpine(package, images, styles);
+        ? _buildChaptersFromToc(package, tocEntries, images, documents)
+        : _buildChaptersFromSpine(package, images, documents);
 
     if (chapters.isEmpty) {
       throw const FormatException('EPUB 未包含任何可阅读章节');
@@ -176,7 +178,7 @@ class EpubParser extends BookFileParser {
     return LocalBookResult(
       book: book,
       chapters: localChapters,
-      fullContent: '',
+      fullContent: fullContent,
     );
   }
 
@@ -472,7 +474,7 @@ class EpubParser extends BookFileParser {
     _EpubPackage package,
     List<_TocEntry> entries,
     Map<String, _ExtractedImage> images,
-    _EpubStyleResolver styles,
+    _EpubDocuments documents,
   ) {
     final chapters = <_EpubChapter>[];
     final spinePaths = package.metadata.spineItems
@@ -491,7 +493,7 @@ class EpubParser extends BookFileParser {
           archive: package.archive,
           documentPath: path,
           images: images,
-          styles: styles,
+          documents: documents,
         );
         if (content.isEmpty) continue;
         chapters.add(
@@ -512,7 +514,7 @@ class EpubParser extends BookFileParser {
         current,
         next,
         images,
-        styles,
+        documents,
       );
       content = _removeDuplicateLeadingTitle(content, current.title);
       chapters.add(
@@ -534,7 +536,7 @@ class EpubParser extends BookFileParser {
     _TocEntry current,
     _TocEntry? next,
     Map<String, _ExtractedImage> images,
-    _EpubStyleResolver styles,
+    _EpubDocuments documents,
   ) {
     final currentIndex = spinePaths.indexOf(current.path);
     final nextIndex = next == null ? -1 : spinePaths.indexOf(next.path);
@@ -550,7 +552,7 @@ class EpubParser extends BookFileParser {
         archive: archive,
         documentPath: path,
         images: images,
-        styles: styles,
+        documents: documents,
       );
       if (text.isNotEmpty) parts.add(text);
     }
@@ -588,7 +590,7 @@ class EpubParser extends BookFileParser {
   List<_EpubChapter> _buildChaptersFromSpine(
     _EpubPackage package,
     Map<String, _ExtractedImage> images,
-    _EpubStyleResolver styles,
+    _EpubDocuments documents,
   ) {
     final chapters = <_EpubChapter>[];
     for (final item in package.metadata.spineItems) {
@@ -602,7 +604,7 @@ class EpubParser extends BookFileParser {
         archive: package.archive,
         documentPath: item.path,
         images: images,
-        styles: styles,
+        documents: documents,
       );
       if (content.isEmpty) continue;
       final title = _extractTitleFromXhtml(xhtml) ?? '第${chapters.length + 1}章';
@@ -623,81 +625,18 @@ class EpubParser extends BookFileParser {
     required Archive archive,
     required String documentPath,
     required Map<String, _ExtractedImage> images,
-    required _EpubStyleResolver styles,
+    required _EpubDocuments documents,
   }) {
-    try {
-      final documentStyles = styles.withDocumentStyles(xhtml);
-      final doc = _cleanHtmlDocument(xhtml);
-      final body = doc.body;
-      if (body == null) return '';
-      final bodyAnchorId = body.attributes['id'] ?? body.attributes['name'];
-      var html = body.innerHtml;
-
-      if (startFragmentId != null && startFragmentId.isNotEmpty) {
-        final start = doc.getElementById(startFragmentId);
-        if (start != null) {
-          final startIsBody =
-              identical(start, body) ||
-              startFragmentId == bodyAnchorId ||
-              start.localName?.toLowerCase() == 'body';
-          if (!startIsBody) {
-            final marker = start.outerHtml;
-            final index = html.indexOf(marker);
-            if (index >= 0) html = html.substring(index);
-          }
-        }
-      }
-      if (endFragmentId != null &&
-          endFragmentId.isNotEmpty &&
-          endFragmentId != startFragmentId) {
-        if (endFragmentId == bodyAnchorId) {
-          // html 包对 XHTML body 的 getElementById 可能返回 null，必须先用
-          // body 自身属性判断；从文档开头截到 body 根节点的范围本来就是空。
-          return '';
-        }
-        final end = doc.getElementById(endFragmentId);
-        if (end != null) {
-          final endIsBody =
-              identical(end, body) || end.localName?.toLowerCase() == 'body';
-          if (endIsBody) {
-            // 下一个目录项指向下一个 XHTML 的 body 根节点时，当前文档到
-            // body 的范围为空，不能把整个下一个文档追加到当前章节。
-            // 空范围不能继续包装成 body，否则 body 自身的 id 会被输出成
-            // 锚点标记，导致目标锚点被错误归入上一章节。
-            return '';
-          } else {
-            final marker = end.outerHtml;
-            final index = html.indexOf(marker);
-            if (index >= 0) html = html.substring(0, index);
-          }
-        }
-      }
-      final includeBodyAnchor =
-          bodyAnchorId != null &&
-          bodyAnchorId.trim().isNotEmpty &&
-          (startFragmentId == null ||
-              startFragmentId.isEmpty ||
-              startFragmentId == bodyAnchorId);
-      final bodyAnchorAttribute = includeBodyAnchor
-          ? ' id="${const HtmlEscape(HtmlEscapeMode.attribute).convert(bodyAnchorId.trim())}"'
-          : '';
-      return _htmlToPlainText(
-        '<body$bodyAnchorAttribute>$html</body>',
-        archive: archive,
-        documentPath: documentPath,
-        images: images,
-        styles: documentStyles,
-      );
-    } catch (e) {
-      LogHelper.warning('[EPUB] fragment 正文截取失败，回退完整文档', error: e);
-      return _htmlToPlainText(
-        xhtml,
-        archive: archive,
-        documentPath: documentPath,
-        images: images,
-        styles: styles.withDocumentStyles(xhtml),
-      );
-    }
+    final context = documents.contextFor(documentPath, xhtml);
+    final range = context.range(startId: startFragmentId, endId: endFragmentId);
+    return _htmlToPlainText(
+      xhtml,
+      archive: archive,
+      documentPath: documentPath,
+      images: images,
+      documents: documents,
+      range: range,
+    );
   }
 
   dom.Document _cleanHtmlDocument(String xhtml) {
@@ -723,11 +662,14 @@ class EpubParser extends BookFileParser {
     required Archive archive,
     required String documentPath,
     required Map<String, _ExtractedImage> images,
-    required _EpubStyleResolver styles,
+    required _EpubDocuments documents,
+    EpubDocumentRange? range,
   }) {
     try {
-      final documentStyles = styles.withDocumentStyles(xhtml);
-      final doc = _cleanHtmlDocument(xhtml);
+      final context = documents.contextFor(documentPath, xhtml);
+      final documentStyles = documents.stylesFor(context);
+      final activeRange = range ?? context.range();
+      final doc = context.document;
       const blockTags = {
         'p',
         'div',
@@ -783,8 +725,22 @@ class EpubParser extends BookFileParser {
         String inheritedAlignment = 'left',
         bool superscript = false,
       ]) {
+        if (!activeRange.intersects(node)) return;
         if (node is dom.Element) {
           final tag = node.localName?.toLowerCase() ?? '';
+          if (const {
+                'script',
+                'style',
+                'noscript',
+                'template',
+                'rp',
+              }.contains(tag) ||
+              node.attributes.containsKey('hidden') ||
+              RegExp(
+                r'display\s*:\s*none',
+              ).hasMatch(node.attributes['style']?.toLowerCase() ?? '')) {
+            return;
+          }
           if (tag == 'img' || tag == 'image') {
             if (superscript) {
               // 很多中文 EPUB 使用 <a class="footnote"><img
@@ -817,10 +773,10 @@ class EpubParser extends BookFileParser {
             }
             return;
           }
-          final alignment = documentStyles.alignmentFor(
-            node,
-            inheritedAlignment,
-          );
+          // text-align belongs to the containing block, not its first span.
+          final alignment = blockTags.contains(tag) || tag == 'body'
+              ? documentStyles.computedStyleFor(node).markerAlignment
+              : inheritedAlignment;
           final isSuperscript =
               superscript || tag == 'sup' || _isEpubNoteref(node);
           if (tag == 'br') {
@@ -835,7 +791,9 @@ class EpubParser extends BookFileParser {
           // span 等行内元素上。旧实现只记录块级元素的 id，点击这类脚注时
           // 会出现“未找到内部链接锚点”。锚点本身不参与显示，因此可安全地
           // 插入当前文本流，并在分页前剥离。
-          if (anchorId != null && anchorId.trim().isNotEmpty) {
+          if (activeRange.includes(node) &&
+              anchorId != null &&
+              anchorId.trim().isNotEmpty) {
             appendText(
               EpubAnchorMarker.encode(
                 anchorId.trim(),
@@ -873,6 +831,9 @@ class EpubParser extends BookFileParser {
 
       final body = doc.body;
       if (body != null) walkNode(body);
+      for (final message in documentStyles.diagnostics) {
+        LogHelper.debug('[EPUB CSS] $message');
+      }
       flushBlock();
       return blocks.join('\n');
     } catch (e) {
@@ -1167,187 +1128,19 @@ class _EpubPackage {
   const _EpubPackage({required this.archive, required this.metadata});
 }
 
-class _EpubStyleResolver {
-  final List<_EpubCssRule> _rules;
+/// Per-parse document cache: ranges of one XHTML share its original tree and
+/// resolver; neither is reused for another XHTML or another book.
+class _EpubDocuments {
+  final Archive archive;
+  final Map<String, EpubDocumentContext> _contexts = {};
+  final Map<String, EpubStyleResolver> _styles = {};
+  _EpubDocuments(this.archive);
 
-  const _EpubStyleResolver(this._rules);
+  EpubDocumentContext contextFor(String path, String xhtml) =>
+      _contexts.putIfAbsent(path, () => EpubDocumentContext(path, xhtml));
 
-  factory _EpubStyleResolver.fromArchive(Archive archive) {
-    final rules = <_EpubCssRule>[];
-    for (final entry in archive.files) {
-      if (!entry.isFile ||
-          p.posix.extension(entry.name).toLowerCase() != '.css') {
-        continue;
-      }
-      // 同 _entryBytes：archive 4.x 的 `content` 会把读取失败伪装成空字节，
-      // 用 readBytes() 才能把"读不出来"和"空文件"分开。这里读不出来就跳过，
-      // 样式缺失不该让整本书打不开。
-      final content = entry.readBytes();
-      if (content == null) continue;
-      rules.addAll(
-        _parseCss(
-          utf8.decode(content, allowMalformed: true),
-          startOrder: rules.length,
-        ),
-      );
-    }
-    return _EpubStyleResolver(rules);
-  }
-
-  _EpubStyleResolver withDocumentStyles(String xhtml) {
-    final doc = html_parser.parse(xhtml);
-    final embeddedCss = doc
-        .querySelectorAll('style')
-        .map((element) => element.text)
-        .where((text) => text.trim().isNotEmpty)
-        .join('\n');
-    if (embeddedCss.isEmpty) return this;
-    return _EpubStyleResolver([
-      ..._rules,
-      ..._parseCss(embeddedCss, startOrder: _rules.length),
-    ]);
-  }
-
-  static List<_EpubCssRule> _parseCss(String css, {required int startOrder}) {
-    final rules = <_EpubCssRule>[];
-    final cleaned = css.replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
-    var order = startOrder;
-    for (final match in RegExp(
-      r'([^{}]+)\{([^{}]*)\}',
-      dotAll: true,
-    ).allMatches(cleaned)) {
-      final declaration = RegExp(
-        r'text-align\s*:\s*([\w-]+)',
-        caseSensitive: false,
-      ).firstMatch(match.group(2) ?? '');
-      final alignment = _normalizeAlignment(declaration?.group(1));
-      if (alignment == null) continue;
-      for (final selector in (match.group(1) ?? '').split(',')) {
-        final trimmed = selector.trim();
-        if (trimmed.isEmpty || trimmed.startsWith('@')) continue;
-        rules.add(
-          _EpubCssRule(
-            selector: trimmed,
-            alignment: alignment,
-            specificity: _specificity(trimmed),
-            order: order++,
-          ),
-        );
-      }
-    }
-    return rules;
-  }
-
-  String alignmentFor(dom.Element element, String inherited) {
-    final inline = _normalizeAlignment(
-      RegExp(
-        r'text-align\s*:\s*([\w-]+)',
-        caseSensitive: false,
-      ).firstMatch(element.attributes['style'] ?? '')?.group(1),
-    );
-    if (inline != null) return inline;
-
-    final attribute = _normalizeAlignment(element.attributes['align']);
-    if (attribute != null) return attribute;
-
-    _EpubCssRule? best;
-    for (final rule in _rules) {
-      if (!_matches(rule.selector, element)) continue;
-      if (best == null ||
-          rule.specificity > best.specificity ||
-          (rule.specificity == best.specificity && rule.order > best.order)) {
-        best = rule;
-      }
-    }
-    return best?.alignment ?? inherited;
-  }
-
-  static String? _normalizeAlignment(String? value) {
-    switch (value?.trim().toLowerCase()) {
-      case 'center':
-      case 'middle':
-        return 'center';
-      case 'right':
-      case 'end':
-        return 'right';
-      case 'justify':
-        return 'justify';
-      case 'left':
-      case 'start':
-        return 'left';
-    }
-    return null;
-  }
-
-  static int _specificity(String selector) {
-    final ids = RegExp(r'#[\w-]+').allMatches(selector).length;
-    final classes = RegExp(
-      r'\.[\w-]+|\[[^]]+\]|:[\w-]+',
-    ).allMatches(selector).length;
-    final tags = selector
-        .split(RegExp(r'[\s>+~]+'))
-        .where(
-          (part) =>
-              part.isNotEmpty &&
-              !part.startsWith('.') &&
-              !part.startsWith('#') &&
-              !part.startsWith(':') &&
-              part != '*',
-        )
-        .length;
-    return ids * 100 + classes * 10 + tags;
-  }
-
-  static bool _matches(String selector, dom.Element element) {
-    final simple = selector.trim();
-    if (simple.contains(',') || simple.contains('+') || simple.contains('~')) {
-      return false;
-    }
-    final parts = simple
-        .split(RegExp(r'\s+|>'))
-        .where((part) => part.isNotEmpty)
-        .toList();
-    if (parts.isEmpty || !_matchesSimple(parts.last, element)) return false;
-
-    dom.Element? ancestor = element.parent;
-    for (var i = parts.length - 2; i >= 0; i--) {
-      while (ancestor != null && !_matchesSimple(parts[i], ancestor)) {
-        ancestor = ancestor.parent;
-      }
-      if (ancestor == null) return false;
-      ancestor = ancestor.parent;
-    }
-    return true;
-  }
-
-  static bool _matchesSimple(String selector, dom.Element element) {
-    final token = selector.replaceAll(RegExp(r':[^.#\[]+(?:\([^)]*\))?'), '');
-    final tag = RegExp(r'^[a-zA-Z][\w-]*').firstMatch(token)?.group(0);
-    if (tag != null &&
-        tag.toLowerCase() != (element.localName ?? '').toLowerCase()) {
-      return false;
-    }
-    final id = RegExp(r'#([\w-]+)').firstMatch(token)?.group(1);
-    if (id != null && element.id != id) return false;
-    for (final classMatch in RegExp(r'\.([\w-]+)').allMatches(token)) {
-      if (!element.classes.contains(classMatch.group(1))) return false;
-    }
-    return true;
-  }
-}
-
-class _EpubCssRule {
-  final String selector;
-  final String alignment;
-  final int specificity;
-  final int order;
-
-  const _EpubCssRule({
-    required this.selector,
-    required this.alignment,
-    required this.specificity,
-    required this.order,
-  });
+  EpubStyleResolver stylesFor(EpubDocumentContext context) => _styles
+      .putIfAbsent(context.path, () => EpubStyleResolver(context, archive));
 }
 
 class _EpubChapter {

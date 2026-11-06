@@ -1,0 +1,563 @@
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:archive/archive.dart';
+import 'package:csslib/parser.dart' as css;
+import 'package:csslib/visitor.dart' as ast;
+import 'package:html/dom.dart' as dom;
+import 'package:path/path.dart' as p;
+
+import 'epub_document_context.dart';
+
+/// Author values only. Reader preferences remain in the existing layout layer.
+class EpubComputedStyle {
+  final String textAlign;
+  final String? source;
+  final bool horizontalLtr;
+
+  const EpubComputedStyle(this.textAlign, this.source, this.horizontalLtr);
+
+  String get markerAlignment => switch (textAlign) {
+    'start' => 'left',
+    'end' => horizontalLtr ? 'right' : 'left',
+    _ => textAlign,
+  };
+}
+
+/// A resolver belongs to exactly one original document, including all its TOC
+/// ranges. Syntax is delegated to csslib; matching/cascade are deliberately small.
+class EpubStyleResolver {
+  final EpubDocumentContext context;
+  final Archive archive;
+  final List<String> diagnostics = [];
+  final List<String> loadedSources = [];
+  final List<_Rule> _rules = [];
+  final Map<dom.Element, EpubComputedStyle> _computed = HashMap.identity();
+  final Map<String, List<ArchiveFile>> _resources = {};
+  int _order = 0;
+  int _sourceCount = 0;
+  int _sourceBytes = 0;
+
+  EpubStyleResolver(this.context, this.archive) {
+    for (final file in archive.files.where((file) => file.isFile)) {
+      final name = p.posix.normalize(file.name.replaceAll('\\', '/'));
+      (_resources[name] ??= []).add(file);
+    }
+    for (final element in context.document.querySelectorAll('link, style')) {
+      if (_unsupportedBase(element)) {
+        _diagnose('unsupported-base: ${context.path}');
+        continue;
+      }
+      if (!_mediaText(element.attributes['media'] ?? '')) continue;
+      final type = element.attributes['type']?.trim().toLowerCase();
+      if (type != null && type.isNotEmpty && type != 'text/css') {
+        _diagnose('unsupported-style-type: $type');
+        continue;
+      }
+      if (element.localName == 'style') {
+        _loadText(element.text, context.path, [], 0);
+      } else {
+        final rel = (element.attributes['rel'] ?? '').toLowerCase().split(
+          RegExp(r'[\t\n\f\r ]+'),
+        );
+        if (!rel.contains('stylesheet')) continue;
+        if (rel.contains('alternate') ||
+            element.attributes.containsKey('disabled')) {
+          _diagnose('inactive-stylesheet: ${element.attributes['href']}');
+          continue;
+        }
+        _loadReference(context.path, element.attributes['href'] ?? '', [], 0);
+      }
+    }
+  }
+
+  void _diagnose(String message) {
+    if (diagnostics.length < 100) diagnostics.add(message);
+  }
+
+  bool _unsupportedBase(dom.Element element) {
+    if (context.document.querySelector('base[href]') != null) return true;
+    for (dom.Element? node = element; node != null; node = node.parent) {
+      if (node.attributes.keys.any((key) => key.toString() == 'xml:base')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// URI components are separated before decoding, so %23 remains a filename.
+  static String? resolveResource(String base, String reference) {
+    try {
+      final uri = Uri.parse(reference.trim());
+      if (uri.hasScheme || uri.hasAuthority || uri.path.isEmpty) return null;
+      final parts = <String>[];
+      for (final encoded in uri.path.split('/')) {
+        final segment = Uri.decodeComponent(encoded);
+        if (segment.contains('/') ||
+            segment.contains('\\') ||
+            segment.contains(':') ||
+            segment.contains('\x00')) {
+          return null;
+        }
+        parts.add(segment);
+      }
+      final decoded = parts.join('/');
+      final path = p.posix.normalize(
+        uri.path.startsWith('/')
+            ? decoded.substring(1)
+            : p.posix.join(p.posix.dirname(base), decoded),
+      );
+      if (path == '..' || path.startsWith('../') || p.posix.isAbsolute(path)) {
+        return null;
+      }
+      return path;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _loadReference(
+    String base,
+    String reference,
+    List<String> stack,
+    int depth,
+  ) {
+    final path = resolveResource(base, reference);
+    if (path == null) {
+      _diagnose('invalid-resource: $base -> $reference');
+      return;
+    }
+    if (stack.contains(path)) {
+      _diagnose('import-cycle: $path');
+      return;
+    }
+    final matches = _resources[path];
+    if (matches == null || matches.length != 1) {
+      _diagnose('missing-or-ambiguous-resource: $path');
+      return;
+    }
+    try {
+      final bytes = matches.single.readBytes();
+      if (bytes == null) throw const FormatException('unreadable CSS');
+      final text = utf8.decode(bytes).replaceFirst(RegExp('^\uFEFF'), '');
+      _loadText(text, path, [...stack, path], depth);
+    } catch (error) {
+      _diagnose('unreadable-css: $path ($error)');
+    }
+  }
+
+  ast.StyleSheet? _parse(String text, String source) {
+    final errors = <css.Message>[];
+    try {
+      final sheet = css.parse(text, errors: errors);
+      if (errors.any((error) => error.level != css.MessageLevel.info)) {
+        _diagnose('invalid-css: $source: ${errors.first.message}');
+        return null;
+      }
+      return sheet;
+    } catch (error) {
+      _diagnose('invalid-css: $source ($error)');
+      return null;
+    }
+  }
+
+  void _loadText(String text, String source, List<String> stack, int depth) {
+    if (depth > 32 ||
+        ++_sourceCount > 1024 ||
+        (_sourceBytes += utf8.encode(text).length) > 8 * 1024 * 1024) {
+      _diagnose('css-limit: $source');
+      return;
+    }
+    final sheet = _parse(text, source);
+    if (sheet == null) return;
+    loadedSources.add(source);
+    _loadNodes(sheet.topLevels, source, stack, depth, importsAllowed: true);
+  }
+
+  void _loadNodes(
+    List<ast.TreeNode> nodes,
+    String source,
+    List<String> stack,
+    int depth, {
+    required bool importsAllowed,
+  }) {
+    var canImport = importsAllowed;
+    for (final node in nodes) {
+      if (node is ast.CharsetDirective) {
+        if (node.charEncoding.toLowerCase() != 'utf-8') {
+          _diagnose('unsupported-charset: $source');
+          return;
+        }
+        continue;
+      }
+      if (node is ast.ImportDirective) {
+        if (!canImport) {
+          _diagnose('late-import: $source');
+        } else if (_media(node.mediaQueries)) {
+          _loadReference(source, node.import, stack, depth + 1);
+        }
+        continue;
+      }
+      canImport = false;
+      if (node is ast.MediaDirective) {
+        if (_media(node.mediaQueries)) {
+          _loadNodes(node.rules, source, stack, depth, importsAllowed: false);
+        }
+      } else if (node is ast.RuleSet) {
+        final group = node.selectorGroup;
+        final raw = group?.span?.text ?? '';
+        final selectors = group?.selectors.map(_Selector.compile).toList();
+        if (raw.contains('\\') ||
+            selectors == null ||
+            selectors.isEmpty ||
+            selectors.any((selector) => selector == null)) {
+          _diagnose('unsupported-selector: $source: $raw');
+          continue;
+        }
+        final declarations = _declarations(node.declarationGroup, source);
+        _rules.add(_Rule(selectors.cast<_Selector>(), declarations));
+      } else {
+        _diagnose('unsupported-rule: $source: ${node.runtimeType}');
+      }
+    }
+  }
+
+  bool _mediaText(String value) {
+    if (value.trim().isEmpty) return true;
+    var active = false;
+    for (final branch in value.toLowerCase().split(',')) {
+      final name = branch.trim();
+      if (name == 'all' || name == 'screen') {
+        active = true;
+      } else if (name != 'print') {
+        _diagnose('unsupported-media: $branch');
+      }
+    }
+    return active;
+  }
+
+  bool _media(List<ast.MediaQuery> queries) {
+    if (queries.isEmpty) return true;
+    var active = false;
+    for (final query in queries) {
+      if (query.hasUnary ||
+          query.expressions.isNotEmpty ||
+          !query.hasMediaType) {
+        _diagnose('unsupported-media: ${query.span.text}');
+      } else if (_mediaText(query.mediaType)) {
+        active = true;
+      }
+    }
+    return active;
+  }
+
+  List<_Declaration> _declarations(ast.DeclarationGroup group, String source) {
+    final result = <_Declaration>[];
+    for (final entry in group.declarations) {
+      if (entry is! ast.Declaration || entry.runtimeType != ast.Declaration) {
+        _diagnose('unsupported-declaration: $source');
+        continue;
+      }
+      // Keep the complete AST and its source even for properties not computed.
+      result.add(_Declaration(entry, source, _order++));
+    }
+    return result;
+  }
+
+  List<_Declaration> _inline(dom.Element element) {
+    final text = element.attributes['style'];
+    if (text == null || text.trim().isEmpty) return [];
+    // Declaration-list adapter: braces cannot escape the unique wrapper.
+    if (text.contains('{') || text.contains('}')) {
+      _diagnose('invalid-inline-style: ${context.path}');
+      return [];
+    }
+    final sheet = _parse('#epub-inline{$text}', '${context.path} (inline)');
+    if (sheet == null ||
+        sheet.topLevels.length != 1 ||
+        sheet.topLevels.single is! ast.RuleSet) {
+      return [];
+    }
+    final rule = sheet.topLevels.single as ast.RuleSet;
+    return _declarations(rule.declarationGroup, '${context.path} (inline)');
+  }
+
+  EpubComputedStyle computedStyleFor(dom.Element element) {
+    return _computed.putIfAbsent(element, () {
+      final parent = element.parent;
+      final inherited = parent == null
+          ? const EpubComputedStyle('start', null, true)
+          : computedStyleFor(parent);
+      final winners = <String, _Candidate>{};
+      void consider(
+        _Declaration declaration,
+        List<int> specificity,
+        bool inline,
+      ) {
+        final property = declaration.node.property.toLowerCase();
+        final value = declaration.value;
+        if (property == 'text-align') {
+          if (!const {
+            'left',
+            'right',
+            'center',
+            'justify',
+            'start',
+            'end',
+            'inherit',
+            'initial',
+            'unset',
+          }.contains(value)) {
+            return;
+          }
+        } else if (property != 'direction' && property != 'writing-mode') {
+          return;
+        }
+        final candidate = _Candidate(declaration, specificity, inline);
+        if (winners[property] == null ||
+            candidate.compareTo(winners[property]!) > 0) {
+          winners[property] = candidate;
+        }
+      }
+
+      for (final rule in _rules) {
+        List<int>? weight;
+        for (final selector in rule.selectors) {
+          if (selector.matches(element) &&
+              (weight == null || _compare(selector.specificity, weight) > 0)) {
+            weight = selector.specificity;
+          }
+        }
+        if (weight != null) {
+          for (final declaration in rule.declarations) {
+            consider(declaration, weight, false);
+          }
+        }
+      }
+      for (final declaration in _inline(element)) {
+        consider(declaration, const [0, 0, 0], true);
+      }
+      final winner = winners['text-align'];
+      var value = winner?.declaration.value;
+      var source = winner?.declaration.source;
+      if (value == null &&
+          const {
+            'p',
+            'div',
+            'h1',
+            'h2',
+            'h3',
+            'h4',
+            'h5',
+            'h6',
+            'td',
+            'th',
+            'tr',
+            'table',
+          }.contains(element.localName)) {
+        final hint = element.attributes['align']?.toLowerCase();
+        value = hint == 'middle' ? 'center' : hint;
+        if (!const {'left', 'right', 'center', 'justify'}.contains(value)) {
+          value = null;
+        }
+        if (value != null) source = '${context.path} (align hint)';
+      }
+      if (value == null || value == 'inherit' || value == 'unset') {
+        value = inherited.textAlign;
+        source = inherited.source;
+      } else if (value == 'initial') {
+        value = 'start';
+      }
+      var ltr = inherited.horizontalLtr;
+      final dir = element.attributes['dir']?.toLowerCase();
+      if (dir != null && dir != 'ltr') ltr = false;
+      final direction = winners['direction']?.declaration.value;
+      final writing = winners['writing-mode']?.declaration.value;
+      if (direction != null && direction != 'ltr') ltr = false;
+      if (writing != null && writing != 'horizontal-tb') ltr = false;
+      if (!ltr) _diagnose('unsupported-layout: ${context.path}');
+      return EpubComputedStyle(value, source, ltr);
+    });
+  }
+}
+
+class _Declaration {
+  final ast.Declaration node;
+  final String source;
+  final int order;
+  const _Declaration(this.node, this.source, this.order);
+  String get value => (node.expression?.span?.text ?? '')
+      .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), ' ')
+      .trim()
+      .toLowerCase();
+}
+
+class _Candidate {
+  final _Declaration declaration;
+  final List<int> specificity;
+  final bool inline;
+  const _Candidate(this.declaration, this.specificity, this.inline);
+  int compareTo(_Candidate other) => _compare(
+    [
+      declaration.node.important ? 1 : 0,
+      inline ? 1 : 0,
+      ...specificity,
+      declaration.order,
+    ],
+    [
+      other.declaration.node.important ? 1 : 0,
+      other.inline ? 1 : 0,
+      ...other.specificity,
+      other.declaration.order,
+    ],
+  );
+}
+
+int _compare(List<int> a, List<int> b) {
+  for (var i = 0; i < a.length; i++) {
+    final result = a[i].compareTo(b[i]);
+    if (result != 0) return result;
+  }
+  return 0;
+}
+
+class _Rule {
+  final List<_Selector> selectors;
+  final List<_Declaration> declarations;
+  const _Rule(this.selectors, this.declarations);
+}
+
+class _Selector {
+  final List<List<ast.SimpleSelector>> compounds;
+  final List<bool> childRelations;
+  final List<int> specificity;
+  const _Selector(this.compounds, this.childRelations, this.specificity);
+
+  static _Selector? compile(ast.Selector selector) {
+    final compounds = <List<ast.SimpleSelector>>[[]];
+    final children = <bool>[];
+    final weight = [0, 0, 0];
+    for (final sequence in selector.simpleSelectorSequences) {
+      if (!sequence.isCombinatorNone) {
+        if (compounds.last.isEmpty ||
+            (!sequence.isCombinatorGreater &&
+                !sequence.isCombinatorDescendant)) {
+          return null;
+        }
+        children.add(sequence.isCombinatorGreater);
+        compounds.add([]);
+      }
+      final simple = sequence.simpleSelector;
+      if (simple is ast.ElementSelector) {
+        if (!simple.isWildcard) weight[2]++;
+      } else if (simple is ast.IdSelector) {
+        weight[0]++;
+      } else if (simple is ast.ClassSelector) {
+        weight[1]++;
+      } else if (simple is ast.AttributeSelector) {
+        final op = simple.matchOperator();
+        final name = simple.name.toLowerCase();
+        if (op == null || name.contains(':') || name.contains('|')) return null;
+        if (op.isNotEmpty &&
+            !const {
+              'id',
+              'class',
+              'name',
+              'title',
+              'href',
+              'src',
+              'style',
+              'role',
+            }.contains(name) &&
+            !name.startsWith('data-')) {
+          return null;
+        }
+        weight[1]++;
+      } else if (simple.runtimeType == ast.PseudoClassSelector &&
+          const {
+            'root',
+            'first-child',
+            'last-child',
+            'only-child',
+            'empty',
+          }.contains(simple.name.toLowerCase())) {
+        weight[1]++;
+      } else {
+        return null;
+      }
+      compounds.last.add(simple);
+    }
+    if (compounds.last.isEmpty) return null;
+    return _Selector(compounds, children, weight);
+  }
+
+  bool matches(dom.Element element) {
+    bool matchAt(dom.Element node, int index) {
+      if (!compounds[index].every((simple) => _simpleMatches(simple, node))) {
+        return false;
+      }
+      if (index == 0) return true;
+      final parent = node.parent;
+      if (childRelations[index - 1]) {
+        return parent != null && matchAt(parent, index - 1);
+      }
+      for (
+        var ancestor = parent;
+        ancestor != null;
+        ancestor = ancestor.parent
+      ) {
+        if (matchAt(ancestor, index - 1)) return true;
+      }
+      return false;
+    }
+
+    return matchAt(element, compounds.length - 1);
+  }
+
+  static bool _simpleMatches(ast.SimpleSelector simple, dom.Element element) {
+    if (simple is ast.ElementSelector) {
+      return simple.isWildcard ||
+          element.localName?.toLowerCase() == simple.name.toLowerCase();
+    }
+    if (simple is ast.IdSelector) return element.id == simple.name;
+    if (simple is ast.ClassSelector) {
+      return element.classes.contains(simple.name);
+    }
+    if (simple is ast.AttributeSelector) {
+      final value = element.attributes[simple.name.toLowerCase()];
+      if (value == null) return false;
+      final op = simple.matchOperator();
+      if (op == '') return true;
+      final expected = simple.value is ast.Identifier
+          ? (simple.value as ast.Identifier).name
+          : simple.value.toString();
+      return switch (op) {
+        '=' => value == expected,
+        '~=' =>
+          expected.isNotEmpty &&
+              !RegExp(r'[\t\n\f\r ]').hasMatch(expected) &&
+              value.split(RegExp(r'[\t\n\f\r ]+')).contains(expected),
+        '|=' => value == expected || value.startsWith('$expected-'),
+        '^=' => expected.isNotEmpty && value.startsWith(expected),
+        r'$=' => expected.isNotEmpty && value.endsWith(expected),
+        '*=' => expected.isNotEmpty && value.contains(expected),
+        _ => false,
+      };
+    }
+    final siblings =
+        element.parentNode?.nodes.whereType<dom.Element>().toList() ?? [];
+    return switch (simple.name.toLowerCase()) {
+      'root' => element.parentNode is dom.Document,
+      'first-child' =>
+        siblings.isNotEmpty && identical(siblings.first, element),
+      'last-child' => siblings.isNotEmpty && identical(siblings.last, element),
+      'only-child' =>
+        siblings.length == 1 && identical(siblings.single, element),
+      'empty' => !element.nodes.any(
+        (node) =>
+            node is dom.Element || node is dom.Text && node.text.isNotEmpty,
+      ),
+      _ => false,
+    };
+  }
+}

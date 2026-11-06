@@ -25,6 +25,8 @@ class TextLine {
   final double topSpacing;
   final TextLineAlignment alignment;
   final bool isEpubStyled;
+  final int titleLevel;
+  final double headingBaseline;
 
   const TextLine({
     required this.chars,
@@ -43,6 +45,8 @@ class TextLine {
     this.topSpacing = 0,
     this.alignment = TextLineAlignment.left,
     this.isEpubStyled = false,
+    this.titleLevel = 0,
+    this.headingBaseline = 0,
   });
 
   String get lineText => chars.map((c) => c.char).join();
@@ -50,6 +54,38 @@ class TextLine {
   int get charCount => chars.length;
 
   bool get isEmpty => chars.isEmpty;
+
+  double leftInPage(double pageWidth, double padding) {
+    if (isTitle && titleLevel == 0) return (pageWidth - lineWidth) / 2;
+    final width = pageWidth - padding * 2;
+    return padding +
+        switch (alignment) {
+          TextLineAlignment.center => (width - lineWidth).clamp(0.0, width) / 2,
+          TextLineAlignment.right => (width - lineWidth).clamp(0.0, width),
+          _ => 0.0,
+        };
+  }
+
+  /// Used by heading paint, selection and link hit testing alike.
+  List<double> characterLefts(double availableWidth) {
+    final spaces = chars.where((c) => c.isSpace).length;
+    final extra =
+        alignment == TextLineAlignment.justify &&
+            !isParagraphEnd &&
+            spaces > 0 &&
+            availableWidth > lineWidth
+        ? (availableWidth - lineWidth) / spaces
+        : 0.0;
+    var x = 0.0;
+    return [
+      for (final char in chars)
+        (() {
+          final left = x;
+          x += char.width + (char.isSpace ? extra : 0);
+          return left;
+        })(),
+    ];
+  }
 
   TextLine copyWith({
     List<TextChar>? chars,
@@ -86,6 +122,8 @@ class TextLine {
       topSpacing: topSpacing ?? this.topSpacing,
       alignment: alignment ?? this.alignment,
       isEpubStyled: isEpubStyled ?? this.isEpubStyled,
+      titleLevel: titleLevel,
+      headingBaseline: headingBaseline,
     );
   }
 

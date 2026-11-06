@@ -121,9 +121,13 @@ class EpubParser extends BookFileParser {
     for (final chapter in chapters) {
       if (buffer.isNotEmpty) buffer.write('\n\n');
       final startIndex = buffer.length;
-      buffer.write(chapter.title);
+      final hasOriginalTitle = EpubParagraphMarker.hasLeadingTitle(
+        chapter.content,
+        chapter.title,
+      );
+      if (!hasOriginalTitle) buffer.write(chapter.title);
       if (chapter.content.isNotEmpty) {
-        buffer.write('\n\n');
+        if (!hasOriginalTitle) buffer.write('\n\n');
         buffer.write(chapter.content);
       }
       final endIndex = buffer.length;
@@ -516,7 +520,6 @@ class EpubParser extends BookFileParser {
         images,
         documents,
       );
-      content = _removeDuplicateLeadingTitle(content, current.title);
       chapters.add(
         _EpubChapter(
           title: current.title,
@@ -608,12 +611,7 @@ class EpubParser extends BookFileParser {
       );
       if (content.isEmpty) continue;
       final title = _extractTitleFromXhtml(xhtml) ?? '第${chapters.length + 1}章';
-      chapters.add(
-        _EpubChapter(
-          title: title,
-          content: _removeDuplicateLeadingTitle(content, title),
-        ),
-      );
+      chapters.add(_EpubChapter(title: title, content: content));
     }
     return chapters;
   }
@@ -673,26 +671,50 @@ class EpubParser extends BookFileParser {
       final blocks = <String>[];
       final buffer = StringBuffer();
       var bufferAlignment = 'left';
+      EpubHeading? activeHeading;
 
       String normalize(String value) {
         var result = HtmlUnescape().convert(value);
         result = result.replaceAll(RegExp(r'[ \t\u00a0]+'), ' ');
         result = result.replaceAll(RegExp(r' *\n *'), '\n');
-        return result.trim();
+        return activeHeading == null
+            ? result.trim()
+            : result.replaceAll(
+                RegExp(r'^[ \t\r\n\u00a0]+|[ \t\r\n\u00a0]+$'),
+                '',
+              );
       }
 
       void flushBlock() {
         final text = normalize(buffer.toString());
         if (text.isNotEmpty) {
-          blocks.add(EpubParagraphMarker.encode(bufferAlignment, text));
+          final visible = EpubContentMarker.stripForDisplay(text).trim();
+          blocks.add(
+            EpubParagraphMarker.encode(
+              bufferAlignment,
+              text,
+              heading: visible.isEmpty ? null : activeHeading,
+            ),
+          );
         }
         buffer.clear();
         bufferAlignment = 'left';
       }
 
-      void appendText(String text, String alignment) {
+      void appendText(
+        String text,
+        String alignment, [
+        EpubHeadingTypography? typography,
+      ]) {
         if (buffer.isEmpty) bufferAlignment = alignment;
-        buffer.write(text);
+        buffer.write(
+          activeHeading != null && typography != null
+              ? EpubHeadingRunMarker.encode(
+                  typography,
+                  text.replaceAll(RegExp(r'\s+'), ' '),
+                )
+              : text,
+        );
       }
 
       void walkNode(
@@ -703,6 +725,8 @@ class EpubParser extends BookFileParser {
         if (!activeRange.intersects(node)) return;
         if (node is dom.Element) {
           final tag = node.localName?.toLowerCase() ?? '';
+          final titleMatch = RegExp(r'^h([1-6])$').firstMatch(tag);
+          final style = documentStyles.computedStyleFor(node);
           if (const {
                 'script',
                 'style',
@@ -711,6 +735,8 @@ class EpubParser extends BookFileParser {
                 'rp',
               }.contains(tag) ||
               node.attributes.containsKey('hidden') ||
+              (style.isHidden &&
+                  (activeHeading != null || titleMatch != null)) ||
               RegExp(
                 r'display\s*:\s*none',
               ).hasMatch(node.attributes['style']?.toLowerCase() ?? '')) {
@@ -740,28 +766,51 @@ class EpubParser extends BookFileParser {
                   height: image.height,
                 );
                 blocks.add(
-                  inheritedAlignment == 'left'
+                  inheritedAlignment == 'left' && activeHeading == null
                       ? marker
-                      : EpubParagraphMarker.encode(inheritedAlignment, marker),
+                      : EpubParagraphMarker.encode(
+                          inheritedAlignment,
+                          marker,
+                          heading: activeHeading,
+                        ),
                 );
               }
             }
             return;
           }
           // text-align belongs to the containing block, not its first span.
-          final style = documentStyles.computedStyleFor(node);
           final alignment = style.isBlock || tag == 'body'
               ? style.markerAlignment
               : inheritedAlignment;
           final isSuperscript =
               superscript || tag == 'sup' || _isEpubNoteref(node);
           if (tag == 'br') {
-            appendText('\n', alignment);
+            // Preserve a forced line break inside one logical heading. Source
+            // XHTML whitespace is collapsed separately in heading text runs.
+            appendText(activeHeading == null ? '\n' : '\u2028', alignment);
             return;
           }
           final anchorId = node.attributes['id'] ?? node.attributes['name'];
-          if (style.isBlock) {
+          final previousHeading = activeHeading;
+          if (style.isBlock || titleMatch != null) {
             flushBlock();
+          }
+          final titleStart = blocks.length;
+          if (titleMatch != null) {
+            activeHeading = EpubHeading(
+              level: int.parse(titleMatch[1]!),
+              attributes: node.attributes.map(
+                (k, v) => MapEntry(k.toString(), v),
+              ),
+              document: documentPath,
+              typography: style.headingTypography,
+              marginTop: style.headingMarginTop,
+              marginBottom: style.headingMarginBottom,
+            );
+          } else if (activeHeading != null && style.isBlock) {
+            activeHeading = activeHeading!.forChildBlock(
+              style.headingTypography,
+            );
           }
           // EPUB 的脚注目标经常写成 <a id="fn1"></a> 或把 id 放在
           // span 等行内元素上。旧实现只记录块级元素的 id，点击这类脚注时
@@ -794,15 +843,44 @@ class EpubParser extends BookFileParser {
               }
               appendText(EpubLinkMarker.close, alignment);
               if (style.isBlock) flushBlock();
+              activeHeading = previousHeading;
               return;
             }
           }
           for (final child in node.nodes) {
             walkNode(child, alignment, isSuperscript);
           }
-          if (style.isBlock) flushBlock();
+          if (style.isBlock || titleMatch != null) flushBlock();
+          if (titleMatch != null) {
+            final fragments = <int>[];
+            for (var i = titleStart; i < blocks.length; i++) {
+              if (EpubParagraphMarker.tryParse(blocks[i])?.heading != null) {
+                fragments.add(i);
+              }
+            }
+            for (final i in fragments) {
+              final block = EpubParagraphMarker.tryParse(blocks[i])!;
+              blocks[i] = EpubParagraphMarker.encode(
+                block.alignment,
+                block.text,
+                heading: block.heading!.fragment(
+                  first: i == fragments.first,
+                  last: i == fragments.last,
+                ),
+              );
+            }
+          }
+          activeHeading = previousHeading;
         } else if (node is dom.Text && node.text.isNotEmpty) {
-          appendText(node.text, inheritedAlignment);
+          appendText(
+            node.text,
+            inheritedAlignment,
+            node.parent == null
+                ? null
+                : documentStyles
+                      .computedStyleFor(node.parent!)
+                      .headingTypography,
+          );
         }
       }
 
@@ -880,34 +958,6 @@ class EpubParser extends BookFileParser {
     }
     return '$path#$fragment';
   }
-
-  String _removeDuplicateLeadingTitle(String content, String title) {
-    final lines = content.split('\n');
-    final normalizedTitle = _normalizeText(title);
-    var matchedLineCount = 0;
-    var combined = '';
-    for (var i = 0; i < lines.length && i < 4; i++) {
-      final marker = EpubParagraphMarker.tryParse(lines[i]);
-      final line = _normalizeText(marker?.text ?? lines[i]);
-      if (line.isEmpty) continue;
-      combined += line;
-      if (combined == normalizedTitle) {
-        matchedLineCount = i + 1;
-        break;
-      }
-      if (!normalizedTitle.startsWith(combined)) break;
-    }
-    if (matchedLineCount > 0) {
-      lines.removeRange(0, matchedLineCount);
-      while (lines.isNotEmpty && lines.first.trim().isEmpty) {
-        lines.removeAt(0);
-      }
-    }
-    return lines.join('\n').trim();
-  }
-
-  String _normalizeText(String value) =>
-      value.replaceAll(RegExp(r'\s+'), '').trim();
 
   Future<Map<String, _ExtractedImage>> _extractImages(
     Archive archive,

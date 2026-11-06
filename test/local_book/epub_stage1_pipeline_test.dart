@@ -243,7 +243,7 @@ void main() {
       final blocks = texts.first
           .split('\n')
           .map(EpubParagraphMarker.tryParse)
-          .whereType<({String alignment, String text})>()
+          .whereType<({String alignment, String text, EpubHeading? heading})>()
           .map((b) => (b.alignment, visible(b.text)))
           .where((b) => b.$2.isNotEmpty)
           .toList();

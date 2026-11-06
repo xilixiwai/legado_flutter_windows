@@ -183,7 +183,7 @@ class TextPagePainter extends CustomPainter {
   ) {
     if (line.isImage) {
       _drawImageLine(canvas, line, y, pageWidth);
-    } else if (line.isTitle) {
+    } else if (line.isTitle && line.titleLevel == 0) {
       _drawTitleLine(canvas, line, y, pageWidth);
     } else {
       _drawTextLine(canvas, line, y, pageWidth, isCurrentLine);
@@ -238,13 +238,76 @@ class TextPagePainter extends CustomPainter {
     final contentWidth = pageWidth - config.pagePaddingHorizontal * 2;
     final lineWidth = line.lineWidth;
     final left = config.pagePaddingHorizontal;
-    final x = switch (line.alignment) {
-      TextLineAlignment.center =>
-        left + ((contentWidth - lineWidth).clamp(0.0, contentWidth) / 2),
-      TextLineAlignment.right =>
-        left + (contentWidth - lineWidth).clamp(0.0, contentWidth),
-      _ => left,
-    };
+    final x = line.leftInPage(pageWidth, left);
+
+    if (line.titleLevel > 0) {
+      final positions = line.characterLefts(contentWidth);
+      final lineIndex = page.lines.indexOf(line);
+      final selection = _getSelectionForLine(lineIndex);
+      final keyword = searchKeyword?.toLowerCase();
+      final matches = <int>{};
+      if (keyword != null && keyword.isNotEmpty) {
+        final text = line.lineText.toLowerCase();
+        var start = 0;
+        while ((start = text.indexOf(keyword, start)) >= 0) {
+          final absolute = line.startOffset + start;
+          if (searchHitStartOffset == null ||
+              absolute >= searchHitStartOffset! &&
+                  (searchHitEndOffset == null ||
+                      absolute + keyword.length <= searchHitEndOffset!)) {
+            matches.addAll(List.generate(keyword.length, (i) => start + i));
+          }
+          start += keyword.length;
+        }
+      }
+      for (var i = 0; i < line.chars.length; i++) {
+        final char = line.chars[i];
+        final charY = y + line.headingBaseline - char.headingBaseline;
+        final selected =
+            selectionColor != null &&
+            _isLineInSelection(lineIndex) &&
+            i >= selection.$1 &&
+            i < selection.$2;
+        if (selected || matches.contains(i)) {
+          canvas.drawRect(
+            Rect.fromLTWH(x + positions[i], charY, char.width, char.height),
+            Paint()
+              ..color = selected
+                  ? selectionColor!
+                  : Colors.orange.withValues(alpha: .6),
+          );
+        }
+        if (char.isLink && char.isSuperscript) {
+          final start = i;
+          while (i + 1 < line.chars.length &&
+              line.chars[i + 1].isSuperscript &&
+              line.chars[i + 1].linkTarget == char.linkTarget) {
+            i++;
+          }
+          final chars = line.chars.sublist(start, i + 1);
+          _drawSuperscriptLinkRunAt(
+            canvas,
+            SuperscriptLinkRun(
+              chars: chars,
+              startX: 0,
+              width: chars.fold(0.0, (sum, c) => sum + c.width),
+            ),
+            x + positions[start],
+            charY,
+            char.headingFontSize! / .72,
+          );
+        } else {
+          _drawTextCharRun(
+            canvas,
+            [char],
+            x + positions[i],
+            charY,
+            char.headingFontSize!,
+          );
+        }
+      }
+      return;
+    }
 
     final shouldJustify =
         line.alignment == TextLineAlignment.justify ||
@@ -481,16 +544,22 @@ class TextPagePainter extends CustomPainter {
       text: TextSpan(
         text: chars.map((item) => item.char).join(),
         style: TextStyle(
-          fontSize: style.isSuperscript ? fontSize * 0.72 : fontSize,
+          fontSize:
+              style.headingFontSize ??
+              (style.isSuperscript ? fontSize * 0.72 : fontSize),
           color: style.isLink
               ? const Color(0xFFFF6B22)
               : config.effectiveTextColor,
           fontFamily: config.fontFamily.isNotEmpty ? config.fontFamily : null,
           letterSpacing: config.letterSpacing,
-          fontWeight: (style.isBold || config.fontBold)
+          fontWeight: style.headingWeight != null
+              ? FontWeight.values[style.headingWeight! ~/ 100 - 1]
+              : (style.isBold || config.fontBold)
               ? FontWeight.bold
               : FontWeight.normal,
-          fontStyle: (style.isItalic || config.fontItalic)
+          fontStyle: style.headingFontSize != null
+              ? FontStyle.normal
+              : (style.isItalic || config.fontItalic)
               ? FontStyle.italic
               : FontStyle.normal,
           decoration: style.isLink ? TextDecoration.underline : null,

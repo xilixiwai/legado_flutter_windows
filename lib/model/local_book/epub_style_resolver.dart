@@ -8,6 +8,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:path/path.dart' as p;
 
 import 'epub_document_context.dart';
+import 'epub_heading.dart';
 
 /// Author values only. Reader preferences remain in the existing layout layer.
 class EpubComputedStyle {
@@ -15,12 +16,20 @@ class EpubComputedStyle {
   final String? source;
   final bool horizontalLtr;
   final bool isBlock;
+  final bool isHidden;
+  final EpubHeadingTypography headingTypography;
+  final EpubHeadingLength headingMarginTop;
+  final EpubHeadingLength headingMarginBottom;
 
   const EpubComputedStyle(
     this.textAlign,
     this.source,
     this.horizontalLtr, {
     this.isBlock = false,
+    this.isHidden = false,
+    this.headingTypography = const EpubHeadingTypography(),
+    this.headingMarginTop = const EpubHeadingLength(),
+    this.headingMarginBottom = const EpubHeadingLength(),
   });
 
   String get markerAlignment => switch (textAlign) {
@@ -327,10 +336,36 @@ class EpubStyleResolver {
       void consider(
         _Declaration declaration,
         List<int> specificity,
-        bool inline,
-      ) {
-        final property = declaration.node.property.toLowerCase();
-        final value = declaration.value;
+        bool inline, {
+        String? expandedProperty,
+        String? expandedValue,
+      }) {
+        final property =
+            expandedProperty ?? declaration.node.property.toLowerCase();
+        final value = expandedValue ?? declaration.value;
+        if (property == 'margin') {
+          final parts = value.split(RegExp(r'\s+'));
+          if (parts.isEmpty ||
+              parts.length > 4 ||
+              parts.any((v) => !_validHeadingValue('margin-top', v))) {
+            return;
+          }
+          consider(
+            declaration,
+            specificity,
+            inline,
+            expandedProperty: 'margin-top',
+            expandedValue: parts.first,
+          );
+          consider(
+            declaration,
+            specificity,
+            inline,
+            expandedProperty: 'margin-bottom',
+            expandedValue: parts.length < 3 ? parts.first : parts[2],
+          );
+          return;
+        }
         if (property == 'text-align') {
           if (!const {
             'left',
@@ -349,6 +384,7 @@ class EpubStyleResolver {
           if (!const {
             'block',
             'inline',
+            'none',
             'inherit',
             'initial',
             'unset',
@@ -356,10 +392,23 @@ class EpubStyleResolver {
             _diagnose('unsupported-display: ${declaration.source}: $value');
             return;
           }
+        } else if (const {
+          'font-size',
+          'font-weight',
+          'line-height',
+          'margin-top',
+          'margin-bottom',
+        }.contains(property)) {
+          if (!_validHeadingValue(property, value)) return;
         } else if (property != 'direction' && property != 'writing-mode') {
           return;
         }
-        final candidate = _Candidate(declaration, specificity, inline);
+        final candidate = _Candidate(
+          declaration,
+          specificity,
+          inline,
+          expandedValue,
+        );
         if (winners[property] == null ||
             candidate.compareTo(winners[property]!) > 0) {
           winners[property] = candidate;
@@ -384,7 +433,7 @@ class EpubStyleResolver {
         consider(declaration, const [0, 0, 0], true);
       }
       final winner = winners['text-align'];
-      var value = winner?.declaration.value;
+      var value = winner?.value;
       var source = winner?.declaration.source;
       if (value == null &&
           const {
@@ -417,21 +466,184 @@ class EpubStyleResolver {
       var ltr = inherited.horizontalLtr;
       final dir = element.attributes['dir']?.toLowerCase();
       if (dir != null && dir != 'ltr') ltr = false;
-      final direction = winners['direction']?.declaration.value;
-      final writing = winners['writing-mode']?.declaration.value;
+      final direction = winners['direction']?.value;
+      final writing = winners['writing-mode']?.value;
       if (direction != null && direction != 'ltr') ltr = false;
       if (writing != null && writing != 'horizontal-tb') ltr = false;
       if (!ltr) _diagnose('unsupported-layout: ${context.path}');
       // display is not inherited unless the author explicitly requests it.
-      final isBlock = switch (winners['display']?.declaration.value) {
+      final isBlock = switch (winners['display']?.value) {
         'block' => true,
         'inline' || 'initial' || 'unset' => false,
         'inherit' => inherited.isBlock,
         _ => _blockTags.contains(element.localName?.toLowerCase()),
       };
-      return EpubComputedStyle(value, source, ltr, isBlock: isBlock);
+      final tag = element.localName ?? '';
+      final heading = RegExp(r'^h([1-6])$').firstMatch(tag);
+      final level = heading == null ? 0 : int.parse(heading[1]!);
+      final parentType = inherited.headingTypography;
+      final root = context.document.documentElement;
+      final rootFont = identical(element, root) || root == null
+          ? const EpubHeadingLength(em: 1)
+          : computedStyleFor(root).headingTypography.fontSize;
+      String? author(String property) => winners[property]?.value;
+      var size = parentType.fontSize;
+      final sizeValue = author('font-size');
+      if (sizeValue == 'initial') {
+        size = const EpubHeadingLength(em: 1);
+      } else if (sizeValue == null && level > 0) {
+        size = size.scaled(const [2.0, 1.5, 1.17, 1.0, .83, .67][level - 1]);
+      } else if (sizeValue != null &&
+          sizeValue != 'inherit' &&
+          sizeValue != 'unset') {
+        const sizes = {
+          'xx-small': .6,
+          'x-small': .75,
+          'small': .89,
+          'medium': 1.0,
+          'large': 1.2,
+          'x-large': 1.5,
+          'xx-large': 2.0,
+        };
+        size = sizeValue == 'smaller'
+            ? size.scaled(1 / 1.2)
+            : sizeValue == 'larger'
+            ? size.scaled(1.2)
+            : sizes.containsKey(sizeValue)
+            ? EpubHeadingLength(em: sizes[sizeValue]!)
+            : EpubHeadingLength.parse(
+                sizeValue,
+                font: size,
+                rootFont: rootFont,
+              )!;
+      }
+      final weightValue = author('font-weight');
+      final weight = switch (weightValue) {
+        'normal' || 'initial' => 400,
+        'bold' => 700,
+        'bolder' =>
+          parentType.weight < 350
+              ? 400
+              : parentType.weight < 550
+              ? 700
+              : 900,
+        'lighter' =>
+          parentType.weight < 550
+              ? 100
+              : parentType.weight < 750
+              ? 400
+              : 700,
+        'inherit' || 'unset' => parentType.weight,
+        null =>
+          level > 0 || tag == 'b' || tag == 'strong' ? 700 : parentType.weight,
+        _ => int.parse(weightValue),
+      };
+      var factor = parentType.lineHeightFactor;
+      var lineHeight = parentType.lineHeight;
+      final heightValue = author('line-height');
+      if (heightValue == 'normal' || heightValue == 'initial') {
+        factor = 1.2;
+        lineHeight = null;
+      } else if (heightValue != null &&
+          heightValue != 'inherit' &&
+          heightValue != 'unset') {
+        final number = double.tryParse(heightValue);
+        if (number != null) {
+          factor = number;
+          lineHeight = null;
+        } else {
+          lineHeight = EpubHeadingLength.parse(
+            heightValue,
+            font: size,
+            rootFont: rootFont,
+          );
+        }
+      }
+      EpubHeadingLength margin(
+        String property,
+        EpubHeadingLength parentMargin,
+      ) {
+        final v = author(property);
+        if (v == 'inherit') return parentMargin;
+        if (v == 'initial' || v == 'unset') return const EpubHeadingLength();
+        if (v == null) {
+          return level == 0
+              ? const EpubHeadingLength()
+              : size.scaled(const [.67, .83, 1.0, 1.33, 1.67, 2.33][level - 1]);
+        }
+        return EpubHeadingLength.parse(
+          v,
+          font: size,
+          rootFont: rootFont,
+          percentageOfWidth: true,
+        )!;
+      }
+
+      return EpubComputedStyle(
+        value,
+        source,
+        ltr,
+        isBlock: isBlock,
+        isHidden:
+            inherited.isHidden ||
+            winners['display']?.value == 'none' ||
+            element.attributes.containsKey('hidden'),
+        headingTypography: EpubHeadingTypography(
+          fontSize: size,
+          weight: weight,
+          lineHeightFactor: factor,
+          lineHeight: lineHeight,
+        ),
+        headingMarginTop: margin('margin-top', inherited.headingMarginTop),
+        headingMarginBottom: margin(
+          'margin-bottom',
+          inherited.headingMarginBottom,
+        ),
+      );
     });
   }
+}
+
+bool _validHeadingValue(String property, String value) {
+  if (const {'inherit', 'initial', 'unset'}.contains(value)) return true;
+  if (property == 'font-weight') {
+    return const {
+      'normal',
+      'bold',
+      'bolder',
+      'lighter',
+      '100',
+      '200',
+      '300',
+      '400',
+      '500',
+      '600',
+      '700',
+      '800',
+      '900',
+    }.contains(value);
+  }
+  if (property == 'font-size' &&
+      const {
+        'smaller',
+        'larger',
+        'xx-small',
+        'x-small',
+        'small',
+        'medium',
+        'large',
+        'x-large',
+        'xx-large',
+      }.contains(value)) {
+    return true;
+  }
+  if (property == 'line-height') {
+    if (value == 'normal') return true;
+    final number = double.tryParse(value);
+    if (number != null) return number.isFinite && number >= 0;
+  }
+  return EpubHeadingLength.parse(value, font: const EpubHeadingLength(em: 1)) !=
+      null;
 }
 
 class _Declaration {
@@ -439,17 +651,43 @@ class _Declaration {
   final String source;
   final int order;
   const _Declaration(this.node, this.source, this.order);
-  String get value => (node.expression?.span?.text ?? '')
-      .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), ' ')
-      .trim()
-      .toLowerCase();
+  // The expression span can stop before the numeric token's unit. Retain the
+  // complete declaration value for lengths and shorthands.
+  String get value =>
+      (const {
+                'font-size',
+                'font-weight',
+                'line-height',
+                'margin',
+                'margin-top',
+                'margin-bottom',
+              }.contains(node.property.toLowerCase())
+              ? node.span.text
+                    .split(':')
+                    .skip(1)
+                    .join(':')
+                    .replaceFirst(
+                      RegExp(r'!\s*important\s*$', caseSensitive: false),
+                      '',
+                    )
+              : node.expression?.span?.text ?? '')
+          .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), ' ')
+          .trim()
+          .toLowerCase();
 }
 
 class _Candidate {
   final _Declaration declaration;
   final List<int> specificity;
   final bool inline;
-  const _Candidate(this.declaration, this.specificity, this.inline);
+  final String? expandedValue;
+  const _Candidate(
+    this.declaration,
+    this.specificity,
+    this.inline, [
+    this.expandedValue,
+  ]);
+  String get value => expandedValue ?? declaration.value;
   int compareTo(_Candidate other) => _compare(
     [
       declaration.node.important ? 1 : 0,

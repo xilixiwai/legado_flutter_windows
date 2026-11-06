@@ -13,12 +13,14 @@ class StyledSegment {
   final bool isItalic;
   final String? linkTarget;
   final bool isSuperscript;
+  final EpubHeadingTypography? headingTypography;
   const StyledSegment({
     required this.text,
     this.isBold = false,
     this.isItalic = false,
     this.linkTarget,
     this.isSuperscript = false,
+    this.headingTypography,
   });
 }
 
@@ -29,7 +31,21 @@ class StyledSegment {
 /// 直接基于带标记的缓存正文计算偏移。
 String displayTextForSearch(String content) {
   final segments = _removeAnchorMarkers(parseStyledContent(content));
-  return segments.map((segment) => segment.text).join();
+  return segments
+      .map((segment) => segment.text)
+      .join()
+      .split('\n')
+      .map((line) {
+        final marker = EpubParagraphMarker.tryParse(line);
+        if (marker?.heading == null) return line;
+        // Retain pagination offsets while excluding heading metadata from matches.
+        final hidden = List.filled(
+          line.length - marker!.text.length,
+          '\u2060',
+        ).join();
+        return '$hidden${marker.text}';
+      })
+      .join('\n');
 }
 
 List<StyledSegment> _removeAnchorMarkers(List<StyledSegment> segments) {
@@ -74,12 +90,16 @@ StyledSegment _copySegmentWithText(StyledSegment segment, String text) {
     isItalic: segment.isItalic,
     linkTarget: segment.linkTarget,
     isSuperscript: segment.isSuperscript,
+    headingTypography: segment.headingTypography,
   );
 }
 
 /// 将包含格式标记的文本解析为样式段列表
 /// 支持：**粗体** *斜体* <b></b> <i></i> <strong></strong> <em></em>
-List<StyledSegment> parseStyledContent(String content) {
+List<StyledSegment> parseStyledContent(
+  String content, {
+  bool headingRunsOnly = false,
+}) {
   final segments = <StyledSegment>[];
   final buf = StringBuffer();
   int i = 0;
@@ -92,21 +112,52 @@ List<StyledSegment> parseStyledContent(String content) {
   }
 
   while (i < content.length) {
+    final headingRun = EpubHeadingRunMarker.tryParseOpen(content, i);
+    if (headingRun != null) {
+      final end = content.indexOf(
+        EpubHeadingRunMarker.close,
+        i + headingRun.length,
+      );
+      if (end >= 0) {
+        flush();
+        segments.add(
+          StyledSegment(
+            text: content.substring(i + headingRun.length, end),
+            headingTypography: headingRun.style,
+          ),
+        );
+        i = end + EpubHeadingRunMarker.close.length;
+        continue;
+      }
+    }
     final link = EpubLinkMarker.tryParseOpen(content, i);
     if (link != null) {
       final end = content.indexOf(EpubLinkMarker.close, i + link.length);
       if (end != -1) {
         flush();
-        segments.add(
-          StyledSegment(
-            text: content.substring(i + link.length, end),
-            linkTarget: link.target,
-            isSuperscript: link.superscript,
-          ),
-        );
+        for (final child in parseStyledContent(
+          content.substring(i + link.length, end),
+          headingRunsOnly: true,
+        )) {
+          segments.add(
+            StyledSegment(
+              text: child.text,
+              isBold: child.isBold,
+              isItalic: child.isItalic,
+              headingTypography: child.headingTypography,
+              linkTarget: link.target,
+              isSuperscript: link.superscript,
+            ),
+          );
+        }
         i = end + EpubLinkMarker.close.length;
         continue;
       }
+    }
+
+    if (headingRunsOnly) {
+      buf.write(content[i++]);
+      continue;
     }
 
     // **bold**
@@ -202,6 +253,7 @@ class PageProvider {
   final bool _enableTextStyles;
   final Map<String, List<TextPage>> _cache = {};
   List<StyledSegment>? _currentStyledSegments;
+  List<int> _segmentEnds = [];
 
   PageProvider({
     required this.config,
@@ -235,13 +287,21 @@ class PageProvider {
                     text: segment.text,
                     linkTarget: segment.linkTarget,
                     isSuperscript: segment.isSuperscript,
+                    headingTypography: segment.headingTypography,
                   ),
                 )
                 .toList(),
     );
     _currentStyledSegments = styledSegments;
+    var segmentEnd = 0;
+    _segmentEnds = [
+      for (final segment in styledSegments) segmentEnd += segment.text.length,
+    ];
     final plainContent = styledSegments.map((s) => s.text).join();
     final anchorIdsByLine = _extractAnchorIdsByLine(content);
+    final anchorOffsets = _extractAnchorOffsets(
+      parsedSegments.map((s) => s.text).join(),
+    );
 
     final pages = <TextPage>[];
     final paragraphs = _splitParagraphs(
@@ -255,7 +315,9 @@ class PageProvider {
     var pageIndex = 0;
 
     // 添加标题行
-    if (chapterTitle.isNotEmpty) {
+    if (chapterTitle.isNotEmpty &&
+        !(paragraphs.any((p) => p.isEpubStyled) &&
+            EpubParagraphMarker.hasLeadingTitle(content, chapterTitle))) {
       final titleLines = _paginateTitle(chapterTitle);
       currentLines.addAll(titleLines);
       currentHeight += titleLines.fold<double>(
@@ -297,7 +359,12 @@ class PageProvider {
         );
       }
 
-      for (final line in paragraphLines) {
+      for (
+        var lineNumber = 0;
+        lineNumber < paragraphLines.length;
+        lineNumber++
+      ) {
+        final line = paragraphLines[lineNumber];
         if (currentHeight + line.lineHeight + line.topSpacing > contentHeight &&
             currentLines.isNotEmpty) {
           pages.add(
@@ -322,9 +389,19 @@ class PageProvider {
           currentHeight = 0;
         }
 
-        if (line == paragraphLines.first && paragraph.anchorIds.isNotEmpty) {
-          currentAnchorIds.addAll(paragraph.anchorIds);
-          for (final anchor in paragraph.anchorIds) {
+        final anchors = paragraph.epubHeading == null
+            ? (lineNumber == 0 ? paragraph.anchorIds : const <String>{})
+            : paragraph.anchorIds.where((anchor) {
+                final offset = anchorOffsets[anchor] ?? paragraph.startOffset;
+                final end = lineNumber + 1 < paragraphLines.length
+                    ? paragraphLines[lineNumber + 1].startOffset
+                    : paragraph.startOffset + paragraph.text.length + 1;
+                return (lineNumber == 0 || offset >= line.startOffset) &&
+                    offset < end;
+              }).toSet();
+        if (anchors.isNotEmpty) {
+          currentAnchorIds.addAll(anchors);
+          for (final anchor in anchors) {
             currentAnchorLines.putIfAbsent(anchor, () => currentLines.length);
           }
         }
@@ -446,15 +523,22 @@ class PageProvider {
     bool isFirst = true;
     var sourceOffset = 0;
     final pendingAnchorIds = <String>{};
+    var precedingHeadingMargin = 0.0;
 
     for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       final line = lines[lineIndex];
       final marker = EpubParagraphMarker.tryParse(line);
+      final heading = marker?.heading;
       final rawText = marker?.text ?? line;
       final lineAnchorIds = lineIndex < anchorIdsByLine.length
           ? anchorIdsByLine[lineIndex]
           : const <String>{};
-      final trimmed = rawText.trim();
+      final trimmed = heading == null
+          ? rawText.trim()
+          : rawText.replaceAll(
+              RegExp(r'^[ \t\r\n\u00a0]+|[ \t\r\n\u00a0]+$'),
+              '',
+            );
       final trimOffset = rawText.indexOf(trimmed);
       final textOffset =
           sourceOffset +
@@ -479,16 +563,25 @@ class PageProvider {
         spacing = normalSpacing;
       }
       consecutiveEmpty = 0;
+      if (heading != null) {
+        final top = heading.first
+            ? heading.marginTop.resolve(config.fontSize, contentWidth)
+            : 0.0;
+        spacing = top > precedingHeadingMargin ? top : precedingHeadingMargin;
+      } else if (precedingHeadingMargin > spacing) {
+        spacing = precedingHeadingMargin;
+      }
+      precedingHeadingMargin = heading != null && heading.last
+          ? heading.marginBottom.resolve(config.fontSize, contentWidth)
+          : 0;
 
       paragraphs.add(
         TextParagraph(
           text: trimmed,
           lines: [],
-          // 正文中的“1.”、“第X节”等可能是列表或普通内容，不能根据
-          // 文本外观自动升级为章节标题。真正的章节标题由 chapterTitle
-          // 单独传入并排版，这也与源项目的正文处理流程一致。
-          isTitle: false,
-          titleLevel: 0,
+          isTitle: heading != null,
+          titleLevel: heading?.level ?? 0,
+          epubHeading: heading,
           paragraphSpacing: spacing,
           alignment: _parseAlignment(marker?.alignment),
           startOffset: textOffset,
@@ -520,6 +613,28 @@ class PageProvider {
         offset = markerStart + markerLength;
       }
       result.add(anchors);
+    }
+    return result;
+  }
+
+  Map<String, int> _extractAnchorOffsets(String content) {
+    final result = <String, int>{};
+    var source = 0;
+    var visible = 0;
+    while (source < content.length) {
+      final start = content.indexOf('[[LEGADO_EPUB_ANCHOR|', source);
+      if (start < 0) break;
+      visible += start - source;
+      final marker = content.substring(start);
+      final length = EpubAnchorMarker.prefixLength(marker);
+      if (length == 0) {
+        source = start + 1;
+        visible++;
+        continue;
+      }
+      final id = EpubAnchorMarker.tryParsePrefix(marker);
+      if (id != null) result.putIfAbsent(id, () => visible);
+      source = start + length;
     }
     return result;
   }
@@ -563,9 +678,12 @@ class PageProvider {
   }) {
     final lines = <TextLine>[];
     final text = paragraph.text;
-    final fontSize = paragraph.isTitle
-        ? config.fontSize * 1.2
-        : config.fontSize;
+    final blockType =
+        paragraph.epubHeading?.blockTypography ??
+        paragraph.epubHeading?.typography;
+    final fontSize =
+        blockType?.fontSize.resolve(config.fontSize) ??
+        (paragraph.isTitle ? config.fontSize * 1.2 : config.fontSize);
     final indent = config.enableIndent && !paragraph.isTitle ? '　　' : '';
     final globalOffset = paragraphStartOffset;
 
@@ -588,19 +706,49 @@ class PageProvider {
     for (int i = 0; i < text.length; i++) {
       final char = text[i];
       final style = _styleAt(globalOffset + i);
-      final charFontSize = style.isSuperscript ? fontSize * 0.72 : fontSize;
-      var charWidth = _measureChar(
-        char,
-        charFontSize,
-        isBold: style.isBold,
-        isItalic: style.isItalic,
-      );
+      final headingType = paragraph.epubHeading == null
+          ? null
+          : style.headingTypography ?? blockType;
+      final baseFontSize =
+          headingType?.fontSize.resolve(config.fontSize) ?? fontSize;
+      final charFontSize = style.isSuperscript
+          ? baseFontSize * 0.72
+          : baseFontSize;
+      if (char == '\u2028' && paragraph.epubHeading != null) {
+        lines.add(
+          _createLine(
+            currentChars,
+            fontSize,
+            true,
+            heading: paragraph.epubHeading,
+            alignment: paragraph.alignment,
+            isEpubStyled: true,
+            width: currentWidth,
+            startOffset: currentLineStartOffset,
+          ),
+        );
+        currentChars = [];
+        currentWidth = 0;
+        currentLineStartOffset = globalOffset + i + 1;
+        continue;
+      }
+      final metrics = headingType == null
+          ? null
+          : _measureHeadingChar(char, charFontSize, headingType.weight);
+      var charWidth =
+          metrics?.width ??
+          _measureChar(
+            char,
+            charFontSize,
+            isBold: style.isBold,
+            isItalic: style.isItalic,
+          );
       if (style.isSuperscript && style.linkTarget != null) {
         charWidth += _superscriptLinkExtraWidth(
           text,
           i,
           globalOffset,
-          fontSize,
+          baseFontSize,
           style.linkTarget!,
         );
       }
@@ -616,6 +764,7 @@ class PageProvider {
               paragraph.isTitle,
               alignment: paragraph.alignment,
               isEpubStyled: paragraph.isEpubStyled,
+              heading: paragraph.epubHeading,
               width: currentWidth,
               startOffset: currentLineStartOffset,
             ),
@@ -630,7 +779,11 @@ class PageProvider {
         TextChar.fromChar(
           char,
           width: charWidth,
-          height: charFontSize,
+          height: metrics?.height ?? charFontSize,
+          headingFontSize: headingType == null ? null : charFontSize,
+          headingWeight: headingType?.weight,
+          headingBaseline: metrics?.baseline ?? 0,
+          headingLineHeight: headingType?.height(config.fontSize) ?? 0,
           isBold: style.isBold,
           isItalic: style.isItalic,
           isLink: style.linkTarget != null,
@@ -642,7 +795,8 @@ class PageProvider {
     }
 
     // 添加最后一行
-    if (currentChars.isNotEmpty) {
+    if (currentChars.isNotEmpty ||
+        paragraph.epubHeading != null && text.endsWith('\u2028')) {
       lines.add(
         _createLine(
           currentChars,
@@ -650,6 +804,7 @@ class PageProvider {
           paragraph.isTitle,
           alignment: paragraph.alignment,
           isEpubStyled: paragraph.isEpubStyled,
+          heading: paragraph.epubHeading,
           width: currentWidth,
           startOffset: currentLineStartOffset,
         ),
@@ -712,12 +867,32 @@ class PageProvider {
     int startOffset = 0,
     TextLineAlignment alignment = TextLineAlignment.left,
     bool isEpubStyled = false,
+    EpubHeading? heading,
   }) {
     final double lineWidth =
         width ?? chars.fold<double>(0.0, (sum, c) => sum + c.width);
-    final lineHeight = isTitle
+    var lineHeight = isTitle
         ? config.actualLineHeight * 1.3
         : config.actualLineHeight;
+    var baseline = 0.0;
+    if (heading != null) {
+      var ascent = 0.0;
+      var descent = 0.0;
+      lineHeight = (heading.blockTypography ?? heading.typography).height(
+        config.fontSize,
+      );
+      for (final char in chars) {
+        if (char.headingBaseline > ascent) ascent = char.headingBaseline;
+        if (char.height - char.headingBaseline > descent) {
+          descent = char.height - char.headingBaseline;
+        }
+        if (char.headingLineHeight > lineHeight) {
+          lineHeight = char.headingLineHeight;
+        }
+      }
+      if (ascent + descent > lineHeight) lineHeight = ascent + descent;
+      baseline = (lineHeight - ascent - descent) / 2 + ascent;
+    }
 
     return TextLine(
       chars: chars,
@@ -727,19 +902,61 @@ class PageProvider {
       isTitle: isTitle,
       alignment: alignment,
       isEpubStyled: isEpubStyled,
+      titleLevel: heading?.level ?? 0,
+      headingBaseline: baseline,
     );
+  }
+
+  final Map<String, ({double width, double height, double baseline})>
+  _headingMetrics = {};
+  ({double width, double height, double baseline}) _measureHeadingChar(
+    String char,
+    double size,
+    int weight,
+  ) {
+    final key = '$char/$size/$weight';
+    return _headingMetrics.putIfAbsent(key, () {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: char,
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.values[weight ~/ 100 - 1],
+            fontFamily: config.fontFamily.isEmpty ? null : config.fontFamily,
+            letterSpacing: config.letterSpacing,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final result = (
+        width: painter.width,
+        height: painter.height,
+        baseline: painter.computeDistanceToActualBaseline(
+          TextBaseline.alphabetic,
+        ),
+      );
+      painter.dispose();
+      return result;
+    });
   }
 
   static final Map<String, double> _charWidthCache = {};
 
   StyledSegment _styleAt(int globalIndex) {
     if (_currentStyledSegments == null) return const StyledSegment(text: '');
-    var offset = 0;
-    for (final segment in _currentStyledSegments!) {
-      if (globalIndex < offset + segment.text.length) return segment;
-      offset += segment.text.length;
+    var low = 0;
+    var high = _segmentEnds.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (globalIndex < _segmentEnds[mid]) {
+        high = mid;
+      } else {
+        low = mid + 1;
+      }
     }
-    return const StyledSegment(text: '');
+    return low < _segmentEnds.length
+        ? _currentStyledSegments![low]
+        : const StyledSegment(text: '');
   }
 
   double _measureChar(

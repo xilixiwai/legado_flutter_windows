@@ -1,3 +1,6 @@
+import 'epub_heading.dart';
+export 'epub_heading.dart';
+
 class EpubImageMarker {
   static const String _prefix = '[[LEGADO_EPUB_IMAGE|';
   static const String _suffix = ']]';
@@ -69,6 +72,15 @@ class EpubContentMarker {
     var index = 0;
 
     while (index < text.length) {
+      final run = EpubHeadingRunMarker.tryParseOpen(text, index);
+      if (run != null) {
+        index += run.length;
+        continue;
+      }
+      if (text.startsWith(EpubHeadingRunMarker.close, index)) {
+        index += EpubHeadingRunMarker.close.length;
+        continue;
+      }
       final link = EpubLinkMarker.tryParseOpen(text, index);
       if (link != null) {
         index += link.length;
@@ -96,28 +108,55 @@ class EpubContentMarker {
 
 /// EPUB 块级元素的排版元数据。
 ///
-/// 正文缓存仍然使用文本格式，避免改动章节偏移和搜索链路；这个前缀会在
-/// 分页前被剥离，只负责把 XHTML/CSS 的段落对齐方式传递到阅读器。
+/// 正文缓存仍然使用文本格式。旧对齐标记保持可读，标题可附带有限元数据。
+/// 新标记会改变缓存/分页 offset，不据此迁移历史坐标。
 class EpubParagraphMarker {
   static const String _prefix = '[[LEGADO_EPUB_BLOCK|';
   static const String _suffix = ']]';
 
-  static String encode(String alignment, String text) {
-    return '$_prefix$alignment$_suffix$text';
+  static String encode(String alignment, String text, {EpubHeading? heading}) {
+    final metadata = heading == null ? '' : '|${heading.encode()}';
+    return '$_prefix$alignment$metadata$_suffix$text';
   }
 
-  static ({String alignment, String text})? tryParse(String value) {
+  static ({String alignment, String text, EpubHeading? heading})? tryParse(
+    String value,
+  ) {
     if (!value.startsWith(_prefix)) return null;
     final separator = value.indexOf(_suffix, _prefix.length);
     if (separator < 0) return null;
-    final alignment = value.substring(_prefix.length, separator);
+    final payload = value.substring(_prefix.length, separator).split('|');
+    if (payload.length > 2) return null;
+    final alignment = payload.first;
     if (!const {'left', 'center', 'right', 'justify'}.contains(alignment)) {
       return null;
     }
     return (
       alignment: alignment,
       text: value.substring(separator + _suffix.length),
+      heading: payload.length == 2 ? EpubHeading.decode(payload[1]) : null,
     );
+  }
+
+  /// Inspect the original leading blocks; never remove their styled content.
+  static bool hasLeadingTitle(String content, String title) {
+    final expected = title.replaceAll(RegExp(r'\s+'), '');
+    var combined = '';
+    var count = 0;
+    for (final line in content.split('\n')) {
+      final block = tryParse(line);
+      final text = EpubContentMarker.stripForDisplay(
+        line,
+      ).replaceAll(RegExp(r'\s+'), '');
+      if (block?.heading != null && combined.isEmpty && text.isNotEmpty) {
+        return true;
+      }
+      if (text.isEmpty || EpubImageMarker.tryParse(line) != null) continue;
+      combined += text;
+      if (combined == expected) return true;
+      if (!expected.startsWith(combined) || ++count >= 4) return false;
+    }
+    return false;
   }
 }
 
@@ -172,10 +211,7 @@ class EpubAnchorMarker {
     final separator = decoded.lastIndexOf('#');
     final rawPath = separator < 0 ? decoded : decoded.substring(0, separator);
     final rawFragment = separator < 0 ? '' : decoded.substring(separator + 1);
-    return (
-      path: _normalizePath(rawPath),
-      fragment: rawFragment,
-    );
+    return (path: _normalizePath(rawPath), fragment: rawFragment);
   }
 
   static String _normalizePath(String value) {

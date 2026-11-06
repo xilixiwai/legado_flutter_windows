@@ -657,7 +657,13 @@ class _ReadViewState extends State<ReadView>
     final relativeX = x - lineStartX;
     if (relativeX <= 0) return 0;
     var currentX = 0.0;
+    final headingPositions = line.titleLevel > 0
+        ? line.characterLefts(
+            pageWidth - widget.config.pagePaddingHorizontal * 2,
+          )
+        : null;
     for (var i = 0; i < line.chars.length; i++) {
+      if (headingPositions != null) currentX = headingPositions[i];
       final nextX = currentX + line.chars[i].width;
       if (relativeX < (currentX + nextX) / 2) return i;
       currentX = nextX;
@@ -666,20 +672,27 @@ class _ReadViewState extends State<ReadView>
   }
 
   double _lineStartX(TextLine line, double pageWidth) {
-    if (line.isTitle) return (pageWidth - line.lineWidth) / 2;
-    final contentWidth = pageWidth - widget.config.pagePaddingHorizontal * 2;
-    final left = widget.config.pagePaddingHorizontal;
-    return switch (line.alignment) {
-      TextLineAlignment.center =>
-        left + ((contentWidth - line.lineWidth).clamp(0.0, contentWidth) / 2),
-      TextLineAlignment.right =>
-        left + (contentWidth - line.lineWidth).clamp(0.0, contentWidth),
-      _ => left,
-    };
+    return line.leftInPage(pageWidth, widget.config.pagePaddingHorizontal);
   }
 
   String? _getLinkTargetAtPosition(TextLine line, double x, double lineStartX) {
     if (line.chars.isEmpty || line.lineWidth <= 0) return null;
+    if (line.titleLevel > 0) {
+      final width =
+          (context.findRenderObject() as RenderBox?)?.size.width ??
+          MediaQuery.of(context).size.width;
+      final positions = line.characterLefts(
+        width - widget.config.pagePaddingHorizontal * 2,
+      );
+      final relative = x - lineStartX;
+      for (var i = 0; i < line.chars.length; i++) {
+        if (relative >= positions[i] &&
+            relative < positions[i] + line.chars[i].width) {
+          return line.chars[i].linkTarget;
+        }
+      }
+      return null;
+    }
     final relativeX = (x - lineStartX).clamp(0.0, line.lineWidth);
 
     // 脚注气泡会比原始上标字符略宽，并向右留出视觉间距。先按实际气泡

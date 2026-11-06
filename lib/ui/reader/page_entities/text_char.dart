@@ -17,6 +17,10 @@ class TextChar {
   final bool isLink;
   final String? linkTarget;
   final bool isSuperscript;
+  final double? headingFontSize;
+  final int? headingWeight;
+  final double headingBaseline;
+  final double headingLineHeight;
 
   const TextChar({
     required this.char,
@@ -31,6 +35,10 @@ class TextChar {
     this.isLink = false,
     this.linkTarget,
     this.isSuperscript = false,
+    this.headingFontSize,
+    this.headingWeight,
+    this.headingBaseline = 0,
+    this.headingLineHeight = 0,
   });
 
   static TextChar fromChar(
@@ -42,6 +50,10 @@ class TextChar {
     bool isLink = false,
     String? linkTarget,
     bool isSuperscript = false,
+    double? headingFontSize,
+    int? headingWeight,
+    double headingBaseline = 0,
+    double headingLineHeight = 0,
   }) {
     return TextChar(
       char: char,
@@ -54,6 +66,10 @@ class TextChar {
       isLink: isLink,
       linkTarget: linkTarget,
       isSuperscript: isSuperscript,
+      headingFontSize: headingFontSize,
+      headingWeight: headingWeight,
+      headingBaseline: headingBaseline,
+      headingLineHeight: headingLineHeight,
     );
   }
 
@@ -87,6 +103,10 @@ class TextChar {
       isLink: isLink ?? this.isLink,
       linkTarget: linkTarget ?? this.linkTarget,
       isSuperscript: isSuperscript ?? this.isSuperscript,
+      headingFontSize: headingFontSize,
+      headingWeight: headingWeight,
+      headingBaseline: headingBaseline,
+      headingLineHeight: headingLineHeight,
     );
   }
 

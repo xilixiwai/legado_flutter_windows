@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/model/local_book/epub_parser.dart';
+import 'package:legado_windows/model/local_book/epub_content_marker.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 
 /// `package:archive` + `package:xml` 的行为契约测试（EPUB 侧）。
@@ -492,9 +493,10 @@ void main() {
         expect(chapter.startIndex, greaterThanOrEqualTo(0));
         expect(chapter.endIndex, greaterThanOrEqualTo(chapter.startIndex));
         expect(chapter.endIndex, lessThanOrEqualTo(cached.length));
-        // 区间切出来的应该就是这一章，起首是标题。
-        expect(cached.substring(chapter.startIndex, chapter.endIndex),
-            startsWith(chapter.title));
+        // 区间起首保留 XHTML 标题元数据；显示内容仍应是这一章标题。
+        final content = cached.substring(chapter.startIndex, chapter.endIndex);
+        expect(EpubContentMarker.stripForDisplay(content), startsWith(chapter.title));
+        expect(EpubParagraphMarker.tryParse(content)?.heading?.level, 1);
       }
     });
   });

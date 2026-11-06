@@ -92,7 +92,7 @@ void main() {
       },
     );
 
-    for (final value in ['flex', 'grid', 'table', 'inline-block', 'none']) {
+    for (final value in ['flex', 'grid', 'table', 'inline-block']) {
       test('unsupported display $value keeps the existing tag fallback', () {
         final r = resolve('<span id="x">x</span>', 'span{display:$value}');
         expect(block(r, 'x'), isFalse);

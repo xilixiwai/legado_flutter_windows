@@ -1,0 +1,2255 @@
+{
+  "baselineCommit": "f2deda649ccf17153ace456b92fb50a0b01723a2",
+  "version": "1.0.77+173",
+  "date": "2026-11-06",
+  "method": "Real EpubParser -> isolated cache -> LocalBookReaderService -> PageProvider -> TextPagePainter; memory database. No Release GUI or original-browser rendering. Diagnostic trace had identical cache SHA256.",
+  "renderConfig": {
+    "size": [
+      650,
+      650
+    ],
+    "fontFamily": "epub-qa-cjk (Windows Microsoft YaHei loaded for probe)",
+    "fontSize": 19,
+    "lineHeight": 1.6,
+    "paragraphSpacing": 0.5,
+    "paddingHorizontal": 20,
+    "paddingVertical": 40,
+    "enableIndent": true,
+    "enableJustify": true
+  },
+  "samples": [
+    {
+      "title": "大数据时代：生活、工作与思维的大变革",
+      "sourceBytes": 608203,
+      "sourceSha256": "98fb6c011cb114a0dfd5910276322f4b982cca55490e05c333756832531d8799",
+      "opf": "OEBPS/content.opf",
+      "manifestCount": 37,
+      "spine": [
+        "OEBPS/Text/titlepage.xhtml",
+        "OEBPS/Text/part0000.xhtml",
+        "OEBPS/Text/part0001.xhtml",
+        "OEBPS/Text/part0002.xhtml",
+        "OEBPS/Text/part0003.xhtml",
+        "OEBPS/Text/part0004.xhtml",
+        "OEBPS/Text/part0005.xhtml",
+        "OEBPS/Text/part0006.xhtml",
+        "OEBPS/Text/part0007.xhtml",
+        "OEBPS/Text/part0008.xhtml",
+        "OEBPS/Text/part0009.xhtml",
+        "OEBPS/Text/part0010.xhtml",
+        "OEBPS/Text/part0011.xhtml",
+        "OEBPS/Text/part0012.xhtml",
+        "OEBPS/Text/part0013.xhtml",
+        "OEBPS/Text/part0014.xhtml",
+        "OEBPS/Text/part0015.xhtml",
+        "OEBPS/Text/part0016.xhtml",
+        "OEBPS/Text/part0017.xhtml",
+        "OEBPS/Text/part0018.xhtml",
+        "OEBPS/Text/part0019.xhtml",
+        "OEBPS/Text/part0020.xhtml",
+        "OEBPS/Text/part0021_split_000.xhtml",
+        "OEBPS/Text/part0021_split_001.xhtml",
+        "OEBPS/Text/part0022.xhtml",
+        "OEBPS/Text/part0023.xhtml",
+        "OEBPS/Text/part0024.xhtml"
+      ],
+      "convertedDocuments": [
+        "OEBPS/Text/part0000.xhtml",
+        "OEBPS/Text/part0001.xhtml",
+        "OEBPS/Text/part0002.xhtml",
+        "OEBPS/Text/part0003.xhtml",
+        "OEBPS/Text/part0004.xhtml",
+        "OEBPS/Text/part0005.xhtml",
+        "OEBPS/Text/part0006.xhtml",
+        "OEBPS/Text/part0007.xhtml",
+        "OEBPS/Text/part0008.xhtml",
+        "OEBPS/Text/part0009.xhtml",
+        "OEBPS/Text/part0010.xhtml",
+        "OEBPS/Text/part0011.xhtml",
+        "OEBPS/Text/part0012.xhtml",
+        "OEBPS/Text/part0013.xhtml",
+        "OEBPS/Text/part0014.xhtml",
+        "OEBPS/Text/part0015.xhtml",
+        "OEBPS/Text/part0016.xhtml",
+        "OEBPS/Text/part0017.xhtml",
+        "OEBPS/Text/part0018.xhtml",
+        "OEBPS/Text/part0019.xhtml",
+        "OEBPS/Text/part0020.xhtml",
+        "OEBPS/Text/part0021_split_000.xhtml",
+        "OEBPS/Text/part0021_split_001.xhtml",
+        "OEBPS/Text/part0022.xhtml",
+        "OEBPS/Text/part0023.xhtml",
+        "OEBPS/Text/part0024.xhtml",
+        "OEBPS/Text/titlepage.xhtml"
+      ],
+      "cssArchiveReadOrder": [
+        "OEBPS/Styles/page_styles.css",
+        "OEBPS/Styles/stylesheet.css"
+      ],
+      "fontFiles": [],
+      "cssResourceReferences": [],
+      "missingDocumentResources": [],
+      "chapterCount": 26,
+      "pageCountAtProbeSettings": 356,
+      "bodyBoldChars": 0,
+      "bodyItalicChars": 0,
+      "superscriptChars": 0,
+      "cssReferencesPerDocument": [
+        {
+          "path": "OEBPS/Text/part0000.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0001.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0002.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0003.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0004.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0005.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0006.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0007.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0008.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0009.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0010.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0011.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0012.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0013.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0014.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0015.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0016.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0017.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0018.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0019.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0020.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0021_split_000.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0021_split_001.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0022.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0023.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part0024.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../Styles/page_styles.css",
+              "resolved": "OEBPS/Styles/page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/titlepage.xhtml",
+          "css": []
+        }
+      ]
+    },
+    {
+      "title": "框架思维（埃隆·马斯克、查理·芒格推崇的思维模式……真正的高手，都是框架思维者，提升能力，实现“人生开挂”）",
+      "sourceBytes": 394089,
+      "sourceSha256": "8e91ab975669a625f69facebdb30fd2ed98b4379759e1e8823897785f27a2ab4",
+      "opf": "content.opf",
+      "manifestCount": 74,
+      "spine": [
+        "titlepage.xhtml",
+        "text/part0000.html",
+        "text/part0001.html",
+        "text/part0002.html",
+        "text/part0003.html",
+        "text/part0004.html",
+        "text/part0005.html",
+        "text/part0006.html",
+        "text/part0007.html",
+        "text/part0008.html",
+        "text/part0009.html",
+        "text/part0010.html",
+        "text/part0011.html",
+        "text/part0012.html",
+        "text/part0013.html",
+        "text/part0014.html",
+        "text/part0015.html",
+        "text/part0016.html",
+        "text/part0017.html",
+        "text/part0018.html",
+        "text/part0019.html",
+        "text/part0020.html",
+        "text/part0021.html",
+        "text/part0022.html",
+        "text/part0023.html",
+        "text/part0024.html",
+        "text/part0025.html",
+        "text/part0026.html",
+        "text/part0027.html",
+        "text/part0028.html",
+        "text/part0029.html",
+        "text/part0030.html",
+        "text/part0031.html",
+        "text/part0032.html",
+        "text/part0033.html",
+        "text/part0034.html",
+        "text/part0035.html",
+        "text/part0036.html",
+        "text/part0037.html",
+        "text/part0038.html",
+        "text/part0039.html",
+        "text/part0040.html",
+        "text/part0041.html",
+        "text/part0042.html",
+        "text/part0043.html",
+        "text/part0044.html",
+        "text/part0045.html",
+        "text/part0046.html",
+        "text/part0047.html",
+        "text/part0048.html",
+        "text/part0049.html",
+        "text/part0050.html",
+        "text/part0051.html",
+        "text/part0052.html",
+        "text/part0053.html",
+        "text/part0054.html",
+        "text/part0055.html",
+        "text/part0056.html",
+        "text/part0057.html",
+        "text/part0058.html",
+        "text/part0059.html",
+        "text/part0060.html",
+        "text/part0061.html",
+        "text/part0062.html",
+        "text/part0063.html",
+        "text/part0064.html",
+        "text/part0065.html",
+        "text/part0066.html",
+        "text/part0067.html",
+        "text/part0068.html"
+      ],
+      "convertedDocuments": [
+        "text/part0000.html",
+        "text/part0001.html",
+        "text/part0002.html",
+        "text/part0003.html",
+        "text/part0004.html",
+        "text/part0005.html",
+        "text/part0006.html",
+        "text/part0007.html",
+        "text/part0008.html",
+        "text/part0009.html",
+        "text/part0010.html",
+        "text/part0011.html",
+        "text/part0012.html",
+        "text/part0013.html",
+        "text/part0014.html",
+        "text/part0015.html",
+        "text/part0016.html",
+        "text/part0017.html",
+        "text/part0018.html",
+        "text/part0019.html",
+        "text/part0020.html",
+        "text/part0021.html",
+        "text/part0022.html",
+        "text/part0023.html",
+        "text/part0024.html",
+        "text/part0025.html",
+        "text/part0026.html",
+        "text/part0027.html",
+        "text/part0028.html",
+        "text/part0029.html",
+        "text/part0030.html",
+        "text/part0031.html",
+        "text/part0032.html",
+        "text/part0033.html",
+        "text/part0034.html",
+        "text/part0035.html",
+        "text/part0036.html",
+        "text/part0037.html",
+        "text/part0038.html",
+        "text/part0039.html",
+        "text/part0040.html",
+        "text/part0041.html",
+        "text/part0042.html",
+        "text/part0043.html",
+        "text/part0044.html",
+        "text/part0045.html",
+        "text/part0046.html",
+        "text/part0047.html",
+        "text/part0048.html",
+        "text/part0049.html",
+        "text/part0050.html",
+        "text/part0051.html",
+        "text/part0052.html",
+        "text/part0053.html",
+        "text/part0054.html",
+        "text/part0055.html",
+        "text/part0056.html",
+        "text/part0057.html",
+        "text/part0058.html",
+        "text/part0059.html",
+        "text/part0060.html",
+        "text/part0061.html",
+        "text/part0062.html",
+        "text/part0063.html",
+        "text/part0064.html",
+        "text/part0065.html",
+        "text/part0066.html",
+        "text/part0067.html",
+        "text/part0068.html",
+        "titlepage.xhtml"
+      ],
+      "cssArchiveReadOrder": [
+        "page_styles.css",
+        "stylesheet.css"
+      ],
+      "fontFiles": [],
+      "cssResourceReferences": [],
+      "missingDocumentResources": [],
+      "chapterCount": 70,
+      "pageCountAtProbeSettings": 401,
+      "bodyBoldChars": 0,
+      "bodyItalicChars": 0,
+      "superscriptChars": 446,
+      "cssReferencesPerDocument": [
+        {
+          "path": "text/part0000.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0001.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0002.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0003.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0004.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0005.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0006.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0007.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0008.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0009.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0010.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0011.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0012.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0013.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0014.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0015.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0016.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0017.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0018.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0019.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0020.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0021.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0022.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0023.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0024.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0025.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0026.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0027.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0028.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0029.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0030.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0031.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0032.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0033.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0034.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0035.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0036.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0037.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0038.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0039.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0040.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0041.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0042.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0043.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0044.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0045.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0046.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0047.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0048.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0049.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0050.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0051.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0052.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0053.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0054.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0055.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0056.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0057.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0058.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0059.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0060.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0061.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0062.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0063.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0064.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0065.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0066.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0067.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "text/part0068.html",
+          "css": [
+            {
+              "href": "../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "titlepage.xhtml",
+          "css": []
+        }
+      ]
+    },
+    {
+      "title": "创新者的窘境（全新修订版）",
+      "sourceBytes": 4552833,
+      "sourceSha256": "81c9d6c35799234d6b46ec8a6b155389772e79ce48257816ffe99fe15679bede",
+      "opf": "OEBPS/content.opf",
+      "manifestCount": 71,
+      "spine": [
+        "OEBPS/Text/cover.xhtml",
+        "OEBPS/Text/copyright.xhtml",
+        "OEBPS/Text/introduction.xhtml",
+        "OEBPS/Text/part1.xhtml",
+        "OEBPS/Text/chapter01.xhtml",
+        "OEBPS/Text/chapter02.xhtml",
+        "OEBPS/Text/chapter03.xhtml",
+        "OEBPS/Text/chapter04.xhtml",
+        "OEBPS/Text/part2.xhtml",
+        "OEBPS/Text/p2_0.xhtml",
+        "OEBPS/Text/chapter05.xhtml",
+        "OEBPS/Text/chapter06.xhtml",
+        "OEBPS/Text/chapter07.xhtml",
+        "OEBPS/Text/chapter08.xhtml",
+        "OEBPS/Text/chapter09.xhtml",
+        "OEBPS/Text/chapter10.xhtml",
+        "OEBPS/Text/chapter11.xhtml",
+        "OEBPS/Text/epilogue.xhtml",
+        "OEBPS/Text/thanks.xhtml"
+      ],
+      "convertedDocuments": [
+        "OEBPS/Text/chapter01.xhtml",
+        "OEBPS/Text/chapter02.xhtml",
+        "OEBPS/Text/chapter03.xhtml",
+        "OEBPS/Text/chapter04.xhtml",
+        "OEBPS/Text/chapter05.xhtml",
+        "OEBPS/Text/chapter06.xhtml",
+        "OEBPS/Text/chapter07.xhtml",
+        "OEBPS/Text/chapter08.xhtml",
+        "OEBPS/Text/chapter09.xhtml",
+        "OEBPS/Text/chapter10.xhtml",
+        "OEBPS/Text/chapter11.xhtml",
+        "OEBPS/Text/copyright.xhtml",
+        "OEBPS/Text/cover.xhtml",
+        "OEBPS/Text/epilogue.xhtml",
+        "OEBPS/Text/introduction.xhtml",
+        "OEBPS/Text/p2_0.xhtml",
+        "OEBPS/Text/part1.xhtml",
+        "OEBPS/Text/part2.xhtml",
+        "OEBPS/Text/thanks.xhtml"
+      ],
+      "cssArchiveReadOrder": [
+        "OEBPS/Styles/stylesheet.css"
+      ],
+      "fontFiles": [],
+      "cssResourceReferences": [
+        {
+          "from": "OEBPS/Styles/stylesheet.css",
+          "ref": "../../../Fonts/fzlth.ttf",
+          "resolved": "../Fonts/fzlth.ttf",
+          "exists": false
+        },
+        {
+          "from": "OEBPS/Styles/stylesheet.css",
+          "ref": "../../../Fonts/fzss.ttf",
+          "resolved": "../Fonts/fzss.ttf",
+          "exists": false
+        },
+        {
+          "from": "OEBPS/Styles/stylesheet.css",
+          "ref": "../../../Fonts/kaiti.ttf",
+          "resolved": "../Fonts/kaiti.ttf",
+          "exists": false
+        }
+      ],
+      "missingDocumentResources": [],
+      "chapterCount": 19,
+      "pageCountAtProbeSettings": 384,
+      "bodyBoldChars": 0,
+      "bodyItalicChars": 0,
+      "superscriptChars": 94,
+      "cssReferencesPerDocument": [
+        {
+          "path": "OEBPS/Text/chapter11.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter04.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part2.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/p2_0.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter01.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/thanks.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter03.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/epilogue.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter10.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/copyright.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter06.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter02.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter07.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter09.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter05.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/introduction.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/chapter08.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/cover.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "OEBPS/Text/part1.xhtml",
+          "css": [
+            {
+              "href": "../Styles/stylesheet.css",
+              "resolved": "OEBPS/Styles/stylesheet.css",
+              "exists": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "生成式人工智能基础与实战（智慧学习版 慕课版）",
+      "sourceBytes": 16203740,
+      "sourceSha256": "b72727592b772fe75730fa7d518bd65e0945854e1d6a637816d19454472b4021",
+      "opf": "content.opf",
+      "manifestCount": 354,
+      "spine": [
+        "titlepage.xhtml",
+        "EPUB/xhtml/cover.xhtml",
+        "EPUB/xhtml/Copyright.xhtml",
+        "EPUB/xhtml/Section0001_0001.xhtml",
+        "EPUB/xhtml/Section0001_0002.xhtml",
+        "EPUB/xhtml/Section0001_0003.xhtml",
+        "EPUB/xhtml/Section0001_0004.xhtml",
+        "EPUB/xhtml/Section0001_0005.xhtml",
+        "EPUB/xhtml/Section0001_0006.xhtml",
+        "EPUB/xhtml/Section0001_0007.xhtml",
+        "EPUB/xhtml/Section0001_0008.xhtml",
+        "EPUB/xhtml/Section0001_0009.xhtml",
+        "EPUB/xhtml/Section0001_0010.xhtml",
+        "EPUB/xhtml/Section0001_0011.xhtml",
+        "EPUB/xhtml/Section0001_0012.xhtml"
+      ],
+      "convertedDocuments": [
+        "EPUB/xhtml/Copyright.xhtml",
+        "EPUB/xhtml/Section0001_0001.xhtml",
+        "EPUB/xhtml/Section0001_0002.xhtml",
+        "EPUB/xhtml/Section0001_0003.xhtml",
+        "EPUB/xhtml/Section0001_0004.xhtml",
+        "EPUB/xhtml/Section0001_0005.xhtml",
+        "EPUB/xhtml/Section0001_0006.xhtml",
+        "EPUB/xhtml/Section0001_0007.xhtml",
+        "EPUB/xhtml/Section0001_0008.xhtml",
+        "EPUB/xhtml/Section0001_0009.xhtml",
+        "EPUB/xhtml/Section0001_0010.xhtml",
+        "EPUB/xhtml/Section0001_0011.xhtml",
+        "EPUB/xhtml/Section0001_0012.xhtml",
+        "EPUB/xhtml/cover.xhtml",
+        "titlepage.xhtml"
+      ],
+      "cssArchiveReadOrder": [
+        "page_styles1.css",
+        "page_styles.css",
+        "stylesheet.css"
+      ],
+      "fontFiles": [],
+      "cssResourceReferences": [],
+      "missingDocumentResources": [],
+      "chapterCount": 14,
+      "pageCountAtProbeSettings": 684,
+      "bodyBoldChars": 0,
+      "bodyItalicChars": 0,
+      "superscriptChars": 16,
+      "cssReferencesPerDocument": [
+        {
+          "path": "titlepage.xhtml",
+          "css": [
+            {
+              "href": "stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "page_styles1.css",
+              "resolved": "page_styles1.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0009.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0010.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0012.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0008.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0011.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0002.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/cover.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0004.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0006.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0001.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0003.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0007.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Copyright.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "path": "EPUB/xhtml/Section0001_0005.xhtml",
+          "css": [
+            {
+              "href": "../../stylesheet.css",
+              "resolved": "stylesheet.css",
+              "exists": true
+            },
+            {
+              "href": "../../page_styles.css",
+              "resolved": "page_styles.css",
+              "exists": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "verifiedInternalLinks": 197,
+  "regressionTestsPassed": 71,
+  "staticAnalysis": "No issues found",
+  "protectedFiles": 421
+}

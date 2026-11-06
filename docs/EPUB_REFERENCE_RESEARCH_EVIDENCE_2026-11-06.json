@@ -1,0 +1,1750 @@
+{
+  "date": "2026-11-06",
+  "productVersion": "1.0.77+173",
+  "productModified": false,
+  "repositories": {
+    "T": {
+      "repo": "edrlab/thorium-reader",
+      "tag": "v3.5.1",
+      "sha": "137e8901196bc47173580856105fe78b40473570",
+      "url": "https://codeload.github.com/edrlab/thorium-reader/zip/137e8901196bc47173580856105fe78b40473570",
+      "archiveSha256": "021314a5700c9ad2ec96dfba764c4329f60aa16a64dff9d0bd399b02eb8c213d",
+      "bytes": 37374513,
+      "localRoot": "build/epub-reference-qa/research/edrlab__thorium-reader-v3.5.1/files"
+    },
+    "R": {
+      "repo": "readium/css",
+      "sha": "803fea474b3c01ff26f1a93bc9568a02e1ad2b7d",
+      "url": "https://codeload.github.com/readium/css/zip/803fea474b3c01ff26f1a93bc9568a02e1ad2b7d",
+      "archiveSha256": "ea504dc95ae68ac85e13603d9a47368879d3b707860f7f503eb3104cf2d3fd3a",
+      "bytes": 45163439,
+      "entries": 712,
+      "localRoot": "build/epub-reference-qa/research/readium__css/files"
+    },
+    "K": {
+      "repo": "koreader/koreader",
+      "sha": "b81b1576590b13445f6611d2e5a462455b97d917",
+      "url": "https://codeload.github.com/koreader/koreader/zip/b81b1576590b13445f6611d2e5a462455b97d917",
+      "archiveSha256": "6351cbd619df1ed5325c65b360c093e6dde9613b71fd0eeddfde45ddfbee2ea6",
+      "bytes": 7198973,
+      "entries": 1149,
+      "localRoot": "build/epub-reference-qa/research/koreader__koreader/files"
+    },
+    "B": {
+      "repo": "koreader/koreader-base",
+      "sha": "1c9682506757d5fd30cfa01c5698929dcc35340f",
+      "url": "https://codeload.github.com/koreader/koreader-base/zip/1c9682506757d5fd30cfa01c5698929dcc35340f",
+      "archiveSha256": "93a1f7bdb4a70c3bb7ac8b387cb8dc6d3e115d677220cbae5949d8b6d8e137ce",
+      "bytes": 2216175,
+      "localRoot": "build/epub-reference-qa/research/koreader__koreader-base/files"
+    },
+    "C": {
+      "repo": "koreader/crengine",
+      "sha": "f335f7a97e240f505bb8a0dfb721fcb7912a7824",
+      "url": "https://codeload.github.com/koreader/crengine/zip/f335f7a97e240f505bb8a0dfb721fcb7912a7824",
+      "archiveSha256": "0412fe7c1dc7b7866c69f4503605fee24e2cc4ee3a9a58fb45028f94bdddb22f",
+      "bytes": 15324429,
+      "localRoot": "build/epub-reference-qa/research/koreader__crengine-pinned/files"
+    },
+    "L": {
+      "repo": "local product",
+      "sha": "dbfbe8ae95cb2c210097d84eefbe3a0db5033bf2",
+      "localRoot": "."
+    }
+  },
+  "dependencyEdges": [
+    {
+      "from": "K",
+      "gitlink": "base",
+      "to": "B"
+    },
+    {
+      "from": "B",
+      "gitlink": "thirdparty/kpvcrlib/crengine",
+      "to": "C"
+    }
+  ],
+  "files": [
+    {
+      "repository": "T",
+      "path": "package.json",
+      "sha256": "cee601ce2e64ad82547caa98006300d9c39d48b4d786d0a5f84283d8365b0048",
+      "lineCount": 602,
+      "anchors": {
+        "\"version\": \"3.5.1\"": [
+          3
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "package-lock.json",
+      "sha256": "b47fd2e8c711c09893d806983e010b98623b35c4b5630101c361e2184f830389",
+      "lineCount": 27611,
+      "anchors": {
+        "\"node_modules/electron\"": [
+          11578
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "tsconfig.json",
+      "sha256": "1aff59c2ee4577b91cc0711c9f8e4f2649f8043a0630a24afa28cec9db40999e",
+      "lineCount": 81,
+      "anchors": {
+        "@r2-navigator-js": [
+          74
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/main/converter/publication.ts",
+      "sha256": "cff29d239395dc94d52bd7d3824613e5026c1f47326b1fd140037de4b3657ad4",
+      "lineCount": 412,
+      "anchors": {
+        "PublicationParsePromise(epubPath)": [
+          191
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/main/streamer/streamerNoHttp.ts",
+      "sha256": "0d8636617b62aea7f975cbe69aa201b476a18d11ea83910ed37a066579620bfc",
+      "lineCount": 2148,
+      "anchors": {
+        "const USE_NEW_PROTOCOL_HANDLER = false": [
+          70
+        ],
+        "const transformerReadiumCss": [
+          153
+        ],
+        "const streamProtocolHandler__": [
+          424
+        ],
+        "const streamProtocolHandler =": [
+          440
+        ],
+        "Transformers.tryStream(": [
+          733,
+          1451
+        ],
+        "export async function streamerLoadOrGetCachedPublication": [
+          2093
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-shared-js/parser/publication-parser.ts",
+      "sha256": "52ec1c5e8e8ecb879144fa5500a0b40a81a757a43eb1b3dd720a2e461d091000",
+      "lineCount": 34,
+      "anchors": {
+        "PublicationParsePromise": [
+          18
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-shared-js/parser/epub.ts",
+      "sha256": "b1946afa6a686b089b9bc3ffed1799fe380e355b17f436ffed4a71e041ae43ed",
+      "lineCount": 1369,
+      "anchors": {
+        "EpubParsePromise": [
+          146
+        ],
+        "META-INF/container.xml": [
+          138,
+          282
+        ],
+        "fillSpineAndResource": [
+          39,
+          343
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-shared-js/parser/epub-daisy-common.ts",
+      "sha256": "e0e8987b9f76555f7fb2eaf9a8abbc6e106073f81eb3a1cf7b511ef15da85aef",
+      "lineCount": 2543,
+      "anchors": {
+        "export const fillSpineAndResource": [
+          468
+        ],
+        "publication.Spine.push": [
+          495
+        ],
+        "publication.Resources.push": [
+          523
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js/electron/renderer/dom.ts",
+      "sha256": "96b93cb110845dad6522394e85ab598187625c7cb169cc19bcc5f2135eec23e3",
+      "lineCount": 925,
+      "anchors": {
+        "function createWebViewInternal": [
+          305
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js/electron/renderer/location.ts",
+      "sha256": "318fcf140c7c828e2f060265c6b07349ee96a486edb97cbeecadf6666e1d32a9",
+      "lineCount": 2013,
+      "anchors": {
+        "export function locationHandleIpcMessage": [
+          260
+        ],
+        "function loadLink(": [
+          741
+        ],
+        "setAttribute(\"src\", uriStr__)": [
+          1729,
+          1762,
+          1764
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js/electron/common/readium-css-inject.ts",
+      "sha256": "01d4355b2a47dd84dac556f95d575e16961d9e14d40fb45063798e881cb990ee",
+      "lineCount": 1162,
+      "anchors": {
+        "export function readiumCSSSet": [
+          198
+        ],
+        "export function appendCSS": [
+          902,
+          929
+        ],
+        "export function readiumCssTransformHtml": [
+          1066
+        ],
+        "const suffix =": [
+          1138
+        ],
+        "const needsAdvanced = true": [
+          438
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js/electron/renderer/webview/preload.ts",
+      "sha256": "336977003f9ad20ed324f58ba7ddabfb6600af10dee098abcb94565891c74803",
+      "lineCount": 5869,
+      "anchors": {
+        "function onEventPageTurn": [
+          947
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/common/computeReadiumCssJsonMessage.ts",
+      "sha256": "b1e9f7f222e2aa21e726e1630fb8e04aba47091b27b805805b3e397130658943",
+      "lineCount": 124,
+      "anchors": {
+        "export const computeReadiumCssJsonMessage": [
+          15
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "src/resources/ReadiumCSS/README.md",
+      "sha256": "ba33bf3bc9560f2063a68f1b36210577ea2e6ede6feee3e60fddb53f04b01564",
+      "lineCount": 16,
+      "anchors": {}
+    },
+    {
+      "repository": "T",
+      "path": "src/resources/ReadiumCSS/cjk-horizontal/ReadiumCSS-after.css",
+      "sha256": "6f1b6dc52307249f13fc7742350596cdfd3aa2ad3974d9d7c0f7719ab27db80d",
+      "lineCount": 695,
+      "anchors": {
+        "--USER__fontFamily": [
+          501,
+          502,
+          505,
+          506,
+          507,
+          508,
+          509,
+          510,
+          514,
+          515,
+          516,
+          517,
+          518,
+          519,
+          520,
+          521,
+          522,
+          523,
+          524,
+          525
+        ],
+        "zoom:var(--USER__fontSize)": [
+          538
+        ],
+        "@supports not (zoom: 1)": [
+          541,
+          593
+        ]
+      }
+    },
+    {
+      "repository": "T",
+      "path": "LICENSE",
+      "sha256": "e95e504f42685015445b4a0a80dfdaa86e5b2b2c0e317bca2bcbb51330ec61e5",
+      "lineCount": 29,
+      "anchors": {}
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js.md",
+      "sha256": "bf231b3601cfdf724fcc08583d11230dc86fa1936277e7fd8215ca709112576a",
+      "lineCount": 1,
+      "anchors": {}
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-shared-js.md",
+      "sha256": "d7807560ef1782a7c0dfacd72c2a0b95271dc946a968a4b5e5c37cd5c02e228e",
+      "lineCount": 1,
+      "anchors": {}
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-streamer-js.md",
+      "sha256": "da8377ca34f748a3688df9964a7103b05bb124bf1d6ba451f6a941654de7c68e",
+      "lineCount": 1,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "LICENSE",
+      "sha256": "f47741fce46e526840d3d5b70788a3d791144411dd21c94a73864188770e2d82",
+      "lineCount": 29,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "docs/CSS06-stylesheets_order.md",
+      "sha256": "5060a69b990ec77014189c9c10085e1cdf1c7bc2b995c4785614765ca0434a6b",
+      "lineCount": 67,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "docs/CSS08-defaults.md",
+      "sha256": "543becfad314d1d4b6b27cb03152fc3cd12a3657c3cca56bcdc9c438f806a13b",
+      "lineCount": 342,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "docs/CSS12-user_prefs.md",
+      "sha256": "12039aad3b7f3cd6bfdd628e2ec4573561bcb5f0ccf86b714f78d0a288d991fe",
+      "lineCount": 588,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "docs/CSS16-internationalization.md",
+      "sha256": "5cac955ed433569e51ece9d5920f52a06d9e3f4446fc522f12e26622b0351515",
+      "lineCount": 254,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/ReadiumCSS-before.css",
+      "sha256": "e0233a3f378e89cfb90a2b3706accb77074c0d6319f420af3477faf472cfff33",
+      "lineCount": 5,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/ReadiumCSS-default.css",
+      "sha256": "5ad03ce4298f7e07415abdcbc0be07991991aa1d40b1a3495153e09d72ce72e1",
+      "lineCount": 164,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/ReadiumCSS-after.css",
+      "sha256": "e871b788c59286d92638628f868a968ce63a625fa985e0ec6836b91627e0f31e",
+      "lineCount": 23,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/ReadiumCSS-after-cjk-horizontal.css",
+      "sha256": "2d9501e8f18955b1f053fd2f534af7d4b9d0718837179bffe198aff0de2dcc1f",
+      "lineCount": 18,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/modules/ReadiumCSS-pagination.css",
+      "sha256": "7ccee191506159c8c9f03239a143c286407c3a11184b5c406fb1a2d34a67a098",
+      "lineCount": 102,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/modules/user-settings-submodules/ReadiumCSS-textAlign_pref.css",
+      "sha256": "edb212a41d40ddcd0a60207d1f8854c7ff1199169cd1686a84fe02c7a70b5dbf",
+      "lineCount": 29,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/modules/user-settings-submodules/ReadiumCSS-fontSize_pref.css",
+      "sha256": "fd667992a7178a3f7349c1dee6aa9b9d029439f66190960de91ee7eeecf1e7d6",
+      "lineCount": 53,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/modules/user-settings-submodules/ReadiumCSS-paraIndent_pref.css",
+      "sha256": "64b283f1f193f9fb9f759deb6df4d3faaf2899f2760d9534746b253464175cc5",
+      "lineCount": 25,
+      "anchors": {}
+    },
+    {
+      "repository": "R",
+      "path": "css/src/modules/user-settings-submodules/ReadiumCSS-lineHeight_pref.css",
+      "sha256": "5fb66b96b2d6638794be41c8329bad4458b5a2ddec341f08763fc8bf85323cc5",
+      "lineCount": 18,
+      "anchors": {}
+    },
+    {
+      "repository": "K",
+      "path": "COPYING",
+      "sha256": "57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "lineCount": 661,
+      "anchors": {}
+    },
+    {
+      "repository": "K",
+      "path": "frontend/document/credocument.lua",
+      "sha256": "bee8980857c42c867c63d51c2c8195671706f2ba0af95cb5274abef74baf6c39",
+      "lineCount": 2077,
+      "anchors": {
+        "function CreDocument:engineInit": [
+          102
+        ],
+        "function CreDocument:loadDocument": [
+          298
+        ],
+        "function CreDocument:render()": [
+          312
+        ],
+        "function CreDocument:drawCurrentView": [
+          811,
+          845,
+          850
+        ],
+        "function CreDocument:setEmbeddedFonts": [
+          1362
+        ]
+      }
+    },
+    {
+      "repository": "K",
+      "path": "frontend/apps/reader/modules/readertypeset.lua",
+      "sha256": "56d2e85550bd2149b37261f0d2d514e5123c5a0006593d81cf4a4a5dc721fb8f",
+      "lineCount": 579,
+      "anchors": {
+        "function ReaderTypeset:onReadSettings": [
+          27
+        ],
+        "function ReaderTypeset:onToggleEmbeddedStyleSheet": [
+          115
+        ],
+        "function ReaderTypeset:onToggleEmbeddedFonts": [
+          130
+        ]
+      }
+    },
+    {
+      "repository": "B",
+      "path": "cre.cpp",
+      "sha256": "71397da122a79aca86dabdcbb34ca99a54723b0cac5e9f7b4612e9c8e7d0fb29",
+      "lineCount": 4637,
+      "anchors": {
+        "static int newDocView": [
+          466
+        ],
+        "static int loadDocument": [
+          690
+        ],
+        "static int renderDocument": [
+          707
+        ],
+        "static int setStyleSheet": [
+          1814
+        ],
+        "static int drawCurrentPage": [
+          3863
+        ]
+      }
+    },
+    {
+      "repository": "B",
+      "path": "Makefile",
+      "sha256": "e382cf3bbdadf42ef8d4965d8159a4d2e303ef7a40422d6c7892e5abf6e0df60",
+      "lineCount": 296,
+      "anchors": {
+        "CR3GUI_DATADIR": [
+          107,
+          123,
+          124,
+          126
+        ]
+      }
+    },
+    {
+      "repository": "B",
+      "path": "cmake/crengine/CMakeLists.txt",
+      "sha256": "c707dad19b7949e895f31090a767009687d12825f5569d7dd85699cb766c52d8",
+      "lineCount": 41,
+      "anchors": {}
+    },
+    {
+      "repository": "B",
+      "path": "COPYING",
+      "sha256": "57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "lineCount": 661,
+      "anchors": {}
+    },
+    {
+      "repository": "C",
+      "path": "README.TXT",
+      "sha256": "2d4f84a43e09c2f2fd6422820b2b19421501408397d9543fc8513afb66926c44",
+      "lineCount": 232,
+      "anchors": {}
+    },
+    {
+      "repository": "C",
+      "path": "cr3gui/data/epub.css",
+      "sha256": "8f22fa091338d2f7f10488aee022a1a23b43cc161c0ea5d652d4b837aa63351c",
+      "lineCount": 159,
+      "anchors": {}
+    },
+    {
+      "repository": "C",
+      "path": "cr3gui/data/html5.css",
+      "sha256": "50bceed9591f681d2dd61bf42b1274b21f7e2279d104c223f5beebb08571d3f4",
+      "lineCount": 1238,
+      "anchors": {}
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/epubfmt.cpp",
+      "sha256": "8424808a1224a75a00992c7566e000345a81a256e8d4570971ffe97078747b86",
+      "lineCount": 1924,
+      "anchors": {
+        "ImportEpubDocument(": [
+          358,
+          1044
+        ],
+        "ldomDocumentFragmentWriter appender": [
+          1594
+        ],
+        "LVHTMLParser parser": [
+          1634
+        ]
+      }
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvtinydom.cpp",
+      "sha256": "e197c50fa7213aff315713effb0c1903acb58e695a0650d9e726143e3af82ad6",
+      "lineCount": 23953,
+      "anchors": {
+        "bool ldomNode::applyNodeStylesheet": [
+          9086
+        ],
+        "static void updateStyleDataRecursive": [
+          20778
+        ],
+        "void ldomNode::initNodeStyle": [
+          20827,
+          21297
+        ],
+        "void ldomDocument::registerEmbeddedFonts": [
+          22425
+        ],
+        "bool ldomDocument::registerFontFace": [
+          22482
+        ],
+        "int ldomNode::renderFinalBlock": [
+          22720
+        ],
+        "bool ldomDocument::render(": [
+          5580
+        ]
+      }
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvstsheet.cpp",
+      "sha256": "8b6b78efec8f47e8cad69f036a622eed5da72f54e1f9e719e997d5bb5d48d28b",
+      "lineCount": 8551,
+      "anchors": {
+        "static void parse_font_face_rule": [
+          2682,
+          3182
+        ],
+        "bool LVCssSelectorRule::check(": [
+          6658
+        ],
+        "bool LVCssSelector::parse(": [
+          7688
+        ],
+        "void LVStyleSheet::apply(": [
+          8040
+        ],
+        "bool LVStyleSheet::parseAndAdvance(": [
+          8235
+        ]
+      }
+    },
+    {
+      "repository": "C",
+      "path": "crengine/include/lvstyles.h",
+      "sha256": "86c2968ae3b57f7f803f30dc3d3f64c27d750c664e50d7403991b859a39bea92",
+      "lineCount": 560,
+      "anchors": {
+        "inline void Apply(": [
+          316
+        ]
+      }
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvrend.cpp",
+      "sha256": "8eecd6bc70c7c0e937f7f4dd30c78228c2af70021b5bd53b6d4cde510d8eba6a",
+      "lineCount": 12601,
+      "anchors": {
+        "void setNodeStyle(": [
+          10362
+        ],
+        "LVFontRef getFont(": [
+          2407
+        ],
+        "void renderFinalBlock(": [
+          3400,
+          3407
+        ],
+        "lUInt32 styleToTextFmtFlags": [
+          2497
+        ],
+        "void DrawDocument(": [
+          9794
+        ]
+      }
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvfntman.cpp",
+      "sha256": "1d4ca1c8d4f2d02f5d1caf4e4cade0bd9c49dc587df1b3aea1ecc4f896b5bf05",
+      "lineCount": 10188,
+      "anchors": {
+        "class LVFreeTypeFontManager": [
+          6836
+        ],
+        "virtual bool RegisterDocumentFont(": [
+          8127
+        ],
+        "class LVFontSelector": [
+          6503
+        ],
+        "virtual LVFontRef GetFont(int size, int weight, bool italic, css_font_family_t css_family": [
+          8013
+        ]
+      }
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvtextfm.cpp",
+      "sha256": "54d66e25b229ab09623fbe5dd5ac53d9089fca6302e0a2a6a8eb3d01426ba084",
+      "lineCount": 6863,
+      "anchors": {
+        "void lvtextAddSourceLine": [
+          239
+        ],
+        "class LVFormatter": [
+          412
+        ],
+        "void alignLine(": [
+          2755
+        ],
+        "lUInt32 LFormattedText::Format": [
+          5939
+        ],
+        "void LFormattedText::Draw": [
+          6235
+        ],
+        "font->DrawTextString(": [
+          2867,
+          2889,
+          6698,
+          6701,
+          6706,
+          6710,
+          6729,
+          6748
+        ]
+      }
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvdocview.cpp",
+      "sha256": "aaa3d5f14e7d01769bd344842ae9d7df3a86c1acd3b91efd53ba5f20045bd4ba",
+      "lineCount": 7598,
+      "anchors": {
+        "void LVDocView::Render(": [
+          3107
+        ],
+        "bool LVDocView::LoadDocument(LVStreamRef": [
+          4430
+        ],
+        "ImportEpubDocument(": [
+          4509
+        ],
+        "void LVDocView::Draw(": [
+          727,
+          2541,
+          2611
+        ]
+      }
+    },
+    {
+      "repository": "L",
+      "path": "lib/model/local_book/epub_parser.dart",
+      "sha256": "6c9713cfb53fe08db317cdfea0f102a5376988c385fcb5964eba63e88cdcab09",
+      "lineCount": 1451,
+      "anchors": {
+        "String _htmlRangeToPlainText": [
+          619
+        ],
+        "String _htmlToPlainText": [
+          721
+        ],
+        "String _removeDuplicateLeadingTitle": [
+          946
+        ],
+        "factory _EpubStyleResolver.fromArchive": [
+          1175
+        ],
+        "static List<_EpubCssRule> _parseCss": [
+          1211
+        ],
+        "String alignmentFor": [
+          1241
+        ],
+        "static int _specificity": [
+          1282
+        ],
+        "static bool _matches(": [
+          1301
+        ]
+      }
+    },
+    {
+      "repository": "L",
+      "path": "lib/model/local_book/epub_content_marker.dart",
+      "sha256": "d968713cc1ac85ea2100788c49a0fdcee1d3d20555e90037a8284885d742ce46",
+      "lineCount": 237,
+      "anchors": {}
+    },
+    {
+      "repository": "L",
+      "path": "lib/model/local_book/local_book_reader_service.dart",
+      "sha256": "b3520953042bb38703d76914b5633706cd0d8b70ab0eb65631f12e930f301608",
+      "lineCount": 338,
+      "anchors": {
+        "_readEpubChapter": [
+          80,
+          176
+        ]
+      }
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/provider/chapter_provider.dart",
+      "sha256": "c0414ab3f7634e718dd1fd088001e0307df249b1ffccd61e5958c467b913e4d9",
+      "lineCount": 812,
+      "anchors": {
+        "List<StyledSegment> parseStyledContent": [
+          82
+        ],
+        "_splitParagraphs": [
+          247,
+          439
+        ],
+        "_paginateTitle": [
+          259,
+          533
+        ],
+        "_paginateParagraph": [
+          271,
+          560
+        ],
+        "_createLine": [
+          542,
+          613,
+          647,
+          707
+        ],
+        "_shouldBreakBefore": [
+          611,
+          784
+        ]
+      }
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/painter/text_page_painter.dart",
+      "sha256": "f9711576c04bc8d2f30e6dc21cfaec272bad2526974eefe509e84b0ddd9e7457",
+      "lineCount": 771,
+      "anchors": {
+        "_drawSuperscriptLinkRunAt": [
+          441,
+          505,
+          678
+        ],
+        "_drawJustifiedLine": [
+          255,
+          606
+        ]
+      }
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/page_entities/read_config.dart",
+      "sha256": "7b74c84c629ec741f8b5830e7b4173cc59dff410266d31b043b5e8169dfcfa47",
+      "lineCount": 258,
+      "anchors": {}
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/page_entities/text_char.dart",
+      "sha256": "93cfc69de1ba1464b7ecfc72cbc00f0e5d859df28fa9506f8c8fec5e2fdf376f",
+      "lineCount": 95,
+      "anchors": {}
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/page_entities/text_line.dart",
+      "sha256": "fe8ca81bc72e1d9c2f43034980ae329b7ddefcea0727ccead0df55f1c9523606",
+      "lineCount": 94,
+      "anchors": {}
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/page_entities/text_paragraph.dart",
+      "sha256": "ded8ea584a8c9a77c305e879ae602d3f8b35c4b0c296a9470ca19e844c6ed2a1",
+      "lineCount": 51,
+      "anchors": {}
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/read_view.dart",
+      "sha256": "36d3fe4fddc98b62e6c57f102df776edcac0f341a9c02cfdd5239dbd88acaf9a",
+      "lineCount": 1779,
+      "anchors": {
+        "double _lineStartX": [
+          668
+        ],
+        "String? _getLinkTargetAtPosition": [
+          681
+        ]
+      }
+    },
+    {
+      "repository": "L",
+      "path": "lib/ui/reader/read_page.dart",
+      "sha256": "c10a8182816471cc8376ccba75a4c6f240f00bd81a70998f6703b8a202877108",
+      "lineCount": 6037,
+      "anchors": {
+        "_prepareChapterContent": [
+          1630,
+          1842,
+          2023,
+          4681
+        ]
+      }
+    },
+    {
+      "repository": "L",
+      "path": "lib/providers/read_config_provider.dart",
+      "sha256": "adf850210122ababfdf5cb6df0ee0da747235c15622e7015e27b6c4ed5d446ca",
+      "lineCount": 462,
+      "anchors": {}
+    },
+    {
+      "repository": "L",
+      "path": "LICENSE",
+      "sha256": "35d3f26265f7c262a524602f72efda71f69d390086d6d0b74c70c8b07251227c",
+      "lineCount": 674,
+      "anchors": {}
+    }
+  ],
+  "flutterSDK": {
+    "commit": "559ffa3f75e7402d65a8def9c28389a9b2e6fe42",
+    "files": [
+      {
+        "path": "packages/flutter/lib/src/services/font_loader.dart",
+        "sha256": "2f50933b9eb88a3721c69f4999928aff3d5ccc728f161e5f99c9fb8d1c84948c"
+      },
+      {
+        "path": "packages/flutter/lib/src/painting/text_painter.dart",
+        "sha256": "1c6e22a66d0f7423dc9cdef4447ebe50ce2500c954a85074c60533d732c6a5f4"
+      }
+    ]
+  },
+  "diagnostic": {
+    "assertionBoundary": "Only input hash, chapter count and page indexing. Layout observations are not acceptance assertions.",
+    "renderer": "Product TextPagePainter offscreen; not Windows app or mature reader",
+    "nestedParser": [
+      {
+        "text": "Bold <em>Both</em>",
+        "bold": true,
+        "italic": false
+      }
+    ],
+    "selectorProbe": "p[data-role=\"caption\"] => ids=0 classes=0 tags=1 specificity=1\n.attribute => ids=0 classes=1 tags=0 specificity=10\np => ids=0 classes=0 tags=1 specificity=1\n",
+    "fixtures": [
+      {
+        "sourceSha256": "519097051479ca53a61146677e9d0222064968d30ffb7779e5aa26cdeda35822",
+        "chapters": [
+          {
+            "index": 0,
+            "pages": 2,
+            "lines": [
+              {
+                "text": "层级与嵌套",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 114.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　层级与嵌套",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 133.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　二级 Heading Two",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 202.2646484375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　三级 Heading Three",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 215.6982421875,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　普通 粗体 粗斜组合 粗体 普通 斜体 Italic。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 399.5380859375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　CSS 取消粗体；CSS 加粗；CSS 斜体。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 367.791015625,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　链接粗体 链接粗斜；数学 x2；H2O。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 358.33740234375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　脚注 [1]；另一嵌套 [2]；混合 正文[3]。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 376.6933288574219,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 3
+              },
+              {
+                "text": "　　中文 English words 混排。Embedded font: ABC xyz 0123",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 544.580078125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　一级项目",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 114.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　二级项目",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 114.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　另一个一级项目",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 171.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "",
+                "alignment": "center",
+                "title": false,
+                "height": 100.0,
+                "width": 240.0,
+                "imageWidth": 240.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　图一：尺寸和比例",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 190.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "pages": 1,
+            "lines": [
+              {
+                "text": "章节 B",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 66.65215454101562,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　章节 B",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 93.54345703125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　B 只引用 b.css，作者指定居中。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 313.99169921875,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　后代但不是直接子元素。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 247.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　直接子元素。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 152.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　重要声明对比内联普通声明。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 285.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　同一声明块两次指定对齐。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 266.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　属性选择器命中。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 190.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　属性选择器不命中。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 209.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "pages": 1,
+            "lines": [
+              {
+                "text": "章节 C",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 67.59844360351562,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　章节 C",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 94.33203125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　C 只引用 c.css，作者指定右对齐。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 331.17333984375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　从 body 继承两端对齐与段落参数。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 342.66796875,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "pages": 1,
+            "lines": [
+              {
+                "text": "尾注",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 45.6,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　尾注",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 76.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　[1] [2] [3] 尾注正文 返回第一章。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 321.98876953125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　Embedded font: ABC xyz 0123",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 312.5166015625,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "sourceSha256": "e929fb997ebbe4348af2c376914cc63c2b9488eb5edd16e6488e5cd468c53988",
+        "chapters": [
+          {
+            "index": 0,
+            "pages": 2,
+            "lines": [
+              {
+                "text": "层级与嵌套",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 114.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　层级与嵌套",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 133.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　二级 Heading Two",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 202.2646484375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　三级 Heading Three",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 215.6982421875,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　普通 粗体 粗斜组合 粗体 普通 斜体 Italic。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 399.5380859375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　CSS 取消粗体；CSS 加粗；CSS 斜体。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 367.791015625,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　链接粗体 链接粗斜；数学 x2；H2O。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 358.33740234375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　脚注 [1]；另一嵌套 [2]；混合 正文[3]。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 376.6933288574219,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 3
+              },
+              {
+                "text": "　　中文 English words 混排。Embedded font: ABC xyz 0123",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 544.580078125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　一级项目",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 114.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　二级项目",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 114.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　另一个一级项目",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 171.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "",
+                "alignment": "center",
+                "title": false,
+                "height": 100.0,
+                "width": 240.0,
+                "imageWidth": 240.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　图一：尺寸和比例",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 190.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "pages": 1,
+            "lines": [
+              {
+                "text": "章节 B",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 66.65215454101562,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　章节 B",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 93.54345703125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　B 只引用 b.css，作者指定居中。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 313.99169921875,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　后代但不是直接子元素。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 247.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　直接子元素。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 152.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　重要声明对比内联普通声明。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 285.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　同一声明块两次指定对齐。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 266.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　属性选择器命中。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 190.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　属性选择器不命中。",
+                "alignment": "left",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 209.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          },
+          {
+            "index": 2,
+            "pages": 1,
+            "lines": [
+              {
+                "text": "章节 C",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 67.59844360351562,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　章节 C",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 94.33203125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　C 只引用 c.css，作者指定右对齐。",
+                "alignment": "right",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 331.17333984375,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　从 body 继承两端对齐与段落参数。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 342.66796875,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          },
+          {
+            "index": 3,
+            "pages": 1,
+            "lines": [
+              {
+                "text": "尾注",
+                "alignment": "left",
+                "title": true,
+                "height": 39.52,
+                "width": 45.6,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　尾注",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 76.0,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　[1] [2] [3] 尾注正文 返回第一章。",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 321.98876953125,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              },
+              {
+                "text": "　　Embedded font: ABC xyz 0123",
+                "alignment": "center",
+                "title": false,
+                "height": 30.400000000000002,
+                "width": 312.5166015625,
+                "imageWidth": 0.0,
+                "boldChars": 0,
+                "italicChars": 0,
+                "supChars": 0
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "fontCaveat": "Explicit user font selected in probe; equal PNGs cannot prove default embedded-font behavior."
+  },
+  "localArtifacts": [
+    {
+      "path": "build/epub-reference-qa/evidence/fixture-render.json",
+      "bytes": 204416,
+      "sha256": "24ec6f59285003a4e36e01657ce33fce4d14f400853190e694c165a600d693e5"
+    },
+    {
+      "path": "build/epub-reference-qa/evidence/fixture-probe.log",
+      "bytes": 1275,
+      "sha256": "3b5fffdc64768c78c34433ae2e9fb7be66b84579f37a1223e30c4a8aaf02879d"
+    },
+    {
+      "path": "build/epub-reference-qa/evidence/selector-probe.txt",
+      "bytes": 160,
+      "sha256": "05c4532c36b5823e7956a55a6e3311f32f52f4b023e9774fb0f293d7cff4ee1d"
+    },
+    {
+      "path": "build/epub-reference-qa/evidence/thorium-book0-part0013.png",
+      "bytes": 67582,
+      "sha256": "4865f85f4156f9ffed08b4af36ff5cef9bbe81ea66cba34b4247f58fb4a44998"
+    },
+    {
+      "path": "build/epub-reference-qa/evidence/thorium-book0-part0023.png",
+      "bytes": 100659,
+      "sha256": "25359ffaa27125859e307978c87aec1321f0d54e4cdb316d4d4c67223fe79037"
+    },
+    {
+      "path": "build/epub-reference-qa/evidence/thorium-book0-part0024.png",
+      "bytes": 71871,
+      "sha256": "c04555f9ac285ec7f9b7af644f6aa6a88496d07d90c97d7c3de0670020d178dc"
+    },
+    {
+      "path": "build/epub-reference-qa/fixtures/semantics-and-cascade.epub",
+      "bytes": 96669,
+      "sha256": "519097051479ca53a61146677e9d0222064968d30ffb7779e5aa26cdeda35822"
+    },
+    {
+      "path": "build/epub-reference-qa/fixtures/missing-font-control.epub",
+      "bytes": 6131,
+      "sha256": "e929fb997ebbe4348af2c376914cc63c2b9488eb5edd16e6488e5cd468c53988"
+    }
+  ],
+  "realSampleEvidence": "docs/EPUB_LAYOUT_EVIDENCE_2026-11-06.json",
+  "visualBoundary": {
+    "thoriumVersion": "3.5.1",
+    "samplesViewed": [
+      "book0 part0013",
+      "book0 part0023",
+      "book0 part0024"
+    ],
+    "otherThreeBooks": "not visually compared",
+    "koreader": "source only",
+    "syntheticInMatureReaders": "not run",
+    "settings": {
+      "font": "DEFAULT",
+      "fontSize": "100%",
+      "lineHeight": "0",
+      "paraSpacing": "0",
+      "paged": true,
+      "pageMargins": "1",
+      "a11yNormalize": false
+    },
+    "sameViewport": false
+  },
+  "noRedistribution": [
+    "EPUB books",
+    "font files",
+    "third-party source snapshots",
+    "private profiles",
+    "real book full text"
+  ],
+  "protectionBaseline": {
+    "files": 421,
+    "preExistingUntrackedFiles": 9
+  }
+}

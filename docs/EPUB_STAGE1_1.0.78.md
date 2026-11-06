@@ -32,6 +32,8 @@
 
 最终全量：1387通过、5项按环境跳过（包含版本同步与既有TXT/在线阅读回归）；新增DOM 3项、CSS 32项、隔离链路5项。静态分析lib及新增测试0 issue。最终Windows Release在隔离workspace增量构建成功（60.9秒），未启动产物，未构建候选ZIP。代码/测试与副本输入一致性、474个保护文件和9个原未跟踪文件复核见`evidence/final-protection.json`；一次普通推送与Bundle结果另记`evidence/git-delivery.json`，不把编译通过等同人工验收。
 
+实现提交：`209fcee5da4578e719d6a78e50a66655155cfdf9`。唯一一次普通推送失败：SSH被Gitee关闭，同时原钩子报告1385通过/5跳过/2失败；未重试。两项失败均是既有TXT测试，隔离clone把sample_chapters.txt从95个CRLF转成LF；仅恢复该副本的原样本字节后14项TXT测试全部通过，产品TXT代码和样本未改。行尾敏感性留待独立任务，不把钩子报告写成成功。两次审批中的第一次在执行前超时，网络推送实际只有一次。最新book JSON来自该隔离push副本；精确旧/新同路径比较以coordinate-comparison.json为准。
+
 ## 未放行事项
 
 《生成式人工智能基础与实战》原CSS把部分span设为display:block（如stylesheet.css的.calibre5/.calibre8），再声明center；现有转换器仅按标签识别块。本轮正确停止把普通行内对齐套到父块，却仍无法传递CSS块身份，导致这些作者对齐回退。已停止该书排版验收，不扩展display布局，不将“测试运行通过”表述为全书格式正确。

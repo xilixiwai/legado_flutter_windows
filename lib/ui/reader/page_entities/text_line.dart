@@ -1,3 +1,4 @@
+import 'dart:ui' show Rect;
 import 'text_char.dart';
 
 enum TextLineAlignment { left, center, right, justify }
@@ -95,6 +96,25 @@ class TextLine {
       index + 1 < positions.length
       ? positions[index + 1]
       : positions[index] + chars[index].width;
+
+  double characterTop(TextChar char) =>
+      (bodyBaseline ?? headingBaseline) -
+      (char.bodyBaseline ?? char.headingBaseline) -
+      char.baselineShift;
+
+  /// Shared final geometry for paint highlights and pointer hit testing.
+  Rect characterRect(int index, List<double> positions) {
+    final char = chars[index];
+    // Retain the footnote's established full-line click target. Its reserved
+    // box is shared by selection and hit testing; its bubble ink fits inside.
+    final bubble = bodyBaseline != null && char.isSuperscript && char.isLink;
+    return Rect.fromLTRB(
+      positions[index],
+      bubble ? 0 : characterTop(char),
+      characterRight(index, positions),
+      bubble ? lineHeight : characterTop(char) + char.height,
+    );
+  }
 
   TextLine copyWith({
     List<TextChar>? chars,

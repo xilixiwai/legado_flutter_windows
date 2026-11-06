@@ -25,6 +25,8 @@ class TextChar {
   final double headingLineHeight;
   final EpubEmphasis? epubEmphasis;
   final double? bodyBaseline;
+  final double? bodyFontSize;
+  final double baselineShift;
   final double? glyphWidth;
 
   const TextChar({
@@ -46,6 +48,8 @@ class TextChar {
     this.headingLineHeight = 0,
     this.epubEmphasis,
     this.bodyBaseline,
+    this.bodyFontSize,
+    this.baselineShift = 0,
     this.glyphWidth,
   });
 
@@ -64,6 +68,8 @@ class TextChar {
     double headingLineHeight = 0,
     EpubEmphasis? epubEmphasis,
     double? bodyBaseline,
+    double? bodyFontSize,
+    double baselineShift = 0,
     double? glyphWidth,
   }) {
     return TextChar(
@@ -83,6 +89,8 @@ class TextChar {
       headingLineHeight: headingLineHeight,
       epubEmphasis: epubEmphasis,
       bodyBaseline: bodyBaseline,
+      bodyFontSize: bodyFontSize,
+      baselineShift: baselineShift,
       glyphWidth: glyphWidth,
     );
   }
@@ -103,6 +111,7 @@ class TextChar {
     bool? isLink,
     String? linkTarget,
     bool? isSuperscript,
+    double? baselineShift,
   }) {
     return TextChar(
       char: char ?? this.char,
@@ -123,6 +132,8 @@ class TextChar {
       headingLineHeight: headingLineHeight,
       epubEmphasis: epubEmphasis,
       bodyBaseline: bodyBaseline,
+      bodyFontSize: bodyFontSize,
+      baselineShift: baselineShift ?? this.baselineShift,
       glyphWidth: glyphWidth,
     );
   }

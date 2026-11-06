@@ -500,6 +500,14 @@ class _ReadViewState extends State<ReadView>
           line,
           details.localPosition.dx,
           lineStartX,
+          lineY:
+              details.localPosition.dy -
+              _selectionPageOffset() -
+              widget.config.pagePaddingVertical -
+              line.topSpacing -
+              page.lines
+                  .take(lineIndex)
+                  .fold<double>(0, (v, l) => v + l.topSpacing + l.lineHeight),
         );
         if (line.chars.any((char) => char.isLink)) {
           LogHelper.info(
@@ -677,7 +685,12 @@ class _ReadViewState extends State<ReadView>
     return line.leftInPage(pageWidth, widget.config.pagePaddingHorizontal);
   }
 
-  String? _getLinkTargetAtPosition(TextLine line, double x, double lineStartX) {
+  String? _getLinkTargetAtPosition(
+    TextLine line,
+    double x,
+    double lineStartX, {
+    double? lineY,
+  }) {
     if (line.chars.isEmpty || line.lineWidth <= 0) return null;
     if (line.usesCharacterGeometry) {
       final width =
@@ -690,6 +703,12 @@ class _ReadViewState extends State<ReadView>
       for (var i = 0; i < line.chars.length; i++) {
         if (relative >= positions[i] &&
             relative < line.characterRight(i, positions)) {
+          if (lineY != null &&
+              !line
+                  .characterRect(i, positions)
+                  .contains(Offset(relative, lineY))) {
+            return null;
+          }
           return line.chars[i].linkTarget;
         }
       }

@@ -706,17 +706,21 @@ class EpubParser extends BookFileParser {
         String alignment, [
         EpubHeadingTypography? typography,
         EpubEmphasis? emphasis,
+        EpubScript? script,
       ]) {
         if (buffer.isEmpty) bufferAlignment = alignment;
+        final body = emphasis == null
+            ? text
+            : EpubEmphasisMarker.encode(emphasis, text);
         buffer.write(
           activeHeading != null && typography != null
               ? EpubHeadingRunMarker.encode(
                   typography,
                   text.replaceAll(RegExp(r'\s+'), ' '),
                 )
-              : activeHeading == null && emphasis != null
-              ? EpubEmphasisMarker.encode(emphasis, text)
-              : text,
+              : script != null
+              ? EpubScriptMarker.encode(script, body)
+              : body,
         );
       }
 
@@ -724,6 +728,7 @@ class EpubParser extends BookFileParser {
         dom.Node node, [
         String inheritedAlignment = 'left',
         bool superscript = false,
+        bool footnote = false,
       ]) {
         if (!activeRange.intersects(node)) return;
         if (node is dom.Element) {
@@ -837,12 +842,13 @@ class EpubParser extends BookFileParser {
               archive,
             );
             if (target != null) {
+              final bubble = isSuperscript || _hasOnlySuperscriptContent(node);
               appendText(
-                EpubLinkMarker.encodeOpen(target, superscript: isSuperscript),
+                EpubLinkMarker.encodeOpen(target, superscript: bubble),
                 alignment,
               );
               for (final child in node.nodes) {
-                walkNode(child, alignment, isSuperscript);
+                walkNode(child, alignment, isSuperscript || bubble, bubble);
               }
               appendText(EpubLinkMarker.close, alignment);
               if (style.isBlock) flushBlock();
@@ -851,7 +857,7 @@ class EpubParser extends BookFileParser {
             }
           }
           for (final child in node.nodes) {
-            walkNode(child, alignment, isSuperscript);
+            walkNode(child, alignment, isSuperscript, footnote);
           }
           if (style.isBlock || titleMatch != null) flushBlock();
           if (titleMatch != null) {
@@ -886,6 +892,9 @@ class EpubParser extends BookFileParser {
             node.parent == null
                 ? null
                 : documentStyles.computedStyleFor(node.parent!).emphasis,
+            footnote || activeHeading != null || node.parent == null
+                ? null
+                : documentStyles.computedStyleFor(node.parent!).script,
           );
         }
       }
@@ -912,6 +921,28 @@ class EpubParser extends BookFileParser {
       }
     } catch (_) {}
     return null;
+  }
+
+  // The inverse nesting <a><sup>n</sup></a> is also a footnote. A mixed
+  // link (text + a superscript exponent) must keep its per-character styles.
+  bool _hasOnlySuperscriptContent(dom.Element element) {
+    var seen = false;
+    bool visit(dom.Node node, bool raised) {
+      if (node is dom.Text) {
+        if (node.text.trim().isEmpty) return true;
+        seen = true;
+        return raised;
+      }
+      if (node is! dom.Element) return true;
+      final sup = raised || node.localName == 'sup';
+      if (node.localName == 'img' || node.localName == 'image') {
+        seen = true;
+        return sup;
+      }
+      return node.nodes.every((child) => visit(child, sup));
+    }
+
+    return visit(element, false) && seen;
   }
 
   bool _isEpubNoteref(dom.Element element) {

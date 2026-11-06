@@ -1,5 +1,90 @@
 import 'dart:convert';
 
+/// Signed baseline displacement; positive values raise the glyph. Unlike the
+/// heading length, percentages and unitless nonzero values are not accepted.
+class EpubBaselineShift {
+  final double em;
+  final double px;
+  const EpubBaselineShift({this.em = 0, this.px = 0});
+  double resolve(double base) => em * base + px;
+  EpubBaselineShift operator +(EpubBaselineShift other) =>
+      EpubBaselineShift(em: em + other.em, px: px + other.px);
+  static EpubBaselineShift fromLength(
+    EpubHeadingLength length,
+    double factor,
+  ) => EpubBaselineShift(em: length.em * factor, px: length.px * factor);
+  static EpubBaselineShift? parse(
+    String value,
+    EpubHeadingLength font,
+    EpubHeadingLength root,
+  ) {
+    final m = RegExp(r'^([+-]?\d*\.?\d+)(em|rem|px|pt)$').firstMatch(value);
+    if (m == null) return null;
+    final n = double.parse(m[1]!);
+    if (!n.isFinite) return null;
+    return switch (m[2]) {
+      'em' => fromLength(font, n),
+      'rem' => fromLength(root, n),
+      'pt' => EpubBaselineShift(px: n * 4 / 3),
+      _ => EpubBaselineShift(px: n),
+    };
+  }
+}
+
+/// Only ordinary EPUB script runs carry local size and cumulative displacement.
+/// Emphasis, links and footnote identity remain in their existing channels.
+class EpubScript {
+  final EpubHeadingLength fontSize;
+  final EpubBaselineShift shift;
+  const EpubScript({required this.fontSize, required this.shift});
+}
+
+class EpubScriptMarker {
+  static const prefix = '[[LEGADO_EPUB_SCRIPT|';
+  static const close = '[[/LEGADO_EPUB_SCRIPT]]';
+  static String encode(EpubScript style, String text) {
+    final m = RegExp(r'^(\s*)([\s\S]*?)(\s*)$').firstMatch(text)!;
+    if (m[2]!.isEmpty) return text;
+    final data = base64Url.encode(
+      utf8.encode(
+        jsonEncode([style.fontSize.toJson(), style.shift.em, style.shift.px]),
+      ),
+    );
+    return '${m[1]}$prefix$data]]${m[2]}$close${m[3]}';
+  }
+
+  static ({EpubScript style, int length})? tryParseOpen(
+    String text,
+    int offset,
+  ) {
+    if (!text.startsWith(prefix, offset)) return null;
+    final end = text.indexOf(']]', offset + prefix.length);
+    if (end < 0) return null;
+    try {
+      final data =
+          jsonDecode(
+                utf8.decode(
+                  base64Url.decode(text.substring(offset + prefix.length, end)),
+                ),
+              )
+              as List;
+      if (data.length != 3) return null;
+      final em = (data[1] as num).toDouble();
+      final px = (data[2] as num).toDouble();
+      if (!em.isFinite || !px.isFinite) return null;
+      return (
+        style: EpubScript(
+          fontSize: EpubHeadingLength.fromJson(data[0]),
+          shift: EpubBaselineShift(em: em, px: px),
+        ),
+        length: end + 2 - offset,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 /// Finite author emphasis, independent of heading sizes and spacing. Null means
 /// no author value; 400/false represent an explicit or inherited CSS normal.
 class EpubEmphasis {
@@ -61,7 +146,7 @@ class EpubEmphasisMarker {
   }
 }
 
-/// Lengths used only by EPUB headings. em is already resolved against the
+/// Nonnegative heading/script lengths. em is already resolved against the
 /// document ancestors and refers to the reader's base size; percent is a
 /// fraction of the containing width (vertical CSS margins use that width).
 class EpubHeadingLength {

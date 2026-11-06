@@ -24,12 +24,32 @@ import 'package:legado_windows/utils/path_utils.dart';
 String compact(String value) =>
     EpubContentMarker.stripForDisplay(value).replaceAll(RegExp(r'\s+'), '');
 
+String scriptComparisonText(String value) => value
+    .replaceAll(
+      RegExp(r'\[\[LEGADO_EPUB_SCRIPT\|[^\]]+\]\]|\[\[/LEGADO_EPUB_SCRIPT\]\]'),
+      '',
+    )
+    .replaceAllMapped(
+      RegExp(r'(\[\[LEGADO_EPUB_LINK\|[^|]+\|)[01](\]\])'),
+      (m) => '${m[1]}0${m[2]}',
+    );
+
+// An isolated book URL changes the extracted asset directory, never its image
+// identity. Keep the basename and dimensions while comparing cache contents.
+String stableImagePaths(String value) => value.replaceAllMapped(
+  RegExp(r'\[\[LEGADO_EPUB_IMAGE\|([^|]+)\|'),
+  (m) =>
+      '[[LEGADO_EPUB_IMAGE|${Uri.encodeComponent(p.windows.basename(Uri.decodeComponent(m[1]!)))}|',
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final root = Platform.environment['EPUB_HEADING_VALIDATION_ROOT'];
   final samplesPath = Platform.environment['EPUB_HEADING_SAMPLES_JSON'];
   final checkEmphasis =
       Platform.environment['EPUB_EMPHASIS_VALIDATION_ROOT'] != null;
+  final checkScripts =
+      Platform.environment['EPUB_SCRIPT_VALIDATION_ROOT'] != null;
   late AppDatabase db;
   late LocalBookReaderService reader;
   void inside(String path) => expect(
@@ -254,7 +274,14 @@ void main() {
             jsonDecode(await File(sample['baseline']).readAsString()) as Map;
         final before = await File(sample['before']).readAsString();
         final result = await EpubParser().parse(file);
-        if (checkEmphasis) {
+        if (checkScripts) {
+          expect(
+            stableImagePaths(scriptComparisonText(result.fullContent)),
+            stableImagePaths(scriptComparisonText(before)),
+            reason:
+                'Only script markers, inverse-link footnote flags and isolated asset paths may change',
+          );
+        } else if (checkEmphasis) {
           expect(
             result.fullContent.replaceAll(
               RegExp(
@@ -296,6 +323,23 @@ void main() {
           'sourceSha256': sample['sha256'],
           'oldLength': before.length,
           'newLength': result.fullContent.length,
+          if (checkScripts)
+            'scriptMarkerCharacters':
+                result.fullContent.length -
+                result.fullContent
+                    .replaceAll(
+                      RegExp(
+                        r'\[\[LEGADO_EPUB_SCRIPT\|[^\]]+\]\]|\[\[/LEGADO_EPUB_SCRIPT\]\]',
+                      ),
+                      '',
+                    )
+                    .length,
+          if (checkScripts)
+            'assetPathLengthDelta':
+                result.fullContent.length -
+                stableImagePaths(result.fullContent).length -
+                before.length +
+                stableImagePaths(before).length,
         };
         await File(
           p.join(root, 'evidence', 'headings-$index-after.txt'),
@@ -316,8 +360,10 @@ void main() {
           final raw = await reader.readChapterContent(result.book, c);
           expect(raw, result.fullContent.substring(c.startByte, c.endByte));
           final oldRaw = before.substring(old['start'], old['end']);
-          final oldText = compact(oldRaw),
-              newText = compact(raw),
+          final oldText = compact(
+                checkScripts ? stableImagePaths(oldRaw) : oldRaw,
+              ),
+              newText = compact(checkScripts ? stableImagePaths(raw) : raw),
               title = compact(c.title);
           // The only permitted visible-text delta is suppression of the injected
           // TOC title. Original headings formerly replaced by that title restore
@@ -343,6 +389,15 @@ void main() {
             reason:
                 'Stop on unexplained content difference: book $index chapter $i',
           );
+          if (checkScripts) {
+            expect(delta, 'same-visible-words');
+            expect(
+              EpubContentMarker.stripForDisplay(stableImagePaths(raw)),
+              EpubContentMarker.stripForDisplay(stableImagePaths(oldRaw)),
+              reason:
+                  'Visible characters and whitespace must remain byte-for-byte identical',
+            );
+          }
           for (final line in raw.split('\n')) {
             final block = EpubParagraphMarker.tryParse(line);
             if (block?.heading != null) {
@@ -447,6 +502,29 @@ void main() {
                   ),
                   text,
                 );
+                if (checkScripts) {
+                  if (line.chars.any(
+                    (c) => c.bodyFontSize != null || c.isSuperscript,
+                  )) {
+                    expect(
+                      line.bodyBaseline,
+                      isNotNull,
+                      reason:
+                          'Scripts/footnotes after br also require shared character geometry',
+                    );
+                  }
+                  final positions = line.characterLefts(
+                    650 - config.pagePaddingHorizontal * 2,
+                  );
+                  for (var n = 0; n < line.chars.length; n++) {
+                    final rect = line.characterRect(n, positions);
+                    expect(rect.top, greaterThanOrEqualTo(-1e-6));
+                    expect(
+                      rect.bottom,
+                      lessThanOrEqualTo(line.lineHeight + 1e-6),
+                    );
+                  }
+                }
               }
               if (line.titleLevel > 0 &&
                   !line.isImage &&
@@ -489,8 +567,14 @@ void main() {
                       l.titleLevel == 0 &&
                       l.chars.any((c) => c.epubEmphasis?.isEmpty == false),
                 );
+            final hasScript =
+                checkScripts &&
+                page.lines.any(
+                  (l) => l.chars.any((c) => c.bodyFontSize != null),
+                );
             if (page.lines.any((l) => l.titleLevel > 0 || l.isImage) ||
-                hasEmphasis) {
+                hasEmphasis ||
+                hasScript) {
               final png = await paint(page);
               expect(png, isNotEmpty);
               painted++;
@@ -546,6 +630,107 @@ void main() {
           });
         }
         final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+        final scriptSamples = <Map<String, Object?>>[];
+        if (checkScripts) {
+          final examples = [
+            [
+              (
+                'OEBPS/Text/part0010.xhtml',
+                'sup.calibre10',
+                '42',
+                '1.4×242',
+                5,
+                2,
+              ),
+            ],
+            [('text/part0067.html', 'sub.calibre5', '2', 'CO2', 2, 1)],
+            <(String, String, String, String, int, int)>[],
+            [
+              (
+                'EPUB/xhtml/Section0001_0011.xhtml',
+                'sup.calibre91',
+                '2',
+                '180m2',
+                4,
+                1,
+              ),
+              (
+                'EPUB/xhtml/Section0001_0012.xhtml',
+                'sub.calibre96',
+                '[',
+                '参考文献[1]',
+                4,
+                3,
+              ),
+            ],
+          ][index];
+          expect(
+            bodyChars.where((c) => c.bodyFontSize != null).length,
+            [11, 2, 0, 4][index],
+          );
+          final notePattern = RegExp(r'\[\[LEGADO_EPUB_LINK\|[^|]+\|1\]\]');
+          final newNotes = notePattern.allMatches(result.fullContent).length;
+          final oldNotes = notePattern.allMatches(before).length;
+          expect(newNotes - oldNotes, [66, 4, 0, 0][index]);
+          evidence['footnoteFlagsAdded'] = newNotes - oldNotes;
+          evidence['scriptCharacters'] = bodyChars
+              .where((c) => c.bodyFontSize != null)
+              .length;
+          for (final ex in examples) {
+            final entry = archive.findFile(ex.$1)!;
+            final doc = EpubDocumentContext(
+              entry.name,
+              utf8.decode(entry.readBytes()!),
+            );
+            final element = doc.document
+                .querySelectorAll(ex.$2)
+                .firstWhere((e) => e.text == ex.$3);
+            final style = EpubStyleResolver(
+              doc,
+              archive,
+            ).computedStyleFor(element).script!;
+            TextPage? found;
+            List<TextChar>? matched;
+            for (final page in allPages.expand((v) => v)) {
+              final chars = page.lines
+                  .where((l) => !l.isTitle && !l.isImage)
+                  .expand((l) => l.chars)
+                  .toList();
+              final text = chars.map((c) => c.char).join();
+              final at = text.indexOf(ex.$4);
+              if (at < 0) continue;
+              final run = chars.sublist(at + ex.$5, at + ex.$5 + ex.$6);
+              if (run.any((c) => c.bodyFontSize == null)) continue;
+              for (final c in run) {
+                expect(
+                  c.bodyFontSize,
+                  closeTo(style.fontSize.resolve(config.fontSize), 1e-6),
+                );
+                expect(
+                  c.baselineShift,
+                  closeTo(style.shift.resolve(config.fontSize), 1e-6),
+                );
+                expect(c.isSuperscript, isFalse);
+              }
+              found = page;
+              matched = run;
+              break;
+            }
+            expect(found, isNotNull, reason: ex.$4);
+            final png = 'script-$index-${scriptSamples.length}.png';
+            await File(
+              p.join(root, 'evidence', png),
+            ).writeAsBytes(await paint(found!));
+            scriptSamples.add({
+              'document': ex.$1,
+              'selector': ex.$2,
+              'text': ex.$4,
+              'fontSize': matched!.first.bodyFontSize,
+              'shift': matched.first.baselineShift,
+              'png': png,
+            });
+          }
+        }
         final sourceHeadings = <Map<String, Object?>>[];
         for (final entry in archive.files.where(
           (e) =>
@@ -874,6 +1059,7 @@ void main() {
           'linksPassed': linked,
           'displaySpansPassed': displaySpans,
           'displayAnchorsPassed': displayAnchors,
+          if (checkScripts) 'scriptSamples': scriptSamples,
         });
         expect(sourceHeadings.length, [78, 96, 182, 162][index]);
         await output.writeAsString(jsonEncode(evidence));

@@ -21,6 +21,10 @@ class EpubComputedStyle {
   final EpubHeadingLength headingMarginTop;
   final EpubHeadingLength headingMarginBottom;
   final EpubEmphasis emphasis;
+  final EpubScript? script;
+  final String verticalAlign;
+  final EpubBaselineShift localShift;
+  final bool inHeading;
 
   const EpubComputedStyle(
     this.textAlign,
@@ -32,6 +36,10 @@ class EpubComputedStyle {
     this.headingMarginTop = const EpubHeadingLength(),
     this.headingMarginBottom = const EpubHeadingLength(),
     this.emphasis = const EpubEmphasis(),
+    this.script,
+    this.verticalAlign = 'baseline',
+    this.localShift = const EpubBaselineShift(),
+    this.inHeading = false,
   });
 
   String get markerAlignment => switch (textAlign) {
@@ -394,6 +402,26 @@ class EpubStyleResolver {
             _diagnose('unsupported-display: ${declaration.source}: $value');
             return;
           }
+        } else if (property == 'vertical-align') {
+          if (!const {
+                'super',
+                'sub',
+                'baseline',
+                'inherit',
+                'initial',
+                'unset',
+              }.contains(value) &&
+              EpubBaselineShift.parse(
+                    value,
+                    const EpubHeadingLength(em: 1),
+                    const EpubHeadingLength(em: 1),
+                  ) ==
+                  null) {
+            _diagnose(
+              'unsupported-vertical-align: ${declaration.source}: $value',
+            );
+            return;
+          }
         } else if (property == 'font-style') {
           if (!const {
             'normal',
@@ -494,6 +522,7 @@ class EpubStyleResolver {
       final tag = element.localName ?? '';
       final heading = RegExp(r'^h([1-6])$').firstMatch(tag);
       final level = heading == null ? 0 : int.parse(heading[1]!);
+      final inHeading = level > 0 || inherited.inHeading;
       final parentType = inherited.headingTypography;
       final root = context.document.documentElement;
       final rootFont = identical(element, root) || root == null
@@ -506,6 +535,11 @@ class EpubStyleResolver {
         size = const EpubHeadingLength(em: 1);
       } else if (sizeValue == null && level > 0) {
         size = size.scaled(const [2.0, 1.5, 1.17, 1.0, .83, .67][level - 1]);
+      } else if (sizeValue == null &&
+          !inHeading &&
+          (tag == 'sup' || tag == 'sub')) {
+        // Semantic fallback only: explicit/inherited CSS sizes are not shrunk twice.
+        size = size.scaled(.75);
       } else if (sizeValue != null &&
           sizeValue != 'inherit' &&
           sizeValue != 'unset') {
@@ -530,6 +564,44 @@ class EpubStyleResolver {
                 rootFont: rootFont,
               )!;
       }
+      final vertical = switch (author('vertical-align')) {
+        'inherit' => inherited.verticalAlign,
+        'initial' || 'unset' => 'baseline',
+        null =>
+          tag == 'sup'
+              ? 'super'
+              : tag == 'sub'
+              ? 'sub'
+              : 'baseline',
+        final String v => v,
+      };
+      final ownShift =
+          author('vertical-align') == 'inherit' &&
+              vertical != 'super' &&
+              vertical != 'sub'
+          ? inherited.localShift
+          : switch (vertical) {
+              'super' => EpubBaselineShift.fromLength(parentType.fontSize, .35),
+              'sub' => EpubBaselineShift.fromLength(parentType.fontSize, -.2),
+              _ =>
+                EpubBaselineShift.parse(vertical, size, rootFont) ??
+                    const EpubBaselineShift(),
+            };
+      final script =
+          inHeading ||
+              (inherited.script == null &&
+                  (isBlock || vertical == 'baseline') &&
+                  tag != 'sup' &&
+                  tag != 'sub')
+          ? null
+          : EpubScript(
+              fontSize: size,
+              shift:
+                  (isBlock
+                      ? const EpubBaselineShift()
+                      : inherited.script?.shift ?? const EpubBaselineShift()) +
+                  (isBlock ? const EpubBaselineShift() : ownShift),
+            );
       final weightValue = author('font-weight');
       final weight = switch (weightValue) {
         'normal' || 'initial' => 400,
@@ -620,6 +692,10 @@ class EpubStyleResolver {
           lineHeight: lineHeight,
         ),
         emphasis: EpubEmphasis(weight: authorWeight, italic: italic),
+        script: script,
+        verticalAlign: vertical,
+        localShift: ownShift,
+        inHeading: inHeading,
         headingMarginTop: margin('margin-top', inherited.headingMarginTop),
         headingMarginBottom: margin(
           'margin-bottom',
@@ -683,6 +759,7 @@ class _Declaration {
       (const {
                 'font-size',
                 'font-weight',
+                'vertical-align',
                 'line-height',
                 'margin',
                 'margin-top',

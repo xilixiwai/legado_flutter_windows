@@ -15,6 +15,7 @@ class StyledSegment {
   final bool isSuperscript;
   final EpubHeadingTypography? headingTypography;
   final EpubEmphasis? emphasis;
+  final EpubScript? script;
   const StyledSegment({
     required this.text,
     this.isBold = false,
@@ -23,6 +24,7 @@ class StyledSegment {
     this.isSuperscript = false,
     this.headingTypography,
     this.emphasis,
+    this.script,
   });
 }
 
@@ -94,6 +96,7 @@ StyledSegment _copySegmentWithText(StyledSegment segment, String text) {
     isSuperscript: segment.isSuperscript,
     headingTypography: segment.headingTypography,
     emphasis: segment.emphasis,
+    script: segment.script,
   );
 }
 
@@ -115,6 +118,27 @@ List<StyledSegment> parseStyledContent(
   }
 
   while (i < content.length) {
+    final script = EpubScriptMarker.tryParseOpen(content, i);
+    if (script != null) {
+      final end = content.indexOf(EpubScriptMarker.close, i + script.length);
+      if (end >= 0) {
+        flush();
+        for (final child in parseStyledContent(
+          content.substring(i + script.length, end),
+          headingRunsOnly: true,
+        )) {
+          segments.add(
+            StyledSegment(
+              text: child.text,
+              emphasis: child.emphasis,
+              script: script.style,
+            ),
+          );
+        }
+        i = end + EpubScriptMarker.close.length;
+        continue;
+      }
+    }
     final emphasis = EpubEmphasisMarker.tryParseOpen(content, i);
     if (emphasis != null) {
       final end = content.indexOf(
@@ -167,6 +191,7 @@ List<StyledSegment> parseStyledContent(
               isItalic: child.isItalic,
               headingTypography: child.headingTypography,
               emphasis: child.emphasis,
+              script: child.script,
               linkTarget: link.target,
               isSuperscript: link.superscript,
             ),
@@ -609,7 +634,7 @@ class PageProvider {
           startOffset: textOffset,
           isEpubStyled:
               marker != null ||
-              _hasEmphasis(textOffset, textOffset + trimmed.length),
+              _hasInlineGeometry(textOffset, textOffset + trimmed.length),
           anchorIds: {...pendingAnchorIds, ...lineAnchorIds},
         ),
       );
@@ -750,7 +775,9 @@ class PageProvider {
           ? null
           : style.headingTypography ?? blockType;
       final baseFontSize =
-          headingType?.fontSize.resolve(config.fontSize) ?? fontSize;
+          headingType?.fontSize.resolve(config.fontSize) ??
+          style.script?.fontSize.resolve(config.fontSize) ??
+          fontSize;
       final charFontSize = style.isSuperscript
           ? baseFontSize * 0.72
           : baseFontSize;
@@ -857,6 +884,12 @@ class PageProvider {
           height: metrics?.height ?? charFontSize,
           epubEmphasis: emphasis,
           bodyBaseline: preciseBody ? metrics?.baseline : null,
+          bodyFontSize: preciseBody && style.script != null
+              ? charFontSize
+              : null,
+          baselineShift: preciseBody
+              ? style.script?.shift.resolve(config.fontSize) ?? 0
+              : 0,
           glyphWidth: preciseBody ? metrics?.width : null,
           headingFontSize: headingType == null ? null : charFontSize,
           headingWeight: headingType?.weight,
@@ -1002,11 +1035,31 @@ class PageProvider {
 
     double? bodyBaseline;
     if (heading == null && isEpubStyled) {
+      // Keep the existing bubble's size and position relative to body text,
+      // but reserve its actual vertical extent inside the line and hit region.
+      final unshiftedBaseline = chars.fold<double>(
+        0,
+        (v, c) => (c.bodyBaseline ?? 0) > v ? c.bodyBaseline! : v,
+      );
+      chars = chars
+          .map(
+            (c) => c.isSuperscript && c.isLink
+                ? c.copyWith(
+                    baselineShift:
+                        unshiftedBaseline -
+                        (c.bodyBaseline ?? 0) +
+                        fontSize * .12,
+                  )
+                : c,
+          )
+          .toList();
       var ascent = 0.0, descent = 0.0;
       for (final c in chars) {
-        final a = c.bodyBaseline ?? 0;
+        final padding = c.isSuperscript && c.isLink ? 1.5 : 0.0;
+        final a = (c.bodyBaseline ?? 0) + c.baselineShift + padding;
         if (a > ascent) ascent = a;
-        if (c.height - a > descent) descent = c.height - a;
+        final d = c.height - (c.bodyBaseline ?? 0) - c.baselineShift + padding;
+        if (d > descent) descent = d;
       }
       if (ascent + descent > lineHeight) lineHeight = ascent + descent;
       bodyBaseline = ascent;
@@ -1079,12 +1132,17 @@ class PageProvider {
         : const StyledSegment(text: '');
   }
 
-  bool _hasEmphasis(int start, int end) {
+  bool _hasInlineGeometry(int start, int end) {
     var offset = 0;
     for (final segment in _currentStyledSegments ?? const <StyledSegment>[]) {
       final next = offset + segment.text.length;
       if (offset >= end) break;
-      if (next > start && segment.emphasis != null) return true;
+      if (next > start &&
+          (segment.emphasis != null ||
+              segment.script != null ||
+              segment.isSuperscript && segment.linkTarget != null)) {
+        return true;
+      }
       offset = next;
     }
     return false;

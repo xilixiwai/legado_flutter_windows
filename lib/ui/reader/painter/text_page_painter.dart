@@ -266,12 +266,6 @@ class TextPagePainter extends CustomPainter {
         }
       }
       for (var i = 0; i < line.chars.length; i++) {
-        final char = line.chars[i];
-        final charY = line.bodyBaseline != null && char.isSuperscript
-            ? y - config.fontSize * .12
-            : y +
-                  (line.bodyBaseline ?? line.headingBaseline) -
-                  (char.bodyBaseline ?? char.headingBaseline);
         final selected =
             selectionColor != null &&
             _isLineInSelection(lineIndex) &&
@@ -279,12 +273,7 @@ class TextPagePainter extends CustomPainter {
             i < selection.$2;
         if (selected || matches.contains(i)) {
           canvas.drawRect(
-            Rect.fromLTWH(
-              x + positions[i],
-              charY,
-              line.characterRight(i, positions) - positions[i],
-              char.height,
-            ),
+            line.characterRect(i, positions).shift(Offset(x, y)),
             Paint()
               ..color = selected
                   ? selectionColor!
@@ -295,10 +284,7 @@ class TextPagePainter extends CustomPainter {
       // Highlight every character before drawing grouped footnote bubbles.
       for (var i = 0; i < line.chars.length; i++) {
         final char = line.chars[i];
-        final charY =
-            y +
-            (line.bodyBaseline ?? line.headingBaseline) -
-            (char.bodyBaseline ?? char.headingBaseline);
+        final charY = y + line.characterTop(char);
         if (char.isLink && char.isSuperscript) {
           final start = i;
           while (i + 1 < line.chars.length &&
@@ -315,7 +301,7 @@ class TextPagePainter extends CustomPainter {
               width: chars.fold(0.0, (sum, c) => sum + c.width),
             ),
             x + positions[start],
-            line.bodyBaseline == null ? charY : y,
+            charY,
             char.headingFontSize == null
                 ? config.fontSize
                 : char.headingFontSize! / .72,
@@ -570,6 +556,7 @@ class TextPagePainter extends CustomPainter {
         style: TextStyle(
           fontSize:
               style.headingFontSize ??
+              style.bodyFontSize ??
               (style.isSuperscript ? fontSize * 0.72 : fontSize),
           color: style.isLink
               ? const Color(0xFFFF6B22)
@@ -626,7 +613,7 @@ class TextPagePainter extends CustomPainter {
       final markerWidth =
           run.width - superscriptLinkLeadingGap - superscriptLinkTrailingGap;
       final markerHeight = glyphHeight + 2;
-      final drawY = y - fontSize * .12;
+      final drawY = y;
       final center = Offset(
         startX + superscriptLinkLeadingGap + markerWidth / 2,
         drawY + glyphHeight / 2,

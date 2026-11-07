@@ -1,0 +1,8 @@
+{
+  "derivedCacheSha256": "83f3d7754191028e94d0a493d0cef9cef21a599fc5f3d19b89a247a6e0997ee5",
+  "matchesPreservedOriginalCache": true,
+  "fullHitTupleEquality": true,
+  "hits": 12000,
+  "fullHitSha256": "6536b29e7d732588aacdd97ab2910b551c3f4713f7392ee5e4478f6fa713e157",
+  "note": "New untimed replay, not a retroactive equality assertion about the historical run. ZIP timestamp may differ; normalized cache bytes exactly match."
+}

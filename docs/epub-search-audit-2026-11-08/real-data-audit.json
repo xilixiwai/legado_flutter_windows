@@ -1,0 +1,1297 @@
+[
+  {
+    "bookId": 0,
+    "title": "大数据时代：生活、工作与思维的大变革",
+    "sourceSha256": "98fb6c011cb114a0dfd5910276322f4b982cca55490e05c333756832531d8799",
+    "epubBytes": 608203,
+    "sourceSpineItems": 27,
+    "sourceHtmlDocuments": 27,
+    "parsedChapters": 26,
+    "imageCount": 7,
+    "cacheBytes": 907242,
+    "cacheCharsUtf16": 624044,
+    "searchableCharsExcludingInvisiblePadding": 172642,
+    "chapterLengthUtf16": {
+      "n": 26,
+      "min": 5,
+      "median": 2734.5,
+      "p95": 20176,
+      "max": 21655,
+      "sum": 172642
+    },
+    "sourceParagraphLengthUnicodeCodepoints": {
+      "n": 1264,
+      "min": 4,
+      "median": 135.0,
+      "p95": 285,
+      "max": 462,
+      "sum": 170159
+    },
+    "sourceHeadingCount": 78,
+    "sourceParagraphRaw": {
+      "items": 1264,
+      "distinct": 1149,
+      "extraCopies": 115,
+      "extraCopyRate": 0.09098101265822785,
+      "itemsInRepeatedGroups": 145,
+      "repeatedGroupParticipationRate": 0.11471518987341772,
+      "repeatedGroups": [
+        {
+          "sha256": "5583186feee8bfc8ba01a6a28d632c27e7d896d996c2a55e435b25d5256f9c98",
+          "count": 7
+        },
+        {
+          "sha256": "846f872985b9361c046cc024e59a97fe060786064719d443191ff61bb32ce363",
+          "count": 2
+        },
+        {
+          "sha256": "49ba85be9f3f30cb0bbd70502e263579d5c65244383edfa25cda3aebdc47df64",
+          "count": 14
+        },
+        {
+          "sha256": "40b457a219e6d3fd48d28a2fc5ef56296f5b450ec4166a806e5b284c7f0c9747",
+          "count": 40
+        },
+        {
+          "sha256": "18d1df668d76abf7a4f2a4a2f1e9d5040e686f0f75ff0d9f92fe23b86b898a5d",
+          "count": 32
+        },
+        {
+          "sha256": "c2e21c3eac1c8d173d683f06e7035c5ae110dd17dd8cf1c20114088f63cd8a6d",
+          "count": 2
+        },
+        {
+          "sha256": "895c53e1f9482334a55b22b87899db139f739cf03796600054b8655fb6b04d41",
+          "count": 2
+        },
+        {
+          "sha256": "2543598b5d3ba945a9731ea11df1b757168fc1f11df5de03a99d2d68755abe94",
+          "count": 2
+        },
+        {
+          "sha256": "156e5b1bb081d8b3f563ca1735ca50c6115e3aebbe8c9d222b8efe75670c6ec6",
+          "count": 2
+        },
+        {
+          "sha256": "a841ba419ae8f69414a11ac6e75b9c84b4751d5455a30fcf7b6eba10d31103b9",
+          "count": 2
+        },
+        {
+          "sha256": "84705378417620e768fbb409d452976e9f2d2ef839809b3af931ebcc5e790a27",
+          "count": 2
+        },
+        {
+          "sha256": "b44fad7365ecc1de78877da507fe7370ae01b8837f4b5e734b69c84a679f6393",
+          "count": 2
+        },
+        {
+          "sha256": "c113e61c85d67a8eb6d1746ab25a4b39da41112b0c1f56c2f020b93042f6e88a",
+          "count": 2
+        },
+        {
+          "sha256": "d3f6892178f4bd6b74acf6be535e0c12501a5238cc3b0ff9ce9f8eb4cd4e0bdb",
+          "count": 2
+        },
+        {
+          "sha256": "87dd7d5440c1df8a54a83ba5bd83a14dac9583460332cb671d3109f1db8e0ee7",
+          "count": 2
+        },
+        {
+          "sha256": "307a15aa26d8c544a5c0f9d4418a570c703d6a40a237c41b30d96ffa7f0447c5",
+          "count": 2
+        },
+        {
+          "sha256": "0fc411a96ee8a13c0b04ac47d49d4a8f92dde0c5ba01fc6176fcaebff48ccda2",
+          "count": 2
+        },
+        {
+          "sha256": "f2cc99d0939ead25efcccf9ad5bf6e473324d44409c4066de128e358a4fa1ee6",
+          "count": 2
+        },
+        {
+          "sha256": "fc87893dcf7b267b8b85841e3ac2102c854ae69b3e4e83bec2b600afebd54b11",
+          "count": 2
+        },
+        {
+          "sha256": "cdbddac33e9452dcf61703b0eee05697c4ee1a73d1ba9f9e4a626d7df5edd2f6",
+          "count": 2
+        },
+        {
+          "sha256": "1b7b49bd041a691a8eab7aff2aed8c87254371f5cbb03a313e552d360e2224ba",
+          "count": 2
+        },
+        {
+          "sha256": "f8075c01c91ea252a5a43b2b18804a33e846208bfa4695e50ddfc24a94ad49e5",
+          "count": 2
+        },
+        {
+          "sha256": "3889f9019aea60e295bafd755404aedb95db2aa36370d712dd7711e2e50802d6",
+          "count": 2
+        },
+        {
+          "sha256": "c8a042a1e92395702acc89761e7e72c8c955c6b877e6e980cd83593ec0d4379f",
+          "count": 2
+        },
+        {
+          "sha256": "1c2b1185723c98f7804c621a147b359bd9e0568b64815abbecf05f550858db93",
+          "count": 2
+        },
+        {
+          "sha256": "7f3da5e47b4eaae37d8fa8d94601a72833f3f4fc37f111263ce92f5e9bccbbe6",
+          "count": 2
+        },
+        {
+          "sha256": "47ca4688b5666f0319be7592a3d567029812cb3390c2e29bea7fbc932d1386bf",
+          "count": 2
+        },
+        {
+          "sha256": "042d66d6273e9bf89f4189f4f464e0bd977048f4a9aa1c966dba8a7f5cb331c8",
+          "count": 2
+        },
+        {
+          "sha256": "2a85d3afa673b150bfadee4afaf3630163c1f5fce4777425bf00b5690b7c7906",
+          "count": 2
+        },
+        {
+          "sha256": "c03fe0aab3b21a6e9765263a8b76b8c3d8d126b11c142e10bb38fc13f1c2eae7",
+          "count": 2
+        }
+      ]
+    },
+    "sourceParagraphNormalized": {
+      "items": 1264,
+      "distinct": 1149,
+      "extraCopies": 115,
+      "extraCopyRate": 0.09098101265822785,
+      "itemsInRepeatedGroups": 145,
+      "repeatedGroupParticipationRate": 0.11471518987341772,
+      "repeatedGroups": [
+        {
+          "sha256": "5583186feee8bfc8ba01a6a28d632c27e7d896d996c2a55e435b25d5256f9c98",
+          "count": 7
+        },
+        {
+          "sha256": "846f872985b9361c046cc024e59a97fe060786064719d443191ff61bb32ce363",
+          "count": 2
+        },
+        {
+          "sha256": "49ba85be9f3f30cb0bbd70502e263579d5c65244383edfa25cda3aebdc47df64",
+          "count": 14
+        },
+        {
+          "sha256": "40b457a219e6d3fd48d28a2fc5ef56296f5b450ec4166a806e5b284c7f0c9747",
+          "count": 40
+        },
+        {
+          "sha256": "18d1df668d76abf7a4f2a4a2f1e9d5040e686f0f75ff0d9f92fe23b86b898a5d",
+          "count": 32
+        },
+        {
+          "sha256": "c2e21c3eac1c8d173d683f06e7035c5ae110dd17dd8cf1c20114088f63cd8a6d",
+          "count": 2
+        },
+        {
+          "sha256": "895c53e1f9482334a55b22b87899db139f739cf03796600054b8655fb6b04d41",
+          "count": 2
+        },
+        {
+          "sha256": "2543598b5d3ba945a9731ea11df1b757168fc1f11df5de03a99d2d68755abe94",
+          "count": 2
+        },
+        {
+          "sha256": "156e5b1bb081d8b3f563ca1735ca50c6115e3aebbe8c9d222b8efe75670c6ec6",
+          "count": 2
+        },
+        {
+          "sha256": "a841ba419ae8f69414a11ac6e75b9c84b4751d5455a30fcf7b6eba10d31103b9",
+          "count": 2
+        },
+        {
+          "sha256": "84705378417620e768fbb409d452976e9f2d2ef839809b3af931ebcc5e790a27",
+          "count": 2
+        },
+        {
+          "sha256": "b44fad7365ecc1de78877da507fe7370ae01b8837f4b5e734b69c84a679f6393",
+          "count": 2
+        },
+        {
+          "sha256": "c113e61c85d67a8eb6d1746ab25a4b39da41112b0c1f56c2f020b93042f6e88a",
+          "count": 2
+        },
+        {
+          "sha256": "d3f6892178f4bd6b74acf6be535e0c12501a5238cc3b0ff9ce9f8eb4cd4e0bdb",
+          "count": 2
+        },
+        {
+          "sha256": "87dd7d5440c1df8a54a83ba5bd83a14dac9583460332cb671d3109f1db8e0ee7",
+          "count": 2
+        },
+        {
+          "sha256": "307a15aa26d8c544a5c0f9d4418a570c703d6a40a237c41b30d96ffa7f0447c5",
+          "count": 2
+        },
+        {
+          "sha256": "0fc411a96ee8a13c0b04ac47d49d4a8f92dde0c5ba01fc6176fcaebff48ccda2",
+          "count": 2
+        },
+        {
+          "sha256": "f2cc99d0939ead25efcccf9ad5bf6e473324d44409c4066de128e358a4fa1ee6",
+          "count": 2
+        },
+        {
+          "sha256": "fc87893dcf7b267b8b85841e3ac2102c854ae69b3e4e83bec2b600afebd54b11",
+          "count": 2
+        },
+        {
+          "sha256": "cdbddac33e9452dcf61703b0eee05697c4ee1a73d1ba9f9e4a626d7df5edd2f6",
+          "count": 2
+        },
+        {
+          "sha256": "1b7b49bd041a691a8eab7aff2aed8c87254371f5cbb03a313e552d360e2224ba",
+          "count": 2
+        },
+        {
+          "sha256": "f8075c01c91ea252a5a43b2b18804a33e846208bfa4695e50ddfc24a94ad49e5",
+          "count": 2
+        },
+        {
+          "sha256": "3889f9019aea60e295bafd755404aedb95db2aa36370d712dd7711e2e50802d6",
+          "count": 2
+        },
+        {
+          "sha256": "c8a042a1e92395702acc89761e7e72c8c955c6b877e6e980cd83593ec0d4379f",
+          "count": 2
+        },
+        {
+          "sha256": "1c2b1185723c98f7804c621a147b359bd9e0568b64815abbecf05f550858db93",
+          "count": 2
+        },
+        {
+          "sha256": "7f3da5e47b4eaae37d8fa8d94601a72833f3f4fc37f111263ce92f5e9bccbbe6",
+          "count": 2
+        },
+        {
+          "sha256": "47ca4688b5666f0319be7592a3d567029812cb3390c2e29bea7fbc932d1386bf",
+          "count": 2
+        },
+        {
+          "sha256": "042d66d6273e9bf89f4189f4f464e0bd977048f4a9aa1c966dba8a7f5cb331c8",
+          "count": 2
+        },
+        {
+          "sha256": "2a85d3afa673b150bfadee4afaf3630163c1f5fce4777425bf00b5690b7c7906",
+          "count": 2
+        },
+        {
+          "sha256": "c03fe0aab3b21a6e9765263a8b76b8c3d8d126b11c142e10bb38fc13f1c2eae7",
+          "count": 2
+        }
+      ]
+    },
+    "sourceParagraphNearExcludingExact": {
+      "method": "case-sensitive normalized character 5-gram set Jaccard >=0.90; length >=30; excludes exact-normalized duplicates",
+      "eligibleUniqueParagraphs": 1010,
+      "candidatePairsTested": 0,
+      "nearDistinctPairs": 0,
+      "paragraphOccurrencesInNearPairs": 0,
+      "rateOfAllParagraphOccurrences": 0.0,
+      "pairs": []
+    },
+    "projectedChaptersRaw": {
+      "items": 26,
+      "distinct": 26,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "projectedChaptersNormalized": {
+      "items": 26,
+      "distinct": 26,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "chapterSimilarity": {
+      "method": "all chapter pairs; normalized character 5-gram multiset Dice=2*sum(min(countA,countB))/(gramsA+gramsB)",
+      "distribution": {
+        "n": 325,
+        "min": 0.0,
+        "median": 0.003244339303818858,
+        "p95": 0.01750169470635361,
+        "max": 0.057692307692307696,
+        "sum": 1.850816214988998
+      },
+      "pairsAtLeast90Percent": 0,
+      "shareAtLeast90Percent": 0.0
+    },
+    "chapterHashes": [
+      "79c5af2510bf4f86df67e73dab386d4a673a8934674f079df054724c58cd5f8a",
+      "3519b3391e602c4f04a4be9d8790ea90842d24137d736266922d39aab01be373",
+      "30ebb711122298a73f77664769fa09d09adb2a8f0eead54c8b481585d2f3b2ff",
+      "28c012b316fc19efa6a57add94b1b25c24aeb06f902c358fef27cd225df69334",
+      "15416dbca6698390f1bb1081a5975ca482d2a26da709263052cc086672263d9f",
+      "1f5a32bd6fa69606c4c51338d61b2011d642f24ce00fedd4024be6bf89eae661",
+      "fea5437e4ddd09ac9fd8d5c1b3d39a8115ba6ca6d17143b2a87af676b35ecab5",
+      "2d2e8ed18fea82de309c58aa0b973945c1ce84b950a2d45712561f7b7e9fd8f2",
+      "b8ee9f0b6dcf5aa2ffbc38bbf4d79549dabc176fc96afc149a5380eaf00902c3",
+      "07fc43ffeee41349ad845fd499c69c5c202f5054185def44a3ad19ce1e38d892",
+      "47ec18a713071830c4f2fa6e12c6e2031da809572e398974802f168cb6bce236",
+      "47d7c7764cfba2045bb8abcf9b215dd20905f9f6508c326aef063d3d61f517ed",
+      "0099cb0d1a3ec0e5558c123d2a0780a982a5a1bc67d02c0e60d74d3ceff8ee78",
+      "ac0f3971d85ba1b2a6055c89a75abf3af44330f6bd3cf376e81afb4f3a461ad2",
+      "40d9ad6ad83581e6b0e27adb5b5879be2d6a3579ef9baaa93262a8227a587a0b",
+      "01b5415d0d02069c5e3b3e6e9f3e958584562e15a53f277565e0c15e7cfac2ab",
+      "19921ebe1ac5ea2d958999ee26b96ad5ce5482fe80823c5218b2bfabea7d3e67",
+      "057540faa087b16876ae5c41b2daef4a0c29f22a3871ff41fa2a8493a457d0b4",
+      "910eb4c4e762a4f3f2158ca946c13ed47bd6719628b10148309fe45ad539ae3b",
+      "488f8d36cd9932a6c6852749b27587c6837af0977f490ce206b33b83ad81f719",
+      "091af53738b28b79a006b2b697833579dd8131359c812e81b32205b2ca8a8803",
+      "30109b5420e0a11f2e649043172f3fd3addc6d3b4616b1f80cde9f799c434428",
+      "57dcf7be0248fad5061ccafb979fbb38ec8343c567fac517f5c9fde7f653bc9d",
+      "44d8e61b5043e8c87bd815f75475386d959570fdba907b70b70c0ea6c2b06077",
+      "92a4e5d0059de2e315a8d10bde13f9f0e13872f3f8499db49f680baebc5edfaf",
+      "1746bd96d236aaff66f126ae56597bd8fa6da40bf55b59e3f0c17adf85830824"
+    ]
+  },
+  {
+    "bookId": 1,
+    "title": "框架思维（埃隆·马斯克、查理·芒格推崇的思维模式……真正的高手，都是框架思维者，提升能力，实现“人生开挂”）",
+    "sourceSha256": "8e91ab975669a625f69facebdb30fd2ed98b4379759e1e8823897785f27a2ab4",
+    "epubBytes": 394089,
+    "sourceSpineItems": 70,
+    "sourceHtmlDocuments": 70,
+    "parsedChapters": 70,
+    "imageCount": 1,
+    "cacheBytes": 976865,
+    "cacheCharsUtf16": 671118,
+    "searchableCharsExcludingInvisiblePadding": 193225,
+    "chapterLengthUtf16": {
+      "n": 70,
+      "min": 4,
+      "median": 2076.0,
+      "p95": 4356,
+      "max": 49008,
+      "sum": 193225
+    },
+    "sourceParagraphLengthUnicodeCodepoints": {
+      "n": 1246,
+      "min": 4,
+      "median": 144.0,
+      "p95": 314,
+      "max": 905,
+      "sum": 190450
+    },
+    "sourceHeadingCount": 96,
+    "sourceParagraphRaw": {
+      "items": 1246,
+      "distinct": 1246,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "sourceParagraphNormalized": {
+      "items": 1246,
+      "distinct": 1246,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "sourceParagraphNearExcludingExact": {
+      "method": "case-sensitive normalized character 5-gram set Jaccard >=0.90; length >=30; excludes exact-normalized duplicates",
+      "eligibleUniqueParagraphs": 1166,
+      "candidatePairsTested": 0,
+      "nearDistinctPairs": 0,
+      "paragraphOccurrencesInNearPairs": 0,
+      "rateOfAllParagraphOccurrences": 0.0,
+      "pairs": []
+    },
+    "projectedChaptersRaw": {
+      "items": 70,
+      "distinct": 70,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "projectedChaptersNormalized": {
+      "items": 70,
+      "distinct": 70,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "chapterSimilarity": {
+      "method": "all chapter pairs; normalized character 5-gram multiset Dice=2*sum(min(countA,countB))/(gramsA+gramsB)",
+      "distribution": {
+        "n": 2415,
+        "min": 0.0,
+        "median": 0.0023378141437755697,
+        "p95": 0.008888888888888889,
+        "max": 0.07478923035082947,
+        "sum": 7.565488252872816
+      },
+      "pairsAtLeast90Percent": 0,
+      "shareAtLeast90Percent": 0.0
+    },
+    "chapterHashes": [
+      "50ea1a79dae804d730ff15ae108ad9e9e625f2110f9317ddbe1d94e65f0501db",
+      "5d239848a4633ab526058205e358ae4a65fdb44ac4cee3e36be97652940a4c33",
+      "98e165620242d536b7e5a855b4f5ec1bb9bb3fbd02c12139e3270db719cba26e",
+      "d7a8f2b09d60a39570a5f68fd66dc4b64d93c9bfddfc4af1f7d5c07f827ff2ef",
+      "25768e03aabe6f2ed5045e60c720db8136a7be7332dae4ce777b07d013b74282",
+      "fc0b6487c8c879a37bcd3e85e63481705bf7bc327e0821cf562dcd6d5b00da5b",
+      "6dcd30edbfb45992b50d5b681e1b3021bf68622663e96edf94ba943f730cbba8",
+      "73a7d4990528d15385a1f9e5f4eeb2bee22e75f080f61260e4d89a0b856f3235",
+      "dfcc2cd4ecc9488d3bee61d2f48bc1967c437856d775466cf16651cbac3381f2",
+      "5d736805d59906628a3a53d20b14ea526dde57d35384dcdacdf350e3371fc007",
+      "33cca5281f07f544d3e17a90de6b1b477f158506ebadef93c44527344f82e791",
+      "7d27ad9f5b839193894b28b055654a19544cec3e087a41cac09d638db4a8fbea",
+      "829d403c80aba3f5efc096fa12bf7cbf29b46ffb526076a9c9caaf9129c04350",
+      "f0366b887ca1ec710eec88da258970b2f06a1d8709931f5cf6f73b78385af214",
+      "ef728358dd455d229eab18c39674df733402bb4f8e582db4deaaffd33994690c",
+      "53cfb27e4b48be86ce943b99c9a73bea5dec931888f01fd40a4bd2368d1c7a2d",
+      "48348ebe3e29449711e7d4d40d65beb53fc0de3fee7a017abe4f9c7305380426",
+      "2482b4add41a9a1c085463fb56346c50ec1d7583ea7f9df318eceeb3d6fcd9d0",
+      "1e4de24d0a43233330e3eeff6ded70bbfe98ed11f0f88fec681d2de495882ed6",
+      "f238c2fd62e850d1fabeaef38872268f2969c2c19b492ddf6fcda2067a94f4c3",
+      "69559052c7df186e52474d44b103a0da41a3a719d199efccab6b5baab69c98e8",
+      "c8cd265b4248e0295d9f873088c3c334e827c9fc849f5943bdbcfb662e7e58f6",
+      "ad56b2763b42c4c1cdf38fa5691cee4820d7b1ac4799b983c7504cd49d43e1be",
+      "d8771f6d82f1be37dfe6a8c3f16198e28b7e20e03a34c23525821bf3c0ab235e",
+      "9a6193ea4236bd4f7fcc33949ea3b224f2ddcd2068657b3e16880e80e044de10",
+      "849690d8714531046ed2d84c0e8296ea4003aead990b6c0b029b3f1b21cd653f",
+      "362c7c32d9745619c89a50350961ec443ca26f1f2e5e8274049a0da9b92a1511",
+      "bf6cbfc66413052c082ecffa09ef996ef819c797ef90b07c9693dcc4f91c2a26",
+      "99d981e13b3a19b65abca234e9abd8c28b961e619add86a0fa29a185a39443d3",
+      "8456a4288848c8f262198c9a0d7a10971d9298b28ce558c9ecab1d3b68a93bdc",
+      "c2349256783946a3b96b8637e2ed28587ffd58c43cbea2f6bb68a247f5e3660d",
+      "721275eda311d39618d122dca1688db5d0c58cdcd7a7d90141d41cab59753b30",
+      "31ea1e3673068eeb6133259c41284c9ccbb6f1d8c687c0271472b7232a845eeb",
+      "a17a1652e756e97ae46e63dbbb3e85b1d2bafb54f71372ea011410ba8c7b77a8",
+      "c5033d003586bab19a1b512cbd3de3238aff5355af1ef68743c73dde961cc17f",
+      "9397f0f4d6675b142da66626210566b6aad54dad1af9cfe9f6d0aea64f5eeb43",
+      "151aec74634b87bea8db6a7c1bf122ed4b82b3a4c43d57ff8b8f6e6445e22bc9",
+      "9a9e29c566ebc1e6f5243b678d52ac7da8fbcc69db54aaa70e278010f4026f9f",
+      "d9dded00330a045dbbe9338d553d988de1b1f57093f008f84b996fb963e4404e",
+      "beeaf0eb5c185801c88f9d256926aabbdbbfad64529736c7a79fe2fa2cd774d1",
+      "a5945cba4cd2be04c8f619fde1db70fb0bc1c86ed9e15174ee4a5e51407a6107",
+      "f3319da5dd7d6d52281e104e666baf1aa4d5f91ac459f3d3fad73ee838c49271",
+      "c8489a55c5e36adbd671946f4643bf6d2f5882a594e2b1df4c37eb186f1191d5",
+      "2f15b4a06f3f0b39174c1bbc3be9ee08e0a9dee80aad98421b52ae8c1e4f6495",
+      "7f1cf169a82a8b45fd12ca44105fd9fc75cad25f1678b715efb895c057274e8f",
+      "2752f5d97937309e729055726359ddddc351124bd544c22f6df08fbdbae0b226",
+      "4b59b09916eb7bcc1264679f9bd62735a48d60680c34daf26541e87881f5a834",
+      "79ab555e0f75ae2f77d7f3dd0fcd34dec2b83a516b744e8586ac1f13e2f57902",
+      "4e8c5cb54323545d2bd42b88ce911379cebac73e089b4e08435d2396cd273a93",
+      "e995d6ff092f633aaef100275b15edfd449f59c9ed03ec65766c03c3092c8c6d",
+      "32c9f1d84763e1681ec27020a30f9774d40a9371f9dfa3f26b62db836a1afbce",
+      "18642cb0375e8f62c871273b21d007452383872be2a57af9e7f0aaaef8151597",
+      "d9835cba206232bd998197417836568e9ad6967714dd56bb2094af8fe5338907",
+      "b49bbf50bbde84d57198909dfa1000126039f60886ea60b7aab4f358bb96015a",
+      "185cdab2d399c3b33c23ed2b32db2f2a04ae38bfac76168f36edfc874fbd769d",
+      "f576e8b528e95f4db09838887362b5a1af784cc0e39755063626e76cef9e1d57",
+      "f8652eb871318aef0ceaaab53633b20f1469863e3ad3c3485b1d86a255109484",
+      "1112f6757f414423a4fef65da56aefa719d7afff4d00e52a8497220f1e3e93f7",
+      "8db0b9ca3cb7c2a3481b4b62c194c3e5f8fc26c0316f2d94b918af00b650eaa9",
+      "b84e3ade817f0b837dd9ca31688baef368df2d32441b1446764026490833d3b9",
+      "e77ee401789a6818cd39aa15024fe551041a20fad0923a2aaf699c57500f2d04",
+      "66a5948d4937bd401b84d583e877c99d30774e7a9e8c9fe6878c07e148214020",
+      "75c763d4f89837f4b3dad9935a5c3db6971923961fcb3e83c1d5a73fd4defcd7",
+      "4d099fa4943174d357c32fb965b232088f7aff3d1ee97defafe2dc114215d7bb",
+      "1348faece00012d3623db487d4a37df4573bf10c62d2e935531620d0182e73b7",
+      "c63ffb55c4bd089120a0e5ff1f5b41b383257c205cb43cc6960734431286ddca",
+      "6d011b784ed91197f3d430e24e18d8b7dd95b6668df7d55dd311b30c12e1607c",
+      "d34e695877c847f008c577a4f8a5af7c2549794f94132270f3f65c0716039950",
+      "a0ea59b878822c2b89c300a1ca8f78f3d08dc9ec2dc1fa98d37f712bf34e20d9",
+      "331a8387be2a033688344f8101d71cbde9807c3dd86d5c0e7b12ee064f4d1826"
+    ]
+  },
+  {
+    "bookId": 2,
+    "title": "创新者的窘境（全新修订版）",
+    "sourceSha256": "81c9d6c35799234d6b46ec8a6b155389772e79ce48257816ffe99fe15679bede",
+    "epubBytes": 4552833,
+    "sourceSpineItems": 19,
+    "sourceHtmlDocuments": 19,
+    "parsedChapters": 19,
+    "imageCount": 50,
+    "cacheBytes": 827451,
+    "cacheCharsUtf16": 512421,
+    "searchableCharsExcludingInvisiblePadding": 167810,
+    "chapterLengthUtf16": {
+      "n": 19,
+      "min": 4,
+      "median": 12326,
+      "p95": 19617,
+      "max": 19617,
+      "sum": 167810
+    },
+    "sourceParagraphLengthUnicodeCodepoints": {
+      "n": 859,
+      "min": 6,
+      "median": 187,
+      "p95": 386,
+      "max": 691,
+      "sum": 163491
+    },
+    "sourceHeadingCount": 182,
+    "sourceParagraphRaw": {
+      "items": 859,
+      "distinct": 841,
+      "extraCopies": 18,
+      "extraCopyRate": 0.020954598370197905,
+      "itemsInRepeatedGroups": 24,
+      "repeatedGroupParticipationRate": 0.027939464493597205,
+      "repeatedGroups": [
+        {
+          "sha256": "1c5e1afd1f195dba846c94e8649a7f831a771349709e0e416f5055d463395745",
+          "count": 14
+        },
+        {
+          "sha256": "6e9e0c08f33b8b7d8aee4ea575cde8d63ecdadb9cf2baab4fb467b0d1571e4d2",
+          "count": 2
+        },
+        {
+          "sha256": "a90f7f4fbc80f67f5eba4aba7023ce52eaeff7cb2ba6f257fed5d3afca930bab",
+          "count": 2
+        },
+        {
+          "sha256": "7fcced55c9d1725b6b8b9c95de69046f490347ff24677b83cfec757e9cb23e9d",
+          "count": 2
+        },
+        {
+          "sha256": "cc7574b0911b3256f69202ad6cc582be22fa049c5c000f78b53ae5a387c4086d",
+          "count": 2
+        },
+        {
+          "sha256": "09d8425b7380a8b7b55a330489f9e48369a4f9999df6b6f677bcb1bff5a09039",
+          "count": 2
+        }
+      ]
+    },
+    "sourceParagraphNormalized": {
+      "items": 859,
+      "distinct": 841,
+      "extraCopies": 18,
+      "extraCopyRate": 0.020954598370197905,
+      "itemsInRepeatedGroups": 24,
+      "repeatedGroupParticipationRate": 0.027939464493597205,
+      "repeatedGroups": [
+        {
+          "sha256": "1c5e1afd1f195dba846c94e8649a7f831a771349709e0e416f5055d463395745",
+          "count": 14
+        },
+        {
+          "sha256": "6e9e0c08f33b8b7d8aee4ea575cde8d63ecdadb9cf2baab4fb467b0d1571e4d2",
+          "count": 2
+        },
+        {
+          "sha256": "a90f7f4fbc80f67f5eba4aba7023ce52eaeff7cb2ba6f257fed5d3afca930bab",
+          "count": 2
+        },
+        {
+          "sha256": "7fcced55c9d1725b6b8b9c95de69046f490347ff24677b83cfec757e9cb23e9d",
+          "count": 2
+        },
+        {
+          "sha256": "cc7574b0911b3256f69202ad6cc582be22fa049c5c000f78b53ae5a387c4086d",
+          "count": 2
+        },
+        {
+          "sha256": "09d8425b7380a8b7b55a330489f9e48369a4f9999df6b6f677bcb1bff5a09039",
+          "count": 2
+        }
+      ]
+    },
+    "sourceParagraphNearExcludingExact": {
+      "method": "case-sensitive normalized character 5-gram set Jaccard >=0.90; length >=30; excludes exact-normalized duplicates",
+      "eligibleUniqueParagraphs": 795,
+      "candidatePairsTested": 3,
+      "nearDistinctPairs": 0,
+      "paragraphOccurrencesInNearPairs": 0,
+      "rateOfAllParagraphOccurrences": 0.0,
+      "pairs": []
+    },
+    "projectedChaptersRaw": {
+      "items": 19,
+      "distinct": 19,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "projectedChaptersNormalized": {
+      "items": 19,
+      "distinct": 19,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "chapterSimilarity": {
+      "method": "all chapter pairs; normalized character 5-gram multiset Dice=2*sum(min(countA,countB))/(gramsA+gramsB)",
+      "distribution": {
+        "n": 171,
+        "min": 0.0,
+        "median": 0.010869565217391304,
+        "p95": 0.03877520759193357,
+        "max": 0.07215808170515098,
+        "sum": 2.1965689482580735
+      },
+      "pairsAtLeast90Percent": 0,
+      "shareAtLeast90Percent": 0.0
+    },
+    "chapterHashes": [
+      "78f346e4a9e8919aec753caa1793be95c7055e50510d8b6e6d4ae292d152a87e",
+      "8651466ab30909b708cbf3fdb6df7258a7d6d5d25590d2c5b9fb7aea7c87908a",
+      "e83fce7d7742844d0e9dbbead1933056efc04ad35b78f76b6f722fe37948acdd",
+      "734ae42f6aceef014cb7026b7231333b4ff99d2f460dec0530450a865094737f",
+      "7d1585f186adb11781b4fe9e1d599b971b74698f8ac0b4b0b615b3ce0e46a57e",
+      "6c593cd0fa8c052cef79f5144c007315156a257bedd4c49b12b1b3504e7a6ca4",
+      "7244b8162162f9e0676ba5c35be89a876de8b64d6e54da9b87d09ab931017651",
+      "4cd5f5d4de52d32a0219bd0cbd222ca56e076942a47c9e0e66d309f6a4d08547",
+      "f35d2c218ed875ef9b46a35589aa4d41cbb4be23e82e13e9accc939803a65526",
+      "246c44abbc18d759f6b5ed9e83d07e2454f7e6ceb85ed38117a112087341398c",
+      "b4778ca0d0f9356051584e5da13ddbbbd5018b3e9e9d4ce0fe62173bd7b45a33",
+      "a325edcd59833326a428065315fe5f4bb5eca5888f680a9a6ce0ce530cda4bd3",
+      "7d945d639274d57021fd439700096df5071326dd0faaefcbe09d45ea47a45701",
+      "1007994d6f1aa26faf54cd40d1bdbf8802190c6a38e350ca792013addb62f4ff",
+      "74e7c6dab98e4a0f81c0ebd86480aa9b523ea6f08f673aea1d06ebf30b6cb35c",
+      "f6fea3978abab8849636cf826ffa5f5d0c82cd750c270199c7da3abbe7436ef4",
+      "0dd827fc0776a5e42ef9b22b343542d22050d1bdc4c87a87538475a02bb29e86",
+      "fcb17981e23cbddaaa754b2361f57102715dbd26c788d2da5d68f2483165c594",
+      "248cdf839bfe118e1e6ea549cfa2122e2329bf7c4fc3e849298fbfc4a9191363"
+    ]
+  },
+  {
+    "bookId": 3,
+    "title": "生成式人工智能基础与实战（智慧学习版 慕课版）",
+    "sourceSha256": "b72727592b772fe75730fa7d518bd65e0945854e1d6a637816d19454472b4021",
+    "epubBytes": 16203740,
+    "sourceSpineItems": 15,
+    "sourceHtmlDocuments": 15,
+    "parsedChapters": 14,
+    "imageCount": 335,
+    "cacheBytes": 1838502,
+    "cacheCharsUtf16": 1587670,
+    "searchableCharsExcludingInvisiblePadding": 141426,
+    "chapterLengthUtf16": {
+      "n": 14,
+      "min": 65,
+      "median": 10522.5,
+      "p95": 23043,
+      "max": 23043,
+      "sum": 141426
+    },
+    "sourceParagraphLengthUnicodeCodepoints": {
+      "n": 3437,
+      "min": 2,
+      "median": 21,
+      "p95": 141,
+      "max": 430,
+      "sum": 136042
+    },
+    "sourceHeadingCount": 162,
+    "sourceParagraphRaw": {
+      "items": 3437,
+      "distinct": 3014,
+      "extraCopies": 423,
+      "extraCopyRate": 0.12307244690136747,
+      "itemsInRepeatedGroups": 486,
+      "repeatedGroupParticipationRate": 0.14140238580157113,
+      "repeatedGroups": [
+        {
+          "sha256": "db456a0ffb8c0a13cd274d1ef28cc5b6835dc89970c5f6858a1f082bc2859aa8",
+          "count": 9
+        },
+        {
+          "sha256": "ff3e3487faba21d25320207f5edfc050804c07259a1aee71a29365341058cfc5",
+          "count": 9
+        },
+        {
+          "sha256": "5147ba16701d05e7df9f45295f48ab637ea87dbaf0ea75f76647de29baeb0fa6",
+          "count": 9
+        },
+        {
+          "sha256": "c59fdacd6a72a12cda88746a617d80476e5ddd98b8a152c1a9a7e4148bba6135",
+          "count": 9
+        },
+        {
+          "sha256": "b8e66ca1b543d4c52341a64dd024f9c0f56b717626b8c32a5a117a826fa30ce1",
+          "count": 21
+        },
+        {
+          "sha256": "758c7567a4b98043d1021b53aa12cd955718a9b9a606b4d8bedaa8b575298079",
+          "count": 21
+        },
+        {
+          "sha256": "0c98163bb266e2f74f60d75e88f1b8efdf59ecdded34f47ae4302ac9ebd02c77",
+          "count": 88
+        },
+        {
+          "sha256": "f58623c95a14888b230f7c3c4d8fcb4ffcc574f15e75454ae670d5b79cdfd71a",
+          "count": 10
+        },
+        {
+          "sha256": "2b3f35bfa02557ffb9d86ec81ed899b4d597bf190d5ed33c0f9946d093b83811",
+          "count": 8
+        },
+        {
+          "sha256": "e337104d8252e50a2852cbfef94df6cde58c065e9c4a4d12df5bb7eed21b458b",
+          "count": 21
+        },
+        {
+          "sha256": "ca9828d99ffb439c424ebe997adf80e6c3ee3bdf7e7291d68e2ff2cc42703112",
+          "count": 16
+        },
+        {
+          "sha256": "ac1ef51ee567f7576ad44d0cfb15acf34e577d20bee940198d73c9c4b4c3aba3",
+          "count": 2
+        },
+        {
+          "sha256": "4349d5a91933ddff03b795074ae93c879747a4cdd66d5281d8dd65ab78dbb950",
+          "count": 3
+        },
+        {
+          "sha256": "4d781672eb3503541e2a1baa6539e777b3765e857866162b64fafa773e1ffe1c",
+          "count": 3
+        },
+        {
+          "sha256": "07c76d79695c2bbb9cdddea3dcba1bb7ca59de717370cd67ea4fc6d54f2a6cf2",
+          "count": 3
+        },
+        {
+          "sha256": "a0036ad97bacfae05fbb5406094e82bc3267b04d726bbb1fcd1fb7b14aa10dc6",
+          "count": 12
+        },
+        {
+          "sha256": "6415984a100959f0ba435c481f4f375949fe6de4e53f4e54e9f34cfcf4f15705",
+          "count": 9
+        },
+        {
+          "sha256": "0e06d4b7216283b8fafe692e0696742fc3d06d8c58f8fc867bf2112e1e3904f4",
+          "count": 9
+        },
+        {
+          "sha256": "0a8c9598d2e8ba3ee2180a32940f50268d61881a7b7071e14860a8b58f839a1b",
+          "count": 10
+        },
+        {
+          "sha256": "245443c3f11fe4818ce14794b222a5f322d39757a7a456018d90b238e181c213",
+          "count": 3
+        },
+        {
+          "sha256": "f0d960c28e744d623a4f1b69d6a54346ffc27d72d426ee8772b2da3301fa1979",
+          "count": 17
+        },
+        {
+          "sha256": "b658709a4c2503455d1228652c8408ded948032dc9ab7b21b4f72f79512dfeba",
+          "count": 17
+        },
+        {
+          "sha256": "78b8716a429aef3a7f857003631e3fda84adffeb3bb4a494dffeb22e5a3ed3a6",
+          "count": 17
+        },
+        {
+          "sha256": "d50de6d0fd7452bf8586889f9796c65be2ba09656745f6e0e7ab2e76d9c8b462",
+          "count": 15
+        },
+        {
+          "sha256": "760f9d9adc0815d5f5d70850a11e429817b9c0e3d3c0f6dce7e65197dfbe3320",
+          "count": 9
+        },
+        {
+          "sha256": "8c5d64274b6dba81f9b6a49af685a6787555b1e93a267109b350290aa04ae835",
+          "count": 2
+        },
+        {
+          "sha256": "531b6b165c3b97c434f30b2e1e23e4fccb9dfcc63c08de6016c10835413a425c",
+          "count": 2
+        },
+        {
+          "sha256": "8017b1f45a563dcdc7e878c7bdba589eda4a4c3aebd94012d6be275b0ca65b1c",
+          "count": 2
+        },
+        {
+          "sha256": "e6afb69376d4635abe7f03127cdf89d472448db3741bd06f1c6506fd135b5e48",
+          "count": 9
+        },
+        {
+          "sha256": "928ed7c153dd4bb3d4f07cd8b30ee9ebd7d46a9876382266ec6307f1145f8411",
+          "count": 2
+        },
+        {
+          "sha256": "e63c1c167f25e0381fb074b850cfb2ed9d43eeefd1b77f4f456b2cc5a419dbf5",
+          "count": 9
+        },
+        {
+          "sha256": "c38db64f59f907cfb02a6dfacb48f874eb4c98560037a87349f184f7fc01d5b6",
+          "count": 2
+        },
+        {
+          "sha256": "5e6e8b1f547675c3e89d18dd50344db313dc5cf87615db230c6782474cdf4262",
+          "count": 7
+        },
+        {
+          "sha256": "8a914a3e5fc59ef8dd15459aebd8943f17570035d4735b2dd19358b72bfd7216",
+          "count": 2
+        },
+        {
+          "sha256": "1601abd16e0f19d8d6de02674837ebbf73bfd227d92be8415e97055a7512114b",
+          "count": 7
+        },
+        {
+          "sha256": "76c6b32f1034f54f0570720ecd2dbe5b97e5d2ba472991d38fd6d3eeedeb02e7",
+          "count": 7
+        },
+        {
+          "sha256": "e8a7e251675ad4ec901bd6097ea0119c3c9b92f9e0299b6e40963e20c1c05b1b",
+          "count": 2
+        },
+        {
+          "sha256": "0cb6a56f2623d0b2a8ce759266aedc42699880eaf1f99e14a7fd05180cc66263",
+          "count": 2
+        },
+        {
+          "sha256": "a61b70867b57686c31798bc730360a4324e7239fd92437a381b94a434d2f9d1d",
+          "count": 2
+        },
+        {
+          "sha256": "48f7209aa658f9b7fb4a4039a1383d65de5c3ae37b7b1e96bdc901e4ad60a798",
+          "count": 2
+        },
+        {
+          "sha256": "5235adb76fe59fc776f3fb3cf1b8a5b6f85992453b63946f070a492f8a5d61ef",
+          "count": 2
+        },
+        {
+          "sha256": "1a78d1d50196d72c1d9ab8bbb1c0f84b5703efe331e50053e5fcd95df5211c10",
+          "count": 13
+        },
+        {
+          "sha256": "c54ca2121037c646cbcb41f85c17431e6cba8685b86eaf498b19d8535c7af850",
+          "count": 3
+        },
+        {
+          "sha256": "819039f82519b3b89a7baf0275ad799357996b12056a4eef43935372afecd20a",
+          "count": 5
+        },
+        {
+          "sha256": "1bf8dfd8464e35ce8ce950c1d8b2a9fd7ef7ee30ecdcf1f73833cbc8ada340a7",
+          "count": 2
+        },
+        {
+          "sha256": "e6225a62433a0f9561dab39bcc6e9ded11e36f3d169a38299fe5b588edab6144",
+          "count": 2
+        },
+        {
+          "sha256": "92e0d0eead4b516ef85f398b96f0aad9e6c97990b1c337504797ca0966d3c53d",
+          "count": 2
+        },
+        {
+          "sha256": "320c133c7eddf71e433876b7798e0d33e234fd4dea0eb7971de323e58e55e02c",
+          "count": 2
+        },
+        {
+          "sha256": "5f2cd8146775e0138ea457e7997a59dae1b9dbdc799896fd6fa762ce97c4a924",
+          "count": 5
+        },
+        {
+          "sha256": "6aa11ca8501d1620c656acc361ee56847903944c1eae527e187bb4f795687ddb",
+          "count": 5
+        },
+        {
+          "sha256": "3a26a625649bd3855d5ef1427ccb6d549953f5b082b1247903a550b1e05c8613",
+          "count": 5
+        },
+        {
+          "sha256": "920f85bbf9012129134e3ba70b578f16e705e2aa9ccfb05055b239867125c1ef",
+          "count": 2
+        },
+        {
+          "sha256": "87bddfcb4653b556006f4107871cbe971388956b2e003e7a1f133e516733393b",
+          "count": 2
+        },
+        {
+          "sha256": "377da1113a813421e5c2f0f032803f9f2d065b7638fdb657e212b3df0f436409",
+          "count": 2
+        },
+        {
+          "sha256": "b1d7980a835b5fbded87f68d56008151cc29869f7ce007708ecc06c935502fbb",
+          "count": 2
+        },
+        {
+          "sha256": "fe5c582b8fc7b9552ab3856c30f2262d9f073b4482b0fc954657b59200bafbbe",
+          "count": 4
+        },
+        {
+          "sha256": "5be7d0617f7826da665bc5a8a8ce62e012efa40e984d6b0634a16b24df8cd5e4",
+          "count": 2
+        },
+        {
+          "sha256": "69797b4b7cf5e8c7d4f559ce44ca73d69704371a8ddd8895866da3e76709ed44",
+          "count": 7
+        },
+        {
+          "sha256": "8aa6bf03eee2e53bbe1994011921f5ee8480e83f9fe371a72813248014c0219d",
+          "count": 2
+        },
+        {
+          "sha256": "018df43e9aec50d8f8e401c8a6c1c3eaaa758f03b071bfb1de42c7b1bc535073",
+          "count": 2
+        },
+        {
+          "sha256": "16a6660660ede1ea41058eed1996ccb347407e2ff70acfd9a36d8bf6ce668b59",
+          "count": 2
+        },
+        {
+          "sha256": "5c45b271369012f89a23019e20b005f517f531bd2995c23706822ed83b89bf63",
+          "count": 2
+        },
+        {
+          "sha256": "14a632556b0a1b377d9ccfe8175f1f4ae9ada1fac1b4d46f254c398d124c8260",
+          "count": 2
+        }
+      ]
+    },
+    "sourceParagraphNormalized": {
+      "items": 3437,
+      "distinct": 3012,
+      "extraCopies": 425,
+      "extraCopyRate": 0.12365434972359617,
+      "itemsInRepeatedGroups": 490,
+      "repeatedGroupParticipationRate": 0.1425661914460285,
+      "repeatedGroups": [
+        {
+          "sha256": "db456a0ffb8c0a13cd274d1ef28cc5b6835dc89970c5f6858a1f082bc2859aa8",
+          "count": 9
+        },
+        {
+          "sha256": "ff3e3487faba21d25320207f5edfc050804c07259a1aee71a29365341058cfc5",
+          "count": 9
+        },
+        {
+          "sha256": "5147ba16701d05e7df9f45295f48ab637ea87dbaf0ea75f76647de29baeb0fa6",
+          "count": 9
+        },
+        {
+          "sha256": "c59fdacd6a72a12cda88746a617d80476e5ddd98b8a152c1a9a7e4148bba6135",
+          "count": 9
+        },
+        {
+          "sha256": "b8e66ca1b543d4c52341a64dd024f9c0f56b717626b8c32a5a117a826fa30ce1",
+          "count": 21
+        },
+        {
+          "sha256": "758c7567a4b98043d1021b53aa12cd955718a9b9a606b4d8bedaa8b575298079",
+          "count": 21
+        },
+        {
+          "sha256": "0c98163bb266e2f74f60d75e88f1b8efdf59ecdded34f47ae4302ac9ebd02c77",
+          "count": 88
+        },
+        {
+          "sha256": "f58623c95a14888b230f7c3c4d8fcb4ffcc574f15e75454ae670d5b79cdfd71a",
+          "count": 10
+        },
+        {
+          "sha256": "2b3f35bfa02557ffb9d86ec81ed899b4d597bf190d5ed33c0f9946d093b83811",
+          "count": 8
+        },
+        {
+          "sha256": "e337104d8252e50a2852cbfef94df6cde58c065e9c4a4d12df5bb7eed21b458b",
+          "count": 21
+        },
+        {
+          "sha256": "ca9828d99ffb439c424ebe997adf80e6c3ee3bdf7e7291d68e2ff2cc42703112",
+          "count": 16
+        },
+        {
+          "sha256": "ac1ef51ee567f7576ad44d0cfb15acf34e577d20bee940198d73c9c4b4c3aba3",
+          "count": 2
+        },
+        {
+          "sha256": "4349d5a91933ddff03b795074ae93c879747a4cdd66d5281d8dd65ab78dbb950",
+          "count": 3
+        },
+        {
+          "sha256": "4d781672eb3503541e2a1baa6539e777b3765e857866162b64fafa773e1ffe1c",
+          "count": 3
+        },
+        {
+          "sha256": "07c76d79695c2bbb9cdddea3dcba1bb7ca59de717370cd67ea4fc6d54f2a6cf2",
+          "count": 3
+        },
+        {
+          "sha256": "a0036ad97bacfae05fbb5406094e82bc3267b04d726bbb1fcd1fb7b14aa10dc6",
+          "count": 12
+        },
+        {
+          "sha256": "6415984a100959f0ba435c481f4f375949fe6de4e53f4e54e9f34cfcf4f15705",
+          "count": 9
+        },
+        {
+          "sha256": "0e06d4b7216283b8fafe692e0696742fc3d06d8c58f8fc867bf2112e1e3904f4",
+          "count": 9
+        },
+        {
+          "sha256": "0a8c9598d2e8ba3ee2180a32940f50268d61881a7b7071e14860a8b58f839a1b",
+          "count": 10
+        },
+        {
+          "sha256": "245443c3f11fe4818ce14794b222a5f322d39757a7a456018d90b238e181c213",
+          "count": 3
+        },
+        {
+          "sha256": "f0d960c28e744d623a4f1b69d6a54346ffc27d72d426ee8772b2da3301fa1979",
+          "count": 17
+        },
+        {
+          "sha256": "b658709a4c2503455d1228652c8408ded948032dc9ab7b21b4f72f79512dfeba",
+          "count": 17
+        },
+        {
+          "sha256": "78b8716a429aef3a7f857003631e3fda84adffeb3bb4a494dffeb22e5a3ed3a6",
+          "count": 17
+        },
+        {
+          "sha256": "d50de6d0fd7452bf8586889f9796c65be2ba09656745f6e0e7ab2e76d9c8b462",
+          "count": 15
+        },
+        {
+          "sha256": "760f9d9adc0815d5f5d70850a11e429817b9c0e3d3c0f6dce7e65197dfbe3320",
+          "count": 9
+        },
+        {
+          "sha256": "1f0967f3ae2c2418d713d8dba58f461c8c408706ac2a1958d19422314445cbde",
+          "count": 2
+        },
+        {
+          "sha256": "27af7a851c6ad7f2a8b1dd6b57787afe186a20e10d52cbd65bc9d380f9bf7f5b",
+          "count": 2
+        },
+        {
+          "sha256": "5560057ba10475557b75d741f67b9d62c1b313cfecfd6c8ab839b09dc984dbcd",
+          "count": 2
+        },
+        {
+          "sha256": "e6afb69376d4635abe7f03127cdf89d472448db3741bd06f1c6506fd135b5e48",
+          "count": 9
+        },
+        {
+          "sha256": "69659a5601f85461fd1a694fce47794187749dc16711e2519c8705a20804d46f",
+          "count": 2
+        },
+        {
+          "sha256": "e63c1c167f25e0381fb074b850cfb2ed9d43eeefd1b77f4f456b2cc5a419dbf5",
+          "count": 9
+        },
+        {
+          "sha256": "c38db64f59f907cfb02a6dfacb48f874eb4c98560037a87349f184f7fc01d5b6",
+          "count": 2
+        },
+        {
+          "sha256": "5e6e8b1f547675c3e89d18dd50344db313dc5cf87615db230c6782474cdf4262",
+          "count": 7
+        },
+        {
+          "sha256": "8a914a3e5fc59ef8dd15459aebd8943f17570035d4735b2dd19358b72bfd7216",
+          "count": 2
+        },
+        {
+          "sha256": "1601abd16e0f19d8d6de02674837ebbf73bfd227d92be8415e97055a7512114b",
+          "count": 7
+        },
+        {
+          "sha256": "76c6b32f1034f54f0570720ecd2dbe5b97e5d2ba472991d38fd6d3eeedeb02e7",
+          "count": 7
+        },
+        {
+          "sha256": "e8a7e251675ad4ec901bd6097ea0119c3c9b92f9e0299b6e40963e20c1c05b1b",
+          "count": 2
+        },
+        {
+          "sha256": "0cb6a56f2623d0b2a8ce759266aedc42699880eaf1f99e14a7fd05180cc66263",
+          "count": 2
+        },
+        {
+          "sha256": "a61b70867b57686c31798bc730360a4324e7239fd92437a381b94a434d2f9d1d",
+          "count": 2
+        },
+        {
+          "sha256": "48f7209aa658f9b7fb4a4039a1383d65de5c3ae37b7b1e96bdc901e4ad60a798",
+          "count": 2
+        },
+        {
+          "sha256": "5235adb76fe59fc776f3fb3cf1b8a5b6f85992453b63946f070a492f8a5d61ef",
+          "count": 2
+        },
+        {
+          "sha256": "1a78d1d50196d72c1d9ab8bbb1c0f84b5703efe331e50053e5fcd95df5211c10",
+          "count": 13
+        },
+        {
+          "sha256": "c54ca2121037c646cbcb41f85c17431e6cba8685b86eaf498b19d8535c7af850",
+          "count": 3
+        },
+        {
+          "sha256": "819039f82519b3b89a7baf0275ad799357996b12056a4eef43935372afecd20a",
+          "count": 5
+        },
+        {
+          "sha256": "1bf8dfd8464e35ce8ce950c1d8b2a9fd7ef7ee30ecdcf1f73833cbc8ada340a7",
+          "count": 2
+        },
+        {
+          "sha256": "e6225a62433a0f9561dab39bcc6e9ded11e36f3d169a38299fe5b588edab6144",
+          "count": 2
+        },
+        {
+          "sha256": "92e0d0eead4b516ef85f398b96f0aad9e6c97990b1c337504797ca0966d3c53d",
+          "count": 2
+        },
+        {
+          "sha256": "320c133c7eddf71e433876b7798e0d33e234fd4dea0eb7971de323e58e55e02c",
+          "count": 2
+        },
+        {
+          "sha256": "5f2cd8146775e0138ea457e7997a59dae1b9dbdc799896fd6fa762ce97c4a924",
+          "count": 5
+        },
+        {
+          "sha256": "6aa11ca8501d1620c656acc361ee56847903944c1eae527e187bb4f795687ddb",
+          "count": 5
+        },
+        {
+          "sha256": "3a26a625649bd3855d5ef1427ccb6d549953f5b082b1247903a550b1e05c8613",
+          "count": 5
+        },
+        {
+          "sha256": "920f85bbf9012129134e3ba70b578f16e705e2aa9ccfb05055b239867125c1ef",
+          "count": 2
+        },
+        {
+          "sha256": "87bddfcb4653b556006f4107871cbe971388956b2e003e7a1f133e516733393b",
+          "count": 2
+        },
+        {
+          "sha256": "377da1113a813421e5c2f0f032803f9f2d065b7638fdb657e212b3df0f436409",
+          "count": 2
+        },
+        {
+          "sha256": "2f54dd37e6aa907c0c4387eaee2e5a5ea38ace80a9ab04daf77acf0fc95a2e2f",
+          "count": 2
+        },
+        {
+          "sha256": "a652edd2acb24a95a1e8488d235b53941d5f1baeb7d40cda72788ca1333a0167",
+          "count": 2
+        },
+        {
+          "sha256": "b1d7980a835b5fbded87f68d56008151cc29869f7ce007708ecc06c935502fbb",
+          "count": 2
+        },
+        {
+          "sha256": "fe5c582b8fc7b9552ab3856c30f2262d9f073b4482b0fc954657b59200bafbbe",
+          "count": 4
+        },
+        {
+          "sha256": "5be7d0617f7826da665bc5a8a8ce62e012efa40e984d6b0634a16b24df8cd5e4",
+          "count": 2
+        },
+        {
+          "sha256": "69797b4b7cf5e8c7d4f559ce44ca73d69704371a8ddd8895866da3e76709ed44",
+          "count": 7
+        },
+        {
+          "sha256": "c7327b3e1e99cb89d6f09a38f9c9a15befb1bf62ab91c1ab45cf806c9445ea6a",
+          "count": 2
+        },
+        {
+          "sha256": "018df43e9aec50d8f8e401c8a6c1c3eaaa758f03b071bfb1de42c7b1bc535073",
+          "count": 2
+        },
+        {
+          "sha256": "56a2b424e1f82863a4b979e4d86236ed3abfc1c37449d3dfea8860074be366ee",
+          "count": 2
+        },
+        {
+          "sha256": "40810a2305a46060ceb0cea594ec62ce95c6c57313f3c24d7189a9f0a66898eb",
+          "count": 2
+        },
+        {
+          "sha256": "7811efa56c7829bf54344dfba7f376b8f31d364405044f1d369b1c5b770a08d3",
+          "count": 2
+        }
+      ]
+    },
+    "sourceParagraphNearExcludingExact": {
+      "method": "case-sensitive normalized character 5-gram set Jaccard >=0.90; length >=30; excludes exact-normalized duplicates",
+      "eligibleUniqueParagraphs": 1382,
+      "candidatePairsTested": 2,
+      "nearDistinctPairs": 0,
+      "paragraphOccurrencesInNearPairs": 0,
+      "rateOfAllParagraphOccurrences": 0.0,
+      "pairs": []
+    },
+    "projectedChaptersRaw": {
+      "items": 14,
+      "distinct": 14,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "projectedChaptersNormalized": {
+      "items": 14,
+      "distinct": 14,
+      "extraCopies": 0,
+      "extraCopyRate": 0.0,
+      "itemsInRepeatedGroups": 0,
+      "repeatedGroupParticipationRate": 0.0,
+      "repeatedGroups": []
+    },
+    "chapterSimilarity": {
+      "method": "all chapter pairs; normalized character 5-gram multiset Dice=2*sum(min(countA,countB))/(gramsA+gramsB)",
+      "distribution": {
+        "n": 91,
+        "min": 0.0,
+        "median": 0.005374763804325005,
+        "p95": 0.061434737405878834,
+        "max": 0.4104803493449782,
+        "sum": 2.051049015837571
+      },
+      "pairsAtLeast90Percent": 0,
+      "shareAtLeast90Percent": 0.0
+    },
+    "chapterHashes": [
+      "245d6446954e3fd13289c77d643520038b98bc262d0d83c72cb1d15863cc275b",
+      "7369599c413a3e362129628d0afb4407999e56929fe80857e0669fe06ca0a573",
+      "2025a2ebe4f21d60633d59b16b844f1a91f20cf2e5534b140584220cf446ec8b",
+      "b79ebc5a4473a45cd4c7531a96df26fc39aca6fc746d6442509ffbeb2c9e6140",
+      "604fd7419199bb22d981d20e5f632b6b5853765b7442c03b13b9440b1fd1243e",
+      "7b069362562f21f0466fdf003e6a4293b5330db9424cf2593317a1eb479a4ef1",
+      "65bf64514ea5e38e5da0cf8faa62ca13cf198a79f64337b198c243edc92960e4",
+      "3676a8870d14d82cdf7797ac44229131cc4556fc3a6b712bf2e5dc74063ad651",
+      "23a29d6a3f3396420da42dca8cef2a5185f13ea1dc98b6ff72f1842b4f897641",
+      "806f2888dcfad608817100f64f1fe03aff0d4c40e0c795f94cd94b79b95dfa31",
+      "58a7a36e8dbbf261ea7fde38005100cb5fb7fcb554ab024d90880976df3bcb51",
+      "4eb6995a8f788bf0ff5ae715a8a394daa3f12ec8c7fea82f7e7d69477d7b7324",
+      "31dacd6ba85c93778c9599ab8102f4bc00c8ec5d26ba3852301250edda4c18bd",
+      "8bc9129caa56dd85f8d1a04524589eab856185731f4ff34b1e4039eff7072f74"
+    ]
+  }
+]

@@ -1,0 +1,202 @@
+[
+  {
+    "bookId": 0,
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "selectionCountCaseInsensitive": 2228
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "selectionCountCaseInsensitive": 6540
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "虽然一部分信息似乎并没多",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "本书纸版由浙江人",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "proper_name",
+        "keyword": "舍恩伯格",
+        "selectionCountCaseInsensitive": 4
+      },
+      {
+        "category": "english",
+        "keyword": "and",
+        "selectionCountCaseInsensitive": 139
+      },
+      {
+        "category": "number",
+        "keyword": "2011",
+        "selectionCountCaseInsensitive": 65
+      },
+      {
+        "category": "mixed",
+        "keyword": "个人动因VS",
+        "selectionCountCaseInsensitive": 2
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "selectionCountCaseInsensitive": 0
+      }
+    ]
+  },
+  {
+    "bookId": 1,
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "selectionCountCaseInsensitive": 58
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "selectionCountCaseInsensitive": 6540
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "就意味着需要约束自己的想",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "是不是要想口罩的",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "proper_name",
+        "keyword": "托马斯",
+        "selectionCountCaseInsensitive": 6
+      },
+      {
+        "category": "english",
+        "keyword": "https",
+        "selectionCountCaseInsensitive": 173
+      },
+      {
+        "category": "number",
+        "keyword": "2020",
+        "selectionCountCaseInsensitive": 88
+      },
+      {
+        "category": "mixed",
+        "keyword": "开发流行React",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "selectionCountCaseInsensitive": 0
+      }
+    ]
+  },
+  {
+    "bookId": 2,
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "selectionCountCaseInsensitive": 118
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "selectionCountCaseInsensitive": 7561
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "而这偏偏又是要同时在杂货",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "企业在遭遇某种形",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "proper_name",
+        "keyword": "克莱顿",
+        "selectionCountCaseInsensitive": 13
+      },
+      {
+        "category": "english",
+        "keyword": "IBM",
+        "selectionCountCaseInsensitive": 71
+      },
+      {
+        "category": "number",
+        "keyword": "1995",
+        "selectionCountCaseInsensitive": 28
+      },
+      {
+        "category": "mixed",
+        "keyword": "IBM公司主导",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "selectionCountCaseInsensitive": 0
+      }
+    ]
+  },
+  {
+    "bookId": 3,
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "selectionCountCaseInsensitive": 684
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "selectionCountCaseInsensitive": 3877
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "重点从画面内容设计的连贯",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "在职场创新中的关",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "proper_name",
+        "keyword": "龚超",
+        "selectionCountCaseInsensitive": 0
+      },
+      {
+        "category": "english",
+        "keyword": "AIGC",
+        "selectionCountCaseInsensitive": 303
+      },
+      {
+        "category": "number",
+        "keyword": "2025",
+        "selectionCountCaseInsensitive": 6
+      },
+      {
+        "category": "mixed",
+        "keyword": "sharebooks4",
+        "selectionCountCaseInsensitive": 1
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "selectionCountCaseInsensitive": 0
+      }
+    ]
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "date": "2026-11-08",
+  "timezone": "Asia/Hong_Kong",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "logicalProcessors": 32,
+  "memoryBytes": 34024747008,
+  "cpu": {
+    "ProcessorNameString": "AMD Ryzen 9 7945HX with Radeon Graphics        "
+  },
+  "windows": {
+    "ProductName": "Windows 10 Pro",
+    "DisplayVersion": "26H2",
+    "CurrentBuild": "26300",
+    "UBR": 9457
+  },
+  "flutter": {
+    "frameworkVersion": "3.44.0",
+    "channel": "stable",
+    "repositoryUrl": "https://github.com/flutter/flutter.git",
+    "frameworkRevision": "559ffa3f75e7402d65a8def9c28389a9b2e6fe42",
+    "frameworkCommitDate": "2026-05-15 14:13:13 -0700",
+    "engineRevision": "4c525dac5ebe5971c5708ef73558ed8edcf4a362",
+    "engineCommitDate": "2026-05-15 19:00:04.000Z",
+    "engineContentHash": "fcf463a2242790d1fdcd9d044f533080f5022e18",
+    "engineBuildDate": "2026-05-16 03:35:11.586",
+    "dartSdkVersion": "3.12.0",
+    "devToolsVersion": "2.57.0",
+    "flutterVersion": "3.44.0"
+  },
+  "mode": "flutter test JIT/debug; no UI; no window/font dependency for string search",
+  "cache": "preparsed text/image caches present; no search result cache; OS cache not flushed",
+  "guiMinutes": 0
+}

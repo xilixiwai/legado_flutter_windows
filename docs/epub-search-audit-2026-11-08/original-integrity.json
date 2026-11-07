@@ -1,0 +1,22 @@
+{
+  "archiveSha256": "cfad205ea327f9bec2d14ea333c2835e635a635614e2f8e86f947f441a9dfa45",
+  "allArchiveEntriesVerified": 37,
+  "scriptHashes": {
+    "audit_controls_test.dart": "b09762c61c9d70b9c4cd78a5af7de0a34f375acd2bc6de9285e4723188cc1602",
+    "audit_benchmark_test.dart": "e3d114df6c9c98dca46cc77cde6198349bf5a4eac56a8cd70697101494cba477",
+    "run_audit.py": "8fa0e8cf6f8a1c93cd0e47386d684dee3576b754cef8098bbe70bdddff148ccd"
+  },
+  "controlJsonSha256": "0c55dc8cfc5a3b2a857a8b9a560b73ac36ebf80024dc1a24881f189341711603",
+  "preservedCacheFiles": [
+    {
+      "path": "E:\\AI\\AiCoding\\legado_windows\\build\\quality-audit-20261108\\workspace\\book_cache\\217115038_epub.txt",
+      "bytes": 2260380,
+      "sha256": "83f3d7754191028e94d0a493d0cef9cef21a599fc5f3d19b89a247a6e0997ee5"
+    },
+    {
+      "path": "E:\\AI\\AiCoding\\legado_windows\\build\\quality-audit-20261108\\workspace\\book_cache\\448301564_epub.txt",
+      "bytes": 2260380,
+      "sha256": "83f3d7754191028e94d0a493d0cef9cef21a599fc5f3d19b89a247a6e0997ee5"
+    }
+  ]
+}

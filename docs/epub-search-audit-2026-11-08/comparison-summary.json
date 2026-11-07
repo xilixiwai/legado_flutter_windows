@@ -1,0 +1,1671 @@
+{
+  "quantiles": "median; P95 nearest-rank (n=3 or7 means sample maximum, not population tail)",
+  "warmUnit": "sum of nine full-book searches in one round, per variant; seven rounds; no cross-query snapshot or result cache",
+  "freshProcessUnit": "single whole-book search for 数据; fresh flutter_tester process; prebuilt cache, no OS eviction; three processes per variant/book",
+  "books": [
+    {
+      "bookId": 0,
+      "title": "大数据时代：生活、工作与思维的大变革",
+      "chapters": 26,
+      "searchableChars": 172642,
+      "cacheBytes": 907242,
+      "imageCount": 7,
+      "sourceParagraphExtraDuplicateRate": 0.09098101265822785,
+      "warmBattery": {
+        "current": {
+          "n": 7,
+          "ms": [
+            4023.959,
+            3742.3559999999998,
+            3753.422,
+            3731.09,
+            3709.444,
+            3821.223,
+            3712.208
+          ],
+          "medianMs": 3742.3559999999998,
+          "p95Ms": 4023.959
+        },
+        "snapshot": {
+          "n": 7,
+          "ms": [
+            2562.114,
+            2373.239,
+            2325.3,
+            2457.4339999999997,
+            2332.444,
+            2313.721,
+            2309.6040000000003
+          ],
+          "medianMs": 2332.444,
+          "p95Ms": 2562.114
+        },
+        "reduction": 0.3767444893003231
+      },
+      "freshProcessFirstQuery": {
+        "current": {
+          "n": 3,
+          "ms": [
+            589.766,
+            573.872,
+            601.83
+          ],
+          "medianMs": 589.766,
+          "p95Ms": 601.83
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            377.414,
+            409.218,
+            414.11
+          ],
+          "medianMs": 409.218,
+          "p95Ms": 414.11
+        },
+        "keyword": "数据",
+        "reduction": 0.30613497556658054
+      },
+      "noInfoLogSensitivity": {
+        "bookId": 0,
+        "current": {
+          "n": 3,
+          "ms": [
+            3585.0429999999997,
+            3539.7529999999997,
+            3709.2560000000003
+          ],
+          "medianMs": 3585.0429999999997,
+          "p95Ms": 3709.2560000000003
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            2239.149,
+            2259.062,
+            2333.9779999999996
+          ],
+          "medianMs": 2259.062,
+          "p95Ms": 2333.9779999999996
+        },
+        "allResultsEqual": true,
+        "note": "sensitivity run, n=3, same frozen queries, one warmup per variant/query; info logs disabled symmetrically",
+        "reduction": 0.36986474081342957
+      },
+      "perQuery": [
+        {
+          "category": "cjk_short",
+          "keyword": "数据",
+          "selectionCountCaseInsensitive": 2228,
+          "hits": 2228,
+          "fullHitSha256": "f8a504f670f008fb79a7223e35490bb650a43fc57d8205026ee5e025b27c9d4e",
+          "current": {
+            "n": 7,
+            "ms": [
+              433.519,
+              413.53,
+              402.006,
+              410.01,
+              421.08,
+              476.015,
+              426.741
+            ],
+            "medianMs": 421.08,
+            "p95Ms": 476.015
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              265.797,
+              264.697,
+              251.5,
+              276.884,
+              257.092,
+              261.688,
+              253.347
+            ],
+            "medianMs": 261.688,
+            "p95Ms": 276.884
+          },
+          "reduction": 0.37853139545929515
+        },
+        {
+          "category": "cjk_dense",
+          "keyword": "的",
+          "selectionCountCaseInsensitive": 6540,
+          "hits": 6540,
+          "fullHitSha256": "70edabd3cd00e63f7195377c20b0ac0ed79a56b698e3a3141069c0f4e8665956",
+          "current": {
+            "n": 7,
+            "ms": [
+              443.701,
+              443.186,
+              437.547,
+              439.406,
+              423.254,
+              434.837,
+              418.19
+            ],
+            "medianMs": 437.547,
+            "p95Ms": 443.701
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              273.039,
+              296.56,
+              271.595,
+              336.219,
+              265.951,
+              280.582,
+              267.202
+            ],
+            "medianMs": 273.039,
+            "p95Ms": 336.219
+          },
+          "reduction": 0.375977894946143
+        },
+        {
+          "category": "cjk_long",
+          "keyword": "虽然一部分信息似乎并没多",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "bc7a26520f61495eadec20fc01a16b383568ba2cf362c7a087d70de1905a5340",
+          "current": {
+            "n": 7,
+            "ms": [
+              412.269,
+              425.202,
+              407.599,
+              414.94,
+              395.481,
+              419.974,
+              384.663
+            ],
+            "medianMs": 412.269,
+            "p95Ms": 425.202
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              253.83,
+              259.497,
+              256.218,
+              283.983,
+              290.394,
+              257.095,
+              248.54
+            ],
+            "medianMs": 257.095,
+            "p95Ms": 290.394
+          },
+          "reduction": 0.37639017243595807
+        },
+        {
+          "category": "rare_literal",
+          "keyword": "本书纸版由浙江人",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "287335497aa1a5356be33046b5fa8e8568aa7da475d7dba5fd6aba2234bc8d71",
+          "current": {
+            "n": 7,
+            "ms": [
+              420.876,
+              412.013,
+              405.769,
+              412.111,
+              412.743,
+              397.167,
+              419.498
+            ],
+            "medianMs": 412.111,
+            "p95Ms": 420.876
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              263.564,
+              258.886,
+              243.505,
+              263.561,
+              251.119,
+              239.599,
+              253.663
+            ],
+            "medianMs": 253.663,
+            "p95Ms": 263.564
+          },
+          "reduction": 0.3844789389266484
+        },
+        {
+          "category": "proper_name",
+          "keyword": "舍恩伯格",
+          "selectionCountCaseInsensitive": 4,
+          "hits": 4,
+          "fullHitSha256": "7abb9e6fdf10c73ba0bf3ed95ca332cc28d9839ff98e756ce670be03b5f858ec",
+          "current": {
+            "n": 7,
+            "ms": [
+              469.836,
+              401.841,
+              466.822,
+              417.401,
+              397.095,
+              484.598,
+              407.814
+            ],
+            "medianMs": 417.401,
+            "p95Ms": 484.598
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              321.123,
+              251.7,
+              282.395,
+              272.167,
+              248.799,
+              253.15,
+              251.522
+            ],
+            "medianMs": 253.15,
+            "p95Ms": 321.123
+          },
+          "reduction": 0.3935088799499762
+        },
+        {
+          "category": "english",
+          "keyword": "and",
+          "selectionCountCaseInsensitive": 139,
+          "hits": 139,
+          "fullHitSha256": "82e9047a2be99bb1a546a44f6a3a73873a1ae54d69318c90386ff3aa5d4c9139",
+          "current": {
+            "n": 7,
+            "ms": [
+              508.39,
+              404.931,
+              394.722,
+              404.311,
+              407.877,
+              412.498,
+              419.472
+            ],
+            "medianMs": 407.877,
+            "p95Ms": 508.39
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              308.83,
+              269.665,
+              258.352,
+              268.297,
+              247.1,
+              250.548,
+              259.7
+            ],
+            "medianMs": 259.7,
+            "p95Ms": 308.83
+          },
+          "reduction": 0.36328844234904156
+        },
+        {
+          "category": "number",
+          "keyword": "2011",
+          "selectionCountCaseInsensitive": 65,
+          "hits": 65,
+          "fullHitSha256": "b35bdc838f7afe3411664930d3052efd54c1493b3d9ada5670715f268cd2f6f5",
+          "current": {
+            "n": 7,
+            "ms": [
+              500.966,
+              399.941,
+              416.022,
+              404.462,
+              424.691,
+              401.58,
+              404.117
+            ],
+            "medianMs": 404.462,
+            "p95Ms": 500.966
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              318.214,
+              261.791,
+              255.472,
+              254.262,
+              258.18,
+              248.052,
+              260.87
+            ],
+            "medianMs": 258.18,
+            "p95Ms": 318.214
+          },
+          "reduction": 0.3616705648491082
+        },
+        {
+          "category": "mixed",
+          "keyword": "个人动因VS",
+          "selectionCountCaseInsensitive": 2,
+          "hits": 2,
+          "fullHitSha256": "77784adebdd2c5ca79948be56ae75e8c1ba685cb75b1b17dd2dbe132a734880c",
+          "current": {
+            "n": 7,
+            "ms": [
+              432.694,
+              431.298,
+              410.384,
+              411.57,
+              409.16,
+              402.685,
+              401.943
+            ],
+            "medianMs": 410.384,
+            "p95Ms": 432.694
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              295.549,
+              262.754,
+              259.561,
+              249.373,
+              254.614,
+              259.428,
+              261.706
+            ],
+            "medianMs": 259.561,
+            "p95Ms": 295.549
+          },
+          "reduction": 0.3675167647861516
+        },
+        {
+          "category": "absent",
+          "keyword": "QAZ不存在_7f19b0",
+          "selectionCountCaseInsensitive": 0,
+          "hits": 0,
+          "fullHitSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "current": {
+            "n": 7,
+            "ms": [
+              401.708,
+              410.414,
+              412.551,
+              416.879,
+              418.063,
+              391.869,
+              429.77
+            ],
+            "medianMs": 412.551,
+            "p95Ms": 429.77
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              262.168,
+              247.689,
+              246.702,
+              252.688,
+              259.195,
+              263.579,
+              253.054
+            ],
+            "medianMs": 253.054,
+            "p95Ms": 263.579
+          },
+          "reduction": 0.386611594687687
+        }
+      ]
+    },
+    {
+      "bookId": 1,
+      "title": "框架思维（埃隆·马斯克、查理·芒格推崇的思维模式……真正的高手，都是框架思维者，提升能力，实现“人生开挂”）",
+      "chapters": 70,
+      "searchableChars": 193225,
+      "cacheBytes": 976865,
+      "imageCount": 1,
+      "sourceParagraphExtraDuplicateRate": 0.0,
+      "warmBattery": {
+        "current": {
+          "n": 7,
+          "ms": [
+            6014.155000000001,
+            6117.732,
+            6166.44,
+            6122.972,
+            6120.740000000001,
+            5997.228,
+            6014.517
+          ],
+          "medianMs": 6117.732,
+          "p95Ms": 6166.44
+        },
+        "snapshot": {
+          "n": 7,
+          "ms": [
+            2494.985,
+            2436.298,
+            2445.062,
+            2436.197,
+            2413.7690000000002,
+            2449.982,
+            2368.4159999999997
+          ],
+          "medianMs": 2436.298,
+          "p95Ms": 2494.985
+        },
+        "reduction": 0.6017645101158404
+      },
+      "freshProcessFirstQuery": {
+        "current": {
+          "n": 3,
+          "ms": [
+            835.484,
+            867.109,
+            781.687
+          ],
+          "medianMs": 835.484,
+          "p95Ms": 867.109
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            428.087,
+            472.79,
+            417.333
+          ],
+          "medianMs": 428.087,
+          "p95Ms": 472.79
+        },
+        "keyword": "数据",
+        "reduction": 0.48761795558023857
+      },
+      "noInfoLogSensitivity": {
+        "bookId": 1,
+        "current": {
+          "n": 3,
+          "ms": [
+            6318.622,
+            6151.851000000001,
+            6146.935
+          ],
+          "medianMs": 6151.851000000001,
+          "p95Ms": 6318.622
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            2499.272,
+            2422.753,
+            2406.5760000000005
+          ],
+          "medianMs": 2422.753,
+          "p95Ms": 2499.272
+        },
+        "allResultsEqual": true,
+        "note": "sensitivity run, n=3, same frozen queries, one warmup per variant/query; info logs disabled symmetrically",
+        "reduction": 0.6061749544974351
+      },
+      "perQuery": [
+        {
+          "category": "cjk_short",
+          "keyword": "数据",
+          "selectionCountCaseInsensitive": 58,
+          "hits": 58,
+          "fullHitSha256": "f77e644b62b9de4d0cc7c50e75987e0853ddf7982dac6e74079dd5c5c7c75b70",
+          "current": {
+            "n": 7,
+            "ms": [
+              677.95,
+              671.565,
+              700.164,
+              771.452,
+              662.698,
+              670.005,
+              659.944
+            ],
+            "medianMs": 671.565,
+            "p95Ms": 771.452
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              263.498,
+              259.913,
+              299.996,
+              307.674,
+              271.791,
+              253.271,
+              258.763
+            ],
+            "medianMs": 263.498,
+            "p95Ms": 307.674
+          },
+          "reduction": 0.6076358952595803
+        },
+        {
+          "category": "cjk_dense",
+          "keyword": "的",
+          "selectionCountCaseInsensitive": 6540,
+          "hits": 6540,
+          "fullHitSha256": "106fcb1e5589ef221e356cc29c003f50e86d819293ddd18ae5b920b99758f7b0",
+          "current": {
+            "n": 7,
+            "ms": [
+              695.939,
+              707.083,
+              724.927,
+              686.722,
+              688.398,
+              681.647,
+              701.099
+            ],
+            "medianMs": 695.939,
+            "p95Ms": 724.927
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              334.393,
+              286.266,
+              278.33,
+              286.368,
+              285.733,
+              273.578,
+              276.371
+            ],
+            "medianMs": 285.733,
+            "p95Ms": 334.393
+          },
+          "reduction": 0.5894280964279914
+        },
+        {
+          "category": "cjk_long",
+          "keyword": "就意味着需要约束自己的想",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "79193564d2533707e82576313a52347819f4c9f01dede671cc8b994f02761989",
+          "current": {
+            "n": 7,
+            "ms": [
+              679.1,
+              661.528,
+              663.544,
+              660.226,
+              706.762,
+              642.808,
+              656.007
+            ],
+            "medianMs": 661.528,
+            "p95Ms": 706.762
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              307.363,
+              267.333,
+              258.394,
+              258.241,
+              265.8,
+              263.325,
+              265.028
+            ],
+            "medianMs": 265.028,
+            "p95Ms": 307.363
+          },
+          "reduction": 0.5993699435246882
+        },
+        {
+          "category": "rare_literal",
+          "keyword": "是不是要想口罩的",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "8e2a7798c8509bed4fb1d2ed155037dc6fba6b02dd1a2df9329107bca78ebd83",
+          "current": {
+            "n": 7,
+            "ms": [
+              648.944,
+              660.688,
+              661.295,
+              673.744,
+              696.809,
+              657.811,
+              648.286
+            ],
+            "medianMs": 660.688,
+            "p95Ms": 696.809
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              265.2,
+              284.368,
+              281.239,
+              263.23,
+              274.307,
+              256.956,
+              257.931
+            ],
+            "medianMs": 265.2,
+            "p95Ms": 284.368
+          },
+          "reduction": 0.5986002470152326
+        },
+        {
+          "category": "proper_name",
+          "keyword": "托马斯",
+          "selectionCountCaseInsensitive": 6,
+          "hits": 6,
+          "fullHitSha256": "b4863ef5c6539748bdaa1ca033bd4357d6ff7604623debe28b08da5d9a27ebca",
+          "current": {
+            "n": 7,
+            "ms": [
+              659.238,
+              728.398,
+              666.198,
+              657.066,
+              657.889,
+              682.421,
+              654.736
+            ],
+            "medianMs": 659.238,
+            "p95Ms": 728.398
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              262.636,
+              297.752,
+              256.222,
+              262.829,
+              258.791,
+              264.297,
+              261.235
+            ],
+            "medianMs": 262.636,
+            "p95Ms": 297.752
+          },
+          "reduction": 0.6016067034970678
+        },
+        {
+          "category": "english",
+          "keyword": "https",
+          "selectionCountCaseInsensitive": 173,
+          "hits": 173,
+          "fullHitSha256": "1dd1f29d90bae8e39af9935982428190662f167bda05e27d90be60438b9cc38c",
+          "current": {
+            "n": 7,
+            "ms": [
+              676.779,
+              675.248,
+              673.817,
+              657.906,
+              697.394,
+              666.274,
+              660.957
+            ],
+            "medianMs": 673.817,
+            "p95Ms": 697.394
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              257.021,
+              265.464,
+              264.826,
+              268.103,
+              274.351,
+              257.467,
+              264.198
+            ],
+            "medianMs": 264.826,
+            "p95Ms": 274.351
+          },
+          "reduction": 0.6069763748911055
+        },
+        {
+          "category": "number",
+          "keyword": "2020",
+          "selectionCountCaseInsensitive": 88,
+          "hits": 88,
+          "fullHitSha256": "4d5c54f9d979098f77fdf16270211064a9d6997ae2551c7ad1ba848c87c6ea1c",
+          "current": {
+            "n": 7,
+            "ms": [
+              644.495,
+              665.829,
+              671.427,
+              678.239,
+              653.675,
+              672.942,
+              736.886
+            ],
+            "medianMs": 671.427,
+            "p95Ms": 736.886
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              272.318,
+              252.984,
+              270.772,
+              264.77,
+              258.746,
+              302.661,
+              257.695
+            ],
+            "medianMs": 264.77,
+            "p95Ms": 302.661
+          },
+          "reduction": 0.6056607792060791
+        },
+        {
+          "category": "mixed",
+          "keyword": "开发流行React",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "cf7a1b0679c9b51da4458487000090304d46e79baa1ba92122a4c96bf977dc14",
+          "current": {
+            "n": 7,
+            "ms": [
+              659.793,
+              680.061,
+              742.68,
+              657.859,
+              663.922,
+              679.957,
+              651.501
+            ],
+            "medianMs": 663.922,
+            "p95Ms": 742.68
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              269.631,
+              255.067,
+              260.002,
+              263.312,
+              270.678,
+              311.008,
+              253.811
+            ],
+            "medianMs": 263.312,
+            "p95Ms": 311.008
+          },
+          "reduction": 0.6033991944836894
+        },
+        {
+          "category": "absent",
+          "keyword": "QAZ不存在_7f19b0",
+          "selectionCountCaseInsensitive": 0,
+          "hits": 0,
+          "fullHitSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "current": {
+            "n": 7,
+            "ms": [
+              671.917,
+              667.332,
+              662.388,
+              679.758,
+              693.193,
+              643.363,
+              645.101
+            ],
+            "medianMs": 667.332,
+            "p95Ms": 693.193
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              262.925,
+              267.151,
+              275.281,
+              261.67,
+              253.572,
+              267.419,
+              273.384
+            ],
+            "medianMs": 267.151,
+            "p95Ms": 275.281
+          },
+          "reduction": 0.599673026319733
+        }
+      ]
+    },
+    {
+      "bookId": 2,
+      "title": "创新者的窘境（全新修订版）",
+      "chapters": 19,
+      "searchableChars": 167810,
+      "cacheBytes": 827451,
+      "imageCount": 50,
+      "sourceParagraphExtraDuplicateRate": 0.020954598370197905,
+      "warmBattery": {
+        "current": {
+          "n": 7,
+          "ms": [
+            2759.834,
+            2762.159,
+            2782.876,
+            2800.979,
+            2756.8170000000005,
+            3031.736,
+            2904.192
+          ],
+          "medianMs": 2782.876,
+          "p95Ms": 3031.736
+        },
+        "snapshot": {
+          "n": 7,
+          "ms": [
+            1880.435,
+            1951.2440000000001,
+            1889.4019999999998,
+            1931.393,
+            1901.802,
+            2065.1890000000003,
+            2008.1269999999997
+          ],
+          "medianMs": 1931.393,
+          "p95Ms": 2065.1890000000003
+        },
+        "reduction": 0.30597231065990727
+      },
+      "freshProcessFirstQuery": {
+        "current": {
+          "n": 3,
+          "ms": [
+            414.749,
+            437.544,
+            451.741
+          ],
+          "medianMs": 437.544,
+          "p95Ms": 451.741
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            315.927,
+            326.638,
+            342.345
+          ],
+          "medianMs": 326.638,
+          "p95Ms": 342.345
+        },
+        "keyword": "数据",
+        "reduction": 0.2534739363355457
+      },
+      "noInfoLogSensitivity": {
+        "bookId": 2,
+        "current": {
+          "n": 3,
+          "ms": [
+            2948.1749999999997,
+            2920.4519999999998,
+            2967.759
+          ],
+          "medianMs": 2948.1749999999997,
+          "p95Ms": 2967.759
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            2054.3219999999997,
+            1984.8609999999996,
+            1972.051
+          ],
+          "medianMs": 1984.8609999999996,
+          "p95Ms": 2054.3219999999997
+        },
+        "allResultsEqual": true,
+        "note": "sensitivity run, n=3, same frozen queries, one warmup per variant/query; info logs disabled symmetrically",
+        "reduction": 0.32674926013550765
+      },
+      "perQuery": [
+        {
+          "category": "cjk_short",
+          "keyword": "数据",
+          "selectionCountCaseInsensitive": 118,
+          "hits": 118,
+          "fullHitSha256": "af5beacd6e8e564be1cdcee1e64437ab5a6b61508b90d0264c25329c67153a2c",
+          "current": {
+            "n": 7,
+            "ms": [
+              304.904,
+              308.091,
+              295.88,
+              312.01,
+              305.105,
+              310.264,
+              306.902
+            ],
+            "medianMs": 306.902,
+            "p95Ms": 312.01
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              208.273,
+              203.912,
+              204.736,
+              259.394,
+              206.803,
+              223.778,
+              211.208
+            ],
+            "medianMs": 208.273,
+            "p95Ms": 259.394
+          },
+          "reduction": 0.32136968804374033
+        },
+        {
+          "category": "cjk_dense",
+          "keyword": "的",
+          "selectionCountCaseInsensitive": 7561,
+          "hits": 7561,
+          "fullHitSha256": "e38cf30bc9502ff73b0798adce90bb781bde1f7ffd611852c83bbfa9587db498",
+          "current": {
+            "n": 7,
+            "ms": [
+              319.721,
+              317.365,
+              336.482,
+              326.826,
+              332.813,
+              333.902,
+              340.652
+            ],
+            "medianMs": 332.813,
+            "p95Ms": 340.652
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              220.154,
+              220.817,
+              228.152,
+              224.311,
+              246.619,
+              247.673,
+              242.039
+            ],
+            "medianMs": 228.152,
+            "p95Ms": 247.673
+          },
+          "reduction": 0.31447389374814083
+        },
+        {
+          "category": "cjk_long",
+          "keyword": "而这偏偏又是要同时在杂货",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "08048be00a7f5e49f9189ecadab2f04c1b4287948d48071cebd94268df4ad930",
+          "current": {
+            "n": 7,
+            "ms": [
+              311.913,
+              310.451,
+              305.375,
+              300.82,
+              308.842,
+              376.021,
+              319.052
+            ],
+            "medianMs": 310.451,
+            "p95Ms": 376.021
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              211.775,
+              208.656,
+              208.359,
+              208.138,
+              203.067,
+              258.297,
+              216.025
+            ],
+            "medianMs": 208.656,
+            "p95Ms": 258.297
+          },
+          "reduction": 0.3278939349526979
+        },
+        {
+          "category": "rare_literal",
+          "keyword": "企业在遭遇某种形",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "43acb3941e4becf3789b25ead34b861f46bd072e29e63ed1669a695dd7b87afa",
+          "current": {
+            "n": 7,
+            "ms": [
+              307.342,
+              298.444,
+              317.24,
+              297.705,
+              305.022,
+              313.952,
+              315.307
+            ],
+            "medianMs": 307.342,
+            "p95Ms": 317.24
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              211.005,
+              209.531,
+              213.236,
+              205.63,
+              212.666,
+              226.256,
+              208.15
+            ],
+            "medianMs": 211.005,
+            "p95Ms": 226.256
+          },
+          "reduction": 0.31345211523319294
+        },
+        {
+          "category": "proper_name",
+          "keyword": "克莱顿",
+          "selectionCountCaseInsensitive": 13,
+          "hits": 13,
+          "fullHitSha256": "15ad21d6026c7457c88126427823c7d615d9c0cd5b3ad10c97c8575ef57c2b55",
+          "current": {
+            "n": 7,
+            "ms": [
+              313.376,
+              295.158,
+              298.247,
+              307.661,
+              306.142,
+              350.927,
+              342.081
+            ],
+            "medianMs": 307.661,
+            "p95Ms": 350.927
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              209.983,
+              210.825,
+              201.985,
+              215.855,
+              208.475,
+              239.197,
+              245.344
+            ],
+            "medianMs": 210.825,
+            "p95Ms": 245.344
+          },
+          "reduction": 0.3147490257133664
+        },
+        {
+          "category": "english",
+          "keyword": "IBM",
+          "selectionCountCaseInsensitive": 71,
+          "hits": 71,
+          "fullHitSha256": "eb618587dcc574cab6c15c6fe620031ac76941911e75dbd597e000eac7218f95",
+          "current": {
+            "n": 7,
+            "ms": [
+              291.182,
+              328.479,
+              299.386,
+              302.591,
+              301.307,
+              311.643,
+              348.09
+            ],
+            "medianMs": 302.591,
+            "p95Ms": 348.09
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              214.998,
+              253.699,
+              221.03,
+              213.481,
+              208.81,
+              209.485,
+              247.563
+            ],
+            "medianMs": 214.998,
+            "p95Ms": 253.699
+          },
+          "reduction": 0.2894765541605666
+        },
+        {
+          "category": "number",
+          "keyword": "1995",
+          "selectionCountCaseInsensitive": 28,
+          "hits": 28,
+          "fullHitSha256": "8e28b25acfe34fd0e25cc726e354abf4d200ea88c62576c33b897e380d090c79",
+          "current": {
+            "n": 7,
+            "ms": [
+              306.857,
+              306.559,
+              306.236,
+              307.482,
+              300.928,
+              324.043,
+              310.897
+            ],
+            "medianMs": 306.857,
+            "p95Ms": 324.043
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              199.774,
+              231.668,
+              200.865,
+              208.109,
+              197.008,
+              197.851,
+              218.902
+            ],
+            "medianMs": 200.865,
+            "p95Ms": 231.668
+          },
+          "reduction": 0.34541170643003094
+        },
+        {
+          "category": "mixed",
+          "keyword": "IBM公司主导",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "32395890cf95adce556ad7bdc2012c8044fb0f5702a9bf5c46d12ab7a6fdb301",
+          "current": {
+            "n": 7,
+            "ms": [
+              308.466,
+              296.499,
+              313.922,
+              307.242,
+              300.492,
+              335.185,
+              318.044
+            ],
+            "medianMs": 308.466,
+            "p95Ms": 335.185
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              199.672,
+              209.426,
+              199.165,
+              195.967,
+              202.086,
+              210.015,
+              211.839
+            ],
+            "medianMs": 202.086,
+            "p95Ms": 211.839
+          },
+          "reduction": 0.3448678298418626
+        },
+        {
+          "category": "absent",
+          "keyword": "QAZ不存在_7f19b0",
+          "selectionCountCaseInsensitive": 0,
+          "hits": 0,
+          "fullHitSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "current": {
+            "n": 7,
+            "ms": [
+              296.073,
+              301.113,
+              310.108,
+              338.642,
+              296.166,
+              375.799,
+              303.167
+            ],
+            "medianMs": 303.167,
+            "p95Ms": 375.799
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              204.801,
+              202.71,
+              211.874,
+              200.508,
+              216.268,
+              252.637,
+              207.057
+            ],
+            "medianMs": 207.057,
+            "p95Ms": 252.637
+          },
+          "reduction": 0.3170199922814818
+        }
+      ]
+    },
+    {
+      "bookId": 3,
+      "title": "生成式人工智能基础与实战（智慧学习版 慕课版）",
+      "chapters": 14,
+      "searchableChars": 141426,
+      "cacheBytes": 1838502,
+      "imageCount": 335,
+      "sourceParagraphExtraDuplicateRate": 0.12365434972359617,
+      "warmBattery": {
+        "current": {
+          "n": 7,
+          "ms": [
+            5532.075,
+            5451.1759999999995,
+            5493.615000000001,
+            5728.776999999999,
+            5620.091,
+            5483.710000000001,
+            5594.409999999999
+          ],
+          "medianMs": 5532.075,
+          "p95Ms": 5728.776999999999
+        },
+        "snapshot": {
+          "n": 7,
+          "ms": [
+            4275.349,
+            4246.736000000001,
+            4363.552000000001,
+            4333.177000000001,
+            4322.882,
+            4328.630999999999,
+            4316.852000000001
+          ],
+          "medianMs": 4322.882,
+          "p95Ms": 4363.552000000001
+        },
+        "reduction": 0.21857856229353367
+      },
+      "freshProcessFirstQuery": {
+        "current": {
+          "n": 3,
+          "ms": [
+            869.121,
+            840.826,
+            872.151
+          ],
+          "medianMs": 869.121,
+          "p95Ms": 872.151
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            742.834,
+            754.508,
+            746.973
+          ],
+          "medianMs": 746.973,
+          "p95Ms": 754.508
+        },
+        "keyword": "数据",
+        "reduction": 0.14054199587859462
+      },
+      "noInfoLogSensitivity": {
+        "bookId": 3,
+        "current": {
+          "n": 3,
+          "ms": [
+            5299.945,
+            5129.490000000001,
+            5334.030000000001
+          ],
+          "medianMs": 5299.945,
+          "p95Ms": 5334.030000000001
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            4202.677,
+            4106.496,
+            4080.2430000000004
+          ],
+          "medianMs": 4106.496,
+          "p95Ms": 4202.677
+        },
+        "allResultsEqual": true,
+        "note": "sensitivity run, n=3, same frozen queries, one warmup per variant/query; info logs disabled symmetrically",
+        "reduction": 0.2251813933918182
+      },
+      "perQuery": [
+        {
+          "category": "cjk_short",
+          "keyword": "数据",
+          "selectionCountCaseInsensitive": 684,
+          "hits": 684,
+          "fullHitSha256": "1a0f6de2f273bb3ce285f56765403cbf6f7b63f6c10a887b3c62ed6796229e11",
+          "current": {
+            "n": 7,
+            "ms": [
+              624.298,
+              603.352,
+              616.055,
+              620.906,
+              612.597,
+              625.009,
+              676.889
+            ],
+            "medianMs": 620.906,
+            "p95Ms": 676.889
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              481.991,
+              465.039,
+              533.928,
+              507.521,
+              461.41,
+              494.428,
+              556.655
+            ],
+            "medianMs": 494.428,
+            "p95Ms": 556.655
+          },
+          "reduction": 0.2036991106544307
+        },
+        {
+          "category": "cjk_dense",
+          "keyword": "的",
+          "selectionCountCaseInsensitive": 3877,
+          "hits": 3877,
+          "fullHitSha256": "b23bf9ea14ab15f2e216138544c8c0c2d4f995ba240abf2e60fcfe775cdd4739",
+          "current": {
+            "n": 7,
+            "ms": [
+              663.859,
+              622.815,
+              651.216,
+              643.957,
+              621.825,
+              647.866,
+              669.428
+            ],
+            "medianMs": 647.866,
+            "p95Ms": 669.428
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              536.467,
+              476.518,
+              579.984,
+              529.028,
+              534.032,
+              494.642,
+              526.25
+            ],
+            "medianMs": 529.028,
+            "p95Ms": 579.984
+          },
+          "reduction": 0.18342990680171511
+        },
+        {
+          "category": "cjk_long",
+          "keyword": "重点从画面内容设计的连贯",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "3d11aa39964af83094883ddb57248f02463b7f94fdded8bdec3d472f45e8fa3d",
+          "current": {
+            "n": 7,
+            "ms": [
+              711.084,
+              578.408,
+              591.511,
+              638.168,
+              623.224,
+              582.099,
+              578.787
+            ],
+            "medianMs": 591.511,
+            "p95Ms": 711.084
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              502.582,
+              462.026,
+              449.488,
+              455.139,
+              490.187,
+              468.586,
+              467.817
+            ],
+            "medianMs": 467.817,
+            "p95Ms": 502.582
+          },
+          "reduction": 0.2091152996309451
+        },
+        {
+          "category": "rare_literal",
+          "keyword": "在职场创新中的关",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "41ba337f3100325380c340f338c6d17059ab9459713d347c9be48ea30f4c9da2",
+          "current": {
+            "n": 7,
+            "ms": [
+              635.414,
+              588.42,
+              566.334,
+              674.624,
+              625.696,
+              615.422,
+              570.642
+            ],
+            "medianMs": 615.422,
+            "p95Ms": 674.624
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              479.932,
+              456.909,
+              457.093,
+              485.12,
+              470.816,
+              477.305,
+              449.192
+            ],
+            "medianMs": 470.816,
+            "p95Ms": 485.12
+          },
+          "reduction": 0.23497047554361083
+        },
+        {
+          "category": "proper_name",
+          "keyword": "龚超",
+          "selectionCountCaseInsensitive": 0,
+          "hits": 0,
+          "fullHitSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "current": {
+            "n": 7,
+            "ms": [
+              578.405,
+              689.382,
+              598.284,
+              658.359,
+              591.022,
+              597.757,
+              571.231
+            ],
+            "medianMs": 597.757,
+            "p95Ms": 689.382
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              472.135,
+              509.684,
+              458.822,
+              506.974,
+              463.015,
+              472.547,
+              442.397
+            ],
+            "medianMs": 472.135,
+            "p95Ms": 509.684
+          },
+          "reduction": 0.2101556318035589
+        },
+        {
+          "category": "english",
+          "keyword": "AIGC",
+          "selectionCountCaseInsensitive": 303,
+          "hits": 303,
+          "fullHitSha256": "2d46d4ce85e26eed9a23509db1bcfb29fe5cb6040f3300b76bc89d31fc23538a",
+          "current": {
+            "n": 7,
+            "ms": [
+              573.063,
+              595.432,
+              651.313,
+              615.218,
+              641.224,
+              577.983,
+              585.414
+            ],
+            "medianMs": 595.432,
+            "p95Ms": 651.313
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              458.65,
+              505.497,
+              489.514,
+              474.827,
+              476.114,
+              458.393,
+              459.753
+            ],
+            "medianMs": 474.827,
+            "p95Ms": 505.497
+          },
+          "reduction": 0.20255041717610078
+        },
+        {
+          "category": "number",
+          "keyword": "2025",
+          "selectionCountCaseInsensitive": 6,
+          "hits": 6,
+          "fullHitSha256": "ac9cfb045c453178de9911c0c357e8f0c1ddf459e447b00fa242cddacfc2e113",
+          "current": {
+            "n": 7,
+            "ms": [
+              564.752,
+              614.636,
+              607.965,
+              683.599,
+              638.132,
+              596.988,
+              643.888
+            ],
+            "medianMs": 614.636,
+            "p95Ms": 683.599
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              437.868,
+              460.934,
+              462.906,
+              473.735,
+              487.04,
+              460.356,
+              457.409
+            ],
+            "medianMs": 460.934,
+            "p95Ms": 487.04
+          },
+          "reduction": 0.2500699601064694
+        },
+        {
+          "category": "mixed",
+          "keyword": "sharebooks4",
+          "selectionCountCaseInsensitive": 1,
+          "hits": 1,
+          "fullHitSha256": "310cb097d2f630b1b9ce9a23938f910e3f877cd8cdb8eeb8a62961384d2fa6c0",
+          "current": {
+            "n": 7,
+            "ms": [
+              591.799,
+              576.197,
+              578.922,
+              607.103,
+              676.653,
+              598.898,
+              632.547
+            ],
+            "medianMs": 598.898,
+            "p95Ms": 676.653
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              455.842,
+              452.09,
+              475.784,
+              437.087,
+              477.149,
+              451.75,
+              476.31
+            ],
+            "medianMs": 455.842,
+            "p95Ms": 477.149
+          },
+          "reduction": 0.23886538275298974
+        },
+        {
+          "category": "absent",
+          "keyword": "QAZ不存在_7f19b0",
+          "selectionCountCaseInsensitive": 0,
+          "hits": 0,
+          "fullHitSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "current": {
+            "n": 7,
+            "ms": [
+              589.401,
+              582.534,
+              632.015,
+              586.843,
+              589.718,
+              641.688,
+              665.584
+            ],
+            "medianMs": 589.718,
+            "p95Ms": 665.584
+          },
+          "snapshot": {
+            "n": 7,
+            "ms": [
+              449.882,
+              458.039,
+              456.033,
+              463.746,
+              463.119,
+              550.624,
+              481.069
+            ],
+            "medianMs": 463.119,
+            "p95Ms": 550.624
+          },
+          "reduction": 0.21467718468827468
+        }
+      ]
+    }
+  ]
+}

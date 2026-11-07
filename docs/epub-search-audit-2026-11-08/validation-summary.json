@@ -1,0 +1,391 @@
+{
+  "baseline": "a9c796dd2bd50484e6ba61244f32ade818e7bfdf",
+  "trackedSourceCopies": 610,
+  "sourceByteDifferences": [],
+  "protectedFiles": 454,
+  "protectedChanged": [],
+  "productChanged": [],
+  "runResults": {
+    "cold-run-0-current-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.94
+    },
+    "cold-run-0-current-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.902
+    },
+    "cold-run-0-current-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.982
+    },
+    "cold-run-0-snapshot-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.574
+    },
+    "cold-run-0-snapshot-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.732
+    },
+    "cold-run-0-snapshot-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.722
+    },
+    "cold-run-1-current-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.993
+    },
+    "cold-run-1-current-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 5.077
+    },
+    "cold-run-1-current-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.692
+    },
+    "cold-run-1-snapshot-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.495
+    },
+    "cold-run-1-snapshot-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.525
+    },
+    "cold-run-1-snapshot-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.514
+    },
+    "cold-run-2-current-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.561
+    },
+    "cold-run-2-current-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.598
+    },
+    "cold-run-2-current-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.894
+    },
+    "cold-run-2-snapshot-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.33
+    },
+    "cold-run-2-snapshot-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.493
+    },
+    "cold-run-2-snapshot-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.696
+    },
+    "cold-run-3-current-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 5.039
+    },
+    "cold-run-3-current-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.981
+    },
+    "cold-run-3-current-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 5.115
+    },
+    "cold-run-3-snapshot-0-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 4.832
+    },
+    "cold-run-3-snapshot-1-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 5.063
+    },
+    "cold-run-3-snapshot-2-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 5.281
+    },
+    "logging-verification-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/logging_control_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 121.658
+    },
+    "original-verification-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/verify_original_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 8.936
+    },
+    "prepare-fixed-run.json": {
+      "command": [
+        "D:\\flutter\\bin\\flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 14.965
+    },
+    "prepare-run.json": {
+      "command": [
+        "D:\\flutter\\bin\\flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 1,
+      "seconds": 14.873
+    },
+    "warm-run.json": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/search_comparison_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-search-audit-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 241.019
+    }
+  },
+  "mainReportChars": 1469,
+  "guiMinutes": 0,
+  "manualAcceptance": "not performed",
+  "performanceScope": "JIT component only; no product algorithm changes"
+}

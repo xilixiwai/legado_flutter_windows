@@ -1,0 +1,17 @@
+{
+  "sampleHashes": {
+    "0": "98fb6c011cb114a0dfd5910276322f4b982cca55490e05c333756832531d8799",
+    "1": "8e91ab975669a625f69facebdb30fd2ed98b4379759e1e8823897785f27a2ab4",
+    "2": "81c9d6c35799234d6b46ec8a6b155389772e79ce48257816ffe99fe15679bede",
+    "3": "b72727592b772fe75730fa7d518bd65e0945854e1d6a637816d19454472b4021"
+  },
+  "queriesSha256": "f28079325794f24e0f2b46dbdaf2f56a9bc44521a212d0916b76157916f771eb",
+  "querySelection": "Nine categories per book fixed before timing; all four available different-content copies, none chosen based on speed. Long phrase: middle >=12-Han run first12; rare: first >=12-Han run with unique first8; English and year: most frequent regex tokens; mixed: first regex match; proper names fixed from metadata/known authors; absent sentinel fixed.",
+  "warmRounds": 7,
+  "warmupsPerVariantPerQuery": 1,
+  "coldProcessRoundsPerVariant": 3,
+  "coldKeywordIndex": 0,
+  "coldMeaning": "fresh flutter_tester process first search; parsed text cache exists; OS cache not evicted; process startup/DB setup excluded",
+  "parsing": "done once in preparation, outside both measured variants",
+  "productScope": "component read+ensureCache+projection+matching+results only; not ReadPage cleanup/replacement/batching/cancellation/UI"
+}

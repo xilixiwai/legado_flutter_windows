@@ -1,0 +1,193 @@
+{
+  "sourceType": "one synthetic EPUB; source ZIP deleted by original tear-down; generator and preserved derived cache verified",
+  "testFileCount": 1,
+  "contentDocuments": 200,
+  "chapters": 200,
+  "paragraphs": 12000,
+  "bodyLineChars": 71,
+  "bodyLineSha256": "26cbc9ba1e919c09eaeee61abdba9aef67cdc0480129af4c005aaaf724a1684b",
+  "bodyTextCharsWithoutSeparators": 852000,
+  "chapterTextCharsWithTitlesAndLineBreaks": 865492,
+  "plainCacheCharsWithChapterSeparators": 865890,
+  "rawCacheBytes": 2260380,
+  "rawCacheCharsUtf16": 1754780,
+  "cacheSha256": "83f3d7754191028e94d0a493d0cef9cef21a599fc5f3d19b89a247a6e0997ee5",
+  "preservedMatchingCacheFiles": [
+    "E:\\AI\\AiCoding\\legado_windows\\build\\quality-audit-20261108\\workspace\\book_cache\\217115038_epub.txt",
+    "E:\\AI\\AiCoding\\legado_windows\\build\\quality-audit-20261108\\workspace\\book_cache\\448301564_epub.txt"
+  ],
+  "matchingCacheCopiesAreNotAdditionalTestBooks": true,
+  "chapterIncludingTitleRaw": {
+    "items": 200,
+    "distinct": 200,
+    "extraCopies": 0,
+    "extraCopyRate": 0.0,
+    "itemsInRepeatedGroups": 0,
+    "repeatedGroupParticipationRate": 0.0,
+    "repeatedGroups": []
+  },
+  "chapterIncludingTitleNormalized": {
+    "items": 200,
+    "distinct": 200,
+    "extraCopies": 0,
+    "extraCopyRate": 0.0,
+    "itemsInRepeatedGroups": 0,
+    "repeatedGroupParticipationRate": 0.0,
+    "repeatedGroups": []
+  },
+  "chapterBodyRaw": {
+    "items": 200,
+    "distinct": 1,
+    "extraCopies": 199,
+    "extraCopyRate": 0.995,
+    "itemsInRepeatedGroups": 200,
+    "repeatedGroupParticipationRate": 1.0,
+    "repeatedGroups": [
+      {
+        "sha256": "8c2d48b4bd8cca10d521086fea1136ed4779813b85df3da32c3ceeb3f7a475f0",
+        "count": 200
+      }
+    ]
+  },
+  "chapterBodyNormalized": {
+    "items": 200,
+    "distinct": 1,
+    "extraCopies": 199,
+    "extraCopyRate": 0.995,
+    "itemsInRepeatedGroups": 200,
+    "repeatedGroupParticipationRate": 1.0,
+    "repeatedGroups": [
+      {
+        "sha256": "6bb984725093b92cd8682ebdaf82f85455ed37a2600a2580c662963894f6c5af",
+        "count": 200
+      }
+    ]
+  },
+  "paragraphRaw": {
+    "items": 12000,
+    "distinct": 1,
+    "extraCopies": 11999,
+    "extraCopyRate": 0.9999166666666667,
+    "itemsInRepeatedGroups": 12000,
+    "repeatedGroupParticipationRate": 1.0,
+    "repeatedGroups": [
+      {
+        "sha256": "26cbc9ba1e919c09eaeee61abdba9aef67cdc0480129af4c005aaaf724a1684b",
+        "count": 12000
+      }
+    ]
+  },
+  "paragraphNormalized": {
+    "items": 12000,
+    "distinct": 1,
+    "extraCopies": 11999,
+    "extraCopyRate": 0.9999166666666667,
+    "itemsInRepeatedGroups": 12000,
+    "repeatedGroupParticipationRate": 1.0,
+    "repeatedGroups": [
+      {
+        "sha256": "26cbc9ba1e919c09eaeee61abdba9aef67cdc0480129af4c005aaaf724a1684b",
+        "count": 12000
+      }
+    ]
+  },
+  "paragraphNearExcludingExact": {
+    "method": "case-sensitive normalized character 5-gram set Jaccard >=0.90; length >=30; excludes exact-normalized duplicates",
+    "eligibleUniqueParagraphs": 1,
+    "candidatePairsTested": 0,
+    "nearDistinctPairs": 0,
+    "paragraphOccurrencesInNearPairs": 0,
+    "rateOfAllParagraphOccurrences": 0.0,
+    "pairs": []
+  },
+  "chapterSimilarityWithTitles": {
+    "method": "all chapter pairs; normalized character 5-gram multiset Dice=2*sum(min(countA,countB))/(gramsA+gramsB)",
+    "distribution": {
+      "n": 19900,
+      "min": 0.9990749306197965,
+      "median": 0.999190470683474,
+      "p95": 0.99942176477391,
+      "max": 0.999653058864346,
+      "sum": 19884.53501902305
+    },
+    "pairsAtLeast90Percent": 19900,
+    "shareAtLeast90Percent": 1.0
+  },
+  "normalRepetition": "Numbered titles are formatting patterns; paragraph body repeats are deliberately generated workload, not natural repeated headers.",
+  "queries": {
+    "keywords": [
+      "搜索标记"
+    ],
+    "independentKeywordCount": 1,
+    "timedInvocations": 18,
+    "untimedWarmupInvocations": 6,
+    "totalInvocations": 24,
+    "timedExtraDuplicateQueryRate": 0.9444444444444444,
+    "allExtraDuplicateQueryRate": 0.9583333333333334,
+    "executionsUsingSameKeywordShare": 1,
+    "hitsEveryInvocation": 12000,
+    "resultCache": false,
+    "snapshotLifetime": "one full-book search; read again on every invocation"
+  },
+  "originalControl": {
+    "description": "same source services/projection/search, one whole-book read per search as unshipped algorithm control; alternating order, 3 warmups per variant, 9 samples each",
+    "chapters": 200,
+    "cacheBytes": 2260380,
+    "cacheChars": 1754780,
+    "current": {
+      "ms": [
+        2823.882,
+        2792.065,
+        2832.494,
+        2799.243,
+        2801.906,
+        2931.352,
+        2942.47,
+        2989.0,
+        2847.574
+      ],
+      "medianMs": 2832.494,
+      "p95Ms": 2989.0
+    },
+    "snapshotControl": {
+      "ms": [
+        727.16,
+        678.119,
+        700.578,
+        697.149,
+        871.11,
+        769.31,
+        744.176,
+        742.432,
+        695.65
+      ],
+      "medianMs": 727.16,
+      "p95Ms": 871.11
+    },
+    "reduction": 0.7432792443690966,
+    "logicalBytesCurrent": 452076000,
+    "logicalBytesControl": 2260380,
+    "allHitCounts": [
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000,
+      12000
+    ],
+    "rssEnd": 239710208
+  },
+  "recomputedReduction": 0.7432792443690966
+}

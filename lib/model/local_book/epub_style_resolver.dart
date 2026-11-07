@@ -14,6 +14,7 @@ import 'epub_image.dart';
 
 /// Author values only. Reader preferences remain in the existing layout layer.
 class EpubComputedStyle {
+  final String listStyleType;
   final EpubImageStyle image;
   final EpubParagraphLength? textIndent;
   final EpubParagraphLength marginLeft, marginRight;
@@ -54,6 +55,7 @@ class EpubComputedStyle {
     this.hasMarginTop = false,
     this.hasMarginBottom = false,
     this.image = const EpubImageStyle(),
+    this.listStyleType = 'disc',
   });
 
   String get markerAlignment => switch (textAlign) {
@@ -367,6 +369,33 @@ class EpubStyleResolver {
         final property =
             expandedProperty ?? declaration.node.property.toLowerCase();
         final value = expandedValue ?? declaration.value;
+        if (property == 'list-style') {
+          final parts = value.split(RegExp(r'\s+'));
+          final types = parts.where(EpubListItem.types.contains).toList();
+          if (types.length == 1 &&
+              parts.every(
+                (v) => EpubListItem.types.contains(v) || v == 'outside',
+              )) {
+            consider(
+              declaration,
+              specificity,
+              inline,
+              expandedProperty: 'list-style-type',
+              expandedValue: types.single,
+            );
+          } else if (const {'inherit', 'initial', 'unset'}.contains(value)) {
+            consider(
+              declaration,
+              specificity,
+              inline,
+              expandedProperty: 'list-style-type',
+              expandedValue: value,
+            );
+          } else {
+            _diagnose('unsupported-list-style: ${declaration.source}: $value');
+          }
+          return;
+        }
         if (property == 'margin') {
           final parts = value.split(RegExp(r'\s+'));
           if (parts.isEmpty ||
@@ -427,9 +456,18 @@ class EpubStyleResolver {
           }.contains(value)) {
             return;
           }
+        } else if (property == 'list-style-type') {
+          if (!EpubListItem.types.contains(value) &&
+              !const {'inherit', 'initial', 'unset'}.contains(value)) {
+            _diagnose(
+              'unsupported-list-style-type: ${declaration.source}: $value',
+            );
+            return;
+          }
         } else if (property == 'display') {
           if (!const {
             'block',
+            'list-item',
             'inline',
             'none',
             'inherit',
@@ -592,7 +630,7 @@ class EpubStyleResolver {
       if (!ltr) _diagnose('unsupported-layout: ${context.path}');
       // display is not inherited unless the author explicitly requests it.
       final isBlock = switch (winners['display']?.value) {
-        'block' => true,
+        'block' || 'list-item' => true,
         'inline' || 'initial' || 'unset' => false,
         'inherit' => inherited.isBlock,
         _ => _blockTags.contains(element.localName?.toLowerCase()),
@@ -607,6 +645,33 @@ class EpubStyleResolver {
           ? const EpubHeadingLength(em: 1)
           : computedStyleFor(root).headingTypography.fontSize;
       String? author(String property) => winners[property]?.value;
+      final listValue = author('list-style-type');
+      var listType = inherited.listStyleType;
+      if (listValue == 'initial') {
+        listType = 'disc';
+      } else if (listValue == 'inherit' || listValue == 'unset') {
+        listType = inherited.listStyleType;
+      } else if (listValue != null) {
+        listType = listValue;
+      } else if (tag == 'ol') {
+        listType = switch (element.attributes['type']) {
+          'a' => 'lower-alpha',
+          'A' => 'upper-alpha',
+          'i' => 'lower-roman',
+          'I' => 'upper-roman',
+          _ => 'decimal',
+        };
+      } else if (tag == 'ul') {
+        var depth = 0;
+        for (var p = parent; p != null; p = p.parent) {
+          if (p.localName == 'ul' || p.localName == 'ol') depth++;
+        }
+        listType = depth == 0
+            ? 'disc'
+            : depth == 1
+            ? 'circle'
+            : 'square';
+      }
       var size = parentType.fontSize;
       final sizeValue = author('font-size');
       if (sizeValue == 'initial') {
@@ -802,6 +867,7 @@ class EpubStyleResolver {
         value,
         source,
         ltr,
+        listStyleType: listType,
         isBlock: isBlock,
         isHidden:
             inherited.isHidden ||

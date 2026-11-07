@@ -181,6 +181,30 @@ class TextPagePainter extends CustomPainter {
     double pageWidth,
     bool isCurrentLine,
   ) {
+    final marker = line.listMarker;
+    if (marker != null) {
+      final rect = line.listMarkerRect(
+        pageWidth,
+        config.pagePaddingHorizontal,
+        y,
+      )!;
+      final painter = TextPainter(
+        text: TextSpan(
+          text: marker.text,
+          style: TextStyle(
+            fontSize: marker.fontSize,
+            fontFamily: config.fontFamily.isEmpty ? null : config.fontFamily,
+            fontWeight: config.fontBold ? FontWeight.bold : FontWeight.normal,
+            fontStyle: config.fontItalic ? FontStyle.italic : FontStyle.normal,
+            letterSpacing: config.letterSpacing,
+            color: config.effectiveTextColor,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(canvas, rect.topLeft);
+      painter.dispose();
+    }
     if (line.isImage) {
       _drawImageLine(canvas, line, y, pageWidth);
     } else if (line.isTitle && line.titleLevel == 0) {

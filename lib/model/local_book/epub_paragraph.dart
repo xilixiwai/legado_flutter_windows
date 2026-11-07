@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'epub_heading.dart';
+import 'epub_list.dart';
+export 'epub_list.dart';
 
 /// Finite paragraph lengths, resolved to reader em / px / containing width.
 /// Unlike heading lengths, text-indent may be negative.
@@ -59,7 +61,7 @@ class EpubParagraphLength {
   }
 }
 
-/// Only D1 paragraph geometry; no inline typography or image/list layout.
+/// Paragraph geometry and finite list decoration; no inline typography.
 class EpubParagraphStyle {
   bool get isEmpty =>
       left.isZero &&
@@ -68,11 +70,13 @@ class EpubParagraphStyle {
       lineHeight == null &&
       before.isEmpty &&
       after.isEmpty &&
-      first;
+      first &&
+      listItem == null;
   final EpubParagraphLength left, right;
   final EpubParagraphLength? indent, lineHeight;
   final List<EpubParagraphLength> before, after;
   final bool first;
+  final EpubListItem? listItem;
   const EpubParagraphStyle({
     this.left = const EpubParagraphLength(),
     this.right = const EpubParagraphLength(),
@@ -81,6 +85,7 @@ class EpubParagraphStyle {
     this.before = const [],
     this.after = const [],
     this.first = true,
+    this.listItem,
   });
   EpubParagraphStyle withMargins({
     EpubParagraphLength? top,
@@ -91,6 +96,7 @@ class EpubParagraphStyle {
     indent: indent,
     lineHeight: lineHeight,
     first: first,
+    listItem: listItem,
     before: [...before, ?top],
     after: [...after, ?bottom],
   );
@@ -103,6 +109,7 @@ class EpubParagraphStyle {
       if (before.isNotEmpty) 't': before.map((v) => v.toJson()).toList(),
       if (after.isNotEmpty) 'b': after.map((v) => v.toJson()).toList(),
       if (!first) 'f': false,
+      if (listItem != null) 'li': listItem!.toJson(),
     }),
   );
   static EpubParagraphStyle? decode(String value) {
@@ -120,6 +127,7 @@ class EpubParagraphStyle {
         before: margins('t'),
         after: margins('b'),
         first: m['f'] != false,
+        listItem: m['li'] == null ? null : EpubListItem.fromJson(m['li']),
       );
     } catch (_) {
       return null;

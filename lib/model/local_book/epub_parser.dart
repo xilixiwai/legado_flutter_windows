@@ -668,12 +668,55 @@ class EpubParser extends BookFileParser {
       final documentStyles = documents.stylesFor(context);
       final activeRange = range ?? context.range();
       final doc = context.document;
+      final listItems = <dom.Element, EpubListItem>{};
+      final listNodes = doc.querySelectorAll('ul, ol');
+      final itemNodes = doc.querySelectorAll('li');
+      String ownText(dom.Node node) => node.nodes
+          .map(
+            (child) =>
+                child is dom.Element &&
+                    (child.localName == 'ul' || child.localName == 'ol')
+                ? ''
+                : child is dom.Text
+                ? child.text
+                : ownText(child),
+          )
+          .join();
+      for (final list in listNodes) {
+        final parents = <dom.Element>[list];
+        for (var p = list.parent; p != null; p = p.parent) {
+          if (p.localName == 'ul' || p.localName == 'ol') parents.insert(0, p);
+        }
+        var ordinal = int.tryParse(list.attributes['start'] ?? '') ?? 1;
+        for (final item in list.children.where((e) => e.localName == 'li')) {
+          if (list.localName == 'ol') {
+            ordinal = int.tryParse(item.attributes['value'] ?? '') ?? ordinal;
+          }
+          listItems[item] = EpubListItem(
+            id: '$documentPath#li${itemNodes.indexOf(item)}',
+            groups: parents
+                .map((p) => '$documentPath#list${listNodes.indexOf(p)}')
+                .toList(),
+            type: documentStyles.computedStyleFor(item).listStyleType,
+            ordinal: ordinal++,
+            manual: EpubListItem.hasWrittenLabel(ownText(item)),
+          );
+        }
+      }
       final blocks = <String>[];
       final buffer = StringBuffer();
       var bufferAlignment = 'left';
       EpubHeading? activeHeading;
       EpubParagraphStyle? activeParagraph;
+      EpubListItem? activeList;
       var paragraphFirst = true;
+
+      EpubListItem? takeList(String text) {
+        if (EpubContentMarker.stripForDisplay(text).trim().isEmpty) return null;
+        final item = activeList;
+        activeList = item?.continuation();
+        return item;
+      }
 
       String normalize(String value) {
         var result = HtmlUnescape().convert(value);
@@ -693,19 +736,27 @@ class EpubParser extends BookFileParser {
           final visible = EpubContentMarker.stripForDisplay(text).trim();
           final parts = activeHeading == null ? text.split('\n') : [text];
           for (final part in parts) {
+            final item = takeList(part);
             blocks.add(
               EpubParagraphMarker.encode(
                 bufferAlignment,
                 part,
                 heading: visible.isEmpty ? null : activeHeading,
-                paragraph: activeHeading != null || activeParagraph == null
+                paragraph:
+                    item == null &&
+                        (activeHeading != null || activeParagraph == null)
                     ? null
                     : EpubParagraphStyle(
-                        left: activeParagraph!.left,
-                        right: activeParagraph!.right,
-                        indent: activeParagraph!.indent,
-                        lineHeight: activeParagraph!.lineHeight,
+                        left:
+                            activeParagraph?.left ??
+                            const EpubParagraphLength(),
+                        right:
+                            activeParagraph?.right ??
+                            const EpubParagraphLength(),
+                        indent: activeParagraph?.indent,
+                        lineHeight: activeParagraph?.lineHeight,
                         first: paragraphFirst,
+                        listItem: item,
                       ),
               ),
             );
@@ -807,6 +858,7 @@ class EpubParser extends BookFileParser {
                 final right =
                     activeParagraph?.right ?? const EpubParagraphLength();
                 final imageParagraph = EpubParagraphStyle(
+                  listItem: takeList(marker),
                   left: left + style.marginLeft.within(left, right),
                   right: right + style.marginRight.within(left, right),
                   before: [
@@ -850,6 +902,27 @@ class EpubParser extends BookFileParser {
           final previousHeading = activeHeading;
           if (style.isBlock || titleMatch != null) {
             flushBlock();
+          }
+          final previousList = activeList;
+          if (tag == 'li' && listItems.containsKey(node)) {
+            activeList = listItems[node];
+            // A chapter beginning inside an existing item is a continuation.
+            if (!activeRange.includes(node)) {
+              dom.Node? firstVisible(dom.Node n) {
+                if (n is dom.Text && n.text.trim().isNotEmpty) return n;
+                if (n is dom.Element && n.localName == 'img') return n;
+                for (final child in n.nodes) {
+                  final found = firstVisible(child);
+                  if (found != null) return found;
+                }
+                return null;
+              }
+
+              final first = firstVisible(node);
+              if (first == null || !activeRange.includes(first)) {
+                activeList = activeList!.continuation();
+              }
+            }
           }
           final previousParagraph = activeParagraph;
           final previousFirst = paragraphFirst;
@@ -1006,6 +1079,7 @@ class EpubParser extends BookFileParser {
             }
           }
           activeHeading = previousHeading;
+          if (tag == 'li') activeList = previousList;
         } else if (node is dom.Text && node.text.isNotEmpty) {
           appendText(
             node.text,

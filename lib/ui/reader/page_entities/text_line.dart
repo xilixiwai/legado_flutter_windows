@@ -1,9 +1,26 @@
 import 'dart:ui' show Rect;
 import 'text_char.dart';
+import '../../../model/local_book/epub_list.dart';
+
+/// Measured generated decoration; excluded from chars, offsets and selection.
+class TextListMarker {
+  final String text;
+  final double width, height, baseline, fontSize, leftInset;
+  const TextListMarker(
+    this.text,
+    this.width,
+    this.height,
+    this.baseline,
+    this.fontSize, [
+    this.leftInset = 0,
+  ]);
+}
 
 enum TextLineAlignment { left, center, right, justify }
 
 class TextLine {
+  final EpubListItem? listItem;
+  final TextListMarker? listMarker;
   final List<TextChar> chars;
   final double lineHeight;
   final double lineWidth;
@@ -36,6 +53,8 @@ class TextLine {
 
   const TextLine({
     required this.chars,
+    this.listItem,
+    this.listMarker,
     this.lineHeight = 0,
     this.lineWidth = 0,
     this.top = 0,
@@ -67,6 +86,19 @@ class TextLine {
 
   Rect imageRect(double pageWidth, double padding, double y) =>
       Rect.fromLTWH(leftInPage(pageWidth, padding), y, imageWidth, imageHeight);
+
+  Rect? listMarkerRect(double pageWidth, double padding, double y) {
+    final marker = listMarker;
+    if (marker == null) return null;
+    final baseline =
+        bodyBaseline ?? (titleLevel > 0 ? headingBaseline : marker.baseline);
+    return Rect.fromLTWH(
+      padding + marker.leftInset - marker.fontSize * .5 - marker.width,
+      y + baseline - marker.baseline,
+      marker.width,
+      marker.height,
+    );
+  }
 
   double leftInPage(double pageWidth, double padding) {
     if (isTitle && titleLevel == 0) return (pageWidth - lineWidth) / 2;
@@ -128,6 +160,10 @@ class TextLine {
   }
 
   TextLine copyWith({
+    EpubListItem? listItem,
+    TextListMarker? listMarker,
+    double? bodyBaseline,
+    double? headingBaseline,
     List<TextChar>? chars,
     double? lineHeight,
     double? lineWidth,
@@ -146,6 +182,8 @@ class TextLine {
     bool? isEpubStyled,
   }) {
     return TextLine(
+      listItem: listItem ?? this.listItem,
+      listMarker: listMarker ?? this.listMarker,
       chars: chars ?? this.chars,
       lineHeight: lineHeight ?? this.lineHeight,
       lineWidth: lineWidth ?? this.lineWidth,
@@ -164,8 +202,8 @@ class TextLine {
       alignment: alignment ?? this.alignment,
       isEpubStyled: isEpubStyled ?? this.isEpubStyled,
       titleLevel: titleLevel,
-      headingBaseline: headingBaseline,
-      bodyBaseline: bodyBaseline,
+      headingBaseline: headingBaseline ?? this.headingBaseline,
+      bodyBaseline: bodyBaseline ?? this.bodyBaseline,
       leftInset: leftInset,
       layoutWidth: layoutWidth,
     );

@@ -48,8 +48,28 @@ String stableImagePaths(String value) => value
           '[[LEGADO_EPUB_IMAGE|${Uri.encodeComponent(p.windows.basename(Uri.decodeComponent(m[1]!)))}|',
     );
 
+// Page offsets count the parsed segment stream (not raw XHTML/cache markers).
+// Normalize only asset paths, retaining all layout metadata and body offsets.
+List<int> normalizedListPageOffsets(String raw, Iterable<int> offsets) {
+  final stream = parseStyledContent(raw)
+      .map((s) => s.text)
+      .join()
+      .replaceAll(RegExp(r'\[\[LEGADO_EPUB_ANCHOR\|[^\]]+\]\]'), '');
+  return offsets.map((offset) {
+    return stream
+        .substring(0, offset)
+        .replaceAllMapped(
+          RegExp(r'\[\[LEGADO_EPUB_IMAGE\|([^|]+)\|'),
+          (m) =>
+              '[[LEGADO_EPUB_IMAGE|${Uri.encodeComponent(p.windows.basename(Uri.decodeComponent(m[1]!)))}|',
+        )
+        .length;
+  }).toList();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final checkLists = Platform.environment['EPUB_LIST_VALIDATION_ROOT'] != null;
   final checkImages =
       Platform.environment['EPUB_IMAGE_VALIDATION_ROOT'] != null;
   final root = Platform.environment['EPUB_HEADING_VALIDATION_ROOT'];
@@ -448,7 +468,9 @@ void main() {
                 chapterTitle: c.title,
               );
           expect(pages, isNotEmpty);
-          if (checkImages) {
+          if (checkImages &&
+              (!checkLists ||
+                  !pages.any((p) => p.lines.any((l) => l.listItem != null)))) {
             final oldReaderContent = oldRaw.trimLeft().startsWith(c.title)
                 ? oldRaw.trimLeft().substring(c.title.length).trimLeft()
                 : oldRaw;
@@ -684,6 +706,18 @@ void main() {
             'oldPageStartOffsets': checkParagraphs
                 ? old['pageStartOffsets']
                 : old['productionPageStartOffsets'],
+            if (checkLists) ...{
+              'normalizedPageStartOffsets': normalizedListPageOffsets(
+                readerContent,
+                pages.map((p) => p.startOffset),
+              ),
+              'normalizedOldPageStartOffsets': normalizedListPageOffsets(
+                oldRaw.trimLeft().startsWith(c.title)
+                    ? oldRaw.trimLeft().substring(c.title.length).trimLeft()
+                    : oldRaw,
+                (old['pageStartOffsets'] as List).cast<int>(),
+              ),
+            },
             if (checkParagraphs)
               'legacyPageStartOffsets':
                   PageProvider(
@@ -723,6 +757,152 @@ void main() {
           });
         }
         final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+
+        final listSamples = <Map<String, Object?>>[];
+        var listsPassed = 0;
+        if (checkLists) {
+          final blocks = result.fullContent
+              .split('\n')
+              .map(EpubParagraphMarker.tryParse)
+              .where((b) => b?.paragraph?.listItem != null)
+              .toList();
+          final drawn = <String, List<Map<String, Object?>>>{};
+          for (final page in allPages.expand((p) => p)) {
+            var y = config.pagePaddingVertical;
+            for (final line in page.lines) {
+              y += line.topSpacing;
+              final item = line.listItem;
+              if (item != null) {
+                final marker = line.listMarkerRect(
+                  650,
+                  config.pagePaddingHorizontal,
+                  y,
+                );
+                if (marker != null) {
+                  expect(
+                    marker.left,
+                    greaterThanOrEqualTo(config.pagePaddingHorizontal - 1e-6),
+                  );
+                  expect(
+                    marker.bottom,
+                    lessThanOrEqualTo(y + line.lineHeight + 1e-6),
+                  );
+                  expect(marker.top, greaterThanOrEqualTo(y - 1e-6));
+                  expect(
+                    marker.right,
+                    lessThanOrEqualTo(
+                      line.leftInPage(650, config.pagePaddingHorizontal),
+                    ),
+                  );
+                }
+                (drawn[item.id] ??= []).add({
+                  'chapter': page.chapterIndex,
+                  'page': page.pageIndex,
+                  'offset': line.startOffset,
+                  'text': line.lineText,
+                  'depth': item.depth,
+                  'leftInset': line.leftInset,
+                  'availableWidth': line.layoutWidth,
+                  'top': y,
+                  'height': line.lineHeight,
+                  'label': line.listMarker?.text,
+                  if (marker != null)
+                    'markerRect': [
+                      marker.left,
+                      marker.top,
+                      marker.width,
+                      marker.height,
+                    ],
+                });
+              }
+              y += line.lineHeight;
+            }
+          }
+          for (final entry in archive.files.where(
+            (e) => e.name.endsWith('.html') || e.name.endsWith('.xhtml'),
+          )) {
+            final doc = EpubDocumentContext(
+              entry.name,
+              utf8.decode(entry.readBytes()!),
+            );
+            final resolver = EpubStyleResolver(doc, archive);
+            final nodes = doc.document.querySelectorAll('li');
+            final lists = doc.document.querySelectorAll('ul, ol');
+            listsPassed += lists.length;
+            for (var n = 0; n < nodes.length; n++) {
+              final node = nodes[n], parent = node.parent!;
+              if (parent.localName != 'ul' && parent.localName != 'ol') {
+                continue;
+              }
+              final id = '${entry.name}#li$n';
+              final itemBlocks = blocks
+                  .where((b) => b!.paragraph!.listItem!.id == id)
+                  .toList();
+              expect(itemBlocks, isNotEmpty, reason: id);
+              final first = itemBlocks
+                  .where((b) => b!.paragraph!.listItem!.first)
+                  .toList();
+              expect(first, hasLength(1), reason: id);
+              final item = first.single!.paragraph!.listItem!;
+              var ordinal = int.tryParse(parent.attributes['start'] ?? '') ?? 1;
+              for (final sibling in parent.children.where(
+                (e) => e.localName == 'li',
+              )) {
+                if (parent.localName == 'ol') {
+                  ordinal =
+                      int.tryParse(sibling.attributes['value'] ?? '') ??
+                      ordinal;
+                }
+                if (identical(sibling, node)) break;
+                ordinal++;
+              }
+              expect(item.ordinal, ordinal, reason: id);
+              expect(item.type, resolver.computedStyleFor(node).listStyleType);
+              final lines = drawn[id]!;
+              final marked = lines.where((l) => l['label'] != null).toList();
+              expect(marked, hasLength(item.label.isEmpty ? 0 : 1), reason: id);
+              if (item.label.isNotEmpty) {
+                expect(marked.single['label'], item.label);
+              }
+              if (index == 1) expect(item.label, '•');
+              if (index == 2) expect(item.label, '$ordinal.');
+              if (index == 3) expect(item.type, 'none');
+              listSamples.add({
+                'document': entry.name,
+                'sourceItem': n,
+                'xhtml': node.outerHtml,
+                'listAttributes': parent.attributes.map(
+                  (k, v) => MapEntry(k.toString(), v),
+                ),
+                'computedType': item.type,
+                'cache': item.toJson(),
+                'paragraphs': itemBlocks.length,
+                'geometry': lines,
+              });
+            }
+          }
+          expect(listsPassed, [18, 5, 13, 1][index]);
+          expect(listSamples, hasLength([65, 24, 94, 1][index]));
+          expect(
+            blocks.where((b) => b!.paragraph!.listItem!.first),
+            hasLength(listSamples.length),
+          );
+          if (index == 0) {
+            expect(
+              listSamples
+                  .map((s) => (s['cache'] as Map)['g'] as List)
+                  .map((g) => g.length)
+                  .toSet(),
+              {1, 2, 3},
+            );
+          }
+          final page = allPages
+              .expand((p) => p)
+              .firstWhere((p) => p.lines.any((l) => l.listItem != null));
+          await File(
+            p.join(root, 'evidence', 'list-$index.png'),
+          ).writeAsBytes(await paint(page));
+        }
 
         final imageSamples = <Map<String, Object?>>[];
         final imageGeometry = <Map<String, Object?>>[];
@@ -1462,6 +1642,8 @@ void main() {
         }
         evidence.addAll({
           'chapterData': chapterData,
+          if (checkLists) 'listsPassed': listsPassed,
+          if (checkLists) 'listSamples': listSamples,
           'sourceHeadings': sourceHeadings,
           'headingBlocks': headingBlocks.length,
           'paintedPages': painted,

@@ -305,6 +305,30 @@ class PageProvider {
   final Map<String, List<TextPage>> _cache = {};
   List<StyledSegment>? _currentStyledSegments;
   List<int> _segmentEnds = [];
+  final Map<String, double> _listGutters = {};
+
+  double _listInset(EpubParagraphStyle? paragraph) =>
+      paragraph?.listItem?.groups.fold<double>(
+        0,
+        (v, g) => v + (_listGutters[g] ?? config.fontSize * 2),
+      ) ??
+      0;
+
+  TextListMarker _measureListMarker(String label) {
+    final m = _measureHeadingChar(
+      label,
+      config.fontSize,
+      config.fontBold ? 700 : 400,
+      italic: config.fontItalic,
+    );
+    return TextListMarker(
+      label,
+      m.width,
+      m.height,
+      m.baseline,
+      config.fontSize,
+    );
+  }
 
   PageProvider({
     required this.config,
@@ -359,6 +383,21 @@ class PageProvider {
       plainContent,
       anchorIdsByLine: anchorIdsByLine,
     );
+    _listGutters.clear();
+    for (final paragraph in paragraphs) {
+      final item = paragraph.epubParagraph?.listItem;
+      if (item == null) continue;
+      for (final group in item.groups) {
+        _listGutters.putIfAbsent(group, () => config.fontSize * 2);
+      }
+      if (item.label.isNotEmpty) {
+        final width =
+            _measureListMarker(item.label).width + config.fontSize * .5;
+        if (width > _listGutters[item.groups.last]!) {
+          _listGutters[item.groups.last] = width;
+        }
+      }
+    }
     var currentLines = <TextLine>[];
     var currentAnchorIds = <String>{};
     var currentAnchorLines = <String, int>{};
@@ -399,6 +438,50 @@ class PageProvider {
               ),
             );
 
+      final item = paragraph.epubParagraph?.listItem;
+      if (item != null) {
+        for (var n = 0; n < paragraphLines.length; n++) {
+          var line = paragraphLines[n];
+          var marker = n == 0 && item.first && item.label.isNotEmpty
+              ? _measureListMarker(item.label)
+              : null;
+          if (marker != null) {
+            marker = TextListMarker(
+              marker.text,
+              marker.width,
+              marker.height,
+              marker.baseline,
+              marker.fontSize,
+              (paragraph.epubParagraph?.left.resolve(
+                        config.fontSize,
+                        contentWidth,
+                      ) ??
+                      0) +
+                  _listInset(paragraph.epubParagraph),
+            );
+            final baseline =
+                line.bodyBaseline ??
+                (line.titleLevel > 0 ? line.headingBaseline : marker.baseline);
+            final ascent = baseline > marker.baseline
+                ? baseline
+                : marker.baseline;
+            final textDescent = line.lineHeight - baseline;
+            final markerDescent = marker.height - marker.baseline;
+            final descent = textDescent > markerDescent
+                ? textDescent
+                : markerDescent;
+            line = line.copyWith(
+              lineHeight: ascent + descent,
+              bodyBaseline: line.bodyBaseline == null ? null : ascent,
+              headingBaseline: line.titleLevel > 0 ? ascent : null,
+            );
+          }
+          paragraphLines[n] = line.copyWith(
+            listItem: n == 0 ? item : item.continuation(),
+            listMarker: marker,
+          );
+        }
+      }
       if (paragraphLines.isNotEmpty) {
         paragraphLines[paragraphLines.length - 1] = paragraphLines.last
             .copyWith(isParagraphEnd: true);
@@ -517,7 +600,9 @@ class PageProvider {
   }) {
     final sourceWidth = image.width.toDouble().clamp(1.0, double.infinity);
     final sourceHeight = image.height.toDouble().clamp(1.0, double.infinity);
-    final left = paragraph?.left.resolve(config.fontSize, contentWidth) ?? 0.0;
+    final left =
+        (paragraph?.left.resolve(config.fontSize, contentWidth) ?? 0.0) +
+        _listInset(paragraph);
     final right =
         paragraph?.right.resolve(config.fontSize, contentWidth) ?? 0.0;
     final availableWidth = (contentWidth - left - right).clamp(
@@ -815,10 +900,16 @@ class PageProvider {
     final body = paragraph.epubParagraph;
     final authorIndent =
         body != null && config.indentSource == ParagraphStyleSource.automatic;
-    final indent = !authorIndent && config.enableIndent && !paragraph.isTitle
+    final indent =
+        body?.listItem == null &&
+            !authorIndent &&
+            config.enableIndent &&
+            !paragraph.isTitle
         ? '　　'
         : '';
-    final insetLeft = body?.left.resolve(config.fontSize, contentWidth) ?? 0.0;
+    final insetLeft =
+        (body?.left.resolve(config.fontSize, contentWidth) ?? 0.0) +
+        _listInset(body);
     final insetRight =
         body?.right.resolve(config.fontSize, contentWidth) ?? 0.0;
     final bodyWidth = (contentWidth - insetLeft - insetRight).clamp(
@@ -826,7 +917,8 @@ class PageProvider {
       double.infinity,
     );
     final firstIndent = authorIndent && body.first
-        ? body.indent?.resolve(config.fontSize, contentWidth) ?? fontSize * 2
+        ? body.indent?.resolve(config.fontSize, contentWidth) ??
+              (body.listItem == null ? fontSize * 2 : 0)
         : 0.0;
     double lineInset() => insetLeft + (lines.isEmpty ? firstIndent : 0);
     double lineWidth() => (bodyWidth - (lines.isEmpty ? firstIndent : 0)).clamp(

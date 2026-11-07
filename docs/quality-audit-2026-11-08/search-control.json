@@ -1,0 +1,60 @@
+{
+  "description": "same source services/projection/search, one whole-book read per search as unshipped algorithm control; alternating order, 3 warmups per variant, 9 samples each",
+  "chapters": 200,
+  "cacheBytes": 2260380,
+  "cacheChars": 1754780,
+  "current": {
+    "ms": [
+      2823.882,
+      2792.065,
+      2832.494,
+      2799.243,
+      2801.906,
+      2931.352,
+      2942.47,
+      2989.0,
+      2847.574
+    ],
+    "medianMs": 2832.494,
+    "p95Ms": 2989.0
+  },
+  "snapshotControl": {
+    "ms": [
+      727.16,
+      678.119,
+      700.578,
+      697.149,
+      871.11,
+      769.31,
+      744.176,
+      742.432,
+      695.65
+    ],
+    "medianMs": 727.16,
+    "p95Ms": 871.11
+  },
+  "reduction": 0.7432792443690966,
+  "logicalBytesCurrent": 452076000,
+  "logicalBytesControl": 2260380,
+  "allHitCounts": [
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000,
+    12000
+  ],
+  "rssEnd": 239710208
+}

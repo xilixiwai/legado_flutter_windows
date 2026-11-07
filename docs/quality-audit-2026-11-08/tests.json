@@ -1,0 +1,100 @@
+{
+  "passed": 1483,
+  "skipped": 20,
+  "failed": 0,
+  "skips": [
+    {
+      "name": "Kanman dynamic category, explore, detail, toc, and content chain",
+      "reason": "Set RUN_LIVE_SOURCE_TESTS=true to run live source regression."
+    },
+    {
+      "name": "UJXSW live source chain searches, loads detail, toc, multipage content, and next chapter",
+      "reason": "Set RUN_LIVE_SOURCE_TESTS=true to run live source regression."
+    },
+    {
+      "name": "UJXSW live source chain explores rank page, loads detail, and parses toc",
+      "reason": "Set RUN_LIVE_SOURCE_TESTS=true to run live source regression."
+    },
+    {
+      "name": "DOM flow promotes only inline body bitmaps and retains notes and block boundaries",
+      "reason": null
+    },
+    {
+      "name": "block converter caches dimensions, container margins, image anchors and links; notes remain bubbles",
+      "reason": null
+    },
+    {
+      "name": "original headings survive TOC slicing, nested links, breaks and hidden-heading fallback",
+      "reason": "Requires isolated EPUB_HEADING_VALIDATION_ROOT"
+    },
+    {
+      "name": "nested counters, start/value, manual and none retain first paragraph only",
+      "reason": null
+    },
+    {
+      "name": "long numbered item crosses pages without repeating, shared gutter fits long numbers",
+      "reason": null
+    },
+    {
+      "name": "first image gets a single marker and shares list width; notes remain bubbles",
+      "reason": null
+    },
+    {
+      "name": "TOC ranges use original list ordinal and do not repeat a continued item",
+      "reason": null
+    },
+    {
+      "name": "converter preserves nested regions, first/last margins, br and links",
+      "reason": null
+    },
+    {
+      "name": "real converter preserves two link orders, mixed links, anchors, breaks and recovery",
+      "reason": null
+    },
+    {
+      "name": "display block boundaries preserve inline text, links, images and TOC anchors",
+      "reason": "Requires explicit isolated EPUB_STAGE1_VALIDATION_ROOT"
+    },
+    {
+      "name": "isolated TOC ancestor context, DB roundtrip, links and Painter",
+      "reason": "Requires explicit isolated EPUB_STAGE1_VALIDATION_ROOT"
+    },
+    {
+      "name": "打开链路分阶段基准：扫描 vs 解码 vs 分页",
+      "reason": "性能基准：设 LEGADO_PERF=1 后运行（CI 默认跳过）"
+    },
+    {
+      "name": "WebServiceImportService reads an enabled Web Service endpoint",
+      "reason": "Set LEGADO_WEB_SERVICE_URL to enable Web Service regression."
+    },
+    {
+      "name": "real book 0 keeps characters/styles/anchors while reflowing",
+      "reason": null
+    },
+    {
+      "name": "real book 1 keeps characters/styles/anchors while reflowing",
+      "reason": null
+    },
+    {
+      "name": "real book 2 keeps characters/styles/anchors while reflowing",
+      "reason": null
+    },
+    {
+      "name": "real book 3 keeps characters/styles/anchors while reflowing",
+      "reason": null
+    }
+  ],
+  "duration": {
+    "command": [
+      "D:\\flutter\\bin\\flutter.bat",
+      "test",
+      "--no-pub",
+      "--coverage",
+      "--reporter",
+      "json"
+    ],
+    "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\quality-audit-20261108\\workspace",
+    "exitCode": 0,
+    "seconds": 95.846
+  }
+}

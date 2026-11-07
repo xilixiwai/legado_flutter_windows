@@ -1,0 +1,7 @@
+{
+  "epubCacheByteSizeToSha256": {
+    "565029": "ac38d6fb8afac8ccf6c55c0e1cfe829a80f2d137ddabf00ec95f90fdd9ccc943",
+    "2260380": "83f3d7754191028e94d0a493d0cef9cef21a599fc5f3d19b89a247a6e0997ee5"
+  },
+  "note": "EPUB archive headers contain generation timestamps; normalized output has deterministic content and is the comparison contract. TXT and font hashes are in baseline.json."
+}

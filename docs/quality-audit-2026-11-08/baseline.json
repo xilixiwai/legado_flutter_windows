@@ -1,0 +1,877 @@
+{
+  "mode": "flutter test JIT/debug, real Microsoft YaHei loaded; not desktop Release or GPU/frame latency",
+  "window": {
+    "logicalWidth": 1200,
+    "logicalHeight": 800,
+    "dpr": 1
+  },
+  "config": {
+    "fontSize": 20.0,
+    "fontFamily": "audit-msyh",
+    "lineHeight": 1.8,
+    "paragraphSpacing": 0.5,
+    "paddingH": 20.0,
+    "paddingV": 40.0,
+    "letterSpacing": 0.0
+  },
+  "datasets": [
+    {
+      "name": "font",
+      "path": "C:\\Windows\\Fonts\\msyh.ttc",
+      "sha256": "d79c55e68b1131eea0cc1c47be4f572d964f28c682e143db2ad09c1e4cb07a3f"
+    },
+    {
+      "name": "txt3000",
+      "chars": 3877893,
+      "bytes": 11593893,
+      "sha256": "72e64012e43fa994ccaa8f313e65bc4910a097e6ccecc5a0b261a466badd0eae",
+      "chapters": 3000
+    },
+    {
+      "name": "epub50",
+      "sourceBytes": 21126,
+      "sourceSha256": "03628062b29fadb0f64decd739f01f161d04d773951c0621e90d989312312f4a",
+      "cacheBytes": 565029,
+      "cacheChars": 438629,
+      "chapters": 50,
+      "bodyCharsPerChapter": 4260
+    },
+    {
+      "name": "epub200",
+      "sourceBytes": 83391,
+      "sourceSha256": "58101bdfe9ec32bf030b7a01d07a017e908abb9269118ea423cf4e60128a6276",
+      "cacheBytes": 2260380,
+      "cacheChars": 1754780,
+      "chapters": 200,
+      "bodyCharsPerChapter": 4260
+    }
+  ],
+  "rows": [
+    {
+      "name": "txt.scan.3000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        1122.297,
+        1119.079,
+        1108.351,
+        1129.302,
+        1136.83,
+        1120.002,
+        1106.046
+      ],
+      "medianMs": 1120.002,
+      "p95Ms": 1136.83,
+      "result": 3000
+    },
+    {
+      "name": "txt.read_decode.whole",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        35.189,
+        32.685,
+        32.077,
+        39.01,
+        33.214,
+        39.268,
+        32.563
+      ],
+      "medianMs": 33.214,
+      "p95Ms": 39.268,
+      "result": 3877893
+    },
+    {
+      "name": "paginate.fresh.5000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        8.94,
+        8.463,
+        9.304,
+        9.236,
+        8.412,
+        4.558,
+        5.188
+      ],
+      "medianMs": 8.463,
+      "p95Ms": 9.304,
+      "result": 3
+    },
+    {
+      "name": "paginate.hit.5000",
+      "n": 30,
+      "warmups": 1,
+      "ms": [
+        0.012,
+        0.008,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.006,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.006,
+        0.007
+      ],
+      "medianMs": 0.007,
+      "p95Ms": 0.008,
+      "result": 3
+    },
+    {
+      "name": "search.sparse.5000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        0.736,
+        0.26,
+        0.188,
+        0.163,
+        0.162,
+        0.16,
+        0.194
+      ],
+      "medianMs": 0.188,
+      "p95Ms": 0.736,
+      "result": 70
+    },
+    {
+      "name": "search.dense.5000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        0.607,
+        0.87,
+        1.204,
+        0.848,
+        1.093,
+        0.761,
+        0.9
+      ],
+      "medianMs": 0.87,
+      "p95Ms": 1.204,
+      "result": 282
+    },
+    {
+      "name": "paint.record.1200x800",
+      "n": 30,
+      "warmups": 1,
+      "ms": [
+        33.817,
+        23.143,
+        20.94,
+        16.536,
+        31.575,
+        15.911,
+        16.011,
+        15.388,
+        35.46,
+        14.501,
+        14.985,
+        14.236,
+        14.645,
+        15.177,
+        31.026,
+        14.576,
+        17.079,
+        17.92,
+        14.961,
+        31.676,
+        14.443,
+        14.273,
+        15.682,
+        16.404,
+        35.348,
+        16.33,
+        16.665,
+        16.721,
+        16.235,
+        30.843
+      ],
+      "medianMs": 16.366999999999997,
+      "p95Ms": 35.348,
+      "result": 20
+    },
+    {
+      "name": "paint.offscreenRaster.1200x800",
+      "n": 30,
+      "warmups": 1,
+      "ms": [
+        19.742,
+        17.386,
+        17.109,
+        17.32,
+        36.911,
+        18.375,
+        19.135,
+        18.605,
+        19.697,
+        34.073,
+        17.806,
+        17.64,
+        20.823,
+        20.598,
+        35.092,
+        16.709,
+        20.473,
+        17.912,
+        17.038,
+        40.539,
+        18.044,
+        17.216,
+        17.989,
+        18.988,
+        19.135,
+        41.661,
+        17.298,
+        19.253,
+        17.895,
+        17.544
+      ],
+      "medianMs": 18.490000000000002,
+      "p95Ms": 40.539,
+      "result": 960000
+    },
+    {
+      "name": "paginate.fresh.50000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        45.025,
+        39.741,
+        39.557,
+        51.867,
+        41.763,
+        42.639,
+        51.466
+      ],
+      "medianMs": 42.639,
+      "p95Ms": 51.867,
+      "result": 29
+    },
+    {
+      "name": "paginate.hit.50000",
+      "n": 30,
+      "warmups": 1,
+      "ms": [
+        0.014,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.007,
+        0.006,
+        0.006,
+        0.007,
+        0.011,
+        0.005,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004
+      ],
+      "medianMs": 0.004,
+      "p95Ms": 0.011,
+      "result": 29
+    },
+    {
+      "name": "search.sparse.50000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        1.179,
+        1.423,
+        1.169,
+        1.232,
+        2.891,
+        1.545,
+        1.103
+      ],
+      "medianMs": 1.232,
+      "p95Ms": 2.891,
+      "result": 704
+    },
+    {
+      "name": "search.dense.50000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        4.45,
+        4.595,
+        3.544,
+        3.472,
+        3.351,
+        4.402,
+        3.584
+      ],
+      "medianMs": 3.584,
+      "p95Ms": 4.595,
+      "result": 2816
+    },
+    {
+      "name": "paginate.fresh.500000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        471.498,
+        467.927,
+        413.752,
+        471.17,
+        451.666,
+        422.926,
+        451.872
+      ],
+      "medianMs": 451.872,
+      "p95Ms": 471.498,
+      "result": 287
+    },
+    {
+      "name": "paginate.hit.500000",
+      "n": 30,
+      "warmups": 1,
+      "ms": [
+        0.014,
+        0.005,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.023,
+        0.006,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004,
+        0.004
+      ],
+      "medianMs": 0.004,
+      "p95Ms": 0.014,
+      "result": 287
+    },
+    {
+      "name": "search.sparse.500000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        14.162,
+        12.394,
+        10.629,
+        10.741,
+        12.01,
+        11.409,
+        11.245
+      ],
+      "medianMs": 11.409,
+      "p95Ms": 14.162,
+      "result": 7042
+    },
+    {
+      "name": "search.dense.500000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        66.789,
+        39.405,
+        45.919,
+        42.177,
+        41.428,
+        40.518,
+        42.514
+      ],
+      "medianMs": 42.177,
+      "p95Ms": 66.789,
+      "result": 28169
+    },
+    {
+      "name": "epub.parse.50",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        205.379,
+        194.666,
+        179.286,
+        185.548,
+        186.006,
+        187.53,
+        184.853
+      ],
+      "medianMs": 186.006,
+      "p95Ms": 205.379,
+      "result": 50,
+      "cache": "derived text/meta deleted each sample; OS file cache warm; deletion included"
+    },
+    {
+      "name": "epub.cacheCheck.50",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        0.746,
+        0.774,
+        1.117,
+        1.053,
+        0.744,
+        0.722,
+        0.743
+      ],
+      "medianMs": 0.746,
+      "p95Ms": 1.117,
+      "result": true
+    },
+    {
+      "name": "epub.readOne.50",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        3.071,
+        3.539,
+        5.339,
+        3.358,
+        4.158,
+        4.192,
+        4.348
+      ],
+      "medianMs": 4.158,
+      "p95Ms": 5.339,
+      "result": 8771
+    },
+    {
+      "name": "epub.switch10.read_paginate.50",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        91.038,
+        105.643,
+        89.826,
+        102.84,
+        88.195,
+        99.965,
+        89.593
+      ],
+      "medianMs": 91.038,
+      "p95Ms": 105.643,
+      "result": 50
+    },
+    {
+      "name": "epub.searchAll.50",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        363.142,
+        348.826,
+        359.75,
+        343.511,
+        376.037,
+        353.046,
+        391.359
+      ],
+      "medianMs": 359.75,
+      "p95Ms": 391.359,
+      "result": 3000,
+      "logicalReadBytesPerPass": 28251450,
+      "excludes": "UI result list, title/replacement cleanup, network"
+    },
+    {
+      "name": "epub.parse.200",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        727.409,
+        678.624,
+        667.982,
+        705.212,
+        733.666,
+        664.057,
+        700.541
+      ],
+      "medianMs": 700.541,
+      "p95Ms": 733.666,
+      "result": 200,
+      "cache": "derived text/meta deleted each sample; OS file cache warm; deletion included"
+    },
+    {
+      "name": "epub.cacheCheck.200",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        0.704,
+        0.754,
+        0.784,
+        0.751,
+        1.007,
+        0.79,
+        0.788
+      ],
+      "medianMs": 0.784,
+      "p95Ms": 1.007,
+      "result": true
+    },
+    {
+      "name": "epub.readOne.200",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        8.762,
+        8.313,
+        10.404,
+        10.459,
+        8.196,
+        10.694,
+        13.21
+      ],
+      "medianMs": 10.404,
+      "p95Ms": 13.21,
+      "result": 8771
+    },
+    {
+      "name": "epub.switch10.read_paginate.200",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        164.309,
+        172.085,
+        170.377,
+        168.707,
+        183.833,
+        175.615,
+        162.741
+      ],
+      "medianMs": 170.377,
+      "p95Ms": 183.833,
+      "result": 50
+    },
+    {
+      "name": "epub.searchAll.200",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        2788.996,
+        2644.11,
+        2641.542,
+        2691.704,
+        2686.938,
+        2618.311,
+        2649.216
+      ],
+      "medianMs": 2649.216,
+      "p95Ms": 2788.996,
+      "result": 12000,
+      "logicalReadBytesPerPass": 452076000,
+      "excludes": "UI result list, title/replacement cleanup, network"
+    },
+    {
+      "name": "db.books.100",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        2.569,
+        2.3,
+        2.134,
+        1.559,
+        2.849,
+        1.746,
+        1.66
+      ],
+      "medianMs": 2.134,
+      "p95Ms": 2.849,
+      "result": 100
+    },
+    {
+      "name": "db.cacheTable.100",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        8.804,
+        9.392,
+        9.062,
+        9.015,
+        8.47,
+        8.589,
+        8.749
+      ],
+      "medianMs": 8.804,
+      "p95Ms": 9.392,
+      "result": 101,
+      "payloadChars": 1000000
+    },
+    {
+      "name": "db.books.1000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        7.306,
+        5.513,
+        6.138,
+        6.215,
+        5.696,
+        6.158,
+        5.52
+      ],
+      "medianMs": 6.138,
+      "p95Ms": 7.306,
+      "result": 1000
+    },
+    {
+      "name": "db.cacheTable.1000",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        88.294,
+        92.031,
+        102.958,
+        93.861,
+        96.045,
+        89.614,
+        96.309
+      ],
+      "medianMs": 93.861,
+      "p95Ms": 102.958,
+      "result": 1001,
+      "payloadChars": 10000000
+    },
+    {
+      "name": "db.firstCreate",
+      "n": 1,
+      "ms": [
+        121.33
+      ],
+      "note": "single sample; not cold app startup"
+    },
+    {
+      "name": "db.reopen.background",
+      "n": 7,
+      "warmups": 1,
+      "ms": [
+        20.117,
+        20.299,
+        20.689,
+        19.69,
+        19.156,
+        18.106,
+        21.394
+      ],
+      "medianMs": 20.117,
+      "p95Ms": 21.394,
+      "result": 16
+    }
+  ],
+  "memory": [
+    {
+      "phase": "initialized",
+      "rss": 221769728,
+      "maxRss": 221769728
+    },
+    {
+      "phase": "txt.scan.3000",
+      "rss": 244588544,
+      "maxRss": 272732160
+    },
+    {
+      "phase": "txt.read_decode.whole",
+      "rss": 290009088,
+      "maxRss": 320290816
+    },
+    {
+      "phase": "paginate.fresh.5000",
+      "rss": 283238400,
+      "maxRss": 320290816
+    },
+    {
+      "phase": "paginate.hit.5000",
+      "rss": 289677312,
+      "maxRss": 320290816
+    },
+    {
+      "phase": "search.sparse.5000",
+      "rss": 281407488,
+      "maxRss": 320290816
+    },
+    {
+      "phase": "search.dense.5000",
+      "rss": 281583616,
+      "maxRss": 320290816
+    },
+    {
+      "phase": "paint.record.1200x800",
+      "rss": 289243136,
+      "maxRss": 339951616
+    },
+    {
+      "phase": "paint.offscreenRaster.1200x800",
+      "rss": 456650752,
+      "maxRss": 456650752
+    },
+    {
+      "phase": "paginate.fresh.50000",
+      "rss": 378826752,
+      "maxRss": 456650752
+    },
+    {
+      "phase": "paginate.hit.50000",
+      "rss": 387260416,
+      "maxRss": 456650752
+    },
+    {
+      "phase": "search.sparse.50000",
+      "rss": 387338240,
+      "maxRss": 456650752
+    },
+    {
+      "phase": "search.dense.50000",
+      "rss": 388911104,
+      "maxRss": 456650752
+    },
+    {
+      "phase": "paginate.fresh.500000",
+      "rss": 470945792,
+      "maxRss": 520925184
+    },
+    {
+      "phase": "paginate.hit.500000",
+      "rss": 473268224,
+      "maxRss": 520925184
+    },
+    {
+      "phase": "search.sparse.500000",
+      "rss": 481837056,
+      "maxRss": 520925184
+    },
+    {
+      "phase": "search.dense.500000",
+      "rss": 531734528,
+      "maxRss": 531734528
+    },
+    {
+      "phase": "epub.parse.50",
+      "rss": 297324544,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.cacheCheck.50",
+      "rss": 297353216,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.readOne.50",
+      "rss": 312877056,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.switch10.read_paginate.50",
+      "rss": 289386496,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.searchAll.50",
+      "rss": 295370752,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.parse.200",
+      "rss": 309612544,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.cacheCheck.200",
+      "rss": 309747712,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.readOne.200",
+      "rss": 368214016,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.switch10.read_paginate.200",
+      "rss": 316125184,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "epub.searchAll.200",
+      "rss": 313483264,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "db.books.100",
+      "rss": 312422400,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "db.cacheTable.100",
+      "rss": 311062528,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "db.books.1000",
+      "rss": 308883456,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "db.cacheTable.1000",
+      "rss": 339746816,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "db.reopen.background",
+      "rss": 303284224,
+      "maxRss": 534958080
+    },
+    {
+      "phase": "finished",
+      "rss": 303284224,
+      "maxRss": 534958080
+    }
+  ],
+  "quantiles": "median (middle or mean of middle); p95 nearest-rank; n=7 P95 is sample max; one untimed warmup"
+}

@@ -1,0 +1,46 @@
+{
+  "mode": "actual mounted ReadPage boundary preload method; accelerated synthetic chapter visits; no GUI; no forced GC; not desktop long session",
+  "window": [
+    1200,
+    800
+  ],
+  "chapterChars": 4800,
+  "snapshots": [
+    {
+      "requestedChapters": 10,
+      "cacheEntries": 10,
+      "retainedTextChars": 48010,
+      "retainedTextCharObjects": 48052,
+      "rss": 331202560,
+      "maxRss": 354295808,
+      "elapsedMs": 108.878
+    },
+    {
+      "requestedChapters": 50,
+      "cacheEntries": 50,
+      "retainedTextChars": 240050,
+      "retainedTextCharObjects": 240292,
+      "rss": 374149120,
+      "maxRss": 374149120,
+      "elapsedMs": 208.854
+    },
+    {
+      "requestedChapters": 100,
+      "cacheEntries": 100,
+      "retainedTextChars": 480100,
+      "retainedTextCharObjects": 480594,
+      "rss": 422551552,
+      "maxRss": 422551552,
+      "elapsedMs": 248.862
+    },
+    {
+      "requestedChapters": 100,
+      "cacheEntries": 100,
+      "retainedTextChars": 480100,
+      "retainedTextCharObjects": 480594,
+      "rss": 422551552,
+      "maxRss": 422551552,
+      "elapsedMs": 1.494
+    }
+  ]
+}

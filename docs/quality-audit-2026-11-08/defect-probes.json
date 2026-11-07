@@ -1,0 +1,99 @@
+[
+  {
+    "id": "private_worker",
+    "publicExists": true,
+    "privateExists": false,
+    "uiPrivate": true,
+    "chapters": 2,
+    "note": "actual _quickInitInIsolate through compute; isolated diagnostic export only"
+  },
+  {
+    "id": "unicode",
+    "original": "甲𠮷😀乙",
+    "actual": "甲乙",
+    "wellFormedAlternative": "甲𠮷😀乙",
+    "rawPaginatorError": null
+  },
+  {
+    "id": "txt_utf8",
+    "bytes": 30003,
+    "chapters": 3,
+    "bounds": [
+      [
+        0,
+        10001
+      ],
+      [
+        10001,
+        20002
+      ],
+      [
+        20002,
+        30003
+      ]
+    ],
+    "originalChars": 10001,
+    "decodedChars": 10004,
+    "correctHan": 9999,
+    "replacementChars": 5,
+    "lossless": false
+  },
+  {
+    "id": "txt_utf16le",
+    "bytes": 30004,
+    "chapters": 3,
+    "bounds": [
+      [
+        0,
+        10001
+      ],
+      [
+        10001,
+        20002
+      ],
+      [
+        20002,
+        30004
+      ]
+    ],
+    "originalChars": 15001,
+    "decodedChars": 15000,
+    "correctHan": 10000,
+    "replacementChars": 0,
+    "lossless": false
+  },
+  {
+    "id": "display_none",
+    "hiddenHeadingPresent": false,
+    "hiddenParagraphPresent": true,
+    "inlineHiddenPresent": false,
+    "visiblePresent": true
+  },
+  {
+    "id": "cache_truncation",
+    "emptyCacheAccepted": true
+  },
+  {
+    "id": "bookmark_identity",
+    "aMatches": true,
+    "bMatches": true,
+    "selectedId": 1
+  },
+  {
+    "id": "projection",
+    "plainRawHit": 5,
+    "visibleHit": 3,
+    "rawWordCount": 46,
+    "visibleWordCount": 4,
+    "stylesEnabledByDefault": true
+  },
+  {
+    "id": "online_scope",
+    "requests": 1,
+    "results": [
+      "甲库正文",
+      "甲库正文"
+    ],
+    "secondDatabaseCache": null
+  }
+]

@@ -1,0 +1,1321 @@
+{
+  "basis": "LCOV instrumented executable lines only; absent files NOT assigned zero executable lines; generated code excluded; not branch or feature coverage",
+  "instrumentedFiles": 215,
+  "repositoryNonGeneratedDartFiles": 234,
+  "unrepresentedFiles": [
+    "lib/config/app_version.dart",
+    "lib/data/database/views/book_source_part_view.dart",
+    "lib/data/entities/base_book.dart",
+    "lib/data/entities/base_source.dart",
+    "lib/data/entities/cache.dart",
+    "lib/data/entities/cookie.dart",
+    "lib/data/entities/dict_rule.dart",
+    "lib/data/entities/http_tts.dart",
+    "lib/data/entities/keyboard_assist.dart",
+    "lib/data/entities/read_record.dart",
+    "lib/data/entities/rss_read_record.dart",
+    "lib/data/entities/rss_star.dart",
+    "lib/data/entities/rule/book_list_rule.dart",
+    "lib/data/entities/search_keyword.dart",
+    "lib/data/entities/server.dart",
+    "lib/data/entities/txt_toc_rule.dart",
+    "lib/ui/reader/page_entities/page_flip_style.dart",
+    "lib/ui/source/book_source_migration_page.dart",
+    "lib/ui/theme/app_icons.dart"
+  ],
+  "linesHit": 17360,
+  "linesFound": 35118,
+  "percent": 49.43,
+  "files": [
+    {
+      "file": "lib/analyzer/analyze_by_jsonpath.dart",
+      "linesFound": 221,
+      "linesHit": 138,
+      "percent": 62.44
+    },
+    {
+      "file": "lib/analyzer/analyze_by_jsoup.dart",
+      "linesFound": 517,
+      "linesHit": 329,
+      "percent": 63.64
+    },
+    {
+      "file": "lib/analyzer/analyze_by_regex.dart",
+      "linesFound": 44,
+      "linesHit": 40,
+      "percent": 90.91
+    },
+    {
+      "file": "lib/analyzer/analyze_by_xpath.dart",
+      "linesFound": 96,
+      "linesHit": 67,
+      "percent": 69.79
+    },
+    {
+      "file": "lib/analyzer/analyze_rule.dart",
+      "linesFound": 920,
+      "linesHit": 677,
+      "percent": 73.59
+    },
+    {
+      "file": "lib/analyzer/analyze_url.dart",
+      "linesFound": 80,
+      "linesHit": 73,
+      "percent": 91.25
+    },
+    {
+      "file": "lib/analyzer/js_extensions.dart",
+      "linesFound": 34,
+      "linesHit": 34,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/analyzer/js_object_parser.dart",
+      "linesFound": 158,
+      "linesHit": 67,
+      "percent": 42.41
+    },
+    {
+      "file": "lib/analyzer/js_runtime.dart",
+      "linesFound": 130,
+      "linesHit": 100,
+      "percent": 76.92
+    },
+    {
+      "file": "lib/analyzer/rule_analyzer.dart",
+      "linesFound": 185,
+      "linesHit": 170,
+      "percent": 91.89
+    },
+    {
+      "file": "lib/config/app_constants.dart",
+      "linesFound": 13,
+      "linesHit": 2,
+      "percent": 15.38
+    },
+    {
+      "file": "lib/data/dao/book_chapter_dao.dart",
+      "linesFound": 49,
+      "linesHit": 40,
+      "percent": 81.63
+    },
+    {
+      "file": "lib/data/dao/book_dao.dart",
+      "linesFound": 132,
+      "linesHit": 94,
+      "percent": 71.21
+    },
+    {
+      "file": "lib/data/dao/book_group_dao.dart",
+      "linesFound": 125,
+      "linesHit": 39,
+      "percent": 31.2
+    },
+    {
+      "file": "lib/data/dao/book_source_dao.dart",
+      "linesFound": 65,
+      "linesHit": 48,
+      "percent": 73.85
+    },
+    {
+      "file": "lib/data/dao/book_toc_rule_dao.dart",
+      "linesFound": 89,
+      "linesHit": 55,
+      "percent": 61.8
+    },
+    {
+      "file": "lib/data/dao/bookmark_dao.dart",
+      "linesFound": 47,
+      "linesHit": 30,
+      "percent": 63.83
+    },
+    {
+      "file": "lib/data/dao/cache_dao.dart",
+      "linesFound": 66,
+      "linesHit": 51,
+      "percent": 77.27
+    },
+    {
+      "file": "lib/data/dao/cookie_dao.dart",
+      "linesFound": 25,
+      "linesHit": 22,
+      "percent": 88.0
+    },
+    {
+      "file": "lib/data/dao/dict_rule_dao.dart",
+      "linesFound": 18,
+      "linesHit": 16,
+      "percent": 88.89
+    },
+    {
+      "file": "lib/data/dao/http_tts_dao.dart",
+      "linesFound": 22,
+      "linesHit": 20,
+      "percent": 90.91
+    },
+    {
+      "file": "lib/data/dao/keyboard_assist_dao.dart",
+      "linesFound": 19,
+      "linesHit": 15,
+      "percent": 78.95
+    },
+    {
+      "file": "lib/data/dao/read_record_dao.dart",
+      "linesFound": 26,
+      "linesHit": 24,
+      "percent": 92.31
+    },
+    {
+      "file": "lib/data/dao/reading_session_dao.dart",
+      "linesFound": 127,
+      "linesHit": 49,
+      "percent": 38.58
+    },
+    {
+      "file": "lib/data/dao/replace_rule_dao.dart",
+      "linesFound": 45,
+      "linesHit": 32,
+      "percent": 71.11
+    },
+    {
+      "file": "lib/data/dao/rss_article_dao.dart",
+      "linesFound": 47,
+      "linesHit": 36,
+      "percent": 76.6
+    },
+    {
+      "file": "lib/data/dao/rss_read_record_dao.dart",
+      "linesFound": 25,
+      "linesHit": 23,
+      "percent": 92.0
+    },
+    {
+      "file": "lib/data/dao/rss_source_dao.dart",
+      "linesFound": 28,
+      "linesHit": 19,
+      "percent": 67.86
+    },
+    {
+      "file": "lib/data/dao/rss_star_dao.dart",
+      "linesFound": 32,
+      "linesHit": 29,
+      "percent": 90.62
+    },
+    {
+      "file": "lib/data/dao/rule_sub_dao.dart",
+      "linesFound": 20,
+      "linesHit": 17,
+      "percent": 85.0
+    },
+    {
+      "file": "lib/data/dao/search_book_dao.dart",
+      "linesFound": 23,
+      "linesHit": 21,
+      "percent": 91.3
+    },
+    {
+      "file": "lib/data/dao/search_keyword_dao.dart",
+      "linesFound": 30,
+      "linesHit": 25,
+      "percent": 83.33
+    },
+    {
+      "file": "lib/data/dao/server_dao.dart",
+      "linesFound": 18,
+      "linesHit": 16,
+      "percent": 88.89
+    },
+    {
+      "file": "lib/data/dao/subscription_article_dao.dart",
+      "linesFound": 74,
+      "linesHit": 40,
+      "percent": 54.05
+    },
+    {
+      "file": "lib/data/dao/subscription_source_dao.dart",
+      "linesFound": 35,
+      "linesHit": 10,
+      "percent": 28.57
+    },
+    {
+      "file": "lib/data/dao/txt_toc_rule_dao.dart",
+      "linesFound": 58,
+      "linesHit": 58,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/data/database/app_database.dart",
+      "linesFound": 168,
+      "linesHit": 89,
+      "percent": 52.98
+    },
+    {
+      "file": "lib/data/database/book_source_migration.dart",
+      "linesFound": 108,
+      "linesHit": 100,
+      "percent": 92.59
+    },
+    {
+      "file": "lib/data/database/tables/book_groups_table.dart",
+      "linesFound": 10,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/book_sources_table.dart",
+      "linesFound": 35,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/bookmarks_table.dart",
+      "linesFound": 14,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/books_table.dart",
+      "linesFound": 33,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/caches_table.dart",
+      "linesFound": 8,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/chapters_table.dart",
+      "linesFound": 25,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/cookies_table.dart",
+      "linesFound": 4,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/dict_rules_table.dart",
+      "linesFound": 5,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/http_tts_table.dart",
+      "linesFound": 9,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/keyboard_assists_table.dart",
+      "linesFound": 4,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/read_records_table.dart",
+      "linesFound": 6,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/replace_rules_table.dart",
+      "linesFound": 16,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/rss_articles_table.dart",
+      "linesFound": 11,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/rss_read_records_table.dart",
+      "linesFound": 4,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/rss_sources_table.dart",
+      "linesFound": 15,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/rss_stars_table.dart",
+      "linesFound": 11,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/rule_subs_table.dart",
+      "linesFound": 12,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/search_books_table.dart",
+      "linesFound": 17,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/search_keywords_table.dart",
+      "linesFound": 5,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/servers_table.dart",
+      "linesFound": 8,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/subscription_articles_table.dart",
+      "linesFound": 12,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/subscription_sources_table.dart",
+      "linesFound": 39,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/database/tables/txt_toc_rules_table.dart",
+      "linesFound": 9,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/entities/book.dart",
+      "linesFound": 44,
+      "linesHit": 35,
+      "percent": 79.55
+    },
+    {
+      "file": "lib/data/entities/book_chapter.dart",
+      "linesFound": 44,
+      "linesHit": 31,
+      "percent": 70.45
+    },
+    {
+      "file": "lib/data/entities/book_group.dart",
+      "linesFound": 33,
+      "linesHit": 1,
+      "percent": 3.03
+    },
+    {
+      "file": "lib/data/entities/book_source.dart",
+      "linesFound": 82,
+      "linesHit": 54,
+      "percent": 65.85
+    },
+    {
+      "file": "lib/data/entities/book_toc_rule.dart",
+      "linesFound": 19,
+      "linesHit": 1,
+      "percent": 5.26
+    },
+    {
+      "file": "lib/data/entities/bookmark.dart",
+      "linesFound": 24,
+      "linesHit": 1,
+      "percent": 4.17
+    },
+    {
+      "file": "lib/data/entities/replace_rule.dart",
+      "linesFound": 68,
+      "linesHit": 32,
+      "percent": 47.06
+    },
+    {
+      "file": "lib/data/entities/rss_article.dart",
+      "linesFound": 23,
+      "linesHit": 1,
+      "percent": 4.35
+    },
+    {
+      "file": "lib/data/entities/rss_source.dart",
+      "linesFound": 26,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/entities/rule/book_info_rule.dart",
+      "linesFound": 21,
+      "linesHit": 6,
+      "percent": 28.57
+    },
+    {
+      "file": "lib/data/entities/rule/content_rule.dart",
+      "linesFound": 24,
+      "linesHit": 22,
+      "percent": 91.67
+    },
+    {
+      "file": "lib/data/entities/rule/explore_rule.dart",
+      "linesFound": 36,
+      "linesHit": 8,
+      "percent": 22.22
+    },
+    {
+      "file": "lib/data/entities/rule/review_rule.dart",
+      "linesFound": 16,
+      "linesHit": 1,
+      "percent": 6.25
+    },
+    {
+      "file": "lib/data/entities/rule/search_rule.dart",
+      "linesFound": 23,
+      "linesHit": 1,
+      "percent": 4.35
+    },
+    {
+      "file": "lib/data/entities/rule/toc_rule.dart",
+      "linesFound": 47,
+      "linesHit": 20,
+      "percent": 42.55
+    },
+    {
+      "file": "lib/data/entities/rule_sub.dart",
+      "linesFound": 24,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/data/entities/search_book.dart",
+      "linesFound": 29,
+      "linesHit": 17,
+      "percent": 58.62
+    },
+    {
+      "file": "lib/loader/web_view_loader.dart",
+      "linesFound": 442,
+      "linesHit": 217,
+      "percent": 49.1
+    },
+    {
+      "file": "lib/main.dart",
+      "linesFound": 484,
+      "linesHit": 338,
+      "percent": 69.83
+    },
+    {
+      "file": "lib/model/analyze_url.dart",
+      "linesFound": 137,
+      "linesHit": 93,
+      "percent": 67.88
+    },
+    {
+      "file": "lib/model/backup_service.dart",
+      "linesFound": 100,
+      "linesHit": 73,
+      "percent": 73.0
+    },
+    {
+      "file": "lib/model/book_chapter_list.dart",
+      "linesFound": 449,
+      "linesHit": 327,
+      "percent": 72.83
+    },
+    {
+      "file": "lib/model/book_content.dart",
+      "linesFound": 862,
+      "linesHit": 519,
+      "percent": 60.21
+    },
+    {
+      "file": "lib/model/book_info.dart",
+      "linesFound": 409,
+      "linesHit": 236,
+      "percent": 57.7
+    },
+    {
+      "file": "lib/model/book_url_migration_service.dart",
+      "linesFound": 124,
+      "linesHit": 115,
+      "percent": 92.74
+    },
+    {
+      "file": "lib/model/chapter_preloader.dart",
+      "linesFound": 210,
+      "linesHit": 160,
+      "percent": 76.19
+    },
+    {
+      "file": "lib/model/chapter_service.dart",
+      "linesFound": 16,
+      "linesHit": 14,
+      "percent": 87.5
+    },
+    {
+      "file": "lib/model/concurrent_rate_limiter.dart",
+      "linesFound": 29,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/model/content_processor.dart",
+      "linesFound": 93,
+      "linesHit": 77,
+      "percent": 82.8
+    },
+    {
+      "file": "lib/model/dio_helper.dart",
+      "linesFound": 84,
+      "linesHit": 78,
+      "percent": 92.86
+    },
+    {
+      "file": "lib/model/explore_result_paginator.dart",
+      "linesFound": 29,
+      "linesHit": 27,
+      "percent": 93.1
+    },
+    {
+      "file": "lib/model/explore_url_item.dart",
+      "linesFound": 204,
+      "linesHit": 167,
+      "percent": 81.86
+    },
+    {
+      "file": "lib/model/local_book/book_file_parser.dart",
+      "linesFound": 7,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/model/local_book/epub_content_marker.dart",
+      "linesFound": 157,
+      "linesHit": 156,
+      "percent": 99.36
+    },
+    {
+      "file": "lib/model/local_book/epub_document_context.dart",
+      "linesFound": 39,
+      "linesHit": 38,
+      "percent": 97.44
+    },
+    {
+      "file": "lib/model/local_book/epub_heading.dart",
+      "linesFound": 169,
+      "linesHit": 158,
+      "percent": 93.49
+    },
+    {
+      "file": "lib/model/local_book/epub_image.dart",
+      "linesFound": 28,
+      "linesHit": 28,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/model/local_book/epub_list.dart",
+      "linesFound": 49,
+      "linesHit": 42,
+      "percent": 85.71
+    },
+    {
+      "file": "lib/model/local_book/epub_paragraph.dart",
+      "linesFound": 74,
+      "linesHit": 74,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/model/local_book/epub_parser.dart",
+      "linesFound": 827,
+      "linesHit": 658,
+      "percent": 79.56
+    },
+    {
+      "file": "lib/model/local_book/epub_style_resolver.dart",
+      "linesFound": 497,
+      "linesHit": 453,
+      "percent": 91.15
+    },
+    {
+      "file": "lib/model/local_book/local_book_import_service.dart",
+      "linesFound": 102,
+      "linesHit": 64,
+      "percent": 62.75
+    },
+    {
+      "file": "lib/model/local_book/local_book_reader_service.dart",
+      "linesFound": 144,
+      "linesHit": 116,
+      "percent": 80.56
+    },
+    {
+      "file": "lib/model/local_book/local_book_result.dart",
+      "linesFound": 7,
+      "linesHit": 2,
+      "percent": 28.57
+    },
+    {
+      "file": "lib/model/local_book/txt_parser.dart",
+      "linesFound": 496,
+      "linesHit": 391,
+      "percent": 78.83
+    },
+    {
+      "file": "lib/model/memory_store.dart",
+      "linesFound": 16,
+      "linesHit": 16,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/model/online_tts_service.dart",
+      "linesFound": 615,
+      "linesHit": 349,
+      "percent": 56.75
+    },
+    {
+      "file": "lib/model/progress_write_queue.dart",
+      "linesFound": 22,
+      "linesHit": 21,
+      "percent": 95.45
+    },
+    {
+      "file": "lib/model/rss_service.dart",
+      "linesFound": 101,
+      "linesHit": 70,
+      "percent": 69.31
+    },
+    {
+      "file": "lib/model/search_result_aggregator.dart",
+      "linesFound": 105,
+      "linesHit": 96,
+      "percent": 91.43
+    },
+    {
+      "file": "lib/model/source_compatibility/source_compatibility_scanner.dart",
+      "linesFound": 210,
+      "linesHit": 205,
+      "percent": 97.62
+    },
+    {
+      "file": "lib/model/source_login_ui.dart",
+      "linesFound": 20,
+      "linesHit": 18,
+      "percent": 90.0
+    },
+    {
+      "file": "lib/model/source_rate_limiter.dart",
+      "linesFound": 49,
+      "linesHit": 49,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/model/subscription/subscription_article_layout.dart",
+      "linesFound": 3,
+      "linesHit": 3,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/model/subscription/subscription_content_document.dart",
+      "linesFound": 39,
+      "linesHit": 36,
+      "percent": 92.31
+    },
+    {
+      "file": "lib/model/subscription/subscription_login_support.dart",
+      "linesFound": 11,
+      "linesHit": 11,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/model/subscription/subscription_parser.dart",
+      "linesFound": 495,
+      "linesHit": 162,
+      "percent": 32.73
+    },
+    {
+      "file": "lib/model/subscription/subscription_webview_rules.dart",
+      "linesFound": 29,
+      "linesHit": 24,
+      "percent": 82.76
+    },
+    {
+      "file": "lib/model/temp_progress_manager.dart",
+      "linesFound": 117,
+      "linesHit": 117,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/model/text_search_service.dart",
+      "linesFound": 91,
+      "linesHit": 51,
+      "percent": 56.04
+    },
+    {
+      "file": "lib/model/web_book.dart",
+      "linesFound": 587,
+      "linesHit": 314,
+      "percent": 53.49
+    },
+    {
+      "file": "lib/model/web_service_import_service.dart",
+      "linesFound": 201,
+      "linesHit": 117,
+      "percent": 58.21
+    },
+    {
+      "file": "lib/model/web_service_reader_service.dart",
+      "linesFound": 87,
+      "linesHit": 77,
+      "percent": 88.51
+    },
+    {
+      "file": "lib/model/web_view_fallback_request.dart",
+      "linesFound": 12,
+      "linesHit": 12,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/privacy/privacy_vault_storage.dart",
+      "linesFound": 11,
+      "linesHit": 11,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/providers/book_detail_provider.dart",
+      "linesFound": 173,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/providers/book_source_provider.dart",
+      "linesFound": 357,
+      "linesHit": 200,
+      "percent": 56.02
+    },
+    {
+      "file": "lib/providers/bookmark_provider.dart",
+      "linesFound": 80,
+      "linesHit": 12,
+      "percent": 15.0
+    },
+    {
+      "file": "lib/providers/bookshelf_provider.dart",
+      "linesFound": 343,
+      "linesHit": 189,
+      "percent": 55.1
+    },
+    {
+      "file": "lib/providers/chapter_provider.dart",
+      "linesFound": 165,
+      "linesHit": 58,
+      "percent": 35.15
+    },
+    {
+      "file": "lib/providers/privacy_mode_provider.dart",
+      "linesFound": 92,
+      "linesHit": 85,
+      "percent": 92.39
+    },
+    {
+      "file": "lib/providers/read_config_provider.dart",
+      "linesFound": 273,
+      "linesHit": 217,
+      "percent": 79.49
+    },
+    {
+      "file": "lib/providers/reading_stats_provider.dart",
+      "linesFound": 22,
+      "linesHit": 1,
+      "percent": 4.55
+    },
+    {
+      "file": "lib/providers/replace_rule_provider.dart",
+      "linesFound": 153,
+      "linesHit": 18,
+      "percent": 11.76
+    },
+    {
+      "file": "lib/providers/rss_provider.dart",
+      "linesFound": 130,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/providers/rule_sub_provider.dart",
+      "linesFound": 95,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/providers/search_provider.dart",
+      "linesFound": 162,
+      "linesHit": 20,
+      "percent": 12.35
+    },
+    {
+      "file": "lib/providers/subscription_provider.dart",
+      "linesFound": 269,
+      "linesHit": 25,
+      "percent": 9.29
+    },
+    {
+      "file": "lib/providers/tts_provider.dart",
+      "linesFound": 750,
+      "linesHit": 338,
+      "percent": 45.07
+    },
+    {
+      "file": "lib/ui/book_info/book_info_page.dart",
+      "linesFound": 646,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/book_info/chapter_list_page.dart",
+      "linesFound": 202,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/bookshelf/batch_source_change_page.dart",
+      "linesFound": 211,
+      "linesHit": 1,
+      "percent": 0.47
+    },
+    {
+      "file": "lib/ui/bookshelf/bookshelf_page.dart",
+      "linesFound": 613,
+      "linesHit": 76,
+      "percent": 12.4
+    },
+    {
+      "file": "lib/ui/bookshelf/group_management_page.dart",
+      "linesFound": 291,
+      "linesHit": 1,
+      "percent": 0.34
+    },
+    {
+      "file": "lib/ui/bookshelf/web_service_import_page.dart",
+      "linesFound": 272,
+      "linesHit": 1,
+      "percent": 0.37
+    },
+    {
+      "file": "lib/ui/privacy/privacy_mode_dialog.dart",
+      "linesFound": 158,
+      "linesHit": 64,
+      "percent": 40.51
+    },
+    {
+      "file": "lib/ui/reader/book_toc_rule_page.dart",
+      "linesFound": 80,
+      "linesHit": 50,
+      "percent": 62.5
+    },
+    {
+      "file": "lib/ui/reader/bookmark_controller.dart",
+      "linesFound": 47,
+      "linesHit": 47,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/ui/reader/chapter_word_count_controller.dart",
+      "linesFound": 81,
+      "linesHit": 78,
+      "percent": 96.3
+    },
+    {
+      "file": "lib/ui/reader/full_screen_session.dart",
+      "linesFound": 12,
+      "linesHit": 12,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/ui/reader/lyrics_overlay.dart",
+      "linesFound": 326,
+      "linesHit": 279,
+      "percent": 85.58
+    },
+    {
+      "file": "lib/ui/reader/manga_reader_page.dart",
+      "linesFound": 777,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/reader/page_entities/read_config.dart",
+      "linesFound": 52,
+      "linesHit": 52,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/ui/reader/page_entities/text_char.dart",
+      "linesFound": 33,
+      "linesHit": 30,
+      "percent": 90.91
+    },
+    {
+      "file": "lib/ui/reader/page_entities/text_line.dart",
+      "linesFound": 89,
+      "linesHit": 86,
+      "percent": 96.63
+    },
+    {
+      "file": "lib/ui/reader/page_entities/text_page.dart",
+      "linesFound": 26,
+      "linesHit": 18,
+      "percent": 69.23
+    },
+    {
+      "file": "lib/ui/reader/page_entities/text_paragraph.dart",
+      "linesFound": 15,
+      "linesHit": 1,
+      "percent": 6.67
+    },
+    {
+      "file": "lib/ui/reader/painter/text_page_painter.dart",
+      "linesFound": 512,
+      "linesHit": 453,
+      "percent": 88.48
+    },
+    {
+      "file": "lib/ui/reader/provider/chapter_provider.dart",
+      "linesFound": 720,
+      "linesHit": 659,
+      "percent": 91.53
+    },
+    {
+      "file": "lib/ui/reader/read_page.dart",
+      "linesFound": 2909,
+      "linesHit": 1259,
+      "percent": 43.28
+    },
+    {
+      "file": "lib/ui/reader/read_view.dart",
+      "linesFound": 946,
+      "linesHit": 724,
+      "percent": 76.53
+    },
+    {
+      "file": "lib/ui/reader/reader_drawer.dart",
+      "linesFound": 403,
+      "linesHit": 257,
+      "percent": 63.77
+    },
+    {
+      "file": "lib/ui/reader/reading_session_controller.dart",
+      "linesFound": 46,
+      "linesHit": 46,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/ui/reader/reading_stats_page.dart",
+      "linesFound": 270,
+      "linesHit": 1,
+      "percent": 0.37
+    },
+    {
+      "file": "lib/ui/reader/tts_control_bar.dart",
+      "linesFound": 148,
+      "linesHit": 5,
+      "percent": 3.38
+    },
+    {
+      "file": "lib/ui/reader/tts_page_sync.dart",
+      "linesFound": 22,
+      "linesHit": 21,
+      "percent": 95.45
+    },
+    {
+      "file": "lib/ui/reader/tts_page_tracker.dart",
+      "linesFound": 36,
+      "linesHit": 36,
+      "percent": 100.0
+    },
+    {
+      "file": "lib/ui/reader/video_player_page.dart",
+      "linesFound": 325,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/reader/widgets/percentage_slider_row.dart",
+      "linesFound": 74,
+      "linesHit": 68,
+      "percent": 91.89
+    },
+    {
+      "file": "lib/ui/rss/rss_page.dart",
+      "linesFound": 222,
+      "linesHit": 1,
+      "percent": 0.45
+    },
+    {
+      "file": "lib/ui/search/explore_page.dart",
+      "linesFound": 226,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/search/search_page.dart",
+      "linesFound": 244,
+      "linesHit": 76,
+      "percent": 31.15
+    },
+    {
+      "file": "lib/ui/search/search_result_page.dart",
+      "linesFound": 172,
+      "linesHit": 45,
+      "percent": 26.16
+    },
+    {
+      "file": "lib/ui/settings/log_viewer_page.dart",
+      "linesFound": 76,
+      "linesHit": 7,
+      "percent": 9.21
+    },
+    {
+      "file": "lib/ui/settings/replace_rule_edit_page.dart",
+      "linesFound": 172,
+      "linesHit": 16,
+      "percent": 9.3
+    },
+    {
+      "file": "lib/ui/settings/replace_rule_page.dart",
+      "linesFound": 204,
+      "linesHit": 1,
+      "percent": 0.49
+    },
+    {
+      "file": "lib/ui/settings/settings_page.dart",
+      "linesFound": 661,
+      "linesHit": 146,
+      "percent": 22.09
+    },
+    {
+      "file": "lib/ui/settings/tts_engine_page.dart",
+      "linesFound": 350,
+      "linesHit": 2,
+      "percent": 0.57
+    },
+    {
+      "file": "lib/ui/settings/txt_toc_rule_settings_page.dart",
+      "linesFound": 387,
+      "linesHit": 215,
+      "percent": 55.56
+    },
+    {
+      "file": "lib/ui/source/book_source_edit_page.dart",
+      "linesFound": 664,
+      "linesHit": 196,
+      "percent": 29.52
+    },
+    {
+      "file": "lib/ui/source/book_source_login_page.dart",
+      "linesFound": 507,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/source/book_source_page.dart",
+      "linesFound": 340,
+      "linesHit": 52,
+      "percent": 15.29
+    },
+    {
+      "file": "lib/ui/source/rule_form_editor.dart",
+      "linesFound": 118,
+      "linesHit": 103,
+      "percent": 87.29
+    },
+    {
+      "file": "lib/ui/source/rule_sub_page.dart",
+      "linesFound": 104,
+      "linesHit": 1,
+      "percent": 0.96
+    },
+    {
+      "file": "lib/ui/subscription/add_subscription_dialog.dart",
+      "linesFound": 92,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/subscription/article_list_page.dart",
+      "linesFound": 643,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/subscription/subscription_page.dart",
+      "linesFound": 223,
+      "linesHit": 68,
+      "percent": 30.49
+    },
+    {
+      "file": "lib/ui/subscription/subscription_source_form.dart",
+      "linesFound": 230,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/ui/theme/app_theme.dart",
+      "linesFound": 48,
+      "linesHit": 31,
+      "percent": 64.58
+    },
+    {
+      "file": "lib/ui/widgets/source_decoded_image.dart",
+      "linesFound": 167,
+      "linesHit": 51,
+      "percent": 30.54
+    },
+    {
+      "file": "lib/utils/close_diagnostics.dart",
+      "linesFound": 112,
+      "linesHit": 107,
+      "percent": 95.54
+    },
+    {
+      "file": "lib/utils/image_url_extractor.dart",
+      "linesFound": 72,
+      "linesHit": 12,
+      "percent": 16.67
+    },
+    {
+      "file": "lib/utils/legado_url_parser.dart",
+      "linesFound": 236,
+      "linesHit": 187,
+      "percent": 79.24
+    },
+    {
+      "file": "lib/utils/logger.dart",
+      "linesFound": 319,
+      "linesHit": 216,
+      "percent": 67.71
+    },
+    {
+      "file": "lib/utils/path_utils.dart",
+      "linesFound": 35,
+      "linesHit": 30,
+      "percent": 85.71
+    },
+    {
+      "file": "lib/utils/source_args_store.dart",
+      "linesFound": 78,
+      "linesHit": 64,
+      "percent": 82.05
+    },
+    {
+      "file": "lib/utils/source_cookie_store.dart",
+      "linesFound": 98,
+      "linesHit": 93,
+      "percent": 94.9
+    },
+    {
+      "file": "lib/utils/source_header_resolver.dart",
+      "linesFound": 89,
+      "linesHit": 68,
+      "percent": 76.4
+    },
+    {
+      "file": "lib/utils/source_image_decode.dart",
+      "linesFound": 31,
+      "linesHit": 28,
+      "percent": 90.32
+    },
+    {
+      "file": "lib/utils/source_import_link_resolver.dart",
+      "linesFound": 33,
+      "linesHit": 32,
+      "percent": 96.97
+    },
+    {
+      "file": "lib/utils/source_info_map_store.dart",
+      "linesFound": 78,
+      "linesHit": 64,
+      "percent": 82.05
+    },
+    {
+      "file": "lib/utils/source_login_check_evaluator.dart",
+      "linesFound": 104,
+      "linesHit": 98,
+      "percent": 94.23
+    },
+    {
+      "file": "lib/utils/source_login_header_store.dart",
+      "linesFound": 93,
+      "linesHit": 77,
+      "percent": 82.8
+    },
+    {
+      "file": "lib/utils/source_login_info_store.dart",
+      "linesFound": 18,
+      "linesHit": 0,
+      "percent": 0.0
+    },
+    {
+      "file": "lib/utils/source_login_script_runner.dart",
+      "linesFound": 143,
+      "linesHit": 113,
+      "percent": 79.02
+    },
+    {
+      "file": "lib/utils/source_login_url_resolver.dart",
+      "linesFound": 51,
+      "linesHit": 46,
+      "percent": 90.2
+    },
+    {
+      "file": "lib/utils/source_request_headers.dart",
+      "linesFound": 38,
+      "linesHit": 37,
+      "percent": 97.37
+    },
+    {
+      "file": "lib/utils/source_type_utils.dart",
+      "linesFound": 68,
+      "linesHit": 67,
+      "percent": 98.53
+    },
+    {
+      "file": "lib/utils/source_url_utils.dart",
+      "linesFound": 31,
+      "linesHit": 22,
+      "percent": 70.97
+    },
+    {
+      "file": "lib/utils/source_variable_store.dart",
+      "linesFound": 60,
+      "linesHit": 47,
+      "percent": 78.33
+    },
+    {
+      "file": "lib/utils/source_variable_utils.dart",
+      "linesFound": 18,
+      "linesHit": 16,
+      "percent": 88.89
+    },
+    {
+      "file": "lib/utils/text_sanitizer.dart",
+      "linesFound": 25,
+      "linesHit": 24,
+      "percent": 96.0
+    },
+    {
+      "file": "lib/utils/url_utils.dart",
+      "linesFound": 59,
+      "linesHit": 48,
+      "percent": 81.36
+    },
+    {
+      "file": "lib/utils/window_utils.dart",
+      "linesFound": 70,
+      "linesHit": 39,
+      "percent": 55.71
+    }
+  ]
+}

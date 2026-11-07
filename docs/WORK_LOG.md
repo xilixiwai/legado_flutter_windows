@@ -16,10 +16,13 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1472 通过 / 5 按环境跳过**（1.0.85+181 EPUB 基本列表隔离运行；含四本实书及 A/B/C/D1/D2、列表像素/搜索/拖选复制/点击检查）
+- `flutter test`：**1479 通过 / 5 按环境跳过**（1.0.86+182 EPUB 行内位图隔离运行；含四书及 A/B/C/D1/D2/D3、图文像素/搜索/拖选复制/点击检查）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
+
+**EPUB 第二阶段 D4 有限行内位图（1.0.86+182，2026-11-07）隔离验收通过，交付审核**：起点 master / `e6ff0526`，开工远端 `92280e59`。仅九个产品文件、三份现有测试及四份版本/交付记录；两处17px发送按钮恢复同行，原始源码换行不再拆段。1479/5、严格分析0 issue；四书129章2052页、197链接、250display块/14锚点及A/B/C/D1/D2/D3通过。归一化缓存只合并两处句子，净减538字符，10章缓存区间、2章共84个页首offset变化，其他三书归一化坐标不变。474保护文件与9原未跟踪文件不变；不升级旧缓存/书签、不构建或更新Release/dist。完整diff、像素/交互证据及提交/Bundle/一次普通推送终态见 `build/epub-inline-image-qa/evidence/git-delivery.json`。交付后停止，不启动下一项。
+
 
 **EPUB 第二阶段 D3 基本列表（1.0.85+181，2026-11-07）自动化隔离验收通过，交付审核**：起点 master / `84835a6b`，开工远端只读查询为 `92280e59`，未假定 D1/D2 已推送。仅扩展现有段落元数据及 TextLine 装饰，复用 D1/D2 几何；四书37列表184项保留，183个生成标记、1个显式none。框架24项disc、大数据三级65项、创新者13个ol共94项编号通过。编号仅首个可见段落出现，续段/跨页不重复；生成标记不进入复制和搜索。1472/5、严格分析0 issue；四书129章2052页、197链接、250display块/14锚点及A/B/C/D1/D2通过。排除隔离路径差异后净增37437缓存字符，52章范围和13章页首offset数组变化，可见正文/空白不变。474保护文件、9原未跟踪文件不变，无真实缓存/书签迁移，无Release/dist/候选构建。14文件白名单、提交、完整历史Bundle恢复/fsck与一次普通推送终态见 `build/epub-list-qa/evidence/git-delivery.json`。实际EXE及真人长时阅读未验证；交付后停止，不开展行内图片或其他排版。下方D2“不开展列表”是历史阶段边界，本轮仅依用户D3授权推进。
 
@@ -600,6 +603,21 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.86+182 — 2026-11-07 — EPUB 句中位图与一致字符几何（隔离验收通过，未发布）
+
+- 起点 master / `e6ff05268ef6a33e7edf9becf786b60020c4f374` / 1.0.85+181，跟踪工作区及暂存区干净；开工只读查询远端master为 `92280e596f3ba2db94e94ddaeeeac7da7c4103cf`。版本仅递增一次，无依赖、lock、CSS resolver、Service或数据库改动。
+- 显式16文件：产品仅 epub_parser、epub_content_marker、chapter_provider、TextChar、TextLine、TextPage、Painter、ReadView、ReadPage；复用 epub_block_image_test、epub_image_geometry_test、epub_heading_pipeline_test 三份测试；pubspec/AppVersion/CHANGELOG/本日志。不新增产品或测试文件，不建设通用run/layout。
+- 按DOM相邻文本、计算display/块边界及br识别普通正文位图；标题、脚注、独立及装饰图片保留旧路径。只接受默认baseline及无额外图片边距。读取已有计算样式；若文档加载的样式含浮动或当前resolver不能表达的垂直对齐，则保守保留块图，此门槛不另做CSS选择器/层叠或扩大支持。相邻源码换行空白仅在已确认行内图片边缘消除，不吞掉显式br。
+- 复用D2 EpubImageStyle约束与fit，marker进入StyledSegment和TextChar的可选图片字段，排版占一个内部位置，保留链接。最终尺寸参与宽度/基线上升部/行高/分页，图片整体换行或换页，不分片；字符矩形用于绘制、选择与点击。含图片段落锚点复用已有字符offset定位。图片资源沿ReadPage原加载/缺图容错/生命周期处理。
+- TextLine保持内部索引并提供过滤后的文本范围；ReadView先按索引选择再过滤对象，TextPage/pageText供复制、朗读和预览使用；阅读字数不计图片。搜索对对象用等长不可匹配间隔，不跨图片拼接命中，不搜索路径、marker或图片alt；不删除用户原有的字面U+FFFC字符。
+- 实书：AI `EPUB/xhtml/Section0001_0003.xhtml:200`、`Section0001_0007.xhtml:103`，`image_016.jpg`/`image_125.jpg`，74×61、`.calibre35 {height:auto;width:17px}`。原来前文→图片块→后文，现与两侧文字同行；17×14.0135135、行高34.2，图片底端对齐文字基线，无裁切。原CSS/XHTML与解析/最终矩形见 `source-inline-samples.json`、`headings-3.json.inlineSamples`，两张 `inline-image_*.jpg.png` 已检查。
+- 新增7项：DOM边界/显式块/标题/脚注/缺图/源码空白；行首中尾、窄宽、剩余宽度及页尾换页；高于字形的图片参与行高、图片锚点落在实际页；left/center/right/justify四种真实ReadView点击内外边界及拖选剪贴板，绘制像素与图片矩形逐像素核对，搜索高亮只落在对应文字矩形。既有长图分片/比例/对齐/链接、四书129章、518原标题、197链接、250display块/14锚点、17普通上下标字符、37列表184项（183标记、1none）全部通过；1232页离屏绘制。
+- 全量1479通过/5按环境跳过；lib及3份测试严格分析0 issue，版本同步测试通过。首轮测试纠正了英文单词不断行的旧行为假设，并将原合成 `GG<img/>HH` 的块图断言更新为正确行内断言；实书首次精确比较发现源码换行仍拆段，修正后严格对照通过。lint格式修正及各轮日志保留，不将中间失败记为通过。
+- 新缓存长度624008/671118/512064/1585225。路径长度差48/0/408/4401；归一化后三书完全不变，AI只发生两处3块→1块的明确变化，各净减269、合计538字符，前后正文字符不变，消除人工块分隔。固定650×650、字号19及D1自动模式，页数390/499/419/744（总2052）不变；AI10章缓存区间变化、2章共84个页首offset变化。第4章零基页32起11项、第8章页21起73项变化；大多数归一化offset减357，少量因合段释放空间重新分行/长图分片起点改变。完整数组及原因见 `normalized-offsets-0..3.json`、`offset-summary.json`、`cache-inline-deltas.json`。cacheVersion=11，旧缓存仍可读但不会自动获得行内身份；不迁移旧书签/进度，不保证旧offset兼容。
+- QA位于 `build/epub-inline-image-qa/workspace`，APPDATA/LOCALAPPDATA/USERPROFILE/TEMP/TMP/TMPDIR隔离，独立TXT/meta和内存DB；596跟踪文件与主目录逐字节核对，474保护文件及9原未跟踪文件保持原字节，保护目录无新增。不写真实数据/缓存/WebDAV，不启动真实EXE，不构建候选、不更新Release/dist。一次主目录dart格式化试图写SDK遥测文件时被沙箱拒绝，后续格式化全部使用隔离profile，未放宽该遥测写入。
+- 完整diff、编码和保护清单核对后，16文件白名单中文本地提交，完整历史Bundle校验并独立bare恢复/fsck；使用同字节隔离副本及未修改的原pre-push钩子普通推送一次。提交、Bundle路径/SHA256及推送最终状态见 `build/epub-inline-image-qa/evidence/git-delivery.json`。Windows实际EXE、实际语音播放及真人长时阅读/性能未验证；本轮完成交付审核，不继续其他排版任务。
+
 
 ### 1.0.85+181 — 2026-11-07 — EPUB 基本列表层级、编号及分页标记（隔离验收通过，未发布）
 

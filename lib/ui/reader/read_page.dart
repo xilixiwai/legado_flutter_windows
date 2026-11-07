@@ -3541,7 +3541,7 @@ class _ReadPageState extends State<ReadPage> {
   void _countPageWords() {
     if (!_session.isActive || _currentPageIndex >= _pages.length) return;
     final p = _pages[_currentPageIndex];
-    _session.addPageText(p.lines.map((l) => l.lineText).join(''));
+    _session.addPageText(p.lines.map((l) => l.plainText).join(''));
   }
 
   Widget _buildBottomButton({

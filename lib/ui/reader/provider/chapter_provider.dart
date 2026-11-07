@@ -17,6 +17,7 @@ class StyledSegment {
   final EpubHeadingTypography? headingTypography;
   final EpubEmphasis? emphasis;
   final EpubScript? script;
+  final EpubImageMarker? inlineImage;
   const StyledSegment({
     required this.text,
     this.isBold = false,
@@ -26,6 +27,7 @@ class StyledSegment {
     this.headingTypography,
     this.emphasis,
     this.script,
+    this.inlineImage,
   });
 }
 
@@ -37,7 +39,7 @@ class StyledSegment {
 String displayTextForSearch(String content) {
   final segments = _removeAnchorMarkers(parseStyledContent(content));
   return segments
-      .map((segment) => segment.text)
+      .map((segment) => segment.inlineImage == null ? segment.text : '\u2060')
       .join()
       .split('\n')
       .map((line) {
@@ -101,6 +103,7 @@ StyledSegment _copySegmentWithText(StyledSegment segment, String text) {
     headingTypography: segment.headingTypography,
     emphasis: segment.emphasis,
     script: segment.script,
+    inlineImage: segment.inlineImage,
   );
 }
 
@@ -136,6 +139,7 @@ List<StyledSegment> parseStyledContent(
               text: child.text,
               emphasis: child.emphasis,
               script: script.style,
+              inlineImage: child.inlineImage,
             ),
           );
         }
@@ -196,6 +200,7 @@ List<StyledSegment> parseStyledContent(
               headingTypography: child.headingTypography,
               emphasis: child.emphasis,
               script: child.script,
+              inlineImage: child.inlineImage,
               linkTarget: link.target,
               isSuperscript: link.superscript,
             ),
@@ -294,7 +299,42 @@ List<StyledSegment> parseStyledContent(
     i++;
   }
   flush();
-  return segments;
+  if (!content.contains(EpubImageMarker.inlinePrefix)) return segments;
+  // A finite image payload occupies one layout position. Keep literal body
+  // text intact; never identify objects by a user's literal U+FFFC alone.
+  final result = <StyledSegment>[];
+  for (final segment in segments) {
+    var start = 0;
+    var offset = 0;
+    while ((offset = segment.text.indexOf(
+          EpubImageMarker.inlinePrefix,
+          offset,
+        )) >=
+        0) {
+      final parsed = EpubImageMarker.tryParseInline(segment.text, offset);
+      if (parsed == null) {
+        offset += EpubImageMarker.inlinePrefix.length;
+        continue;
+      }
+      if (offset > start) {
+        result.add(
+          _copySegmentWithText(segment, segment.text.substring(start, offset)),
+        );
+      }
+      result.add(
+        StyledSegment(
+          text: EpubImageMarker.objectCharacter,
+          inlineImage: parsed.image,
+          linkTarget: segment.linkTarget,
+        ),
+      );
+      start = offset += parsed.length;
+    }
+    if (start < segment.text.length) {
+      result.add(_copySegmentWithText(segment, segment.text.substring(start)));
+    }
+  }
+  return result;
 }
 
 class PageProvider {
@@ -363,6 +403,7 @@ class PageProvider {
                     linkTarget: segment.linkTarget,
                     isSuperscript: segment.isSuperscript,
                     headingTypography: segment.headingTypography,
+                    inlineImage: segment.inlineImage,
                   ),
                 )
                 .toList(),
@@ -495,6 +536,9 @@ class PageProvider {
         );
       }
 
+      final hasInlineImage = paragraphLines.any(
+        (l) => l.chars.any((c) => c.inlineImage != null),
+      );
       for (
         var lineNumber = 0;
         lineNumber < paragraphLines.length;
@@ -525,7 +569,7 @@ class PageProvider {
           currentHeight = 0;
         }
 
-        final anchors = paragraph.epubHeading == null
+        final anchors = paragraph.epubHeading == null && !hasInlineImage
             ? (lineNumber == 0 ? paragraph.anchorIds : const <String>{})
             : paragraph.anchorIds.where((anchor) {
                 final offset = anchorOffsets[anchor] ?? paragraph.startOffset;
@@ -999,7 +1043,20 @@ class PageProvider {
       final emphasis = preciseBody
           ? style.emphasis ?? const EpubEmphasis()
           : null;
-      final metrics = headingType != null
+      final image = style.inlineImage;
+      final imageSize = image?.style.fit(
+        intrinsicWidth: image.width.toDouble(),
+        intrinsicHeight: image.height.toDouble(),
+        fontSize: config.fontSize,
+        availableWidth: bodyWidth,
+      );
+      final metrics = imageSize != null
+          ? (
+              width: imageSize.width,
+              height: imageSize.height,
+              baseline: imageSize.height,
+            )
+          : headingType != null
           ? _measureHeadingChar(char, charFontSize, headingType.weight)
           : emphasis == null
           ? null
@@ -1055,7 +1112,9 @@ class PageProvider {
       // 检查是否需要换行
       if (currentWidth + wrapWidth > lineWidth() && currentChars.isNotEmpty) {
         // 检查中文断行规则
-        if (_shouldBreakBefore(char, currentChars.last.char)) {
+        if (image != null ||
+            currentChars.last.inlineImage != null ||
+            _shouldBreakBefore(char, currentChars.last.char)) {
           lines.add(
             _createLine(
               currentChars,
@@ -1080,6 +1139,7 @@ class PageProvider {
       currentChars.add(
         TextChar.fromChar(
           char,
+          inlineImage: image,
           width: charWidth,
           height: metrics?.height ?? charFontSize,
           epubEmphasis: emphasis,

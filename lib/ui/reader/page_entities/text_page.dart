@@ -41,7 +41,7 @@ class TextPage {
     return null;
   }
 
-  String get pageText => lines.map((l) => l.lineText).join('\n');
+  String get pageText => lines.map((l) => l.plainText).join('\n');
 
   TextLine? getLine(int index) {
     if (index < 0 || index >= lines.length) return null;

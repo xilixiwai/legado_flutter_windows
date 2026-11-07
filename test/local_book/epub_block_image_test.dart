@@ -27,6 +27,208 @@ const imageConfig = ReadConfig(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'inline image slot preserves text, sizing, line breaks and page boundaries',
+    () {
+      final image = EpubImageMarker.encodeInline(
+        const EpubImageMarker(
+          path: 'private-path',
+          width: 74,
+          height: 61,
+          style: EpubImageStyle(width: EpubHeadingLength(px: 17)),
+        ),
+      );
+      for (final text in ['$image 甲乙丙', '甲乙$image 丙丁', '甲乙丙 $image']) {
+        for (final width in [80.0, 120.0, 400.0]) {
+          final raw = EpubParagraphMarker.encode('left', text);
+          final pages = PageProvider(
+            config: imageConfig,
+            pageWidth: width,
+            pageHeight: 120,
+          ).paginate(content: '$raw\n$raw\n$raw', chapterIndex: 0);
+          final chars = pages
+              .expand((p) => p.lines)
+              .expand((l) => l.chars)
+              .toList();
+          final objects = chars.where((c) => c.inlineImage != null).toList();
+          expect(objects, hasLength(3));
+          for (final c in objects) {
+            expect(c.width, 17);
+            expect(c.height, closeTo(17 * 61 / 74, 1e-10));
+            expect(c.bodyBaseline, c.height);
+          }
+          for (final page in pages) {
+            expect(
+              page.lines.fold<double>(
+                0,
+                (sum, l) => sum + l.lineHeight + l.topSpacing,
+              ),
+              lessThanOrEqualTo(80),
+            );
+            expect(
+              page.pageText,
+              isNot(contains(EpubImageMarker.objectCharacter)),
+            );
+            for (final l in page.lines) {
+              expect(l.isImage, isFalse);
+              expect(l.lineWidth, lessThanOrEqualTo(width - 40));
+              final positions = l.characterLefts(width - 40);
+              for (var i = 0; i < l.chars.length; i++) {
+                expect(
+                  l.characterRect(i, positions).top,
+                  greaterThanOrEqualTo(0),
+                );
+                expect(
+                  l.characterRect(i, positions).bottom,
+                  lessThanOrEqualTo(l.lineHeight),
+                );
+              }
+            }
+          }
+          expect(
+            EpubContentMarker.stripForDisplay(raw),
+            text.replaceAll(image, ''),
+          );
+          expect(displayTextForSearch(raw), isNot(contains('private-path')));
+          expect(
+            displayTextForSearch(raw),
+            isNot(contains(EpubImageMarker.objectCharacter)),
+          );
+        }
+      }
+      final raw = EpubParagraphMarker.encode('left', 'A$image');
+      final pages = PageProvider(
+        config: imageConfig,
+        pageWidth: 70,
+        pageHeight: 90,
+      ).paginate(content: raw, chapterIndex: 0);
+      expect(pages, hasLength(2));
+      expect(pages.first.lines.single.plainText, 'A');
+      expect(pages.last.lines.single.chars.single.inlineImage, isNotNull);
+      expect(pages.last.lines.single.chars.single.width, 17);
+      expect(EpubImageMarker.extract(raw).single.path, 'private-path');
+      final disabled = PageProvider(
+        config: imageConfig.copyWith(enableTextStyles: false),
+        pageWidth: 400,
+        pageHeight: 200,
+      ).paginate(content: raw, chapterIndex: 0);
+      expect(disabled.single.lines.single.chars.last.inlineImage, isNotNull);
+      expect(disabled.single.pageText, 'A');
+    },
+  );
+
+  test('inline image ascent, page move and anchor use the same object slot', () {
+    final marker = EpubImageMarker.encodeInline(
+      const EpubImageMarker(path: 'tall', width: 20, height: 60),
+    );
+    final raw = EpubParagraphMarker.encode(
+      'left',
+      '甲乙${EpubAnchorMarker.encode('picture', documentPath: 'a.xhtml')}${EpubLinkMarker.encodeOpen('a.xhtml#target')}$marker${EpubLinkMarker.close}丙',
+    );
+    final pages = PageProvider(
+      config: imageConfig,
+      pageWidth: 80,
+      pageHeight: 120,
+    ).paginate(content: raw, chapterIndex: 0);
+    expect(pages.length, 2);
+    expect(pages.first.anchorLineForTarget('a.xhtml#picture'), isNull);
+    expect(pages.last.anchorLineForTarget('a.xhtml#picture'), 0);
+    final line = pages.last.lines.single,
+        image = pages.last.lines.single.chars.first;
+    expect(image.inlineImage, isNotNull);
+    expect(image.height, 60);
+    expect(image.linkTarget, 'a.xhtml#target');
+    expect(line.lineHeight, greaterThanOrEqualTo(60));
+    expect(line.lineHeight, lessThanOrEqualTo(80));
+    final rect = line.characterRect(0, line.characterLefts(40));
+    expect(rect.top, 0);
+    expect(rect.height, 60);
+    expect(pages.last.pageText, '丙');
+  });
+  test(
+    'DOM flow promotes only inline body bitmaps and retains notes and block boundaries',
+    () async {
+      final root = Platform.environment['EPUB_INLINE_IMAGE_VALIDATION_ROOT']!;
+      expect(Directory.current.path.startsWith(root), isTrue);
+      final bytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADUlEQVR42mNk+M/wHwAF/gL+Jb4XWQAAAABJRU5ErkJggg==',
+      );
+      final archive = Archive()
+        ..addFile(
+          ArchiveFile.string(
+            'META-INF/container.xml',
+            '<container><rootfiles><rootfile full-path="O/book.opf"/></rootfiles></container>',
+          ),
+        )
+        ..addFile(
+          ArchiveFile.string(
+            'O/book.opf',
+            '<package><metadata><title>Inline</title></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
+          ),
+        )
+        ..addFile(ArchiveFile('O/x.png', bytes.length, bytes));
+      for (final unsupported in [
+        '',
+        'img{float:right}',
+        'img{vertical-align:middle}',
+      ]) {
+        archive.addFile(
+          ArchiveFile.string(
+            'O/a.xhtml',
+            '''<html><head><style>$unsupported</style></head><body>
+<p>BEFORE<a href="#target"><img id="inline" src="x.png"/></a>AFTER</p>
+<p>
+<img src="x.png"/>
+<em>START</em></p><p><span>END
+<img src="x.png"/></span></p>
+<p><span style="display:block">BLOCK</span><img src="x.png"/></p>
+<p><img src="x.png"/><span style="display:block">BLOCK</span></p>
+<p>BEFORE<img src="x.png" style="display:block"/>AFTER</p>
+<p>BEFORE<img src="x.png" style="margin-left:1px"/>AFTER</p>
+<h2>HEADING<img src="x.png"/></h2><p>BEFORE<br/><img src="x.png"/></p>
+<p id="target">TARGET<a href="#note"><sup><img src="x.png"/></sup></a></p>
+<p>MISSING<img src="missing.png"/>AFTER</p><p id="note">NOTE</p></body></html>''',
+          ),
+        );
+        final file = File(
+          '$root/inputs/inline-flow-${unsupported.length}.epub',
+        );
+        await file.writeAsBytes(ZipEncoder().encode(archive));
+        final parsed = await EpubParser().parse(file);
+        final segments = parseStyledContent(parsed.fullContent);
+        final objects = segments.where((s) => s.inlineImage != null).toList();
+        expect(objects.length, unsupported.isEmpty ? 3 : 0);
+        if (unsupported.isEmpty) {
+          expect(objects.first.linkTarget, 'O/a.xhtml#target');
+        }
+        expect(
+          segments.any(
+            (s) => s.isSuperscript && s.linkTarget == 'O/a.xhtml#note',
+          ),
+          isTrue,
+        );
+        expect(
+          EpubContentMarker.stripForDisplay(parsed.fullContent),
+          contains('MISSINGAFTER'),
+        );
+        final pages = PageProvider(
+          config: imageConfig,
+          pageWidth: 400,
+          pageHeight: 200,
+        ).paginate(content: parsed.fullContent, chapterIndex: 0);
+        expect(
+          pages.any((p) => p.anchorLineForTarget('O/a.xhtml#inline') != null),
+          isTrue,
+        );
+        expect(
+          pages.expand((p) => p.lines).where((l) => l.isImage).length,
+          unsupported.isEmpty ? 6 : 9,
+        );
+      }
+    },
+    skip: Platform.environment['EPUB_INLINE_IMAGE_VALIDATION_ROOT'] == null,
+  );
   test(
     'image dimensions cascade with computed em/rem and explicit inherit/reset',
     () {

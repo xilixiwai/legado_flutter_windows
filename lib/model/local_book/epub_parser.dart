@@ -710,6 +710,103 @@ class EpubParser extends BookFileParser {
       EpubParagraphStyle? activeParagraph;
       EpubListItem? activeList;
       var paragraphFirst = true;
+      final inlineImages = <dom.Element>{};
+
+      // Eligibility only, not another CSS cascade: unsupported image flow must
+      // retain the block fallback. Be conservative for documents/books using
+      // float or vertical alignment that the existing resolver cannot retain.
+      bool hasUnsupportedImageFlow(String css) {
+        final clean = css.replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '');
+        for (final m in RegExp(
+          r'(?:^|[;{])\s*(float|vertical-align)\s*:\s*([^;}]+)',
+          caseSensitive: false,
+        ).allMatches(clean)) {
+          final value = m[2]!.toLowerCase().replaceAll('!important', '').trim();
+          if (m[1]!.toLowerCase() == 'float') {
+            if (value != 'none') return true;
+          } else if (!const {
+                'baseline',
+                'super',
+                'sub',
+                'inherit',
+                'initial',
+                'unset',
+              }.contains(value) &&
+              EpubBaselineShift.parse(
+                    value,
+                    const EpubHeadingLength(em: 1),
+                    const EpubHeadingLength(em: 1),
+                  ) ==
+                  null) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      final conservativeImageFallback =
+          archive.files.any(
+            (file) =>
+                file.isFile &&
+                documentStyles.loadedSources.contains(
+                  _normalizeArchivePath(file.name),
+                ) &&
+                file.name.toLowerCase().endsWith('.css') &&
+                hasUnsupportedImageFlow(
+                  utf8.decode(file.content as List<int>, allowMalformed: true),
+                ),
+          ) ||
+          doc
+              .querySelectorAll('style, [style]')
+              .any(
+                (element) => hasUnsupportedImageFlow(
+                  element.localName == 'style'
+                      ? element.text
+                      : element.attributes['style']!,
+                ),
+              );
+
+      // Find visible text in the same inline flow, stopping at computed block
+      // boundaries, explicit line breaks and other images. Size is irrelevant.
+      bool hasInlineText(dom.Element image, bool before) {
+        int inspect(dom.Node node) {
+          if (!activeRange.intersects(node)) return 0;
+          if (node is dom.Text) return node.text.trim().isEmpty ? 0 : 1;
+          if (node is! dom.Element) return 0;
+          final s = documentStyles.computedStyleFor(node);
+          if (s.isHidden) return 0;
+          if (s.isBlock ||
+              const {'br', 'img', 'image'}.contains(node.localName)) {
+            return -1;
+          }
+          for (final child in before ? node.nodes.reversed : node.nodes) {
+            final result = inspect(child);
+            if (result != 0) return result;
+          }
+          return 0;
+        }
+
+        dom.Node current = image;
+        while (current.parentNode != null) {
+          final parent = current.parentNode!;
+          final siblings = parent.nodes;
+          final index = siblings.indexOf(current);
+          for (
+            var i = index + (before ? -1 : 1);
+            i >= 0 && i < siblings.length;
+            i += before ? -1 : 1
+          ) {
+            final result = inspect(siblings[i]);
+            if (result != 0) return result > 0;
+          }
+          if (parent is dom.Element &&
+              documentStyles.computedStyleFor(parent).isBlock) {
+            break;
+          }
+          current = parent;
+        }
+        return false;
+      }
 
       EpubListItem? takeList(String text) {
         if (EpubContentMarker.stripForDisplay(text).trim().isEmpty) return null;
@@ -846,6 +943,49 @@ class EpubParser extends BookFileParser {
                         documentPath: documentPath,
                       )
                     : '';
+                if (tag == 'img' &&
+                    activeHeading == null &&
+                    !conservativeImageFallback &&
+                    !style.isBlock &&
+                    !style.isHidden &&
+                    style.script == null &&
+                    style.verticalAlign == 'baseline' &&
+                    style.marginLeft.isZero &&
+                    style.marginRight.isZero &&
+                    EpubParagraphLength.fromHeading(
+                      style.headingMarginTop,
+                    ).isZero &&
+                    EpubParagraphLength.fromHeading(
+                      style.headingMarginBottom,
+                    ).isZero &&
+                    (hasInlineText(node, true) || hasInlineText(node, false))) {
+                  final siblings = node.parentNode!.nodes;
+                  final at = siblings.indexOf(node);
+                  // Source indentation adjacent to an inline image is not a
+                  // paragraph break. Trim only this text node's newline suffix;
+                  // never consume a preceding <br> or another block boundary.
+                  if (at > 0 && siblings[at - 1] is dom.Text) {
+                    final previous = (siblings[at - 1] as dom.Text).text;
+                    final whitespace = RegExp(
+                      r'[ \t\r\n]+$',
+                    ).firstMatch(previous)?[0];
+                    if (whitespace != null &&
+                        whitespace.contains('\n') &&
+                        buffer.toString().endsWith(whitespace)) {
+                      final text = buffer.toString();
+                      buffer.clear();
+                      buffer.write(
+                        text.substring(0, text.length - whitespace.length),
+                      );
+                    }
+                  }
+                  inlineImages.add(node);
+                  appendText(
+                    '$anchorMarker${EpubImageMarker.encodeInline(EpubImageMarker(path: image.path, width: image.width, height: image.height, style: style.image))}',
+                    inheritedAlignment,
+                  );
+                  return;
+                }
                 flushBlock();
                 final marker = EpubImageMarker.encode(
                   path: image.path,
@@ -1081,8 +1221,17 @@ class EpubParser extends BookFileParser {
           activeHeading = previousHeading;
           if (tag == 'li') activeList = previousList;
         } else if (node is dom.Text && node.text.isNotEmpty) {
+          var text = node.text;
+          final siblings = node.parentNode!.nodes;
+          final at = siblings.indexOf(node);
+          if (at > 0 && inlineImages.contains(siblings[at - 1])) {
+            final whitespace = RegExp(r'^[ \t\r\n]+').firstMatch(text)?[0];
+            if (whitespace != null && whitespace.contains('\n')) {
+              text = text.substring(whitespace.length);
+            }
+          }
           appendText(
-            node.text,
+            text,
             inheritedAlignment,
             node.parent == null
                 ? null

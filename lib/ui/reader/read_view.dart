@@ -922,45 +922,18 @@ class _ReadViewState extends State<ReadView>
   String _getSelectedText() {
     if (_selStartLine == null || _selEndLine == null) return '';
     final lines = _selectionPage.lines;
-    final sLine = _selStartLine!;
-    final eLine = _selEndLine!;
-    final sChar = _selStartChar ?? 0;
-    final eChar = _selEndChar ?? 0;
-
-    if (sLine == eLine) {
-      final text = lines[sLine].lineText;
-      final start = sChar < eChar ? sChar : eChar;
-      final end = sChar < eChar ? eChar : sChar;
-      return text.substring(start, end.clamp(0, text.length));
+    var first = _selStartLine!, last = _selEndLine!;
+    var start = _selStartChar ?? 0, end = _selEndChar ?? 0;
+    if (first > last || first == last && start > end) {
+      (first, last) = (last, first);
+      (start, end) = (end, start);
     }
-
-    final buffer = StringBuffer();
-    if (sLine < eLine) {
-      buffer.write(
-        lines[sLine].lineText.substring(
-          sChar.clamp(0, lines[sLine].lineText.length),
-        ),
-      );
-      for (var i = sLine + 1; i < eLine; i++) {
-        buffer.write('\n${lines[i].lineText}');
-      }
-      buffer.write(
-        '\n${lines[eLine].lineText.substring(0, eChar.clamp(0, lines[eLine].lineText.length))}',
-      );
-    } else {
-      buffer.write(
-        lines[eLine].lineText.substring(
-          eChar.clamp(0, lines[eLine].lineText.length),
-        ),
-      );
-      for (var i = eLine + 1; i < sLine; i++) {
-        buffer.write('\n${lines[i].lineText}');
-      }
-      buffer.write(
-        '\n${lines[sLine].lineText.substring(0, sChar.clamp(0, lines[sLine].lineText.length))}',
-      );
-    }
-    return buffer.toString();
+    if (first == last) return lines[first].plainTextRange(start, end);
+    return [
+      lines[first].plainTextRange(start),
+      for (var i = first + 1; i < last; i++) lines[i].plainText,
+      lines[last].plainTextRange(0, end),
+    ].join('\n');
   }
 
   double _getLineY(int lineIndex) {

@@ -80,6 +80,18 @@ class TextLine {
 
   String get lineText => chars.map((c) => c.char).join();
 
+  /// Layout indices include image slots; copy/speech omit them after slicing.
+  String plainTextRange([int start = 0, int? end]) {
+    start = start.clamp(0, chars.length);
+    return chars
+        .sublist(start, (end ?? chars.length).clamp(start, chars.length))
+        .where((c) => c.inlineImage == null)
+        .map((c) => c.char)
+        .join();
+  }
+
+  String get plainText => plainTextRange();
+
   int get charCount => chars.length;
 
   bool get isEmpty => chars.isEmpty;

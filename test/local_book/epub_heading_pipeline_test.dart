@@ -67,8 +67,46 @@ List<int> normalizedListPageOffsets(String raw, Iterable<int> offsets) {
   }).toList();
 }
 
+// The only permitted D4 conversion: merge the exact two previously split
+// sentences, retaining both outer margins and every other cached character.
+String expectedInlineCache(String old) {
+  final lines = old.split('\n');
+  for (var i = 1; i + 1 < lines.length; i++) {
+    final image = EpubImageMarker.tryParse(lines[i]);
+    if (image == null ||
+        !{
+          'image_016.jpg',
+          'image_125.jpg',
+        }.contains(p.windows.basename(image.path))) {
+      continue;
+    }
+    final before = EpubParagraphMarker.tryParse(lines[i - 1])!;
+    final after = EpubParagraphMarker.tryParse(lines[i + 1])!;
+    expect(before.text, endsWith('按钮'));
+    expect(after.text, startsWith('，等待文心一言生成内容。'));
+    expect(image.style.width!.px, 17);
+    lines[i - 1] = EpubParagraphMarker.encode(
+      before.alignment,
+      '${before.text}${EpubImageMarker.encodeInline(image)}${after.text}',
+      paragraph: before.paragraph!.withMargins(
+        bottom: after.paragraph!.after.single,
+      ),
+    );
+    lines.removeRange(i, i + 2);
+  }
+  return lines.join('\n');
+}
+
+String canonicalImagePaths(String raw) => raw.replaceAllMapped(
+  RegExp(r'(\[\[LEGADO_EPUB_(?:INLINE_)?IMAGE\|)([^|]+)\|'),
+  (m) =>
+      '${m[1]}${Uri.encodeComponent(p.windows.basename(Uri.decodeComponent(m[2]!)))}|',
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final checkInline =
+      Platform.environment['EPUB_INLINE_IMAGE_VALIDATION_ROOT'] != null;
   final checkLists = Platform.environment['EPUB_LIST_VALIDATION_ROOT'] != null;
   final checkImages =
       Platform.environment['EPUB_IMAGE_VALIDATION_ROOT'] != null;
@@ -124,12 +162,19 @@ void main() {
   );
   Future<List<int>> paint(TextPage page) async {
     final images = <String, ui.Image>{};
-    for (final line in page.lines.where((l) => l.isImage)) {
-      inside(line.imagePath!);
+    final paths = {
+      for (final l in page.lines)
+        if (l.isImage) l.imagePath!,
+      for (final l in page.lines)
+        for (final c in l.chars)
+          if (c.inlineImage != null) c.inlineImage!.path,
+    };
+    for (final path in paths) {
+      inside(path);
       final codec = await ui.instantiateImageCodec(
-        await File(line.imagePath!).readAsBytes(),
+        await File(path).readAsBytes(),
       );
-      images[line.imagePath!] = (await codec.getNextFrame()).image;
+      images[path] = (await codec.getNextFrame()).image;
       codec.dispose();
     }
     final recorder = ui.PictureRecorder();
@@ -273,7 +318,17 @@ void main() {
             .every((s) => s.emphasis == null),
         isTrue,
       );
-      expect(lines.where((l) => l.isImage), hasLength(1));
+      expect(lines.where((l) => l.isImage), isEmpty);
+      expect(
+        lines.expand((l) => l.chars).where((c) => c.inlineImage != null),
+        hasLength(1),
+      );
+      expect(
+        lines
+            .singleWhere((l) => l.chars.any((c) => c.inlineImage != null))
+            .plainText,
+        contains('GGHH'),
+      );
       expect(
         pages.any((p) => p.anchorLineForTarget('O/a.xhtml#body') != null),
         isTrue,
@@ -315,6 +370,20 @@ void main() {
             jsonDecode(await File(sample['baseline']).readAsString()) as Map;
         final before = await File(sample['before']).readAsString();
         final result = await EpubParser().parse(file);
+        if (checkInline) {
+          expect(
+            canonicalImagePaths(result.fullContent),
+            canonicalImagePaths(expectedInlineCache(before)),
+            reason:
+                'Only the two approved sentence merges and isolated asset paths may change',
+          );
+          expect(
+            RegExp(
+              RegExp.escape(EpubImageMarker.inlinePrefix),
+            ).allMatches(result.fullContent).length,
+            index == 3 ? 2 : 0,
+          );
+        }
         if (checkScripts) {
           expect(
             stableImagePaths(scriptComparisonText(result.fullContent)),
@@ -401,10 +470,13 @@ void main() {
           final raw = await reader.readChapterContent(result.book, c);
           expect(raw, result.fullContent.substring(c.startByte, c.endByte));
           final oldRaw = before.substring(old['start'], old['end']);
+          final comparisonOldRaw = checkInline
+              ? expectedInlineCache(oldRaw)
+              : oldRaw;
           final oldText = compact(
                 checkScripts || checkParagraphs
-                    ? stableImagePaths(oldRaw)
-                    : oldRaw,
+                    ? stableImagePaths(comparisonOldRaw)
+                    : comparisonOldRaw,
               ),
               newText = compact(
                 checkScripts || checkParagraphs ? stableImagePaths(raw) : raw,
@@ -438,7 +510,9 @@ void main() {
             expect(delta, 'same-visible-words');
             expect(
               EpubContentMarker.stripForDisplay(stableImagePaths(raw)),
-              EpubContentMarker.stripForDisplay(stableImagePaths(oldRaw)),
+              EpubContentMarker.stripForDisplay(
+                stableImagePaths(comparisonOldRaw),
+              ),
               reason:
                   'Visible characters and whitespace must remain byte-for-byte identical',
             );
@@ -471,9 +545,13 @@ void main() {
           if (checkImages &&
               (!checkLists ||
                   !pages.any((p) => p.lines.any((l) => l.listItem != null)))) {
-            final oldReaderContent = oldRaw.trimLeft().startsWith(c.title)
-                ? oldRaw.trimLeft().substring(c.title.length).trimLeft()
-                : oldRaw;
+            final oldReaderContent =
+                comparisonOldRaw.trimLeft().startsWith(c.title)
+                ? comparisonOldRaw
+                      .trimLeft()
+                      .substring(c.title.length)
+                      .trimLeft()
+                : comparisonOldRaw;
             final oldPages =
                 PageProvider(
                   config: config,
@@ -594,7 +672,7 @@ void main() {
                     line.startOffset,
                     line.startOffset + text.length,
                   ),
-                  text,
+                  text.replaceAll(EpubImageMarker.objectCharacter, '\u2060'),
                 );
                 if (checkScripts || checkParagraphs) {
                   if (line.chars.any(
@@ -904,6 +982,82 @@ void main() {
           ).writeAsBytes(await paint(page));
         }
 
+        final inlineSamples = <Map<String, Object?>>[];
+        if (checkInline) {
+          for (final pages in allPages) {
+            for (final page in pages) {
+              var y = config.pagePaddingVertical;
+              for (final line in page.lines) {
+                y += line.topSpacing;
+                for (var n = 0; n < line.chars.length; n++) {
+                  final char = line.chars[n], image = char.inlineImage;
+                  if (image == null) continue;
+                  final name = p.windows.basename(image.path);
+                  expect(index, 3);
+                  expect({'image_016.jpg', 'image_125.jpg'}, contains(name));
+                  expect(char.width, 17);
+                  expect(char.height, closeTo(17 * 61 / 74, 1e-9));
+                  expect(n, greaterThan(0));
+                  expect(n, lessThan(line.chars.length - 1));
+                  expect(line.plainText, contains('发送'));
+                  expect(line.plainText, contains('，等待'));
+                  final rect = line
+                      .characterRect(n, line.characterLefts(610))
+                      .shift(
+                        ui.Offset(
+                          line.leftInPage(650, config.pagePaddingHorizontal),
+                          y,
+                        ),
+                      );
+                  expect(
+                    rect.bottom,
+                    lessThanOrEqualTo(650 - config.pagePaddingVertical),
+                  );
+                  final source = archive.files.singleWhere(
+                    (e) => e.name.endsWith(
+                      name == 'image_016.jpg'
+                          ? 'Section0001_0003.xhtml'
+                          : 'Section0001_0007.xhtml',
+                    ),
+                  );
+                  final context = EpubDocumentContext(
+                    source.name,
+                    utf8.decode(source.readBytes()!),
+                  );
+                  final node = context.document
+                      .querySelectorAll('img')
+                      .singleWhere((e) => e.attributes['src']!.endsWith(name));
+                  final css = EpubStyleResolver(
+                    context,
+                    archive,
+                  ).computedStyleFor(node);
+                  expect(css.isBlock, isFalse);
+                  expect(css.verticalAlign, 'baseline');
+                  expect(css.image.width!.px, 17);
+                  inlineSamples.add({
+                    'source': source.name,
+                    'xhtml': node.parent!.outerHtml,
+                    'css': css.image.encode(),
+                    'chapter': page.chapterIndex,
+                    'page': page.pageIndex,
+                    'offset': line.startOffset,
+                    'width': char.width,
+                    'height': char.height,
+                    'rect': [rect.left, rect.top, rect.right, rect.bottom],
+                    'lineHeight': line.lineHeight,
+                    'plainText': line.plainText,
+                    'copyText': page.pageText,
+                  });
+                  await File(
+                    p.join(root, 'evidence', 'inline-$name.png'),
+                  ).writeAsBytes(await paint(page));
+                }
+                y += line.lineHeight;
+              }
+            }
+          }
+          expect(inlineSamples.length, index == 3 ? 2 : 0);
+        }
         final imageSamples = <Map<String, Object?>>[];
         final imageGeometry = <Map<String, Object?>>[];
         if (checkImages) {
@@ -1648,6 +1802,7 @@ void main() {
           'headingBlocks': headingBlocks.length,
           'paintedPages': painted,
           'imageLines': images,
+          if (checkInline) 'inlineSamples': inlineSamples,
           if (checkImages) 'imageSamples': imageSamples,
           if (checkImages) 'imageGeometry': imageGeometry,
           'emphasisChars': emphasisChars,

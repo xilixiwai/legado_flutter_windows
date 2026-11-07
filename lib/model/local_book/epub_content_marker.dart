@@ -8,6 +8,8 @@ export 'epub_image.dart';
 class EpubImageMarker {
   static const String _prefix = '[[LEGADO_EPUB_IMAGE|';
   static const String _suffix = ']]';
+  static const inlinePrefix = '[[LEGADO_EPUB_INLINE_IMAGE|';
+  static const objectCharacter = '\uFFFC';
 
   final String path;
   final int width;
@@ -68,8 +70,33 @@ class EpubImageMarker {
     }
   }
 
-  static List<EpubImageMarker> extract(String content) =>
-      content.split('\n').map(tryParse).whereType<EpubImageMarker>().toList();
+  static String encodeInline(EpubImageMarker image) => encode(
+    path: image.path,
+    width: image.width,
+    height: image.height,
+    style: image.style,
+  ).replaceFirst(_prefix, inlinePrefix);
+
+  static ({EpubImageMarker image, int length})? tryParseInline(
+    String text,
+    int offset,
+  ) {
+    if (!text.startsWith(inlinePrefix, offset)) return null;
+    final end = text.indexOf(_suffix, offset + inlinePrefix.length);
+    if (end < 0) return null;
+    final image = tryParse(
+      '$_prefix${text.substring(offset + inlinePrefix.length, end)}$_suffix',
+    );
+    return image == null ? null : (image: image, length: end + 2 - offset);
+  }
+
+  static List<EpubImageMarker> extract(String content) {
+    return RegExp(r'\[\[LEGADO_EPUB_(?:INLINE_)?IMAGE\|[^\]]+\]\]')
+        .allMatches(content)
+        .map((m) => tryParseInline(m[0]!, 0)?.image ?? tryParse(m[0]!))
+        .whereType<EpubImageMarker>()
+        .toList();
+  }
 }
 
 /// EPUB 正文缓存中的显示层标记处理工具。
@@ -90,6 +117,11 @@ class EpubContentMarker {
     var index = 0;
 
     while (index < text.length) {
+      final image = EpubImageMarker.tryParseInline(text, index);
+      if (image != null) {
+        index += image.length;
+        continue;
+      }
       final script = EpubScriptMarker.tryParseOpen(text, index);
       if (script != null) {
         index += script.length;

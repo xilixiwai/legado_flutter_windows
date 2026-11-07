@@ -308,7 +308,22 @@ class TextPagePainter extends CustomPainter {
       for (var i = 0; i < line.chars.length; i++) {
         final char = line.chars[i];
         final charY = y + line.characterTop(char);
-        if (char.isLink && char.isSuperscript) {
+        if (char.inlineImage != null) {
+          final image = inlineImages[char.inlineImage!.path];
+          if (image != null) {
+            canvas.drawImageRect(
+              image,
+              Rect.fromLTWH(
+                0,
+                0,
+                image.width.toDouble(),
+                image.height.toDouble(),
+              ),
+              line.characterRect(i, positions).shift(Offset(x, y)),
+              Paint()..filterQuality = FilterQuality.medium,
+            );
+          }
+        } else if (char.isLink && char.isSuperscript) {
           final start = i;
           while (i + 1 < line.chars.length &&
               line.chars[i + 1].isSuperscript &&

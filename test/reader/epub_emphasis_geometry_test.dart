@@ -43,7 +43,9 @@ void main() {
               EpubLinkMarker.close +
               EpubEmphasisMarker.encode(
                 small,
-                alignment == 'justify' ? ' xyz 甲乙丙丁戊己庚辛壬癸 甲乙丙丁戊己庚辛壬癸' : ' xyz',
+                // Keep measurable slack after whole-word wrapping, including
+                // with Ahem, where a Chinese-only suffix fills the line exactly.
+                alignment == 'justify' ? ' xyz ABCDEFGHIJ 甲乙丙丁戊己庚辛壬癸' : ' xyz',
               ),
         );
         final page = PageProvider(

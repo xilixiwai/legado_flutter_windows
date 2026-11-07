@@ -493,9 +493,16 @@ class _ReadViewState extends State<ReadView>
       final pageWidth =
           (context.findRenderObject() as RenderBox?)?.size.width ?? screenWidth;
       final lineStartX = _lineStartX(line, pageWidth);
+      final positions = line.characterLefts(
+        pageWidth - widget.config.pagePaddingHorizontal * 2,
+        justify: _usesDefaultJustify(line),
+      );
+      final hitWidth = positions.isEmpty
+          ? line.lineWidth
+          : line.characterRight(line.chars.length - 1, positions);
       const hitSlop = 4.0;
       if (details.localPosition.dx >= lineStartX - hitSlop &&
-          details.localPosition.dx <= lineStartX + line.lineWidth + hitSlop) {
+          details.localPosition.dx <= lineStartX + hitWidth + hitSlop) {
         final target = _getLinkTargetAtPosition(
           line,
           details.localPosition.dx,
@@ -664,19 +671,14 @@ class _ReadViewState extends State<ReadView>
     final lineStartX = _lineStartX(line, pageWidth);
     final relativeX = x - lineStartX;
     if (relativeX <= 0) return 0;
-    var currentX = 0.0;
-    final characterPositions = line.usesCharacterGeometry
-        ? line.characterLefts(
-            pageWidth - widget.config.pagePaddingHorizontal * 2,
-          )
-        : null;
+    final characterPositions = line.characterLefts(
+      pageWidth - widget.config.pagePaddingHorizontal * 2,
+      justify: _usesDefaultJustify(line),
+    );
     for (var i = 0; i < line.chars.length; i++) {
-      if (characterPositions != null) currentX = characterPositions[i];
-      final nextX = characterPositions == null
-          ? currentX + line.chars[i].width
-          : line.characterRight(i, characterPositions);
+      final currentX = characterPositions[i];
+      final nextX = line.characterRight(i, characterPositions);
       if (relativeX < (currentX + nextX) / 2) return i;
-      currentX = nextX;
     }
     return text.length;
   }
@@ -684,6 +686,12 @@ class _ReadViewState extends State<ReadView>
   double _lineStartX(TextLine line, double pageWidth) {
     return line.leftInPage(pageWidth, widget.config.pagePaddingHorizontal);
   }
+
+  bool _usesDefaultJustify(TextLine line) =>
+      !line.isTitle &&
+      !line.isEpubStyled &&
+      line.alignment == TextLineAlignment.left &&
+      widget.config.enableJustify;
 
   String? _getLinkTargetAtPosition(
     TextLine line,
@@ -702,18 +710,20 @@ class _ReadViewState extends State<ReadView>
           : null;
     }
     if (line.chars.isEmpty || line.lineWidth <= 0) return null;
-    if (line.usesCharacterGeometry) {
+    if (line.usesCharacterGeometry || _usesDefaultJustify(line)) {
       final width =
           (context.findRenderObject() as RenderBox?)?.size.width ??
           MediaQuery.of(context).size.width;
       final positions = line.characterLefts(
         width - widget.config.pagePaddingHorizontal * 2,
+        justify: _usesDefaultJustify(line),
       );
       final relative = x - lineStartX;
       for (var i = 0; i < line.chars.length; i++) {
         if (relative >= positions[i] &&
             relative < line.characterRight(i, positions)) {
-          if (lineY != null &&
+          if (line.usesCharacterGeometry &&
+              lineY != null &&
               !line
                   .characterRect(i, positions)
                   .contains(Offset(relative, lineY))) {

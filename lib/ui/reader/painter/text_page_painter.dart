@@ -269,7 +269,15 @@ class TextPagePainter extends CustomPainter {
       final selection = _getSelectionForLine(lineIndex);
       final keyword = searchKeyword?.toLowerCase();
       final matches = <int>{};
-      if (keyword != null && keyword.isNotEmpty) {
+      final hitRange = _searchRangeForLine(line);
+      if (keyword != null && keyword.isNotEmpty && hitRange != null) {
+        matches.addAll(
+          List.generate(
+            hitRange.end - hitRange.start,
+            (i) => hitRange.start + i,
+          ),
+        );
+      } else if (keyword != null && keyword.isNotEmpty) {
         final text = line.lineText.toLowerCase();
         var start = 0;
         while ((start = text.indexOf(keyword, start)) >= 0) {
@@ -454,39 +462,24 @@ class TextPagePainter extends CustomPainter {
       final lowerKey = searchKeyword!.toLowerCase();
 
       if (searchHitStartOffset != null && searchHitEndOffset != null) {
-        final syntheticIndentLength = _syntheticIndentLength(lineText);
-        var searchStart = 0;
-        while (true) {
-          final idx = lowerLine.indexOf(lowerKey, searchStart);
-          if (idx == -1) break;
-          final contentIndex = idx - syntheticIndentLength;
-          if (contentIndex < 0) {
-            searchStart = idx + searchKeyword!.length;
-            continue;
-          }
-          final absStart = line.startOffset + contentIndex;
-          final absEnd = absStart + searchKeyword!.length;
-          if (absStart >= searchHitStartOffset! &&
-              absEnd <= searchHitEndOffset!) {
-            final sel = TextSelection(
-              baseOffset: idx,
-              extentOffset: idx + searchKeyword!.length,
+        final hit = _searchRangeForLine(line)!;
+        if (!hit.isCollapsed) {
+          final sel = TextSelection(
+            baseOffset: hit.start,
+            extentOffset: hit.end,
+          );
+          final boxes = tp.getBoxesForSelection(sel);
+          for (final box in boxes) {
+            canvas.drawRect(
+              Rect.fromLTWH(
+                x + box.left,
+                y + box.top,
+                box.right - box.left,
+                box.bottom - box.top,
+              ),
+              Paint()..color = Colors.orange.withValues(alpha: 0.6),
             );
-            final boxes = tp.getBoxesForSelection(sel);
-            for (final box in boxes) {
-              canvas.drawRect(
-                Rect.fromLTWH(
-                  x + box.left,
-                  y + box.top,
-                  box.right - box.left,
-                  box.bottom - box.top,
-                ),
-                Paint()..color = Colors.orange.withValues(alpha: 0.6),
-              );
-            }
-            break;
           }
-          searchStart = idx + searchKeyword!.length;
         }
       } else {
         var searchStart = 0;
@@ -522,6 +515,24 @@ class TextPagePainter extends CustomPainter {
     } else {
       tp.paint(canvas, Offset(x, y));
     }
+  }
+
+  /// Search already supplies chapter-relative character offsets. Intersect
+  /// them with each final line, including when a long word spans pages.
+  TextRange? _searchRangeForLine(TextLine line) {
+    if (searchHitStartOffset == null || searchHitEndOffset == null) return null;
+    final indent = line.titleLevel == 0
+        ? _syntheticIndentLength(line.lineText)
+        : 0;
+    final start = (searchHitStartOffset! - line.startOffset + indent).clamp(
+      indent,
+      line.chars.length,
+    );
+    final end = (searchHitEndOffset! - line.startOffset + indent).clamp(
+      start,
+      line.chars.length,
+    );
+    return TextRange(start: start, end: end);
   }
 
   void _drawPositionedLineText(
@@ -787,28 +798,45 @@ class TextPagePainter extends CustomPainter {
       return;
     }
 
+    final positions = line.characterLefts(contentWidth, justify: true);
+    final lineIndex = page.lines.indexOf(line);
+    final selection = _getSelectionForLine(lineIndex);
+    final hit = searchKeyword?.isNotEmpty == true
+        ? _searchRangeForLine(line)
+        : null;
+    for (var i = 0; i < line.chars.length; i++) {
+      final selected =
+          selectionColor != null &&
+          _isLineInSelection(lineIndex) &&
+          i >= selection.$1 &&
+          i < selection.$2;
+      if (selected || hit != null && i >= hit.start && i < hit.end) {
+        canvas.drawRect(
+          line.characterRect(i, positions).shift(Offset(x, y)),
+          Paint()
+            ..color = selected
+                ? selectionColor!
+                : Colors.orange.withValues(alpha: .6),
+        );
+      }
+    }
     if (line.chars.any((char) => char.isLink && char.isSuperscript)) {
       _drawPositionedJustifiedLine(canvas, line, x, y, contentWidth);
       return;
     }
 
-    final extraSpacePerWord = (contentWidth - line.lineWidth) / spaceCount;
-    var currentX = x;
-
-    for (final char in line.chars) {
-      if (char.isSpace) {
-        currentX += char.width + extraSpacePerWord;
-      } else {
+    for (var i = 0; i < line.chars.length; i++) {
+      final char = line.chars[i];
+      if (!char.isSpace) {
         _drawSingleChar(
           canvas,
           char.char,
-          currentX,
+          x + positions[i],
           y,
           config.fontSize,
           isBold: char.isBold,
           isItalic: char.isItalic,
         );
-        currentX += char.width;
       }
     }
   }

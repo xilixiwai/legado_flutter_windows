@@ -1111,10 +1111,38 @@ class PageProvider {
       }
       // 检查是否需要换行
       if (currentWidth + wrapWidth > lineWidth() && currentChars.isNotEmpty) {
-        // 检查中文断行规则
-        if (image != null ||
-            currentChars.last.inlineImage != null ||
-            _shouldBreakBefore(char, currentChars.last.char)) {
+        // Move a partially measured word to the next line. If it starts the
+        // line already, split at the current character so a long word cannot
+        // grow beyond the available width. Reprocess the suffix with its
+        // original offsets/styles and the next line's actual paragraph width.
+        var breakAt = currentChars.length;
+        if (image == null && currentChars.last.inlineImage == null) {
+          var next = char;
+          while (breakAt > 0 &&
+              currentChars[breakAt - 1].inlineImage == null &&
+              !_shouldBreakBefore(next, currentChars[breakAt - 1].char)) {
+            next = currentChars[--breakAt].char;
+          }
+        }
+        final indentCount = lines.isEmpty ? indent.length : 0;
+        if (breakAt <= indentCount) {
+          breakAt = currentChars.length;
+          // A full-line word followed by closing punctuation still needs a
+          // bounded fallback: keep its last character with the punctuation.
+          var next = char;
+          while (breakAt > indentCount &&
+              !_allowsPunctuationBreak(next, currentChars[breakAt - 1].char)) {
+            next = currentChars[--breakAt].char;
+          }
+          if (breakAt <= indentCount) breakAt = currentChars.length;
+        }
+        // Do not emit a separate line consisting only of synthetic indentation.
+        if (breakAt > indentCount) {
+          final rewind = currentChars.length - breakAt;
+          if (rewind > 0) {
+            currentChars = currentChars.sublist(0, breakAt);
+            currentWidth = currentChars.fold(0.0, (sum, c) => sum + c.width);
+          }
           lines.add(
             _createLine(
               currentChars,
@@ -1132,7 +1160,11 @@ class PageProvider {
           );
           currentChars = [];
           currentWidth = 0;
-          currentLineStartOffset = globalOffset + i;
+          currentLineStartOffset = globalOffset + i - rewind;
+          if (rewind > 0) {
+            i -= rewind + 1;
+            continue;
+          }
         }
       }
 
@@ -1456,6 +1488,15 @@ class PageProvider {
   }
 
   bool _shouldBreakBefore(String current, String previous) {
+    if (!_allowsPunctuationBreak(current, previous)) return false;
+
+    // Prefer intact Latin words / identifiers; oversized runs use the bounded
+    // character fallback in _paginateParagraph. URL separators stay ordinary
+    // break opportunities, with no URL recognition or generated links.
+    return !(_isEnglish(current) && _isEnglish(previous));
+  }
+
+  bool _allowsPunctuationBreak(String current, String previous) {
     // 标点符号不能在行首
     const punctuationAtStart = '，。！？、；：）】》…';
     if (punctuationAtStart.contains(current)) return false;
@@ -1464,14 +1505,11 @@ class PageProvider {
     const punctuationAtEnd = '（【《';
     if (punctuationAtEnd.contains(previous)) return false;
 
-    // 英文单词不拆分
-    if (_isEnglish(current) && _isEnglish(previous)) return false;
-
     return true;
   }
 
   bool _isEnglish(String char) {
-    return RegExp(r'[a-zA-Z]').hasMatch(char);
+    return RegExp(r'[a-zA-Z0-9_]').hasMatch(char);
   }
 
   void clearCache() {

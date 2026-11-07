@@ -124,12 +124,13 @@ class TextLine {
         };
   }
 
-  /// Shared by EPUB heading/body paint, selection and link hit testing.
-  List<double> characterLefts(double availableWidth) {
+  /// Shared by painting, selection and link hit testing. Plain text callers
+  /// pass the user's justification setting; EPUB retains author alignment.
+  List<double> characterLefts(double availableWidth, {bool justify = false}) {
     availableWidth = layoutWidth ?? availableWidth;
     final spaces = chars.where((c) => c.isSpace).length;
     final extra =
-        alignment == TextLineAlignment.justify &&
+        (justify || alignment == TextLineAlignment.justify) &&
             !isParagraphEnd &&
             spaces > 0 &&
             availableWidth > lineWidth

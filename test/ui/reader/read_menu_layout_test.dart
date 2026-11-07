@@ -15,6 +15,7 @@ import 'package:legado_windows/providers/reading_stats_provider.dart';
 import 'package:legado_windows/providers/replace_rule_provider.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/reader/read_page.dart';
+import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/ui/reader/tts_control_bar.dart';
 
 /// 阅读菜单的按钮归属回归。
@@ -73,9 +74,7 @@ void main() {
           ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
           ChangeNotifierProvider(create: (_) => TtsProvider(database)),
         ],
-        child: MaterialApp(
-          home: ReadPage(book: book, useIsolate: false),
-        ),
+        child: MaterialApp(home: ReadPage(book: book, useIsolate: false)),
       ),
     );
     // 本地书解析和分页都是异步的。不能用 pumpAndSettle：加载指示器会一直
@@ -125,11 +124,7 @@ void main() {
       expect(button, findsOneWidget);
       final y = tester.getCenter(button).dy;
       expect(y, greaterThan(sliderY), reason: '$label 在进度条下方');
-      expect(
-        y,
-        lessThan(catalogY),
-        reason: '$label 应在图标行上方的章节行，不再挤在图标行里',
-      );
+      expect(y, lessThan(catalogY), reason: '$label 应在图标行上方的章节行，不再挤在图标行里');
     }
   });
 
@@ -143,6 +138,56 @@ void main() {
 
     for (final label in ['目录', '详情', '搜索', '朗读', '悬浮窗', '设置']) {
       expect(find.text(label), findsOneWidget, reason: '$label 应在底部图标行');
+    }
+  });
+
+  testWidgets('连续点击下一章并跨越加载重建时菜单保持可用', (tester) async {
+    await pumpReader(tester);
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      if (find.byType(ReadView).evaluate().isNotEmpty) break;
+    }
+    expect(find.byType(ReadView), findsOneWidget);
+    await tester.tapAt(const Offset(600, 450));
+    await tester.pump(const Duration(milliseconds: 100));
+    final next = find.widgetWithText(TextButton, '下一章');
+    expect(next, findsOneWidget);
+    final point = tester.getCenter(next);
+    for (var i = 0; i < 15; i++) {
+      await tester.tapAt(point);
+      // 第二次按下横跨加载完成，覆盖真实连续点击的按下/松开时序。
+      await tester.pump();
+      final pointer = await tester.startGesture(point);
+      for (var tick = 0; tick < 12; tick++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await pointer.up();
+      await tester.pump();
+      expect(find.byType(Slider), findsOneWidget, reason: '连续点击 $i 后菜单被隐藏');
+    }
+    // 正文原有收起行为仍保留。
+    await tester.tapAt(const Offset(600, 450));
+    await tester.pump();
+    expect(find.byType(Slider), findsNothing);
+    // 等待已触发的 IO 完成，再销毁 Reader，排空临时进度的延迟保存。
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(seconds: 1));
     }
   });
 

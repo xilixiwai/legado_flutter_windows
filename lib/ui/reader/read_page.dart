@@ -3174,6 +3174,9 @@ class _ReadPageState extends State<ReadPage> {
   Widget _buildBottomArea() {
     if (!_showMenu && !_showTtsControlBar) return const SizedBox.shrink();
     return Positioned(
+      // 加载时右下角进度文字会移除；同为 Positioned 的无 key 子节点会
+      // 被 Stack 按位置错配，销毁正在按下的菜单按钮并把点击交给外层。
+      key: const ValueKey('reader-bottom-area'),
       bottom: 0,
       left: 0,
       right: 0,

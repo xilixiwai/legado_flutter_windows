@@ -11,8 +11,9 @@ Future<void> waitForSavedStyle(bool expected, {double? fontSize}) async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool('lyrics_overlay_hide_text_background') == expected &&
         (fontSize == null ||
-            prefs.getDouble('lyrics_overlay_font_size') == fontSize))
+            prefs.getDouble('lyrics_overlay_font_size') == fontSize)) {
       return;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   fail('Native style was not persisted');
@@ -21,6 +22,15 @@ Future<void> waitForSavedStyle(bool expected, {double? fontSize}) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues(<String, Object>{});
+  test('原生操作栏进入离开相邻控件及隐藏失焦清理', () async {
+    final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
+    if (!Platform.isWindows || executable == null || executable.isEmpty) {
+      markTestSkipped('需要构建后的 Windows 原生伴生程序');
+      return;
+    }
+    final result = await Process.run(executable, const ['--self-test-hover']);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+  });
   test('真实浮窗隐藏背景保留文字像素并可恢复及命中设置', () async {
     final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
     if (!Platform.isWindows || executable == null || executable.isEmpty) return;
@@ -69,7 +79,7 @@ void main() {
             'textAlign': 2,
             'textColorMode': 3,
             'alwaysOnTop': false,
-            if (flag != null) 'hideTextBackground': flag,
+            'hideTextBackground': ?flag,
           },
         }),
       );

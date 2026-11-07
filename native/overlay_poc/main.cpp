@@ -27,9 +27,7 @@ constexpr int kSettingsHeight = 244;
 constexpr int kCompactContentHeight = 140;
 constexpr int kMinimumContentHeight = 110;
 constexpr UINT_PTR kDemoTimer = 1;
-constexpr UINT_PTR kControlsHideTimer = 2;
 constexpr UINT_PTR kClickThroughPollTimer = 3;
-constexpr UINT kControlsHideDelayMs = 320;
 constexpr UINT kClickThroughPollIntervalMs = 40;
 constexpr UINT kOverlayParentExitedMessage = WM_APP + 42;
 constexpr LONGLONG kMaxDiagnosticLogBytes = 1024 * 1024;
@@ -580,10 +578,38 @@ void SetOverlayClickThrough(HWND window, bool enabled) {
                      SWP_FRAMECHANGED);
   }
   state->click_through_active = enabled;
-  if (enabled) {
-    SetTimer(window, kClickThroughPollTimer, kClickThroughPollIntervalMs, nullptr);
-  } else {
-    KillTimer(window, kClickThroughPollTimer);
+}
+
+// One bounded poll also covers the transparent body, where WM_MOUSELEAVE is
+// not reliable. Never wait for a second mouse move after re-enabling hit tests.
+void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels = nullptr);
+
+void UpdateControlsHover(HWND window, POINT screen_point) {
+  OverlayState* state = StateFor(window);
+  if (state == nullptr || state->show_settings || GetCapture() == window) return;
+  POINT point = screen_point;
+  ScreenToClient(window, &point);
+  RECT client{};
+  GetClientRect(window, &client);
+  const RECT controls = OverlayControlBounds(client.right, GetDpiForWindow(window));
+  const bool inside = PtInRect(&client, point) != FALSE;
+  const bool hovered = inside && point.y >= controls.top && point.y < controls.bottom;
+  SetOverlayClickThrough(window, inside && !IsOverlayInteractiveAt(window, screen_point));
+  if (state->controls_visible != hovered) {
+    state->controls_visible = hovered;
+    RenderOverlay(window);
+  }
+}
+
+void ClearControlsHover(HWND window) {
+  OverlayState* state = StateFor(window);
+  if (state == nullptr) return;
+  TRACKMOUSEEVENT track{sizeof(TRACKMOUSEEVENT), TME_CANCEL | TME_LEAVE, window, 0};
+  TrackMouseEvent(&track);
+  state->tracking_mouse_leave = false;
+  if (state->controls_visible) {
+    state->controls_visible = false;
+    RenderOverlay(window);
   }
 }
 
@@ -742,7 +768,7 @@ void DrawThemeChip(uint32_t* pixels, int width, int height, HFONT font,
                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
-void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels = nullptr) {
+void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
   DiagnosticStageScope diagnostic_stage(20);
   OverlayState* state = StateFor(window);
   if (state == nullptr) {
@@ -1168,8 +1194,7 @@ void SetSettingsVisible(HWND window, bool visible) {
   if (!GetWindowRect(window, &frame)) return;
   const UINT dpi = GetDpiForWindow(window);
   if (visible) {
-    KillTimer(window, kControlsHideTimer);
-    state->tracking_mouse_leave = false;
+    ClearControlsHover(window);
     state->content_height_before_settings = OverlayCompactHeight(*state, dpi);
     state->opacity_details_expanded = false;
     state->show_settings = true;
@@ -1179,7 +1204,7 @@ void SetSettingsVisible(HWND window, bool visible) {
                  settings_height, SWP_NOZORDER | SWP_NOACTIVATE);
   } else {
     state->show_settings = false;
-    state->controls_visible = true;
+    state->controls_visible = false;
     const int compact_height = state->content_height_before_settings > 0
         ? state->content_height_before_settings
         : OverlayCompactHeight(*state, dpi);
@@ -1187,6 +1212,8 @@ void SetSettingsVisible(HWND window, bool visible) {
     SetWindowPos(window, nullptr, frame.left, frame.top, frame.right - frame.left,
                  compact_height, SWP_NOZORDER | SWP_NOACTIVATE);
   }
+  POINT cursor{};
+  if (GetCursorPos(&cursor)) UpdateControlsHover(window, cursor);
   RenderOverlay(window);
 }
 
@@ -1402,6 +1429,18 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     case WM_SIZE:
       RenderOverlay(window);
       return 0;
+    case WM_SHOWWINDOW:
+      if (wparam) {
+        SetTimer(window, kClickThroughPollTimer, kClickThroughPollIntervalMs, nullptr);
+      } else {
+        KillTimer(window, kClickThroughPollTimer);
+        ClearControlsHover(window);
+        SetOverlayClickThrough(window, false);
+      }
+      return DefWindowProcW(window, message, wparam, lparam);
+    case WM_ACTIVATE:
+      if (LOWORD(wparam) == WA_INACTIVE) ClearControlsHover(window);
+      return DefWindowProcW(window, message, wparam, lparam);
     case WM_DPICHANGED: {
       const RECT* suggested = reinterpret_cast<const RECT*>(lparam);
       SetWindowPos(window, nullptr, suggested->left, suggested->top,
@@ -1419,11 +1458,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         return 0;
       }
       if (state != nullptr && !state->show_settings) {
-        KillTimer(window, kControlsHideTimer);
-        if (!state->controls_visible) {
-          state->controls_visible = true;
-          RenderOverlay(window);
-        }
+        POINT cursor{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        ClientToScreen(window, &cursor);
+        UpdateControlsHover(window, cursor);
         if (!state->tracking_mouse_leave) {
           TRACKMOUSEEVENT track{};
           track.cbSize = sizeof(track);
@@ -1438,11 +1475,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       OverlayState* state = StateFor(window);
       if (state != nullptr) {
         state->tracking_mouse_leave = false;
-        if (!state->show_settings && state->controls_visible) {
-          // Do not hide on the same message that follows a layered-window
-          // redraw. Re-check the real cursor position after a short delay.
-          SetTimer(window, kControlsHideTimer, kControlsHideDelayMs, nullptr);
-        }
+        POINT cursor{};
+        if (GetCursorPos(&cursor)) UpdateControlsHover(window, cursor);
+        else ClearControlsHover(window);
       }
       return 0;
     }
@@ -1645,23 +1680,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       OverlayState* state = StateFor(window);
       if (wparam == kClickThroughPollTimer) {
         POINT cursor{};
-        if (state == nullptr || !GetCursorPos(&cursor) ||
-            IsOverlayInteractiveAt(window, cursor)) {
-          SetOverlayClickThrough(window, false);
-        }
-        return 0;
-      }
-      if (wparam == kControlsHideTimer) {
-        KillTimer(window, kControlsHideTimer);
-        if (state == nullptr || state->show_settings || !state->controls_visible) return 0;
-        POINT cursor{};
-        RECT frame{};
-        const bool inside = GetCursorPos(&cursor) && GetWindowRect(window, &frame) &&
-                            PtInRect(&frame, cursor) != FALSE;
-        if (!inside) {
-          state->controls_visible = false;
-          RenderOverlay(window);
-        }
+        if (IsWindowVisible(window) && GetCursorPos(&cursor)) UpdateControlsHover(window, cursor);
         return 0;
       }
       if (wparam == kDemoTimer && state != nullptr && state->using_demo_lines &&
@@ -1704,6 +1723,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       PersistFrame(window);
       return 0;
     case WM_DESTROY: {
+      ClearControlsHover(window);
       PersistFrame(window);
       OverlayState* state = StateFor(window);
       const std::string reason = state == nullptr ? "unknown" : state->close_reason;
@@ -1718,7 +1738,6 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         state->pipe->SendClosed(wide_reason);
       }
       KillTimer(window, kDemoTimer);
-      KillTimer(window, kControlsHideTimer);
       KillTimer(window, kClickThroughPollTimer);
       PostQuitMessage(0);
       return 0;
@@ -1771,6 +1790,36 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
       wcsstr(command_line, L"--self-test-render") != nullptr;
   const bool background_self_test = command_line != nullptr &&
       wcsstr(command_line, L"--self-test-background") != nullptr;
+  const bool hover_self_test = command_line != nullptr &&
+      wcsstr(command_line, L"--self-test-hover") != nullptr;
+  if (hover_self_test) {
+    KillTimer(window, kDemoTimer);
+    ResizeForCurrentStyle(window);
+    RECT client{};
+    GetClientRect(window, &client);
+    const UINT dpi = GetDpiForWindow(window);
+    const RECT controls = OverlayControlBounds(client.right, dpi);
+    const int y = (controls.top + controls.bottom) / 2;
+    bool passed = true;
+    for (int iteration = 0; iteration < 30; ++iteration) {
+      WindowProc(window, WM_MOUSEMOVE, 0, MAKELPARAM(controls.left + 5, y));
+      passed = passed && state.controls_visible;
+      WindowProc(window, WM_MOUSEMOVE, 0,
+                 MAKELPARAM(controls.left + OverlayToolbarButtonWidth(dpi) + 5, y));
+      passed = passed && state.controls_visible;
+      // Leaving the row for the click-through body must hide immediately.
+      WindowProc(window, WM_MOUSEMOVE, 0, MAKELPARAM(client.right / 2, client.bottom - 20));
+      passed = passed && !state.controls_visible;
+    }
+    WindowProc(window, WM_MOUSEMOVE, 0, MAKELPARAM(controls.left + 5, y));
+    WindowProc(window, WM_ACTIVATE, WA_INACTIVE, 0);
+    passed = passed && !state.controls_visible && !state.tracking_mouse_leave;
+    WindowProc(window, WM_MOUSEMOVE, 0, MAKELPARAM(controls.left + 5, y));
+    WindowProc(window, WM_SHOWWINDOW, FALSE, 0);
+    passed = passed && !state.controls_visible && !state.tracking_mouse_leave;
+    DestroyWindow(window);
+    return passed ? 0 : 7;
+  }
   if (background_self_test) {
     KillTimer(window, kDemoTimer);
     bool passed = !state.hide_text_background;
@@ -1924,9 +1973,6 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     const bool reading_body_uses_transparent_style =
         (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0;
     SetOverlayClickThrough(window, false);
-    WindowProc(window, WM_MOUSELEAVE, 0, 0);
-    const bool leave_is_delayed = state.controls_visible;
-    KillTimer(window, kControlsHideTimer);
     SetSettingsVisible(window, true);
     GetClientRect(window, &client);
     const int settings_height = OverlaySettingsHeight(state, dpi);
@@ -2058,8 +2104,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         zero_background_updates && compact_height_applied && settings_height_applied &&
         minimum_width_applied && narrow_options_hit && compact_height_restored &&
         hover_row_stays_client && reading_body_is_click_through &&
-        reading_body_uses_transparent_style &&
-        leave_is_delayed ? 0 : 5;
+        reading_body_uses_transparent_style ? 0 : 5;
   }
   if (managed_mode) {
     KillTimer(window, kDemoTimer);

@@ -691,6 +691,16 @@ class _ReadViewState extends State<ReadView>
     double lineStartX, {
     double? lineY,
   }) {
+    if (line.isImage) {
+      final width =
+          (context.findRenderObject() as RenderBox?)?.size.width ??
+          MediaQuery.of(context).size.width;
+      return line
+              .imageRect(width, widget.config.pagePaddingHorizontal, 0)
+              .contains(Offset(x, lineY ?? 0))
+          ? line.imageLinkTarget
+          : null;
+    }
     if (line.chars.isEmpty || line.lineWidth <= 0) return null;
     if (line.usesCharacterGeometry) {
       final width =

@@ -201,7 +201,6 @@ class TextPagePainter extends CustomPainter {
     if (image == null || line.imageWidth <= 0 || line.imageHeight <= 0) {
       return;
     }
-    final x = (pageWidth - line.imageWidth) / 2;
     final sourceTopFraction = line.imageSourceTop.clamp(0.0, 1.0);
     final sourceHeightFraction = line.imageSourceHeight.clamp(
       0.0,
@@ -213,7 +212,7 @@ class TextPagePainter extends CustomPainter {
     canvas.drawImageRect(
       image,
       Rect.fromLTWH(0, sourceTop, image.width.toDouble(), sourceHeight),
-      Rect.fromLTWH(x, y, line.imageWidth, line.imageHeight),
+      line.imageRect(pageWidth, config.pagePaddingHorizontal, y),
       Paint()..filterQuality = FilterQuality.medium,
     );
   }

@@ -17,6 +17,7 @@ import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
 import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_page.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_char.dart';
+import 'package:legado_windows/ui/reader/page_entities/text_line.dart';
 import 'package:legado_windows/ui/reader/painter/text_page_painter.dart';
 import 'package:legado_windows/ui/reader/provider/chapter_provider.dart';
 import 'package:legado_windows/utils/path_utils.dart';
@@ -36,14 +37,21 @@ String scriptComparisonText(String value) => value
 
 // An isolated book URL changes the extracted asset directory, never its image
 // identity. Keep the basename and dimensions while comparing cache contents.
-String stableImagePaths(String value) => value.replaceAllMapped(
-  RegExp(r'\[\[LEGADO_EPUB_IMAGE\|([^|]+)\|'),
-  (m) =>
-      '[[LEGADO_EPUB_IMAGE|${Uri.encodeComponent(p.windows.basename(Uri.decodeComponent(m[1]!)))}|',
-);
+String stableImagePaths(String value) => value
+    .replaceAllMapped(
+      RegExp(r'(\[\[LEGADO_EPUB_IMAGE\|[^|\]]+\|\d+\|\d+)\|s:[^\]]+\]\]'),
+      (m) => '${m[1]}]]',
+    )
+    .replaceAllMapped(
+      RegExp(r'\[\[LEGADO_EPUB_IMAGE\|([^|]+)\|'),
+      (m) =>
+          '[[LEGADO_EPUB_IMAGE|${Uri.encodeComponent(p.windows.basename(Uri.decodeComponent(m[1]!)))}|',
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final checkImages =
+      Platform.environment['EPUB_IMAGE_VALIDATION_ROOT'] != null;
   final root = Platform.environment['EPUB_HEADING_VALIDATION_ROOT'];
   final samplesPath = Platform.environment['EPUB_HEADING_SAMPLES_JSON'];
   final checkEmphasis =
@@ -440,6 +448,51 @@ void main() {
                 chapterTitle: c.title,
               );
           expect(pages, isNotEmpty);
+          if (checkImages) {
+            final oldReaderContent = oldRaw.trimLeft().startsWith(c.title)
+                ? oldRaw.trimLeft().substring(c.title.length).trimLeft()
+                : oldRaw;
+            final oldPages =
+                PageProvider(
+                  config: config,
+                  pageWidth: 650,
+                  pageHeight: 650,
+                ).paginate(
+                  content: oldReaderContent,
+                  chapterIndex: i,
+                  chapterTitle: c.title,
+                );
+            List<Object?> textGeometry(List<TextPage> pages) => [
+              for (final line
+                  in pages.expand((p) => p.lines).where((l) => !l.isImage))
+                [
+                  line.lineText,
+                  line.lineHeight,
+                  line.lineWidth,
+                  line.leftInset,
+                  line.layoutWidth,
+                  line.alignment.name,
+                  line.titleLevel,
+                  for (final char in line.chars)
+                    [
+                      char.char,
+                      char.width,
+                      char.height,
+                      char.linkTarget,
+                      char.isSuperscript,
+                      char.headingFontSize,
+                      char.headingWeight,
+                      char.bodyFontSize,
+                      char.baselineShift,
+                    ],
+                ],
+            ];
+            expect(
+              textGeometry(pages),
+              textGeometry(oldPages),
+              reason: 'D2 must not change A/B/C/D1 text geometry',
+            );
+          }
           if (checkEmphasis) {
             final headings = pages
                 .expand((p) => p.lines)
@@ -670,6 +723,225 @@ void main() {
           });
         }
         final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+
+        final imageSamples = <Map<String, Object?>>[];
+        final imageGeometry = <Map<String, Object?>>[];
+        if (checkImages) {
+          final oldImages = EpubImageMarker.extract(before);
+          final newImages = EpubImageMarker.extract(result.fullContent);
+          expect(newImages.length, oldImages.length);
+          for (var n = 0; n < newImages.length; n++) {
+            expect(
+              p.windows.basename(newImages[n].path),
+              p.windows.basename(oldImages[n].path),
+            );
+            expect(
+              (newImages[n].width, newImages[n].height),
+              (oldImages[n].width, oldImages[n].height),
+            );
+          }
+          for (final pages in allPages) {
+            final occurrences = <int, List<TextLine>>{};
+            for (final page in pages) {
+              var y = config.pagePaddingVertical;
+              for (final line in page.lines) {
+                y += line.topSpacing;
+                if (line.isImage) {
+                  (occurrences[line.startOffset] ??= []).add(line);
+                  final rect = line.imageRect(
+                    650,
+                    config.pagePaddingHorizontal,
+                    y,
+                  );
+                  expect(
+                    rect.top,
+                    greaterThanOrEqualTo(config.pagePaddingVertical),
+                  );
+                  expect(
+                    rect.bottom,
+                    lessThanOrEqualTo(650 - config.pagePaddingVertical + 1e-6),
+                  );
+                  expect(rect.left, greaterThanOrEqualTo(-1e-6));
+                  expect(rect.right, lessThanOrEqualTo(650 + 1e-6));
+                  imageGeometry.add({
+                    'chapter': page.chapterIndex,
+                    'page': page.pageIndex,
+                    'offset': line.startOffset,
+                    'path': p.windows.basename(line.imagePath!),
+                    'width': line.imageWidth,
+                    'height': line.imageHeight,
+                    'sourceTop': line.imageSourceTop,
+                    'sourceHeight': line.imageSourceHeight,
+                    'left': rect.left,
+                    'top': rect.top,
+                    'availableWidth': line.layoutWidth,
+                    'alignment': line.alignment.name,
+                    'topSpacing': line.topSpacing,
+                    'link': line.imageLinkTarget,
+                  });
+                }
+                y += line.lineHeight;
+              }
+            }
+            for (final slices in occurrences.values) {
+              var end = 0.0;
+              for (final line in slices) {
+                expect(line.imageSourceTop, closeTo(end, 1e-9));
+                expect(line.imageSourceHeight, greaterThan(0));
+                end += line.imageSourceHeight;
+                expect(line.imageWidth, slices.first.imageWidth);
+              }
+              expect(end, closeTo(1, 1e-9));
+              final intrinsic = newImages.firstWhere(
+                (m) => m.path == slices.first.imagePath,
+              );
+              final fullHeight = slices.fold<double>(
+                0,
+                (v, l) => v + l.imageHeight,
+              );
+              expect(
+                slices.first.imageWidth / fullHeight,
+                closeTo(intrinsic.width / intrinsic.height, 1e-8),
+              );
+              expect(
+                slices.first.imageWidth,
+                lessThanOrEqualTo(intrinsic.width + 1e-8),
+              );
+              expect(fullHeight, lessThanOrEqualTo(intrinsic.height + 1e-8));
+            }
+          }
+          for (final entry in archive.files.where(
+            (e) => e.name.endsWith('.xhtml') || e.name.endsWith('.html'),
+          )) {
+            final doc = EpubDocumentContext(
+              entry.name,
+              utf8.decode(entry.readBytes()!),
+            );
+            final resolver = EpubStyleResolver(doc, archive);
+            for (final node in doc.document.querySelectorAll('img')) {
+              final relevant =
+                  index == 0 && entry.name.endsWith('part0003.xhtml') ||
+                  index == 2 && node.classes.contains('h-pic') ||
+                  index == 3 && node.classes.contains('calibre21');
+              if (!relevant) continue;
+              final src = node.attributes['src']!;
+              // A resource may recur in different documents or several times
+              // in one chapter. Match the source document and occurrence, not
+              // the first geometry that happens to use the same basename.
+              final sourceUses = doc.document
+                  .querySelectorAll('img')
+                  .where((n) => n.attributes['src'] == src)
+                  .toList();
+              final sourceUse = sourceUses.indexOf(node);
+              final chapterMatches = <int>[
+                for (var c = 0; c < stored.length; c++)
+                  if (result.fullContent
+                      .substring(stored[c].startByte, stored[c].endByte)
+                      .split('\n')
+                      .map(EpubParagraphMarker.tryParse)
+                      .any((b) => b?.heading?.document == entry.name))
+                    c,
+              ];
+              expect(chapterMatches, hasLength(1), reason: entry.name);
+              final chapter = chapterMatches.single;
+              final matches =
+                  EpubImageMarker.extract(
+                        result.fullContent.substring(
+                          stored[chapter].startByte,
+                          stored[chapter].endByte,
+                        ),
+                      )
+                      .where(
+                        (m) =>
+                            p.windows.basename(m.path) == p.posix.basename(src),
+                      )
+                      .toList();
+              if (matches.isEmpty) {
+                continue; // e.g. an existing noteref bubble, not a block image
+              }
+              final computed = resolver.computedStyleFor(node);
+              expect(matches, hasLength(sourceUses.length), reason: src);
+              final marker = matches[sourceUse];
+              if (index == 0 && (marker.width != 150 || marker.height != 94)) {
+                continue;
+              }
+              expect(marker.style.encode(), computed.image.encode());
+              final geometries = imageGeometry
+                  .where(
+                    (g) =>
+                        g['chapter'] == chapter &&
+                        g['path'] == p.posix.basename(src) &&
+                        g['sourceTop'] == 0.0,
+                  )
+                  .toList();
+              expect(geometries, hasLength(sourceUses.length), reason: src);
+              final g = geometries[sourceUse];
+              final fullHeight =
+                  (g['height'] as double) / (g['sourceHeight'] as double);
+              if (index == 0) {
+                expect(g['alignment'], 'right');
+                expect(g['width'], 150);
+                expect(fullHeight, 94);
+                expect(
+                  g['left'],
+                  // body.calibre's original 5pt right margin is inside the page padding.
+                  closeTo(
+                    650 - config.pagePaddingHorizontal - 5 * 4 / 3 - 150,
+                    1e-6,
+                  ),
+                );
+              }
+              if (index == 3) {
+                expect(marker.width, 185);
+                expect(marker.height, 160);
+                expect(marker.style.width!.px, 32);
+                expect(g['width'], 32);
+                expect(fullHeight, closeTo(32 * 160 / 185, 1e-6));
+              }
+              if (index == 2) {
+                expect(marker.height, 201);
+                expect(
+                  fullHeight,
+                  closeTo(
+                    computed.headingTypography.fontSize.resolve(19) * 2,
+                    1e-6,
+                  ),
+                );
+              }
+              imageSamples.add({
+                'document': entry.name,
+                'sourceOccurrence': sourceUse,
+                'xhtml': node.outerHtml,
+                'parent': node.parent?.outerHtml,
+                'intrinsic': [marker.width, marker.height],
+                'cachedConstraints': Uri.decodeComponent(marker.style.encode()),
+                'computedFontSize': computed.headingTypography.fontSize.resolve(
+                  19,
+                ),
+                'geometry': g,
+                'fullHeight': fullHeight,
+                'diagnostics': resolver.diagnostics,
+              });
+              if (imageSamples.length <= 3) {
+                final page = allPages[g['chapter'] as int][g['page'] as int];
+                await File(
+                  p.join(
+                    root,
+                    'evidence',
+                    'image-$index-${imageSamples.length}.png',
+                  ),
+                ).writeAsBytes(await paint(page));
+              }
+            }
+          }
+          if (index != 1) {
+            expect(
+              imageSamples,
+              isNotEmpty,
+              reason: 'Required real image sample must be exercised',
+            );
+          }
+        }
 
         final paragraphSamples = <Map<String, Object?>>[];
         if (checkParagraphs && (index == 1 || index == 2)) {
@@ -1194,6 +1466,8 @@ void main() {
           'headingBlocks': headingBlocks.length,
           'paintedPages': painted,
           'imageLines': images,
+          if (checkImages) 'imageSamples': imageSamples,
+          if (checkImages) 'imageGeometry': imageGeometry,
           'emphasisChars': emphasisChars,
           'emphasisPaintedPages': emphasisPainted,
           'emphasisSamples': emphasisSamples,

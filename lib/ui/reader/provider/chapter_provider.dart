@@ -41,6 +41,9 @@ String displayTextForSearch(String content) {
       .join()
       .split('\n')
       .map((line) {
+        if (EpubImageMarker.tryParse(line) != null) {
+          return List.filled(line.length, '\u2060').join();
+        }
         final marker = EpubParagraphMarker.tryParse(line);
         if (marker?.heading == null && marker?.paragraph == null) return line;
         // Retain pagination offsets while excluding heading metadata from matches.
@@ -387,6 +390,8 @@ class PageProvider {
               startOffset: paragraph.startOffset,
               alignment: paragraph.alignment,
               isEpubStyled: paragraph.isEpubStyled,
+              paragraph: paragraph.epubParagraph,
+              linkTarget: _styleAt(paragraph.startOffset).linkTarget,
               firstPageAvailableHeight: _imageFirstPageAvailableHeight(
                 currentLines: currentLines,
                 currentHeight: currentHeight,
@@ -507,23 +512,40 @@ class PageProvider {
     TextLineAlignment alignment = TextLineAlignment.left,
     bool isEpubStyled = false,
     required double firstPageAvailableHeight,
+    EpubParagraphStyle? paragraph,
+    String? linkTarget,
   }) {
     final sourceWidth = image.width.toDouble().clamp(1.0, double.infinity);
     final sourceHeight = image.height.toDouble().clamp(1.0, double.infinity);
-    final widthScale = contentWidth / sourceWidth;
-    final scale = widthScale < 1.0 ? widthScale : 1.0;
-    final displayWidth = sourceWidth * scale;
-    final displayHeight = sourceHeight * scale;
+    final left = paragraph?.left.resolve(config.fontSize, contentWidth) ?? 0.0;
+    final right =
+        paragraph?.right.resolve(config.fontSize, contentWidth) ?? 0.0;
+    final availableWidth = (contentWidth - left - right).clamp(
+      0.0,
+      double.infinity,
+    );
+    final size = image.style.fit(
+      intrinsicWidth: sourceWidth,
+      intrinsicHeight: sourceHeight,
+      fontSize: config.fontSize,
+      availableWidth: availableWidth,
+    );
+    final displayWidth = size.width;
+    final displayHeight = size.height;
+    if (displayWidth <= 0 || displayHeight <= 0) return [];
     final lines = <TextLine>[];
     var sourceTop = 0.0;
     var remainingHeight = displayHeight;
     var availableHeight = firstPageAvailableHeight.clamp(1.0, contentHeight);
 
-    while (remainingHeight > 0.01) {
+    while (remainingHeight > 0) {
       final sliceHeight = remainingHeight < availableHeight
           ? remainingHeight
           : availableHeight;
-      final sourceSliceHeight = sliceHeight / displayHeight;
+      final last = sliceHeight == remainingHeight;
+      final sourceSliceHeight = last
+          ? 1.0 - sourceTop
+          : sliceHeight / displayHeight;
       lines.add(
         TextLine(
           chars: const [],
@@ -537,12 +559,15 @@ class PageProvider {
           imageHeight: sliceHeight,
           imageSourceTop: sourceTop,
           imageSourceHeight: sourceSliceHeight,
-          alignment: alignment,
+          alignment: isEpubStyled ? alignment : TextLineAlignment.center,
           isEpubStyled: isEpubStyled,
+          leftInset: left,
+          layoutWidth: availableWidth,
+          imageLinkTarget: linkTarget,
         ),
       );
       sourceTop += sourceSliceHeight;
-      remainingHeight -= sliceHeight;
+      remainingHeight = last ? 0 : remainingHeight - sliceHeight;
       availableHeight = contentHeight;
     }
     return lines;
@@ -579,11 +604,10 @@ class PageProvider {
       final line = lines[lineIndex];
       final marker = EpubParagraphMarker.tryParse(line);
       final heading = marker?.heading;
+      final image = EpubImageMarker.tryParse(line);
       final body =
           marker?.paragraph ??
-          (marker != null &&
-                  heading == null &&
-                  EpubImageMarker.tryParse(marker.text) == null
+          (marker != null && heading == null
               ? const EpubParagraphStyle()
               : null);
       final rawText = marker?.text ?? line;
@@ -632,18 +656,21 @@ class PageProvider {
           ? heading.marginBottom.resolve(config.fontSize, contentWidth)
           : 0;
       if (body != null &&
-          config.paragraphSpacingSource == ParagraphStyleSource.automatic) {
+          (image != null ||
+              config.paragraphSpacingSource ==
+                  ParagraphStyleSource.automatic)) {
         double margin(List<EpubParagraphLength> values) =>
             values.fold<double>(0, (max, v) {
               final n = v.resolve(config.fontSize, contentWidth);
               return n > max ? n : max;
             });
         final top = margin(body.before);
+        final headingSpacing = heading == null ? 0.0 : spacing;
         final authorSpacing =
             body.before.isNotEmpty || precedingBodyHasMargin || !body.first;
         if (authorSpacing) {
           spacing = top > precedingBodyMargin ? top : precedingBodyMargin;
-        } else {
+        } else if (heading == null) {
           spacing = paragraphs.isEmpty
               ? 0
               : (ReaderDefaults.paragraphSpacing * config.fontSize).clamp(
@@ -651,6 +678,9 @@ class PageProvider {
                   ReaderDefaults.lineHeight * config.fontSize * .55,
                 );
         }
+        // A block image inside a heading retains both its own spacing and
+        // the existing heading boundary; no body default replaces the latter.
+        if (headingSpacing > spacing) spacing = headingSpacing;
         // A heading's existing spacing is kept independently of body sources.
         final priorHeading = paragraphs.isEmpty
             ? null

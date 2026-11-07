@@ -784,20 +784,51 @@ class EpubParser extends BookFileParser {
               final archivePath = _resolveArchivePath(documentPath, source);
               final image = images[archivePath];
               if (image != null) {
+                final imageAnchor =
+                    node.attributes['id'] ?? node.attributes['name'];
+                final anchorMarker =
+                    activeRange.includes(node) &&
+                        imageAnchor != null &&
+                        imageAnchor.trim().isNotEmpty
+                    ? EpubAnchorMarker.encode(
+                        imageAnchor.trim(),
+                        documentPath: documentPath,
+                      )
+                    : '';
                 flushBlock();
                 final marker = EpubImageMarker.encode(
                   path: image.path,
                   width: image.width,
                   height: image.height,
+                  style: style.image,
+                );
+                final left =
+                    activeParagraph?.left ?? const EpubParagraphLength();
+                final right =
+                    activeParagraph?.right ?? const EpubParagraphLength();
+                final imageParagraph = EpubParagraphStyle(
+                  left: left + style.marginLeft.within(left, right),
+                  right: right + style.marginRight.within(left, right),
+                  before: [
+                    if (style.hasMarginTop)
+                      EpubParagraphLength.fromHeading(
+                        style.headingMarginTop,
+                      ).within(left, right),
+                  ],
+                  after: [
+                    if (style.hasMarginBottom)
+                      EpubParagraphLength.fromHeading(
+                        style.headingMarginBottom,
+                      ).within(left, right),
+                  ],
                 );
                 blocks.add(
-                  inheritedAlignment == 'left' && activeHeading == null
-                      ? marker
-                      : EpubParagraphMarker.encode(
-                          inheritedAlignment,
-                          marker,
-                          heading: activeHeading,
-                        ),
+                  EpubParagraphMarker.encode(
+                    style.isBlock ? style.markerAlignment : inheritedAlignment,
+                    '$anchorMarker$marker',
+                    heading: activeHeading,
+                    paragraph: imageParagraph,
+                  ),
                 );
               }
             }
@@ -863,9 +894,7 @@ class EpubParser extends BookFileParser {
               if (visibleBlocks.isNotEmpty) {
                 for (final index in {visibleBlocks.first, visibleBlocks.last}) {
                   final block = EpubParagraphMarker.tryParse(blocks[index]);
-                  if (block == null ||
-                      block.heading != null ||
-                      EpubImageMarker.tryParse(block.text) != null) {
+                  if (block == null || block.heading != null) {
                     continue;
                   }
                   final updated =
@@ -972,6 +1001,7 @@ class EpubParser extends BookFileParser {
                   first: i == fragments.first,
                   last: i == fragments.last,
                 ),
+                paragraph: block.paragraph,
               );
             }
           }

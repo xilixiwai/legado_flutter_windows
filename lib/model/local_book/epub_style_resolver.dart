@@ -10,9 +10,11 @@ import 'package:path/path.dart' as p;
 import 'epub_document_context.dart';
 import 'epub_heading.dart';
 import 'epub_paragraph.dart';
+import 'epub_image.dart';
 
 /// Author values only. Reader preferences remain in the existing layout layer.
 class EpubComputedStyle {
+  final EpubImageStyle image;
   final EpubParagraphLength? textIndent;
   final EpubParagraphLength marginLeft, marginRight;
   final bool hasAuthorLineHeight;
@@ -51,6 +53,7 @@ class EpubComputedStyle {
     this.hasAuthorLineHeight = false,
     this.hasMarginTop = false,
     this.hasMarginBottom = false,
+    this.image = const EpubImageStyle(),
   });
 
   String get markerAlignment => switch (textAlign) {
@@ -369,6 +372,11 @@ class EpubStyleResolver {
           if (parts.isEmpty ||
               parts.length > 4 ||
               parts.any((v) => !_validHeadingValue('margin-top', v))) {
+            if (const {'img', 'image'}.contains(element.localName)) {
+              _diagnose(
+                'unsupported-image-margin: ${declaration.source}: $value',
+              );
+            }
             return;
           }
           consider(
@@ -478,7 +486,39 @@ class EpubStyleResolver {
           'margin-top',
           'margin-bottom',
         }.contains(property)) {
-          if (!_validHeadingValue(property, value)) return;
+          if (!_validHeadingValue(property, value)) {
+            if (property.startsWith('margin-') &&
+                const {'img', 'image'}.contains(element.localName)) {
+              _diagnose(
+                'unsupported-image-margin: ${declaration.source}: $property: $value',
+              );
+            }
+            return;
+          }
+        } else if (const {
+          'width',
+          'height',
+          'max-width',
+          'max-height',
+        }.contains(property)) {
+          final reset =
+              const {'inherit', 'initial', 'unset'}.contains(value) ||
+              (property.startsWith('max-') ? value == 'none' : value == 'auto');
+          if (!reset &&
+              (EpubHeadingLength.parse(
+                        value,
+                        font: const EpubHeadingLength(em: 1),
+                        percentageOfWidth: true,
+                      ) ==
+                      null ||
+                  property.endsWith('height') && value.endsWith('%'))) {
+            if (const {'img', 'image'}.contains(element.localName)) {
+              _diagnose(
+                'unsupported-image-size: ${declaration.source}: $property: $value',
+              );
+            }
+            return;
+          }
         } else if (property != 'direction' && property != 'writing-mode') {
           return;
         }
@@ -728,6 +768,36 @@ class EpubStyleResolver {
         return EpubParagraphLength.parse(v, font: size, rootFont: rootFont);
       }
 
+      EpubHeadingLength? imageLength(
+        String property,
+        EpubHeadingLength? parent,
+      ) {
+        final value = author(property);
+        if (value == 'inherit') return parent;
+        if (value != null) {
+          return EpubHeadingLength.parse(
+            value,
+            font: size,
+            rootFont: rootFont,
+            percentageOfWidth: true,
+          );
+        }
+        if ((tag == 'img' || tag == 'image') &&
+            (property == 'width' || property == 'height')) {
+          final hint = element.attributes[property]?.trim();
+          if (hint != null) {
+            final pixels = double.tryParse(hint);
+            if (pixels != null && pixels.isFinite && pixels >= 0) {
+              return EpubHeadingLength(px: pixels);
+            }
+            _diagnose(
+              'unsupported-image-attribute: ${context.path}: $property: $hint',
+            );
+          }
+        }
+        return null;
+      }
+
       return EpubComputedStyle(
         value,
         source,
@@ -748,6 +818,12 @@ class EpubStyleResolver {
         verticalAlign: vertical,
         localShift: ownShift,
         inHeading: inHeading,
+        image: EpubImageStyle(
+          width: imageLength('width', inherited.image.width),
+          height: imageLength('height', inherited.image.height),
+          maxWidth: imageLength('max-width', inherited.image.maxWidth),
+          maxHeight: imageLength('max-height', inherited.image.maxHeight),
+        ),
         textIndent: paragraphLength(
           'text-indent',
           inherited.textIndent,
@@ -837,6 +913,10 @@ class _Declaration {
                 'margin-left',
                 'margin-right',
                 'text-indent',
+                'width',
+                'height',
+                'max-width',
+                'max-height',
               }.contains(node.property.toLowerCase())
               ? node.span.text
                     .split(':')

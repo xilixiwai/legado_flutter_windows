@@ -15,6 +15,7 @@ class TextLine {
   final String? imagePath;
   final double imageWidth;
   final double imageHeight;
+  final String? imageLinkTarget;
 
   /// Image source crop expressed as fractions of the decoded image.
   ///
@@ -45,6 +46,7 @@ class TextLine {
     this.imagePath,
     this.imageWidth = 0,
     this.imageHeight = 0,
+    this.imageLinkTarget,
     this.imageSourceTop = 0,
     this.imageSourceHeight = 1,
     this.topSpacing = 0,
@@ -62,6 +64,9 @@ class TextLine {
   int get charCount => chars.length;
 
   bool get isEmpty => chars.isEmpty;
+
+  Rect imageRect(double pageWidth, double padding, double y) =>
+      Rect.fromLTWH(leftInPage(pageWidth, padding), y, imageWidth, imageHeight);
 
   double leftInPage(double pageWidth, double padding) {
     if (isTitle && titleLevel == 0) return (pageWidth - lineWidth) / 2;
@@ -152,6 +157,7 @@ class TextLine {
       imagePath: imagePath ?? this.imagePath,
       imageWidth: imageWidth ?? this.imageWidth,
       imageHeight: imageHeight ?? this.imageHeight,
+      imageLinkTarget: imageLinkTarget,
       imageSourceTop: imageSourceTop ?? this.imageSourceTop,
       imageSourceHeight: imageSourceHeight ?? this.imageSourceHeight,
       topSpacing: topSpacing ?? this.topSpacing,

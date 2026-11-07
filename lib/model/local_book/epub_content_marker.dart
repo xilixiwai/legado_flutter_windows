@@ -1,7 +1,9 @@
 import 'epub_heading.dart';
 import 'epub_paragraph.dart';
+import 'epub_image.dart';
 export 'epub_heading.dart';
 export 'epub_paragraph.dart';
+export 'epub_image.dart';
 
 class EpubImageMarker {
   static const String _prefix = '[[LEGADO_EPUB_IMAGE|';
@@ -10,42 +12,56 @@ class EpubImageMarker {
   final String path;
   final int width;
   final int height;
+  final EpubImageStyle style;
 
   const EpubImageMarker({
     required this.path,
     required this.width,
     required this.height,
+    this.style = const EpubImageStyle(),
   });
 
   static String encode({
     required String path,
     required int width,
     required int height,
+    EpubImageStyle style = const EpubImageStyle(),
   }) {
-    return '$_prefix${Uri.encodeComponent(path)}|$width|$height$_suffix';
+    final metadata = style.isEmpty ? '' : '|s:${style.encode()}';
+    return '$_prefix${Uri.encodeComponent(path)}|$width|$height$metadata$_suffix';
   }
 
   static EpubImageMarker? tryParse(String value) {
     final rawText = value.trim();
     final paragraph = EpubParagraphMarker.tryParse(rawText);
-    final text = paragraph?.text.trim() ?? rawText;
+    var text = paragraph?.text.trim() ?? rawText;
+    while (EpubAnchorMarker.prefixLength(text) > 0) {
+      text = text.substring(EpubAnchorMarker.prefixLength(text));
+    }
     if (!text.startsWith(_prefix) || !text.endsWith(_suffix)) return null;
     final payload = text.substring(
       _prefix.length,
       text.length - _suffix.length,
     );
     final parts = payload.split('|');
-    if (parts.length != 3) return null;
+    if (parts.length != 3 && parts.length != 4) return null;
     final width = int.tryParse(parts[1]);
     final height = int.tryParse(parts[2]);
     if (width == null || height == null || width <= 0 || height <= 0) {
       return null;
     }
     try {
+      final style = parts.length == 3
+          ? const EpubImageStyle()
+          : parts[3].startsWith('s:')
+          ? EpubImageStyle.decode(parts[3].substring(2))
+          : null;
+      if (style == null) return null;
       return EpubImageMarker(
         path: Uri.decodeComponent(parts[0]),
         width: width,
         height: height,
+        style: style,
       );
     } catch (_) {
       return null;
@@ -140,11 +156,9 @@ class EpubParagraphMarker {
     EpubHeading? heading,
     EpubParagraphStyle? paragraph,
   }) {
-    final metadata = paragraph != null && !paragraph.isEmpty && heading == null
-        ? '|p:${paragraph.encode()}'
-        : heading == null
-        ? ''
-        : '|${heading.encode()}';
+    final metadata =
+        '${heading == null ? '' : '|${heading.encode()}'}'
+        '${paragraph == null || paragraph.isEmpty ? '' : '|p:${paragraph.encode()}'}';
     return '$_prefix$alignment$metadata$_suffix$text';
   }
 
@@ -159,20 +173,29 @@ class EpubParagraphMarker {
     final separator = value.indexOf(_suffix, _prefix.length);
     if (separator < 0) return null;
     final payload = value.substring(_prefix.length, separator).split('|');
-    if (payload.length > 2) return null;
+    if (payload.length > 3) return null;
     final alignment = payload.first;
     if (!const {'left', 'center', 'right', 'justify'}.contains(alignment)) {
       return null;
     }
+    EpubHeading? heading;
+    EpubParagraphStyle? paragraph;
+    for (final metadata in payload.skip(1)) {
+      if (metadata.startsWith('p:')) {
+        if (paragraph != null) return null;
+        paragraph = EpubParagraphStyle.decode(metadata.substring(2));
+        if (paragraph == null) return null;
+      } else {
+        if (heading != null) return null;
+        heading = EpubHeading.decode(metadata);
+        if (heading == null) return null;
+      }
+    }
     return (
       alignment: alignment,
       text: value.substring(separator + _suffix.length),
-      heading: payload.length == 2 && !payload[1].startsWith('p:')
-          ? EpubHeading.decode(payload[1])
-          : null,
-      paragraph: payload.length == 2 && payload[1].startsWith('p:')
-          ? EpubParagraphStyle.decode(payload[1].substring(2))
-          : null,
+      heading: heading,
+      paragraph: paragraph,
     );
   }
 

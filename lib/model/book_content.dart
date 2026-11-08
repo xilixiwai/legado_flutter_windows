@@ -69,7 +69,8 @@ class PayActionResult {
 
 class BookContentService {
   /// 正在进行中的请求（防止同一章节并发重复请求）
-  static final Map<String, Future<String?>> _inflightRequests = {};
+  static final Expando<Map<String, Future<String?>>> _inflightRequests =
+      Expando();
 
   @visibleForTesting
   static ContentWebViewLoader? webViewLoaderOverride;
@@ -392,11 +393,24 @@ class BookContentService {
       }
     }
 
-    // 请求去重：如果同一章节已在请求中，等待其结果
-    final inflightKey = '${book.bookUrl}|${chapter.url}';
-    if (_inflightRequests.containsKey(inflightKey)) {
+    // DAO instances for one database share requests; separate libraries never do.
+    // Without a DAO, only callers holding the same source instance share work.
+    final owner = cacheDao?.attachedDatabase ?? source;
+    final pending = _inflightRequests[owner] ??= {};
+    final inflightKey = jsonEncode([
+      book.bookUrl,
+      chapter.url,
+      source.toJson(),
+      book.name,
+      book.author,
+      book.variable,
+      chapter.title,
+      chapter.variable,
+      nextChapterUrl,
+    ]);
+    if (pending.containsKey(inflightKey)) {
       Logger.module('cache', '等待已有请求完成: ${chapter.title}', tag: 'Cache');
-      return _inflightRequests[inflightKey];
+      return pending[inflightKey];
     }
 
     final future = _fetchContent(
@@ -409,11 +423,11 @@ class BookContentService {
       onSourceVariablesStored: onSourceVariablesStored,
     );
 
-    _inflightRequests[inflightKey] = future;
+    pending[inflightKey] = future;
     try {
       return await future;
     } finally {
-      _inflightRequests.remove(inflightKey);
+      if (identical(pending[inflightKey], future)) pending.remove(inflightKey);
     }
   }
 

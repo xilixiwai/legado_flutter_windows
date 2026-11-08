@@ -1,0 +1,2500 @@
+{
+  "conditions": {
+    "runtime": "Flutter test JIT; Windows; serialized runs; no GUI",
+    "resource": "3 rounds per book in one process; prepared same content on both sides; P95=max; no OS cache flush",
+    "txt": "first separately; next 5 warm rounds; before then after; warning/error logs suppressed to error; same UTF-8/UTF-16LE/GBK derived files",
+    "online": "first separately; next 7 rounds; fixed 20ms local response stub; actual parser and memory DB; not internet performance",
+    "references": "first separately then 7 reads; only list targets cause this check in product"
+  },
+  "resources": [
+    {
+      "id": 0,
+      "chapters": 26,
+      "layoutHashesEqual": true,
+      "variants": {
+        "before": {
+          "ms": {
+            "median": 748.591,
+            "p95": 969.185,
+            "n": 3,
+            "raw": [
+              969.185,
+              725.185,
+              748.591
+            ]
+          },
+          "peakRssMiB": 305.48828125,
+          "endPixelMiB": {
+            "median": 8.026630401611328,
+            "p95": 8.026630401611328,
+            "n": 3,
+            "raw": [
+              8.026630401611328,
+              8.026630401611328,
+              8.026630401611328
+            ]
+          },
+          "maxPreviews": 26,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        },
+        "after": {
+          "ms": {
+            "median": 721.899,
+            "p95": 975.061,
+            "n": 3,
+            "raw": [
+              975.061,
+              721.899,
+              719.401
+            ]
+          },
+          "peakRssMiB": 304.2890625,
+          "endPixelMiB": {
+            "median": 0.0,
+            "p95": 0.0,
+            "n": 3,
+            "raw": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "maxPreviews": 3,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": 1,
+      "chapters": 70,
+      "layoutHashesEqual": true,
+      "variants": {
+        "before": {
+          "ms": {
+            "median": 1324.028,
+            "p95": 1347.683,
+            "n": 3,
+            "raw": [
+              1347.683,
+              1092.141,
+              1324.028
+            ]
+          },
+          "peakRssMiB": 331.05859375,
+          "endPixelMiB": {
+            "median": 0.0,
+            "p95": 0.0,
+            "n": 3,
+            "raw": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "maxPreviews": 70,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        },
+        "after": {
+          "ms": {
+            "median": 1327.991,
+            "p95": 1332.158,
+            "n": 3,
+            "raw": [
+              1327.991,
+              1066.996,
+              1332.158
+            ]
+          },
+          "peakRssMiB": 318.35546875,
+          "endPixelMiB": {
+            "median": 0.0,
+            "p95": 0.0,
+            "n": 3,
+            "raw": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "maxPreviews": 3,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "chapters": 19,
+      "layoutHashesEqual": true,
+      "variants": {
+        "before": {
+          "ms": {
+            "median": 1245.764,
+            "p95": 1285.251,
+            "n": 3,
+            "raw": [
+              1285.251,
+              1026.265,
+              1245.764
+            ]
+          },
+          "peakRssMiB": 590.09375,
+          "endPixelMiB": {
+            "median": 262.3453598022461,
+            "p95": 262.3453598022461,
+            "n": 3,
+            "raw": [
+              262.3453598022461,
+              262.3453598022461,
+              262.3453598022461
+            ]
+          },
+          "maxPreviews": 19,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        },
+        "after": {
+          "ms": {
+            "median": 1196.968,
+            "p95": 1295.656,
+            "n": 3,
+            "raw": [
+              1295.656,
+              1023.327,
+              1196.968
+            ]
+          },
+          "peakRssMiB": 432.16796875,
+          "endPixelMiB": {
+            "median": 0.19858932495117188,
+            "p95": 0.19858932495117188,
+            "n": 3,
+            "raw": [
+              0.19858932495117188,
+              0.19858932495117188,
+              0.19858932495117188
+            ]
+          },
+          "maxPreviews": 3,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "chapters": 14,
+      "layoutHashesEqual": true,
+      "variants": {
+        "before": {
+          "ms": {
+            "median": 3079.793,
+            "p95": 3213.874,
+            "n": 3,
+            "raw": [
+              3001.947,
+              3079.793,
+              3213.874
+            ]
+          },
+          "peakRssMiB": 1180.6796875,
+          "endPixelMiB": {
+            "median": 856.5810203552246,
+            "p95": 856.5810203552246,
+            "n": 3,
+            "raw": [
+              856.5810203552246,
+              856.5810203552246,
+              856.5810203552246
+            ]
+          },
+          "maxPreviews": 14,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        },
+        "after": {
+          "ms": {
+            "median": 3155.954,
+            "p95": 3278.978,
+            "n": 3,
+            "raw": [
+              3046.834,
+              3278.978,
+              3155.954
+            ]
+          },
+          "peakRssMiB": 762.77734375,
+          "endPixelMiB": {
+            "median": 201.70510864257812,
+            "p95": 201.70510864257812,
+            "n": 3,
+            "raw": [
+              201.70510864257812,
+              201.70510864257812,
+              201.70510864257812
+            ]
+          },
+          "maxPreviews": 3,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "chapters": 26,
+      "layoutHashesEqual": true,
+      "variants": {
+        "before": {
+          "ms": {
+            "median": 2982.851,
+            "p95": 3045.632,
+            "n": 3,
+            "raw": [
+              2739.843,
+              3045.632,
+              2982.851
+            ]
+          },
+          "peakRssMiB": 495.953125,
+          "endPixelMiB": {
+            "median": 11.8157958984375,
+            "p95": 11.8157958984375,
+            "n": 3,
+            "raw": [
+              11.8157958984375,
+              11.8157958984375,
+              11.8157958984375
+            ]
+          },
+          "maxPreviews": 26,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        },
+        "after": {
+          "ms": {
+            "median": 2687.195,
+            "p95": 2743.427,
+            "n": 3,
+            "raw": [
+              2687.195,
+              2743.427,
+              2572.741
+            ]
+          },
+          "peakRssMiB": 473.06640625,
+          "endPixelMiB": {
+            "median": 2.953948974609375,
+            "p95": 2.953948974609375,
+            "n": 3,
+            "raw": [
+              2.953948974609375,
+              2.953948974609375,
+              2.953948974609375
+            ]
+          },
+          "maxPreviews": 3,
+          "missingImages": 0,
+          "imagesAfterDispose": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  ],
+  "txt": [
+    {
+      "sample": "derived-0-utf8.txt",
+      "variants": {
+        "before": {
+          "first": {
+            "scanMs": 75.396,
+            "readAllMs": 9.459,
+            "fallbackMs": 0.342,
+            "fallbackEqual": false,
+            "fullScanEqual": false,
+            "chapters": 19,
+            "chapterMedian": 5583,
+            "chapterP95": 39556,
+            "chapterMax": 39556,
+            "longestPaginateMs": 87.192,
+            "longestPages": 72,
+            "pageAccessMs": 0.031,
+            "offsetSum": 1235023,
+            "searchMs": 16.66,
+            "hits": 6536,
+            "hitHash": "168bd09efd358a6f0f49d075a6f303f5f71015caafa184067be3cd2870b6d1e4",
+            "chapterHash": "7fc579bf889a5714364fc293e219a0d266c1d043cdaf1eb68a4e83fd816073e0",
+            "rss": 210657280,
+            "processPeakRss": 224604160
+          },
+          "warm": {
+            "scanMs": {
+              "median": 53.641,
+              "p95": 65.182,
+              "n": 5,
+              "raw": [
+                65.182,
+                61.473,
+                52.473,
+                52.488,
+                53.641
+              ]
+            },
+            "readAllMs": {
+              "median": 6.069,
+              "p95": 7.576,
+              "n": 5,
+              "raw": [
+                7.576,
+                5.929,
+                6.069,
+                6.161,
+                5.838
+              ]
+            },
+            "fallbackMs": {
+              "median": 0.124,
+              "p95": 0.23,
+              "n": 5,
+              "raw": [
+                0.23,
+                0.124,
+                0.118,
+                0.133,
+                0.119
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 39.218,
+              "p95": 64.474,
+              "n": 5,
+              "raw": [
+                64.474,
+                45.07,
+                39.218,
+                31.88,
+                34.204
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.003,
+              "p95": 0.008,
+              "n": 5,
+              "raw": [
+                0.004,
+                0.008,
+                0.003,
+                0.003,
+                0.002
+              ]
+            },
+            "searchMs": {
+              "median": 8.921,
+              "p95": 12.759,
+              "n": 5,
+              "raw": [
+                12.759,
+                8.364,
+                9.272,
+                8.921,
+                8.795
+              ]
+            },
+            "rss": {
+              "median": 221872128,
+              "p95": 237604864,
+              "n": 5,
+              "raw": [
+                221872128,
+                220766208,
+                227672064,
+                237604864,
+                220000256
+              ]
+            }
+          },
+          "correctEveryRound": false
+        },
+        "after": {
+          "first": {
+            "scanMs": 73.47,
+            "readAllMs": 10.2,
+            "fallbackMs": 13.195,
+            "fallbackEqual": true,
+            "fullScanEqual": false,
+            "chapters": 19,
+            "chapterMedian": 5583,
+            "chapterP95": 39556,
+            "chapterMax": 39556,
+            "longestPaginateMs": 89.441,
+            "longestPages": 72,
+            "pageAccessMs": 0.032,
+            "offsetSum": 1235023,
+            "searchMs": 18.477,
+            "hits": 6536,
+            "hitHash": "168bd09efd358a6f0f49d075a6f303f5f71015caafa184067be3cd2870b6d1e4",
+            "chapterHash": "7fc579bf889a5714364fc293e219a0d266c1d043cdaf1eb68a4e83fd816073e0",
+            "rss": 211734528,
+            "processPeakRss": 224731136
+          },
+          "warm": {
+            "scanMs": {
+              "median": 53.05,
+              "p95": 68.549,
+              "n": 5,
+              "raw": [
+                68.549,
+                57.515,
+                51.441,
+                53.05,
+                52.781
+              ]
+            },
+            "readAllMs": {
+              "median": 6.356,
+              "p95": 7.436,
+              "n": 5,
+              "raw": [
+                6.356,
+                7.436,
+                6.907,
+                6.021,
+                6.332
+              ]
+            },
+            "fallbackMs": {
+              "median": 5.855,
+              "p95": 15.304,
+              "n": 5,
+              "raw": [
+                15.304,
+                5.618,
+                6.065,
+                5.855,
+                4.67
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 41.545,
+              "p95": 61.538,
+              "n": 5,
+              "raw": [
+                61.538,
+                42.642,
+                41.545,
+                34.144,
+                33.07
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.005,
+              "p95": 0.008,
+              "n": 5,
+              "raw": [
+                0.007,
+                0.008,
+                0.005,
+                0.003,
+                0.001
+              ]
+            },
+            "searchMs": {
+              "median": 9.608,
+              "p95": 14.087,
+              "n": 5,
+              "raw": [
+                14.087,
+                10.926,
+                9.608,
+                9.326,
+                9.342
+              ]
+            },
+            "rss": {
+              "median": 226656256,
+              "p95": 231960576,
+              "n": 5,
+              "raw": [
+                224096256,
+                218943488,
+                226656256,
+                230481920,
+                231960576
+              ]
+            }
+          },
+          "correctEveryRound": true
+        }
+      },
+      "chapterAndSearchHashesEqual": true
+    },
+    {
+      "sample": "derived-4-utf8.txt",
+      "variants": {
+        "before": {
+          "first": {
+            "scanMs": 3302.855,
+            "readAllMs": 201.323,
+            "fallbackMs": 1.089,
+            "fallbackEqual": false,
+            "fullScanEqual": false,
+            "chapters": 422,
+            "chapterMedian": 23568,
+            "chapterP95": 32035,
+            "chapterMax": 43761,
+            "longestPaginateMs": 47.229,
+            "longestPages": 125,
+            "pageAccessMs": 0.003,
+            "offsetSum": 2729048,
+            "searchMs": 319.61,
+            "hits": 212903,
+            "hitHash": "97328d2276f63992cbbca7ca116b00da524f55bdf9180fa895d256d62e1291a7",
+            "chapterHash": "11dbf173d2b9536030d698470c1b4571283b975c86d458c983c65cf06803774f",
+            "rss": 322097152,
+            "processPeakRss": 373407744
+          },
+          "warm": {
+            "scanMs": {
+              "median": 3283.327,
+              "p95": 3316.76,
+              "n": 5,
+              "raw": [
+                3283.327,
+                3273.604,
+                3276.243,
+                3316.76,
+                3312.349
+              ]
+            },
+            "readAllMs": {
+              "median": 181.536,
+              "p95": 226.552,
+              "n": 5,
+              "raw": [
+                179.662,
+                183.441,
+                226.552,
+                173.511,
+                181.536
+              ]
+            },
+            "fallbackMs": {
+              "median": 0.998,
+              "p95": 1.845,
+              "n": 5,
+              "raw": [
+                0.839,
+                0.998,
+                1.845,
+                0.855,
+                1.807
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 42.256,
+              "p95": 45.076,
+              "n": 5,
+              "raw": [
+                41.47,
+                41.999,
+                45.076,
+                42.996,
+                42.256
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.003,
+              "p95": 0.004,
+              "n": 5,
+              "raw": [
+                0.004,
+                0.002,
+                0.003,
+                0.003,
+                0.002
+              ]
+            },
+            "searchMs": {
+              "median": 321.409,
+              "p95": 325.6,
+              "n": 5,
+              "raw": [
+                325.6,
+                319.133,
+                321.409,
+                322.775,
+                319.165
+              ]
+            },
+            "rss": {
+              "median": 316694528,
+              "p95": 323649536,
+              "n": 5,
+              "raw": [
+                307601408,
+                316694528,
+                323649536,
+                314707968,
+                317120512
+              ]
+            }
+          },
+          "correctEveryRound": false
+        },
+        "after": {
+          "first": {
+            "scanMs": 3323.04,
+            "readAllMs": 201.536,
+            "fallbackMs": 248.679,
+            "fallbackEqual": true,
+            "fullScanEqual": false,
+            "chapters": 422,
+            "chapterMedian": 23568,
+            "chapterP95": 32035,
+            "chapterMax": 43761,
+            "longestPaginateMs": 45.306,
+            "longestPages": 125,
+            "pageAccessMs": 0.001,
+            "offsetSum": 2729048,
+            "searchMs": 321.228,
+            "hits": 212903,
+            "hitHash": "97328d2276f63992cbbca7ca116b00da524f55bdf9180fa895d256d62e1291a7",
+            "chapterHash": "11dbf173d2b9536030d698470c1b4571283b975c86d458c983c65cf06803774f",
+            "rss": 330448896,
+            "processPeakRss": 362373120
+          },
+          "warm": {
+            "scanMs": {
+              "median": 3287.325,
+              "p95": 3320.355,
+              "n": 5,
+              "raw": [
+                3266.688,
+                3313.401,
+                3276.181,
+                3320.355,
+                3287.325
+              ]
+            },
+            "readAllMs": {
+              "median": 182.771,
+              "p95": 191.825,
+              "n": 5,
+              "raw": [
+                191.825,
+                190.511,
+                182.771,
+                175.931,
+                172.823
+              ]
+            },
+            "fallbackMs": {
+              "median": 232.164,
+              "p95": 244.336,
+              "n": 5,
+              "raw": [
+                232.164,
+                244.336,
+                233.074,
+                204.146,
+                197.108
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 44.542,
+              "p95": 49.764,
+              "n": 5,
+              "raw": [
+                43.498,
+                49.764,
+                43.87,
+                48.019,
+                44.542
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.003,
+              "p95": 0.003,
+              "n": 5,
+              "raw": [
+                0.003,
+                0.002,
+                0.003,
+                0.002,
+                0.003
+              ]
+            },
+            "searchMs": {
+              "median": 321.55,
+              "p95": 329.34,
+              "n": 5,
+              "raw": [
+                326.359,
+                329.34,
+                314.646,
+                313.896,
+                321.55
+              ]
+            },
+            "rss": {
+              "median": 333340672,
+              "p95": 338190336,
+              "n": 5,
+              "raw": [
+                321003520,
+                337252352,
+                333340672,
+                332140544,
+                338190336
+              ]
+            }
+          },
+          "correctEveryRound": true
+        }
+      },
+      "chapterAndSearchHashesEqual": true
+    },
+    {
+      "sample": "derived-0-utf16le.txt",
+      "variants": {
+        "before": {
+          "first": {
+            "scanMs": 49.681,
+            "readAllMs": 4.98,
+            "fallbackMs": 0.196,
+            "fallbackEqual": false,
+            "fullScanEqual": false,
+            "chapters": 15,
+            "chapterMedian": 13039,
+            "chapterP95": 39556,
+            "chapterMax": 39556,
+            "longestPaginateMs": 33.814,
+            "longestPages": 72,
+            "pageAccessMs": 0.002,
+            "offsetSum": 1235023,
+            "searchMs": 12.509,
+            "hits": 6536,
+            "hitHash": "26b0a45c1d9f6268e42dc344bdd4c5f4751de5ab00d00e9743eab422c8e65ed6",
+            "chapterHash": "7fc579bf889a5714364fc293e219a0d266c1d043cdaf1eb68a4e83fd816073e0",
+            "rss": 220839936,
+            "processPeakRss": 373407744
+          },
+          "warm": {
+            "scanMs": {
+              "median": 47.128,
+              "p95": 47.599,
+              "n": 5,
+              "raw": [
+                47.599,
+                47.128,
+                46.335,
+                47.35,
+                47.106
+              ]
+            },
+            "readAllMs": {
+              "median": 4.187,
+              "p95": 4.795,
+              "n": 5,
+              "raw": [
+                4.411,
+                4.187,
+                4.132,
+                4.795,
+                3.894
+              ]
+            },
+            "fallbackMs": {
+              "median": 0.111,
+              "p95": 0.206,
+              "n": 5,
+              "raw": [
+                0.111,
+                0.128,
+                0.091,
+                0.206,
+                0.094
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 33.163,
+              "p95": 34.735,
+              "n": 5,
+              "raw": [
+                33.889,
+                34.735,
+                32.761,
+                31.654,
+                33.163
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.001,
+              "p95": 0.001,
+              "n": 5,
+              "raw": [
+                0.001,
+                0.001,
+                0.001,
+                0.001,
+                0.001
+              ]
+            },
+            "searchMs": {
+              "median": 10.562,
+              "p95": 12.477,
+              "n": 5,
+              "raw": [
+                7.395,
+                12.477,
+                11.956,
+                10.562,
+                7.348
+              ]
+            },
+            "rss": {
+              "median": 231088128,
+              "p95": 244596736,
+              "n": 5,
+              "raw": [
+                231088128,
+                225202176,
+                230572032,
+                234098688,
+                244596736
+              ]
+            }
+          },
+          "correctEveryRound": false
+        },
+        "after": {
+          "first": {
+            "scanMs": 54.458,
+            "readAllMs": 5.012,
+            "fallbackMs": 6.379,
+            "fallbackEqual": true,
+            "fullScanEqual": false,
+            "chapters": 15,
+            "chapterMedian": 13039,
+            "chapterP95": 39556,
+            "chapterMax": 39556,
+            "longestPaginateMs": 31.172,
+            "longestPages": 72,
+            "pageAccessMs": 0.002,
+            "offsetSum": 1235023,
+            "searchMs": 9.332,
+            "hits": 6536,
+            "hitHash": "26b0a45c1d9f6268e42dc344bdd4c5f4751de5ab00d00e9743eab422c8e65ed6",
+            "chapterHash": "7fc579bf889a5714364fc293e219a0d266c1d043cdaf1eb68a4e83fd816073e0",
+            "rss": 340803584,
+            "processPeakRss": 373522432
+          },
+          "warm": {
+            "scanMs": {
+              "median": 46.621,
+              "p95": 48.263,
+              "n": 5,
+              "raw": [
+                46.621,
+                48.263,
+                44.146,
+                48.263,
+                46.354
+              ]
+            },
+            "readAllMs": {
+              "median": 4.036,
+              "p95": 5.287,
+              "n": 5,
+              "raw": [
+                5.287,
+                3.746,
+                4.036,
+                3.782,
+                4.198
+              ]
+            },
+            "fallbackMs": {
+              "median": 4.789,
+              "p95": 5.229,
+              "n": 5,
+              "raw": [
+                4.067,
+                4.974,
+                5.229,
+                4.789,
+                4.778
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 31.759,
+              "p95": 33.621,
+              "n": 5,
+              "raw": [
+                31.874,
+                31.759,
+                30.518,
+                33.621,
+                28.267
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.002,
+              "p95": 0.002,
+              "n": 5,
+              "raw": [
+                0.002,
+                0.001,
+                0.001,
+                0.002,
+                0.002
+              ]
+            },
+            "searchMs": {
+              "median": 9.943,
+              "p95": 14.09,
+              "n": 5,
+              "raw": [
+                9.943,
+                14.09,
+                9.002,
+                9.944,
+                9.67
+              ]
+            },
+            "rss": {
+              "median": 234082304,
+              "p95": 242028544,
+              "n": 5,
+              "raw": [
+                222687232,
+                230871040,
+                234082304,
+                242028544,
+                240353280
+              ]
+            }
+          },
+          "correctEveryRound": true
+        }
+      },
+      "chapterAndSearchHashesEqual": true
+    },
+    {
+      "sample": "derived-0-gbk.txt",
+      "variants": {
+        "before": {
+          "first": {
+            "scanMs": 53.46,
+            "readAllMs": 12.014,
+            "fallbackMs": 0.101,
+            "fallbackEqual": false,
+            "fullScanEqual": false,
+            "chapters": 13,
+            "chapterMedian": 14149,
+            "chapterP95": 39556,
+            "chapterMax": 39556,
+            "longestPaginateMs": 32.266,
+            "longestPages": 72,
+            "pageAccessMs": 0.001,
+            "offsetSum": 1235023,
+            "searchMs": 7.099,
+            "hits": 6536,
+            "hitHash": "3a3bb354b478b112be6586b9610ec07512ce376a78e0f1a4576b17787c598667",
+            "chapterHash": "1821b45dff49f093adf78122c11d0bcf2b42fb5fbb96fe36e101fa7216d15477",
+            "rss": 229478400,
+            "processPeakRss": 373407744
+          },
+          "warm": {
+            "scanMs": {
+              "median": 54.605,
+              "p95": 55.609,
+              "n": 5,
+              "raw": [
+                52.784,
+                54.605,
+                54.397,
+                55.198,
+                55.609
+              ]
+            },
+            "readAllMs": {
+              "median": 7.747,
+              "p95": 9.799,
+              "n": 5,
+              "raw": [
+                9.799,
+                7.7,
+                7.747,
+                6.794,
+                7.983
+              ]
+            },
+            "fallbackMs": {
+              "median": 0.125,
+              "p95": 0.162,
+              "n": 5,
+              "raw": [
+                0.115,
+                0.143,
+                0.113,
+                0.125,
+                0.162
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 34.419,
+              "p95": 36.735,
+              "n": 5,
+              "raw": [
+                29.921,
+                35.527,
+                34.419,
+                30.016,
+                36.735
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.001,
+              "p95": 0.004,
+              "n": 5,
+              "raw": [
+                0.001,
+                0.001,
+                0.004,
+                0.001,
+                0.001
+              ]
+            },
+            "searchMs": {
+              "median": 10.163,
+              "p95": 12.345,
+              "n": 5,
+              "raw": [
+                10.163,
+                10.342,
+                12.345,
+                7.305,
+                8.741
+              ]
+            },
+            "rss": {
+              "median": 232587264,
+              "p95": 239140864,
+              "n": 5,
+              "raw": [
+                227000320,
+                226037760,
+                232587264,
+                239140864,
+                235008000
+              ]
+            }
+          },
+          "correctEveryRound": false
+        },
+        "after": {
+          "first": {
+            "scanMs": 55.861,
+            "readAllMs": 12.003,
+            "fallbackMs": 3.186,
+            "fallbackEqual": true,
+            "fullScanEqual": false,
+            "chapters": 13,
+            "chapterMedian": 14149,
+            "chapterP95": 39556,
+            "chapterMax": 39556,
+            "longestPaginateMs": 35.311,
+            "longestPages": 72,
+            "pageAccessMs": 0.002,
+            "offsetSum": 1235023,
+            "searchMs": 9.596,
+            "hits": 6536,
+            "hitHash": "3a3bb354b478b112be6586b9610ec07512ce376a78e0f1a4576b17787c598667",
+            "chapterHash": "1821b45dff49f093adf78122c11d0bcf2b42fb5fbb96fe36e101fa7216d15477",
+            "rss": 235556864,
+            "processPeakRss": 373522432
+          },
+          "warm": {
+            "scanMs": {
+              "median": 53.503,
+              "p95": 58.923,
+              "n": 5,
+              "raw": [
+                54.4,
+                58.923,
+                53.196,
+                53.503,
+                53.107
+              ]
+            },
+            "readAllMs": {
+              "median": 7.508,
+              "p95": 7.686,
+              "n": 5,
+              "raw": [
+                7.325,
+                7.508,
+                7.686,
+                7.024,
+                7.57
+              ]
+            },
+            "fallbackMs": {
+              "median": 3.154,
+              "p95": 3.734,
+              "n": 5,
+              "raw": [
+                3.377,
+                2.824,
+                2.883,
+                3.154,
+                3.734
+              ]
+            },
+            "longestPaginateMs": {
+              "median": 32.616,
+              "p95": 40.412,
+              "n": 5,
+              "raw": [
+                32.616,
+                33.119,
+                40.412,
+                31.83,
+                29.284
+              ]
+            },
+            "pageAccessMs": {
+              "median": 0.001,
+              "p95": 0.002,
+              "n": 5,
+              "raw": [
+                0.002,
+                0.001,
+                0.001,
+                0.002,
+                0.001
+              ]
+            },
+            "searchMs": {
+              "median": 8.924,
+              "p95": 9.038,
+              "n": 5,
+              "raw": [
+                8.976,
+                7.239,
+                9.038,
+                7.319,
+                8.924
+              ]
+            },
+            "rss": {
+              "median": 237068288,
+              "p95": 240525312,
+              "n": 5,
+              "raw": [
+                240525312,
+                231280640,
+                227192832,
+                237559808,
+                237068288
+              ]
+            }
+          },
+          "correctEveryRound": true
+        }
+      },
+      "chapterAndSearchHashesEqual": true
+    }
+  ],
+  "online": [
+    {
+      "sample": "same",
+      "variants": {
+        "before": {
+          "first": {
+            "missMs": 66.011,
+            "cachedMs": 0.884,
+            "requestsIncludingCacheRead": 1,
+            "correct": true,
+            "secondCachePresent": true,
+            "firstHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895",
+            "secondHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895"
+          },
+          "warm": {
+            "missMs": {
+              "median": 22.364,
+              "p95": 24.103,
+              "n": 7,
+              "raw": [
+                24.103,
+                22.739,
+                22.343,
+                23.02,
+                22.319,
+                22.083,
+                22.364
+              ]
+            },
+            "cachedMs": {
+              "median": 0.284,
+              "p95": 0.338,
+              "n": 7,
+              "raw": [
+                0.262,
+                0.278,
+                0.297,
+                0.313,
+                0.237,
+                0.284,
+                0.338
+              ]
+            }
+          },
+          "correctEveryRound": true
+        },
+        "after": {
+          "first": {
+            "missMs": 67.53,
+            "cachedMs": 1.003,
+            "requestsIncludingCacheRead": 1,
+            "correct": true,
+            "secondCachePresent": true,
+            "firstHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895",
+            "secondHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895"
+          },
+          "warm": {
+            "missMs": {
+              "median": 23.122,
+              "p95": 23.566,
+              "n": 7,
+              "raw": [
+                23.566,
+                23.17,
+                22.404,
+                23.353,
+                23.122,
+                22.583,
+                22.73
+              ]
+            },
+            "cachedMs": {
+              "median": 0.265,
+              "p95": 0.519,
+              "n": 7,
+              "raw": [
+                0.519,
+                0.305,
+                0.265,
+                0.256,
+                0.24,
+                0.245,
+                0.361
+              ]
+            }
+          },
+          "correctEveryRound": true
+        }
+      }
+    },
+    {
+      "sample": "database",
+      "variants": {
+        "before": {
+          "first": {
+            "missMs": 22.931,
+            "cachedMs": 0.376,
+            "requestsIncludingCacheRead": 1,
+            "correct": false,
+            "secondCachePresent": false,
+            "firstHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895",
+            "secondHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895"
+          },
+          "warm": {
+            "missMs": {
+              "median": 23.005,
+              "p95": 24.053,
+              "n": 7,
+              "raw": [
+                23.127,
+                24.053,
+                22.563,
+                23.071,
+                21.978,
+                22.45,
+                23.005
+              ]
+            },
+            "cachedMs": {
+              "median": 0.201,
+              "p95": 0.272,
+              "n": 7,
+              "raw": [
+                0.229,
+                0.25,
+                0.201,
+                0.197,
+                0.272,
+                0.199,
+                0.192
+              ]
+            }
+          },
+          "correctEveryRound": false
+        },
+        "after": {
+          "first": {
+            "missMs": 25.293,
+            "cachedMs": 0.332,
+            "requestsIncludingCacheRead": 2,
+            "correct": true,
+            "secondCachePresent": true,
+            "firstHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895",
+            "secondHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895"
+          },
+          "warm": {
+            "missMs": {
+              "median": 22.927,
+              "p95": 24.932,
+              "n": 7,
+              "raw": [
+                22.177,
+                22.927,
+                22.466,
+                23.008,
+                24.932,
+                23.539,
+                22.094
+              ]
+            },
+            "cachedMs": {
+              "median": 0.211,
+              "p95": 0.334,
+              "n": 7,
+              "raw": [
+                0.297,
+                0.211,
+                0.201,
+                0.204,
+                0.235,
+                0.334,
+                0.196
+              ]
+            }
+          },
+          "correctEveryRound": true
+        }
+      }
+    },
+    {
+      "sample": "rule",
+      "variants": {
+        "before": {
+          "first": {
+            "missMs": 24.403,
+            "cachedMs": 0.283,
+            "requestsIncludingCacheRead": 1,
+            "correct": false,
+            "secondCachePresent": true,
+            "firstHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895",
+            "secondHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895"
+          },
+          "warm": {
+            "missMs": {
+              "median": 23.019,
+              "p95": 24.564,
+              "n": 7,
+              "raw": [
+                23.019,
+                22.593,
+                22.86,
+                21.797,
+                23.073,
+                24.564,
+                23.096
+              ]
+            },
+            "cachedMs": {
+              "median": 0.244,
+              "p95": 0.445,
+              "n": 7,
+              "raw": [
+                0.244,
+                0.25,
+                0.231,
+                0.274,
+                0.236,
+                0.218,
+                0.445
+              ]
+            }
+          },
+          "correctEveryRound": false
+        },
+        "after": {
+          "first": {
+            "missMs": 23.742,
+            "cachedMs": 0.264,
+            "requestsIncludingCacheRead": 2,
+            "correct": true,
+            "secondCachePresent": true,
+            "firstHash": "674de12638e8fc2f41b2da5973ee1e6bf2dc252409a0d1684cedcf9895a21895",
+            "secondHash": "e8c917614d885b8374284de0c2fbe738553b4115cc7c5ba295ac706c50c6d987"
+          },
+          "warm": {
+            "missMs": {
+              "median": 23.151,
+              "p95": 24.001,
+              "n": 7,
+              "raw": [
+                23.433,
+                24.001,
+                23.151,
+                22.127,
+                23.241,
+                22.746,
+                22.973
+              ]
+            },
+            "cachedMs": {
+              "median": 0.292,
+              "p95": 0.485,
+              "n": 7,
+              "raw": [
+                0.206,
+                0.485,
+                0.292,
+                0.266,
+                0.198,
+                0.464,
+                0.326
+              ]
+            }
+          },
+          "correctEveryRound": true
+        }
+      }
+    }
+  ],
+  "referenceCost": [
+    {
+      "id": 0,
+      "target": "OEBPS/Text/part0008.xhtml#m1",
+      "result": null,
+      "firstMs": 36.116,
+      "warmMs": [
+        4.086,
+        5.851,
+        3.652,
+        3.289,
+        3.218,
+        2.653,
+        4.047
+      ],
+      "rssBefore": 218808320,
+      "rssAfter": 186826752,
+      "processPeakRss": 224940032
+    },
+    {
+      "id": 2,
+      "target": "OEBPS/Text/chapter05.xhtml#note51n",
+      "result": "OEBPS/Text/chapter05.xhtml#li6",
+      "firstMs": 20.538,
+      "warmMs": [
+        6.353,
+        7.323,
+        10.817,
+        5.822,
+        5.076,
+        5.299,
+        6.276
+      ],
+      "rssBefore": 186826752,
+      "rssAfter": 216821760,
+      "processPeakRss": 226758656
+    },
+    {
+      "id": 2,
+      "target": "OEBPS/Text/chapter04.xhtml#note40n",
+      "result": "OEBPS/Text/chapter04.xhtml#li0",
+      "firstMs": 7.078,
+      "warmMs": [
+        10.368,
+        5.491,
+        3.985,
+        4.104,
+        4.967,
+        5.942,
+        7.711
+      ],
+      "rssBefore": 216821760,
+      "rssAfter": 203825152,
+      "processPeakRss": 229289984
+    }
+  ],
+  "txtDerivedInputs": [
+    {
+      "file": "derived-0-utf8.txt",
+      "epubSourceId": 0,
+      "encoding": "utf8",
+      "bytes": 455890,
+      "utf16": 172692,
+      "sha256": "89b50991aff7d45aeb3e23b891335ca8052588b025bd845d8fc5c62f3d6cf282",
+      "decodedHash": "89b50991aff7d45aeb3e23b891335ca8052588b025bd845d8fc5c62f3d6cf282",
+      "sourceCharactersPreservedByEncoding": true,
+      "paragraphs": 1355,
+      "uniqueParagraphs": 1176,
+      "extraDuplicateRate": 0.13210332103321032,
+      "paragraphMedian": 128,
+      "paragraphP95": 281,
+      "paragraphMax": 462
+    },
+    {
+      "file": "derived-4-utf8.txt",
+      "epubSourceId": 4,
+      "encoding": "utf8",
+      "bytes": 29458816,
+      "utf16": 9937272,
+      "sha256": "9150b3219aa592a470a60d261b334ef2e422ac7105c118d85832b6b8b54e2a4c",
+      "decodedHash": "9150b3219aa592a470a60d261b334ef2e422ac7105c118d85832b6b8b54e2a4c",
+      "sourceCharactersPreservedByEncoding": true,
+      "paragraphs": 171185,
+      "uniqueParagraphs": 169729,
+      "extraDuplicateRate": 0.008505418114904927,
+      "paragraphMedian": 41,
+      "paragraphP95": 162,
+      "paragraphMax": 987
+    },
+    {
+      "file": "derived-0-utf16le.txt",
+      "epubSourceId": 0,
+      "encoding": "utf16le",
+      "bytes": 345384,
+      "utf16": 172692,
+      "sha256": "279c917663122a2a3b6710d9d5ca44c8fc9437df0da5dd3cdc68dbc5a334ed09",
+      "decodedHash": "89b50991aff7d45aeb3e23b891335ca8052588b025bd845d8fc5c62f3d6cf282",
+      "sourceCharactersPreservedByEncoding": true,
+      "paragraphs": 1355,
+      "uniqueParagraphs": 1176,
+      "extraDuplicateRate": 0.13210332103321032,
+      "paragraphMedian": 128,
+      "paragraphP95": 281,
+      "paragraphMax": 462
+    },
+    {
+      "file": "derived-0-gbk.txt",
+      "epubSourceId": 0,
+      "encoding": "gbk",
+      "bytes": 314370,
+      "utf16": 172692,
+      "sha256": "565a887e1b72283e43c7e16a2667f34e28fa5607d081f5b48df2f44e8a40eb00",
+      "decodedHash": "9c0e767c3ebfe533b3843dc2b2d24c87162a726295eada8bb01b6cce07c53e85",
+      "sourceCharactersPreservedByEncoding": false,
+      "paragraphs": 1355,
+      "uniqueParagraphs": 1176,
+      "extraDuplicateRate": 0.13210332103321032,
+      "paragraphMedian": 128,
+      "paragraphP95": 281,
+      "paragraphMax": 462
+    }
+  ],
+  "txtCoverage": [
+    {
+      "file": "derived-0-utf8.txt",
+      "firstStartByte": 746,
+      "lastEndByte": 455890,
+      "fileBytes": 455890,
+      "gaps": [],
+      "equalsSourceFromFirstChapter": true,
+      "omittedPrefixUtf16": 296
+    },
+    {
+      "file": "derived-4-utf8.txt",
+      "firstStartByte": 266,
+      "lastEndByte": 29458816,
+      "fileBytes": 29458816,
+      "gaps": [],
+      "equalsSourceFromFirstChapter": true,
+      "omittedPrefixUtf16": 116
+    },
+    {
+      "file": "derived-0-utf16le.txt",
+      "firstStartByte": 592,
+      "lastEndByte": 345384,
+      "fileBytes": 345384,
+      "gaps": [],
+      "equalsSourceFromFirstChapter": true,
+      "omittedPrefixUtf16": 296
+    },
+    {
+      "file": "derived-0-gbk.txt",
+      "firstStartByte": 523,
+      "lastEndByte": 314370,
+      "fileBytes": 314370,
+      "gaps": [],
+      "equalsSourceFromFirstChapter": true,
+      "omittedPrefixUtf16": 296
+    }
+  ],
+  "referenceBefore": [
+    {
+      "book": 0,
+      "target": "OEBPS/Text/part0008.xhtml#m1",
+      "height": 600.0,
+      "chapter": 8,
+      "page": 3,
+      "line": 0,
+      "expectedLines": [
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "paintedLines": [
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "marker": null,
+      "markerChangedPixels": 0,
+      "layoutSignature": "19106fa7c8c8344c8206c5061754829c6d1c0ff4ba10721fd8e3aecdbf1c240a"
+    },
+    {
+      "book": 0,
+      "target": "OEBPS/Text/part0008.xhtml#m1",
+      "height": 180.0,
+      "chapter": 8,
+      "page": 14,
+      "line": 0,
+      "expectedLines": [
+        [
+          14,
+          0
+        ],
+        [
+          14,
+          1
+        ],
+        [
+          14,
+          2
+        ]
+      ],
+      "paintedLines": [
+        [
+          14,
+          0
+        ],
+        [
+          14,
+          1
+        ],
+        [
+          14,
+          2
+        ]
+      ],
+      "marker": null,
+      "markerChangedPixels": 0,
+      "layoutSignature": "0f215afccd4f92f428b31d4f6bf9ef4bedd0524235fc5843e35a3549c1024c87"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter05.xhtml#note51n",
+      "height": 600.0,
+      "chapter": 10,
+      "page": 25,
+      "line": 6,
+      "expectedLines": [
+        [
+          25,
+          6
+        ],
+        [
+          25,
+          7
+        ],
+        [
+          25,
+          8
+        ],
+        [
+          25,
+          9
+        ],
+        [
+          25,
+          10
+        ],
+        [
+          25,
+          11
+        ],
+        [
+          25,
+          12
+        ],
+        [
+          25,
+          13
+        ]
+      ],
+      "paintedLines": [
+        [
+          25,
+          6
+        ]
+      ],
+      "marker": "7.",
+      "markerChangedPixels": 0,
+      "layoutSignature": "023fea5276e432fa8a6fe5fdb261e4823b733511731fcd435dbda53426019407"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter05.xhtml#note51n",
+      "height": 180.0,
+      "chapter": 10,
+      "page": 115,
+      "line": 2,
+      "expectedLines": [
+        [
+          115,
+          2
+        ],
+        [
+          115,
+          3
+        ],
+        [
+          115,
+          4
+        ],
+        [
+          116,
+          0
+        ],
+        [
+          116,
+          1
+        ],
+        [
+          116,
+          2
+        ],
+        [
+          116,
+          3
+        ],
+        [
+          116,
+          4
+        ]
+      ],
+      "paintedLines": [
+        [
+          115,
+          2
+        ]
+      ],
+      "marker": "7.",
+      "markerChangedPixels": 0,
+      "layoutSignature": "8c1d8d6244a98653050a8b5f6132f989a9e2e47482ab2b118c584bc33c4af075"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter04.xhtml#note40n",
+      "height": 600.0,
+      "chapter": 7,
+      "page": 23,
+      "line": 7,
+      "expectedLines": [
+        [
+          23,
+          7
+        ],
+        [
+          23,
+          8
+        ],
+        [
+          23,
+          9
+        ],
+        [
+          23,
+          10
+        ],
+        [
+          23,
+          11
+        ],
+        [
+          23,
+          12
+        ],
+        [
+          23,
+          13
+        ],
+        [
+          23,
+          14
+        ],
+        [
+          23,
+          15
+        ],
+        [
+          23,
+          16
+        ],
+        [
+          23,
+          17
+        ],
+        [
+          23,
+          18
+        ]
+      ],
+      "paintedLines": [
+        [
+          23,
+          7
+        ],
+        [
+          23,
+          8
+        ],
+        [
+          23,
+          9
+        ]
+      ],
+      "marker": "1.",
+      "markerChangedPixels": 0,
+      "layoutSignature": "6d5dd8001f5fb0c23b179ebb350f6899702a3bd2f86acabadc57fcb30f73b7e9"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter04.xhtml#note40n",
+      "height": 180.0,
+      "chapter": 7,
+      "page": 111,
+      "line": 0,
+      "expectedLines": [
+        [
+          111,
+          0
+        ],
+        [
+          111,
+          1
+        ],
+        [
+          111,
+          2
+        ],
+        [
+          111,
+          3
+        ],
+        [
+          111,
+          4
+        ],
+        [
+          112,
+          0
+        ],
+        [
+          112,
+          1
+        ],
+        [
+          112,
+          2
+        ],
+        [
+          112,
+          3
+        ],
+        [
+          112,
+          4
+        ],
+        [
+          113,
+          0
+        ],
+        [
+          113,
+          1
+        ]
+      ],
+      "paintedLines": [
+        [
+          111,
+          0
+        ],
+        [
+          111,
+          1
+        ],
+        [
+          111,
+          2
+        ]
+      ],
+      "marker": "1.",
+      "markerChangedPixels": 0,
+      "layoutSignature": "b201468ae2fcde0f7cb9a0e0a5f4e87a390c0e9f5992820f45339eafbf13e41e"
+    }
+  ],
+  "referenceAfter": [
+    {
+      "book": 0,
+      "target": "OEBPS/Text/part0008.xhtml#m1",
+      "height": 600.0,
+      "chapter": 8,
+      "page": 3,
+      "line": 0,
+      "expectedLines": [
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "paintedLines": [
+        [
+          3,
+          0
+        ],
+        [
+          3,
+          1
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "marker": null,
+      "markerChangedPixels": 0,
+      "layoutSignature": "19106fa7c8c8344c8206c5061754829c6d1c0ff4ba10721fd8e3aecdbf1c240a"
+    },
+    {
+      "book": 0,
+      "target": "OEBPS/Text/part0008.xhtml#m1",
+      "height": 180.0,
+      "chapter": 8,
+      "page": 14,
+      "line": 0,
+      "expectedLines": [
+        [
+          14,
+          0
+        ],
+        [
+          14,
+          1
+        ],
+        [
+          14,
+          2
+        ]
+      ],
+      "paintedLines": [
+        [
+          14,
+          0
+        ],
+        [
+          14,
+          1
+        ],
+        [
+          14,
+          2
+        ]
+      ],
+      "marker": null,
+      "markerChangedPixels": 0,
+      "layoutSignature": "0f215afccd4f92f428b31d4f6bf9ef4bedd0524235fc5843e35a3549c1024c87"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter05.xhtml#note51n",
+      "height": 600.0,
+      "chapter": 10,
+      "page": 25,
+      "line": 6,
+      "expectedLines": [
+        [
+          25,
+          6
+        ],
+        [
+          25,
+          7
+        ],
+        [
+          25,
+          8
+        ],
+        [
+          25,
+          9
+        ],
+        [
+          25,
+          10
+        ],
+        [
+          25,
+          11
+        ],
+        [
+          25,
+          12
+        ],
+        [
+          25,
+          13
+        ]
+      ],
+      "paintedLines": [
+        [
+          25,
+          6
+        ],
+        [
+          25,
+          7
+        ],
+        [
+          25,
+          8
+        ],
+        [
+          25,
+          9
+        ],
+        [
+          25,
+          10
+        ],
+        [
+          25,
+          11
+        ],
+        [
+          25,
+          12
+        ],
+        [
+          25,
+          13
+        ]
+      ],
+      "marker": "7.",
+      "markerChangedPixels": 330,
+      "layoutSignature": "023fea5276e432fa8a6fe5fdb261e4823b733511731fcd435dbda53426019407"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter05.xhtml#note51n",
+      "height": 180.0,
+      "chapter": 10,
+      "page": 115,
+      "line": 2,
+      "expectedLines": [
+        [
+          115,
+          2
+        ],
+        [
+          115,
+          3
+        ],
+        [
+          115,
+          4
+        ],
+        [
+          116,
+          0
+        ],
+        [
+          116,
+          1
+        ],
+        [
+          116,
+          2
+        ],
+        [
+          116,
+          3
+        ],
+        [
+          116,
+          4
+        ]
+      ],
+      "paintedLines": [
+        [
+          115,
+          2
+        ],
+        [
+          115,
+          3
+        ],
+        [
+          115,
+          4
+        ],
+        [
+          116,
+          0
+        ],
+        [
+          116,
+          1
+        ],
+        [
+          116,
+          2
+        ],
+        [
+          116,
+          3
+        ],
+        [
+          116,
+          4
+        ]
+      ],
+      "marker": "7.",
+      "markerChangedPixels": 330,
+      "layoutSignature": "8c1d8d6244a98653050a8b5f6132f989a9e2e47482ab2b118c584bc33c4af075"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter04.xhtml#note40n",
+      "height": 600.0,
+      "chapter": 7,
+      "page": 23,
+      "line": 7,
+      "expectedLines": [
+        [
+          23,
+          7
+        ],
+        [
+          23,
+          8
+        ],
+        [
+          23,
+          9
+        ],
+        [
+          23,
+          10
+        ],
+        [
+          23,
+          11
+        ],
+        [
+          23,
+          12
+        ],
+        [
+          23,
+          13
+        ],
+        [
+          23,
+          14
+        ],
+        [
+          23,
+          15
+        ],
+        [
+          23,
+          16
+        ],
+        [
+          23,
+          17
+        ],
+        [
+          23,
+          18
+        ]
+      ],
+      "paintedLines": [
+        [
+          23,
+          7
+        ],
+        [
+          23,
+          8
+        ],
+        [
+          23,
+          9
+        ],
+        [
+          23,
+          10
+        ],
+        [
+          23,
+          11
+        ],
+        [
+          23,
+          12
+        ],
+        [
+          23,
+          13
+        ],
+        [
+          23,
+          14
+        ],
+        [
+          23,
+          15
+        ],
+        [
+          23,
+          16
+        ],
+        [
+          23,
+          17
+        ],
+        [
+          23,
+          18
+        ]
+      ],
+      "marker": "1.",
+      "markerChangedPixels": 341,
+      "layoutSignature": "6d5dd8001f5fb0c23b179ebb350f6899702a3bd2f86acabadc57fcb30f73b7e9"
+    },
+    {
+      "book": 2,
+      "target": "OEBPS/Text/chapter04.xhtml#note40n",
+      "height": 180.0,
+      "chapter": 7,
+      "page": 111,
+      "line": 0,
+      "expectedLines": [
+        [
+          111,
+          0
+        ],
+        [
+          111,
+          1
+        ],
+        [
+          111,
+          2
+        ],
+        [
+          111,
+          3
+        ],
+        [
+          111,
+          4
+        ],
+        [
+          112,
+          0
+        ],
+        [
+          112,
+          1
+        ],
+        [
+          112,
+          2
+        ],
+        [
+          112,
+          3
+        ],
+        [
+          112,
+          4
+        ],
+        [
+          113,
+          0
+        ],
+        [
+          113,
+          1
+        ]
+      ],
+      "paintedLines": [
+        [
+          111,
+          0
+        ],
+        [
+          111,
+          1
+        ],
+        [
+          111,
+          2
+        ],
+        [
+          111,
+          3
+        ],
+        [
+          111,
+          4
+        ],
+        [
+          112,
+          0
+        ],
+        [
+          112,
+          1
+        ],
+        [
+          112,
+          2
+        ],
+        [
+          112,
+          3
+        ],
+        [
+          112,
+          4
+        ],
+        [
+          113,
+          0
+        ],
+        [
+          113,
+          1
+        ]
+      ],
+      "marker": "1.",
+      "markerChangedPixels": 341,
+      "layoutSignature": "b201468ae2fcde0f7cb9a0e0a5f4e87a390c0e9f5992820f45339eafbf13e41e"
+    }
+  ],
+  "sampleCopies": [
+    {
+      "id": 0,
+      "bytes": 608203,
+      "sha256": "98fb6c011cb114a0dfd5910276322f4b982cca55490e05c333756832531d8799"
+    },
+    {
+      "id": 1,
+      "bytes": 394089,
+      "sha256": "8e91ab975669a625f69facebdb30fd2ed98b4379759e1e8823897785f27a2ab4"
+    },
+    {
+      "id": 2,
+      "bytes": 4552833,
+      "sha256": "81c9d6c35799234d6b46ec8a6b155389772e79ce48257816ffe99fe15679bede"
+    },
+    {
+      "id": 3,
+      "bytes": 16203740,
+      "sha256": "b72727592b772fe75730fa7d518bd65e0945854e1d6a637816d19454472b4021"
+    },
+    {
+      "id": 4,
+      "bytes": 72142955,
+      "sha256": "bacb8736d5f12cda0ff77cfc759c4cdaadbda21294432609ffbbd92400eaaeba"
+    }
+  ]
+}

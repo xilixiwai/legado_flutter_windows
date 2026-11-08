@@ -1,0 +1,9 @@
+{
+  "evidenceArchive": "build/reader-phase2-20261108/reader-phase2-evidence.zip",
+  "bytes": 2147911,
+  "sha256": "70d4aa5ec25d643fef49a09d5cf38bb2cec110e8178531f8031d636a7532db7f",
+  "containsBooksOrLocalContentJson": false,
+  "inputHashes": "measurements.json:sampleCopies",
+  "rawDataRoot": "build/reader-phase2-20261108",
+  "reproduction": "Use five local input EPUB copies and resource-N.local.json prepared by resource_probe.dart. run_supplement.py creates isolated source revisions; prepare once, then txt/online before and after. Original licensed samples are intentionally excluded. run_phase.py is a local harness with Windows Flutter path; preserve source/protection records before reusing."
+}

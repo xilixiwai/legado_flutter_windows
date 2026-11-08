@@ -150,26 +150,34 @@ class TextPagePainter extends CustomPainter {
   void _drawPageContent(Canvas canvas, Size size) {
     var currentY = config.pagePaddingVertical;
     final target = epubLinkHighlight?.value;
-    final anchorLine = target == null ? null : page.anchorLineForTarget(target);
-    var highlightParagraph = false;
+    final highlight = target == null
+        ? null
+        : page.highlightRangeForTarget(target);
 
     for (var i = 0; i < page.lines.length; i++) {
       final line = page.lines[i];
       currentY += line.topSpacing;
-      if (i == anchorLine) highlightParagraph = true;
-      if (highlightParagraph) {
+      if (highlight != null && i >= highlight.start && i < highlight.end) {
+        var rect = Rect.fromLTWH(
+          config.pagePaddingHorizontal + line.leftInset,
+          currentY,
+          line.layoutWidth ?? size.width - config.pagePaddingHorizontal * 2,
+          line.lineHeight,
+        );
+        final markerRect = highlight.listMarker
+            ? line.listMarkerRect(
+                size.width,
+                config.pagePaddingHorizontal,
+                currentY,
+              )
+            : null;
+        if (markerRect != null) rect = rect.expandToInclude(markerRect);
         canvas.drawRect(
-          Rect.fromLTWH(
-            config.pagePaddingHorizontal + line.leftInset,
-            currentY,
-            line.layoutWidth ?? size.width - config.pagePaddingHorizontal * 2,
-            line.lineHeight,
-          ),
+          rect,
           Paint()..color = Colors.orange.withValues(alpha: 0.3),
         );
       }
       _drawLine(canvas, line, currentY, size.width, i == currentLineIndex);
-      if (line.isParagraphEnd) highlightParagraph = false;
       currentY += line.lineHeight;
     }
   }

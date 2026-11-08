@@ -1,0 +1,548 @@
+{
+  "date": "2026-11-08",
+  "baseline": "b63183a53b1633da7820639ebaf463330cd147c9",
+  "product_version": "1.0.89+185",
+  "method": "Read fixed source snapshots; web.run open returned empty; official raw/API HTTPS fallback with broken proxy disabled. No product mutations, Flutter, GUI, or copied implementation.",
+  "repositories": {
+    "T": {
+      "repo": "edrlab/thorium-reader",
+      "tag": "v3.5.1",
+      "sha": "137e8901196bc47173580856105fe78b40473570",
+      "url": "https://codeload.github.com/edrlab/thorium-reader/zip/137e8901196bc47173580856105fe78b40473570",
+      "archiveSha256": "021314a5700c9ad2ec96dfba764c4329f60aa16a64dff9d0bd399b02eb8c213d",
+      "bytes": 37374513,
+      "localRoot": "build/epub-reference-qa/research/edrlab__thorium-reader-v3.5.1/files"
+    },
+    "K": {
+      "repo": "koreader/koreader",
+      "sha": "b81b1576590b13445f6611d2e5a462455b97d917",
+      "url": "https://codeload.github.com/koreader/koreader/zip/b81b1576590b13445f6611d2e5a462455b97d917",
+      "archiveSha256": "6351cbd619df1ed5325c65b360c093e6dde9613b71fd0eeddfde45ddfbee2ea6",
+      "bytes": 7198973,
+      "entries": 1149,
+      "localRoot": "build/epub-reference-qa/research/koreader__koreader/files"
+    },
+    "B": {
+      "repo": "koreader/koreader-base",
+      "sha": "1c9682506757d5fd30cfa01c5698929dcc35340f",
+      "url": "https://codeload.github.com/koreader/koreader-base/zip/1c9682506757d5fd30cfa01c5698929dcc35340f",
+      "archiveSha256": "93a1f7bdb4a70c3bb7ac8b387cb8dc6d3e115d677220cbae5949d8b6d8e137ce",
+      "bytes": 2216175,
+      "localRoot": "build/epub-reference-qa/research/koreader__koreader-base/files"
+    },
+    "C": {
+      "repo": "koreader/crengine",
+      "sha": "f335f7a97e240f505bb8a0dfb721fcb7912a7824",
+      "url": "https://codeload.github.com/koreader/crengine/zip/f335f7a97e240f505bb8a0dfb721fcb7912a7824",
+      "archiveSha256": "0412fe7c1dc7b7866c69f4503605fee24e2cc4ee3a9a58fb45028f94bdddb22f",
+      "bytes": 15324429,
+      "localRoot": "build/epub-reference-qa/research/koreader__crengine-pinned/files"
+    }
+  },
+  "official_live_checks": [
+    {
+      "url": "https://api.github.com/repos/edrlab/thorium-reader/commits?per_page=1",
+      "response_sha256": "063e8db4e7ae369c0382086f68e1535c7de1dec8d07aeab2c6d600ee45486c9e",
+      "summary": {
+        "sha": "b00cee5e73381bc9ff4390ebabfa9da7f87de581",
+        "committed_at": "2026-11-04T14:15:11Z",
+        "message": "fix(annotation): preserve all tags in detached exports"
+      }
+    },
+    {
+      "url": "https://api.github.com/repos/edrlab/thorium-reader/releases/latest",
+      "response_sha256": "33bc12a67f310859431fd74bc5b0a32953a22109ca1dcc7ed4d82a507fb3adaf",
+      "summary": {
+        "tag_name": "v3.5.1",
+        "published_at": "2026-09-02T17:50:14Z",
+        "html_url": "https://github.com/edrlab/thorium-reader/releases/tag/v3.5.1",
+        "target_commitish": "develop"
+      }
+    },
+    {
+      "url": "https://api.github.com/repos/koreader/koreader/commits?per_page=1",
+      "response_sha256": "fa6f3370345faa49aa24699980db5b99ce7b8e0abcea403d224c8b64e687fc05",
+      "summary": {
+        "sha": "9040116701c888889bd35233b23b83283be66745",
+        "committed_at": "2026-11-07T06:09:14Z",
+        "message": "History: minor fixes (#16368)"
+      }
+    },
+    {
+      "url": "https://api.github.com/repos/koreader/koreader/releases/latest",
+      "response_sha256": "83eb31497b93d72b78ee709dc022cb244a2bf314189eb4d5224ab54f7e221ab2",
+      "summary": {
+        "tag_name": "v2026.07.1",
+        "published_at": "2026-08-01T11:10:30Z",
+        "html_url": "https://github.com/koreader/koreader/releases/tag/v2026.07.1",
+        "target_commitish": "master"
+      }
+    }
+  ],
+  "official_source_byte_verification": [
+    {
+      "url": "https://raw.githubusercontent.com/edrlab/thorium-reader/137e8901196bc47173580856105fe78b40473570/src/r2-xxx-js/r2-navigator-js/electron/renderer/webview/preload.ts",
+      "bytes": 260194,
+      "sha256": "336977003f9ad20ed324f58ba7ddabfb6600af10dee098abcb94565891c74803",
+      "equals_local_bytes": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/koreader/koreader/b81b1576590b13445f6611d2e5a462455b97d917/frontend/cache.lua",
+      "bytes": 5734,
+      "sha256": "f6ff31fa60b93190c007a9e3b407c5ef8043fc7ab0f1531f24703aab9eec32b5",
+      "equals_local_bytes": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/koreader/crengine/f335f7a97e240f505bb8a0dfb721fcb7912a7824/crengine/src/lvxml.cpp",
+      "bytes": 211433,
+      "sha256": "e15cc328677f5bea6178e5ec069f72ba272331ac8bced6f15412515630eaf27f",
+      "equals_local_bytes": true
+    }
+  ],
+  "files": [
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js/electron/renderer/webview/preload.ts",
+      "sha256": "336977003f9ad20ed324f58ba7ddabfb6600af10dee098abcb94565891c74803",
+      "lines": 5869,
+      "anchors": {
+        "const tempLinkTargetOutline": [
+          1326
+        ],
+        "function scrollElementIntoView": [
+          1396
+        ],
+        "tempLinkTargetOutline(element, 2000": [
+          1414
+        ],
+        "convertRangeInfo(win.document, rangeInfo)": [
+          1774
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/r2-xxx-js/r2-navigator-js/electron/renderer/webview/preload.ts"
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js/electron/common/styles.ts",
+      "sha256": "313bcb5e3d7bf66642df61dfd64f09f457625e5f8941e301f36471a8a6e6b9b6",
+      "lines": 2369,
+      "anchors": {
+        "export const targetCssStyles": [
+          1710
+        ],
+        "outline-color: gray": [
+          1725,
+          1741
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/r2-xxx-js/r2-navigator-js/electron/common/styles.ts"
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-navigator-js/electron/renderer/location.ts",
+      "sha256": "318fcf140c7c828e2f060265c6b07349ee96a486edb97cbeecadf6666e1d32a9",
+      "lines": 2013,
+      "anchors": {
+        "function loadLink(": [
+          741
+        ],
+        "WEBVIEW ALREADY LOADED": [
+          1280
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/r2-xxx-js/r2-navigator-js/electron/renderer/location.ts"
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-shared-js/parser/publication-parser.ts",
+      "sha256": "52ec1c5e8e8ecb879144fa5500a0b40a81a757a43eb1b3dd720a2e461d091000",
+      "lines": 34,
+      "anchors": {
+        "export async function PublicationParsePromise": [
+          18
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/r2-xxx-js/r2-shared-js/parser/publication-parser.ts"
+    },
+    {
+      "repository": "T",
+      "path": "src/renderer/reader/components/Reader.tsx",
+      "sha256": "96c73a189b34fb7870ae80ebca45e1fdbe9efb82836c63d717bb3ac2d954a34a",
+      "lines": 3799,
+      "anchors": {
+        "if (this.props.isPdf)": [
+          564,
+          1866,
+          2354,
+          2374,
+          2431,
+          2552,
+          3185,
+          3229,
+          3286
+        ],
+        "} else if (this.props.isDivina)": [
+          624,
+          2356,
+          2378,
+          2647,
+          3191,
+          3237,
+          3293
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/renderer/reader/components/Reader.tsx"
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-utils-js/_utils/zip/zipFactory.ts",
+      "sha256": "cedb1cf151b7c17bcb6b7209b489151b65115289f6dd05ea435bda17250a28d6",
+      "lines": 34,
+      "anchors": {
+        "export async function zipLoadPromise": [
+          18
+        ],
+        "//     return Zip2.loadPromise": [
+          25
+        ],
+        "return Zip1.loadPromise": [
+          33
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/r2-xxx-js/r2-utils-js/_utils/zip/zipFactory.ts"
+    },
+    {
+      "repository": "T",
+      "path": "src/r2-xxx-js/r2-utils-js/_utils/zip/zip2RandomAccessReader_Http.ts",
+      "sha256": "38bcc4de3662f10b7bdc85d48770f368e7e08888605b9bc1d1374a5df424d8fb",
+      "lines": 173,
+      "anchors": {
+        "//     public _readStreamForRange": [
+          45
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/r2-xxx-js/r2-utils-js/_utils/zip/zip2RandomAccessReader_Http.ts"
+    },
+    {
+      "repository": "T",
+      "path": "src/main/redux/sagas/downloader.ts",
+      "sha256": "8c1f7d1abf41c3e296bf75f91164d52863f5ffd29ee222c778a810fbdddee43d",
+      "lines": 714,
+      "anchors": {
+        "function* downloaderService(": [
+          112
+        ],
+        "function* downloaderServiceProcessTaskStreamPipeline": [
+          172
+        ],
+        "async function checkDownloadedFileIntegrity": [
+          636
+        ],
+        "const controller = new AbortController()": [
+          668
+        ],
+        "controller.abort()": [
+          316,
+          687
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/main/redux/sagas/downloader.ts"
+    },
+    {
+      "repository": "T",
+      "path": "src/main/streamer/streamerNoHttp.ts",
+      "sha256": "0d8636617b62aea7f975cbe69aa201b476a18d11ea83910ed37a066579620bfc",
+      "lines": 2148,
+      "anchors": {
+        "zip.entryStreamRangePromise(pathInZip": [
+          702,
+          1420
+        ],
+        "pub.freeDestroy()": [
+          2133
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/src/main/streamer/streamerNoHttp.ts"
+    },
+    {
+      "repository": "T",
+      "path": "LICENSE",
+      "sha256": "e95e504f42685015445b4a0a80dfdaa86e5b2b2c0e317bca2bcbb51330ec61e5",
+      "lines": 29,
+      "anchors": {
+        "BSD 3-Clause License": [
+          1
+        ]
+      },
+      "url": "https://github.com/edrlab/thorium-reader/blob/137e8901196bc47173580856105fe78b40473570/LICENSE"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/apps/reader/modules/readerlink.lua",
+      "sha256": "761403b17bd7efead51f7ca5b82acd471c3ba27d96a03f39d9dca41807b0ecc4",
+      "lines": 1679,
+      "anchors": {
+        "function ReaderLink:isXpointerCoherent": [
+          610
+        ],
+        "function ReaderLink:onGotoLink": [
+          842
+        ],
+        "if self.document:isXPointerInDocument": [
+          864
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/apps/reader/modules/readerlink.lua"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/apps/reader/modules/readerrolling.lua",
+      "sha256": "b2bde7f0db334511b0acecb241ce01c40aba21a1a6ef1fb25578e1c912ed2026",
+      "lines": 1990,
+      "anchors": {
+        "function ReaderRolling:onGotoXPointer": [
+          778
+        ],
+        "marker_setting = 1": [
+          802
+        ],
+        "getScreenPositionFromXPointer(marker_xp)": [
+          808
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/apps/reader/modules/readerrolling.lua"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/document/credocument.lua",
+      "sha256": "bee8980857c42c867c63d51c2c8195671706f2ba0af95cb5274abef74baf6c39",
+      "lines": 2077,
+      "anchors": {
+        "self.default_css =": [
+          166
+        ],
+        "function CreDocument:register": [
+          1606
+        ],
+        "registry:addProvider(\"txt\"": [
+          1643
+        ],
+        "function CreDocument:close": [
+          345
+        ],
+        "function CreDocument:drawCurrentView(": [
+          811
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/document/credocument.lua"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/document/documentregistry.lua",
+      "sha256": "2d5d43d9d7f0ebefafb575d2d08ba63eab867d77d682a2c27c79c568c287838a",
+      "lines": 297,
+      "anchors": {
+        "function DocumentRegistry:getProvider(": [
+          91
+        ],
+        "function DocumentRegistry:openDocument": [
+          229
+        ],
+        "function DocumentRegistry:closeDocument": [
+          260
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/document/documentregistry.lua"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/cache.lua",
+      "sha256": "f6ff31fa60b93190c007a9e3b407c5ef8043fc7ab0f1531f24703aab9eec32b5",
+      "lines": 196,
+      "anchors": {
+        "function Cache:init": [
+          38
+        ],
+        "function Cache:insert": [
+          79
+        ],
+        "function Cache:willAccept": [
+          140
+        ],
+        "function Cache:memoryPressureCheck": [
+          151
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/cache.lua"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/document/doccache.lua",
+      "sha256": "dd20bc668f0974a8598a2f8b65f9fe6abdac7abe2a005d47ac4395bb2eb5ab42",
+      "lines": 121,
+      "anchors": {
+        "local function calcCacheMemSize": [
+          15
+        ],
+        "enable_eviction_cb = true": [
+          55
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/document/doccache.lua"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/document/tilecacheitem.lua",
+      "sha256": "3b7b80f60d0c7b1eae2d21924b3cfbc195123b3b1da4b3743ed3f43fc10e3c0a",
+      "lines": 80,
+      "anchors": {
+        "function TileCacheItem:onFree": [
+          8
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/document/tilecacheitem.lua"
+    },
+    {
+      "repository": "K",
+      "path": "frontend/ui/renderimage.lua",
+      "sha256": "7f952fa73cfaa8d20013db4407bf52094ab2da74af11ba91f36e7dce588b534d",
+      "lines": 473,
+      "anchors": {
+        "function RenderImage:renderImageData(": [
+          48
+        ],
+        "function RenderImage:scaleBlitBuffer": [
+          303
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/frontend/ui/renderimage.lua"
+    },
+    {
+      "repository": "K",
+      "path": "COPYING",
+      "sha256": "57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6",
+      "lines": 661,
+      "anchors": {
+        "GNU AFFERO GENERAL PUBLIC LICENSE": [
+          1
+        ]
+      },
+      "url": "https://github.com/koreader/koreader/blob/b81b1576590b13445f6611d2e5a462455b97d917/COPYING"
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvxml.cpp",
+      "sha256": "e15cc328677f5bea6178e5ec069f72ba272331ac8bced6f15412515630eaf27f",
+      "lines": 6732,
+      "anchors": {
+        "int LVTextFileBase::ReadChars": [
+          393
+        ],
+        "bool LVFileParserBase::FillBuffer": [
+          940
+        ],
+        "bool LVTextParser::Parse": [
+          2718
+        ],
+        "int LVTextFileBase::fillCharBuffer": [
+          5692
+        ],
+        "2nd byte not yet in buffer": [
+          472,
+          539,
+          609,
+          678,
+          763
+        ]
+      },
+      "url": "https://github.com/koreader/crengine/blob/f335f7a97e240f505bb8a0dfb721fcb7912a7824/crengine/src/lvxml.cpp"
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvdocview.cpp",
+      "sha256": "aaa3d5f14e7d01769bd344842ae9d7df3a86c1acd3b91efd53ba5f20045bd4ba",
+      "lines": 7598,
+      "anchors": {
+        "bool LVDocView::LoadDocument(LVStreamRef": [
+          4430
+        ],
+        "parser = new LVTextParser": [
+          5145
+        ]
+      },
+      "url": "https://github.com/koreader/crengine/blob/f335f7a97e240f505bb8a0dfb721fcb7912a7824/crengine/src/lvdocview.cpp"
+    },
+    {
+      "repository": "C",
+      "path": "crengine/src/lvtinydom.cpp",
+      "sha256": "e197c50fa7213aff315713effb0c1903acb58e695a0650d9e726143e3af82ad6",
+      "lines": 23953,
+      "anchors": {
+        "static bool buildForwardEnhancedSearchBlock": [
+          13592
+        ],
+        "static void appendFindTextMatchRange": [
+          13580
+        ]
+      },
+      "url": "https://github.com/koreader/crengine/blob/f335f7a97e240f505bb8a0dfb721fcb7912a7824/crengine/src/lvtinydom.cpp"
+    },
+    {
+      "repository": "C",
+      "path": "README.TXT",
+      "sha256": "2d4f84a43e09c2f2fd6422820b2b19421501408397d9543fc8513afb66926c44",
+      "lines": 232,
+      "anchors": {
+        "LICENSE: All source codes": [
+          4
+        ],
+        "GNU GPL license, version 2": [
+          5
+        ]
+      },
+      "url": "https://github.com/koreader/crengine/blob/f335f7a97e240f505bb8a0dfb721fcb7912a7824/README.TXT"
+    }
+  ],
+  "local_files": [
+    {
+      "path": "lib/ui/reader/read_page.dart",
+      "sha256": "8eb6a1b147b658a8f5cb5b6dfb9a0f45c08f47471e5c0e5e81877b33e6ddbba9"
+    },
+    {
+      "path": "lib/ui/reader/provider/chapter_provider.dart",
+      "sha256": "43464223c8431208726fc19910ba63471999cd469b2f6cabbd0922a10f68d791"
+    },
+    {
+      "path": "lib/ui/reader/painter/text_page_painter.dart",
+      "sha256": "72960ba16fa96099b1c0f397ebb0680d2df71e63d7ef1dbb38167f5b96ef5309"
+    },
+    {
+      "path": "lib/ui/reader/page_entities/text_page.dart",
+      "sha256": "de5fa302332ac9c52158403fd898c2c6abae9e9176762baa55f2c8f22532236d"
+    },
+    {
+      "path": "lib/model/local_book/txt_parser.dart",
+      "sha256": "9385d78c2b4671f744bd4b0c812464386f7becf0c776c8ffb2cf2f9717417261"
+    },
+    {
+      "path": "lib/model/chapter_preloader.dart",
+      "sha256": "3982a8d5ae39105f0eaf75bdd3e8ee2a7c184fb530defbad54b518afd062b170"
+    },
+    {
+      "path": "lib/model/book_content.dart",
+      "sha256": "e5a312dbd81e6e0fe7df017b2612525983c057d4a0c75518b4904b3e128153de"
+    },
+    {
+      "path": "docs/quality-audit-2026-11-08/defect-probes.json",
+      "sha256": "0186d639f006d0c8a0471ca99be138acc24252d0085fd394ba47b03ff1b9b341"
+    },
+    {
+      "path": "docs/epub-performance-phase1-2026-11-08/pipeline.json",
+      "sha256": "b3369bf9ec49c4ee8762104532bc04a6479aff1ccdcfcdc148b1ee5339d61c32"
+    },
+    {
+      "path": "docs/epub-performance-phase1-2026-11-08/large-pipeline.json",
+      "sha256": "f33c88a0688660f9362d2997e1a89cd7b82b222fffaf4f54d62c5a5ca8ae2d6b"
+    }
+  ]
+}

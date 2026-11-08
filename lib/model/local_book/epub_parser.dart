@@ -33,6 +33,35 @@ class EpubParser extends BookFileParser {
   @override
   List<String> get supportedExtensions => ['.epub'];
 
+  /// Verify the source element before extending feedback over a list item.
+  /// Reads only; existing chapter caches and their offsets remain untouched.
+  Future<String?> listItemForAnchor(File file, String target) async {
+    final separator = target.lastIndexOf('#');
+    if (separator <= 0) return null;
+    final path = target.substring(0, separator);
+    final fragment = target.substring(separator + 1);
+    final archive = ZipDecoder().decodeBytes(await file.readAsBytes());
+    final entries = archive.files
+        .where(
+          (entry) =>
+              entry.isFile &&
+              EpubAnchorMarker.matchesTarget('${entry.name}#$fragment', target),
+        )
+        .toList();
+    final entry =
+        archive.findFile(path) ?? (entries.length == 1 ? entries.single : null);
+    if (entry == null) return null;
+    final document = _cleanHtmlDocument(_decodeText(_entryBytes(entry)));
+    final items = document.querySelectorAll('li');
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      if ((item.attributes['id'] ?? item.attributes['name']) == fragment) {
+        return '${entry.name}#li$i';
+      }
+    }
+    return null;
+  }
+
   /// 只校验 EPUB 包结构并读取元数据，不生成章节正文缓存。
   Future<EpubBookInfo> inspect(File file) async {
     final package = await _openPackage(file);

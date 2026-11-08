@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -65,7 +64,10 @@ void main() {
             '<p id="last">同章最后一个目标。</p></body>',
         'Text/references.xhtml':
             '<body><h1>文献</h1><p id="r1">跨章参考。'
-            '<a href="../Text/part0023.html#w1">返回正文</a></p></body>',
+            '<a href="../Text/part0023.html#w1">返回正文</a></p>'
+            '<ol><li id="list-note"><p>参考第一段。</p>'
+            '<p>第二段含有<span><strong>嵌套强调</strong></span>和<em>斜体</em>。</p></li>'
+            '<li><p>下一条不能高亮。</p></li></ol></body>',
       },
     );
     final parsed = await EpubParser().parse(file);
@@ -189,8 +191,9 @@ void main() {
       y += line.topSpacing;
       var x = config.pagePaddingHorizontal;
       for (final char in line.chars) {
-        if (char.linkTarget == '$_document#m1')
+        if (char.linkTarget == '$_document#m1') {
           hit ??= Offset(x + char.width / 2, y + 10);
+        }
         x += char.width;
       }
       y += line.lineHeight;
@@ -257,6 +260,22 @@ void main() {
     await close(tester);
     await tester.pump(const Duration(seconds: 3));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('跨章列表目标反馈包含编号和第二段，重复引用保持范围', (tester) async {
+    await open(tester);
+    const target = 'OEBPS/Text/references.xhtml#list-note';
+    for (var i = 0; i < 2; i++) {
+      await follow(tester, target);
+      final page = view(tester).page;
+      final range = page.highlightRangeForTarget(target)!;
+      expect(range.listMarker, isTrue);
+      final lines = page.lines.sublist(range.start, range.end);
+      expect(lines.first.listMarker, isNotNull);
+      expect(lines.map((l) => l.lineText).join(), contains('第二段'));
+      expect(lines.map((l) => l.lineText).join(), isNot(contains('下一条')));
+    }
+    await close(tester);
   });
 
   testWidgets('旧跨章查找迟到时不会覆盖后点击的同页目标', (tester) async {

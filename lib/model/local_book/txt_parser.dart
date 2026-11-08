@@ -456,9 +456,7 @@ class TxtParser extends BookFileParser {
     RegExp(r'^Chapter\s+\d+', caseSensitive: false), // Chapter X
     RegExp(r'^\d{1,5}[\.、]\s*[^…\d][^…]{0,24}$'), // 数字序号
     RegExp(r'^【.+?】$'), // 书名号标题
-    RegExp(
-      r'^卷[零一二三四五六七八九十百千万０-９\d]+(?![的着了是在地和与把就又])[^…]{0,25}$',
-    ), // 卷X
+    RegExp(r'^卷[零一二三四五六七八九十百千万０-９\d]+(?![的着了是在地和与把就又])[^…]{0,25}$'), // 卷X
     RegExp(r'^序章|^序言|^前言|^引子|^楔子|^尾声|^后记|^番外'), // 特殊章节
     RegExp(r'^={3,6}.{1,40}?={1,6}$'), // 等号包裹标题（===第X章===）
   ];
@@ -997,10 +995,114 @@ class TxtParser extends BookFileParser {
 
     // 等长兜底：规则未命中任何章节行。这不是识别成功——条目带
     // isFallback 标记持久化，日志明确说明，避免伪装成正则识别结果。
-    LogHelper.warning(
-      '[TxtParser] 章节规则未命中任何行，按等长切分临时目录（fileSize=$fileSize）',
+    LogHelper.warning('[TxtParser] 章节规则未命中任何行，按等长切分临时目录（fileSize=$fileSize）');
+    return splitByFixedLengthForFile(filePath, encoding);
+  }
+
+  /// Turn size estimates into actual character boundaries. Shared by the
+  /// initial worker and full scan; existing saved chapter offsets are not migrated.
+  static Future<List<ChapterOffset>> splitByFixedLengthForFile(
+    String filePath,
+    TextEncodingType encoding,
+  ) async {
+    final offsets = splitByFixedLength(await File(filePath).length());
+    if (offsets.length < 2) return offsets;
+    final ends = await _alignByteBoundaries(
+      filePath,
+      offsets.take(offsets.length - 1).map((o) => o.endByte).toList(),
+      encoding,
     );
-    return splitByFixedLength(fileSize);
+    return [
+      for (var i = 0; i < offsets.length; i++)
+        _copyOffset(
+          offsets[i],
+          startByte: i == 0 ? 0 : ends[i - 1],
+          endByte: i < ends.length ? ends[i] : offsets.last.endByte,
+        ),
+    ];
+  }
+
+  /// Scan from a known boundary, at most once per byte. GBK trail bytes may
+  /// look like lead bytes, so guessing from a small backwards window is unsafe.
+  static Future<List<int>> _alignByteBoundaries(
+    String filePath,
+    List<int> targets,
+    TextEncodingType encoding, {
+    int startByte = 0,
+  }) async {
+    final raf = await File(filePath).open();
+    try {
+      final size = await raf.length();
+      var position = startByte;
+      final result = <int>[];
+      for (final target in targets) {
+        while (position < target) {
+          await raf.setPosition(position);
+          // Three lookahead bytes keep a four-byte scalar intact at a chunk edge.
+          final bytes = await raf.read(min(65536 + 4, size - position));
+          if (bytes.isEmpty) break;
+          var i = 0;
+          while (i < bytes.length &&
+              position + i < target &&
+              (i < bytes.length - 3 || position + bytes.length == size)) {
+            int at(int n) => i + n < bytes.length ? bytes[i + n] : -1;
+            var length = 1;
+            final first = at(0);
+            switch (encoding) {
+              case TextEncodingType.utf8:
+                final n = first >= 0xc2 && first <= 0xdf
+                    ? 2
+                    : first >= 0xe0 && first <= 0xef
+                    ? 3
+                    : first >= 0xf0 && first <= 0xf4
+                    ? 4
+                    : 1;
+                var valid = true;
+                for (var k = 1; k < n; k++) {
+                  if (at(k) < 0x80 || at(k) > 0xbf) valid = false;
+                }
+                if (valid) length = n;
+              case TextEncodingType.utf16le:
+              case TextEncodingType.utf16be:
+                int unit(int n) => encoding == TextEncodingType.utf16le
+                    ? at(n) | (at(n + 1) << 8)
+                    : (at(n) << 8) | at(n + 1);
+                length = at(1) < 0 ? 1 : 2;
+                if (at(3) >= 0 &&
+                    unit(0) >= 0xd800 &&
+                    unit(0) <= 0xdbff &&
+                    unit(2) >= 0xdc00 &&
+                    unit(2) <= 0xdfff) {
+                  length = 4;
+                }
+              case TextEncodingType.gbk:
+              case TextEncodingType.gb18030:
+                if (first >= 0x81 && first <= 0xfe) {
+                  if (encoding == TextEncodingType.gb18030 &&
+                      at(1) >= 0x30 &&
+                      at(1) <= 0x39 &&
+                      at(2) >= 0x81 &&
+                      at(2) <= 0xfe &&
+                      at(3) >= 0x30 &&
+                      at(3) <= 0x39) {
+                    length = 4;
+                  } else if (at(1) >= 0x40 && at(1) <= 0xfe && at(1) != 0x7f) {
+                    length = 2;
+                  }
+                }
+              case TextEncodingType.latin1:
+                break;
+            }
+            i += length;
+          }
+          position += i;
+        }
+        result.add(position.clamp(0, size));
+      }
+      return result;
+    } finally {
+      await raf.close();
+    }
   }
 
   /// 等长兜底切分：正常章节识别失败时提供临时阅读能力。
@@ -1112,7 +1214,12 @@ class TxtParser extends BookFileParser {
     var target = offset.startByte + maxChapterBytes;
     while (target < offset.endByte - tailReserve) {
       var next = await _nearestLineBoundary(filePath, target, offset, encoding);
-      next ??= target; // 找不到换行就硬切（分页解码可容错）
+      next ??= (await _alignByteBoundaries(
+        filePath,
+        [target],
+        encoding,
+        startByte: points.isEmpty ? offset.startByte : points.last,
+      )).single;
       if (points.isNotEmpty && next <= points.last) break;
       points.add(next);
       target = next + maxChapterBytes;

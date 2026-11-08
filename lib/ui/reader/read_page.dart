@@ -137,8 +137,10 @@ class _BoundaryPreview {
   const _BoundaryPreview({required this.content, required this.pages});
 }
 
-// args[0] = bookUrl, args[1] = extraPatterns (List<String>)
+// args: bookUrl, extraPatterns, projectRoot, privateStorage.
 Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
+  PathUtils.init(projectRoot: args[2] as String);
+  PathUtils.usePrivateStorage(args[3] as bool);
   TextEncodingDecode.resetErrorFlags();
   final bookUrl = args[0] as String;
   final extraPatterns = (args[1] as List<dynamic>).cast<String>();
@@ -205,7 +207,7 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
       firstChapter,
     ], encoding);
   } else {
-    offsets = TxtParser.splitByFixedLength(fileSize);
+    offsets = await TxtParser.splitByFixedLengthForFile(filePath, encoding);
     LogHelper.warning(
       '[TxtParser] quickInit 未找到章节标记，按等长切分临时目录（fileSize=$fileSize）',
     );
@@ -434,6 +436,8 @@ class _ReadPageState extends State<ReadPage> {
   final Map<int, int> _chapterStartOffsets = {};
   final Map<String, _BoundaryPreview> _boundaryPreviewPages = {};
   final Map<String, Future<List<TextPage>>> _boundaryPreviewTasks = {};
+  final Map<String, Set<String>> _boundaryPreviewImagePaths = {};
+  bool _previewTrimScheduled = false;
   int _boundaryPreviewGeneration = 0;
   bool _isChapterTransitioning = false;
   // 书签，见 bookmark_controller.dart
@@ -719,6 +723,9 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   Future<void> _initReader() async {
+    // Isolate statics do not inherit the library selected by the UI.
+    final projectRoot = PathUtils.projectRoot;
+    final privateStorage = PathUtils.isUsingPrivateStorage;
     setState(() {
       _isLoading = true;
       _loadingMessage = '正在打开书籍...';
@@ -914,7 +921,12 @@ class _ReadPageState extends State<ReadPage> {
             .toList();
 
         final _QuickInitResult result;
-        final args = [widget.book.bookUrl, extraPatterns];
+        final args = [
+          widget.book.bookUrl,
+          extraPatterns,
+          projectRoot,
+          privateStorage,
+        ];
         if (widget.useIsolate) {
           result = await CloseDiagnostics.observe(
             'txt_quick_worker',
@@ -1970,6 +1982,7 @@ class _ReadPageState extends State<ReadPage> {
       size.width.round(),
       size.height.round(),
       _config.fontSize,
+      _config.fontFamily,
       _config.lineHeight,
       _config.paragraphSpacing,
       _config.indentSource.name,
@@ -2022,31 +2035,111 @@ class _ReadPageState extends State<ReadPage> {
     final title = _chapterTitle(chapterIndex);
     final bodyRules = _enabledBodyReplaceRules();
     final content = await _readChapterContentForPreview(chapterIndex);
-    if (!mounted) return const [];
+    bool isActive() =>
+        mounted &&
+        generation == _boundaryPreviewGeneration &&
+        _boundaryPreviewChapters().contains(chapterIndex) &&
+        cacheKey == _boundaryPreviewKey(chapterIndex, size);
+    if (!isActive()) return const [];
     final cleanedContent = _prepareChapterContent(
       content,
       title,
       bodyRules: bodyRules,
     );
-    await _loadEpubInlineImages(cleanedContent, retainExisting: true);
-    if (!mounted) return const [];
-    final previewProvider = page.PageProvider(
-      config: _config,
-      pageWidth: size.width,
-      pageHeight: size.height,
-    );
-    final pages = previewProvider.paginate(
-      content: cleanedContent,
-      chapterIndex: chapterIndex,
-      chapterTitle: title,
-    );
-    if (pages.isNotEmpty && generation == _boundaryPreviewGeneration) {
-      _boundaryPreviewPages[cacheKey] = _BoundaryPreview(
-        content: cleanedContent,
-        pages: pages,
+    final paths = EpubImageMarker.extract(
+      cleanedContent,
+    ).map((m) => m.path).toSet();
+    _boundaryPreviewImagePaths[cacheKey] = paths;
+    try {
+      final imageGeneration = _epubImageLoadGeneration;
+      await _loadEpubInlineImages(
+        cleanedContent,
+        retainExisting: true,
+        isActive: isActive,
       );
+      // A normal chapter load can supersede image decoding while the preview
+      // is still in the navigation window. Do not cache pages without its images.
+      if (!isActive() || imageGeneration != _epubImageLoadGeneration) {
+        return const [];
+      }
+      final previewProvider = page.PageProvider(
+        config: _config,
+        pageWidth: size.width,
+        pageHeight: size.height,
+      );
+      final pages = previewProvider.paginate(
+        content: cleanedContent,
+        chapterIndex: chapterIndex,
+        chapterTitle: title,
+      );
+      if (pages.isNotEmpty && generation == _boundaryPreviewGeneration) {
+        _boundaryPreviewPages.removeWhere(
+          (key, value) =>
+              key != cacheKey && value.pages.first.chapterIndex == chapterIndex,
+        );
+        _boundaryPreviewPages[cacheKey] = _BoundaryPreview(
+          content: cleanedContent,
+          pages: pages,
+        );
+      }
+      return pages;
+    } finally {
+      if (identical(_boundaryPreviewImagePaths[cacheKey], paths)) {
+        _boundaryPreviewImagePaths.remove(cacheKey);
+      }
+      _schedulePreviewTrim();
     }
-    return pages;
+  }
+
+  // ReadView can show the current page and two boundary chapters each way.
+  // Keep those owners until the new frame has replaced any outgoing painter.
+  Set<int> _boundaryPreviewChapters() {
+    final keep = <int>{_currentChapterIndex};
+    var previous = _currentChapterIndex;
+    var next = _currentChapterIndex;
+    for (var i = 0; i < 2; i++) {
+      final p = _findPreviousChapterIndex(previous);
+      if (p != null) {
+        keep.add(p);
+        previous = p;
+      }
+      final n = _findNextChapterIndex(next);
+      if (n != null) {
+        keep.add(n);
+        next = n;
+      }
+    }
+    return keep;
+  }
+
+  void _schedulePreviewTrim() {
+    if (!mounted || _previewTrimScheduled) return;
+    _previewTrimScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _previewTrimScheduled = false;
+      if (mounted) _trimBoundaryPreviews();
+    });
+  }
+
+  void _trimBoundaryPreviews() {
+    final keep = _boundaryPreviewChapters();
+    _boundaryPreviewPages.removeWhere(
+      (_, value) => !keep.contains(value.pages.first.chapterIndex),
+    );
+    final paths = <String>{
+      ...EpubImageMarker.extract(_currentContent).map((m) => m.path),
+      for (final preview in _boundaryPreviewPages.values)
+        ...EpubImageMarker.extract(preview.content).map((m) => m.path),
+      for (final pending in _boundaryPreviewImagePaths.values) ...pending,
+      for (final p in _pages)
+        for (final line in p.lines) ...[
+          ?line.imagePath,
+          for (final c in line.chars) ?c.inlineImage?.path,
+        ],
+    };
+    for (final path in _epubInlineImages.keys.toList()) {
+      if (!paths.contains(path)) _epubInlineImages.remove(path)?.dispose();
+    }
   }
 
   _BoundaryPreview? _cachedBoundaryPreview(int chapterIndex) {
@@ -2130,6 +2223,7 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 触发后续章节预加载（仅在线书源生效，内容写入持久化缓存）
   void _triggerPreload() {
+    _schedulePreviewTrim();
     final source = _activeSource;
     if (source == null) return;
     if (_onlineChapters == null || _onlineChapters!.isEmpty) return;
@@ -2992,7 +3086,7 @@ class _ReadPageState extends State<ReadPage> {
     final targetPage = _findEpubAnchorPage(target);
     if (targetPage != null) {
       LogHelper.info('[EPUB-LINK] 当前章节命中目标页: target=$target page=$targetPage');
-      _jumpToEpubAnchorPage(targetPage, target);
+      await _jumpToEpubAnchorPage(targetPage, target);
       return;
     }
 
@@ -3052,7 +3146,7 @@ class _ReadPageState extends State<ReadPage> {
       LogHelper.warning('[EPUB] 锚点章节已加载但分页定位失败: $target');
       return;
     }
-    _jumpToEpubAnchorPage(loadedTargetPage, target);
+    await _jumpToEpubAnchorPage(loadedTargetPage, target);
   }
 
   int? _findEpubAnchorPage(String target) {
@@ -3072,9 +3166,36 @@ class _ReadPageState extends State<ReadPage> {
     _epubLinkHighlight.value = null;
   }
 
-  void _jumpToEpubAnchorPage(int pageIndex, String target) {
+  Future<void> _jumpToEpubAnchorPage(int pageIndex, String target) async {
     if (!mounted || pageIndex < 0 || pageIndex >= _pages.length) return;
+    final pages = _pages;
+    final request = _epubLinkRequest;
+    final sourcePage = _currentPageIndex;
+    final lineIndex = pages[pageIndex].anchorLineForTarget(target);
+    String? listItemId;
+    if (lineIndex != null &&
+        pages[pageIndex].lines[lineIndex].listItem != null) {
+      try {
+        listItemId = await EpubParser().listItemForAnchor(
+          File(widget.book.bookUrl.replaceFirst(AppConstants.localScheme, '')),
+          target,
+        );
+      } catch (e) {
+        LogHelper.warning('[EPUB] 无法核实引用列表范围，保留段落反馈', error: e);
+      }
+    }
+    if (!mounted ||
+        request != _epubLinkRequest ||
+        !identical(_pages, pages) ||
+        sourcePage != _currentPageIndex) {
+      return;
+    }
     setState(() {
+      _pages = TextPage.withReferenceHighlight(
+        pages,
+        target,
+        listItemId: listItemId,
+      );
       _currentPageIndex = pageIndex;
       _updateBookmarkState();
     });
@@ -4008,6 +4129,7 @@ class _ReadPageState extends State<ReadPage> {
   Future<void> _loadEpubInlineImages(
     String content, {
     bool retainExisting = false,
+    bool Function()? isActive,
   }) async {
     if (!_isLocalEpubBook) {
       if (!retainExisting) _disposeEpubInlineImages();
@@ -4022,6 +4144,7 @@ class _ReadPageState extends State<ReadPage> {
     final loaded = <String, ui.Image>{};
 
     for (final marker in markers) {
+      if (isActive?.call() == false) break;
       if (_epubInlineImages.containsKey(marker.path) ||
           loaded.containsKey(marker.path)) {
         continue;
@@ -4035,7 +4158,8 @@ class _ReadPageState extends State<ReadPage> {
         final bytes = await file.readAsBytes();
         final image = await _decodeEpubImage(bytes, marker.width);
         if (!mounted ||
-            (!retainExisting && generation != _epubImageLoadGeneration)) {
+            generation != _epubImageLoadGeneration ||
+            isActive?.call() == false) {
           image.dispose();
           continue;
         }
@@ -4050,7 +4174,8 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     if (!mounted ||
-        (!retainExisting && generation != _epubImageLoadGeneration)) {
+        generation != _epubImageLoadGeneration ||
+        isActive?.call() == false) {
       for (final image in loaded.values) {
         image.dispose();
       }
@@ -4058,6 +4183,13 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     if (!retainExisting) {
+      final keep = _boundaryPreviewChapters();
+      requiredPaths.addAll({
+        for (final preview in _boundaryPreviewPages.values)
+          if (keep.contains(preview.pages.first.chapterIndex))
+            ...EpubImageMarker.extract(preview.content).map((m) => m.path),
+        for (final pending in _boundaryPreviewImagePaths.values) ...pending,
+      });
       final stalePaths = _epubInlineImages.keys
           .where((path) => !requiredPaths.contains(path))
           .toList();
@@ -4065,7 +4197,13 @@ class _ReadPageState extends State<ReadPage> {
         _epubInlineImages.remove(path)?.dispose();
       }
     }
-    _epubInlineImages.addAll(loaded);
+    for (final entry in loaded.entries) {
+      if (_epubInlineImages.containsKey(entry.key)) {
+        entry.value.dispose();
+      } else {
+        _epubInlineImages[entry.key] = entry.value;
+      }
+    }
   }
 
   Future<ui.Image> _decodeEpubImage(Uint8List bytes, int sourceWidth) async {

@@ -1,0 +1,44 @@
+{
+  "version": "1.0.90+186",
+  "tests": {
+    "passed": 1506,
+    "skipped": 20,
+    "fullSuiteExitCode": 0
+  },
+  "strictAnalysis": {
+    "issues": 0,
+    "run": "strict-verified"
+  },
+  "release": {
+    "version": {
+      "FileVersion": "1.0.90+186",
+      "ProductVersion": "1.0.90+186"
+    },
+    "changed": [
+      "data/app.so",
+      "legado_windows.exe"
+    ],
+    "exeSha256": "00d5b12a8d3b19c2703da4f23887b76c96afbb1537fbe97c237abb9654a9c2cc",
+    "appSoSha256": "f1f37a7b065f59cc8860622705b03d2e19eef2d2128e368cdecb224550f69fc3"
+  },
+  "guiMinutes": 0,
+  "manualAcceptance": "pending",
+  "protected": {
+    "files": 421,
+    "changed": []
+  },
+  "sourceMatch": 289,
+  "independentRuns": [
+    "reference-final",
+    "private-worker-verified",
+    "boundary-extra-green",
+    "online-scope-final",
+    "preview-race-verified"
+  ],
+  "redTests": [
+    "cross-format-red",
+    "private-worker-red",
+    "txt-revised-fixture-red"
+  ],
+  "measurementLimit": "isolated components and offscreen Flutter tests; not release GUI user experience"
+}

@@ -7,8 +7,8 @@ class PathUtils {
   static bool _directoriesReady = false;
   static bool _usePrivateStorage = false;
 
-  static void init() {
-    _projectRoot = Directory.current.path;
+  static void init({String? projectRoot}) {
+    _projectRoot = projectRoot ?? Directory.current.path;
     LogHelper.debug('[PathUtils] 项目根目录: $_projectRoot');
   }
 

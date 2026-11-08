@@ -1,13 +1,17 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "utils.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
 FlutterWindow::~FlutterWindow() {
+  book_drop_target_.reset();
+  book_drop_channel_.reset();
   // Observe the existing member destruction, before base HWND destruction.
   close_diagnostics::DetachChannel();
   diagnostics_channel_.reset();
@@ -38,6 +42,28 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   diagnostics_channel_ = close_diagnostics::CreateChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  book_drop_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "legado/book_drop",
+      &flutter::StandardMethodCodec::GetInstance());
+  book_drop_target_ = std::make_unique<BookDropTarget>(
+      GetHandle(), flutter_controller_->view()->GetNativeWindow(),
+      [this](std::vector<std::wstring> paths) {
+        flutter::EncodableList values;
+        for (const auto& path : paths) values.emplace_back(Utf8FromUtf16(path.c_str()));
+        book_drop_channel_->InvokeMethod("filesDropped",
+            std::make_unique<flutter::EncodableValue>(values));
+      });
+  book_drop_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "setEnabled" && call.arguments()) {
+      const auto* enabled = std::get_if<bool>(call.arguments());
+      if (enabled) {
+        book_drop_target_->SetEnabled(*enabled);
+        result->Success();
+        return;
+      }
+    }
+    result->NotImplemented();
+  });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -52,6 +78,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  book_drop_target_.reset();
+  book_drop_channel_.reset();
   if (flutter_controller_) {
     const auto start = close_diagnostics::NowUs();
     close_diagnostics::Record("controller_engine_on_destroy", "begin", "running");

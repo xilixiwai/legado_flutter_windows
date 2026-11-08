@@ -28,7 +28,9 @@
 
 唯一推荐的日常入口是项目根目录 `启动阅读桌面端.bat`（用户未跟踪文件，不擅自纳入 Git 或覆盖）。它先 `cd /d "%~dp0"`，再 `start "" "%~dp0build\windows\x64\runner\Release\legado_windows.exe"`；不构建、不复制、不传启动参数。沿用此入口和工作目录。
 
-**当前日常运行产物为 `1.0.90+186`（2026-11-08）。** 第二阶段修复EPUB引用列表目标高亮、预览资源生命周期、TXT安全切分、在线请求归属与私密worker路径；主目录Release按原BAT目标构建，EXE版本/hash与变化白名单见 `build/reader-phase2-20261108/evidence/runtime-after.json`。完整隔离测试1506/20、严格分析0问题，组件实书/像素数据见 `READER_PHASE2_2026-11-08.md`。GUI=0，未启动真实阅读器，用户人工验收待完成。原运行产物备份在本轮 `backup/runtime/`，真实数据/缓存/偏好/dist/BAT受哈希保护；未重建旧缓存或迁移进度/书签。Git与Bundle恢复fsck终态见本轮 `evidence/git-delivery.json`。
+**当前日常运行产物为 `1.0.91+187`（2026-11-08）。** 本轮仅修复EPUB引用滚动定位并添加Windows文件拖入；原BAT指向的Release已构建，EXE File/ProductVersion一致，仅EXE/app.so变化。完整隔离测试1522/20、严格分析0问题、隐藏窗口消息测试通过；421保护文件不变。GUI=0，实际BAT启动与资源管理器拖放、居中视觉体验待用户验收，不能沿用上一轮人工高亮验收。本轮报告 `READER_EXPERIENCE_2026-11-08.md`，证据与备份在 `build/reader-experience-20261108/`；Git/Bundle终态见evidence/git-delivery.json。正式dist/BAT和真实数据保持。
+
+**上轮日常运行产物为 `1.0.90+186`（2026-11-08）。** 第二阶段修复EPUB引用列表目标高亮、预览资源生命周期、TXT安全切分、在线请求归属与私密worker路径；主目录Release按原BAT目标构建，EXE版本/hash与变化白名单见 `build/reader-phase2-20261108/evidence/runtime-after.json`。完整隔离测试1506/20、严格分析0问题，组件实书/像素数据见 `READER_PHASE2_2026-11-08.md`。GUI=0，未启动真实阅读器，用户人工验收待完成。原运行产物备份在本轮 `backup/runtime/`，真实数据/缓存/偏好/dist/BAT受哈希保护；未重建旧缓存或迁移进度/书签。Git与Bundle恢复fsck终态见本轮 `evidence/git-delivery.json`。
 
 **上轮日常运行产物为 `1.0.89+185`（2026-11-08）。** EPUB全流程性能第一阶段仅落地单次搜索快照；主目录 `flutter build windows --release --no-pub` 成功，EXE FileVersion/ProductVersion均已核对，仅EXE和`data/app.so`字节变化，原BAT目标与内容不变。证据与旧运行产物备份在 `build/epub-phase1-20261108/`，源码1491/20与严格分析0问题，四书搜索/分页组件验证另见主报告。本轮用户要求保护真实数据并以自动化为主，未通过BAT启动真实应用，GUI=0；实际窗口和用户人工验收尚未进行，不能沿用上轮真人验收结果。正式dist、真实数据/缓存/偏好不变，三书旧缓存迁移仍未授权。提交/单次普通推送/Bundle恢复fsck终态见本轮`evidence/git-delivery.json`。
 

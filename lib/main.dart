@@ -29,6 +29,7 @@ import 'providers/rss_provider.dart';
 import 'providers/subscription_provider.dart';
 import 'providers/privacy_mode_provider.dart';
 import 'ui/bookshelf/bookshelf_page.dart';
+import 'ui/bookshelf/desktop_book_drop.dart';
 import 'ui/bookshelf/batch_source_change_page.dart';
 import 'ui/bookshelf/group_management_page.dart';
 import 'ui/bookshelf/web_service_import_page.dart';
@@ -478,23 +479,29 @@ class _LegadoAppState extends State<LegadoApp> {
   Widget build(BuildContext context) {
     return Consumer<ReadConfigProvider>(
       builder: (context, configProvider, _) {
-        return MaterialApp(
-          title: 'Legado 阅读',
-          debugShowCheckedModeBanner: false,
-          scaffoldMessengerKey: _appScaffoldMessengerKey,
-          locale: const Locale('zh', 'CN'),
-          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-          ],
-          theme: AppTheme.light(profile: configProvider.appVisualProfile),
-          darkTheme: AppTheme.dark(profile: configProvider.appVisualProfile),
-          themeMode: configProvider.isNightMode
-              ? ThemeMode.dark
-              : ThemeMode.light,
-          home: const MainPage(),
+        return DesktopBookDrop(
+          importFiles: context.read<BookshelfProvider>().batchImportFiles,
+          isImporting: () => context.read<BookshelfProvider>().isImporting,
+          onMessage: (message) => _appScaffoldMessengerKey.currentState
+              ?.showSnackBar(SnackBar(content: Text(message))),
+          child: MaterialApp(
+            title: 'Legado 阅读',
+            debugShowCheckedModeBanner: false,
+            scaffoldMessengerKey: _appScaffoldMessengerKey,
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+            ],
+            theme: AppTheme.light(profile: configProvider.appVisualProfile),
+            darkTheme: AppTheme.dark(profile: configProvider.appVisualProfile),
+            themeMode: configProvider.isNightMode
+                ? ThemeMode.dark
+                : ThemeMode.light,
+            home: const MainPage(),
+          ),
         );
       },
     );

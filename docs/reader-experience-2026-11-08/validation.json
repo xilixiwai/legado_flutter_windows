@@ -1,0 +1,203 @@
+{
+  "version": "1.0.91+187",
+  "baseCommit": "fb94917c1ce03666d6cd008848501dc14d66886f",
+  "runs": {
+    "reference-before": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/reader/epub_reference_position_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108\\workspace",
+      "exitCode": 1,
+      "seconds": 14.471957445144653,
+      "logSha256": "f9405ed84325a91f551f4e8a1e865e7046867a50a27340c412f537c688def3f8"
+    },
+    "reference-verified": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/reader/epub_reference_position_test.dart",
+        "test/reader/epub_link_feedback_test.dart",
+        "test/reader/epub_reference_range_test.dart",
+        "test/reader/epub_link_highlight_paint_test.dart",
+        "test/reader/read_view_link_test.dart",
+        "test/ui/reader/read_view_gesture_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 12.939000129699707,
+      "logSha256": "bd3d65e2bc46c22c02726ea69ec6de4b069d3b08dbab560528ac668e793bbf5b"
+    },
+    "drop-verified": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/ui/desktop_book_drop_test.dart",
+        "test/local_book/local_book_import_service_test.dart",
+        "test/providers/bookshelf_provider_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 5.877829074859619,
+      "logSha256": "c24c7f9ec552c7e9792816de46bc39091829533f23b155794250176ba6dff7bf"
+    },
+    "native-build": {
+      "command": [
+        "D:/c++gongju/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe",
+        "--build",
+        "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108\\native-msvc18",
+        "--config",
+        "Release"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows",
+      "exitCode": 0,
+      "seconds": 0.6537787914276123,
+      "logSha256": "dfd58c354cd4cc1d8d0a9f5d52d7938ad55b15aeb4825436e179ea06e51c1f7b"
+    },
+    "native-test": {
+      "command": [
+        "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108\\native-msvc18\\Release\\book_drop_test.exe"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108",
+      "exitCode": 0,
+      "seconds": 0.026657819747924805,
+      "logSha256": "763c9669586b34f35f468dba4b9f750bc3a7818842c14b62796bf3bb785659f9"
+    },
+    "strict-final": {
+      "command": [
+        "D:/flutter/bin/cache/dart-sdk/bin/dart.exe",
+        "analyze",
+        "--fatal-infos",
+        "lib",
+        "test/ui/desktop_book_drop_test.dart",
+        "test/reader/epub_reference_position_test.dart",
+        "test/reader/epub_link_highlight_paint_test.dart"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 22.138928413391113,
+      "logSha256": "322d20d22095d9ff8b4b4c7f6dc8832a725f366a37a6585b14e017cf0eb027e9"
+    },
+    "full-verified": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\reader-experience-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 68.13506174087524,
+      "logSha256": "4b6c615c45c326b337dd4425f9d9444570351c75c8e7d74d720a2290ca786bc9"
+    },
+    "release-build": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "build",
+        "windows",
+        "--release",
+        "--no-pub"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows",
+      "exitCode": 0,
+      "seconds": 70.78387451171875,
+      "logSha256": "079a779cb2f6675da8f5ee62830d8edb46edd6dd7caf8879817f03c5a132883a"
+    }
+  },
+  "referenceBaseline": {
+    "passed": 1,
+    "failed": 6
+  },
+  "referenceRegressionPassed": 37,
+  "dropRegressionPassed": 14,
+  "finalFullSuite": {
+    "passed": 1522,
+    "skipped": 20,
+    "failed": 0,
+    "includesNineDropTests": true
+  },
+  "strictIssues": 0,
+  "nativeHiddenWindowTest": "passed; parent/child Unicode long-path multiple files enable/dispose",
+  "protectedFiles": 421,
+  "protectedChanges": [],
+  "runtime": {
+    "files": {
+      "audioplayers_windows_plugin.dll": "1ce67b6c53b40c78ea607c54339468cd5b6a79c207c221cd79da93b5d0bc49b5",
+      "dartjni.dll": "7ae60904641ba3e2a9152eeee3302183806a36cb290dad74b2ab4086cec8c012",
+      "flutter_js_plugin.dll": "e5ffac550cc0361583586b5fa122cbad8a1f3e79433324615c3b34d693068cd3",
+      "flutter_tts_plugin.dll": "b4023114faf2e444df7b92424d90dc78c7a0c76b03d1b838922a60d8cc95a642",
+      "flutter_windows.dll": "3168c546aeb0b0e6a77abc97e0de95b45d13ada150faaad6de75e79acaf3b050",
+      "legado_overlay_poc.exe": "131d26804bb41f9afd2198a7811bee9060eea2ae0d1387b9fda1700982e5b3d3",
+      "legado_windows.exe": "e89539fd1b5984e418d283832ba511165ecc33452bdb7ad63cdff9c08bde7da8",
+      "native_assets.json": "74ea35f421d13e2da9fe86df1d4af360e6efb52a7af9b0a10bc8fc2bc3c6f78e",
+      "quickjs_c_bridge.dll": "e2051274a1d7599d131d45b96c7cc53519a9009bf43a802b922f73031d3d3b4b",
+      "screen_retriever_windows_plugin.dll": "9c2f689c2609cc2d6a29ed68c3967be8e9bec60ce16cbf257a532d55f0dcf880",
+      "sqlite3.dll": "858141a2826f53e8374cb07de2638e0f1ac944f49b897dd558feba5597e86d1c",
+      "url_launcher_windows_plugin.dll": "3741ea6ca30d74e764b5fc813c504fcf1aab5d22b1127b82b3567d56df14ccc8",
+      "WebView2Loader.dll": "f0fccd520afd3056df3130b6ccd3386fef029fe8a5637f190b1da57c96330e85",
+      "webview_windows_plugin.dll": "6ffb56133fd1c95bfa99566c9a2013034ccee0bd3c93e5c0d21cad16264faca7",
+      "window_manager_plugin.dll": "428874295b8904ab3e14b4b7485e60ec689b087fc8e40488cd3be5634699204e",
+      "data/app.so": "788954c6e045ec18c02fbf3c2f0607a29e5e596da9521c45821830d4245d539f",
+      "data/icudtl.dat": "998367809a821d595928089c197b3f7959f0420f81f79d4d0daee53378492ed5",
+      "data/flutter_assets/AssetManifest.bin": "b3baeac5727e01e395eb7c15b16ae00031dafc4b8210837a0c92ec578bca67fb",
+      "data/flutter_assets/FontManifest.json": "6a4b696bed96a62946640ff917801d8f1c997db4c87a8b6bcc21157e30a2b7b4",
+      "data/flutter_assets/NativeAssetsManifest.json": "4ac70f7d67abb2ffc105d2cabfdee68c9aa138d132107e5be4949c539f7ce379",
+      "data/flutter_assets/NOTICES.Z": "7593ecedbc2f0e4d7547b7059bded0e2d4c6af7e0d39de509debf0db50919201",
+      "data/flutter_assets/fonts/MaterialIcons-Regular.otf": "d9865b671a09d683d13a863089d8825e0f61a37696ce5d7d448bc8023aa62453",
+      "data/flutter_assets/shaders/ink_sparkle.frag": "1fe8436a743884cb65078fe8c7b38e18f5365f2a2961270916f426fd13c604af",
+      "data/flutter_assets/shaders/stretch_effect.frag": "62a899ff4e168ac6ca888ce7c2f40e5d3fbf8ca20a1c3ded781a116a6d7907e2",
+      "data/flutter_assets/packages/lucide_icons_flutter/assets/lucide.ttf": "ef5dcd7e5d79d3d1ac729615f7d2672eab02adb5915054ab0b6545563a730248",
+      "data/flutter_assets/packages/lucide_icons_flutter/assets/build_font/LucideVariable-w100.ttf": "8b2f5ecfa0d27956c943bdee9464804ca4bd86ae9979fe48e95056d0df51904b",
+      "data/flutter_assets/packages/lucide_icons_flutter/assets/build_font/LucideVariable-w200.ttf": "4bf98494bf402208b1b72e838b12e832a5b9f8cdce292b600d5fc2968475d451",
+      "data/flutter_assets/packages/lucide_icons_flutter/assets/build_font/LucideVariable-w300.ttf": "4e8afdcc2e04cd95c1ae5aaf08e15446a68b60308762854422784697ac351236",
+      "data/flutter_assets/packages/lucide_icons_flutter/assets/build_font/LucideVariable-w400.ttf": "58caf6155a99ce8869e466babe9f33238b13f74634dc4861f049698185dc88f8",
+      "data/flutter_assets/packages/lucide_icons_flutter/assets/build_font/LucideVariable-w500.ttf": "985496559164d49fdcfc41f131898f47748c1a3ae4ee7f12e05c150e37cdce44",
+      "data/flutter_assets/packages/lucide_icons_flutter/assets/build_font/LucideVariable-w600.ttf": "996206f47b02c12653fdcd6bc566fffd562cf600d27ac8aba5a02737953694db",
+      "data/flutter_assets/packages/flutter_js/assets/js/fetch.js": "466306adec694b9c09cfbc2702810a623396f23f51158e0fad47c513ddcf2317"
+    },
+    "changed": [
+      "data/app.so",
+      "legado_windows.exe"
+    ],
+    "sourceVersion": "1.0.91+187",
+    "exeVersion": {
+      "FileVersion": "1.0.91+187",
+      "ProductVersion": "1.0.91+187"
+    },
+    "guiMinutes": 0,
+    "batLaunched": false
+  },
+  "manualGui": "not run; acceptance pending",
+  "guiMinutes": 0,
+  "newPackages": [],
+  "batChanged": false,
+  "distChanged": false,
+  "references": [
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-dragacceptfiles",
+      "bytes": 50090,
+      "sha256": "9742fc1f24f1614423b6d4e4967889cd3ac6615f3fc5ee5790a0ac5c3fb912d3"
+    },
+    {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-dragqueryfilew",
+      "bytes": 53305,
+      "sha256": "05f6bff97b8196e57c686bae0d1dc749bd08038c89a42db876f8fe355f5371a1"
+    },
+    {
+      "url": "https://docs.flutter.dev/platform-integration/platform-channels",
+      "bytes": 503679,
+      "sha256": "4acc4c376b85ff297c9f608e653b86ee2a53c585a67e6177aab8f155dc45b512"
+    }
+  ]
+}

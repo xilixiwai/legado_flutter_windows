@@ -237,42 +237,83 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _revealEpubLinkHighlight() {
-    if (!mounted ||
-        widget.flipStyle != PageFlipStyle.scroll ||
-        _scrollPreviewPage == null ||
-        _scrollVisualOffset == 0) {
-      return;
-    }
     final target = widget.epubLinkHighlight?.value;
     if (target == null) return;
-    final lineIndex = widget.page.anchorLineForTarget(target);
-    final box = context.findRenderObject() as RenderBox?;
-    if (lineIndex == null || box == null || !box.hasSize) return;
+    // ReadPage sets the target notifier before its new page reaches this State.
+    // Position once after that rebuild; ordinary page changes must not recenter.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.epubLinkHighlight?.value == target) {
+        _centerEpubLinkHighlight(target);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
-    var top = widget.config.pagePaddingVertical;
-    for (var i = 0; i < lineIndex; i++) {
-      top += widget.page.lines[i].topSpacing + widget.page.lines[i].lineHeight;
-    }
-    final line = widget.page.lines[lineIndex];
-    top += line.topSpacing;
-    final visibleTop = top - _scrollVisualOffset;
-    final visibleBottom = visibleTop + line.lineHeight;
-    // 已可见的目标不动；仅恢复被连续滚动裁出视口的锚点首行。
-    if (visibleTop >= 0 && visibleBottom <= box.size.height) return;
+  void _centerEpubLinkHighlight(String target) {
+    if (widget.flipStyle != PageFlipStyle.scroll) return;
+    final range = widget.page.highlightRangeForTarget(target);
+    final box = context.findRenderObject() as RenderBox?;
+    if (range == null || box == null || !box.hasSize) return;
     final padding = widget.config.pagePaddingVertical;
-    final offset = visibleTop < 0
+    final viewport = box.size.height - padding * 2;
+    if (viewport <= 0) return;
+
+    // Use the same line extents and existing adjacent pages as the scroll painter.
+    // Stay in the target chapter; do not fetch another chapter to create space.
+    TextPage? sameChapter(TextPage? page) =>
+        page?.chapterIndex == widget.page.chapterIndex ? page : null;
+    final next = sameChapter(widget.nextPage);
+    final secondary = next == null ? null : sameChapter(widget.nextNextPage);
+    final previous = sameChapter(widget.previousPage);
+    double before(TextPage page, int line) => page.lines
+        .take(line)
+        .fold(
+          0.0,
+          (height, line) => height + line.topSpacing + line.lineHeight,
+        );
+    final top =
+        padding +
+        before(widget.page, range.start) +
+        widget.page.lines[range.start].topSpacing;
+    var bottom = padding + before(widget.page, range.end);
+    var contentHeight = _pageContentHeight(widget.page);
+    var continues = range.end == widget.page.lines.length;
+    for (final page in [next, secondary]) {
+      if (page == null) break;
+      final continuation = continues
+          ? page.highlightRangeForTarget(target)
+          : null;
+      if (continuation != null) {
+        bottom = padding + contentHeight + before(page, continuation.end);
+      }
+      continues = continuation?.end == page.lines.length;
+      contentHeight += _pageContentHeight(page);
+    }
+
+    // A target taller than the viewport retains its beginning for reading.
+    final desired = bottom - top > viewport
         ? top - padding
-        : top + line.lineHeight - (box.size.height - padding);
-    final adjusted = offset
-        .clamp(
-          _scrollVisualOffset < 0 ? _scrollVisualOffset : 0.0,
-          _scrollVisualOffset > 0 ? _scrollVisualOffset : 0.0,
-        )
-        .toDouble();
+        : (top + bottom - box.size.height) / 2;
+    final maxOffset = next == null
+        ? 0.0
+        : (contentHeight - viewport).clamp(
+            0.0,
+            _pageContentHeight(widget.page),
+          );
+    final minOffset = previous == null ? 0.0 : -_pageContentHeight(previous);
+    final adjusted = desired.clamp(minOffset, maxOffset).toDouble();
     if (adjusted == _scrollVisualOffset) return;
     setState(() {
       _scrollVisualOffset = adjusted;
-      if (adjusted == 0) _resetScrollPreview();
+      if (adjusted == 0) {
+        _resetScrollPreview();
+      } else {
+        _scrollPreviewForward = adjusted > 0;
+        _scrollPreviewPage = adjusted > 0 ? next : previous;
+        _scrollSecondaryPreviewPage = adjusted > 0
+            ? secondary
+            : sameChapter(widget.previousPreviousPage);
+      }
     });
   }
 

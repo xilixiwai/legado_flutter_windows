@@ -144,7 +144,7 @@ void main() {
     }
   });
 
-  testWidgets('滚动后目标仍可见时保持偏移，仅重绘目标', (tester) async {
+  testWidgets('滚动后可见引用仍按完整范围居中，清除仅移除高亮', (tester) async {
     await open(tester, style: PageFlipStyle.scroll);
     await scroll(tester, 60);
     final offset = painter(tester).offset as double;
@@ -152,12 +152,17 @@ void main() {
     final before = await pixels(tester);
     highlight.value = 'chapter.xhtml#middle';
     await tester.pump();
-    expect(painter(tester).offset, offset);
-    expect(await pixels(tester), isNot(orderedEquals(before)));
+    await tester.pump();
+    expect(painter(tester).offset, -10);
+    expect(painter(tester).searchKeyword, '文');
+    final centered = await pixels(tester);
+    expect(centered, isNot(orderedEquals(before)));
     highlight.value = null;
     await tester.pump();
-    expect(painter(tester).offset, offset);
-    expect(await pixels(tester), orderedEquals(before));
+    expect(painter(tester).offset, -10);
+    final cleared = await pixels(tester);
+    expect(pixel(centered, 150), isNot(pixel(cleared, 150)));
+    expect(pixel(centered, 70), pixel(cleared, 70));
   });
 
   testWidgets('当前页目标被裁出上边界时恢复可见', (tester) async {
@@ -166,20 +171,22 @@ void main() {
     expect(painter(tester).offset, greaterThan(20));
     highlight.value = 'chapter.xhtml#top';
     await tester.pump();
-    expect(painter(tester).offset, 0);
-    expect(pixel(await pixels(tester), 30), isNot([255, 255, 255, 255]));
+    await tester.pump();
+    expect(painter(tester).offset, -110);
+    expect(pixel(await pixels(tester), 150), isNot([255, 255, 255, 255]));
   });
 
-  testWidgets('当前页目标被裁出下边界时仅调整到可见范围', (tester) async {
+  testWidgets('当前页目标被裁出下边界时居中且沿用页几何', (tester) async {
     await open(tester, style: PageFlipStyle.scroll);
     await scroll(tester, -100);
     final oldOffset = painter(tester).offset as double;
     expect(oldOffset, lessThan(0));
     highlight.value = 'chapter.xhtml#bottom';
     await tester.pump();
+    await tester.pump();
     final offset = painter(tester).offset as double;
     expect(offset, greaterThan(oldOffset));
-    expect(offset, lessThanOrEqualTo(0));
+    expect(offset, 90);
     expect(220 - offset, greaterThanOrEqualTo(0));
     expect(260 - offset, lessThanOrEqualTo(300));
   });

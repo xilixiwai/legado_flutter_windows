@@ -33,6 +33,29 @@ class ChapterInfo {
   });
 }
 
+/// 一次 EPUB 全文搜索持有的原始缓存文本；不跨查询、书籍或资料库复用。
+/// 章节仍使用缓存的 UTF-16 坐标，清洗、替换和可见文本映射由调用方处理。
+class EpubSearchSnapshot {
+  final String _content;
+
+  const EpubSearchSnapshot._(this._content);
+
+  String readChapter(ChapterInfo chapter) {
+    try {
+      final start = chapter.startByte;
+      if (start >= _content.length) return '';
+      final end = chapter.endByte > _content.length
+          ? _content.length
+          : chapter.endByte;
+      return _content.substring(start, end);
+    } catch (e) {
+      // 与原逐章读取保持相同的损坏坐标处理。
+      LogHelper.error('[EPUB] 读取章节失败: ${chapter.title}', error: e);
+      return '读取失败: $e';
+    }
+  }
+}
+
 class LocalBookReaderService {
   final AppDatabase _db;
   late final BookChapterDao _chapterDao;
@@ -43,6 +66,22 @@ class LocalBookReaderService {
   }
 
   bool _isEpub(String filePath) => filePath.toLowerCase().endsWith('.epub');
+
+  /// 仅搜索使用：每次查询校验并读取一次，不在 Service 中保留整本字符串。
+  /// 失败返回 null，让调用方沿用原逐章读取及错误处理路径。
+  Future<EpubSearchSnapshot?> createEpubSearchSnapshot(Book book) async {
+    final filePath = _getFilePath(book.bookUrl);
+    if (!_isEpub(filePath)) return null;
+    final cacheFile = File(PathUtils.getEpubCachePath(book.bookUrl));
+    try {
+      if (!await File(filePath).exists()) return null;
+      await EpubParser.ensureCache(File(filePath), book.bookUrl);
+      return EpubSearchSnapshot._(await cacheFile.readAsString());
+    } catch (e) {
+      LogHelper.warning('[EPUB] 搜索快照读取失败，回退逐章读取', error: e);
+      return null;
+    }
+  }
 
   Future<List<ChapterInfo>> getChaptersFromDb(Book book) async {
     final dbChapters = await _chapterDao.getChaptersByBookUrl(book.bookUrl);

@@ -1,0 +1,8 @@
+{
+  "baseline": "8d58f3fe",
+  "candidate": {
+    "lib/ui/reader/read_page.dart": "8eb6a1b147b658a8f5cb5b6dfb9a0f45c08f47471e5c0e5e81877b33e6ddbba9",
+    "lib/model/local_book/local_book_reader_service.dart": "4441180ca23987a948110c19a43395ebfb776bd495bbb3cc08e61d163c66009c"
+  },
+  "note": "final per-chapter yield and malformed-offset compatibility; isolated exact ReadPage method, no UI"
+}

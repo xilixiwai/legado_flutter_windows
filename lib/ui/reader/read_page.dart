@@ -4605,6 +4605,10 @@ class _ReadPageState extends State<ReadPage> {
     var cacheHits = 0;
     var networkFetches = 0;
 
+    // 只在本次查询中持有一份 EPUB 原文；不缓存清洗结果或搜索命中。
+    EpubSearchSnapshot? epubSnapshot;
+    var epubSnapshotAttempted = false;
+
     const batchSize = 5; // 每批搜索 5 个章节
     for (var start = 0; start < chapterCount; start += batchSize) {
       if (isCancelled()) {
@@ -4663,11 +4667,27 @@ class _ReadPageState extends State<ReadPage> {
               if (content.isNotEmpty) networkFetches++;
             }
           } else {
-            content = await _readerService.readChapterContent(
-              widget.book,
-              _chapters[i],
-              silent: true,
-            );
+            if (_isLocalEpubBook && !epubSnapshotAttempted) {
+              epubSnapshotAttempted = true;
+              epubSnapshot = await _readerService.createEpubSearchSnapshot(
+                widget.book,
+              );
+              if (isCancelled()) {
+                onDone();
+                return;
+              }
+            }
+            content = epubSnapshot != null
+                ? epubSnapshot.readChapter(_chapters[i])
+                : await _readerService.readChapterContent(
+                    widget.book,
+                    _chapters[i],
+                    silent: true,
+                  );
+            if (epubSnapshot != null) {
+              // 快照读章不再等待 IO，每章让事件循环处理取消、输入和绘制。
+              await Future<void>.delayed(Duration.zero);
+            }
             if (isCancelled()) {
               onDone();
               return;

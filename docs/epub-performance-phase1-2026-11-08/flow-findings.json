@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-08",
+  "baseline": "8d58f3fe",
+  "version": "1.0.88+184",
+  "verification": {
+    "codeInspection": true,
+    "fourFrozenInputHashesRechecked": true,
+    "zipAndImageHeadersRechecked": true,
+    "newAutomatedRuntimeTests": false,
+    "guiMinutes": 0,
+    "productFilesWritten": false,
+    "userDataWritten": false,
+    "notes": "历史性能与故障实验没有在本子任务重跑；产品搜索实施由主流程负责。"
+  },
+  "resources": [
+    {"bookId":0,"epubBytes":608203,"entries":40,"uncompressedBytes":936872,"imageCount":7,"fontEntries":0,"allImagesRgbaEstimateBytes":10107784,"largestImage":[563,751],"inputSha256":"98fb6c011cb114a0dfd5910276322f4b982cca55490e05c333756832531d8799"},
+    {"bookId":1,"epubBytes":394089,"entries":79,"uncompressedBytes":739464,"imageCount":1,"fontEntries":0,"allImagesRgbaEstimateBytes":1920000,"largestImage":[600,800],"inputSha256":"8e91ab975669a625f69facebdb30fd2ed98b4379759e1e8823897785f27a2ab4"},
+    {"bookId":2,"epubBytes":4552833,"entries":79,"uncompressedBytes":5667190,"imageCount":50,"fontEntries":0,"allImagesRgbaEstimateBytes":275091352,"largestImage":[1536,2048],"inputSha256":"81c9d6c35799234d6b46ec8a6b155389772e79ce48257816ffe99fe15679bede"},
+    {"bookId":3,"epubBytes":16203740,"entries":361,"uncompressedBytes":22155300,"imageCount":335,"fontEntries":0,"allImagesRgbaEstimateBytes":898319836,"largestImage":[1536,2383],"inputSha256":"b72727592b772fe75730fa7d518bd65e0945854e1d6a637816d19454472b4021"}
+  ],
+  "resourceEstimateMeaning": "尺寸估算，非实测RSS/GPU内存/同时存活量，包含所有包内支持扩展名图片；w=min(sourceWidth,1600), h=round(sourceHeight*w/sourceWidth), bytes=w*h*4",
+  "findings": [
+    {"id":"EP01","priority":1,"area":"read/search/wordcount","status":"confirmed_code_and_historical_real_benchmark","locations":["lib/model/local_book/local_book_reader_service.dart:189","lib/model/local_book/local_book_reader_service.dart:216","lib/model/local_book/epub_parser.dart:61"],"issue":"每章校验并整本readAsString，图片目录每次递归枚举","candidate":"单次搜索局部快照","risk":"low_to_medium","measure":"逐书搜索中位数/P95、逻辑读取量、完整hit字段、RSS、取消"},
+    {"id":"EP02","priority":2,"area":"lifecycle/preview","status":"confirmed_code_and_historical_synthetic_probe","locations":["lib/ui/reader/read_page.dart:435","lib/ui/reader/read_page.dart:2044","lib/ui/reader/read_page.dart:2961"],"issue":"会话内边界预览保存整章内容及分页对象，无容量淘汰","candidate":"当前与相邻章窗口或小LRU","risk":"medium","measure":"实书连续跨章存活TextChar、RSS稳定值、反向命中与位置一致性"},
+    {"id":"EP03","priority":2,"area":"images/lifecycle","status":"confirmed_code_unmeasured_real_runtime","locations":["lib/ui/reader/read_page.dart:2031","lib/ui/reader/read_page.dart:2588","lib/ui/reader/read_page.dart:4060"],"issue":"retainExisting预览路径持续保留图片，复用预览跨章不执行普通图片淘汰","candidate":"按当前/相邻章节引用保留图像并dispose淘汰项","risk":"medium","measure":"实书连续滚动存活图片与实际解码像素、RSS/峰值、返向缺图回归"},
+    {"id":"EP04","priority":3,"area":"initialization","status":"confirmed_code","locations":["lib/ui/reader/read_page.dart:149","lib/ui/reader/read_page.dart:167"],"issue":"parse已返回fullContent，首开却重读刚生成全文","candidate":"复用result.fullContent","risk":"low","measure":"同隔离实书首次解析结束到预览返回耗时/内存及内容等值"},
+    {"id":"EP05","priority":4,"area":"images/first_display","status":"confirmed_code_unmeasured_real_runtime","locations":["lib/ui/reader/read_page.dart:1634","lib/ui/reader/read_page.dart:4071"],"issue":"整章图像解码完成后才正文显示，只有1600宽限制，无高度/总像素预算","candidate":"当前与相邻页资源准备，保留原几何","risk":"medium_to_high","measure":"图片密集章加载分段耗时、首次正文ready、存活像素与显示质量"},
+    {"id":"EP06","priority":5,"area":"initialization/pagination","status":"confirmed_architecture_not_proven_extreme_latency","locations":["lib/model/local_book/epub_parser.dart:103","lib/ui/reader/provider/chapter_provider.dart:382"],"issue":"首次全书转换；长章节同步分页和逐字对象数量随章长增加","candidate":"先真实最长章基准再评估增量化","risk":"high_if_engine_changed","measure":"最长真实章分页中位数/P95、峰值RSS、首屏ready、页首offset一致"},
+    {"id":"EP07","priority":6,"area":"cache_key_correctness","status":"confirmed_missing_key_runtime_reproduction_pending","locations":["lib/ui/reader/read_page.dart:1967","lib/ui/reader/read_page.dart:5126"],"issue":"boundaryPreviewKey缺fontFamily，字体改变未清该缓存","candidate":"增加字体身份或配置变更时失效","risk":"medium","measure":"预览字体A后换B跨章，逐页几何与新分页一致"},
+    {"id":"EP08","priority":7,"area":"parsing","status":"confirmed_repetition_benefit_unmeasured","locations":["lib/model/local_book/epub_parser.dart:549","lib/model/local_book/epub_parser.dart:671","lib/model/local_book/epub_parser.dart:1264","lib/model/local_book/epub_style_resolver.dart:111"],"issue":"多TOC范围重复UTF8解码/list查询；spine标题再解析DOM；共享CSS各文档重解析","candidate":"按parse生命周期缓存不可变准备项，保留CSS作用域","risk":"medium","measure":"多TOC单文档的解析次数和CPU占比"},
+    {"id":"EP09","priority":8,"area":"painting","status":"confirmed_repeated_layout_frame_impact_unmeasured","locations":["lib/ui/reader/painter/text_page_painter.dart:316","lib/ui/reader/painter/text_page_painter.dart:593","lib/ui/reader/read_view.dart:1523"],"issue":"逐字符TextPainter每次绘制layout；动画每帧画前后页","candidate":"先Profile/Release帧测量，再评估小容量页绘制缓存","risk":"high_geometry_regression","measure":"build/raster P95、像素/选区/链接/搜索位置一致"},
+    {"id":"EP10","priority":0,"area":"private_scope","status":"historically_reproduced_current_code_present_not_rerun","locations":["lib/ui/reader/read_page.dart:141","lib/utils/path_utils.dart:8"],"issue":"compute worker未继承private静态作用域，首开缓存可落公共目录","candidate":"独立资料库归属修复，不在搜索性能提交扩展","risk":"medium","measure":"隔离private开书路径及迟到任务归属"},
+    {"id":"EP11","priority":5,"area":"cache_integrity","status":"historically_reproduced_current_code_present_not_rerun","locations":["lib/model/local_book/epub_parser.dart:47"],"issue":"空/截短缓存仍可能判有效，资源仅按数量确认","candidate":"先决定可验证指纹及原子写策略","risk":"medium","measure":"隔离故障缓存恢复，不操作真实缓存"},
+    {"id":"EP12","priority":5,"area":"first_chapter_quality","status":"code_risk_not_reproduced","locations":["lib/ui/reader/read_page.dart:169","lib/ui/reader/read_page.dart:968","lib/ui/reader/read_page.dart:984"],"issue":"首开只取102400带marker码元且未赋_currentContent，EPUB无后台补全","candidate":"真实长首章隔离复现后独立修复","risk":"medium","measure":"首章所有可见文字、重排及TTS与重开一致"}
+  ],
+  "alreadyPresent": ["每次parse按文档缓存DOM和resolver","节点computedStyle缓存及CSS加载限额","same-key预览Future合并","普通读章generation过时结果保护","图片按路径去重与codec释放","普通切章淘汰非当前图且dispose时逐图释放","章内翻页复用pages","180ms窗口重排防抖","字符测量缓存与样式段二分","共享字符/图片几何与搜索区间高亮","阅读器退出取消任务/撤监听/释放动画"]
+}

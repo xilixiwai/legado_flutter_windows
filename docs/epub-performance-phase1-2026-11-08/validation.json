@@ -1,0 +1,163 @@
+{
+  "version": "1.0.89+185",
+  "focusedPassed": 9,
+  "relatedPassed": 26,
+  "fullPassed": 1491,
+  "fullSkipped": 20,
+  "strictAnalyzeIssues": 0,
+  "searchWarmBooks": 4,
+  "queriesPerBook": 9,
+  "rounds": 7,
+  "timedWarmSearches": 504,
+  "firstQueryProcesses": 24,
+  "pipelineChapters": 129,
+  "pipelinePages": 2068,
+  "pipelineEquality": true,
+  "modelGuiMinutes": 0,
+  "realReaderLaunched": false,
+  "userManualAcceptance": "pending",
+  "testCwd": "build/epub-phase1-20261108/workspace",
+  "nativeOverlayEnv": "LEGADO_NATIVE_OVERLAY_EXE",
+  "tempProbesRemovedBeforeFullSuite": true,
+  "commands": {
+    "focused-final": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/local_book/epub_search_snapshot_test.dart",
+        "test/reader/epub_search_snapshot_test.dart",
+        "test/config/app_version_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 7.9432151317596436
+    },
+    "related-final": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/reader/word_wrap_test.dart",
+        "test/model/text_search_service_test.dart",
+        "test/reader/epub_link_feedback_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 12.493581056594849
+    },
+    "analyze-final": {
+      "command": [
+        "D:/flutter/bin/dart.bat",
+        "analyze",
+        "--fatal-infos",
+        "lib",
+        "test/local_book/epub_search_snapshot_test.dart",
+        "test/reader/epub_search_snapshot_test.dart"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 22.74567198753357
+    },
+    "full-final": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 63.08684706687927
+    },
+    "pipeline": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/phase_pipeline_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 44.27028775215149
+    },
+    "search-release-warm": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/phase_search_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\workspace",
+      "exitCode": 0,
+      "seconds": 231.65011286735535
+    },
+    "build-release": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "build",
+        "windows",
+        "--release",
+        "--no-pub"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows",
+      "exitCode": 0,
+      "seconds": 62.850788831710815
+    }
+  },
+  "build": {
+    "target": "build/windows/x64/runner/Release/legado_windows.exe",
+    "version": {
+      "fileVersion": "1.0.89+185",
+      "productVersion": "1.0.89+185",
+      "bytes": 167936,
+      "modified": "2026-11-08T14:37:29.9928552+08:00"
+    },
+    "changedRuntimeFiles": [
+      "data\\app.so",
+      "legado_windows.exe"
+    ],
+    "exeSha256": "16059c810cbc6c67df399080acb85a18069a5db649217a09100402de6b377e2a",
+    "appSoSha256": "40ced2bc16d1f8b6b82cdfb839ffe0d4d98ff8652b11612ed5f30742e1fe92a8",
+    "batSha256": "21980429c6786c2799dd14c88e0acc7553fcdfa97285904afeb33909d3bdce90"
+  },
+  "protection": {
+    "fileCount": 417,
+    "changed": [],
+    "originals": [
+      {
+        "bookId": 0,
+        "originalsUnchanged": true,
+        "isolatedInputUnchanged": true
+      },
+      {
+        "bookId": 1,
+        "originalsUnchanged": true,
+        "isolatedInputUnchanged": true
+      },
+      {
+        "bookId": 2,
+        "originalsUnchanged": true,
+        "isolatedInputUnchanged": true
+      },
+      {
+        "bookId": 3,
+        "originalsUnchanged": true,
+        "isolatedInputUnchanged": true
+      }
+    ],
+    "newUserPdfUnchanged": true,
+    "guiMinutes": 0,
+    "distUnchanged": true,
+    "batUnchanged": true
+  }
+}

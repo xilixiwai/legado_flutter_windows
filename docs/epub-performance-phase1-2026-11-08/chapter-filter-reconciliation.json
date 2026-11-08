@@ -1,0 +1,369 @@
+[
+  {
+    "bookId": 0,
+    "chapterCount": 26,
+    "originalSearchEligibleChapters": 26,
+    "excludedChapterIndices": [],
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "historicalRawSelectionCount": 2228,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 2228,
+        "observedBothVariantsCount": 2228,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "historicalRawSelectionCount": 6540,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 6540,
+        "observedBothVariantsCount": 6540,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "虽然一部分信息似乎并没多",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "本书纸版由浙江人",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "proper_name",
+        "keyword": "舍恩伯格",
+        "historicalRawSelectionCount": 4,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 4,
+        "observedBothVariantsCount": 4,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "english",
+        "keyword": "and",
+        "historicalRawSelectionCount": 139,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 139,
+        "observedBothVariantsCount": 139,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "number",
+        "keyword": "2011",
+        "historicalRawSelectionCount": 65,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 65,
+        "observedBothVariantsCount": 65,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "mixed",
+        "keyword": "个人动因VS",
+        "historicalRawSelectionCount": 2,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 2,
+        "observedBothVariantsCount": 2,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "historicalRawSelectionCount": 0,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 0,
+        "observedBothVariantsCount": 0,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      }
+    ]
+  },
+  {
+    "bookId": 1,
+    "chapterCount": 70,
+    "originalSearchEligibleChapters": 60,
+    "excludedChapterIndices": [
+      3,
+      7,
+      13,
+      22,
+      29,
+      35,
+      43,
+      50,
+      56,
+      62
+    ],
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "historicalRawSelectionCount": 58,
+        "excludedByOriginalChapterFilter": 8,
+        "expectedOriginalReadPageCount": 50,
+        "observedBothVariantsCount": 50,
+        "excludedContextsAbsentFromEligibleChapters": 8
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "historicalRawSelectionCount": 6540,
+        "excludedByOriginalChapterFilter": 664,
+        "expectedOriginalReadPageCount": 5876,
+        "observedBothVariantsCount": 5876,
+        "excludedContextsAbsentFromEligibleChapters": 664
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "就意味着需要约束自己的想",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "是不是要想口罩的",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "proper_name",
+        "keyword": "托马斯",
+        "historicalRawSelectionCount": 6,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 6,
+        "observedBothVariantsCount": 6,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "english",
+        "keyword": "https",
+        "historicalRawSelectionCount": 173,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 173,
+        "observedBothVariantsCount": 173,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "number",
+        "keyword": "2020",
+        "historicalRawSelectionCount": 88,
+        "excludedByOriginalChapterFilter": 4,
+        "expectedOriginalReadPageCount": 84,
+        "observedBothVariantsCount": 84,
+        "excludedContextsAbsentFromEligibleChapters": 4
+      },
+      {
+        "category": "mixed",
+        "keyword": "开发流行React",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "historicalRawSelectionCount": 0,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 0,
+        "observedBothVariantsCount": 0,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      }
+    ]
+  },
+  {
+    "bookId": 2,
+    "chapterCount": 19,
+    "originalSearchEligibleChapters": 19,
+    "excludedChapterIndices": [],
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "historicalRawSelectionCount": 118,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 118,
+        "observedBothVariantsCount": 118,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "historicalRawSelectionCount": 7561,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 7561,
+        "observedBothVariantsCount": 7561,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "而这偏偏又是要同时在杂货",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "企业在遭遇某种形",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "proper_name",
+        "keyword": "克莱顿",
+        "historicalRawSelectionCount": 13,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 13,
+        "observedBothVariantsCount": 13,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "english",
+        "keyword": "IBM",
+        "historicalRawSelectionCount": 71,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 71,
+        "observedBothVariantsCount": 71,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "number",
+        "keyword": "1995",
+        "historicalRawSelectionCount": 28,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 28,
+        "observedBothVariantsCount": 28,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "mixed",
+        "keyword": "IBM公司主导",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "historicalRawSelectionCount": 0,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 0,
+        "observedBothVariantsCount": 0,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      }
+    ]
+  },
+  {
+    "bookId": 3,
+    "chapterCount": 14,
+    "originalSearchEligibleChapters": 14,
+    "excludedChapterIndices": [],
+    "queries": [
+      {
+        "category": "cjk_short",
+        "keyword": "数据",
+        "historicalRawSelectionCount": 684,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 684,
+        "observedBothVariantsCount": 684,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "cjk_dense",
+        "keyword": "的",
+        "historicalRawSelectionCount": 3877,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 3877,
+        "observedBothVariantsCount": 3877,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "cjk_long",
+        "keyword": "重点从画面内容设计的连贯",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "rare_literal",
+        "keyword": "在职场创新中的关",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "proper_name",
+        "keyword": "龚超",
+        "historicalRawSelectionCount": 0,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 0,
+        "observedBothVariantsCount": 0,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "english",
+        "keyword": "AIGC",
+        "historicalRawSelectionCount": 303,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 303,
+        "observedBothVariantsCount": 303,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "number",
+        "keyword": "2025",
+        "historicalRawSelectionCount": 6,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 6,
+        "observedBothVariantsCount": 6,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "mixed",
+        "keyword": "sharebooks4",
+        "historicalRawSelectionCount": 1,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 1,
+        "observedBothVariantsCount": 1,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "historicalRawSelectionCount": 0,
+        "excludedByOriginalChapterFilter": 0,
+        "expectedOriginalReadPageCount": 0,
+        "observedBothVariantsCount": 0,
+        "excludedContextsAbsentFromEligibleChapters": 0
+      }
+    ]
+  }
+]

@@ -1,0 +1,59 @@
+{
+  "productCommit": "b0f3333cfbb7922b2fab2ad9c269796a05f8b01a",
+  "version": "1.0.89+185",
+  "sourceUnchanged": true,
+  "sourceEpubSha256": "bacb8736d5f12cda0ff77cfc759c4cdaadbda21294432609ffbbd92400eaaeba",
+  "protectedFiles": 417,
+  "protectedChanged": [],
+  "originalNewEpubUnchanged": true,
+  "guiMinutes": 0,
+  "searchRounds": 3,
+  "queries": 3,
+  "warmupInvocations": 6,
+  "timedInvocations": 18,
+  "fullResultsEqual": true,
+  "searchTests": {
+    "command": [
+      "D:/flutter/bin/flutter.bat",
+      "test",
+      "--no-pub",
+      "test/phase_search_test.dart",
+      "--reporter",
+      "expanded"
+    ],
+    "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\supplement\\workspace",
+    "exitCode": 0,
+    "seconds": 1451.9140188694
+  },
+  "pipelineTest": {
+    "command": [
+      "D:/flutter/bin/flutter.bat",
+      "test",
+      "--no-pub",
+      "test/large_pipeline_test.dart",
+      "--reporter",
+      "expanded"
+    ],
+    "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\supplement\\workspace",
+    "exitCode": 0,
+    "seconds": 11.284469604492188
+  },
+  "interference": {
+    "description": "Premature extra flutter test command failed before component execution because sqlite3.dll was locked; all measurements retained. Not a dedicated machine benchmark.",
+    "failedCommand": {
+      "command": [
+        "D:/flutter/bin/flutter.bat",
+        "test",
+        "--no-pub",
+        "test/large_pipeline_test.dart",
+        "--reporter",
+        "expanded"
+      ],
+      "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\epub-phase1-20261108\\supplement\\workspace",
+      "exitCode": 1,
+      "seconds": 1.8391358852386475
+    }
+  },
+  "fullSuite": "Original product 1491 passed / 20 skipped, not repeated for documentation-only supplement",
+  "remoteProductPush": "Original one normal push succeeded; no second push for late supplemental documentation"
+}

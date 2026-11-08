@@ -1,0 +1,279 @@
+[
+  {
+    "bookId": 4,
+    "chapterCount": 474,
+    "cacheBytes": 60795428,
+    "cacheCharsUtf16": 41273884,
+    "imageCount": 44,
+    "perQuery": [
+      {
+        "category": "frequent_proper_name",
+        "keyword": "陈平安",
+        "selectionCountCaseInsensitive": 48415,
+        "hits": 48414,
+        "fullHitSha256": "eef69afebf1262279ee5f555276f6830384c9b205756bb3c170e85fb03ec2889",
+        "current": {
+          "n": 3,
+          "ms": [
+            100472.019,
+            101320.085,
+            101195.056
+          ],
+          "medianMs": 101195.056,
+          "p95Ms": 101320.085
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            17699.927,
+            19046.365,
+            18580.418
+          ],
+          "medianMs": 18580.418,
+          "p95Ms": 19046.365
+        }
+      },
+      {
+        "category": "longest_chapter_phrase",
+        "keyword": "浩然天下那些个剑心崩坏的先天",
+        "selectionCountCaseInsensitive": 1,
+        "hits": 1,
+        "fullHitSha256": "b857115ac7995b3d4114c469f0e1bc87fe53f9d4bb9db9a6fddd45b501bb834f",
+        "current": {
+          "n": 3,
+          "ms": [
+            102279.09,
+            101255.728,
+            100895.363
+          ],
+          "medianMs": 101255.728,
+          "p95Ms": 102279.09
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            17330.499,
+            19200.142,
+            18682.456
+          ],
+          "medianMs": 18682.456,
+          "p95Ms": 19200.142
+        }
+      },
+      {
+        "category": "absent",
+        "keyword": "QAZ不存在_7f19b0",
+        "selectionCountCaseInsensitive": 0,
+        "hits": 0,
+        "fullHitSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "current": {
+          "n": 3,
+          "ms": [
+            101460.991,
+            100948.788,
+            100914.194
+          ],
+          "medianMs": 100948.788,
+          "p95Ms": 101460.991
+        },
+        "snapshot": {
+          "n": 3,
+          "ms": [
+            18879.011,
+            18755.339,
+            19084.132
+          ],
+          "medianMs": 18879.011,
+          "p95Ms": 19084.132
+        }
+      }
+    ],
+    "batteryCurrent": {
+      "n": 3,
+      "ms": [
+        304212.1,
+        303524.601,
+        303004.613
+      ],
+      "medianMs": 303524.601,
+      "p95Ms": 304212.1
+    },
+    "batterySnapshot": {
+      "n": 3,
+      "ms": [
+        53909.437,
+        57001.846,
+        56347.005999999994
+      ],
+      "medianMs": 56347.005999999994,
+      "p95Ms": 57001.846
+    },
+    "executionOrder": [
+      {
+        "round": 0,
+        "query": 0,
+        "variant": "current",
+        "rssBefore": 427581440,
+        "rssAfter": 480788480,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 286.444
+      },
+      {
+        "round": 0,
+        "query": 0,
+        "variant": "snapshot",
+        "rssBefore": 481460224,
+        "rssAfter": 363687936,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 151.775
+      },
+      {
+        "round": 0,
+        "query": 1,
+        "variant": "snapshot",
+        "rssBefore": 363687936,
+        "rssAfter": 407826432,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 150.916
+      },
+      {
+        "round": 0,
+        "query": 1,
+        "variant": "current",
+        "rssBefore": 407826432,
+        "rssAfter": 427384832,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 282.461
+      },
+      {
+        "round": 0,
+        "query": 2,
+        "variant": "current",
+        "rssBefore": 427384832,
+        "rssAfter": 427859968,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 275.271
+      },
+      {
+        "round": 0,
+        "query": 2,
+        "variant": "snapshot",
+        "rssBefore": 427859968,
+        "rssAfter": 381726720,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 159.056
+      },
+      {
+        "round": 1,
+        "query": 1,
+        "variant": "current",
+        "rssBefore": 381726720,
+        "rssAfter": 427548672,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 270.443
+      },
+      {
+        "round": 1,
+        "query": 1,
+        "variant": "snapshot",
+        "rssBefore": 427548672,
+        "rssAfter": 399527936,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 160.354
+      },
+      {
+        "round": 1,
+        "query": 2,
+        "variant": "snapshot",
+        "rssBefore": 399527936,
+        "rssAfter": 399560704,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 159.675
+      },
+      {
+        "round": 1,
+        "query": 2,
+        "variant": "current",
+        "rssBefore": 399560704,
+        "rssAfter": 427855872,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 289.722
+      },
+      {
+        "round": 1,
+        "query": 0,
+        "variant": "snapshot",
+        "rssBefore": 427855872,
+        "rssAfter": 428990464,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 155.45
+      },
+      {
+        "round": 1,
+        "query": 0,
+        "variant": "current",
+        "rssBefore": 428990464,
+        "rssAfter": 492376064,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 291.338
+      },
+      {
+        "round": 2,
+        "query": 2,
+        "variant": "current",
+        "rssBefore": 492376064,
+        "rssAfter": 438579200,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 267.996
+      },
+      {
+        "round": 2,
+        "query": 2,
+        "variant": "snapshot",
+        "rssBefore": 438579200,
+        "rssAfter": 398032896,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 155.841
+      },
+      {
+        "round": 2,
+        "query": 0,
+        "variant": "current",
+        "rssBefore": 398032896,
+        "rssAfter": 480792576,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 268.079
+      },
+      {
+        "round": 2,
+        "query": 0,
+        "variant": "snapshot",
+        "rssBefore": 480792576,
+        "rssAfter": 362516480,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 144.541
+      },
+      {
+        "round": 2,
+        "query": 1,
+        "variant": "snapshot",
+        "rssBefore": 362516480,
+        "rssAfter": 406962176,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 154.629
+      },
+      {
+        "round": 2,
+        "query": 1,
+        "variant": "current",
+        "rssBefore": 406962176,
+        "rssAfter": 359403520,
+        "maxRss": 714416128,
+        "maxEventLoopGapMs": 280.686
+      }
+    ],
+    "resultEquality": "All seven fields and order compared in warmup; SHA256 compared after every timed search",
+    "rssEnd": 359763968,
+    "maxRss": 714416128
+  }
+]

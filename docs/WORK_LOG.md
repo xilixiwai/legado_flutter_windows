@@ -632,6 +632,12 @@ void dispose() {
 
 ## 交付记录
 
+### 第二阶段推送与备份终态（2026-11-08，无版本号）
+
+产品提交 `ba1a623738210f3a0da241159ddcfa1c7fdd7d19`，版本/EXE均1.0.90+186。本轮唯一一次普通推送在源码字节一致的隔离副本执行原pre-push，严格分析通过；flutter test准备sqlite3原生资源时下载DLL的SHA256不匹配，测试尚未启动，钩子中止，未重复推送或绕过校验。期望858141a2…，实际bef140a1…；主目录和推送副本pubspec.lock相同，不能归咎本轮依赖升级。只读查询远端master仍 `b0f3333cfbb7922b2fab2ad9c269796a05f8b01a`。此前独立全量1506/20、严格分析0、Release构建均通过。第一次自动审批超时发生在命令执行前，允许的一次审批重试后才实际发起推送，不算第二次git push。
+
+本地产品和本终态文档均保留；完整历史备份 `build/reader-phase2-20261108/reader-phase2-delivery-full.bundle` 的恢复HEAD/fsck/hash及最终本地HEAD见 `evidence/git-delivery.json`，原产品Bundle也保留。421保护文件再次一致，GUI=0。若后续获准再推送，先查明原生下载校验失败原因，再正常执行钩子；不得禁用hash检查或直接--no-verify。此处记录远端未完成，不称远程已交付。
+
 ### 1.0.90+186 — 阅读器第二阶段（2026-11-08）
 
 按用户最新第二阶段授权顺序处理EPUB参考目标、预览资源、TXT、在线及跨格式作用域；保留第一阶段搜索快照。主报告与逐书原始指标见 `READER_PHASE2_2026-11-08.md`、`reader-phase2-2026-11-08/`。真实高亮与像素、六组几何不变、五书预览资源、四份真实内容派生TXT、三在线场景、真实compute私密路径均独立验证。1506/20，lib与全部变更tests严格分析0；错误夹具和红测不覆盖，未降低断言。GUI=0，Release按原BAT目标构建但不启动真实应用，不更新dist、不改缓存格式、不重建真实旧书。全部Git/单次推送/Bundle恢复fsck、EXE与保护哈希终态见 `build/reader-phase2-20261108/evidence/git-delivery.json`。

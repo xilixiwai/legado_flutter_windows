@@ -148,6 +148,8 @@ TXT 按章字节读取 ─┼→ ReadPage._prepareChapterContent
 
 历史搜索数据保持分开：原合成12000段、99.9917%重复、单词“搜索标记”的74.3%仅内部算法对照；四书审计37.7/60.2/30.6/21.9%与产品第一阶段34.2/54.7/29.0/19.0%是不同条件；剑来303.525→56.347秒是另一冻结三词三轮组件组。本轮均未重复，也不称GUI收益。
 
+产品提交 `ba1a6237`。唯一一次正常推送在原pre-push中止：严格分析通过，但准备sqlite3原生DLL时下载SHA256不符，测试尚未开始；主目录与推送副本锁文件相同。此前完整测试1506/20及Release构建成功仍成立。没有重试或跳过钩子；随后只读核对远端master仍 `b0f3333c`。本地结果已保留，**远端尚未交付**。最终完整历史Bundle为 `build/reader-phase2-20261108/reader-phase2-delivery-full.bundle`，包含本终态文档，恢复/HEAD/fsck验证结果见下述证据。
+
 Release、Git、远端和完整历史Bundle恢复证据在 `build/reader-phase2-20261108/evidence/git-delivery.json`；EXE版本/hash及变化白名单在 `runtime-after.json`。原运行文件备份在同目录上级 `backup/runtime/`。构建目标仍是根BAT的 `build/windows/x64/runner/Release/legado_windows.exe`。正式dist不更新，BAT内容/目标、真实书籍/数据库/缓存/偏好用前后哈希核验，具体保护数量和结果见交付证据。
 
 代码检查、离屏像素/组件测试、Release构建不等于真人窗口验收。本轮未启动实际阅读器。用户最小验收：用隔离书籍点击上述正常与异常参考，确认编号及整条文献；快速返回并连续前后跨章，确认图片；用新导入无标题UTF-8/UTF-16文本检查章缝；在隔离私密库首次导入EPUB确认缓存归属。不要为了验收强制重建真实旧缓存。

@@ -10,6 +10,7 @@ import '../utils/logger.dart';
 
 class ReadConfigProvider extends ChangeNotifier {
   static const _keyNightMode = 'night_mode';
+  static const _keyAppDarkMode = 'app_dark_mode';
   static const _keyAppVisualProfile = 'app_visual_profile';
   static const _keyUseGlobalConfig = 'use_global_config';
   static const _keyFontSize = 'config_font_size';
@@ -38,6 +39,7 @@ class ReadConfigProvider extends ChangeNotifier {
 
   bool _isDisposed = false;
   bool _isNightMode = false;
+  bool _isAppDarkMode = false;
   AppVisualProfile _appVisualProfile = AppTheme.defaultProfile;
   bool _useGlobalConfig = true;
   ReadConfig _globalConfig = const ReadConfig();
@@ -49,6 +51,7 @@ class ReadConfigProvider extends ChangeNotifier {
   int _mangaAutoPageInterval = MangaDefaults.autoPageInterval;
 
   bool get isNightMode => _isNightMode;
+  bool get isAppDarkMode => _isAppDarkMode;
   AppVisualProfile get appVisualProfile => _appVisualProfile;
   bool get useGlobalConfig => _useGlobalConfig;
   ReadConfig get globalConfig => _globalConfig;
@@ -118,6 +121,8 @@ class ReadConfigProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       _isNightMode = prefs.getBool(_keyNightMode) ?? false;
+      // 旧用户保留原外壳显示；只读加载不迁移、也不覆盖已有正文偏好。
+      _isAppDarkMode = prefs.getBool(_keyAppDarkMode) ?? _isNightMode;
       _appVisualProfile = _parseAppVisualProfile(
         prefs.getString(_keyAppVisualProfile),
       );
@@ -202,6 +207,7 @@ class ReadConfigProvider extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_keyNightMode, _isNightMode);
+      await prefs.setBool(_keyAppDarkMode, _isAppDarkMode);
       await prefs.setString(_keyAppVisualProfile, _appVisualProfile.name);
       await prefs.setBool(_keyUseGlobalConfig, _useGlobalConfig);
       await prefs.setDouble(_keyFontSize, _globalConfig.fontSize);
@@ -274,7 +280,15 @@ class ReadConfigProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 切换夜间模式
+  /// 外壳明暗独立于正文；正文夜间开关仍使用历史 night_mode。
+  Future<void> setAppDarkMode(bool value) async {
+    if (_isAppDarkMode == value) return;
+    _isAppDarkMode = value;
+    await _save();
+    notifyListeners();
+  }
+
+  /// 切换正文夜间模式
   Future<void> toggleNightMode() async {
     _isNightMode = !_isNightMode;
     _globalConfig = _globalConfig.copyWith(showNightModeColors: _isNightMode);
@@ -282,7 +296,7 @@ class ReadConfigProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 设置夜间模式（供阅读器内部调用，保持一致）
+  /// 设置正文夜间模式，不改变应用外壳。
   Future<void> setNightMode(bool value) async {
     if (_isNightMode == value) return;
     _isNightMode = value;

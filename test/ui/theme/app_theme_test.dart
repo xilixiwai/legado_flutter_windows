@@ -3,15 +3,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 
 void main() {
-  test('默认视觉配置保持现有蓝色主题输出', () {
+  test('静水书房浅深色使用明确的语义颜色与共同密度', () {
     final theme = AppTheme.light();
-    final previousScheme = ColorScheme.fromSeed(
-      seedColor: Colors.blue,
-      brightness: Brightness.light,
-    );
-
-    expect(theme.colorScheme.primary, previousScheme.primary);
+    expect(theme.colorScheme.primary, const Color(0xFF2457D4));
+    expect(theme.scaffoldBackgroundColor, const Color(0xFFF1F0ED));
+    expect(AppTheme.dark().scaffoldBackgroundColor, const Color(0xFF141319));
+    expect(AppTheme.dark().colorScheme.onPrimary, const Color(0xFF142346));
     expect(theme.useMaterial3, isTrue);
+  });
+
+  test('主要文字、交互文字和焦点边界在两套主题中均可辨', () {
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return x > y ? (x + .05) / (y + .05) : (y + .05) / (x + .05);
+    }
+
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      final c = theme.colorScheme;
+      for (final bg in [
+        theme.scaffoldBackgroundColor,
+        c.surface,
+        c.surfaceContainerHighest,
+        c.secondaryContainer,
+      ]) {
+        expect(contrast(c.onSurface, bg), greaterThanOrEqualTo(4.5));
+        expect(contrast(c.onSurfaceVariant, bg), greaterThanOrEqualTo(4.5));
+        expect(contrast(c.primary, bg), greaterThanOrEqualTo(3));
+      }
+      expect(contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
+      expect(contrast(c.outline, c.surface), greaterThanOrEqualTo(3));
+      expect(theme.cardTheme.elevation, 0);
+      expect(theme.dialogTheme.backgroundColor, c.surface);
+    }
   });
 
   test('三套候选配置均提供克制的布局令牌', () {

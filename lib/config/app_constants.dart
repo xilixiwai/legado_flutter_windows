@@ -46,6 +46,7 @@ class AppFontSize {
   static const double bodyLarge = 15.0;
   static const double title = 16.0;
   static const double titleLarge = 18.0;
+  static const double pageTitle = 20.0;
   static const double headline = 24.0;
 
   /// 阅读器字号滑块范围
@@ -58,6 +59,7 @@ class AppRadius {
   AppRadius._();
 
   static const double sm = 4.0;
+  static const double control = 6.0;
   static const double md = 8.0;
   static const double lg = 12.0;
   static const double pill = 20.0;

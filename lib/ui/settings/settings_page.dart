@@ -68,10 +68,10 @@ class _SettingsPageState extends State<SettingsPage> {
               SwitchListTile(
                 secondary: const Icon(AppIcons.darkMode),
                 title: const Text('深色模式'),
-                subtitle: const Text('应用界面和正文阅读使用深色配色'),
-                value: readConfig.isNightMode,
+                subtitle: const Text('仅改变应用外壳；正文纸色和背景图独立设置'),
+                value: readConfig.isAppDarkMode,
                 onChanged: (value) =>
-                    context.read<ReadConfigProvider>().setNightMode(value),
+                    context.read<ReadConfigProvider>().setAppDarkMode(value),
               ),
             ],
           ),

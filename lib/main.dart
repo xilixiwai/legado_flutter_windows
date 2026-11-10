@@ -497,7 +497,7 @@ class _LegadoAppState extends State<LegadoApp> {
             ],
             theme: AppTheme.light(profile: configProvider.appVisualProfile),
             darkTheme: AppTheme.dark(profile: configProvider.appVisualProfile),
-            themeMode: configProvider.isNightMode
+            themeMode: configProvider.isAppDarkMode
                 ? ThemeMode.dark
                 : ThemeMode.light,
             home: const MainPage(),
@@ -696,7 +696,7 @@ class _MainPageState extends State<MainPage> {
   Widget _buildBookshelfSearchBar() {
     final layout = AppTheme.layoutOf(context);
     return Padding(
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.symmetric(horizontal: layout.pagePadding, vertical: 8),
       child: TextField(
         controller: _searchController,
         decoration: InputDecoration(

@@ -3212,6 +3212,7 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   Widget _buildTopBar() {
+    final colors = Theme.of(context).colorScheme;
     return Positioned(
       top: 0,
       left: 0,
@@ -3224,10 +3225,10 @@ class _ReadPageState extends State<ReadPage> {
           bottom: 8,
         ),
         decoration: BoxDecoration(
-          color: Colors.black87,
+          color: colors.surface,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.3),
+              color: Colors.black.withValues(alpha: 0.08),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -3236,7 +3237,7 @@ class _ReadPageState extends State<ReadPage> {
         child: Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              icon: Icon(Icons.arrow_back, color: colors.onSurface),
               tooltip: '返回书架',
               onPressed: _exitReader,
             ),
@@ -3244,8 +3245,8 @@ class _ReadPageState extends State<ReadPage> {
             Expanded(
               child: Text(
                 widget.book.name,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: colors.onSurface,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -3255,12 +3256,12 @@ class _ReadPageState extends State<ReadPage> {
             ),
             if (widget.source != null) ...[
               IconButton(
-                icon: const Icon(Icons.refresh, color: Colors.white),
+                icon: Icon(Icons.refresh, color: colors.onSurface),
                 tooltip: '刷新正文',
                 onPressed: _refreshCurrentChapter,
               ),
               IconButton(
-                icon: const Icon(Icons.download, color: Colors.white),
+                icon: Icon(Icons.download, color: colors.onSurface),
                 tooltip: '批量缓存',
                 onPressed: _showBatchCacheDialog,
               ),
@@ -3270,7 +3271,7 @@ class _ReadPageState extends State<ReadPage> {
                 _bookmarkCtl.isCurrentPageBookmarked
                     ? Icons.bookmark
                     : Icons.bookmark_border,
-                color: Colors.white,
+                color: colors.onSurface,
               ),
               tooltip: _bookmarkCtl.isCurrentPageBookmarked ? '取消书签' : '添加书签',
               onPressed: _addBookmark,
@@ -3278,7 +3279,7 @@ class _ReadPageState extends State<ReadPage> {
             // 朗读与听书悬浮窗的开关在底部菜单（对齐上游把「朗读」放在底部的
             // 做法）。顶栏只保留刷新、缓存、书签这些偶尔用一次的操作。
             IconButton(
-              icon: const Icon(Icons.more_vert, color: Colors.white),
+              icon: Icon(Icons.more_vert, color: colors.onSurface),
               tooltip: '更多',
               onPressed: _showMoreMenu,
             ),
@@ -3318,77 +3319,81 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   Widget _buildBottomBar() {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: Colors.black87,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.3),
-              blurRadius: 4,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 进度条
-            Row(
-              children: [
-                Text(
-                  '${_currentPageIndex + 1}',
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 4,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 进度条
+          Row(
+            children: [
+              Text(
+                '${_currentPageIndex + 1}',
+                style: TextStyle(color: colors.onSurface, fontSize: 12),
+              ),
+              Expanded(
+                child: Slider(
+                  value: _pages.isEmpty
+                      ? 0
+                      : (_currentPageIndex + 1) / _pages.length,
+                  activeColor: colors.primary,
+                  inactiveColor: colors.outlineVariant,
+                  onChanged: _jumpToPageByProgress,
                 ),
-                Expanded(
-                  child: Slider(
-                    value: _pages.isEmpty
-                        ? 0
-                        : (_currentPageIndex + 1) / _pages.length,
-                    activeColor: Colors.white,
-                    inactiveColor: Colors.white30,
-                    onChanged: _jumpToPageByProgress,
+              ),
+              Text(
+                '${_pages.length}',
+                style: TextStyle(color: colors.onSurface, fontSize: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          // 章节信息 + 两侧章节切换
+          Row(
+            children: [
+              _buildChapterNavButton(
+                icon: Icons.arrow_back_ios,
+                label: '上一章',
+                onPressed: _previousChapter,
+                trailingIcon: false,
+              ),
+              Expanded(
+                child: Text(
+                  _chapterCount > 0 ? _chapterTitle(_currentChapterIndex) : '',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                 ),
-                Text(
-                  '${_pages.length}',
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            // 章节信息 + 两侧章节切换
-            Row(
-              children: [
-                _buildChapterNavButton(
-                  icon: Icons.arrow_back_ios,
-                  label: '上一章',
-                  onPressed: _previousChapter,
-                  trailingIcon: false,
-                ),
-                Expanded(
-                  child: Text(
-                    _chapterCount > 0 ? _chapterTitle(_currentChapterIndex) : '',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                _buildChapterNavButton(
-                  icon: Icons.arrow_forward_ios,
-                  label: '下一章',
-                  onPressed: _nextChapter,
-                  trailingIcon: true,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // 操作按钮
-            _buildBottomActionRow(),
-          ],
-        ),
-      );
+              ),
+              _buildChapterNavButton(
+                icon: Icons.arrow_forward_ios,
+                label: '下一章',
+                onPressed: _nextChapter,
+                trailingIcon: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // 操作按钮
+          _buildBottomActionRow(),
+        ],
+      ),
+    );
   }
 
   /// 底部图标行。
@@ -3676,7 +3681,8 @@ class _ReadPageState extends State<ReadPage> {
     // 和它们原先在顶栏时的高亮方式保持一致。
     bool isActive = false,
   }) {
-    final color = isActive ? Colors.lightBlue : Colors.white;
+    final colors = Theme.of(context).colorScheme;
+    final color = isActive ? colors.primary : colors.onSurface;
     return InkWell(
       onTap: () {
         onPressed();
@@ -3709,7 +3715,7 @@ class _ReadPageState extends State<ReadPage> {
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        foregroundColor: Colors.white,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         minimumSize: Size.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -4396,8 +4402,8 @@ class _ReadPageState extends State<ReadPage> {
                 ),
                 title: Text(
                   context.read<ReadConfigProvider>().isNightMode
-                      ? '日间模式'
-                      : '夜间模式',
+                      ? '正文日间模式'
+                      : '正文夜间模式',
                 ),
                 onTap: () {
                   Navigator.pop(context);

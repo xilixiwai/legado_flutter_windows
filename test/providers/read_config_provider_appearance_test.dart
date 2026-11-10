@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
 import 'package:legado_windows/providers/read_config_provider.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -52,5 +53,58 @@ void main() {
     await provider.load();
 
     expect(provider.appVisualProfile, AppTheme.defaultProfile);
+  });
+
+  for (final legacyNight in [false, true]) {
+    test('旧夜间偏好 $legacyNight 只读恢复；外壳切换不改变正文及单书配置', () async {
+      SharedPreferences.setMockInitialValues({
+        'night_mode': legacyNight,
+        'config_background_color': 0xFFF6ECD5,
+        'config_bg_image_path': 'paper.png',
+        'config_font_size': 23.0,
+        'config_line_height_source': 'user',
+        'book_cfg_${'book-one'.hashCode.toRadixString(36)}_backgroundColor':
+            0xFFDDEEDD,
+      });
+      final provider = ReadConfigProvider();
+      addTearDown(provider.dispose);
+      await provider.load();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('app_dark_mode'), isFalse);
+      expect(provider.isAppDarkMode, legacyNight);
+      final before = provider.globalConfig;
+      final bookBefore = await provider.getBookConfig('book-one');
+      await provider.setAppDarkMode(!legacyNight);
+      expect(provider.globalConfig, same(before));
+      expect(provider.isNightMode, legacyNight);
+      expect(provider.globalConfig.backgroundColor, const Color(0xFFF6ECD5));
+      expect(provider.globalConfig.backgroundImagePath, 'paper.png');
+      expect(provider.globalConfig.fontSize, 23);
+      final bookAfter = await provider.getBookConfig('book-one');
+      expect(bookAfter.backgroundColor, bookBefore.backgroundColor);
+      expect(bookAfter.showNightModeColors, legacyNight);
+      final restored = ReadConfigProvider();
+      addTearDown(restored.dispose);
+      await restored.load();
+      expect(restored.isAppDarkMode, !legacyNight);
+      expect(restored.isNightMode, legacyNight);
+      await restored.setNightMode(!legacyNight);
+      expect(restored.isAppDarkMode, !legacyNight);
+      expect(restored.globalConfig.backgroundImagePath, 'paper.png');
+      expect(restored.globalConfig.backgroundColor, before.backgroundColor);
+    });
+  }
+
+  test('正文先切换再重启也不会改变尚未显式保存的外壳模式', () async {
+    SharedPreferences.setMockInitialValues({'night_mode': true});
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    await provider.setNightMode(false);
+    final restored = ReadConfigProvider();
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.isAppDarkMode, isTrue);
+    expect(restored.isNightMode, isFalse);
   });
 }

@@ -1,0 +1,39 @@
+{
+  "version": "1.0.92+188",
+  "sourceBase": "3d84ec0c640df740d33d06bbccff264888860e11",
+  "strictAnalysis": "0 issues",
+  "fullTests": {
+    "passed": 1530,
+    "skipped": 20
+  },
+  "releaseBuild": "passed",
+  "runtimeChanged": [
+    "legado_windows.exe",
+    "data/app.so"
+  ],
+  "batStarted": true,
+  "newReleaseGui": "stopped by physical Escape; not verified",
+  "renderer": "Flutter widget test, public database copy, actual cover cache copy, Windows font loaded",
+  "matrix": [
+    "1188x794 light/dark",
+    "800x650 light/dark",
+    "grid/list",
+    "hover/selection",
+    "right-click/actions/cancel-delete",
+    "DPR 1.5, text scale 1.25"
+  ],
+  "knownExistingBehavior": "Crossing navigation breakpoint reconstructs shelf and exits multiselect",
+  "assets": {
+    "images/before-release.jpg": "02690653916272042291512400ce1d0974b082d8d6d8d6222ff5056f995915c9",
+    "images/after-wide-light.png": "c37115f424e0e22ad8f80721b63f396e26842c626220a3b5a6936e34cbf35f46",
+    "images/after-wide-dark.png": "c067f7dc7a529681023eebda9f2fc9e4f298e897d313cc3a9b3cd0379bc643d6",
+    "images/after-narrow-light.png": "1775429d1cbf6ad996e2f9fbf2713872f78922c06558ef1b3e05506c0a20d8c4",
+    "images/after-narrow-dark.png": "896e73eaf12be15556448dea3e32803ae31369f7f62dae18607a0f835037a53b",
+    "images/after-selected.png": "5c6d8aa39cadd464c7d0032e4dd3cf83bf3e07fbca18f32546df2d5b4820d7e5",
+    "images/after-dark-actions.png": "b1e4a01e0c77f49b54f113f2e7a191454d11b0eab0b5767948c28763aa071fc7",
+    "images/after-dark-dialog.png": "49af4373d507100e802884c89e8cfd9dbfa89447de5df98fae8d63f676cdd9fb",
+    "images/after-hover.png": "8de09323639283b8749071c0d15cc1d304845063a876f60e6b6a840941692844",
+    "images/after-list-light.png": "e9aebbe19e1b29b90c5fce3dff735fe6a24f1e46377d7b977a396e4b90c0eb85",
+    "images/after-dpi150-text125.png": "f12932911feb7c4098257278a2b7670f6f7a83a3f5e809a8833bd804b84de05d"
+  }
+}

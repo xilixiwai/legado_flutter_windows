@@ -17,6 +17,7 @@ import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/reader/read_page.dart';
 import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/ui/reader/tts_control_bar.dart';
+import 'package:legado_windows/ui/theme/app_theme.dart';
 
 /// 阅读菜单的按钮归属回归。
 ///
@@ -74,7 +75,14 @@ void main() {
           ChangeNotifierProvider(create: (_) => ReadConfigProvider()..load()),
           ChangeNotifierProvider(create: (_) => TtsProvider(database)),
         ],
-        child: MaterialApp(home: ReadPage(book: book, useIsolate: false)),
+        child: Consumer<ReadConfigProvider>(
+          builder: (context, config, _) => MaterialApp(
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: config.isAppDarkMode ? ThemeMode.dark : ThemeMode.light,
+            home: ReadPage(book: book, useIsolate: false),
+          ),
+        ),
       ),
     );
     // 本地书解析和分页都是异步的。不能用 pumpAndSettle：加载指示器会一直
@@ -105,6 +113,49 @@ void main() {
         greaterThan(sliderY),
         reason: '$label 应在进度条下方的底部按钮行，而不是顶栏',
       );
+    }
+  });
+
+  testWidgets('切换外壳只改变菜单颜色，正文配置与分页对象保持', (tester) async {
+    await pumpReader(tester);
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      if (find.byType(ReadView).evaluate().isNotEmpty) break;
+    }
+    expect(find.byType(ReadView), findsOneWidget);
+    final config = tester
+        .element(find.byType(ReadPage))
+        .read<ReadConfigProvider>();
+    await config.updateGlobalConfig(
+      config.globalConfig.copyWith(backgroundColor: const Color(0xFFF6ECD5)),
+    );
+    await tester.pump();
+    final before = tester.widget<ReadView>(find.byType(ReadView));
+    await tester.tapAt(const Offset(600, 450));
+    await tester.pump();
+    await config.setAppDarkMode(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final after = tester.widget<ReadView>(find.byType(ReadView));
+    expect(after.config.effectiveBackgroundColor, const Color(0xFFF6ECD5));
+    expect(after.config.showNightModeColors, isFalse);
+    expect(after.page, same(before.page));
+    final back = tester.widget<Icon>(
+      find
+          .descendant(of: find.byTooltip('返回书架'), matching: find.byType(Icon))
+          .first,
+    );
+    expect(back.color, AppTheme.dark().colorScheme.onSurface);
+    expect(find.byType(Slider), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(seconds: 1));
     }
   });
 

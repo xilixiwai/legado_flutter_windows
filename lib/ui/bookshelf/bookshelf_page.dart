@@ -20,6 +20,7 @@ import '../reader/video_player_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/source_decoded_image.dart';
+import 'book_card_surface.dart';
 
 class BookshelfPage extends StatefulWidget {
   const BookshelfPage({super.key});
@@ -250,6 +251,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
       color: isSelected ? colorScheme.secondaryContainer : null,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(layout.bookCardRadius),
+        side: BorderSide(
+          color: isSelected ? colorScheme.primary : colorScheme.outlineVariant,
+          width: isSelected ? 2 : 1,
+        ),
       ),
       child: GestureDetector(
         onSecondaryTap: () {
@@ -506,54 +511,52 @@ class _BookshelfPageState extends State<BookshelfPage> {
     final isOnline = _isOnlineBook(book);
     final colorScheme = Theme.of(context).colorScheme;
     final layout = AppTheme.layoutOf(context);
-    return Card(
-      color: isSelected ? colorScheme.secondaryContainer : null,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(layout.bookCardRadius),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          if (_isSelectionMode) {
-            _toggleSelect(book.bookUrl);
-          } else {
-            _openBook(book);
-          }
-        },
-        onLongPress: () {
-          if (_isSelectionMode) {
-            _toggleSelect(book.bookUrl);
-          } else {
-            _showBookContextMenu(book);
-          }
-        },
-        onSecondaryTap: () {
-          if (!_isSelectionMode) {
-            _showBookContextMenu(book);
-          }
-        },
-        borderRadius: BorderRadius.circular(layout.bookCardRadius),
-        child: Stack(
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _buildBookCover(
-                    book,
-                    width: double.infinity,
-                    height: double.infinity,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(layout.bookCardRadius),
-                    ),
+    return BookCardSurface(
+      key: ValueKey('shelf-card-${book.bookUrl}'),
+      selected: isSelected,
+      onTap: () {
+        if (_isSelectionMode) {
+          _toggleSelect(book.bookUrl);
+        } else {
+          _openBook(book);
+        }
+      },
+      onLongPress: () {
+        if (_isSelectionMode) {
+          _toggleSelect(book.bookUrl);
+        } else {
+          _showBookContextMenu(book);
+        }
+      },
+      onSecondaryTap: () {
+        if (!_isSelectionMode) {
+          _showBookContextMenu(book);
+        }
+      },
+      child: Stack(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildBookCover(
+                  book,
+                  width: double.infinity,
+                  height: double.infinity,
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(layout.bookCardRadius),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+              ),
+              Padding(
+                padding: const EdgeInsets.all(6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Tooltip(
+                      message: book.name,
+                      triggerMode: TooltipTriggerMode.manual,
+                      child: Text(
                         book.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -562,64 +565,68 @@ class _BookshelfPageState extends State<BookshelfPage> {
                           fontSize: 13,
                         ),
                       ),
-                      if (book.author.isNotEmpty)
-                        Text(
-                          book.author,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colorScheme.onSurfaceVariant,
-                            fontSize: 11,
-                          ),
-                        ),
-                      _buildGridStatusInfo(book, isOnline),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            // 在线书籍显示云图标标识
-            if (isOnline && !_isSelectionMode)
-              Positioned(
-                top: 4,
-                right: 4,
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: colorScheme.inverseSurface.withValues(alpha: 0.84),
-                    borderRadius: BorderRadius.circular(layout.controlRadius),
-                  ),
-                  child: Icon(
-                    AppIcons.onlineBook,
-                    size: 14,
-                    color: colorScheme.onInverseSurface,
-                  ),
-                ),
-              ),
-            // 漫画书籍显示图片图标标识
-            if (_isMangaBook(book) && !_isSelectionMode)
-              Positioned(
-                top: 4,
-                right: isOnline ? 28 : 4,
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: colorScheme.tertiaryContainer.withValues(
-                      alpha: 0.92,
                     ),
-                    borderRadius: BorderRadius.circular(layout.controlRadius),
-                  ),
-                  child: Icon(
-                    AppIcons.imageBook,
-                    size: 14,
-                    color: colorScheme.onTertiaryContainer,
-                  ),
+                    if (book.author.isNotEmpty)
+                      Text(
+                        book.author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                        ),
+                      ),
+                    _buildGridStatusInfo(book, isOnline),
+                  ],
                 ),
               ),
-            if (_isSelectionMode)
-              Positioned(
-                top: 4,
-                right: 4,
+            ],
+          ),
+          // 在线书籍显示云图标标识
+          if (isOnline && !_isSelectionMode)
+            Positioned(
+              top: 4,
+              right: 4,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: colorScheme.inverseSurface.withValues(alpha: 0.84),
+                  borderRadius: BorderRadius.circular(layout.controlRadius),
+                ),
+                child: Icon(
+                  AppIcons.onlineBook,
+                  size: 14,
+                  color: colorScheme.onInverseSurface,
+                ),
+              ),
+            ),
+          // 漫画书籍显示图片图标标识
+          if (_isMangaBook(book) && !_isSelectionMode)
+            Positioned(
+              top: 4,
+              right: isOnline ? 28 : 4,
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: colorScheme.tertiaryContainer.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(layout.controlRadius),
+                ),
+                child: Icon(
+                  AppIcons.imageBook,
+                  size: 14,
+                  color: colorScheme.onTertiaryContainer,
+                ),
+              ),
+            ),
+          if (_isSelectionMode)
+            Positioned(
+              top: 4,
+              right: 4,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  shape: BoxShape.circle,
+                ),
                 child: Icon(
                   isSelected ? AppIcons.selected : AppIcons.unselected,
                   size: 22,
@@ -628,8 +635,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
                       : colorScheme.onSurfaceVariant,
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

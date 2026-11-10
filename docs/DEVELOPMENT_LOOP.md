@@ -28,7 +28,9 @@
 
 唯一推荐的日常入口是项目根目录 `启动阅读桌面端.bat`（用户未跟踪文件，不擅自纳入 Git 或覆盖）。它先 `cd /d "%~dp0"`，再 `start "" "%~dp0build\windows\x64\runner\Release\legado_windows.exe"`；不构建、不复制、不传启动参数。沿用此入口和工作目录。
 
-**当前日常运行产物为 `1.0.91+187`（2026-11-08）。** 本轮仅修复EPUB引用滚动定位并添加Windows文件拖入；原BAT指向的Release已构建，EXE File/ProductVersion一致，仅EXE/app.so变化。完整隔离测试1522/20、严格分析0问题、隐藏窗口消息测试通过；421保护文件不变。GUI=0，实际BAT启动与资源管理器拖放、居中视觉体验待用户验收，不能沿用上一轮人工高亮验收。本轮报告 `READER_EXPERIENCE_2026-11-08.md`，证据与备份在 `build/reader-experience-20261108/`；Git/Bundle终态见evidence/git-delivery.json。正式dist/BAT和真实数据保持。
+**当前日常运行产物为 `1.0.92+188`（2026-11-11）。** 静水书房B第一阶段应用外壳/导航/书架与公共控件，外壳和正文夜间偏好分离。Release构建成功，EXE两处版本一致，仅EXE/app.so变化；完整隔离测试1530/20、严格分析0问题。原BAT已启动新版并核对进程路径，用户Esc停止后不再进行桌面操作，新版窗口、实机DPI和阅读交互尚待用户验收。改造前实机截图与改造后真实Flutter组件渲染分开标注，报告 `liquid-theme-research/implementation-b1/REPORT.md`；本轮备份和Git/Bundle终态在 `build/quiet-library-phase1-20261111/`。最终467保护文件仅公共DB字节变化，逐表内容/schema相同，缓存/偏好/私密库/BAT/dist不变。不能据自动化图片宣称新版实机已验收。
+
+**上轮日常运行产物为 `1.0.91+187`（2026-11-08）。** 本轮仅修复EPUB引用滚动定位并添加Windows文件拖入；原BAT指向的Release已构建，EXE File/ProductVersion一致，仅EXE/app.so变化。完整隔离测试1522/20、严格分析0问题、隐藏窗口消息测试通过；421保护文件不变。GUI=0，实际BAT启动与资源管理器拖放、居中视觉体验待用户验收，不能沿用上一轮人工高亮验收。本轮报告 `READER_EXPERIENCE_2026-11-08.md`，证据与备份在 `build/reader-experience-20261108/`；Git/Bundle终态见evidence/git-delivery.json。正式dist/BAT和真实数据保持。
 
 **上轮日常运行产物为 `1.0.90+186`（2026-11-08）。** 第二阶段修复EPUB引用列表目标高亮、预览资源生命周期、TXT安全切分、在线请求归属与私密worker路径；主目录Release按原BAT目标构建，EXE版本/hash与变化白名单见 `build/reader-phase2-20261108/evidence/runtime-after.json`。完整隔离测试1506/20、严格分析0问题，组件实书/像素数据见 `READER_PHASE2_2026-11-08.md`。GUI=0，未启动真实阅读器，用户人工验收待完成。原运行产物备份在本轮 `backup/runtime/`，真实数据/缓存/偏好/dist/BAT受哈希保护；未重建旧缓存或迁移进度/书签。Git与Bundle恢复fsck终态见本轮 `evidence/git-delivery.json`。
 

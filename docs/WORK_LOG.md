@@ -656,6 +656,14 @@ void dispose() {
 
 边界如实记录：清空数据现在同时清空单书配置与书架偏好键；预载快照仅含外观三键；详情/发现/搜索/书源/订阅/RSS/目录/阅读设置面板等页面 Liquid 下仅继承通用控件，局部硬编码色留待后续阶段（清单见报告）。提交、单次推送、Bundle 恢复/fsck 终态见 `build/liquid-theme-phase1-20261112/evidence/git-delivery.json`。完成即停止，等待用户审核。
 
+### 无版本号 — 2026-11-12 — 启动 BAT 乱码与启动失败修复
+
+基线 master / ee015871 / 1.0.93+189。用户双击 `启动阅读桌面端.bat` 报碎片命令错误。根因：BAT 为 GBK 编码（对 zh-CN 控制台本身正确），但换行是 LF-only（0 CR / 41 LF）；cmd 批处理解析要求 CRLF，LF-only 下 GBK 双字节跨行解析错位，中文注释/提示碎片被当作命令执行（'迹？rem'、'罩葱泄？flutter' 等），跳转标签失效，`cd /d` 未执行导致「无法把工作目录切换到项目根目录」。修复仅 LF→CRLF：1053 字节、41 组 CRLF、GBK 校验通过，正文内容与原文件逐字节一致（忽略换行）；未改用 UTF-8+chcp 65001（避免全局码页副作用与解析器中途重读怪癖）。原 LF 版备份在 `build/bat-fix-20261112/original-backup/`。
+
+验证（隔离副本优先）：缺 EXE 副本错误提示正常 exit 1；「中文 空 格」目录副本正常；mock EXE 启动 exit 0 且进程树清理；真实 BAT 单次有界启动，进程路径核对后优雅关闭（taskkill 无 /F 等价点窗口 X），进程干净退出，日志 `[Database] 数据库路径: E:\AI\AiCoding\legado_windows\data\legado.db` 证明工作目录=项目根、数据目录位置未变；缺 EXE 副本连续运行两次输出逐字节一致。`data/legado.db` mtime/sha 在启动期被应用正常写入（如实记录），未人工改任何数据。
+
+边界：未改 Dart/Flutter 代码、未重建 EXE、未 flutter clean、未动 dist、未人工增删 data/book_cache/logs 内容。BAT 为用户未跟踪文件，按既定惯例不纳入 Git，仅本条日志进入提交；纯启动脚本修复不递增版本/build。证据目录 `build/bat-fix-20261112/`。完成即停止。
+
 ### 无版本号 — 2026-11-11 — 独立 Liquid 主题审核摘要（待用户审核）
 
 仅压缩现有 `INDEPENDENT_THEME_EXTERNAL_REVIEW.md` 与 `INDEPENDENT_THEME_EVIDENCE.md`，新增 `docs/liquid-theme-research/INDEPENDENT_THEME_REVIEW_SUMMARY.md`。摘要 1,828 个非空白字符，保留项目目标、主题架构、五项待决策、迁移与备份缺口、启动闪变、页面覆盖、风险、源码证据和 A–F 实施顺序；明确独立 Liquid 尚未实施，旧 phase2-b 的全局明暗描述以 1.0.92+188 当前源码为准。

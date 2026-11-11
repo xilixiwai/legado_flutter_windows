@@ -111,13 +111,22 @@ class _BookshelfPageState extends State<BookshelfPage> {
   Widget _buildGroupBar(BookshelfProvider provider) {
     final groups = provider.topGroups;
     final selectedId = provider.selectedGroupId;
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final layout = AppTheme.layoutOf(context);
+    // Liquid 外观下分组条为玻璃浮层：半透明面 + 顶部受光线；其他外观不变。
+    final liquid = theme.extension<AppLiquidTokens>();
 
     return Container(
       height: 48,
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
+        color: liquid?.barFill,
+        border: liquid == null
+            ? Border(bottom: BorderSide(color: colorScheme.outlineVariant))
+            : Border(
+                top: BorderSide(color: liquid.barTopEdge),
+                bottom: BorderSide(color: colorScheme.outlineVariant),
+              ),
       ),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,

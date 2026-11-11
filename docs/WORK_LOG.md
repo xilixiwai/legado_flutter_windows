@@ -648,6 +648,12 @@ void dispose() {
 
 ## 交付记录
 
+### 2026-11-12 — 1.0.94+190：Liquid 书架视觉与悬停遮挡修复
+
+按用户确认实施 f42c7f5 诊断样板。产品改动 6 文件：`lib/ui/theme/app_theme.dart`（新增 `AppLiquidTokens` 主题扩展：半透明玻璃面/受光高光/边缘亮暗对/阴影；Liquid 导航 overlay 由不透明 `ink()` 改为 primary 8%/16% 半透明洗色，指示器胶囊去掉 1px 边框侧，底栏/侧栏背景改半透明玻璃色）、`lib/ui/theme/liquid_backdrop.dart`（新增：静态水雾背景绘制器，渐变底 + 3–4 个 radial 洗色，无 BackdropFilter 无动画）、`lib/ui/bookshelf/book_card_surface.dart`（Liquid 下玻璃卡：半透明填充、顶部 28% 受光渐变 + 1px 受光线、统一描边、悬停原位增强；InkWell overlay 透明避免墨水盖玻璃面；B 等其他外观走原平面路径逐像素不变）、`lib/main.dart`（Liquid 时外壳 Scaffold 背景透明并接入水雾背景绘制器；底栏 4 个 NavigationDestination `tooltip: ''` 禁用悬停黑框，其他页面 Tooltip 不受影响）、`lib/ui/bookshelf/bookshelf_page.dart`（分组条 Liquid 玻璃面 + 顶部受光线）、版本文件与 `pubspec.yaml`（1.0.94+190）。发现/书源/订阅等页布局未动；正文排版/翻页/分页/阅读配置未动；无动画无声音。
+
+测试：新增 `test/ui/theme/liquid_surface_test.dart`（3 项：玻璃令牌钉值、导航悬停半透明+胶囊无边框、B 无令牌且悬停不变）、`test/ui/bookshelf/liquid_glass_card_test.dart`（3 项：玻璃填充/悬停增强/选中 tint、B 平面不透明）、`test/ui/theme/liquid_nav_tooltip_test.dart`（2 项：Tooltip 消息空串、悬停无第二份标签文本）。全量 1553 通过/21 按环境跳过/0 失败（改动前同机 1545，差值恰为新增 8 项）；`dart analyze lib --fatal-infos` 0 issue。真实渲染证据（测试引擎 + 真实公共书架副本）与前后对比见 `build/liquid-v2-impl-20261112/screens/`：悬停选中项像素实测——胶囊 `#D6EBF2` 仅加深为 primary 8% 洗色（色相保持水青族），内容区无黑框差分（None）；未选中悬停 = 精确 primary@8% 洗色；整窗浅深 + 宽窄窗 + rail 两态齐备。发现/书源/订阅页布局不变（无透明背景的页面继续实色）。Release 构建与 EXE 版本核验 1.0.94+190；dist 不更新，待用户实机验收。已知边界：ListTile/IconButton 等通用控件的悬停仍为原不透明高亮（本轮范围限定导航与书架工具面）；玻璃观感、150% DPI 真机表现待实机验收。
+
 ### 2026-11-12 — 1.0.93+189：流光 Liquid 独立主题第一阶段
 
 按用户任务书在已认可的静水书房 B 基础上新增独立 Liquid 主题。产品改动 7 文件：`lib/ui/theme/app_theme.dart`（枚举+liquid 主题体+令牌+种子色）、`lib/providers/read_config_provider.dart`（静态解析+首帧预载快照+构造器种子）、`lib/main.dart`（runApp 前预读+切库等待页主题）、`lib/model/backup_service.dart`（白名单补 `app_dark_mode`/`book_cfg_`/`bookshelf_`，修复 StringList 恢复丢失）、`lib/ui/settings/settings_page.dart`（外观入口副标题显示当前方案与明暗）、`lib/config/app_version.dart` 与 `pubspec.yaml`（1.0.93+189）。测试 4 文件：新增 `test/ui/theme/app_theme_liquid_test.dart`（5 项：钉色/对比度矩阵/令牌/缓存/展示名）与 `test/ui/theme/liquid_theme_switch_test.dart`（3 项：外观选择弹窗含 Liquid、切主题保留输入与滚动、明暗独立），扩展外观持久化测试（+5：liquid 持久化回退预载）与备份测试（+3：新键往返/StringList/清空覆盖）。

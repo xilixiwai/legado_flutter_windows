@@ -47,6 +47,7 @@ import 'ui/subscription/subscription_page.dart';
 import 'ui/privacy/privacy_mode_dialog.dart';
 import 'ui/theme/app_icons.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/theme/liquid_backdrop.dart';
 import 'utils/logger.dart';
 import 'utils/close_diagnostics.dart';
 import 'utils/window_utils.dart';
@@ -552,6 +553,11 @@ class _MainPageState extends State<MainPage> {
   @override
   Widget build(BuildContext context) {
     final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
+    // Liquid 外观：外壳接入静态水雾背景，外壳底色让位为透明；
+    // 其他外观保持原有不透明画布。
+    final isLiquid = context.select<ReadConfigProvider, bool>(
+      (config) => config.appVisualProfile == AppVisualProfile.liquid,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -568,7 +574,12 @@ class _MainPageState extends State<MainPage> {
             isPrivateMode: isPrivateMode,
           ),
         );
-        return Scaffold(
+        return CustomPaint(
+          painter: isLiquid
+              ? LiquidBackdropPainter(Theme.of(context).brightness)
+              : null,
+          child: Scaffold(
+          backgroundColor: isLiquid ? Colors.transparent : null,
           key: _scaffoldKey,
           body: useNavigationRail
               ? Row(
@@ -611,22 +622,27 @@ class _MainPageState extends State<MainPage> {
               : NavigationBar(
                   selectedIndex: _currentIndex,
                   onDestinationSelected: _selectMainPage,
+                  // 标签常驻显示，悬停不再叠加黑色 Tooltip 遮挡书架内容。
                   destinations: const [
                     NavigationDestination(
                       icon: Icon(AppIcons.library),
                       label: '书架',
+                      tooltip: '',
                     ),
                     NavigationDestination(
                       icon: Icon(AppIcons.discover),
                       label: '发现',
+                      tooltip: '',
                     ),
                     NavigationDestination(
                       icon: Icon(AppIcons.sources),
                       label: '书源',
+                      tooltip: '',
                     ),
                     NavigationDestination(
                       icon: Icon(AppIcons.subscriptions),
                       label: '订阅',
+                      tooltip: '',
                     ),
                   ],
                 ),
@@ -638,6 +654,7 @@ class _MainPageState extends State<MainPage> {
             onSelectPage: _selectMainPage,
             onShowAbout: _showAboutDialog,
             onOpenPrivacyMode: _openPrivacyMode,
+          ),
           ),
         );
       },

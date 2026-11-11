@@ -82,6 +82,79 @@ class AppLayoutTokens extends ThemeExtension<AppLayoutTokens> {
   }
 }
 
+/// Liquid 专属表面材质令牌：半透明玻璃面、受光高光、边缘亮暗对与阴影。
+/// 只有 Liquid 主题会注入；静水书房 B 等外观取不到（null），走原有不透明平面。
+class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
+  const AppLiquidTokens({
+    required this.cardFill,
+    required this.cardHoverFill,
+    required this.cardSelectedTint,
+    required this.cardTopHighlight,
+    required this.cardTopEdgeLine,
+    required this.cardEdge,
+    required this.barFill,
+    required this.barTopEdge,
+    required this.cardShadows,
+    required this.cardShadowsHover,
+  });
+
+  final Color cardFill;
+  final Color cardHoverFill;
+  final Color cardSelectedTint;
+  final Color cardTopHighlight;
+  final Color cardTopEdgeLine;
+  final Color cardEdge;
+  final Color barFill;
+  final Color barTopEdge;
+  final List<BoxShadow> cardShadows;
+  final List<BoxShadow> cardShadowsHover;
+
+  @override
+  AppLiquidTokens copyWith({
+    Color? cardFill,
+    Color? cardHoverFill,
+    Color? cardSelectedTint,
+    Color? cardTopHighlight,
+    Color? cardTopEdgeLine,
+    Color? cardEdge,
+    Color? barFill,
+    Color? barTopEdge,
+    List<BoxShadow>? cardShadows,
+    List<BoxShadow>? cardShadowsHover,
+  }) {
+    return AppLiquidTokens(
+      cardFill: cardFill ?? this.cardFill,
+      cardHoverFill: cardHoverFill ?? this.cardHoverFill,
+      cardSelectedTint: cardSelectedTint ?? this.cardSelectedTint,
+      cardTopHighlight: cardTopHighlight ?? this.cardTopHighlight,
+      cardTopEdgeLine: cardTopEdgeLine ?? this.cardTopEdgeLine,
+      cardEdge: cardEdge ?? this.cardEdge,
+      barFill: barFill ?? this.barFill,
+      barTopEdge: barTopEdge ?? this.barTopEdge,
+      cardShadows: cardShadows ?? this.cardShadows,
+      cardShadowsHover: cardShadowsHover ?? this.cardShadowsHover,
+    );
+  }
+
+  @override
+  AppLiquidTokens lerp(covariant AppLiquidTokens? other, double t) {
+    if (other == null) return this;
+    Color cl(Color a, Color b) => Color.lerp(a, b, t)!;
+    return AppLiquidTokens(
+      cardFill: cl(cardFill, other.cardFill),
+      cardHoverFill: cl(cardHoverFill, other.cardHoverFill),
+      cardSelectedTint: cl(cardSelectedTint, other.cardSelectedTint),
+      cardTopHighlight: cl(cardTopHighlight, other.cardTopHighlight),
+      cardTopEdgeLine: cl(cardTopEdgeLine, other.cardTopEdgeLine),
+      cardEdge: cl(cardEdge, other.cardEdge),
+      barFill: cl(barFill, other.barFill),
+      barTopEdge: cl(barTopEdge, other.barTopEdge),
+      cardShadows: t < 0.5 ? cardShadows : other.cardShadows,
+      cardShadowsHover: t < 0.5 ? cardShadowsHover : other.cardShadowsHover,
+    );
+  }
+}
+
 abstract final class AppTheme {
   static const double navigationRailBreakpoint = 960;
   static const double extendedNavigationRailBreakpoint = 1180;
@@ -639,6 +712,45 @@ abstract final class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: BorderSide(color: color, width: width),
         );
+    // Liquid 表面材质（依据 f42c7f5 已验证样板）：半透明玻璃面 + 受光高光 +
+    // 边缘亮暗对；叠加在静态水雾背景（LiquidBackdropPainter）上产生液态层次。
+    final liquidTokens = AppLiquidTokens(
+      cardFill: Colors.white.withValues(alpha: dark ? .07 : .56),
+      cardHoverFill: Colors.white.withValues(alpha: dark ? .13 : .68),
+      cardSelectedTint: primary.withValues(alpha: dark ? .22 : .14),
+      cardTopHighlight: Colors.white.withValues(alpha: dark ? .10 : .45),
+      cardTopEdgeLine: Colors.white.withValues(alpha: dark ? .16 : .75),
+      cardEdge: tone(0xFF7FA2B3, 0xFF3E5866).withValues(alpha: dark ? .55 : .40),
+      barFill: dark
+          ? const Color(0xFF0F1B22).withValues(alpha: .62)
+          : Colors.white.withValues(alpha: .52),
+      barTopEdge: Colors.white.withValues(alpha: dark ? .16 : .75),
+      cardShadows: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: dark ? .45 : .12),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
+        ),
+      ],
+      cardShadowsHover: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: dark ? .55 : .17),
+          blurRadius: 22,
+          offset: const Offset(0, 8),
+        ),
+      ],
+    );
+    // 导航悬停洗色：半透明 primary，悬停不再以不透明胶囊盖住选中指示器。
+    final navWash = WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.pressed)) {
+        return primary.withValues(alpha: .16);
+      }
+      if (states.contains(WidgetState.hovered) ||
+          states.contains(WidgetState.focused)) {
+        return primary.withValues(alpha: .08);
+      }
+      return Colors.transparent;
+    });
     return base.copyWith(
       scaffoldBackgroundColor: canvas,
       canvasColor: surface,
@@ -681,11 +793,13 @@ abstract final class AppTheme {
         ),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: navigation,
+        backgroundColor: liquidTokens.barFill,
         elevation: 0,
         useIndicator: true,
         indicatorColor: selected,
-        indicatorShape: menuShape,
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
         selectedIconTheme: IconThemeData(color: primary, size: 24),
         unselectedIconTheme: IconThemeData(color: muted, size: 24),
         selectedLabelTextStyle: base.textTheme.bodyMedium!.copyWith(
@@ -699,12 +813,14 @@ abstract final class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: navigation,
+        backgroundColor: liquidTokens.barFill,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         indicatorColor: selected,
-        indicatorShape: menuShape,
-        overlayColor: ink(),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        overlayColor: navWash,
         iconTheme: WidgetStateProperty.resolveWith(
           (s) => IconThemeData(
             color: s.contains(WidgetState.selected) ? primary : muted,
@@ -894,7 +1010,7 @@ abstract final class AppTheme {
           fontSize: AppFontSize.small,
         ),
       ),
-      extensions: <ThemeExtension<dynamic>>[_layoutTokens(profile)],
+      extensions: <ThemeExtension<dynamic>>[_layoutTokens(profile), liquidTokens],
     );
   }
 

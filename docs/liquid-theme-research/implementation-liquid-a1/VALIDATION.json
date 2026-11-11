@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-12",
+  "version": "1.0.93+189",
+  "baseline_commit": "25b626e4 (1.0.92+188, 静水书房 B 第一阶段)",
+  "theme": {
+    "new_profile": "AppVisualProfile.liquid (流光 Liquid)",
+    "persistence_key": "app_visual_profile (沿用，按名解析)",
+    "fallback": "缺失/无法识别/损坏值一律回退 quietLibrary(静水书房 B)，不写入不抛错",
+    "dark_mode_key": "app_dark_mode (两套主题共享，与 night_mode 分离)",
+    "first_frame_preload": "main() 在 runApp 前预读外观三键；_DatabaseSwitchingApp 等待页复用同一快照"
+  },
+  "analyze": "改动 5 个 lib 文件 + 4 个测试文件严格分析 0 issue",
+  "tests": {
+    "full_suite_with_changes": { "passed": 1545, "skipped": 21, "failed": 0, "runs": 2, "deterministic": true },
+    "full_suite_baseline_same_machine": { "passed": 1529, "skipped": 21, "failed": 0 },
+    "delta": "基线 1529 → 1545，差值恰为新增 16 项测试；21 个跳过为本机环境门控（基线同样 21），与改动无关",
+    "new_tests": 16,
+    "new_test_files": [
+      "test/ui/theme/app_theme_liquid_test.dart (5)",
+      "test/ui/theme/liquid_theme_switch_test.dart (3)",
+      "test/providers/read_config_provider_appearance_test.dart (+5)",
+      "test/model/backup_service_test.dart (+3)"
+    ]
+  },
+  "contrast_check": {
+    "source": "screens/contrast-check.json（由真实 AppTheme 计算）",
+    "liquid_light": { "onSurface_vs_canvas": 12.93, "onSurface_vs_surface": 14.71, "onSurfaceVariant": 5.78, "primary": 5.44, "onPrimary": 5.77, "outline": 5.42, "onError": 5.61 },
+    "liquid_dark": { "onSurface_vs_canvas": 14.76, "onSurface_vs_surface": 12.7, "onSurfaceVariant": 7.37, "primary": 8.26, "onPrimary": 8.23, "outline": 5.19, "onError": 7.0 },
+    "thresholds": "文字 >=4.5，控件边界/焦点 >=3，全部达标"
+  },
+  "render_matrix": {
+    "method": "产品组件 + 真实公共书架只读副本的 Flutter 测试引擎渲染（与 1.0.92+188 验收同一方法论），非 HTML 原型",
+    "liquid_captures": ["wide-light", "wide-dark", "narrow-light", "narrow-dark", "list-light", "hover", "actions", "selected", "dark-actions", "dark-dialog", "dpi150-text125"],
+    "quiet_baseline_captures": ["wide-light", "wide-dark"],
+    "raw_dir": "build/liquid-theme-phase1-20261112/screens/"
+  },
+  "state_retention": "widget 测试断言：切换主题后输入内容、滚动位置保留，Element/State 不重建（AnimatedTheme 200ms 过渡）；app_dark_mode、night_mode、全局正文配置对象不变",
+  "backup_changes": {
+    "settings_key_prefixes_added": ["book_cfg_", "bookshelf_"],
+    "settings_exact_keys_added": ["app_dark_mode"],
+    "fixed": "config_bg_image_presets（StringList）此前能导出但恢复被丢弃，现完整往返",
+    "boundary": "设置全局共享跨公共/私密库；背景图仅备份路径引用不打包文件；清空数据现同时清空单书配置与书架偏好键"
+  },
+  "reader_independence": "正文排版、翻页、分页、纸色、背景图、单书配置未改动；night_mode 与外壳明暗继续分离",
+  "not_covered_this_phase": [
+    "书籍详情/发现/搜索/书源/订阅/RSS/目录书签/阅读设置面板/选区条的 Liquid 视觉深化（继承通用控件，部分仍有固定色）",
+    "分组管理、批量换源等页面的 Colors.grey/blue 硬编码；设置页 grey[600] 分区标题、blue[50] 选中底等既有局部色",
+    "系统标题栏、文件选择器、原生浮窗、网页 CSS、漫画/视频画布",
+    "液体切换动画、声音功能",
+    "正式 dist 与 BAT 更新"
+  ],
+  "release": {
+    "built": "flutter build windows --release",
+    "exe_version_check": "FileVersion/ProductVersion 应为 1.0.93+189",
+    "dist_untouched": true
+  }
+}

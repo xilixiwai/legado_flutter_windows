@@ -56,15 +56,21 @@ class BackupService {
   ];
 
   /// 备份/清空都覆盖的 SharedPreferences 键：
-  /// 前缀匹配的排版/阅读配置与 TTS 配置，加两个独立开关。
+  /// 前缀匹配的排版/阅读配置、TTS 配置、外观方案、单书配置
+  /// （`book_cfg_<hash>_`）与书架偏好（`bookshelf_`），加独立开关。
+  /// 设置持久化在全局 SharedPreferences，跨公共/私密资料库共享；
+  /// 备份只保存键值（背景图等仅存路径引用，不打包文件本体）。
   static const List<String> _settingsKeyPrefixes = [
     'config_',
     'tts_',
     'app_visual_profile',
+    'book_cfg_',
+    'bookshelf_',
   ];
   static const List<String> _settingsExactKeys = [
     'night_mode',
     'use_global_config',
+    'app_dark_mode',
   ];
 
   static bool _isSettingKey(String key) =>
@@ -258,6 +264,13 @@ class BackupService {
         await prefs.setDouble(key, value.toDouble());
       } else if (value is String) {
         await prefs.setString(key, value);
+      } else if (value is List) {
+        // 字符串列表（如 config_bg_image_presets）。JSON 反序列化得到
+        // List<dynamic>，逐项转成 String 后写入；空列表同样覆盖。
+        await prefs.setStringList(
+          key,
+          value.map((item) => item.toString()).toList(),
+        );
       }
     }
   }

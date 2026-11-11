@@ -9,7 +9,9 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ReadConfigProvider.clearAppearancePreload();
   });
+  tearDown(ReadConfigProvider.clearAppearancePreload);
 
   test('应用外观默认使用安静书房', () async {
     final provider = ReadConfigProvider();
@@ -53,6 +55,85 @@ void main() {
     await provider.load();
 
     expect(provider.appVisualProfile, AppTheme.defaultProfile);
+  });
+
+  test('选择 Liquid 流光主题会持久化并在重启后恢复', () async {
+    final provider = ReadConfigProvider();
+    await provider.load();
+
+    await provider.setAppVisualProfile(AppVisualProfile.liquid);
+
+    final preferences = await SharedPreferences.getInstance();
+    expect(
+      preferences.getString('app_visual_profile'),
+      AppVisualProfile.liquid.name,
+    );
+
+    final restoredProvider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    addTearDown(restoredProvider.dispose);
+    await restoredProvider.load();
+    expect(restoredProvider.appVisualProfile, AppVisualProfile.liquid);
+  });
+
+  test('切换外观主题不改变明暗模式、正文夜间与全局正文配置', () async {
+    SharedPreferences.setMockInitialValues({
+      'app_dark_mode': true,
+      'night_mode': true,
+      'config_font_size': 21.0,
+      'config_background_color': 0xFFF6ECD5,
+    });
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+
+    final configBefore = provider.globalConfig;
+    await provider.setAppVisualProfile(AppVisualProfile.liquid);
+
+    expect(provider.isAppDarkMode, isTrue, reason: '明暗模式与主题类型分离共享');
+    expect(provider.isNightMode, isTrue, reason: '正文夜间开关不受主题切换影响');
+    expect(identical(provider.globalConfig, configBefore), isTrue,
+        reason: '正文配置对象不被主题切换重建');
+    expect(provider.globalConfig.fontSize, 21);
+    expect(provider.globalConfig.backgroundColor, const Color(0xFFF6ECD5));
+  });
+
+  test('预载快照让构造器立即持有持久化外观，首帧不再按默认渲染', () async {
+    SharedPreferences.setMockInitialValues({
+      'app_visual_profile': 'liquid',
+      'app_dark_mode': true,
+    });
+    await ReadConfigProvider.preloadAppearance();
+
+    // 未等待 load()：构造器即持有持久化外观与明暗。
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    expect(provider.appVisualProfile, AppVisualProfile.liquid);
+    expect(provider.isAppDarkMode, isTrue);
+
+    // load() 之后仍以完整读取结果为准。
+    await provider.load();
+    expect(provider.appVisualProfile, AppVisualProfile.liquid);
+    expect(provider.isAppDarkMode, isTrue);
+  });
+
+  test('预载快照遇到无法识别的外观名回退默认方案', () async {
+    SharedPreferences.setMockInitialValues({'app_visual_profile': 'ghost'});
+    await ReadConfigProvider.preloadAppearance();
+
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    expect(provider.appVisualProfile, AppTheme.defaultProfile);
+  });
+
+  test('未预载时构造器保持默认外观；预载静态暴露快照供等待页复用', () async {
+    SharedPreferences.setMockInitialValues({'app_visual_profile': 'liquid'});
+    final withoutPreload = ReadConfigProvider();
+    addTearDown(withoutPreload.dispose);
+    expect(withoutPreload.appVisualProfile, AppTheme.defaultProfile);
+
+    await ReadConfigProvider.preloadAppearance();
+    expect(ReadConfigProvider.preloadedProfile, AppVisualProfile.liquid);
   });
 
   for (final legacyNight in [false, true]) {

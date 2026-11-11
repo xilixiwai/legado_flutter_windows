@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1530 通过 / 20 按环境跳过**（1.0.92+188 静水书房第一阶段，隔离源码/数据并启用真实原生伴生程序；主题隔离与书架交互回归纳入全量）
+- `flutter test`：**1545 通过 / 21 按环境跳过**（1.0.93+189 流光 Liquid 第一阶段；同机基线代码同刻为 1529/21，差值即新增 16 项测试；跳过均为本机环境门控，含跳过文件单独运行 0 跳过）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
+
+**流光 Liquid 独立主题第一阶段（2026-11-12，1.0.93+189）源码与构建验证通过，等待用户实际验收**：新增 AppVisualProfile.liquid 独立水色主题（浅 #E4EBEF/#0B6E8F，深 #0D1519/#62C9DE，书卡圆角10、对话框14），主窗口/导航/书架/通用控件接入；静水书房 B 视觉不变（钉色断言全过），已有用户不自动切换，无法识别配置回退 B。两套主题共享 app_dark_mode；正文 night_mode/排版/分页完全未动。外观快照首帧预载，启动与切库等待页不再闪默认外观。备份补齐 app_dark_mode、book_cfg_、bookshelf_ 并修复背景预设列表（StringList）恢复丢失；清空数据随之覆盖新键。全量 1545/21（同机基线 1529/21，差值即新增 16 项测试）、严格分析 0 问题；13 张真实书架副本 Flutter 组件渲染（Liquid 11 张 + B 基线 2 张）与对比度 JSON 在报告内。切换主题保留业务状态由 widget 测试断言。报告 `docs/liquid-theme-research/implementation-liquid-a1/REPORT.md`，证据 `build/liquid-theme-phase1-20261112/`。GUI=0，实机验收待用户；正式 dist/BAT 不更新，未实施切换动画/声音，未推进下一批页面。
 
 **静水书房 B 第一阶段（2026-11-11，1.0.92+188）源码与构建验证通过，等待用户实际验收**：应用外壳、书架和公共控件已接入浅深主题；新增app_dark_mode与正文night_mode分离，旧配置兼容且不改正文排版。1530/20、严格分析0问题、Release版本核实；11张截图明确区分旧版真实窗口与新版Flutter组件渲染。原BAT已启动新版，用户Esc停止后不再进行桌面操作，新版实机验收待完成。公共DB仅字节变化，逐表/schema相同，其他保护文件不变。报告 `liquid-theme-research/implementation-b1/REPORT.md`，Git/Bundle终态见 `build/quiet-library-phase1-20261111/evidence/git-delivery.json`。正式dist不更新；不得自行推进下一批页面。
 
@@ -113,6 +115,16 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+### Liquid 作为第 4 个 AppVisualProfile，文字承载面不透明、无 BackdropFilter（2026-11-12）
+
+规划文档曾建议新增 AppThemeType(original/liquid) 双轴，其前提是"Liquid 固定 B 视觉"；用户任务书改为"Liquid 必须拥有独立视觉规范"后，双轴失去必要性。选择在现有 AppVisualProfile 枚举追加 liquid：复用持久化键、选择弹窗、主题缓存 (profile,brightness) 与布局令牌机制，配置兼容零迁移，未识别值回退 B 的既有解析逻辑直接覆盖新值。枚举值插在末尾保持既有索引稳定。
+
+Liquid 材质仅由纯色+组件主题表达：所有文字承载面（对话框/输入框/菜单/列表底）不透明，半透明只用于导航底与卡片等静态画布之上的表面（等价为选定的混合色，无叠字风险），不用 BackdropFilter、不引入渐变动画，密集列表绘制成本与 B 相当。真实半透明只有在移动内容之上才有意义，而那正是可读性风险所在，故不做。
+
+首帧闪变（规划文档记录的缺口）用静态外观快照解决：main() 预读三键，Provider 构造器取快照为初始值，load() 仍是唯一完整读取入口；无 Provider 作用域的切库等待页复用同一快照。快照为静态字段，测试用 clearAppearancePreload 隔离；flutter test 每 isolate 独立加载，不跨文件泄漏。
+
+测试注意：ReadConfigProvider.load() 末尾有延迟一拍的 notifyListeners，在 testWidgets 的 FakeAsync 区直接 await 会死等假定时器（只在 pump 时推进）；必须在 setUp 正常 zone 中完成加载。MaterialApp 换肤走 AnimatedTheme 默认 200ms 过渡，widget 测试需两段 pump（第一泵触发重建并启动动画，第二泵越过 200ms 取最终色）。
 
 ### 菜单身份与浮窗悬停复用现有机制（2026-11-07）
 
@@ -636,6 +648,20 @@ void dispose() {
 
 ## 交付记录
 
+### 2026-11-12 — 1.0.93+189：流光 Liquid 独立主题第一阶段
+
+按用户任务书在已认可的静水书房 B 基础上新增独立 Liquid 主题。产品改动 7 文件：`lib/ui/theme/app_theme.dart`（枚举+liquid 主题体+令牌+种子色）、`lib/providers/read_config_provider.dart`（静态解析+首帧预载快照+构造器种子）、`lib/main.dart`（runApp 前预读+切库等待页主题）、`lib/model/backup_service.dart`（白名单补 `app_dark_mode`/`book_cfg_`/`bookshelf_`，修复 StringList 恢复丢失）、`lib/ui/settings/settings_page.dart`（外观入口副标题显示当前方案与明暗）、`lib/config/app_version.dart` 与 `pubspec.yaml`（1.0.93+189）。测试 4 文件：新增 `test/ui/theme/app_theme_liquid_test.dart`（5 项：钉色/对比度矩阵/令牌/缓存/展示名）与 `test/ui/theme/liquid_theme_switch_test.dart`（3 项：外观选择弹窗含 Liquid、切主题保留输入与滚动、明暗独立），扩展外观持久化测试（+5：liquid 持久化回退预载）与备份测试（+3：新键往返/StringList/清空覆盖）。
+
+验证：改动文件严格分析 0 issue；全量 1545 通过/21 按环境跳过/0 失败，同机基线（stash 后）1529/21，差值恰为新增 16 项，跳过与本轮无关（含跳过文件单独运行 0 跳过）。`app_version_test` 通过，EXE File/ProductVersion 均 1.0.93+189。13 张真实公共书架副本 Flutter 组件渲染（Liquid 浅深×宽窄/列表/悬停/右键/多选/删除弹窗/150%DPI+125%文字 共 11 张 + B 基线 2 张）与对比度 JSON 见 `docs/liquid-theme-research/implementation-liquid-a1/`，原始截图在 `build/liquid-theme-phase1-20261112/screens/`。渲染引擎内四套（原/Liquid×浅深）关键对比对全部达标（≥4.5/≥3）。GUI=0：未启动应用/BAT，实机验收待用户；正文排版、翻页、分页、纸色、背景图、单书配置、公共/私密库数据、dist、BAT 均未改动。
+
+边界如实记录：清空数据现在同时清空单书配置与书架偏好键；预载快照仅含外观三键；详情/发现/搜索/书源/订阅/RSS/目录/阅读设置面板等页面 Liquid 下仅继承通用控件，局部硬编码色留待后续阶段（清单见报告）。提交、单次推送、Bundle 恢复/fsck 终态见 `build/liquid-theme-phase1-20261112/evidence/git-delivery.json`。完成即停止，等待用户审核。
+
+### 无版本号 — 2026-11-11 — 独立 Liquid 主题审核摘要（待用户审核）
+
+仅压缩现有 `INDEPENDENT_THEME_EXTERNAL_REVIEW.md` 与 `INDEPENDENT_THEME_EVIDENCE.md`，新增 `docs/liquid-theme-research/INDEPENDENT_THEME_REVIEW_SUMMARY.md`。摘要 1,828 个非空白字符，保留项目目标、主题架构、五项待决策、迁移与备份缺口、启动闪变、页面覆盖、风险、源码证据和 A–F 实施顺序；明确独立 Liquid 尚未实施，旧 phase2-b 的全局明暗描述以 1.0.92+188 当前源码为准。
+
+本轮未改产品代码、配置、版本、依赖、测试、真实数据、Release 或 dist；未启动 GUI、未实施主题／动画／音效。仅摘要文件及本条日志进入本轮提交；已有未提交资料保持原状。
+
 ### 无版本号 — 2026-11-11 — 独立 Liquid 主题外部审核材料（待审核）
 
 起点master / 2b7a6be4，产品仍33bef799 / 1.0.92+188；保留用户初步认可的B视觉。本轮仅资料整合及只读补证，新增docs/liquid-theme-research/INDEPENDENT_THEME_EXTERNAL_REVIEW.md（含格式2000非空白字符），补充原INDEPENDENT_THEME_EVIDENCE.md，不新增重复报告。材料区分源码事实、既有测试、闪变风险和未批准方案；旧设计中的正文联动以188隔离实现为准，未宣称完成独立主题或全GUI验收。
@@ -665,6 +691,18 @@ void dispose() {
 严格分析0问题，完整隔离测试1530通过/20环境跳过；24本真实公共数据及封面副本通过宽窄浅深、六/五列、列表、搜索、多选、右键/取消删除、悬停和模拟150%DPI/125%文字缩放的Flutter测试引擎渲染。Release构建成功，EXE两处版本1.0.92+188，仅EXE/app.so变化。改造前为原BAT真实窗口截图，改造后为产品组件渲染，不能冒充新版Release窗口。原BAT启动新版后用户按Esc停止桌面操作，本轮不再操作UI；关于页、实机DPI、长期滚动及阅读操作待用户验收。跨960断点退出多选为原行为，未改导航生命周期。
 
 报告与11张截图：docs/liquid-theme-research/implementation-b1/；证据、源码摘要、运行备份：build/quiet-library-phase1-20261111/。最终467文件保护核对仅公共DB字节改变，逐表数据/schema与备份相同；缓存、私密库、偏好、原BAT与dist不变，未触发旧EPUB重建。仅白名单提交，保留已有未提交设计资料和WORK_LOG的前期12行；单次正常推送及完整历史Bundle恢复/fsck结果见本轮evidence/git-delivery.json。等待用户实际验收，不进入其他页面改造。
+
+### 无版本号 — 2026-11-11 — 静水书房 B 第二阶段静态视觉深化（待用户审核）
+
+仅视觉设计与原型，产品基线仍为 `3d84ec0c` / 1.0.91+187。新交付目录 `docs/liquid-theme-research/phase2-b/`：1500字内报告、视觉规范、离线图册与HTML原型、30张浅深页面/状态图及1张书架对照图。核对主导航960/1180断点、六列书架/0.7整卡比例、300详情头部、56目录/72搜索定位高度及全局夜间注入单书配置的现状；保留既有路由、入口、密度和正文能力。独立纸色图明确标注待确认行为提案，未改业务逻辑。
+
+原型通过宽窄布局、状态切换和74组纯色对比度核算；图片是设计参考，正文夜间是同坐标静态换色，不是Flutter实机或长期阅读验收。复用前期真实截图与公共副本的只读元数据，不访问私密库或在线书源。未改产品代码、主题配置、依赖、版本、build或dist；不构建、不发布、不自动进入开发。**用户已取消Liquid声音功能，本条取代前期相关建议；本阶段也不实施液体切换。** 提交设计后等待审核。
+
+### 无版本号 — 2026-11-11 — Liquid Theme 整体设计研究（待用户审核）
+
+本轮仅研究与文档，基线 master / `3d84ec0c` / 1.0.91+187。已追踪主框架、应用/正文双主题路径、主要页面、Painter与TTS/Windows音频插件；运行现有Release并使用公共DB隔离副本，保存11张真实截图。三套浅深书架/详情概念、阅读页对照与液幕分镜均标注设计参考。主报告 `docs/LIQUID_THEME_DESIGN_RESEARCH.md`（非空白字符1960，正文2000字内），附件 `docs/liquid-theme-research/` 包含十项方案、逐页清单、技术证据与对比度计算。建议优先评审B克制型Liquid、普通页面旧快照＋单棵业务树、正文轻切换、独立可选音效；这只是研究推荐，未批准采纳或实施。
+
+观察后743个受保护文件哈希不变（产品源码、真实DB/缓存/偏好、Release EXE/app.so、现有dist）；运行副本有正常进度/缓存写入，真实阅读器已关闭。基线清单与概念图绘制脚本在 `build/liquid-theme-research-20261111/`。未修改产品/主题变量/布局/依赖/版本/发布目录，未接入动画或声音；未跑功能测试、构建或性能/音画同步试验。按本轮仅研究交付边界，报告保留在工作区，未执行Git提交/推送。交付后停止等待用户审核，不自行进入开发阶段。
 
 ### 2026-11-08 — 1.0.91+187：引用定位与桌面文件拖入
 

@@ -4,19 +4,29 @@ import 'package:flutter/material.dart';
 import '../../config/app_constants.dart';
 
 /// 可供候选界面复用的视觉配置。
-enum AppVisualProfile { quietLibrary, precisionLibrary, modernEditorial }
+///
+/// [quietLibrary] 是已认可的「静水书房 B」方案，也是缺省与回退目标；
+/// [liquid] 是独立的「流光 Liquid」主题，拥有自己的视觉规范。
+enum AppVisualProfile {
+  quietLibrary,
+  precisionLibrary,
+  modernEditorial,
+  liquid,
+}
 
 extension AppVisualProfilePresentation on AppVisualProfile {
   String get displayName => switch (this) {
     AppVisualProfile.quietLibrary => '静水书房',
     AppVisualProfile.precisionLibrary => '紧凑工具',
     AppVisualProfile.modernEditorial => '编辑排版',
+    AppVisualProfile.liquid => '流光 Liquid',
   };
 
   String get description => switch (this) {
     AppVisualProfile.quietLibrary => '均衡留白和清晰层级，适合长时间使用',
     AppVisualProfile.precisionLibrary => '减少间距并提高信息密度，适合书源与规则管理',
     AppVisualProfile.modernEditorial => '更明确的内容层级和柔和强调色',
+    AppVisualProfile.liquid => '清凉水色与层叠玻璃表面，柔和液态质感，保持信息密度',
   };
 }
 
@@ -107,6 +117,9 @@ abstract final class AppTheme {
   static ThemeData _build(Brightness brightness, AppVisualProfile profile) {
     if (profile == AppVisualProfile.quietLibrary) {
       return _quietLibrary(brightness, profile);
+    }
+    if (profile == AppVisualProfile.liquid) {
+      return _liquid(brightness, profile);
     }
     final colorScheme = ColorScheme.fromSeed(
       seedColor: profileSeedColor(profile),
@@ -500,11 +513,397 @@ abstract final class AppTheme {
     );
   }
 
+  /// Liquid「流光」主题：独立于静水书房 B 的水色视觉。
+  ///
+  /// 设计语言：清凉水色层叠表面（水底 canvas → 玻璃导航 → 磨砂内容面 →
+  /// 抬升 raised），水青色主操作，更高的液态圆角；导航、卡片、输入、
+  /// 按钮、弹窗与菜单共用同一套材质。所有文字承载面保持不透明，
+  /// 不使用 BackdropFilter 模糊或持续动画，保证密集列表可读与绘制成本可控。
+  /// 正文 Painter 仍只读取 ReadConfig，不受本主题影响。
+  static ThemeData _liquid(
+    Brightness brightness,
+    AppVisualProfile profile,
+  ) {
+    final dark = brightness == Brightness.dark;
+    Color tone(int light, int night) => Color(dark ? night : light);
+    final canvas = tone(0xFFE4EBEF, 0xFF0D1519);
+    final navigation = tone(0xFFEBF1F4, 0xFF122028);
+    final surface = tone(0xFFF5F9FB, 0xFF17242B);
+    final raised = tone(0xFFE9F1F5, 0xFF1F2F37);
+    final primary = tone(0xFF0B6E8F, 0xFF62C9DE);
+    final text = tone(0xFF14262F, 0xFFDCE8ED);
+    final muted = tone(0xFF4E6573, 0xFF9FB4BF);
+    final outline = tone(0xFF52697A, 0xFF7E97A6);
+    final divider = tone(0xFFC9D9E0, 0xFF2C404B);
+    final selected = tone(0xFFD6EBF2, 0xFF103A46);
+    final hover = tone(0xFFE1EBF1, 0xFF1C2C34);
+    final pressed = tone(0xFFD4E3EB, 0xFF243741);
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: primary,
+          brightness: brightness,
+        ).copyWith(
+          primary: primary,
+          onPrimary: tone(0xFFFFFFFF, 0xFF062630),
+          primaryContainer: selected,
+          onPrimaryContainer: tone(0xFF0A4E66, 0xFFA9DFEC),
+          secondary: primary,
+          onSecondary: tone(0xFFFFFFFF, 0xFF062630),
+          secondaryContainer: selected,
+          onSecondaryContainer: tone(0xFF0A4E66, 0xFFA9DFEC),
+          tertiary: muted,
+          onTertiary: surface,
+          tertiaryContainer: raised,
+          onTertiaryContainer: text,
+          surface: surface,
+          onSurface: text,
+          onSurfaceVariant: muted,
+          surfaceDim: canvas,
+          surfaceBright: surface,
+          surfaceContainerLowest: canvas,
+          surfaceContainerLow: navigation,
+          surfaceContainer: surface,
+          surfaceContainerHigh: raised,
+          surfaceContainerHighest: raised,
+          outline: outline,
+          outlineVariant: divider,
+          error: tone(0xFFB3413F, 0xFFF5A29C),
+          onError: tone(0xFFFFFFFF, 0xFF4A1F1D),
+          errorContainer: tone(0xFFFAE7E6, 0xFF54221F),
+          onErrorContainer: tone(0xFF8C2F2D, 0xFFF5A29C),
+          inverseSurface: text,
+          onInverseSurface: surface,
+          surfaceTint: Colors.transparent,
+        );
+    final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+    final controlShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+    );
+    final menuShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: BorderSide(color: divider),
+    );
+    Color enabledColor(Set<WidgetState> states, Color color) =>
+        states.contains(WidgetState.disabled)
+        ? color.withValues(alpha: .6)
+        : color;
+    WidgetStateProperty<Color?> ink({bool filled = false}) =>
+        WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return Colors.transparent;
+          if (states.contains(WidgetState.pressed)) {
+            return filled ? scheme.onPrimary.withValues(alpha: .14) : pressed;
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return filled ? scheme.onPrimary.withValues(alpha: .08) : hover;
+          }
+          if (states.contains(WidgetState.focused)) {
+            return filled ? scheme.onPrimary.withValues(alpha: .14) : selected;
+          }
+          return null;
+        });
+    final focusSide = WidgetStateProperty.resolveWith<BorderSide?>(
+      (states) => states.contains(WidgetState.focused)
+          ? BorderSide(color: primary, width: 2)
+          : const BorderSide(color: Colors.transparent, width: 2),
+    );
+    final button = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(34, 34)),
+      shape: WidgetStatePropertyAll(controlShape),
+      side: focusSide,
+      textStyle: WidgetStatePropertyAll(
+        base.textTheme.bodyMedium!.copyWith(
+          fontSize: AppFontSize.body,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      overlayColor: ink(),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? muted.withValues(alpha: .6)
+            : primary,
+      ),
+    );
+    final filledButton = button.copyWith(
+      overlayColor: ink(filled: true),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? muted.withValues(alpha: .6)
+            : scheme.onPrimary,
+      ),
+      backgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled) ? raised : primary,
+      ),
+    );
+    OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: BorderSide(color: color, width: width),
+        );
+    return base.copyWith(
+      scaffoldBackgroundColor: canvas,
+      canvasColor: surface,
+      hoverColor: hover,
+      highlightColor: pressed,
+      focusColor: selected,
+      disabledColor: muted.withValues(alpha: .6),
+      dividerColor: divider,
+      textTheme: base.textTheme.copyWith(
+        titleLarge: base.textTheme.titleLarge!.copyWith(
+          fontSize: AppFontSize.pageTitle,
+          height: 1.4,
+          fontWeight: FontWeight.w600,
+          color: text,
+        ),
+        titleMedium: base.textTheme.titleMedium!.copyWith(
+          fontSize: AppFontSize.body,
+          fontWeight: FontWeight.w600,
+          color: text,
+        ),
+        bodyMedium: base.textTheme.bodyMedium!.copyWith(
+          fontSize: AppFontSize.body,
+          color: text,
+        ),
+        bodySmall: base.textTheme.bodySmall!.copyWith(
+          fontSize: AppFontSize.small,
+          color: muted,
+        ),
+      ),
+      appBarTheme: AppBarThemeData(
+        backgroundColor: canvas,
+        foregroundColor: text,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: base.textTheme.bodyMedium!.copyWith(
+          fontSize: AppFontSize.pageTitle,
+          fontWeight: FontWeight.w600,
+          color: text,
+        ),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: navigation,
+        elevation: 0,
+        useIndicator: true,
+        indicatorColor: selected,
+        indicatorShape: menuShape,
+        selectedIconTheme: IconThemeData(color: primary, size: 24),
+        unselectedIconTheme: IconThemeData(color: muted, size: 24),
+        selectedLabelTextStyle: base.textTheme.bodyMedium!.copyWith(
+          color: primary,
+          fontSize: AppFontSize.body,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelTextStyle: base.textTheme.bodyMedium!.copyWith(
+          color: muted,
+          fontSize: AppFontSize.body,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: navigation,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: selected,
+        indicatorShape: menuShape,
+        overlayColor: ink(),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
+            color: s.contains(WidgetState.selected) ? primary : muted,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => base.textTheme.bodyMedium!.copyWith(
+            color: s.contains(WidgetState.selected) ? primary : muted,
+            fontSize: AppFontSize.small,
+          ),
+        ),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      cardTheme: CardThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(
+            _layoutTokens(profile).bookCardRadius,
+          ),
+          side: BorderSide(color: divider),
+        ),
+        margin: const EdgeInsets.all(4),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: surface,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+        hintStyle: base.textTheme.bodyMedium!.copyWith(color: muted),
+        border: inputBorder(outline),
+        enabledBorder: inputBorder(outline),
+        disabledBorder: inputBorder(outline.withValues(alpha: .6)),
+        focusedBorder: inputBorder(primary, 2),
+        errorBorder: inputBorder(scheme.error),
+        focusedErrorBorder: inputBorder(scheme.error, 2),
+      ),
+      textButtonTheme: TextButtonThemeData(style: button),
+      filledButtonTheme: FilledButtonThemeData(style: filledButton),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: filledButton.copyWith(
+          elevation: const WidgetStatePropertyAll(0),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: button.copyWith(
+          side: WidgetStateProperty.resolveWith(
+            (s) => BorderSide(
+              color: s.contains(WidgetState.focused) ? primary : outline,
+              width: s.contains(WidgetState.focused) ? 2 : 1,
+            ),
+          ),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(34, 34)),
+          shape: WidgetStatePropertyAll(controlShape),
+          side: focusSide,
+          overlayColor: ink(),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.disabled)
+                ? muted.withValues(alpha: .6)
+                : text,
+          ),
+        ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+        side: WidgetStateBorderSide.resolveWith(
+          (s) => BorderSide(color: enabledColor(s, outline)),
+        ),
+        fillColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? enabledColor(s, primary)
+              : Colors.transparent,
+        ),
+        checkColor: WidgetStatePropertyAll(scheme.onPrimary),
+        overlayColor: ink(),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => enabledColor(
+            s,
+            s.contains(WidgetState.selected) ? scheme.onPrimary : outline,
+          ),
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => enabledColor(
+            s,
+            s.contains(WidgetState.selected) ? primary : raised,
+          ),
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (s) => enabledColor(
+            s,
+            s.contains(WidgetState.selected) ? primary : outline,
+          ),
+        ),
+        overlayColor: ink(),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (s) => enabledColor(
+            s,
+            s.contains(WidgetState.selected) ? primary : outline,
+          ),
+        ),
+        overlayColor: ink(),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        backgroundColor: surface,
+        selectedColor: selected,
+        secondarySelectedColor: selected,
+        side: BorderSide(color: divider),
+        shape: controlShape,
+        showCheckmark: false,
+      ),
+      listTileTheme: ListTileThemeData(
+        textColor: text,
+        iconColor: muted,
+        selectedColor: primary,
+        selectedTileColor: selected,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 10,
+        shadowColor: Colors.black.withValues(alpha: dark ? .36 : .14),
+        barrierColor: tone(
+          0xFF101C22,
+          0xFF010509,
+        ).withValues(alpha: dark ? .62 : .42),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: divider),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(14),
+          ),
+          side: BorderSide(color: divider),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: menuShape,
+        elevation: 10,
+        textStyle: base.textTheme.bodyMedium!.copyWith(
+          color: text,
+          fontSize: AppFontSize.body,
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(surface),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: WidgetStatePropertyAll(menuShape),
+        ),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(8),
+        radius: const Radius.circular(4),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.dragged) ? primary : outline,
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: text,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        textStyle: base.textTheme.bodyMedium!.copyWith(
+          color: surface,
+          fontSize: AppFontSize.small,
+        ),
+      ),
+      extensions: <ThemeExtension<dynamic>>[_layoutTokens(profile)],
+    );
+  }
+
   static Color profileSeedColor(AppVisualProfile profile) {
     return switch (profile) {
       AppVisualProfile.quietLibrary => const Color(0xFF2457D4),
       AppVisualProfile.precisionLibrary => const Color(0xFF28577A),
       AppVisualProfile.modernEditorial => const Color(0xFF6B455D),
+      AppVisualProfile.liquid => const Color(0xFF0B6E8F),
     };
   }
 
@@ -532,6 +931,14 @@ abstract final class AppTheme {
         bookGridGap: 18,
         bookCardRadius: 6,
         controlRadius: 6,
+        dense: false,
+      ),
+      AppVisualProfile.liquid => const AppLayoutTokens(
+        navigationWidth: 148,
+        pagePadding: 20,
+        bookGridGap: 14,
+        bookCardRadius: 10,
+        controlRadius: 8,
         dense: false,
       ),
     };

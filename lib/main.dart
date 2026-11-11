@@ -154,6 +154,9 @@ void main() async {
 
   final privacyMode = PrivacyModeProvider();
   await privacyMode.initialize();
+  // 首帧前预读外观快照，避免持久化了非默认外观（如 Liquid）时按默认
+  // 外壳渲染一帧再跳变；等待页与切库后的新 Provider 作用域共用该快照。
+  await ReadConfigProvider.preloadAppearance();
   runApp(
     PrivacySessionRoot(privacyMode: privacyMode, startupWatch: startupWatch),
   );
@@ -417,8 +420,17 @@ class _DatabaseSwitchingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 该等待页没有 ReadConfigProvider 作用域，用启动预载的外观快照渲染，
+    // 避免切库/失败界面突然回到默认外观；未预载时回退静水书房。
+    final profile =
+        ReadConfigProvider.preloadedProfile ?? AppTheme.defaultProfile;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(profile: profile),
+      darkTheme: AppTheme.dark(profile: profile),
+      themeMode: (ReadConfigProvider.preloadedIsAppDarkMode ?? false)
+          ? ThemeMode.dark
+          : ThemeMode.light,
       home: Scaffold(
         body: Center(
           child: error == null

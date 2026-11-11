@@ -56,8 +56,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 leading: const Icon(AppIcons.appearance),
                 title: const Text('应用外观'),
                 subtitle: Text(
-                  ' · '
-                  '',
+                  '当前：${readConfig.appVisualProfile.displayName}'
+                  ' · ${readConfig.isAppDarkMode ? '深色' : '浅色'}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),

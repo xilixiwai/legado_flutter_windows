@@ -173,6 +173,90 @@ void main() {
       expect(after.getInt('tts_offline_hq_sid'), 7);
     });
 
+    test('外观、明暗、单书配置与书架偏好纳入备份并正确往返', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final bookHash = 'book-one'.hashCode.toRadixString(36);
+      await prefs.setString('app_visual_profile', 'liquid');
+      await prefs.setBool('app_dark_mode', true);
+      await prefs.setDouble('book_cfg_${bookHash}_fontSize', 22.0);
+      await prefs.setInt('bookshelf_grid_columns', 5);
+      await prefs.setInt('bookshelf_sort_mode', 2);
+
+      final collected = await BackupService.collectBackupData(db);
+      final settings = collected['settings'] as Map<String, dynamic>;
+      expect(settings['app_visual_profile'], 'liquid');
+      expect(settings['app_dark_mode'], isTrue);
+      expect(settings['book_cfg_${bookHash}_fontSize'], 22.0);
+      expect(settings['bookshelf_grid_columns'], 5);
+      expect(settings['bookshelf_sort_mode'], 2);
+
+      // 修改当前值再恢复，验证覆盖语义
+      await prefs.setString('app_visual_profile', 'quietLibrary');
+      await prefs.setBool('app_dark_mode', false);
+      await prefs.remove('bookshelf_grid_columns');
+      await BackupService.restoreBackupData(db, {
+        'version': db.schemaVersion,
+        'data': collected,
+      });
+
+      final after = await SharedPreferences.getInstance();
+      expect(after.getString('app_visual_profile'), 'liquid');
+      expect(after.getBool('app_dark_mode'), isTrue);
+      expect(after.getDouble('book_cfg_${bookHash}_fontSize'), 22.0);
+      expect(after.getInt('bookshelf_grid_columns'), 5);
+      expect(after.getInt('bookshelf_sort_mode'), 2);
+    });
+
+    test('背景预设列表（StringList）能完整恢复', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('config_bg_image_presets', [
+        'C:\\背景\\山.png',
+        'C:\\背景\\水.png',
+      ]);
+
+      final collected = await BackupService.collectBackupData(db);
+      final settings = collected['settings'] as Map<String, dynamic>;
+      expect(settings['config_bg_image_presets'], [
+        'C:\\背景\\山.png',
+        'C:\\背景\\水.png',
+      ]);
+
+      await prefs.setStringList('config_bg_image_presets', ['被覆盖.png']);
+      await BackupService.restoreBackupData(db, {
+        'version': db.schemaVersion,
+        'data': collected,
+      });
+
+      final after = await SharedPreferences.getInstance();
+      expect(after.getStringList('config_bg_image_presets'), [
+        'C:\\背景\\山.png',
+        'C:\\背景\\水.png',
+      ]);
+    });
+
+    test('清空数据同时清空外观、单书配置与书架偏好键', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final bookHash = 'book-one'.hashCode.toRadixString(36);
+      await prefs.setString('app_visual_profile', 'liquid');
+      await prefs.setBool('app_dark_mode', true);
+      await prefs.setDouble('book_cfg_${bookHash}_fontSize', 22.0);
+      await prefs.setInt('bookshelf_grid_columns', 5);
+
+      await BackupService.clearAllData(db);
+
+      final after = await SharedPreferences.getInstance();
+      expect(after.containsKey('app_visual_profile'), isFalse);
+      expect(after.containsKey('app_dark_mode'), isFalse);
+      expect(
+        after.getKeys().any((key) => key.startsWith('book_cfg_')),
+        isFalse,
+      );
+      expect(
+        after.getKeys().any((key) => key.startsWith('bookshelf_')),
+        isFalse,
+      );
+    });
+
     test('无效文件：空对象、非表内容、损坏包装均被拒绝且数据库不变', () async {
       final data = await seedSampleData();
 

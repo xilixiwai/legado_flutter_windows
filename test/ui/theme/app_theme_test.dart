@@ -37,13 +37,22 @@ void main() {
     }
   });
 
-  test('三套候选配置均提供克制的布局令牌', () {
+  test('各候选配置均提供克制的布局令牌（Liquid 允许更圆的液态几何）', () {
+    final maxCardRadius = {
+      AppVisualProfile.quietLibrary: 8.0,
+      AppVisualProfile.precisionLibrary: 8.0,
+      AppVisualProfile.modernEditorial: 8.0,
+      AppVisualProfile.liquid: 10.0,
+    };
     for (final profile in AppVisualProfile.values) {
       final theme = AppTheme.light(profile: profile);
       final tokens = theme.extension<AppLayoutTokens>();
 
       expect(tokens, isNotNull);
-      expect(tokens!.bookCardRadius, lessThanOrEqualTo(8));
+      expect(
+        tokens!.bookCardRadius,
+        lessThanOrEqualTo(maxCardRadius[profile]!),
+      );
       expect(tokens.controlRadius, lessThanOrEqualTo(8));
       expect(tokens.navigationWidth, greaterThan(0));
       expect(tokens.pagePadding, greaterThan(0));

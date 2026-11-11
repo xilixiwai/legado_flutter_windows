@@ -12,6 +12,41 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyNightMode = 'night_mode';
   static const _keyAppDarkMode = 'app_dark_mode';
   static const _keyAppVisualProfile = 'app_visual_profile';
+
+  // 外观快照预载。Provider 由首帧 build 创建，而 load() 是异步的：
+  // 不预载的话，持久化了非默认外观（如 Liquid）的启动和切库首帧
+  // 会先按默认外观渲染一次再跳变。快照只在 main() 里同步预读一次，
+  // 构造器取它作为初始值；load() 仍是唯一完整读取入口，二者读取同一份键。
+  static bool? _preloadedNightMode;
+  static bool? _preloadedAppDarkMode;
+  static AppVisualProfile? _preloadedProfile;
+
+  /// 首帧前预读外观相关键；失败时保留空快照，回退默认外观。
+  static Future<void> preloadAppearance() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _preloadedNightMode = prefs.getBool(_keyNightMode);
+      _preloadedAppDarkMode =
+          prefs.getBool(_keyAppDarkMode) ?? _preloadedNightMode;
+      _preloadedProfile = parseAppVisualProfile(
+        prefs.getString(_keyAppVisualProfile),
+      );
+    } catch (e) {
+      LogHelper.error('[配置] 预载外观快照失败', error: e);
+    }
+  }
+
+  /// 已预载的外观快照；仅供无 Provider 作用域的等待页复用，null 表示未预载。
+  static AppVisualProfile? get preloadedProfile => _preloadedProfile;
+  static bool? get preloadedIsAppDarkMode => _preloadedAppDarkMode;
+
+  /// 清空预载快照，仅供测试隔离使用。
+  static void clearAppearancePreload() {
+    _preloadedNightMode = null;
+    _preloadedAppDarkMode = null;
+    _preloadedProfile = null;
+  }
+
   static const _keyUseGlobalConfig = 'use_global_config';
   static const _keyFontSize = 'config_font_size';
   static const _keyLineHeight = 'config_line_height';
@@ -41,6 +76,17 @@ class ReadConfigProvider extends ChangeNotifier {
   bool _isNightMode = false;
   bool _isAppDarkMode = false;
   AppVisualProfile _appVisualProfile = AppTheme.defaultProfile;
+
+  ReadConfigProvider() {
+    // 构造时若有预载快照，先按持久化值呈现，消除启动/切库首帧的主题闪变。
+    // load() 完成后仍会以完整读取结果为准。
+    if (_preloadedProfile != null) {
+      _isNightMode = _preloadedNightMode ?? false;
+      _isAppDarkMode = _preloadedAppDarkMode ?? _isNightMode;
+      _appVisualProfile = _preloadedProfile!;
+    }
+  }
+
   bool _useGlobalConfig = true;
   ReadConfig _globalConfig = const ReadConfig();
   List<String> _backgroundImagePresets = [];
@@ -267,6 +313,12 @@ class ReadConfigProvider extends ChangeNotifier {
   }
 
   AppVisualProfile _parseAppVisualProfile(String? value) {
+    return parseAppVisualProfile(value);
+  }
+
+  /// 解析持久化的外观名；无法识别（含 null、空值、旧包删除的外观）一律
+  /// 回退默认方案「静水书房 B」，不抛错、不写入。
+  static AppVisualProfile parseAppVisualProfile(String? value) {
     for (final profile in AppVisualProfile.values) {
       if (profile.name == value) return profile;
     }

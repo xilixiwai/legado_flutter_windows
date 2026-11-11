@@ -1,6 +1,6 @@
 # 独立 Liquid 主题：页面清单与核查证据
 
-本文件是[1500字内主报告](INDEPENDENT_THEME_PLAN.md)的核查附件。基线为2026-11-11的 `33bef799f0f73aee0f28191e187e306f527a00a3`，产品 `1.0.92+188`；比较基准为父提交 `3d84ec0c`。以下是源码核查和后续建议，不是本轮实施或运行验收结果。用户已初步认可第一阶段；本轮不重新设计其外观。
+本文件供[外部审核材料](INDEPENDENT_THEME_EXTERNAL_REVIEW.md)及[原规划](INDEPENDENT_THEME_PLAN.md)追溯证据。2026-11-11核查HEAD为`2b7a6be4`，产品实现仍为`33bef799`／`1.0.92+188`；视觉比较基准为`3d84ec0c`。以下是源码事实、已有测试及明确标注的建议，不是本轮产品实施或GUI验收。第7–11节为本轮补充；第9节根据“未经同意不自动采用Liquid”的要求修订原迁移推荐。用户已初步认可第一阶段，本轮保留其效果。
 
 ## 1. 第一阶段实际改了什么
 
@@ -13,7 +13,7 @@
 |[主窗](../../lib/main.dart)，498、697行|MaterialApp明暗改读isAppDarkMode；书架搜索外边距改读pagePadding。后者没有按B分支限定。|
 |[书架](../../lib/ui/bookshelf/bookshelf_page.dart)，248、509行；[卡片表面](../../lib/ui/bookshelf/book_card_surface.dart)，28行|网格增加悬停／焦点／多选表现和完整书名提示；列表增加边线。所有旧外观都会使用这段组件，而非仅quietLibrary。不能只恢复旧seed就称原界面完整恢复。|
 |[阅读页](../../lib/ui/reader/read_page.dart)，3214、3321、3684、4404行|上下工具栏改读Theme，菜单改称正文日间／夜间模式。改动适用于全部外观；正文Painter、分页及翻页算法未修改。|
-|[配置Provider](../../lib/providers/read_config_provider.dart)，120、205、276行；[设置](../../lib/ui/settings/settings_page.dart)，68行|新增app_dark_mode，旧night_mode留给正文。保存仍在同一_save中写外观及阅读配置；新增外观类型可沿用Provider，无需另造状态体系。|
+|[配置Provider](../../lib/providers/read_config_provider.dart)，120、206、276行；[设置](../../lib/ui/settings/settings_page.dart)，68行|新增app_dark_mode，旧night_mode留给正文。保存仍在同一_save中写外观及阅读配置；新增外观类型可沿用Provider，无需另造状态体系。|
 
 第一阶段对同一主MaterialApp下的标准组件有全局影响，因此“未逐页改造”应写成“继承通用主题、局部未完成”，不能写成完全未接入。
 
@@ -38,6 +38,8 @@
 合计核心8个现有产品文件；AppConstants已有新增常量可保留，不必回滚。是否拆出一个小型主题令牌文件属于组织选择，不需要引入依赖。相关测试随阶段A新增，当前尚未执行。
 
 ## 3. 持久化与升级矩阵
+
+本节为`2b7a6be4`时的候选方案记录；其中“模糊记录暂保B、进入外观设置再确认”不能满足所有旧版本无静默视觉变化的要求。本轮比较及推荐以第9节为准，尚未实施。
 
 |输入记录|建议处理|
 |---|---|
@@ -135,4 +137,107 @@
 - 可复用测试：`test/ui/theme/app_theme_test.dart`、`test/providers/read_config_provider_appearance_test.dart`、`test/model/backup_service_test.dart`、`test/ui/main_page_navigation_test.dart`、`test/ui/bookshelf/quiet_library_bookshelf_test.dart`、`test/ui/reader/read_menu_layout_test.dart`，以及现有search、reader_drawer、rule_form_editor、隐私切库、订阅内容测试。现测试未完整覆盖新主题身份、迁移歧义、备份外壳键和首帧，无全页面已完成的结论。
 - 后续验收必须补：四种“体系×明暗”组合往返及重启；新旧备份／未知值／部分写失败；公共私密切换；宽／中／窄窗口与真实DPI；已有真实书架／长书名；表单未保存内容、搜索请求次数、滚动和多选不丢失；正文全局／单书纸色、图片及分页不变；弹层打开时切主题。先自动化，再保存真实Windows截图。WebView和原生浮窗单列验收，不能以HTML原型代替。
 
-本轮未启动应用或构建，未新增功能测试，也未修改用户偏好、书库及发布物。文档交付沿用Git推送钩子的既有基线检查，其结果不代表新主题已实施或验收；终态见本地build/liquid-independent-plan-20261111/git-delivery.json。交付后停止，等待对迁移策略、原主题视觉基准和内容边界的审核。
+前次规划未启动应用或构建，未新增功能测试，也未修改用户偏好、书库及发布物。前次文档交付终态见本地build/liquid-independent-plan-20261111/git-delivery.json；推送钩子的基线检查不代表新主题已经实施或验收。
+
+## 7. 外部审核补充：材料关系与事实定位
+
+本节与后续表格中的**事实**来自当前源码及Git差异；**既有测试**只表示已有断言与此前执行记录；**风险推断**没有等同于实机复现；**建议／待确认**不是产品现状。
+
+|材料|适用范围及冲突处理|
+|---|---|
+|phase2-b/REPORT.md、VISUAL_SPEC.md、GALLERY.html、prototype/index.html|187时的设计参考。规范、图册与原型写“全局明暗联动”，属于旧实现描述；188外壳已独立。深壳暖纸这个原则已进入188，但候选图中的全部阅读外围样式仍未实施。|
+|implementation-b1/REPORT.md、VALIDATION.json|188实现和验证记录：主窗、书架、通用控件及上下阅读工具栏；不是全页面适配证明。历史文字“等待体验”由用户本轮“初步认可”补充，但不能据此补称全部DPI、长时交互已通过。|
+|INDEPENDENT_THEME_PLAN.md、第1–6节|以188为代码基线的前次规划；原主题未完整保存、备份遗漏和启动风险仍成立。迁移选择在本轮第9节重新比较，原“暂保B”不是批准结论。|
+
+B规范仍是暖灰／灰紫实色表面、蓝色交互、局部橙色阅读操作，6／8／12圆角；保持0.7整卡比例、原网格公式、960／1180导航断点和56／72阅读定位行。**橙色阅读操作属于设计规范，当前详情阅读按钮仍为通用蓝色**，不计入188已完成项。浅／深需共用结构和语义，正文、封面白字、图表系列色、漫画／视频画布不机械替换。
+
+|编号|真实位置、类／方法|判断及证据等级|
+|---|---|---|
+|E1|[app_theme.dart](../../lib/ui/theme/app_theme.dart):7 `AppVisualProfile`，79 `defaultProfile`，93 `_themeCache`，107 `_build`，131 `_quietLibrary`，503 `profileSeedColor`|事实：只有旧三外观，无original/liquid；quiet分支被替换，其他两分支仍fromSeed。与`git show 3d84ec0c:lib/ui/theme/app_theme.dart`对比可恢复旧视觉；不能回滚整个188。|
+|E2|[read_config_provider.dart](../../lib/providers/read_config_provider.dart):120 `ReadConfigProvider.load`，206 `_save`，269 `_parseAppVisualProfile`，276 `setAppVisualProfile`，284 `setAppDarkMode`|事实：profile持久化为枚举name；缺失／未知字符串回退quiet，明暗缺失回退night。类型错误进入整个load的catch，可能保留部分已赋值字段且不通知。save逐键写，未检查set返回bool，异常仅日志；setter仍通知，不能承诺写失败可见或原子保存。|
+|E3|[settings_page.dart](../../lib/ui/settings/settings_page.dart):68 深色开关，636 `_SettingsPageState._showAppAppearancePicker`|事实：现外观列表遍历三profile；可在原入口增加体系选择并保留原三项，不需要新增主导航。列表种子色预览不能准确代表独立两体系。|
+|E4|[main.dart](../../lib/main.dart):89 `main`，166 `PrivacySessionRoot`，188 `_PrivacySessionRootState`，243 `_switchDatabase`，413 `_DatabaseSwitchingApp`，439 `AppDataScope`，479 `_LegadoAppState.build`|事实：先默认等待页，再作用域内异步load，再正式主题；等待页用于启动和切库。首帧视觉闪变属于风险，未测时长。详细时序见第10节。|
+|E5|[read_config_provider.dart](../../lib/providers/read_config_provider.dart):390 `_bookConfigPrefix`、397 `getBookConfig`、461 `updateBookConfig`；[read_page.dart](../../lib/ui/reader/read_page.dart):4061 `_onGlobalConfigChanged`、4078 `_applyReaderConfig`、5282 `_requiresRepagination`|事实：外壳setter不改globalConfig；单书读取只注入正文night，外壳通知仍会到阅读页；排版字段不变则不重排。既有[Provider测试](../../test/providers/read_config_provider_appearance_test.dart):59、98与[阅读测试](../../test/ui/reader/read_menu_layout_test.dart):119证明选定普通场景，不覆盖全部异常恢复路径。|
+|E6|[backup_service.dart](../../lib/model/backup_service.dart):70 `_isSettingKey`、75 `backupData`、106 `collectBackupData`、118 `_collectSettings`、130 `restoreData`、162 `restoreBackupData`、246 `_restoreSettings`、267 `clearAllData`|事实：导出数据表＋settings；DB事务成功后才逐键写偏好，不在同一事务。字段及缺口见第8节。|
+|E7|[settings_page.dart](../../lib/ui/settings/settings_page.dart):323、372、388、399|事实：设置页使用当前资料库备份／恢复；恢复成功后刷新各Provider，最后`readConfigProvider.load()`。偏好全局共享，UI的“仅公共／隐私资料库”不能解释为外观也隔离。|
+|E8|[bookshelf_provider.dart](../../lib/providers/bookshelf_provider.dart):496、500 `_loadSettings`、520 `_saveSettings`|事实：网格／列表、列数、排序独立保存，均未进BackupService白名单；不属于主题身份，但关系到外观恢复和密度。|
+
+## 8. 备份、恢复与完整字段清单
+
+以下范围是**外壳身份、阅读视觉与书架显示偏好**，不是全应用设置审计。现有非主题业务设置范围保持，不在本轮研究内。
+
+|字段／类型|188现状|未来处理建议|
+|---|---|---|
+|`app_visual_profile` String|旧版本已有，当前三枚举name；被当作前缀匹配收集／恢复|保留原值；原主题三外观完整保留。改为精确键需兼容已知合法值，不能无条件吞入同前缀未知字段。|
+|`app_dark_mode` bool|188新增，外壳明暗；**导出和恢复都遗漏**，clear也不清理|纳入主题精确白名单及用户主动清空；不利用clear迁移。旧包缺键保留目标端已有外壳明暗。|
+|`night_mode` bool、`use_global_config` bool|已收集／恢复／清空|保留正文语义，不通过外壳迁移改值。|
+|`config_*`，26项，见下表|均按前缀收集；除预设列表外可按标量恢复|逐类型校验；不能将正文实际色样改成外壳令牌。|
+|`book_cfg_<hash>_<suffix>`，22项后缀|单书配置在SharedPreferences；**均不收集／恢复／清空**|这是已有缺口。补齐需要确认作用域：不能把全局prefs里其他资料库书籍的单书配置泄露进“仅当前库”备份。保留键和hash算法，另测同设备／跨设备恢复，不在主题迁移中重键。|
+|`bookshelf_view_mode`、`bookshelf_grid_columns`、`bookshelf_sort_mode`，均int|书架偏好**均遗漏**；当前重启可读，但备份不能移机恢复|是否补齐作为完整外观备份的范围决策；保持原枚举索引与列数含义。|
+|拟增`app_theme_type` String：original／liquid|不存在|明确选择后保存；识别前不自动写Liquid。|
+|拟增`app_theme_migration_version` int：首版建议1|不存在；可选但建议用于识别部分提交|最后写确认版本，保存失败不宣告完成；较新未知版本只读保留。标记不是原子性保障，仍须校验完整字段组。|
+
+全局26项均位于`ReadConfigProvider`，正文外壳分离不改变它们：
+
+|类型|精确键|
+|---|---|
+|double（7）|`config_font_size`、`config_line_height`、`config_paragraph_spacing`、`config_letter_spacing`、`config_padding_h`、`config_padding_v`、`config_bg_image_opacity`|
+|String（5）|`config_font_family`、`config_bg_image_path`、`config_indent_source`、`config_line_height_source`、`config_paragraph_spacing_source`|
+|List<String>（1）|`config_bg_image_presets`|
+|bool（5）|`config_enable_justify`、`config_enable_indent`、`config_enable_text_styles`、`config_font_bold`、`config_font_italic`|
+|int（8）|`config_text_color`、`config_background_color`、`config_flip_style`、`config_progress_display`、`config_preload_count`、`config_manga_page_mode`、`config_manga_preload_count`、`config_manga_auto_page_interval`|
+
+单书前缀由`bookUrl.hashCode.toRadixString(36)`生成，后缀22项：double＝`fontSize,lineHeight,paraSpacing,letterSpacing,padH,padV,bgImageOpacity`；String＝`fontFamily,bgImage,indentSource,lineHeightSource,paragraphSpacingSource`；bool＝`justify,indent,enableTextStyles,fontBold,fontItalic`；int＝`textColor,backgroundColor,flipStyle,progressDisplay,preloadCount`。这些原始键需保留，不能把缺失误当作应删除。
+
+**新增证据**：`_collectSettings`会收集`config_bg_image_presets`列表，但`_restoreSettings`仅处理bool/int/num/String，静默跳过列表；因此即使补上app_dark_mode也不能宣称阅读外观完整往返。背景图片和字体目前只保存路径／名称，JSON不打包外部文件；跨设备缺图不等于偏好应重置。以上为源码确认，没有在真实用户数据上试恢复。
+
+**全部入口关系**：设置页备份＝`backupData→collectBackupData→_collectSettings→JSON→FilePicker.saveFile`；恢复＝`restoreData→JSON解析→restoreBackupData→DB事务→_restoreSettings→设置页Provider.load`；历史扁平和version/data包装由`_extractPayload:211`接收。`version`来自数据库schemaVersion，不能据此推断187／188或主题选择。当前lib内只有设置页调用产品备份入口；检索未发现自动备份／WebDAV调用链。书源、规则和订阅JSON导入导出属于领域数据，不是外观备份，不应偷偷混入主题字段。若后续新增自动备份，必须复用同一收集／恢复契约，本轮不新建该能力。
+
+**旧包恢复建议**：仅覆盖包内合法字段，缺新主题键保留目标端已确认体系；缺app_dark_mode保留目标端当前外壳值，若尚无有效值则在应用包内night_mode前固定当前外壳解析值，避免正文恢复带动外壳。目标端也未确认体系则走第9节选择，不推断。新格式完整包恢复应回读验证type/profile/dark/确认版本；未知值保留原始数据并提示，不能把DB已成功但偏好部分失败报告成全部成功。偏好与DB非原子是现有风险，建议预校验设置、报告部分成功，不为主题重做整个备份事务系统。
+
+**必须补的测试**：新旧扁平／包装格式；原三profile×明暗及Liquid×明暗往返；旧包缺键／目标有无显式选择；未知String／错误类型／null／部分写失败／重复恢复；列表预设恢复及缺图路径保留；单书作用域和书架密度（若批准纳入）；公共／私密恢复不越界；恢复后Provider与首帧快照一致；主动清空范围；导入／导出入口复用同一契约。现[backup_service_test.dart](../../test/model/backup_service_test.dart):149只覆盖bool/double/String等标量，:210验证DB事务失败，不能证明偏好原子性或新字段完整。
+
+## 9. 迁移策略比较与本轮推荐修订
+
+无法自动区分的事实：187与188都保存quietLibrary；188的load只读，不写app_dark_mode；包内version是DB版本；空设置也可能是旧用户缺省或旧备份。**“保持每个旧版本原样、无需询问、决不替旧用户选Liquid”三者无法同时保证。** 当前这位用户已认可B，是产品决策依据，但程序无法从其他用户配置读取这段认可。
+
+|候选|可实现方式|代价与约束|
+|---|---|---|
+|M1 缺新键全部归原主题|保留旧profile，恢复旧原主题样式|不替旧用户选Liquid；188 quiet用户却会失去已认可B。与当前要求冲突，不推荐。|
+|M2 暂保当前B，稍后确认|precision/modern归原；quiet先画B、不立即写新类型，外观设置再确认|这是前次候选，保188效果但直升旧版quiet会先看到B；不写键仍是视觉切换，**不满足本轮严格“未经同意不自动切Liquid”要求**。|
+|M3 不确定时先明确选择（推荐）|已确认新键直接恢复；已知precision/modern按原profile；quiet、缺省、损坏／冲突记录在首次功能页之前显示简短选择，明确“原主题”和“保留当前静水书房（Liquid）”，点击预览再确认；无预选提交|能避免误判和静默回退；成本是一项首次确认。关闭选择不写配置、不自动进入另一体系，允许退出后再选。原三种样式可供选择且原profile值保留。此引导尚未获批准、未实施。|
+
+新安装建议默认原主题的quiet浅色，但缺省记录本身不能证明全新安装；没有可靠首次安装来源时与M3使用同一入口，原主题可作为推荐文案，不能自动确认。明确保留当前B的188用户选Liquid后效果不回退。所谓“原有行为”指路由、功能、密度和偏好；**不恢复187外壳带动正文的联动**，它与当前正文独立原则冲突。
+
+建议加载先用`prefs.get`逐字段检查类型、合法枚举和schema，构造完整只读快照再应用；未知值保留、不删除、不直接_save默认正文。已有合法type但确认版本缺失时可预览该选择并提示未完整保存，不重新猜为另一体系；标记已写但type非法时不算完成。持久化按序串行、检查返回值和回读，确认标记最后写，失败显示反馈并保留可恢复信息。只保存外观字段，避免现行_save同时写全局正文带来未加载覆盖；不更改正文存储模型。此为拟议协议，异常测试通过前不称无损迁移。
+
+明暗建议继续共用app_dark_mode，体系切换只换风格，不改变明暗；原三profile与Liquid共8个基本视觉组合需要验收。若用户要求每体系各记忆明暗，新增字段及迁移／备份矩阵需再评审，不在本轮暗增。
+
+## 10. 启动主题：准确时序与最小改造建议
+
+事实链路：`main:89→PathUtils.ensureDirectories:145→LogConfig.init:148→CloseDiagnostics.initialize:149→WindowUtils.initWindow:152→PrivacyModeProvider.initialize:156→runApp:157`。日志初始化[logger.dart](../../lib/utils/logger.dart):348 `LogConfig.init`和[privacy_mode_provider.dart](../../lib/providers/privacy_mode_provider.dart):47 `initialize`都会先获取SharedPreferences；**偏好实例可能已就绪，但尚未把外观解析到ReadConfigProvider**，不是每次首帧都必然再读一次磁盘。
+
+`_PrivacySessionRootState`初始`_isSwitchingDatabase=true`（main:195），`initState:201`调用`_switchDatabase:243`，其中`:263 await WidgetsBinding.instance.endOfFrame`使等待页先参与第一帧。`:420 MaterialApp`未传theme，是真实源码缺口。临时阅读进度恢复完成后才创建`AppDataScope`；`:460`懒创建ReadConfigProvider并启动异步load，Consumer读取默认浅色quiet，load的`:199 Future.delayed(Duration.zero)`后才通知。是否实际出现可见浅色帧以及持续多久仍需逐帧／Windows验收，不能只用函数时序宣称已复现。
+
+[WindowUtils.initWindow](../../lib/utils/window_utils.dart):20在runApp前调用，但`:33`异步安排`_showMainWindow:67`，ready-to-show依赖Flutter首帧；**不能把它改成runApp前等待窗口显示**。`main:214`记录的firstFrameMs也可能只是等待页首帧，不是书架内容或最终主题就绪时间。
+
+建议C：利用已获得的prefs缓存，在runApp前只解析少量外观键，形成无正文数据的快照，传给PrivacySessionRoot、_DatabaseSwitchingApp和新建ReadConfigProvider；后者完整load复用解析结果，避免默认值回跳。只保留外观快照在资料库作用域之外，通过外观setter／恢复完成显式更新它；不把整个ReadConfigProvider或阅读／搜索Provider搬出切库作用域。数据恢复及切库错误／重试必须使用最新快照，禁止旧缓存覆盖新偏好。
+
+外观读取失败或超时：给出可重试的有限引导，不把默认值落盘，不无限等待；候选超时阈值须依据实测确定。M3未决时先显示简短选择再进入功能页，用户选择耗时应单列，并分别记录引导就绪与功能页就绪时间。保留当前路径、窗口及资料库初始化顺序，只增加小型解析／传参；若实现必须改动隐私生命周期则停止扩项。验证首个功能页与持久化选择一致、等待／错误页同主题、慢偏好和损坏类型可退出、首帧及内容就绪耗时不显著退化；不以隐藏长时间空窗掩盖闪变。
+
+## 11. 可执行的分阶段审核门槛（尚未获实施授权）
+
+顺序建议为“先审核B迁移决策→A与E基础规范→B持久化→C启动→D逐页并同步E控件→F总验收”。B决策必须先于编码；E基础若放到页面之后会导致重复样式。A/B/C须作为完整最小闭环验证后才可发布，不能发布无迁移身份的主题工厂。
+
+|阶段|范围与依赖|主要风险|必须测试|用户实际体验|
+|---|---|---|---|---|
+|A 独立主题|AppTheme、AppLayoutTokens／少量语义扩展、ReadConfigProvider接口、main和外观选择器；书卡、搜索间距、工具栏按令牌分派。依赖迁移决策；原主题参考3d84ec0c，保188正文隔离|仅换seed恢复不完整；新页面Key丢状态；缓存冲突|原三外观×浅深＋Liquid×浅深工厂、对比度、同Widget树／导航状态、现B截图回归|需要；与B/C闭环后确认B未退化、原三种可选|
+|B 兼容／备份|外观load/save、BackupService、恢复后重载与确认入口；参照第8/9节，不改DB结构|默认正文落盘；部分成功误报；旧用户误归类；单书偏好越库|字段类型、旧包缺键、新包往返、部分写失败、重启、公共私密与恢复快照；未纳入范围必须明确标记|需要；先确认M3和默认值，再体验首次选择及重启|
+|C 启动一致|main外观快照及等待／错误页、Provider种子值；依赖A/B解析契约|阻塞启动、快照过期、隐私生命周期变化|延迟／异常偏好、首帧及正式主题、切库重试、恢复后新快照、启动耗时|需要；Windows冷启动、热启动、切库观察|
+|D 页面接入|第4/5节逐项：详情／搜索发现→阅读侧栏外围→书源工具→订阅设置；只改展示|控制器重建、请求重复、56/72定位偏移、未保存表单丢失|每批原／Liquid浅深，滚动、多选、目录／书签、搜索次数、表单保存、任务取消、正文纸色与分页不变|每批需要；真实内容、宽中窄与DPI|
+|E 控件统一|A先定义颜色、6/8/12圆角、焦点／hover／pressed／disabled；D复用，最终扫弹层／菜单／Overlay|浅蓝白字对比差；焦点不见；局部主题未继承；危险操作语义改变|打开弹层时换主题、键盘Tab/Esc/焦点返回、错误禁用状态、长文本／窄窗、取消不执行动作|需要；随D检查，不单开整套界面|
+|F 最终回归|整合现有Provider/主题/阅读/备份测试＋真实Flutter组件渲染＋Windows Release；依赖A–E完成|把模拟DPI或原型当实机；首帧、性能和旧偏好未覆盖|八个“体系／外观×明暗”基本组合，重启／备份／恢复，真实书架和长书名、正文／图片／单书、长时滚动和资源回收；分析、全量测试、Windows构建|必须；通过后才允许推进下一批或发布|
+
+原版本主流程是IndexedStack＋MaterialPageRoute，Overlay和私有动态文章路由已在第4/5节登记；无入口的BookSourceMigrationPage仅记录不新增入口。系统标题栏／文件选择器、网页源CSS、漫画／视频画布及原生浮窗保持明确例外；不把“全页面”误解为所有像素必须同色。
+
+本轮只读补证与文档整合，不启动GUI、不新增产品测试、不构建、不写用户偏好。推送沿用现有钩子并隔离运行；完整文档校验、保护哈希、Git提交及推送终态保存在`build/liquid-external-review-20261111/`，这些本地交付证据不作为新功能已经完成的证明。

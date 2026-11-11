@@ -1,5 +1,15 @@
 # 变更记录
 
+## [1.0.95+191] - 2026-11-12
+
+### 通用控件悬停遮挡修复（全主题）
+
+- 根因：主题 `ink()` 状态层与 `ThemeData.hoverColor/highlightColor/focusColor` 为不透明色，Switch/Checkbox/Radio 悬停时绘制 40px 不透明反应盘盖住开关本体描边，IconButton/按钮为不透明矩形，ListTile/SwitchListTile 悬停出现整行不透明色块并与开关反应盘叠加；Checkbox/Radio 反馈过重或不可见。
+- 修复：`ink()` 非 filled 的悬停/按下/焦点改为 M3 标准半透明状态层（onSurface 8%/10%/10%），`ThemeData.hoverColor/focusColor/highlightColor` 对齐 vanilla 默认（4%/12%/12%）。静水书房 B 与流光 Liquid、浅色与深色全部一致；Liquid 导航半透明令牌保持不变。
+- 静水书房平面书卡整卡悬停保留原不透明填充（新增 `AppTheme.flatCardHoverLight/Dark` 显式常量，行为与颜色不变）。
+- 像素差分验证（四主题 × 浅深 × 悬停/按下）：悬停盘半透明且开关描边完整可见，行悬停为 4% 轻洗色不再遮挡相邻内容；vanilla M3 对照几何一致。
+- 阅读正文排版、翻页、分页与阅读配置不变；不含动画与声音；正式发布目录待用户实机验收后再更新。
+
 ## [1.0.94+190] - 2026-11-12
 
 ### 流光 Liquid · 书架视觉与悬停修复

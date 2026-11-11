@@ -83,5 +83,13 @@ void main() {
     final material = cardMaterial(tester);
     expect(material.color!.a, 1.0);
     expect(material.color, AppTheme.light().colorScheme.surface);
+
+    // 悬停仍为原不透明填充（ThemeData.hoverColor 改半透明后由显式常量承担）。
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byType(BookCardSurface)));
+    await tester.pumpAndSettle();
+    expect(cardMaterial(tester).color, AppTheme.flatCardHoverLight);
+    expect(cardMaterial(tester).color!.a, 1.0);
   });
 }

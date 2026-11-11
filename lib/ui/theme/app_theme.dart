@@ -161,6 +161,12 @@ abstract final class AppTheme {
 
   static const defaultProfile = AppVisualProfile.quietLibrary;
 
+  /// 静水书房平面书卡的整卡悬停填充。原实现取 ThemeData.hoverColor，
+  /// 但该值已对齐 M3 半透明状态层（onSurface 4%），半透明会让底色透过
+  /// 卡面；书卡仍是平面不透明设计，故显式保留原不透明悬停色。
+  static const Color flatCardHoverLight = Color(0xFFEAE7F0);
+  static const Color flatCardHoverDark = Color(0xFF302D3A);
+
   static AppLayoutTokens layoutOf(BuildContext context) {
     return Theme.of(context).extension<AppLayoutTokens>() ??
         _layoutTokens(defaultProfile);
@@ -230,8 +236,6 @@ abstract final class AppTheme {
     final outline = tone(0xFF827B8B, 0xFF8D849D);
     final divider = tone(0xFFD9D7D1, 0xFF413B4B);
     final selected = tone(0xFFE3EAFF, 0xFF283554);
-    final hover = tone(0xFFEAE7F0, 0xFF302D3A);
-    final pressed = tone(0xFFDFDCE8, 0xFF3B3549);
     final scheme =
         ColorScheme.fromSeed(
           seedColor: primary,
@@ -285,13 +289,19 @@ abstract final class AppTheme {
         WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return Colors.transparent;
           if (states.contains(WidgetState.pressed)) {
-            return filled ? scheme.onPrimary.withValues(alpha: .14) : pressed;
+            return filled
+                ? scheme.onPrimary.withValues(alpha: .14)
+                : scheme.onSurface.withValues(alpha: .10);
           }
           if (states.contains(WidgetState.hovered)) {
-            return filled ? scheme.onPrimary.withValues(alpha: .08) : hover;
+            return filled
+                ? scheme.onPrimary.withValues(alpha: .08)
+                : scheme.onSurface.withValues(alpha: .08);
           }
           if (states.contains(WidgetState.focused)) {
-            return filled ? scheme.onPrimary.withValues(alpha: .14) : selected;
+            return filled
+                ? scheme.onPrimary.withValues(alpha: .14)
+                : scheme.onSurface.withValues(alpha: .10);
           }
           return null;
         });
@@ -336,9 +346,10 @@ abstract final class AppTheme {
     return base.copyWith(
       scaffoldBackgroundColor: canvas,
       canvasColor: surface,
-      hoverColor: hover,
-      highlightColor: pressed,
-      focusColor: selected,
+      // M3 标准半透明状态层：悬停 4%、按下高亮/焦点 12%（对齐 vanilla 默认）。
+      hoverColor: scheme.onSurface.withValues(alpha: .04),
+      highlightColor: scheme.onSurface.withValues(alpha: .12),
+      focusColor: scheme.onSurface.withValues(alpha: .12),
       disabledColor: muted.withValues(alpha: .6),
       dividerColor: divider,
       textTheme: base.textTheme.copyWith(
@@ -609,8 +620,6 @@ abstract final class AppTheme {
     final outline = tone(0xFF52697A, 0xFF7E97A6);
     final divider = tone(0xFFC9D9E0, 0xFF2C404B);
     final selected = tone(0xFFD6EBF2, 0xFF103A46);
-    final hover = tone(0xFFE1EBF1, 0xFF1C2C34);
-    final pressed = tone(0xFFD4E3EB, 0xFF243741);
     final scheme =
         ColorScheme.fromSeed(
           seedColor: primary,
@@ -664,13 +673,19 @@ abstract final class AppTheme {
         WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) return Colors.transparent;
           if (states.contains(WidgetState.pressed)) {
-            return filled ? scheme.onPrimary.withValues(alpha: .14) : pressed;
+            return filled
+                ? scheme.onPrimary.withValues(alpha: .14)
+                : scheme.onSurface.withValues(alpha: .10);
           }
           if (states.contains(WidgetState.hovered)) {
-            return filled ? scheme.onPrimary.withValues(alpha: .08) : hover;
+            return filled
+                ? scheme.onPrimary.withValues(alpha: .08)
+                : scheme.onSurface.withValues(alpha: .08);
           }
           if (states.contains(WidgetState.focused)) {
-            return filled ? scheme.onPrimary.withValues(alpha: .14) : selected;
+            return filled
+                ? scheme.onPrimary.withValues(alpha: .14)
+                : scheme.onSurface.withValues(alpha: .10);
           }
           return null;
         });
@@ -754,9 +769,10 @@ abstract final class AppTheme {
     return base.copyWith(
       scaffoldBackgroundColor: canvas,
       canvasColor: surface,
-      hoverColor: hover,
-      highlightColor: pressed,
-      focusColor: selected,
+      // M3 标准半透明状态层：悬停 4%、按下高亮/焦点 12%（对齐 vanilla 默认）。
+      hoverColor: scheme.onSurface.withValues(alpha: .04),
+      highlightColor: scheme.onSurface.withValues(alpha: .12),
+      focusColor: scheme.onSurface.withValues(alpha: .12),
       disabledColor: muted.withValues(alpha: .6),
       dividerColor: divider,
       textTheme: base.textTheme.copyWith(

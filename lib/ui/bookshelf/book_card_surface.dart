@@ -68,7 +68,11 @@ class _BookCardSurfaceState extends State<BookCardSurface> {
             color: widget.selected
                 ? colors.secondaryContainer
                 : _hovered
-                ? theme.hoverColor
+                // ThemeData.hoverColor 已是 M3 半透明状态层；平面卡整卡
+                // 悬停仍需不透明填充，故用 AppTheme 的显式常量。
+                ? theme.brightness == Brightness.dark
+                      ? AppTheme.flatCardHoverDark
+                      : AppTheme.flatCardHoverLight
                 : colors.surface,
             borderRadius: radius,
             clipBehavior: Clip.antiAlias,

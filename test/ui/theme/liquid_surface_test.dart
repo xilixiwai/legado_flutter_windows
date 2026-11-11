@@ -62,18 +62,18 @@ void main() {
     }
   });
 
-  test('静水书房 B 不携带玻璃令牌，导航悬停保持原样', () {
+  test('静水书房 B 不携带玻璃令牌，悬停与 Liquid 一致为半透明状态层', () {
     final quiet = AppTheme.light();
     expect(quiet.extension<AppLiquidTokens>(), isNull);
     final quietDark = AppTheme.dark();
     expect(quietDark.extension<AppLiquidTokens>(), isNull);
 
-    // B 的悬停仍为原不透明高亮（本轮未改动 B）。
+    // B 的导航悬停与通用控件一致：onSurface 8% 半透明洗色。
     final quietOverlay = quiet.navigationBarTheme.overlayColor;
     expect(quietOverlay, isNotNull);
     expect(
-      quietOverlay!.resolve(const {WidgetState.hovered})!.a,
-      1.0,
+      quietOverlay!.resolve(const {WidgetState.hovered}),
+      quiet.colorScheme.onSurface.withValues(alpha: .08),
     );
   });
 }

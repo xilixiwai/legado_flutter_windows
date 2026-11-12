@@ -1,0 +1,18 @@
+{
+  "cause": "near-chapter byte gap is 296 with LF versus 300 with existing Windows CRLF; baseline threshold merges gaps below 300",
+  "checkoutLfSha256": "3936f3e4c0dc8d378a06d35e53b58a6a66d664b27de5e3b40985b02bb32707d9",
+  "existingWindowsSha256": "ed3621f89afe45cc23ef5f894a91fe716bfcfbc4a378beda4d29400d0827b93c",
+  "sameTextAfterEolNormalization": true,
+  "baselineUnchangedFiles": [
+    "lib/model/local_book/txt_parser.dart",
+    "test/local_book/txt_parser_test.dart",
+    "test/fixtures/sample_chapters.txt"
+  ],
+  "baselineCommit": "0e7f6a14b87a5ceced31e63f27c69788360afcd4",
+  "firstFullRun": {
+    "passed": 1573,
+    "skipped": 21,
+    "failed": 2
+  },
+  "action": "Only isolated worktree fixture bytes matched to existing Windows baseline CRLF; no text/code/expectation changed"
+}

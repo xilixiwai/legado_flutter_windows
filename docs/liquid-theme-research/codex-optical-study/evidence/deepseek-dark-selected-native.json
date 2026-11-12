@@ -1,0 +1,16 @@
+{
+  "renderer": "Flutter Windows Release",
+  "design": "deepseek",
+  "dark": true,
+  "logicalWidth": 1265.3333333333333,
+  "logicalHeight": 794.6666666666666,
+  "devicePixelRatio": 1.5,
+  "physicalWidth": 1898,
+  "physicalHeight": 1192,
+  "bookCount": 11,
+  "selectionMode": true,
+  "selectedIds": [
+    0,
+    2
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "baseline": {
+    "version": "1.0.96+192",
+    "commit": "0e7f6a14"
+  },
+  "deepseek": {
+    "branch": "feat/liquid-v4-waterline",
+    "state": "existing uncommitted worktree snapshot",
+    "filesSha256": {
+      "tool/liquid_v4_render/render_test.dart": "c6756999148fdd17e2f0a5e09fbe39c8e9aff4fcded627539aaf90f2cad97187",
+      "lib/ui/theme/app_theme.dart": "a74dfe179ce24f7fe7de478ef03987b97701d4833a03ef6a34602f173b41c037",
+      "lib/ui/theme/liquid_backdrop.dart": "059659f2409bb0b5eeb2e627aa90706088a674b02e5b62c63c594d2466810396",
+      "lib/ui/theme/liquid_glass.dart": "0ef46cd83ebc7105e4b5b66ac3052c3d4f607f7b9ca57d836f3b944b14ed3d04",
+      "lib/ui/bookshelf/book_card_surface.dart": "a803d714c533679db535b90e3f851c353b5371ee563e664275a66b94cbc40dc8",
+      "lib/ui/bookshelf/shelf_book_card.dart": "8e9c6b55e00c33602e5aed64c156404fdbc9c4cdd7fcb89255b3dd120042aea7",
+      "lib/ui/bookshelf/shelf_toolbar.dart": "d8ccb363f6f82b0045d16bab20d9ad7ce9d981b406b0b78059f4cf775f9dadef"
+    }
+  },
+  "fixture": {
+    "source": "earlier rendering snapshot build/liquid-theme-phase1-20261112/render-liquid.db",
+    "openedReadOnlyImmutable": true,
+    "snapshotSha256": "07c05fcd5113906509ac22ecfd3acf1d9e527621b7c64d06274ad52158d03aaa",
+    "coverCount": 11,
+    "displayFieldsOnly": true,
+    "originalCoverCacheManifestSha256": "b02c995b61dc02b81df96271f09a0b25b218197e047fe4f9aa1998485897619a",
+    "epubExtraction": [
+      {
+        "source": "build/epub-phase1-20261108/inputs/book-0.epub",
+        "metadataTitle": "大数据时代：生活、工作与思维的大变革",
+        "matched": true,
+        "included": true,
+        "sourceSha256": "98fb6c011cb114a0dfd5910276322f4b982cca55490e05c333756832531d8799",
+        "entry": "OEBPS/Images/cover.jpeg",
+        "extractedCoverSha256": "7d1d612f97f65422506064edbbfad295094db4280f337b217b0c6429fd2f6e72"
+      },
+      {
+        "source": "build/epub-phase1-20261108/inputs/book-1.epub",
+        "metadataTitle": "框架思维（埃隆·马斯克、查理·芒格推崇的思维模式……真正的高手，都是框架思维者，提升能力，实现“人生开挂”）",
+        "matched": true,
+        "included": true,
+        "sourceSha256": "8e91ab975669a625f69facebdb30fd2ed98b4379759e1e8823897785f27a2ab4",
+        "entry": "cover.jpeg",
+        "extractedCoverSha256": "6950abb88ad7c551a69ac4ee35cb918fc8feeaa9ea5a87b8617cf2df40469527"
+      },
+      {
+        "source": "build/epub-phase1-20261108/inputs/book-2.epub",
+        "metadataTitle": "创新者的窘境（全新修订版）",
+        "matched": true,
+        "included": true,
+        "sourceSha256": "81c9d6c35799234d6b46ec8a6b155389772e79ce48257816ffe99fe15679bede",
+        "entry": "OEBPS/Images/cover.jpg",
+        "extractedCoverSha256": "495a8d622965f182e3d05a7a2e7a8fd936554be9654e491606a9af76ec047340"
+      },
+      {
+        "source": "build/epub-phase1-20261108/inputs/book-3.epub",
+        "metadataTitle": "生成式人工智能基础与实战（智慧学习版 慕课版）",
+        "matched": true,
+        "included": true,
+        "sourceSha256": "b72727592b772fe75730fa7d518bd65e0945854e1d6a637816d19454472b4021",
+        "entry": "EPUB/images/cover.jpg",
+        "extractedCoverSha256": "a8f48cf5f221a36dc38cb83e11622a31813da51fdcb10199a865417616090849"
+      },
+      {
+        "source": "build/epub-phase1-20261108/supplement/inputs/book-4.epub",
+        "metadataTitle": "剑来",
+        "matched": true,
+        "included": false
+      }
+    ]
+  },
+  "comparisonConditions": {
+    "priorLogicalWindow": [
+      1280,
+      800
+    ],
+    "priorPixelRatio": 2,
+    "sameRecordsAndCoverBytesAcrossAllThreeVariants": true,
+    "font": "Windows system Segoe UI / Microsoft YaHei UI fallback; Flutter test Roboto alias supplied by same msyh.ttc for missing CJK; intentional style differences retained",
+    "adapters": "Complete older shells are frozen from tool/liquid_v4_render/render_test.dart: original AppBar, NavigationRail, search placement, group strip and six-column 0.7-aspect grid. GLM material drawing is frozen from that existing renderer; DeepSeek card, glass, backdrop and toolbar are frozen from its existing uncommitted source. Public ComparisonShelf owns its own MaterialApp so the new study shell is never applied to the references.",
+    "referenceShellExactness": "Original shell geometry and widget arrangement are copied; DeepSeek token values and drawing classes are copied with private renaming. Its app bar remains transparent and navigation indicator radius remains 12, as in the captured source. Render adapters replace source-loaded covers with supplied Widgets, and construct non-persistent Book entities from display-only fields. selectedIndices and stable card keys are study-only capture conveniences.",
+    "caveat": "GLM search and chip are the earlier renderer's frozen drawing adapters, not interactive production widgets. DeepSeek retains production structure and state handling. This is an honest component-render comparison, not a capture of the running old binaries. Imported EPUB covers supplement the prior cached-cover sample equally in every variant; no duplicated book was added to fill the grid.",
+    "nativeCapture": {
+      "windowOuterLogical": [
+        1280,
+        870
+      ],
+      "shelfLogical": [
+        1265.3333333333333,
+        794.6666666666666
+      ],
+      "DPR": 1.5,
+      "physicalPixels": [
+        1898,
+        1192
+      ],
+      "allTwelveCaptureMetadataAgree": true,
+      "method": "Same Flutter Windows Release host, frozen references, RepaintBoundary export; review controls excluded"
+    },
+    "hover": "GLM capture sets original renderer hoverIndex=0; DeepSeek and Codex receive real Flutter mouse events"
+  }
+}

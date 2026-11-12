@@ -21,6 +21,8 @@
 
 ## 进行中
 
+**Codex + GPT-6「光汐」独立样板（2026-11-13，1.0.97+193）已完成渲染、测试和隔离构建，等待用户视觉比较**：工作树 `build/codex-liquid-study`、分支 `codex/liquid-optical-study`，从 `0e7f6a14 / 1.0.96+192` 精确分出。主工作区 DeepSeek 未提交成果保留；501 保护文件和主分支/HEAD/status 全不变。报告 `docs/liquid-theme-research/codex-optical-study/REPORT.md`。34 张组件图、12 张原生导出，三方案同数据/封面/同窗150%DPI。全量 1575/21 以原 Windows CRLF 夹具为条件；新工作树 LF 首跑 1573/21/2 的基线敏感性如实留证。严格分析0、新样板7项、Release构建通过；用户输入/前台限制使桌面交互未验收，不声称真人通过。仅内存样板，无生产入口接线，不合并/发布或推进其他页面。
+
 **流光 Liquid「浮光玻璃」第一批（2026-11-13，1.0.96+192）源码与构建验证通过，等待用户实际验收**：按已验收的浮光玻璃样板实施书架三项。①水雾背景：`liquid_backdrop.dart` 全静态重绘，浅色上亮下深低饱和冷灰蓝 #E6F1F5→#D4E5ED→#C2D8E2 + 两条横向雾带 + 右下冷池斑 + 底部 15% 深水渐变；深色深水 #0B141A→#0A141B + 冷光斑 + 底部压暗；无动画、无 BackdropFilter。②书卡玻璃材质：AppLiquidTokens 新增 11 个令牌（cardFill 浅白 40%/深 #16323E 58%、悬停 58%/66% 原位增强、选中 primary 17%/20% tint、受光膜顶 42% 白 26% 渐隐、顶棱白 90%/#B9E5F0 32%、左亮右暗棱边、底部内影黑 7%/30%、双层阴影 blur8/22，悬停 blur10/26 抬升）；`book_card_surface._buildGlass` 层序=底部内影→内容→受光膜→顶/左/右三向棱边→描边；封面不被受光膜覆盖（膜只压卡片上部且封面在其下仍清晰），文字对比度按最坏雾带底合成计算全部 ≥4.5（impl-evidence.json）。③搜索水凹+筛选药丸：searchWell/chip 共 10 个令牌；`main.dart` 搜索框 Liquid 专属 filled+顶部内影+底部受光唇（非 Liquid 传 null 回归主题默认——此处修复了 B 搜索栏被显式 false 丢填充的回归），`bookshelf_page.dart` 分组条 Liquid 透明化、ChoiceChip 玻璃药丸；尺寸、位置、搜索/筛选行为不变。导航悬浮玻璃台按授权留待第二批，本轮导航仅保留既有 Liquid 配色与 1.0.95 悬停修复；静水书房 B 与其他主题走原平面卡路径不变（B 全窗渲染逐像素差分浅/深各 0/2,122,362 px）。证据 `build/liquid-v3-impl-20261113/`：真实书架只读副本 Flutter 渲染 Liquid 16 张 + B 4 张（宽窗浅深、卡/工具条/导航局部 2x、悬停、多选选中、窄窗+滚动、150%DPI+125%文字）、impl-evidence.json、compare-vs-B-* 与 compare-vs-191-* 四张对比图；玻璃层次客观测量：深色条-缝亮度差 +13~+47（背景直接透出），浅色玻璃条实测 239.6（与白 40% 合成预测 238.6 吻合）对缝隙 221~227，浅色层次主要由棱边/受光膜/底部内影/双影承载。全量 1568/21、严格分析 0、Release EXE 1.0.96+192。dist/BAT 不更新，正文排版/分页/翻页/阅读配置与数据库未动，无动画声音；完成本批即停止，不自动进入第二批。
 
 **通用控件悬停遮挡修复（2026-11-12，1.0.95+191）源码与构建验证通过，等待用户实际验收**：重新定性为全主题通用控件问题（非 Liquid 导航独有）。根因实证：两份 `ink()`（app_theme.dart 静水书房 B 与 liquid 构建）非 filled 悬停/按下/焦点返回不透明令牌，Switch/Checkbox/Radio 悬停画 40px 不透明反应盘盖住 track 描边（ToggleablePainter.paintRadialReaction，isHovered→splashRadius 全径），IconButton/按钮为不透明矩形；`ThemeData.hoverColor/focusColor/highlightColor` 不透明使 ListTile/SwitchListTile 整行 800×72 不透明色块并与开关反应盘双层叠加。修复对齐 vanilla M3：ink() 非 filled → onSurface 半透明状态层（hovered 8%/pressed 10%/focused 10%），三色 → onSurface 4%/12%/12%；四主题（B/Liquid×浅深）一致，Liquid 导航 navWash 令牌不变。静水书房平面书卡整卡悬停原不透明填充用 `AppTheme.flatCardHoverLight/Dark` 显式常量保留（book_card_surface 不再读 hoverColor）。证据：修复前后四阶段矩阵渲染+纯 Python 像素差分（悬停盘几何与 vanilla 一致、行悬停 4% 轻洗色、Track 描边透出可见）与对比图在 `build/ink-fix-20261112/`（screens/ 修复前、screens-after/screens/ 修复后、compare/ 上下对照、probe_test.dart vanilla 对照、probe2_test.dart 结构复核）；新增 `test/ui/theme/ink_state_layer_test.dart` 13 项钉值（含 B 平面卡常量）、`liquid_surface_test` B 导航悬停改钉半透明、`liquid_glass_card_test` 补 B 卡悬停保持。渲染取证期间矩阵 checkbox NO CHANGE 为 harness 时序伪影，probe2 已复核悬停盘正常绘制。dist/BAT 不更新，正文与阅读配置未动，无动画声音。
@@ -651,6 +653,15 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.97+193 — 2026-11-13 — Codex + GPT-6「光汐」第三方独立书架样板（未合并、未发布）
+
+- 共同基线 `0e7f6a14b87a5ceced31e63f27c69788360afcd4 / 1.0.96+192`；独立 Git 工作树 `build/codex-liquid-study`，分支 `codex/liquid-optical-study`。分支版本号只用于可追踪候选，不代表正式基线升级。
+- 全新静态水光场、悬浮导航与工具栏、薄玻璃托框；清晰封面与独立信息区相隔5px，封面不覆膜/不作为信息背景。单渐变边缘、一层软影，悬停上移3px，选择不染封面；固定两处模糊，卡片零模糊。搜索、在线/本地筛选、排序、多选与快捷键只在内存运行。
+- 新入口 `tool/liquid_study/main.dart` 不调用正式 main、Providers/DAO/PathUtils/偏好/联网/TTS。11 本真实展示书目、7 张缓存封面、4 张既有 EPUB 副本封面，校验SHA；旧方案冻结为组件而非冒称旧二进制实窗；GLM 搜索/chip 是原renderer适配器。图文、复现步骤及证据见报告和工具README。
+- 组件渲染34图，Windows Release原生导出12图，外框1280×870，实际书架1265⅓×794⅔@1.5；缩小整页、浅深局部、悬停、多选目检完成。窄窗640px/150%DPI/125%文字、长标题、坏图、缺图、500本惰性/重复主题切换新测试7项通过。严格分析整个lib与工具/新测试0问题，版本测试通过，隔离Release EXE 1.0.97+193。
+- 全量新工作树LF首跑1573/21/2；定位TXT既有最小间隔阈值300字节，样本相邻标题间隔LF=296、原Windows CRLF=300。只恢复隔离夹具原Windows换行，规范化Git blob/文字/解析器/断言均不变，全量1575通过/21环境跳过。保留失败与成功日志；此基线LF敏感性不是本轮UI修复。
+- 501保护文件哈希无变，主工作区分支/HEAD/status不变；未更新正式Release/BAT/dist/真实数据库和偏好。原生导出完成，但前台被其他应用占用并检测到用户输入，停止桌面输入，人工实机交互仍待用户比较。原封面分辨率与导入元数据问题保留，无动画/声音/新依赖；不进入正式整合。
 
 ### 无版本号 — 2026-11-13 — Liquid 书架视觉重设计方案「浮光玻璃」（设计与隔离样板，待确认）
 

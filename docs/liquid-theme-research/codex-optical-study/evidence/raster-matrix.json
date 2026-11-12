@@ -1,0 +1,653 @@
+{
+  "renderer": "Flutter test engine / native widgets",
+  "wide": "1280x800 logical / DPR 2 / text scale 1.0",
+  "narrow": "640x720 logical / DPR 1.5 / text scale 1.25",
+  "books": [
+    {
+      "title": "宋北云",
+      "author": "伴读小牧童"
+    },
+    {
+      "title": "极品家丁",
+      "author": "禹岩"
+    },
+    {
+      "title": "帝师是个坑",
+      "author": "菲硕莫薯"
+    },
+    {
+      "title": "不科学御兽",
+      "author": "轻泉流响"
+    },
+    {
+      "title": "逍遥小捕快",
+      "author": "墨染清辉"
+    },
+    {
+      "title": "剑来",
+      "author": "烽火戏诸侯"
+    },
+    {
+      "title": "将夜",
+      "author": "猫腻"
+    },
+    {
+      "title": "大数据时代：生活、工作与思维的大变革",
+      "author": "（英）维克托·迈尔"
+    },
+    {
+      "title": "框架思维（埃隆·马斯克、查理·芒格推崇的思维模式……真正的高手，都是框架思维者，提升能力，实现“人生开挂”）",
+      "author": "维克托·迈尔"
+    },
+    {
+      "title": "创新者的窘境（全新修订版）",
+      "author": "美克莱顿·克里斯坦森等,克莱顿·克里斯坦森Clayton"
+    },
+    {
+      "title": "生成式人工智能基础与实战（智慧学习版",
+      "author": "慕课版）（苏悦"
+    }
+  ],
+  "images": [
+    {
+      "file": "codex-light-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "4a55372eb8c0e82a767ed5d33e50a8d6a1646969c810ec9202b6f281af7647bb",
+      "crop": null
+    },
+    {
+      "file": "codex-light-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        366,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "fe80e57bdb9fd564ea5aa8c05ea7a266ed711934865b1fd98bd54e4ce4109626",
+      "crop": [
+        212.0,
+        204.0,
+        182.83333333333337,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-light-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "267bda0f6ee28eb46e4e3bc42dea286fbe69cb29ff41448a21b263ef08071b87",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-light-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "c5e8f95a8bf6604e66bce56d5552418dc12a01a0856d7737fd46cdd40b9d7ef2",
+      "crop": null
+    },
+    {
+      "file": "codex-light-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "7baa90427b9e372d3140b777dccd84ef0afd5146f8ebfbf5233ebc65021fd984",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "faa2c44b65ec6a61f9f7240d36c648ad0f86610d7b1385f51f2490cf419c889f",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        366,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "0413970b59065716f1a14a8a2e26fb08ba80292bfa1c57fffc44fc17c82658b7",
+      "crop": [
+        212.0,
+        204.0,
+        182.83333333333337,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "ca294a913078962c96197759aec9548d8aa8954cd2b5ecce3cdcba6ccaf70407",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "7fbcee962bcf915940a763b65d8b2f30e92d9d60c171098aa0d86c9cd7659d64",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "994a87df17f4d13d1e7d342760892df4f8bc6bfb39d27f277a4d7b2b6f5617f2",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "glm-light-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "448fa9d34dae20f3d2a551d3cc5267b96874bbcecf27721c26553aaabb822281",
+      "crop": null
+    },
+    {
+      "file": "glm-light-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "e1c5065b00b57503b6f888ed20fe9e8a51411afe39fb84cce483900d3b1e4d51",
+      "crop": [
+        157.0,
+        172.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-light-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "ea0a6be0937780fdcddb37144a8e65eb80d6c8ef944b7679f0cb20aab7366196",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-light-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "8755cb29cd36832570b649323586b1388fafd25ce979b47b6e92a9dac706cb9a",
+      "crop": null
+    },
+    {
+      "file": "glm-light-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "5d1f984565f64fd105daed8fa1015c15780de5a8b05d4dedea9fa29db7fa2e92",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-dark-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "aec528def57e5f9ea515f230a674fb6d3f2972fbc4db39c05e9b0ba71ef98510",
+      "crop": null
+    },
+    {
+      "file": "glm-dark-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "083eeb3b79d19b014839fb3219004c261acb8bc4a0ab667783fa428b7c1860fb",
+      "crop": [
+        157.0,
+        172.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-dark-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "04cfcca7675cb44da4905dbc9b4914245db20a3220dc13a82f4385b3b43133fe",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-dark-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "753127b5ff4bcead9b74f584bad53f9251ed5a3fa61e3fb77b8be683ecea591d",
+      "crop": null
+    },
+    {
+      "file": "glm-dark-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "ef816b0cf3cae085cd3c7625b8765b30a9d3287c7069894dcc18671d58d1eba8",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-light-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "b895093eddd3350862fb20465919f511eab422f066792e518d13a78f57a67fc1",
+      "crop": null
+    },
+    {
+      "file": "deepseek-light-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "3be2413daf6cf0f79a6e6ddef4ff3f9f8cbbd28febc6428447257387e2e0bc4a",
+      "crop": [
+        157.0,
+        176.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-light-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "bd4ba5f917c04612700686469e88673b339d2076c9c086e8860e9cdf65744288",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-light-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "06c1730d7a6a34de016183b9799aa63fa34faeb44eeb7ad0b60610f1e08eda0b",
+      "crop": null
+    },
+    {
+      "file": "deepseek-light-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "69eabde811863c1bb740e62be3860b025435a485a258f7680e86f5d077134e51",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-dark-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "a6ea2eda97719ddf49233271360829ef1f516f7ecbddc4ae79cb0d093168744f",
+      "crop": null
+    },
+    {
+      "file": "deepseek-dark-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "10112696ff609e21b0f8d3d8d59babe9d80afad59b7b7da761bd561304c468d0",
+      "crop": [
+        157.0,
+        176.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-dark-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "5b8bc6c4f800ae55c6bd26a3c11d05cf459628049dfb643c65aa6a668237c24d",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-dark-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "09b3a1b6061b2f2fe6c75a8276e8e01155140be883d9efc5bf03e589abbca711",
+      "crop": null
+    },
+    {
+      "file": "deepseek-dark-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "f6a3864e31d598372c27f7877dcff239f84398e6e2b58cf1f8ce4346d2f1272a",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "codex-light-narrow-dpi150-text125.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "c6435fb641674f028c455d62ef64cb33af6060ca479feac0570b16ea1692727f",
+      "crop": null
+    },
+    {
+      "file": "codex-light-narrow-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "5a3500ed766b1276eb24e2b243fae7ba41cde7475fe3a13eaec6f615286c2c6d",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow-dpi150-text125.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "ef7b3f122d98ef42fa0aaaa4ff76b3a564c5e4aa478d5c5e2a253d739864f832",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "de47c8f979359b2bd7a221acf7cfdcddd592bb3badc4cd0cd6fcd6b1923d8df5",
+      "crop": null
+    }
+  ]
+}

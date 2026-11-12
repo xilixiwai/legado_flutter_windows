@@ -1,0 +1,60 @@
+{
+  "baseline": "1.0.96+192 / 0e7f6a14",
+  "studyVersion": "1.0.97+193",
+  "analysisIssues": 0,
+  "newWidgetTests": 7,
+  "renderTestPassed": true,
+  "renderImageCount": 34,
+  "nativeImageCount": 12,
+  "sameNativeConditions": true,
+  "fullTests": {
+    "windowsOriginalCrLf": {
+      "pass": 1575,
+      "skip": 21,
+      "fail": 0
+    },
+    "freshCheckoutLf": {
+      "pass": 1573,
+      "skip": 21,
+      "fail": 2
+    }
+  },
+  "uiInputStatus": "Not completed: foreground activation failed and subsequent user input detected; stopped desktop input",
+  "windowsBuildSucceeded": true,
+  "logs": {
+    "render-final.log": {
+      "relativePath": "build/liquid-study/evidence/render-final.log",
+      "sha256": "3ec35d2d0471f3a3625e6f035c0932ac0faae90f9efbc710694e1eb3f2f96e52"
+    },
+    "analyze-final.log": {
+      "relativePath": "build/liquid-study/evidence/analyze-final.log",
+      "sha256": "155ad7f38ec03bb0018ddfcc2543f721a1a9f6ac80b30ce7b7835122e53328a9"
+    },
+    "tests-full.log": {
+      "relativePath": "build/liquid-study/evidence/tests-full.log",
+      "sha256": "ae40c7ac7f229626af368447d59b8be52a7ba2bb1099ef4bc718efdfc5c6148c"
+    },
+    "tests-targeted.log": {
+      "relativePath": "build/liquid-study/evidence/tests-targeted.log",
+      "sha256": "80c3cb73f430605ca52d8d7d1a9d5b4bc05788095a59bcc60eb5b8c45e5dc20c"
+    },
+    "tests-windows-crlf.log": {
+      "relativePath": "build/liquid-study/evidence/tests-windows-crlf.log",
+      "sha256": "5de132e6d8513813f8dc865c5764f3c8ce416441e585b53df4759b9f804d7ad2"
+    },
+    "windows-build.log": {
+      "relativePath": "build/liquid-study/evidence/windows-build.log",
+      "sha256": "8abbbb256e9d86b2709128d5e394b166bc8068917629db7e8f39ace69b2b5ea5"
+    }
+  },
+  "binaries": {
+    "build\\windows\\x64\\runner\\Release\\legado_windows.exe": {
+      "sha256": "8feabf9071e68d2065fd91e1472c65f7a30b7308ce69517f858cde3ea0db3a26",
+      "bytes": 176640
+    },
+    "build\\windows\\x64\\runner\\Release\\data\\app.so": {
+      "sha256": "d676d98149a2fa20442cdc9c5daba7e14a327942a51df72768e5de73b9a4d435",
+      "bytes": 5505936
+    }
+  }
+}

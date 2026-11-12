@@ -1,0 +1,128 @@
+[
+  {
+    "source": "build\\liquid-study\\native\\glm-light-native.png",
+    "sourceSha256": "1eb137fbe2dd290afff74119bc76a54a6314266d5d4d638ae53826381eaf8fb8",
+    "delivered": "screens\\glm-light-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "6b9c7d642c1a654f1b08cae550da1a2e0228ac3441d15c66eabb7257b92fab76"
+  },
+  {
+    "source": "build\\liquid-study\\native\\deepseek-light-native.png",
+    "sourceSha256": "81a34a361561045020a6721441b0e0b43075df356f7e406927bb45391f5e9723",
+    "delivered": "screens\\deepseek-light-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "84e4f2f7f42fa16ffff7cab4b3e4dac93c148058c20b037e78e6a10ec6211364"
+  },
+  {
+    "source": "build\\liquid-study\\native\\codex-light-native.png",
+    "sourceSha256": "e923e28db6a8f2cc67cf7e4e07139424810d41058a7604885a340e05c0fa2c6a",
+    "delivered": "screens\\codex-light-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "7c93db115eec79f1fad03819348f93d6b5fbf1e1e902c79f58a2676e4addf216"
+  },
+  {
+    "source": "build\\liquid-study\\native\\codex-light-selected-native.png",
+    "sourceSha256": "398c659983acb236b57cd77a2c421bce614b2316951d8e2a33355e2a241de954",
+    "delivered": "screens\\codex-light-selection-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "0b5621d321bfda976eabc967205195d83a7bb586109d177406b8da31e5c2a172"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-light-card.png",
+    "sourceSha256": "fe80e57bdb9fd564ea5aa8c05ea7a266ed711934865b1fd98bd54e4ce4109626",
+    "delivered": "screens\\codex-light-card.png",
+    "operation": "Unmodified Flutter test-engine PNG / DPR 2",
+    "deliveredSha256": "fe80e57bdb9fd564ea5aa8c05ea7a266ed711934865b1fd98bd54e4ce4109626"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-light-hover.png",
+    "sourceSha256": "267bda0f6ee28eb46e4e3bc42dea286fbe69cb29ff41448a21b263ef08071b87",
+    "delivered": "screens\\codex-light-hover.png",
+    "operation": "Unmodified Flutter test-engine PNG / DPR 2",
+    "deliveredSha256": "267bda0f6ee28eb46e4e3bc42dea286fbe69cb29ff41448a21b263ef08071b87"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-light-states.png",
+    "sourceSha256": "7baa90427b9e372d3140b777dccd84ef0afd5146f8ebfbf5233ebc65021fd984",
+    "delivered": "screens\\codex-light-states.png",
+    "operation": "Unmodified Flutter test-engine PNG / DPR 2",
+    "deliveredSha256": "7baa90427b9e372d3140b777dccd84ef0afd5146f8ebfbf5233ebc65021fd984"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-light-narrow-dpi150-text125.png",
+    "sourceSha256": "c6435fb641674f028c455d62ef64cb33af6060ca479feac0570b16ea1692727f",
+    "delivered": "screens\\codex-light-narrow-dpi150-text125.jpg",
+    "operation": "Same pixels, JPEG quality 96 / DPR 1.5 / text 1.25",
+    "deliveredSha256": "c79b999722dd79a33ca9f8470a587f180aae6ebd4ea20c23cd8fb2a6769d92ec"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-light-narrow-scrolled.png",
+    "sourceSha256": "5a3500ed766b1276eb24e2b243fae7ba41cde7475fe3a13eaec6f615286c2c6d",
+    "delivered": "screens\\codex-light-narrow-scrolled.jpg",
+    "operation": "Same pixels, JPEG quality 96 / DPR 1.5 / text 1.25",
+    "deliveredSha256": "808dca3d4e37692fe3316a157db613b03aa9ba7ca7613bfbc1706c0dc030b8ac"
+  },
+  {
+    "source": "build\\liquid-study\\native\\glm-dark-native.png",
+    "sourceSha256": "4fd31c7c011ee693b80a3c9feb5e3ea294f87b7d74c4a0323f361b0b63b7ff90",
+    "delivered": "screens\\glm-dark-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "90145a84bc25ab1364d27252e57f90025ead2ab95c4f09b6b3dd25a212e62846"
+  },
+  {
+    "source": "build\\liquid-study\\native\\deepseek-dark-native.png",
+    "sourceSha256": "6282cfcb51ee203e61aaeb2a3e8209c6295552ddc69bde8647bc6f8239369edd",
+    "delivered": "screens\\deepseek-dark-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "a5e3c64d3e75ae1b797b094bb8ed70228eef59bba44c09b72cf09c48a7270a20"
+  },
+  {
+    "source": "build\\liquid-study\\native\\codex-dark-native.png",
+    "sourceSha256": "a6598bcaad3fb9da627351dd6523e13f97f24d2153e6bdcd4b52ad7339be1b6e",
+    "delivered": "screens\\codex-dark-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "9b72599b888b0c24167f4347494e4999727033b94300bea7d307cc2a1ab835c7"
+  },
+  {
+    "source": "build\\liquid-study\\native\\codex-dark-selected-native.png",
+    "sourceSha256": "ae553d611703be7adf77fbd493cef86d5b5330d0638ad08fbe8950e03a3f5c7d",
+    "delivered": "screens\\codex-dark-selection-native.jpg",
+    "operation": "Full native capture, same pixels, JPEG quality 96",
+    "deliveredSha256": "dda04a67caca0a2abd53524305c567eb06a706b21b011c9befbbb9092153d4f0"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-dark-card.png",
+    "sourceSha256": "0413970b59065716f1a14a8a2e26fb08ba80292bfa1c57fffc44fc17c82658b7",
+    "delivered": "screens\\codex-dark-card.png",
+    "operation": "Unmodified Flutter test-engine PNG / DPR 2",
+    "deliveredSha256": "0413970b59065716f1a14a8a2e26fb08ba80292bfa1c57fffc44fc17c82658b7"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-dark-hover.png",
+    "sourceSha256": "ca294a913078962c96197759aec9548d8aa8954cd2b5ecce3cdcba6ccaf70407",
+    "delivered": "screens\\codex-dark-hover.png",
+    "operation": "Unmodified Flutter test-engine PNG / DPR 2",
+    "deliveredSha256": "ca294a913078962c96197759aec9548d8aa8954cd2b5ecce3cdcba6ccaf70407"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-dark-states.png",
+    "sourceSha256": "994a87df17f4d13d1e7d342760892df4f8bc6bfb39d27f277a4d7b2b6f5617f2",
+    "delivered": "screens\\codex-dark-states.png",
+    "operation": "Unmodified Flutter test-engine PNG / DPR 2",
+    "deliveredSha256": "994a87df17f4d13d1e7d342760892df4f8bc6bfb39d27f277a4d7b2b6f5617f2"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-dark-narrow-dpi150-text125.png",
+    "sourceSha256": "ef7b3f122d98ef42fa0aaaa4ff76b3a564c5e4aa478d5c5e2a253d739864f832",
+    "delivered": "screens\\codex-dark-narrow-dpi150-text125.jpg",
+    "operation": "Same pixels, JPEG quality 96 / DPR 1.5 / text 1.25",
+    "deliveredSha256": "aa72d3b0ee66c94e2ccf74e78d13f884cdc462d654e412a46875f8b54790a694"
+  },
+  {
+    "source": "build\\liquid-study\\screens\\codex-dark-narrow-scrolled.png",
+    "sourceSha256": "de47c8f979359b2bd7a221acf7cfdcddd592bb3badc4cd0cd6fcd6b1923d8df5",
+    "delivered": "screens\\codex-dark-narrow-scrolled.jpg",
+    "operation": "Same pixels, JPEG quality 96 / DPR 1.5 / text 1.25",
+    "deliveredSha256": "ec2165ddcba88c067776888b091e5f4450c941b340200ba52120e0fd62e0b6a9"
+  }
+]

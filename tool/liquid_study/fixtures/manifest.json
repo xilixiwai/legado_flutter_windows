@@ -1,0 +1,125 @@
+{
+  "books": [
+    {
+      "id": "shelf-01",
+      "title": "宋北云",
+      "author": "伴读小牧童",
+      "cover": "cover-01.jpg",
+      "status": "后记",
+      "totalChapters": 1104,
+      "type": 8,
+      "isOnline": true,
+      "coverSha256": "e350083162b5f5c7366f42f734aec35e5435747babcac76ada04b19b310746f5"
+    },
+    {
+      "id": "shelf-02",
+      "title": "极品家丁",
+      "author": "禹岩",
+      "cover": "cover-02.jpg",
+      "status": "《家丁》的本质",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": true,
+      "coverSha256": "4ca58c304c3602f5b1f70f993346ec51d5d171cb89b9c0f44e4ee7464b325cec"
+    },
+    {
+      "id": "shelf-03",
+      "title": "帝师是个坑",
+      "author": "菲硕莫薯",
+      "cover": "cover-03.jpg",
+      "status": "第1765章  终",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": true,
+      "coverSha256": "94c0f87bdbdc6f8bb9e8bb37f4ec8278a3d5134eae72991553b21a781d81c160"
+    },
+    {
+      "id": "shelf-04",
+      "title": "不科学御兽",
+      "author": "轻泉流响",
+      "cover": "cover-04.jpg",
+      "status": "第709章 御兽终章",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": true,
+      "coverSha256": "3dc2f221611dc17c821188aed7d82d05a0d5bf0a495df67a2bd280d7c04af652"
+    },
+    {
+      "id": "shelf-05",
+      "title": "逍遥小捕快",
+      "author": "墨染清辉",
+      "cover": "cover-05.jpg",
+      "status": "第1261章：真·大结局",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": true,
+      "coverSha256": "53c5570c467a407a72f07a776974f1c5665999a6740628e2e3ca155533071742"
+    },
+    {
+      "id": "shelf-06",
+      "title": "剑来",
+      "author": "烽火戏诸侯",
+      "cover": "cover-06.jpg",
+      "status": "第74章 百花深处",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": true,
+      "coverSha256": "784f7ef09069d9a8998ffaaec71a1589a328b3cf91a23e2023ba6beb089740ed"
+    },
+    {
+      "id": "shelf-07",
+      "title": "将夜",
+      "author": "猫腻",
+      "cover": "cover-07.jpg",
+      "status": "汇报三件事情",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": true,
+      "coverSha256": "9543e33df94ddfdfbbcb3d32b8bf2bbdfff1c9b921aa674780a7687771dec354"
+    },
+    {
+      "id": "shelf-08",
+      "title": "大数据时代：生活、工作与思维的大变革",
+      "author": "（英）维克托·迈尔",
+      "cover": "cover-08.jpeg",
+      "status": "本地 EPUB",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": false,
+      "coverSha256": "7d1d612f97f65422506064edbbfad295094db4280f337b217b0c6429fd2f6e72"
+    },
+    {
+      "id": "shelf-09",
+      "title": "框架思维（埃隆·马斯克、查理·芒格推崇的思维模式……真正的高手，都是框架思维者，提升能力，实现“人生开挂”）",
+      "author": "维克托·迈尔",
+      "cover": "cover-09.jpeg",
+      "status": "本地 EPUB",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": false,
+      "coverSha256": "6950abb88ad7c551a69ac4ee35cb918fc8feeaa9ea5a87b8617cf2df40469527"
+    },
+    {
+      "id": "shelf-10",
+      "title": "创新者的窘境（全新修订版）",
+      "author": "美克莱顿·克里斯坦森等,克莱顿·克里斯坦森Clayton",
+      "cover": "cover-10.jpg",
+      "status": "本地 EPUB",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": false,
+      "coverSha256": "495a8d622965f182e3d05a7a2e7a8fd936554be9654e491606a9af76ec047340"
+    },
+    {
+      "id": "shelf-11",
+      "title": "生成式人工智能基础与实战（智慧学习版",
+      "author": "慕课版）（苏悦",
+      "cover": "cover-11.jpg",
+      "status": "本地 EPUB",
+      "totalChapters": 0,
+      "type": 0,
+      "isOnline": false,
+      "coverSha256": "a8f48cf5f221a36dc38cb83e11622a31813da51fdcb10199a865417616090849"
+    }
+  ]
+}

@@ -1,5 +1,23 @@
 import 'package:flutter/material.dart';
 
+/// 隔离 Liquid 书架样板的几何；不改变正式主题和阅读器的任何令牌。
+abstract final class LiquidStudyLayout {
+  static const double outerInset = 20;
+  static const double navigationWidth = 176;
+  static const double compactNavigationWidth = 68;
+  static const double panelRadius = 24;
+  static const double cardRadius = 18;
+  static const double coverRadius = 11;
+  static const double cardInset = 7;
+  static const double cardGap = 16;
+  static const double cardAspectRatio = .61;
+  static const double informationHeight = 82;
+  static const double minCardWidth = 128;
+  static const double controlRadius = 14;
+  static const double controlHeight = 44;
+  static const double reviewBarHeight = 38;
+}
+
 /// 应用常量集中管理
 ///
 /// 所有硬编码值统一在此定义，避免重复和不一致。

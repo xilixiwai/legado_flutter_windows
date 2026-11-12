@@ -650,6 +650,10 @@ void dispose() {
 
 ## 交付记录
 
+### 无版本号 — 2026-11-13 — Liquid 书架视觉重设计方案「浮光玻璃」（设计与隔离样板，待确认）
+
+基线 master / ef3426f9 / 1.0.95+191。针对用户实测反馈（除背景色外与静水书房差异仍不明显），按任务书完成重新设计，**产品代码零改动**、未递增版本、未动 dist/用户数据/数据库。诊断结论（对 1.0.94 实施轮真实渲染逐层测量）：① 玻璃后面没有光——水雾底渐变 ΔRGB≈13、洗色 alpha 仅 10–26%，整窗亮度变化约 4–7%，半透明数学上生效、视觉不可见；② 卡填充白 56% 叠近均匀背景，卡面与背景仅差 4–5% 亮度，且玻璃只暴露在底部文字条，读作"浅色填充+细边框+阴影"；③ 导航 `barFill` 白 52% ≈ 背景+3%，仍像普通 M3；书卡三联中当前列与 B 几乎不可分。新设计语言「浮光玻璃」：结构化背景亮度架构（浅色 ΔL≈15%：`#E6F1F5→#D4E5ED→#C2D8E2` + 日光白 32% + 两条横贯卡区雾带 + 冷池 + 深水底；深色冷光 45% + 青光带 + 深池 + 底部黑）+ 三层材质——书卡白 40%（深 `#16323E` 58%）+ 全卡受光膜（含封面）+ 受光顶棱/左右明暗棱/底内影 + 双层阴影，导航为悬浮玻璃台（内缩 10px、圆角 14、全周棱边、光镜指示器），搜索框为内凹水凹（反向倒角）、chips 为薄玻璃药丸、标题行无材质；全部纯色/渐变/描边静态绘制，无 BackdropFilter 无动画；彩色层均为低饱和，无刺眼光斑。样板为隔离 harness（`build/liquid-v3-20261112/prototype_test.dart`，`flutter test` + RepaintBoundary 渲染）：三变体同几何（B/当前 Liquid/新 v3），B 与当前列直接用生产 `BookCardSurface` 与生产主题，书目与封面来自真实公共书架只读副本并按 URL 配对（12 本/7 封面）。产出 39 文件：浅深全窗、纯背景、同窗口对比（quiet/current vs v3 浅深）、书卡/导航/工具栏局部三联、悬停放大、`v3-evidence.json`；对比度最坏合成面全部 ≥4.5（浅 5.17–13.74、深 5.96–12.64）。渲染期间修复 harness 上下文缺陷：body 在 MaterialApp 外构造导致 B/当前列读框架紫色基线主题（占位色实测 #E6E0E9），已改在 MaterialApp 子树内取 context，修复后三列占位色与生产令牌逐像素一致（#F4F2F8/#E9F1F5）。报告 `docs/liquid-theme-research/liquid-v3-material/REPORT.md`。实施建议已写入报告第五节（背景参数→AppLiquidTokens 扩四令牌→导航浮台单独评审→书架局部接入），实施须另行授权；GUI=0，未启动应用；等待用户审核。
+
 ### 2026-11-12 — 1.0.94+190：Liquid 书架视觉与悬停遮挡修复
 
 按用户确认实施 f42c7f5 诊断样板。产品改动 6 文件：`lib/ui/theme/app_theme.dart`（新增 `AppLiquidTokens` 主题扩展：半透明玻璃面/受光高光/边缘亮暗对/阴影；Liquid 导航 overlay 由不透明 `ink()` 改为 primary 8%/16% 半透明洗色，指示器胶囊去掉 1px 边框侧，底栏/侧栏背景改半透明玻璃色）、`lib/ui/theme/liquid_backdrop.dart`（新增：静态水雾背景绘制器，渐变底 + 3–4 个 radial 洗色，无 BackdropFilter 无动画）、`lib/ui/bookshelf/book_card_surface.dart`（Liquid 下玻璃卡：半透明填充、顶部 28% 受光渐变 + 1px 受光线、统一描边、悬停原位增强；InkWell overlay 透明避免墨水盖玻璃面；B 等其他外观走原平面路径逐像素不变）、`lib/main.dart`（Liquid 时外壳 Scaffold 背景透明并接入水雾背景绘制器；底栏 4 个 NavigationDestination `tooltip: ''` 禁用悬停黑框，其他页面 Tooltip 不受影响）、`lib/ui/bookshelf/bookshelf_page.dart`（分组条 Liquid 玻璃面 + 顶部受光线）、版本文件与 `pubspec.yaml`（1.0.94+190）。发现/书源/订阅等页布局未动；正文排版/翻页/分页/阅读配置未动；无动画无声音。

@@ -8,25 +8,98 @@ void main() {
     final dark = AppTheme.dark(profile: AppVisualProfile.liquid);
     final tokens = light.extension<AppLiquidTokens>();
     expect(tokens, isNotNull);
-    expect(dark.extension<AppLiquidTokens>(), isNotNull);
+    final darkTokens = dark.extension<AppLiquidTokens>();
+    expect(darkTokens, isNotNull);
 
-    // 半透明玻璃面：浅色白 56%、深色白 7%。
-    expect(tokens!.cardFill, Colors.white.withValues(alpha: .56));
+    // 半透明玻璃面：浅色白 40%，深色深水玻璃 #16323E 58%。
+    expect(tokens!.cardFill, Colors.white.withValues(alpha: .40));
     expect(tokens.cardFill.a, lessThan(1));
-    expect(dark.extension<AppLiquidTokens>()!.cardFill,
-        Colors.white.withValues(alpha: .07));
+    expect(
+      darkTokens!.cardFill,
+      const Color(0xFF16323E).withValues(alpha: .58),
+    );
     // 悬停原位增强、选中主题色 tint。
-    expect(tokens.cardHoverFill, Colors.white.withValues(alpha: .68));
+    expect(tokens.cardHoverFill, Colors.white.withValues(alpha: .58));
+    expect(
+      darkTokens.cardHoverFill,
+      const Color(0xFF1A4150).withValues(alpha: .66),
+    );
     expect(
       tokens.cardSelectedTint,
-      const Color(0xFF0B6E8F).withValues(alpha: .14),
+      const Color(0xFF0B6E8F).withValues(alpha: .17),
     );
-    // 柔和阴影：常态与悬停各一组。
-    expect(tokens.cardShadows, isNotEmpty);
-    expect(tokens.cardShadowsHover, isNotEmpty);
+    expect(
+      darkTokens.cardSelectedTint,
+      const Color(0xFF62C9DE).withValues(alpha: .20),
+    );
+    // 受光膜与三向棱边、底部内影。
+    expect(tokens.cardTopHighlight, Colors.white.withValues(alpha: .26));
+    expect(darkTokens.cardTopHighlight, Colors.white.withValues(alpha: .10));
+    expect(tokens.cardTopEdgeLine, Colors.white.withValues(alpha: .90));
+    expect(
+      darkTokens.cardTopEdgeLine,
+      const Color(0xFFB9E5F0).withValues(alpha: .32),
+    );
+    expect(tokens.cardLeftEdge, Colors.white.withValues(alpha: .28));
+    expect(
+      tokens.cardRightEdge,
+      const Color(0xFF3F6275).withValues(alpha: .18),
+    );
+    expect(tokens.cardBottomInnerShadow, Colors.black.withValues(alpha: .07));
+    expect(
+      darkTokens.cardBottomInnerShadow,
+      Colors.black.withValues(alpha: .30),
+    );
+    // 双层阴影：常态与悬停各一组，悬停略抬升。
+    expect(tokens.cardShadows.length, 2);
+    expect(tokens.cardShadowsHover.length, 2);
     expect(
       tokens.cardShadowsHover.first.blurRadius,
       greaterThan(tokens.cardShadows.first.blurRadius),
+    );
+    expect(
+      tokens.cardShadowsHover.last.blurRadius,
+      greaterThan(tokens.cardShadows.last.blurRadius),
+    );
+  });
+
+  test('Liquid 搜索水凹与筛选药丸令牌，参数与已验收样板一致', () {
+    final light = AppTheme.light(profile: AppVisualProfile.liquid);
+    final dark = AppTheme.dark(profile: AppVisualProfile.liquid);
+    final tokens = light.extension<AppLiquidTokens>()!;
+    final darkTokens = dark.extension<AppLiquidTokens>()!;
+
+    expect(tokens.searchWellFill, const Color(0xFF7FA2B3).withValues(alpha: .16));
+    expect(
+      darkTokens.searchWellFill,
+      const Color(0xFF07161E).withValues(alpha: .55),
+    );
+    expect(
+      tokens.searchWellBorder,
+      const Color(0xFF62879B).withValues(alpha: .35),
+    );
+    expect(tokens.searchWellLip, Colors.white.withValues(alpha: .60));
+    expect(
+      darkTokens.searchWellLip,
+      const Color(0xFF62C9DE).withValues(alpha: .16),
+    );
+    expect(tokens.searchWellInnerShadow, Colors.black.withValues(alpha: .10));
+    expect(tokens.searchHint, const Color(0xFF3E5866));
+    expect(darkTokens.searchHint, const Color(0xFF7E99A8));
+
+    expect(tokens.chipIdleFill, Colors.white.withValues(alpha: .30));
+    expect(
+      darkTokens.chipIdleFill,
+      const Color(0xFF12303C).withValues(alpha: .50),
+    );
+    expect(
+      tokens.chipIdleBorder,
+      const Color(0xFF62879B).withValues(alpha: .38),
+    );
+    expect(tokens.chipSelectedFill, Colors.white.withValues(alpha: .82));
+    expect(
+      darkTokens.chipSelectedFill,
+      const Color(0xFF17414F).withValues(alpha: .90),
     );
   });
 

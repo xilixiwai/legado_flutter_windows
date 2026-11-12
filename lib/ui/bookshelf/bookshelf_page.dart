@@ -114,20 +114,20 @@ class _BookshelfPageState extends State<BookshelfPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final layout = AppTheme.layoutOf(context);
-    // Liquid 外观下分组条为玻璃浮层：半透明面 + 顶部受光线；其他外观不变。
+    // Liquid 外观下分组条本身透明，筛选 chips 为薄玻璃药丸直接浮在水光背景上；
+    // 尺寸、位置与选择行为不变。其他外观保持实底分组条。
     final liquid = theme.extension<AppLiquidTokens>();
+    final dark = theme.brightness == Brightness.dark;
 
     return Container(
       height: 48,
-      decoration: BoxDecoration(
-        color: liquid?.barFill,
-        border: liquid == null
-            ? Border(bottom: BorderSide(color: colorScheme.outlineVariant))
-            : Border(
-                top: BorderSide(color: liquid.barTopEdge),
+      decoration: liquid == null
+          ? BoxDecoration(
+              border: Border(
                 bottom: BorderSide(color: colorScheme.outlineVariant),
               ),
-      ),
+            )
+          : null,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(
@@ -140,16 +140,45 @@ class _BookshelfPageState extends State<BookshelfPage> {
           final group = groups[index];
           final isSelected = selectedId == group.groupId;
           return ChoiceChip(
-            label: Text(group.groupName, style: const TextStyle(fontSize: 13)),
+            label: Text(
+              group.groupName,
+              style: TextStyle(
+                fontSize: 13,
+                color: liquid == null
+                    ? null
+                    : isSelected
+                    ? (dark ? const Color(0xFFA9DFEC) : const Color(0xFF0A4E66))
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
             selected: isSelected,
             onSelected: (selected) {
               if (!isSelected) {
                 provider.selectGroup(group.groupId);
               }
             },
-            avatar: Icon(_getGroupIcon(group), size: 16),
+            avatar: liquid == null
+                ? Icon(_getGroupIcon(group), size: 16)
+                : Icon(
+                    _getGroupIcon(group),
+                    size: 16,
+                    color: isSelected
+                        ? (dark
+                              ? const Color(0xFFA9DFEC)
+                              : const Color(0xFF0A4E66))
+                        : colorScheme.onSurfaceVariant,
+                  ),
             visualDensity: VisualDensity.compact,
             labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            backgroundColor: liquid?.chipIdleFill,
+            selectedColor: liquid?.chipSelectedFill,
+            side: liquid == null
+                ? null
+                : BorderSide(
+                    color: isSelected
+                        ? colorScheme.primary.withValues(alpha: .45)
+                        : liquid.chipIdleBorder,
+                  ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(layout.controlRadius),
             ),

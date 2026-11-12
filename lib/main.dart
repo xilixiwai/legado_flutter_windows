@@ -724,33 +724,100 @@ class _MainPageState extends State<MainPage> {
 
   Widget _buildBookshelfSearchBar() {
     final layout = AppTheme.layoutOf(context);
+    final theme = Theme.of(context);
+    // Liquid 外观下搜索框为「水凹」玻璃井：冷色半透明底 + 顶内影 + 底受光唇；
+    // 尺寸、位置与输入行为不变。其他外观走主题默认 InputDecoration。
+    final liquid = theme.extension<AppLiquidTokens>();
+    final wellRadius = BorderRadius.circular(layout.controlRadius);
+    Widget field = TextField(
+      controller: _searchController,
+      decoration: InputDecoration(
+        hintText: '搜索书架...',
+        hintStyle: liquid == null
+            ? null
+            : theme.textTheme.bodyMedium?.copyWith(color: liquid.searchHint),
+        prefixIcon: liquid == null
+            ? const Icon(AppIcons.search)
+            : Icon(AppIcons.search, color: theme.colorScheme.primary),
+        suffixIcon: _searchController.text.isNotEmpty
+            ? IconButton(
+                icon: const Icon(AppIcons.close),
+                tooltip: '清空搜索',
+                onPressed: () {
+                  _searchController.clear();
+                  context.read<BookshelfProvider>().setSearchKeyword('');
+                  setState(() {});
+                },
+              )
+            : null,
+        filled: liquid == null ? null : true,
+        fillColor: liquid?.searchWellFill,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(layout.controlRadius),
+        ),
+        enabledBorder: liquid == null
+            ? null
+            : OutlineInputBorder(
+                borderRadius: wellRadius,
+                borderSide: BorderSide(color: liquid.searchWellBorder),
+              ),
+        focusedBorder: liquid == null
+            ? null
+            : OutlineInputBorder(
+                borderRadius: wellRadius,
+                borderSide: BorderSide(
+                  color: theme.colorScheme.primary,
+                  width: 2,
+                ),
+              ),
+      ),
+      onChanged: (value) {
+        context.read<BookshelfProvider>().setSearchKeyword(value.trim());
+        setState(() {});
+      },
+    );
+    if (liquid != null) {
+      // 顶内影 + 底受光唇：按输入框圆角裁剪，避免方角渗色；不拦截指针。
+      field = Stack(
+        children: [
+          field,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ClipRRect(
+                borderRadius: wellRadius,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, .22],
+                      colors: [
+                        liquid.searchWellInnerShadow,
+                        liquid.searchWellInnerShadow.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 1,
+            left: 1,
+            right: 1,
+            child: IgnorePointer(
+              child: ClipRRect(
+                borderRadius: wellRadius,
+                child: Container(height: 1, color: liquid.searchWellLip),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: layout.pagePadding, vertical: 8),
-      child: TextField(
-        controller: _searchController,
-        decoration: InputDecoration(
-          hintText: '搜索书架...',
-          prefixIcon: const Icon(AppIcons.search),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(AppIcons.close),
-                  tooltip: '清空搜索',
-                  onPressed: () {
-                    _searchController.clear();
-                    context.read<BookshelfProvider>().setSearchKeyword('');
-                    setState(() {});
-                  },
-                )
-              : null,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(layout.controlRadius),
-          ),
-        ),
-        onChanged: (value) {
-          context.read<BookshelfProvider>().setSearchKeyword(value.trim());
-          setState(() {});
-        },
-      ),
+      child: field,
     );
   }
 

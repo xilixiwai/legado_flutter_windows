@@ -46,14 +46,14 @@ void main() {
     await pumpCard(tester, profile: AppVisualProfile.liquid);
     final idle = cardMaterial(tester).color!;
     expect(idle.a, lessThan(1));
-    expect(idle, Colors.white.withValues(alpha: .56));
+    expect(idle, Colors.white.withValues(alpha: .40));
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.byType(BookCardSurface)));
     await tester.pumpAndSettle();
     final hovered = cardMaterial(tester).color!;
-    expect(hovered, Colors.white.withValues(alpha: .68));
+    expect(hovered, Colors.white.withValues(alpha: .58));
     expect(hovered.a, lessThan(1));
 
     // 悬停反馈不依赖不透明墨水层：InkWell overlay 为透明。
@@ -70,11 +70,55 @@ void main() {
     );
   });
 
+  testWidgets('Liquid 书卡渲染受光膜、三向棱边与底部内影层', (tester) async {
+    await pumpCard(tester, profile: AppVisualProfile.liquid);
+    final tokens =
+        AppTheme.light(profile: AppVisualProfile.liquid)
+            .extension<AppLiquidTokens>()!;
+    // 受光膜：顶 42% 渐隐（白 26% → 0），与底部内影（bottomCenter 起）区分。
+    final sheen = tester.widget<DecoratedBox>(
+      find.descendant(
+        of: find.byType(BookCardSurface),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).gradient is LinearGradient &&
+              ((w.decoration as BoxDecoration).gradient! as LinearGradient)
+                      .begin ==
+                  Alignment.topCenter,
+        ),
+      ),
+    );
+    final sheenGradient =
+        (sheen.decoration as BoxDecoration).gradient! as LinearGradient;
+    expect(sheenGradient.stops, [0, .42]);
+    expect(sheenGradient.colors.first, Colors.white.withValues(alpha: .26));
+    // 底部内影：白 7% 压在内容之下（红盒之下不可见，但层存在）。
+    expect(tokens.cardBottomInnerShadow, Colors.black.withValues(alpha: .07));
+    // 棱边层：顶棱/左棱/右棱三个 1px 容器（本版本 Container 会把
+    // height/width 并入 constraints，故仅按 color 匹配）。
+    final edges = tester.widgetList<Container>(
+      find.descendant(
+        of: find.byType(BookCardSurface),
+        matching: find.byWidgetPredicate(
+          (w) => w is Container && w.color != null,
+        ),
+      ),
+    );
+    final edgeColors = edges.map((c) => c.color).toSet();
+    expect(edgeColors, containsAll(<Color?>[
+      tokens.cardTopEdgeLine,
+      tokens.cardLeftEdge,
+      tokens.cardRightEdge,
+    ]));
+  });
+
   testWidgets('Liquid 选中书卡使用主题色 tint', (tester) async {
     await pumpCard(tester, profile: AppVisualProfile.liquid, selected: true);
     expect(
       cardMaterial(tester).color,
-      const Color(0xFF0B6E8F).withValues(alpha: .14),
+      const Color(0xFF0B6E8F).withValues(alpha: .17),
     );
   });
 

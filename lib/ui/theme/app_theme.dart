@@ -92,6 +92,17 @@ class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
     required this.cardTopHighlight,
     required this.cardTopEdgeLine,
     required this.cardEdge,
+    required this.cardLeftEdge,
+    required this.cardRightEdge,
+    required this.cardBottomInnerShadow,
+    required this.searchWellFill,
+    required this.searchWellBorder,
+    required this.searchWellLip,
+    required this.searchWellInnerShadow,
+    required this.searchHint,
+    required this.chipIdleFill,
+    required this.chipIdleBorder,
+    required this.chipSelectedFill,
     required this.barFill,
     required this.barTopEdge,
     required this.cardShadows,
@@ -104,6 +115,17 @@ class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
   final Color cardTopHighlight;
   final Color cardTopEdgeLine;
   final Color cardEdge;
+  final Color cardLeftEdge;
+  final Color cardRightEdge;
+  final Color cardBottomInnerShadow;
+  final Color searchWellFill;
+  final Color searchWellBorder;
+  final Color searchWellLip;
+  final Color searchWellInnerShadow;
+  final Color searchHint;
+  final Color chipIdleFill;
+  final Color chipIdleBorder;
+  final Color chipSelectedFill;
   final Color barFill;
   final Color barTopEdge;
   final List<BoxShadow> cardShadows;
@@ -117,6 +139,17 @@ class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
     Color? cardTopHighlight,
     Color? cardTopEdgeLine,
     Color? cardEdge,
+    Color? cardLeftEdge,
+    Color? cardRightEdge,
+    Color? cardBottomInnerShadow,
+    Color? searchWellFill,
+    Color? searchWellBorder,
+    Color? searchWellLip,
+    Color? searchWellInnerShadow,
+    Color? searchHint,
+    Color? chipIdleFill,
+    Color? chipIdleBorder,
+    Color? chipSelectedFill,
     Color? barFill,
     Color? barTopEdge,
     List<BoxShadow>? cardShadows,
@@ -129,6 +162,19 @@ class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
       cardTopHighlight: cardTopHighlight ?? this.cardTopHighlight,
       cardTopEdgeLine: cardTopEdgeLine ?? this.cardTopEdgeLine,
       cardEdge: cardEdge ?? this.cardEdge,
+      cardLeftEdge: cardLeftEdge ?? this.cardLeftEdge,
+      cardRightEdge: cardRightEdge ?? this.cardRightEdge,
+      cardBottomInnerShadow:
+          cardBottomInnerShadow ?? this.cardBottomInnerShadow,
+      searchWellFill: searchWellFill ?? this.searchWellFill,
+      searchWellBorder: searchWellBorder ?? this.searchWellBorder,
+      searchWellLip: searchWellLip ?? this.searchWellLip,
+      searchWellInnerShadow:
+          searchWellInnerShadow ?? this.searchWellInnerShadow,
+      searchHint: searchHint ?? this.searchHint,
+      chipIdleFill: chipIdleFill ?? this.chipIdleFill,
+      chipIdleBorder: chipIdleBorder ?? this.chipIdleBorder,
+      chipSelectedFill: chipSelectedFill ?? this.chipSelectedFill,
       barFill: barFill ?? this.barFill,
       barTopEdge: barTopEdge ?? this.barTopEdge,
       cardShadows: cardShadows ?? this.cardShadows,
@@ -147,6 +193,19 @@ class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
       cardTopHighlight: cl(cardTopHighlight, other.cardTopHighlight),
       cardTopEdgeLine: cl(cardTopEdgeLine, other.cardTopEdgeLine),
       cardEdge: cl(cardEdge, other.cardEdge),
+      cardLeftEdge: cl(cardLeftEdge, other.cardLeftEdge),
+      cardRightEdge: cl(cardRightEdge, other.cardRightEdge),
+      cardBottomInnerShadow:
+          cl(cardBottomInnerShadow, other.cardBottomInnerShadow),
+      searchWellFill: cl(searchWellFill, other.searchWellFill),
+      searchWellBorder: cl(searchWellBorder, other.searchWellBorder),
+      searchWellLip: cl(searchWellLip, other.searchWellLip),
+      searchWellInnerShadow:
+          cl(searchWellInnerShadow, other.searchWellInnerShadow),
+      searchHint: cl(searchHint, other.searchHint),
+      chipIdleFill: cl(chipIdleFill, other.chipIdleFill),
+      chipIdleBorder: cl(chipIdleBorder, other.chipIdleBorder),
+      chipSelectedFill: cl(chipSelectedFill, other.chipSelectedFill),
       barFill: cl(barFill, other.barFill),
       barTopEdge: cl(barTopEdge, other.barTopEdge),
       cardShadows: t < 0.5 ? cardShadows : other.cardShadows,
@@ -727,31 +786,77 @@ abstract final class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: BorderSide(color: color, width: width),
         );
-    // Liquid 表面材质（依据 f42c7f5 已验证样板）：半透明玻璃面 + 受光高光 +
-    // 边缘亮暗对；叠加在静态水雾背景（LiquidBackdropPainter）上产生液态层次。
+    // Liquid 表面材质（「浮光玻璃」样板已验收参数，1.0.96 第一批）：
+    // 半透明玻璃面 + 全卡受光膜 + 三向棱边 + 底部内影 + 双层阴影；
+    // 叠加在结构化水光背景（LiquidBackdropPainter）上产生透光层次。
     final liquidTokens = AppLiquidTokens(
-      cardFill: Colors.white.withValues(alpha: dark ? .07 : .56),
-      cardHoverFill: Colors.white.withValues(alpha: dark ? .13 : .68),
-      cardSelectedTint: primary.withValues(alpha: dark ? .22 : .14),
-      cardTopHighlight: Colors.white.withValues(alpha: dark ? .10 : .45),
-      cardTopEdgeLine: Colors.white.withValues(alpha: dark ? .16 : .75),
-      cardEdge: tone(0xFF7FA2B3, 0xFF3E5866).withValues(alpha: dark ? .55 : .40),
+      cardFill: dark
+          ? const Color(0xFF16323E).withValues(alpha: .58)
+          : Colors.white.withValues(alpha: .40),
+      cardHoverFill: dark
+          ? const Color(0xFF1A4150).withValues(alpha: .66)
+          : Colors.white.withValues(alpha: .58),
+      cardSelectedTint: primary.withValues(alpha: dark ? .20 : .17),
+      cardTopHighlight: Colors.white.withValues(alpha: dark ? .10 : .26),
+      cardTopEdgeLine: dark
+          ? const Color(0xFFB9E5F0).withValues(alpha: .32)
+          : Colors.white.withValues(alpha: .90),
+      cardEdge: dark
+          ? const Color(0xFF43707F).withValues(alpha: .55)
+          : const Color(0xFF62879B).withValues(alpha: .45),
+      cardLeftEdge: dark
+          ? const Color(0xFF8FC9DB).withValues(alpha: .12)
+          : Colors.white.withValues(alpha: .28),
+      cardRightEdge: dark
+          ? Colors.black.withValues(alpha: .22)
+          : const Color(0xFF3F6275).withValues(alpha: .18),
+      cardBottomInnerShadow: Colors.black.withValues(alpha: dark ? .30 : .07),
+      searchWellFill: dark
+          ? const Color(0xFF07161E).withValues(alpha: .55)
+          : const Color(0xFF7FA2B3).withValues(alpha: .16),
+      searchWellBorder: dark
+          ? const Color(0xFF2C4E5E).withValues(alpha: .55)
+          : const Color(0xFF62879B).withValues(alpha: .35),
+      searchWellLip: dark
+          ? primary.withValues(alpha: .16)
+          : Colors.white.withValues(alpha: .60),
+      searchWellInnerShadow: Colors.black.withValues(alpha: dark ? .30 : .10),
+      searchHint: dark ? const Color(0xFF7E99A8) : const Color(0xFF3E5866),
+      chipIdleFill: dark
+          ? const Color(0xFF12303C).withValues(alpha: .50)
+          : Colors.white.withValues(alpha: .30),
+      chipIdleBorder: dark
+          ? const Color(0xFF3E6577).withValues(alpha: .50)
+          : const Color(0xFF62879B).withValues(alpha: .38),
+      chipSelectedFill: dark
+          ? const Color(0xFF17414F).withValues(alpha: .90)
+          : Colors.white.withValues(alpha: .82),
       barFill: dark
           ? const Color(0xFF0F1B22).withValues(alpha: .62)
           : Colors.white.withValues(alpha: .52),
       barTopEdge: Colors.white.withValues(alpha: dark ? .16 : .75),
       cardShadows: [
         BoxShadow(
-          color: Colors.black.withValues(alpha: dark ? .45 : .12),
-          blurRadius: 18,
-          offset: const Offset(0, 6),
+          color: Colors.black.withValues(alpha: dark ? .30 : .07),
+          blurRadius: 8,
+          offset: const Offset(0, 2),
+        ),
+        BoxShadow(
+          color: Colors.black.withValues(alpha: dark ? .45 : .13),
+          blurRadius: 22,
+          offset: const Offset(0, 7),
         ),
       ],
       cardShadowsHover: [
         BoxShadow(
-          color: Colors.black.withValues(alpha: dark ? .55 : .17),
-          blurRadius: 22,
-          offset: const Offset(0, 8),
+          color: Colors.black.withValues(alpha: dark ? .30 : .07),
+          blurRadius: 10,
+          offset: const Offset(0, 3),
+        ),
+        BoxShadow(
+          color: Colors.black.withValues(alpha: dark ? .45 : .13),
+          blurRadius: 26,
+          offset: const Offset(0, 9),
         ),
       ],
     );

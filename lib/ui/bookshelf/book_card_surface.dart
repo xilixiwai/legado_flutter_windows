@@ -103,8 +103,9 @@ class _BookCardSurfaceState extends State<BookCardSurface> {
     );
   }
 
-  /// Liquid 玻璃卡：半透明面 + 顶部受光高光 + 边缘亮暗对 + 柔和阴影。
-  /// 叠在水雾背景上；封面与文字由 child 提供，对比度由 AppLiquidTokens 保证。
+  /// Liquid 玻璃卡：半透明面 + 底部内影 + 全卡受光膜（含封面）+
+  /// 受光顶棱/左右明暗棱 + 双层阴影。
+  /// 叠在水光背景上；封面与文字由 child 提供，对比度由 AppLiquidTokens 保证。
   Widget _buildGlass(ThemeData theme, AppLiquidTokens liquid) {
     final colors = theme.colorScheme;
     final radius = BorderRadius.circular(
@@ -150,16 +151,34 @@ class _BookCardSurfaceState extends State<BookCardSurface> {
               overlayColor: const WidgetStatePropertyAll(Colors.transparent),
               child: Stack(
                 children: [
-                  widget.child,
+                  // 底部内影（玻璃厚度）：压在内容之下，不遮封面与文字。
                   Positioned.fill(
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: radius,
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            stops: const [0, .12],
+                            colors: [
+                              liquid.cardBottomInnerShadow,
+                              liquid.cardBottomInnerShadow.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  widget.child,
+                  // 全卡受光膜：顶 42% 渐隐，含封面上方低透明反光，封面保持清晰。
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            stops: const [0, .28],
+                            stops: const [0, .42],
                             colors: [
                               liquid.cardTopHighlight,
                               liquid.cardTopHighlight.withValues(alpha: 0),
@@ -169,7 +188,7 @@ class _BookCardSurfaceState extends State<BookCardSurface> {
                       ),
                     ),
                   ),
-                  if (!widget.selected)
+                  if (!widget.selected) ...[
                     Positioned(
                       top: 0,
                       left: 0,
@@ -178,6 +197,23 @@ class _BookCardSurfaceState extends State<BookCardSurface> {
                         child: Container(height: 1, color: liquid.cardTopEdgeLine),
                       ),
                     ),
+                    Positioned(
+                      top: 1,
+                      bottom: 1,
+                      left: 0,
+                      child: IgnorePointer(
+                        child: Container(width: 1, color: liquid.cardLeftEdge),
+                      ),
+                    ),
+                    Positioned(
+                      top: 1,
+                      bottom: 1,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Container(width: 1, color: liquid.cardRightEdge),
+                      ),
+                    ),
+                  ],
                   Positioned.fill(
                     child: IgnorePointer(
                       child: DecoratedBox(

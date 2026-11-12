@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1545 通过 / 21 按环境跳过**（1.0.93+189 流光 Liquid 第一阶段；同机基线代码同刻为 1529/21，差值即新增 16 项测试；跳过均为本机环境门控，含跳过文件单独运行 0 跳过）
+- `flutter test`：**1568 通过 / 21 按环境跳过**（1.0.96+192 浮光玻璃第一批；本轮新增 2 项钉值/层序测试；跳过均为本机环境门控，含跳过文件单独运行 0 跳过）
 - 分支：`master`，直接提交推送，不新建分支
 
 ## 进行中
+
+**流光 Liquid「浮光玻璃」第一批（2026-11-13，1.0.96+192）源码与构建验证通过，等待用户实际验收**：按已验收的浮光玻璃样板实施书架三项。①水雾背景：`liquid_backdrop.dart` 全静态重绘，浅色上亮下深低饱和冷灰蓝 #E6F1F5→#D4E5ED→#C2D8E2 + 两条横向雾带 + 右下冷池斑 + 底部 15% 深水渐变；深色深水 #0B141A→#0A141B + 冷光斑 + 底部压暗；无动画、无 BackdropFilter。②书卡玻璃材质：AppLiquidTokens 新增 11 个令牌（cardFill 浅白 40%/深 #16323E 58%、悬停 58%/66% 原位增强、选中 primary 17%/20% tint、受光膜顶 42% 白 26% 渐隐、顶棱白 90%/#B9E5F0 32%、左亮右暗棱边、底部内影黑 7%/30%、双层阴影 blur8/22，悬停 blur10/26 抬升）；`book_card_surface._buildGlass` 层序=底部内影→内容→受光膜→顶/左/右三向棱边→描边；封面不被受光膜覆盖（膜只压卡片上部且封面在其下仍清晰），文字对比度按最坏雾带底合成计算全部 ≥4.5（impl-evidence.json）。③搜索水凹+筛选药丸：searchWell/chip 共 10 个令牌；`main.dart` 搜索框 Liquid 专属 filled+顶部内影+底部受光唇（非 Liquid 传 null 回归主题默认——此处修复了 B 搜索栏被显式 false 丢填充的回归），`bookshelf_page.dart` 分组条 Liquid 透明化、ChoiceChip 玻璃药丸；尺寸、位置、搜索/筛选行为不变。导航悬浮玻璃台按授权留待第二批，本轮导航仅保留既有 Liquid 配色与 1.0.95 悬停修复；静水书房 B 与其他主题走原平面卡路径不变（B 全窗渲染逐像素差分浅/深各 0/2,122,362 px）。证据 `build/liquid-v3-impl-20261113/`：真实书架只读副本 Flutter 渲染 Liquid 16 张 + B 4 张（宽窗浅深、卡/工具条/导航局部 2x、悬停、多选选中、窄窗+滚动、150%DPI+125%文字）、impl-evidence.json、compare-vs-B-* 与 compare-vs-191-* 四张对比图；玻璃层次客观测量：深色条-缝亮度差 +13~+47（背景直接透出），浅色玻璃条实测 239.6（与白 40% 合成预测 238.6 吻合）对缝隙 221~227，浅色层次主要由棱边/受光膜/底部内影/双影承载。全量 1568/21、严格分析 0、Release EXE 1.0.96+192。dist/BAT 不更新，正文排版/分页/翻页/阅读配置与数据库未动，无动画声音；完成本批即停止，不自动进入第二批。
 
 **通用控件悬停遮挡修复（2026-11-12，1.0.95+191）源码与构建验证通过，等待用户实际验收**：重新定性为全主题通用控件问题（非 Liquid 导航独有）。根因实证：两份 `ink()`（app_theme.dart 静水书房 B 与 liquid 构建）非 filled 悬停/按下/焦点返回不透明令牌，Switch/Checkbox/Radio 悬停画 40px 不透明反应盘盖住 track 描边（ToggleablePainter.paintRadialReaction，isHovered→splashRadius 全径），IconButton/按钮为不透明矩形；`ThemeData.hoverColor/focusColor/highlightColor` 不透明使 ListTile/SwitchListTile 整行 800×72 不透明色块并与开关反应盘双层叠加。修复对齐 vanilla M3：ink() 非 filled → onSurface 半透明状态层（hovered 8%/pressed 10%/focused 10%），三色 → onSurface 4%/12%/12%；四主题（B/Liquid×浅深）一致，Liquid 导航 navWash 令牌不变。静水书房平面书卡整卡悬停原不透明填充用 `AppTheme.flatCardHoverLight/Dark` 显式常量保留（book_card_surface 不再读 hoverColor）。证据：修复前后四阶段矩阵渲染+纯 Python 像素差分（悬停盘几何与 vanilla 一致、行悬停 4% 轻洗色、Track 描边透出可见）与对比图在 `build/ink-fix-20261112/`（screens/ 修复前、screens-after/screens/ 修复后、compare/ 上下对照、probe_test.dart vanilla 对照、probe2_test.dart 结构复核）；新增 `test/ui/theme/ink_state_layer_test.dart` 13 项钉值（含 B 平面卡常量）、`liquid_surface_test` B 导航悬停改钉半透明、`liquid_glass_card_test` 补 B 卡悬停保持。渲染取证期间矩阵 checkbox NO CHANGE 为 harness 时序伪影，probe2 已复核悬停盘正常绘制。dist/BAT 不更新，正文与阅读配置未动，无动画声音。
 

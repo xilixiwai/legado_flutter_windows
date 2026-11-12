@@ -1,0 +1,813 @@
+{
+  "renderer": "Flutter test engine / native widgets",
+  "wide": "1280x800 logical / DPR 2 / text scale 1.0",
+  "narrow": "640x720 logical / DPR 1.5 / text scale 1.25",
+  "books": [
+    {
+      "title": "宋北云",
+      "author": "伴读小牧童"
+    },
+    {
+      "title": "极品家丁",
+      "author": "禹岩"
+    },
+    {
+      "title": "帝师是个坑",
+      "author": "菲硕莫薯"
+    },
+    {
+      "title": "不科学御兽",
+      "author": "轻泉流响"
+    },
+    {
+      "title": "逍遥小捕快",
+      "author": "墨染清辉"
+    },
+    {
+      "title": "剑来",
+      "author": "烽火戏诸侯"
+    },
+    {
+      "title": "将夜",
+      "author": "猫腻"
+    },
+    {
+      "title": "大数据时代：生活、工作与思维的大变革",
+      "author": "（英）维克托·迈尔"
+    },
+    {
+      "title": "框架思维（埃隆·马斯克、查理·芒格推崇的思维模式……真正的高手，都是框架思维者，提升能力，实现“人生开挂”）",
+      "author": "维克托·迈尔"
+    },
+    {
+      "title": "创新者的窘境（全新修订版）",
+      "author": "美克莱顿·克里斯坦森等,克莱顿·克里斯坦森Clayton"
+    },
+    {
+      "title": "生成式人工智能基础与实战（智慧学习版",
+      "author": "慕课版）（苏悦"
+    }
+  ],
+  "images": [
+    {
+      "file": "codex-light-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "41627b7a0e799b93d26bd95406840324d981b4038f28c02efd969e7c6cdf3535",
+      "crop": null
+    },
+    {
+      "file": "codex-light-navigation.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        400,
+        1568
+      ],
+      "textScale": 1.0,
+      "sha256": "5ea3b4f2ed1d1f52d007370321a8e0ceaacf3566872ed95abc412235f6792ed8",
+      "crop": [
+        8.0,
+        8.0,
+        200.0,
+        784.0
+      ]
+    },
+    {
+      "file": "codex-light-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        366,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "06f2f0b36e1e4875055925fcf8b2ce90f75b1eb1dd7e1645a05e8b7e16bc9fee",
+      "crop": [
+        212.0,
+        204.0,
+        182.83333333333337,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-light-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "348d284bc9d87e4c526f6e741853356cb5b96358c7d415dc9458031efe6d21d1",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-light-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "fd9de0c321f68f33d1f3b5929ac6075daedd6928bb253e985bc56ca22d599980",
+      "crop": null
+    },
+    {
+      "file": "codex-light-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "5a03edaef1a050cf73b57811c464e8fda3517066470e8c1eb7ca69e0c10a5acc",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "8969a24c655d2fb4d88fb4391e60c64c7983e3dac928b3deccb03a0676bd3e99",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-navigation.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        400,
+        1568
+      ],
+      "textScale": 1.0,
+      "sha256": "8360b7262c04340b08034b4d74f0e4bd84852ef8e2092f4b758cff382d1d9813",
+      "crop": [
+        8.0,
+        8.0,
+        200.0,
+        784.0
+      ]
+    },
+    {
+      "file": "codex-dark-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        366,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "ec1734c7ad1bd5e936cd578f76b7582bc68772fa87e9f0c4fdf611d939dd9b01",
+      "crop": [
+        212.0,
+        204.0,
+        182.83333333333337,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "6efce039b026fa11aef490b8e31afed6ff006ef5e7de336b42a9f55410adef8d",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "eef11b7f6875bc2b3daa060f3bdafad5c0052b727de427ea87a66ac1cf5a436a",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "9d21f97816567b6832a6ee25519c402ace97a57cb3a0b22fa684f3db8cc06620",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "glm-light-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "448fa9d34dae20f3d2a551d3cc5267b96874bbcecf27721c26553aaabb822281",
+      "crop": null
+    },
+    {
+      "file": "glm-light-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "e1c5065b00b57503b6f888ed20fe9e8a51411afe39fb84cce483900d3b1e4d51",
+      "crop": [
+        157.0,
+        172.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-light-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "ea0a6be0937780fdcddb37144a8e65eb80d6c8ef944b7679f0cb20aab7366196",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-light-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "8755cb29cd36832570b649323586b1388fafd25ce979b47b6e92a9dac706cb9a",
+      "crop": null
+    },
+    {
+      "file": "glm-light-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "5d1f984565f64fd105daed8fa1015c15780de5a8b05d4dedea9fa29db7fa2e92",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-dark-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "aec528def57e5f9ea515f230a674fb6d3f2972fbc4db39c05e9b0ba71ef98510",
+      "crop": null
+    },
+    {
+      "file": "glm-dark-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "083eeb3b79d19b014839fb3219004c261acb8bc4a0ab667783fa428b7c1860fb",
+      "crop": [
+        157.0,
+        172.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-dark-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "04cfcca7675cb44da4905dbc9b4914245db20a3220dc13a82f4385b3b43133fe",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "glm-dark-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "753127b5ff4bcead9b74f584bad53f9251ed5a3fa61e3fb77b8be683ecea591d",
+      "crop": null
+    },
+    {
+      "file": "glm-dark-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "ef816b0cf3cae085cd3c7625b8765b30a9d3287c7069894dcc18671d58d1eba8",
+      "crop": [
+        157.0,
+        172.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-light-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "b895093eddd3350862fb20465919f511eab422f066792e518d13a78f57a67fc1",
+      "crop": null
+    },
+    {
+      "file": "deepseek-light-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "3be2413daf6cf0f79a6e6ddef4ff3f9f8cbbd28febc6428447257387e2e0bc4a",
+      "crop": [
+        157.0,
+        176.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-light-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "bd4ba5f917c04612700686469e88673b339d2076c9c086e8860e9cdf65744288",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-light-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "06c1730d7a6a34de016183b9799aa63fa34faeb44eeb7ad0b60610f1e08eda0b",
+      "crop": null
+    },
+    {
+      "file": "deepseek-light-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "69eabde811863c1bb740e62be3860b025435a485a258f7680e86f5d077134e51",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-dark-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "a6ea2eda97719ddf49233271360829ef1f516f7ecbddc4ae79cb0d093168744f",
+      "crop": null
+    },
+    {
+      "file": "deepseek-dark-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        388,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "10112696ff609e21b0f8d3d8d59babe9d80afad59b7b7da761bd561304c468d0",
+      "crop": [
+        157.0,
+        176.0,
+        194.16666666666663,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-dark-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "5b8bc6c4f800ae55c6bd26a3c11d05cf459628049dfb643c65aa6a668237c24d",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "deepseek-dark-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "09b3a1b6061b2f2fe6c75a8276e8e01155140be883d9efc5bf03e589abbca711",
+      "crop": null
+    },
+    {
+      "file": "deepseek-dark-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1149,
+        534
+      ],
+      "textScale": 1.0,
+      "sha256": "f6a3864e31d598372c27f7877dcff239f84398e6e2b58cf1f8ce4346d2f1272a",
+      "crop": [
+        157.0,
+        176.0,
+        574.4999999999999,
+        267.0952380952381
+      ]
+    },
+    {
+      "file": "codex-light-narrow.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.0,
+      "sha256": "b656dd923a69f6c8fb55f20a982270f02ebc9cec3f1b5a2cef118778f91c6de9",
+      "crop": null
+    },
+    {
+      "file": "codex-light-narrow-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.0,
+      "sha256": "07f1db1d6675df188f3dd1436f8f10714805228754bf9fd66446e4ae0fb36b24",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.0,
+      "sha256": "520802a90ac24263b61cbae01ac63cdb8662c450fd70fa83bf1a53e24b8dd82d",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.0,
+      "sha256": "14c3d7dd16ff96c01b2026f88f8082208efe2e6239e4ec8e624e7c3cd805bd66",
+      "crop": null
+    },
+    {
+      "file": "codex-light-narrow-dpi150-text125.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "72013eca974699636e6479f5784c6eae8ff87979955bd6c6559c7b4f9dd87c9f",
+      "crop": null
+    },
+    {
+      "file": "codex-light-narrow-dpi150-text125-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "693a22d8efd1d91a5124c77593953d884e642878ba8be648a64ec31411a04f02",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow-dpi150-text125.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "f6e7357a3349a26fc1865420b680eb8de195c5e985f55f9b1a0dc83a5753d8c0",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow-dpi150-text125-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "acda76fae30127d027f2e76dd482a4796e550ad5a809c3decdf37f508cb60242",
+      "crop": null
+    },
+    {
+      "file": "codex-light-dpi150-text125.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        1920,
+        1200
+      ],
+      "textScale": 1.25,
+      "sha256": "843d324931cdc5651ffff380ec45200396fa71267baee15ad4ba7866b696a563",
+      "crop": null
+    },
+    {
+      "file": "codex-light-dpi150-text125-scrolled.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        1920,
+        1200
+      ],
+      "textScale": 1.25,
+      "sha256": "48df8abbdb09e8a95468f13939359c0648c2820a8af65d1fc6f97b17bbd10870",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-dpi150-text125.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        1920,
+        1200
+      ],
+      "textScale": 1.25,
+      "sha256": "320da3287bde2e300a87c073aeefe4b0466a6683a7b61843661a8147aedeef04",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-dpi150-text125-scrolled.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        1920,
+        1200
+      ],
+      "textScale": 1.25,
+      "sha256": "15284a3266e08011c2b6d13235930ad6e61680a805e2846795abb6b6f25de464",
+      "crop": null
+    }
+  ]
+}

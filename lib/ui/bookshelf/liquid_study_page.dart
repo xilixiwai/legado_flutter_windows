@@ -124,7 +124,10 @@ class LiquidStudyPageState extends State<LiquidStudyPage> {
                           _toolbar(c, narrow: veryNarrow),
                           const SizedBox(height: 18),
                           SizedBox(
-                            height: 26,
+                            height:
+                                LiquidStudyLayout.sectionControlHeight *
+                                MediaQuery.textScalerOf(context).scale(13) /
+                                13,
                             child: Row(
                               children: [
                                 Text(
@@ -179,7 +182,9 @@ class LiquidStudyPageState extends State<LiquidStudyPage> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          // Keep the original 38px section rhythm at 100% text,
+                          // but allocate the button's actual vertical padding.
+                          const SizedBox(height: 2),
                           Expanded(
                             child: items.isEmpty
                                 ? Center(

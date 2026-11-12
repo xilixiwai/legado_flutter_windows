@@ -115,7 +115,11 @@ class StudyAppState extends State<StudyApp> {
     final name =
         label ??
         '${design.name}-${dark ? 'dark' : 'light'}-${DateTime.now().millisecondsSinceEpoch}';
-    final out = Directory('build/liquid-study/native');
+    const outputRoot = String.fromEnvironment(
+      'LIQUID_STUDY_OUTPUT',
+      defaultValue: 'build/liquid-study',
+    );
+    final out = Directory('$outputRoot/native');
     await out.create(recursive: true);
     await File(
       '${out.path}/$name.png',

@@ -1,0 +1,212 @@
+[
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-shelf.png",
+    "sourceSha256": "41627b7a0e799b93d26bd95406840324d981b4038f28c02efd969e7c6cdf3535",
+    "delivered": "screens\\codex-light-shelf.jpg",
+    "deliveredSha256": "c3cec43647941ad1d022452b8acbebf3e49296aa558267c83395d47aa4f033fd",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-selection.png",
+    "sourceSha256": "fd9de0c321f68f33d1f3b5929ac6075daedd6928bb253e985bc56ca22d599980",
+    "delivered": "screens\\codex-light-selection.jpg",
+    "deliveredSha256": "71f08bc65a84cf89168552c84a3c0c009652dd2c9d2d3b9752d9ae597aecce80",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-narrow.png",
+    "sourceSha256": "b656dd923a69f6c8fb55f20a982270f02ebc9cec3f1b5a2cef118778f91c6de9",
+    "delivered": "screens\\codex-light-narrow.jpg",
+    "deliveredSha256": "cab9badfac38aa182b5cd45c3e7e570c51c6163a0382565acf0604f62c91aefb",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-narrow-scrolled.png",
+    "sourceSha256": "07f1db1d6675df188f3dd1436f8f10714805228754bf9fd66446e4ae0fb36b24",
+    "delivered": "screens\\codex-light-narrow-scrolled.jpg",
+    "deliveredSha256": "252137b52ebb12b591e8da31090ef26d1a9b43549ccb48f1d88c7f4b2090573f",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-narrow-dpi150-text125.png",
+    "sourceSha256": "72013eca974699636e6479f5784c6eae8ff87979955bd6c6559c7b4f9dd87c9f",
+    "delivered": "screens\\codex-light-narrow-dpi150-text125.jpg",
+    "deliveredSha256": "897024b9ae7633ad7e4eff98ceb8803c6ee91d7fdb42d25b98e4feece12e164b",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-narrow-dpi150-text125-scrolled.png",
+    "sourceSha256": "693a22d8efd1d91a5124c77593953d884e642878ba8be648a64ec31411a04f02",
+    "delivered": "screens\\codex-light-narrow-dpi150-text125-scrolled.jpg",
+    "deliveredSha256": "5e994e60d049f12f0d55d4d7871812119af12710504049007617f470fcbb7fae",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-dpi150-text125.png",
+    "sourceSha256": "843d324931cdc5651ffff380ec45200396fa71267baee15ad4ba7866b696a563",
+    "delivered": "screens\\codex-light-dpi150-text125.jpg",
+    "deliveredSha256": "6f63adf9913e4f536cae7b6447c50698a7ef974b369c439259c092798bf6485a",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-dpi150-text125-scrolled.png",
+    "sourceSha256": "48df8abbdb09e8a95468f13939359c0648c2820a8af65d1fc6f97b17bbd10870",
+    "delivered": "screens\\codex-light-dpi150-text125-scrolled.jpg",
+    "deliveredSha256": "df24d56edb552b3232895b34674d5aba82eec4bd60bec5ac4e4b71294f436efc",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-card.png",
+    "sourceSha256": "06f2f0b36e1e4875055925fcf8b2ce90f75b1eb1dd7e1645a05e8b7e16bc9fee",
+    "delivered": "screens\\codex-light-card.png",
+    "deliveredSha256": "06f2f0b36e1e4875055925fcf8b2ce90f75b1eb1dd7e1645a05e8b7e16bc9fee",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-hover.png",
+    "sourceSha256": "348d284bc9d87e4c526f6e741853356cb5b96358c7d415dc9458031efe6d21d1",
+    "delivered": "screens\\codex-light-hover.png",
+    "deliveredSha256": "348d284bc9d87e4c526f6e741853356cb5b96358c7d415dc9458031efe6d21d1",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-states.png",
+    "sourceSha256": "5a03edaef1a050cf73b57811c464e8fda3517066470e8c1eb7ca69e0c10a5acc",
+    "delivered": "screens\\codex-light-states.png",
+    "deliveredSha256": "5a03edaef1a050cf73b57811c464e8fda3517066470e8c1eb7ca69e0c10a5acc",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-light-navigation.png",
+    "sourceSha256": "5ea3b4f2ed1d1f52d007370321a8e0ceaacf3566872ed95abc412235f6792ed8",
+    "delivered": "screens\\codex-light-navigation.png",
+    "deliveredSha256": "5ea3b4f2ed1d1f52d007370321a8e0ceaacf3566872ed95abc412235f6792ed8",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\v1\\codex-light-shelf.png",
+    "sourceSha256": "4a55372eb8c0e82a767ed5d33e50a8d6a1646969c810ec9202b6f281af7647bb",
+    "delivered": "screens\\v1-light-shelf.jpg",
+    "deliveredSha256": "f37a1e93a5fe81e88c3574a2d8420f705e826e58dbe93dc3407a4c482a8eacf7",
+    "operation": "Preserved V1 / same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\v1\\codex-light-narrow-dpi150-text125.png",
+    "sourceSha256": "c6435fb641674f028c455d62ef64cb33af6060ca479feac0570b16ea1692727f",
+    "delivered": "screens\\v1-light-narrow-dpi150-text125.jpg",
+    "deliveredSha256": "c79b999722dd79a33ca9f8470a587f180aae6ebd4ea20c23cd8fb2a6769d92ec",
+    "operation": "Preserved V1 / same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\native\\codex-light-native.png",
+    "sourceSha256": "7ca5421d753da3004defb5657b58ddd2aec80cfc409cf8dae2d8b4ed13470799",
+    "delivered": "screens\\codex-light-native.jpg",
+    "deliveredSha256": "087e80b605f9c55c3c1888a7a38bc068bdaac380e2b26a9e8b9a66c0f585c1da",
+    "operation": "Windows Release export / same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-shelf.png",
+    "sourceSha256": "8969a24c655d2fb4d88fb4391e60c64c7983e3dac928b3deccb03a0676bd3e99",
+    "delivered": "screens\\codex-dark-shelf.jpg",
+    "deliveredSha256": "fc794efa3faf6ce7d00bdd100a4b94c455256a674bd528dc38c2c622ca35125a",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-selection.png",
+    "sourceSha256": "eef11b7f6875bc2b3daa060f3bdafad5c0052b727de427ea87a66ac1cf5a436a",
+    "delivered": "screens\\codex-dark-selection.jpg",
+    "deliveredSha256": "76d285d9aee82d0e5873a13a6bec0524d00a3335baeb273e27665b9e248c5520",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-narrow.png",
+    "sourceSha256": "520802a90ac24263b61cbae01ac63cdb8662c450fd70fa83bf1a53e24b8dd82d",
+    "delivered": "screens\\codex-dark-narrow.jpg",
+    "deliveredSha256": "2f1336d66d16a61678e2e1059dfe88b02e716ccdcac5fb224ebe76d90e25d2c6",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-narrow-scrolled.png",
+    "sourceSha256": "14c3d7dd16ff96c01b2026f88f8082208efe2e6239e4ec8e624e7c3cd805bd66",
+    "delivered": "screens\\codex-dark-narrow-scrolled.jpg",
+    "deliveredSha256": "4e156f2331277d555a6ec9a69ad2f0d2d5ef40445b0e9a220093a4b61d8845d0",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-narrow-dpi150-text125.png",
+    "sourceSha256": "f6e7357a3349a26fc1865420b680eb8de195c5e985f55f9b1a0dc83a5753d8c0",
+    "delivered": "screens\\codex-dark-narrow-dpi150-text125.jpg",
+    "deliveredSha256": "93e7292e7c6e66976e77915a624d3294236eb903dd5c6e276cd386dd60971176",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-narrow-dpi150-text125-scrolled.png",
+    "sourceSha256": "acda76fae30127d027f2e76dd482a4796e550ad5a809c3decdf37f508cb60242",
+    "delivered": "screens\\codex-dark-narrow-dpi150-text125-scrolled.jpg",
+    "deliveredSha256": "e933112f288620d71a4f4f8ec681a33536e723ac0b4ba6b07151fe10b810650c",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-dpi150-text125.png",
+    "sourceSha256": "320da3287bde2e300a87c073aeefe4b0466a6683a7b61843661a8147aedeef04",
+    "delivered": "screens\\codex-dark-dpi150-text125.jpg",
+    "deliveredSha256": "f793a157658ff795259659d52c991d289f5cc2e13563a62fc6fe2935ad8ef9b7",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-dpi150-text125-scrolled.png",
+    "sourceSha256": "15284a3266e08011c2b6d13235930ad6e61680a805e2846795abb6b6f25de464",
+    "delivered": "screens\\codex-dark-dpi150-text125-scrolled.jpg",
+    "deliveredSha256": "7dbc3bd22e67f37c8282e073f96751c3fe20cc95de2faf868365593ee917410a",
+    "operation": "Same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-card.png",
+    "sourceSha256": "ec1734c7ad1bd5e936cd578f76b7582bc68772fa87e9f0c4fdf611d939dd9b01",
+    "delivered": "screens\\codex-dark-card.png",
+    "deliveredSha256": "ec1734c7ad1bd5e936cd578f76b7582bc68772fa87e9f0c4fdf611d939dd9b01",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-hover.png",
+    "sourceSha256": "6efce039b026fa11aef490b8e31afed6ff006ef5e7de336b42a9f55410adef8d",
+    "delivered": "screens\\codex-dark-hover.png",
+    "deliveredSha256": "6efce039b026fa11aef490b8e31afed6ff006ef5e7de336b42a9f55410adef8d",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-states.png",
+    "sourceSha256": "9d21f97816567b6832a6ee25519c402ace97a57cb3a0b22fa684f3db8cc06620",
+    "delivered": "screens\\codex-dark-states.png",
+    "deliveredSha256": "9d21f97816567b6832a6ee25519c402ace97a57cb3a0b22fa684f3db8cc06620",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\screens\\codex-dark-navigation.png",
+    "sourceSha256": "8360b7262c04340b08034b4d74f0e4bd84852ef8e2092f4b758cff382d1d9813",
+    "delivered": "screens\\codex-dark-navigation.png",
+    "deliveredSha256": "8360b7262c04340b08034b4d74f0e4bd84852ef8e2092f4b758cff382d1d9813",
+    "operation": "Unmodified Flutter PNG / DPR2"
+  },
+  {
+    "source": "build\\liquid-study-v2\\v1\\codex-dark-shelf.png",
+    "sourceSha256": "faa2c44b65ec6a61f9f7240d36c648ad0f86610d7b1385f51f2490cf419c889f",
+    "delivered": "screens\\v1-dark-shelf.jpg",
+    "deliveredSha256": "df730cb1febac32fb2868a0422216282b3e16e7fbbb9c245620eb345fe1f85a8",
+    "operation": "Preserved V1 / same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\v1\\codex-dark-narrow-dpi150-text125.png",
+    "sourceSha256": "ef7b3f122d98ef42fa0aaaa4ff76b3a564c5e4aa478d5c5e2a253d739864f832",
+    "delivered": "screens\\v1-dark-narrow-dpi150-text125.jpg",
+    "deliveredSha256": "aa72d3b0ee66c94e2ccf74e78d13f884cdc462d654e412a46875f8b54790a694",
+    "operation": "Preserved V1 / same pixels / JPEG96"
+  },
+  {
+    "source": "build\\liquid-study-v2\\native\\codex-dark-native.png",
+    "sourceSha256": "b879d907a513ecc9d2bc6d07450a6605045354baf4b770461f614695fa887665",
+    "delivered": "screens\\codex-dark-native.jpg",
+    "deliveredSha256": "a216980b42b87882a552569ca68fdf2311d9e6c7984f16291c0b452a0cd02682",
+    "operation": "Windows Release export / same pixels / JPEG96"
+  }
+]

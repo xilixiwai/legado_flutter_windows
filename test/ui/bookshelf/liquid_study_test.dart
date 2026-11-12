@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/entities/book.dart';
@@ -6,6 +7,7 @@ import 'package:legado_windows/ui/bookshelf/liquid_study_book_card.dart';
 import 'package:legado_windows/ui/bookshelf/liquid_study_page.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/liquid_study_material.dart';
+import '../../../tool/liquid_study/study_app.dart';
 
 const items = [
   LiquidStudyItem(
@@ -143,6 +145,13 @@ void main() {
       await tester.pumpWidget(host(books: [long, ...items]));
       await tester.pumpAndSettle();
       expect(find.byTooltip(long.book.name), findsOneWidget);
+      expect(find.byTooltip(long.book.author), findsOneWidget);
+      final sortButton = tester.getRect(
+        find.byKey(const ValueKey('study-sort')),
+      );
+      final sortLabel = tester.getRect(find.text('原书架顺序'));
+      expect(sortLabel.top, greaterThanOrEqualTo(sortButton.top));
+      expect(sortLabel.bottom, lessThanOrEqualTo(sortButton.bottom));
       expect(find.text('暂无封面'), findsWidgets);
       expect(tester.takeException(), isNull);
       final cover = tester.getRect(
@@ -208,6 +217,112 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.byType(LiquidStudyGlass), findsNothing);
+    },
+  );
+
+  test(
+    'information text remains legible over each glass state and light field',
+    () {
+      double contrast(Color a, Color b) {
+        final l1 = a.computeLuminance(), l2 = b.computeLuminance();
+        return ((l1 > l2 ? l1 : l2) + .05) / ((l1 < l2 ? l1 : l2) + .05);
+      }
+
+      for (final dark in [false, true]) {
+        final c = LiquidStudyColors(dark);
+        // Conservative bounding surfaces include the brightest light-mode field
+        // and both dark-mode environment endpoints; covers never enter this mix.
+        final fields = dark
+            ? [const Color(0xFF091B29), const Color(0xFF28566A)]
+            : [const Color(0xFFA6C9DE), const Color(0xFFF9FDFF)];
+        for (final field in fields) {
+          for (final glass in [
+            c.glassTop,
+            c.glassBottom,
+            c.selected,
+            c.selected.withValues(alpha: .4),
+            c.glassTop.withValues(alpha: dark ? .79 : .78),
+          ]) {
+            final surface = Color.alphaBlend(
+              c.information,
+              Color.alphaBlend(glass, field),
+            );
+            expect(contrast(c.ink, surface), greaterThanOrEqualTo(7));
+            expect(contrast(c.muted, surface), greaterThanOrEqualTo(4.5));
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets('hover lifts only the tray and selection never tints the image', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+    final cover = find.byKey(const ValueKey('study-cover-one'));
+    final before = tester.getRect(cover);
+    final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await pointer.addPointer(location: const Offset(-10, -10));
+    await pointer.moveTo(before.center);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(cover).top, before.top - 3);
+    expect(tester.getRect(cover).size, before.size);
+    await tester.tap(find.byKey(const ValueKey('study-card-one')));
+    await tester.pump();
+    expect(
+      find.descendant(of: cover, matching: find.byType(ColorFiltered)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: cover, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
+    await pointer.removePointer();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'brightness, resizing and sorting preserve search and selection',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final app = GlobalKey<StudyAppState>();
+      await tester.pumpWidget(
+        StudyApp(key: app, items: items, reviewControls: false),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('study-sort')));
+      await tester.pumpAndSettle();
+      final visible = tester.widgetList<LiquidStudyBookCard>(
+        find.byType(LiquidStudyBookCard),
+      );
+      final names = visible.map((card) => card.item.book.name).toList();
+      expect(names, [...names]..sort());
+      await tester.tap(find.byKey(const ValueKey('study-card-one')));
+      await tester.enterText(find.byKey(const ValueKey('study-search')), '宋');
+      await tester.tap(find.byTooltip('深色外观'));
+      await tester.pumpAndSettle();
+      expect(app.currentState!.dark, isTrue);
+      expect(app.currentState!.pageKey.currentState!.selectedIds, {'one'});
+      expect(find.byType(LiquidStudyBookCard), findsOneWidget);
+      tester.view.devicePixelRatio = 1.5;
+      tester.view.physicalSize = const Size(960, 1080);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.25;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(app.currentState!.pageKey.currentState!.selectedIds, {'one'});
+      expect(find.byType(LiquidStudyBookCard), findsOneWidget);
+      await tester.tap(find.byTooltip('浅色外观'));
+      await tester.pumpAndSettle();
+      expect(app.currentState!.dark, isFalse);
+      expect(app.currentState!.pageKey.currentState!.selectedIds, {'one'});
+      expect(tester.takeException(), isNull);
     },
   );
 }

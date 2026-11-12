@@ -125,14 +125,19 @@ class _LiquidStudyBookCardState extends State<LiquidStudyBookCard> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            book.author.isEmpty ? '作者未提供' : book.author,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppFontSize.tiny,
-                              height: 1.35,
-                              color: c.muted,
+                          Tooltip(
+                            message: book.author.isEmpty
+                                ? '作者未提供'
+                                : book.author,
+                            child: Text(
+                              book.author.isEmpty ? '作者未提供' : book.author,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppFontSize.tiny,
+                                height: 1.35,
+                                color: c.muted,
+                              ),
                             ),
                           ),
                           const Spacer(),

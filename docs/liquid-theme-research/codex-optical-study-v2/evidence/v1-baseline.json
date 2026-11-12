@@ -1,0 +1,247 @@
+{
+  "commit": "fff580edef6b6b7726fe6e7202bc13e01b3c3f64",
+  "version": "1.0.97+193",
+  "source": "V1 preserved Flutter raster output",
+  "images": [
+    {
+      "file": "codex-light-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "4a55372eb8c0e82a767ed5d33e50a8d6a1646969c810ec9202b6f281af7647bb",
+      "crop": null
+    },
+    {
+      "file": "codex-light-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        366,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "fe80e57bdb9fd564ea5aa8c05ea7a266ed711934865b1fd98bd54e4ce4109626",
+      "crop": [
+        212.0,
+        204.0,
+        182.83333333333337,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-light-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "267bda0f6ee28eb46e4e3bc42dea286fbe69cb29ff41448a21b263ef08071b87",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-light-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "c5e8f95a8bf6604e66bce56d5552418dc12a01a0856d7737fd46cdd40b9d7ef2",
+      "crop": null
+    },
+    {
+      "file": "codex-light-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "7baa90427b9e372d3140b777dccd84ef0afd5146f8ebfbf5233ebc65021fd984",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-shelf.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "faa2c44b65ec6a61f9f7240d36c648ad0f86610d7b1385f51f2490cf419c889f",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-card.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        366,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "0413970b59065716f1a14a8a2e26fb08ba80292bfa1c57fffc44fc17c82658b7",
+      "crop": [
+        212.0,
+        204.0,
+        182.83333333333337,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-hover.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "ca294a913078962c96197759aec9548d8aa8954cd2b5ecce3cdcba6ccaf70407",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-dark-selection.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        2560,
+        1600
+      ],
+      "textScale": 1.0,
+      "sha256": "7fbcee962bcf915940a763b65d8b2f30e92d9d60c171098aa0d86c9cd7659d64",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-states.png",
+      "logicalViewport": [
+        1280.0,
+        800.0
+      ],
+      "dpr": 2.0,
+      "physicalPixels": [
+        1081,
+        569
+      ],
+      "textScale": 1.0,
+      "sha256": "994a87df17f4d13d1e7d342760892df4f8bc6bfb39d27f277a4d7b2b6f5617f2",
+      "crop": [
+        212.0,
+        204.0,
+        540.5000000000001,
+        284.3825136612022
+      ]
+    },
+    {
+      "file": "codex-light-narrow-dpi150-text125.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "c6435fb641674f028c455d62ef64cb33af6060ca479feac0570b16ea1692727f",
+      "crop": null
+    },
+    {
+      "file": "codex-light-narrow-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "5a3500ed766b1276eb24e2b243fae7ba41cde7475fe3a13eaec6f615286c2c6d",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow-dpi150-text125.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "ef7b3f122d98ef42fa0aaaa4ff76b3a564c5e4aa478d5c5e2a253d739864f832",
+      "crop": null
+    },
+    {
+      "file": "codex-dark-narrow-scrolled.png",
+      "logicalViewport": [
+        640.0,
+        720.0
+      ],
+      "dpr": 1.5,
+      "physicalPixels": [
+        960,
+        1080
+      ],
+      "textScale": 1.25,
+      "sha256": "de47c8f979359b2bd7a221acf7cfdcddd592bb3badc4cd0cd6fcd6b1923d8df5",
+      "crop": null
+    }
+  ]
+}

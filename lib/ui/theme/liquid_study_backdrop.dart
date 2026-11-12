@@ -31,7 +31,7 @@ class LiquidStudyBackdropPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: d
-              ? const [Color(0xFF172E42), Color(0xFF0B1E2E), Color(0xFF0F2A3E)]
+              ? const [Color(0xFF12283A), Color(0xFF091B29), Color(0xFF102F3B)]
               : const [Color(0xFFDAE9F2), Color(0xFFBCD8E7), Color(0xFFA6C9DE)],
           stops: const [0, .53, 1],
         ).createShader(rect),
@@ -54,29 +54,29 @@ class LiquidStudyBackdropPainter extends CustomPainter {
     }
 
     light(
-      .18,
-      .03,
-      .72,
-      .72,
-      d ? const Color(0x285497AB) : const Color(0xD4F9FDFF),
+      d ? .12 : .18,
+      d ? .08 : .03,
+      d ? .60 : .72,
+      d ? .64 : .72,
+      d ? const Color(0x3057809A) : const Color(0xD4F9FDFF),
     );
     light(
-      .94,
-      .50,
+      d ? .90 : .94,
+      d ? .56 : .50,
       .54,
       .73,
-      d ? const Color(0x403D9FB0) : const Color(0x638ADAD9),
+      d ? const Color(0x3D328FA4) : const Color(0x578ADAD9),
     );
     light(
       .53,
       1.02,
       .68,
       .30,
-      d ? const Color(0x3521476A) : const Color(0x4C73AFD2),
+      d ? const Color(0x1B316783) : const Color(0x3C73AFD2),
     );
 
-    // Broad meniscus, outside the text plane. This single sweeping contour is
-    // repeated by the thin bright lip of each glass object, not by extra borders.
+    // Preserve V1's meniscus, but let its lower return dissolve into the water.
+    // It is an ambient light field rather than a second outline around the shelf.
     final ribbon = Path()
       ..moveTo(w * .54, -h * .13)
       ..cubicTo(w * 1.08, h * .02, w * 1.18, h * .49, w * .69, h * .81)
@@ -91,8 +91,8 @@ class LiquidStudyBackdropPainter extends CustomPainter {
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: d
-              ? const [Color(0x032A6B86), Color(0x234D9FAF), Color(0x023C5E81)]
-              : const [Color(0x03FFFFFF), Color(0x62F5FDFF), Color(0x0A7AADC9)],
+              ? const [Color(0x032A6B86), Color(0x1C4D9FAF), Color(0x003C5E81)]
+              : const [Color(0x03FFFFFF), Color(0x2CF5FDFF), Color(0x007AADC9)],
         ).createShader(rect),
     );
     final crest = Path()
@@ -105,14 +105,15 @@ class LiquidStudyBackdropPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0
         ..shader = LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: [
+            colors.light.withValues(alpha: .02),
+            colors.light.withValues(alpha: d ? .14 : .28),
+            colors.light.withValues(alpha: d ? .06 : .10),
             colors.light.withValues(alpha: 0),
-            colors.light.withValues(alpha: d ? .24 : .65),
-            colors.light.withValues(alpha: .03),
           ],
-          stops: const [0, .55, 1],
+          stops: const [0, .38, .70, 1],
         ).createShader(rect),
     );
 

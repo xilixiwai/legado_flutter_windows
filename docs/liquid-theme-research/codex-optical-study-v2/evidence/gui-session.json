@@ -1,0 +1,20 @@
+{
+  "startedUtc": "2026-11-12T19:33:53.8621092Z",
+  "recordedUtc": "2026-11-12T19:40:53.190066+00:00",
+  "limitMinutes": 5,
+  "processId": 24400,
+  "scope": "Only this session isolated Release specimen; no production app, BAT, database or OS setting changes",
+  "startup": "passed: actual visible 11-book bookshelf, Release exports complete",
+  "visualConsistency": "Observed light window matches component composition; both native tones reviewed from renderer exports",
+  "nativeExports": 12,
+  "interactionAttempt": "First brightness click could not execute: element 8 is not available in cached app state",
+  "recovery": "Refreshed window once; foreground occupied by another window; stopped input as required",
+  "notVerified": [
+    "Native user-operated brightness button",
+    "Native drag resize",
+    "Native search/filter/sort/multiselect/keyboard/hover",
+    "Native long-session scrolling and 125% OS text setting",
+    "Normal close and restart"
+  ],
+  "cleanup": "Stopped only verified isolated PID 24400 via process cleanup; not claimed as normal-exit test"
+}

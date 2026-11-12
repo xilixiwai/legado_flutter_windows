@@ -13,19 +13,19 @@ class LiquidStudyColors {
       LiquidStudyColors(Theme.of(context).brightness == Brightness.dark);
   Color tone(int light, int night) => Color(dark ? night : light);
   Color get ink => tone(0xFF14354A, 0xFFE8F5FB);
-  Color get muted => tone(0xFF425E70, 0xFFB0CCD9);
-  Color get accent => tone(0xFF086481, 0xFF87E3EE);
+  Color get muted => tone(0xFF425E70, 0xFFABC5D2);
+  Color get accent => tone(0xFF086481, 0xFF82D5E1);
   Color get onAccent => tone(0xFFFFFFFF, 0xFF082B3A);
   Color get canvas => tone(0xFFC1D8E7, 0xFF0A1A29);
   Color get light => tone(0xFFF7FCFF, 0xFFB8F3FF);
   Color get depth => tone(0xFF3E789A, 0xFF020B15);
-  Color get glassTop => tone(0xA6FFFFFF, 0xB330546B);
-  Color get glassBottom => tone(0x35E9F7FF, 0x6034526C);
-  Color get information => tone(0x70F1F8FC, 0x70253F56);
-  Color get selected => tone(0xC9E6F7FF, 0xC01D5269);
-  Color get rimLight => tone(0xF2FFFFFF, 0xA5CAEDFF);
+  Color get glassTop => tone(0xA0FFFFFF, 0xB82D5064);
+  Color get glassBottom => tone(0x35E9F7FF, 0x7030475C);
+  Color get information => tone(0x70F1F8FC, 0xA51B3044);
+  Color get selected => tone(0xC9E6F7FF, 0xC0265063);
+  Color get rimLight => tone(0xD9FFFFFF, 0x80B5DDEB);
   Color get rimShade => tone(0x28517B95, 0x2042B6D8);
-  Color get shadow => tone(0x2A2A607E, 0x65000613);
+  Color get shadow => tone(0x202A607E, 0x48000613);
   Color get well => tone(0x707DADC6, 0x5A061726);
   Color get track => tone(0x30638AA3, 0x354E91AD);
 

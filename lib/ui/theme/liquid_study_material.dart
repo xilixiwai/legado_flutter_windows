@@ -72,9 +72,9 @@ class LiquidStudyGlass extends StatelessWidget {
             ? [
                 BoxShadow(
                   color: c.shadow,
-                  blurRadius: hovered ? 28 : 22,
+                  blurRadius: hovered ? 25 : 20,
                   spreadRadius: -5,
-                  offset: Offset(0, hovered ? 14 : 9),
+                  offset: Offset(0, hovered ? 11 : 7),
                 ),
               ]
             : null,

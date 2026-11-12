@@ -15,6 +15,7 @@ abstract final class LiquidStudyLayout {
   static const double minCardWidth = 128;
   static const double controlRadius = 14;
   static const double controlHeight = 44;
+  static const double sectionControlHeight = 36;
   static const double reviewBarHeight = 38;
 }
 

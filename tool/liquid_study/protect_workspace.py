@@ -5,9 +5,14 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import argparse
 
 ROOT = Path(__file__).resolve().parents[4]
-OUT = Path(__file__).resolve().parents[2] / 'build' / 'liquid-study' / 'evidence'
+parser = argparse.ArgumentParser()
+parser.add_argument('action', nargs='?', default='snapshot', choices=['snapshot', 'verify'])
+parser.add_argument('--output', default='build/liquid-study/evidence')
+args = parser.parse_args()
+OUT = Path(__file__).resolve().parents[2] / args.output
 
 def snapshot():
     paths = []
@@ -37,7 +42,7 @@ def snapshot():
 
 OUT.mkdir(parents=True, exist_ok=True)
 result = snapshot()
-if len(sys.argv) > 1 and sys.argv[1] == 'verify':
+if args.action == 'verify':
     before = json.loads((OUT / 'protected-before.json').read_text(encoding='utf8'))
     changes = [p for p, digest in before['files'].items() if result['files'].get(p) != digest]
     final = {'files_checked': len(before['files']), 'changed': changes,

@@ -14,7 +14,11 @@ import 'study_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const output = 'build/liquid-study/screens';
+  const outputRoot = String.fromEnvironment(
+    'LIQUID_STUDY_OUTPUT',
+    defaultValue: 'build/liquid-study',
+  );
+  const output = '$outputRoot/screens';
   final records = <Map<String, dynamic>>[];
 
   testWidgets(
@@ -125,6 +129,13 @@ void main() {
           );
           final name = '${design.name}-${dark ? 'dark' : 'light'}';
           await save(key.currentState!, '$name-shelf');
+          if (design == StudyDesign.codex) {
+            await save(
+              key.currentState!,
+              '$name-navigation',
+              crop: const Rect.fromLTWH(8, 8, 200, 784),
+            );
+          }
           final card = design == StudyDesign.codex
               ? find.byKey(ValueKey('study-card-${items.first.book.bookUrl}'))
               : find.byKey(const ValueKey('comparison-card-0'));
@@ -195,43 +206,49 @@ void main() {
         }
       }
 
-      for (final dark in [false, true]) {
-        tester.view.devicePixelRatio = 1.5;
-        tester.view.physicalSize = const Size(960, 1080);
-        tester.platformDispatcher.textScaleFactorTestValue = 1.25;
-        final key = GlobalKey<StudyAppState>();
-        await tester.pumpWidget(
-          StudyApp(
-            key: key,
-            items: items,
-            initialDark: dark,
-            reviewControls: false,
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          tester.takeException(),
-          isNull,
-          reason: '640px / 150% DPI / 125% text',
-        );
-        await save(
-          key.currentState!,
-          'codex-${dark ? 'dark' : 'light'}-narrow-dpi150-text125',
-        );
-        await tester.drag(
-          find.byKey(const ValueKey('study-grid')),
-          const Offset(0, -420),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        await save(
-          key.currentState!,
-          'codex-${dark ? 'dark' : 'light'}-narrow-scrolled',
-        );
-        await tester.pumpWidget(const SizedBox.shrink());
+      for (final (viewport, scale, suffix) in [
+        (const Size(640, 720), 1.0, 'narrow'),
+        (const Size(640, 720), 1.25, 'narrow-dpi150-text125'),
+        (const Size(1280, 800), 1.25, 'dpi150-text125'),
+      ]) {
+        for (final dark in [false, true]) {
+          tester.view.devicePixelRatio = 1.5;
+          tester.view.physicalSize = viewport * 1.5;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          final key = GlobalKey<StudyAppState>();
+          await tester.pumpWidget(
+            StudyApp(
+              key: key,
+              items: items,
+              initialDark: dark,
+              reviewControls: false,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '$viewport / 150% DPI / text $scale',
+          );
+          await save(
+            key.currentState!,
+            'codex-${dark ? 'dark' : 'light'}-$suffix',
+          );
+          await tester.drag(
+            find.byKey(const ValueKey('study-grid')),
+            const Offset(0, -420),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await save(
+            key.currentState!,
+            'codex-${dark ? 'dark' : 'light'}-$suffix-scrolled',
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
       }
       await tester.runAsync(
-        () => File('build/liquid-study/render-evidence.json').writeAsString(
+        () => File('$outputRoot/render-evidence.json').writeAsString(
           const JsonEncoder.withIndent('  ').convert({
             'renderer': 'Flutter test engine / native widgets',
             'wide': '1280x800 logical / DPR 2 / text scale 1.0',

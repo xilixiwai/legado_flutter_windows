@@ -1,0 +1,207 @@
+{
+  "version": "1.0.98+194",
+  "baseCommit": "fff580edef6b6b7726fe6e7202bc13e01b3c3f64",
+  "branch": "codex/liquid-optical-study",
+  "cwd": "E:\\AI\\AiCoding\\legado_windows\\build\\codex-liquid-study",
+  "automated": {
+    "relatedAndVersion": {
+      "passed": 11,
+      "log": "related.log"
+    },
+    "full": {
+      "passed": 1578,
+      "skipped": 21,
+      "failed": 0,
+      "log": "tests-full.log",
+      "condition": "Existing Windows CRLF TXT fixture: 95 CRLF; normalized Git blob unchanged. Known LF sensitivity not repaired."
+    },
+    "strictAnalysis": {
+      "issues": 0,
+      "scope": "lib + tool/liquid_study + study test",
+      "log": "analyze.log"
+    },
+    "render": {
+      "testsPassed": 1,
+      "imageCount": 44,
+      "log": "render.log"
+    },
+    "releaseBuild": {
+      "passed": true,
+      "seconds": 39.1,
+      "log": "windows-build.log"
+    },
+    "textContrastAssertions": {
+      "titleMin": 7,
+      "secondaryMin": 4.5,
+      "method": "Alpha-composited bounding surfaces, normal/hover/selection; no cover participates"
+    },
+    "stress": "500 synthetic books only in tests; lazy build, scrolling, dispose; screenshots always 11 real records"
+  },
+  "rasterConditions": [
+    {
+      "logical": [
+        1280,
+        800
+      ],
+      "dpr": 2,
+      "textScale": 1
+    },
+    {
+      "logical": [
+        640,
+        720
+      ],
+      "dpr": 1.5,
+      "textScale": 1
+    },
+    {
+      "logical": [
+        640,
+        720
+      ],
+      "dpr": 1.5,
+      "textScale": 1.25
+    },
+    {
+      "logical": [
+        1280,
+        800
+      ],
+      "dpr": 1.5,
+      "textScale": 1.25
+    }
+  ],
+  "nativeViewport": {
+    "renderer": "Flutter Windows Release",
+    "design": "codex",
+    "dark": false,
+    "logicalWidth": 1265.3333333333333,
+    "logicalHeight": 794.6666666666666,
+    "devicePixelRatio": 1.5,
+    "physicalWidth": 1898,
+    "physicalHeight": 1192,
+    "bookCount": 11,
+    "selectionMode": false,
+    "selectedIds": []
+  },
+  "fixtureBooks": 11,
+  "coverBytesVerified": true,
+  "historicalGlmDeepseekRasterBytesUnchanged": [
+    "glm-light-shelf.png",
+    "glm-light-card.png",
+    "glm-light-hover.png",
+    "glm-light-selection.png",
+    "glm-light-states.png",
+    "glm-dark-shelf.png",
+    "glm-dark-card.png",
+    "glm-dark-hover.png",
+    "glm-dark-selection.png",
+    "glm-dark-states.png",
+    "deepseek-light-shelf.png",
+    "deepseek-light-card.png",
+    "deepseek-light-hover.png",
+    "deepseek-light-selection.png",
+    "deepseek-light-states.png",
+    "deepseek-dark-shelf.png",
+    "deepseek-dark-card.png",
+    "deepseek-dark-hover.png",
+    "deepseek-dark-selection.png",
+    "deepseek-dark-states.png"
+  ],
+  "runtime": {
+    "pid": 24400,
+    "path": "E:\\AI\\AiCoding\\legado_windows\\build\\codex-liquid-study\\build\\windows\\x64\\runner\\Release\\legado_windows.exe",
+    "workingDirectory": "E:\\AI\\AiCoding\\legado_windows\\build\\codex-liquid-study",
+    "startedUtc": "2026-11-12T19:33:53.8621092Z",
+    "fileVersion": "1.0.98+194",
+    "productVersion": "1.0.98+194",
+    "exeSha256": "BC19DB7CE44C1E679C9CCA79316EFC271F5FD9B3B0C7D227ACEA99C5D07CEC88",
+    "appSoSha256": "CEB0CE7D24C5916774989883EC44A1BB57C47E77D1DF047D2DFBDDF33A80836E"
+  },
+  "isolation": {
+    "files_checked": 501,
+    "changed": [],
+    "root_head_unchanged": true,
+    "root_branch_unchanged": true,
+    "root_git_status_unchanged": true
+  },
+  "sourceManifestSha256": "7a40b9f3571c9bdb7ee242f58fb1055f847538eba655396835fc5d388d5485c5",
+  "knownLimits": [
+    "Cover original resolution and BoxFit.cover crop unchanged",
+    "Existing imported EPUB metadata retained",
+    "No production main/Provider/DAO integration; not a production functional acceptance",
+    "Short inspection cannot establish long-term visual fatigue or GPU/CPU stability"
+  ],
+  "changedFiles": [
+    "CHANGELOG.md",
+    "docs/WORK_LOG.md",
+    "docs/liquid-theme-research/codex-optical-study-v2/REPORT.md",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/capture-manifest.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/codex-dark-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/codex-dark-selected-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/codex-light-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/codex-light-selected-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/deepseek-dark-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/deepseek-dark-selected-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/deepseek-light-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/deepseek-light-selected-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/glm-dark-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/glm-dark-selected-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/glm-light-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/glm-light-selected-native.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/gui-session.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/protected-verification.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/render-evidence.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/v1-baseline.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/evidence/validation.json",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/before-after-dark-narrow-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/before-after-dark-shelf.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/before-after-light-narrow-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/before-after-light-shelf.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-card.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-dpi150-text125-scrolled.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-hover.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-narrow-dpi150-text125-scrolled.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-narrow-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-narrow-scrolled.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-narrow.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-native.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-navigation.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-selection.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-shelf.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-dark-states.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-card.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-dpi150-text125-scrolled.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-hover.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-narrow-dpi150-text125-scrolled.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-narrow-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-narrow-scrolled.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-narrow.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-native.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-navigation.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-selection.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-shelf.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/codex-light-states.png",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/v1-dark-narrow-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/v1-dark-shelf.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/v1-light-narrow-dpi150-text125.jpg",
+    "docs/liquid-theme-research/codex-optical-study-v2/screens/v1-light-shelf.jpg",
+    "lib/config/app_constants.dart",
+    "lib/config/app_version.dart",
+    "lib/ui/bookshelf/liquid_study_book_card.dart",
+    "lib/ui/bookshelf/liquid_study_page.dart",
+    "lib/ui/theme/app_theme.dart",
+    "lib/ui/theme/liquid_study_backdrop.dart",
+    "lib/ui/theme/liquid_study_material.dart",
+    "pubspec.yaml",
+    "test/ui/bookshelf/liquid_study_test.dart",
+    "tool/liquid_study/README.md",
+    "tool/liquid_study/package_v2_evidence.py",
+    "tool/liquid_study/protect_workspace.py",
+    "tool/liquid_study/render_test.dart",
+    "tool/liquid_study/study_app.dart"
+  ],
+  "changedFilesIncludeScreensAndEvidence": true
+}

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:drift/drift.dart' hide Column;
@@ -102,9 +103,10 @@ class _BookSourcePageState extends State<BookSourcePage> {
       ),
       body: Column(
         children: [
-          _buildSearchBar(),
-          _buildFilterBar(),
-          Expanded(child: _buildSourceList()),
+          OpticalBusinessPanel(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [_buildSearchBar(), _buildFilterBar()]),
+          ),
+          Expanded(child: OpticalBusinessPanel(margin: const EdgeInsets.all(8), child: _buildSourceList())),
         ],
       ),
     );
@@ -194,9 +196,9 @@ class _BookSourcePageState extends State<BookSourcePage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.library_books, size: 64, color: Colors.grey),
+                Icon(Icons.library_books, size: 64, color: OpticalBusiness.muted(context, Colors.grey)),
                 const SizedBox(height: 16),
-                const Text('暂无书源', style: TextStyle(color: Colors.grey)),
+                Text('暂无书源', style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey))),
                 const SizedBox(height: 8),
                 ElevatedButton(
                   onPressed: () => _handleMenuAction('import'),
@@ -233,12 +235,12 @@ class _BookSourcePageState extends State<BookSourcePage> {
               onChanged: (value) => _toggleSelection(source.bookSourceUrl),
             )
           : CircleAvatar(
-              backgroundColor: source.enabled ? Colors.green : Colors.grey,
+              backgroundColor: source.enabled ? OpticalBusiness.accent(context, Colors.green) : OpticalBusiness.muted(context, Colors.grey),
               child: Text(
                 sourceName.isNotEmpty
                     ? String.fromCharCodes([sourceName.runes.first])
                     : '?',
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: OpticalBusiness.onAccent(context, Colors.white)),
               ),
             ),
       title: Text(sourceName, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -254,7 +256,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
           if (sourceGroup != null && sourceGroup.isNotEmpty)
             Text(
               sourceGroup,
-              style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 11, color: OpticalBusiness.muted(context, Colors.grey[600]!)),
             ),
         ],
       ),
@@ -329,7 +331,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => BookSourceEditPage(source: source),
+        builder: (context) => OpticalBusinessPage(backdrop: true, child: BookSourceEditPage(source: source)),
       ),
     );
     if (!mounted) return;
@@ -393,7 +395,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
   Future<void> _addSource() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const BookSourceEditPage()),
+      MaterialPageRoute(builder: (context) => const OpticalBusinessPage(backdrop: true, child: BookSourceEditPage())),
     );
     if (!mounted) return;
     context.read<BookSourceProvider>().loadSources();
@@ -655,7 +657,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 source.bookSourceUrl,
               );
             },
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
+            child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
           ),
         ],
       ),
@@ -685,7 +687,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 _isMultiSelectMode = false;
               });
             },
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
+            child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
           ),
         ],
       ),

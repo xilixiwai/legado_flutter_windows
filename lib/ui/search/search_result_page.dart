@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/entities/book_source.dart';
@@ -79,8 +80,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.grey[100],
-        border: Border(bottom: BorderSide(color: Colors.grey[300]!)),
+        color: OpticalBusiness.wash(context, Colors.grey[100]!),
+        border: Border(bottom: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[300]!))),
       ),
       child: Row(
         children: [
@@ -164,7 +165,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
         padding: EdgeInsets.all(compact ? 8 : AppSpacing.lg),
         child: Text(
           '已加载全部结果',
-          style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+          style: TextStyle(fontSize: 12, color: OpticalBusiness.muted(context, Colors.grey[500]!)),
         ),
       ),
     );
@@ -179,12 +180,12 @@ class _SearchResultPageState extends State<SearchResultPage> {
           Icon(
             hasError ? Icons.error_outline : Icons.search_off,
             size: 56,
-            color: Colors.grey,
+            color: OpticalBusiness.muted(context, Colors.grey),
           ),
           const SizedBox(height: 12),
           Text(
             hasError ? '搜索失败' : '未找到匹配书籍',
-            style: const TextStyle(fontSize: 16, color: Colors.grey),
+            style: TextStyle(fontSize: 16, color: OpticalBusiness.muted(context, Colors.grey)),
           ),
           if (hasError) ...[
             const SizedBox(height: 6),
@@ -195,7 +196,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                style: TextStyle(fontSize: 12, color: OpticalBusiness.muted(context, Colors.grey[600]!)),
               ),
             ),
           ],
@@ -214,7 +215,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
     );
     final originName = TextSanitizer.displayText(book.originName);
 
-    return Card(
+    return OpticalBusinessCard(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: ListTile(
         leading: _buildCover(book, width: 50, height: 70),
@@ -232,13 +233,13 @@ class _SearchResultPageState extends State<SearchResultPage> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.blue[50],
+                  color: OpticalBusiness.wash(context, Colors.blue[50]!),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.blue[200]!),
+                  border: Border.all(color: OpticalBusiness.edge(context, Colors.blue[200]!)),
                 ),
                 child: Text(
                   '$srcCount 源',
-                  style: TextStyle(color: Colors.blue[700], fontSize: 10),
+                  style: TextStyle(color: OpticalBusiness.accent(context, Colors.blue[700]!), fontSize: 10),
                 ),
               ),
           ],
@@ -249,23 +250,23 @@ class _SearchResultPageState extends State<SearchResultPage> {
             if (author.isNotEmpty)
               Text(
                 author,
-                style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!), fontSize: 12),
               ),
             if (kind.isNotEmpty)
               Text(
                 kind,
-                style: TextStyle(color: Colors.blue[600], fontSize: 11),
+                style: TextStyle(color: OpticalBusiness.accent(context, Colors.blue[600]!), fontSize: 11),
               ),
             if (latestChapterTitle.isNotEmpty)
               Text(
                 '最新: $latestChapterTitle',
-                style: TextStyle(color: Colors.grey[500], fontSize: 11),
+                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 11),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             Text(
               '来源: $originName${srcCount > 1 ? ' 等$srcCount个源' : ''}',
-              style: TextStyle(color: Colors.grey[400], fontSize: 10),
+              style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[400]!), fontSize: 10),
             ),
           ],
         ),
@@ -279,7 +280,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
     final author = TextSanitizer.displayText(book.author);
     final originName = TextSanitizer.displayText(book.originName);
 
-    return Card(
+    return OpticalBusinessCard(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _onBookTap(book),
@@ -304,13 +305,13 @@ class _SearchResultPageState extends State<SearchResultPage> {
                   const SizedBox(height: 2),
                   Text(
                     author.isNotEmpty ? author : '未知作者',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 11),
+                    style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!), fontSize: 11),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
                     originName,
-                    style: TextStyle(color: Colors.grey[400], fontSize: 10),
+                    style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[400]!), fontSize: 10),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -352,11 +353,11 @@ class _SearchResultPageState extends State<SearchResultPage> {
     return Container(
       width: width,
       height: height,
-      color: Colors.grey[200],
+      color: OpticalBusiness.wash(context, Colors.grey[200]!),
       child: Icon(
         Icons.book,
         size: width != null ? width * 0.5 : 24,
-        color: Colors.grey[400],
+        color: OpticalBusiness.muted(context, Colors.grey[400]!),
       ),
     );
   }

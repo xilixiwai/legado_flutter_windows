@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
@@ -221,7 +222,7 @@ class _SearchPageState extends State<SearchPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 搜索框
-        Padding(
+        OpticalBusinessPanel(child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Row(
             children: [
@@ -259,7 +260,7 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ],
           ),
-        ),
+        )),
 
         // 搜索历史
         if (provider.searchHistory.isNotEmpty) ...[
@@ -335,20 +336,20 @@ class _SearchPageState extends State<SearchPage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.explore_off,
                         size: 64,
-                        color: Colors.grey,
+                        color: OpticalBusiness.muted(context, Colors.grey),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
+                      Text(
                         '暂无发现内容',
-                        style: TextStyle(color: Colors.grey, fontSize: 16),
+                        style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey), fontSize: 16),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         '请添加或启用支持发现的书源',
-                        style: TextStyle(color: Colors.grey[500], fontSize: 13),
+                        style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 13),
                       ),
                     ],
                   ),
@@ -375,18 +376,18 @@ class _SearchPageState extends State<SearchPage> {
                     (item) => !item.isHeader,
                   );
 
-                  return Card(
+                  return OpticalBusinessCard(
                     margin: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       children: [
                         ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: Colors.blue[100],
+                            backgroundColor: OpticalBusiness.wash(context, Colors.blue[100]!),
                             child: Text(
                               sourceName.isNotEmpty
                                   ? String.fromCharCode(sourceName.runes.first)
                                   : '?',
-                              style: TextStyle(color: Colors.blue[700]),
+                              style: TextStyle(color: OpticalBusiness.accent(context, Colors.blue[700]!)),
                             ),
                           ),
                           title: Text(
@@ -410,7 +411,7 @@ class _SearchPageState extends State<SearchPage> {
                                   icon: Icon(
                                     Icons.login,
                                     size: 18,
-                                    color: Colors.grey[600],
+                                    color: OpticalBusiness.muted(context, Colors.grey[600]!),
                                   ),
                                   tooltip: '登录',
                                   onPressed: () => _loginSource(source),
@@ -419,7 +420,7 @@ class _SearchPageState extends State<SearchPage> {
                                 isExpanded
                                     ? Icons.expand_less
                                     : Icons.chevron_right,
-                                color: Colors.grey,
+                                color: OpticalBusiness.muted(context, Colors.grey),
                               ),
                             ],
                           ),
@@ -434,7 +435,7 @@ class _SearchPageState extends State<SearchPage> {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => ExplorePage(source: source),
+                                  builder: (_) => OpticalBusinessPage(backdrop: true, child: ExplorePage(source: source)),
                                 ),
                               );
                             }
@@ -490,7 +491,7 @@ class _SearchPageState extends State<SearchPage> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: Colors.grey[700],
+                    color: OpticalBusiness.muted(context, Colors.grey[700]!),
                   ),
                 ),
               ),
@@ -523,16 +524,16 @@ class _SearchPageState extends State<SearchPage> {
                           visualDensity: isNarrow
                               ? VisualDensity.compact
                               : VisualDensity.standard,
-                          backgroundColor: Colors.blue[50],
+                          backgroundColor: OpticalBusiness.wash(context, Colors.blue[50]!),
                           onPressed: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => ExplorePage(
+                                builder: (_) => OpticalBusinessPage(backdrop: true, child: ExplorePage(
                                   source: source,
                                   title: item.title,
                                   exploreUrl: item.url,
-                                ),
+                                )),
                               ),
                             );
                           },

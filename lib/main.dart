@@ -50,6 +50,7 @@ import 'ui/theme/app_theme.dart';
 import 'ui/theme/liquid_backdrop.dart';
 import 'ui/theme/liquid_study_backdrop.dart';
 import 'ui/theme/optical_chrome.dart';
+import 'ui/theme/optical_business.dart';
 import 'utils/logger.dart';
 import 'utils/close_diagnostics.dart';
 import 'utils/window_utils.dart';
@@ -918,7 +919,10 @@ class _MainPageState extends State<MainPage> {
         ),
         _ => rawPage,
       };
-      return TickerMode(enabled: index == _currentIndex, child: page);
+      return TickerMode(
+        enabled: index == _currentIndex,
+        child: index == 0 ? page : OpticalBusinessPage(child: page),
+      );
     });
   }
 

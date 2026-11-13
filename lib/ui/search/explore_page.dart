@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/dao/book_source_dao.dart';
@@ -165,13 +166,13 @@ class _ExplorePageState extends State<ExplorePage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline, size: 64, color: Colors.grey),
+            Icon(Icons.error_outline, size: 64, color: OpticalBusiness.muted(context, Colors.grey)),
             const SizedBox(height: 16),
-            Text('加载失败', style: TextStyle(color: Colors.grey[600])),
+            Text('加载失败', style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!))),
             const SizedBox(height: 8),
             Text(
               TextSanitizer.displayText(_errorMsg),
-              style: TextStyle(color: Colors.grey[500], fontSize: 12),
+              style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 12),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
@@ -199,28 +200,28 @@ class _ExplorePageState extends State<ExplorePage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.explore_off, size: 64, color: Colors.grey),
+              Icon(Icons.explore_off, size: 64, color: OpticalBusiness.muted(context, Colors.grey)),
               const SizedBox(height: 16),
               Text(
                 '暂无发现内容',
-                style: TextStyle(color: Colors.grey[600], fontSize: 16),
+                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!), fontSize: 16),
               ),
               if (missingItems.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
                   '书源缺少以下配置：',
-                  style: TextStyle(color: Colors.orange[700], fontSize: 13),
+                  style: TextStyle(color: OpticalBusiness.warning(context, Colors.orange[700]!), fontSize: 13),
                 ),
                 const SizedBox(height: 4),
                 for (final item in missingItems)
                   Text(
                     '• $item',
-                    style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                    style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 12),
                   ),
                 const SizedBox(height: 8),
                 Text(
                   '请编辑书源补充发现URL和发现规则',
-                  style: TextStyle(color: Colors.grey[400], fontSize: 11),
+                  style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[400]!), fontSize: 11),
                 ),
               ],
             ],
@@ -292,7 +293,7 @@ class _ExplorePageState extends State<ExplorePage> {
       book.latestChapterTitle,
     );
 
-    return Card(
+    return OpticalBusinessCard(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: ListTile(
         leading: _buildCover(book),
@@ -308,17 +309,17 @@ class _ExplorePageState extends State<ExplorePage> {
             if (author.isNotEmpty)
               Text(
                 author,
-                style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!), fontSize: 12),
               ),
             if (kind.isNotEmpty)
               Text(
                 kind,
-                style: TextStyle(color: Colors.blue[600], fontSize: 11),
+                style: TextStyle(color: OpticalBusiness.accent(context, Colors.blue[600]!), fontSize: 11),
               ),
             if (latestChapterTitle.isNotEmpty)
               Text(
                 '最新: $latestChapterTitle',
-                style: TextStyle(color: Colors.grey[500], fontSize: 11),
+                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 11),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -339,7 +340,7 @@ class _ExplorePageState extends State<ExplorePage> {
       book.latestChapterTitle,
     );
 
-    return Card(
+    return OpticalBusinessCard(
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -373,7 +374,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.grey[600],
+                            color: OpticalBusiness.muted(context, Colors.grey[600]!),
                             fontSize: 12,
                           ),
                         ),
@@ -384,7 +385,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.blue[600],
+                            color: OpticalBusiness.accent(context, Colors.blue[600]!),
                             fontSize: 12,
                           ),
                         ),
@@ -396,7 +397,7 @@ class _ExplorePageState extends State<ExplorePage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.grey[500],
+                            color: OpticalBusiness.muted(context, Colors.grey[500]!),
                             fontSize: 11,
                           ),
                         ),
@@ -409,7 +410,7 @@ class _ExplorePageState extends State<ExplorePage> {
                             maxLines: 4,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Colors.grey[600],
+                              color: OpticalBusiness.muted(context, Colors.grey[600]!),
                               fontSize: 12,
                               height: 1.35,
                             ),
@@ -421,7 +422,7 @@ class _ExplorePageState extends State<ExplorePage> {
                         alignment: Alignment.bottomRight,
                         child: Icon(
                           Icons.chevron_right,
-                          color: Colors.grey[400],
+                          color: OpticalBusiness.muted(context, Colors.grey[400]!),
                           size: 20,
                         ),
                       ),
@@ -461,10 +462,10 @@ class _ExplorePageState extends State<ExplorePage> {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.grey[200],
+        color: OpticalBusiness.wash(context, Colors.grey[200]!),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Icon(Icons.book, color: Colors.grey[400], size: width * 0.42),
+      child: Icon(Icons.book, color: OpticalBusiness.muted(context, Colors.grey[400]!), size: width * 0.42),
     );
   }
 

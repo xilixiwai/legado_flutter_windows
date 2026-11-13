@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:flutter/services.dart';
 import '../../model/subscription/subscription_parser.dart';
 
@@ -37,7 +38,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: Colors.grey[200]!)),
+                border: Border(bottom: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 children: [
@@ -90,17 +91,17 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.green[50],
+                          color: OpticalBusiness.wash(context, Colors.green[50]!),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.green[200]!),
+                          border: Border.all(color: OpticalBusiness.edge(context, Colors.green[200]!)),
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.check_circle, color: Colors.green[600]),
+                            Icon(Icons.check_circle, color: OpticalBusiness.accent(context, Colors.green[600]!)),
                             const SizedBox(width: 8),
                             Text(
                               '解析成功：${_parsedConfigs!.length} 个订阅源',
-                              style: TextStyle(color: Colors.green[700]),
+                              style: TextStyle(color: OpticalBusiness.accent(context, Colors.green[700]!)),
                             ),
                           ],
                         ),
@@ -122,7 +123,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
                       if (_parsedConfigs!.length > 5)
                         Text(
                           '... 还有 ${_parsedConfigs!.length - 5} 个',
-                          style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                          style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 12),
                         ),
                     ],
                   ],
@@ -133,7 +134,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: Colors.grey[200]!)),
+                border: Border(top: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 children: [
@@ -176,9 +177,9 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
 
       if (configs.isEmpty && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text('未解析到订阅源，请检查 JSON 格式'),
-            backgroundColor: Colors.orange,
+            backgroundColor: OpticalBusiness.warning(context, Colors.orange),
           ),
         );
       }
@@ -188,7 +189,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('JSON 解析失败: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: OpticalBusiness.danger(context, Colors.red),
           ),
         );
       }
@@ -211,7 +212,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('导入失败: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('导入失败: $e'), backgroundColor: OpticalBusiness.danger(context, Colors.red)),
         );
       }
     } finally {

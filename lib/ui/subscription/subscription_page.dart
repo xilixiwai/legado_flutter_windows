@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
@@ -96,7 +97,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline, size: 64, color: Colors.red),
+            Icon(Icons.error_outline, size: 64, color: OpticalBusiness.danger(context, Colors.red)),
             const SizedBox(height: 16),
             Text(provider.errorMessage!),
             const SizedBox(height: 16),
@@ -114,14 +115,14 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.rss_feed, size: 80, color: Colors.grey[300]),
+            Icon(Icons.rss_feed, size: 80, color: OpticalBusiness.muted(context, Colors.grey[300]!)),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               '暂无订阅源',
-              style: TextStyle(fontSize: 18, color: Colors.grey),
+              style: TextStyle(fontSize: 18, color: OpticalBusiness.muted(context, Colors.grey)),
             ),
             const SizedBox(height: 8),
-            const Text('点击右下角 + 按钮添加订阅源', style: TextStyle(color: Colors.grey)),
+            Text('点击右下角 + 按钮添加订阅源', style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey))),
           ],
         ),
       );
@@ -144,7 +145,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     SubscriptionSource source,
     SubscriptionProvider provider,
   ) {
-    return Card(
+    return OpticalBusinessCard(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       child: InkWell(
         onTap: () => _openSource(source),
@@ -159,12 +160,12 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: source.enabled ? Colors.blue[50] : Colors.grey[100],
+                  color: source.enabled ? OpticalBusiness.wash(context, Colors.blue[50]!) : OpticalBusiness.wash(context, Colors.grey[100]!),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   Icons.rss_feed,
-                  color: source.enabled ? Colors.blue : Colors.grey,
+                  color: source.enabled ? OpticalBusiness.accent(context, Colors.blue) : OpticalBusiness.muted(context, Colors.grey),
                   size: 28,
                 ),
               ),
@@ -179,7 +180,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: source.enabled ? null : Colors.grey,
+                        color: source.enabled ? null : OpticalBusiness.muted(context, Colors.grey),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -187,7 +188,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     const SizedBox(height: 4),
                     Text(
                       source.sourceUrl,
-                      style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                      style: TextStyle(fontSize: 12, color: OpticalBusiness.muted(context, Colors.grey[500]!)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -198,7 +199,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                           '更新于 ${_formatTime(source.lastUpdateTime)}',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Colors.grey[400],
+                            color: OpticalBusiness.muted(context, Colors.grey[400]!),
                           ),
                         ),
                       ),
@@ -217,9 +218,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     value: 'toggle',
                     child: Text(source.enabled ? '禁用' : '启用'),
                   ),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'delete',
-                    child: Text('删除', style: TextStyle(color: Colors.red)),
+                    child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
                   ),
                 ],
               ),
@@ -261,9 +262,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           if (existing) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
+                SnackBar(
                   content: Text('该订阅源已存在'),
-                  backgroundColor: Colors.orange,
+                  backgroundColor: OpticalBusiness.warning(context, Colors.orange),
                 ),
               );
             }
@@ -335,8 +336,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
             Material(
               color: Colors.transparent,
               child: ListTile(
-                leading: const Icon(Icons.delete, color: Colors.red),
-                title: const Text('删除', style: TextStyle(color: Colors.red)),
+                leading: Icon(Icons.delete, color: OpticalBusiness.danger(context, Colors.red)),
+                title: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
                 onTap: () {
                   Navigator.pop(ctx);
                   _confirmDelete(source, provider);
@@ -445,7 +446,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
               Navigator.pop(ctx);
               provider.deleteSource(source.sourceUrl);
             },
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
+            child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
           ),
         ],
       ),
@@ -473,7 +474,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                 SnackBar(content: Text(ok ? '已清空所有订阅源' : '清空订阅源失败')),
               );
             },
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
+            child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
           ),
         ],
       ),

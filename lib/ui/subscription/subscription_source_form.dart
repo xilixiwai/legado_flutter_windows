@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../data/database/app_database.dart';
 
@@ -146,7 +147,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: Colors.grey[200]!)),
+                border: Border(bottom: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 children: [
@@ -166,13 +167,13 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
             // Tab 栏
             Container(
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: Colors.grey[200]!)),
+                border: Border(bottom: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
               ),
               child: TabBar(
                 controller: _tabController,
-                labelColor: Colors.blue,
-                unselectedLabelColor: Colors.grey,
-                indicatorColor: Colors.blue,
+                labelColor: OpticalBusiness.accent(context, Colors.blue),
+                unselectedLabelColor: OpticalBusiness.muted(context, Colors.grey),
+                indicatorColor: OpticalBusiness.accent(context, Colors.blue),
                 labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 unselectedLabelStyle: const TextStyle(fontSize: 13),
                 tabs: const [
@@ -202,7 +203,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: Colors.grey[200]!)),
+                border: Border(top: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -423,7 +424,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
         style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.bold,
-          color: Colors.grey[700],
+          color: OpticalBusiness.muted(context, Colors.grey[700]!),
         ),
       ),
     );

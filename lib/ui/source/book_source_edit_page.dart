@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
@@ -208,7 +209,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: Colors.red[700],
+          backgroundColor: OpticalBusiness.danger(context, Colors.red[700]!),
           duration: const Duration(seconds: 3),
         ),
       );
@@ -255,8 +256,8 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
             child: ElevatedButton(
               onPressed: _save,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue[700],
-                foregroundColor: Colors.white,
+                backgroundColor: OpticalBusiness.accent(context, Colors.blue[700]!),
+                foregroundColor: OpticalBusiness.onAccent(context, Colors.white),
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
@@ -421,7 +422,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
               children: [
                 const Text('规则测试', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                const Text('输入HTML和规则，测试解析效果', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                Text('输入HTML和规则，测试解析效果', style: TextStyle(fontSize: 12, color: OpticalBusiness.muted(context, Colors.grey))),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _testHtmlController,
@@ -465,10 +466,10 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: _testResult.startsWith('❌') ? Colors.red[50] : Colors.green[50],
+                      color: _testResult.startsWith('❌') ? OpticalBusiness.dangerWash(context, Colors.red[50]!) : OpticalBusiness.wash(context, Colors.green[50]!),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: _testResult.startsWith('❌') ? Colors.red[200]! : Colors.green[200]!,
+                        color: _testResult.startsWith('❌') ? OpticalBusiness.danger(context, Colors.red[200]!) : OpticalBusiness.edge(context, Colors.green[200]!),
                       ),
                     ),
                     child: Text(_testResult, style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
@@ -626,7 +627,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
           Icon(
             hasValue ? Icons.check_circle : (rule.isUrl ? Icons.error : Icons.info_outline),
             size: 18,
-            color: hasValue ? Colors.green : (rule.isUrl ? Colors.red : Colors.orange),
+            color: hasValue ? OpticalBusiness.accent(context, Colors.green) : (rule.isUrl ? OpticalBusiness.danger(context, Colors.red) : OpticalBusiness.warning(context, Colors.orange)),
           ),
           const SizedBox(width: 8),
           SizedBox(
@@ -638,7 +639,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
               hasValue ? (rule.value.length > 60 ? '${rule.value.substring(0, 60)}...' : rule.value) : '未配置',
               style: TextStyle(
                 fontSize: 12,
-                color: hasValue ? Colors.grey[700] : Colors.grey[400],
+                color: hasValue ? OpticalBusiness.muted(context, Colors.grey[700]!) : OpticalBusiness.muted(context, Colors.grey[400]!),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1134,9 +1135,9 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                       constraints: const BoxConstraints(maxHeight: 400),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.grey[100],
+                        color: OpticalBusiness.wash(context, Colors.grey[100]!),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.grey[300]!),
+                        border: Border.all(color: OpticalBusiness.edge(context, Colors.grey[300]!)),
                       ),
                       child: isLoading
                           ? const Column(
@@ -1148,9 +1149,9 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                               ],
                             )
                           : logLines.isEmpty
-                              ? const Text(
+                              ? Text(
                                   '点击"开始测试"查看结果',
-                                  style: TextStyle(color: Colors.grey),
+                                  style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey)),
                                 )
                               : SingleChildScrollView(
                                   child: Text(
@@ -1262,7 +1263,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                     result ?? '无结果',
                     style: TextStyle(
                       fontSize: 13,
-                      color: (result ?? '').startsWith('测试失败') ? Colors.red : Colors.grey[800],
+                      color: (result ?? '').startsWith('测试失败') ? OpticalBusiness.danger(context, Colors.red) : OpticalBusiness.muted(context, Colors.grey[800]!),
                     ),
                   ),
             actions: [

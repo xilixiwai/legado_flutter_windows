@@ -3,31 +3,38 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../config/app_constants.dart';
 
-/// Codex「光汐」独立样板。调色集中于此，正式 Liquid / 静水书房令牌不变。
+/// 光汐 V1 共享视觉令牌；样板和正式可选主题使用同一份材质。
 /// 文字只与环境合成，封面不参与信息区的颜色混合。
 @immutable
-class LiquidStudyColors {
+class LiquidStudyColors extends ThemeExtension<LiquidStudyColors> {
   const LiquidStudyColors(this.dark);
   final bool dark;
   static LiquidStudyColors of(BuildContext context) =>
       LiquidStudyColors(Theme.of(context).brightness == Brightness.dark);
   Color tone(int light, int night) => Color(dark ? night : light);
   Color get ink => tone(0xFF14354A, 0xFFE8F5FB);
-  Color get muted => tone(0xFF425E70, 0xFFABC5D2);
-  Color get accent => tone(0xFF086481, 0xFF82D5E1);
+  Color get muted => tone(0xFF425E70, 0xFFB0CCD9);
+  Color get accent => tone(0xFF086481, 0xFF87E3EE);
   Color get onAccent => tone(0xFFFFFFFF, 0xFF082B3A);
   Color get canvas => tone(0xFFC1D8E7, 0xFF0A1A29);
   Color get light => tone(0xFFF7FCFF, 0xFFB8F3FF);
   Color get depth => tone(0xFF3E789A, 0xFF020B15);
-  Color get glassTop => tone(0xA0FFFFFF, 0xB82D5064);
-  Color get glassBottom => tone(0x35E9F7FF, 0x7030475C);
-  Color get information => tone(0x70F1F8FC, 0xA51B3044);
-  Color get selected => tone(0xC9E6F7FF, 0xC0265063);
-  Color get rimLight => tone(0xD9FFFFFF, 0x80B5DDEB);
+  Color get glassTop => tone(0xA6FFFFFF, 0xB330546B);
+  Color get glassBottom => tone(0x35E9F7FF, 0x6034526C);
+  Color get information => tone(0x70F1F8FC, 0x70253F56);
+  Color get selected => tone(0xC9E6F7FF, 0xC01D5269);
+  Color get rimLight => tone(0xF2FFFFFF, 0xA5CAEDFF);
   Color get rimShade => tone(0x28517B95, 0x2042B6D8);
-  Color get shadow => tone(0x202A607E, 0x48000613);
+  Color get shadow => tone(0x2A2A607E, 0x65000613);
   Color get well => tone(0x707DADC6, 0x5A061726);
   Color get track => tone(0x30638AA3, 0x354E91AD);
+
+  @override
+  LiquidStudyColors copyWith({bool? dark}) =>
+      LiquidStudyColors(dark ?? this.dark);
+  @override
+  LiquidStudyColors lerp(covariant LiquidStudyColors? other, double t) =>
+      other == null || t < .5 ? this : other;
 
   ThemeData get theme {
     final base = dark
@@ -44,6 +51,10 @@ class LiquidStudyColors {
     );
     return base.copyWith(
       colorScheme: scheme,
+      extensions: <ThemeExtension<dynamic>>[
+        this,
+        AppTheme._layoutTokens(AppVisualProfile.optical),
+      ],
       scaffoldBackgroundColor: Colors.transparent,
       textTheme: base.textTheme.apply(
         fontFamily: 'Segoe UI',
@@ -67,6 +78,7 @@ enum AppVisualProfile {
   precisionLibrary,
   modernEditorial,
   liquid,
+  optical,
 }
 
 extension AppVisualProfilePresentation on AppVisualProfile {
@@ -75,6 +87,7 @@ extension AppVisualProfilePresentation on AppVisualProfile {
     AppVisualProfile.precisionLibrary => '紧凑工具',
     AppVisualProfile.modernEditorial => '编辑排版',
     AppVisualProfile.liquid => '流光 Liquid',
+    AppVisualProfile.optical => '光汐',
   };
 
   String get description => switch (this) {
@@ -82,6 +95,7 @@ extension AppVisualProfilePresentation on AppVisualProfile {
     AppVisualProfile.precisionLibrary => '减少间距并提高信息密度，适合书源与规则管理',
     AppVisualProfile.modernEditorial => '更明确的内容层级和柔和强调色',
     AppVisualProfile.liquid => '清凉水色与层叠玻璃表面，柔和液态质感，保持信息密度',
+    AppVisualProfile.optical => 'V1 水光背景、悬浮导航与独立玻璃书卡',
   };
 }
 
@@ -250,13 +264,17 @@ class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
       cardEdge: cl(cardEdge, other.cardEdge),
       cardLeftEdge: cl(cardLeftEdge, other.cardLeftEdge),
       cardRightEdge: cl(cardRightEdge, other.cardRightEdge),
-      cardBottomInnerShadow:
-          cl(cardBottomInnerShadow, other.cardBottomInnerShadow),
+      cardBottomInnerShadow: cl(
+        cardBottomInnerShadow,
+        other.cardBottomInnerShadow,
+      ),
       searchWellFill: cl(searchWellFill, other.searchWellFill),
       searchWellBorder: cl(searchWellBorder, other.searchWellBorder),
       searchWellLip: cl(searchWellLip, other.searchWellLip),
-      searchWellInnerShadow:
-          cl(searchWellInnerShadow, other.searchWellInnerShadow),
+      searchWellInnerShadow: cl(
+        searchWellInnerShadow,
+        other.searchWellInnerShadow,
+      ),
       searchHint: cl(searchHint, other.searchHint),
       chipIdleFill: cl(chipIdleFill, other.chipIdleFill),
       chipIdleBorder: cl(chipIdleBorder, other.chipIdleBorder),
@@ -308,6 +326,13 @@ abstract final class AppTheme {
   }
 
   static ThemeData _build(Brightness brightness, AppVisualProfile profile) {
+    if (profile == AppVisualProfile.optical) {
+      final c = LiquidStudyColors(brightness == Brightness.dark);
+      // Routed pages keep a solid canvas; only MainPage exposes the V1 light field.
+      return c.theme.copyWith(
+        scaffoldBackgroundColor: c.tone(0xFFF0F7FB, 0xFF152C3E),
+      );
+    }
     if (profile == AppVisualProfile.quietLibrary) {
       return _quietLibrary(brightness, profile);
     }
@@ -718,10 +743,7 @@ abstract final class AppTheme {
   /// 按钮、弹窗与菜单共用同一套材质。所有文字承载面保持不透明，
   /// 不使用 BackdropFilter 模糊或持续动画，保证密集列表可读与绘制成本可控。
   /// 正文 Painter 仍只读取 ReadConfig，不受本主题影响。
-  static ThemeData _liquid(
-    Brightness brightness,
-    AppVisualProfile profile,
-  ) {
+  static ThemeData _liquid(Brightness brightness, AppVisualProfile profile) {
     final dark = brightness == Brightness.dark;
     Color tone(int light, int night) => Color(dark ? night : light);
     final canvas = tone(0xFFE4EBEF, 0xFF0D1519);
@@ -1146,9 +1168,7 @@ abstract final class AppTheme {
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(14),
-          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
           side: BorderSide(color: divider),
         ),
       ),
@@ -1186,7 +1206,10 @@ abstract final class AppTheme {
           fontSize: AppFontSize.small,
         ),
       ),
-      extensions: <ThemeExtension<dynamic>>[_layoutTokens(profile), liquidTokens],
+      extensions: <ThemeExtension<dynamic>>[
+        _layoutTokens(profile),
+        liquidTokens,
+      ],
     );
   }
 
@@ -1196,6 +1219,7 @@ abstract final class AppTheme {
       AppVisualProfile.precisionLibrary => const Color(0xFF28577A),
       AppVisualProfile.modernEditorial => const Color(0xFF6B455D),
       AppVisualProfile.liquid => const Color(0xFF0B6E8F),
+      AppVisualProfile.optical => const Color(0xFF086481),
     };
   }
 
@@ -1223,6 +1247,14 @@ abstract final class AppTheme {
         bookGridGap: 18,
         bookCardRadius: 6,
         controlRadius: 6,
+        dense: false,
+      ),
+      AppVisualProfile.optical => const AppLayoutTokens(
+        navigationWidth: LiquidStudyLayout.navigationWidth,
+        pagePadding: LiquidStudyLayout.outerInset,
+        bookGridGap: LiquidStudyLayout.cardGap,
+        bookCardRadius: LiquidStudyLayout.cardRadius,
+        controlRadius: LiquidStudyLayout.controlRadius,
         dense: false,
       ),
       AppVisualProfile.liquid => const AppLayoutTokens(

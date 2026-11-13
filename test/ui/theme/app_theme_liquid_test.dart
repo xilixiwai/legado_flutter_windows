@@ -99,6 +99,6 @@ void main() {
   test('应用外观设置项展示 Liquid 名称与描述', () {
     expect(AppVisualProfile.liquid.displayName, '流光 Liquid');
     expect(AppVisualProfile.liquid.description, isNotEmpty);
-    expect(AppVisualProfile.values.length, 4);
+    expect(AppVisualProfile.values.length, 5);
   });
 }

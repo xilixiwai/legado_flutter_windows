@@ -23,6 +23,7 @@ class SourceDecodedImage extends StatefulWidget {
   final BoxFit fit;
   final double? width;
   final double? height;
+  final FilterQuality? filterQuality;
   final Widget Function(BuildContext context)? placeholder;
   final Widget Function(BuildContext context, Object error)? errorWidget;
 
@@ -34,6 +35,7 @@ class SourceDecodedImage extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.width,
     this.height,
+    this.filterQuality,
     this.placeholder,
     this.errorWidget,
   });
@@ -114,6 +116,7 @@ class _SourceDecodedImageState extends State<SourceDecodedImage> {
         fit: widget.fit,
         width: widget.width,
         height: widget.height,
+        filterQuality: widget.filterQuality ?? FilterQuality.low,
         placeholder: widget.placeholder == null
             ? null
             : (context, _) => widget.placeholder!(context),
@@ -142,6 +145,7 @@ class _SourceDecodedImageState extends State<SourceDecodedImage> {
           fit: widget.fit,
           width: widget.width,
           height: widget.height,
+          filterQuality: widget.filterQuality ?? FilterQuality.medium,
           errorBuilder: widget.errorWidget == null
               ? null
               : (context, error, _) => widget.errorWidget!(context, error),

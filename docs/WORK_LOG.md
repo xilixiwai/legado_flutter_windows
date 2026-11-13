@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：**1568 通过 / 21 按环境跳过**（1.0.96+192 浮光玻璃第一批；本轮新增 2 项钉值/层序测试；跳过均为本机环境门控，含跳过文件单独运行 0 跳过）
-- 分支：`master`，直接提交推送，不新建分支
+- `flutter test`：本轮隔离整合 **1588 通过 / 21 按环境跳过 / 0 失败**（1.0.99+195）；主工作区 1.0.96+192 仍为原有成果，本轮未覆盖。
+- 主工作区：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果；本轮只在 `codex/liquid-optical-study` / `build/codex-liquid-study` 交付，不合并或更新主运行目录。
 
 ## 进行中
+
+**光汐 V1 独立主题正式接入（2026-11-13，1.0.99+195）已完成开发验证，等待用户实际验收**：本轮用户已明确授权接入正式主题系统，取代下列历史样板的“不得接正式入口”限制，但不代表批准合并或发布。隔离工作树 `build/codex-liquid-study`，起点 `8b74b10b`；交接提交先经原钩子正常补推。以 `fff580ed` 为唯一视觉基线，追加 optical，第五选项“光汐”，旧四主题及默认规则不迁移；只保留 V2 排序缩放和作者提示。原 Provider/DAO、阅读正文及配置未改。专项57+10、全量1588/21、严格分析0、生产与隔离入口Release两处版本1.0.99+195；18张正式组件图、5张原生图，旧四主题8图0像素差。正常保存关闭及新进程恢复已通过生产API验证，真人鼠标/窗口拖动仍待验收，不声称桌面交互全部通过。501保护文件及主分支/HEAD/status不变。原 Dart perf errno1920 仅用进程级独立缓存安全规避，未删除文件或改钩子。报告 `docs/liquid-theme-research/optical-integration/REPORT.md`；安全验收入口 `tool/liquid_integration/run_development.ps1`。主Release/BAT/dist、真实DB/偏好和GLM/DeepSeek历史不更新；其他业务页未全面适配，完成交付即停止。
 
 **光汐 V2 视觉校准与真实运行验收（2026-11-13，1.0.98+194）已完成隔离交付检查，等待用户验收**：继续 `codex/liquid-optical-study` / `build/codex-liquid-study`，起点 `fff580e`。保留 V1 结构，校准浅色轮廓/边光投影、深色环境与信息面，修正排序按钮裁字并补长作者提示。专项含版本11、全量1578/21、严格分析0、44张组件图与Release构建通过；EXE两处版本一致，实际启动/原生导出12图完成。首次交互工具索引失效，刷新见前台占用后停止输入；按钮切换/拖动缩窗/原生书架交互与正常退出重启仍待人工验收。501保护文件、主分支/HEAD/status不变。报告 `docs/liquid-theme-research/codex-optical-study-v2/REPORT.md`；原始证据 `build/liquid-study-v2/`；V1和旧方案保留。不得将样板接入正式入口、更新主Release/BAT/DB或自行合并发布。
 
@@ -123,6 +125,13 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+### 光汐追加独立 optical，V1 材质共享，不迁移旧 Liquid（2026-11-13）
+
+- 正式可选外观使用 `AppVisualProfile.optical`；旧枚举存储名及 quietLibrary 默认规则完全保持，沿用原有外观持久化与首帧预载，不重写 Provider 或引入主题系统重构。
+- 背景与玻璃材质文件精确恢复 `fff580ed`，16个 V1 颜色 getter 全同；样板与正式书架共用提取的 chrome / 网格几何和书卡，新增回调连接原业务。V2 仅提取排序行随文字缩放增长及作者 Tooltip，不复制整份 V2 文件覆盖 V1。
+- 正式分组入口保留全部既有分组；本地信息使用真实阅读进度，不把样板 EPUB 标签当作业务状态。旧主题分支保持原渲染；GlobalKey/书架滚动恢复只解决接入造成的状态丢失。
+- 其他路由暂用不透明主题底色与通用控件，不扩展为全页面视觉重设计；不改正文、分页、字体、阅读背景和数据结构。生产入口 Release 只在隔离工作树构建；人工验收使用带路径隔离和标记校验的开发入口，不能直接运行普通入口去写真实偏好。
 
 ### Liquid 作为第 4 个 AppVisualProfile，文字承载面不透明、无 BackdropFilter（2026-11-12）
 
@@ -655,6 +664,14 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.99+195 — 2026-11-13 — 光汐 V1 接入独立正式主题选项（开发验收，未合并、未发布）
+
+- Git：核对主区 `feat/liquid-v4-waterline / 0e7f6a14` 与既有脏状态；隔离分支从 `8b74b10b` 整合，先正常补推交接提交。原 perf 关闭删除异常保留原状，仅为子进程设置独立 APPDATA/LOCALAPPDATA、固定 PUB_CACHE，原 pre-push 未修改。最终提交、推送和 Bundle 恢复核验在 `build/liquid-integration/evidence/git-delivery.json`。
+- 实现：新增第五主题 optical，以 V1 的背景/材质/16颜色为基线，提取共享 chrome 并接原主窗口、导航、书架与控件；真实搜索、四种排序、全部分组、多选、右键、导入和阅读回调沿用原链路。V2 仅留排序缩放和作者提示。版本两处1.0.99+195；Provider/Model/DAO/正文/windows 无修改。
+- 验证：旧主题/主导航/样板专项57、新接入专项10；全量1588通过/21环境跳过/0失败，严格分析0问题。18张正式 Flutter 组件图和原生5图；同1280×800/DPR2/100%与V1整页无明显材质或空间偏差，业务标签差异明确标注，原四主题浅深8图逐像素相同。窄窗640×720/DPR1.5/125%、悬停/多选/120本长列表与滚动恢复通过。
+- 持久化：生产 Provider 切换并保存、经原关闭钩子退出；新 Release 进程恢复 optical/dark 及首帧外观，24阅读字段不变。长作者鼠标悬停由真实 Flutter pointer 测试验证；桌面激活失败后停止输入，真人鼠标点击、窗口拖动及长时体验未验收。
+- 构建：普通 `lib/main.dart` 与沙箱工具入口均完成 Windows Release，FileVersion/ProductVersion均1.0.99+195；EXE runner相同，两个入口以各自 `data/app.so` 哈希区分。安全运行 `pwsh -File tool/liquid_integration/run_development.ps1`，数据仅在开发沙箱。501保护文件与主branch/HEAD/status不变，主区EXE仍1.0.96+192；报告和证据见 `docs/liquid-theme-research/optical-integration/`。不改主Release/BAT/dist/真实数据，不合并发布，其他页不扩大适配，等待用户验收。
 
 ### 无版本号 — 2026-11-13 — 光汐 V1/V2 视觉效果独立复盘（仅分析）
 - 核对 V1 fff580ed 与 V2 20e4159a 的实际展示代码、两版报告及真实 Flutter 截图。14 组组件画面按同窗/DPR/文字/状态配对，4 组 Windows Release 原生导出元数据相同；V1 narrow-scrolled 应配 V2 narrow-dpi150-text125-scrolled，同名的 V2 narrow-scrolled 是 100% 文字，不能直接配对。

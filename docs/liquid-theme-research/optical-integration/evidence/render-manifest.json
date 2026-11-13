@@ -1,0 +1,182 @@
+[
+  {
+    "name": "quietLibrary-light",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "76f7fc180c19e887f7a245133606ff853bb73a301b016a682691cfc665cff90a"
+  },
+  {
+    "name": "quietLibrary-dark",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "989b4d5d2f271ad9357d663621e5d6ffd3665936cd51433e0770bbd9d6cb62e4"
+  },
+  {
+    "name": "precisionLibrary-light",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "32066d23b3074dfd593fc67ef77cdb5c58cef8c3dccafeb5f637b8048fa8add5"
+  },
+  {
+    "name": "precisionLibrary-dark",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "abf4ef881ca5a947c84896b80ecd334cc187a8397fa96b9485a171fe9d2514ae"
+  },
+  {
+    "name": "modernEditorial-light",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "919ee26250829619d9079570d84d9027a40cfd73f4878a8a1aa722be84cd9196"
+  },
+  {
+    "name": "modernEditorial-dark",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "bde48f48bdcb3777f09fae1384284c3bc8dda79c0f9c75737ca9fa38b9929c71"
+  },
+  {
+    "name": "liquid-light",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "c89ace7cbf4ccd02b7e35b700d3915f8724d3f0b0dcf5ef707cb8d4333dade60"
+  },
+  {
+    "name": "liquid-dark",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "4c819850afa30528a9d9aebd2fae24cba3e26a290c625f6f278ae8e90d39f007"
+  },
+  {
+    "name": "optical-light",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "0af314f63fd6c6bf6faa2dab5b796b81bf458ad3fd10f01af8fbfceab87e6fc3"
+  },
+  {
+    "name": "optical-light-hover",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "f13a9872c5bc4e978175db1cb740d89de8975ca10d6df283d7ea92341aeef2d2"
+  },
+  {
+    "name": "optical-light-selection",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "e7a162b8e0f245a47a6b69566e3eb3f6d761de4ed6297a1a836308c9789dd703"
+  },
+  {
+    "name": "optical-light-narrow-dpi150-text125",
+    "logical": [
+      640.0,
+      720.0
+    ],
+    "dpr": 1.5,
+    "textScale": 1.25,
+    "sha256": "e6a7a43b18123e1a07dcd4ea70d6a295be57e76ae5193d5e591c4215ec3e5836"
+  },
+  {
+    "name": "optical-light-narrow-dpi150-text125-scrolled",
+    "logical": [
+      640.0,
+      720.0
+    ],
+    "dpr": 1.5,
+    "textScale": 1.25,
+    "sha256": "6645849003a557cb5220d701a44a5da05cd2db3a3d2f8f283838e440323ebf79"
+  },
+  {
+    "name": "optical-dark",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "d53f1f7ab0d48e7b1a24cab265d75be9e643f9134e52b6d821f0cef46c404ba5"
+  },
+  {
+    "name": "optical-dark-hover",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "fab68cc2a23ebceaa9f6d6ee1546e44d401c358bcb33402bd5e81064e154cd7b"
+  },
+  {
+    "name": "optical-dark-selection",
+    "logical": [
+      1280.0,
+      800.0
+    ],
+    "dpr": 2.0,
+    "textScale": 1.0,
+    "sha256": "0d722866ec8d7c96fcd1fa9474f823c0d4c24d9a4bebcbca24fd965fb52c656e"
+  },
+  {
+    "name": "optical-dark-narrow-dpi150-text125",
+    "logical": [
+      640.0,
+      720.0
+    ],
+    "dpr": 1.5,
+    "textScale": 1.25,
+    "sha256": "7e4ccd727df2ece193d9012d1af76495aeaad4a7f77a4de40765b99b85e67d86"
+  },
+  {
+    "name": "optical-dark-narrow-dpi150-text125-scrolled",
+    "logical": [
+      640.0,
+      720.0
+    ],
+    "dpr": 1.5,
+    "textScale": 1.25,
+    "sha256": "5acbe5ca896b851164a860987a2f652e6b14a9686f5df2b6be384a32f594a4b9"
+  }
+]

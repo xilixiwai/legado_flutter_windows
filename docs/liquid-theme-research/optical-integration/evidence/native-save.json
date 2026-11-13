@@ -1,0 +1,67 @@
+{
+  "passed": true,
+  "renderer": "Flutter Windows Release, production main + Providers + DAO",
+  "profile": "optical",
+  "dark": true,
+  "reader": [
+    18.0,
+    1.8,
+    0.5,
+    0.0,
+    "",
+    4294309340,
+    4281545523,
+    20.0,
+    40.0,
+    true,
+    true,
+    true,
+    false,
+    null,
+    0.58,
+    "none",
+    "pageNumber",
+    true,
+    false,
+    false,
+    3,
+    "legacyUnknown",
+    "legacyUnknown",
+    "legacyUnknown"
+  ],
+  "captures": [
+    {
+      "label": "optical-light-native",
+      "logicalWidth": 1185.3333333333333,
+      "logicalHeight": 762.6666666666666,
+      "dpr": 1.5,
+      "physicalWidth": 1778,
+      "physicalHeight": 1144
+    },
+    {
+      "label": "quiet-light-native",
+      "logicalWidth": 1185.3333333333333,
+      "logicalHeight": 762.6666666666666,
+      "dpr": 1.5,
+      "physicalWidth": 1778,
+      "physicalHeight": 1144
+    },
+    {
+      "label": "quiet-dark-native",
+      "logicalWidth": 1185.3333333333333,
+      "logicalHeight": 762.6666666666666,
+      "dpr": 1.5,
+      "physicalWidth": 1778,
+      "physicalHeight": 1144
+    },
+    {
+      "label": "optical-dark-native",
+      "logicalWidth": 1185.3333333333333,
+      "logicalHeight": 762.6666666666666,
+      "dpr": 1.5,
+      "physicalWidth": 1778,
+      "physicalHeight": 1144
+    }
+  ],
+  "desktopInputVerified": false
+}

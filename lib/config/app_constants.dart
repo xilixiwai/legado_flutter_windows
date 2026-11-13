@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// 隔离 Liquid 书架样板的几何；不改变正式主题和阅读器的任何令牌。
+/// 光汐 V1 样板与正式可选主题共享几何；不改变其他主题和阅读器令牌。
 abstract final class LiquidStudyLayout {
   static const double outerInset = 20;
   static const double navigationWidth = 176;

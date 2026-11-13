@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../providers/bookshelf_provider.dart';
+import '../../providers/read_config_provider.dart';
 import '../../providers/book_source_provider.dart';
 import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_group_dao.dart';
@@ -21,9 +23,12 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/source_decoded_image.dart';
 import 'book_card_surface.dart';
+import 'liquid_study_book_card.dart';
+import '../theme/optical_chrome.dart';
 
 class BookshelfPage extends StatefulWidget {
-  const BookshelfPage({super.key});
+  const BookshelfPage({super.key, this.searchController});
+  final TextEditingController? searchController;
 
   @override
   State<BookshelfPage> createState() => _BookshelfPageState();
@@ -32,9 +37,14 @@ class BookshelfPage extends StatefulWidget {
 class _BookshelfPageState extends State<BookshelfPage> {
   // 多选模式状态
   bool _isSelectionMode = false;
+  final _scroll = ScrollController();
+  final _searchFocus = FocusNode();
+  late final _ownSearch = TextEditingController();
+  TextEditingController get _search => widget.searchController ?? _ownSearch;
   final Set<String> _selectedUrls = {};
   BookshelfProvider? _bookshelfProvider;
   bool? _wasActive;
+  bool? _wasOptical;
 
   void _scheduleVisibilityChange(BookshelfProvider provider, bool isActive) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -54,6 +64,17 @@ class _BookshelfPageState extends State<BookshelfPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final optical = Theme.of(context).extension<LiquidStudyColors>() != null;
+    if (_wasOptical != null && optical != _wasOptical && _scroll.hasClients) {
+      final offset = _scroll.offset;
+      // The two themes use different chrome; restore after the new viewport lays out.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) {
+          _scroll.jumpTo(offset.clamp(0.0, _scroll.position.maxScrollExtent));
+        }
+      });
+    }
+    _wasOptical = optical;
     final provider = context.read<BookshelfProvider>();
     if (!identical(_bookshelfProvider, provider)) {
       _bookshelfProvider?.onBookshelfHidden();
@@ -72,17 +93,24 @@ class _BookshelfPageState extends State<BookshelfPage> {
   @override
   void dispose() {
     _bookshelfProvider?.onBookshelfHidden();
+    _scroll.dispose();
+    _searchFocus.dispose();
+    _ownSearch.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<BookshelfProvider>(
+      key: const PageStorageKey('bookshelf-scroll'),
       builder: (context, provider, child) {
         if (provider.isLoading) {
           return const Center(child: CircularProgressIndicator());
         }
 
+        if (Theme.of(context).extension<LiquidStudyColors>() != null) {
+          return _buildOpticalShelf(provider);
+        }
         return Column(
           children: [
             _buildGroupBar(provider),
@@ -100,6 +128,289 @@ class _BookshelfPageState extends State<BookshelfPage> {
             if (_isSelectionMode) _buildSelectionInfoBar(provider),
           ],
         );
+      },
+    );
+  }
+
+  Widget _buildOpticalShelf(BookshelfProvider provider) {
+    final c = LiquidStudyColors.of(context);
+    final narrow = MediaQuery.sizeOf(context).width < 760;
+    final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+    void search(String value) {
+      provider.setSearchKeyword(value.trim());
+      setState(() {});
+    }
+
+    final selectedGroup = provider.selectedGroupId;
+    final extraGroupSelected =
+        selectedGroup != BookGroup.idAll && selectedGroup != BookGroup.idLocal;
+    final filters = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (id, label, icon) in [
+          (BookGroup.idAll, '全部', AppIcons.library),
+          (BookGroup.idLocal, '本地', AppIcons.localBook),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: OpticalFilterChip(
+              key: ValueKey('optical-group-$id'),
+              label: label,
+              icon: icon,
+              selected: selectedGroup == id,
+              onTap: () => provider.selectGroup(id),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Builder(
+            builder: (anchor) => OpticalFilterChip(
+              key: const ValueKey('optical-groups'),
+              label: '分组',
+              icon: AppIcons.folder,
+              selected: extraGroupSelected,
+              onTap: () async {
+                final overlay =
+                    Overlay.of(anchor).context.findRenderObject()! as RenderBox;
+                final box = anchor.findRenderObject()! as RenderBox;
+                final result = await showMenu<int>(
+                  context: anchor,
+                  position: RelativeRect.fromRect(
+                    box.localToGlobal(Offset.zero, ancestor: overlay) &
+                        box.size,
+                    Offset.zero & overlay.size,
+                  ),
+                  items: [
+                    for (final group in provider.topGroups)
+                      CheckedPopupMenuItem(
+                        value: group.groupId,
+                        checked: selectedGroup == group.groupId,
+                        child: Text(group.groupName),
+                      ),
+                  ],
+                );
+                if (result != null && mounted) {
+                  await provider.selectGroup(result);
+                }
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _searchFocus.requestFocus,
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_isSelectionMode) {
+            _exitSelectionMode();
+          } else {
+            _search.clear();
+            search('');
+          }
+        },
+      },
+      child: Focus(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OpticalHeader(
+              compact: narrow,
+              itemCount: provider.books.length,
+              selectionMode: _isSelectionMode,
+              onToggleBrightness: () {
+                final config = context.read<ReadConfigProvider>();
+                config.setAppDarkMode(!config.isAppDarkMode);
+              },
+              onToggleSelection: () => setState(() {
+                _isSelectionMode = !_isSelectionMode;
+                if (!_isSelectionMode) _selectedUrls.clear();
+              }),
+            ),
+            const SizedBox(height: 12),
+            OpticalToolbar(
+              narrow: narrow,
+              controller: _search,
+              focusNode: _searchFocus,
+              onChanged: search,
+              filters: filters,
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: LiquidStudyLayout.sectionControlHeight * scale,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _isSelectionMode
+                                ? '已选择 ${_selectedUrls.length} 本'
+                                : selectedGroup == BookGroup.idAll
+                                ? '全部书籍'
+                                : provider.topGroups
+                                          .where(
+                                            (g) => g.groupId == selectedGroup,
+                                          )
+                                          .firstOrNull
+                                          ?.groupName ??
+                                      '全部书籍',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppFontSize.bodySmall,
+                              fontWeight: FontWeight.w600,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${provider.books.length}',
+                          style: TextStyle(
+                            fontSize: AppFontSize.small,
+                            color: c.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_isSelectionMode) ...[
+                    IconButton(
+                      tooltip: '批量移动到分组',
+                      icon: const Icon(AppIcons.folder, size: 16),
+                      onPressed: _batchMoveToGroup,
+                    ),
+                    IconButton(
+                      tooltip: '批量删除',
+                      icon: const Icon(AppIcons.delete, size: 16),
+                      onPressed: () => _batchDelete(provider),
+                    ),
+                    TextButton(
+                      onPressed: () => _toggleSelectAll(provider),
+                      child: const Text('全选'),
+                    ),
+                    TextButton(
+                      onPressed: _exitSelectionMode,
+                      child: const Text('完成'),
+                    ),
+                  ] else
+                    Builder(
+                      builder: (anchor) => TextButton.icon(
+                        key: const ValueKey('optical-sort'),
+                        onPressed: () async {
+                          final overlay =
+                              Overlay.of(anchor).context.findRenderObject()!
+                                  as RenderBox;
+                          final box = anchor.findRenderObject()! as RenderBox;
+                          final result = await showMenu<BookshelfSort>(
+                            context: anchor,
+                            position: RelativeRect.fromRect(
+                              box.localToGlobal(
+                                    Offset.zero,
+                                    ancestor: overlay,
+                                  ) &
+                                  box.size,
+                              Offset.zero & overlay.size,
+                            ),
+                            items: [
+                              for (final sort in BookshelfSort.values)
+                                CheckedPopupMenuItem(
+                                  value: sort,
+                                  checked: provider.sortBy == sort,
+                                  child: Text(_sortLabel(sort)),
+                                ),
+                            ],
+                          );
+                          if (result != null && mounted) {
+                            await provider.setSortBy(result);
+                          }
+                        },
+                        icon: const Icon(AppIcons.chapters, size: 14),
+                        label: Text(
+                          _sortLabel(provider.sortBy),
+                          style: const TextStyle(fontSize: AppFontSize.small),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 2),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: provider.books.isEmpty
+                        ? _buildEmptyView()
+                        : provider.viewMode == BookshelfView.list
+                        ? _buildBookList(provider)
+                        : OpticalBookGrid(
+                            gridKey: const ValueKey('shelf-grid'),
+                            controller: _scroll,
+                            maxColumns: provider.gridColumnCount,
+                            itemCount: provider.books.length,
+                            itemBuilder: (context, index) =>
+                                _buildBookGridItem(provider.books[index]),
+                          ),
+                  ),
+                  if (provider.isRefreshing)
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _sortLabel(BookshelfSort sort) => switch (sort) {
+    BookshelfSort.manual => '手动排序',
+    BookshelfSort.lastRead => '最近阅读',
+    BookshelfSort.lastAdded => '最近添加',
+    BookshelfSort.name => '按书名',
+  };
+
+  Widget _buildOpticalCard(Book book) {
+    final online = _isOnlineBook(book);
+    final status = online
+        ? book.latestChapterTitle ?? ''
+        : book.totalChapterNum > 0
+        ? '已读 ${(book.durChapterIndex / book.totalChapterNum * 100).round()}%'
+        : '';
+    final item = LiquidStudyItem(book: book, status: status, isOnline: online);
+    final fallback = LiquidStudyCover(item: item);
+    return LiquidStudyBookCard(
+      key: ValueKey('shelf-card-${book.bookUrl}'),
+      item: item,
+      selected: _selectedUrls.contains(book.bookUrl),
+      selectionMode: _isSelectionMode,
+      coverWidget: book.coverUrl == null || book.coverUrl!.isEmpty
+          ? fallback
+          : SourceDecodedImage(
+              imageUrl: book.coverUrl!,
+              book: book,
+              source: _findSourceForBook(book),
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              placeholder: (_) => fallback,
+              errorWidget: (_, _) => fallback,
+            ),
+      onTap: () => _openBook(book),
+      onSelect: () => _toggleSelect(book.bookUrl),
+      onLongPress: () => _isSelectionMode
+          ? _toggleSelect(book.bookUrl)
+          : _showBookContextMenu(book),
+      onSecondaryTap: () {
+        if (!_isSelectionMode) _showBookContextMenu(book);
       },
     );
   }
@@ -251,6 +562,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
                   .toInt();
 
           return GridView.builder(
+            controller: _scroll,
             padding: EdgeInsets.all(layout.pagePadding),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: maxColumnsByWidth,
@@ -268,6 +580,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
       );
     }
     return ListView.builder(
+      controller: _scroll,
       padding: EdgeInsets.symmetric(
         horizontal: layout.pagePadding,
         vertical: layout.bookGridGap / 2,
@@ -545,6 +858,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
   }
 
   Widget _buildBookGridItem(Book book) {
+    if (Theme.of(context).extension<LiquidStudyColors>() != null) {
+      return _buildOpticalCard(book);
+    }
     final isSelected = _selectedUrls.contains(book.bookUrl);
     final isOnline = _isOnlineBook(book);
     final colorScheme = Theme.of(context).colorScheme;

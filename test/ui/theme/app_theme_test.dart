@@ -43,6 +43,7 @@ void main() {
       AppVisualProfile.precisionLibrary: 8.0,
       AppVisualProfile.modernEditorial: 8.0,
       AppVisualProfile.liquid: 10.0,
+      AppVisualProfile.optical: 18.0,
     };
     for (final profile in AppVisualProfile.values) {
       final theme = AppTheme.light(profile: profile);
@@ -53,7 +54,10 @@ void main() {
         tokens!.bookCardRadius,
         lessThanOrEqualTo(maxCardRadius[profile]!),
       );
-      expect(tokens.controlRadius, lessThanOrEqualTo(8));
+      expect(
+        tokens.controlRadius,
+        lessThanOrEqualTo(profile == AppVisualProfile.optical ? 14 : 8),
+      );
       expect(tokens.navigationWidth, greaterThan(0));
       expect(tokens.pagePadding, greaterThan(0));
     }

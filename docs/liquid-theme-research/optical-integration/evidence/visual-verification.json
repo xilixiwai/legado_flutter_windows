@@ -1,0 +1,139 @@
+{
+  "renderer": "Real Flutter production MainPage/BookshelfPage/Providers/in-memory DAO",
+  "covers": "11 original fixture covers, manifest SHA checked by renderer",
+  "v1Comparison": [
+    {
+      "comparison": "before-after-light.jpg",
+      "original": "build\\liquid-study\\screens\\codex-light-shelf.png",
+      "originalSha256": "4a55372eb8c0e82a767ed5d33e50a8d6a1646969c810ec9202b6f281af7647bb",
+      "integrated": "build\\liquid-integration\\after\\optical-light.png",
+      "integratedSha256": "0af314f63fd6c6bf6faa2dab5b796b81bf458ad3fd10f01af8fbfceab87e6fc3",
+      "conditions": {
+        "logical": [
+          1280,
+          800
+        ],
+        "dpr": 2,
+        "textScale": 1
+      }
+    },
+    {
+      "comparison": "before-after-dark.jpg",
+      "original": "build\\liquid-study\\screens\\codex-dark-shelf.png",
+      "originalSha256": "faa2c44b65ec6a61f9f7240d36c648ad0f86610d7b1385f51f2490cf419c889f",
+      "integrated": "build\\liquid-integration\\after\\optical-dark.png",
+      "integratedSha256": "d53f1f7ab0d48e7b1a24cab265d75be9e643f9134e52b6d821f0cef46c404ba5",
+      "conditions": {
+        "logical": [
+          1280,
+          800
+        ],
+        "dpr": 2,
+        "textScale": 1
+      }
+    }
+  ],
+  "existingThemes": [
+    {
+      "name": "liquid-dark.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "4c819850afa30528a9d9aebd2fae24cba3e26a290c625f6f278ae8e90d39f007",
+      "afterSha256": "4c819850afa30528a9d9aebd2fae24cba3e26a290c625f6f278ae8e90d39f007"
+    },
+    {
+      "name": "liquid-light.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "c89ace7cbf4ccd02b7e35b700d3915f8724d3f0b0dcf5ef707cb8d4333dade60",
+      "afterSha256": "c89ace7cbf4ccd02b7e35b700d3915f8724d3f0b0dcf5ef707cb8d4333dade60"
+    },
+    {
+      "name": "modernEditorial-dark.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "bde48f48bdcb3777f09fae1384284c3bc8dda79c0f9c75737ca9fa38b9929c71",
+      "afterSha256": "bde48f48bdcb3777f09fae1384284c3bc8dda79c0f9c75737ca9fa38b9929c71"
+    },
+    {
+      "name": "modernEditorial-light.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "919ee26250829619d9079570d84d9027a40cfd73f4878a8a1aa722be84cd9196",
+      "afterSha256": "919ee26250829619d9079570d84d9027a40cfd73f4878a8a1aa722be84cd9196"
+    },
+    {
+      "name": "precisionLibrary-dark.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "abf4ef881ca5a947c84896b80ecd334cc187a8397fa96b9485a171fe9d2514ae",
+      "afterSha256": "abf4ef881ca5a947c84896b80ecd334cc187a8397fa96b9485a171fe9d2514ae"
+    },
+    {
+      "name": "precisionLibrary-light.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "32066d23b3074dfd593fc67ef77cdb5c58cef8c3dccafeb5f637b8048fa8add5",
+      "afterSha256": "32066d23b3074dfd593fc67ef77cdb5c58cef8c3dccafeb5f637b8048fa8add5"
+    },
+    {
+      "name": "quietLibrary-dark.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "989b4d5d2f271ad9357d663621e5d6ffd3665936cd51433e0770bbd9d6cb62e4",
+      "afterSha256": "989b4d5d2f271ad9357d663621e5d6ffd3665936cd51433e0770bbd9d6cb62e4"
+    },
+    {
+      "name": "quietLibrary-light.png",
+      "dimensions": [
+        2560,
+        1600
+      ],
+      "changedPixels": 0,
+      "beforeSha256": "76f7fc180c19e887f7a245133606ff853bb73a301b016a682691cfc665cff90a",
+      "afterSha256": "76f7fc180c19e887f7a245133606ff853bb73a301b016a682691cfc665cff90a"
+    }
+  ],
+  "v1VisualSource": [
+    {
+      "file": "lib/ui/theme/liquid_study_backdrop.dart",
+      "identicalToV1": true
+    },
+    {
+      "file": "lib/ui/theme/liquid_study_material.dart",
+      "identicalToV1": true
+    },
+    {
+      "file": "lib/ui/theme/app_theme.dart",
+      "allV1ColorGettersIdentical": true,
+      "getterCount": 16
+    }
+  ],
+  "intentionalBusinessDifferences": [
+    "演示筛选改为现有全部/本地/分组入口；保留全部原分组",
+    "排序连接现有四种排序；100%书卡起点保持，文字缩放时行高增长",
+    "本地书卡使用真实阅读进度；样板页脚改为主菜单，并连接现有导入",
+    "多选行保留批量分组/删除；所有阅读和右键操作沿用原链路"
+  ]
+}

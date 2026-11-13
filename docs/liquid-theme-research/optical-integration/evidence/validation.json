@@ -1,0 +1,78 @@
+{
+  "version": "1.0.99+195",
+  "targetedLegacy": 57,
+  "newIntegrationTests": 10,
+  "fullTests": {
+    "passed": 1588,
+    "skipped": 21,
+    "failed": 0,
+    "log": "build/liquid-integration/evidence/full-test.log"
+  },
+  "strictAnalysis": {
+    "issues": 0,
+    "scope": "lib + tool/liquid_integration + optical_integration_test.dart",
+    "log": "build/liquid-integration/evidence/analyze.log"
+  },
+  "render": {
+    "passed": true,
+    "productionComponentImages": 18,
+    "frozenLegacyImages": 8,
+    "nativeImages": 5
+  },
+  "nativePersistence": {
+    "save": true,
+    "restoreInNewProcess": true,
+    "readerFieldsChecked": 24,
+    "desktopInputVerified": false,
+    "limitation": "Desktop activation failed; first exploratory process stopped; later verification used production Provider APIs and original close guard."
+  },
+  "builds": {
+    "production": {
+      "path": "build/windows/x64/runner/Release/legado_windows.exe",
+      "fileVersion": "1.0.99+195",
+      "productVersion": "1.0.99+195",
+      "sha256": "a981fae6b6cc026d307ccd94181b2d46cc22e3f48e81a0e7de2299f6491e6973",
+      "target": "lib/main.dart",
+      "appSoPath": "build/windows/x64/runner/Release/data/app.so",
+      "appSoSha256": "d9ef72dfc3ce4da3d9c2b8e2978c0c0e4fea1cda8a361ddc9e552377ac68cfee"
+    },
+    "isolatedNative": {
+      "path": "build/liquid-integration/native-release/legado_windows.exe",
+      "fileVersion": "1.0.99+195",
+      "productVersion": "1.0.99+195",
+      "sha256": "a981fae6b6cc026d307ccd94181b2d46cc22e3f48e81a0e7de2299f6491e6973",
+      "target": "tool/liquid_integration/native_main.dart",
+      "appSoPath": "build/liquid-integration/native-release/data/app.so",
+      "appSoSha256": "ac088091252e0be8ccdc524d4c705bdc3418a06b4d80fbd67e028bf54052c527"
+    }
+  },
+  "preflight": {
+    "mainBranch": "feat/liquid-v4-waterline",
+    "mainHead": "0e7f6a14",
+    "integrationStart": "8b74b10b",
+    "v1": "fff580ed",
+    "v2": "20e4159a",
+    "handoffPush": "8b74b10b synced normally after original hook passed",
+    "perf": "Original LOCALAPPDATA/Dart/perf server.shutdown errno1920 persists; only per-process cache isolation used; original files untouched."
+  },
+  "protectedFiles": 501,
+  "productAreasUnmodified": [
+    "lib/ui/reader",
+    "lib/providers",
+    "lib/model",
+    "lib/data",
+    "windows"
+  ],
+  "failedIterationLogs": [
+    "initial-targeted.log",
+    "integration-tests.log",
+    "integration-and-render.log"
+  ],
+  "logSha256": {
+    "full-test.log": "3a345eec1caca1a0e7377ab41bd3c1be25add2c97bb7481caf06a87f9e07d6d4",
+    "analyze.log": "fe73540332ffe66b04794d2eb7073d4953fb3e52ef514ccd1635b3e0b43e36d3",
+    "production-build.log": "11c363aa456bb59ddce2da366ab964dc3436801e84e4d5574f51aac3d6c94fa2",
+    "native-build.log": "574715bb7a502230d1de15a5b651e6744098960a5552098b65f0bb97e0bbd36a",
+    "render-and-functional-final.log": "90cbacda915d38a87060b75cb61b1bbab233517707392ffd355d7bb2f7e72495"
+  }
+}

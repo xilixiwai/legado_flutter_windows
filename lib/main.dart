@@ -48,6 +48,8 @@ import 'ui/privacy/privacy_mode_dialog.dart';
 import 'ui/theme/app_icons.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/theme/liquid_backdrop.dart';
+import 'ui/theme/liquid_study_backdrop.dart';
+import 'ui/theme/optical_chrome.dart';
 import 'utils/logger.dart';
 import 'utils/close_diagnostics.dart';
 import 'utils/window_utils.dart';
@@ -183,7 +185,7 @@ class PrivacySessionRoot extends StatefulWidget {
   final AppDatabase Function(bool isPrivate)? databaseFactoryForTesting;
   final TempProgressManager Function(bool isPrivate)? progressFactoryForTesting;
   final Widget Function(AppDatabase, TempProgressManager)?
-      dataScopeBuilderForTesting;
+  dataScopeBuilderForTesting;
 
   @override
   State<PrivacySessionRoot> createState() => _PrivacySessionRootState();
@@ -272,8 +274,9 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       await _tempProgress.persistNow();
       if (!mounted || revision != _switchRevision) return;
       final nextDatabase = usePrivateDatabase
-          ? (_privateDatabase ??= widget.databaseFactoryForTesting?.call(true) ??
-              AppDatabase.atPath(PathUtils.privateDbPath))
+          ? (_privateDatabase ??=
+                widget.databaseFactoryForTesting?.call(true) ??
+                AppDatabase.atPath(PathUtils.privateDbPath))
           : (_publicDatabase ??= AppDatabase());
       if (usePrivateDatabase) {
         // AppDatabase 走 LazyDatabase，构造时不碰磁盘；不在这里探一次，损坏或
@@ -304,7 +307,8 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       if (!mounted || revision != _switchRevision) return;
       // 没有提交过目标作用域，无需回写路径或清空进度。已锁定时不得
       // 重新展示旧私密页面；启动读取失败也保持阻挡，明确提示重试。
-      final mustBlock = !_progressReady ||
+      final mustBlock =
+          !_progressReady ||
           (_usingPrivateDatabase && !widget.privacyMode.isPrivateMode);
       setState(() {
         _isSwitchingDatabase = mustBlock;
@@ -320,9 +324,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
       // 提示推到下一帧：此刻页面树刚脱离「切库中」，ScaffoldMessenger 才挂载。
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _appScaffoldMessengerKey.currentState?.showSnackBar(
-          SnackBar(
-            content: Text('切换资料库失败，原进度已保留：${_describeError(error)}'),
-          ),
+          SnackBar(content: Text('切换资料库失败，原进度已保留：${_describeError(error)}')),
         );
       });
     }
@@ -403,12 +405,15 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
                 error: _switchError,
                 onRetry: _handlePrivacyModeChanged,
               )
-            : widget.dataScopeBuilderForTesting?.call(_database, _tempProgress) ??
-                AppDataScope(
-                  key: ValueKey('database-private-$_usingPrivateDatabase'),
-                  database: _database,
-                  tempProgress: _tempProgress,
-                ),
+            : widget.dataScopeBuilderForTesting?.call(
+                    _database,
+                    _tempProgress,
+                  ) ??
+                  AppDataScope(
+                    key: ValueKey('database-private-$_usingPrivateDatabase'),
+                    database: _database,
+                    tempProgress: _tempProgress,
+                  ),
       ),
     );
   }
@@ -465,7 +470,8 @@ class AppDataScope extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ChapterProvider(database)),
         ChangeNotifierProvider(create: (_) => BookDetailProvider(database)),
         ChangeNotifierProvider(
-          create: (_) => BookshelfProvider(database, tempProgress: tempProgress),
+          create: (_) =>
+              BookshelfProvider(database, tempProgress: tempProgress),
         ),
         ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(database)),
         ChangeNotifierProvider(create: (_) => BookmarkProvider(database)),
@@ -530,6 +536,8 @@ class MainPage extends StatefulWidget {
 
 class _MainPageState extends State<MainPage> {
   int _currentIndex = 0;
+  final _indexedPagesKey = GlobalKey();
+  final _bookshelfKey = GlobalKey();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _searchController = TextEditingController();
 
@@ -559,15 +567,18 @@ class _MainPageState extends State<MainPage> {
       (config) => config.appVisualProfile == AppVisualProfile.liquid,
     );
 
+    final isOptical = Theme.of(context).extension<LiquidStudyColors>() != null;
     return LayoutBuilder(
       builder: (context, constraints) {
         final useNavigationRail =
+            isOptical ||
             constraints.maxWidth >= AppTheme.navigationRailBreakpoint;
         final layout = AppTheme.layoutOf(context);
         final extendNavigationRail =
             constraints.maxWidth >= AppTheme.extendedNavigationRailBreakpoint &&
             !layout.dense;
         final pages = IndexedStack(
+          key: _indexedPagesKey,
           index: _currentIndex,
           children: _buildIndexedPages(
             useNavigationRail: useNavigationRail,
@@ -575,86 +586,100 @@ class _MainPageState extends State<MainPage> {
           ),
         );
         return CustomPaint(
-          painter: isLiquid
+          painter: isOptical
+              ? LiquidStudyBackdropPainter(LiquidStudyColors.of(context))
+              : isLiquid
               ? LiquidBackdropPainter(Theme.of(context).brightness)
               : null,
           child: Scaffold(
-          backgroundColor: isLiquid ? Colors.transparent : null,
-          key: _scaffoldKey,
-          body: useNavigationRail
-              ? Row(
-                  children: [
-                    NavigationRail(
+            backgroundColor: isLiquid || isOptical ? Colors.transparent : null,
+            key: _scaffoldKey,
+            body: isOptical
+                ? OpticalFrame(
+                    navigation: OpticalNavigation(
+                      compact: constraints.maxWidth < 1100,
                       selectedIndex: _currentIndex,
-                      extended: extendNavigationRail,
-                      minExtendedWidth: layout.navigationWidth,
-                      leading: _buildMainMenuLeading(
-                        extended: extendNavigationRail,
-                        layout: layout,
-                      ),
                       onDestinationSelected: _selectMainPage,
-                      destinations: const [
-                        NavigationRailDestination(
-                          icon: Icon(AppIcons.library),
-                          label: Text('书架'),
+                      onOpenMenu: _openMainMenu,
+                      onImport: _showImportDialog,
+                      footerLabel: isPrivateMode ? '主菜单 · 隐私模式' : '主菜单',
+                    ),
+                    child: pages,
+                  )
+                : useNavigationRail
+                ? Row(
+                    children: [
+                      NavigationRail(
+                        selectedIndex: _currentIndex,
+                        extended: extendNavigationRail,
+                        minExtendedWidth: layout.navigationWidth,
+                        leading: _buildMainMenuLeading(
+                          extended: extendNavigationRail,
+                          layout: layout,
                         ),
-                        NavigationRailDestination(
-                          icon: Icon(AppIcons.discover),
-                          label: Text('发现'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Icon(AppIcons.sources),
-                          label: Text('书源'),
-                        ),
-                        NavigationRailDestination(
-                          icon: Icon(AppIcons.subscriptions),
-                          label: Text('订阅'),
-                        ),
-                      ],
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: pages),
-                  ],
-                )
-              : pages,
-          bottomNavigationBar: useNavigationRail
-              ? null
-              : NavigationBar(
-                  selectedIndex: _currentIndex,
-                  onDestinationSelected: _selectMainPage,
-                  // 标签常驻显示，悬停不再叠加黑色 Tooltip 遮挡书架内容。
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(AppIcons.library),
-                      label: '书架',
-                      tooltip: '',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(AppIcons.discover),
-                      label: '发现',
-                      tooltip: '',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(AppIcons.sources),
-                      label: '书源',
-                      tooltip: '',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(AppIcons.subscriptions),
-                      label: '订阅',
-                      tooltip: '',
-                    ),
-                  ],
-                ),
-          // 抽屉抽成独立 Widget：Scaffold 关着抽屉时不会挂载它的 Element，
-          // 但只要 build 方法里现场拼装，那 20 多个 ListTile 的 Widget 对象
-          // 每次 MainPage 重建（搜索框输入、隐私模式通知、切页）都要重新分配。
-          drawer: _MainDrawer(
-            currentIndex: _currentIndex,
-            onSelectPage: _selectMainPage,
-            onShowAbout: _showAboutDialog,
-            onOpenPrivacyMode: _openPrivacyMode,
-          ),
+                        onDestinationSelected: _selectMainPage,
+                        destinations: const [
+                          NavigationRailDestination(
+                            icon: Icon(AppIcons.library),
+                            label: Text('书架'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(AppIcons.discover),
+                            label: Text('发现'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(AppIcons.sources),
+                            label: Text('书源'),
+                          ),
+                          NavigationRailDestination(
+                            icon: Icon(AppIcons.subscriptions),
+                            label: Text('订阅'),
+                          ),
+                        ],
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: pages),
+                    ],
+                  )
+                : pages,
+            bottomNavigationBar: useNavigationRail
+                ? null
+                : NavigationBar(
+                    selectedIndex: _currentIndex,
+                    onDestinationSelected: _selectMainPage,
+                    // 标签常驻显示，悬停不再叠加黑色 Tooltip 遮挡书架内容。
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(AppIcons.library),
+                        label: '书架',
+                        tooltip: '',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(AppIcons.discover),
+                        label: '发现',
+                        tooltip: '',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(AppIcons.sources),
+                        label: '书源',
+                        tooltip: '',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(AppIcons.subscriptions),
+                        label: '订阅',
+                        tooltip: '',
+                      ),
+                    ],
+                  ),
+            // 抽屉抽成独立 Widget：Scaffold 关着抽屉时不会挂载它的 Element，
+            // 但只要 build 方法里现场拼装，那 20 多个 ListTile 的 Widget 对象
+            // 每次 MainPage 重建（搜索框输入、隐私模式通知、切页）都要重新分配。
+            drawer: _MainDrawer(
+              currentIndex: _currentIndex,
+              onSelectPage: _selectMainPage,
+              onShowAbout: _showAboutDialog,
+              onOpenPrivacyMode: _openPrivacyMode,
+            ),
           ),
         );
       },
@@ -700,6 +725,7 @@ class _MainPageState extends State<MainPage> {
     required bool useNavigationRail,
     required bool isPrivateMode,
   }) {
+    if (Theme.of(context).extension<LiquidStudyColors>() != null) return child;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -816,7 +842,10 @@ class _MainPageState extends State<MainPage> {
       );
     }
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: layout.pagePadding, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: layout.pagePadding,
+        vertical: 8,
+      ),
       child: field,
     );
   }
@@ -921,7 +950,10 @@ class _MainPageState extends State<MainPage> {
         onOpenMainMenu: _openMainMenu,
         showMainMenuButton: showMainMenuButton,
       ),
-      _ => const BookshelfPage(),
+      _ => BookshelfPage(
+        key: _bookshelfKey,
+        searchController: _searchController,
+      ),
     };
     _pageCache[index] = page;
     return page;

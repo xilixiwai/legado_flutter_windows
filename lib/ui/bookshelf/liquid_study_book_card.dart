@@ -28,10 +28,15 @@ class LiquidStudyBookCard extends StatefulWidget {
     this.selectionMode = false,
     required this.onTap,
     required this.onSelect,
+    this.coverWidget,
+    this.onSecondaryTap,
+    this.onLongPress,
   });
   final LiquidStudyItem item;
   final bool selected, selectionMode;
   final VoidCallback onTap, onSelect;
+  final Widget? coverWidget;
+  final VoidCallback? onSecondaryTap, onLongPress;
 
   @override
   State<LiquidStudyBookCard> createState() => _LiquidStudyBookCardState();
@@ -65,8 +70,8 @@ class _LiquidStudyBookCardState extends State<LiquidStudyBookCard> {
               onHover: (value) => setState(() => _hovered = value),
               onFocusChange: (value) => setState(() => _focused = value),
               onTap: widget.selectionMode ? widget.onSelect : widget.onTap,
-              onLongPress: widget.onSelect,
-              onSecondaryTap: widget.onSelect,
+              onLongPress: widget.onLongPress ?? widget.onSelect,
+              onSecondaryTap: widget.onSecondaryTap ?? widget.onSelect,
               child: Padding(
                 padding: const EdgeInsets.all(inset),
                 child: Column(
@@ -80,10 +85,12 @@ class _LiquidStudyBookCardState extends State<LiquidStudyBookCard> {
                             borderRadius: BorderRadius.circular(
                               LiquidStudyLayout.coverRadius,
                             ),
-                            child: LiquidStudyCover(
-                              key: ValueKey('study-cover-${book.bookUrl}'),
-                              item: widget.item,
-                            ),
+                            child:
+                                widget.coverWidget ??
+                                LiquidStudyCover(
+                                  key: ValueKey('study-cover-${book.bookUrl}'),
+                                  item: widget.item,
+                                ),
                           ),
                           if (widget.selectionMode || widget.selected)
                             Positioned(

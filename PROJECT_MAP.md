@@ -60,6 +60,7 @@ lib/
 ├── model/                       # 业务逻辑层
 │   ├── local_book/              # 本地书籍处理
 │   │   ├── epub_parser.dart     # EPUB 解析器
+│   │   ├── epub_open_worker.dart # EPUB 首开 worker（阶段化构建 isolate）
 │   │   ├── txt_parser.dart      # TXT 解析器
 │   │   └── local_book_import_service.dart # 本地书籍导入
 │   ├── book_chapter_list.dart   # 章节目录获取服务

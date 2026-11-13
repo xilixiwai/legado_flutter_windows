@@ -1,6 +1,7 @@
 import '../../utils/close_diagnostics.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -22,6 +23,7 @@ import '../../model/book_chapter_list.dart';
 import '../../model/local_book/local_book_reader_service.dart';
 import '../../model/local_book/txt_parser.dart';
 import '../../model/local_book/epub_parser.dart';
+import '../../model/local_book/epub_open_worker.dart';
 import '../../model/local_book/epub_content_marker.dart';
 import '../../utils/path_utils.dart';
 import '../../config/app_constants.dart';
@@ -139,6 +141,16 @@ class _BoundaryPreview {
   const _BoundaryPreview({required this.content, required this.pages});
 }
 
+// args: filePath, projectRoot, privateStorage.
+// EPUB 打开 worker 失败后的一次性整书回退构建：在独立 isolate 完成
+// `EpubParser.parse`（含缓存提交），主 isolate 只等待结果，不做全书转换。
+Future<void> _epubFullBuildInIsolate(List<Object?> args) async {
+  PathUtils.init(projectRoot: args[1] as String);
+  PathUtils.usePrivateStorage(args[2] as bool);
+  final filePath = args[0] as String;
+  await EpubParser().parse(File(filePath));
+}
+
 // args: bookUrl, extraPatterns, projectRoot, privateStorage.
 Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
   PathUtils.init(projectRoot: args[2] as String);
@@ -148,37 +160,6 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
   final extraPatterns = (args[1] as List<dynamic>).cast<String>();
   final filePath = bookUrl.replaceFirst(AppConstants.localScheme, '');
   final file = File(filePath);
-
-  if (filePath.toLowerCase().endsWith('.epub')) {
-    final result = await EpubParser().parse(file);
-    final chapters = result.chapters
-        .map(
-          (c) => ChapterInfo(
-            title: c.title,
-            startByte: c.startIndex,
-            endByte: c.endIndex,
-            isVolume: c.isVolume,
-            level: c.level,
-            parentId: c.parentId,
-          ),
-        )
-        .toList();
-    if (chapters.isEmpty) {
-      throw StateError('EPUB 未包含可阅读章节');
-    }
-
-    final cachedContent = result.fullContent;
-    final firstChapter = chapters.first;
-    var previewEnd = firstChapter.endByte;
-    final maxPreviewEnd = firstChapter.startByte + 102400;
-    if (previewEnd > maxPreviewEnd) previewEnd = maxPreviewEnd;
-    final preview = cachedContent.substring(
-      firstChapter.startByte,
-      previewEnd > cachedContent.length ? cachedContent.length : previewEnd,
-    );
-
-    return _QuickInitResult(chapters, preview, TextEncodingType.utf8);
-  }
 
   final fileSize = await file.length();
 
@@ -281,6 +262,24 @@ class _ReadPageState extends State<ReadPage> {
   String? _webServiceServer;
   WebServiceReaderService? _webServiceReader;
   int _lastPreloadIndex = -1; // 上次触发预加载的章节索引，避免重复触发
+
+  // ═══ EPUB 阶段化打开构建（worker isolate）═══
+  //   首开时 worker 先转换目标章供首屏显示，再在后台按 spine 顺序完成整书
+  //   转换与缓存提交。构建期间读章经 worker 按需取文本；完成后统一刷新
+  //   正式章节目录。退出阅读页不打断 worker（让它完成缓存提交后自退），
+  //   消息监听持续到构建结束才关闭。
+  Isolate? _epubBuildIsolate;
+  ReceivePort? _epubBuildPort;
+  SendPort? _epubWorkerControlPort;
+  Completer<void>? _epubBuildDoneCompleter;
+  Future<void>? _epubBuildDone;
+  final Map<int, Completer<String>> _epubChapterRequests = {};
+  bool _epubBuildActive = false;
+  int _epubBuildGeneration = 0;
+
+  /// 由 `_startEpubOpenWorker` 注入的会话收尾（注销注册表、结束 done
+  /// future、清理端口），供完成/失败处理器调用。
+  void Function()? _epubBuildFinish;
 
   // ═══════════════════════════════════════════════════════════
   // 核心状态变量 (Core States)
@@ -901,6 +900,15 @@ class _ReadPageState extends State<ReadPage> {
       }
 
       if (_chapters.isEmpty) {
+        if (isLocalEpub) {
+          // EPUB 首开：worker 阶段化构建。首屏只准备恢复进度指向的目标章，
+          // 整书在后台继续转换并提交缓存；期间章节偏移为占位值，读章经
+          // worker 按需取文本，完成回调统一刷新正式目录（见
+          // _openEpubWithBuildWorker / _handleEpubBuildCompleted）。
+          await _openEpubWithBuildWorker();
+          return;
+        }
+
         // 加载按书章节正则规则
         final ruleDao = BookTocRuleDao(db);
         // 内置规则文本收紧后，把仍与旧文本一致的规则副本升级到新文本
@@ -957,11 +965,6 @@ class _ReadPageState extends State<ReadPage> {
           LogHelper.debug('[Reader] 首章 startByte: ${_chapters[0].startByte}');
         }
         _readerService.detectedEncoding = result.encoding;
-        if (isLocalEpub) {
-          // EPUB 快速初始化已经完成正式解析，立即持久化 spine 目录，
-          // 下次打开无需再次解压，也避免回到 TXT 的二进制扫描路径。
-          await _readerService.saveChaptersToDb(widget.book.bookUrl, _chapters);
-        }
         if (widget.book.charset == null || widget.book.charset!.isEmpty) {
           final bookDao = BookDao(db);
           final charsetName = result.encoding == TextEncodingType.utf8
@@ -978,9 +981,8 @@ class _ReadPageState extends State<ReadPage> {
           await bookDao.updateBookCharset(widget.book.bookUrl, charsetName);
           _currentCharset = charsetName;
         }
-        // EPUB 在快速初始化阶段已经按 spine 完成解析并写入缓存；
-        // 再按 TXT 规则后台扫描会把 ZIP 二进制误判为章节，也会重复解压。
-        _needsBackgroundScan = _chapters.isNotEmpty && !isLocalEpub;
+        // 快速初始化完成后仍需按 TXT 规则后台扫描补全章节。
+        _needsBackgroundScan = _chapters.isNotEmpty;
 
         // 记录快速扫描内容的起始偏移，用于后续匹配
         _quickScanStartByte = _chapters.isNotEmpty ? _chapters[0].startByte : 0;
@@ -1091,6 +1093,287 @@ class _ReadPageState extends State<ReadPage> {
       return '本地 EPUB 文件已移动或删除\n请重新选择文件导入';
     }
     return '无法加载章节内容';
+  }
+
+  // ═════════════════════════════════════════════════════════════
+  // EPUB 阶段化打开构建（worker isolate）
+  // ═════════════════════════════════════════════════════════════
+
+  /// EPUB 首开入口：worker 先准备恢复进度指向的目标章，首屏立即可读；
+  /// 整书在后台继续按 spine 顺序转换并提交完整缓存。
+  Future<void> _openEpubWithBuildWorker() async {
+    final opened = await CloseDiagnostics.observe(
+      'epub_open_worker',
+      _startEpubOpenWorker(),
+    );
+    if (!mounted) return;
+
+    _chapters = opened.chapters
+        .map(
+          (record) => ChapterInfo(
+            title: record.title,
+            startByte: record.startIndex,
+            endByte: record.endIndex,
+            isVolume: record.isVolume,
+            level: record.level,
+            parentId: record.parentId,
+          ),
+        )
+        .toList();
+    _readerService.detectedEncoding = TextEncodingType.utf8;
+    if (widget.book.charset == null || widget.book.charset!.isEmpty) {
+      final bookDao = BookDao(_db);
+      await bookDao.updateBookCharset(widget.book.bookUrl, 'UTF-8');
+      _currentCharset = 'UTF-8';
+    }
+    // EPUB 不走 TXT 规则后台扫描；目录结构来自 spine/TOC。
+    _needsBackgroundScan = false;
+    _quickScanStartByte = 0;
+
+    if (!mounted) return;
+    final size = MediaQuery.of(context).size;
+    _lastPageWidth = size.width;
+    _lastPageHeight = size.height;
+    _pageProvider = page.PageProvider(
+      config: _config,
+      pageWidth: size.width,
+      pageHeight: size.height,
+    );
+
+    if (opened.offsetsFinal) {
+      // spine 兜底书：worker 已完成旧整体解析并提交缓存（opened 处理器
+      // 已落库并结束构建会话），走常规读取路径显示目标章。
+      LogHelper.info('[Reader] EPUB spine 兜底解析完成，加载目标章');
+      setState(() {
+        _isLoading = false;
+      });
+      await _loadChapterContent();
+      return;
+    }
+
+    // TOC 快路径：目标章文本已就绪。修复既有首屏错位问题——显示
+    // 恢复进度指向的章节而不是固定第一章。
+    final targetIndex = opened.targetChapterIndex.clamp(
+      0,
+      _chapters.length - 1,
+    );
+    _currentChapterIndex = targetIndex;
+    await _loadEpubInlineImages(opened.previewText!);
+    if (!mounted) return;
+    final pages = _pageProvider.paginate(
+      content: opened.previewText!,
+      chapterIndex: targetIndex,
+      chapterTitle: _chapters[targetIndex].title,
+    );
+    if (mounted) {
+      setState(() {
+        _pages = pages;
+        _isLoading = false;
+      });
+    }
+    LogHelper.info(
+      '[Reader] EPUB 首屏就绪: 章节=$targetIndex, '
+      '整书后台构建中 (${_chapters.length} 章)',
+    );
+  }
+
+  /// 启动 worker isolate 并等待首屏消息。失败抛出，由 `_initReader`
+  /// 的既有错误界面兜底。
+  Future<EpubOpenedMessage> _startEpubOpenWorker() async {
+    final generation = ++_epubBuildGeneration;
+    final completer = Completer<EpubOpenedMessage>();
+    final doneCompleter = Completer<void>();
+    _epubBuildDoneCompleter = doneCompleter;
+    _epubBuildDone = doneCompleter.future;
+    EpubParser.registerExternalBuild(widget.book.bookUrl, doneCompleter.future);
+
+    final replyPort = ReceivePort();
+    final exitPort = ReceivePort();
+    _epubBuildPort = replyPort;
+    final request = EpubOpenRequest(
+      replyPort: replyPort.sendPort,
+      bookUrl: widget.book.bookUrl,
+      filePath: widget.book.bookUrl.replaceFirst(AppConstants.localScheme, ''),
+      projectRoot: PathUtils.projectRoot,
+      privateStorage: PathUtils.isUsingPrivateStorage,
+      targetChapterIndex: _currentChapterIndex,
+    );
+    try {
+      _epubBuildIsolate = await Isolate.spawn(
+        epubOpenWorkerMain,
+        request,
+        onExit: exitPort.sendPort,
+        errorsAreFatal: true,
+      );
+    } catch (e, stackTrace) {
+      exitPort.close();
+      replyPort.close();
+      EpubParser.unregisterExternalBuild(
+        widget.book.bookUrl,
+        doneCompleter.future,
+      );
+      LogHelper.error('[Reader] EPUB worker 启动失败', error: e, stackTrace: stackTrace);
+      rethrow;
+    }
+
+    bool finished = false;
+    void finishBuild() {
+      if (finished) return;
+      finished = true;
+      EpubParser.unregisterExternalBuild(
+        widget.book.bookUrl,
+        doneCompleter.future,
+      );
+      if (!doneCompleter.isCompleted) doneCompleter.complete();
+      _stopEpubBuildWorker();
+    }
+    _epubBuildFinish = finishBuild;
+
+    exitPort.listen((_) {
+      if (generation != _epubBuildGeneration) {
+        exitPort.close();
+        return;
+      }
+      // worker 退出：正常路径已完成消息处理；若构建未结束则视为异常死亡，
+      // 走失败回退（注册一次性 compute 构建，避免等待者在 UI isolate 重解析）。
+      if (!finished) {
+        _handleEpubBuildFailed('worker 提前退出');
+      } else {
+        exitPort.close();
+      }
+    });
+
+    replyPort.listen((message) {
+      if (generation != _epubBuildGeneration) return;
+      if (message is SendPort) {
+        _epubWorkerControlPort = message;
+        return;
+      }
+      if (message is EpubOpenedMessage) {
+        if (message.offsetsFinal) {
+          // spine 兜底：opened 即构建结束（缓存已在 worker 提交）。
+          _epubBuildActive = false;
+          if (!completer.isCompleted) completer.complete(message);
+          unawaited(_handleEpubBuildCompleted(message.chapters));
+        } else {
+          _epubBuildActive = true;
+          if (!completer.isCompleted) completer.complete(message);
+        }
+        return;
+      }
+      if (message is EpubChapterTextMessage) {
+        _epubChapterRequests.remove(message.chapterIndex)?.complete(message.text);
+        return;
+      }
+      if (message is EpubCompletedMessage) {
+        unawaited(_handleEpubBuildCompleted(message.chapters));
+        return;
+      }
+      if (message is EpubFailedMessage) {
+        _handleEpubBuildFailed(message.error);
+        return;
+      }
+    });
+
+    return completer.future;
+  }
+
+  /// 整书构建完成：先刷新正式章节目录与数据库，再释放等待者——
+  /// 顺序保证 ensureCache/搜索/脚注的等待者看到的是真实偏移。
+  Future<void> _handleEpubBuildCompleted(List<EpubChapterRecord> records) async {
+    final done = _epubBuildDoneCompleter;
+    final alreadyDone = done?.isCompleted ?? true;
+    final chapters = records
+        .map(
+          (record) => ChapterInfo(
+            title: record.title,
+            startByte: record.startIndex,
+            endByte: record.endIndex,
+            isVolume: record.isVolume,
+            level: record.level,
+            parentId: record.parentId,
+          ),
+        )
+        .toList();
+    if (!alreadyDone) {
+      try {
+        await _readerService.saveChaptersToDb(widget.book.bookUrl, chapters);
+      } catch (e) {
+        LogHelper.warning('[Reader] EPUB 章节目录落库失败', error: e);
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _chapters = chapters;
+      });
+    } else {
+      _chapters = chapters;
+    }
+    LogHelper.info('[Reader] EPUB 整书构建完成: ${chapters.length} 章');
+    if (!alreadyDone) {
+      _epubBuildFinish?.call();
+    }
+    _epubBuildActive = false;
+  }
+
+  /// 构建失败：注册一次性 compute 回退构建并释放当前等待者。
+  /// ensureCache 的等待循环会跟随新注册，不会落到 UI isolate 重解析。
+  void _handleEpubBuildFailed(String error) {
+    LogHelper.warning('[Reader] EPUB 后台构建失败: $error');
+    _epubBuildActive = false;
+    for (final pending in _epubChapterRequests.values) {
+      if (!pending.isCompleted) pending.completeError(StateError(error));
+    }
+    _epubChapterRequests.clear();
+    final filePath = widget.book.bookUrl.replaceFirst(
+      AppConstants.localScheme,
+      '',
+    );
+    final fallback = compute(_epubFullBuildInIsolate, [
+      filePath,
+      PathUtils.projectRoot,
+      PathUtils.isUsingPrivateStorage,
+    ]);
+    EpubParser.registerExternalBuild(widget.book.bookUrl, fallback);
+    _epubBuildFinish?.call();
+  }
+
+  /// 关闭消息端口并清理请求状态。worker 本身不 kill：正常路径已自行退出，
+  /// 提前退出路径也已结束；kill 仅在 isolate 异常存活时兜底。
+  void _stopEpubBuildWorker() {
+    _epubBuildActive = false;
+    _epubWorkerControlPort = null;
+    for (final pending in _epubChapterRequests.values) {
+      if (!pending.isCompleted) pending.completeError(StateError('构建已结束'));
+    }
+    _epubChapterRequests.clear();
+    _epubBuildPort?.close();
+    _epubBuildPort = null;
+    _epubBuildIsolate?.kill(priority: Isolate.immediate);
+    _epubBuildIsolate = null;
+  }
+
+  /// 构建期间向 worker 请求章节文本；构建不在进行中或请求失败返回 null，
+  /// 调用方回退常规读取路径。
+  Future<String?> _requestEpubBuildChapter(int chapterIndex) async {
+    final port = _epubWorkerControlPort;
+    if (!_epubBuildActive || port == null) return null;
+    final existing = _epubChapterRequests[chapterIndex];
+    if (existing != null) {
+      try {
+        return await existing.future;
+      } catch (_) {
+        return null;
+      }
+    }
+    final completer = Completer<String>();
+    _epubChapterRequests[chapterIndex] = completer;
+    port.send(['need', chapterIndex]);
+    try {
+      return await completer.future;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _backgroundScanChapters() async {
@@ -1632,11 +1915,22 @@ class _ReadPageState extends State<ReadPage> {
       } else {
         // 本地书籍：使用 LocalBookReaderService
         if (_currentChapterIndex < _chapters.length) {
-          content = await _readerService.readChapterContent(
-            widget.book,
-            _chapters[_currentChapterIndex],
-            encoding: encoding,
-          );
+          // EPUB 阶段化构建期间，正式缓存尚未提交：优先向 worker 按需
+          // 请求章文本；构建已结束或请求失败时回退常规读取路径。
+          if (_isLocalEpubBook) {
+            content = await _requestEpubBuildChapter(_currentChapterIndex) ??
+                await _readerService.readChapterContent(
+                  widget.book,
+                  _chapters[_currentChapterIndex],
+                  encoding: encoding,
+                );
+          } else {
+            content = await _readerService.readChapterContent(
+              widget.book,
+              _chapters[_currentChapterIndex],
+              encoding: encoding,
+            );
+          }
         } else {
           content = '';
         }
@@ -1969,6 +2263,17 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     if (chapterIndex >= 0 && chapterIndex < _chapters.length) {
+      // EPUB 阶段化构建期间与正文路径同样经 worker 取章文本（边界预览、
+      // 字数预载共用此入口），避免读到占位偏移。
+      if (_isLocalEpubBook) {
+        return await _requestEpubBuildChapter(chapterIndex) ??
+            _readerService.readChapterContent(
+              widget.book,
+              _chapters[chapterIndex],
+              encoding: _encodingFromCharset(_currentCharset),
+              silent: true,
+            );
+      }
       return _readerService.readChapterContent(
         widget.book,
         _chapters[chapterIndex],
@@ -3099,6 +3404,12 @@ class _ReadPageState extends State<ReadPage> {
       fragmentId,
       documentPath: targetPath,
     );
+    // 阶段化构建期间脚注/跨章引用依赖完整缓存与真实偏移：等待整书构建
+    // 完成（等待者被释放前 _chapters 已刷新为真实偏移），不返回误导结果。
+    if (_isLocalEpubBook && _epubBuildActive && _epubBuildDone != null) {
+      await _epubBuildDone;
+      if (!isSourceActive()) return;
+    }
     final targetChapterIndex = await _readerService.findEpubAnchorChapter(
       widget.book,
       _chapters,

@@ -261,7 +261,32 @@ Future<void> main() async {
           : log.contains('[字数预加载] 完成')
           ? 'completed'
           : 'observation budget exceeded';
-      row['fullTextCacheReadyByMs'] = row['firstPageMs'];
+
+      // 后台整书构建观测：worker 阶段化路径下首屏不代表缓存就绪。首次打开
+      // 后等待「缓存提交完成」（新旧路径统一在提交时输出）再进入下一次
+      // 打开，使第二次打开成为真正的缓存路径重开。
+      final budget = request['backgroundSeconds'] as int? ?? 120;
+      if (run == 0 &&
+          !log.contains('[EPUB] 缓存提交完成') &&
+          background.elapsed.inSeconds < budget) {
+        while (background.elapsed.inSeconds < budget) {
+          log = await recentLog();
+          if (log.contains('[EPUB] 缓存提交完成')) break;
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+      log = await recentLog();
+      final cacheCommitted = log.contains('[EPUB] 缓存提交完成');
+      row['fullBuildObserved'] = cacheCommitted;
+      row['fullTextCacheReadyByMs'] = cacheCommitted ? ms() : null;
+      final caches = Directory(
+        '$root${Platform.pathSeparator}book_cache',
+      );
+      if (caches.existsSync()) {
+        row['cacheFilePresent'] = caches.listSync().any(
+          (entity) => entity.path.endsWith('_epub.txt'),
+        );
+      }
       row['maxEventLoopGapMs'] = maxGap / 1000;
       timer.cancel();
       WidgetsBinding.instance.removeTimingsCallback(timings);

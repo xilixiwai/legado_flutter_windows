@@ -30,6 +30,45 @@ class EpubParser extends BookFileParser {
   static const int cacheVersion = 11;
   static final Map<String, Future<void>> _cacheBuilds = {};
 
+  /// 由外部 isolate（EPUB 打开 worker）执行的整书构建，键为 bookUrl。
+  /// ensureCache 在构建期间等待该 future，而不是在当前 isolate 重启全书解析。
+  static final Map<String, Future<void>> _externalBuilds = {};
+
+  /// 注册外部整书构建。同一 bookUrl 重复注册以后注册者为准。
+  static void registerExternalBuild(String bookUrl, Future<void> future) {
+    _externalBuilds[bookUrl] = future;
+  }
+
+  /// 注销外部整书构建。仅当仍指向同一 future 时移除，避免误删后注册的替代构建。
+  static void unregisterExternalBuild(String bookUrl, Future<void> future) {
+    if (identical(_externalBuilds[bookUrl], future)) {
+      _externalBuilds.remove(bookUrl);
+    }
+  }
+
+  /// 将一个章节按原有拼接规则写入全书缓冲，返回该章的 UTF-16 起止偏移。
+  ///
+  /// 整体 parse 与阶段化 worker 共用本方法，保证两条路径生成的
+  /// fullContent 与章节偏移逐字节一致。
+  static (int, int) appendChapterText(
+    StringBuffer buffer,
+    String title,
+    String content,
+  ) {
+    if (buffer.isNotEmpty) buffer.write('\n\n');
+    final startIndex = buffer.length;
+    final hasOriginalTitle = EpubParagraphMarker.hasLeadingTitle(
+      content,
+      title,
+    );
+    if (!hasOriginalTitle) buffer.write(title);
+    if (content.isNotEmpty) {
+      if (!hasOriginalTitle) buffer.write('\n\n');
+      buffer.write(content);
+    }
+    return (startIndex, buffer.length);
+  }
+
   @override
   List<String> get supportedExtensions => ['.epub'];
 
@@ -108,6 +147,10 @@ class EpubParser extends BookFileParser {
   /// 阅读器的正文读取、字数预加载和章节初始化可能同时触发这里。用书籍
   /// 地址合并同一轮构建，避免多个调用同时解压同一个 EPUB，造成重复 IO 或
   /// 互相覆盖半成品缓存。
+  ///
+  /// 若整书构建正在外部 isolate（EPUB 打开 worker）执行，这里等待该构建
+  /// 完成即可；外部构建失败时调用方可能注册替代构建（如一次性 compute
+  /// 回退），循环会跟随注册表直到缓存有效或没有外部构建可等。
   static Future<void> ensureCache(File file, String bookUrl) async {
     if (await isCacheValid(file, bookUrl)) return;
 
@@ -115,6 +158,15 @@ class EpubParser extends BookFileParser {
     if (pending != null) {
       await pending;
       return;
+    }
+
+    Future<void>? lastExternal;
+    while (true) {
+      final external = _externalBuilds[bookUrl];
+      if (external == null || identical(external, lastExternal)) break;
+      lastExternal = external;
+      await external;
+      if (await isCacheValid(file, bookUrl)) return;
     }
 
     final future = EpubParser().parse(file).then((_) {});
@@ -126,6 +178,48 @@ class EpubParser extends BookFileParser {
         _cacheBuilds.remove(bookUrl);
       }
     }
+  }
+
+  /// 提交正式缓存与 meta。
+  ///
+  /// 正文先写入 `<缓存>.building` 临时文件并落盘，再原子改名到正式路径，
+  /// 最后写 meta。这样任意时刻被取消或崩溃都不会留下"正式缓存存在但内容
+  /// 只写了一半"的文件：改名前的中断只会留下无 formal 路径的临时文件
+  /// （isCacheValid 为假，下次打开重建），改名后的正式文件必然是完整内容。
+  /// meta 永远最后写，保证"正式缓存存在即完整可用"的既有约定。
+  static Future<void> writeCacheFiles(
+    File sourceFile,
+    String bookUrl,
+    String fullContent, {
+    required int imageCount,
+  }) async {
+    final cachePath = PathUtils.getEpubCachePath(bookUrl);
+    final cacheFile = File(cachePath);
+    await cacheFile.parent.create(recursive: true);
+    final tempFile = File('$cachePath.building');
+    await tempFile.writeAsString(fullContent, flush: true);
+    try {
+      await tempFile.rename(cachePath);
+    } catch (_) {
+      // 个别平台/文件系统拒绝覆盖已存在目标：先移除旧缓存再改名。
+      // 此窗口内正式缓存缺失，isCacheValid 同样为假，不会误读。
+      if (await cacheFile.exists()) {
+        await cacheFile.delete();
+      }
+      await tempFile.rename(cachePath);
+    }
+
+    final stat = await sourceFile.stat();
+    await File(PathUtils.getEpubCacheMetaPath(bookUrl)).writeAsString(
+      jsonEncode({
+        'version': cacheVersion,
+        'sourceSize': stat.size,
+        'sourceModified': stat.modified.millisecondsSinceEpoch,
+        'imageCount': imageCount,
+      }),
+      flush: true,
+    );
+    LogHelper.info('[EPUB] 缓存提交完成: $cachePath (${fullContent.length} 字符)');
   }
 
   @override
@@ -148,18 +242,11 @@ class EpubParser extends BookFileParser {
     final buffer = StringBuffer();
     final localChapters = <LocalChapter>[];
     for (final chapter in chapters) {
-      if (buffer.isNotEmpty) buffer.write('\n\n');
-      final startIndex = buffer.length;
-      final hasOriginalTitle = EpubParagraphMarker.hasLeadingTitle(
-        chapter.content,
+      final (startIndex, endIndex) = appendChapterText(
+        buffer,
         chapter.title,
+        chapter.content,
       );
-      if (!hasOriginalTitle) buffer.write(chapter.title);
-      if (chapter.content.isNotEmpty) {
-        if (!hasOriginalTitle) buffer.write('\n\n');
-        buffer.write(chapter.content);
-      }
-      final endIndex = buffer.length;
       localChapters.add(
         LocalChapter(
           title: chapter.title,
@@ -173,24 +260,19 @@ class EpubParser extends BookFileParser {
     }
 
     final fullContent = buffer.toString();
-    final cachePath = PathUtils.getEpubCachePath(bookUrl);
-    final cacheFile = File(cachePath);
-    await cacheFile.parent.create(recursive: true);
-    await cacheFile.writeAsString(fullContent, flush: true);
-
-    final stat = await file.stat();
-    await File(PathUtils.getEpubCacheMetaPath(bookUrl)).writeAsString(
-      jsonEncode({
-        'version': cacheVersion,
-        'sourceSize': stat.size,
-        'sourceModified': stat.modified.millisecondsSinceEpoch,
-        'imageCount': images.length,
-      }),
-      flush: true,
+    await writeCacheFiles(
+      file,
+      bookUrl,
+      fullContent,
+      imageCount: images.length,
     );
-    LogHelper.info('[EPUB] 缓存文件已保存: $cachePath (${fullContent.length} 字符)');
+    LogHelper.info(
+      '[EPUB] 缓存文件已保存: ${PathUtils.getEpubCachePath(bookUrl)} '
+      '(${fullContent.length} 字符)',
+    );
 
     final metadata = package.metadata;
+    final stat = await file.stat();
     final book = Book(
       bookUrl: bookUrl,
       name: _nonEmpty(metadata.title) ?? _basenameWithoutExt(file.path),
@@ -562,31 +644,20 @@ class EpubParser extends BookFileParser {
     return chapters;
   }
 
-  String _extractTocContent(
-    Archive archive,
+  /// 计算一个 TOC 章节覆盖的文档范围（与原 `_extractTocContent` 的
+  /// addRange 序列完全一致）。纯几何计算，不读取文档内容，供旧路径与
+  /// 阶段化会话共用。
+  List<_ChapterRange> _planTocRanges(
     List<String> spinePaths,
     _TocEntry current,
     _TocEntry? next,
-    Map<String, _ExtractedImage> images,
-    _EpubDocuments documents,
   ) {
     final currentIndex = spinePaths.indexOf(current.path);
     final nextIndex = next == null ? -1 : spinePaths.indexOf(next.path);
-    final parts = <String>[];
+    final ranges = <_ChapterRange>[];
 
     void addRange(String path, String? startId, String? endId) {
-      final xhtml = _readArchiveText(archive, path);
-      if (xhtml == null) return;
-      final text = _htmlRangeToPlainText(
-        xhtml,
-        startId,
-        endId,
-        archive: archive,
-        documentPath: path,
-        images: images,
-        documents: documents,
-      );
-      if (text.isNotEmpty) parts.add(text);
+      ranges.add(_ChapterRange(path: path, startId: startId, endId: endId));
     }
 
     if (currentIndex < 0) {
@@ -595,12 +666,12 @@ class EpubParser extends BookFileParser {
         current.fragmentId,
         next?.path == current.path ? next?.fragmentId : null,
       );
-      return parts.join('\n\n');
+      return ranges;
     }
 
     if (next != null && nextIndex == currentIndex) {
       addRange(current.path, current.fragmentId, next.fragmentId);
-      return parts.join('\n\n');
+      return ranges;
     }
 
     addRange(current.path, current.fragmentId, null);
@@ -616,6 +687,35 @@ class EpubParser extends BookFileParser {
         next.fragmentId!.isNotEmpty) {
       addRange(next.path, null, next.fragmentId);
     }
+    return ranges;
+  }
+
+  String _extractTocContent(
+    Archive archive,
+    List<String> spinePaths,
+    _TocEntry current,
+    _TocEntry? next,
+    Map<String, _ExtractedImage> images,
+    _EpubDocuments documents,
+  ) {
+    final ranges = _planTocRanges(spinePaths, current, next);
+    final parts = <String>[];
+
+    for (final range in ranges) {
+      final xhtml = _readArchiveText(archive, range.path);
+      if (xhtml == null) continue;
+      final text = _htmlRangeToPlainText(
+        xhtml,
+        range.startId,
+        range.endId,
+        archive: archive,
+        documentPath: range.path,
+        images: images,
+        documents: documents,
+      );
+      if (text.isNotEmpty) parts.add(text);
+    }
+
     return parts.join('\n\n');
   }
 
@@ -1688,4 +1788,247 @@ class _OpfMetadata {
     this.tocItem,
     this.navItem,
   });
+}
+
+/// 一个 EPUB 章节的最终记录：标题、结构与全书缓存中的 UTF-16 起止偏移。
+/// 阶段化构建在首屏阶段用 -1 表示偏移尚未确定（拼接推进后才产生），
+/// 完整构建完成时统一替换为真实偏移。
+class EpubChapterRecord {
+  final String title;
+  final int startIndex;
+  final int endIndex;
+  final bool isVolume;
+  final int level;
+  final String? parentId;
+
+  const EpubChapterRecord({
+    required this.title,
+    required this.startIndex,
+    required this.endIndex,
+    this.isVolume = false,
+    this.level = 1,
+    this.parentId,
+  });
+}
+
+/// 单章覆盖的文档范围（对应旧 `_extractTocContent` 的 addRange 序列）。
+class _ChapterRange {
+  final String path;
+  final String? startId;
+  final String? endId;
+
+  const _ChapterRange({required this.path, this.startId, this.endId});
+}
+
+class _PlannedChapter {
+  final String title;
+  final bool isVolume;
+  final int level;
+  final String? parentId;
+  final List<_ChapterRange> ranges;
+
+  /// TOC 前置章节（扉页/序言）在计划阶段就地转换的结果，避免
+  /// 章节列表的空章节归属在首屏后发生变化。
+  final String? preConverted;
+
+  const _PlannedChapter({
+    required this.title,
+    required this.ranges,
+    this.isVolume = false,
+    this.level = 1,
+    this.parentId,
+    this.preConverted,
+  });
+}
+
+/// 阶段化 EPUB 解析会话：一次 ZIP 打包上下文，按章转换、按原 spine 顺序
+/// 拼接，最终提交与旧 `parse()` 逐字节一致的完整缓存。
+///
+/// 仅支持带 TOC（nav/NCX）的书：TOC 章节无条件入列，章节列表在计划阶段
+/// 即确定；spine 兜底书的章节列表依赖逐篇转换结果（空篇跳过），保持旧路径。
+class EpubParseSession {
+  final File file;
+  final String bookUrl;
+  final EpubParser _parser;
+  final _EpubPackage _package;
+  final _EpubDocuments _documents;
+  final List<_PlannedChapter> _planned = [];
+  final Map<String, _ExtractedImage> _images = {};
+
+  EpubParseSession._(
+    this.file,
+    this.bookUrl,
+    this._parser,
+    this._package,
+    this._documents,
+  );
+
+  /// 打开会话并建立章节计划（标题与结构，不含正文转换）。
+  ///
+  /// 没有 TOC 的书返回 null，调用方沿用旧整体解析；ZIP/OPF 损坏抛出与
+  /// 旧 parse 相同的异常。
+  static Future<EpubParseSession?> open(File file, String bookUrl) async {
+    final parser = EpubParser();
+    final package = await parser._openPackage(file);
+    final documents = _EpubDocuments(package.archive);
+    final tocEntries = parser._parseTableOfContents(package);
+    if (tocEntries.isEmpty) return null;
+
+    final session = EpubParseSession._(file, bookUrl, parser, package, documents);
+    final spinePaths = package.metadata.spineItems
+        .map((item) => item.path)
+        .toList();
+    final firstTocIndex = spinePaths.indexOf(tocEntries.first.path);
+
+    // 与 _buildChaptersFromToc 一致：正式目录之前的扉页、序言等可读内容
+    // 在计划阶段就地转换（数量少、篇幅小），章节列表从一开始就与最终一致。
+    if (firstTocIndex > 0) {
+      for (var i = 0; i < firstTocIndex; i++) {
+        final path = spinePaths[i];
+        final xhtml = parser._readArchiveText(package.archive, path);
+        if (xhtml == null) continue;
+        await session._ensureImagesForDocument(path, xhtml);
+        final content = parser._htmlToPlainText(
+          xhtml,
+          archive: package.archive,
+          documentPath: path,
+          images: session._images,
+          documents: documents,
+        );
+        if (content.isEmpty) continue;
+        session._planned.add(
+          _PlannedChapter(
+            title: parser._extractTitleFromXhtml(xhtml) ?? '--卷首--',
+            ranges: [_ChapterRange(path: path)],
+            preConverted: content,
+          ),
+        );
+      }
+    }
+
+    for (var i = 0; i < tocEntries.length; i++) {
+      final current = tocEntries[i];
+      final next = i + 1 < tocEntries.length ? tocEntries[i + 1] : null;
+      session._planned.add(
+        _PlannedChapter(
+          title: current.title,
+          isVolume: current.isVolume,
+          level: current.level,
+          parentId: current.parentId,
+          ranges: parser._planTocRanges(spinePaths, current, next),
+        ),
+      );
+    }
+
+    if (session._planned.isEmpty) {
+      throw const FormatException('EPUB 未包含任何可阅读章节');
+    }
+    return session;
+  }
+
+  /// 章节计划。偏移统一为 -1（未确定），拼接推进后由 worker 生成真实值。
+  List<EpubChapterRecord> get plans => _planned
+      .map(
+        (chapter) => EpubChapterRecord(
+          title: chapter.title,
+          startIndex: -1,
+          endIndex: -1,
+          isVolume: chapter.isVolume,
+          level: chapter.level,
+          parentId: chapter.parentId,
+        ),
+      )
+      .toList();
+
+  int get chapterCount => _planned.length;
+
+  /// 转换单章正文。首次转换前目标提取该章文档引用的图片（超集），保证
+  /// 图片 marker 的路径与尺寸和整体 parse 完全一致；缺失图片的跳过行为
+  /// 也与旧路径相同。结果确定性：同一会话内重复转换得到相同文本。
+  Future<String> convertChapter(int index) async {
+    final chapter = _planned[index];
+    final pre = chapter.preConverted;
+    if (pre != null) return pre;
+    await _ensureImagesForChapter(chapter);
+    final parts = <String>[];
+    for (final range in chapter.ranges) {
+      final xhtml = _parser._readArchiveText(_package.archive, range.path);
+      if (xhtml == null) continue;
+      final text = _parser._htmlRangeToPlainText(
+        xhtml,
+        range.startId,
+        range.endId,
+        archive: _package.archive,
+        documentPath: range.path,
+        images: _images,
+        documents: _documents,
+      );
+      if (text.isNotEmpty) parts.add(text);
+    }
+    return parts.join('\n\n');
+  }
+
+  /// 构建收尾：全量提取图片（清空资产目录后重建，与旧 parse 相同，保证
+  /// 资产目录与 meta 的 imageCount 一致），再提交正式缓存与 meta。
+  Future<void> finishBuild(String fullContent) async {
+    final images = await _parser._extractImages(_package.archive, bookUrl);
+    _images
+      ..clear()
+      ..addAll(images);
+    await EpubParser.writeCacheFiles(
+      file,
+      bookUrl,
+      fullContent,
+      imageCount: images.length,
+    );
+  }
+
+  Future<void> _ensureImagesForChapter(_PlannedChapter chapter) async {
+    for (final path in chapter.ranges.map((range) => range.path).toSet()) {
+      final xhtml = _parser._readArchiveText(_package.archive, path);
+      if (xhtml == null) continue;
+      await _ensureImagesForDocument(path, xhtml);
+    }
+  }
+
+  /// 目标提取一个文档引用的全部图片（超集：不过滤隐藏节点，多提取的图片
+  /// 只进缓存目录不影响正文内容）。路径解析与 marker 生成使用同一套
+  /// `_resolveArchivePath`，保证查找命中。
+  Future<void> _ensureImagesForDocument(
+    String documentPath,
+    String xhtml,
+  ) async {
+    final context = _documents.contextFor(documentPath, xhtml);
+    final assetDir = PathUtils.getEpubAssetDir(bookUrl);
+    for (final node in context.document.querySelectorAll('img, image')) {
+      final source =
+          node.attributes['src'] ??
+          node.attributes['xlink:href'] ??
+          node.attributes['href'];
+      if (source == null || source.trim().isEmpty) continue;
+      final archivePath = _parser._resolveArchivePath(documentPath, source);
+      if (_images.containsKey(archivePath)) continue;
+      final entry = _package.archive.findFile(archivePath);
+      if (entry == null) continue;
+      try {
+        final bytes = _parser._entryBytes(entry);
+        final size =
+            _parser._readImageSize(bytes) ?? const _ImageSize(1200, 800);
+        final localPath = p.joinAll([
+          assetDir,
+          ...archivePath.split('/').where((part) => part.isNotEmpty),
+        ]);
+        final output = File(localPath);
+        await output.parent.create(recursive: true);
+        await output.writeAsBytes(bytes, flush: true);
+        _images[archivePath] = _ExtractedImage(
+          path: output.path,
+          width: size.width,
+          height: size.height,
+        );
+      } catch (e) {
+        LogHelper.warning('[EPUB] 图片资源提取失败: $archivePath', error: e);
+      }
+    }
+  }
 }

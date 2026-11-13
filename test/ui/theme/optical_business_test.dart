@@ -68,6 +68,49 @@ void main() {
     );
   }
   testWidgets(
+    'business fields use a separate well without changing V1 bookshelf',
+    (tester) async {
+      for (final dark in [false, true]) {
+        final c = LiquidStudyColors(dark);
+        late ThemeData scoped;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(profile: AppVisualProfile.optical),
+            darkTheme: AppTheme.dark(profile: AppVisualProfile.optical),
+            themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+            home: OpticalBusinessPage(
+              child: Builder(
+                builder: (context) {
+                  scoped = Theme.of(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(scoped.inputDecorationTheme.fillColor, c.businessFieldFill);
+        expect(
+          c.well,
+          dark ? const Color(0x5A061726) : const Color(0x707DADC6),
+        );
+        expect(
+          c.businessFieldFill,
+          dark ? const Color(0x5A061726) : const Color(0x79F7FCFF),
+        );
+        final enabled =
+            scoped.inputDecorationTheme.enabledBorder! as OutlineInputBorder;
+        expect(enabled.borderSide.color, dark ? c.rimLight : c.track);
+        final focused =
+            scoped.inputDecorationTheme.focusedBorder! as OutlineInputBorder;
+        expect(focused.borderSide.color, c.accent);
+        final disabled =
+            scoped.inputDecorationTheme.disabledBorder! as OutlineInputBorder;
+        expect(disabled.borderSide.color, c.track);
+      }
+    },
+  );
+  testWidgets(
     'sources: search, enable/disable and multi-select preserve original callbacks',
     (tester) async {
       await mount(tester);

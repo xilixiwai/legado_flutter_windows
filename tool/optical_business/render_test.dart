@@ -89,11 +89,30 @@ void main() {
 
           await navigateBusiness(tester, 1);
           await save('discovery');
+          if (profile == AppVisualProfile.optical &&
+              stage.startsWith('material-')) {
+            await tester.tap(find.byType(TextField).first);
+            await tester.pump();
+            await save('discovery-focus');
+          }
           await tester.tap(find.text('山海书库').first);
           await tester.pump(const Duration(milliseconds: 250));
           await save('discovery-expanded');
           await navigateBusiness(tester, 2);
           await save('sources');
+          if (profile == AppVisualProfile.optical &&
+              stage.startsWith('material-')) {
+            await tester.tap(find.byType(TextField).first);
+            await tester.pump();
+            await save('sources-search-focus');
+            FocusManager.instance.primaryFocus?.unfocus();
+            await tester.pump();
+            await tester.tap(find.text('已启用').first);
+            await tester.pump();
+            await save('sources-filter-selected');
+            await tester.tap(find.text('全部').first);
+            await tester.pump();
+          }
           final pointer = await tester.createGesture(
             kind: PointerDeviceKind.mouse,
           );
@@ -126,9 +145,15 @@ void main() {
           await tester.tap(find.byTooltip('添加订阅源'));
           await tester.pumpAndSettle();
           await save('subscriptions-add');
+          if (profile == AppVisualProfile.optical &&
+              stage.startsWith('material-')) {
+            await tester.tap(find.byType(TextField).last);
+            await tester.pump();
+            await save('subscriptions-add-focus');
+          }
           await tester.tap(find.text('取消').last);
           await tester.pumpAndSettle();
-          if (profile == AppVisualProfile.optical && stage == 'after') {
+          if (profile == AppVisualProfile.optical && stage != 'before') {
             tester.view.physicalSize = const Size(960, 1080);
             tester.platformDispatcher.textScaleFactorTestValue = 1.25;
             await tester.pump(const Duration(milliseconds: 300));
@@ -179,6 +204,16 @@ void main() {
             await tester.tap(find.text('山海书库').first);
             await tester.pumpAndSettle();
             await save('sources-editor');
+            if (stage.startsWith('material-')) {
+              await tester.tap(find.byType(TextFormField).first);
+              await tester.pump();
+              await save('sources-editor-focus');
+              FocusManager.instance.primaryFocus?.unfocus();
+              await tester.pump();
+              await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+              await tester.pumpAndSettle();
+              await save('sources-editor-dropdown');
+            }
           }
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump();

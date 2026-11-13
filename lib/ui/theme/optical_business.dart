@@ -44,7 +44,7 @@ class OpticalBusinessPage extends StatelessWidget {
     final ink = WidgetStateProperty.resolveWith(foreground);
     final fieldBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(LiquidStudyLayout.controlRadius),
-      borderSide: BorderSide(color: c.rimLight, width: .8),
+      borderSide: BorderSide(color: c.dark ? c.rimLight : c.track, width: .8),
     );
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(LiquidStudyLayout.cardRadius),
@@ -87,7 +87,7 @@ class OpticalBusinessPage extends StatelessWidget {
       ),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         filled: true,
-        fillColor: c.well,
+        fillColor: c.businessFieldFill,
         labelStyle: TextStyle(color: c.muted),
         hintStyle: TextStyle(color: c.muted),
         prefixIconColor: c.muted,

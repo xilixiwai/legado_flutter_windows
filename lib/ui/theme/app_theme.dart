@@ -27,6 +27,9 @@ class LiquidStudyColors extends ThemeExtension<LiquidStudyColors> {
   Color get rimShade => tone(0x28517B95, 0x2042B6D8);
   Color get shadow => tone(0x2A2A607E, 0x65000613);
   Color get well => tone(0x707DADC6, 0x5A061726);
+  // Business forms sit inside lighter glass panels than the V1 bookshelf well.
+  // Keep the approved bookshelf well intact and let these fields show the light.
+  Color get businessFieldFill => tone(0x79F7FCFF, 0x5A061726);
   Color get track => tone(0x30638AA3, 0x354E91AD);
 
   @override

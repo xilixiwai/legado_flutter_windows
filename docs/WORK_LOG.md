@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：本轮隔离开发版 **1599 通过 / 21 按环境跳过 / 0 失败**（1.0.100+196）；主工作区 1.0.96+192 仍为原有成果，本轮未覆盖。
+- `flutter test`：本轮隔离开发版 **1600 通过 / 21 按环境跳过 / 0 失败**（1.0.101+197）；主工作区 1.0.96+192 仍为原有成果，本轮未覆盖。
 - 主工作区：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果；本轮只在 `codex/liquid-optical-study` / `build/codex-liquid-study` 交付，不合并或更新主运行目录。
 
 ## 进行中
+
+**光汐控件材质一致性校准（2026-11-13，1.0.101+197）已完成开发验证，等待用户实际验收**：真实 Flutter 截图定位浅色发现/书源搜索、书源编辑及导入文本区沿用 V1 书架水凹 well，叠在浅色玻璃面后形成较重蓝块；订阅新增表单大多显式不填充，筛选、菜单、按钮及深色表面未发现同类问题。新增 businessFieldFill 只给三业务页通用输入主题，浅色为低饱和透光填充、轻描边，深色值不变；V1 书架 well 不变。116张同状态业务页图中旧四主题63/64完全一致，余1图仅2像素单通道1级抗锯齿噪声；光汐深色26/26完全一致，生产书架18/18完全一致。全量1600/21、严格分析0、独立Release两处1.0.101+197；沙箱EXE保存/重启恢复光汐深色与阅读字段不变。证据在 build/optical-business/material-before/、material-after/、evidence/material-comparison.json；新验收入口 tool/optical_material/run_development.ps1。主Release/BAT/dist/真实DB与数据不改，不扩大到其他页面。
 
 **光汐 V1 第二阶段三业务页适配（2026-11-13，1.0.100+196）已完成开发验证，等待用户实际验收**：用户已验收上一轮浅色书架；本轮仅在 `codex/liquid-optical-study` 隔离树扩展发现、书源、订阅及相关结果/编辑/弹窗；书架 V1、旧四主题、正文和数据结构不变。真实 Flutter 104 图，旧主题 64 图逐像素相同；专项11、全量1599/21、严格分析0、隔离 Release 版本两处1.0.100+196。新独立入口 `tool/optical_business/run_development.ps1` 用合成数据沙箱；保存与重启恢复及阅读字段不变已由生产 Provider/EXE 验证。501保护文件与主区 Git 状态一致。测试截图、构建和保护证据在 `build/optical-business/`；桌面真人输入、真实网络书源和长时使用仍由用户验收。本轮不合并、不更新主 Release/BAT/dist/真实数据，不进入其他页面。
 
@@ -670,6 +672,12 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.101+197 — 2026-11-13 — 光汐业务输入材质一致性校准（隔离开发验收）
+
+- 起点 247d884f。实图与源码确认共因：业务页 InputDecorationTheme 共用 V1 书架较浓的 well；仅将浅色业务输入改为独立低饱和透光令牌及轻描边，深色与书架水凹维持原值。发现、书源主搜索、书源编辑（含下拉输入）、导入弹窗自动复用；订阅弹窗中原本透明的输入仅随边界样式微调。选中筛选、按钮、菜单、导航和列表不改，业务/阅读逻辑不改。
+- 同条件真实 Flutter 业务图116张：旧四主题63/64逐像素相同，1图仅2像素RGB单通道差1；光汐深色26/26逐像素相同。生产书架18图与前版逐像素相同。浅色前后关键整页图及状态/窄窗125%在 build/optical-business/material-before/、material-after/；比较表与拼图在 evidence/material-comparison.json 与同目录。全量1600通过/21环境跳过，严格分析0问题。
+- 独立Windows Release在 build/optical-material/native-release/，FileVersion/ProductVersion均1.0.101+197；合成数据沙箱的生产入口保存与新进程恢复 optical/dark，阅读配置24字段不变。验收入口 pwsh -File tool/optical_material/run_development.ps1。正式目录、主工作区与真实数据未更新；真人桌面使用舒适度仍需用户验收，本轮到此停止。
 
 ### 1.0.100+196 — 2026-11-13 — 光汐 V1 发现、书源、订阅适配（隔离开发验收）
 

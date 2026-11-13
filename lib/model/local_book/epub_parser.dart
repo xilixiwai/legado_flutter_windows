@@ -1574,6 +1574,7 @@ class _EpubPackage {
 /// resolver; neither is reused for another XHTML or another book.
 class _EpubDocuments {
   final Archive archive;
+  late final EpubResourceIndex _resourceIndex = EpubResourceIndex(archive);
   final Map<String, EpubDocumentContext> _contexts = {};
   final Map<String, EpubStyleResolver> _styles = {};
   _EpubDocuments(this.archive);
@@ -1581,8 +1582,12 @@ class _EpubDocuments {
   EpubDocumentContext contextFor(String path, String xhtml) =>
       _contexts.putIfAbsent(path, () => EpubDocumentContext(path, xhtml));
 
-  EpubStyleResolver stylesFor(EpubDocumentContext context) => _styles
-      .putIfAbsent(context.path, () => EpubStyleResolver(context, archive));
+  EpubStyleResolver stylesFor(EpubDocumentContext context) =>
+      _styles.putIfAbsent(
+        context.path,
+        () =>
+            EpubStyleResolver(context, archive, resourceIndex: _resourceIndex),
+      );
 }
 
 class _EpubChapter {

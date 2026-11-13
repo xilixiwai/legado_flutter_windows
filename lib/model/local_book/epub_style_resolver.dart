@@ -65,6 +65,30 @@ class EpubComputedStyle {
   };
 }
 
+/// Read-only ZIP lookup shared only within one parse of one immutable archive.
+/// Document-specific CSS rules, cascade order and computed values stay separate.
+class EpubResourceIndex {
+  final Archive _archive;
+  final Map<String, List<ArchiveFile>> _byPath;
+
+  EpubResourceIndex(Archive archive)
+    : _archive = archive,
+      _byPath = _build(archive);
+
+  static Map<String, List<ArchiveFile>> _build(Archive archive) {
+    final resources = <String, List<ArchiveFile>>{};
+    for (final file in archive.files.where((file) => file.isFile)) {
+      final name = p.posix.normalize(file.name.replaceAll('\\', '/'));
+      (resources[name] ??= []).add(file);
+    }
+    return Map.unmodifiable(
+      resources.map(
+        (path, files) => MapEntry(path, List<ArchiveFile>.unmodifiable(files)),
+      ),
+    );
+  }
+}
+
 /// A resolver belongs to exactly one original document, including all its TOC
 /// ranges. Syntax is delegated to csslib; matching/cascade are deliberately small.
 class EpubStyleResolver {
@@ -103,15 +127,18 @@ class EpubStyleResolver {
   final List<String> loadedSources = [];
   final List<_Rule> _rules = [];
   final Map<dom.Element, EpubComputedStyle> _computed = HashMap.identity();
-  final Map<String, List<ArchiveFile>> _resources = {};
+  final Map<String, List<ArchiveFile>> _resources;
   int _order = 0;
   int _sourceCount = 0;
   int _sourceBytes = 0;
 
-  EpubStyleResolver(this.context, this.archive) {
-    for (final file in archive.files.where((file) => file.isFile)) {
-      final name = p.posix.normalize(file.name.replaceAll('\\', '/'));
-      (_resources[name] ??= []).add(file);
+  EpubStyleResolver(
+    this.context,
+    this.archive, {
+    EpubResourceIndex? resourceIndex,
+  }) : _resources = (resourceIndex ?? EpubResourceIndex(archive))._byPath {
+    if (resourceIndex != null && !identical(resourceIndex._archive, archive)) {
+      throw ArgumentError('EPUB resource index belongs to another archive');
     }
     for (final element in context.document.querySelectorAll('link, style')) {
       if (_unsupportedBase(element)) {

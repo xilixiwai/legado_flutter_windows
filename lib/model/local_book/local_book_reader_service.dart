@@ -61,11 +61,63 @@ class LocalBookReaderService {
   late final BookChapterDao _chapterDao;
   TextEncodingType? detectedEncoding;
 
+  // One bounded snapshot per reader session, never a process-wide book cache.
+  // 48Mi UTF-16 units cost at most 96MiB of character storage. Larger books
+  // retain the existing disk-read behaviour instead of accumulating memory.
+  static const _maxEpubSessionUnits = 48 * 1024 * 1024;
+  (String, int, DateTime, DateTime)? _epubTextKey;
+  String? _epubText;
+  (String, int, DateTime, DateTime)? _epubReadKey;
+  Future<String>? _epubRead;
+  int _epubSessionGeneration = 0;
+
   LocalBookReaderService(this._db) {
     _chapterDao = BookChapterDao(_db);
   }
 
   bool _isEpub(String filePath) => filePath.toLowerCase().endsWith('.epub');
+
+  /// Release retained text and prevent an older in-flight read from refilling it.
+  void releaseEpubSession() {
+    _epubSessionGeneration++;
+    _epubTextKey = null;
+    _epubText = null;
+    _epubReadKey = null;
+    _epubRead = null;
+  }
+
+  Future<String> _readEpubText(File file) async {
+    final stat = await file.stat();
+    final key = (file.absolute.path, stat.size, stat.modified, stat.changed);
+    if (_epubTextKey == key && _epubText != null) return _epubText!;
+    if (_epubReadKey == key && _epubRead != null) return _epubRead!;
+    // Evict a previous book/storage root before reading another.
+    _epubTextKey = null;
+    _epubText = null;
+    final generation = _epubSessionGeneration;
+    final pending = file.readAsString();
+    _epubReadKey = key;
+    _epubRead = pending;
+    try {
+      final text = await pending;
+      final after = await file.stat();
+      if (generation == _epubSessionGeneration &&
+          identical(_epubRead, pending) &&
+          after.type == FileSystemEntityType.file &&
+          (file.absolute.path, after.size, after.modified, after.changed) ==
+              key &&
+          text.length <= _maxEpubSessionUnits) {
+        _epubTextKey = key;
+        _epubText = text;
+      }
+      return text;
+    } finally {
+      if (identical(_epubRead, pending)) {
+        _epubReadKey = null;
+        _epubRead = null;
+      }
+    }
+  }
 
   /// 仅搜索使用：每次查询校验并读取一次，不在 Service 中保留整本字符串。
   /// 失败返回 null，让调用方沿用原逐章读取及错误处理路径。
@@ -252,7 +304,7 @@ class LocalBookReaderService {
         return 'EPUB 缓存文件不存在，请重新导入';
       }
 
-      final content = await cacheFile.readAsString();
+      final content = await _readEpubText(cacheFile);
       final start = chapter.startByte;
       final end = chapter.endByte;
 

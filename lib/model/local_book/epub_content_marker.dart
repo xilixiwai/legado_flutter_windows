@@ -117,6 +117,17 @@ class EpubContentMarker {
     var index = 0;
 
     while (index < text.length) {
+      // Every supported inline marker begins with [[. Copy ordinary UTF-16
+      // spans intact rather than trying every parser for every code unit.
+      final nextMarker = text.indexOf('[[', index);
+      if (nextMarker != index) {
+        if (nextMarker < 0) {
+          result.write(text.substring(index));
+          break;
+        }
+        result.write(text.substring(index, nextMarker));
+        index = nextMarker;
+      }
       final image = EpubImageMarker.tryParseInline(text, index);
       if (image != null) {
         index += image.length;

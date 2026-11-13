@@ -167,8 +167,7 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
       throw StateError('EPUB 未包含可阅读章节');
     }
 
-    final cacheFile = File(PathUtils.getEpubCachePath(bookUrl));
-    final cachedContent = await cacheFile.readAsString();
+    final cachedContent = result.fullContent;
     final firstChapter = chapters.first;
     var previewEnd = firstChapter.endByte;
     final maxPreviewEnd = firstChapter.startByte + 102400;
@@ -522,6 +521,7 @@ class _ReadPageState extends State<ReadPage> {
     _currentCharset = widget.book.charset;
     // 保存 Provider 引用，dispose 中不能使用 context.read
     _db = context.read<AppDatabase>();
+    _readerService = LocalBookReaderService(_db);
     _bookshelfProvider = context.read<BookshelfProvider>();
     _ttsProvider = context.read<TtsProvider>();
     _readConfigProvider = context.read<ReadConfigProvider>();
@@ -617,6 +617,7 @@ class _ReadPageState extends State<ReadPage> {
     );
     CloseDiagnostics.event('word_count_cancel_requested');
     _wordCounts.cancelPreload();
+    _readerService.releaseEpubSession();
     _chapterLoadGeneration++;
     _cancelPendingReflow();
     _preloadStartTimer?.cancel();
@@ -736,7 +737,7 @@ class _ReadPageState extends State<ReadPage> {
 
     try {
       final db = context.read<AppDatabase>();
-      _readerService = LocalBookReaderService(db);
+      _readerService.releaseEpubSession();
 
       // 初始化 CacheDao（在线和本地书籍都需要，用于字数缓存）
       _cacheDao = CacheDao(db);

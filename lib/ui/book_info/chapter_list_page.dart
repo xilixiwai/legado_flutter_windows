@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
+import '../theme/app_theme.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../providers/chapter_provider.dart';
@@ -10,7 +12,7 @@ import '../../data/entities/book_chapter.dart';
 import '../../utils/logger.dart';
 import '../../utils/text_sanitizer.dart';
 
-class ChapterListPage extends StatefulWidget {
+class ChapterListPage extends StatelessWidget {
   final Book book;
   final BookSource? source;
   final int currentChapterIndex;
@@ -23,10 +25,33 @@ class ChapterListPage extends StatefulWidget {
   });
 
   @override
-  State<ChapterListPage> createState() => _ChapterListPageState();
+  Widget build(BuildContext context) => OpticalBusinessPage(
+    backdrop: true,
+    child: _ChapterListBody(
+      book: book,
+      source: source,
+      currentChapterIndex: currentChapterIndex,
+    ),
+  );
 }
 
-class _ChapterListPageState extends State<ChapterListPage> {
+class _ChapterListBody extends StatefulWidget {
+  const _ChapterListBody({
+    required this.book,
+    this.source,
+    this.currentChapterIndex = -1,
+  });
+  final Book book;
+  final BookSource? source;
+  final int currentChapterIndex;
+  @override
+  State<_ChapterListBody> createState() => _ChapterListPageState();
+}
+
+class _ChapterListPageState extends State<_ChapterListBody> {
+  LiquidStudyColors? get _optical =>
+      OpticalBusiness.active(context) ? LiquidStudyColors.of(context) : null;
+
   /// 章节列表项固定高度（用于滚动定位计算）
   static const double _chapterTileHeight = ListItemHeight.chapter;
 
@@ -244,7 +269,11 @@ class _ChapterListPageState extends State<ChapterListPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                  Icon(
+                    Icons.error_outline,
+                    size: 64,
+                    color: OpticalBusiness.danger(context, Colors.red),
+                  ),
                   const SizedBox(height: 16),
                   Text(TextSanitizer.displayText(provider.errorMessage)),
                   const SizedBox(height: 16),
@@ -262,9 +291,16 @@ class _ChapterListPageState extends State<ChapterListPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.menu_book, size: 64, color: Colors.grey),
+                  Icon(
+                    Icons.menu_book,
+                    size: 64,
+                    color: _optical?.muted ?? Colors.grey,
+                  ),
                   const SizedBox(height: 16),
-                  const Text('暂无章节', style: TextStyle(color: Colors.grey)),
+                  Text(
+                    '暂无章节',
+                    style: TextStyle(color: _optical?.muted ?? Colors.grey),
+                  ),
                   const SizedBox(height: 8),
                   ElevatedButton(
                     onPressed: _refreshChapters,
@@ -331,8 +367,10 @@ class _ChapterListPageState extends State<ChapterListPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.grey[100],
-        border: Border(bottom: BorderSide(color: Colors.grey[300]!)),
+        color: _optical?.information ?? Colors.grey[100],
+        border: Border(
+          bottom: BorderSide(color: _optical?.track ?? Colors.grey[300]!),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,7 +387,10 @@ class _ChapterListPageState extends State<ChapterListPage> {
                   '${provider.newChapterCount} 章未读',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.orange[700],
+                    color: OpticalBusiness.warning(
+                      context,
+                      Colors.orange[700]!,
+                    ),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -361,7 +402,10 @@ class _ChapterListPageState extends State<ChapterListPage> {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 '最新: ${TextSanitizer.displayText(widget.book.latestChapterTitle)}',
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _optical?.muted ?? Colors.grey[600],
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -382,17 +426,17 @@ class _ChapterListPageState extends State<ChapterListPage> {
     // 卷标题：加粗，灰色背景，无缩进
     if (chapter.isVolume) {
       return Container(
-        color: Colors.grey[100],
+        color: _optical?.information ?? Colors.grey[100],
         child: Material(
           color: Colors.transparent,
           child: ListTile(
             dense: true,
             title: Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
-                color: Colors.black87,
+                color: _optical?.ink ?? Colors.black87,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -406,7 +450,8 @@ class _ChapterListPageState extends State<ChapterListPage> {
     // 章标题：缩进显示
     return Container(
       color: isCurrent
-          ? Theme.of(context).primaryColor.withValues(alpha: 0.08)
+          ? (_optical?.selected ??
+                Theme.of(context).primaryColor.withValues(alpha: 0.08))
           : null,
       child: Material(
         color: Colors.transparent,
@@ -418,7 +463,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
               '${index + 1}',
               style: TextStyle(
                 fontSize: 12,
-                color: isCurrent ? Theme.of(context).primaryColor : Colors.grey,
+                color: isCurrent
+                    ? (_optical?.accent ?? Theme.of(context).primaryColor)
+                    : (_optical?.muted ?? Colors.grey),
                 fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
               ),
               textAlign: TextAlign.center,
@@ -429,7 +476,9 @@ class _ChapterListPageState extends State<ChapterListPage> {
             style: TextStyle(
               fontSize: 15,
               fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-              color: isCurrent ? Theme.of(context).primaryColor : null,
+              color: isCurrent
+                  ? (_optical?.accent ?? Theme.of(context).primaryColor)
+                  : null,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -472,25 +521,43 @@ class _ChapterListPageState extends State<ChapterListPage> {
         if (chapter.isVip)
           Container(
             padding: _vipPadding,
-            decoration: _vipDecoration,
-            child: const Text('VIP', style: _vipTextStyle),
+            decoration: _optical == null
+                ? _vipDecoration
+                : _vipDecoration.copyWith(color: _optical!.information),
+            child: Text(
+              'VIP',
+              style: _vipTextStyle.copyWith(color: _optical?.accent),
+            ),
           ),
         if (chapter.isPay)
           Container(
             padding: _vipPadding,
-            decoration: _payDecoration,
+            decoration: _optical == null
+                ? _payDecoration
+                : _payDecoration.copyWith(color: _optical!.information),
             margin: const EdgeInsets.only(left: 4),
-            child: const Text('付费', style: _payTextStyle),
+            child: Text(
+              '付费',
+              style: _payTextStyle.copyWith(
+                color: _optical == null
+                    ? null
+                    : Theme.of(context).colorScheme.error,
+              ),
+            ),
           ),
         if (isCached == false)
-          const Padding(
-            padding: EdgeInsets.only(left: 4),
-            child: Icon(Icons.cloud_outlined, size: 16, color: Colors.grey),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Icon(
+              Icons.cloud_outlined,
+              size: 16,
+              color: _optical?.muted ?? Colors.grey,
+            ),
           ),
         if (isCurrent)
           Icon(
             Icons.play_circle_filled,
-            color: Theme.of(context).primaryColor,
+            color: _optical?.accent ?? Theme.of(context).primaryColor,
             size: 20,
           ),
       ],

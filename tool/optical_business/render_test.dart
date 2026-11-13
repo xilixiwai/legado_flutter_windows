@@ -14,6 +14,11 @@ import 'fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const stage = String.fromEnvironment('BUSINESS_STAGE', defaultValue: 'after');
+  const output = String.fromEnvironment(
+    'BUSINESS_OUTPUT',
+    defaultValue: 'build/optical-business',
+  );
+  const captures = String.fromEnvironment('BUSINESS_CAPTURE');
   testWidgets(
     'three real production pages and legacy regression matrix',
     (tester) async {
@@ -45,9 +50,7 @@ void main() {
           }
           await loader.load();
         }
-        await Directory(
-          'build/optical-business/$stage',
-        ).create(recursive: true);
+        await Directory('$output/$stage').create(recursive: true);
       });
       final records = <Map<String, dynamic>>[];
       for (final profile in AppVisualProfile.values) {
@@ -62,6 +65,9 @@ void main() {
           await settleBusiness(tester);
           final base = '${profile.name}-${dark ? 'dark' : 'light'}';
           Future<void> save(String name, {Finder? measure}) async {
+            if (captures.isNotEmpty && !captures.split(',').contains(name)) {
+              return;
+            }
             await tester.pump();
             expect(tester.takeException(), isNull);
             final boundary =
@@ -99,9 +105,7 @@ void main() {
               final bytes = (await raster.toByteData(
                 format: ui.ImageByteFormat.png,
               ))!.buffer.asUint8List();
-              await File(
-                'build/optical-business/$stage/$base-$name.png',
-              ).writeAsBytes(bytes);
+              await File('$output/$stage/$base-$name.png').writeAsBytes(bytes);
               raster.dispose();
               records.add({
                 'name': '$base-$name',
@@ -392,7 +396,7 @@ void main() {
       }
       await tester.runAsync(
         () => File(
-          'build/optical-business/$stage/manifest.json',
+          '$output/$stage/manifest.json',
         ).writeAsString(const JsonEncoder.withIndent('  ').convert(records)),
       );
       debugDisableShadows = true;

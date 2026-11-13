@@ -59,6 +59,8 @@ import 'full_screen_session.dart';
 import 'lyrics_overlay.dart';
 import 'widgets/percentage_slider_row.dart';
 import '../source/book_source_login_page.dart';
+import '../theme/optical_business.dart';
+import '../theme/app_theme.dart';
 
 // 顶层跟踪函数，供 _quickInitInIsolate（顶层函数） 使用
 // args[0] = bookUrl, args[1] = extraPatterns (List<String>), args[2] = charsetName (可选)
@@ -5309,7 +5311,7 @@ Widget readerSettingsPanelForTest({
   onConfigSaved: onSaved,
 );
 
-class _SettingsPanel extends StatefulWidget {
+class _SettingsPanel extends StatelessWidget {
   final ReadConfig config;
   final Function(ReadConfig) onConfigPreview;
   final Function(ReadConfig)? onConfigSaved;
@@ -5321,7 +5323,27 @@ class _SettingsPanel extends StatefulWidget {
   });
 
   @override
-  State<_SettingsPanel> createState() => _SettingsPanelState();
+  Widget build(BuildContext context) => OpticalBusinessPage(
+    backdrop: true,
+    child: _SettingsBody(
+      config: config,
+      onConfigPreview: onConfigPreview,
+      onConfigSaved: onConfigSaved,
+    ),
+  );
+}
+
+class _SettingsBody extends StatefulWidget {
+  const _SettingsBody({
+    required this.config,
+    required this.onConfigPreview,
+    this.onConfigSaved,
+  });
+  final ReadConfig config;
+  final Function(ReadConfig) onConfigPreview;
+  final Function(ReadConfig)? onConfigSaved;
+  @override
+  State<_SettingsBody> createState() => _SettingsPanelState();
 }
 
 class _ReaderSettingsScrollBehavior extends MaterialScrollBehavior {
@@ -5336,7 +5358,9 @@ class _ReaderSettingsScrollBehavior extends MaterialScrollBehavior {
   };
 }
 
-class _SettingsPanelState extends State<_SettingsPanel> {
+class _SettingsPanelState extends State<_SettingsBody> {
+  LiquidStudyColors? get _optical =>
+      OpticalBusiness.active(context) ? LiquidStudyColors.of(context) : null;
   late ParagraphStyleSource _indentSource;
   late ParagraphStyleSource _lineHeightSource;
   late ParagraphStyleSource _paragraphSpacingSource;
@@ -5561,7 +5585,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _optical?.muted ?? Colors.grey[600],
+                ),
               ),
             ),
           ],
@@ -5575,9 +5602,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _optical?.information ?? Colors.white,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: _optical?.track ?? Colors.grey.shade200),
       ),
       child: Column(children: children),
     );
@@ -5625,7 +5652,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           child: Text(
             text,
             textAlign: TextAlign.right,
-            style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+            style: TextStyle(
+              fontSize: 12,
+              color: _optical?.muted ?? Colors.grey[700],
+            ),
           ),
         ),
       ],
@@ -5679,10 +5709,16 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                   width: 76,
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: isSelected ? Colors.blue[50] : Colors.white,
+                    color: _optical == null
+                        ? (isSelected ? Colors.blue[50] : Colors.white)
+                        : (isSelected
+                              ? _optical!.selected
+                              : _optical!.information),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: isSelected ? primary : Colors.grey.shade300,
+                      color: isSelected
+                          ? primary
+                          : (_optical?.track ?? Colors.grey.shade300),
                       width: isSelected ? 2 : 1,
                     ),
                   ),
@@ -5775,7 +5811,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: selected ? primary : Colors.grey.shade300,
+                    color: selected
+                        ? primary
+                        : (_optical?.track ?? Colors.grey.shade300),
                     width: selected ? 2 : 1,
                   ),
                 ),
@@ -5793,7 +5831,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                               child: Icon(
                                 Icons.block,
                                 size: 18,
-                                color: Colors.grey[600],
+                                color: _optical?.muted ?? Colors.grey[600],
                               ),
                             )
                           : Container(
@@ -5845,7 +5883,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                 label: '无图',
                 selected: _backgroundImagePath == null,
                 borderColor: primary,
-                child: Icon(Icons.block, color: Colors.grey[600]),
+                child: Icon(
+                  Icons.block,
+                  color: _optical?.muted ?? Colors.grey[600],
+                ),
                 onTap: () {
                   setState(() => _setBackgroundImagePath(null));
                   _notifyPreview();
@@ -5860,7 +5901,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                 borderColor: primary,
                 child: Icon(
                   Icons.add_photo_alternate_outlined,
-                  color: Colors.grey[700],
+                  color: _optical?.muted ?? Colors.grey[700],
                 ),
                 onTap: _pickBackgroundImage,
               );
@@ -5875,8 +5916,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               child: Image.file(
                 File(path),
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    Icon(Icons.broken_image_outlined, color: Colors.grey[600]),
+                errorBuilder: (_, _, _) => Icon(
+                  Icons.broken_image_outlined,
+                  color: _optical?.muted ?? Colors.grey[600],
+                ),
               ),
               onTap: () async {
                 await context
@@ -5907,7 +5950,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         width: 72,
         padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
-          color: selected ? Colors.blue[50] : Colors.white,
+          color: _optical == null
+              ? (selected ? Colors.blue[50] : Colors.white)
+              : (selected ? _optical!.selected : _optical!.information),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: selected ? borderColor : Colors.grey.shade300,
@@ -5991,6 +6036,9 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           flex: 3,
           child: DropdownButton<ParagraphStyleSource>(
             isExpanded: true,
+            dropdownColor: OpticalBusiness.dropdownColor(context),
+            borderRadius: OpticalBusiness.dropdownRadius(context),
+            elevation: OpticalBusiness.dropdownElevation(context),
             key: ValueKey('paragraph-source-$label'),
             value: source,
             items: [
@@ -6217,7 +6265,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             return ChoiceChip(
               label: Text(entry.value),
               selected: selected,
-              selectedColor: Colors.blue[50],
+              selectedColor: _optical?.selected ?? Colors.blue[50],
               labelStyle: TextStyle(
                 color: selected ? primary : null,
                 fontWeight: selected ? FontWeight.w600 : null,
@@ -6246,13 +6294,13 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.of(context).size.height * 0.78;
-    return Container(
+    final panel = Container(
       height: maxHeight,
       decoration: const BoxDecoration(
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
       child: Material(
-        color: const Color(0xFFF7F9FC),
+        color: _optical == null ? const Color(0xFFF7F9FC) : Colors.transparent,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
         clipBehavior: Clip.antiAlias,
         child: DefaultTabController(
@@ -6302,5 +6350,6 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         ),
       ),
     );
+    return OpticalBusinessPanel(child: panel);
   }
 }

@@ -11,7 +11,7 @@ import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
 import '../widgets/source_decoded_image.dart';
 
-class SearchResultPage extends StatefulWidget {
+class SearchResultPage extends StatelessWidget {
   final List<SearchBook> results;
   final bool isLoading;
   final bool hasMore;
@@ -30,10 +30,37 @@ class SearchResultPage extends StatefulWidget {
   });
 
   @override
-  State<SearchResultPage> createState() => _SearchResultPageState();
+  Widget build(BuildContext context) => OpticalBusinessPage(
+    backdrop: !OpticalBusiness.active(context),
+    child: _SearchResultBody(
+      results: results,
+      isLoading: isLoading,
+      hasMore: hasMore,
+      errorMessage: errorMessage,
+      onLoadMore: onLoadMore,
+      onBack: onBack,
+    ),
+  );
 }
 
-class _SearchResultPageState extends State<SearchResultPage> {
+class _SearchResultBody extends StatefulWidget {
+  const _SearchResultBody({
+    required this.results,
+    this.isLoading = false,
+    this.hasMore = true,
+    this.errorMessage,
+    this.onLoadMore,
+    this.onBack,
+  });
+  final List<SearchBook> results;
+  final bool isLoading, hasMore;
+  final String? errorMessage;
+  final VoidCallback? onLoadMore, onBack;
+  @override
+  State<_SearchResultBody> createState() => _SearchResultPageState();
+}
+
+class _SearchResultPageState extends State<_SearchResultBody> {
   final _scrollController = ScrollController();
   bool _isGridView = false;
 

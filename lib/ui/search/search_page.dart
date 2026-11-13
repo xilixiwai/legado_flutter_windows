@@ -21,9 +21,12 @@ class OnlineBookSearchPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final database = context.read<AppDatabase>();
-    return ChangeNotifierProvider(
-      create: (_) => SearchProvider(database),
-      child: SearchPage(initialKeyword: initialKeyword, standalone: true),
+    return OpticalBusinessPage(
+      backdrop: true,
+      child: ChangeNotifierProvider(
+        create: (_) => SearchProvider(database),
+        child: SearchPage(initialKeyword: initialKeyword, standalone: true),
+      ),
     );
   }
 }

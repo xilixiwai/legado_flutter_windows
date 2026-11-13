@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../theme/optical_business.dart';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -28,7 +29,7 @@ import '../theme/app_theme.dart';
 import '../widgets/source_decoded_image.dart';
 import 'chapter_list_page.dart';
 
-class BookInfoPage extends StatefulWidget {
+class BookInfoPage extends StatelessWidget {
   final SearchBook? searchBook;
   final BookSource? source;
   final String? bookUrl;
@@ -36,10 +37,26 @@ class BookInfoPage extends StatefulWidget {
   const BookInfoPage({super.key, this.searchBook, this.source, this.bookUrl});
 
   @override
-  State<BookInfoPage> createState() => _BookInfoPageState();
+  Widget build(BuildContext context) => OpticalBusinessPage(
+    backdrop: true,
+    child: _BookInfoBody(
+      searchBook: searchBook,
+      source: source,
+      bookUrl: bookUrl,
+    ),
+  );
 }
 
-class _BookInfoPageState extends State<BookInfoPage> {
+class _BookInfoBody extends StatefulWidget {
+  const _BookInfoBody({this.searchBook, this.source, this.bookUrl});
+  final SearchBook? searchBook;
+  final BookSource? source;
+  final String? bookUrl;
+  @override
+  State<_BookInfoBody> createState() => _BookInfoPageState();
+}
+
+class _BookInfoPageState extends State<_BookInfoBody> {
   late final TempProgressManager _tempProgress;
   Book? _dbBook; // 从数据库读取的书籍（包含阅读进度）
   _LocalBookStats? _localBookStats;
@@ -540,7 +557,11 @@ class _BookInfoPageState extends State<BookInfoPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(AppIcons.warning, size: 64, color: Colors.red),
+                  Icon(
+                    AppIcons.warning,
+                    size: 64,
+                    color: OpticalBusiness.danger(context, Colors.red),
+                  ),
                   const SizedBox(height: 16),
                   Text(TextSanitizer.displayText(provider.errorMessage)),
                   const SizedBox(height: 16),
@@ -591,113 +612,132 @@ class _BookInfoPageState extends State<BookInfoPage> {
     AppLayoutTokens layout,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
-    return SliverAppBar(
-      expandedHeight: layout.dense ? 252 : 300,
-      pinned: true,
-      leading: IconButton(
-        icon: const Icon(AppIcons.back, color: Colors.white),
-        tooltip: '返回',
-        onPressed: () => Navigator.pop(context),
-      ),
-      actions: [
-        PopupMenuButton<String>(
-          icon: const Icon(AppIcons.more, color: Colors.white),
-          onSelected: (value) {
-            switch (value) {
-              case 'refresh_info':
-                _refreshBook();
-                break;
-              case 'refresh_toc':
-                _refreshToc();
-                break;
-              case 'refresh_all':
-                _refreshAll();
-                break;
-            }
-          },
-          itemBuilder: (context) => [
-            const PopupMenuItem(
-              value: 'refresh_info',
-              child: ListTile(
-                leading: Icon(AppIcons.info),
-                title: Text('刷新书籍信息'),
-                dense: true,
-              ),
-            ),
-            const PopupMenuItem(
-              value: 'refresh_toc',
-              child: ListTile(
-                leading: Icon(AppIcons.chapters),
-                title: Text('刷新章节目录'),
-                dense: true,
-              ),
-            ),
-            const PopupMenuItem(
-              value: 'refresh_all',
-              child: ListTile(
-                leading: Icon(AppIcons.refresh),
-                title: Text('全部刷新'),
-                dense: true,
-              ),
+    final optical = OpticalBusiness.active(context);
+    final colors = optical ? LiquidStudyColors.of(context) : null;
+    final hasCover = book.coverUrl?.isNotEmpty == true;
+    final expandedHeight = layout.dense ? 252.0 : 300.0;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final collapsed =
+            constraints.scrollOffset >= expandedHeight - kToolbarHeight;
+        final foreground = optical && (!hasCover || collapsed)
+            ? colors!.ink
+            : Colors.white;
+        return SliverAppBar(
+          expandedHeight: expandedHeight,
+          pinned: true,
+          leading: IconButton(
+            icon: Icon(AppIcons.back, color: foreground),
+            tooltip: '返回',
+            onPressed: () => Navigator.pop(context),
+          ),
+          actions: [
+            PopupMenuButton<String>(
+              icon: Icon(AppIcons.more, color: foreground),
+              onSelected: (value) {
+                switch (value) {
+                  case 'refresh_info':
+                    _refreshBook();
+                    break;
+                  case 'refresh_toc':
+                    _refreshToc();
+                    break;
+                  case 'refresh_all':
+                    _refreshAll();
+                    break;
+                }
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                  value: 'refresh_info',
+                  child: ListTile(
+                    leading: Icon(AppIcons.info),
+                    title: Text('刷新书籍信息'),
+                    dense: true,
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'refresh_toc',
+                  child: ListTile(
+                    leading: Icon(AppIcons.chapters),
+                    title: Text('刷新章节目录'),
+                    dense: true,
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'refresh_all',
+                  child: ListTile(
+                    leading: Icon(AppIcons.refresh),
+                    title: Text('全部刷新'),
+                    dense: true,
+                  ),
+                ),
+              ],
             ),
           ],
-        ),
-      ],
-      flexibleSpace: FlexibleSpaceBar(
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (book.coverUrl != null && book.coverUrl!.isNotEmpty)
-              SourceDecodedImage(
-                imageUrl: book.coverUrl!,
-                book: book,
-                source: widget.source ?? provider.source,
-                fit: BoxFit.cover,
-                placeholder: (_) => _buildPlaceholderCover(context),
-                errorWidget: (_, _) => _buildPlaceholderCover(context),
-              )
-            else
-              _buildPlaceholderCover(context),
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    colorScheme.scrim.withValues(alpha: 0.7),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 16,
-              left: 16,
-              right: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildOnlineSearchLink(
-                    keyword: book.name,
-                    tooltip: '点击按书名在线搜索',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
+          flexibleSpace: FlexibleSpaceBar(
+            background: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (book.coverUrl != null && book.coverUrl!.isNotEmpty)
+                  SourceDecodedImage(
+                    imageUrl: book.coverUrl!,
+                    book: book,
+                    source: widget.source ?? provider.source,
+                    fit: BoxFit.cover,
+                    placeholder: (_) => _buildPlaceholderCover(context),
+                    errorWidget: (_, _) => _buildPlaceholderCover(context),
+                  )
+                else
+                  _buildPlaceholderCover(context),
+                if (!optical || hasCover)
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          colorScheme.scrim.withValues(alpha: 0.7),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  _buildOnlineSearchLink(
-                    keyword: book.author,
-                    tooltip: '点击按作者在线搜索',
-                    style: const TextStyle(color: Colors.white70, fontSize: 16),
+                Positioned(
+                  bottom: 16,
+                  left: 16,
+                  right: 16,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildOnlineSearchLink(
+                        keyword: book.name,
+                        tooltip: '点击按书名在线搜索',
+                        style: TextStyle(
+                          color: foreground,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildOnlineSearchLink(
+                        keyword: book.author,
+                        tooltip: '点击按作者在线搜索',
+                        style: TextStyle(
+                          color: optical && !hasCover
+                              ? colors!.muted
+                              : Colors.white70,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -737,8 +777,14 @@ class _BookInfoPageState extends State<BookInfoPage> {
   Widget _buildPlaceholderCover(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      color: colorScheme.surfaceContainerHighest,
-      child: Icon(AppIcons.book, size: 80, color: colorScheme.onSurfaceVariant),
+      color: OpticalBusiness.active(context)
+          ? Colors.transparent
+          : colorScheme.surfaceContainerHighest,
+      child: Icon(
+        AppIcons.book,
+        size: 80,
+        color: OpticalBusiness.muted(context, colorScheme.onSurfaceVariant),
+      ),
     );
   }
 
@@ -868,8 +914,13 @@ class _BookInfoPageState extends State<BookInfoPage> {
     return Chip(
       avatar: Icon(icon, size: 18),
       label: Text(label),
-      backgroundColor: colorScheme.secondaryContainer,
-      side: BorderSide(color: colorScheme.outlineVariant),
+      backgroundColor: OpticalBusiness.wash(
+        context,
+        colorScheme.secondaryContainer,
+      ),
+      side: BorderSide(
+        color: OpticalBusiness.edge(context, colorScheme.outlineVariant),
+      ),
     );
   }
 
@@ -976,7 +1027,7 @@ class _BookInfoPageState extends State<BookInfoPage> {
   ) {
     return Padding(
       padding: EdgeInsets.all(layout.pagePadding),
-      child: Card(
+      child: OpticalBusinessCard(
         child: Padding(
           padding: EdgeInsets.all(layout.dense ? 12 : AppSpacing.lg),
           child: Column(

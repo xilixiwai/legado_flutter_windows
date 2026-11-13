@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../theme/optical_business.dart';
+import '../theme/app_theme.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -347,15 +349,27 @@ class _ReaderDrawerState extends State<ReaderDrawer>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => OpticalBusinessPage(
+    backdrop: true,
+    child: Builder(
+      builder: (_) => OpticalBusinessPanel(child: _buildSurface()),
+    ),
+  );
+
+  LiquidStudyColors? get _optical =>
+      Theme.of(context).extension<LiquidStudyColors>();
+
+  Widget _buildSurface() {
     return Material(
-      color: Colors.white,
-      elevation: 16,
+      color: _optical == null ? Colors.white : Colors.transparent,
+      // The optical panel already casts its own shadow. A transparent Material
+      // shadow would show through the glass as an opaque grey interior.
+      elevation: _optical == null ? 16 : 0,
       child: Column(
         children: [
           // Tab 栏
           Container(
-            color: Colors.grey[100],
+            color: _optical?.information ?? Colors.grey[100],
             child: Row(
               children: [
                 IconButton(
@@ -365,9 +379,9 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                 Expanded(
                   child: TabBar(
                     controller: _tabController,
-                    labelColor: Colors.blue,
-                    unselectedLabelColor: Colors.grey[600],
-                    indicatorColor: Colors.blue,
+                    labelColor: _optical?.accent ?? Colors.blue,
+                    unselectedLabelColor: _optical?.muted ?? Colors.grey[600],
+                    indicatorColor: _optical?.accent ?? Colors.blue,
                     indicatorSize: TabBarIndicatorSize.label,
                     labelStyle: const TextStyle(
                       fontSize: 13,
@@ -443,9 +457,9 @@ class _ReaderDrawerState extends State<ReaderDrawer>
         message: '按当前目录条目统计，包含卷标题和拆分续段，不等同于原书章节数。',
         child: Text(
           summary,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: _optical?.muted ?? Colors.grey[600],
+          ),
         ),
       ),
     );
@@ -509,8 +523,11 @@ class _ReaderDrawerState extends State<ReaderDrawer>
 
   Widget _buildChapterList() {
     if (widget.chapters.isEmpty) {
-      return const Center(
-        child: Text('暂无章节', style: TextStyle(color: Colors.grey)),
+      return Center(
+        child: Text(
+          '暂无章节',
+          style: TextStyle(color: _optical?.muted ?? Colors.grey),
+        ),
       );
     }
     return Stack(
@@ -528,7 +545,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
             // 卷标题：加粗，无缩进，不同背景
             if (isVolume) {
               return Container(
-                color: Colors.grey[100],
+                color: _optical?.information ?? Colors.grey[100],
                 child: Material(
                   color: Colors.transparent,
                   child: ListTile(
@@ -536,10 +553,10 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                     title: Text(
                       TextSanitizer.displayText(chapter.title),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
-                        color: Colors.black87,
+                        color: _optical?.ink ?? Colors.black87,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -560,7 +577,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
               dense: true,
               contentPadding: const EdgeInsets.only(left: 32, right: 16),
               selected: isCurrent,
-              selectedTileColor: Colors.blue[50],
+              selectedTileColor: _optical?.selected ?? Colors.blue[50],
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -568,29 +585,32 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                   Text(
                     TextSanitizer.displayText(chapter.title),
                     style: isCurrent
-                        ? _chapterCurrentStyle
-                        : _chapterNormalStyle,
+                        ? _chapterCurrentStyle.copyWith(color: _optical?.accent)
+                        : _chapterNormalStyle.copyWith(color: _optical?.ink),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (wordCount.isNotEmpty)
-                    Text('字数：$wordCount', style: _wordCountStyle),
+                    Text(
+                      '字数：$wordCount',
+                      style: _wordCountStyle.copyWith(color: _optical?.muted),
+                    ),
                 ],
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!isCached)
-                    const Icon(
+                    Icon(
                       Icons.cloud_outlined,
                       size: 16,
-                      color: Colors.grey,
+                      color: _optical?.muted ?? Colors.grey,
                     ),
                   if (isCurrent)
-                    const Icon(
+                    Icon(
                       Icons.check_circle,
                       size: 16,
-                      color: Colors.blue,
+                      color: _optical?.accent ?? Colors.blue,
                     ),
                 ],
               ),
@@ -681,18 +701,24 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                   style: const TextStyle(fontSize: 14),
                   decoration: InputDecoration(
                     hintText: '输入关键词搜索...',
-                    hintStyle: TextStyle(color: Colors.grey[400]),
+                    hintStyle: TextStyle(
+                      color: _optical?.muted ?? Colors.grey[400],
+                    ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 8,
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: Colors.grey[300]!),
+                      borderSide: BorderSide(
+                        color: _optical?.track ?? Colors.grey[300]!,
+                      ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Colors.blue),
+                      borderSide: BorderSide(
+                        color: _optical?.accent ?? Colors.blue,
+                      ),
                     ),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
@@ -751,7 +777,10 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                   _isSearching
                       ? '正在搜索... 已找到 ${_searchResults.length} 个'
                       : '共 ${_searchResults.length} 个结果',
-                  style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _optical?.muted ?? Colors.grey[500],
+                  ),
                 ),
                 if (_isSearching) ...[
                   const SizedBox(width: 8),
@@ -770,7 +799,10 @@ class _ReaderDrawerState extends State<ReaderDrawer>
               ? Center(
                   child: Text(
                     _isSearching ? '正在搜索...' : '输入关键词搜索全文',
-                    style: TextStyle(color: Colors.grey[400], fontSize: 13),
+                    style: TextStyle(
+                      color: _optical?.muted ?? Colors.grey[400],
+                      fontSize: 13,
+                    ),
                   ),
                 )
               : Material(
@@ -848,8 +880,13 @@ class _SearchResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final preview = _effectivePreview();
+    final colors = OpticalBusiness.active(context)
+        ? LiquidStudyColors.of(context)
+        : null;
     return Material(
-      color: isCurrent ? Colors.blue[50] : Colors.transparent,
+      color: isCurrent
+          ? (colors?.selected ?? Colors.blue[50])
+          : Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -859,12 +896,16 @@ class _SearchResultTile extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 12,
-                backgroundColor: isCurrent ? Colors.blue : Colors.grey[300],
+                backgroundColor: isCurrent
+                    ? (colors?.accent ?? Colors.blue)
+                    : (colors?.information ?? Colors.grey[300]),
                 child: Text(
                   '${index + 1}',
                   style: TextStyle(
                     fontSize: 9,
-                    color: isCurrent ? Colors.white : Colors.grey[600],
+                    color: isCurrent
+                        ? (colors?.onAccent ?? Colors.white)
+                        : (colors?.muted ?? Colors.grey[600]),
                   ),
                 ),
               ),
@@ -878,14 +919,14 @@ class _SearchResultTile extends StatelessWidget {
                       TextSanitizer.displayText(hit.chapterTitle),
                       style: TextStyle(
                         fontSize: 11,
-                        color: Colors.grey[500],
+                        color: colors?.muted ?? Colors.grey[500],
                         height: 1.1,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
-                    _buildPreview(preview, keyword),
+                    _buildPreview(context, preview, keyword),
                   ],
                 ),
               ),
@@ -919,8 +960,11 @@ class _SearchResultTile extends StatelessWidget {
     return preview;
   }
 
-  Widget _buildPreview(String context, String keyword) {
-    final safeContext = TextSanitizer.displayText(context);
+  Widget _buildPreview(BuildContext context, String preview, String keyword) {
+    final colors = OpticalBusiness.active(context)
+        ? LiquidStudyColors.of(context)
+        : null;
+    final safeContext = TextSanitizer.displayText(preview);
     final safeKeyword = TextSanitizer.displayText(keyword);
 
     if (safeKeyword.isEmpty) {
@@ -945,8 +989,8 @@ class _SearchResultTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: safeContext.substring(idx, idx + safeKeyword.length),
-          style: const TextStyle(
-            color: Colors.red,
+          style: TextStyle(
+            color: colors?.accent ?? Colors.red,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -962,9 +1006,9 @@ class _SearchResultTile extends StatelessWidget {
       maxLines: 3,
       overflow: TextOverflow.ellipsis,
       text: TextSpan(
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
-          color: Colors.black87,
+          color: colors?.ink ?? Colors.black87,
           height: 1.15,
         ),
         children: spans.isEmpty ? [TextSpan(text: safeContext)] : spans,

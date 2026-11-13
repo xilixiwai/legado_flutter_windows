@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crypto/crypto.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/optical_business.dart';
 import 'fixture.dart';
 
 void main() {
@@ -60,12 +61,37 @@ void main() {
           await tester.pumpWidget(RepaintBoundary(key: key, child: f.app()));
           await settleBusiness(tester);
           final base = '${profile.name}-${dark ? 'dark' : 'light'}';
-          Future<void> save(String name) async {
+          Future<void> save(String name, {Finder? measure}) async {
             await tester.pump();
             expect(tester.takeException(), isNull);
             final boundary =
                 key.currentContext!.findRenderObject()!
                     as RenderRepaintBoundary;
+            final rect = measure == null ? null : tester.getRect(measure);
+            final context = measure == null ? null : tester.element(measure);
+            final widget = measure == null ? null : tester.widget(measure);
+            InputDecoration? decoration;
+            if (widget is TextField) decoration = widget.decoration;
+            if (widget is TextFormField) {
+              decoration = tester
+                  .widget<InputDecorator>(
+                    find
+                        .descendant(
+                          of: measure!,
+                          matching: find.byType(InputDecorator),
+                        )
+                        .first,
+                  )
+                  .decoration;
+            }
+            if (widget is DropdownButtonFormField<int>) {
+              decoration = widget.decoration;
+            }
+            final effective = context == null || decoration == null
+                ? null
+                : decoration.applyDefaults(
+                    Theme.of(context).inputDecorationTheme,
+                  );
             await tester.runAsync(() async {
               final raster = await boundary.toImage(
                 pixelRatio: tester.view.devicePixelRatio,
@@ -82,13 +108,27 @@ void main() {
                 'logical': [boundary.size.width, boundary.size.height],
                 'dpr': tester.view.devicePixelRatio,
                 'textScale': tester.platformDispatcher.textScaleFactor,
+                if (rect != null)
+                  'fieldRect': [rect.left, rect.top, rect.width, rect.height],
+                if (context != null)
+                  'businessScope': OpticalBusiness.active(context),
+                if (effective != null) 'filled': effective.filled,
+                if (effective?.fillColor != null)
+                  'fillColor': effective!.fillColor!.toARGB32().toRadixString(
+                    16,
+                  ),
                 'sha256': sha256.convert(bytes).toString(),
               });
             });
           }
 
           await navigateBusiness(tester, 1);
-          await save('discovery');
+          await save(
+            'discovery',
+            measure: stage.contains('control-')
+                ? find.byType(TextField).first
+                : null,
+          );
           if (profile == AppVisualProfile.optical &&
               stage.startsWith('material-')) {
             await tester.tap(find.byType(TextField).first);
@@ -99,7 +139,12 @@ void main() {
           await tester.pump(const Duration(milliseconds: 250));
           await save('discovery-expanded');
           await navigateBusiness(tester, 2);
-          await save('sources');
+          await save(
+            'sources',
+            measure: stage.contains('control-')
+                ? find.byType(TextField).first
+                : null,
+          );
           if (profile == AppVisualProfile.optical &&
               stage.startsWith('material-')) {
             await tester.tap(find.byType(TextField).first);
@@ -142,11 +187,91 @@ void main() {
           await tester.pumpAndSettle();
           await navigateBusiness(tester, 3);
           await save('subscriptions');
+          if (stage.contains('control-')) {
+            await tester.tap(
+              find.descendant(
+                of: find.byType(OpticalBusinessCard).first,
+                matching: find.byType(PopupMenuButton<String>),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('编辑').last);
+            await tester.pumpAndSettle();
+            final url = find.byType(TextFormField).at(1);
+            await save('subscriptions-edit-url', measure: url);
+            final mouse = await tester.createGesture(
+              kind: PointerDeviceKind.mouse,
+            );
+            await mouse.addPointer(location: const Offset(-10, -10));
+            await mouse.moveTo(tester.getCenter(url));
+            await tester.pump(const Duration(milliseconds: 300));
+            await save('subscriptions-edit-url-hover', measure: url);
+            await mouse.removePointer();
+            await tester.tap(url);
+            await tester.pump(const Duration(milliseconds: 300));
+            await save('subscriptions-edit-url-focus', measure: url);
+            FocusManager.instance.primaryFocus?.unfocus();
+            await tester.pump(const Duration(milliseconds: 300));
+            await tester.tap(find.text('高级设置'));
+            await tester.pumpAndSettle();
+            final style = find.byType(DropdownButtonFormField<int>).first;
+            await save('edit-article-style-closed', measure: style);
+            await tester.tap(style);
+            await tester.pumpAndSettle();
+            await save('edit-article-style-open');
+            final menuMouse = await tester.createGesture(
+              kind: PointerDeviceKind.mouse,
+            );
+            await menuMouse.addPointer(location: const Offset(-10, -10));
+            await menuMouse.moveTo(tester.getCenter(find.text('样式 2').last));
+            await tester.pump(const Duration(milliseconds: 300));
+            await save('edit-article-style-hover');
+            await menuMouse.removePointer();
+            await tester.tap(find.text('样式 2').last);
+            await tester.pumpAndSettle();
+            await save('edit-article-style-selected', measure: style);
+            await tester.tap(style);
+            await tester.pumpAndSettle();
+            await save('edit-article-style-selected-open');
+            await tester.tap(find.text('样式 2').last);
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('取消').last);
+            await tester.pumpAndSettle();
+          }
           await tester.tap(find.byTooltip('添加订阅源'));
           await tester.pumpAndSettle();
           await save('subscriptions-add');
+          if (stage.contains('control-')) {
+            await save(
+              'subscriptions-url',
+              measure: find.byType(TextFormField).at(1),
+            );
+            if (profile == AppVisualProfile.optical) {
+              await tester.tap(find.byType(TextFormField).at(1));
+              await tester.pump();
+              await save(
+                'subscriptions-url-focus',
+                measure: find.byType(TextFormField).at(1),
+              );
+              FocusManager.instance.primaryFocus?.unfocus();
+              await tester.pump();
+            }
+            await tester.tap(find.text('高级设置'));
+            await tester.pumpAndSettle();
+            final articleStyle = find
+                .byType(DropdownButtonFormField<int>)
+                .first;
+            await save('article-style-closed', measure: articleStyle);
+            await tester.tap(articleStyle);
+            await tester.pumpAndSettle();
+            await save('article-style-open');
+            await tester.tap(find.text('样式 2').last);
+            await tester.pumpAndSettle();
+            await save('article-style-selected', measure: articleStyle);
+          }
           if (profile == AppVisualProfile.optical &&
-              stage.startsWith('material-')) {
+              stage.startsWith('material-') &&
+              !stage.contains('control-')) {
             await tester.tap(find.byType(TextField).last);
             await tester.pump();
             await save('subscriptions-add-focus');
@@ -163,7 +288,13 @@ void main() {
               (3, 'subscriptions'),
             ]) {
               await navigateBusiness(tester, index);
-              await save('$label-narrow125');
+              await save(
+                '$label-narrow125',
+                measure:
+                    stage.contains('control-') && (index == 1 || index == 2)
+                    ? find.byType(TextField).first
+                    : null,
+              );
             }
             f.subscriptions.presentation('loading');
             await tester.pump(const Duration(milliseconds: 200));
@@ -203,17 +334,56 @@ void main() {
             await navigateBusiness(tester, 2);
             await tester.tap(find.text('山海书库').first);
             await tester.pumpAndSettle();
-            await save('sources-editor');
+            await save(
+              'sources-editor',
+              measure: stage.contains('control-')
+                  ? find.byType(TextFormField).first
+                  : null,
+            );
             if (stage.startsWith('material-')) {
               await tester.tap(find.byType(TextFormField).first);
               await tester.pump();
-              await save('sources-editor-focus');
+              await save(
+                'sources-editor-focus',
+                measure: stage.contains('control-')
+                    ? find.byType(TextFormField).first
+                    : null,
+              );
+              if (stage.contains('control-')) {
+                await tester.enterText(
+                  find.byType(TextFormField).first,
+                  'https://fixture.invalid/edited',
+                );
+                await tester.pump();
+                await save(
+                  'sources-editor-input',
+                  measure: find.byType(TextFormField).first,
+                );
+              }
               FocusManager.instance.primaryFocus?.unfocus();
               await tester.pump();
               await tester.tap(find.byType(DropdownButtonFormField<int>).first);
               await tester.pumpAndSettle();
               await save('sources-editor-dropdown');
+              if (stage.contains('control-')) {
+                await tester.tap(find.text('图片').last);
+                await tester.pumpAndSettle();
+                await save(
+                  'sources-editor-dropdown-selected',
+                  measure: find.byType(DropdownButtonFormField<int>).first,
+                );
+              }
             }
+          }
+          if (stage.contains('control-') &&
+              profile != AppVisualProfile.optical) {
+            await navigateBusiness(tester, 2);
+            await tester.tap(find.text('山海书库').first);
+            await tester.pumpAndSettle();
+            await save(
+              'sources-editor',
+              measure: find.byType(TextFormField).first,
+            );
           }
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump();

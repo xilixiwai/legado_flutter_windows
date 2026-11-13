@@ -390,6 +390,9 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
           _buildSectionHeader('文章样式'),
           DropdownButtonFormField<int>(
             initialValue: _articleStyle,
+            dropdownColor: OpticalBusiness.dropdownColor(context),
+            borderRadius: OpticalBusiness.dropdownRadius(context),
+            elevation: OpticalBusiness.dropdownElevation(context),
             decoration: const InputDecoration(
               labelText: '文章样式',
               border: OutlineInputBorder(),

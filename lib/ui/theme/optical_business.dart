@@ -236,6 +236,46 @@ abstract final class OpticalBusiness {
       active(context) ? Theme.of(context).colorScheme.errorContainer : legacy;
   static Color onAccent(BuildContext context, Color legacy) =>
       active(context) ? LiquidStudyColors.of(context).onAccent : legacy;
+
+  // DropdownButtonFormField creates its own route, not a PopupMenu route.
+  // Only the light optical menu needs the raised business surface; preserve
+  // the approved dark menu and every legacy default.
+  static bool _lightMenu(BuildContext context) =>
+      active(context) && Theme.of(context).brightness == Brightness.light;
+  static Color? dropdownColor(BuildContext context) =>
+      _lightMenu(context) ? Theme.of(context).popupMenuTheme.color : null;
+  static BorderRadius? dropdownRadius(BuildContext context) =>
+      _lightMenu(context)
+      ? BorderRadius.circular(LiquidStudyLayout.controlRadius)
+      : null;
+  static int dropdownElevation(BuildContext context) =>
+      _lightMenu(context) ? 4 : 8;
+}
+
+/// Matches the discovery and source search boundaries without fixed widths.
+/// The caller keeps the original legacy row and its original interactions.
+class OpticalBusinessSearchBar extends StatelessWidget {
+  const OpticalBusinessSearchBar({
+    super.key,
+    required this.field,
+    required this.legacy,
+    this.bottom = 8,
+  });
+  final Widget field;
+  final Widget legacy;
+  final double bottom;
+  @override
+  Widget build(BuildContext context) => !OpticalBusiness.active(context)
+      ? legacy
+      : Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            bottom,
+          ),
+          child: field,
+        );
 }
 
 /// A single shared V1 rim and fill. No blur or additional animation is used.

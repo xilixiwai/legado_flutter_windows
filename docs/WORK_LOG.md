@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：本轮隔离开发版 **1600 通过 / 21 按环境跳过 / 0 失败**（1.0.101+197）；主工作区 1.0.96+192 仍为原有成果，本轮未覆盖。
+- `flutter test`：本轮隔离开发版 **1612 通过 / 21 按环境跳过 / 0 失败**（1.0.102+198）；主工作区 1.0.96+192 仍为原有成果，本轮未覆盖。
 - 主工作区：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果；本轮只在 `codex/liquid-optical-study` / `build/codex-liquid-study` 交付，不合并或更新主运行目录。
 
 ## 进行中
+
+**光汐订阅编辑下拉与搜索栏对齐（2026-11-13，1.0.102+198）已完成开发验证，等待用户实际验收**：用户澄清为“编辑订阅源”弹窗。当前基线真实编辑 URL 浅深默认/悬停/焦点均已继承 businessFieldFill，6组前后完全相同，未复现深蓝底，因此不再改色、不宣称 URL 已修复。文章样式展开菜单另走 Dropdown 路由；仅浅色光汐复用既有弹出表面、圆角和轻影，同根因书源类型一并接入，深色菜单10组完全不变。发现原输入框让位独立按钮且左右16，书源全宽但左右8；共用响应式边界、发现按钮并入后缀，保留原回调。正常两页 rect 均240/84/1004/48，窄窗125%均110/76/502/48。248组图，旧四主题167/168完全相同，余14像素单通道1级差；专项26、全量1612/21、严格分析0、独立Release版本两处1.0.102+198。EXE沙箱保存/重启恢复及24项阅读字段通过，真人操作待验收。501保护文件与主区Git状态不变。入口 tool/optical_controls/run_development.ps1；报告 docs/liquid-theme-research/optical-controls/REPORT.md；证据 build/optical-controls/evidence/。不扩大页面、不改已验收材质。
 
 **光汐控件材质一致性校准（2026-11-13，1.0.101+197）已完成开发验证，等待用户实际验收**：真实 Flutter 截图定位浅色发现/书源搜索、书源编辑及导入文本区沿用 V1 书架水凹 well，叠在浅色玻璃面后形成较重蓝块；订阅新增表单大多显式不填充，筛选、菜单、按钮及深色表面未发现同类问题。新增 businessFieldFill 只给三业务页通用输入主题，浅色为低饱和透光填充、轻描边，深色值不变；V1 书架 well 不变。116张同状态业务页图中旧四主题63/64完全一致，余1图仅2像素单通道1级抗锯齿噪声；光汐深色26/26完全一致，生产书架18/18完全一致。全量1600/21、严格分析0、独立Release两处1.0.101+197；沙箱EXE保存/重启恢复光汐深色与阅读字段不变。证据在 build/optical-business/material-before/、material-after/、evidence/material-comparison.json；新验收入口 tool/optical_material/run_development.ps1。主Release/BAT/dist/真实DB与数据不改，不扩大到其他页面。
 
@@ -672,6 +674,15 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.102+198 — 2026-11-13 — 光汐订阅编辑下拉与搜索栏对齐（隔离开发验收）
+
+- 起点 codex/liquid-optical-study / c9605027，主区既有修改保留。上轮未覆盖真实订阅编辑路径及下拉展开菜单。URL 当前已浅色填充，保留原只读、焦点和保存行为，不凭描述扩大调色。
+- DropdownButtonFormField 展开表面默认取 canvasColor，单改输入主题不会覆盖它。浅色光汐文章样式、同根因书源类型显式复用现有弹出表面；旧四主题与已合格深色保留默认路径。共用搜索外边距，发现按钮纳入后缀；无固定宽度，无业务/DAO改动。
+- 实际组件248组前后图：1280×800/100%与640×720/125%，DPR1.5；浅深URL默认/hover/focus、菜单closed/open/hover/selected及同类选择器。旧四主题167组完全相同，余14像素最大差1；光汐深色菜单10组完全相同。640/1280/1600宽×100/125%搜索边界全部一致。
+- 专项26、全量1612通过/21跳过、严格分析0。初次MSB8066构建失败日志保留，单独重跑成功；首次分析命令环境传递不当触发原Dart perf访问异常，正确隔离后通过，未清理原文件。新Release EXE File/ProductVersion均1.0.102+198，SHA见 evidence/delivery.json。生产入口合成沙箱保存/新进程恢复通过，24项阅读配置相同，未声称真人桌面输入已验收。
+- 新入口 tool/optical_controls/run_development.ps1；证据 build/optical-controls/evidence/；原始图 build/optical-business/material-control-before/及material-control-after/。501保护文件、主分支/HEAD/status不变；正式Release/BAT/dist/真实数据不更新。中文白名单提交、Bundle恢复fsck与单次正常推送结果见 evidence/git-delivery.json。
+- 额外发现既有订阅保存的 DAO replace 会将表单未携带的 lastUpdateTime 重置0；本轮未改业务，测试明确保留现状，待独立处理。用户所报URL深蓝底仍未复现；如新入口仍见异常，应先核对实际运行版本及状态，再定点取证，禁止无依据继续调参。
 
 ### 1.0.101+197 — 2026-11-13 — 光汐业务输入材质一致性校准（隔离开发验收）
 

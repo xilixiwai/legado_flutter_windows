@@ -217,50 +217,60 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
+  Widget _buildDiscoverySearch(SearchProvider provider) {
+    final optical = OpticalBusiness.active(context);
+    final clear = IconButton(
+      icon: const Icon(Icons.clear),
+      onPressed: () {
+        _searchController.clear();
+        provider.clearResults();
+        _focusNode.requestFocus();
+      },
+    );
+    final search = FilledButton(
+      onPressed: () => _performSearch(_searchController.text),
+      child: const Text('搜索'),
+    );
+    final field = TextField(
+      controller: _searchController,
+      focusNode: _focusNode,
+      decoration: InputDecoration(
+        hintText: '输入关键词搜索书源...',
+        prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: optical
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [clear, search],
+              )
+            : clear,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        isDense: true,
+      ),
+      onSubmitted: (value) => _performSearch(value),
+    );
+    return OpticalBusinessPanel(
+      child: OpticalBusinessSearchBar(
+        field: field,
+        bottom: 4,
+        legacy: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Row(children: [
+            Expanded(child: field),
+            const SizedBox(width: 8),
+            search,
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _buildDiscoveryView(SearchProvider provider) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 搜索框
-        OpticalBusinessPanel(child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  focusNode: _focusNode,
-                  decoration: InputDecoration(
-                    hintText: '输入关键词搜索书源...',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        provider.clearResults();
-                        _focusNode.requestFocus();
-                      },
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    isDense: true,
-                  ),
-                  onSubmitted: (value) => _performSearch(value),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: () => _performSearch(_searchController.text),
-                child: const Text('搜索'),
-              ),
-            ],
-          ),
-        )),
+        _buildDiscoverySearch(provider),
 
         // 搜索历史
         if (provider.searchHistory.isNotEmpty) ...[

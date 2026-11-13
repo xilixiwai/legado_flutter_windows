@@ -113,9 +113,8 @@ class _BookSourcePageState extends State<BookSourcePage> {
   }
 
   Widget _buildSearchBar() {
-    return Padding(
-      padding: const EdgeInsets.all(8.0),
-      child: TextField(
+    final optical = OpticalBusiness.active(context);
+    final field = TextField(
         controller: _searchController,
         decoration: InputDecoration(
           hintText: '搜索书源...',
@@ -130,11 +129,21 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 )
               : null,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          contentPadding: optical
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+              : null,
+          isDense: optical ? true : null,
         ),
         onChanged: (value) {
           context.read<BookSourceProvider>().setSearchQuery(value);
           setState(() {});
         },
+    );
+    return OpticalBusinessSearchBar(
+      field: field,
+      legacy: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: field,
       ),
     );
   }

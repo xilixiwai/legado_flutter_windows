@@ -15,11 +15,15 @@ import '../../../tool/optical_business/fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late BusinessFixture f;
-  Future<void> mount(WidgetTester tester, {bool dark = false}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool dark = false,
+    AppVisualProfile profile = AppVisualProfile.optical,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 800);
     f = BusinessFixture();
-    await tester.runAsync(() => f.initialize(AppVisualProfile.optical, dark));
+    await tester.runAsync(() => f.initialize(profile, dark));
     await tester.pumpWidget(f.app());
     await settleBusiness(tester);
     addTearDown(() async {
@@ -35,6 +39,106 @@ void main() {
   Finder field(String label) => find.byWidgetPredicate(
     (w) => w is TextField && w.decoration?.labelText == label,
   );
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'search boundaries match normal, wide and narrow 125%, dark=$dark',
+      (tester) async {
+        await mount(tester, dark: dark);
+        for (final width in [640.0, 1280.0, 1600.0]) {
+          for (final scale in [1.0, 1.25]) {
+            tester.view.physicalSize = Size(width, 800);
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            await navigateBusiness(tester, 1);
+            final discovery = tester.getRect(find.byType(TextField).first);
+            expect(
+              find.descendant(
+                of: find.byType(TextField).first,
+                matching: find.byType(FilledButton),
+              ),
+              findsOneWidget,
+            );
+            await navigateBusiness(tester, 2);
+            final source = tester.getRect(find.byType(TextField).first);
+            expect(source, discovery, reason: 'width=$width scale=$scale');
+            expect(source.right, lessThanOrEqualTo(width));
+            expect(tester.takeException(), isNull);
+          }
+        }
+      },
+    );
+  }
+
+  for (final profile in AppVisualProfile.values) {
+    for (final dark in [false, true]) {
+      testWidgets(
+        '$profile dark=$dark: edit subscription URL and dropdown keep original behavior',
+        (tester) async {
+          await mount(tester, dark: dark, profile: profile);
+          await navigateBusiness(tester, 3);
+          const url = 'https://fixture.invalid/sub/0';
+          final before = await tester.runAsync(
+            () => SubscriptionSourceDao(f.db).getSourceByUrl(url),
+          );
+          await tester.tap(
+            find.descendant(
+              of: find.byType(OpticalBusinessCard).first,
+              matching: find.byType(PopupMenuButton<String>),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('编辑').last);
+          await tester.pumpAndSettle();
+          final urlField = field('URL *');
+          expect(tester.widget<TextField>(urlField).readOnly, isTrue);
+          expect(tester.widget<TextField>(urlField).controller!.text, url);
+          final urlContext = tester.element(urlField);
+          if (profile == AppVisualProfile.optical) {
+            final effective = tester
+                .widget<TextField>(urlField)
+                .decoration!
+                .applyDefaults(Theme.of(urlContext).inputDecorationTheme);
+            expect(effective.filled, isTrue);
+            expect(
+              effective.fillColor,
+              LiquidStudyColors(dark).businessFieldFill,
+            );
+            await tester.tap(urlField);
+            await tester.pump(const Duration(milliseconds: 300));
+            expect(tester.widget<TextField>(urlField).controller!.text, url);
+          }
+          await tester.tap(find.text('高级设置'));
+          await tester.pumpAndSettle();
+          final dropdown = find.byType(DropdownButtonFormField<int>);
+          final button = tester.widget<DropdownButton<int>>(
+            find.descendant(
+              of: dropdown,
+              matching: find.byType(DropdownButton<int>),
+            ),
+          );
+          final lightOptical = profile == AppVisualProfile.optical && !dark;
+          expect(
+            button.dropdownColor,
+            lightOptical ? Theme.of(urlContext).popupMenuTheme.color : null,
+          );
+          expect(button.elevation, lightOptical ? 4 : 8);
+          await tester.tap(dropdown);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('样式 2').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('保存').last);
+          await settleBusiness(tester);
+          final after = await tester.runAsync(
+            () => SubscriptionSourceDao(f.db).getSourceByUrl(url),
+          );
+          // Existing DAO replace() resets omitted lastUpdateTime to its default.
+          // This visual-only change deliberately retains that save behavior.
+          expect(after, before!.copyWith(articleStyle: 2, lastUpdateTime: 0));
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
 
   for (final profile in AppVisualProfile.values.where(
     (p) => p != AppVisualProfile.optical,

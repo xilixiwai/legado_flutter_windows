@@ -364,6 +364,9 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         const SizedBox(height: 16),
         DropdownButtonFormField<int>(
           initialValue: _bookSourceType,
+          dropdownColor: OpticalBusiness.dropdownColor(context),
+          borderRadius: OpticalBusiness.dropdownRadius(context),
+          elevation: OpticalBusiness.dropdownElevation(context),
           decoration: const InputDecoration(
             labelText: '书源类型',
             border: OutlineInputBorder(),

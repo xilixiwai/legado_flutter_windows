@@ -21,7 +21,7 @@
 
 ## 进行中
 
-**EPUB 后台构建逐章流水线第一阶段（2026-11-14，1.0.106+202）五步全部完成并验收通过**：详见「交付记录」顶部条目。增长规律判据达成（构建期堆 808→61 MiB 单章锯齿、跨样本无关；进程峰值 WS −56%）、首屏无退化（52.9ms/295.8ms）、字节级等价成立。下一阶段候选：审计优化项③搜索快照复用会话文本（阅读期搜索 dart-RSS ~530 MiB）。待用户验收，未合并主工作区。
+**EPUB 后台构建逐章流水线第一阶段（2026-11-14，1.0.106+202 + 安全审查修复 1.0.107+203）五步全部完成并验收通过**：详见「交付记录」两条目。增长规律判据达成（构建期堆 808→61 MiB 单章锯齿、跨样本无关；进程峰值 WS −56%）、首屏无退化（52.9ms/295.8ms）、字节级等价成立；收尾审查修复同书缓存互斥/spawn 窗口双 worker/首屏前失败挂起三处缺口。下一阶段候选：审计优化项③搜索快照复用会话文本（阅读期搜索 dart-RSS ~530 MiB）。待用户验收，未合并主工作区。
 
 **日常 BAT 启动版本同步（2026-11-14，无产品码/版本变更）已完成并真实验证**：根 BAT（`启动阅读桌面端.bat`，未改动）实际启动主工作树 `build/windows/x64/runner/Release/legado_windows.exe`，此前为 1.0.96+192（主工作树源码停在 feat/liquid-v4-waterline @ 0e7f6a14）。已将主工作树原 Release 整包备份至 `backups/release-1.0.96-192-20261114/`，再把第二工作树从 clean HEAD=3107bc5d 重建的正式入口 Release（1.0.105+201）整包同步过去：15 个顶层文件哈希逐一核对一致、data/（app.so/flutter_assets）diff 一致；BAT 及启动参数、工作目录（项目根）未动。数据目录一致性核实：新旧构建中 path_utils.dart/lib/data//windows runner 零改动，DB=主根 data/legado.db、book_cache、logs、偏好 %APPDATA%/com.example/legado_windows 均按原 cwd 解析，用户数据未触碰。真实验证：通过原 BAT 启动（PID 24620，窗口「Legado 阅读」），日志新会话 firstFrameMs=12、临时进度 36 条、DB 路径主根 legado.db、配置 liquid/夜间 false、无迁移/重初始化/错误行；书架截图（build/bat-sync-20261114/bat-launch-bookshelf.png）确认全部真实书籍与封面正常渲染；WM_CLOSE 优雅关闭，退出后 DB 尺寸不变、temp_progress/book_cache/data 文件数不变。版本显示链：EXE VersionInfo=1.0.105+201 ← clean 3107bc5d 构建 ← app_version.dart 与 pubspec 同步（测试钉住），关于页 1.0.105+201 待用户目视确认；EPUB 实际点开与真人长时使用待用户验收。主工作树 Git 状态与开工基线完全一致（其未提交 Liquid 成果未动）；无版本递增（纯产物同步，BAT 不入 Git 惯例延续）。
 
@@ -688,6 +688,16 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.107+203 — 2026-11-14 — EPUB 构建安全审查修复（隔离开发验收）
+
+- 交付前定向代码审查（Worker 取消/退出确认/同书缓存互斥/Windows 句柄释放/流式提交异常与旧缓存保护）确认整体机制成立，修掉三处缺口，全部集中在 `read_page.dart`/`epub_parser.dart`，均为最小范围修复：
+  1. **同书缓存文件互斥（1.0.105 既有形态）**：`_startEpubOpenWorker` 此前不查询在途外部构建——worker 流式提交与失败回退 compute parse、ensureCache 自身 parse 并发写同一 `<缓存>.building` 会互相损坏。新增 `EpubParser.inFlightBuildsFor()`（`_externalBuilds`+`_cacheBuilds` 快照），spawn 前循环等待在途构建（失败不阻断，worker 重建）；等待期间新注册的替代构建由循环跟随。
+  2. **spawn 窗口双 worker（本轮引入）**：句柄注册原在 `await Isolate.spawn` 之后，同书第二个页面在该窗口看不到旧句柄会并发 spawn。改为 spawn 前同步注册（`_EpubBuildHandle.isolate` 可空、kill 兜底 `?.`），spawn 失败同步摘除句柄。
+  3. **首屏前失败挂起（1.0.105 既有）**：worker 在 `EpubOpenedMessage` 送达前失败/早死（典型：损坏 EPUB 打开即抛）时打开 completer 永不完成、阅读页停在加载态。`EpubFailedMessage` 与 exitPort"提前退出"两条路径现以 `completeError` 释放，错误信息进入既有初始化错误提示（含"EPUB ZIP 结构损坏"等文案匹配）。
+- 审查确认无缺口的项（不再改动）：协作取消在章节边界生效、abort 清理 .building、dispose 不 kill worker 且端口保持监听（doneCompleter 在任何 worker 退出路径都会完成，新页等待旧句柄无死锁）；流式提交从不触碰旧有效缓存（仅 .building），提交链改名→删旧改名→复制 + meta 最后的"存在即完整"不变量保持；copy 回退中途失败的极端角（磁盘满）经失败→回退构建链自愈；kill 兜底句柄残差维持"协作取消优先+下次构建截断替换"的既有缓解。
+- 测试口径：三处缺口均在页面层，既有 EPUB 测试全部位于 parser/worker 层；为页面层竞态补测试需新建 widget 测试基建，超出本轮"不再新增诊断/架构"约束，故以代码审查+分析+全量回归覆盖，未新增测试；顺带清理本轮测试文件自身 3 处分析告警（未用变量、悬挂文档注释）。
+- 版本 1.0.107+203（产品码变更递增），随最终门禁（analyze+全量测试+Release 构建）与 1.0.106+202 一并推送。
 
 ### 1.0.106+202 — 2026-11-14 — EPUB 后台构建内存优化·逐章流水线第一阶段（隔离开发验收）
 

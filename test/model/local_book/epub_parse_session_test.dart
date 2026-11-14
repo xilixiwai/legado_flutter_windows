@@ -625,7 +625,7 @@ void main() {
   });
 
   test('流式提交与整体 parse 缓存字节级一致；abort 清理半成品', () async {
-    final legacy = await EpubParser().parse(epubFile);
+    await EpubParser().parse(epubFile);
     final legacyCacheBytes = await File(
       PathUtils.getEpubCachePath(bookUrl),
     ).readAsBytes();
@@ -701,7 +701,7 @@ void main() {
         privateStorage: PathUtils.isUsingPrivateStorage,
         targetChapterIndex: 10,
       );
-      final isolate = await Isolate.spawn(
+      await Isolate.spawn(
         epubOpenWorkerMain,
         request,
         onExit: exit.sendPort,

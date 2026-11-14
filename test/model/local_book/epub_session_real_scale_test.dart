@@ -1,15 +1,15 @@
-/// 真实大样本（如《剑来》474 章）的阶段化会话等价验证。
-///
-/// 仅当环境变量 `LEGADO_REAL_EPUB` 指向真实 EPUB 文件时执行；未设置时跳过，
-/// 不进入常规全量测试。验证四件事：
-/// 1. 会话按 worker 顺序（目标章优先暂存 → 流式逐章提交）的产物与整体
-///    parse 逐字节一致：缓存文件字节、章节偏移与 meta 字段；
-/// 2. 真实规模下构建能在测试时限内完成；
-/// 3. 提交后无 `.building` 残留；
-/// 4. DOM LRU + 条目缓存释放启用时，最坏单章重复转换仍然确定性一致。
-///
-/// 用法：
-/// `LEGADO_REAL_EPUB="E:\...\剑来.epub" flutter test test/model/local_book/epub_session_real_scale_test.dart`
+// 真实大样本（如《剑来》474 章）的阶段化会话等价验证。
+//
+// 仅当环境变量 `LEGADO_REAL_EPUB` 指向真实 EPUB 文件时执行；未设置时跳过，
+// 不进入常规全量测试。验证四件事：
+// 1. 会话按 worker 顺序（目标章优先暂存 → 流式逐章提交）的产物与整体
+//    parse 逐字节一致：缓存文件字节、章节偏移与 meta 字段；
+// 2. 真实规模下构建能在测试时限内完成；
+// 3. 提交后无 `.building` 残留；
+// 4. DOM LRU + 条目缓存释放启用时，最坏单章重复转换仍然确定性一致。
+//
+// 用法：
+// `LEGADO_REAL_EPUB="E:\...\剑来.epub" flutter test test/model/local_book/epub_session_real_scale_test.dart`
 // ignore_for_file: avoid_print
 import 'dart:convert';
 import 'dart:io';

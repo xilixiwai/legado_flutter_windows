@@ -47,6 +47,21 @@ class EpubParser extends BookFileParser {
     }
   }
 
+  /// 该书当前全部在途整书构建的 future 快照（外部注册的 worker/compute
+  /// 构建 + ensureCache 自身 parse）。
+  ///
+  /// 供同书互斥使用：EPUB 打开 worker 的流式提交与这些构建写同一
+  /// `<缓存>.building`，并发写会互相损坏，spawn 前必须等待它们结束。
+  /// 返回的是快照——等待期间新注册的构建由调用方循环重新查询。
+  static List<Future<void>> inFlightBuildsFor(String bookUrl) {
+    final builds = <Future<void>>[];
+    final external = _externalBuilds[bookUrl];
+    if (external != null) builds.add(external);
+    final own = _cacheBuilds[bookUrl];
+    if (own != null) builds.add(own);
+    return builds;
+  }
+
   /// 将一个章节按原有拼接规则写入全书缓冲，返回该章的 UTF-16 起止偏移。
   ///
   /// 整体 parse 与阶段化 worker 共用本方法，保证两条路径生成的

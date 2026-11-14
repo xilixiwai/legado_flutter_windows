@@ -69,6 +69,15 @@ class EpubFailedMessage {
   const EpubFailedMessage(this.error);
 }
 
+/// worker → 主 isolate：构建被协作取消（同书新构建接管，控制消息
+/// `['cancel']` 在章节边界生效）。
+///
+/// 收到方（旧阅读页）只做取消清理：不注册 compute 失败回退——同书新
+/// 页面已经接管构建，回退只会造成重复整书解析。
+class EpubCancelledMessage {
+  const EpubCancelledMessage();
+}
+
 /// 单章正文的最大首屏预览长度（UTF-16 单元），与旧 quickInit 的 100KB
 /// 上限一致，防止超大章节在主 isolate 分页过久。
 const int epubPreviewMaxUnits = 102400;
@@ -98,20 +107,28 @@ Future<void> _runEpubOpen(EpubOpenRequest request) async {
   final controlPort = ReceivePort();
   request.replyPort.send(controlPort.sendPort);
   final pendingNeeds = <int>[];
+  var cancelRequested = false;
   controlPort.listen((message) {
     if (message is List && message.length == 2 && message[0] == 'need') {
       final index = message[1];
       if (index is int && index >= 0 && !pendingNeeds.contains(index)) {
         pendingNeeds.add(index);
       }
+      return;
+    }
+    if (message is List && message.isNotEmpty && message[0] == 'cancel') {
+      // 协作取消：在章节边界生效（单章同步转换期间消息排队等待）。
+      cancelRequested = true;
     }
   });
 
   Future<void> yieldToEvents() => Future<void>.delayed(Duration.zero);
 
+  // 提升到 try 外：失败路径（catch）需要显式关闭会话持有的 ZIP 流。
+  EpubParseSession? session;
   try {
     final file = File(request.filePath);
-    final session = await EpubParseSession.open(file, request.bookUrl);
+    session = await EpubParseSession.open(file, request.bookUrl);
 
     // spine 兜底书：沿用旧整体解析（同一 isolate 内），解析即包含缓存提交。
     if (session == null) {
@@ -136,6 +153,7 @@ Future<void> _runEpubOpen(EpubOpenRequest request) async {
           offsetsFinal: true,
         ),
       );
+      LogHelper.info('[EPUB-Worker] 整书构建完成（spine 兜底）');
       return;
     }
 
@@ -158,12 +176,20 @@ Future<void> _runEpubOpen(EpubOpenRequest request) async {
       ),
     );
 
-    // 按 spine 顺序推进拼接；乱序章节（优先请求的目标）暂存等待放置。
-    // 暂存的是完整章文本；首屏预览只是发送给主 isolate 的截断副本。
-    final buffer = StringBuffer();
+    // 流式提交：逐章写入 <缓存>.building，取代整书 StringBuffer——
+    // 构建工作集从 O(整本书) 降到 O(单章及暂存文本)，缓存文件与旧
+    // 整串路径逐字节一致（utf8 分片编码拼接等价）。
+    await session.beginStreamingCommit();
     final records = <EpubChapterRecord>[];
     final staged = <int, String>{target: targetFullText};
     for (var i = 0; i < plans.length; i++) {
+      // 协作取消在章节边界生效：清理半成品并回执后退出。
+      if (cancelRequested) {
+        await session.abortStreamingCommit();
+        await session.close();
+        request.replyPort.send(const EpubCancelledMessage());
+        return;
+      }
       // 章节边界处理按需请求：目标章若在游标之前则直接转换回发，
       // 在游标之后（含当前章）则暂存等待放置，避免重复转换。
       while (pendingNeeds.isNotEmpty) {
@@ -183,8 +209,7 @@ Future<void> _runEpubOpen(EpubOpenRequest request) async {
 
       var text = staged.remove(i);
       text ??= await session.convertChapter(i);
-      final (startIndex, endIndex) = EpubParser.appendChapterText(
-        buffer,
+      final (startIndex, endIndex) = session.appendChapterToCache(
         plans[i].title,
         text,
       );
@@ -202,14 +227,19 @@ Future<void> _runEpubOpen(EpubOpenRequest request) async {
       await yieldToEvents();
     }
 
-    await session.finishBuild(buffer.toString());
+    await session.finishBuild();
     LogHelper.info(
       '[EPUB-Worker] 整书构建完成: ${records.length} 章, '
-      '${buffer.length} 字符',
+      '${session.cachedCharCount} 字符',
     );
     request.replyPort.send(EpubCompletedMessage(records));
   } catch (error, stackTrace) {
     LogHelper.error('[EPUB-Worker] 构建失败', error: error, stackTrace: stackTrace);
+    // 构建失败即会话终止：清理半成品 .building（幂等；删除失败可容忍，
+    // 下次构建截断打开会替换），并显式关闭底层 ZIP 流——isolate 退出
+    // 不会自动关闭 dart:io 文件句柄（已实证），必须显式关闭。
+    await session?.abortStreamingCommit();
+    await session?.close();
     request.replyPort.send(EpubFailedMessage(error.toString()));
   } finally {
     controlPort.close();

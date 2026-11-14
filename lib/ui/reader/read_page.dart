@@ -141,6 +141,23 @@ class _BoundaryPreview {
   const _BoundaryPreview({required this.content, required this.pages});
 }
 
+/// 同书后台构建的运行句柄（key=bookUrl）。
+///
+/// 用于治理"快速关开同一本书出现双 worker 整书构建"的重复峰值：新页面
+/// spawn 前发现同书构建仍在进行，先发 `['cancel']` 协作取消（worker 在
+/// 章节边界清理退出），超时 kill 兜底；旧 done future 唤醒等待者后才
+/// 接管注册表。
+class _EpubBuildHandle {
+  final Isolate isolate;
+  final Completer<void> doneCompleter;
+
+  /// worker 控制端口（replyPort 首条消息送达后由旧页面回填）；
+  /// 取消请求在端口就绪前到达时只能走超时兜底。
+  SendPort? controlPort;
+
+  _EpubBuildHandle({required this.isolate, required this.doneCompleter});
+}
+
 // args: filePath, projectRoot, privateStorage.
 // EPUB 打开 worker 失败后的一次性整书回退构建：在独立 isolate 完成
 // `EpubParser.parse`（含缓存提交），主 isolate 只等待结果，不做全书转换。
@@ -280,6 +297,10 @@ class _ReadPageState extends State<ReadPage> {
   /// 由 `_startEpubOpenWorker` 注入的会话收尾（注销注册表、结束 done
   /// future、清理端口），供完成/失败处理器调用。
   void Function()? _epubBuildFinish;
+
+  /// 同书后台构建注册表：key=bookUrl。仅治理同一本书的双构建；不同书
+  /// 的并行构建是"快速关开"的既有设计，不在本治理范围。
+  static final Map<String, _EpubBuildHandle> _activeEpubBuilds = {};
 
   // ═══════════════════════════════════════════════════════════
   // 核心状态变量 (Core States)
@@ -1180,6 +1201,30 @@ class _ReadPageState extends State<ReadPage> {
   /// 启动 worker isolate 并等待首屏消息。失败抛出，由 `_initReader`
   /// 的既有错误界面兜底。
   Future<EpubOpenedMessage> _startEpubOpenWorker() async {
+    // 同书重复构建治理：旧 worker 仍在构建时协作取消，等待其退出后
+    // 接管。取消在 worker 章节边界生效；5s 超时 kill 兜底（kill 会把
+    // worker 的 ZIP 读句柄与 .building 句柄残留到进程退出——已实证的
+    // 残差，只作为协作取消未及时生效的最后手段）。
+    final previous = _activeEpubBuilds[widget.book.bookUrl];
+    if (previous != null && !previous.doneCompleter.isCompleted) {
+      LogHelper.info(
+        '[Reader] 检测到同书构建仍在进行：协作取消旧构建 (${widget.book.bookUrl})',
+      );
+      final previousPort = previous.controlPort;
+      if (previousPort != null) {
+        previousPort.send(const ['cancel']);
+      }
+      Timer(const Duration(seconds: 5), () {
+        if (!previous.doneCompleter.isCompleted) {
+          LogHelper.warning(
+            '[Reader] 同书旧构建取消超时，kill 兜底 (${widget.book.bookUrl})',
+          );
+          previous.isolate.kill(priority: Isolate.immediate);
+        }
+      });
+      await previous.doneCompleter.future;
+    }
+
     final generation = ++_epubBuildGeneration;
     final completer = Completer<EpubOpenedMessage>();
     final doneCompleter = Completer<void>();
@@ -1198,8 +1243,9 @@ class _ReadPageState extends State<ReadPage> {
       privateStorage: PathUtils.isUsingPrivateStorage,
       targetChapterIndex: _currentChapterIndex,
     );
+    final Isolate isolate;
     try {
-      _epubBuildIsolate = await Isolate.spawn(
+      isolate = await Isolate.spawn(
         epubOpenWorkerMain,
         request,
         onExit: exitPort.sendPort,
@@ -1213,8 +1259,18 @@ class _ReadPageState extends State<ReadPage> {
         doneCompleter.future,
       );
       LogHelper.error('[Reader] EPUB worker 启动失败', error: e, stackTrace: stackTrace);
+      // spawn 失败也必须释放等待者（ensureCache 的外部构建等待循环、
+      // 搜索/脚注的 done 等待）：以正常完成释放，等待者随后按各自回退
+      // 路径继续（ensureCache 落到主 isolate parse 兜底）。
+      if (!doneCompleter.isCompleted) doneCompleter.complete();
       rethrow;
     }
+    _epubBuildIsolate = isolate;
+    final handle = _EpubBuildHandle(
+      isolate: isolate,
+      doneCompleter: doneCompleter,
+    );
+    _activeEpubBuilds[widget.book.bookUrl] = handle;
 
     bool finished = false;
     void finishBuild() {
@@ -1224,6 +1280,9 @@ class _ReadPageState extends State<ReadPage> {
         widget.book.bookUrl,
         doneCompleter.future,
       );
+      if (identical(_activeEpubBuilds[widget.book.bookUrl], handle)) {
+        _activeEpubBuilds.remove(widget.book.bookUrl);
+      }
       if (!doneCompleter.isCompleted) doneCompleter.complete();
       _stopEpubBuildWorker();
     }
@@ -1247,6 +1306,7 @@ class _ReadPageState extends State<ReadPage> {
       if (generation != _epubBuildGeneration) return;
       if (message is SendPort) {
         _epubWorkerControlPort = message;
+        handle.controlPort = message;
         return;
       }
       if (message is EpubOpenedMessage) {
@@ -1267,6 +1327,18 @@ class _ReadPageState extends State<ReadPage> {
       }
       if (message is EpubCompletedMessage) {
         unawaited(_handleEpubBuildCompleted(message.chapters));
+        return;
+      }
+      if (message is EpubCancelledMessage) {
+        // 同书新构建已接管：只做取消清理，不注册 compute 失败回退
+        // （回退会造成与接管方重复的整书解析）。
+        LogHelper.info('[Reader] EPUB 构建被同书新构建协作取消');
+        _epubBuildActive = false;
+        for (final pending in _epubChapterRequests.values) {
+          if (!pending.isCompleted) pending.completeError(StateError('构建已取消'));
+        }
+        _epubChapterRequests.clear();
+        _epubBuildFinish?.call();
         return;
       }
       if (message is EpubFailedMessage) {
@@ -1310,6 +1382,10 @@ class _ReadPageState extends State<ReadPage> {
       _chapters = chapters;
     }
     LogHelper.info('[Reader] EPUB 整书构建完成: ${chapters.length} 章');
+    // 构建完成后启动字数预载：首开期间 _chapters 是占位偏移（-1），
+    // 旧路径的字数预载在首开上从未真正启动（审计确认的真实缺口），
+    // 这里补上正式偏移就绪后的第一次预载。
+    _startWordCountPreload();
     if (!alreadyDone) {
       _epubBuildFinish?.call();
     }
@@ -5051,6 +5127,21 @@ class _ReadPageState extends State<ReadPage> {
     if (chapterCount == 0 || keyword.isEmpty) {
       onDone();
       return;
+    }
+
+    // EPUB 构建期间章节偏移为占位（-1）：快照按占位偏移读取会产生
+    // RangeError 与假结果。等待整书构建完成（与脚注跳转的等待一致），
+    // 等待者被释放前 _chapters 已刷新为真实偏移。
+    if (!isOnline &&
+        _isLocalEpubBook &&
+        _epubBuildActive &&
+        _epubBuildDone != null) {
+      LogHelper.info('[Reader] EPUB 构建期间搜索：等待整书构建完成', tag: tag);
+      await _epubBuildDone;
+      if (isCancelled()) {
+        onDone();
+        return;
+      }
     }
 
     LogHelper.info(

@@ -8,6 +8,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:path/path.dart' as p;
 
 import 'epub_document_context.dart';
+import 'epub_entry_cache.dart';
 import 'epub_heading.dart';
 import 'epub_paragraph.dart';
 import 'epub_image.dart';
@@ -237,6 +238,8 @@ class EpubStyleResolver {
       final bytes = matches.single.readBytes();
       if (bytes == null) throw const FormatException('unreadable CSS');
       final text = utf8.decode(bytes).replaceFirst(RegExp('^\uFEFF'), '');
+      // 文本已提取：释放条目解压缓存（保留原始流；resolver 重建时重读）。
+      releaseEpubEntryCache(matches.single);
       _loadText(text, path, [...stack, path], depth);
     } catch (error) {
       _diagnose('unreadable-css: $path ($error)');

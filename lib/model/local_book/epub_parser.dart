@@ -15,6 +15,7 @@ import '../../utils/path_utils.dart';
 import 'book_file_parser.dart';
 import 'epub_content_marker.dart';
 import 'epub_document_context.dart';
+import 'epub_entry_cache.dart';
 import 'epub_style_resolver.dart';
 import 'local_book_result.dart';
 
@@ -104,11 +105,15 @@ class EpubParser extends BookFileParser {
   /// 只校验 EPUB 包结构并读取元数据，不生成章节正文缓存。
   Future<EpubBookInfo> inspect(File file) async {
     final package = await _openPackage(file);
-    return EpubBookInfo(
-      title: _nonEmpty(package.metadata.title),
-      author: _nonEmpty(package.metadata.author),
-      description: _nonEmpty(package.metadata.description),
-    );
+    try {
+      return EpubBookInfo(
+        title: _nonEmpty(package.metadata.title),
+        author: _nonEmpty(package.metadata.author),
+        description: _nonEmpty(package.metadata.description),
+      );
+    } finally {
+      await package.input.close();
+    }
   }
 
   /// 判断现有正文缓存是否由当前解析格式生成，且源文件没有变化。
@@ -187,6 +192,9 @@ class EpubParser extends BookFileParser {
   /// 只写了一半"的文件：改名前的中断只会留下无 formal 路径的临时文件
   /// （isCacheValid 为假，下次打开重建），改名后的正式文件必然是完整内容。
   /// meta 永远最后写，保证"正式缓存存在即完整可用"的既有约定。
+  ///
+  /// 整串路径（parse 回退）保留；流式路径走 [EpubParseSession]，两者共用
+  /// [_promoteTempCache] 的同一提交约定。
   static Future<void> writeCacheFiles(
     File sourceFile,
     String bookUrl,
@@ -194,20 +202,56 @@ class EpubParser extends BookFileParser {
     required int imageCount,
   }) async {
     final cachePath = PathUtils.getEpubCachePath(bookUrl);
-    final cacheFile = File(cachePath);
-    await cacheFile.parent.create(recursive: true);
+    await File(cachePath).parent.create(recursive: true);
     final tempFile = File('$cachePath.building');
     await tempFile.writeAsString(fullContent, flush: true);
+    await _promoteTempCache(
+      sourceFile,
+      bookUrl,
+      imageCount: imageCount,
+      charCount: fullContent.length,
+    );
+  }
+
+  /// 把已写完的 `<缓存>.building` 原子改名提交正式缓存，meta 最后写。
+  /// 整串写与流式写共用，保证两条路径提交行为完全一致。
+  ///
+  /// 提交链：改名 → 删旧改名 → 复制提交。第三级用于"被 kill 的构建留下
+  /// 未关闭句柄锁住 .building"的残局（实测：截断重开可写，但 rename 因
+  /// 共享冲突被拒；复制读取与新建正式文件不受影响）。复制时内容已完整
+  /// 落盘并 close，meta 仍然最后写，"正式缓存存在即完整可用"的约定不变；
+  /// 锁定的 .building 作为残差保留到进程退出，不影响 isCacheValid。
+  static Future<void> _promoteTempCache(
+    File sourceFile,
+    String bookUrl, {
+    required int imageCount,
+    required int charCount,
+  }) async {
+    final cachePath = PathUtils.getEpubCachePath(bookUrl);
+    final cacheFile = File(cachePath);
+    final tempFile = File('$cachePath.building');
+    LogHelper.info('[EPUB] 开始提交缓存: $cachePath ($charCount 字符)');
+    var promoted = false;
     try {
       await tempFile.rename(cachePath);
+      promoted = true;
     } catch (_) {
       // 个别平台/文件系统拒绝覆盖已存在目标：先移除旧缓存再改名。
       // 此窗口内正式缓存缺失，isCacheValid 同样为假，不会误读。
-      if (await cacheFile.exists()) {
-        await cacheFile.delete();
+      try {
+        if (await cacheFile.exists()) {
+          await cacheFile.delete();
+        }
+        await tempFile.rename(cachePath);
+        promoted = true;
+      } catch (_) {
+        // 临时文件被残留句柄锁定：退化为复制提交。
+        final bytes = await tempFile.readAsBytes();
+        await cacheFile.writeAsBytes(bytes, flush: true);
+        promoted = true;
       }
-      await tempFile.rename(cachePath);
     }
+    assert(promoted);
 
     final stat = await sourceFile.stat();
     await File(PathUtils.getEpubCacheMetaPath(bookUrl)).writeAsString(
@@ -219,7 +263,7 @@ class EpubParser extends BookFileParser {
       }),
       flush: true,
     );
-    LogHelper.info('[EPUB] 缓存提交完成: $cachePath (${fullContent.length} 字符)');
+    LogHelper.info('[EPUB] 缓存提交完成: $cachePath ($charCount 字符)');
   }
 
   @override
@@ -227,6 +271,18 @@ class EpubParser extends BookFileParser {
     LogHelper.info('[EPUB] 开始解析: ${file.path}');
     final bookUrl = '${AppConstants.localScheme}${file.path}';
     final package = await _openPackage(file);
+    try {
+      return await _parsePackage(file, bookUrl, package);
+    } finally {
+      await package.input.close();
+    }
+  }
+
+  Future<LocalBookResult> _parsePackage(
+    File file,
+    String bookUrl,
+    _EpubPackage package,
+  ) async {
     final images = await _extractImages(package.archive, bookUrl);
     final documents = _EpubDocuments(package.archive);
 
@@ -305,29 +361,42 @@ class EpubParser extends BookFileParser {
       throw const FormatException('EPUB 文件为空');
     }
 
-    final bytes = await file.readAsBytes();
-    final Archive archive;
+    // 流式打开 ZIP：只有中央目录与条目视图常驻内存，条目内容按需解压
+    // （压缩数据不整本载入）。真实剑来样本实测：decodeBytes 打开后压缩
+    // 文件整体常驻（+45MiB RSS），decodeStream 打开无此驻留。
+    final InputFileStream input;
     try {
-      archive = ZipDecoder().decodeBytes(bytes);
+      input = InputFileStream(file.path, bufferSize: 1 << 20);
     } catch (e) {
       throw FormatException('EPUB ZIP 结构损坏: $e');
     }
+    try {
+      final Archive archive;
+      try {
+        archive = ZipDecoder().decodeStream(input);
+      } catch (e) {
+        throw FormatException('EPUB ZIP 结构损坏: $e');
+      }
 
-    final opfPath = _findOpfPath(archive);
-    if (opfPath == null) {
-      throw const FormatException('EPUB 缺少 META-INF/container.xml 或 OPF 路径');
-    }
-    final opfEntry = archive.findFile(opfPath);
-    if (opfEntry == null) {
-      throw FormatException('EPUB 无法读取 OPF 文件: $opfPath');
-    }
+      final opfPath = _findOpfPath(archive);
+      if (opfPath == null) {
+        throw const FormatException('EPUB 缺少 META-INF/container.xml 或 OPF 路径');
+      }
+      final opfEntry = archive.findFile(opfPath);
+      if (opfEntry == null) {
+        throw FormatException('EPUB 无法读取 OPF 文件: $opfPath');
+      }
 
-    final opfContent = _decodeText(_entryBytes(opfEntry));
-    final metadata = _parseOpf(opfContent, opfPath);
-    if (metadata.spineItems.isEmpty) {
-      throw const FormatException('EPUB spine 为空');
+      final opfContent = _decodeText(_entryBytes(opfEntry));
+      final metadata = _parseOpf(opfContent, opfPath);
+      if (metadata.spineItems.isEmpty) {
+        throw const FormatException('EPUB spine 为空');
+      }
+      return _EpubPackage(archive: archive, metadata: metadata, input: input);
+    } catch (_) {
+      await input.close();
+      rethrow;
     }
-    return _EpubPackage(archive: archive, metadata: metadata);
   }
 
   String? _findOpfPath(Archive archive) {
@@ -617,6 +686,8 @@ class EpubParser extends BookFileParser {
             content: content,
           ),
         );
+        final frontEntry = package.archive.findFile(path);
+        if (frontEntry != null) releaseEpubEntryCache(frontEntry);
       }
     }
 
@@ -714,6 +785,10 @@ class EpubParser extends BookFileParser {
         documents: documents,
       );
       if (text.isNotEmpty) parts.add(text);
+      // 转换完成即释放（与 session.convertChapter 一致）；跨章共享的
+      // 边界文档由下一章重读。
+      final entry = archive.findFile(range.path);
+      if (entry != null) releaseEpubEntryCache(entry);
     }
 
     return parts.join('\n\n');
@@ -741,6 +816,8 @@ class EpubParser extends BookFileParser {
       if (content.isEmpty) continue;
       final title = _extractTitleFromXhtml(xhtml) ?? '第${chapters.length + 1}章';
       chapters.add(_EpubChapter(title: title, content: content));
+      final entry = package.archive.findFile(item.path);
+      if (entry != null) releaseEpubEntryCache(entry);
     }
     return chapters;
   }
@@ -1509,6 +1586,9 @@ class EpubParser extends BookFileParser {
           width: size.width,
           height: size.height,
         );
+        // 图片已落盘：立即释放解压缓存。剑来实测图片条目解压总量
+        // 55.6MiB，不释放则 finishBuild 全量重抽时全部常驻。
+        releaseEpubEntryCache(entry);
       } catch (e) {
         LogHelper.warning('[EPUB] 图片资源提取失败: $archivePath', error: e);
       }
@@ -1667,8 +1747,22 @@ class _EpubPackage {
   final Archive archive;
   final _OpfMetadata metadata;
 
-  const _EpubPackage({required this.archive, required this.metadata});
+  /// 惰性 ZIP 的底层文件流：条目按需解压依赖它存活，会话结束必须关闭。
+  /// 失败路径由 [_openPackage] 关闭；parse/inspect 用 finally 关闭；
+  /// session 成功打开后由 finishBuild（或后续取消路径）关闭。
+  final InputFileStream input;
+
+  const _EpubPackage({
+    required this.archive,
+    required this.metadata,
+    required this.input,
+  });
 }
+
+/// DOM 上下文 LRU 容量：转换完成的文档按访问序淘汰，重访时经
+/// `contextFor` 确定性重建（同字节输入 ⇒ 同 DOM）。容量只需覆盖当前章
+/// 的跨文档 range 与相邻访问窗口；这是构建期内存增长规律改造的主项。
+const int epubDocumentLruCap = 8;
 
 /// Per-parse document cache: ranges of one XHTML share its original tree and
 /// resolver; neither is reused for another XHTML or another book.
@@ -1679,8 +1773,24 @@ class _EpubDocuments {
   final Map<String, EpubStyleResolver> _styles = {};
   _EpubDocuments(this.archive);
 
-  EpubDocumentContext contextFor(String path, String xhtml) =>
-      _contexts.putIfAbsent(path, () => EpubDocumentContext(path, xhtml));
+  EpubDocumentContext contextFor(String path, String xhtml) {
+    // LRU touch：命中即移到访问序末尾。
+    final existing = _contexts.remove(path);
+    if (existing != null) {
+      _contexts[path] = existing;
+      return existing;
+    }
+    final context = EpubDocumentContext(path, xhtml);
+    _contexts[path] = context;
+    while (_contexts.length > epubDocumentLruCap) {
+      final oldest = _contexts.keys.first;
+      _contexts.remove(oldest);
+      // style 计算缓存按节点 identity 持有 DOM 引用，必须与 context
+      // 同步释放，否则 DOM 经由 resolver 泄漏。
+      _styles.remove(oldest);
+    }
+    return context;
+  }
 
   EpubStyleResolver stylesFor(EpubDocumentContext context) =>
       _styles.putIfAbsent(
@@ -1863,6 +1973,23 @@ class EpubParseSession {
     this._documents,
   );
 
+  bool _inputClosed = false;
+  IOSink? _cacheSink;
+  int _charPos = 0;
+
+  /// 放弃会话：关闭底层 ZIP 流，不提交任何缓存。
+  ///
+  /// 幂等。正常构建由 [finishBuild] 关闭；这条路径供会话被中途放弃
+  /// （测试、构建失败、后续取消路径）使用——isolate 退出不会自动关闭
+  /// dart:io 文件句柄（已实证），必须显式关闭。
+  Future<void> close() => _closeInput();
+
+  Future<void> _closeInput() async {
+    if (_inputClosed) return;
+    _inputClosed = true;
+    await _package.input.close();
+  }
+
   /// 打开会话并建立章节计划（标题与结构，不含正文转换）。
   ///
   /// 没有 TOC 的书返回 null，调用方沿用旧整体解析；ZIP/OPF 损坏抛出与
@@ -1870,60 +1997,78 @@ class EpubParseSession {
   static Future<EpubParseSession?> open(File file, String bookUrl) async {
     final parser = EpubParser();
     final package = await parser._openPackage(file);
-    final documents = _EpubDocuments(package.archive);
-    final tocEntries = parser._parseTableOfContents(package);
-    if (tocEntries.isEmpty) return null;
+    var opened = false;
+    try {
+      final documents = _EpubDocuments(package.archive);
+      final tocEntries = parser._parseTableOfContents(package);
+      if (tocEntries.isEmpty) return null;
 
-    final session = EpubParseSession._(file, bookUrl, parser, package, documents);
-    final spinePaths = package.metadata.spineItems
-        .map((item) => item.path)
-        .toList();
-    final firstTocIndex = spinePaths.indexOf(tocEntries.first.path);
+      final session = EpubParseSession._(
+        file,
+        bookUrl,
+        parser,
+        package,
+        documents,
+      );
+      final spinePaths = package.metadata.spineItems
+          .map((item) => item.path)
+          .toList();
+      final firstTocIndex = spinePaths.indexOf(tocEntries.first.path);
 
-    // 与 _buildChaptersFromToc 一致：正式目录之前的扉页、序言等可读内容
-    // 在计划阶段就地转换（数量少、篇幅小），章节列表从一开始就与最终一致。
-    if (firstTocIndex > 0) {
-      for (var i = 0; i < firstTocIndex; i++) {
-        final path = spinePaths[i];
-        final xhtml = parser._readArchiveText(package.archive, path);
-        if (xhtml == null) continue;
-        await session._ensureImagesForDocument(path, xhtml);
-        final content = parser._htmlToPlainText(
-          xhtml,
-          archive: package.archive,
-          documentPath: path,
-          images: session._images,
-          documents: documents,
-        );
-        if (content.isEmpty) continue;
+      // 与 _buildChaptersFromToc 一致：正式目录之前的扉页、序言等可读内容
+      // 在计划阶段就地转换（数量少、篇幅小），章节列表从一开始就与最终一致。
+      if (firstTocIndex > 0) {
+        for (var i = 0; i < firstTocIndex; i++) {
+          final path = spinePaths[i];
+          final xhtml = parser._readArchiveText(package.archive, path);
+          if (xhtml == null) continue;
+          await session._ensureImagesForDocument(path, xhtml);
+          final content = parser._htmlToPlainText(
+            xhtml,
+            archive: package.archive,
+            documentPath: path,
+            images: session._images,
+            documents: documents,
+          );
+          if (content.isEmpty) continue;
+          session._planned.add(
+            _PlannedChapter(
+              title: parser._extractTitleFromXhtml(xhtml) ?? '--卷首--',
+              ranges: [_ChapterRange(path: path)],
+              preConverted: content,
+            ),
+          );
+          final entry = package.archive.findFile(path);
+          if (entry != null) releaseEpubEntryCache(entry);
+        }
+      }
+
+      for (var i = 0; i < tocEntries.length; i++) {
+        final current = tocEntries[i];
+        final next = i + 1 < tocEntries.length ? tocEntries[i + 1] : null;
         session._planned.add(
           _PlannedChapter(
-            title: parser._extractTitleFromXhtml(xhtml) ?? '--卷首--',
-            ranges: [_ChapterRange(path: path)],
-            preConverted: content,
+            title: current.title,
+            isVolume: current.isVolume,
+            level: current.level,
+            parentId: current.parentId,
+            ranges: parser._planTocRanges(spinePaths, current, next),
           ),
         );
       }
-    }
 
-    for (var i = 0; i < tocEntries.length; i++) {
-      final current = tocEntries[i];
-      final next = i + 1 < tocEntries.length ? tocEntries[i + 1] : null;
-      session._planned.add(
-        _PlannedChapter(
-          title: current.title,
-          isVolume: current.isVolume,
-          level: current.level,
-          parentId: current.parentId,
-          ranges: parser._planTocRanges(spinePaths, current, next),
-        ),
-      );
+      if (session._planned.isEmpty) {
+        throw const FormatException('EPUB 未包含任何可阅读章节');
+      }
+      opened = true;
+      return session;
+    } finally {
+      // 打开失败或无 TOC：关闭底层 ZIP 流；成功时由 finishBuild/取消路径
+      // 关闭（worker 被 kill 时由 isolate 退出兜底释放）。
+      if (!opened) {
+        await package.input.close();
+      }
     }
-
-    if (session._planned.isEmpty) {
-      throw const FormatException('EPUB 未包含任何可阅读章节');
-    }
-    return session;
   }
 
   /// 章节计划。偏移统一为 -1（未确定），拼接推进后由 worker 生成真实值。
@@ -1964,23 +2109,113 @@ class EpubParseSession {
         documents: _documents,
       );
       if (text.isNotEmpty) parts.add(text);
+      // 本章文档转换完成：释放条目解压缓存（保留原始流，staged 淘汰
+      // 重转时按需重解压）。跨章共享的边界文档由下一章重读。
+      final entry = _package.archive.findFile(range.path);
+      if (entry != null) releaseEpubEntryCache(entry);
     }
     return parts.join('\n\n');
   }
 
-  /// 构建收尾：全量提取图片（清空资产目录后重建，与旧 parse 相同，保证
-  /// 资产目录与 meta 的 imageCount 一致），再提交正式缓存与 meta。
-  Future<void> finishBuild(String fullContent) async {
-    final images = await _parser._extractImages(_package.archive, bookUrl);
-    _images
-      ..clear()
-      ..addAll(images);
-    await EpubParser.writeCacheFiles(
-      file,
-      bookUrl,
-      fullContent,
-      imageCount: images.length,
+  /// 开始流式提交：截断打开 `<缓存>.building`，之后逐章
+  /// [appendChapterToCache]，收尾 [finishBuild] 原子改名。
+  ///
+  /// FileMode.write 的截断打开同时处理上一次构建（包括被 kill 的）残留
+  /// 的 .building：已实证对残留句柄（Windows 共享写）仍可截断重开并整体
+  /// 替换内容；残留句柄只影响删除（失败路径/测试清理需容忍）。
+  Future<void> beginStreamingCommit() async {
+    if (_cacheSink != null) return;
+    final cachePath = PathUtils.getEpubCachePath(bookUrl);
+    await File(cachePath).parent.create(recursive: true);
+    _cacheSink = File('$cachePath.building').openWrite(mode: FileMode.write);
+    _charPos = 0;
+  }
+
+  /// 逐章流式追加，语义与 [EpubParser.appendChapterText] 完全一致：
+  /// 先写章间分隔 '\n\n'（仅当已有内容），分隔之后取 UTF-16 起始偏移；
+  /// hasLeadingTitle 决定是否补标题；空正文跳过。
+  ///
+  /// 分片均为整串：逐片 utf8 编码拼接 == 整串编码（代理对不会跨片），
+  /// 因此缓存文件与旧整串路径逐字节一致。
+  (int, int) appendChapterToCache(String title, String content) {
+    final sink = _cacheSink;
+    if (sink == null) {
+      throw StateError('beginStreamingCommit() must be called first');
+    }
+
+    void addPiece(String piece) {
+      if (piece.isEmpty) return;
+      sink.add(utf8.encode(piece));
+      _charPos += piece.length;
+    }
+
+    if (_charPos > 0) addPiece('\n\n');
+    final startIndex = _charPos;
+    final hasOriginalTitle = EpubParagraphMarker.hasLeadingTitle(
+      content,
+      title,
     );
+    if (!hasOriginalTitle) addPiece(title);
+    if (content.isNotEmpty) {
+      if (!hasOriginalTitle) addPiece('\n\n');
+      addPiece(content);
+    }
+    return (startIndex, _charPos);
+  }
+
+  /// 已流式写入的 UTF-16 字符数（提交日志与进度使用）。
+  int get cachedCharCount => _charPos;
+
+  /// 放弃本次提交：关闭 .building 句柄并删除临时文件（幂等）。
+  /// 构建失败/取消路径调用。删除失败（如残留句柄锁定）不影响正确性：
+  /// .building 不参与 isCacheValid，下一次构建的截断打开会整体替换。
+  Future<void> abortStreamingCommit() async {
+    final sink = _cacheSink;
+    _cacheSink = null;
+    _charPos = 0;
+    if (sink != null) {
+      try {
+        await sink.close();
+      } catch (_) {
+        // 关闭失败不阻断清理：句柄残留由进程退出兜底。
+      }
+    }
+    final tempFile = File('${PathUtils.getEpubCachePath(bookUrl)}.building');
+    try {
+      if (await tempFile.exists()) await tempFile.delete();
+    } catch (_) {
+      // 同上：删除失败可容忍。
+    }
+  }
+
+  /// 构建收尾：全量提取图片（清空资产目录后重建，与旧 parse 相同，保证
+  /// 资产目录与 meta 的 imageCount 一致），刷新并关闭 .building，原子改名
+  /// 提交正式缓存，meta 最后写。
+  ///
+  /// 提交后整书条目不再使用，关闭底层 ZIP 流。提交失败由调用方
+  /// abortStreamingCommit 清理：.building 不残留半成品语义。
+  Future<void> finishBuild() async {
+    try {
+      final images = await _parser._extractImages(_package.archive, bookUrl);
+      _images
+        ..clear()
+        ..addAll(images);
+      final sink = _cacheSink;
+      if (sink == null) {
+        throw StateError('beginStreamingCommit() must be called first');
+      }
+      _cacheSink = null;
+      await sink.flush();
+      await sink.close();
+      await EpubParser._promoteTempCache(
+        file,
+        bookUrl,
+        imageCount: images.length,
+        charCount: _charPos,
+      );
+    } finally {
+      await _closeInput();
+    }
   }
 
   Future<void> _ensureImagesForChapter(_PlannedChapter chapter) async {
@@ -2026,6 +2261,9 @@ class EpubParseSession {
           width: size.width,
           height: size.height,
         );
+        // 已落盘即释放（finishBuild 全量重抽会重读）；_images 以
+        // 路径索引跳过重复提取，不影响内容。
+        releaseEpubEntryCache(entry);
       } catch (e) {
         LogHelper.warning('[EPUB] 图片资源提取失败: $archivePath', error: e);
       }

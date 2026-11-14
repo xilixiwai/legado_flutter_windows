@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：1.0.105+201 为 1639 通过/22 环境跳过（含新增 8 项 EPUB 会话/worker 协议测试 + 1 项 LEGADO_REAL_EPUB 门控真实大样本测试）；1.0.103+199 为 1622 通过/21 环境跳过；1.0.104+200 最终全量/严格分析由正常pre-push执行，终态见 build/task-tmp/epub-open-20261113/delivery.json；主工作区1.0.96+192未覆盖。
+- `flutter test`：1.0.106+202 为 1652 通过/22 环境跳过（新增 EPUB 生命周期 6 项、会话/流式/取消等 7 项扩展）；1.0.105+201 为 1639 通过/22 环境跳过（含新增 8 项 EPUB 会话/worker 协议测试 + 1 项 LEGADO_REAL_EPUB 门控真实大样本测试）；1.0.103+199 为 1622 通过/21 环境跳过；1.0.104+200 最终全量/严格分析由正常pre-push执行，终态见 build/task-tmp/epub-open-20261113/delivery.json；主工作区1.0.96+192未覆盖。
 - 主工作区：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果；本轮只在 `codex/liquid-optical-study` / `build/codex-liquid-study` 交付，不合并或更新主运行目录。
 
 ## 进行中
+
+**EPUB 后台构建逐章流水线第一阶段（2026-11-14，1.0.106+202）五步全部完成并验收通过**：详见「交付记录」顶部条目。增长规律判据达成（构建期堆 808→61 MiB 单章锯齿、跨样本无关；进程峰值 WS −56%）、首屏无退化（52.9ms/295.8ms）、字节级等价成立。下一阶段候选：审计优化项③搜索快照复用会话文本（阅读期搜索 dart-RSS ~530 MiB）。待用户验收，未合并主工作区。
 
 **日常 BAT 启动版本同步（2026-11-14，无产品码/版本变更）已完成并真实验证**：根 BAT（`启动阅读桌面端.bat`，未改动）实际启动主工作树 `build/windows/x64/runner/Release/legado_windows.exe`，此前为 1.0.96+192（主工作树源码停在 feat/liquid-v4-waterline @ 0e7f6a14）。已将主工作树原 Release 整包备份至 `backups/release-1.0.96-192-20261114/`，再把第二工作树从 clean HEAD=3107bc5d 重建的正式入口 Release（1.0.105+201）整包同步过去：15 个顶层文件哈希逐一核对一致、data/（app.so/flutter_assets）diff 一致；BAT 及启动参数、工作目录（项目根）未动。数据目录一致性核实：新旧构建中 path_utils.dart/lib/data//windows runner 零改动，DB=主根 data/legado.db、book_cache、logs、偏好 %APPDATA%/com.example/legado_windows 均按原 cwd 解析，用户数据未触碰。真实验证：通过原 BAT 启动（PID 24620，窗口「Legado 阅读」），日志新会话 firstFrameMs=12、临时进度 36 条、DB 路径主根 legado.db、配置 liquid/夜间 false、无迁移/重初始化/错误行；书架截图（build/bat-sync-20261114/bat-launch-bookshelf.png）确认全部真实书籍与封面正常渲染；WM_CLOSE 优雅关闭，退出后 DB 尺寸不变、temp_progress/book_cache/data 文件数不变。版本显示链：EXE VersionInfo=1.0.105+201 ← clean 3107bc5d 构建 ← app_version.dart 与 pubspec 同步（测试钉住），关于页 1.0.105+201 待用户目视确认；EPUB 实际点开与真人长时使用待用户验收。主工作树 Git 状态与开工基线完全一致（其未提交 Liquid 成果未动）；无版本递增（纯产物同步，BAT 不入 Git 惯例延续）。
 
@@ -686,6 +688,18 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.106+202 — 2026-11-14 — EPUB 后台构建内存优化·逐章流水线第一阶段（隔离开发验收）
+
+- 判断标准（用户原文口径）：不是把 1.2GiB 降到某个数字，而是改变内存增长规律——章节数继续增加时，后台构建不再长期持有已处理完的章节 DOM 和全书中间文本。执行顺序按已批准五步：ZIP 惰性验证→DOM LRU/逐章释放→流式缓存提交→搜索/字数预载/worker 生命周期→完整验收，每步异常路径验证不跳过。
+- 产品改动（`lib/model/local_book/`）：`_openPackage` 改 `InputFileStream`+`decodeStream` 惰性解压，会话/parse/inspect/取消/异常路径显式关闭（isolate 退出不关 dart:io 句柄已探针实证，`tool/epub_open/handle_lifecycle_probe.dart`）；新增 `epub_entry_cache.dart`——条目释放用 `writeContent(discard, freeMemory:true)` 而非 `clear()`（后者 `_rawContent` 置空永久失效不可重读，已在 archive 4.2.0 源码核实），xhtml/CSS/图片逐条目释放；`_EpubDocuments` putIfAbsent 改 LRU≤8，淘汰同步删 `_styles` 同 key（style 缓存持 DOM 节点引用），重访问走 `contextFor` 确定性重建；`EpubParseSession` 增 `beginStreamingCommit`/`appendChapterToCache`（utf8 分片编码拼接与整串逐字节等价，分片均为整串不跨代理对）/`abortStreamingCommit`/无参 `finishBuild`，`_promoteTempCache` 三级回退（改名→删目标重改名→复制，Windows 对句柄锁文件 truncate-reopen 可行、rename 失败 errno=32 已探针实证，`tool/epub_open/building_lock_probe.dart`）。
+- 产品改动（worker/阅读页）：`epub_open_worker.dart` 删 82MB 全文 buffer 改逐章流式写入 `<缓存>.building`，新增 `EpubCancelledMessage` 与 `['cancel']` 章节边界协作取消（abort+close+回执退出，session 提升到 try 外供 catch 关闭）；`read_page.dart` 同书构建注册表 `Map<String,_EpubBuildHandle>`（旧构建协作取消+5s Timer kill 兜底+doneCompleter 唤醒等待者，spawn 异常也 complete）、构建完成回调补启 `_startWordCountPreload()`（修复首开路径字数预载从未启动的真实缺口——474 次 RangeError 为测量伪影，勘误见审计报告）、搜索入口加构建期门控（await `_epubBuildDone`）。
+- 增长规律验收（核心判据，Profile 堆曲线）：基线 prof-r1 构建窗口 17→693 MiB 单调爬升（进程峰 808）；本轮 pipe1-heap-r4 同口径序列 29 49 34 48 32…61 57——单章锯齿有界振荡，构建期峰 61 MiB；跨样本剑来 474 章 61 / 图密 14 章 40 / 普通 19 章 ≤35 MiB，与章节数近似无关。Release 进程峰值 WS 1167/1171/1191→516.0/510.3/501.0 MB（−56%），峰值来源移至阅读期 UI（远跳/翻页/搜索快照）；Private 1144–1255→687–720 MB；图密独立首开 262.8 MB 与基线 272–280 持平。
+- 首屏验收（native_main 同 harness ×5 中位）：firstPage 69.2→52.9ms、bodyReadable 301.7→295.8ms、toc 95.7→80.4ms，无退化反改善；构建期跳章 jumpLatency +34ms、整书构建 +4%（流式写盘代价）；热重开三项持平。功能回归：跳章/构建期跳章/搜索（hits=43）/图片（416 占位符+资产目录）/字数落库（首开即 430 行）/关闭重开/A 构建中切 B（单测）/缓存失效重建（单测）全过。
+- 一致性：真实大样本（剑来 474 章）流式 vs 整体 parse 字节级等价两轮通过；Profile 41,287,196 vs Release 41,284,700 字符差＝416 个图片占位符内嵌沙箱路径长度差（6B×416），归一化后逐字节相等。
+- 测试：新增 `test/local_book/epub_parser_lifecycle_test.dart` 6 项（句柄释放以"源文件可删"为判据、异常路径、spine-only fixture）；`epub_parse_session_test.dart` 扩至 15 项（废弃会话 close、kill 残留截断替换、流式 vs legacy 字节等价+abort 契约、finishBuild 中途失败无残留且下次构建成功、worker 协作取消协议、12 章 CSS LRU）；全量 1652 通过/22 环境跳过，`dart analyze lib --fatal-infos` 0 issue，默认入口 Release 构建通过。
+- 证据：内存 `build/task-tmp/pipe-accept-20261114/`（5 轮 Release 8 阶段采样 + ACCEPTANCE-5b.md）、`build/task-tmp/memory-audit-20261114/pipe1-heap-*`（Profile 堆曲线，探针已升级全 isolate 采样——AOT 下 getMemoryUsage 返回 isolate 组共享堆，主/worker 同值恰与基线口径一致）与 REPORT.md（含勘误段）；首屏 `build/task-tmp/epub-open-20261113/pipe-final-jianlai-r1..r5/` + ACCEPTANCE-5c-pipe.md；ZIP/句柄/锁探针 `build/task-tmp/zip-probe-20261114/PROBE.md`。测量工具 `tool/memory_audit/`（measure_memory.py/heap_probe.py/memory_profile_main.dart）与三个探针本轮入 Git。
+- 剩余风险/边界：kill 兜底路径泄漏 ZIP 句柄+锁定 .building 至进程退出（协作取消使其罕见、copy 回退保证下次构建成功，单测容忍该残留）；阅读期搜索快照 dart-RSS ~530 MiB（`_epubText` 常驻+快照复制，属既有行为，审计优化项③未做，留下一阶段）；重开竞态下旧页预载由 dispose 取消、新页接续，无重复落库。版本 1.0.106+202，commit 后推送，待用户验收；正式 Release/日常 BAT/真实用户数据未触碰。
 
 ### 1.0.104+200 — 2026-11-14 — EPUB打开与读章性能（隔离开发验收）
 

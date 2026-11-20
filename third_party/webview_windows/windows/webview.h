@@ -7,6 +7,7 @@
 #include <winrt/base.h>
 
 #include <functional>
+#include <vector>
 
 class WebviewHost;
 
@@ -74,6 +75,7 @@ struct VirtualKeyState {
 };
 
 struct EventRegistrations {
+  EventRegistrationToken navigation_starting_token_{};
   EventRegistrationToken source_changed_token_{};
   EventRegistrationToken content_loading_token_{};
   EventRegistrationToken navigation_completed_token_{};
@@ -152,6 +154,9 @@ class Webview {
   bool ClearCache();
   bool SetCacheDisabled(bool disabled);
   void SetPopupWindowPolicy(WebviewPopupWindowPolicy policy);
+  void SetNavigationInterceptionPrefixes(std::vector<std::string> prefixes) {
+    navigation_interception_prefixes_ = std::move(prefixes);
+  }
   bool SetUserAgent(const std::string& user_agent);
   bool OpenDevTools();
   bool SetBackgroundColor(int32_t color);
@@ -166,6 +171,10 @@ class Webview {
 
   void OnUrlChanged(UrlChangedCallback callback) {
     url_changed_callback_ = std::move(callback);
+  }
+
+  void OnNavigationIntercepted(UrlChangedCallback callback) {
+    navigation_intercepted_callback_ = std::move(callback);
   }
 
   void OnLoadError(OnLoadErrorCallback callback) {
@@ -237,6 +246,8 @@ class Webview {
   EventRegistrations event_registrations_{};
 
   UrlChangedCallback url_changed_callback_;
+  UrlChangedCallback navigation_intercepted_callback_;
+  std::vector<std::string> navigation_interception_prefixes_;
   LoadingStateChangedCallback loading_state_changed_callback_;
   OnLoadErrorCallback on_load_error_callback_;
   HistoryChangedCallback history_changed_callback_;
@@ -258,6 +269,7 @@ class Webview {
       winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,
       HWND hwnd, bool offscreen_only);
   void RegisterEventHandlers();
+  bool InterceptNavigation(const std::string& url);
   void EnableSecurityUpdates();
   void SendScroll(double offset, bool horizontal);
 };

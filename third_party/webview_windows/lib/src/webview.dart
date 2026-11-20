@@ -135,6 +135,13 @@ class WebviewController extends ValueNotifier<WebviewValue> {
   /// A stream reflecting the current URL.
   Stream<String> get url => _urlStreamController.stream;
 
+  final StreamController<String> _navigationInterceptedStreamController =
+      StreamController<String>.broadcast();
+
+  /// Navigations cancelled before loading by the explicitly configured prefixes.
+  Stream<String> get navigationIntercepted =>
+      _navigationInterceptedStreamController.stream;
+
   final StreamController<LoadingState> _loadingStateStreamController =
       StreamController<LoadingState>.broadcast();
   final StreamController<WebErrorStatus> _onLoadErrorStreamController =
@@ -206,6 +213,9 @@ class WebviewController extends ValueNotifier<WebviewValue> {
         switch (map['type']) {
           case 'urlChanged':
             _urlStreamController.add(map['value']);
+            break;
+          case 'navigationIntercepted':
+            _navigationInterceptedStreamController.add(map['value']);
             break;
           case 'onLoadError':
             final value = WebErrorStatus.values[map['value']];
@@ -294,9 +304,20 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     if (!_isDisposed) {
       _isDisposed = true;
       await _eventStreamSubscription?.cancel();
+      await _navigationInterceptedStreamController.close();
       await _pluginChannel.invokeMethod('dispose', _textureId);
     }
     super.dispose();
+  }
+
+  /// Opt in to cancelling matching URLs before navigation, including JS redirects
+  /// and new-window requests. Matching is ASCII case insensitive; [] disables it.
+  /// HTTP(S) navigation and other WebViews are unchanged unless explicitly listed.
+  Future<void> setNavigationInterceptionPrefixes(List<String> prefixes) async {
+    if (_isDisposed) return;
+    assert(value.isInitialized);
+    return _methodChannel.invokeMethod(
+        'setNavigationInterceptionPrefixes', prefixes);
   }
 
   /// Loads the given [url].

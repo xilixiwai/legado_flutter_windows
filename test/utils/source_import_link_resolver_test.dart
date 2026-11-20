@@ -49,5 +49,52 @@ void main() {
         isNull,
       );
     });
+
+    test('extracts the real source-repository button', () {
+      const html =
+          '<a href="yuedu://booksource/importonline?src=https://www.yckceo.com/yuedu/shuyuan/json/id/8141.json" type="button">3.x一键导入</a>';
+      expect(
+        SourceImportLinkResolver.resolveBookSourceUrl(html),
+        'https://www.yckceo.com/yuedu/shuyuan/json/id/8141.json',
+      );
+    });
+
+    test('does not include a single-quoted onclick suffix in src', () {
+      const action =
+          "add('legado://booksource/importonline?src=https%3A%2F%2Fexample.com%2Fs.json');";
+      expect(
+        SourceImportLinkResolver.resolveBookSourceUrl(action),
+        'https://example.com/s.json',
+      );
+    });
+
+    test(
+      'supports mixed case legado protocol and preserves encoded source query',
+      () {
+        final src = 'https://example.com/s.json?token=a&key=b+c';
+        expect(
+          SourceImportLinkResolver.resolveBookSourceUrl(
+            'LEGADO://booksource/importonline?src=${Uri.encodeComponent(src)}',
+          ),
+          src,
+        );
+      },
+    );
+
+    test(
+      'does not treat ordinary or other action links as book-source imports',
+      () {
+        for (final value in [
+          'https://example.com/source.json',
+          'yuedu://rss/importonline?src=x',
+          'yuedu://booksource/other?src=x',
+        ]) {
+          expect(
+            SourceImportLinkResolver.isBookSourceImportLink(value),
+            isFalse,
+          );
+        }
+      },
+    );
   });
 }

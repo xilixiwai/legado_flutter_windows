@@ -21,6 +21,8 @@
 
 ## 进行中
 
+**订阅源仓库一键导入（2026-11-20，1.0.108+204）开发验证完成，等待用户验收**：复用已有导入逻辑，补齐浏览器/规则文章详情及导航前协议拦截；真实 WebView2 已从源仓库帖子成功导入书源到隔离 DB，静态/动态/window.open/失败重试/页面停留/普通导航共10项检查通过、Dart运行异常0。独立完整应用启动与正常关窗已验证，入口 tool/subscription_import/run_development.ps1。专项17项与测试/工具严格分析通过；全量与最终lib严格分析由正常pre-push执行，终态见 build/task-tmp/source-import-20261120/push.log。日常1.0.107+203、主区源码及其既有改动、dist/BAT/用户数据未更新；真人验收仍待用户。详见本次交付记录及同目录证据，不继续扩大到订阅源协议或外部浏览器系统注册。
+
 **正式版统一 1.0.107+203（2026-11-14，无产品码/版本变更）已完成并验收通过**：经用户确认结束双版本并行，正式启动入口（根 `启动阅读桌面端.bat`，未改动）自此使用 1.0.107+203。核对：dev 工作树 `codex/liquid-optical-study` clean HEAD=42f277ee、与远端一致；正式 Release 实为 1.0.105+201（与下方 e48a14f0 记录一致，任务描述中"当前正式 1.0.96+192"为过时信息，1.0.96 备份完好）。备份：原正式 Release 整包存至 `backups/release-1.0.105-201-20261114/`（32 文件 45.5 MB 逐文件 SHA256 全一致，旧 1.0.96 备份保留未动）。构建：dev 树 clean 42f277ee 默认入口 Release（未为构建改任何产品码/依赖/配置），EXE VersionInfo=1.0.107+203；新旧包仅 exe+app.so 两文件不同（其余 30 文件逐哈希相同）。同步：整包覆盖主工作树 `build/windows/x64/runner/Release/`，32 文件全哈希核对一致；用户数据零接触——`data/legado.db`（122,732,544→122,736,640，仅启动/验收期正常进度写 +4KB）、`book_cache/`（447 文件不变）、`logs/`、`%APPDATA%/com.example/legado_windows` 全部未覆盖，书库 24 本完好。BAT 启动验证：原 BAT 启动 PID 14676，firstFrameMs=11、DB 指主根 legado.db、配置加载正常、日志无 ERROR/WARNING。GUI 验收（build/task-tmp/official-sync-20261114/ 截图 01–17 与日志取证）：书架渲染正常 → 打开剑来（ReaderOpen 355「第二章 夜游京城」，即用户原进度）→ 翻页/菜单 → 目录 474 项 43 卷 → 跳章 index 360（第七章插图渲染正常）→ 还原 355 → 字数预载 431 章 → WM_CLOSE 优雅退出，进度落库 dur_chapter_index=355/page=6。如实记录：验收期间桌面有用户实时操作（MoonSweepers 游戏窗口遮挡、窗口被移回），一次自动化点击落在窗口外（未影响阅读器与数据）；验收自动化翻页使页位比用户最后自读位置多 2 页（用户 20:01 退出时页 4，验收结束落库页 6），章级进度一致，无数据问题。遗留：无阻塞项；DPI 感知自动化脚本坑（150% 缩放下需 SetProcessDPIAware 统一物理像素）已留档在 official-sync-20261114/ 脚本注释。无版本递增、无产品码改动，纯文档级记录。
 
 **EPUB 后台构建逐章流水线第一阶段（2026-11-14，1.0.106+202 + 安全审查修复 1.0.107+203）五步全部完成并验收通过**：详见「交付记录」两条目。增长规律判据达成（构建期堆 808→61 MiB 单章锯齿、跨样本无关；进程峰值 WS −56%）、首屏无退化（52.9ms/295.8ms）、字节级等价成立；收尾审查修复同书缓存互斥/spawn 窗口双 worker/首屏前失败挂起三处缺口。下一阶段候选：审计优化项③搜索快照复用会话文本（阅读期搜索 dart-RSS ~530 MiB）。待用户验收，未合并主工作区。
@@ -690,6 +692,17 @@ void dispose() {
 ---
 
 ## 交付记录
+
+
+### 2026-11-20 · 1.0.108+204 · 订阅网页一键导入书源（隔离开发版）
+
+- **依据与范围**：基线 codex/liquid-optical-study @ 99258d4f，开工 clean、远端同提交；磁盘治理三项已在682b0e51提交。本机内置源仍为 http://yckceo.vip（当前地址发布页）；只读查看实际站点、帖子和社区Android ReadRssActivity：帖子“3.x一键导入”使用 yuedu://booksource/importonline?src=...，Android在导航前接管协议。本轮只借鉴拦截时机，未移植外部代码、未改内置源地址。
+- **实现**：新增共用 BookSourceImportBridge，两种内容入口复用 BookSourceProvider.importFromOnlineLink（原有JSON规范化、URL去重、DB写入和列表刷新均未改）。移除永久记忆最后链接与无条件stop/goBack；在途去重、失败可重试、页面关闭后不发UI回调。原DOM委托兼容onclick/data属性和编码链接；不能可靠改写的location跳转改由本地WebView2 fork在NavigationStarting/NewWindowRequested拦截，默认关闭，只给订阅配置两条书源协议前缀。修复Dart单引号正则边界。
+- **实际缺陷**：原生文章详情验证发现内容先返回、控制器尚未initialize就绘制Webview，报ready/creatingCompleter未初始化；加就绪保护和未初始化退出保护后，实际详情导入通过。未修改阅读器、主题、搜索业务、配置格式或DB schema。
+- **A/N/H**：专项17/17（解析9、桥接/通道5、provider导入2、版本1）；最终测试/工具严格分析0问题，产品lib严格分析及全量由本次正常pre-push统一承担，见push.log终态。N使用真实ArticleListPage/WebView2、回环HTTP和文件型隔离DB；10项最终检查全通过，其中真实HTTPS源仓库帖子8141的按钮导入了格格党，非curl绕过按钮。失败503注入仅在回环服务；普通网页导航未变。截图0，未做主题像素矩阵；H真人验收待完成，不能将N当H。
+- **构建与入口**：独立完整应用复用现有 tool/epub_open/development_main.dart 存储隔离入口，不复制main；build/subscription-import-development/release/ 共32文件47,738,765字节、逐文件哈希一致，EXE File/ProductVersion均1.0.108+204。run_development.ps1启动8秒，真实沙箱DB路径/光汐配置/书架就绪日志正常，WM_CLOSE正常关窗。未更新主区日常1.0.107+203、dist或BAT。
+- **空间与保护**：开工约7.362GB；按marker+request+逐路径字节核验，只清37个历史测试沙箱book_cache再生成产物（逻辑3,243,132,439字节），降至4.107GB。原始样本、历史截图/报告/日志保留；591个保护文件SHA256与主区Git状态核对不变，最终空间/保护终态见space-final.json和protection-final.json。未创建克隆/Bundle，任务收尾仅清本轮原生探针浏览器缓存、保留结果与日志。
+- **过程记录与限制**：前序会话调查和未记录阶段耗时未知，不能由提交时间估算；实测构建和原生阶段见timing.jsonl/validation.json。首次探针空Map类型、布尔返回值、过早取控制器与错误正文夹具造成重测，记录原始失败，没有冒充基线测量；同时发现并修复真实的文章详情初始化问题。最终原生完整验证13.400秒、Dart异常0；WebView2退出有Chrome_WidgetWin_0注销1412提示，无活动进程残留。提交/推送终态见证据；不添加重复截图或重跑同一状态全量。
 
 ### 1.0.107+203 — 2026-11-14 — EPUB 构建安全审查修复（隔离开发验收）
 

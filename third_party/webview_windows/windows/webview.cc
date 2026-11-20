@@ -3,6 +3,7 @@
 #include <wrl.h>
 
 #include <format>
+#include <cstring>
 #include <iostream>
 
 #include "util/composition.desktop.interop.h"
@@ -168,10 +169,37 @@ void Webview::EnableSecurityUpdates() {
   }
 }
 
+bool Webview::InterceptNavigation(const std::string& url) {
+  if (!navigation_intercepted_callback_) return false;
+  for (const auto& prefix : navigation_interception_prefixes_) {
+    if (!prefix.empty() && url.size() >= prefix.size() &&
+        _strnicmp(url.c_str(), prefix.c_str(), prefix.size()) == 0) {
+      navigation_intercepted_callback_(url);
+      return true;
+    }
+  }
+  return false;
+}
+
 void Webview::RegisterEventHandlers() {
   if (!webview_) {
     return;
   }
+
+  // Opt-in interception happens before WebView2 attempts an external protocol.
+  // SourceChanged is too late (and may never fire for unsupported schemes).
+  webview_->add_NavigationStarting(
+      Callback<ICoreWebView2NavigationStartingEventHandler>(
+          [this](ICoreWebView2* sender,
+                 ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            wil::unique_cotaskmem_string uri;
+            if (SUCCEEDED(args->get_Uri(&uri)) &&
+                InterceptNavigation(util::Utf8FromUtf16(uri.get()))) {
+              args->put_Cancel(TRUE);
+            }
+            return S_OK;
+          }).Get(),
+      &event_registrations_.navigation_starting_token_);
 
   webview_->add_ContentLoading(
       Callback<ICoreWebView2ContentLoadingEventHandler>(
@@ -344,6 +372,12 @@ void Webview::RegisterEventHandlers() {
       Callback<ICoreWebView2NewWindowRequestedEventHandler>(
           [this](ICoreWebView2* sender,
                  ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+            wil::unique_cotaskmem_string uri;
+            if (SUCCEEDED(args->get_Uri(&uri)) &&
+                InterceptNavigation(util::Utf8FromUtf16(uri.get()))) {
+              args->put_Handled(TRUE);
+              return S_OK;
+            }
             switch (popup_window_policy_) {
               case WebviewPopupWindowPolicy::Deny:
                 args->put_Handled(TRUE);

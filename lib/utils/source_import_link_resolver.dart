@@ -47,8 +47,7 @@ class SourceImportLinkResolver {
 
   static String? _findProtocolLink(String input) {
     final match = RegExp(
-      r'(?:yuedu|legado)://booksource/importonline\?[^\s"'
-      '<>]+',
+      r'''(?:yuedu|legado)://booksource/importonline\?[^\s"'<>]+''',
       caseSensitive: false,
     ).firstMatch(input);
     return match?.group(0);

@@ -13,10 +13,10 @@
 
 | 文件 | 补丁 |
 | --- | --- |
-| `lib/src/webview.dart` | ①②③ |
-| `windows/webview.cc` | ① |
-| `windows/webview.h` | ① |
-| `windows/webview_bridge.cc` | ① |
+| `lib/src/webview.dart` | ①②③⑥ |
+| `windows/webview.cc` | ①⑥ |
+| `windows/webview.h` | ①⑥ |
+| `windows/webview_bridge.cc` | ①⑥ |
 | `windows/CMakeLists.txt` | ④ |
 | `pubspec.yaml` | ⑤ |
 
@@ -65,6 +65,13 @@ Dart 侧的 cookie jar 之间搬 cookie，这是本 fork 存在的**主要原因
 ### ⑤ `pubspec.yaml` SDK 约束
 
 `sdk: ">=2.13.0 <3.0.0"` → `">=3.0.0 <4.0.0"`。上游约束把 Dart 3 排除在外，不改进不了 pub get。
+
+### ⑥ 可选的导航前拦截（2026-11-20）
+
+- Dart `setNavigationInterceptionPrefixes(List<String>)` 默认为空；只有订阅浏览器和文章详情配置两条 `yuedu/legado://booksource/importonline?` 前缀。
+- C++ 在 `NavigationStarting` 取消匹配导航、在 `NewWindowRequested` 标记已处理，通过独立 `navigationIntercepted` 事件流交给已有书源导入。匹配忽略 ASCII 大小写，空数组关闭。
+- 涉及 `lib/src/webview.dart`、`windows/webview.{h,cc}`、`windows/webview_bridge.cc`；不改 HTTP(S)、Cookie、登录或其他 WebView 默认策略。
+- 专项 `test/ui/subscription_book_source_import_test.dart` 验证 Dart 通道和门禁；`tool/subscription_import/native_main.dart` 是受 marker 保护的真实 WebView2/隔离 DB 回归探针，原生验证状态另见本轮 WORK_LOG，不能用 mock 测试替代。
 
 ## 已知风险
 

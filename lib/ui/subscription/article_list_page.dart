@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_windows/webview_windows.dart';
-import '../../providers/book_source_provider.dart';
+import 'book_source_import_bridge.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
@@ -67,8 +67,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
   bool _isLoadingPage = true;
   bool _canWebGoBack = false;
   bool _canWebGoForward = false;
-  String? _lastHandledBookSourceImportLink;
-  bool _isImportingBookSource = false;
+  BookSourceImportBridge? _bookSourceImport;
 
   @override
   void initState() {
@@ -160,7 +159,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
         );
 
         // 监听 URL 变化
-        await _installBookSourceImportBridge();
+        if (!mounted) return;
+        _bookSourceImport = BookSourceImportBridge.forContext(context);
+        await _bookSourceImport!.install(_webController!);
         await _installSubscriptionNavigationBridge();
 
         _urlSubscription = _webController!.url.listen(_handleWebViewUrlChanged);
@@ -274,148 +275,6 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
   }
 
-  /// 安装源仓库网页中的书源导入按钮桥接
-  Future<void> _installBookSourceImportBridge() async {
-    const script = r'''
-(() => {
-  if (window.__legadoBookSourceImportBridge) return;
-  window.__legadoBookSourceImportBridge = true;
-
-  const importPattern = /(?:yuedu|legado):\/\/booksource\/importonline\?[^\s"'<>]+/i;
-
-  const extractImportLink = (value) => {
-    if (typeof value !== 'string' || !value) return '';
-    const direct = value.match(importPattern);
-    if (direct) return direct[0];
-
-    let decoded = value;
-    for (let i = 0; i < 2; i++) {
-      try {
-        const next = decodeURIComponent(decoded);
-        if (next === decoded) break;
-        decoded = next;
-        const match = decoded.match(importPattern);
-        if (match) return match[0];
-      } catch (_) {
-        break;
-      }
-    }
-    return '';
-  };
-
-  const isImportLink = (url) => {
-    return !!extractImportLink(url);
-  };
-
-  const sendImportLink = (url) => {
-    const link = extractImportLink(url);
-    if (!link) return false;
-    try {
-      window.chrome.webview.postMessage(JSON.stringify({
-        type: 'bookSourceImport',
-        url: link
-      }));
-      return true;
-    } catch (_) {
-      return false;
-    }
-  };
-
-  const intercept = (url, event) => {
-    if (!isImportLink(url)) return false;
-    if (event) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-    return sendImportLink(url);
-  };
-
-  document.addEventListener('click', (event) => {
-    const target = event.target;
-    const element = target && target.closest
-      ? target.closest('a[href], button, [role="button"], [data-url], [data-href], [onclick]')
-      : null;
-    if (!element) return;
-
-    const candidates = [
-      element.href,
-      element.action,
-      element.getAttribute && element.getAttribute('href'),
-      element.getAttribute && element.getAttribute('action'),
-      element.getAttribute && element.getAttribute('data-url'),
-      element.getAttribute && element.getAttribute('data-href'),
-      element.getAttribute && element.getAttribute('onclick')
-    ];
-
-    for (const candidate of candidates) {
-      if (intercept(candidate, event)) return;
-    }
-  }, true);
-
-  document.addEventListener('submit', (event) => {
-    const form = event.target;
-    const action = form && (form.action || (form.getAttribute && form.getAttribute('action')));
-    intercept(action, event);
-  }, true);
-
-  const originalOpen = window.open;
-  window.open = function(url) {
-    if (sendImportLink(url)) {
-      return null;
-    }
-    return originalOpen.apply(window, arguments);
-  };
-
-  const patchLocationMethod = (name) => {
-    try {
-      const original = window.location[name].bind(window.location);
-      window.location[name] = function(url) {
-        if (sendImportLink(url)) return;
-        return original.apply(window.location, arguments);
-      };
-    } catch (_) {}
-  };
-  patchLocationMethod('assign');
-  patchLocationMethod('replace');
-
-  const scanImportLinks = () => {
-    const nodes = document.querySelectorAll('a[href], form[action], button, [role="button"], [data-url], [data-href], [onclick]');
-    nodes.forEach((node) => {
-      if (node.__legadoImportBound) return;
-      const values = [
-        node.href,
-        node.action,
-        node.getAttribute && node.getAttribute('href'),
-        node.getAttribute && node.getAttribute('action'),
-        node.getAttribute && node.getAttribute('data-url'),
-        node.getAttribute && node.getAttribute('data-href'),
-        node.getAttribute && node.getAttribute('onclick')
-      ];
-      if (!values.some(isImportLink)) return;
-      node.__legadoImportBound = true;
-      node.addEventListener('click', (event) => {
-        for (const value of values) {
-          if (intercept(value, event)) return;
-        }
-      }, true);
-    });
-  };
-
-  scanImportLinks();
-  try {
-    new MutationObserver(scanImportLinks).observe(document.documentElement, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['href', 'action', 'data-url', 'data-href', 'onclick']
-    });
-  } catch (_) {}
-})();
-''';
-
-    await _webController?.addScriptToExecuteOnDocumentCreated(script);
-  }
-
   Future<void> _installSubscriptionNavigationBridge() async {
     const script = r'''
 (() => {
@@ -465,20 +324,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   void _handleWebViewMessage(dynamic message) {
-    Map<String, dynamic>? data;
-    if (message is Map) {
-      data = Map<String, dynamic>.from(message);
-    } else if (message is String) {
-      try {
-        final decoded = jsonDecode(message);
-        if (decoded is Map) {
-          data = Map<String, dynamic>.from(decoded);
-        }
-      } catch (e) {
-        LogHelper.warning('[订阅源] WebView 消息 JSON 解析失败', error: e);
-      }
-    }
-
+    final data = BookSourceImportBridge.decodeMessage(message);
     if (data == null) return;
 
     if (data['type'] == 'subscriptionNavigation') {
@@ -547,38 +393,13 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   Future<void> _importBookSourceFromProtocol(String link) async {
-    if (_isImportingBookSource || _lastHandledBookSourceImportLink == link) {
-      return;
-    }
-
-    _isImportingBookSource = true;
-    _lastHandledBookSourceImportLink = link;
-
-    final provider = context.read<BookSourceProvider>();
-    final messenger = ScaffoldMessenger.of(context);
-
-    try {
-      await _webController?.stop();
-      final count = await provider.importFromOnlineLink(link);
-      if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text('成功导入 $count 个书源')));
-    } catch (e) {
-      LogHelper.error('[订阅源] 阅读协议书源导入失败', error: e);
-      if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text('导入书源失败: $e')));
-    } finally {
-      _isImportingBookSource = false;
-    }
-
-    try {
-      await _webController?.goBack();
-    } catch (_) {
-      // Some protocol navigations do not enter WebView history.
-    }
+    await _bookSourceImport?.importLink(link);
   }
 
   /// 释放 WebView 资源
   void _disposeWebView() {
+    _bookSourceImport?.dispose();
+    _bookSourceImport = null;
     _urlSubscription?.cancel();
     _urlSubscription = null;
     _webMessageSubscription?.cancel();
@@ -1514,8 +1335,12 @@ class _SubscriptionArticleContentPage extends StatefulWidget {
 class _SubscriptionArticleContentPageState
     extends State<_SubscriptionArticleContentPage> {
   late final WebviewController _controller;
+  BookSourceImportBridge? _bookSourceImport;
+  StreamSubscription<dynamic>? _messageSubscription;
   StreamSubscription<LoadingState>? _loadingSubscription;
   late SubscriptionArticle _article;
+  bool _webInitializationStarted = false;
+  bool _webReady = false;
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -1531,7 +1356,14 @@ class _SubscriptionArticleContentPageState
     try {
       _article = await widget.contentLoader();
       if (!mounted) return;
+      _webInitializationStarted = true;
       await _controller.initialize();
+      if (!mounted) return;
+      _bookSourceImport = BookSourceImportBridge.forContext(context);
+      _messageSubscription = _controller.webMessage.listen(
+        _bookSourceImport!.handleMessage,
+      );
+      await _bookSourceImport!.install(_controller);
       await _controller.setPopupWindowPolicy(
         WebviewPopupWindowPolicy.sameWindow,
       );
@@ -1554,6 +1386,8 @@ class _SubscriptionArticleContentPageState
       _loadingSubscription = _controller.loadingState.listen((state) {
         if (mounted) setState(() => _isLoading = state == LoadingState.loading);
       });
+      if (!mounted) return;
+      setState(() => _webReady = true);
       final content = _article.content?.trim();
       if (content == null || content.isEmpty) {
         if (mounted) setState(() => _isLoading = false);
@@ -1581,7 +1415,9 @@ class _SubscriptionArticleContentPageState
   @override
   void dispose() {
     _loadingSubscription?.cancel();
-    _controller.dispose();
+    _messageSubscription?.cancel();
+    _bookSourceImport?.dispose();
+    if (_webInitializationStarted) _controller.dispose();
     super.dispose();
   }
 
@@ -1590,12 +1426,14 @@ class _SubscriptionArticleContentPageState
     final content = _article.content?.trim() ?? '';
     return Scaffold(
       appBar: AppBar(title: Text(_article.title)),
-      body: content.isEmpty
+      body: _errorMessage != null
+          ? Center(child: Text('内容加载失败: $_errorMessage'))
+          : !_webReady
+          ? const Center(child: CircularProgressIndicator())
+          : content.isEmpty
           ? Center(
               child: Text('暂无详细内容', style: TextStyle(color: Colors.grey[400])),
             )
-          : _errorMessage != null
-          ? Center(child: Text('内容加载失败: $_errorMessage'))
           : Stack(
               children: [
                 Webview(_controller),

@@ -46,6 +46,8 @@ constexpr auto kMethodSetCookies = "setCookies";
 constexpr auto kMethodClearCache = "clearCache";
 constexpr auto kMethodSetCacheDisabled = "setCacheDisabled";
 constexpr auto kMethodSetPopupWindowPolicy = "setPopupWindowPolicy";
+constexpr auto kMethodSetNavigationInterceptionPrefixes =
+    "setNavigationInterceptionPrefixes";
 constexpr auto kMethodSetFpsLimit = "setFpsLimit";
 
 constexpr auto kEventType = "type";
@@ -217,6 +219,13 @@ WebviewBridge::~WebviewBridge() {
 }
 
 void WebviewBridge::RegisterEventHandlers() {
+  webview_->OnNavigationIntercepted([this](const std::string& url) {
+    EmitEvent(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue(kEventType),
+         flutter::EncodableValue("navigationIntercepted")},
+        {flutter::EncodableValue(kEventValue), flutter::EncodableValue(url)},
+    }));
+  });
   webview_->OnUrlChanged([this](const std::string& url) {
     const auto event = flutter::EncodableValue(flutter::EncodableMap{
         {flutter::EncodableValue(kEventType),
@@ -695,6 +704,22 @@ void WebviewBridge::HandleMethodCall(
       if (webview_->SetCacheDisabled(*disabled)) {
         return result->Success();
       }
+    }
+    return result->Error(kErrorInvalidArgs);
+  }
+
+  // Empty by default: other WebViews retain their existing navigation policy.
+  if (method_name.compare(kMethodSetNavigationInterceptionPrefixes) == 0) {
+    if (const auto list =
+            std::get_if<flutter::EncodableList>(method_call.arguments())) {
+      std::vector<std::string> prefixes;
+      for (const auto& value : *list) {
+        const auto prefix = std::get_if<std::string>(&value);
+        if (!prefix || prefix->empty()) return result->Error(kErrorInvalidArgs);
+        prefixes.push_back(*prefix);
+      }
+      webview_->SetNavigationInterceptionPrefixes(std::move(prefixes));
+      return result->Success();
     }
     return result->Error(kErrorInvalidArgs);
   }

@@ -1,9 +1,12 @@
 // ignore_for_file: constant_identifier_names
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:charset/charset.dart';
 import '../analyzer/js_runtime.dart';
+import '../analyzer/js_http_response.dart';
+import '../analyzer/js_http_script.dart';
 import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
 import '../utils/source_request_headers.dart';
@@ -62,6 +65,133 @@ class AnalyzeUrl {
     this.concurrentRate,
   }) {
     _init();
+  }
+
+  factory AnalyzeUrl.fromJsRequest(
+    JsHttpRequest request, {
+    required String baseUrl,
+    Map<String, String>? headerMap,
+    Map<String, String>? bookInfo,
+    Map<String, String>? chapterInfo,
+    Map<String, String>? sourceInfo,
+    String? sourceKey,
+    String? concurrentRate,
+  }) {
+    final jsoup = request.responseKind == 'jsoup';
+    final result = AnalyzeUrl(
+      // Jsoup accepts a URL and an explicit request body, not URL-rule options.
+      rawUrl: jsoup ? '' : request.url,
+      baseUrl: baseUrl,
+      headerMap: {
+        if (!jsoup) ...?headerMap,
+        ...?request.headers?.map((key, value) => MapEntry(key, '$value')),
+      },
+      bookInfo: bookInfo,
+      chapterInfo: chapterInfo,
+      sourceInfo: sourceInfo,
+      sourceKey: sourceKey,
+      concurrentRate: concurrentRate,
+    );
+    if (jsoup) {
+      result.url = UrlUtils.absolute(request.url, baseUrl);
+      result.urlNoQuery = result.url;
+      result.method = RequestMethod.values.byName(request.method);
+      result.body = request.body;
+      if (request.method == 'POST' &&
+          !result.headers.keys.any(
+            (key) => key.toLowerCase() == 'content-type',
+          )) {
+        result.headers['Content-Type'] =
+            'application/x-www-form-urlencoded; charset=UTF-8';
+      }
+      return result;
+    }
+    // connect/ajax honor options embedded in the URL. Jsoup entry points use
+    // their explicit method instead, including HEAD and redirect policy.
+    if (request.method != 'GET') {
+      result.method = RequestMethod.values.byName(request.method);
+    }
+    if (request.method == 'POST') {
+      result.body = request.body ?? result.body;
+      result._preparePostBody();
+    }
+    return result;
+  }
+
+  /// Buffered response for the existing source-script consumers. It is not a
+  /// native Jsoup/OkHttp connection and does not expose Java streams/builders.
+  Future<JsHttpResponse?> requestJsResponse(JsHttpRequest request) {
+    return _rateLimiter.withLimit(() => _requestJsResponseInner(request));
+  }
+
+  Future<JsHttpResponse?> _requestJsResponseInner(JsHttpRequest request) async {
+    if (!UrlUtils.isHttpUrl(url)) return null;
+    final dio = DioHelper.create(proxy: proxy);
+    final cancel = CancelToken();
+    final elapsed = Stopwatch()..start();
+    final timeout = request.callTimeout;
+    final timer = timeout != null && timeout > 0
+        ? Timer(Duration(milliseconds: timeout), () {
+            cancel.cancel('Source HTTP call timeout');
+          })
+        : null;
+    _responseUrl = null;
+    try {
+      Response<List<int>>? response;
+      for (var attempt = 0; attempt <= retry; attempt++) {
+        try {
+          response = await dio.request<List<int>>(
+            url,
+            data: method == RequestMethod.POST ? body : null,
+            options: Options(
+              method: method.name,
+              headers: headers,
+              responseType: ResponseType.bytes,
+              followRedirects: request.followRedirects,
+              validateStatus: (_) => true,
+            ),
+            cancelToken: cancel,
+          );
+          break;
+        } catch (_) {
+          if (cancel.isCancelled || attempt == retry) rethrow;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+      }
+      if (response == null) return null;
+      _responseUrl = DioHelper.responseUri(response).toString();
+      var text = type != null
+          ? (response.data ?? const <int>[])
+                .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+                .join()
+          : _decodeResponseData(
+                  response.data,
+                  charset: charset,
+                  contentType: response.headers.value(
+                    Headers.contentTypeHeader,
+                  ),
+                ) ??
+                '';
+      if (type == null && request.responseKind != 'jsoup') {
+        text = await _applyBodyJs(text, responseUrl);
+      }
+      if (cancel.isCancelled) return null;
+      return JsHttpResponse(
+        body: text,
+        url: responseUrl,
+        statusCode: response.statusCode ?? 0,
+        statusMessage: response.statusMessage ?? '',
+        headers: response.headers.map,
+        callTime: elapsed.elapsedMilliseconds,
+      );
+    } catch (error) {
+      _responseUrl = null;
+      LogHelper.warning('[JS HTTP] 请求失败: $url', error: error);
+      return null;
+    } finally {
+      timer?.cancel();
+      dio.close(force: true);
+    }
   }
 
   /// 书源声明的限流。所有请求都要过这一道，与上游把限流器接在 AnalyzeUrl
@@ -260,131 +390,42 @@ class AnalyzeUrl {
     return null;
   }
 
-  /// Reuses the existing JS HTTP channel. A request signature is executed only
-  /// once while replaying dependent requests; this is bounded replay, not a
-  /// synchronous Java HTTP implementation.
+  /// Reuses the parent rate-limit slot while replaying auxiliary requests.
   Future<String> _applyBodyJs(String response, String responseUrl) async {
     final script = bodyJs;
     if (script == null || script.trim().isEmpty) return response;
-    final cache = <String, String>{};
-    const maxRounds = 6;
-    for (var round = 0; round <= maxRounds; round++) {
-      final pending = <String, AnalyzeUrl>{};
-      final runtime = JsRuntime.acquire();
-      Map<String, dynamic>? outcome;
-      try {
-        // The first cache miss unwinds the current script before a dependent
-        // request can be constructed with an empty result. The sentinel and
-        // result envelope are local to this evaluation, not source body text.
-        final scriptLiteral = json.encode(script);
-        final value = runtime
-            .evaluateWithContext(
-              '''
-                  (function() {
-                    var pendingRequest = {};
-                    var sendHttp = __javaHttp;
-                    __javaHttp = function(method, url, body, headers) {
-                      var message = JSON.parse(sendHttp(method, url, body, headers));
-                      if (message.state !== 'ready') throw pendingRequest;
-                      return message.body;
-                    };
-                    try {
-                      var value;
-                      try {
-                        value = eval($scriptLiteral);
-                      } catch (error) {
-                        // Direct eval rejects top-level return before executing
-                        // anything; support this source syntax as a function.
-                        if (error instanceof SyntaxError &&
-                            /return not in a function|Illegal return statement|return.*outside.*function/i.test(error.message)) {
-                          value = (new Function($scriptLiteral))();
-                        } else {
-                          throw error;
-                        }
-                      }
-                      return JSON.stringify({state:'complete', body:value == null ? '' : String(value)});
-                    } catch (error) {
-                      return JSON.stringify({state:error === pendingRequest ? 'pending' : 'error'});
-                    } finally {
-                      __javaHttp = sendHttp;
-                    }
-                  })()
-                  ''',
-              globals: {
-                'result': response,
-                'baseUrl': responseUrl,
-                'source':
-                    sourceInfo ??
-                    {'bookSourceUrl': sourceKey ?? baseUrl ?? url},
-                if (bookInfo != null) 'book': bookInfo,
-                if (chapterInfo != null) 'chapter': chapterInfo,
-              },
-              onHttp: (http) {
-                // A source may catch JS exceptions itself. It must still
-                // not enqueue later requests after the first cache miss.
-                if (pending.isNotEmpty) {
-                  return '{"state":"pending"}';
-                }
-                final request = AnalyzeUrl(
-                  rawUrl: http.url,
-                  baseUrl: responseUrl,
-                  headerMap: {
-                    ...?headerMap,
-                    if (http.headers != null)
-                      ...http.headers!.map(
-                        (key, value) => MapEntry(key, '$value'),
-                      ),
-                  },
-                  bookInfo: bookInfo,
-                  chapterInfo: chapterInfo,
-                  sourceInfo: sourceInfo,
-                  sourceKey: sourceKey,
-                );
-                request.proxy ??= proxy;
-                if (http.method == 'POST') {
-                  request.method = RequestMethod.POST;
-                  request.body = http.body ?? request.body;
-                  request._preparePostBody();
-                }
-                final key = json.encode([
-                  request.method.name,
-                  request.url,
-                  request.body,
-                  request.headers,
-                ]);
-                if (!cache.containsKey(key)) {
-                  pending[key] = request;
-                  return '{"state":"pending"}';
-                }
-                return json.encode({'state': 'ready', 'body': cache[key]});
-              },
-            )
-            ?.toString();
-        final decoded = json.decode(value ?? 'null');
-        if (decoded is Map<String, dynamic>) outcome = decoded;
-      } on SourceJsLibraryException {
-        rethrow;
-      } catch (_) {
-        LogHelper.warning('[AnalyzeUrl] bodyJs 执行失败，保留原响应');
-        return response;
-      } finally {
-        JsRuntime.release(runtime);
-      }
-      if (pending.isEmpty) {
-        if (outcome?['state'] != 'complete') {
-          LogHelper.warning('[AnalyzeUrl] bodyJs 执行失败，保留原响应');
-          return response;
-        }
-        return outcome?['body']?.toString() ?? '';
-      }
-      if (round == maxRounds) break;
-      final entry = pending.entries.single;
-      // The enclosing request already owns its source rate-limit slot.
-      // Reacquiring the same slot here would deadlock concurrentRate=1.
-      cache[entry.key] = await entry.value._requestInner() ?? '';
+    final transformed = await JsHttpScript.run(
+      script: script,
+      // This evaluation borrows a parent source slot; do not introduce batch
+      // parallelism behind the source's concurrentRate declaration.
+      maxConcurrency: 1,
+      globals: {
+        'result': response,
+        'baseUrl': responseUrl,
+        'source': sourceInfo ?? {'bookSourceUrl': sourceKey ?? baseUrl ?? url},
+        if (bookInfo != null) 'book': bookInfo,
+        if (chapterInfo != null) 'chapter': chapterInfo,
+      },
+      fetch: (http) {
+        final request = AnalyzeUrl.fromJsRequest(
+          http,
+          baseUrl: responseUrl,
+          headerMap: headerMap,
+          bookInfo: bookInfo,
+          chapterInfo: chapterInfo,
+          sourceInfo: sourceInfo,
+          sourceKey: sourceKey,
+        );
+        request.proxy ??= proxy;
+        // The enclosing request owns concurrentRate=1 until bodyJs finishes.
+        // Reacquiring that source slot would deadlock.
+        return request._requestJsResponseInner(http);
+      },
+    );
+    if (transformed == null) {
+      LogHelper.warning('[AnalyzeUrl] bodyJs 失败或超过重放上限，保留原响应');
     }
-    LogHelper.warning('[AnalyzeUrl] bodyJs 请求链超过 $maxRounds 轮，保留原响应');
-    return response;
+    return transformed ?? response;
   }
 
   static String? _decodeResponseData(

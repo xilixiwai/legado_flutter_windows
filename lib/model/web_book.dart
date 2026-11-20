@@ -9,7 +9,8 @@ import '../data/entities/rule/search_rule.dart';
 import '../utils/url_utils.dart';
 import '../data/entities/rule/explore_rule.dart';
 import '../analyzer/analyze_rule.dart';
-import '../analyzer/js_runtime.dart';
+import '../analyzer/js_http_script.dart';
+import 'analyze_url.dart';
 import '../analyzer/source_js_library.dart';
 import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
@@ -22,41 +23,6 @@ import 'source_rate_limiter.dart';
 import 'dio_helper.dart';
 import 'book_info.dart';
 import '../loader/web_view_loader.dart';
-
-class _BodyJsHttpRequest {
-  final String method;
-  final String url;
-  final String? body;
-  final Map<String, dynamic>? headers;
-
-  const _BodyJsHttpRequest({
-    required this.method,
-    required this.url,
-    this.body,
-    this.headers,
-  });
-
-  factory _BodyJsHttpRequest.fromJsRequest(
-    JsHttpRequest request, {
-    required String baseUrl,
-  }) {
-    final rawUrl = request.url.trim();
-    final url = rawUrl.isEmpty
-        ? ''
-        : UrlUtils.isHttpUrl(rawUrl)
-        ? rawUrl
-        : UrlUtils.absolute(rawUrl, baseUrl);
-    return _BodyJsHttpRequest(
-      method: request.method == 'POST' ? 'POST' : 'GET',
-      url: url,
-      body: request.body,
-      headers: request.headers,
-    );
-  }
-
-  String get cacheKey =>
-      '$method\n$url\n${body ?? ''}\n${headers == null ? '' : json.encode(headers)}';
-}
 
 class _ParsedSearchBooks {
   final List<SearchBook> books;
@@ -274,76 +240,37 @@ class WebBook {
   }) async {
     if (bodyJs == null || bodyJs.trim().isEmpty) return response;
 
-    final ajaxCache = <String, String>{};
-    final requestedHttp = <String, _BodyJsHttpRequest>{};
-
-    String runBodyJs() {
-      final runtime = JsRuntime.acquire();
-      try {
-        final globals = <String, dynamic>{
-          ...variables,
-          'result': response,
-          'baseUrl': responseUrl,
-          'source': _sourceToJsMap(source),
-        };
-        final result = runtime.evaluateWithContext(
-          bodyJs,
-          globals: globals,
-          onHttp: (request) {
-            final normalized = _BodyJsHttpRequest.fromJsRequest(
-              request,
-              baseUrl: responseUrl,
-            );
-            if (normalized.url.isEmpty) return '';
-            requestedHttp[normalized.cacheKey] = normalized;
-            return ajaxCache[normalized.cacheKey] ?? '';
-          },
+    final sourceInfo = _sourceToJsMap(source);
+    final headers = SourceHeaderResolver.parse(
+      source.header,
+      baseUrl: responseUrl,
+      variables: {'source': sourceInfo},
+    ).map((key, value) => MapEntry(key, '$value'));
+    final transformed = await JsHttpScript.run(
+      script: bodyJs,
+      globals: {
+        ...variables,
+        'result': response,
+        'baseUrl': responseUrl,
+        'source': sourceInfo,
+      },
+      fetch: (http) {
+        final request = AnalyzeUrl.fromJsRequest(
+          http,
+          baseUrl: responseUrl,
+          headerMap: headers,
+          sourceKey: source.bookSourceUrl,
+          concurrentRate: source.concurrentRate,
+          sourceInfo: sourceInfo,
         );
-        final value = result?.toString();
-        if (value == null ||
-            value.isEmpty ||
-            value.contains('ReferenceError') ||
-            value.contains('SyntaxError') ||
-            value.contains('TypeError')) {
-          return response;
-        }
-        return value;
-      } on SourceJsLibraryException {
-        rethrow;
-      } catch (e) {
-        LogHelper.warning('[URL] bodyJs 执行失败', error: e);
-        return response;
-      } finally {
-        JsRuntime.release(runtime);
-      }
-    }
-
-    var transformed = runBodyJs();
-    for (final request in requestedHttp.values) {
-      if (ajaxCache.containsKey(request.cacheKey)) continue;
-      final ajaxResponse = await _fetchUrl(
-        url: request.url,
-        header: source.header,
-        method: request.method,
-        body: request.body,
-        charset: charset,
-        urlHeaders: request.headers,
-        enabledCookieJar: source.enabledCookieJar == true,
-        sourceKey: source.bookSourceUrl,
-        sourceInfo: _sourceToJsMap(source),
-        concurrentRate: source.concurrentRate,
-      );
-      if (ajaxResponse != null) {
-        ajaxCache[request.cacheKey] = ajaxResponse.body;
-      }
-    }
-    if (ajaxCache.isNotEmpty) {
-      transformed = runBodyJs();
-    }
-    LogHelper.debug(
-      '[URL] bodyJs 处理完成: ${response.length} -> ${transformed.length}',
+        request.charset ??= charset;
+        return request.requestJsResponse(http);
+      },
     );
-    return transformed;
+    if (transformed == null) {
+      LogHelper.warning('[URL] bodyJs 失败或超过重放上限，保留原响应');
+    }
+    return transformed ?? response;
   }
 
   static Future<({String body, String url})?> _fetchUrl({

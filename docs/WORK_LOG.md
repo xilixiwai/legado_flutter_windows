@@ -21,6 +21,15 @@
 
 ## 进行中
 
+**既有JS请求入口的真实响应契约（2026-11-21，1.0.114+210）专项与隔离构建通过，Git终态见本轮证据**：
+- 目标/收益：让依赖响应正文、状态码、响应头和最终地址的书源脚本在既有bodyJs/登录入口实际运行，避免空token提前POST；不将本子组称作全部请求兼容。
+- 基线：dev clean `e7736006` / `1.0.113+209`，实时远端同值；主区`0e7f6a14`、109未跟踪及502保护文件已新鲜指纹留证。
+- 范围/禁止：共享HTTP响应快照、`connect/get/head/post/ajaxAll`基础读面、AnalyzeUrl/WebBook bodyJs与登录脚本消费者；不改普通搜索/发现主请求options、RSS/WebView、UI、EPUB、数据库、真实数据、BAT/dist或日常206运行包。平台/JVM返回对象图仍不移植。
+- 验收/风险：固定Android源码预期+回环HTTP生产链；实际状态/头/地址、两类跳转行为、顺序、失败、HEAD、依赖POST仅一次与源限流不死锁。共享执行链中风险，root统一集成；独立测试文件并行。专项红→绿，正常pre-push承担终态严格lib分析/全量，隔离正常入口Release。
+- 记录：03:22起只读调查、03:26:48 +08开工保护；开工空间4,294,086,936B<5GB。证据`build/task-tmp/source-response-20261121/`，预计<10MB，截图预算0，无仓库副本/Bundle；命令实际计时，未记录累计耗时写未知。
+- 当前结果：四实际入口20项红测均失败，最终含版本/旧入口的13文件128项合并回归通过、10个Dart文件严格分析0问题。旧登录回归曾检出source.login作用域丢失，已让prelude与脚本处于同一调用scope，补普通完成值/顶层return及有库/无库断言后重跑通过。正常入口Release两处版本210、源码309文件指纹不变；正常pre-push承担终态全量与lib严格分析，不据专项预报其结果，推送终态见任务目录JSON。
+- 后续安排：本子组后继续普通搜索/发现options消费及剩余HTTP边界，再源状态/登录字段闭环、解析方言、必要WebView桥接；缺失与未验证分开。交付必须明确剩余项，不据本组通过宣称全兼容。
+
 **普通HTTP重定向解析基准（2026-11-21，1.0.113+209）已完成专项与隔离构建，Git终态见证据，等待用户验收**：
 - 目标/用户收益：修复同一书源经HTTP跳转后，相对书籍、封面、目录、章节与正文资源地址仍按旧地址解析的问题；这是规则执行的请求依赖，不扩成Android平台复刻。
 - 基线：隔离树 `codex/liquid-optical-study` clean `305714e4` / `1.0.112+208`，远端实时同值；主区 `0e7f6a14` 及109未跟踪、5敏感、32日常运行文件已新鲜指纹保护。
@@ -724,6 +733,16 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 2026-11-21 · 1.0.114+210 · 既有书源脚本入口的真实HTTP响应
+
+- **范围/基线**：用户授权下一阶段并要求每次明确剩余安排；仅推进批2的既有JS HTTP消费者子组。隔离树`codex/liquid-optical-study` clean开工`e7736006`/209，实时远端同值；主区`feat/liquid-v4-waterline`/`0e7f6a14`既有治理/视觉成果、109未跟踪和502保护文件留开工指纹。不动UI/EPUB/数据库/配置，不同步日常206包。
+- **实际改动**：`JsHttpResponse/JsHttpScript`共享缓冲快照和有界异步重放；AnalyzeUrl bodyJs、WebBook搜索/发现bodyJs、登录脚本接真实正文/状态/头/Cookie/地址。`ajax`仍String，`connect/ajaxAll`有限StrResponse、`get/head/post`有限Jsoup响应；区分URL规则/跟随跳转与显式原POST/不跳转/HTTP错误可catch，不继承source.header到Jsoup。保留AnalyzeRule单key java.get变量语义及旧String回调。
+- **桌面边界**：首次miss阻断依赖，缓存null失败，不假造200；默认6轮、每批64项、最多4并发且保序，父限流槽内串行借用防死锁。正数callTimeout实际取消网络，不是JS硬超时；有transport retry断言。任意JS/本地状态不是exactly-once，登录显式状态写入沿旧非事务行为。完整Java对象/Builder/流、toString差异、skipRateLimit/timeout0及全链取消均未冒称等价。
+- **修前/修后及审查**：四入口原20项全红；首版30过后追加跨batch、原始无CT正文、父限流/并发、真实挂起取消、库复用等。独立审查修pending catch后新batch提前POST、Jsoup原文被表单改写、非法header JSON、父slot fan-out。相关旧回归首轮74过1败，定位source.login全局桥找不到局部login声明；prelude与source脚本同scope执行，普通completion/顶层return、有库/无库共用验证，不将局部函数泄漏至热库。
+- **验证/效率**：最终13文件128项合并通过（本轮新增52+版本1、既有75），无新增环境skip；10个产品/测试Dart严格分析0问题。最终lib严格分析及全量只由正常pre-push执行，是否通过见`push.log/push-result.json`实际终态。红灯30.446s、首版绿31.378s、审查后专项48.832s、相关失败18.912s、修作用域后合并48.365s、定点分析10.813s，皆命令墙钟且不相加冒充总工时；调查/设计/编码累计未精确计时，未知。已核实并结束本轮早先沙箱dart.bat挂起cmd，后续用既有SDK/wrapper；未改工具或跳门禁。
+- **底表/后续**：30项更新限定入口证据，14项missing→partial，其余仍partial，固定206 manifest/hash/baselineStatus不变；另3处既有web_book宽范围行号随本轮删重复代码缩短，不改变208证据语义。结构门禁1640行/291manifest无错误，不计兼容率。矩阵写明下一子组：普通搜索/发现主请求`URL-001/004/007/022/027`的HEAD、binary type、proxy、XML MIME及默认表单；随后源状态/登录字段→parser方言→必要WebView宿主→按实际规则评估扩展API。字段/URL模板HTTP、RSS、库初始化HTTP和原生执行预算仍未完成，不能说只剩一项或全兼容。
+- **构建/空间/保护**：正常入口`lib/main.dart`隔离Release成功（Flutter63.1s、命令64.218s），EXE File/ProductVersion均1.0.114+210；实际退出码及EXE/app.so SHA256见`build-result.json/release-version.json`，源码309文件指纹见`build-source-inputs.json`。开工4,294,086,936B、构建后4,248,750,776B（<5GB），变化含工具缓存自然伸缩，不称主动清理；502保护文件、主区HEAD/status/full-index diff及109未跟踪均与开工一致。最终空间/保护见`space-final.json/protection-final.json/protected-verification.json`。无原生GUI/真人验收、截图0，不以回环自动化当Android实机或真实站点验收。显式白名单提交和正常推送，远端ref与本地相等才算闭环；任务全部关键日志在`build/task-tmp/source-response-20261121/`，不另建长研究报告或副本，交付后等待验收，不自动开始下一子组。
 
 ### 2026-11-21 · 1.0.113+209 · 普通HTTP重定向与规则双基址
 

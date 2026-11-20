@@ -2,7 +2,15 @@
 
 > **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-> **最近一次语义复核：2026-11-21，1.0.113+209。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+> **最近一次语义复核：2026-11-21，1.0.114+210。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 210轮：既有脚本请求入口的真实响应
+
+- 四个实际消费者（AnalyzeUrl `bodyJs`、WebBook搜索/发现 `bodyJs`、登录脚本）共享缓冲响应及有界异步重放。`ajax`仍为正文字符串；`connect`和`ajaxAll`提供有限StrResponse读面，`get/head/post`提供有限Jsoup响应读面，读取真实状态码、头、Cookie与地址，不构造成功200。
+- 固定Android源码区分两类策略：`connect/ajax`使用URL规则并跟随跳转；`get/head/post`接受显式URL/头/原始POST正文，不继承source.header、不自动跳转，HTTP错误可catch。相对URL保留Windows扩展。`callTime()`为实际耗时数值，正数callTimeout取消网络；0/完整重载、返回Java对象图与`StrResponse.toString()`语义仍不等价。
+- 首次cache miss用pending中断依赖，不再用空字符串提前提交POST；批量最多64项、默认最多4并发且结果保序。AnalyzeUrl父限流slot内串行借用，不重入死锁。网络失败缓存null、默认最多6轮取数；重放不保证任意JS/本地状态副作用只执行一次，显式登录状态写入沿用既有非事务行为。不是同步HTTP或原生JS硬执行预算。
+- 真实QuickJS+回环HTTP生产入口先有20项红测；修复后专项及审查追加覆盖见`build/task-tmp/source-response-20261121/`。底表30项仅更新有限证据，其中14项由missing改partial，无条目据此升为verified；无Android设备差分、原生GUI或真人验收，不同步日常206包。
+- **下一子组已圈定**：普通搜索/发现主请求的HEAD、binary type、显式proxy、XML MIME及无Content-Type表单编码（`URL-001/004/007/022/027`）。先复现实际消费者遗漏，再最小修复和同条件回归；本轮`URL-039`正文脚本共同根因已处理，不能再概括为全部bodyJs缺失。随后按既定排期处理源状态/登录字段、parser方言及必要WebView宿主；不是本轮结束就全部完成。
 
 ## 209轮：普通HTTP最终地址与规则双基址
 
@@ -49,7 +57,7 @@
 
 - **规则阶段**：DOM支持的 `@webjs:` 仍缺；多段JS已补可JSON序列化阶段值，但不能保留Rhino/DOM/函数身份。模板的替换/非空URL/续段已测，统一HTML解码、空URL/重定向及列表模板换行仍未全部对齐。JSoup扩展伪类没有完整差分覆盖，XPath孤立表格/XML/混合属性元素union、无点相对语法、正则默认dotAll仍有差异。不能因同名解析器已存在而标成全兼容。
 - **执行环境**：208已接BookSource共享库，RSS/库初始化HTTP/完整source方法、原生执行预算等仍未完成，详见上节；订阅WebView的导入/导航桥不等于Android的java/source/cache/Promise宿主桥。完整继承对象接口、平台/JVM反射边界及两参考差异逐行保留，不因静态声明数量推定使用频率。
-- **网络阶段**：209普通HTTP六入口最终地址与脚本/链接基址已接，RSS/WebView与旧原始HTML缓存仍未闭合；URL脚本HTTP与完整source方法、`java.get/post/connect/head`的Response对象、`ajaxAll`对象语义仍不完整，搜索/发现独立路径的options.proxy/type和POST+WebView也未统一。`bodyJs`仅为既有有界请求缓存重放，不等同同步执行；带随机URL、时间戳、持续本地副作用的脚本仍有限制。
+- **网络阶段**：209普通HTTP六入口最终地址及210上述四个消费者的有限响应读面已接；RSS/WebView、旧原始HTML缓存、URL模板/AnalyzeRule字段HTTP、库初始化HTTP及完整source方法仍未闭合。完整Response/重载/批量skipRateLimit仍缺；搜索/发现主请求HEAD、type、proxy、MIME及表单消费交下一子组，POST+WebView另需验证。`bodyJs`共享有界重放，不等同同步执行；随机URL、时间戳、持续本地副作用及原生执行预算仍有限制。
 - **工具API**：编解码/加密桥只覆盖 `JsRuntime`入口，WebView自建java对象不在覆盖内。AES仅CBC/ECB及PKCS5/7/NoPadding、16/24/32字节key；null随机key、缺IV、其他模式/算法显式拒绝。RSA/DES/签名、字体/文件/平台API等不在本次实现范围。字符集依赖现有codec，不能将GBK别名当作完整GB18030支持。
 - **平台/检测**：WebView2原生资源拦截与按源代理仍有历史限制；扫描器静态状态没有据此批量改成“支持”。缺乏失败样例或本机无法等价运行的项保留未验证，不伪造通过。
 
@@ -62,7 +70,7 @@
 | 批次 | 能力范围与前置依赖 | 真实入口与完成条件 |
 | --- | --- | --- |
 | **1．jsLib与统一执行上下文（208部分落地）** | `ENV-001`～`ENV-005`、`SRC-009`、`BASE-006/029`的BookSource部分已接；`RSS-008`、`BASE-027`及完整宿主仍有缺口。精确实现/限制见JSON的`implementationPlans.jsLib.currentDelivery`。 | 已验var/function/let/const/闭包、按源隔离、调用bindings恢复、初始化一次、有序远程依赖、编辑下载竞态及失败重试与生产链。RSS存储消费另需迁移；库HTTP/状态依赖交批2/3闭合。Windows原生执行预算须单独补，不得声称当前DLL已能硬超时。 |
-| **2．统一请求与真实响应契约（209先交普通HTTP地址子组）** | 接批1执行契约；`URL-030`、`PARSE-002/019`的普通HTTP最终地址透传先落地，其余`URL-*`、完整JS响应对象继续按失败样本安排，不以本批修复代替整批完成。 | 回环服务器核对实际请求和逐跳地址，搜索/发现/详情/目录/正文/漫画解析保留原身份及缓存键；脚本base与相对链接分离，POST不重提。WebView/RSS、原始HTML缓存逐页地址、完整Response及库初始化HTTP仍未闭合。 |
+| **2．统一请求与真实响应契约（209地址、210既有HTTP消费者部分落地）** | `URL-030`、`PARSE-002/019`已接普通HTTP最终地址；210补四消费者响应/有界重放。下一子组为普通搜索/发现主请求`URL-001/004/007/022/027`，其余边界按生产失败样本闭合；完整对象图不机械移植。 | 已测实际状态/头/地址、HEAD、原始POST、跳转策略、批量顺序与并发、错误及正数取消。下一组验证主请求方法、编码和响应数据，不以内部parser通过代替实际消费；RSS/WebView、字段/URL模板HTTP、完整重载和库初始化HTTP仍有限制。 |
 | **3．源状态、登录与字段消费闭环** | 依赖批1/2；`BASE-*`、`SRC-*`、`RSS-*`中的变量、args、Cookie/cache、loginCheckJs、刷新/重取，`RULE-*`中的BookInfo.init/canReName/downloadUrls，以及`UIFMT-001`～`UIFMT-021`规则驱动的发现/登录表单与动作。 | 原JSON导入→隔离DB/DAO读回→真实业务消费者，逐项断言缺省/显式空值/类型、写回、跨源隔离、重启恢复、缓存期限、动态控件动作、登录前后响应及失败重试。已有store和导入链优先复用；不另建一套状态桥，不以字段可保存或返回成功当功能已实现；完成批1/2依赖回验。 |
 | **4．解析语法、方言与阶段结果收尾** | 固定预期/失败夹具可从批1并行准备；共享主链整合以批1～3契约为准。优先`PARSE-003/004/005/008/011/012/018/019/020`及剩余模板/变量上下文，再按失败样本补CSS/JSoup、XPath、JSONPath、Java正则差异。 | 测列表提取→逐项字段→后续JS→替换→URL完整链，包含显式模式优先级、正则捕获组、HTML解码、空/列表URL、JSON union/null/filter、CSS上下文及XPath混合结果。去读书发现固定回归持续保留，不扩展到该源手机端也失败的详情/目录，不无证据删除Windows已有扩展。 |
 | **5．Windows WebView/DOM与宿主桥** | 依赖批1～3，DOM规则复用批4；`PARSE-010`及`JS-*`的webView/startBrowser等入口、登录和RSS桥。区分QuickJS同步宿主与WebView异步Promise语义。 | 真WebView2验证`@webjs:`、java/source/cache、POST/headers、RSS列表/详情、登录与一键书源导入的实际点击/回调；取消、超时、失败、来源隔离均有明确结果。原生资源拦截、按源代理等限制单列，不能把能展示网页或已有导入桥当完整规则支持。 |
@@ -84,8 +92,8 @@
 | 模块 | 源项目能力 | 实现说明与注意事项 |
 | --- | --- | --- |
 | URL 解析 | `{{}}` 模板、`<js>`、`@js:`、分页选择器、URL option JSON | 已统一到 `LegadoUrlParser`。遇到新 option 时补测试 |
-| 响应处理 | `bodyJs` | 常规AnalyzeUrl及WebBook均有消费；执行策略仍不同，有界重放限制见上节 |
-| JS HTTP | `java.ajax/get/post/ajaxAll` | 字符串响应/缓存桥；不能当作Android完整Response对象接口 |
+| 响应处理 | `bodyJs` | AnalyzeUrl与WebBook复用共享有界重放；父限流slot内串行，失败保留原正文；限制见210及上节 |
+| JS HTTP | `java.ajax/get/head/post/connect/ajaxAll` | 210上述四消费者接有限真实响应读面；字段/URL模板等其他入口不外推，不能当作完整Android Response接口 |
 | 发现页 | JSON、多行 `title::url`、`pushUI/newUrl/newButton/newToggle/newSelect/newTitle/newText` | 转成 `ExploreUrlItem` 条目。表单型动态 UI 仍需补渲染器 |
 | WebView | `webView: true` | 加载页面 HTML、`webViewDelayTime`、等安全验证与脚本后 DOM 稳定。失败会回退普通请求（`1.0.14+110`） |
 | WebView 脚本 | `webJs` | 加载后执行；返回字符串或 Promise 结果作为响应内容，只改 DOM 时等稳定后重读 HTML |

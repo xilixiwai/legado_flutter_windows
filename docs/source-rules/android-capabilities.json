@@ -1,20 +1,49 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T03:02:54.776155+08:00",
+    "updated": "2026-11-21T03:54:12.156702+08:00",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.113+209",
+      "version": "1.0.114+210",
       "date": "2026-11-21",
       "affectedIds": [
-        "PARSE-002",
-        "PARSE-019",
-        "URL-030"
+        "JS-0003",
+        "JS-0004",
+        "JS-0005",
+        "JS-0006",
+        "JS-0009",
+        "JS-0010",
+        "JS-0011",
+        "JS-0035",
+        "JS-0036",
+        "JS-0037",
+        "JS-0038",
+        "JS-0039",
+        "JS-0040",
+        "JS-0245",
+        "JS-0246",
+        "JS-0248",
+        "JS-0249",
+        "JS-0250",
+        "JS-0251",
+        "JS-0252",
+        "JS-0254",
+        "JS-0824",
+        "JS-0828",
+        "JS-0835",
+        "JS-0837",
+        "JS-0841",
+        "JS-0842",
+        "JS-0843",
+        "JS-0848",
+        "URL-039"
       ],
-      "fullSuite": "正常pre-push承担终态严格lib分析与全量；结果见build/task-tmp/source-http-20261121/push-result.json，不预报未运行结果。"
+      "scope": "既有AnalyzeUrl/WebBook bodyJs及登录脚本的真实缓冲响应、有限Jsoup/StrResponse读面和有界重放；30项全部保留partial，不等于完整网络/规则兼容。 预载与脚本保持同一调用scope，使source.login可见局部login函数，并隔离每次调用。",
+      "fullSuite": "正常pre-push承担终态严格lib分析与全量；专项、构建、提交/推送结果见build/task-tmp/source-response-20261121/，不预报未执行结果。",
+      "targetedValidation": "最终合并回归128项通过，10个变更Dart文件严格分析0问题；真实终态见build/task-tmp/source-response-20261121/regression-final-result.json、regression-final.log、analyze-changed-result.json与analyze-changed.log。正常pre-push全量/提交推送终态另记，不由专项外推。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -37,9 +66,9 @@
     },
     "warning": "有限声明/语法底表不是所有脚本组合全兼容证明；有回归证据仅指该行列明语义与用例。未运行Android设备差分。",
     "counts": {
-      "partial": 376,
+      "partial": 390,
       "verified": 43,
-      "missing": 846,
+      "missing": 832,
       "platform": 23,
       "unverified": 279,
       "wired": 73
@@ -87,6 +116,16 @@
           "RSS-008"
         ],
         "fullSuite": "正常pre-push执行一次；终态见build/task-tmp/jslib-20261121/push-result.json，不预报未执行结果。"
+      },
+      {
+        "version": "1.0.113+209",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "PARSE-002",
+          "PARSE-019",
+          "URL-030"
+        ],
+        "fullSuite": "正常pre-push承担终态严格lib分析与全量；结果见build/task-tmp/source-http-20261121/push-result.json，不预报未运行结果。"
       }
     ]
   },
@@ -4630,21 +4669,26 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:100"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:306",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:192",
+        "test/model/source_http_response_contract_test.dart:177",
+        "test/model/source_http_response_contract_test.dart:291"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210在既有bodyJs/登录入口保持原生String正文，接真实响应与正数callTimeout取消。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 timeout=0无限等待、全链取消及Android失败时返回堆栈字符串未等价；桌面失败可抛脚本错误，JS CPU不受网络timer硬中断。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -4659,7 +4703,24 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:306",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:192",
+          "test/model/source_http_response_contract_test.dart:177",
+          "test/model/source_http_response_contract_test.dart:291"
+        ],
+        "result": "210保留ajax字符串类型；正数超时传递及真实挂起请求取消有定点断言。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0004",
@@ -4669,21 +4730,26 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:104"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:306",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:192",
+        "test/model/source_http_response_contract_test.dart:177",
+        "test/model/source_http_response_contract_test.dart:291"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210在既有bodyJs/登录入口保持原生String正文，接真实响应与正数callTimeout取消。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 timeout=0无限等待、全链取消及Android失败时返回堆栈字符串未等价；桌面失败可抛脚本错误，JS CPU不受网络timer硬中断。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -4698,7 +4764,24 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:306",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:192",
+          "test/model/source_http_response_contract_test.dart:177",
+          "test/model/source_http_response_contract_test.dart:291"
+        ],
+        "result": "210保留ajax字符串类型；正数超时传递及真实挂起请求取消有定点断言。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0005",
@@ -4708,21 +4791,27 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:124"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:341",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:204",
+        "test/model/source_http_response_contract_test.dart:177",
+        "test/model/source_http_response_contract_test.dart:262",
+        "test/analyzer/js_http_script_test.dart:81"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210改为保持输入顺序的真实StrResponse[]，默认最多4并发、每批64项；父请求占源限流槽的AnalyzeUrl入口串行辅助请求防死锁。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 skipRateLimit未实现，完整raw/OkHttp对象及任意脚本副作用恰好一次不保证。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -4737,7 +4826,25 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:341",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:204",
+          "test/model/source_http_response_contract_test.dart:177",
+          "test/model/source_http_response_contract_test.dart:262",
+          "test/analyzer/js_http_script_test.dart:81"
+        ],
+        "result": "210覆盖有序成功/404响应、受控fan-out与源并发1不死锁；未实现skipRateLimit。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0006",
@@ -4747,21 +4854,27 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:127"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:341",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:204",
+        "test/model/source_http_response_contract_test.dart:177",
+        "test/model/source_http_response_contract_test.dart:262",
+        "test/analyzer/js_http_script_test.dart:81"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210改为保持输入顺序的真实StrResponse[]，默认最多4并发、每批64项；父请求占源限流槽的AnalyzeUrl入口串行辅助请求防死锁。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 skipRateLimit未实现，完整raw/OkHttp对象及任意脚本副作用恰好一次不保证。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -4776,7 +4889,25 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:341",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:204",
+          "test/model/source_http_response_contract_test.dart:177",
+          "test/model/source_http_response_contract_test.dart:262",
+          "test/analyzer/js_http_script_test.dart:81"
+        ],
+        "result": "210覆盖有序成功/404响应、受控fan-out与源并发1不死锁；未实现skipRateLimit。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0007",
@@ -4852,15 +4983,27 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:164"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201"
+        "lib/analyzer/js_runtime.dart:333",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "当前没有head/connect/ajaxTestAll生产实现；不可由ajax/get传输测试推断支持。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:56",
+        "test/analyzer/js_http_response_bridge_test.dart:86",
+        "test/analyzer/js_http_response_bridge_test.dart:249",
+        "test/model/source_http_response_contract_test.dart:54"
+      ],
+      "status": "partial",
+      "gap": "210接入connect真实缓冲响应，保留最终URL、状态/头/正文，解析header JSON失败回退空覆盖，正数callTimeout可取消。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 raw/errorBody对象图未提供；传输失败抛错误而非Android异常包装200，完整URL选项/Cookie及timeout=0仍不等价。",
       "priority": "P1",
-      "plan": "补Response模型和HEAD/批量探测，并通过本地HTTP固定fixture验证。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -4875,7 +5018,25 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:333",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:56",
+          "test/analyzer/js_http_response_bridge_test.dart:86",
+          "test/analyzer/js_http_response_bridge_test.dart:249",
+          "test/model/source_http_response_contract_test.dart:54"
+        ],
+        "result": "210真实跳转、404、头部与类型及坏header JSON回退已有专项目标；不伪造成功响应。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0010",
@@ -4885,15 +5046,27 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:180"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201"
+        "lib/analyzer/js_runtime.dart:333",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "当前没有head/connect/ajaxTestAll生产实现；不可由ajax/get传输测试推断支持。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:56",
+        "test/analyzer/js_http_response_bridge_test.dart:86",
+        "test/analyzer/js_http_response_bridge_test.dart:249",
+        "test/model/source_http_response_contract_test.dart:54"
+      ],
+      "status": "partial",
+      "gap": "210接入connect真实缓冲响应，保留最终URL、状态/头/正文，解析header JSON失败回退空覆盖，正数callTimeout可取消。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 raw/errorBody对象图未提供；传输失败抛错误而非Android异常包装200，完整URL选项/Cookie及timeout=0仍不等价。",
       "priority": "P1",
-      "plan": "补Response模型和HEAD/批量探测，并通过本地HTTP固定fixture验证。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -4908,7 +5081,25 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:333",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:56",
+          "test/analyzer/js_http_response_bridge_test.dart:86",
+          "test/analyzer/js_http_response_bridge_test.dart:249",
+          "test/model/source_http_response_contract_test.dart:54"
+        ],
+        "result": "210真实跳转、404、头部与类型及坏header JSON回退已有专项目标；不伪造成功响应。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0011",
@@ -4918,15 +5109,27 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:184"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201"
+        "lib/analyzer/js_runtime.dart:333",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "当前没有head/connect/ajaxTestAll生产实现；不可由ajax/get传输测试推断支持。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:56",
+        "test/analyzer/js_http_response_bridge_test.dart:86",
+        "test/analyzer/js_http_response_bridge_test.dart:249",
+        "test/model/source_http_response_contract_test.dart:54"
+      ],
+      "status": "partial",
+      "gap": "210接入connect真实缓冲响应，保留最终URL、状态/头/正文，解析header JSON失败回退空覆盖，正数callTimeout可取消。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 raw/errorBody对象图未提供；传输失败抛错误而非Android异常包装200，完整URL选项/Cookie及timeout=0仍不等价。",
       "priority": "P1",
-      "plan": "补Response模型和HEAD/批量探测，并通过本地HTTP固定fixture验证。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -4941,7 +5144,25 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:333",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:56",
+          "test/analyzer/js_http_response_bridge_test.dart:86",
+          "test/analyzer/js_http_response_bridge_test.dart:249",
+          "test/model/source_http_response_contract_test.dart:54"
+        ],
+        "result": "210真实跳转、404、头部与类型及坏header JSON回退已有专项目标；不伪造成功响应。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0012",
@@ -5747,21 +5968,25 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:483"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:318",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:117",
+        "test/model/source_http_response_contract_test.dart:96"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210带headers的网络get返回有限Jsoup读面，关闭自动跳转，暴露真实302/Location，HTTP>=400可捕获报错。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 URL为String而非Java URL；完整Cookie/timeout=0、DOM/流/字节和mutation未覆盖；不替代AnalyzeRule的java.get(key)变量桥。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -5776,7 +6001,23 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:318",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:117",
+          "test/model/source_http_response_contract_test.dart:96"
+        ],
+        "result": "210已用真实302生产链覆盖不跳转与URL/头/正文，并断言状态数值类型。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0036",
@@ -5786,21 +6027,25 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:487"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:318",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:117",
+        "test/model/source_http_response_contract_test.dart:96"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210带headers的网络get返回有限Jsoup读面，关闭自动跳转，暴露真实302/Location，HTTP>=400可捕获报错。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 URL为String而非Java URL；完整Cookie/timeout=0、DOM/流/字节和mutation未覆盖；不替代AnalyzeRule的java.get(key)变量桥。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -5815,7 +6060,23 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:318",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:117",
+          "test/model/source_http_response_contract_test.dart:96"
+        ],
+        "result": "210已用真实302生产链覆盖不跳转与URL/头/正文，并断言状态数值类型。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0037",
@@ -5825,15 +6086,25 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:509"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201"
+        "lib/analyzer/js_runtime.dart:328",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "当前没有head/connect/ajaxTestAll生产实现；不可由ajax/get传输测试推断支持。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:169",
+        "test/model/source_http_response_contract_test.dart:122"
+      ],
+      "status": "partial",
+      "gap": "210保留真实HEAD方法和空正文，返回有限Jsoup状态/头/命名Cookie读面，关闭自动跳转。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 完整Cookie策略、timeout=0/全链取消和原生Response对象图未等价。",
       "priority": "P1",
-      "plan": "补Response模型和HEAD/批量探测，并通过本地HTTP固定fixture验证。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -5848,7 +6119,23 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:328",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:169",
+          "test/model/source_http_response_contract_test.dart:122"
+        ],
+        "result": "210真实HEAD到达回环传输，覆盖大小写不敏感header与大小写敏感Cookie及空正文。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0038",
@@ -5858,15 +6145,25 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:513"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201"
+        "lib/analyzer/js_runtime.dart:328",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "当前没有head/connect/ajaxTestAll生产实现；不可由ajax/get传输测试推断支持。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:169",
+        "test/model/source_http_response_contract_test.dart:122"
+      ],
+      "status": "partial",
+      "gap": "210保留真实HEAD方法和空正文，返回有限Jsoup状态/头/命名Cookie读面，关闭自动跳转。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 完整Cookie策略、timeout=0/全链取消和原生Response对象图未等价。",
       "priority": "P1",
-      "plan": "补Response模型和HEAD/批量探测，并通过本地HTTP固定fixture验证。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -5881,7 +6178,23 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:328",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:169",
+          "test/model/source_http_response_contract_test.dart:122"
+        ],
+        "result": "210真实HEAD到达回环传输，覆盖大小写不敏感header与大小写敏感Cookie及空正文。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0039",
@@ -5891,21 +6204,26 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:535"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:323",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:151",
+        "test/model/source_http_response_contract_test.dart:155",
+        "test/model/source_http_response_contract_test.dart:216"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210显式headers与原样requestBody送达POST，返回有限Jsoup读面而非String，关闭自动跳转；依赖token在响应后再发出。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 任意JS/本地状态副作用不是事务；完整Cookie、timeout=0与原生对象图未覆盖。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -5920,7 +6238,24 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:323",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:151",
+          "test/model/source_http_response_contract_test.dart:155",
+          "test/model/source_http_response_contract_test.dart:216"
+        ],
+        "result": "210覆盖真实token后单次POST、原始body与显式头保留，非所有脚本恰好一次保证。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0040",
@@ -5930,21 +6265,26 @@
       "android": [
         "app/src/main/java/io/legado/app/help/JsExtensions.kt:539"
       ],
-      "consumer": "java宿主继承JsExtensions/JsEncodeUtils；Regex场景仅继承RegexJsExtensions/JsEncodeUtils",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:106-201",
-        "lib/analyzer/analyze_rule.dart:812-819",
-        "lib/model/analyze_url.dart:249-340",
-        "lib/utils/source_login_script_runner.dart:99-112"
+        "lib/analyzer/js_runtime.dart:323",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/analyzer/js_runtime.dart:673",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:160-225",
-        "test/utils/source_login_script_runner_test.dart:78-93"
+        "test/analyzer/js_http_response_bridge_test.dart:151",
+        "test/model/source_http_response_contract_test.dart:155",
+        "test/model/source_http_response_contract_test.dart:216"
       ],
       "status": "partial",
-      "gap": "仅带onHttp的bodyJs/login入口有效；AnalyzeRule/URL模板等仍为空占位。get/post返回String而非Jsoup Response；ajaxAll串行String[]，timeout/skipRateLimit无等价实现。",
+      "gap": "210显式headers与原样requestBody送达POST，返回有限Jsoup读面而非String，关闭自动跳转；依赖token在响应后再发出。仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 任意JS/本地状态副作用不是事务；完整Cookie、timeout=0与原生对象图未覆盖。",
       "priority": "P1",
-      "plan": "统一实际HTTP上下文并保留响应对象契约，再验证幂等/POST恰好一次与超时/限速；禁止网络重放扩大副作用。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "JsExtensions",
@@ -5959,7 +6299,24 @@
         "webView": "此声明无@JavascriptInterface；不应仅因继承就认定为WebView直接可调用；Rhino可达另计"
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:323",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/analyzer/js_runtime.dart:673",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:151",
+          "test/model/source_http_response_contract_test.dart:155",
+          "test/model/source_http_response_contract_test.dart:216"
+        ],
+        "result": "210覆盖真实token后单次POST、原始body与显式头保留，非所有脚本恰好一次保证。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0041",
@@ -13634,16 +13991,24 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:54"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:731",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "java.connect/ajaxAll are unavailable. startBrowserAwait is a synthetic immediate 200/empty-body facade. callTime/putCallTime are not present in the facade.",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:56",
+        "test/model/source_http_response_contract_test.dart:54"
+      ],
+      "status": "partial",
+      "gap": "210callTime()返回本次辅助请求耗时的毫秒数；不等于整轮脚本、UI打开耗时或Android完整调用链。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "配合HTTP桥引入最小响应对象契约，明确raw依赖边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13654,7 +14019,22 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:731",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:56",
+          "test/model/source_http_response_contract_test.dart:54"
+        ],
+        "result": "210新增真实响应快照的有限读面，callTime数值及非负值有显式断言；callTime()返回本次辅助请求耗时的毫秒数；不等于整轮脚本、UI打开耗时或Android完整调用链。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0246",
@@ -13664,16 +14044,23 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:56"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1842-1872"
+        "lib/analyzer/js_runtime.dart:716",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:54"
+      ],
       "status": "partial",
-      "gap": "Only AnalyzeRule's startBrowserAwait facade reaches this surface; java.connect/ajaxAll remain unavailable and HTTP get/post return strings. url() returns the requested URL only, not an actual redirected response URL.",
+      "gap": "210url()返回真实HTTP最终地址的String；不代表同名url属性或Java URL身份兼容。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "Implement a real entry-specific response contract and test values/types/errors before claiming parity.",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13684,7 +14071,21 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:716",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:54"
+        ],
+        "result": "210新增真实响应快照的有限读面；url()返回真实HTTP最终地址的String；不代表同名url属性或Java URL身份兼容。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0247",
@@ -13724,16 +14125,23 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:65"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1842-1872"
+        "lib/analyzer/js_runtime.dart:715",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:54"
+      ],
       "status": "partial",
-      "gap": "Only AnalyzeRule's startBrowserAwait facade reaches this surface; java.connect/ajaxAll remain unavailable and HTTP get/post return strings. body() always returns an empty string immediately; it does not wait for browser completion.",
+      "gap": "210body()返回实际解码正文；失败HTTP正文仍保留，但完整errorBody/流对象和同名body属性未补。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "Implement a real entry-specific response contract and test values/types/errors before claiming parity.",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13744,7 +14152,21 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:715",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:54"
+        ],
+        "result": "210新增真实响应快照的有限读面；body()返回实际解码正文；失败HTTP正文仍保留，但完整errorBody/流对象和同名body属性未补。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0249",
@@ -13754,16 +14176,23 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:67"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1842-1872"
+        "lib/analyzer/js_runtime.dart:728",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:56"
+      ],
       "status": "partial",
-      "gap": "Only AnalyzeRule's startBrowserAwait facade reaches this surface; java.connect/ajaxAll remain unavailable and HTTP get/post return strings. code() uses callableValue and returns the string '200', irrespective of actual browser status.",
+      "gap": "210code()返回实际状态码的Number，含404；原生raw对象未补。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "Implement a real entry-specific response contract and test values/types/errors before claiming parity.",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13774,7 +14203,21 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:728",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:56"
+        ],
+        "result": "210新增真实响应快照的有限读面；code()返回实际状态码的Number，含404；原生raw对象未补。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0250",
@@ -13784,16 +14227,23 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:71"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1842-1872"
+        "lib/analyzer/js_runtime.dart:729",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:54"
+      ],
       "status": "partial",
-      "gap": "Only AnalyzeRule's startBrowserAwait facade reaches this surface; java.connect/ajaxAll remain unavailable and HTTP get/post return strings. message() always returns 'OK', irrespective of actual browser status.",
+      "gap": "210message()返回实际响应状态说明，非固定OK；HTTP库对非标准reason phrase的差异仍需样本验证。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "Implement a real entry-specific response contract and test values/types/errors before claiming parity.",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13804,7 +14254,21 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:729",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:54"
+        ],
+        "result": "210新增真实响应快照的有限读面；message()返回实际响应状态说明，非固定OK；HTTP库对非标准reason phrase的差异仍需样本验证。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0251",
@@ -13814,16 +14278,23 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:75"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1842-1872"
+        "lib/analyzer/js_runtime.dart:717",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:86"
+      ],
       "status": "partial",
-      "gap": "Only AnalyzeRule's startBrowserAwait facade reaches this surface; java.connect/ajaxAll remain unavailable and HTTP get/post return strings. headers() returns an empty plain object, not OkHttp Headers or actual response headers.",
+      "gap": "210headers()含实际头、大小写不敏感get及values/names有限读面；不是完整OkHttp Headers对象。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "Implement a real entry-specific response contract and test values/types/errors before claiming parity.",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13834,7 +14305,21 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:717",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:86"
+        ],
+        "result": "210新增真实响应快照的有限读面；headers()含实际头、大小写不敏感get及values/names有限读面；不是完整OkHttp Headers对象。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0252",
@@ -13844,16 +14329,23 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:79"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1842-1872"
+        "lib/analyzer/js_runtime.dart:730",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:56"
+      ],
       "status": "partial",
-      "gap": "Only AnalyzeRule's startBrowserAwait facade reaches this surface; java.connect/ajaxAll remain unavailable and HTTP get/post return strings. isSuccessful() uses callableValue and returns the string 'true', not a Boolean derived from actual status.",
+      "gap": "210isSuccessful()返回按真实2xx状态派生的Boolean；不表示传输失败会被包装为成功。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "Implement a real entry-specific response contract and test values/types/errors before claiming parity.",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13864,7 +14356,21 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:730",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:56"
+        ],
+        "result": "210新增真实响应快照的有限读面；isSuccessful()返回按真实2xx状态派生的Boolean；不表示传输失败会被包装为成功。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0253",
@@ -13904,16 +14410,21 @@
       "android": [
         "app/src/main/java/io/legado/app/help/http/StrResponse.kt:85"
       ],
-      "consumer": "java.connect/ajaxAll/startBrowserAwait 或 java.toURL 的返回对象，后续链式调用",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1842-1872"
+        "lib/analyzer/js_runtime.dart:718",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
       "tests": [],
       "status": "partial",
-      "gap": "Only AnalyzeRule's startBrowserAwait facade reaches this surface; java.connect/ajaxAll remain unavailable and HTTP get/post return strings. toString() formats a synthetic 200/OK/requested-URL response only.",
+      "gap": "210toString()/valueOf()当前返回正文；Android固定源码toString()委托raw.toString()，该差异明确未对齐。仅connect/ajaxAll在既有bodyJs/登录入口接真实快照；startBrowserAwait仍为旧占位，URL模板/AnalyzeRule及RSS/WebView未统一。 完整raw/Builder/Java流及属性与方法同名语义仍缺。",
       "priority": "P1",
-      "plan": "Implement a real entry-specific response contract and test values/types/errors before claiming parity.",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "legado-jingshiro",
         "owner": "StrResponse",
@@ -13924,7 +14435,20 @@
         "annotations": []
       },
       "module": "js",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:718",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73"
+        ],
+        "result": "210新增真实响应快照的有限读面；toString()/valueOf()当前返回正文；Android固定源码toString()委托raw.toString()，该差异明确未对齐。 toString差异来自静态核对，不宣称Android语义通过；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0255",
@@ -31685,16 +32209,24 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:391"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:716",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:117",
+        "test/model/source_http_response_contract_test.dart:96"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：url()返回当前HTTP地址字符串，可String()读取；未提供Java URL对象及后续方法/对象身份。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Base",
@@ -31705,7 +32237,22 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:716",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:117",
+          "test/model/source_http_response_contract_test.dart:96"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：url()返回当前HTTP地址字符串，可String()读取；未提供Java URL对象及后续方法/对象身份。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0825",
@@ -31805,16 +32352,23 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:424"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:724",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:122"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：header(name)读取实际响应头，名称大小写不敏感；多值头的完整Jsoup语义未逐项等价。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Base",
@@ -31825,7 +32379,21 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:724",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:122"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：header(name)读取实际响应头，名称大小写不敏感；多值头的完整Jsoup语义未逐项等价。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0829",
@@ -32015,16 +32583,23 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:486"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:717",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:122"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：headers()提供字符串映射及非枚举get；不是完整Java Map，对全部重复头/变更方法未保证等价。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Base",
@@ -32035,7 +32610,21 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:717",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:122"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：headers()提供字符串映射及非枚举get；不是完整Java Map，对全部重复头/变更方法未保证等价。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0836",
@@ -32075,16 +32664,23 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:503"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:725",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:122"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：cookie(name)按大小写敏感名称读取响应Set-Cookie；不是完整CookieJar策略。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Base",
@@ -32095,7 +32691,21 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:725",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:122"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：cookie(name)按大小写敏感名称读取响应Set-Cookie；不是完整CookieJar策略。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0838",
@@ -32195,16 +32805,23 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:531"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:726",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:122"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：cookies()提供响应Set-Cookie有限映射；完整CookieJar、路径/域/过期和Java Map方法未补。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Base",
@@ -32215,7 +32832,21 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:726",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:122"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：cookies()提供响应Set-Cookie有限映射；完整CookieJar、路径/域/过期和Java Map方法未补。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0842",
@@ -32225,16 +32856,25 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:708"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:722",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:117",
+        "test/analyzer/js_http_response_bridge_test.dart:263",
+        "test/model/source_http_response_contract_test.dart:96"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：statusCode()返回实际Number，保留302；>=400的Jsoup入口会抛可捕获错误。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Response",
@@ -32245,7 +32885,23 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:722",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:117",
+          "test/analyzer/js_http_response_bridge_test.dart:263",
+          "test/model/source_http_response_contract_test.dart:96"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：statusCode()返回实际Number，保留302；>=400的Jsoup入口会抛可捕获错误。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0843",
@@ -32255,16 +32911,24 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:714"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:723",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/analyzer/js_http_response_bridge_test.dart:117",
+        "test/model/source_http_response_contract_test.dart:96"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：statusMessage()返回实际HTTP状态说明；不再用固定200/OK，非标准消息仍需真实样本回验。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Response",
@@ -32275,7 +32939,22 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:723",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/analyzer/js_http_response_bridge_test.dart:117",
+          "test/model/source_http_response_contract_test.dart:96"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：statusMessage()返回实际HTTP状态说明；不再用固定200/OK，非标准消息仍需真实样本回验。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0844",
@@ -32405,16 +33084,24 @@
       "android": [
         "dependency/jsoup-1.16.2-sources.jar!/org/jsoup/Connection.java:747"
       ],
-      "consumer": "java.get/head/post返回Jsoup.Response；connect/ajaxAll返回StrResponse.raw()/headers()/errorBody()→OkHttpResponse/Headers/Body/Request/HttpUrl",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/analyzer/js_runtime.dart:163-201",
-        "lib/analyzer/analyze_rule.dart:1827-1850"
+        "lib/analyzer/js_runtime.dart:715",
+        "lib/analyzer/js_http_response.dart:3",
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/analyze_url.dart:70",
+        "lib/model/analyze_url.dart:123",
+        "lib/model/web_book.dart:233",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "HTTP桥只返回String；假200 startBrowserAwait仅表面字段，不是真实OkHttp/Jsoup对象。",
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:96",
+        "test/model/source_http_response_contract_test.dart:122"
+      ],
+      "status": "partial",
+      "gap": "210网络get/head/post在既有bodyJs/登录入口：body()返回已缓冲并解码的正文，HEAD为空；DOM/bytes/charset变更与Java流未提供。 仅上述既有入口；AnalyzeRule/URL模板、RSS/WebView与库初始化HTTP仍未统一。 此有限读面不代表原生Jsoup对象图兼容。",
       "priority": "P1",
-      "plan": "先实现最小HTTP响应契约；原生Request/HttpUrl/Headers/Body操作按实际规则需求逐签名适配，Java流/Builder另设动态边界。",
+      "plan": "下一组先补普通搜索/发现请求选项及剩余HTTP边界，再闭合源状态与登录字段；按真实规则验证，保留桌面资源上限。",
       "declaration": {
         "repository": "external-pinned-dependency",
         "owner": "Connection.Response",
@@ -32425,7 +33112,22 @@
       },
       "priorityBasis": "Direct java.get/head/post response-reading contract from the fixed Android source; expected impact, not measured source-use frequency.",
       "module": "js",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_runtime.dart:715",
+          "lib/analyzer/js_http_response.dart:3",
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/analyze_url.dart:70",
+          "lib/model/analyze_url.dart:123",
+          "lib/model/web_book.dart:233",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:96",
+          "test/model/source_http_response_contract_test.dart:122"
+        ],
+        "result": "210真实HTTP响应值与有限返回面：body()返回已缓冲并解码的正文，HEAD为空；DOM/bytes/charset变更与Java流未提供。 测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "JS-0849",
@@ -43272,7 +43974,7 @@
       "consumer": "lib/data/entities/book_source.dart消费/保存；共享流程细节见对应RULE/URL/BASE项。",
       "windows": [
         "lib/analyzer/source_js_library.dart:1-34",
-        "lib/model/web_book.dart:1-1352",
+        "lib/model/web_book.dart:1-1298",
         "lib/ui/source/book_source_edit_page.dart:1-1411"
       ],
       "tests": [
@@ -43297,12 +43999,12 @@
         "version": "1.0.112+208",
         "references": [
           "lib/analyzer/source_js_library.dart:1-34",
-          "lib/model/web_book.dart:1-1352",
+          "lib/model/web_book.dart:1-1298",
           "lib/ui/source/book_source_edit_page.dart:1-1411",
           "test/model/source_js_library_chain_test.dart:1-670",
           "test/ui/book_source_edit_page_test.dart:1-192"
         ],
-        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。 210仅维护web_book文件缩短后的引用行号，沿用208证据范围与状态，不扩大旧证据语义。"
       }
     },
     {
@@ -47190,17 +47892,47 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:507"
       ],
-      "consumer": "lib/model/web_book.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "AnalyzeUrl._applyBodyJs、WebBook._applyBodyJs（搜索/发现）与SourceLoginScriptRunner.run既有入口；未外推AnalyzeRule、URL模板、RSS或WebView。",
       "windows": [
-        "lib/model/web_book.dart:244"
+        "lib/analyzer/js_http_script.dart:10",
+        "lib/model/web_book.dart:233",
+        "lib/model/analyze_url.dart:394",
+        "lib/utils/source_login_script_runner.dart:73"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/source_http_response_contract_test.dart:155",
+        "test/model/source_http_response_contract_test.dart:233",
+        "test/model/source_http_response_contract_test.dart:262",
+        "test/analyzer/js_http_script_test.dart:44",
+        "test/analyzer/js_http_script_test.dart:191",
+        "test/analyzer/js_http_script_test.dart:18",
+        "test/analyzer/js_http_script_test.dart:210",
+        "test/utils/source_login_script_runner_test.dart:36"
+      ],
       "status": "partial",
-      "gap": "Windows搜索发现仍收集全部请求后再执行，再跑一次；不像model新单miss中断方案，依赖POST可用空token被过早发出。",
+      "gap": "210搜索/发现、AnalyzeUrl bodyJs与登录共享有界重放：首个miss中断，依赖token后发POST，按请求签名缓存成功/失败，每次执行最多6轮实际fetch；ajaxAll捕获pending后不再新开依赖批次。任意JS、本地状态/显式登录put/remove仍可能在重放中重复执行，非事务或全局恰好一次；其他入口未统一。 本次将预载与用户脚本放在同一调用scope，保留source.login()对本次局部login()的可见性；调用包装隔离，不将局部函数留入库realm。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "保持显式登录状态写入原有行为；后续逐入口补HTTP与状态闭环，不能把有界网络重放宣称任意副作用幂等。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.114+210",
+        "references": [
+          "lib/analyzer/js_http_script.dart:10",
+          "lib/model/web_book.dart:233",
+          "lib/model/analyze_url.dart:394",
+          "lib/utils/source_login_script_runner.dart:73",
+          "test/model/source_http_response_contract_test.dart:155",
+          "test/model/source_http_response_contract_test.dart:233",
+          "test/model/source_http_response_contract_test.dart:262",
+          "test/analyzer/js_http_script_test.dart:44",
+          "test/analyzer/js_http_script_test.dart:191",
+          "test/analyzer/js_http_script_test.dart:18",
+          "test/analyzer/js_http_script_test.dart:210",
+          "test/utils/source_login_script_runner_test.dart:36"
+        ],
+        "result": "210生产链覆盖依赖POST仅一次、catch pending边界与父源并发1不死锁；失败缓存及6轮预算由专项断言。 同调用scope的预载回调、顶层return两形态与库上下文、调用/来源隔离另有定点及原登录回归；测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+      }
     },
     {
       "id": "URL-040",
@@ -47333,7 +48065,7 @@
       "consumer": "lib/data/entities/base_source.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
         "lib/analyzer/source_js_library.dart:1-34",
-        "lib/model/web_book.dart:1-1352"
+        "lib/model/web_book.dart:1-1298"
       ],
       "tests": [
         "test/model/source_js_library_chain_test.dart:1-670"
@@ -47356,10 +48088,10 @@
         "version": "1.0.112+208",
         "references": [
           "lib/analyzer/source_js_library.dart:1-34",
-          "lib/model/web_book.dart:1-1352",
+          "lib/model/web_book.dart:1-1298",
           "test/model/source_js_library_chain_test.dart:1-670"
         ],
-        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。 210仅维护web_book文件缩短后的引用行号，沿用208证据范围与状态，不扩大旧证据语义。"
       }
     },
     {
@@ -48373,7 +49105,7 @@
       "windows": [
         "lib/analyzer/source_js_library.dart:1-34",
         "lib/analyzer/js_runtime.dart:1-704",
-        "lib/model/web_book.dart:1-1352"
+        "lib/model/web_book.dart:1-1298"
       ],
       "tests": [
         "test/analyzer/source_js_runtime_test.dart:1-466",
@@ -48402,13 +49134,13 @@
         "references": [
           "lib/analyzer/source_js_library.dart:1-34",
           "lib/analyzer/js_runtime.dart:1-704",
-          "lib/model/web_book.dart:1-1352",
+          "lib/model/web_book.dart:1-1298",
           "test/analyzer/source_js_runtime_test.dart:1-466",
           "test/model/source_js_library_chain_test.dart:1-670",
           "test/ui/search/source_js_library_discovery_test.dart:1-205",
           "test/ui/reader/manga_js_library_test.dart:1-229"
         ],
-        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。 210仅维护web_book文件缩短后的引用行号，沿用208证据范围与状态，不扩大旧证据语义。"
       }
     },
     {

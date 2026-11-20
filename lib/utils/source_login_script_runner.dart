@@ -1,17 +1,15 @@
 import 'dart:convert';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
-import '../analyzer/js_runtime.dart';
+import '../analyzer/js_http_script.dart';
 import '../analyzer/source_js_library.dart';
 import '../data/dao/cache_dao.dart';
 import '../data/entities/book_source.dart';
-import '../model/dio_helper.dart';
+import '../model/analyze_url.dart';
 import 'logger.dart';
 import 'source_login_header_store.dart';
 import 'source_login_info_store.dart';
-import 'source_request_headers.dart';
 
 class SourceLoginScriptResult {
   final String? value;
@@ -29,8 +27,6 @@ class SourceLoginScriptResult {
 
 class SourceLoginScriptRunner {
   SourceLoginScriptRunner._();
-
-  static const int _maxRequestRounds = 6;
 
   static Future<SourceLoginScriptResult> run({
     required BookSource source,
@@ -105,108 +101,78 @@ class SourceLoginScriptRunner {
           ? currentUrl!
           : source.bookSourceUrl,
     );
-    final httpCache = <String, String>{};
-    final requestedHttp = <String, _LoginHttpRequest>{};
+    var requestCount = 0;
     Map<String, String>? pendingLoginInfo;
     Map<String, String>? pendingLoginHeader;
 
-    String? runOnce() {
-      final runtime = JsRuntime.acquire();
-      try {
-        final result = runtime.evaluateWithContext(
-          script,
-          globals: {
-            'result': loginInfo,
-            'source': {
-              'bookSourceUrl': source.bookSourceUrl,
-              'sourceUrl': source.bookSourceUrl,
-              'sourceName': source.bookSourceName,
-              'bookSourceName': source.bookSourceName,
-              'sourceGroup': source.bookSourceGroup,
-              'bookSourceGroup': source.bookSourceGroup,
-              'jsLib': source.jsLib ?? '',
-            },
-          },
-          onHttp: (request) {
-            final normalized = _LoginHttpRequest.fromJsRequest(
-              request,
-              baseUrl: baseUrl,
-            );
-            if (normalized.url.isEmpty) return '';
-            requestedHttp[normalized.cacheKey] = normalized;
-            return httpCache[normalized.cacheKey] ?? '';
-          },
-          messageHandlers: {
-            'loginInfo': (args) {
-              final message = _BridgeMessage.from(args);
-              if (message.action == 'put') {
-                pendingLoginInfo = _stringMap(message.value);
-                return 'true';
-              }
-              if (message.action == 'remove' || message.action == 'delete') {
-                pendingLoginInfo = const {};
-                return 'true';
-              }
-              return json.encode(pendingLoginInfo ?? loginInfo);
-            },
-            'loginHeader': (args) {
-              final message = _BridgeMessage.from(args);
-              if (message.action == 'put') {
-                pendingLoginHeader = SourceLoginHeaderStore.parseHeaders(
-                  message.value,
-                );
-                SourceLoginHeaderStore.saveInMemory(
-                  source.bookSourceUrl,
-                  pendingLoginHeader!,
-                );
-                return 'true';
-              }
-              if (message.action == 'remove' || message.action == 'delete') {
-                pendingLoginHeader = const {};
-                SourceLoginHeaderStore.saveInMemory(
-                  source.bookSourceUrl,
-                  const {},
-                );
-                return 'true';
-              }
-              return json.encode(
-                pendingLoginHeader ??
-                    SourceLoginHeaderStore.headersForSourceUrl(
-                      source.bookSourceUrl,
-                    ),
-              );
-            },
-          },
-          prelude: _loginBridgePrelude,
+    final sourceInfo = {
+      'bookSourceUrl': source.bookSourceUrl,
+      'sourceUrl': source.bookSourceUrl,
+      'sourceName': source.bookSourceName,
+      'bookSourceName': source.bookSourceName,
+      'sourceGroup': source.bookSourceGroup ?? '',
+      'bookSourceGroup': source.bookSourceGroup ?? '',
+      'jsLib': source.jsLib ?? '',
+    };
+    final value = await JsHttpScript.run(
+      script: script,
+      globals: {'result': loginInfo, 'source': sourceInfo},
+      fetch: (http) {
+        requestCount++;
+        final request = AnalyzeUrl.fromJsRequest(
+          http,
+          baseUrl: baseUrl,
+          sourceInfo: sourceInfo,
+          sourceKey: source.bookSourceUrl,
+          concurrentRate: source.concurrentRate,
         );
-        return result?.toString();
-      } finally {
-        JsRuntime.release(runtime);
-      }
-    }
-
-    String? value;
-    for (var round = 0; round < _maxRequestRounds; round++) {
-      value = runOnce();
-      final pendingRequests = requestedHttp.values
-          .where((request) => !httpCache.containsKey(request.cacheKey))
-          .toList(growable: false);
-      if (pendingRequests.isEmpty) {
-        break;
-      }
-      for (final request in pendingRequests) {
-        final response = await _fetch(request);
-        if (response != null) {
-          httpCache[request.cacheKey] = response;
-        }
-      }
-    }
-    if (requestedHttp.values.any(
-      (request) => !httpCache.containsKey(request.cacheKey),
-    )) {
-      LogHelper.warning('[登录] loginUi JS 请求链超过 $_maxRequestRounds 轮，已停止继续回放');
-    } else if (httpCache.isNotEmpty) {
-      value = runOnce();
+        return request.requestJsResponse(http);
+      },
+      messageHandlers: {
+        'loginInfo': (args) {
+          final message = _BridgeMessage.from(args);
+          if (message.action == 'put') {
+            pendingLoginInfo = _stringMap(message.value);
+            return 'true';
+          }
+          if (message.action == 'remove' || message.action == 'delete') {
+            pendingLoginInfo = const {};
+            return 'true';
+          }
+          return json.encode(pendingLoginInfo ?? loginInfo);
+        },
+        'loginHeader': (args) {
+          final message = _BridgeMessage.from(args);
+          if (message.action == 'put') {
+            pendingLoginHeader = SourceLoginHeaderStore.parseHeaders(
+              message.value,
+            );
+            SourceLoginHeaderStore.saveInMemory(
+              source.bookSourceUrl,
+              pendingLoginHeader!,
+            );
+            return 'true';
+          }
+          if (message.action == 'remove' || message.action == 'delete') {
+            pendingLoginHeader = const {};
+            SourceLoginHeaderStore.saveInMemory(source.bookSourceUrl, const {});
+            return 'true';
+          }
+          return json.encode(
+            pendingLoginHeader ??
+                SourceLoginHeaderStore.headersForSourceUrl(
+                  source.bookSourceUrl,
+                ),
+          );
+        },
+      },
+      prelude: _loginBridgePrelude,
+    );
+    if (value == null) {
+      // Preserve the existing explicit put/remove contract. Those operations
+      // can already change the shared cookie/header store during evaluation;
+      // a failed script is not a transaction or a rollback boundary.
+      LogHelper.warning('[登录] loginUi JS 失败或超过重放上限；显式状态写入沿用原行为');
     }
 
     var savedLoginInfo = false;
@@ -223,44 +189,10 @@ class SourceLoginScriptRunner {
 
     return SourceLoginScriptResult(
       value: value,
-      requestCount: requestedHttp.length,
+      requestCount: requestCount,
       savedLoginHeader: savedLoginHeader,
       savedLoginInfo: savedLoginInfo,
     );
-  }
-
-  static Future<String?> _fetch(_LoginHttpRequest request) async {
-    try {
-      final proxy = SourceRequestHeaders.proxyFromMetadata(request.headers);
-      final requestHeaders = SourceRequestHeaders.withoutMetadata(
-        request.headers,
-      );
-      final dio = DioHelper.create(proxy: proxy);
-      final options = Options(
-        method: request.method,
-        headers: requestHeaders,
-        responseType: ResponseType.bytes,
-        validateStatus: (_) => true,
-      );
-      final response = request.method == 'POST'
-          ? await dio.post(request.url, data: request.body, options: options)
-          : await dio.get(request.url, options: options);
-      if ((response.statusCode ?? 0) >= 400) {
-        LogHelper.warning(
-          '[登录] loginUi JS 请求返回 ${response.statusCode}: ${request.url}',
-        );
-      }
-      final data = response.data;
-      if (data is String) return data;
-      if (data is List<int>) return utf8.decode(data, allowMalformed: true);
-      if (data is List && data.every((item) => item is int)) {
-        return utf8.decode(data.cast<int>(), allowMalformed: true);
-      }
-      return data?.toString();
-    } catch (e) {
-      LogHelper.warning('[登录] loginUi JS 请求失败: ${request.url}', error: e);
-      return null;
-    }
   }
 
   static Map<String, String> _stringMap(Object? value) {
@@ -388,49 +320,5 @@ class _BridgeMessage {
       }
     } catch (_) {}
     return const _BridgeMessage(action: 'get');
-  }
-}
-
-class _LoginHttpRequest {
-  final String method;
-  final String url;
-  final String? body;
-  final Map<String, dynamic>? headers;
-
-  const _LoginHttpRequest({
-    required this.method,
-    required this.url,
-    this.body,
-    this.headers,
-  });
-
-  String get cacheKey =>
-      '$method\n$url\n${body ?? ''}\n${headers == null ? '' : json.encode(headers)}';
-
-  factory _LoginHttpRequest.fromJsRequest(
-    JsHttpRequest request, {
-    required String baseUrl,
-  }) {
-    final url = _resolveUrl(request.url, baseUrl);
-    return _LoginHttpRequest(
-      method: request.method == 'POST' ? 'POST' : 'GET',
-      url: url,
-      body: request.body,
-      headers: request.headers,
-    );
-  }
-
-  static String _resolveUrl(String url, String baseUrl) {
-    final raw = url.trim();
-    if (raw.isEmpty) return '';
-    if (raw.startsWith('//')) {
-      final scheme = Uri.tryParse(baseUrl)?.scheme;
-      return '${scheme == 'http' ? 'http' : 'https'}:$raw';
-    }
-    final uri = Uri.tryParse(raw);
-    if (uri != null && uri.scheme.isNotEmpty) return raw;
-    final base = Uri.tryParse(baseUrl);
-    if (base == null || base.scheme.isEmpty) return raw;
-    return base.resolve(raw).toString();
   }
 }

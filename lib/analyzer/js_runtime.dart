@@ -7,6 +7,7 @@ import 'js_symmetric_bridge.dart';
 import '../utils/logger.dart';
 import '../utils/source_cookie_store.dart';
 import 'source_js_binding.dart';
+import 'js_http_response.dart';
 
 class SourceJsLibraryException implements Exception {
   final String sourceKey;
@@ -25,13 +26,31 @@ class JsHttpRequest {
   final String url;
   final String? body;
   final Map<String, dynamic>? headers;
+  final String responseKind;
+  final bool followRedirects;
+  final int? callTimeout;
+  final bool batch;
 
   const JsHttpRequest({
     required this.method,
     required this.url,
     this.body,
     this.headers,
+    this.responseKind = 'text',
+    this.followRedirects = true,
+    this.callTimeout,
+    this.batch = false,
   });
+
+  String get cacheKey => json.encode([
+    method,
+    url,
+    body,
+    headers,
+    responseKind,
+    followRedirects,
+    callTimeout,
+  ]);
 
   factory JsHttpRequest.fromMessage(dynamic args) {
     final decoded = args is Map
@@ -45,10 +64,14 @@ class JsHttpRequest {
           ? Map<String, dynamic>.from(decoded['headers'] as Map)
           : null;
       return JsHttpRequest(
-        method: method == 'POST' ? 'POST' : 'GET',
+        method: const ['GET', 'POST', 'HEAD'].contains(method) ? method : 'GET',
         url: decoded['url']?.toString() ?? '',
         body: decoded['body']?.toString(),
         headers: headers,
+        responseKind: decoded['responseKind']?.toString() ?? 'text',
+        followRedirects: decoded['followRedirects'] != false,
+        callTimeout: int.tryParse('${decoded['callTimeout']}'),
+        batch: decoded['batch'] == true,
       );
     }
     if (decoded is List && decoded.isNotEmpty) {
@@ -190,6 +213,7 @@ class JsRuntime {
     Map<String, dynamic> globals = const {},
     String Function(String url)? onAjax,
     String Function(JsHttpRequest request)? onHttp,
+    JsHttpResponse? Function(JsHttpRequest request)? onHttpResponse,
     Map<String, String Function(dynamic args)> messageHandlers = const {},
     String? prelude,
   }) {
@@ -224,62 +248,119 @@ class JsRuntime {
               ? null
               : (JsHttpRequest request) => onAjax(request.url));
 
-      if (httpHandler != null) {
+      if (httpHandler != null || onHttpResponse != null) {
         registeredChannels.add(channelName);
         _runtime.onMessage(channelName, (args) {
           try {
-            return httpHandler(JsHttpRequest.fromMessage(args));
+            final request = JsHttpRequest.fromMessage(args);
+            if (onHttpResponse != null) {
+              final response = onHttpResponse(request);
+              return json.encode(
+                response == null
+                    ? {'state': 'pending'}
+                    : {'state': 'ready', 'response': response.toJson()},
+              );
+            }
+            return httpHandler!(request);
           } catch (e) {
             Logger.warning('JS ajax 回调失败', tag: 'Js', error: e);
-            return '';
+            return onHttpResponse == null
+                ? ''
+                : json.encode({'state': 'error', 'message': '$e'});
           }
         });
         final escapedChannel = json.encode(channelName);
         evaluate('''
           if (typeof java === "undefined" || java === null) { var java = {}; }
-          function __javaHttp(method, url, body, headers) {
-            return sendMessage($escapedChannel, JSON.stringify({
+          var __legadoHttpWaiting = false;
+          var __legadoHttpPending = {};
+          function __javaHttp(method, url, body, headers, options) {
+            options = options || {};
+            var raw = sendMessage($escapedChannel, JSON.stringify({
               method: String(method || 'GET').toUpperCase(),
               url: String(url || ''),
               body: body === undefined || body === null ? null : String(body),
-              headers: headers || null
+              headers: headers || null,
+              responseKind: options.responseKind || 'text',
+              followRedirects: options.followRedirects !== false,
+              callTimeout: options.callTimeout == null ? null : Number(options.callTimeout),
+              batch: options.batch === true
             })) || "";
+            if (${onHttpResponse != null}) {
+              var message = JSON.parse(raw);
+              if (message.state === 'pending') {
+                __legadoHttpWaiting = true;
+                throw __legadoHttpPending;
+              }
+              if (message.state !== 'ready') throw new Error(message.message || 'HTTP request failed');
+              var response = message.response;
+              if (options.responseKind === 'jsoup' && response.statusCode >= 400) {
+                throw new Error('HTTP status ' + response.statusCode + ': ' + response.url);
+              }
+              return options.responseKind && options.responseKind !== 'text'
+                ? __legadoHttpResponse(response, options.responseKind)
+                : response.body;
+            }
+            return raw;
           }
-          java.ajax = function(input) {
+          java.ajax = function(input, timeout) {
             if (input && typeof input === 'object') {
               return __javaHttp(
                 input.method || input.type || 'GET',
                 input.url || input.href || '',
                 input.body !== undefined ? input.body : input.data,
-                input.headers || input.header
+                input.headers || input.header,
+                {callTimeout: timeout}
               );
             }
-            return __javaHttp('GET', input, null, null);
+            return __javaHttp('GET', input, null, null, {callTimeout: timeout});
           };
-          java.get = function(url, headers) {
-            return __javaHttp('GET', url, null, headers);
+          java.get = function(url, headers, timeout) {
+            return __javaHttp('GET', url, null, headers, {
+              responseKind: 'jsoup', followRedirects: false, callTimeout: timeout
+            });
           };
-          java.post = function(url, body, headers) {
-            return __javaHttp('POST', url, body, headers);
+          java.post = function(url, body, headers, timeout) {
+            return __javaHttp('POST', url, body, headers, {
+              responseKind: 'jsoup', followRedirects: false, callTimeout: timeout
+            });
+          };
+          java.head = function(url, headers, timeout) {
+            return __javaHttp('HEAD', url, null, headers, {
+              responseKind: 'jsoup', followRedirects: false, callTimeout: timeout
+            });
+          };
+          java.connect = function(url, headers, timeout) {
+            if (typeof headers === 'string') {
+              try { headers = JSON.parse(headers); } catch (_) { headers = null; }
+            }
+            return __javaHttp('GET', url, null, headers, {
+              responseKind: 'str', callTimeout: timeout
+            });
           };
           java.ajaxAll = function(urls) {
+            if (__legadoHttpWaiting) throw __legadoHttpPending;
             var result = [];
             if (!urls) return result;
-            if (Array.isArray(urls)) {
-              for (var i = 0; i < urls.length; i++) result.push(java.ajax(urls[i]));
-              return result;
-            }
-            if (typeof urls === 'object') {
-              for (var key in urls) {
-                if (Object.prototype.hasOwnProperty.call(urls, key)) {
-                  result.push(java.ajax(urls[key]));
-                }
+            var values = Array.isArray(urls) ? urls : typeof urls === 'object'
+              ? Object.keys(urls).map(function(k) { return urls[k]; }) : [urls];
+            if (values.length > 64) throw new Error('ajaxAll supports at most 64 requests per batch');
+            var waiting = false;
+            for (var i = 0; i < values.length; i++) {
+              try {
+                result.push(__javaHttp('GET', values[i], null, null, {
+                  responseKind: 'str', batch: true
+                }));
+              } catch (error) {
+                if (error !== __legadoHttpPending) throw error;
+                waiting = true;
               }
-              return result;
             }
-            return [java.ajax(urls)];
+            if (waiting) throw __legadoHttpPending;
+            return result;
           };
         ''');
+        if (onHttpResponse != null) evaluate(_httpResponsePrelude);
       }
 
       if (prelude != null && prelude.trim().isNotEmpty) {
@@ -589,6 +670,70 @@ class JsRuntime {
     }
   }
 
+  static const _httpResponsePrelude = r'''
+    function __legadoHttpResponse(data, kind) {
+      var rawHeaders = data.headers || {};
+      var keys = Object.keys(rawHeaders);
+      function values(name) {
+        var lower = String(name).toLowerCase();
+        for (var i = 0; i < keys.length; i++) {
+          if (keys[i].toLowerCase() === lower) return rawHeaders[keys[i]];
+        }
+        return [];
+      }
+      function header(name) {
+        var list = values(name);
+        return list.length ? list[list.length - 1] : null;
+      }
+      function mapValue(object, getter) {
+        Object.defineProperty(object, 'get', {value: getter, enumerable: false});
+        return object;
+      }
+      var headerMap = {};
+      keys.forEach(function(key) {
+        headerMap[key] = kind === 'jsoup' ? rawHeaders[key].join(', ') : header(key);
+      });
+      mapValue(headerMap, function(name) {
+        return kind === 'jsoup' ? (values(name).length ? values(name).join(', ') : null) : header(name);
+      });
+      if (kind === 'str') {
+        Object.defineProperty(headerMap, 'values', {value: values});
+        Object.defineProperty(headerMap, 'names', {value: function() { return keys.slice(); }});
+      }
+      var cookies = {};
+      values('set-cookie').forEach(function(line) {
+        var pair = String(line).split(';')[0];
+        var equals = pair.indexOf('=');
+        if (equals > 0) Object.defineProperty(cookies, pair.slice(0, equals).trim(), {
+          value: pair.slice(equals + 1).trim(), enumerable: true, configurable: true
+        });
+      });
+      mapValue(cookies, function(name) {
+        return Object.prototype.hasOwnProperty.call(cookies, name) ? cookies[name] : null;
+      });
+      var response = {
+        body: function() { return data.body; },
+        url: function() { return data.url; },
+        headers: function() { return headerMap; },
+        toString: function() { return data.body; },
+        valueOf: function() { return data.body; }
+      };
+      if (kind === 'jsoup') {
+        response.statusCode = function() { return data.statusCode; };
+        response.statusMessage = function() { return data.statusMessage; };
+        response.header = function(name) { return header(name); };
+        response.cookie = function(name) { return cookies.get(String(name)); };
+        response.cookies = function() { return cookies; };
+      } else {
+        response.code = function() { return data.statusCode; };
+        response.message = function() { return data.statusMessage; };
+        response.isSuccessful = function() { return data.statusCode >= 200 && data.statusCode < 300; };
+        response.callTime = function() { return data.callTime; };
+      }
+      return response;
+    }
+  ''';
+
   static const _libraryRealmPrelude = r'''
     // Library realms are synchronous. flutter_js timers would outlive both
     // the call's bridge handlers and its source/book bindings.
@@ -603,7 +748,7 @@ class JsRuntime {
       var lease = null;
       var beforeLibrary = null;
       var libraryRequestedHttp = false;
-      var libraryHttpMethods = ['ajax', 'ajaxAll', 'get', 'post'];
+      var libraryHttpMethods = ['ajax', 'ajaxAll', 'get', 'post', 'head', 'connect'];
       function rejectInitializationHttp() {
         libraryRequestedHttp = true;
         throw new Error('HTTP during library initialization is unsupported; '

@@ -10,6 +10,8 @@ import '../data/entities/book_source.dart';
 import '../data/entities/rule/content_rule.dart';
 import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
+import '../analyzer/js_runtime.dart' show SourceJsLibraryException;
+import '../analyzer/source_js_library.dart';
 import '../utils/logger.dart';
 import '../utils/image_url_extractor.dart';
 import '../utils/source_header_resolver.dart';
@@ -173,13 +175,20 @@ class BookContentService {
       return const PayActionResult(value: '', isUrl: false, isTruthy: false);
     }
 
-    final rule = AnalyzeRule(baseUrl: chapter.url)
-      ..setContent('')
-      ..setBook(_bookToJsMap(book))
-      ..setChapter(_chapterToJsMap(chapter))
-      ..setSource(_sourceToJsMap(source));
-
     try {
+      if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () =>
+              evaluatePayAction(source: source, book: book, chapter: chapter),
+        );
+      }
+      final rule = AnalyzeRule(baseUrl: chapter.url)
+        ..setContent('')
+        ..setBook(_bookToJsMap(book))
+        ..setChapter(_chapterToJsMap(chapter))
+        ..setSource(_sourceToJsMap(source));
       final templated = action.contains('{{')
           ? _renderPayActionTemplate(action, rule)
           : action;
@@ -328,6 +337,20 @@ class BookContentService {
     final contentRule = source.contentRule;
     if (contentRule == null) return null;
 
+    if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+      return SourceJsLibrary.run(
+        sourceKey: source.bookSourceUrl,
+        jsLib: source.jsLib,
+        action: () => reparseFromRawHtml(
+          source: source,
+          book: book,
+          chapter: chapter,
+          cacheDao: cacheDao,
+          onSourceVariablesStored: onSourceVariablesStored,
+        ),
+      );
+    }
+
     final bookMap = _bookToJsMap(book);
     final chapterMap = _chapterToJsMap(chapter);
     var effectiveSource = source;
@@ -461,6 +484,32 @@ class BookContentService {
       return chapter.tag ?? '';
     }
 
+    if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+      try {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () => _fetchContent(
+            source: source,
+            book: book,
+            chapter: chapter,
+            cacheDao: cacheDao,
+            nextChapterUrl: nextChapterUrl,
+            onChapterUpdated: onChapterUpdated,
+            onSourceVariablesStored: onSourceVariablesStored,
+          ),
+        );
+      } catch (e, stackTrace) {
+        Logger.error(
+          '正文 JS 库准备失败',
+          tag: 'Parser',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        return null;
+      }
+    }
+
     Logger.module(
       'parser',
       'chapter: url=${chapter.url}, title=${chapter.title}, index=${chapter.index}',
@@ -473,7 +522,7 @@ class BookContentService {
     Logger.module(
       'parser',
       'ruleContent: ${_shortLog(ruleContent, maxLength: 200)}'
-      '${ruleContent.length > 200 ? '（共 ${ruleContent.length} 字符）' : ''}',
+          '${ruleContent.length > 200 ? '（共 ${ruleContent.length} 字符）' : ''}',
       tag: 'Parser',
     );
 
@@ -523,9 +572,15 @@ class BookContentService {
         final currentAnalyzeUrl = AnalyzeUrl(
           rawUrl: currentUrl,
           baseUrl: book.bookUrl,
-          headerMap: _headersForRequest(effectiveSource, currentUrl),
+          headerMap: _headersForRequest(
+            effectiveSource,
+            currentUrl,
+            bookMap: bookMap,
+            chapterMap: chapterMap,
+          ),
           bookInfo: bookMap,
           chapterInfo: chapterMap,
+          sourceInfo: sourceMap,
           sourceKey: effectiveSource.bookSourceUrl,
           concurrentRate: effectiveSource.concurrentRate,
         );
@@ -684,9 +739,15 @@ class BookContentService {
               final nextAnalyzeUrl = AnalyzeUrl(
                 rawUrl: url,
                 baseUrl: book.bookUrl,
-                headerMap: _headersForRequest(effectiveSource, url),
+                headerMap: _headersForRequest(
+                  effectiveSource,
+                  url,
+                  bookMap: bookMap,
+                  chapterMap: chapterMap,
+                ),
                 bookInfo: bookMap,
                 chapterInfo: chapterMap,
+                sourceInfo: sourceMap,
                 sourceKey: effectiveSource.bookSourceUrl,
                 concurrentRate: effectiveSource.concurrentRate,
               );
@@ -746,12 +807,16 @@ class BookContentService {
                   );
                 }
               }
+            } on SourceJsLibraryException {
+              rethrow;
             } catch (e) {
               Logger.warning('数组URL请求失败: $url', tag: 'Network', error: e);
             }
           }
           break; // URL数组处理完毕后不再继续翻页
         }
+      } on SourceJsLibraryException {
+        rethrow;
       } catch (e, stackTrace) {
         Logger.error(
           '获取内容页失败: $currentUrl',
@@ -783,6 +848,9 @@ class BookContentService {
       joinedContent,
       contentRule.replaceRegex,
       book.bookUrl,
+      bookMap: bookMap,
+      chapterMap: chapterMap,
+      sourceMap: sourceMap,
     );
     Logger.module(
       'parser',
@@ -993,9 +1061,22 @@ class BookContentService {
     ).text;
   }
 
-  static Map<String, String> _headersForRequest(BookSource source, String url) {
+  static Map<String, String> _headersForRequest(
+    BookSource source,
+    String url, {
+    Map<String, String>? bookMap,
+    Map<String, String>? chapterMap,
+  }) {
     return SourceRequestHeaders.withCookie(
-      headers: SourceHeaderResolver.parse(source.header, baseUrl: url),
+      headers: SourceHeaderResolver.parse(
+        source.header,
+        baseUrl: url,
+        variables: {
+          'source': _sourceToJsMap(source),
+          'book': ?bookMap,
+          'chapter': ?chapterMap,
+        },
+      ),
       url: url,
       enabledCookieJar: source.enabledCookieJar == true,
     ).map((key, value) => MapEntry(key, value.toString()));
@@ -1217,6 +1298,8 @@ class BookContentService {
       if (chapterMap != null) rule.setChapter(chapterMap);
       if (sourceMap != null) rule.setSource(sourceMap);
       return TextSanitizer.sourceDisplayText(rule.getString(titleRule)).trim();
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       Logger.warning(
         'ContentRule.title parse failed',
@@ -1258,17 +1341,22 @@ class BookContentService {
   static String _applyReplaceRegex(
     String content,
     String? replaceRegex,
-    String baseUrl,
-  ) {
+    String baseUrl, {
+    Map<String, String>? bookMap,
+    Map<String, String>? chapterMap,
+    Map<String, String>? sourceMap,
+  }) {
     if (replaceRegex == null ||
         replaceRegex.trim().isEmpty ||
         content.isEmpty) {
       return content;
     }
 
-    final ruleResult = (AnalyzeRule(
-      baseUrl: baseUrl,
-    )..setContent(content)).getString(replaceRegex);
+    final rule = AnalyzeRule(baseUrl: baseUrl)..setContent(content);
+    if (bookMap != null) rule.setBook(bookMap);
+    if (chapterMap != null) rule.setChapter(chapterMap);
+    if (sourceMap != null) rule.setSource(sourceMap);
+    final ruleResult = rule.getString(replaceRegex);
     if (ruleResult.isNotEmpty) {
       return ruleResult;
     }
@@ -1345,6 +1433,8 @@ class BookContentService {
         startBrowserRequests: startBrowserRequests,
         sourceVariables: rule.storedSourceVariables,
       );
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       Logger.error('解析内容失败', tag: 'Parser', error: e, stackTrace: stackTrace);
       return const _ParsedContent(text: '', startBrowserRequests: []);
@@ -1493,6 +1583,8 @@ class BookContentService {
         urls: [absoluteUrl],
         sourceVariables: rule.storedSourceVariables,
       );
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       Logger.error(
         '解析下一页内容URL失败',
@@ -1666,6 +1758,7 @@ class BookContentService {
       'loginUrl': source.loginUrl ?? '',
       'loginUi': source.loginUi ?? '',
       'loginCheckJs': source.loginCheckJs ?? '',
+      'jsLib': source.jsLib ?? '',
       'variable': source.variable ?? '',
     };
   }
@@ -1896,13 +1989,43 @@ class BookContentService {
       return [];
     }
 
+    if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+      try {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () => getChapterImages(
+            source: source,
+            book: book,
+            chapter: chapter,
+            cacheDao: cacheDao,
+            forceRefresh: forceRefresh,
+          ),
+        );
+      } catch (e, stackTrace) {
+        Logger.error(
+          '漫画 JS 库准备失败',
+          tag: 'Parser',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        return [];
+      }
+    }
+
     // 使用 AnalyzeUrl 解析章节 URL 配置
     final analyzeUrl = AnalyzeUrl(
       rawUrl: chapter.url,
       baseUrl: book.bookUrl,
-      headerMap: _headersForRequest(source, chapter.url),
+      headerMap: _headersForRequest(
+        source,
+        chapter.url,
+        bookMap: _bookToJsMap(book),
+        chapterMap: _chapterToJsMap(chapter),
+      ),
       bookInfo: _bookToJsMap(book),
       chapterInfo: _chapterToJsMap(chapter),
+      sourceInfo: _sourceToJsMap(source),
       sourceKey: source.bookSourceUrl,
       concurrentRate: source.concurrentRate,
     );
@@ -1974,6 +2097,7 @@ class BookContentService {
       // 注入 book/chapter 对象供 JS 规则使用
       rule.setBook(_bookToJsMap(book));
       rule.setChapter(_chapterToJsMap(chapter));
+      rule.setSource(_sourceToJsMap(source));
 
       final contentRuleStr = contentRule.content;
       String htmlContent;

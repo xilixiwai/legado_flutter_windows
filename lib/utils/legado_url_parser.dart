@@ -472,6 +472,8 @@ class LegadoUrlParser {
       if (_isJsError(value)) return '';
       if (value == 'null' || value == 'undefined') return '';
       return value;
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e) {
       LogHelper.warning('[URL] URL阶段JS执行失败', error: e);
       return '';

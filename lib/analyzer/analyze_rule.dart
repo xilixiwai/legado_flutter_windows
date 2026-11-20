@@ -524,6 +524,8 @@ class AnalyzeRule {
           break;
       }
       return result;
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e) {
       return null;
     }
@@ -784,23 +786,23 @@ class AnalyzeRule {
 
       // 注入 book 对象（始终注入，防止 JS 引用 book.kind 等时报错）
       if (_bookInfo.isNotEmpty) {
-        runtime.evaluate('var book = ${_mapToJsObject(_bookInfo)};');
+        runtime.setGlobalExpression('book', _mapToJsObject(_bookInfo));
       } else {
-        runtime.evaluate('var book = {kind: "", name: ""};');
+        runtime.setGlobalExpression('book', '{kind: "", name: ""}');
       }
 
       // 注入 chapter 对象（始终注入）
       if (_chapterInfo.isNotEmpty) {
-        runtime.evaluate('var chapter = ${_mapToJsObject(_chapterInfo)};');
+        runtime.setGlobalExpression('chapter', _mapToJsObject(_chapterInfo));
       } else {
-        runtime.evaluate('var chapter = {title: "", url: ""};');
+        runtime.setGlobalExpression('chapter', '{title: "", url: ""}');
       }
 
       // 注入 source 对象（始终注入）
       if (_sourceInfo.isNotEmpty) {
-        runtime.evaluate('var source = ${_mapToJsObject(_sourceInfo)};');
+        runtime.setGlobalExpression('source', _mapToJsObject(_sourceInfo));
       } else {
-        runtime.evaluate('var source = {};');
+        runtime.setGlobalExpression('source', '{}');
       }
 
       _installVariableBridge(runtime);
@@ -830,8 +832,9 @@ class AnalyzeRule {
         initialBaseUrl: _baseUrl,
       );
       runtime.evaluateWithMessageHandlers(
-        '${_ruleBridgePrelude()}\n$wrappedCode',
+        wrappedCode,
         ruleHandlers,
+        prelude: _ruleBridgePrelude(),
       );
       _syncBridgeState(runtime);
 
@@ -864,8 +867,9 @@ class AnalyzeRule {
             final retryCode =
                 '__js_result__ = (function() { ${lines.join('\n')} })();';
             runtime.evaluateWithMessageHandlers(
-              '${_ruleBridgePrelude()}\n$retryCode',
+              retryCode,
               ruleHandlers,
+              prelude: _ruleBridgePrelude(),
             );
             _syncBridgeState(runtime);
             jsResult = runtime.evaluate('__js_result__');
@@ -883,6 +887,8 @@ class AnalyzeRule {
       }
 
       return jsResultStr;
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e) {
       final fallback = _evalSimpleJsFallback(code, content, result: result);
       if (fallback.isNotEmpty) return fallback;

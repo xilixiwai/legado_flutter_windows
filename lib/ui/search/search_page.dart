@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
+import '../../analyzer/source_js_library.dart';
+import '../../data/entities/book_source.dart' as entities;
 import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/database/app_database.dart' hide Book;
@@ -49,6 +51,9 @@ class _SearchPageState extends State<SearchPage> {
   late final TextEditingController _searchController;
   final _focusNode = FocusNode();
   String? _expandedSourceUrl; // 当前展开的书源 URL
+  final _libraryExploreItems =
+      <String, ({String signature, List<ExploreUrlItem> items})>{};
+  final _loadingLibraryExplore = <String>{};
 
   @override
   void initState() {
@@ -241,10 +246,7 @@ class _SearchPageState extends State<SearchPage> {
         hintText: '输入关键词搜索书源...',
         prefixIcon: const Icon(Icons.search, size: 20),
         suffixIcon: optical
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [clear, search],
-              )
+            ? Row(mainAxisSize: MainAxisSize.min, children: [clear, search])
             : clear,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -258,11 +260,13 @@ class _SearchPageState extends State<SearchPage> {
         bottom: 4,
         legacy: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Row(children: [
-            Expanded(child: field),
-            const SizedBox(width: 8),
-            search,
-          ]),
+          child: Row(
+            children: [
+              Expanded(child: field),
+              const SizedBox(width: 8),
+              search,
+            ],
+          ),
         ),
       ),
     );
@@ -357,12 +361,21 @@ class _SearchPageState extends State<SearchPage> {
                       const SizedBox(height: 16),
                       Text(
                         '暂无发现内容',
-                        style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey), fontSize: 16),
+                        style: TextStyle(
+                          color: OpticalBusiness.muted(context, Colors.grey),
+                          fontSize: 16,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         '请添加或启用支持发现的书源',
-                        style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 13),
+                        style: TextStyle(
+                          color: OpticalBusiness.muted(
+                            context,
+                            Colors.grey[500]!,
+                          ),
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -381,10 +394,17 @@ class _SearchPageState extends State<SearchPage> {
                   final sourceGroup = TextSanitizer.displayText(
                     source.bookSourceGroup,
                   );
-                  final exploreItems = ExploreUrlItem.parse(
-                    source.exploreUrl,
-                    source.bookSourceUrl,
-                  );
+                  final hasLibrary = source.jsLib?.trim().isNotEmpty == true;
+                  final cachedExplore =
+                      _libraryExploreItems[source.bookSourceUrl];
+                  final exploreItems = hasLibrary
+                      ? (cachedExplore?.signature == _exploreSignature(source)
+                            ? cachedExplore!.items
+                            : const <ExploreUrlItem>[])
+                      : ExploreUrlItem.parse(
+                          source.exploreUrl,
+                          source.bookSourceUrl,
+                        );
                   final hasCategories = exploreItems.any(
                     (item) => !item.isHeader,
                   );
@@ -395,12 +415,20 @@ class _SearchPageState extends State<SearchPage> {
                       children: [
                         ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: OpticalBusiness.wash(context, Colors.blue[100]!),
+                            backgroundColor: OpticalBusiness.wash(
+                              context,
+                              Colors.blue[100]!,
+                            ),
                             child: Text(
                               sourceName.isNotEmpty
                                   ? String.fromCharCode(sourceName.runes.first)
                                   : '?',
-                              style: TextStyle(color: OpticalBusiness.accent(context, Colors.blue[700]!)),
+                              style: TextStyle(
+                                color: OpticalBusiness.accent(
+                                  context,
+                                  Colors.blue[700]!,
+                                ),
+                              ),
                             ),
                           ),
                           title: Text(
@@ -424,35 +452,41 @@ class _SearchPageState extends State<SearchPage> {
                                   icon: Icon(
                                     Icons.login,
                                     size: 18,
-                                    color: OpticalBusiness.muted(context, Colors.grey[600]!),
+                                    color: OpticalBusiness.muted(
+                                      context,
+                                      Colors.grey[600]!,
+                                    ),
                                   ),
                                   tooltip: '登录',
                                   onPressed: () => _loginSource(source),
                                 ),
-                              Icon(
-                                isExpanded
-                                    ? Icons.expand_less
-                                    : Icons.chevron_right,
-                                color: OpticalBusiness.muted(context, Colors.grey),
-                              ),
+                              if (_loadingLibraryExplore.contains(
+                                source.bookSourceUrl,
+                              ))
+                                const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              else
+                                Icon(
+                                  isExpanded
+                                      ? Icons.expand_less
+                                      : Icons.chevron_right,
+                                  color: OpticalBusiness.muted(
+                                    context,
+                                    Colors.grey,
+                                  ),
+                                ),
                             ],
                           ),
-                          onTap: () {
-                            if (hasCategories) {
-                              setState(() {
-                                _expandedSourceUrl = isExpanded
-                                    ? null
-                                    : source.bookSourceUrl;
-                              });
-                            } else {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => OpticalBusinessPage(backdrop: true, child: ExplorePage(source: source)),
-                                ),
-                              );
-                            }
-                          },
+                          onTap: () => _openExploreSource(
+                            source,
+                            isExpanded && hasCategories,
+                            exploreItems,
+                          ),
                         ),
                         // 展开的分类按钮
                         if (isExpanded && hasCategories)
@@ -467,6 +501,67 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ],
     );
+  }
+
+  String _exploreSignature(entities.BookSource source) =>
+      '${source.jsLib}\u0000${source.exploreUrl}';
+
+  Future<void> _openExploreSource(
+    entities.BookSource source,
+    bool isExpanded,
+    List<ExploreUrlItem> items,
+  ) async {
+    final key = source.bookSourceUrl;
+    if (_loadingLibraryExplore.contains(key)) return;
+    if (!isExpanded && source.jsLib?.trim().isNotEmpty == true) {
+      final signature = _exploreSignature(source);
+      setState(() => _loadingLibraryExplore.add(key));
+      try {
+        items = await SourceJsLibrary.run(
+          sourceKey: key,
+          jsLib: source.jsLib,
+          action: () => ExploreUrlItem.parse(
+            source.exploreUrl,
+            key,
+            sourceInfo: source.toJson(),
+          ),
+        );
+        if (!mounted) return;
+        final stillCurrent = context.read<BookSourceProvider>().allSources.any(
+          (current) =>
+              current.bookSourceUrl == key &&
+              _exploreSignature(current) == signature,
+        );
+        if (!stillCurrent) return;
+        _libraryExploreItems[key] = (signature: signature, items: items);
+        if (_libraryExploreItems.length > 16) {
+          _libraryExploreItems.remove(_libraryExploreItems.keys.first);
+        }
+      } catch (error) {
+        if (!mounted) return;
+        LogHelper.warning('[发现] 书源共享脚本库加载失败', error: error);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('书源脚本库加载失败，请重试或检查书源')));
+        return;
+      } finally {
+        if (mounted) setState(() => _loadingLibraryExplore.remove(key));
+      }
+    }
+    if (!mounted) return;
+    if (items.any((item) => !item.isHeader)) {
+      setState(() => _expandedSourceUrl = isExpanded ? null : key);
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => OpticalBusinessPage(
+            backdrop: true,
+            child: ExplorePage(source: source),
+          ),
+        ),
+      );
+    }
   }
 
   Widget _buildExploreCategories(dynamic source, List<ExploreUrlItem> items) {
@@ -537,16 +632,22 @@ class _SearchPageState extends State<SearchPage> {
                           visualDensity: isNarrow
                               ? VisualDensity.compact
                               : VisualDensity.standard,
-                          backgroundColor: OpticalBusiness.wash(context, Colors.blue[50]!),
+                          backgroundColor: OpticalBusiness.wash(
+                            context,
+                            Colors.blue[50]!,
+                          ),
                           onPressed: () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => OpticalBusinessPage(backdrop: true, child: ExplorePage(
-                                  source: source,
-                                  title: item.title,
-                                  exploreUrl: item.url,
-                                )),
+                                builder: (_) => OpticalBusinessPage(
+                                  backdrop: true,
+                                  child: ExplorePage(
+                                    source: source,
+                                    title: item.title,
+                                    exploreUrl: item.url,
+                                  ),
+                                ),
                               ),
                             );
                           },

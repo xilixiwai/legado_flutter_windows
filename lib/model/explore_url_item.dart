@@ -24,12 +24,20 @@ class ExploreUrlItem {
 
   /// 兼容源项目的发现地址格式：
   /// JSON 数组、`标题::URL` 列表、`@js:`/`<js>` 动态生成和单个 URL。
-  static List<ExploreUrlItem> parse(String? exploreUrl, String bookSourceUrl) {
+  static List<ExploreUrlItem> parse(
+    String? exploreUrl,
+    String bookSourceUrl, {
+    Map<String, dynamic>? sourceInfo,
+  }) {
     if (exploreUrl == null || exploreUrl.trim().isEmpty) return [];
 
     final cleanUrl = _cleanBaseUrl(bookSourceUrl);
     final baseUri = Uri.tryParse(cleanUrl);
-    final dynamicResult = _evaluateDynamicExplore(exploreUrl.trim(), cleanUrl);
+    final dynamicResult = _evaluateDynamicExplore(
+      exploreUrl.trim(),
+      cleanUrl,
+      sourceInfo,
+    );
     if (dynamicResult.items.isNotEmpty) {
       return dynamicResult.items
           .map(
@@ -81,6 +89,7 @@ class ExploreUrlItem {
   static _DynamicExploreResult _evaluateDynamicExplore(
     String exploreUrl,
     String baseUrl,
+    Map<String, dynamic>? sourceInfo,
   ) {
     try {
       String? jsCode;
@@ -101,7 +110,11 @@ class ExploreUrlItem {
         final infoMap = SourceInfoMapStore.infoMapForSourceUrl(baseUrl);
         final globals = {
           'baseUrl': baseUrl,
-          'source': {'bookSourceUrl': baseUrl, 'sourceUrl': baseUrl},
+          'source': {
+            'bookSourceUrl': baseUrl,
+            'sourceUrl': baseUrl,
+            ...?sourceInfo,
+          },
         };
         final messageHandlers = <String, String Function(dynamic)>{
           'exploreUi': (args) {
@@ -156,7 +169,13 @@ class ExploreUrlItem {
         JsRuntime.release(runtime);
       }
 
-      final rule = AnalyzeRule(baseUrl: baseUrl)..setContent('');
+      final rule = AnalyzeRule(baseUrl: baseUrl)
+        ..setSource({
+          for (final entry
+              in (sourceInfo ?? {'bookSourceUrl': baseUrl}).entries)
+            entry.key: entry.value?.toString() ?? '',
+        })
+        ..setContent('');
       final result = rule.getString('@js:$jsCode').trim();
       if (result.isNotEmpty) {
         final resultItems = _parseDynamicUiResult(result);
@@ -164,6 +183,8 @@ class ExploreUrlItem {
           return _DynamicExploreResult(items: resultItems);
         }
       }
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e) {
       LogHelper.warning('[发现] 动态发现页脚本执行失败，使用原始规则兜底', error: e);
     }
@@ -208,7 +229,12 @@ class ExploreUrlItem {
 
   static String _wrapDynamicExpressionScript(String script) {
     final encoded = json.encode(script.trim());
-    return '(function() { return eval($encoded); })()';
+    // A top-level return is valid source syntax but needs a function body.
+    // Handle that parse fallback inside this call so a healthy library realm
+    // is not discarded as though its initialization had failed.
+    return '(function() { try { return eval($encoded); } '
+        'catch (error) { if (!(error instanceof SyntaxError)) throw error; '
+        'return ${_wrapDynamicScript(script)}; } })()';
   }
 
   static String _wrapDynamicScript(String script) {

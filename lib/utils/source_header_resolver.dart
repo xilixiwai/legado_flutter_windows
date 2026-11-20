@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../analyzer/js_object_parser.dart';
+import '../analyzer/js_runtime.dart';
 import 'legado_url_parser.dart';
 import 'logger.dart';
 import 'source_login_header_store.dart';
@@ -29,6 +30,8 @@ class SourceHeaderResolver {
       final parsed = _parseRawHeaders(trimmed);
       if (parsed.isEmpty) return {};
       return _resolveValues(parsed, baseUrl: baseUrl, variables: variables);
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       LogHelper.warning('[Header] 解析书源请求头失败', error: e, stackTrace: stackTrace);
       return {};

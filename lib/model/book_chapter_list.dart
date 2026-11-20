@@ -10,6 +10,8 @@ import '../data/entities/rule/toc_rule.dart';
 import '../data/dao/cache_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
+import '../analyzer/js_runtime.dart' show SourceJsLibraryException;
+import '../analyzer/source_js_library.dart';
 import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
@@ -188,6 +190,24 @@ class BookChapterListService {
   }) async {
     // 首次 await 前固定目标缓存；切库期间完成的请求只能回填原数据库。
     final memoryCache = _cacheFor(cacheDao);
+    if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+      try {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () => _fetchAndParseChapters(
+            source: source,
+            book: book,
+            tocRule: tocRule,
+            cacheDao: cacheDao,
+            onSourceVariablesStored: onSourceVariablesStored,
+          ),
+        );
+      } catch (e, stackTrace) {
+        LogHelper.error('目录 JS 库准备失败', error: e, stackTrace: stackTrace);
+        return [];
+      }
+    }
     var chapters = <BookChapter>[];
     var currentUrl = book.tocUrl;
     if (currentUrl.isEmpty) currentUrl = book.bookUrl;
@@ -278,6 +298,9 @@ class BookChapterListService {
           content: response,
           tocRule: tocRule,
           baseUrl: requestUrl,
+          source: effectiveSource,
+          book: book,
+          bookVariables: preUpdateVariables,
         );
 
         if (nextUrl.isNotEmpty && visitedUrls.add(nextUrl)) {
@@ -287,6 +310,8 @@ class BookChapterListService {
           LogHelper.debug('没有更多目录页');
           break;
         }
+      } on SourceJsLibraryException {
+        rethrow;
       } catch (e, stackTrace) {
         LogHelper.error(
           '获取目录页失败: $currentUrl',
@@ -473,6 +498,7 @@ class BookChapterListService {
         variables: _bookToJsMap(book, extraVariables: bookVariables),
       ),
       bookInfo: _bookToJsMap(book, extraVariables: bookVariables),
+      sourceInfo: _sourceToJsMap(source),
       sourceKey: source.bookSourceUrl,
       concurrentRate: source.concurrentRate,
     );
@@ -489,7 +515,11 @@ class BookChapterListService {
       SourceHeaderResolver.parse(
         source.header,
         baseUrl: url,
-        variables: variables,
+        variables: {
+          ...variables,
+          'book': variables,
+          'source': _sourceToJsMap(source),
+        },
       ),
     );
     if (referer != null && referer.isNotEmpty) {
@@ -561,6 +591,7 @@ class BookChapterListService {
       final listBaseUrl = pageUrl.isNotEmpty ? pageUrl : book.bookUrl;
       rule.setContent(content);
       rule.setBook(_bookToJsMap(book, extraVariables: bookVariables));
+      rule.setSource(_sourceToJsMap(source));
 
       var chapterListRule = tocRule.chapterList;
       if (chapterListRule == null || chapterListRule.isEmpty) {
@@ -623,6 +654,7 @@ class BookChapterListService {
             chapterRule.setBook(
               _bookToJsMap(book, extraVariables: bookVariables),
             );
+            chapterRule.setSource(_sourceToJsMap(source));
             chapterRule.setChapter({
               'title': '',
               'url': '',
@@ -690,6 +722,8 @@ class BookChapterListService {
           } else {
             skipCount++;
           }
+        } on SourceJsLibraryException {
+          rethrow;
         } catch (e) {
           errorCount++;
           // 仅前 3 条异常打印详情，其余聚合
@@ -698,6 +732,8 @@ class BookChapterListService {
           }
         }
       }
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       LogHelper.error('[目录] 解析章节目录失败', error: e, stackTrace: stackTrace);
     }
@@ -737,6 +773,8 @@ class BookChapterListService {
         allVariables: rule.storedVariables,
         sourceVariables: rule.storedSourceVariables,
       );
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       LogHelper.warning(
         '[目录] preUpdateJs 执行失败',
@@ -776,6 +814,8 @@ class BookChapterListService {
         result.add(
           formatted.isNotEmpty ? chapter.copyWith(title: formatted) : chapter,
         );
+      } on SourceJsLibraryException {
+        rethrow;
       } catch (e) {
         LogHelper.warning('[目录] formatJs 格式化标题失败: ${chapter.title}', error: e);
         result.add(chapter);
@@ -829,6 +869,8 @@ class BookChapterListService {
       }
 
       return result;
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       LogHelper.error('字段 $fieldName 解析失败', error: e, stackTrace: stackTrace);
       return '';
@@ -839,6 +881,9 @@ class BookChapterListService {
     required String content,
     required TocRule tocRule,
     required String baseUrl,
+    required BookSource source,
+    required Book book,
+    Map<String, String> bookVariables = const {},
   }) {
     if (tocRule.nextTocUrl == null || tocRule.nextTocUrl!.isEmpty) {
       LogHelper.debug('未配置 nextTocUrl 规则');
@@ -857,6 +902,9 @@ class BookChapterListService {
           content: content,
           jsRule: nextTocUrlRule,
           baseUrl: baseUrl,
+          source: source,
+          book: book,
+          bookVariables: bookVariables,
         );
       }
 
@@ -872,6 +920,8 @@ class BookChapterListService {
       // 单 URL 规则
       final rule = AnalyzeRule(baseUrl: baseUrl);
       rule.setContent(content);
+      rule.setSource(_sourceToJsMap(source));
+      rule.setBook(_bookToJsMap(book, extraVariables: bookVariables));
 
       final nextUrl = rule.getString(nextTocUrlRule, isUrl: true);
 
@@ -884,6 +934,8 @@ class BookChapterListService {
       LogHelper.debug('下一页目录URL: $absoluteUrl');
 
       return absoluteUrl;
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       LogHelper.error('解析下一页目录URL失败', error: e, stackTrace: stackTrace);
       return '';
@@ -895,10 +947,15 @@ class BookChapterListService {
     required String content,
     required String jsRule,
     required String baseUrl,
+    required BookSource source,
+    required Book book,
+    Map<String, String> bookVariables = const {},
   }) {
     try {
       final rule = AnalyzeRule(baseUrl: baseUrl);
       rule.setContent(content);
+      rule.setSource(_sourceToJsMap(source));
+      rule.setBook(_bookToJsMap(book, extraVariables: bookVariables));
 
       final result = rule.getString(jsRule);
 
@@ -910,6 +967,8 @@ class BookChapterListService {
 
       LogHelper.debug('JS 返回下一页URL: $result');
       return _getAbsoluteUrl(result, baseUrl);
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e) {
       LogHelper.error('JS 解析下一页URL失败', error: e);
       return '';
@@ -1067,6 +1126,7 @@ class BookChapterListService {
       'loginUrl': source.loginUrl ?? '',
       'loginUi': source.loginUi ?? '',
       'loginCheckJs': source.loginCheckJs ?? '',
+      'jsLib': source.jsLib ?? '',
       'variable': source.variable ?? '',
     };
   }

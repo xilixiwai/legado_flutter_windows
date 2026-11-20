@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'dart:async';
+import '../../analyzer/source_js_library.dart';
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/dao/cache_dao.dart';
@@ -1680,6 +1681,15 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   Future<Uint8List?> _fetchDecodedImage(String encodedUrl) async {
     try {
+      final source = widget.source;
+      if (source != null &&
+          !SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () => _fetchDecodedImage(encodedUrl),
+        );
+      }
       final dio = DioHelper.create();
       final response = await dio.get<List<int>>(
         encodedUrl,

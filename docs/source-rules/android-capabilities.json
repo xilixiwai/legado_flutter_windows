@@ -1,27 +1,29 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T00:48:58.440018+08:00",
+    "updated": "2026-11-21T02:05:36.165327+08:00",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.111+207",
+      "version": "1.0.112+208",
       "date": "2026-11-21",
       "affectedIds": [
-        "PARSE-003",
-        "PARSE-006",
-        "PARSE-009",
-        "PARSE-015",
-        "PARSE-022",
-        "PARSE-024",
-        "PARSE-138",
-        "RSS-020"
+        "ENV-001",
+        "ENV-002",
+        "ENV-003",
+        "ENV-004",
+        "ENV-005",
+        "SRC-009",
+        "BASE-006",
+        "BASE-029",
+        "BASE-027",
+        "RSS-008"
       ],
-      "fullSuite": "正常pre-push执行一次，终态另见任务push-final-result.json；本表不预报未执行门禁结果。"
+      "fullSuite": "正常pre-push执行一次；终态见build/task-tmp/jslib-20261121/push-result.json，不预报未执行结果。"
     },
-    "manifestMeaning": "盘点基线文件/依赖成员指纹；不是本轮修改后工作树哈希。未列currentEvidence的行沿用206静态调查，非207逐项重跑。",
+    "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
       {
         "name": "legado-jingshiro",
@@ -42,9 +44,9 @@
     },
     "warning": "有限声明/语法底表不是所有脚本组合全兼容证明；有回归证据仅指该行列明语义与用例。未运行Android设备差分。",
     "counts": {
-      "partial": 371,
+      "partial": 376,
       "verified": 43,
-      "missing": 851,
+      "missing": 846,
       "platform": 23,
       "unverified": 279,
       "wired": 73
@@ -59,7 +61,24 @@
     },
     "capabilityCount": 1640,
     "sourceFileCount": 291,
-    "sourceManifestMeaning": "291个去重清单条目：79主参考、61次参考、76Windows、67JAR成员、8Dart依赖；不是291份Android源码。"
+    "sourceManifestMeaning": "291个去重清单条目：79主参考、61次参考、76Windows、67JAR成员、8Dart依赖；不是291份Android源码。",
+    "previousDeliveries": [
+      {
+        "version": "1.0.111+207",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "PARSE-003",
+          "PARSE-006",
+          "PARSE-009",
+          "PARSE-015",
+          "PARSE-022",
+          "PARSE-024",
+          "PARSE-138",
+          "RSS-020"
+        ],
+        "fullSuite": "正常pre-push执行一次，终态另见任务push-final-result.json；本表不预报未执行门禁结果。"
+      }
+    ]
   },
   "capabilities": [
     {
@@ -43198,15 +43217,39 @@
       ],
       "consumer": "lib/data/entities/book_source.dart消费/保存；共享流程细节见对应RULE/URL/BASE项。",
       "windows": [
-        "lib/data/entities/book_source.dart:24"
+        "lib/analyzer/source_js_library.dart:1-34",
+        "lib/model/web_book.dart:1-1352",
+        "lib/ui/source/book_source_edit_page.dart:1-1411"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/source_js_library_chain_test.dart:1-670",
+        "test/ui/book_source_edit_page_test.dart:1-192"
+      ],
       "status": "partial",
-      "gap": "保存字段无执行加载；与root的SharedJsScope/jsLib执行及生命周期闭包关联。",
+      "gap": "BookSource原JSON导入、编辑/新建保存（含对象库JSON编码）、source映射及实际库消费已接通；不是只有字段保存。RSS、完整source方法和初始化HTTP仍按独立边界保留。",
       "priority": "P1",
-      "plan": "先补该消费入口的失败夹具，再最小补齐；不引入整套Android架构。",
+      "plan": "按业务收益补余下宿主方法，不改变书源格式或用户数据。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/data/entities/book_source.dart:24"
+        ],
+        "tests": [],
+        "gap": "保存字段无执行加载；与root的SharedJsScope/jsLib执行及生命周期闭包关联。",
+        "plan": "先补该消费入口的失败夹具，再最小补齐；不引入整套Android架构。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/analyzer/source_js_library.dart:1-34",
+          "lib/model/web_book.dart:1-1352",
+          "lib/ui/source/book_source_edit_page.dart:1-1411",
+          "test/model/source_js_library_chain_test.dart:1-670",
+          "test/ui/book_source_edit_page_test.dart:1-192"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "SRC-010",
@@ -45468,7 +45511,7 @@
       ],
       "tests": [],
       "status": "missing",
-      "gap": "真实订阅配置/DB不保留jsLib；root共享库闭包亦须接RSS。",
+      "gap": "真实RSS配置/DB仍无jsLib字段；本批BookSource执行环境不等于RSS支持，完整RSS需单独存储迁移及消费验证。",
       "priority": "P1",
       "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。",
       "module": "source-url",
@@ -47203,15 +47246,35 @@
       ],
       "consumer": "lib/data/entities/base_source.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
-        "lib/data/entities/base_source.dart:1"
+        "lib/analyzer/source_js_library.dart:1-34",
+        "lib/model/web_book.dart:1-1352"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/source_js_library_chain_test.dart:1-670"
+      ],
       "status": "partial",
-      "gap": "Windows接口未声明全部属性，但BookSource具体有部分字段；真实RSS模型缺concurrentRate/jsLib。",
+      "gap": "BookSource.jsLib字段已参与真实业务执行和source映射；BaseSource接口/RSS尚未提供相同完整契约，保留部分实现。",
       "priority": "P2",
-      "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
+      "plan": "继续接RSS存储与消费，按Windows需要实现而非复制类继承。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/data/entities/base_source.dart:1"
+        ],
+        "tests": [],
+        "gap": "Windows接口未声明全部属性，但BookSource具体有部分字段；真实RSS模型缺concurrentRate/jsLib。",
+        "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/analyzer/source_js_library.dart:1-34",
+          "lib/model/web_book.dart:1-1352",
+          "test/model/source_js_library_chain_test.dart:1-670"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "BASE-007",
@@ -47627,7 +47690,7 @@
       ],
       "tests": [],
       "status": "missing",
-      "gap": "无执行库或refresh方法，关联root共享库闭包。",
+      "gap": "内部BookSource编辑/导入/删除缓存失效已实现；JS规则可见的source.refreshJSLib方法仍未实现，不能据内部API勾选。",
       "priority": "P1",
       "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
       "module": "source-url",
@@ -47663,15 +47726,37 @@
       ],
       "consumer": "lib/analyzer/analyze_rule.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:132"
+        "lib/analyzer/js_runtime.dart:1-704",
+        "lib/analyzer/source_js_library.dart:1-34"
       ],
-      "tests": [],
+      "tests": [
+        "test/analyzer/source_js_runtime_test.dart:1-466",
+        "test/model/source_js_library_chain_test.dart:1-670"
+      ],
       "status": "partial",
-      "gap": "普通规则eval存在，但统一source对象和共享scope缺；交root补全。",
+      "gap": "普通规则已继承BookSource库realm及当前source/book/chapter/result桥；不代表规则可调用完整source.evalJS方法或任意Android宿主bindings。",
       "priority": "P1",
-      "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
+      "plan": "后续源状态/宿主桥按真实调用补方法，保留已验证的统一执行上下文。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:132"
+        ],
+        "tests": [],
+        "gap": "普通规则eval存在，但统一source对象和共享scope缺；交root补全。",
+        "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/analyzer/js_runtime.dart:1-704",
+          "lib/analyzer/source_js_library.dart:1-34",
+          "test/analyzer/source_js_runtime_test.dart:1-466",
+          "test/model/source_js_library_chain_test.dart:1-670"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "UIFMT-001",
@@ -48200,17 +48285,45 @@
       ],
       "consumer": "BaseSource.getShareScope → AnalyzeRule/AnalyzeUrl/BaseSource.evalJS",
       "windows": [
-        "lib/data/entities/book_source.dart",
-        "lib/model/web_book.dart",
-        "lib/analyzer/analyze_rule.dart"
+        "lib/analyzer/source_js_library.dart:1-34",
+        "lib/analyzer/js_runtime.dart:1-704",
+        "lib/model/web_book.dart:1-1352"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "桌面保留书源jsLib字段，但没有对应执行/加载入口；规则依赖库函数时仍报未定义。",
+      "tests": [
+        "test/analyzer/source_js_runtime_test.dart:1-466",
+        "test/model/source_js_library_chain_test.dart:1-670",
+        "test/ui/search/source_js_library_discovery_test.dart:1-205",
+        "test/ui/reader/manga_js_library_test.dart:1-229"
+      ],
+      "status": "partial",
+      "gap": "BookSource内嵌库已接发现分类、URL/header/bodyJs及HTTP响应loginCheck、字段及搜索→详情→目录→正文/图片生产链；库按需初始化一次并保留var/function/let/const/闭包。RSS尚无jsLib字段，WebView DOM登录校验未接；库顶层HTTP明确拒绝，不能当全BaseSource兼容。",
       "priority": "P1",
-      "plan": "共享注册/执行库并补齐所有生产上下文；先测发现/搜索/详情/目录/正文；不只修单个页面。",
+      "plan": "复用本批执行契约继续接RSS和真实请求/状态接口；不为内部架构一致性重建移动端scope。",
       "module": "environment",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "baselineEvidence": {
+        "windows": [
+          "lib/data/entities/book_source.dart",
+          "lib/model/web_book.dart",
+          "lib/analyzer/analyze_rule.dart"
+        ],
+        "tests": [],
+        "gap": "桌面保留书源jsLib字段，但没有对应执行/加载入口；规则依赖库函数时仍报未定义。",
+        "plan": "共享注册/执行库并补齐所有生产上下文；先测发现/搜索/详情/目录/正文；不只修单个页面。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/analyzer/source_js_library.dart:1-34",
+          "lib/analyzer/js_runtime.dart:1-704",
+          "lib/model/web_book.dart:1-1352",
+          "test/analyzer/source_js_runtime_test.dart:1-466",
+          "test/model/source_js_library_chain_test.dart:1-670",
+          "test/ui/search/source_js_library_discovery_test.dart:1-205",
+          "test/ui/reader/manga_js_library_test.dart:1-229"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "ENV-002",
@@ -48223,16 +48336,38 @@
       ],
       "consumer": "SharedJsScope.getScope → okHttpClient.newCallStrResponse",
       "windows": [
-        "lib/data/entities/book_source.dart",
-        "lib/model/web_book.dart"
+        "lib/analyzer/source_js_library_loader.dart:1-598",
+        "lib/analyzer/js_runtime.dart:1-704"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "无远端库下载、按声明顺序执行与缓存；不能把内嵌JSON当可执行JS。",
+      "tests": [
+        "test/analyzer/source_js_library_loader_test.dart:1-655",
+        "test/model/source_js_library_chain_test.dart:1-670"
+      ],
+      "status": "partial",
+      "gap": "JSON对象URL库按声明顺序执行、下载并发受限且同URL去重；内存LRU及下载字节/超时限制、取消、竞态和失败重试已有回归。远程正文目前UTF-8，未做Android持久缓存/非UTF8完整对齐，未向库请求附加源认证。",
       "priority": "P1",
-      "plan": "在异步请求边界预取且缓存后给同步解析器；验证相同库复用、失败可诊断、URL顺序及刷新，不改用户源。",
+      "plan": "保持Windows按需内存缓存，不承诺Android磁盘缓存等价；按真实样本补编码/显式刷新而非每次重复下载。",
       "module": "environment",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "baselineEvidence": {
+        "windows": [
+          "lib/data/entities/book_source.dart",
+          "lib/model/web_book.dart"
+        ],
+        "tests": [],
+        "gap": "无远端库下载、按声明顺序执行与缓存；不能把内嵌JSON当可执行JS。",
+        "plan": "在异步请求边界预取且缓存后给同步解析器；验证相同库复用、失败可诊断、URL顺序及刷新，不改用户源。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/analyzer/source_js_library_loader.dart:1-598",
+          "lib/analyzer/js_runtime.dart:1-704",
+          "test/analyzer/source_js_library_loader_test.dart:1-655",
+          "test/model/source_js_library_chain_test.dart:1-670"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "ENV-003",
@@ -48245,16 +48380,38 @@
       ],
       "consumer": "所有source.getShareScope消费者",
       "windows": [
-        "lib/analyzer/js_runtime.dart",
-        "lib/analyzer/analyze_rule.dart"
+        "lib/analyzer/js_runtime.dart:1-704",
+        "lib/analyzer/source_js_library.dart:1-34"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "QuickJS运行时池不是库作用域缓存；实例复用不能证明库/源隔离正确。",
+      "tests": [
+        "test/analyzer/source_js_runtime_test.dart:1-466",
+        "test/model/source_js_library_chain_test.dart:1-670"
+      ],
+      "status": "partial",
+      "gap": "Windows有意按sourceKey+库revision隔离，空闲realm LRU4、忙碌租约失效后退休；相同库跨源不共享可变状态。调用bindings和桥按次安装并清理，库初始化一次。与Android跨源同库弱引用LRU16不是相同内部语义；嵌套忙碌调用使用临时独立realm。",
       "priority": "P1",
-      "plan": "明确脚本库缓存与每次调用上下文的生命周期，测跨源隔离、相同库复用、运行时池回收后重建。",
+      "plan": "以桌面隔离与响应为准保留此差异；后续验证新增消费者，不按Android缓存结构机械移植。",
       "module": "environment",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/js_runtime.dart",
+          "lib/analyzer/analyze_rule.dart"
+        ],
+        "tests": [],
+        "gap": "QuickJS运行时池不是库作用域缓存；实例复用不能证明库/源隔离正确。",
+        "plan": "明确脚本库缓存与每次调用上下文的生命周期，测跨源隔离、相同库复用、运行时池回收后重建。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/analyzer/js_runtime.dart:1-704",
+          "lib/analyzer/source_js_library.dart:1-34",
+          "test/analyzer/source_js_runtime_test.dart:1-466",
+          "test/model/source_js_library_chain_test.dart:1-670"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "ENV-004",
@@ -48266,15 +48423,33 @@
       ],
       "consumer": "SharedJsScope.getScope",
       "windows": [
-        "lib/analyzer/js_runtime.dart"
+        "lib/analyzer/js_runtime.dart:1-704"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "没有等价的库作用域扩展保护。",
+      "tests": [
+        "test/analyzer/source_js_runtime_test.dart:1-466"
+      ],
+      "status": "partial",
+      "gap": "已验证规则IIFE局部声明/隐式全局清理、调用bindings及java临时方法恢复，源间独立realm；未采用Android preventExtensions，不能称任意原型/对象图完全冻结或安全沙箱。现Windows DLL timeout/memoryLimit不构成原生硬执行上限。",
       "priority": "P2",
-      "plan": "库机制实现时明确隔离策略；不能仅靠clearGlobals清理已知字段推定等价。",
+      "plan": "保留partial，原生执行预算独立评估兼容bridge；禁止用Dart Timer、Isolate.kill或无效构造参数冒充中断保障。",
       "module": "environment",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/js_runtime.dart"
+        ],
+        "tests": [],
+        "gap": "没有等价的库作用域扩展保护。",
+        "plan": "库机制实现时明确隔离策略；不能仅靠clearGlobals清理已知字段推定等价。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/analyzer/js_runtime.dart:1-704",
+          "test/analyzer/source_js_runtime_test.dart:1-466"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "ENV-005",
@@ -48288,16 +48463,42 @@
       ],
       "consumer": "BookSourceEditViewModel / RssSourceEditViewModel",
       "windows": [
-        "lib/providers/book_source_provider.dart",
-        "lib/model/subscription/subscription_parser.dart"
+        "lib/data/dao/book_source_dao.dart:1-174",
+        "lib/analyzer/source_js_library_loader.dart:1-598",
+        "lib/analyzer/js_runtime.dart:1-704"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "桌面没有可失效的库缓存，未来实现若漏编辑/导入路径会继续执行旧库。",
+      "tests": [
+        "test/dao/source_js_library_invalidation_test.dart:1-234",
+        "test/analyzer/source_js_library_loader_test.dart:1-655",
+        "test/analyzer/source_js_runtime_test.dart:1-466"
+      ],
+      "status": "partial",
+      "gap": "BookSource DAO插入/更新/部分更新/替换/批量导入/删除集中失效；同库及变量/启停写不误清、旧下载不发布、忙realm不在执行栈内销毁已有回归。RSS编辑和source.refreshJSLib规则方法未接入。",
       "priority": "P1",
-      "plan": "与jsLib实现同批处理变更失效，测试换库/删库/失败恢复，不另改业务流程。",
+      "plan": "随RSS与source状态桥补余下入口；已有编辑/导入不得退回逐Provider散落失效。",
       "module": "environment",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "baselineEvidence": {
+        "windows": [
+          "lib/providers/book_source_provider.dart",
+          "lib/model/subscription/subscription_parser.dart"
+        ],
+        "tests": [],
+        "gap": "桌面没有可失效的库缓存，未来实现若漏编辑/导入路径会继续执行旧库。",
+        "plan": "与jsLib实现同批处理变更失效，测试换库/删库/失败恢复，不另改业务流程。"
+      },
+      "currentEvidence": {
+        "version": "1.0.112+208",
+        "references": [
+          "lib/data/dao/book_source_dao.dart:1-174",
+          "lib/analyzer/source_js_library_loader.dart:1-598",
+          "lib/analyzer/js_runtime.dart:1-704",
+          "test/dao/source_js_library_invalidation_test.dart:1-234",
+          "test/analyzer/source_js_library_loader_test.dart:1-655",
+          "test/analyzer/source_js_runtime_test.dart:1-466"
+        ],
+        "result": "Windows真实QuickJS/回环HTTP业务链/内存DAO/Widget专项已运行；具体限定断言见引用。最终全量由正常pre-push门禁记录；非Android设备差分或真人验收。"
+      }
     },
     {
       "id": "ENV-006",
@@ -61615,7 +61816,7 @@
   },
   "implementationPlans": {
     "jsLib": {
-      "decision": "Keep ENV-001 through ENV-005 explicitly incomplete in this delivery. Do not claim jsLib support by prepending the library to every rule. This is a source-grounded minimal follow-up design, not implemented product behavior.",
+      "decision": "208交付BookSource按需共享库执行；桌面体验优先，按源隔离、有界内存缓存。ENV-001～005仍为partial，RSS/初始化HTTP/完整宿主及原生执行预算不得假称完成。",
       "reference": {
         "repository": "legado-jingshiro",
         "head": "ae1c1622a9c7986f1877cb95725de2ed3a345f65",
@@ -61646,14 +61847,6 @@
           }
         ]
       },
-      "windowsEvidence": [
-        "BookSource and Drift/provider preserve jsLib as data, but the production source-to-JS maps in web_book/book_info/book_content/book_chapter_list omit it and no loader/runtime consumer exists.",
-        "AnalyzeUrl and SourceHeaderResolver execute synchronous parsing paths; a loader cannot secretly perform asynchronous network work inside the current synchronous evaluator.",
-        "JsRuntime has one flutter_js runtime per instance. clearGlobals only handles registered names; library var/function/let/const, implicit globals and prototype mutations cannot be safely reset this way.",
-        "The generic runtime pool is unkeyed. A library-initialized runtime must not return to that pool.",
-        "flutter_js 0.8.7 public APIs do not provide the Rhino child-Scriptable scope API. Object.create or a with block does not transplant functions' lexical environments.",
-        "AnalyzeUrl bodyJs and source-login HTTP bridge use replay. Prepending libraries to every replay repeats initialization and externally visible side effects."
-      ],
       "minimalFiles": [
         {
           "path": "lib/analyzer/source_js_binding.dart (new)",
@@ -61711,6 +61904,42 @@
         "level": "P1 design gate, then implementation only after the scope/once proof",
         "reason": "jsLib has no runtime consumer and can block otherwise valid Android sources. Correct integration spans async loading and scope lifetime; a local prepend patch would create false support and contamination risks.",
         "dependencyFrontier": "JVM classes, native streams/Builders, Android UI and arbitrary Packages reflection remain separate P3/platform frontiers unless a concrete source proves their necessity. Declaration count is not source-use frequency or a compatibility percentage."
+      },
+      "baselineDecision": "Keep ENV-001 through ENV-005 explicitly incomplete in this delivery. Do not claim jsLib support by prepending the library to every rule. This is a source-grounded minimal follow-up design, not implemented product behavior.",
+      "baselineWindowsEvidence": [
+        "BookSource and Drift/provider preserve jsLib as data, but the production source-to-JS maps in web_book/book_info/book_content/book_chapter_list omit it and no loader/runtime consumer exists.",
+        "AnalyzeUrl and SourceHeaderResolver execute synchronous parsing paths; a loader cannot secretly perform asynchronous network work inside the current synchronous evaluator.",
+        "JsRuntime has one flutter_js runtime per instance. clearGlobals only handles registered names; library var/function/let/const, implicit globals and prototype mutations cannot be safely reset this way.",
+        "The generic runtime pool is unkeyed. A library-initialized runtime must not return to that pool.",
+        "flutter_js 0.8.7 public APIs do not provide the Rhino child-Scriptable scope API. Object.create or a with block does not transplant functions' lexical environments.",
+        "AnalyzeUrl bodyJs and source-login HTTP bridge use replay. Prepending libraries to every replay repeats initialization and externally visible side effects."
+      ],
+      "currentDelivery": {
+        "version": "1.0.112+208",
+        "entry": "SourceJsLibrary.run at asynchronous BookSource service boundaries; no library preparation during widget build",
+        "windowsDifferences": [
+          "sourceKey+revision isolation instead of Android cross-source mutable scope sharing",
+          "16 prepared libraries/16MiB text-cache budget and four idle native realms; no permanent URL-body disk cache",
+          "URL library downloads use a separate bare client without source authentication",
+          "top-level library HTTP explicitly fails; helper calls use existing per-rule replay semantics",
+          "Windows DLL ignores timeout and lacks memoryLimit/interrupt export; no hard native execution/memory guarantee"
+        ],
+        "boundaries": [
+          "RSS jsLib storage/consumer missing",
+          "WebView DOM loginCheck jsLib not wired",
+          "remote script decoding UTF-8 only",
+          "source.refreshJSLib and complete source.evalJS API pending",
+          "no fetch/timer/Promise host semantics or arbitrary JVM compatibility"
+        ],
+        "evidence": [
+          "test/analyzer/source_js_runtime_test.dart:1-466",
+          "test/analyzer/source_js_library_loader_test.dart:1-655",
+          "test/model/source_js_library_chain_test.dart:1-670",
+          "test/dao/source_js_library_invalidation_test.dart:1-234",
+          "test/ui/search/source_js_library_discovery_test.dart:1-205",
+          "test/ui/book_source_edit_page_test.dart:1-192",
+          "test/ui/reader/manga_js_library_test.dart:1-229"
+        ]
       }
     }
   },

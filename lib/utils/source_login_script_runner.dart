@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../analyzer/js_runtime.dart';
+import '../analyzer/source_js_library.dart';
 import '../data/dao/cache_dao.dart';
 import '../data/entities/book_source.dart';
 import '../model/dio_helper.dart';
@@ -82,6 +83,21 @@ class SourceLoginScriptRunner {
     required Future<void> Function(Map<String, String> header) saveLoginHeader,
     String? currentUrl,
   }) async {
+    if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+      return SourceJsLibrary.run(
+        sourceKey: source.bookSourceUrl,
+        jsLib: source.jsLib,
+        action: () => _runWithStores(
+          source: source,
+          script: script,
+          loginInfo: loginInfo,
+          currentUrl: currentUrl,
+          loadLoginHeader: loadLoginHeader,
+          saveLoginInfo: saveLoginInfo,
+          saveLoginHeader: saveLoginHeader,
+        ),
+      );
+    }
     await loadLoginHeader();
 
     final baseUrl = _baseUrl(
@@ -108,6 +124,7 @@ class SourceLoginScriptRunner {
               'bookSourceName': source.bookSourceName,
               'sourceGroup': source.bookSourceGroup,
               'bookSourceGroup': source.bookSourceGroup,
+              'jsLib': source.jsLib ?? '',
             },
           },
           onHttp: (request) {

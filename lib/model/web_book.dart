@@ -10,6 +10,7 @@ import '../utils/url_utils.dart';
 import '../data/entities/rule/explore_rule.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_runtime.dart';
+import '../analyzer/source_js_library.dart';
 import '../utils/legado_url_parser.dart';
 import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
@@ -83,6 +84,19 @@ class WebBook {
     }
 
     try {
+      if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () => searchBook(
+            source: source,
+            keyword: keyword,
+            page: page,
+            pageSize: pageSize,
+            onSourceVariablesStored: onSourceVariablesStored,
+          ),
+        );
+      }
       // 调试：打印原始搜索URL
       LogHelper.debug('[搜索] 原始searchUrl: ${source.searchUrl}');
       LogHelper.debug('[搜索] keyword: $keyword');
@@ -101,7 +115,11 @@ class WebBook {
       final parsed = _parseLegadoUrl(
         rawUrl,
         source.bookSourceUrl,
-        variables: {'key': keyword, 'page': page},
+        variables: {
+          'key': keyword,
+          'page': page,
+          'source': _sourceToJsMap(source),
+        },
       );
       final fullUrl = parsed['url'] as String;
       final method = parsed['method'] as String;
@@ -131,6 +149,7 @@ class WebBook {
         webJs: webJs,
         webViewDelayTime: webViewDelayTime,
         sourceKey: source.bookSourceUrl,
+        sourceInfo: _sourceToJsMap(source),
         concurrentRate: source.concurrentRate,
         retry: retry,
       );
@@ -256,7 +275,11 @@ class WebBook {
     String runBodyJs() {
       final runtime = JsRuntime.acquire();
       try {
-        final globals = <String, dynamic>{...variables, 'result': response};
+        final globals = <String, dynamic>{
+          ...variables,
+          'result': response,
+          'source': _sourceToJsMap(source),
+        };
         final result = runtime.evaluateWithContext(
           bodyJs,
           globals: globals,
@@ -279,6 +302,8 @@ class WebBook {
           return response;
         }
         return value;
+      } on SourceJsLibraryException {
+        rethrow;
       } catch (e) {
         LogHelper.warning('[URL] bodyJs 执行失败', error: e);
         return response;
@@ -299,6 +324,7 @@ class WebBook {
         urlHeaders: request.headers,
         enabledCookieJar: source.enabledCookieJar == true,
         sourceKey: source.bookSourceUrl,
+        sourceInfo: _sourceToJsMap(source),
         concurrentRate: source.concurrentRate,
       );
       if (ajaxResponse != null) {
@@ -327,6 +353,7 @@ class WebBook {
     int webViewDelayTime = 0,
     int retry = 0,
     String? sourceKey,
+    Map<String, String>? sourceInfo,
     String? concurrentRate,
   }) {
     // 书源声明的限流对搜索同样生效，与上游一致（上游所有请求都过 AnalyzeUrl）。
@@ -346,6 +373,7 @@ class WebBook {
         webJs: webJs,
         webViewDelayTime: webViewDelayTime,
         retry: retry,
+        sourceInfo: sourceInfo,
       ),
     );
   }
@@ -362,6 +390,7 @@ class WebBook {
     String? webJs,
     int webViewDelayTime = 0,
     int retry = 0,
+    Map<String, String>? sourceInfo,
   }) async {
     if (!UrlUtils.isHttpUrl(url)) {
       LogHelper.warning('[HTTP] 跳过非 HTTP 请求: $url');
@@ -369,7 +398,11 @@ class WebBook {
     }
 
     try {
-      final headers = SourceHeaderResolver.parse(header, baseUrl: url);
+      final headers = SourceHeaderResolver.parse(
+        header,
+        baseUrl: url,
+        variables: {'source': ?sourceInfo},
+      );
       // 合并 URL 级别 headers（优先级高于书源 headers）
       if (urlHeaders != null) {
         headers.addAll(urlHeaders);
@@ -614,6 +647,7 @@ class WebBook {
       'loginUrl': source.loginUrl ?? '',
       'loginUi': source.loginUi ?? '',
       'loginCheckJs': source.loginCheckJs ?? '',
+      'jsLib': source.jsLib ?? '',
       'variable': source.variable ?? '',
     };
   }
@@ -1046,12 +1080,25 @@ class WebBook {
         return [];
       }
 
+      if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () => exploreBooks(
+            source: source,
+            page: page,
+            exploreUrl: exploreUrl,
+            onSourceVariablesStored: onSourceVariablesStored,
+          ),
+        );
+      }
+
       final rawUrl = urlToUse;
 
       final parsed = _parseLegadoUrl(
         rawUrl,
         source.bookSourceUrl,
-        variables: {'page': page},
+        variables: {'page': page, 'source': _sourceToJsMap(source)},
       );
       final url = parsed['url'] as String;
       if (!UrlUtils.isHttpUrl(url)) {
@@ -1087,6 +1134,7 @@ class WebBook {
         webViewDelayTime: webViewDelayTime,
         retry: retry,
         sourceKey: source.bookSourceUrl,
+        sourceInfo: _sourceToJsMap(source),
         concurrentRate: source.concurrentRate,
       );
       if (response != null) {

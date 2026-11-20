@@ -158,6 +158,8 @@ if (typeof java !== "undefined" && java !== null) {
         module: DebugFlags.loginKey,
       );
       return parseResult(result);
+    } on SourceJsLibraryException {
+      rethrow;
     } catch (e, stackTrace) {
       LogHelper.warning(
         '[登录] loginCheckJs 响应校验失败: ${source.bookSourceName}',

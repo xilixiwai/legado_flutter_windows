@@ -7,6 +7,7 @@ import '../data/entities/rule/book_info_rule.dart';
 import '../utils/url_utils.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
+import '../analyzer/source_js_library.dart';
 import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
@@ -50,12 +51,26 @@ class BookInfoService {
         return null;
       }
 
+      if (!SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: () => getBookInfo(
+            source: source,
+            bookUrl: bookUrl,
+            seedBook: seedBook,
+            onSourceVariablesStored: onSourceVariablesStored,
+          ),
+        );
+      }
+
       final fetched = await _fetchUrl(
         url: bookUrl,
         header: source.header,
         charset: source.charset,
         enabledCookieJar: source.enabledCookieJar == true,
         sourceKey: source.bookSourceUrl,
+        sourceInfo: _sourceToJsMap(source),
         concurrentRate: source.concurrentRate,
         bookInfo: seedBook == null ? null : _searchBookToJsMap(seedBook),
       );
@@ -375,6 +390,7 @@ class BookInfoService {
     String? charset,
     bool enabledCookieJar = false,
     String? sourceKey,
+    Map<String, String>? sourceInfo,
     String? concurrentRate,
     Map<String, String>? bookInfo,
   }) {
@@ -389,6 +405,7 @@ class BookInfoService {
         charset: charset,
         enabledCookieJar: enabledCookieJar,
         sourceKey: sourceKey,
+        sourceInfo: sourceInfo,
         bookInfo: bookInfo,
       ),
     );
@@ -400,12 +417,17 @@ class BookInfoService {
     String? charset,
     bool enabledCookieJar = false,
     String? sourceKey,
+    Map<String, String>? sourceInfo,
     Map<String, String>? bookInfo,
   }) async {
     try {
       final headers = SourceRequestHeaders.defaultHtml();
       // 合并书源自定义 headers
-      final customHeaders = SourceHeaderResolver.parse(header, baseUrl: url);
+      final customHeaders = SourceHeaderResolver.parse(
+        header,
+        baseUrl: url,
+        variables: {'source': ?sourceInfo, 'book': ?bookInfo},
+      );
       headers.addAll(customHeaders);
       final requestHeaders = SourceRequestHeaders.withCookie(
         headers: headers,
@@ -421,6 +443,7 @@ class BookInfoService {
           (key, value) => MapEntry(key, value.toString()),
         ),
         bookInfo: bookInfo,
+        sourceInfo: sourceInfo,
         // The outer fetch owns the source's rate-limit slot. This key is
         // retained for bodyJs context without reacquiring that slot.
         sourceKey: sourceKey,
@@ -508,6 +531,7 @@ class BookInfoService {
       'bookSourceType': '${source.bookSourceType}',
       'loginUrl': source.loginUrl ?? '',
       'header': source.header ?? '',
+      'jsLib': source.jsLib ?? '',
       'variable': source.variable ?? '',
     };
   }

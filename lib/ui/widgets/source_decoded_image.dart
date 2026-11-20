@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../../analyzer/source_js_library.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
@@ -102,7 +103,8 @@ class _SourceDecodedImageState extends State<SourceDecodedImage> {
         oldWidget.imageUrl != widget.imageUrl ||
         oldWidget.book.bookUrl != widget.book.bookUrl ||
         oldWidget.source?.bookSourceUrl != widget.source?.bookSourceUrl ||
-        oldWidget.source?.coverDecodeJs != widget.source?.coverDecodeJs;
+        oldWidget.source?.coverDecodeJs != widget.source?.coverDecodeJs ||
+        oldWidget.source?.jsLib != widget.source?.jsLib;
     if (changed) {
       _decodedBytesFuture = _needsDecode ? _loadAndDecode() : null;
     }
@@ -156,9 +158,19 @@ class _SourceDecodedImageState extends State<SourceDecodedImage> {
 
   Future<Uint8List?> _loadAndDecode() async {
     try {
+      final source = widget.source;
+      if (source != null &&
+          !SourceJsLibrary.isActiveFor(source.bookSourceUrl, source.jsLib)) {
+        return await SourceJsLibrary.run(
+          sourceKey: source.bookSourceUrl,
+          jsLib: source.jsLib,
+          action: _loadAndDecode,
+        );
+      }
       final headers = SourceHeaderResolver.parse(
         widget.source?.header,
         baseUrl: widget.imageUrl,
+        variables: {if (source != null) 'source': source.toJson()},
       );
       SourceRequestHeaders.applyDefaults(headers);
       final proxy = SourceRequestHeaders.proxyFromMetadata(headers);

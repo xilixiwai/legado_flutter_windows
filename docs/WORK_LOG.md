@@ -21,6 +21,8 @@
 
 ## 进行中
 
+**jsLib桌面执行环境第一批（2026-11-21，1.0.112+208）源码/隔离构建已验证，Git终态见任务证据，等待用户验收**：基线dev clean `8d1f7307`；按用户新原则采用Windows按需异步准备、按源隔离、跨字段复用及有界缓存，BookSource生产链已接，RSS/WebView DOM宿主/库顶层HTTP等仍未完，精确边界见本轮交付和能力底表。真实QuickJS、回环HTTP、内存DAO与Widget专项已运行，最后目录/正文失败不缓存、下载取消交接及漫画图片真实渲染缺口已补；全部28个本批Dart文件严格分析0问题，正常入口Release两处版本208。最终严格lib分析/全量交正常pre-push，提交/推送以`build/task-tmp/jslib-20261121/push-result.json`实际退出码和远端ref为准，未成功不得称闭环。Windows配套DLL无有效硬执行/内存预算，不能宣称死循环不会卡UI；未扩成本轮native重构。主区既有成果、109未跟踪/5敏感/32运行文件用开工指纹核对，日常包仍206，不自动同步或操作GUI。开工4,515,953,920B、构建前4,509,560,504B，交付空间另留最终记录；截图0、无Bundle或仓库副本。结束本批等待验收，不自动开下一批。
+
 **规则能力补齐后续排期（2026-11-21，无版本号）已安排，产品仍1.0.111+207**：用户要求能力调查后系统推进实现，六批依赖/入口/验收已写入`docs/source_compatibility_matrix.md`：①jsLib与执行上下文→②请求/响应→③源状态与字段消费→④parser方言收尾→⑤WebView宿主桥→⑥扩展API与综合收敛。下一批先执行JSON既有jsLib方案的作用域/初始化一次门禁，再接真实消费者；相关HTTP/状态依赖交后续闭合，不提前标全兼容。固定失败夹具可并行，共享执行主链串行；小范围已复现阻断可提前插入。本轮仅安排开发，不启动产品实现/UI/EPUB、不自动同步日常包；详细交付及保护见本日无版本号条目。
 
 **Android规则能力底表与首批共性修复（2026-11-21，1.0.111+207）源码/构建已验证，Git终态见任务证据，等待用户验收**：固定两份Android参考的有限语法、字段、URL选项、JS声明/继承/主要返回对象及真实消费者已逐项列入 `docs/source-rules/`；1640为来源条目，291为含两端及依赖成员的manifest，不是独立规则数或兼容率。8项受影响能力更新本轮证据，只有限定范围的PARSE-006、RSS-020升为verified，jsLib/宿主桥/完整返回对象及方言等仍明确未完。多JS阶段、模板收尾、JSON数组取值、RSS原字段导入已实修；334项相关回归通过，最终XPath/管线57项通过（有重叠）、严格分析0问题、正常入口隔离Release两处版本207。正常pre-push承担最终lib严格分析和全量门禁，提交/推送是否成功以 `build/task-tmp/android-capability-inventory-20261120/push-final-result.json` 的退出码及远端ref为准，未通过不称交付闭环。未做Android设备差分/原生GUI/真人验收；日常BAT仍206，未自动同步，不接着启动UI或EPUB。主区原修改、109未跟踪文件、敏感及运行文件保护通过；构建后活动根4,467,662,824B，<5GB，最终空间/保护另留证。后续按底表与jsLib分层方案推进，不能声称全部Android规则已补齐。
@@ -163,6 +165,13 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+### 共享脚本库按Windows异步边界准备、按源复用（2026-11-21）
+
+- 兼容规则的可观察功能，以桌面阅读体验、响应速度和资源占用优先，不照搬Rhino scope或移动端交互。沿用现有QuickJS和同步parser，通过`SourceJsLibrary.run`在异步业务边界准备、Zone传递revision；无库保持旧快路径，Widget build不下载或预热所有源。库在原生全局只初始化一次，规则调用局部化并恢复bindings/java临时方法；保留var/function/let/const/闭包。
+- 有意按sourceKey+revision隔离，相同库不同源不共享可变状态。准备缓存LRU16/16MiB文本预算、空闲realm LRU4/嵌套active8，下载并发4、最多16URL、单脚本2MiB/库8MiB、单请求30秒；这些不是JS堆/CPU硬限制。裸库下载不继承书源Cookie/脚本header，避免准备循环和凭证外发，不永久落盘。DAO集中失效；busy只标退休，不能在native执行栈内销毁；取消后空槽必须继续交给排队者。
+- 本批BookSource生产链完成共享库消费，RSS真实schema16无jsLib字段，不顺带加迁移。HTTP响应loginCheck/loginUi可继承库，WebView DOM登录校验留批5；source.refreshJSLib/完整source.evalJS等仍missing/partial。库顶层HTTP明确拒绝且失败不缓存；helper内HTTP仍受既有重放契约限制，不冒称同步HTTP全支持。远程正文暂UTF-8/BOM，异步fetch/timer/Promise及任意JVM对象不承诺。
+- 本机flutter_js 0.8.7的Windows DLL没有memoryLimit/interrupt导出，jsNewRuntime机器码忽略Dart timeout参数；监督探针18.42秒后由外部结束。不能用无效timeout、Dart Timer、Isolate.kill或跨线程释放runtime冒充硬中断。原生执行预算单列后续兼容bridge验证，不扩成本轮引擎重构，也不能宣称恶意/死循环脚本不会卡UI。
 
 ### 光汐三业务页使用局部主题作用域（2026-11-13）
 
@@ -706,6 +715,17 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 2026-11-21 · 1.0.112+208 · BookSource共享脚本库与桌面执行上下文
+
+- **范围/基线**：dev `codex/liquid-optical-study` clean `8d1f7307`起，提交前实际远端仍同值。主区`feat/liquid-v4-waterline / 0e7f6a14`、原有治理与视觉成果、109未跟踪文件、5敏感文件及32日常运行文件均有本轮新鲜保护指纹。不改UI材质、EPUB/正文排版、schema、业务配置或用户源定义；没有新依赖、Android代码直接移植、完整克隆或Bundle。
+- **实际落地**：内嵌/有序远程库按源及revision缓存，var/function/let/const/闭包跨字段保留、只初始化一次；异步边界准备→Zone→既有同步parser，普通无库快路径保留。动态发现点击加载及失败重试；URL/header/bodyJs、HTTP响应loginCheck、loginUi脚本、搜索→详情→目录→正文、付费/图片/封面和漫画解码已接。编辑器原JSON对象库按顺序编码、编辑/导入/保存保留；DAO插入/更新/部分更新/替换/批量导入/删除集中失效，不相关变量/启停写不清热库。
+- **收尾缺陷**：补目录preUpdate/字段/format/nextTOC、正文title/nextContent延迟首次JS失败上抛，阻止部分目录/分页被误缓存为完整结果；保留普通旧异常fallback。补漫画异步图片入口，真实Widget把损坏网络字节经库helper转有效PNG并显示。修下载队首获唤醒后取消导致后续永等，用Zone暂停续体确定性回归，不靠随机延时碰撞。
+- **边界/桌面取舍**：ENV-001～005、SRC-009、BASE-006/029仍partial；BASE-027及RSS-008未冒称完成。按源隔离不同于Android同库跨源共享；远程脚本UTF-8/BOM、裸客户端下载不继承源认证、无永久磁盘缓存。库顶层HTTP显式拒绝；helper内HTTP仍是既有有界重放，非同步HTTP全支持。RSS缺存储字段、WebView DOM登录校验与完整source/JVM/异步宿主另批；Windows DLL timeout实测无效、无memoryLimit/interrupt导出，原生CPU/内存硬预算仍待独立实现。
+- **专项/失败记录**：作用域探针2项通过；收尾组合专项104项通过、当时2项漫画夹具失败，修正HTTP保活清理并合为同一FakeAsync时钟后，漫画两场景1项独立通过。此前编辑保存3项失败是未推进路由动画，loader取消断言需等实际stream取消、库链DB静态store需逐测试attach、发现fixture需返回JSON字符串、Map动态值需转String等均已修，失败日志原样保留。最终28个修改/新增Dart文件严格分析0问题；版本测试已在专项通过。全量与最终lib严格分析交正常pre-push一次，结果见任务Git记录，不提前推算测试数；未做Android设备差分、原生GUI或真人验收，截图0。
+- **性能口径**：真实WebBook.exploreBooks+回环HTTP、单书条目，各5次交替/暖调用，无库499.470ms、有库502.510ms、稳态有库500.517ms中位，受既有500ms主机节流主导；初次107.26/423.696ms也受请求次序影响，不能直接作冷启动前后性能比。只说明本夹具未见明显额外等待，不外推精确1ms库开销、所有源性能或UI硬响应保证。结束idle2/active0，见`service-perf-result.json`。
+- **构建/保护/空间**：隔离树正常`lib/main.dart` Release成功（Flutter65.6s、命令67.281s），EXE File/ProductVersion均1.0.112+208，EXE/app.so SHA256见`release-version.json`；不复制到日常BAT目标，日常仍1.0.110+206。最终保护/空间见`protection-final.json`、`space-final.json`；不清理历史证据、用户数据/缓存、正式dist或BAT，不新建开发包矩阵。
+- **规范与Git/耗时**：DEVELOPMENT_LOOP补桌面优先、兼容行为不复制架构原则；底表只更新10个受影响ID，固定1640条/291manifest及历史指纹保留，结构门禁0错误，不据数量计算兼容率。证据均在`build/task-tmp/jslib-20261121/`；阶段命令实际起止/秒数/退出码分开记录，自动测试及修夹具重跑原因如上，调查/设计/编码累计未精确计时，明确未知，不将开工至提交间隔当工时。显式白名单暂存、中文提交、命令级SSH keepalive正常推送，不改全局设置/不绕门禁；Git实际终态及最终保护以任务记录为准。未自动开始后续能力或同步日常包。
 
 ### 2026-11-21 · 无版本号 · 规则能力补齐开发排期
 

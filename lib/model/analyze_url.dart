@@ -22,6 +22,7 @@ class AnalyzeUrl {
   final Map<String, String>? headerMap;
   final Map<String, String>? bookInfo;
   final Map<String, String>? chapterInfo;
+  final Map<String, String>? sourceInfo;
 
   /// 书源地址，作为限流的分组 key。不传则不限流。
   final String? sourceKey;
@@ -51,6 +52,7 @@ class AnalyzeUrl {
     this.headerMap,
     this.bookInfo,
     this.chapterInfo,
+    this.sourceInfo,
     this.sourceKey,
     this.concurrentRate,
   }) {
@@ -86,6 +88,7 @@ class AnalyzeUrl {
       variables: {
         if (bookInfo != null) 'book': bookInfo,
         if (chapterInfo != null) 'chapter': chapterInfo,
+        if (sourceInfo != null) 'source': sourceInfo,
       },
     );
     url = parsed.url;
@@ -296,7 +299,9 @@ class AnalyzeUrl {
               globals: {
                 'result': response,
                 'baseUrl': responseUrl,
-                'source': {'bookSourceUrl': sourceKey ?? baseUrl ?? url},
+                'source':
+                    sourceInfo ??
+                    {'bookSourceUrl': sourceKey ?? baseUrl ?? url},
                 if (bookInfo != null) 'book': bookInfo,
                 if (chapterInfo != null) 'chapter': chapterInfo,
               },
@@ -318,6 +323,7 @@ class AnalyzeUrl {
                   },
                   bookInfo: bookInfo,
                   chapterInfo: chapterInfo,
+                  sourceInfo: sourceInfo,
                   sourceKey: sourceKey,
                 );
                 request.proxy ??= proxy;
@@ -342,6 +348,8 @@ class AnalyzeUrl {
             ?.toString();
         final decoded = json.decode(value ?? 'null');
         if (decoded is Map<String, dynamic>) outcome = decoded;
+      } on SourceJsLibraryException {
+        rethrow;
       } catch (_) {
         LogHelper.warning('[AnalyzeUrl] bodyJs 执行失败，保留原响应');
         return response;

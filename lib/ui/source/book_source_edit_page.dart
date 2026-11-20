@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../analyzer/analyze_rule.dart';
+import '../../analyzer/source_js_library.dart';
 import '../../analyzer/analyze_by_jsoup.dart';
 import '../../analyzer/analyze_by_xpath.dart';
 import '../../data/entities/book_source.dart';
@@ -60,6 +61,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
   late TextEditingController _testHtmlController;
   late TextEditingController _testRuleController;
+  String? _jsLib;
 
   @override
   void initState() {
@@ -67,6 +69,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
     _tabController = TabController(length: 5, vsync: this);
 
     final source = widget.source;
+    _jsLib = source?.jsLib;
     _urlController = TextEditingController(text: _safeText(source?.bookSourceUrl));
     _nameController = TextEditingController(text: _safeText(source?.bookSourceName));
     _groupController = TextEditingController(text: _safeText(source?.bookSourceGroup));
@@ -145,6 +148,12 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       }
 
       // 基本信息字段
+      final library = data['jsLib'];
+      _jsLib = library == null
+          ? null
+          : library is String
+          ? library
+          : jsonEncode(library);
       _urlController.text = _safeText(data['bookSourceUrl']);
       _nameController.text = _safeText(data['bookSourceName']);
       _groupController.text = _safeText(data['bookSourceGroup']);
@@ -711,7 +720,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
         addLog('开始解析发现规则...\n');
         final sourceUrl = _urlController.text.trim();
-        final rule = AnalyzeRule(baseUrl: sourceUrl);
+        final rule = _testAnalyzer(sourceUrl);
         rule.setContent(html);
 
         final bookListElements = rule.getElementHtmlList(bookListRule);
@@ -725,7 +734,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         final showCount = bookListElements.length > 10 ? 10 : bookListElements.length;
         for (var i = 0; i < showCount; i++) {
           try {
-            final bookRule = AnalyzeRule(baseUrl: sourceUrl);
+            final bookRule = _testAnalyzer(sourceUrl);
             bookRule.setContent(bookListElements[i]);
 
             final name = exploreRule.name != null ? bookRule.getString(exploreRule.name!) : '';
@@ -791,7 +800,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
 
         addLog('开始解析详情规则...\n');
 
-        final rule = AnalyzeRule(baseUrl: testUrl);
+        final rule = _testAnalyzer(testUrl);
         rule.setContent(html);
 
         final fields = <String, String?>{
@@ -872,7 +881,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
           return;
         }
 
-        final rule = AnalyzeRule(baseUrl: testUrl);
+        final rule = _testAnalyzer(testUrl);
         rule.setContent(html);
 
         final chapterElements = rule.getElementHtmlList(chapterListRule);
@@ -886,7 +895,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         final showCount = chapterElements.length > 10 ? 10 : chapterElements.length;
         for (var i = 0; i < showCount; i++) {
           try {
-            final chapterRule = AnalyzeRule(baseUrl: testUrl);
+            final chapterRule = _testAnalyzer(testUrl);
             chapterRule.setContent(chapterElements[i]);
 
             final chapterName = tocRule.chapterName != null
@@ -952,7 +961,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
           return;
         }
 
-        final rule = AnalyzeRule(baseUrl: testUrl);
+        final rule = _testAnalyzer(testUrl);
         rule.setContent(html);
 
         var result = rule.getString(contentRuleStr);
@@ -984,10 +993,20 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
     );
   }
 
+  AnalyzeRule _testAnalyzer(String url) =>
+      AnalyzeRule(baseUrl: url)..setSource({
+        'bookSourceUrl': _safeControllerText(_urlController),
+        'sourceUrl': _safeControllerText(_urlController),
+        'bookSourceName': _safeControllerText(_nameController),
+        'sourceName': _safeControllerText(_nameController),
+        'jsLib': ?_jsLib,
+      });
+
   BookSource _buildCurrentSource() {
     return BookSource(
       bookSourceUrl: _safeControllerText(_urlController),
       bookSourceName: _safeControllerText(_nameController),
+      jsLib: _jsLib,
       header: _safeOptionalControllerText(_headerController),
       searchUrl: _safeOptionalControllerText(_searchUrlController),
       exploreUrl: _safeOptionalControllerText(_exploreUrlController),
@@ -1181,10 +1200,14 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                       logLines.clear();
                     });
                     try {
-                      await onTest(testUrl, setState, (msg) {
-                        logLines.add(msg);
-                        setState(() {}); // 触发 UI 刷新显示日志
-                      });
+                      await SourceJsLibrary.run(
+                        sourceKey: _safeControllerText(_urlController),
+                        jsLib: _jsLib,
+                        action: () => onTest(testUrl, setState, (msg) {
+                          logLines.add(msg);
+                          setState(() {});
+                        }),
+                      );
                     } catch (e) {
                       logLines.add('❌ 测试异常: $e');
                     }
@@ -1307,6 +1330,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       source = orig.copyWith(
         bookSourceUrl: newUrl,
         bookSourceName: newName,
+        jsLib: _jsLib,
         bookSourceGroup: _safeOptionalControllerText(_groupController),
         bookSourceComment: _safeOptionalControllerText(_commentController),
         header: _safeOptionalControllerText(_headerController),
@@ -1328,6 +1352,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       source = BookSource(
         bookSourceUrl: newUrl,
         bookSourceName: newName,
+        jsLib: _jsLib,
         bookSourceGroup: _safeOptionalControllerText(_groupController),
         bookSourceComment: _safeOptionalControllerText(_commentController),
         header: _safeOptionalControllerText(_headerController),

@@ -2,6 +2,7 @@ import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:xpath_selector_html_parser/xpath_selector_html_parser.dart';
 import 'package:xml/xml.dart' as xml;
+import 'css_selector.dart';
 import 'rule_analyzer.dart';
 import '../utils/logger.dart';
 
@@ -18,6 +19,25 @@ class AnalyzeByJSoup {
       } catch (e) {
         return html_parser.parse(content);
       }
+    }
+    // A list item may be a table row/cell, not a complete page. Document-mode
+    // HTML parsing drops orphan tr/td tags, losing fields on the second parse.
+    // Restore the correct fragment context without adding a queryable wrapper.
+    final tableTag = RegExp(
+      r'^\s*<(tr|td|th|tbody|thead|tfoot|caption|colgroup|col)(?=[\s>])',
+      caseSensitive: false,
+    ).firstMatch(content)?.group(1)?.toLowerCase();
+    if (tableTag != null) {
+      final container = switch (tableTag) {
+        'tr' => 'tbody',
+        'td' || 'th' => 'tr',
+        'col' => 'colgroup',
+        _ => 'table',
+      };
+      final fragment = html_parser.parseFragment(content, container: container);
+      final document = html_parser.parse('');
+      document.body!.nodes.addAll(fragment.nodes.toList());
+      return document;
     }
     return html_parser.parse(content);
   }
@@ -260,7 +280,7 @@ class AnalyzeByJSoup {
       return _applyIndexRule(doc, processed);
     }
     try {
-      final elements = doc.querySelectorAll(processed);
+      final elements = querySourceSelectorAll(doc, processed);
       LogHelper.debug('[JSoup] CSS查询 "$processed" 结果: ${elements.length} 个元素');
       // 调试：如果查询失败，检查页面中的class
       if (elements.isEmpty && processed.contains('.')) {
@@ -476,7 +496,7 @@ class AnalyzeByJSoup {
           }
         }
         try {
-          final elements = element.querySelectorAll(processed);
+          final elements = querySourceSelectorAll(element, processed);
           return elements.toList();
         } catch (e) {
           return [];
@@ -496,7 +516,7 @@ class AnalyzeByJSoup {
         return legacyIndexedElements;
       }
       try {
-        return element.querySelectorAll(processed).toList();
+        return querySourceSelectorAll(element, processed);
       } catch (_) {
         return [];
       }
@@ -625,8 +645,7 @@ class AnalyzeByJSoup {
 
   List<Element> _querySelectorAll(dynamic parent, String selector) {
     try {
-      if (parent is Document) return parent.querySelectorAll(selector).toList();
-      if (parent is Element) return parent.querySelectorAll(selector).toList();
+      if (parent is Node) return querySourceSelectorAll(parent, selector);
     } catch (_) {}
     return <Element>[];
   }
@@ -711,10 +730,8 @@ class AnalyzeByJSoup {
     if (index == null) return null;
 
     try {
-      final elements = parent is Document
-          ? parent.querySelectorAll(baseRule).toList()
-          : parent is Element
-          ? parent.querySelectorAll(baseRule).toList()
+      final elements = parent is Node
+          ? querySourceSelectorAll(parent, baseRule)
           : <Element>[];
       final selected = _selectLegacyIndex(elements, index);
       LogHelper.debug(
@@ -790,10 +807,8 @@ class AnalyzeByJSoup {
 
     for (final selector in candidates.toSet()) {
       try {
-        final elements = parent is Document
-            ? parent.querySelectorAll(selector).toList()
-            : parent is Element
-            ? parent.querySelectorAll(selector).toList()
+        final elements = parent is Node
+            ? querySourceSelectorAll(parent, selector)
             : <Element>[];
         final selected = _selectLegacyIndex(elements, index);
         if (selected.isNotEmpty) {
@@ -914,7 +929,7 @@ class AnalyzeByJSoup {
   List<dynamic> _applyNotRule(dynamic element, String rule) {
     if (element is Element) {
       final all = element.children;
-      final matched = element.querySelectorAll(rule).toSet();
+      final matched = querySourceSelectorAll(element, rule).toSet();
       return all.where((e) => !matched.contains(e)).toList();
     }
     return [];

@@ -17,9 +17,11 @@
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
 - `flutter test`：1.0.106+202 为 1652 通过/22 环境跳过（新增 EPUB 生命周期 6 项、会话/流式/取消等 7 项扩展）；1.0.105+201 为 1639 通过/22 环境跳过（含新增 8 项 EPUB 会话/worker 协议测试 + 1 项 LEGADO_REAL_EPUB 门控真实大样本测试）；1.0.103+199 为 1622 通过/21 环境跳过；1.0.104+200 最终全量/严格分析由正常pre-push执行，终态见 build/task-tmp/epub-open-20261113/delivery.json；主工作区1.0.96+192未覆盖。
-- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 经用户明确授权，从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.108+204`；BAT 和 dist 不变，详见本次交付记录。
+- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.109+205`；BAT 和 dist 不变，详见本次交付记录。
 
 ## 进行中
+
+**去读书发现页显示修复（2026-11-20，1.0.109+205）本地验证包就绪、推送受阻**：用户明确本轮只解决发现页，不处理手机端也失败的详情/目录。实际原始书源 HTTP 成功、41778 字符、58 行，但 CSS 缺 `nth-of-type` 且孤立 tr 再解析会丢 td，导致 0 条有效记录；两处已修复、8 项新增回归及发现链路专项共234项通过，真实在线两分类/第2页有返回。正常入口 Release 已备份并同步原 BAT 目标；启动后实际日志确认发现57条记录（不等于57本正确书籍：原规则还会选中筛选链接/章节，但不在本轮改规则）。窗口状态变化后停止GUI输入，不宣称列表画面或真人验收已完成。最终严格lib分析通过，两次全量均在同一项未修改的EPUB测试失败（各1669通过/22跳过/1失败），精确单项复核通过；普通push被门禁拦截，未绕过、未推送。保留本地提交与运行包供复测，不扩展修复EPUB；后续远端闭环须先解决/获准处理门禁问题，不将本轮表述为完整交付。
 
 **日常入口同步 1.0.108+204（2026-11-20，无产品码/版本变更）已完成，等待用户导入验收**：用户明确回复“允许同步”。从 clean e35bc48f（产品修复 e37bb709）以 lib/main.dart 重新构建，不能将带沙箱 marker/存储重定向的 development_main 包复制到日常。原 BAT 目标现为 1.0.108+204，只更新 EXE、data/app.so、webview_windows_plugin.dll，32 文件全哈希匹配；旧包已备份至主根 backups/release-1.0.107-203-before-import-sync-20261120。原 BAT 实际启动、24 本书架和关于页版本已确认，正常退出成功；第二次原 BAT 启动日志/进程路径确认，用户 Esc 停止 GUI 后不再操作窗口，重启画面未验收。BAT/dist/书籍缓存/偏好配置及私密库哈希不变；公共 DB 和图片缓存元数据在应用启停中发生字节变化，详见交付记录，不宣称所有用户文件逐字节不变。证据 build/task-tmp/daily-sync-20261120/。此次只同步运行包，不把成功提示可见性或用户实际导入记为通过。
 
@@ -696,6 +698,16 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 2026-11-20 · 1.0.109+205 · 去读书发现页 CSS 与表格片段兼容
+
+- **范围/基线**：dev clean 6813e54b、远端 ls-remote 同值；主区既有改动保留。用户要求手机端能显示的发现页恢复，本轮不修详情/目录、不改用户书源或数据。真实源从公共 DB 只读导出到任务目录，无直接写库。
+- **双重根因与改动**：HTTP200/UTF-8、41778字符，`.grid tr` 命中58行；底层html-0.15.6缺 `nth-of-type`，且逐行outerHtml重新文档解析时孤立tr/td被丢弃。新增CSS查询helper，仅类型位置伪类使用已有csslib AST及组合器匹配，其他simple复用原生查询；按localName+namespaceUri计数，支持An+B/逆序/否定且非法式fail-closed，不改DOM或EPUB样式引擎。AnalyzeByJSoup表格片段使用对应parseFragment上下文，直接挂到空Document.body，避免添加改变自身属性/children语义的table包装。
+- **验证**：新增 `test/analyzer/css_type_selector_test.dart` 8项，覆盖混合标签/空白、负系数/odd-even/0n、组合器及祖先回溯、分组/链式/索引/属性/否定、非法公式、表格自身属性与真实发现规则生产解析链。专项（analyzer、发现请求/漫画发现、版本及在线探针）234项通过，新增测试严格分析0问题；代码冻结后正常pre-push承担最终lib严格分析与全量，不重复跑同源码全量。固定真实响应修复前0→修复后57条；在线免费第1/2页、签约第1页均有返回。57为原规则非空记录数，包含筛选项/最新章节，不能称为57本正确书籍；用户明确暂不改规则。未宣称完整Android规则兼容；本缺陷两种语义此前未有回归，现留最小可运行用例。
+- **构建/实际入口**：正常lib/main.dart Release成功，Flutter76.1s/命令78.213s，EXE File/ProductVersion均1.0.109+205；仅同步EXE和data/app.so，32运行文件全哈希与构建一致，原1.0.108+204整包32文件/47,738,765B备份至主根backups/release-1.0.108-204-before-discovery-fix-20261120。原BAT未变，22:30:13启动日志firstFrame12ms、DB仍主根；实际24本书架已观察，22:31:13发现第2页日志确认57条。桌面按钮索引失效后刷新已在详情页，停止GUI输入；关于页/发现列表截图与真人验收未完成，不混称通过。22:31:16日志正常退出，无强制关进程。
+- **保护/证据/效率**：主区Git状态、diff及109个未跟踪文件哈希不变；启动前后27张DB表（含SQLite内部表）逻辑摘要全同、quick_check=ok。BAT/dist/书籍缓存/偏好/私密库与既有保护清单一致；公共DB和图片缓存元数据相对上一任务清单有字节差异，不归因为本轮手动写入。注意自建探针曾同名覆盖任务before.json保护快照，已改为parse-before/after命名；保护结果明确使用上一任务可核验清单与本轮启动前DB逻辑摘要，不伪称新鲜全文件基线。首次pre-push在lib严格分析发现一处if缺花括号，未进入全量即中止；补齐后定点严格分析通过、重建运行包，再执行最终正常门禁，不把失败记录隐藏或算作全量通过。
+- **证据与边界**：`build/task-tmp/quduwx-explore-20261120/` 保留baseline.log、selector-only.log、ast-probe.log、parse-before/after.json、targeted.log、live.json、build.log及build-final.log/结果JSON、sync.json/sync-final.json、runtime-session.log、protection-final.json、首次push.log、push-final.log及space-final.json。格式修正后最终Release构建59.7s/命令61.742s，重新同步仅app.so变化，32运行文件重新全哈希一致；不重复桌面输入，最终包的真人列表验收仍待用户。未新建仓库/Bundle，未生成截图矩阵；调查/编码累计耗时未知，原始失败和有计时的命令留存。
+- **最终门禁受阻**：push-final.log与最终push-delivery.log中严格lib分析均通过，全量均1669通过/22跳过/1失败；未改动的epub_parse_session_test.dart:672在openWrite后立即existsSync的临时文件存在断言失败，后续close未执行导致teardown锁文件报错。精确单项复核通过（unrelated-gate-recheck.log）；源码可确认断言未等待异步文件打开完成，存在时序窗口，但尚无受控实验证明完整根因，也不能排除新增测试改变全量调度而触发窗口。本轮不修改EPUB代码/测试，不跳过门禁，不反复运行到绿；本地提交保留，远端仍在6813e54b，本轮未推送。最终113.870s门禁记录见push-delivery-result.json。用户可通过原BAT复测发现显示；门禁问题单独报告，不能称远端交付完成。
 
 ### 2026-11-20 · 无版本号 · 用户授权同步日常入口至 1.0.108+204
 

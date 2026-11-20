@@ -1,27 +1,20 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T02:05:36.165327+08:00",
+    "updated": "2026-11-21T03:02:54.776155+08:00",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.112+208",
+      "version": "1.0.113+209",
       "date": "2026-11-21",
       "affectedIds": [
-        "ENV-001",
-        "ENV-002",
-        "ENV-003",
-        "ENV-004",
-        "ENV-005",
-        "SRC-009",
-        "BASE-006",
-        "BASE-029",
-        "BASE-027",
-        "RSS-008"
+        "PARSE-002",
+        "PARSE-019",
+        "URL-030"
       ],
-      "fullSuite": "正常pre-push执行一次；终态见build/task-tmp/jslib-20261121/push-result.json，不预报未执行结果。"
+      "fullSuite": "正常pre-push承担终态严格lib分析与全量；结果见build/task-tmp/source-http-20261121/push-result.json，不预报未运行结果。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -77,6 +70,23 @@
           "RSS-020"
         ],
         "fullSuite": "正常pre-push执行一次，终态另见任务push-final-result.json；本表不预报未执行门禁结果。"
+      },
+      {
+        "version": "1.0.112+208",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "ENV-001",
+          "ENV-002",
+          "ENV-003",
+          "ENV-004",
+          "ENV-005",
+          "SRC-009",
+          "BASE-006",
+          "BASE-029",
+          "BASE-027",
+          "RSS-008"
+        ],
+        "fullSuite": "正常pre-push执行一次；终态见build/task-tmp/jslib-20261121/push-result.json，不预报未执行结果。"
       }
     ]
   },
@@ -113,15 +123,37 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:1426"
+        "lib/analyzer/analyze_rule.dart:100",
+        "lib/model/analyze_url.dart:52"
       ],
-      "tests": [],
+      "tests": [
+        "test/analyzer/redirect_context_test.dart:10",
+        "test/model/source_redirect_chain_test.dart:24"
+      ],
       "status": "partial",
-      "gap": "Windows仅_baseUrl，没有redirectUrl独立状态；重定向后的响应地址是否逐消费者传入需端到端确认。",
+      "gap": "209新增原baseUrl与有效HTTP redirectUrl独立状态；data/非法地址不覆盖、JS规则桥继承，以及BookSource普通HTTP六入口有专项。RSS/WebView最终地址未接，旧rawHtml缓存不存逐页地址；空URL回退及非HTTP URL对象语义仍未完整对齐。",
       "priority": "P1",
-      "plan": "先以HTTP重定向后相对封面/目录链接复现；仅在确有偏差的消费者传递最终响应URL。",
+      "plan": "保持本批非空相对链接与脚本双基址；以实际失败样本继续评估RSS/WebView与缓存重解析，不将空URL回退机械改成无限翻页。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:1426"
+        ],
+        "tests": [],
+        "gap": "Windows仅_baseUrl，没有redirectUrl独立状态；重定向后的响应地址是否逐消费者传入需端到端确认。",
+        "plan": "先以HTTP重定向后相对封面/目录链接复现；仅在确有偏差的消费者传递最终响应URL。"
+      },
+      "currentEvidence": {
+        "version": "1.0.113+209",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:100",
+          "lib/model/analyze_url.dart:52",
+          "test/analyzer/redirect_context_test.dart:10",
+          "test/model/source_redirect_chain_test.dart:24"
+        ],
+        "result": "真实QuickJS和回环HTTP专项断言见引用；修复前7项生产链均失败。最终专项/正常pre-push终态见build/task-tmp/source-http-20261121，不是Android设备差分、原生GUI或真人验收。"
+      }
     },
     {
       "id": "PARSE-003",
@@ -576,18 +608,40 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:229",
-        "lib/analyzer/analyze_rule.dart:1426"
+        "lib/analyzer/analyze_rule.dart:100"
       ],
       "tests": [
+        "test/analyzer/redirect_context_test.dart:10",
+        "test/model/source_redirect_chain_test.dart:24",
         "test/analyzer/android_rule_flow_parity_test.dart:88"
       ],
       "status": "partial",
-      "gap": "非空CSS首项已测；无结果Windows返回空而非baseUrl，重定向源另缺。",
+      "gap": "209非空HTTP相对/协议相对链接按有效最终地址解析，保留原脚本base；无结果仍返回空而非Android原baseUrl，完整空白/列表收尾未对齐，保持partial。",
       "priority": "P1",
-      "plan": "建立空/空白/相对/协议相对/data/redirect用例，再由消费者检查回退是否确实应保留。",
+      "plan": "本批未改空URL终止行为；后续按消费者独立验证回退和列表语义，避免破坏分页终止。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:229",
+          "lib/analyzer/analyze_rule.dart:1426"
+        ],
+        "tests": [
+          "test/analyzer/android_rule_flow_parity_test.dart:88"
+        ],
+        "gap": "非空CSS首项已测；无结果Windows返回空而非baseUrl，重定向源另缺。",
+        "plan": "建立空/空白/相对/协议相对/data/redirect用例，再由消费者检查回退是否确实应保留。"
+      },
+      "currentEvidence": {
+        "version": "1.0.113+209",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:100",
+          "test/analyzer/redirect_context_test.dart:10",
+          "test/model/source_redirect_chain_test.dart:24",
+          "test/analyzer/android_rule_flow_parity_test.dart:88"
+        ],
+        "result": "真实QuickJS和回环HTTP专项断言见引用；修复前7项生产链均失败。最终专项/正常pre-push终态见build/task-tmp/source-http-20261121，不是Android设备差分、原生GUI或真人验收。"
+      }
     },
     {
       "id": "PARSE-020",
@@ -46926,15 +46980,47 @@
       ],
       "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/model/analyze_url.dart:194"
+        "lib/model/analyze_url.dart:52",
+        "lib/model/dio_helper.dart:16",
+        "lib/model/web_book.dart:140",
+        "lib/model/book_info.dart:67",
+        "lib/model/book_chapter_list.dart:249",
+        "lib/model/book_content.dart:596"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/source_redirect_chain_test.dart:24",
+        "test/model/analyze_url_response_url_test.dart:9",
+        "test/model/dio_response_uri_test.dart:5"
+      ],
       "status": "partial",
-      "gap": "仅bodyJs获最终URL，request仍返回String；BookInfo/TOC/content调用方使用请求前URL，搜索/发现只日志realUri，RSS也用请求URL。",
+      "gap": "209普通HTTP搜索/发现/详情/目录/正文/漫画及bodyJs/loginCheck透传最终绝对地址；相对Location逐跳还原、失败清旧值、Cookie最终host及源/书身份不变有回归。WebView、RSS、旧rawHtml逐页地址恢复、完整JS Response对象仍未完。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "复用已验证HTTP地址契约，其他入口按真实阻断和桌面收益分组补；不增加HEAD/探测或重复提交POST。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/model/analyze_url.dart:194"
+        ],
+        "tests": [],
+        "gap": "仅bodyJs获最终URL，request仍返回String；BookInfo/TOC/content调用方使用请求前URL，搜索/发现只日志realUri，RSS也用请求URL。",
+        "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。"
+      },
+      "currentEvidence": {
+        "version": "1.0.113+209",
+        "references": [
+          "lib/model/analyze_url.dart:52",
+          "lib/model/dio_helper.dart:16",
+          "lib/model/web_book.dart:140",
+          "lib/model/book_info.dart:67",
+          "lib/model/book_chapter_list.dart:249",
+          "lib/model/book_content.dart:596",
+          "test/model/source_redirect_chain_test.dart:24",
+          "test/model/analyze_url_response_url_test.dart:9",
+          "test/model/dio_response_uri_test.dart:5"
+        ],
+        "result": "真实QuickJS和回环HTTP专项断言见引用；修复前7项生产链均失败。最终专项/正常pre-push终态见build/task-tmp/source-http-20261121，不是Android设备差分、原生GUI或真人验收。"
+      }
     },
     {
       "id": "URL-031",

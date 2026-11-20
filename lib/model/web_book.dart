@@ -137,7 +137,7 @@ class WebBook {
       LogHelper.debug('[搜索] method: $method');
       LogHelper.debug('[搜索] body: $body');
 
-      var response = await _fetchUrl(
+      final fetched = await _fetchUrl(
         url: fullUrl,
         header: source.header,
         method: method,
@@ -153,10 +153,13 @@ class WebBook {
         concurrentRate: source.concurrentRate,
         retry: retry,
       );
+      var response = fetched?.body;
+      final responseUrl = fetched?.url ?? fullUrl;
       if (response != null) {
         response = await _applyBodyJs(
           bodyJs: bodyJs,
           response: response,
+          responseUrl: responseUrl,
           source: source,
           charset: charset ?? _sourceResponseCharset(source.charset),
           variables: {'key': keyword, 'page': page},
@@ -210,7 +213,7 @@ class WebBook {
 
       if (_isLoginRequiredResponse(
         source: source,
-        url: fullUrl,
+        url: responseUrl,
         body: response,
       )) {
         return [];
@@ -220,6 +223,7 @@ class WebBook {
         content: response,
         source: source,
         searchRule: searchRule,
+        pageUrl: responseUrl,
       );
       await onSourceVariablesStored?.call(parsedResults.sourceVariables);
       return parsedResults.books;
@@ -263,6 +267,7 @@ class WebBook {
   static Future<String> _applyBodyJs({
     required String? bodyJs,
     required String response,
+    required String responseUrl,
     required BookSource source,
     required String? charset,
     required Map<String, dynamic> variables,
@@ -278,6 +283,7 @@ class WebBook {
         final globals = <String, dynamic>{
           ...variables,
           'result': response,
+          'baseUrl': responseUrl,
           'source': _sourceToJsMap(source),
         };
         final result = runtime.evaluateWithContext(
@@ -286,7 +292,7 @@ class WebBook {
           onHttp: (request) {
             final normalized = _BodyJsHttpRequest.fromJsRequest(
               request,
-              baseUrl: _cleanBaseUrl(source.bookSourceUrl),
+              baseUrl: responseUrl,
             );
             if (normalized.url.isEmpty) return '';
             requestedHttp[normalized.cacheKey] = normalized;
@@ -328,7 +334,7 @@ class WebBook {
         concurrentRate: source.concurrentRate,
       );
       if (ajaxResponse != null) {
-        ajaxCache[request.cacheKey] = ajaxResponse;
+        ajaxCache[request.cacheKey] = ajaxResponse.body;
       }
     }
     if (ajaxCache.isNotEmpty) {
@@ -340,7 +346,7 @@ class WebBook {
     return transformed;
   }
 
-  static Future<String?> _fetchUrl({
+  static Future<({String body, String url})?> _fetchUrl({
     required String url,
     String? header,
     String method = 'GET',
@@ -378,7 +384,7 @@ class WebBook {
     );
   }
 
-  static Future<String?> _fetchUrlInner({
+  static Future<({String body, String url})?> _fetchUrlInner({
     required String url,
     String? header,
     String method = 'GET',
@@ -444,7 +450,8 @@ class WebBook {
 
         if (result.success && result.html != null) {
           LogHelper.info('WebView 加载成功');
-          return result.html;
+          // WebViewLoader currently exposes HTML only, not the final URL.
+          return (body: result.html!, url: url);
         }
 
         // 降级：WebView 失败，使用普通 HTTP
@@ -478,7 +485,8 @@ class WebBook {
       // 调试：打印HTTP响应详情
       LogHelper.debug('[HTTP] 请求URL: $url');
       LogHelper.debug('[HTTP] 状态码: ${response.statusCode}');
-      LogHelper.debug('[HTTP] 最终URL: ${response.realUri}');
+      final responseUrl = DioHelper.responseUri(response).toString();
+      LogHelper.debug('[HTTP] 最终URL: $responseUrl');
       if ((response.statusCode ?? 0) >= 400) {
         LogHelper.warning('[HTTP] 非成功状态码: ${response.statusCode} | $url');
       }
@@ -488,11 +496,12 @@ class WebBook {
         );
       }
 
-      return _decodeResponseData(
+      final decoded = _decodeResponseData(
         response.data,
         charset: charset,
         contentType: response.headers.value(Headers.contentTypeHeader),
       );
+      return decoded == null ? null : (body: decoded, url: responseUrl);
     } catch (e) {
       if (retry > 0) {
         LogHelper.debug('[HTTP] 重试剩余次数: $retry | $url');
@@ -723,10 +732,11 @@ class WebBook {
     required String content,
     required BookSource source,
     required SearchRule searchRule,
+    String? pageUrl,
   }) {
     final results = <SearchBook>[];
     var sourceVariables = <String, String>{};
-    final cleanBaseUrl = _cleanBaseUrl(source.bookSourceUrl);
+    final cleanBaseUrl = pageUrl ?? _cleanBaseUrl(source.bookSourceUrl);
     var sourceMap = _sourceToJsMap(source);
 
     void collectSourceVariables(AnalyzeRule rule) {
@@ -1121,7 +1131,7 @@ class WebBook {
 
       final logUrl = url.length > 200 ? '${url.substring(0, 200)}...' : url;
       LogHelper.debug('发现页请求: $logUrl');
-      var response = await _fetchUrl(
+      final fetched = await _fetchUrl(
         url: url,
         header: source.header,
         method: method,
@@ -1137,10 +1147,13 @@ class WebBook {
         sourceInfo: _sourceToJsMap(source),
         concurrentRate: source.concurrentRate,
       );
+      var response = fetched?.body;
+      final responseUrl = fetched?.url ?? url;
       if (response != null) {
         response = await _applyBodyJs(
           bodyJs: bodyJs,
           response: response,
+          responseUrl: responseUrl,
           source: source,
           charset: charset ?? _sourceResponseCharset(source.charset),
           variables: {'page': page},
@@ -1175,7 +1188,11 @@ class WebBook {
         }
       }
 
-      if (_isLoginRequiredResponse(source: source, url: url, body: response)) {
+      if (_isLoginRequiredResponse(
+        source: source,
+        url: responseUrl,
+        body: response,
+      )) {
         return [];
       }
 
@@ -1183,6 +1200,7 @@ class WebBook {
         content: response,
         source: source,
         exploreRule: exploreRule,
+        pageUrl: responseUrl,
       );
       await onSourceVariablesStored?.call(parsedResults.sourceVariables);
       return parsedResults.books;
@@ -1200,10 +1218,11 @@ class WebBook {
     required String content,
     required BookSource source,
     required ExploreRule exploreRule,
+    String? pageUrl,
   }) {
     final results = <SearchBook>[];
     var sourceVariables = <String, String>{};
-    final cleanBaseUrl = _cleanBaseUrl(source.bookSourceUrl);
+    final cleanBaseUrl = pageUrl ?? _cleanBaseUrl(source.bookSourceUrl);
     var sourceMap = _sourceToJsMap(source);
 
     void collectSourceVariables(AnalyzeRule rule) {

@@ -263,10 +263,15 @@ class BookChapterListService {
           LogHelper.warning('目录页面响应为空: $currentUrl');
           break;
         }
+        final responseUrl = analyzeUrl.responseUrl;
+        if (responseUrl != requestUrl && visitedUrls.contains(responseUrl)) {
+          break;
+        }
+        visitedUrls.add(responseUrl);
 
         if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
           source: effectiveSource,
-          url: requestUrl,
+          url: responseUrl,
           body: response,
           cookie: _cookieFromHeaders(analyzeUrl.headers),
         )) {
@@ -281,6 +286,7 @@ class BookChapterListService {
           book: book,
           tocRule: tocRule,
           pageUrl: requestUrl,
+          redirectUrl: responseUrl,
           bookVariables: preUpdateVariables,
         );
 
@@ -298,6 +304,7 @@ class BookChapterListService {
           content: response,
           tocRule: tocRule,
           baseUrl: requestUrl,
+          redirectUrl: responseUrl,
           source: effectiveSource,
           book: book,
           bookVariables: preUpdateVariables,
@@ -572,6 +579,7 @@ class BookChapterListService {
     required Book book,
     required TocRule tocRule,
     required String pageUrl,
+    String? redirectUrl,
     Map<String, String> bookVariables = const {},
   }) {
     var chapters = <BookChapter>[];
@@ -587,8 +595,10 @@ class BookChapterListService {
 
       final rule = AnalyzeRule(
         baseUrl: pageUrl.isNotEmpty ? pageUrl : book.bookUrl,
+        redirectUrl: redirectUrl,
       );
-      final listBaseUrl = pageUrl.isNotEmpty ? pageUrl : book.bookUrl;
+      final originalBaseUrl = pageUrl.isNotEmpty ? pageUrl : book.bookUrl;
+      final listBaseUrl = redirectUrl ?? originalBaseUrl;
       rule.setContent(content);
       rule.setBook(_bookToJsMap(book, extraVariables: bookVariables));
       rule.setSource(_sourceToJsMap(source));
@@ -649,7 +659,10 @@ class BookChapterListService {
               );
             }
           } else {
-            final chapterRule = AnalyzeRule(baseUrl: listBaseUrl);
+            final chapterRule = AnalyzeRule(
+              baseUrl: originalBaseUrl,
+              redirectUrl: redirectUrl,
+            );
             chapterRule.setContent(chapterElement);
             chapterRule.setBook(
               _bookToJsMap(book, extraVariables: bookVariables),
@@ -881,6 +894,7 @@ class BookChapterListService {
     required String content,
     required TocRule tocRule,
     required String baseUrl,
+    String? redirectUrl,
     required BookSource source,
     required Book book,
     Map<String, String> bookVariables = const {},
@@ -902,6 +916,7 @@ class BookChapterListService {
           content: content,
           jsRule: nextTocUrlRule,
           baseUrl: baseUrl,
+          redirectUrl: redirectUrl,
           source: source,
           book: book,
           bookVariables: bookVariables,
@@ -913,12 +928,12 @@ class BookChapterListService {
         return _getNextTocUrlFromArray(
           content: content,
           arrayRule: nextTocUrlRule,
-          baseUrl: baseUrl,
+          baseUrl: redirectUrl ?? baseUrl,
         );
       }
 
       // 单 URL 规则
-      final rule = AnalyzeRule(baseUrl: baseUrl);
+      final rule = AnalyzeRule(baseUrl: baseUrl, redirectUrl: redirectUrl);
       rule.setContent(content);
       rule.setSource(_sourceToJsMap(source));
       rule.setBook(_bookToJsMap(book, extraVariables: bookVariables));
@@ -930,7 +945,7 @@ class BookChapterListService {
         return '';
       }
 
-      final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
+      final absoluteUrl = _getAbsoluteUrl(nextUrl, redirectUrl ?? baseUrl);
       LogHelper.debug('下一页目录URL: $absoluteUrl');
 
       return absoluteUrl;
@@ -947,12 +962,13 @@ class BookChapterListService {
     required String content,
     required String jsRule,
     required String baseUrl,
+    String? redirectUrl,
     required BookSource source,
     required Book book,
     Map<String, String> bookVariables = const {},
   }) {
     try {
-      final rule = AnalyzeRule(baseUrl: baseUrl);
+      final rule = AnalyzeRule(baseUrl: baseUrl, redirectUrl: redirectUrl);
       rule.setContent(content);
       rule.setSource(_sourceToJsMap(source));
       rule.setBook(_bookToJsMap(book, extraVariables: bookVariables));
@@ -966,7 +982,7 @@ class BookChapterListService {
       }
 
       LogHelper.debug('JS 返回下一页URL: $result');
-      return _getAbsoluteUrl(result, baseUrl);
+      return _getAbsoluteUrl(result, redirectUrl ?? baseUrl);
     } on SourceJsLibraryException {
       rethrow;
     } catch (e) {

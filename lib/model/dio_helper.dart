@@ -11,6 +11,16 @@ class DioHelper {
   static const Duration defaultReceiveTimeout = Duration(seconds: 30);
   static const Duration defaultSendTimeout = Duration(seconds: 10);
 
+  /// Dio's realUri is the last Location verbatim. Dart IO can retain relative
+  /// locations, so resolve the existing redirect chain without another fetch.
+  static Uri responseUri(Response response) {
+    var uri = response.requestOptions.uri;
+    for (final redirect in response.redirects) {
+      uri = uri.resolveUri(redirect.location);
+    }
+    return uri;
+  }
+
   /// 请求频率控制：按主机串行放行，同一主机相邻请求间隔 ≥[_minIntervalMs]，
   /// 首个请求立即放行；不同主机互不影响。
   ///
@@ -105,7 +115,8 @@ class DioHelper {
     final setCookies = response.headers['set-cookie'];
     if (setCookies == null || setCookies.isEmpty) return;
 
-    final url = response.realUri.toString();
+    final uri = responseUri(response);
+    final url = uri.toString();
     final cookies = _parseCookieHeader(SourceCookieStore.cookieForUrl(url));
     for (final header in setCookies) {
       final cookie = _parseSetCookie(header);
@@ -122,7 +133,7 @@ class DioHelper {
         .map((entry) => '${entry.key.trim()}=${entry.value.trim()}')
         .join('; ');
     if (cookieString.isNotEmpty) {
-      SourceCookieStore.save(response.realUri.host, cookieString);
+      SourceCookieStore.save(uri.host, cookieString);
     }
   }
 

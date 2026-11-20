@@ -76,6 +76,7 @@ class _PutRuleExtraction {
 class AnalyzeRule {
   dynamic _content;
   String? _baseUrl;
+  String? _redirectUrl;
   bool _isJson = false;
   final Map<String, String> _variables = {};
   final Map<String, String> _storedVariables = {};
@@ -90,7 +91,19 @@ class AnalyzeRule {
   final Map<String, List<SourceRule>> _ruleCache = {};
 
   // ignore: prefer_initializing_formals
-  AnalyzeRule({String? baseUrl}) : _baseUrl = baseUrl;
+  AnalyzeRule({String? baseUrl, String? redirectUrl}) : _baseUrl = baseUrl {
+    if (redirectUrl != null) setRedirectUrl(redirectUrl);
+  }
+
+  /// Keep the script's original base separate from the page that supplied
+  /// relative links. A data payload or invalid URL must not replace that page.
+  AnalyzeRule setRedirectUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri != null && UrlUtils.isHttpUrl(url) && uri.host.isNotEmpty) {
+      _redirectUrl = url;
+    }
+    return this;
+  }
 
   AnalyzeRule setContent(dynamic content, {String? baseUrl}) {
     _content = content;
@@ -209,7 +222,9 @@ class AnalyzeRule {
           continue;
         }
 
-        if (isUrl && _baseUrl != null && resultStr.isNotEmpty) {
+        if (isUrl &&
+            (_redirectUrl ?? _baseUrl) != null &&
+            resultStr.isNotEmpty) {
           return _getAbsoluteUrl(resultStr);
         }
         return resultStr;
@@ -908,7 +923,10 @@ class AnalyzeRule {
     var bridgeBaseUrl = initialBaseUrl ?? _baseUrl;
 
     AnalyzeRule bridgeRule() {
-      final rule = AnalyzeRule(baseUrl: bridgeBaseUrl);
+      final rule = AnalyzeRule(
+        baseUrl: bridgeBaseUrl,
+        redirectUrl: _redirectUrl,
+      );
       rule.setContent(bridgeContent);
       rule.setBook(_bookInfo);
       rule.setChapter(_chapterInfo);
@@ -1480,8 +1498,9 @@ class AnalyzeRule {
   }
 
   String _getAbsoluteUrl(String url) {
-    if (_baseUrl == null) return url;
-    return UrlUtils.absolute(url, _baseUrl!);
+    final linkBase = _redirectUrl ?? _baseUrl;
+    if (linkBase == null) return url;
+    return UrlUtils.absolute(url, linkBase);
   }
 
   List<SourceRule> _splitSourceRule(String ruleStr) {

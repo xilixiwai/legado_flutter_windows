@@ -82,7 +82,7 @@ class BookInfoService {
       }
       if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
         source: source,
-        url: fetched.url,
+        url: fetched.redirectUrl,
         body: response,
       )) {
         LogHelper.bookInfoFetchFailed(bookUrl, 'loginCheckJs returned false');
@@ -110,6 +110,7 @@ class BookInfoService {
         source: source,
         bookUrl: bookUrl,
         pageUrl: fetched.url,
+        redirectUrl: fetched.redirectUrl,
         bookInfoRule: bookInfoRule,
         seedBook: seedBook,
       );
@@ -384,7 +385,7 @@ class BookInfoService {
     return true;
   }
 
-  static Future<({String? body, String url})> _fetchUrl({
+  static Future<({String? body, String url, String redirectUrl})> _fetchUrl({
     required String url,
     String? header,
     String? charset,
@@ -411,7 +412,8 @@ class BookInfoService {
     );
   }
 
-  static Future<({String? body, String url})> _fetchUrlInner({
+  static Future<({String? body, String url, String redirectUrl})>
+  _fetchUrlInner({
     required String url,
     String? header,
     String? charset,
@@ -449,11 +451,12 @@ class BookInfoService {
         sourceKey: sourceKey,
       );
       request.charset ??= _sourceResponseCharset(charset);
-      return (body: await request.request(), url: request.url);
+      final body = await request.request();
+      return (body: body, url: request.url, redirectUrl: request.responseUrl);
     } catch (e, stackTrace) {
       LogHelper.networkError(url, e);
       LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
-      return (body: null, url: url);
+      return (body: null, url: url, redirectUrl: url);
     }
   }
 
@@ -609,13 +612,18 @@ class BookInfoService {
     required String bookUrl,
     required BookInfoRule bookInfoRule,
     String? pageUrl,
+    String? redirectUrl,
     SearchBook? seedBook,
   }) {
     try {
       LogHelper.debug('开始解析书籍信息，内容长度: ${content.length}');
 
       final effectivePageUrl = pageUrl ?? bookUrl;
-      final rule = AnalyzeRule(baseUrl: effectivePageUrl);
+      final linkBaseUrl = redirectUrl ?? effectivePageUrl;
+      final rule = AnalyzeRule(
+        baseUrl: effectivePageUrl,
+        redirectUrl: redirectUrl,
+      );
       rule.setContent(content);
       if (seedBook != null) {
         rule.setBook(_searchBookToJsMap(seedBook));
@@ -667,11 +675,8 @@ class BookInfoService {
 
       // 补全相对 URL。部分阅读源用 "0" 表示目录仍在详情页自身，不能拼成 /0。
       final normalizedTocUrl = tocUrl.trim() == '0' ? '' : tocUrl;
-      final absoluteTocUrl = UrlUtils.absolute(
-        normalizedTocUrl,
-        effectivePageUrl,
-      );
-      final absoluteCoverUrl = UrlUtils.absolute(coverUrl, effectivePageUrl);
+      final absoluteTocUrl = UrlUtils.absolute(normalizedTocUrl, linkBaseUrl);
+      final absoluteCoverUrl = UrlUtils.absolute(coverUrl, linkBaseUrl);
 
       // 将额外变量序列化为 JSON 存入 variable 字段
       final variableStr = extraVariables.isNotEmpty

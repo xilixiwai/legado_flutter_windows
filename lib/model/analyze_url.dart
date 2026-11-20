@@ -45,6 +45,11 @@ class AnalyzeUrl {
   String? webJs;
   int webViewDelayTime = 0;
   String? proxy;
+  String? _responseUrl;
+
+  /// Address of this request's HTTP response, falling back to the request URL
+  /// for failures and WebView paths that do not expose a final address.
+  String get responseUrl => _responseUrl ?? url;
 
   AnalyzeUrl({
     required this.rawUrl,
@@ -151,6 +156,7 @@ class AnalyzeUrl {
 
   /// 执行请求，返回响应字符串
   Future<String?> request() async {
+    _responseUrl = null;
     if (!UrlUtils.isHttpUrl(url)) {
       LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
       return null;
@@ -162,6 +168,7 @@ class AnalyzeUrl {
     final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {
+      _responseUrl = null;
       try {
         final options = Options(
           headers: headers,
@@ -176,6 +183,7 @@ class AnalyzeUrl {
           data: method == RequestMethod.POST ? body : null,
           options: options.copyWith(method: method.name),
         );
+        _responseUrl = DioHelper.responseUri(response).toString();
 
         if (type != null) {
           final bytes = response.data as List<int>? ?? const <int>[];
@@ -194,8 +202,9 @@ class AnalyzeUrl {
           '响应: statusCode=${response.statusCode}, 长度=${responseStr.length}',
           tag: 'Network',
         );
-        return _applyBodyJs(responseStr, response.realUri.toString());
+        return _applyBodyJs(responseStr, responseUrl);
       } catch (e) {
+        _responseUrl = null;
         LogHelper.networkError(url, e);
         if (i < retry) {
           LogHelper.debug('[AnalyzeUrl] 重试 ${i + 1}/$retry');
@@ -210,6 +219,7 @@ class AnalyzeUrl {
 
   /// 执行请求，返回 Response 对象
   Future<Response?> requestResponse() async {
+    _responseUrl = null;
     if (!UrlUtils.isHttpUrl(url)) {
       LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 请求: $url');
       return null;
@@ -221,6 +231,7 @@ class AnalyzeUrl {
     final dio = DioHelper.create(proxy: proxy);
 
     for (int i = 0; i <= retry; i++) {
+      _responseUrl = null;
       try {
         final options = Options(
           headers: headers,
@@ -228,12 +239,15 @@ class AnalyzeUrl {
         );
 
         LogHelper.networkRequest(method.name, url);
-        return await dio.request(
+        final response = await dio.request(
           url,
           data: method == RequestMethod.POST ? body : null,
           options: options.copyWith(method: method.name),
         );
+        _responseUrl = DioHelper.responseUri(response).toString();
+        return response;
       } catch (e) {
+        _responseUrl = null;
         LogHelper.networkError(url, e);
         if (i < retry) {
           LogHelper.debug('[AnalyzeUrl] 重试 ${i + 1}/$retry');

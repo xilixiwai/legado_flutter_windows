@@ -610,13 +610,19 @@ class BookContentService {
           Logger.warning('内容页面响应为空: $currentUrl', tag: 'Network');
           break;
         }
+        final responseUrl = currentAnalyzeUrl.responseUrl;
+        if (responseUrl != currentAnalyzeUrl.url &&
+            visitedUrls.contains(responseUrl)) {
+          break;
+        }
+        visitedUrls.add(responseUrl);
 
         final debugHtmlFile = await _saveDebugHtml(
           sourceName: effectiveSource.bookSourceName,
           bookName: book.name,
           chapterTitle: chapter.title,
           requestUrl: currentUrl,
-          resolvedUrl: currentAnalyzeUrl.url,
+          resolvedUrl: responseUrl,
           pageIndex: pageCount,
           hasCookie: _hasCookieHeader(currentAnalyzeUrl.headers),
           usedWebView: currentAnalyzeUrl.useWebView,
@@ -627,7 +633,7 @@ class BookContentService {
         }
         if (_isLoginRequiredResponse(
           source: effectiveSource,
-          url: currentAnalyzeUrl.url,
+          url: responseUrl,
           body: response,
           headers: currentAnalyzeUrl.headers,
         )) {
@@ -646,6 +652,7 @@ class BookContentService {
             content: response,
             contentRule: contentRule,
             baseUrl: currentAnalyzeUrl.url,
+            redirectUrl: responseUrl,
             bookMap: bookMap,
             chapterMap: chapterMap,
             sourceMap: sourceMap,
@@ -665,7 +672,7 @@ class BookContentService {
         final sourceRegexMatches = _extractSourceRegexMatches(
           content: response,
           sourceRegex: contentRule.sourceRegex,
-          baseUrl: currentAnalyzeUrl.url,
+          baseUrl: responseUrl,
         );
         if (sourceRegexMatches.isNotEmpty) {
           final sourceContent = _formatSourceRegexContent(sourceRegexMatches);
@@ -682,6 +689,7 @@ class BookContentService {
           content: response,
           contentRule: contentRule,
           baseUrl: currentAnalyzeUrl.url,
+          redirectUrl: responseUrl,
           bookMap: bookMap,
           chapterMap: chapterMap,
           sourceMap: sourceMap,
@@ -703,6 +711,7 @@ class BookContentService {
           content: response,
           contentRule: contentRule,
           baseUrl: currentAnalyzeUrl.url,
+          redirectUrl: responseUrl,
           nextChapterUrl: nextChapterUrl,
           bookMap: bookMap,
           chapterMap: chapterMap,
@@ -765,12 +774,14 @@ class BookContentService {
                 plainAttempt: nextAnalyzeUrl.request,
               );
               if (extraResponse != null) {
+                final extraResponseUrl = nextAnalyzeUrl.responseUrl;
+                if (!visitedUrls.add(extraResponseUrl)) continue;
                 final debugHtmlFile = await _saveDebugHtml(
                   sourceName: effectiveSource.bookSourceName,
                   bookName: book.name,
                   chapterTitle: chapter.title,
                   requestUrl: url,
-                  resolvedUrl: nextAnalyzeUrl.url,
+                  resolvedUrl: extraResponseUrl,
                   pageIndex: pageCount,
                   hasCookie: _hasCookieHeader(nextAnalyzeUrl.headers),
                   usedWebView: nextAnalyzeUrl.useWebView,
@@ -781,7 +792,7 @@ class BookContentService {
                 }
                 if (_isLoginRequiredResponse(
                   source: effectiveSource,
-                  url: nextAnalyzeUrl.url,
+                  url: extraResponseUrl,
                   body: extraResponse,
                   headers: nextAnalyzeUrl.headers,
                 )) {
@@ -792,6 +803,7 @@ class BookContentService {
                   content: extraResponse,
                   contentRule: contentRule,
                   baseUrl: nextAnalyzeUrl.url,
+                  redirectUrl: extraResponseUrl,
                   bookMap: bookMap,
                   chapterMap: chapterMap,
                   sourceMap: sourceMap,
@@ -1283,6 +1295,7 @@ class BookContentService {
     required String content,
     required ContentRule contentRule,
     required String baseUrl,
+    String? redirectUrl,
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
     Map<String, String>? sourceMap,
@@ -1292,7 +1305,7 @@ class BookContentService {
       return '';
     }
     try {
-      final rule = AnalyzeRule(baseUrl: baseUrl);
+      final rule = AnalyzeRule(baseUrl: baseUrl, redirectUrl: redirectUrl);
       rule.setContent(content);
       if (bookMap != null) rule.setBook(bookMap);
       if (chapterMap != null) rule.setChapter(chapterMap);
@@ -1386,12 +1399,13 @@ class BookContentService {
     required String content,
     required ContentRule contentRule,
     required String baseUrl,
+    String? redirectUrl,
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
     Map<String, String>? sourceMap,
   }) {
     try {
-      final rule = AnalyzeRule(baseUrl: baseUrl);
+      final rule = AnalyzeRule(baseUrl: baseUrl, redirectUrl: redirectUrl);
       rule.setContent(content);
 
       // 注入 book/chapter 对象供 JS 规则使用
@@ -1487,6 +1501,7 @@ class BookContentService {
     required String content,
     required ContentRule contentRule,
     required String baseUrl,
+    String? redirectUrl,
     String? nextChapterUrl,
     Map<String, String>? bookMap,
     Map<String, String>? chapterMap,
@@ -1498,9 +1513,10 @@ class BookContentService {
     }
 
     final ruleStr = contentRule.nextContentUrl!;
+    final linkBaseUrl = redirectUrl ?? baseUrl;
 
     try {
-      final rule = AnalyzeRule(baseUrl: baseUrl);
+      final rule = AnalyzeRule(baseUrl: baseUrl, redirectUrl: redirectUrl);
       rule.setContent(content);
 
       // 检查是否为 JSON 数组格式
@@ -1510,11 +1526,13 @@ class BookContentService {
             (json.decode(ruleStr) as List<dynamic>)
                 .map((e) => e.toString())
                 .where((u) => u.isNotEmpty)
-                .map((u) => _getAbsoluteUrl(u, baseUrl))
-                .where((u) => !_isSameContentUrl(u, nextChapterUrl, baseUrl))
+                .map((u) => _getAbsoluteUrl(u, linkBaseUrl))
+                .where(
+                  (u) => !_isSameContentUrl(u, nextChapterUrl, linkBaseUrl),
+                )
                 .toList(),
             content,
-            baseUrl,
+            linkBaseUrl,
           );
           return _NextContentUrls(urls: urls);
         } catch (e) {
@@ -1528,7 +1546,7 @@ class BookContentService {
       if (sourceMap != null) rule.setSource(sourceMap);
       var listUrls = _normalizeNextContentUrls(
         rule.getStringList(ruleStr),
-        baseUrl,
+        linkBaseUrl,
         content: content,
         nextChapterUrl: nextChapterUrl,
       );
@@ -1536,7 +1554,7 @@ class BookContentService {
       if (inlineJsIndex > 0) {
         final selectorUrls = _normalizeNextContentUrls(
           rule.getStringList(ruleStr.substring(0, inlineJsIndex)),
-          baseUrl,
+          linkBaseUrl,
           content: content,
           nextChapterUrl: nextChapterUrl,
         );
@@ -1573,10 +1591,10 @@ class BookContentService {
         return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
       }
 
-      final absoluteUrl = _getAbsoluteUrl(nextUrl, baseUrl);
-      if (absoluteUrl == baseUrl ||
-          _isSameContentUrl(absoluteUrl, nextChapterUrl, baseUrl) ||
-          _isLikelyNextChapterLink(content, absoluteUrl, baseUrl)) {
+      final absoluteUrl = _getAbsoluteUrl(nextUrl, linkBaseUrl);
+      if (absoluteUrl == linkBaseUrl ||
+          _isSameContentUrl(absoluteUrl, nextChapterUrl, linkBaseUrl) ||
+          _isLikelyNextChapterLink(content, absoluteUrl, linkBaseUrl)) {
         return _NextContentUrls(sourceVariables: rule.storedSourceVariables);
       }
       return _NextContentUrls(
@@ -2053,11 +2071,12 @@ class BookContentService {
         Logger.warning('漫画页面响应为空: ${analyzeUrl.url}', tag: 'Network');
         return [];
       }
+      final responseUrl = analyzeUrl.responseUrl;
 
       // 使用内容规则提取内容（保留 HTML）
       if (_isLoginRequiredResponse(
         source: source,
-        url: analyzeUrl.url,
+        url: responseUrl,
         body: response,
         headers: analyzeUrl.headers,
       )) {
@@ -2068,9 +2087,9 @@ class BookContentService {
         _extractSourceRegexMatches(
           content: response,
           sourceRegex: contentRule.sourceRegex,
-          baseUrl: analyzeUrl.url,
+          baseUrl: responseUrl,
         ),
-        analyzeUrl.url,
+        responseUrl,
       );
       if (sourceRegexImageUrls.isNotEmpty) {
         if (cacheDao != null) {
@@ -2091,7 +2110,10 @@ class BookContentService {
         return sourceRegexImageUrls;
       }
 
-      final rule = AnalyzeRule(baseUrl: analyzeUrl.url);
+      final rule = AnalyzeRule(
+        baseUrl: analyzeUrl.url,
+        redirectUrl: responseUrl,
+      );
       rule.setContent(response);
 
       // 注入 book/chapter 对象供 JS 规则使用
@@ -2111,9 +2133,9 @@ class BookContentService {
         _extractSourceRegexMatches(
           content: htmlContent,
           sourceRegex: contentRule.sourceRegex,
-          baseUrl: analyzeUrl.url,
+          baseUrl: responseUrl,
         ),
-        analyzeUrl.url,
+        responseUrl,
       );
       if (htmlSourceRegexImageUrls.isNotEmpty) {
         if (cacheDao != null) {
@@ -2137,7 +2159,7 @@ class BookContentService {
       // 提取图片 URL
       final imageUrls = ImageUrlExtractor.extractFromHtml(
         htmlContent,
-        analyzeUrl.url,
+        responseUrl,
       );
 
       if (cacheDao != null && imageUrls.isNotEmpty) {

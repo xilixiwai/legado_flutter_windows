@@ -21,7 +21,7 @@
 
 ## 进行中
 
-**Android 书源规则语义复核与补齐（2026-11-20，1.0.110+206，验证收尾）**：用户已确认205去读书发现可用，授权系统核对已提供Android源码并补齐桌面规则。本轮新增62项回归，相关专项372项通过、严格分析0问题；正常main.dart Release已构建并同步原BAT目标，仅EXE/app.so变化。当前待普通pre-push最终门禁与远端确认，结果存build/task-tmp/android-rule-parity-20261120/push-result.json；不得提前称全量/推送通过。若仍因上轮未改EPUB测试受阻，不修无关模块、不跳门禁、不无限重跑；保留本地提交并如实报告。新版未执行GUI或真人验收，不沿用205验收结论；当前覆盖与未完整对齐项见source_compatibility_matrix.md。主区原有改动及109个未跟踪文件、BAT/dist/数据库/偏好保护通过，不引入用户书源改动。此次结束后等待用户验收，不继续扩UI或EPUB任务。
+**Android 书源规则语义复核与补齐（2026-11-20，1.0.110+206，等待用户验收）**：用户已确认205去读书发现可用。本轮产品提交3db07ce2，新增62项回归，相关专项372项通过、定点及lib严格分析0问题；正常pre-push全量门禁也已通过（121s），未修改上轮EPUB测试或跳过门禁。Release已同步原BAT目标，仅EXE/app.so变化，新版GUI/真人验收未执行，不沿用205结论。首次推送在门禁期间被Gitee关闭SSH（exit141），远端仍6813e54b；拟仅在一次命令中启用SSH keepalive再正常推送，不改全局SSH配置，不绕过钩子。**最终Git闭环以build/task-tmp/android-rule-parity-20261120/push-final-result.json的实际远端ref为准；未相等就是尚未推送成功**。当前覆盖与边界见source_compatibility_matrix.md。主区既有改动及109个未跟踪文件、BAT/dist/数据库/偏好保护通过，不改用户源。结束后等待验收，不继续UI或EPUB任务。
 
 **去读书发现页显示修复（2026-11-20，1.0.109+205）本地验证包就绪、推送受阻**：用户明确本轮只解决发现页，不处理手机端也失败的详情/目录。实际原始书源 HTTP 成功、41778 字符、58 行，但 CSS 缺 `nth-of-type` 且孤立 tr 再解析会丢 td，导致 0 条有效记录；两处已修复、8 项新增回归及发现链路专项共234项通过，真实在线两分类/第2页有返回。正常入口 Release 已备份并同步原 BAT 目标；启动后实际日志确认发现57条记录（不等于57本正确书籍：原规则还会选中筛选链接/章节，但不在本轮改规则）。窗口状态变化后停止GUI输入，不宣称列表画面或真人验收已完成。最终严格lib分析通过，两次全量均在同一项未修改的EPUB测试失败（各1669通过/22跳过/1失败），精确单项复核通过；普通push被门禁拦截，未绕过、未推送。保留本地提交与运行包供复测，不扩展修复EPUB；后续远端闭环须先解决/获准处理门禁问题，不将本轮表述为完整交付。
 
@@ -709,6 +709,7 @@ void dispose() {
 - **验证/审查**：7份新增测试共62项，相关analyzer/发现/详情/目录正文/请求头/变量及版本专项372通过、0skip，18文件定点严格分析0问题，编码扫描/diff检查通过。各组保留修复前失败日志；二次审查额外发现无guard依赖POST会先提交空token、普通Error被当正文，新增3项先失败后修复，首miss暂停与局部complete/error封套使POST仅一次且真实token，错误保留原响应、合法Error:正文不误判；7项bodyJs回归通过。最终严格lib分析和全量仅交正常pre-push执行，终态见同目录push.log/push-result.json；不另刷全量，不绕过门禁。本轮不改上轮EPUB门禁测试。
 - **构建/入口/保护**：正常lib/main.dart Release成功，Flutter92.8s/命令95.401s，源码两处与源/目标EXE File/ProductVersion均1.0.110+206。先备份原205完整32文件/47,804,301B到主根backups/release-1.0.109-205-before-rule-parity-20261120并逐hash确认，仅同步legado_windows.exe和data/app.so，新包32文件全hash匹配。未启动GUI，原BAT和正式dist不变。主区HEAD/status/binary diff及109个未跟踪文件hash一致；本轮5项BAT/dist/公共私密DB/偏好保护全同。不修改用户缓存、书籍或数据库；不据此假称双端真实源全验收。
 - **证据/效率**：证据build/task-tmp/android-rule-parity-20261120，包括opening、各组before/after、combined-new、targeted-final、analysis-final、build、release-version、sync、protection-final及space-final。统一专项21.671s、分析4.542s；早期Flutter SDK锁的沙箱启动空转已限时中止并记录，提权后统一验证，未把空日志当通过。调查/编码累计未完整计时，写未知。截图0、无Bundle/仓库副本；空间4,450,860,224→4,459,099,680B（约4.459GB，含旧运行包备份）在5GB内，最终Git门禁后的字节数再保存space-final。下一步由用户原BAT验收206；本轮不顺带继续其他开发。
+- **Git门禁与网络记录**：产品提交3db07ce262e17e83cc30c88f6bea80d1e9e1cef2（25个显式白名单文件），首次正常push的lib严格分析和全量均通过，hook121s/命令121.659s；成功钩子不保留内部全量详细计数，因此只报告“全量通过”，不由历史数字推算。门禁期间Gitee关闭SSH，git退出141，ls-remote仍6813e54b，见push.log/push-result.json。此次只读核验无产品失败，不再修改产品代码；仅为解决连接在长检查期间断开，单次命令加ServerAliveInterval=15/ServerAliveCountMax=3再正常push（固定钩子仍会重复门禁，此次是传输修复，不是重复刷测试到绿）。本段纯文档收尾不递增版本；最终结果存push-final.log/push-final-result.json，若仍失败停止并报告，不能宣称远端已更新。
 
 ### 2026-11-20 · 1.0.109+205 · 去读书发现页 CSS 与表格片段兼容
 

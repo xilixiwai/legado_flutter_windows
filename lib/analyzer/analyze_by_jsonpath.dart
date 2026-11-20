@@ -239,8 +239,7 @@ class AnalyzeByJSonPath {
         } catch (_) {}
       }
 
-      if (matches.isEmpty) return '';
-      return matches.map((m) => m.value?.toString() ?? '').join('\n');
+      return _stringValues(matches, path).join('\n');
     } catch (e) {
       return '';
     }
@@ -252,6 +251,7 @@ class AnalyzeByJSonPath {
       LogHelper.debug('[JSONPath] _readValues 数据类型: ${_data.runtimeType}');
 
       final jsonPath = JsonPath(path);
+      var effectivePath = path;
 
       // 尝试直接读取已解析的数据
       Iterable<JsonPathMatch> matches = [];
@@ -286,6 +286,7 @@ class AnalyzeByJSonPath {
           try {
             final newJsonPath = JsonPath(detectedPath);
             matches = newJsonPath.read(_queryRoot(detectedPath));
+            effectivePath = detectedPath;
             LogHelper.debug('[JSONPath] 自动检测匹配数量: ${matches.length}');
           } catch (e) {
             LogHelper.debug('[JSONPath] 自动检测解析失败: $e');
@@ -301,6 +302,7 @@ class AnalyzeByJSonPath {
           try {
             final aliasJsonPath = JsonPath(aliasPath);
             matches = aliasJsonPath.read(_queryRoot(aliasPath));
+            effectivePath = aliasPath;
             LogHelper.debug('[JSONPath] 别名匹配数量: ${matches.length}');
           } catch (e) {
             LogHelper.debug('[JSONPath] 别名解析失败: $e');
@@ -319,11 +321,63 @@ class AnalyzeByJSonPath {
         }
       }
 
-      return matches.map((m) => m.value?.toString() ?? '').toList();
+      return _stringValues(matches, effectivePath);
     } catch (e) {
       LogHelper.debug('[JSONPath] 解析失败: $path, 错误: $e');
       return [];
     }
+  }
+
+  /// Jayway returns a selected array directly for a definite path, but a
+  /// result-list wrapper for wildcard/filter/recursive paths. A single match
+  /// alone cannot distinguish those cases: `$..names` must keep nested arrays.
+  static List<String> _stringValues(
+    Iterable<JsonPathMatch> matches,
+    String path,
+  ) {
+    final values = matches.map((match) => match.value).toList();
+    // Android's ctx.read<Any> rejects a direct null; its catch returns empty.
+    // Null inside a selected List is instead stringified per item as "null".
+    if (_isDefinitePath(path) && values.length == 1 && values.single == null) {
+      return [];
+    }
+    final Iterable<dynamic> entries =
+        _isDefinitePath(path) && values.length == 1 && values.single is List
+        ? values.single as List
+        : values;
+    return entries.map((value) {
+      // json-smart arrays/maps stringify as JSON, not Dart's [A, B]/{key: A}.
+      if (value is List || value is Map) return jsonEncode(value);
+      return value.toString();
+    }).toList();
+  }
+
+  static bool _isDefinitePath(String path) {
+    String? quote;
+    var escaped = false;
+    for (var i = 0; i < path.length; i++) {
+      final char = path[i];
+      if (quote != null) {
+        if (escaped) {
+          escaped = false;
+        } else if (char == r'\') {
+          escaped = true;
+        } else if (char == quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (char == '"' || char == "'") {
+        quote = char;
+      } else if (char == '*' ||
+          char == '?' ||
+          char == ',' ||
+          char == ':' ||
+          (char == '.' && i + 1 < path.length && path[i + 1] == '.')) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// 自动检测路径（当配置的路径不存在时）

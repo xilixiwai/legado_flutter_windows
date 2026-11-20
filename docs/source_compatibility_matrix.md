@@ -1,8 +1,18 @@
 # 书源兼容能力矩阵
 
-> **最近一次语义复核：2026-11-20，1.0.110+206。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态统一更新本页，旧审计保留历史事实。
+> **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-## 本次复核依据与已补齐项
+> **最近一次语义复核：2026-11-21，1.0.111+207。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 207轮能力盘点与实际补缺
+
+- **PARSE-003/006/009/015/022/024/138**：补直接 `$[`、绝对XPath文档根查询并保留既有 `./`、`.` 上下文；多段JS/混合选择器按阶段执行并保留可JSON序列化值；JS内逻辑运算不再当选择器组合符；模板单次求值后继续替换/非空URL补全/后续JS，整段变量不再当CSS。
+- **JSONPath取值**：确定路径数组逐项、嵌套Map/List用JSON；非确定路径单命中数组保留嵌套。Kotlin/Jayway探针分别确认直接null为空、数组内null字符串化，未把错误测试预期当产品缺陷。union、属性名及其他方言仍为partial。
+- **RSS-020**：Android `ruleNextPage` 导入接通内存DAO与回环HTTP分页，保留桌面字段优先、旧别名回退与显式空串关闭。相关334项通过；最后XPath/管线改动另由57项定点回归覆盖（有重叠），不叠加当独立测试数。
+- 全表仅006和RSS-020限定语义升为有回归证据；其余本轮受影响项仍列partial。jsLib方案已保存在JSON `implementationPlans`：先证明作用域隔离/只初始化一次，再接内嵌或顺序远程库、编辑失效和各业务入口，不做每次prepend的伪支持。
+- 结构门禁 `python scripts/check_source_rule_inventory.py` 核对ID、声明索引和新证据行范围；不代替行为测试。固定Android源码及本机依赖探针不是Android设备差分；本轮未联网导入用户源、未做GUI验收。
+
+## 206轮复核依据与已补齐项（历史）
 
 只读对照项目外归档 `2026-11-13/history/docs/reference-sources/` 下的 `legado-jingshiro`（`ae1c1622a9c7986f1877cb95725de2ed3a345f65`）和 `legado-with-MD3`（`f5c45b7f7101e339b7740b50d11eb62577523c19`）。依据是 `AnalyzeRule/AnalyzeByJSoup/AnalyzeByJSonPath/AnalyzeUrl` 及 `JsExtensions/JsEncodeUtils` 的具体行为，Windows侧使用既有解析器、QuickJS、回环HTTP和生产发现/详情解析链验证；**没有运行Android实机差分，不能把固定源码预期称为双端实测**。未直接移植其代码、未新增依赖。
 
@@ -21,7 +31,8 @@
 
 ## 尚未完整对齐及未实测边界
 
-- **规则阶段**：DOM支持的 `@webjs:`、多段 `<js>…</js>` 分阶段切换、字面模板最终URL绝对化/替换尚未逐项完成；JSoup扩展伪类没有完整差分覆盖，XPath孤立表格/XML/混合属性元素union、正则默认dotAll与Android仍有差异。不能因同名解析器已存在而标成全兼容。
+- **规则阶段**：DOM支持的 `@webjs:` 仍缺；多段JS已补可JSON序列化阶段值，但不能保留Rhino/DOM/函数身份。模板的替换/非空URL/续段已测，统一HTML解码、空URL/重定向及列表模板换行仍未全部对齐。JSoup扩展伪类没有完整差分覆盖，XPath孤立表格/XML/混合属性元素union、无点相对语法、正则默认dotAll仍有差异。不能因同名解析器已存在而标成全兼容。
+- **执行环境**：`jsLib`只有字段存取、无生产loader/运行消费者；订阅WebView的导入/导航桥不等于Android的java/source/cache/Promise宿主桥。完整继承对象接口、平台/JVM反射边界及两参考差异逐行保留，不因静态声明数量推定使用频率。
 - **网络阶段**：URL脚本HTTP与完整source方法、`java.get/post/connect/head` 的Response对象、`ajaxAll`对象语义仍不完整；搜索/发现独立路径的options.proxy/type、POST+WebView、重定向后的业务解析基准尚未统一。`bodyJs`仅为最多6轮的请求缓存重放，适合稳定依赖链，不等同同步执行；带随机URL、时间戳、持续本地副作用的脚本仍有限制。
 - **工具API**：编解码/加密桥只覆盖 `JsRuntime`入口，WebView自建java对象不在覆盖内。AES仅CBC/ECB及PKCS5/7/NoPadding、16/24/32字节key；null随机key、缺IV、其他模式/算法显式拒绝。RSA/DES/签名、字体/文件/平台API等不在本次实现范围。字符集依赖现有codec，不能将GBK别名当作完整GB18030支持。
 - **平台/检测**：WebView2原生资源拦截与按源代理仍有历史限制；扫描器静态状态没有据此批量改成“支持”。缺乏失败样例或本机无法等价运行的项保留未验证，不伪造通过。

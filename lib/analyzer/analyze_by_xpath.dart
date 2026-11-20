@@ -5,13 +5,21 @@ import 'package:xpath_selector_html_parser/xpath_selector_html_parser.dart';
 import 'rule_analyzer.dart';
 
 class AnalyzeByXPath {
-  final Element _root;
+  final Document _root;
   late final HtmlXPath _xpath;
+  late final HtmlXPath _relativeXPath;
 
-  AnalyzeByXPath(String html)
-    : _root = html_parser.parse(html).documentElement! {
+  AnalyzeByXPath(String html) : _root = html_parser.parse(html) {
+    // A leading / selects children of the document, including its html node.
+    // Starting at documentElement would incorrectly look for html below html.
     _xpath = HtmlXPath.node(_root);
+    _relativeXPath = HtmlXPath.node(_root.documentElement!);
   }
+
+  // Absolute paths need the document; other expressions retain the existing
+  // html context (including ./ and .), without expanding the backend grammar.
+  HtmlXPath _queryContext(String rule) =>
+      rule.trimLeft().startsWith('/') ? _xpath : _relativeXPath;
 
   List<String> getStringList(String rule) {
     if (rule.isEmpty) return [];
@@ -56,7 +64,7 @@ class AnalyzeByXPath {
 
   List<String> _getStringListSingle(String rule) {
     try {
-      final result = _xpath.query(rule);
+      final result = _queryContext(rule).query(rule);
       // xpath_selector keeps @attributes and scalar functions in attrs; nodes
       // still contains their owning elements, not the extracted values.
       if (result.attrs.isNotEmpty) {
@@ -127,7 +135,7 @@ class AnalyzeByXPath {
 
   List<String> _getElementHtmlListSingle(String rule) {
     try {
-      final result = _xpath.query(rule);
+      final result = _queryContext(rule).query(rule);
       if (result.attrs.isNotEmpty) {
         return result.attrs
             .whereType<String>()
@@ -151,7 +159,7 @@ class AnalyzeByXPath {
     if (rule.isEmpty) return [];
 
     try {
-      final result = _xpath.query(rule);
+      final result = _queryContext(rule).query(rule);
       return result.nodes;
     } catch (e) {
       return [];
@@ -165,7 +173,7 @@ class AnalyzeByXPath {
 
   String getAttr(String rule, String attrName) {
     try {
-      final result = _xpath.query(rule);
+      final result = _queryContext(rule).query(rule);
       if (result.nodes.isNotEmpty) {
         final node = result.nodes.first.node;
         if (node is Element) {
@@ -180,7 +188,7 @@ class AnalyzeByXPath {
 
   List<String> getAttrList(String rule, String attrName) {
     try {
-      final result = _xpath.query(rule);
+      final result = _queryContext(rule).query(rule);
       return result.nodes
           .map((e) {
             final node = e.node;

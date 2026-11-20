@@ -103,7 +103,10 @@ class SubscriptionParser {
       articleUrlRule: rule('articleUrlRule', 'ruleLink'),
       articleImageRule: rule('articleImageRule', 'ruleImage'),
       articleTimeRule: rule('articleTimeRule', 'rulePubDate'),
-      articleNextPageRule: rule('articleNextPageRule', 'ruleNextArticles'),
+      // 保留桌面字段优先级；Android 正式字段优先于历史别名。
+      articleNextPageRule:
+          rule('articleNextPageRule', 'ruleNextPage') ??
+          json['ruleNextArticles']?.toString(),
       // 内容处理
       coverDecodeJs: json['coverDecodeJs']?.toString(),
       contentWhitelist: json['contentWhitelist']?.toString(),

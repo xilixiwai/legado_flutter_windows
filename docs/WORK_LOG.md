@@ -17,9 +17,11 @@
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
 - `flutter test`：1.0.106+202 为 1652 通过/22 环境跳过（新增 EPUB 生命周期 6 项、会话/流式/取消等 7 项扩展）；1.0.105+201 为 1639 通过/22 环境跳过（含新增 8 项 EPUB 会话/worker 协议测试 + 1 项 LEGADO_REAL_EPUB 门控真实大样本测试）；1.0.103+199 为 1622 通过/21 环境跳过；1.0.104+200 最终全量/严格分析由正常pre-push执行，终态见 build/task-tmp/epub-open-20261113/delivery.json；主工作区1.0.96+192未覆盖。
-- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.109+205`；BAT 和 dist 不变，详见本次交付记录。
+- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.110+206`；BAT 和 dist 不变，源码门禁与推送终态另见本轮证据，不以运行包替代Git交付。
 
 ## 进行中
+
+**Android 书源规则语义复核与补齐（2026-11-20，1.0.110+206，验证收尾）**：用户已确认205去读书发现可用，授权系统核对已提供Android源码并补齐桌面规则。本轮新增62项回归，相关专项372项通过、严格分析0问题；正常main.dart Release已构建并同步原BAT目标，仅EXE/app.so变化。当前待普通pre-push最终门禁与远端确认，结果存build/task-tmp/android-rule-parity-20261120/push-result.json；不得提前称全量/推送通过。若仍因上轮未改EPUB测试受阻，不修无关模块、不跳门禁、不无限重跑；保留本地提交并如实报告。新版未执行GUI或真人验收，不沿用205验收结论；当前覆盖与未完整对齐项见source_compatibility_matrix.md。主区原有改动及109个未跟踪文件、BAT/dist/数据库/偏好保护通过，不引入用户书源改动。此次结束后等待用户验收，不继续扩UI或EPUB任务。
 
 **去读书发现页显示修复（2026-11-20，1.0.109+205）本地验证包就绪、推送受阻**：用户明确本轮只解决发现页，不处理手机端也失败的详情/目录。实际原始书源 HTTP 成功、41778 字符、58 行，但 CSS 缺 `nth-of-type` 且孤立 tr 再解析会丢 td，导致 0 条有效记录；两处已修复、8 项新增回归及发现链路专项共234项通过，真实在线两分类/第2页有返回。正常入口 Release 已备份并同步原 BAT 目标；启动后实际日志确认发现57条记录（不等于57本正确书籍：原规则还会选中筛选链接/章节，但不在本轮改规则）。窗口状态变化后停止GUI输入，不宣称列表画面或真人验收已完成。最终严格lib分析通过，两次全量均在同一项未修改的EPUB测试失败（各1669通过/22跳过/1失败），精确单项复核通过；普通push被门禁拦截，未绕过、未推送。保留本地提交与运行包供复测，不扩展修复EPUB；后续远端闭环须先解决/获准处理门禁问题，不将本轮表述为完整交付。
 
@@ -698,6 +700,15 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 2026-11-20 · 1.0.110+206 · Android书源规则语义与请求消费复核
+
+- **基线/范围**：dev clean f04813ed、1.0.109+205，已有上轮1项本地未推送提交，远端6813e54b；主区0e7f6a14与既有磁盘治理/视觉成果保护。本轮用户授权系统补齐规则，不改用户源定义、UI、EPUB、分页、数据库结构或真实配置。固定只读参考legado-jingshiro ae1c1622a9c7986f1877cb95725de2ed3a345f65、legado-with-MD3 f5c45b7f7101e339b7740b50d11eb62577523c19；未改档案、未克隆、未直接移植外部大段代码/新增依赖。预期来自源码，未做Android实机差分。
+- **实际修复**：CSS child位置一基元素计数/公式；XPath属性值；JSON根数组与missing备选；平衡组合分割、捕获组/首匹配/纯替换、字面及空模板、列表后续JS和scalar多节点语义。新增JsRuntime字节codec/摘要/HMAC与AES CBC/ECB桥。AnalyzeUrl消费bodyJs/type、HEAD/default form/GBK编码；详情接统一URL配置并保留原bookUrl身份。生产发现链覆盖根数组/备选、XPath链接、中文JS解码，未更改用户数据或规则。
+- **反复遗漏原因与落实**：旧清单将字段/函数存在误当语义及调用链兼容，8月“只剩一项”仅适用于13项历史清单。已更正两份兼容文档，并在DEVELOPMENT_LOOP规定固定来源、修复前失败、具体消费入口及生产链回归；不能以测试数或静态扫描宣称全兼容。DOM @webjs、多JS阶段、完整HTTP Response/JVM/文件字体API、WebView与重定向等边界详见矩阵，未伪称完成。
+- **验证/审查**：7份新增测试共62项，相关analyzer/发现/详情/目录正文/请求头/变量及版本专项372通过、0skip，18文件定点严格分析0问题，编码扫描/diff检查通过。各组保留修复前失败日志；二次审查额外发现无guard依赖POST会先提交空token、普通Error被当正文，新增3项先失败后修复，首miss暂停与局部complete/error封套使POST仅一次且真实token，错误保留原响应、合法Error:正文不误判；7项bodyJs回归通过。最终严格lib分析和全量仅交正常pre-push执行，终态见同目录push.log/push-result.json；不另刷全量，不绕过门禁。本轮不改上轮EPUB门禁测试。
+- **构建/入口/保护**：正常lib/main.dart Release成功，Flutter92.8s/命令95.401s，源码两处与源/目标EXE File/ProductVersion均1.0.110+206。先备份原205完整32文件/47,804,301B到主根backups/release-1.0.109-205-before-rule-parity-20261120并逐hash确认，仅同步legado_windows.exe和data/app.so，新包32文件全hash匹配。未启动GUI，原BAT和正式dist不变。主区HEAD/status/binary diff及109个未跟踪文件hash一致；本轮5项BAT/dist/公共私密DB/偏好保护全同。不修改用户缓存、书籍或数据库；不据此假称双端真实源全验收。
+- **证据/效率**：证据build/task-tmp/android-rule-parity-20261120，包括opening、各组before/after、combined-new、targeted-final、analysis-final、build、release-version、sync、protection-final及space-final。统一专项21.671s、分析4.542s；早期Flutter SDK锁的沙箱启动空转已限时中止并记录，提权后统一验证，未把空日志当通过。调查/编码累计未完整计时，写未知。截图0、无Bundle/仓库副本；空间4,450,860,224→4,459,099,680B（约4.459GB，含旧运行包备份）在5GB内，最终Git门禁后的字节数再保存space-final。下一步由用户原BAT验收206；本轮不顺带继续其他开发。
 
 ### 2026-11-20 · 1.0.109+205 · 去读书发现页 CSS 与表格片段兼容
 

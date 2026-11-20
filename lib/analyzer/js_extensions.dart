@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'js_runtime.dart';
 
 /// JS 扩展注册器
-/// 所有 java.xxx 函数使用纯 JS 实现，不依赖 Packages.java 桥接
+/// 不依赖 Packages.java；标准字节编解码和摘要由 JsCodecBridge 覆盖注册。
 class JsExtensions {
   static String base64Encode(String input) => base64.encode(utf8.encode(input));
 

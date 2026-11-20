@@ -1,20 +1,38 @@
 # 书源兼容能力矩阵
 
-> **状态口径已合并，不要在这份文档里查"还差什么"。**
->
-> 这份文档 2026-07-10 写成，它的「当前状态」列冻在那一天。**当前兼容状态的唯一权威是 `docs/SOURCE_COMPATIBILITY_AUDIT_2026-07-08.md` 的「复核结果」一节**（2026-08-29 逐条对代码验证）。
->
-> 为什么合并：这份矩阵和那份审计原本各有一张状态表，内容重叠但更新节奏不同，两个月后双双过期，还互相印证出一个错结论（把 2026-07-09 就实现的四项当成未实现）。**一件事只留一处状态记录。**
->
-> 这份文档保留的是审计里没有的东西：按模块的实现位置和注意事项，以及扫描器的设计说明。下表的「状态」列已删除，只留实现说明。
+> **最近一次语义复核：2026-11-20，1.0.110+206。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态统一更新本页，旧审计保留历史事实。
+
+## 本次复核依据与已补齐项
+
+只读对照项目外归档 `2026-11-13/history/docs/reference-sources/` 下的 `legado-jingshiro`（`ae1c1622a9c7986f1877cb95725de2ed3a345f65`）和 `legado-with-MD3`（`f5c45b7f7101e339b7740b50d11eb62577523c19`）。依据是 `AnalyzeRule/AnalyzeByJSoup/AnalyzeByJSonPath/AnalyzeUrl` 及 `JsExtensions/JsEncodeUtils` 的具体行为，Windows侧使用既有解析器、QuickJS、回环HTTP和生产发现/详情解析链验证；**没有运行Android实机差分，不能把固定源码预期称为双端实测**。未直接移植其代码、未新增依赖。
+
+| 已复现的问题 | 本次实现与验证入口 |
+| --- | --- |
+| 普通 `nth-child` 数字计数/公式不完整 | `css_selector.dart` 复用位置匹配器，按元素一基计数，含逆序、首末、only、否定和An+B；`android_css_child_parity_test.dart`，原type选择器回归保留 |
+| 属性/JSON filter内组合符被拆开；首段列表阻断后续JS | `analyze_rule.dart` 使用平衡分割及列表阶段推进；`android_rule_flow_parity_test.dart` |
+| 捕获组替换为字面量；`###`误在整页匹配；纯替换失效 | 同上，覆盖 `$0/$n/${name}`、先选择后首匹配、当前内容替换；含普通scalar多节点换行与CSS URL仍取首项 |
+| 字面模板重算为CSS、空值阻断备选 | 同上，覆盖 `{{book.name}}` 及空模板后备规则 |
+| XPath `@href` 返回元素文本；JSON根数组被包装、missing返回`[null]` | `analyze_by_xpath/jsonpath.dart`；`android_backend_parity_test.dart`；旧 `$._root` 别名保留 |
+| 中文/二进制编解码及摘要语义错误，AES原接口为空 | `js_codec_bridge.dart`、`js_symmetric_bridge.dart`，由 `JsRuntime` 注册；真实QuickJS、UTF8/GBK、Base64 flags、二进制、摘要/HMAC及AES固定向量测试 |
+| URL选项存在但目录/正文未消费；详情直接原始GET | `model/analyze_url.dart` 消费bodyJs/type、HEAD、默认form；`book_info.dart`接统一解析，保留原bookUrl身份；`android_url_parity_test.dart`回环请求验证 |
+| GBK关键词先按UTF8转义 | `legado_url_parser.dart`按声明编码关键词/query/form并保留已有`%xx`；显式Content-Type优先级对齐固定Android实现 |
+
+`android_rule_chain_parity_test.dart` 将JSON根数组/空路径备选、XPath属性URL和JS中文解码串入生产发现解析链。新增测试是本轮故障回归，不代表穷尽CSS、XPath、JSONPath和JVM语法组合。完整命令、失败前后结果及计时在 `build/task-tmp/android-rule-parity-20261120/`，最终汇总见本版WORK_LOG。
+
+## 尚未完整对齐及未实测边界
+
+- **规则阶段**：DOM支持的 `@webjs:`、多段 `<js>…</js>` 分阶段切换、字面模板最终URL绝对化/替换尚未逐项完成；JSoup扩展伪类没有完整差分覆盖，XPath孤立表格/XML/混合属性元素union、正则默认dotAll与Android仍有差异。不能因同名解析器已存在而标成全兼容。
+- **网络阶段**：URL脚本HTTP与完整source方法、`java.get/post/connect/head` 的Response对象、`ajaxAll`对象语义仍不完整；搜索/发现独立路径的options.proxy/type、POST+WebView、重定向后的业务解析基准尚未统一。`bodyJs`仅为最多6轮的请求缓存重放，适合稳定依赖链，不等同同步执行；带随机URL、时间戳、持续本地副作用的脚本仍有限制。
+- **工具API**：编解码/加密桥只覆盖 `JsRuntime`入口，WebView自建java对象不在覆盖内。AES仅CBC/ECB及PKCS5/7/NoPadding、16/24/32字节key；null随机key、缺IV、其他模式/算法显式拒绝。RSA/DES/签名、字体/文件/平台API等不在本次实现范围。字符集依赖现有codec，不能将GBK别名当作完整GB18030支持。
+- **平台/检测**：WebView2原生资源拦截与按源代理仍有历史限制；扫描器静态状态没有据此批量改成“支持”。缺乏失败样例或本机无法等价运行的项保留未验证，不伪造通过。
 
 ## 各模块实现位置与注意事项
 
 | 模块 | 源项目能力 | 实现说明与注意事项 |
 | --- | --- | --- |
 | URL 解析 | `{{}}` 模板、`<js>`、`@js:`、分页选择器、URL option JSON | 已统一到 `LegadoUrlParser`。遇到新 option 时补测试 |
-| 响应处理 | `bodyJs` | 支持二阶段执行，JS 可通过 HTTP 桥取额外数据 |
-| JS HTTP | `java.ajax/get/post/ajaxAll` | JS 请求转成 Dart HTTP 请求并缓存响应 |
+| 响应处理 | `bodyJs` | 常规AnalyzeUrl及WebBook均有消费；执行策略仍不同，有界重放限制见上节 |
+| JS HTTP | `java.ajax/get/post/ajaxAll` | 字符串响应/缓存桥；不能当作Android完整Response对象接口 |
 | 发现页 | JSON、多行 `title::url`、`pushUI/newUrl/newButton/newToggle/newSelect/newTitle/newText` | 转成 `ExploreUrlItem` 条目。表单型动态 UI 仍需补渲染器 |
 | WebView | `webView: true` | 加载页面 HTML、`webViewDelayTime`、等安全验证与脚本后 DOM 稳定。失败会回退普通请求（`1.0.14+110`） |
 | WebView 脚本 | `webJs` | 加载后执行；返回字符串或 Promise 结果作为响应内容，只改 DOM 时等稳定后重读 HTML |
@@ -40,8 +58,8 @@
 
 ## 待办
 
-按审计的复核结果，兼容性侧只剩三件事，按可动手程度排：
+按具体失败样例和用户收益排期，不能将本列表解释为全部剩余缺口：
 
-1. **未知 `java.*` API**：通过扫描器按真实书源频率逐个补桥接。长尾，遇到就补。
+1. **明确未完整对齐项**：以本页边界为底稿；先写失败回归，再核对具体Android行为与Windows消费链，不再仅以函数/字段存在判定支持。
 2. **扫描器 34 项状态值对齐代码**：独立一件活，需同步改 `test/model/source_compatibility/source_compatibility_scanner_test.dart` 的逐项断言。
 3. **`WebResourceRequested` 原生拦截**：真缺口，但目前无具体书源反馈。建议等真实报错再动，届时有明确验收标准。

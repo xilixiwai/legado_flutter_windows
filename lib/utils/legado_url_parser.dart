@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:charset/charset.dart';
+
 import '../analyzer/js_runtime.dart';
 import 'logger.dart';
 import 'url_utils.dart';
@@ -72,9 +74,23 @@ class LegadoUrlParser {
 
     ruleUrl = _analyzeJs(ruleUrl, variables, cleanBaseUrl, jsEvaluator);
     ruleUrl = _restoreEncodedTemplateMarkers(ruleUrl);
-    ruleUrl = _replaceTemplates(ruleUrl, variables, cleanBaseUrl, jsEvaluator);
+    final templateCharset = _splitOptions(
+      ruleUrl,
+      logFailure: false,
+    ).options['charset']?.toString();
+    ruleUrl = _replaceTemplates(
+      ruleUrl,
+      variables,
+      cleanBaseUrl,
+      jsEvaluator,
+      charset: templateCharset,
+    );
     ruleUrl = _replacePageSelectors(ruleUrl, variables['page']);
-    ruleUrl = _replaceLegacyPlaceholders(ruleUrl, variables);
+    ruleUrl = _replaceLegacyPlaceholders(
+      ruleUrl,
+      variables,
+      charset: templateCharset,
+    );
     ruleUrl = _restoreEncodedTemplateMarkers(ruleUrl);
 
     final parsed = _splitOptions(ruleUrl);
@@ -82,7 +98,7 @@ class LegadoUrlParser {
     final options = parsed.options;
 
     var method = (options['method']?.toString() ?? 'GET').toUpperCase();
-    if (method != 'POST') method = 'GET';
+    if (method != 'POST' && method != 'HEAD') method = 'GET';
 
     final headers = _parseHeaders(options['headers']);
     final body = _bodyToString(options['body']);
@@ -110,6 +126,17 @@ class LegadoUrlParser {
       );
       if (jsUrl.isNotEmpty) {
         url = jsUrl;
+      }
+    }
+    if (_usesLegacyRequestCharset(charset)) {
+      final queryAt = url.indexOf('?');
+      if (queryAt >= 0) {
+        final fragmentAt = url.indexOf('#', queryAt);
+        final queryEnd = fragmentAt < 0 ? url.length : fragmentAt;
+        url =
+            '${url.substring(0, queryAt + 1)}'
+            '${encodeForm(url.substring(queryAt + 1, queryEnd), charset: charset)}'
+            '${url.substring(queryEnd)}';
       }
     }
 
@@ -144,7 +171,7 @@ class LegadoUrlParser {
     return _restoreEncodedTemplateMarkers(text);
   }
 
-  static _ParsedUrl _splitOptions(String raw) {
+  static _ParsedUrl _splitOptions(String raw, {bool logFailure = true}) {
     final matcher = RegExp(
       r'\s*,\s*(?=(?:\{|%7b))',
       caseSensitive: false,
@@ -170,7 +197,9 @@ class LegadoUrlParser {
       final preview = jsonPart.length > 200
           ? '${jsonPart.substring(0, 200).replaceAll('\n', '\\n')}...（共 ${jsonPart.length} 字符）'
           : jsonPart.replaceAll('\n', '\\n');
-      LogHelper.warning('[URL] URL配置JSON解析失败: $preview', error: e);
+      if (logFailure) {
+        LogHelper.warning('[URL] URL配置JSON解析失败: $preview', error: e);
+      }
     }
     return _ParsedUrl(url, const {});
   }
@@ -255,15 +284,16 @@ class LegadoUrlParser {
     String raw,
     Map<String, dynamic> variables,
     String baseUrl,
-    LegadoJsEvaluator? evaluator,
-  ) {
+    LegadoJsEvaluator? evaluator, {
+    String? charset,
+  }) {
     final pattern = RegExp(r'\{\{(.*?)\}\}', dotAll: true);
     if (!pattern.hasMatch(raw)) return raw;
     return raw.replaceAllMapped(pattern, (match) {
       final expr = (match.group(1) ?? '').trim();
       if (expr.isEmpty) return '';
       if (expr == 'key' || expr == 'keyword') {
-        return Uri.encodeComponent(variables[expr]?.toString() ?? '');
+        return _encodeComponent(variables[expr]?.toString() ?? '', charset);
       }
       final simpleValue = _evaluateSimpleTemplate(expr, variables);
       if (simpleValue != null) return simpleValue;
@@ -316,19 +346,94 @@ class LegadoUrlParser {
 
   static String _replaceLegacyPlaceholders(
     String raw,
-    Map<String, dynamic> variables,
-  ) {
+    Map<String, dynamic> variables, {
+    String? charset,
+  }) {
     var result = raw;
     for (final entry in variables.entries) {
       final value = entry.value?.toString() ?? '';
       final encoded = (entry.key == 'key' || entry.key == 'keyword')
-          ? Uri.encodeComponent(value)
+          ? _encodeComponent(value, charset)
           : value;
       result = result
           .replaceAll('{${entry.key}}', encoded)
           .replaceAll('<${entry.key}>', encoded);
     }
     return result;
+  }
+
+  /// Encodes form fields without double-encoding an already escaped value.
+  /// Keep splitting on the first '=' so Base64/padding stays in the value.
+  static String encodeForm(String fields, {String? charset}) {
+    String encode(String value) {
+      final out = StringBuffer();
+      var offset = 0;
+      for (final match in RegExp(r'%[0-9a-fA-F]{2}|\+').allMatches(value)) {
+        out.write(
+          _encodeComponent(
+            value.substring(offset, match.start),
+            charset,
+            form: true,
+          ),
+        );
+        out.write(match.group(0));
+        offset = match.end;
+      }
+      out.write(_encodeComponent(value.substring(offset), charset, form: true));
+      return out.toString();
+    }
+
+    return fields
+        .split('&')
+        .map((field) {
+          final equals = field.indexOf('=');
+          if (equals < 0) return encode(field);
+          return '${encode(field.substring(0, equals))}=${encode(field.substring(equals + 1))}';
+        })
+        .join('&');
+  }
+
+  static bool _usesLegacyRequestCharset(String? charset) {
+    final normalized = charset?.toLowerCase().replaceAll('_', '-');
+    return const {
+      'gbk',
+      'gb2312',
+      'gb18030',
+      'latin1',
+      'iso-8859-1',
+    }.contains(normalized);
+  }
+
+  static String _encodeComponent(
+    String value,
+    String? charset, {
+    bool form = false,
+  }) {
+    if (!_usesLegacyRequestCharset(charset)) {
+      return form
+          ? Uri.encodeQueryComponent(value)
+          : Uri.encodeComponent(value);
+    }
+    final name = charset!.toLowerCase().replaceAll('_', '-');
+    final bytes = name == 'latin1' || name == 'iso-8859-1'
+        ? latin1.encode(value)
+        : GbkCodec(allowMalformed: true).encode(value);
+    final result = StringBuffer();
+    for (final byte in bytes) {
+      if ((byte >= 0x30 && byte <= 0x39) ||
+          (byte >= 0x41 && byte <= 0x5a) ||
+          (byte >= 0x61 && byte <= 0x7a) ||
+          const [0x2d, 0x2e, 0x5f, 0x7e].contains(byte)) {
+        result.writeCharCode(byte);
+      } else if (form && byte == 0x20) {
+        result.write('+');
+      } else {
+        result.write(
+          '%${byte.toRadixString(16).toUpperCase().padLeft(2, '0')}',
+        );
+      }
+    }
+    return result.toString();
   }
 
   static String _evalJs(

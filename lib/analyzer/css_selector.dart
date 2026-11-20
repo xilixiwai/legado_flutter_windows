@@ -2,11 +2,12 @@ import 'package:csslib/parser.dart' as css;
 import 'package:csslib/visitor.dart' as ast;
 import 'package:html/dom.dart';
 
-/// Source rules use jsoup's type-position selectors, which package:html lacks.
-/// Keep its normal CSS path; only evaluate the missing type family here, using
+/// Source rules use jsoup's one-based element positions. package:html does not
+/// implement their full formula syntax or type family. Keep its normal path
+/// for other selectors; evaluate position selectors here, using
 /// csslib's AST so quoted attributes, combinators and negation stay intact.
 List<Element> querySourceSelectorAll(Node root, String selector) {
-  if (!_typePseudo.hasMatch(selector)) return _nativeQuery(root, selector);
+  if (!_positionPseudo.hasMatch(selector)) return _nativeQuery(root, selector);
   final errors = <css.Message>[];
   final group = css.parseSelectorGroup(selector, errors: errors);
   if (group == null || errors.isNotEmpty) {
@@ -86,8 +87,8 @@ List<Element> _nativeQuery(Node root, String selector) => switch (root) {
   _ => <Element>[],
 };
 
-final _typePseudo = RegExp(
-  r':(?:nth(?:-last)?|first|last|only)-of-type\b',
+final _positionPseudo = RegExp(
+  r':(?:nth(?:-last)?|first|last|only)-(?:of-type|child)\b',
   caseSensitive: false,
 );
 
@@ -112,6 +113,8 @@ bool Function(Element) _compileSimple(
       const {
         'nth-of-type',
         'nth-last-of-type',
+        'nth-child',
+        'nth-last-child',
       }.contains(simple.name.toLowerCase())) {
     // csslib's expression span starts again at a '+' token in An+B. The
     // function span ends after '('; use that start and the expression's end.
@@ -121,9 +124,11 @@ bool Function(Element) _compileSimple(
         simple.expression.span.end.offset,
       ),
     );
-    final reverse = simple.name.toLowerCase() == 'nth-last-of-type';
+    final name = simple.name.toLowerCase();
+    final reverse = name.startsWith('nth-last-');
+    final byType = name.endsWith('-of-type');
     return (element) {
-      final index = positions.of(element);
+      final index = positions.of(element, byType: byType);
       return index != null && matchesIndex(reverse ? index.$2 : index.$1);
     };
   }
@@ -135,6 +140,12 @@ bool Function(Element) _compileSimple(
         return (element) => positions.of(element)?.$2 == 1;
       case 'only-of-type':
         return (element) => positions.of(element) == (1, 1);
+      case 'first-child':
+        return (element) => positions.of(element, byType: false)?.$1 == 1;
+      case 'last-child':
+        return (element) => positions.of(element, byType: false)?.$2 == 1;
+      case 'only-child':
+        return (element) => positions.of(element, byType: false) == (1, 1);
     }
   }
   final printer = ast.CssPrinter();
@@ -159,7 +170,7 @@ bool Function(int) _nthFormula(String expression) {
     r'^([+-]?\d*)n(?:\s*([+-])\s*(\d+))?$',
   ).firstMatch(value);
   if (match == null) {
-    throw FormatException('Invalid CSS type position: $expression');
+    throw FormatException('Invalid CSS element position: $expression');
   }
   final coefficient = switch (match.group(1)!) {
     '' || '+' => 1,
@@ -179,13 +190,17 @@ bool Function(int) _nthFormula(String expression) {
 class _TypePositions {
   final _parents = <Node>{};
   final _indexes = <Element, (int, int)>{};
+  final _childIndexes = <Element, (int, int)>{};
 
-  (int, int)? of(Element element) {
+  (int, int)? of(Element element, {bool byType = true}) {
     final parent = element.parentNode;
     if (parent == null) return null;
     if (_parents.add(parent)) {
       final types = <(String?, String?), List<Element>>{};
-      for (final sibling in parent.nodes.whereType<Element>()) {
+      final children = parent.nodes.whereType<Element>().toList();
+      for (var i = 0; i < children.length; i++) {
+        final sibling = children[i];
+        _childIndexes[sibling] = (i + 1, children.length - i);
         types
             .putIfAbsent((sibling.namespaceUri, sibling.localName), () => [])
             .add(sibling);
@@ -196,6 +211,6 @@ class _TypePositions {
         }
       }
     }
-    return _indexes[element];
+    return byType ? _indexes[element] : _childIndexes[element];
   }
 }

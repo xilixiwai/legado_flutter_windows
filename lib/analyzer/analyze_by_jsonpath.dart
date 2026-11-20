@@ -5,37 +5,38 @@ import 'js_object_parser.dart';
 import '../utils/logger.dart';
 
 class AnalyzeByJSonPath {
+  late final dynamic _root;
+  // Keep the old explicit $._root alias without changing the actual JSON root.
   late final Map<String, dynamic> _data;
   final String? _rawString; // 保存原始字符串，用于重试
 
   AnalyzeByJSonPath(dynamic json) : _rawString = json is String ? json : null {
-    _data = _parseJson(json);
+    final parsed = _parseJson(json);
+    _root = parsed;
+    _data = parsed is Map<String, dynamic> ? parsed : {'_root': parsed};
     // 调试：打印JSON结构
     if (_data.isNotEmpty) {
-      LogHelper.debug('[JSONPath] JSON解析成功, 顶层keys: ${_data.keys.take(10).toList()}');
+      LogHelper.debug(
+        '[JSONPath] JSON解析成功, 顶层keys: ${_data.keys.take(10).toList()}',
+      );
       // 检查是否有嵌套的data字段
       if (_data.containsKey('data') && _data['data'] is Map) {
         final dataMap = _data['data'] as Map;
-        LogHelper.debug('[JSONPath] data字段keys: ${dataMap.keys.take(10).toList()}');
+        LogHelper.debug(
+          '[JSONPath] data字段keys: ${dataMap.keys.take(10).toList()}',
+        );
       }
     }
   }
 
-  static Map<String, dynamic> _parseJson(dynamic json) {
+  static dynamic _parseJson(dynamic json) {
     if (json is Map<String, dynamic>) {
       return json;
     }
     if (json is String) {
       // 尝试标准 JSON 解析
       try {
-        final decoded = jsonDecode(json);
-        if (decoded is Map<String, dynamic>) {
-          return decoded;
-        }
-        if (decoded is List) {
-          return {'_root': decoded};
-        }
-        return {'_root': decoded};
+        return jsonDecode(json);
       } catch (e) {
         // 标准 JSON 解析失败，使用 JS 对象字面量解析器
         LogHelper.debug('[JSONPath] 标准 JSON 解析失败: $e');
@@ -44,25 +45,36 @@ class AnalyzeByJSonPath {
           final pos = e.offset ?? 0;
           final start = (pos - 50).clamp(0, json.length);
           final end = (pos + 50).clamp(0, json.length);
-          LogHelper.debug('[JSONPath] 错误位置 $pos 附近: "${json.substring(start, end)}"');
+          LogHelper.debug(
+            '[JSONPath] 错误位置 $pos 附近: "${json.substring(start, end)}"',
+          );
         }
         try {
           final decoded = JsObjectParser.parse(json);
           if (decoded is Map<String, dynamic>) {
-            LogHelper.debug('[JSONPath] JS 对象解析成功, keys: ${decoded.keys.take(5).toList()}');
+            LogHelper.debug(
+              '[JSONPath] JS 对象解析成功, keys: ${decoded.keys.take(5).toList()}',
+            );
             return decoded;
           }
-          if (decoded is List) {
-            return {'_root': decoded};
-          }
-          return {'_root': decoded};
+          return decoded;
         } catch (e2) {
           LogHelper.debug('[JSONPath] JS 对象解析失败: $e2');
         }
         return {};
       }
     }
-    return {'_root': json};
+    return json;
+  }
+
+  dynamic _queryRoot(String path) {
+    if (_root is! Map &&
+        (path == r'$._root' ||
+            path.startsWith(r'$._root[') ||
+            path.startsWith(r'$._root.'))) {
+      return _data;
+    }
+    return _root;
   }
 
   String? getString(String rule) {
@@ -139,7 +151,9 @@ class AnalyzeByJSonPath {
 
       if (results.isNotEmpty) {
         if (ruleAnalyzes.elementsType == '%%') {
-          final maxLength = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+          final maxLength = results
+              .map((r) => r.length)
+              .reduce((a, b) => a > b ? a : b);
           for (var i = 0; i < maxLength; i++) {
             for (final temp in results) {
               if (i < temp.length) {
@@ -171,6 +185,7 @@ class AnalyzeByJSonPath {
     if (rules.length == 1) {
       try {
         final raw = _readRaw(rules[0]);
+        if (raw == null) return result;
         if (raw is List) {
           return List<dynamic>.from(raw);
         }
@@ -192,7 +207,9 @@ class AnalyzeByJSonPath {
 
       if (results.isNotEmpty) {
         if (ruleAnalyzes.elementsType == '%%') {
-          final maxLength = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
+          final maxLength = results
+              .map((r) => r.length)
+              .reduce((a, b) => a > b ? a : b);
           for (var i = 0; i < maxLength; i++) {
             for (final temp in results) {
               if (i < temp.length) {
@@ -213,7 +230,7 @@ class AnalyzeByJSonPath {
   String _readString(String path) {
     try {
       final jsonPath = JsonPath(path);
-      var matches = jsonPath.read(_data);
+      var matches = jsonPath.read(_queryRoot(path));
 
       // 如果没有匹配，且数据是空的，尝试用原始字符串直接解析
       if (matches.isEmpty && _data.isEmpty && _rawString != null) {
@@ -239,7 +256,7 @@ class AnalyzeByJSonPath {
       // 尝试直接读取已解析的数据
       Iterable<JsonPathMatch> matches = [];
       try {
-        matches = jsonPath.read(_data);
+        matches = jsonPath.read(_queryRoot(path));
       } catch (e) {
         LogHelper.debug('[JSONPath] 直接读取失败: $e');
       }
@@ -252,7 +269,9 @@ class AnalyzeByJSonPath {
         for (final key in _data.keys) {
           final value = _data[key];
           if (value is Map) {
-            LogHelper.debug('[JSONPath] $key 是Map, keys: ${value.keys.take(5).toList()}');
+            LogHelper.debug(
+              '[JSONPath] $key 是Map, keys: ${value.keys.take(5).toList()}',
+            );
           } else if (value is List) {
             LogHelper.debug('[JSONPath] $key 是List, 长度: ${value.length}');
           }
@@ -266,7 +285,7 @@ class AnalyzeByJSonPath {
           LogHelper.debug('[JSONPath] 自动检测路径: $path -> $detectedPath');
           try {
             final newJsonPath = JsonPath(detectedPath);
-            matches = newJsonPath.read(_data);
+            matches = newJsonPath.read(_queryRoot(detectedPath));
             LogHelper.debug('[JSONPath] 自动检测匹配数量: ${matches.length}');
           } catch (e) {
             LogHelper.debug('[JSONPath] 自动检测解析失败: $e');
@@ -281,7 +300,7 @@ class AnalyzeByJSonPath {
           LogHelper.debug('[JSONPath] 字段别名: $path -> $aliasPath');
           try {
             final aliasJsonPath = JsonPath(aliasPath);
-            matches = aliasJsonPath.read(_data);
+            matches = aliasJsonPath.read(_queryRoot(aliasPath));
             LogHelper.debug('[JSONPath] 别名匹配数量: ${matches.length}');
           } catch (e) {
             LogHelper.debug('[JSONPath] 别名解析失败: $e');
@@ -329,7 +348,9 @@ class AnalyzeByJSonPath {
       if (!data.containsKey(container)) continue;
 
       final containerValue = data[container];
-      LogHelper.debug('[JSONPath] 检查容器: $container, 类型: ${containerValue.runtimeType}');
+      LogHelper.debug(
+        '[JSONPath] 检查容器: $container, 类型: ${containerValue.runtimeType}',
+      );
 
       // 情况1: 容器是 Map，检查字段是否在其中
       if (containerValue is Map) {
@@ -339,14 +360,26 @@ class AnalyzeByJSonPath {
         }
 
         // 检查是否有嵌套的容器（如 data.bookInfo.resourceName）
-        for (final nested in ['bookInfo', 'book', 'info', 'detail', 'state', 'list', 'items']) {
+        for (final nested in [
+          'bookInfo',
+          'book',
+          'info',
+          'detail',
+          'state',
+          'list',
+          'items',
+        ]) {
           if (containerValue.containsKey(nested)) {
             final nestedValue = containerValue[nested];
-            LogHelper.debug('[JSONPath] 检查嵌套: $container.$nested, 类型: ${nestedValue.runtimeType}');
+            LogHelper.debug(
+              '[JSONPath] 检查嵌套: $container.$nested, 类型: ${nestedValue.runtimeType}',
+            );
 
             if (nestedValue is Map) {
               if (nestedValue.containsKey(configuredField)) {
-                LogHelper.debug('[JSONPath] 在 $container.$nested 中找到 $configuredField');
+                LogHelper.debug(
+                  '[JSONPath] 在 $container.$nested 中找到 $configuredField',
+                );
                 return path.replaceFirst('\$', '\$.$container.$nested');
               }
             } else if (nestedValue is List && path.contains('[*]')) {
@@ -357,12 +390,24 @@ class AnalyzeByJSonPath {
               if (nestedValue.isNotEmpty) {
                 final firstElement = nestedValue.first;
                 if (firstElement is Map) {
-                  LogHelper.debug('[JSONPath] 数组元素keys: ${firstElement.keys.toList()}');
+                  LogHelper.debug(
+                    '[JSONPath] 数组元素keys: ${firstElement.keys.toList()}',
+                  );
                   // 检查是否有常见的书籍列表字段
-                  const bookListFields = ['items', 'books', 'rows', 'list', 'dataList', 'novelList'];
+                  const bookListFields = [
+                    'items',
+                    'books',
+                    'rows',
+                    'list',
+                    'dataList',
+                    'novelList',
+                  ];
                   for (final bookField in bookListFields) {
-                    if (firstElement.containsKey(bookField) && firstElement[bookField] is List) {
-                      LogHelper.debug('[JSONPath] 发现书籍列表字段: $container.$nested[*].$bookField');
+                    if (firstElement.containsKey(bookField) &&
+                        firstElement[bookField] is List) {
+                      LogHelper.debug(
+                        '[JSONPath] 发现书籍列表字段: $container.$nested[*].$bookField',
+                      );
                       return '\$.$container.$nested[*].$bookField[*]';
                     }
                   }
@@ -404,7 +449,9 @@ class AnalyzeByJSonPath {
     // 检查常见的数组字段
     const arrayFields = ['rows', 'list', 'items', 'records', 'books', 'state'];
     for (final field in arrayFields) {
-      if (data.containsKey(field) && data[field] is List && path.contains('[*]')) {
+      if (data.containsKey(field) &&
+          data[field] is List &&
+          path.contains('[*]')) {
         LogHelper.debug('[JSONPath] 找到数组字段: $field');
         return path.replaceFirst(RegExp(r'\$\.\w+'), '\$.$field');
       }
@@ -423,7 +470,12 @@ class AnalyzeByJSonPath {
       'coverUrl': ['cover_url', 'coverUrl', 'cover', 'img', 'image', 'pic'],
       'intro': ['intro', 'abstract', 'description', 'desc', 'summary'],
       'kind': ['kind', 'category', 'type', 'genre', 'tag'],
-      'lastChapter': ['lastChapter', 'last_chapter', 'latestChapter', 'newestChapter'],
+      'lastChapter': [
+        'lastChapter',
+        'last_chapter',
+        'latestChapter',
+        'newestChapter',
+      ],
     };
 
     // 从路径中提取字段名，例如 $.name -> name
@@ -449,7 +501,7 @@ class AnalyzeByJSonPath {
   dynamic _readRaw(String path) {
     try {
       final jsonPath = JsonPath(path);
-      var matches = jsonPath.read(_data);
+      var matches = jsonPath.read(_queryRoot(path));
 
       // 如果没有匹配，且数据是空的，尝试用原始字符串直接解析
       if (matches.isEmpty && _data.isEmpty && _rawString != null) {

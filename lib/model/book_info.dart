@@ -1,7 +1,5 @@
 import 'dart:convert';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:charset/charset.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_source.dart';
 import '../data/entities/search_book.dart';
@@ -13,7 +11,7 @@ import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
-import 'dio_helper.dart';
+import 'analyze_url.dart';
 import 'source_rate_limiter.dart';
 
 class _BookInfoParseResult {
@@ -27,8 +25,6 @@ class _BookInfoParseResult {
 }
 
 class BookInfoService {
-  static final Dio _dio = DioHelper.create();
-
   static Future<Book?> getBookInfo({
     required BookSource source,
     required String bookUrl,
@@ -54,15 +50,16 @@ class BookInfoService {
         return null;
       }
 
-      LogHelper.networkRequest('GET', bookUrl);
-      final response = await _fetchUrl(
+      final fetched = await _fetchUrl(
         url: bookUrl,
         header: source.header,
         charset: source.charset,
         enabledCookieJar: source.enabledCookieJar == true,
         sourceKey: source.bookSourceUrl,
         concurrentRate: source.concurrentRate,
+        bookInfo: seedBook == null ? null : _searchBookToJsMap(seedBook),
       );
+      final response = fetched.body;
 
       if (response == null) {
         LogHelper.bookInfoFetchFailed(bookUrl, 'Response is null');
@@ -70,7 +67,7 @@ class BookInfoService {
       }
       if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
         source: source,
-        url: bookUrl,
+        url: fetched.url,
         body: response,
       )) {
         LogHelper.bookInfoFetchFailed(bookUrl, 'loginCheckJs returned false');
@@ -97,6 +94,7 @@ class BookInfoService {
         content: response,
         source: source,
         bookUrl: bookUrl,
+        pageUrl: fetched.url,
         bookInfoRule: bookInfoRule,
         seedBook: seedBook,
       );
@@ -371,13 +369,14 @@ class BookInfoService {
     return true;
   }
 
-  static Future<String?> _fetchUrl({
+  static Future<({String? body, String url})> _fetchUrl({
     required String url,
     String? header,
     String? charset,
     bool enabledCookieJar = false,
     String? sourceKey,
     String? concurrentRate,
+    Map<String, String>? bookInfo,
   }) {
     // 书源声明的限流对详情页同样生效，与上游一致（上游所有请求都过 AnalyzeUrl）。
     return SourceRateLimiter(
@@ -389,22 +388,25 @@ class BookInfoService {
         header: header,
         charset: charset,
         enabledCookieJar: enabledCookieJar,
+        sourceKey: sourceKey,
+        bookInfo: bookInfo,
       ),
     );
   }
 
-  static Future<String?> _fetchUrlInner({
+  static Future<({String? body, String url})> _fetchUrlInner({
     required String url,
     String? header,
     String? charset,
     bool enabledCookieJar = false,
+    String? sourceKey,
+    Map<String, String>? bookInfo,
   }) async {
     try {
       final headers = SourceRequestHeaders.defaultHtml();
       // 合并书源自定义 headers
       final customHeaders = SourceHeaderResolver.parse(header, baseUrl: url);
       headers.addAll(customHeaders);
-      final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
       final requestHeaders = SourceRequestHeaders.withCookie(
         headers: headers,
         url: url,
@@ -412,97 +414,24 @@ class BookInfoService {
       );
       LogHelper.debug('请求头: $requestHeaders');
 
-      final options = Options(
-        headers: requestHeaders,
-        receiveTimeout: const Duration(seconds: 30),
-        responseType: ResponseType.bytes,
-        validateStatus: (_) => true,
+      final request = AnalyzeUrl(
+        rawUrl: url,
+        baseUrl: sourceKey ?? url,
+        headerMap: requestHeaders.map(
+          (key, value) => MapEntry(key, value.toString()),
+        ),
+        bookInfo: bookInfo,
+        // The outer fetch owns the source's rate-limit slot. This key is
+        // retained for bodyJs context without reacquiring that slot.
+        sourceKey: sourceKey,
       );
-
-      final dio = proxy == null ? _dio : DioHelper.create(proxy: proxy);
-      final response = await dio.get(url, options: options);
-
-      final decoded = _decodeResponseData(
-        response.data,
-        charset: _sourceResponseCharset(charset),
-        contentType: response.headers.value(Headers.contentTypeHeader),
-      );
-
-      LogHelper.networkResponse(
-        url,
-        response.statusCode ?? 0,
-        decoded?.length ?? 0,
-      );
-
-      if ((response.statusCode ?? 0) >= 400) {
-        LogHelper.warning('[BookInfo] 非成功状态码: ${response.statusCode} | $url');
-      }
-
-      return decoded;
+      request.charset ??= _sourceResponseCharset(charset);
+      return (body: await request.request(), url: request.url);
     } catch (e, stackTrace) {
       LogHelper.networkError(url, e);
       LogHelper.error('HTTP请求失败', error: e, stackTrace: stackTrace);
-      return null;
+      return (body: null, url: url);
     }
-  }
-
-  static String? _decodeResponseData(
-    dynamic data, {
-    String? charset,
-    String? contentType,
-  }) {
-    if (data == null) return null;
-    if (data is String) return data;
-    if (data is Map) return json.encode(data);
-
-    final bytes = data is List<int>
-        ? data
-        : data is List
-        ? data.every((e) => e is int)
-              ? data.cast<int>()
-              : null
-        : null;
-    if (bytes == null && data is List) return json.encode(data);
-    if (bytes == null) return data.toString();
-    if (bytes.isEmpty) return '';
-
-    final charsetName =
-        _normalizeCharset(charset) ??
-        _charsetFromContentType(contentType) ??
-        _charsetFromHtml(bytes);
-    return _decodeBytes(bytes, charsetName);
-  }
-
-  static String _decodeBytes(List<int> bytes, String? charsetName) {
-    switch (_normalizeCharset(charsetName)) {
-      case 'gbk':
-      case 'gb2312':
-      case 'gb18030':
-        return GbkCodec(allowMalformed: true).decode(bytes);
-      case 'latin1':
-      case 'iso-8859-1':
-        return latin1.decode(bytes, allowInvalid: true);
-      default:
-        return utf8.decode(bytes, allowMalformed: true);
-    }
-  }
-
-  static String? _charsetFromContentType(String? contentType) {
-    if (contentType == null) return null;
-    final match = RegExp(
-      r"""charset\s*=\s*["']?([^;"']+)""",
-      caseSensitive: false,
-    ).firstMatch(contentType);
-    return _normalizeCharset(match?.group(1));
-  }
-
-  static String? _charsetFromHtml(List<int> bytes) {
-    final sample = latin1.decode(bytes.take(4096).toList(), allowInvalid: true);
-    final match = RegExp(
-      r"""<meta[^>]+charset\s*=\s*["']?\s*([^"'\s/>;]+)""",
-      caseSensitive: false,
-    ).firstMatch(sample);
-    return _normalizeCharset(match?.group(1));
   }
 
   static String? _normalizeCharset(String? charset) {
@@ -655,12 +584,14 @@ class BookInfoService {
     required BookSource source,
     required String bookUrl,
     required BookInfoRule bookInfoRule,
+    String? pageUrl,
     SearchBook? seedBook,
   }) {
     try {
       LogHelper.debug('开始解析书籍信息，内容长度: ${content.length}');
 
-      final rule = AnalyzeRule(baseUrl: bookUrl);
+      final effectivePageUrl = pageUrl ?? bookUrl;
+      final rule = AnalyzeRule(baseUrl: effectivePageUrl);
       rule.setContent(content);
       if (seedBook != null) {
         rule.setBook(_searchBookToJsMap(seedBook));
@@ -689,7 +620,9 @@ class BookInfoService {
 
       // 提取额外字段（如 resourceID），存入 variable 供 JS 规则使用
       final extraVariables = _decodeVariableMap(seedBook?.variable);
-      extraVariables.addAll(_extractExtraFields(rule, source, bookUrl));
+      extraVariables.addAll(
+        _extractExtraFields(rule, source, effectivePageUrl),
+      );
       extraVariables.addAll(rule.storedVariables);
 
       // 汇总日志
@@ -710,8 +643,11 @@ class BookInfoService {
 
       // 补全相对 URL。部分阅读源用 "0" 表示目录仍在详情页自身，不能拼成 /0。
       final normalizedTocUrl = tocUrl.trim() == '0' ? '' : tocUrl;
-      final absoluteTocUrl = UrlUtils.absolute(normalizedTocUrl, bookUrl);
-      final absoluteCoverUrl = UrlUtils.absolute(coverUrl, bookUrl);
+      final absoluteTocUrl = UrlUtils.absolute(
+        normalizedTocUrl,
+        effectivePageUrl,
+      );
+      final absoluteCoverUrl = UrlUtils.absolute(coverUrl, effectivePageUrl);
 
       // 将额外变量序列化为 JSON 存入 variable 字段
       final variableStr = extraVariables.isNotEmpty

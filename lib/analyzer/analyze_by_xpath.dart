@@ -57,6 +57,14 @@ class AnalyzeByXPath {
   List<String> _getStringListSingle(String rule) {
     try {
       final result = _xpath.query(rule);
+      // xpath_selector keeps @attributes and scalar functions in attrs; nodes
+      // still contains their owning elements, not the extracted values.
+      if (result.attrs.isNotEmpty) {
+        return result.attrs
+            .whereType<String>()
+            .where((s) => s.isNotEmpty)
+            .toList();
+      }
       // XPath 字符串结果返回节点文本，避免搜索/目录预览带入 HTML 标签。
       return result.nodes
           .map((n) {
@@ -120,6 +128,12 @@ class AnalyzeByXPath {
   List<String> _getElementHtmlListSingle(String rule) {
     try {
       final result = _xpath.query(rule);
+      if (result.attrs.isNotEmpty) {
+        return result.attrs
+            .whereType<String>()
+            .where((s) => s.isNotEmpty)
+            .toList();
+      }
       return result.nodes
           .map((n) {
             final node = n.node;

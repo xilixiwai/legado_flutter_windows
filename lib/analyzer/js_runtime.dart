@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter_js/flutter_js.dart';
 import 'js_extensions.dart';
+import 'js_codec_bridge.dart';
+import 'js_symmetric_bridge.dart';
 import '../utils/logger.dart';
 import '../utils/source_cookie_store.dart';
 
@@ -76,6 +78,10 @@ class JsRuntime {
 
   void _registerExtensions() {
     JsExtensions.register(this);
+    _runtime.onMessage(JsCodecBridge.channel, JsCodecBridge.handle);
+    evaluate(JsCodecBridge.script);
+    _runtime.onMessage(JsSymmetricBridge.channel, JsSymmetricBridge.handle);
+    evaluate(JsSymmetricBridge.script);
   }
 
   dynamic evaluate(String code) {

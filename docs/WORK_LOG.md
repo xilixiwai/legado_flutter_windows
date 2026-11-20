@@ -17,9 +17,11 @@
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
 - `flutter test`：1.0.106+202 为 1652 通过/22 环境跳过（新增 EPUB 生命周期 6 项、会话/流式/取消等 7 项扩展）；1.0.105+201 为 1639 通过/22 环境跳过（含新增 8 项 EPUB 会话/worker 协议测试 + 1 项 LEGADO_REAL_EPUB 门控真实大样本测试）；1.0.103+199 为 1622 通过/21 环境跳过；1.0.104+200 最终全量/严格分析由正常pre-push执行，终态见 build/task-tmp/epub-open-20261113/delivery.json；主工作区1.0.96+192未覆盖。
-- 主工作区：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果；本轮只在 `codex/liquid-optical-study` / `build/codex-liquid-study` 交付，不合并或更新主运行目录。
+- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 经用户明确授权，从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.108+204`；BAT 和 dist 不变，详见本次交付记录。
 
 ## 进行中
+
+**日常入口同步 1.0.108+204（2026-11-20，无产品码/版本变更）已完成，等待用户导入验收**：用户明确回复“允许同步”。从 clean e35bc48f（产品修复 e37bb709）以 lib/main.dart 重新构建，不能将带沙箱 marker/存储重定向的 development_main 包复制到日常。原 BAT 目标现为 1.0.108+204，只更新 EXE、data/app.so、webview_windows_plugin.dll，32 文件全哈希匹配；旧包已备份至主根 backups/release-1.0.107-203-before-import-sync-20261120。原 BAT 实际启动、24 本书架和关于页版本已确认，正常退出成功；第二次原 BAT 启动日志/进程路径确认，用户 Esc 停止 GUI 后不再操作窗口，重启画面未验收。BAT/dist/书籍缓存/偏好配置及私密库哈希不变；公共 DB 和图片缓存元数据在应用启停中发生字节变化，详见交付记录，不宣称所有用户文件逐字节不变。证据 build/task-tmp/daily-sync-20261120/。此次只同步运行包，不把成功提示可见性或用户实际导入记为通过。
 
 **一键导入“仍没反应”复查（2026-11-20，无产品码/版本变更）**：日常 BAT 目标仍为 1.0.107+203；1.0.108+204 仅位于 build/subscription-import-development/release，32 个运行文件与原交付 manifest 全部匹配。用户最新操作日志在主根 21:17–21:18 会话，隔离版此前最后会话为 21:04；未捕获用户当时的进程路径，不能仅凭截图声称版本已确认。现用 computer-use 真实鼠标在完整隔离应用按“订阅→源仓库→阅读→书源→格格党→3.x一键导入”操作，隔离 DB 从 0→1，书源列表显示 🦋 格格党 / https://www.geged.org，原帖保持。短暂成功 SnackBar 未确认可见，不把提示验收记为通过；之前 DOM .click 探针不能替代此项。修复版窗口留在书源列表供用户检查，日常运行包未同步；按此前保护运行目录的限制，等待用户决定是否同步原 BAT 目标。证据 build/task-tmp/source-import-20261120/followup/diagnosis.json 与唯一保留的 mouse-imported-source.png；无产品代码、版本或真实数据写入。
 
@@ -694,6 +696,14 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 2026-11-20 · 无版本号 · 用户授权同步日常入口至 1.0.108+204
+
+- 范围/基线：用户明确“允许同步”；dev clean e35bc48f、远端同值，产品修复 e37bb709，源码两处版本均 1.0.108+204。只同步原 BAT 的运行目标并记录，不修改产品码、版本、BAT、dist 或主工作区既有源码成果。子代理只读复核确认旧独立包入口带沙箱隔离，必须正常入口重建，且需同步新增原生协议拦截 API 所在 WebView 插件。
+- 备份/构建/同步：主根 backups/release-1.0.107-203-before-import-sync-20261120 保存原包 32 文件/47,715,213 B，逐 SHA256 一致。dev 执行 flutter build windows --release --no-pub -t lib/main.dart 成功，Flutter 报 64.7s；generated_config.cmake 确认 FLUTTER_TARGET=lib/main.dart，EXE File/ProductVersion 均 1.0.108+204。仅替换 legado_windows.exe、data/app.so、webview_windows_plugin.dll；其余 29 文件不变，新整包 32 文件/47,738,765 B 逐哈希匹配。无删除、无依赖/配置变更。
+- 原生运行：21:50:40 +08:00 原 BAT 启动 PID61180，进程为主根 build/windows/x64/runner/Release/legado_windows.exe；DB=主根 data/legado.db、firstFrameMs=21，24 本书架和关于页 1.0.108+204 (Stable) 已实际确认，仅保存关于页 1 张证据。21:53:21 正常关窗退出；21:55:51 再由原 BAT 启动 PID52928，日志 firstFrameMs=11、原 DB/配置/36 条临时进度加载正常，无新 ERROR/WARNING。用户物理 Esc 停止 Computer Use，之后无 GUI 输入，第二次窗口画面未确认，不声称重启 GUI 验收或真人导入通过。
+- 数据/空间：同步前 456 个保护文件哈希一致。应用启停后仅公共 DB（仍 122,781,696 B）与 libCachedImageData.json 字节变化；未手动读书、导入、更新数据或迁移缓存，未恢复覆盖应用写入。书籍24、书源3、订阅2数量不变，SQLite quick_check=ok；两次启动之间 26 张表逻辑摘要全部相同，首次启动前未记录逻辑摘要，因此不宣称全程表内容逐字节不变。BAT/dist/书籍缓存/偏好/私密库无哈希变化；主区 Git 状态与开工清单一致。空间 4,337,248,816 B（约4.337GB）门禁通过。
+- 交付/验证：证据 build/task-tmp/daily-sync-20261120/{before,backup,sync,after-exit,final-verification}.json、runtime-new-sessions.log、about-1.0.108-204.png。无产品变化，复用 e37bb709 专项17项与正常 pre-push 严格分析/全量结果；只做正常 Release 构建、32 文件校验及原 BAT 启动，不重复产品测试或创建 Bundle。纯 Markdown 记录按 DEVELOPMENT_LOOP 例外核对范围后提交推送，无版本递增；完整任务总耗时未知，构建计时如上。下一步由用户直接在原 BAT 版本复测导入，成功提示可见性仍未验收。
 
 ### 2026-11-20 · 无版本号 · 一键导入反馈与运行入口复查
 

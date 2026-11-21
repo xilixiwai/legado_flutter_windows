@@ -7,7 +7,7 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.120+216",
+      "version": "1.0.122+218",
       "date": "2026-11-21",
       "affectedIds": [
         "SRC-014",
@@ -15,11 +15,17 @@
         "UIFMT-002",
         "UIFMT-003",
         "UIFMT-004",
-        "UIFMT-005"
+        "UIFMT-005",
+        "BASE-021",
+        "BASE-022",
+        "BASE-023",
+        "BASE-024",
+        "BASE-025",
+        "RSS-009"
       ],
-      "scope": "动态loginUi首次生成与登录页初值持久化、最新状态合并；保留partial，不扩大到通用source自动初始化或动态回调。",
-      "targetedValidation": "8文件63项相关回归通过；版本一致性测试通过，隔离Windows Release的EXE File/ProductVersion为1.0.120+216；详见build/task-tmp/source-login-ui-js-20261121。",
-      "fullSuite": "正常pre-push通过：dart analyze lib --fatal-infos与flutter test全量均通过，93秒；产品提交78179b83e577a7a7e35e0df54a68c17d1e4f7811已推送至origin/codex/liquid-optical-study。"
+      "scope": "动态loginUi首次生成与登录页初值持久化、最新状态合并，普通AnalyzeRule源变量整表读写和独立source.get/put状态，以及RSS JSON导入缺省Cookie开关；不扩大到通用source自动初始化或动态回调。",
+      "targetedValidation": "普通AnalyzeRule定点回归51项、RSS导入缺省/显式值回归13项、版本一致性1项通过；严格lib分析、底表结构门禁、编码扫描和git diff --check通过；全量flutter test为1998通过/22跳过/0失败。证据目录build/task-tmp/source-state-methods-20261121与rss-cookie-default-20261121。",
+      "fullSuite": "本轮源码门禁通过：dart analyze lib --fatal-infos无问题，flutter test全量1998通过/22跳过/0失败；隔离Windows Release构建两次均未产生可观察进程或日志，未将旧产物计为本轮构建通过。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -42,8 +48,8 @@
     },
     "warning": "有限声明/语法底表不是所有脚本组合全兼容证明；有回归证据仅指该行列明语义与用例。未运行Android设备差分。",
     "counts": {
-      "partial": 394,
-      "verified": 44,
+      "partial": 389,
+      "verified": 49,
       "missing": 827,
       "platform": 23,
       "unverified": 279,
@@ -46438,13 +46444,23 @@
         "lib/model/subscription/subscription_parser.dart:79",
         "lib/ui/subscription/article_list_page.dart:243"
       ],
-      "tests": [],
+       "tests": [
+         "test/model/subscription_parser_test.dart:195-213"
+       ],
       "status": "partial",
-      "gap": "显式true可同步WebView Cookie并合并HTTP；缺省false与Android实体true不同。",
+       "gap": "新JSON导入缺省已对齐true，显式true可同步WebView Cookie并合并HTTP；现有数据库记录、手动创建仍按各自保存值，HTTP拦截器未按该开关隔离。",
       "priority": "P2",
       "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。",
       "module": "source-url",
-      "baselineStatus": "partial"
+       "baselineStatus": "partial",
+       "currentEvidence": {
+         "version": "1.0.122+218",
+         "references": [
+           "lib/model/subscription/subscription_parser.dart:79",
+           "test/model/subscription_parser_test.dart:195-213"
+         ],
+         "note": "新JSON订阅源缺少enabledCookieJar时写入true；显式false仍为false并进入SubscriptionSourcesCompanion。未迁移既有数据库记录，RSS WebView/HTTP完整消费链仍待真实入口验证。"
+       }
     },
     {
       "id": "RSS-010",
@@ -48654,13 +48670,25 @@
       "windows": [
         "lib/analyzer/analyze_rule.dart:1753"
       ],
-      "tests": [],
-      "status": "partial",
-      "gap": "Windows变量API为key/value Map，非整条字符串语义。",
+      "tests": [
+        "test/analyzer/analyze_rule_test.dart:333-366",
+        "test/analyzer/analyze_rule_test.dart:405-431"
+      ],
+      "status": "verified",
+      "gap": "普通AnalyzeRule入口已覆盖整表替换、按键写入与null删除；RSS及通用source对象入口仍未统一。",
       "priority": "P1",
-      "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
+      "plan": "保留普通规则桥回归；后续按真实RSS或通用source消费者补齐，不扩成无限JVM对象契约。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.121+217",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:1846-1899",
+          "test/analyzer/analyze_rule_test.dart:335-368",
+          "test/analyzer/analyze_rule_test.dart:409-435"
+        ],
+        "note": "普通AnalyzeRule的source.setVariable/putVariable整表与按键语义，含null删除和跨命名空间断言。"
+      }
     },
     {
       "id": "BASE-022",
@@ -48674,13 +48702,25 @@
       "windows": [
         "lib/analyzer/analyze_rule.dart:1753"
       ],
-      "tests": [],
-      "status": "partial",
-      "gap": "现有单参数调用会把串当key、value空；缺Android重载。",
+      "tests": [
+        "test/analyzer/analyze_rule_test.dart:333-366",
+        "test/analyzer/analyze_rule_test.dart:405-431"
+      ],
+      "status": "verified",
+      "gap": "普通AnalyzeRule入口已覆盖单参数整表替换；RSS及通用source对象入口仍未统一。",
       "priority": "P1",
-      "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
+      "plan": "保留普通规则桥回归；后续按真实RSS或通用source消费者补齐，不扩成无限JVM对象契约。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.121+217",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:1885-1903",
+          "test/analyzer/analyze_rule_test.dart:335-368",
+          "test/analyzer/analyze_rule_test.dart:409-435"
+        ],
+        "note": "普通AnalyzeRule的source.putVariable单参数整表替换，含后续按键写入与null删除。"
+      }
     },
     {
       "id": "BASE-023",
@@ -48694,13 +48734,25 @@
       "windows": [
         "lib/analyzer/analyze_rule.dart:1748"
       ],
-      "tests": [],
-      "status": "partial",
-      "gap": "现有方法要求key，无参数整串未实现。",
+      "tests": [
+        "test/analyzer/analyze_rule_test.dart:343-353",
+        "test/analyzer/analyze_rule_test.dart:417-428"
+      ],
+      "status": "verified",
+      "gap": "普通AnalyzeRule入口已覆盖无参数整表JSON读取；RSS及通用source对象入口仍未统一。",
       "priority": "P1",
-      "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
+      "plan": "保留普通规则桥回归；后续按真实RSS或通用source消费者补齐，不扩成无限JVM对象契约。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.121+217",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:1861-1870",
+          "test/analyzer/analyze_rule_test.dart:345-355",
+          "test/analyzer/analyze_rule_test.dart:421-432"
+        ],
+        "note": "普通AnalyzeRule的source.getVariable()返回整表JSON，读取结果在脚本作用域保留标量类型。"
+      }
     },
     {
       "id": "BASE-024",
@@ -48714,13 +48766,25 @@
       "windows": [
         "lib/analyzer/analyze_rule.dart:1760"
       ],
-      "tests": [],
-      "status": "partial",
-      "gap": "Windows别名putVariable写源Map，非独立cache namespace。",
+      "tests": [
+        "test/analyzer/analyze_rule_test.dart:383-395",
+        "test/analyzer/analyze_rule_test.dart:417-428"
+      ],
+      "status": "verified",
+      "gap": "普通AnalyzeRule入口已使用独立SourceInfoMapStore并验证写入、删除和跨实例读取；RSS及其他source宿主入口仍未统一。",
       "priority": "P2",
-      "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
+      "plan": "保留普通规则桥回归；后续按RSS或其他真实source宿主消费者补齐。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.121+217",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:1918-1934",
+          "test/analyzer/analyze_rule_test.dart:395-413",
+          "test/analyzer/analyze_rule_test.dart:421-435"
+        ],
+        "note": "普通AnalyzeRule的source.put(key,value)写入独立源信息Map，跨实例共享并沿用CacheDao持久化桥。"
+      }
     },
     {
       "id": "BASE-025",
@@ -48734,13 +48798,25 @@
       "windows": [
         "lib/analyzer/analyze_rule.dart:1759"
       ],
-      "tests": [],
-      "status": "partial",
-      "gap": "Windows从变量/字段Map取值，独立cache语义不同。",
+      "tests": [
+        "test/analyzer/analyze_rule_test.dart:383-395",
+        "test/analyzer/analyze_rule_test.dart:417-428"
+      ],
+      "status": "verified",
+      "gap": "普通AnalyzeRule入口已从独立SourceInfoMapStore读取，默认空串及跨实例恢复有回归；RSS及其他source宿主入口仍未统一。",
       "priority": "P2",
-      "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。",
+      "plan": "保留普通规则桥回归；后续按RSS或其他真实source宿主消费者补齐。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.121+217",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:1918-1925",
+          "test/analyzer/analyze_rule_test.dart:395-413",
+          "test/analyzer/analyze_rule_test.dart:421-435"
+        ],
+        "note": "普通AnalyzeRule的source.get(key)独立读取源信息Map，跨实例共享并保持与source.variable隔离。"
+      }
     },
     {
       "id": "BASE-026",

@@ -76,7 +76,9 @@ class SubscriptionParser {
       customOrder: json['customOrder'] as int? ?? 0,
       singleUrl: json['singleUrl'] as bool? ?? false,
       enableJs: json['enableJs'] as bool? ?? false,
-      enabledCookieJar: json['enabledCookieJar'] as bool? ?? false,
+      // Android RssSource defaults this field to true. Keep an explicit false
+      // from imported JSON while matching that default for new imports.
+      enabledCookieJar: json['enabledCookieJar'] as bool? ?? true,
       loadWithBaseUrl: json['loadWithBaseUrl'] as bool? ?? false,
       cacheFirst: json['cacheFirst'] as bool? ?? false,
       preload: json['preload'] as bool? ?? false,

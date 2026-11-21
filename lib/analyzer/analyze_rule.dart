@@ -7,6 +7,7 @@ import 'js_runtime.dart';
 import 'rule_analyzer.dart';
 import '../utils/logger.dart';
 import '../utils/source_args_store.dart';
+import '../utils/source_info_map_store.dart';
 import '../utils/source_variable_store.dart';
 import '../utils/source_variable_utils.dart';
 import '../utils/url_utils.dart';
@@ -1797,6 +1798,9 @@ class AnalyzeRule {
     final bookVars = _decodeVariableMap(_bookInfo['variable']);
     final chapterVars = _decodeVariableMap(_chapterInfo['variable']);
     final sourceVars = _decodeVariableMap(_sourceInfo['variable']);
+    final sourceUrl =
+        _sourceInfo['bookSourceUrl'] ?? _sourceInfo['sourceUrl'] ?? '';
+    final sourceInfoMap = SourceInfoMapStore.infoMapForSourceUrl(sourceUrl);
 
     runtime.evaluate('''
       var __ruleVariables = ${_mapToJsObject(ruleVars)};
@@ -1808,6 +1812,11 @@ class AnalyzeRule {
       var __storedBookVariables = {};
       var __storedChapterVariables = {};
       var __storedSourceVariables = {};
+      var __storedSourceVariableMap = null;
+      var __sourceVariableDeletes = {};
+      var __sourceInfoMap = ${_mapToJsObject(sourceInfoMap)};
+      var __sourceInfoWrites = {};
+      var __sourceInfoMapReplaced = false;
       var __startBrowserRequests = [];
       var __toastMessages = [];
 
@@ -1837,17 +1846,63 @@ class AnalyzeRule {
           return value;
         }
 
+        function replaceMap(target, value, storedMap) {
+          var parsed = value;
+          if (typeof parsed === 'string') {
+            try { parsed = JSON.parse(parsed); } catch (_) { parsed = {}; }
+          }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            parsed = {};
+          }
+          var replacement = {};
+          Object.keys(parsed).forEach(function(key) {
+            replacement[asString(key)] = parsed[key];
+          });
+          Object.keys(target).forEach(function(key) { delete target[key]; });
+          Object.keys(replacement).forEach(function(key) {
+            target[key] = replacement[key];
+          });
+          if (storedMap) {
+            Object.keys(storedMap).forEach(function(key) { delete storedMap[key]; });
+            Object.keys(replacement).forEach(function(key) {
+              storedMap[key] = replacement[key];
+            });
+          }
+          return target;
+        }
+
         function attachVariableApi(target, variables, storedMap) {
           if (!target) return;
           target.__variables = variables || {};
           target.getVariable = function(key) {
+            if (target === source && arguments.length === 0) {
+              return JSON.stringify(target.__variables);
+            }
             var value = getFrom(target.__variables, key);
             if (value !== '') return value;
             return getFrom(target, key);
           };
           target.putVariable = function(key, value) {
+            if (arguments.length === 0) return target.__variables;
+            if (arguments.length === 1) {
+              var replaced = replaceMap(
+                target.__variables,
+                key,
+                target === source ? __storedSourceVariables : storedMap
+              );
+              if (target === source) __storedSourceVariableMap = replaced;
+              return replaced;
+            }
+            key = asString(key);
+            if (value === null) {
+              delete target.__variables[key];
+              if (target === source) __sourceVariableDeletes[key] = true;
+              if (storedMap) delete storedMap[key];
+              return null;
+            }
             return putTo(target.__variables, key, value, storedMap);
           };
+          target.setVariable = target.putVariable;
           target.getVariables = function() {
             return target.__variables;
           };
@@ -1858,6 +1913,25 @@ class AnalyzeRule {
         attachVariableApi(book, __bookVariables, __storedBookVariables);
         attachVariableApi(chapter, __chapterVariables, __storedChapterVariables);
         attachVariableApi(source, __sourceVariables, __storedSourceVariables);
+        source.get = function(key) {
+          if (arguments.length === 0) return __sourceInfoMap;
+          return getFrom(__sourceInfoMap, key);
+        };
+        source.put = function(key, value) {
+          if (arguments.length === 1 && key && typeof key === 'object') {
+            var replaced = replaceMap(__sourceInfoMap, key, __sourceInfoWrites);
+            __sourceInfoMapReplaced = true;
+            return replaced;
+          }
+          if (value === null) {
+            key = asString(key);
+            delete __sourceInfoMap[key];
+            __sourceInfoWrites[key] = null;
+            return null;
+          }
+          var result = putTo(__sourceInfoMap, key, value, __sourceInfoWrites);
+          return result;
+        };
 
         if (typeof java === 'undefined' || java === null) { java = {}; }
         java.get = function(key) {
@@ -1960,6 +2034,10 @@ class AnalyzeRule {
           bookVars: typeof __storedBookVariables === 'undefined' ? {} : __storedBookVariables,
           chapterVars: typeof __storedChapterVariables === 'undefined' ? {} : __storedChapterVariables,
           sourceVars: typeof __storedSourceVariables === 'undefined' ? {} : __storedSourceVariables,
+          sourceVariableMap: typeof __storedSourceVariableMap === 'undefined' ? null : __storedSourceVariableMap,
+          sourceVariableDeletes: typeof __sourceVariableDeletes === 'undefined' ? {} : __sourceVariableDeletes,
+          sourceInfoWrites: typeof __sourceInfoWrites === 'undefined' ? {} : __sourceInfoWrites,
+          sourceInfoMapReplaced: typeof __sourceInfoMapReplaced === 'undefined' ? false : __sourceInfoMapReplaced,
           args: typeof __sourceArgs === 'undefined' ? {} : __sourceArgs,
           startBrowser: typeof __startBrowserRequests === 'undefined' ? [] : __startBrowserRequests
         })
@@ -1998,9 +2076,47 @@ class AnalyzeRule {
       syncScopedVariables(decoded['bookVars'], _storedBookVariables);
       syncScopedVariables(decoded['chapterVars'], _storedChapterVariables);
       syncScopedVariables(decoded['sourceVars'], _storedSourceVariables);
-      if (_storedSourceVariables.isNotEmpty) {
+      final sourceVariableMap = decoded['sourceVariableMap'];
+      final sourceVariableDeletes = decoded['sourceVariableDeletes'];
+      final sourceUrl =
+          _sourceInfo['bookSourceUrl'] ?? _sourceInfo['sourceUrl'] ?? '';
+      if (sourceVariableMap is Map) {
+        _storedSourceVariables
+          ..clear()
+          ..addAll({
+            for (final entry in sourceVariableMap.entries)
+              entry.key.toString(): entry.value?.toString() ?? '',
+          });
+        _sourceInfo['variable'] = json.encode(_storedSourceVariables);
+        if (sourceUrl.trim().isNotEmpty) {
+          SourceVariableStore.saveInMemory(
+            sourceUrl,
+            SourceVariableUtils.encode(_storedSourceVariables),
+            persist: true,
+          );
+        }
+      }
+      if (sourceVariableDeletes is Map && sourceVariableDeletes.isNotEmpty) {
         final sourceUrl =
             _sourceInfo['bookSourceUrl'] ?? _sourceInfo['sourceUrl'] ?? '';
+        final current = SourceVariableUtils.decode(
+          SourceVariableStore.variableForSourceUrl(sourceUrl) ??
+              _sourceInfo['variable'],
+        );
+        for (final entry in sourceVariableDeletes.entries) {
+          current.remove(entry.key.toString());
+          _storedSourceVariables.remove(entry.key.toString());
+        }
+        _sourceInfo['variable'] = SourceVariableUtils.encode(current) ?? '';
+        if (sourceUrl.trim().isNotEmpty) {
+          SourceVariableStore.saveInMemory(
+            sourceUrl,
+            SourceVariableUtils.encode(current),
+            persist: true,
+          );
+        }
+      }
+      if (_storedSourceVariables.isNotEmpty) {
         if (sourceUrl.trim().isNotEmpty) {
           final merged = SourceVariableStore.mergeInMemory(
             sourceUrl,
@@ -2009,6 +2125,29 @@ class AnalyzeRule {
           );
           if (merged != null) _sourceInfo['variable'] = merged;
         }
+      }
+
+      final sourceInfoWrites = decoded['sourceInfoWrites'];
+      final sourceInfoMapReplaced = decoded['sourceInfoMapReplaced'] == true;
+      if (sourceUrl.trim().isNotEmpty &&
+          (sourceInfoMapReplaced ||
+              (sourceInfoWrites is Map && sourceInfoWrites.isNotEmpty))) {
+        final updated = sourceInfoMapReplaced
+            ? SourceInfoMapStore.parseInfoMap(
+                runtime.evaluate('JSON.stringify(__sourceInfoMap)'),
+              )
+            : SourceInfoMapStore.infoMapForSourceUrl(sourceUrl);
+        if (sourceInfoWrites is Map && !sourceInfoMapReplaced) {
+          for (final entry in sourceInfoWrites.entries) {
+            final key = entry.key.toString();
+            if (entry.value == null) {
+              updated.remove(key);
+            } else {
+              updated[key] = entry.value.toString();
+            }
+          }
+        }
+        SourceInfoMapStore.saveInMemory(sourceUrl, updated);
       }
 
       final args = decoded['args'];

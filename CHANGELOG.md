@@ -1,5 +1,16 @@
 # 变更记录
 
+## [1.0.122+218] - 2026-11-21 - 对齐 RSS 订阅源 Cookie 缺省值
+
+- 新导入的 JSON 订阅源在缺少 `enabledCookieJar` 时采用 Android RSS 源的 `true` 缺省值，并写入数据库 Companion；显式 `false` 继续保留。
+- 现有数据库记录和手动创建订阅源不做批量迁移；普通书源的 HTTP Cookie 消费仍保留当前独立调查结论，未以模型默认值冒充完整兼容。
+
+## [1.0.121+217] - 2026-11-21 - 补齐普通规则的源状态方法
+
+- 普通 `AnalyzeRule` 入口现在区分 `source.variable` 与源信息缓存：`getVariable()` 读取整份变量 JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入和 `null` 删除保留；状态继续经 `SourceVariableStore` 共享与持久化。
+- `source.get(key)` / `source.put(key, value)` 使用独立的 `SourceInfoMapStore`，跨规则实例复用并沿用已有 CacheDao 持久化，不会污染 `source.variable`。
+- 本批只覆盖 `BASE-021~025` 的普通 `AnalyzeRule` 生产桥；RSS、通用 source 自动初始化、`refreshJSLib`、动态并发率、WebView DOM 宿主和完整 Android/JVM 返回对象仍未闭环。
+
 ## [1.0.120+216] - 2026-11-21 - 接通动态书源登录表单
 
 - 登录页现在执行 `@js:` / `<js>` 格式的 `loginUi`，可调用 `loginUrl` 中定义的函数、书源 `jsLib` 和现有 HTTP 接口；脚本返回 JSON 数组字符串后生成表单，也接受原生 JS 数组。生成失败会显示明确错误。

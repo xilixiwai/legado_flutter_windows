@@ -1,7 +1,11 @@
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/analyzer/analyze_rule.dart';
 import 'package:legado_windows/analyzer/js_runtime.dart';
+import 'package:legado_windows/data/dao/cache_dao.dart';
+import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/utils/source_args_store.dart';
+import 'package:legado_windows/utils/source_info_map_store.dart';
 import 'package:legado_windows/utils/source_variable_store.dart';
 
 bool canRunJsRuntime() {
@@ -324,6 +328,123 @@ void main() {
           expect(saved, 'new');
           expect(first.storedSourceVariables, {'token': 'new'});
           expect(loaded, 'new');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'source variable bridge supports whole-map and keyed overloads',
+        () {
+          SourceVariableStore.replaceAll({});
+          rule
+            ..setContent('')
+            ..setSource({
+              'bookSourceUrl': 'https://example.com',
+              'variable': '{"old":"value"}',
+            });
+
+          final replaced = rule.getString('''@js:
+var before = source.getVariable();
+source.setVariable('{"token":"abc","page":2}');
+source.putVariable('extra', 'yes');
+return before + '|' + source.getVariable() + '|' + source.getVariable('extra');
+''');
+
+          expect(
+            replaced,
+            '{"old":"value"}|{"token":"abc","page":2,"extra":"yes"}|yes',
+          );
+          expect(rule.storedSourceVariables, {
+            'token': 'abc',
+            'page': '2',
+            'extra': 'yes',
+          });
+          expect(rule.storedVariables, {
+            'token': 'abc',
+            'page': '2',
+            'extra': 'yes',
+          });
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'source get and put use an independent map shared by rule instances',
+        () async {
+          SourceVariableStore.replaceAll({});
+          SourceInfoMapStore.replaceAll({});
+          const sourceUrl = 'https://example.com';
+          final database = AppDatabase.forTesting(NativeDatabase.memory());
+          addTearDown(database.close);
+          final cacheDao = CacheDao(database);
+          SourceInfoMapStore.attachCacheDao(cacheDao);
+          addTearDown(() => SourceInfoMapStore.detachCacheDao(cacheDao));
+          await database.select(database.caches).get();
+          SourceVariableStore.saveInMemory(
+            sourceUrl,
+            '{"v":"1"}',
+            persist: false,
+          );
+          final first = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': sourceUrl, 'variable': '{"v":"1"}'});
+
+          final written = first.getString('''@js:
+source.put('session', 'abc');
+return source.get('session') + ':' + source.getVariable('v');
+''');
+          final second = AnalyzeRule()
+            ..setContent('')
+            ..setSource({'bookSourceUrl': sourceUrl});
+
+          expect(written, 'abc:1');
+          expect(second.getString('@js:return source.get("session");'), 'abc');
+          expect(SourceInfoMapStore.infoMapForSourceUrl(sourceUrl), {
+            'session': 'abc',
+          });
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          final persisted = await cacheDao.getCacheValue(
+            SourceInfoMapStore.cacheKey(sourceUrl),
+          );
+          expect(persisted, '{"session":"abc"}');
+          await SourceInfoMapStore.load(cacheDao, sourceUrl);
+          expect(
+            SourceInfoMapStore.infoMapForSourceUrl(sourceUrl),
+            {'session': 'abc'},
+          );
+          expect(
+            SourceVariableStore.variableForSourceUrl(sourceUrl),
+            '{"v":"1"}',
+          );
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
+      test(
+        'source state overloads delete keys without crossing namespaces',
+        () {
+          SourceVariableStore.replaceAll({});
+          SourceInfoMapStore.replaceAll({});
+          const sourceUrl = 'https://example.com';
+          final rule = AnalyzeRule()
+            ..setContent('')
+            ..setSource({
+              'bookSourceUrl': sourceUrl,
+              'variable': '{"token":"abc","keep":"yes"}',
+            });
+
+          final result = rule.getString('''@js:
+source.putVariable('token', null);
+source.put('session', 'abc');
+source.put('session', null);
+source.setVariable(null);
+return source.getVariable() + '|' + source.get('session');
+''');
+
+          expect(result, '{}|');
+          expect(rule.storedSourceVariables, isEmpty);
+          expect(SourceVariableStore.variableForSourceUrl(sourceUrl), isNull);
+          expect(SourceInfoMapStore.infoMapForSourceUrl(sourceUrl), isEmpty);
         },
         skip: !jsRuntimeAvailable,
       );

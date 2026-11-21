@@ -21,6 +21,11 @@ class SourceInfoMapStore {
     _cacheDao = cacheDao;
   }
 
+  /// Release the database handle when a short-lived test or profile database closes.
+  static void detachCacheDao(CacheDao cacheDao) {
+    if (identical(_cacheDao, cacheDao)) _cacheDao = null;
+  }
+
   static Future<Map<String, String>> load(
     CacheDao cacheDao,
     String sourceUrl,

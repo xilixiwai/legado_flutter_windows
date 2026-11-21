@@ -21,6 +21,12 @@
 
 ## 进行中
 
+**RSS Cookie 缺省与消费链调查（2026-11-21，1.0.122+218，本轮待验证与Git交付）**：本轮从 `SRC-010` / `RSS-009` 开始。调查确认普通书源 `enabledCookieJar` 的默认调整不足以修复 HTTP Cookie 实际消费，因此保持其代码与状态不变；RSS JSON 导入缺省原为false、Android `RssSource` 默认true，WebView同步受该字段控制。仅将新JSON导入缺省改为true，显式false保留；手动创建默认和既有数据库记录不迁移。`RSS-009` 维持partial，不宣称HTTP/WebView全链兼容。定点/严格分析、全量门禁、提交与推送状态待补记。
+
+**普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，本轮待最终Git门禁）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。完整分析、版本测试、库存门禁、全量pre-push、隔离构建及提交推送终态待本轮逐项补记。
+
+**下一阶段排期**：RSS状态字段及共享库（`RSS-008/010`）、剩余RSS请求/parser方言、必要WebView DOM宿主桥和具体样本驱动的API验证；Android设备差分、真实外网书源和真人Windows验收仍待完成。
+
 **动态书源登录表单（2026-11-21，1.0.120+216，源码/构建/Git交付完成）**：本组 `SRC-014/BASE-018/UIFMT-002~005`。已补登录页首次动态 `@js:` / `<js>` 生成，复用 `loginUrl` 函数定义、`jsLib` 与既有 JS/HTTP 执行器；支持 JSON 数组字符串和桌面原生数组扩展，顶层 `return` 保留当前作用域；生成错误显示明确错误。静态/动态首屏按缺失值补默认并持久化，显式空文本、首尾空格、未知键保留；脚本显式状态写入后重读最新缓存；保存和动作前合并最新缓存，避免旧快照覆盖 token 或复活已删除隐藏键。初始化完成后才建输入控件，加载中退出不晚建 controller。`reUiView/upUiData`、`viewName/style`、通用 source 自动初始化和完整 UI 回调仍未完成，底表状态继续为 partial；已开始的脚本状态写入不提供取消/事务回滚。固定预期只读复用归档 `legado-jingshiro@ae1c1622` 的 `BaseSource.kt:187-208`、`SourceLoginDialog.kt:102-130`，无代码移植。修前8项入口失败后，动态+静态页、登录runner/jsLib/HTTP/URL resolver共8文件63项通过；HTTP动态首屏本机真实回环只发送一次，加载中关闭完成无晚建控件。`dart analyze lib --fatal-infos` 0问题，版本测试通过，底表1640行/291 manifest门禁无错、文本编码与`git diff --check`通过。隔离正常Windows Release 56.4秒成功；EXE File/ProductVersion均`1.0.120+216`，EXE SHA256 `1a40b353cc146263a38e4e4770bb65ed0d04d312bb55b161d5dc10a97a52373e`，app.so SHA256 `846b94b0571535cbb68e0503ad099ab1275b2eaecb6a5b6ae452a0dbfb1118e5`；源为HEAD `bc20da19`加本轮已审diff。工作树`codex/liquid-optical-study`，开工HEAD及实时远端均`bc20da19ce923691198202844a4096e0de94595f`，基线`1.0.119+215`；主区开工保护新鲜哈希2815文件及完整porcelain状态，终态校验待执行。开工空间4,382,003,912B，构建后4,325,353,720B（统计0错，工具临时占用自然变化，不称主动清理），低于5GB；截图0，不克隆/Bundle，不操作主区、日常206包、BAT/dist、真实数据库/缓存/偏好。正常pre-push严格lib分析与全量测试已通过（93秒），提交`78179b8`已正常推送；远端ref核对待收尾。原生Windows窗口、外网真实登录、Android设备差分、真人GUI均未做。阶段命令时间见 `build/task-tmp/source-login-ui-js-20261121/*-result.json`，设计编码累计耗时未知。证据保留测试、Release日志、版本/hash/空间与主区保护文件。
 
 **静态书源登录表单（2026-11-21，1.0.119+215，源码/构建/Git交付完成）**：本组 `SRC-014/BASE-018/UIFMT-002~005`：静态loginUi的default、toggle/select/chars、选择action、表单空值/空格保存恢复及受限可滚动面板；无chars安全禁用、旧选择可见。动态JS loginUi、viewName/style、完整source方法桥仍未完成，不能扩大结论。Windows外网/真人GUI及Android设备差分未做。日志和保护证据见 `build/task-tmp/source-login-ui-20261121/`；不得同步日常206包。
@@ -747,6 +753,16 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.122+218 — 2026-11-21 — 对齐 RSS 订阅源 Cookie 缺省值并完成状态回归
+
+本轮承接隔离工作树 `codex/liquid-optical-study`，开工 HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30`、版本 `1.0.120+216`；主工作区既有改动未触碰。调查范围为 `SRC-010` / `RSS-009` 的 `enabledCookieJar` 缺省与实际消费：普通书源 HTTP 拦截器当前无条件注入已保存 Cookie，单改模型默认会造成虚假兼容，因此 `SRC-010` 保持不变；RSS Android 实体默认true，而Windows JSON导入缺省false，且WebView同步受字段控制。
+
+实现仅将新 JSON 订阅源缺省 `enabledCookieJar` 改为 `true`，显式 `false` 保持；手动构造默认、现有数据库记录和普通书源 HTTP Cookie 语义不迁移。补充 `SourceInfoMapStore.detachCacheDao()`，修正 AnalyzeRule 测试的删除语义与短生命周期数据库 teardown，避免测试关闭连接后静态 DAO 异步访问。
+
+验证结果：订阅解析13项、AnalyzeRule 51项、版本一致性1项通过；`dart analyze lib --fatal-infos` 0 issue；`flutter test` 全量 `1998` 通过、`22` 跳过、`0` 失败；能力清单 `1640` 行/`291` manifest、编码扫描和 `git diff --check` 通过。两次隔离 `flutter build windows --release --no-pub` 均长时间无可观察 Flutter/Dart/CMake 进程且日志为空，已停止重试，未把旧 Release 产物当作本轮构建成功。
+
+能力底表维持 `partial 389 / verified 49`，RSS-009 的 currentEvidence 只记录新 JSON 导入缺省，未升级为 verified；`RSS-008/010`、RSS其余请求/parser方言、必要WebView DOM宿主桥、普通书源 Cookie 开关真实隔离、Android设备差分、真实外网源和真人Windows GUI仍未完成。证据目录 `build/task-tmp/rss-cookie-default-20261121/`（构建日志为空）及上一阶段 `build/task-tmp/source-state-methods-20261121/`；截图0，未操作主区日常Release、BAT、dist、真实数据库/缓存/偏好。
 
 ### 1.0.120+216 — 2026-11-21 — 接通动态书源登录表单
 

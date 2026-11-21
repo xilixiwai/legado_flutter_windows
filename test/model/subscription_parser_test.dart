@@ -192,6 +192,26 @@ void main() {
       );
     });
 
+    test('uses Android RSS cookie-jar default for JSON imports', () {
+      final configs = SubscriptionParser.parseSourceJson(
+        '{"sourceUrl":"https://example.com/feed"}',
+      );
+
+      expect(configs, hasLength(1));
+      expect(configs.single.enabledCookieJar, isTrue);
+      expect(
+        SubscriptionParser.configToCompanion(configs.single)
+            .enabledCookieJar
+            .value,
+        isTrue,
+      );
+
+      final explicitFalse = SubscriptionParser.parseSourceJson(
+        '{"sourceUrl":"https://example.com/feed-2","enabledCookieJar":false}',
+      );
+      expect(explicitFalse.single.enabledCookieJar, isFalse);
+    });
+
     test('resolves source headers and shared login cookie for feed requests', () {
       SourceCookieStore.save('example.com', 'sid=abc', persist: false);
 

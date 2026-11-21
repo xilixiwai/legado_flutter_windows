@@ -27,12 +27,23 @@
 
 | 状态 | 条目 |
 | --- | ---: |
-| 有回归证据 | 44 |
+| 有回归证据 | 49 |
 | 静态已接入·待逐项验证 | 73 |
-| 部分实现 | 394 |
+| 部分实现 | 389 |
 | 未实现 | 827 |
 | 需平台替代 | 23 |
 | 未验证 | 279 |
+
+## 218轮：RSS JSON 导入 Cookie 缺省
+
+- `RSS-009` 仍为部分实现：新 JSON 导入缺少 `enabledCookieJar` 时解析为 `true` 并写入数据库 Companion，显式 `false` 保持；现有数据库记录与手动创建默认不迁移/不变。
+- RSS WebView Cookie 同步仍只在字段为 `true` 时执行；HTTP/WebView 完整消费链尚未由本批验证。普通书源 `SRC-010` 的 HTTP 拦截器也未按开关隔离，因此不修改其默认值或状态。测试证据见 `test/model/subscription_parser_test.dart` 与 `build/task-tmp/rss-cookie-default-20261121/`。
+
+## 217轮：普通规则源状态与基类方法消费
+
+- `BASE-021~025` 在普通 `AnalyzeRule` 入口升级为有回归证据：`source.getVariable()` 读取整份变量 JSON；`setVariable` 与单参数 `putVariable` 替换整表；双参数写入及 `null` 删除按键；`source.get/put` 维护独立源信息 Map，跨规则实例共享并沿用 `SourceInfoMapStore` 的 CacheDao 持久化。
+- 变量整表与源信息 Map 相互隔离；整表 JSON 的数值/布尔等标量在脚本当前作用域保留原类型，写回项目状态时按既有字符串 Map 规范化。缺少源 URL 时不写持久化状态。
+- 固定预期仍为 `legado-jingshiro@ae1c1622` 的 `BaseSource.kt:18,116,242-267`；本批只验证 Windows 普通规则桥和跨实例状态恢复，RSS、通用 source 自动初始化、`refreshJSLib`、动态并发率、WebView DOM 宿主及完整 Android/JVM 返回对象仍未闭环。证据见 `test/analyzer/analyze_rule_test.dart` 与 `build/task-tmp/source-state-methods-20261121/`。
 
 ## 216轮：动态登录表单首次生成与状态初始化
 
@@ -1578,7 +1589,7 @@
 | RSS-006<br>RssSource.enabled: Boolean = true | 启用门禁；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:28` | `lib/model/subscription/subscription_parser.dart:75`<br>`lib/ui/subscription/subscription_page.dart:235`<br>lib/ui/subscription/subscription_page.dart真实消费；若仅保存已明确标partial/unverified。 | — | 静态已接入·待逐项验证<br> | P2<br>先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。 |
 | RSS-007<br>RssSource.variableComment: String? = null | 变量说明；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:30` | `lib/model/subscription/subscription_parser.dart:88`<br>`lib/data/database/tables/subscription_sources_table.dart:16`<br>lib/data/database/tables/subscription_sources_table.dart真实消费；若仅保存已明确标partial/unverified。 | — | 未验证<br>保存/编辑存在，完整说明交互未验收。 | P2<br>先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。 |
 | RSS-008<br>RssSource.jsLib: String? = null | 共享JS库；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:32` | `lib/model/subscription/subscription_parser.dart:18`<br>`lib/model/subscription/subscription_parser.dart:69`<br>lib/model/subscription/subscription_parser.dart真实消费；若仅保存已明确标partial/unverified。 | — | 未实现<br>真实RSS配置/DB仍无jsLib字段；本批BookSource执行环境不等于RSS支持，完整RSS需单独存储迁移及消费验证。 | P1<br>先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。 |
-| RSS-009<br>RssSource.enabledCookieJar: Boolean? = true | 自动Cookie；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:35` | `lib/model/subscription/subscription_parser.dart:79`<br>`lib/ui/subscription/article_list_page.dart:243`<br>lib/ui/subscription/article_list_page.dart真实消费；若仅保存已明确标partial/unverified。 | — | 部分实现<br>显式true可同步WebView Cookie并合并HTTP；缺省false与Android实体true不同。 | P2<br>先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。 |
+| RSS-009<br>RssSource.enabledCookieJar: Boolean? = true | 自动Cookie；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:35` | `lib/model/subscription/subscription_parser.dart:79`<br>`lib/ui/subscription/article_list_page.dart:243`<br>JSON导入缺省有回归；WebView字段消费尚未完成完整链验证。 | `test/model/subscription_parser_test.dart:195-213` | 部分实现<br>新JSON导入缺省已对齐true，显式false保留；现有数据库和手动创建默认不变。RSS WebView/HTTP完整消费链未闭环。 | P2<br>按具体RSS真实入口补齐消费链与cookie行为验证；不迁移既有记录。 |
 | RSS-010<br>RssSource.concurrentRate: String? = null | 源级限流；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:37` | `lib/model/subscription/subscription_parser.dart:18`<br>`lib/data/database/tables/subscription_sources_table.dart:4`<br>lib/data/database/tables/subscription_sources_table.dart真实消费；若仅保存已明确标partial/unverified。 | — | 未实现<br>真实SubscriptionSource无字段、导入丢弃且无RSS限流。 | P1<br>先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。 |
 | RSS-011<br>RssSource.header: String? = null | 网络头与默认UA；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:39` | `lib/model/subscription/subscription_parser.dart:10`<br>`lib/model/subscription/subscription_parser.dart:187`<br>lib/model/subscription/subscription_parser.dart真实消费；若仅保存已明确标partial/unverified。 | — | 部分实现<br>HTTP静态头和登录头可用；WebView只提UA，不传完整headers；URLoptions headers被清除。 | P1<br>先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。 |
 | RSS-012<br>RssSource.loginUrl: String? = null | 登录入口；默认/类型见签名。<br>`app/src/main/java/io/legado/app/data/entities/RssSource.kt:41` | `lib/model/subscription/subscription_parser.dart:90`<br>`lib/ui/subscription/article_list_page.dart:609`<br>lib/ui/subscription/article_list_page.dart真实消费；若仅保存已明确标partial/unverified。 | — | 部分实现<br>复用书源登录页，有入口；Android完整BaseSource语义未全齐。 | P2<br>先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。 |

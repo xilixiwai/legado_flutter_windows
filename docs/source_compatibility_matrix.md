@@ -2,7 +2,17 @@
 
 > **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-> **最近一次语义复核：2026-11-21，1.0.120+216。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+> **最近一次语义复核：2026-11-21，1.0.122+218。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 218轮：RSS JSON 导入 Cookie 缺省
+
+- 新导入的 JSON 订阅源缺少 `enabledCookieJar` 时，解析并写入 Companion 的值现为 `true`；显式 `false` 保留。手动创建订阅源默认和已保存数据库记录不变。
+- 这只对齐新 JSON 导入缺省，不证明 RSS 的 HTTP/WebView Cookie 全链路兼容；WebView 同步仍受字段控制，而普通书源 HTTP Cookie 拦截器未按该字段隔离。`RSS-009` 保持 partial，`SRC-010` 不因本轮升级。
+
+## 217轮：普通规则源状态与基类方法消费
+
+- `BASE-021~025` 已在普通 `AnalyzeRule` 生产入口验证：整表 `source.getVariable()`、`setVariable`、单参数 `putVariable`，以及双参数写入和 `null` 删除；独立 `source.get/put` Map 支持跨规则实例读取，并复用 `SourceInfoMapStore` 的 CacheDao 持久化。
+- 这五项仅代表普通规则桥的限定语义，不覆盖 RSS 消费、通用 source 自动初始化、`refreshJSLib`、动态并发率、WebView DOM 宿主或 Android/JVM 完整对象契约。其余源状态/登录字段和 parser/HTTP/WebView 缺口继续按底表排期。
 
 ## 216轮：动态登录表单首次生成与状态初始化
 

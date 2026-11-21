@@ -199,7 +199,7 @@ class SourceLoginScriptRunner {
     if (value is Map) {
       return value.map(
         (key, item) => MapEntry(key.toString(), item?.toString() ?? ''),
-      )..removeWhere((key, item) => key.trim().isEmpty || item.trim().isEmpty);
+      )..removeWhere((key, item) => key.trim().isEmpty);
     }
     final text = value?.toString().trim() ?? '';
     if (text.isEmpty || text == 'null') return {};

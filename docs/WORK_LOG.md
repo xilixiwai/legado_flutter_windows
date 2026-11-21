@@ -16,14 +16,14 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：最新全量结果见下方本轮 `1.0.118+214` 交付记录；既有历史基线及环境跳过数只供追溯，不替代本轮门禁结果。
+- `flutter test`：最新全量结果见下方本轮 `1.0.119+215` 交付记录；既有历史基线及环境跳过数只供追溯，不替代本轮门禁结果。
 - 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.110+206`；BAT 和 dist 不变，源码门禁与推送终态另见本轮证据，不以运行包替代Git交付。
 
 ## 进行中
 
-**文件型书源下载链（2026-11-21，1.0.118+214，源码/隔离构建/Git交付完成）**：`RULE-043/SRC-027/SRC-004` 已接通常规HTTP/Data URL文件详情→候选下载→保存→TXT/EPUB本地导入；其他格式仅保存，空链接失败并跳过目录。底表保持partial，单文件128 MiB、WebView下载/压缩包解压/其他内置格式阅读/大文件流式保存未完成。基线、红绿回归、构建及最终Git证据见 `build/task-tmp/source-download-urls-20261121/`；不得同步日常206包或改主区既有成果。
+**静态书源登录表单（2026-11-21，1.0.119+215，专项/隔离构建完成，待Git门禁交付）**：本组 `SRC-014/BASE-018/UIFMT-002~005`：静态loginUi的default、toggle/select/chars、选择action、表单空值/空格保存恢复及受限可滚动面板；无chars安全禁用、旧选择可见。动态JS loginUi、viewName/style、完整source方法桥仍未完成，不能扩大结论。Windows外网/真人GUI及Android设备差分未做。日志和保护证据见 `build/task-tmp/source-login-ui-20261121/`；不得同步日常206包。
 
-**后续阶段清单（当前排期，不表示已实现）**：①继续能力底表其它 `BASE-*`/`SRC-*`/`RSS-*` 源状态与登录字段的真实消费者；②剩余parser方言与请求边界，包括字段/URL模板及库初始化HTTP、RSS、POST+WebView/XML响应等尚未完成子项；③有真实规则需求时补Windows WebView宿主桥，明确平台替代；④按样本评估扩展API与综合回归。文件下载剩余边界按真实样本另立子组。Windows原生保存对话框与外网源、Android设备差分及真人GUI验收仍待进行，自动化组件测试不替代。本批已完成；下一独立子组为其它源状态/登录字段，不自动混入本轮交付。
+**后续阶段清单（当前排期，不表示已实现）**：①继续其它源状态/登录消费者：动态JS loginUi、source共享状态/基类方法、cookie jar缺省及RSS jsLib等，以能力底表实际缺口排序；②剩余parser方言与请求边界，包括字段/URL模板及库初始化HTTP、RSS、POST+WebView/XML响应等；③有真实规则需求时补Windows WebView宿主桥，明确平台替代；④按样本评估扩展API与综合回归。文件下载剩余边界按真实样本另立子组。Windows原生保存/登录窗口、外网源、Android设备差分及真人GUI验收仍待进行，自动化组件测试不替代。当前静态表单本批完成后停止，不自动混入下一子组。
 
 **普通搜索/发现主请求选项消费（2026-11-21，1.0.115+211源码与Git交付完成）**：
 - 目标/收益：修复URL解析器认识HEAD/type/proxy及POST编码，但WebBook实际主请求遗漏消费的问题；本批精确`URL-001/004/007/022/027`，不称全部请求/响应完成。
@@ -745,6 +745,17 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.119+215 — 2026-11-21 — 补齐静态书源登录表单
+
+- **基线/范围**：复用隔离树 `codex/liquid-optical-study`，开工clean `dd5f05d80df86a641f30f0b962fb69a09a9ad519`，实时远端同值，版本 `1.0.118+214`。本批限静态 `loginUi` RowUi字段和书源登录页实际消费 `SRC-014/BASE-018/UIFMT-002~005`；不做动态JS表单、viewName/style、任意BaseSource方法、数据库schema/真实数据、日常Release/BAT/dist。
+- **固定语义与实现**：只读复用归档参考 `legado-jingshiro@ae1c1622` RowUi、BaseSource和SourceLoginDialog定义，不移植代码。解析并消费 `default/chars/toggle/select`，toggle循环chars、select下拉；null/重复chars去除，空选项禁用；已保存但不再提供的值加入下拉，保留可见。toggle/select有action时保存当前信息后调用原登录runner。表单初值在读取内存缓存后呈现；输入不trim，显式空串可保存，隐藏在UI定义外的旧key合并保留，登录JS写回的空值不丢。限制面板高度并可滚动，编辑/检查期间禁用输入，纯表单未启动WebView时dispose不触碰未初始化控制器。
+- **修前/修后验证**：新增2项真实页面回归，修前失败：表单账号默认值实际空、旧select选项无法显示，并捕获纯表单dispose late init异常；修后JSON→内存DAO→真实登录页面→toggle/select action→QuickJS loginInfo/持久cache，覆盖空输入/空格、重开/旧key、空选项、重复/null chars、浅深与560×480/125%滚动。联合既有 `source_login_ui`、登录runner、source jsLib/header及真实HTTP响应契约，最终7文件49项通过（命令48.61秒），包含version一致性检查；此前6文件18项为中间绿色结果，不重复累计。组件不是原生Windows WebView/真人登录验收。
+- **源码/台账**：严格记录静态闭环；`SRC-014/BASE-018/UIFMT-002~005`全保持partial，UIFMT-004/005从missing转partial；不宣称dynamic loginUi、viewName/style、通用source对象绑定或Android设备差分。1640行/291 manifest底表结构检查0错误，12个文本文件编码扫描与git diff --check通过；产品lib及新增测试严格分析均0问题。
+- **构建**：正常lib/main.dart入口隔离Windows Release成功（命令58.20秒），EXE FileVersion/ProductVersion均1.0.119+215，EXE SHA256 `309bcd23e41a2c4087caf16609bafbc4d8f56967973916a17b07591061888e13`，app.so SHA256 `575419c6211d801ec0ccefd8844ec347bac20e6424debd45e3276523b0c8ba54`；日常BAT仍206，未同步。没有原生GUI、外网登录或Android设备差分，组件通过不替代这些验收。
+- **保护/成本**：开工2815条主区源码与运行/偏好文件哈希及完整Git状态记录于任务目录；隔离构建后2815条全部一致，主区HEAD/status不变。开工空间4,385,103,464 B，构建后4,339,008,504 B，0统计错误、低于5GB；自然缓存伸缩不记为主动清理。截图0，不创建Bundle/仓库副本、不复制实书、不操作真人窗口；复用原登录runner和现有控件，避免引入另一套JS执行器。未计时调查/设计/编码写未知，命令实耗见JSON，不用会话墙钟推估。
+- **Git终态**：待显式白名单中文提交、正常pre-push严格lib分析+全量测试、隔离Release和普通推送后回写commit/ref、空间及保护复核。未观察到最终退出码前不称交付完成。
+- **未完成安排**：动态JS loginUi、source共享状态/基类方法、cookie jar缺省与RSS状态/字段继续排查；其后剩余parser/HTTP入口、必要WebView桥、扩展API依具体规则收敛。真人Windows及Android设备差分独立待验收。
 
 ### 1.0.118+214 — 2026-11-21 — 文件型书源下载与本地导入
 

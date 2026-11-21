@@ -36,7 +36,8 @@ class BookSourceLoginPage extends StatefulWidget {
 }
 
 class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
-  final WebviewController _controller = WebviewController();
+  late final WebviewController _controller = WebviewController();
+  bool _webViewInitializationStarted = false;
   StreamSubscription<String>? _urlSubscription;
   StreamSubscription<LoadingState>? _loadingSubscription;
   StreamSubscription<WebErrorStatus>? _loadErrorSubscription;
@@ -58,6 +59,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   bool _disposed = false;
   late final List<SourceLoginUiItem> _loginUiItems;
   final Map<String, TextEditingController> _loginInputControllers = {};
+  final Map<String, String> _loginChoiceValues = {};
+  Map<String, String> _storedLoginInfo = {};
 
   bool get _isPaymentFlow => widget.initialUrl?.trim().isNotEmpty == true;
 
@@ -69,8 +72,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     super.initState();
     _initLoginUi();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _initWebView();
-      unawaited(_loadLoginInfo());
+      unawaited(_initializeLogin());
     });
   }
 
@@ -81,26 +83,50 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     }
     _loginUiItems = SourceLoginUiItem.parseList(widget.source.loginUi);
     for (final item in _loginUiItems.where((item) => item.isInput)) {
-      _loginInputControllers[item.name] = TextEditingController();
+      _loginInputControllers.putIfAbsent(
+        item.name,
+        () => TextEditingController(text: item.initialValue(const {})),
+      );
     }
   }
 
   Future<void> _loadLoginInfo() async {
-    if (_loginInputControllers.isEmpty) return;
+    if (_loginUiItems.isEmpty) return;
     final info = await SourceLoginInfoStore.load(
       widget.cacheDao,
       widget.source.bookSourceUrl,
     );
     if (!mounted) return;
-    for (final entry in info.entries) {
-      _loginInputControllers[entry.key]?.text = entry.value;
+    _storedLoginInfo = info;
+    for (final item in _loginUiItems) {
+      final value = item.initialValue(info);
+      if (item.isInput) _loginInputControllers[item.name]?.text = value;
+      if (item.isChoice) _loginChoiceValues[item.name] = value;
+    }
+  }
+
+  Future<void> _initializeLogin() async {
+    try {
+      await _loadLoginInfo();
+      if (!mounted || _disposed) return;
+      await _initWebView();
+    } catch (error) {
+      if (!mounted || _disposed) return;
+      setState(() {
+        _hasError = true;
+        _errorMessage = '加载登录信息失败: $error';
+      });
     }
   }
 
   Map<String, String> _loginUiData() {
-    return _loginInputControllers.map(
-      (key, controller) => MapEntry(key, controller.text.trim()),
-    )..removeWhere((key, value) => value.isEmpty);
+    return {
+      ..._storedLoginInfo,
+      ..._loginInputControllers.map(
+        (key, controller) => MapEntry(key, controller.text),
+      ),
+      ..._loginChoiceValues,
+    };
   }
 
   Future<void> _saveLoginInfo() {
@@ -135,6 +161,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     }
 
     try {
+      _webViewInitializationStarted = true;
       await _controller.initialize();
       if (_disposed || !mounted) return;
       await _controller.setPopupWindowPolicy(
@@ -222,7 +249,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     for (final controller in _loginInputControllers.values) {
       controller.dispose();
     }
-    _controller.dispose();
+    if (_webViewInitializationStarted) _controller.dispose();
     super.dispose();
   }
 
@@ -453,42 +480,102 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   Widget _buildLoginUiPanel() {
     return Material(
       color: Colors.grey[50],
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-        child: Wrap(
-          runSpacing: 8,
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: _loginUiItems.map((item) {
-            switch (item.type) {
-              case SourceLoginUiType.text:
-              case SourceLoginUiType.password:
-                return SizedBox(
-                  width: 220,
-                  child: TextField(
-                    controller: _loginInputControllers[item.name],
-                    obscureText: item.type == SourceLoginUiType.password,
-                    decoration: InputDecoration(
-                      labelText: item.name,
-                      isDense: true,
-                      border: const OutlineInputBorder(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: Wrap(
+            runSpacing: 8,
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: _loginUiItems.map((item) {
+              switch (item.type) {
+                case SourceLoginUiType.text:
+                case SourceLoginUiType.password:
+                  return SizedBox(
+                    width: 220,
+                    child: TextField(
+                      controller: _loginInputControllers[item.name],
+                      obscureText: item.type == SourceLoginUiType.password,
+                      enabled: !_isSaving && !_isCheckingLogin,
+                      decoration: InputDecoration(
+                        labelText: item.name,
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
-                  ),
-                );
-              case SourceLoginUiType.button:
-                return FilledButton(
-                  onPressed: _isSaving || _isCheckingLogin
-                      ? null
-                      : () => _handleLoginUiButton(item),
-                  child: Text(item.name),
-                );
-              case SourceLoginUiType.unknown:
-                return const SizedBox.shrink();
-            }
-          }).toList(),
+                  );
+                case SourceLoginUiType.button:
+                  return FilledButton(
+                    onPressed: _isSaving || _isCheckingLogin
+                        ? null
+                        : () => _handleLoginUiButton(item),
+                    child: Text(item.name),
+                  );
+                case SourceLoginUiType.toggle:
+                  final value = _loginChoiceValues[item.name] ?? '';
+                  return OutlinedButton(
+                    onPressed:
+                        _isSaving || _isCheckingLogin || item.chars.isEmpty
+                        ? null
+                        : () => _changeLoginChoice(
+                            item,
+                            item.chars[(item.chars.indexOf(value) + 1) %
+                                item.chars.length],
+                          ),
+                    child: Text('${item.name}：$value'),
+                  );
+                case SourceLoginUiType.select:
+                  final value = _loginChoiceValues[item.name] ?? '';
+                  final options = {...item.chars, if (value.isNotEmpty) value};
+                  return SizedBox(
+                    width: 220,
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey('login-choice-${item.name}-$value'),
+                      initialValue: options.contains(value) ? value : null,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: item.name,
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                      hint: const Text('未配置选项'),
+                      items: options
+                          .map(
+                            (option) => DropdownMenuItem(
+                              value: option,
+                              child: Text(
+                                option,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged:
+                          _isSaving || _isCheckingLogin || item.chars.isEmpty
+                          ? null
+                          : (next) {
+                              if (next != null) _changeLoginChoice(item, next);
+                            },
+                    ),
+                  );
+                case SourceLoginUiType.unknown:
+                  return const SizedBox.shrink();
+              }
+            }).toList(),
+          ),
         ),
       ),
     );
+  }
+
+  void _changeLoginChoice(SourceLoginUiItem item, String value) {
+    setState(() => _loginChoiceValues[item.name] = value);
+    if (item.action?.trim().isNotEmpty ?? false) {
+      unawaited(_handleLoginUiButton(item));
+    }
   }
 
   Future<void> _handleLoginUiButton(SourceLoginUiItem item) async {

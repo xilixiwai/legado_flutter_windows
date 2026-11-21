@@ -21,6 +21,8 @@
 
 ## 进行中
 
+**动态书源登录表单（2026-11-21，1.0.120+216，产品提交待推送）**：本组 `SRC-014/BASE-018/UIFMT-002~005`。已补登录页首次动态 `@js:` / `<js>` 生成，复用 `loginUrl` 函数定义、`jsLib` 与既有 JS/HTTP 执行器；支持 JSON 数组字符串和桌面原生数组扩展，顶层 `return` 保留当前作用域；生成错误显示明确错误。静态/动态首屏按缺失值补默认并持久化，显式空文本、首尾空格、未知键保留；脚本显式状态写入后重读最新缓存；保存和动作前合并最新缓存，避免旧快照覆盖 token 或复活已删除隐藏键。初始化完成后才建输入控件，加载中退出不晚建 controller。`reUiView/upUiData`、`viewName/style`、通用 source 自动初始化和完整 UI 回调仍未完成，底表状态继续为 partial；已开始的脚本状态写入不提供取消/事务回滚。固定预期只读复用归档 `legado-jingshiro@ae1c1622` 的 `BaseSource.kt:187-208`、`SourceLoginDialog.kt:102-130`，无代码移植。修前8项入口失败后，动态+静态页、登录runner/jsLib/HTTP/URL resolver共8文件63项通过；HTTP动态首屏本机真实回环只发送一次，加载中关闭完成无晚建控件。`dart analyze lib --fatal-infos` 0问题，版本测试通过，底表1640行/291 manifest门禁无错、文本编码与`git diff --check`通过。隔离正常Windows Release 56.4秒成功；EXE File/ProductVersion均`1.0.120+216`，EXE SHA256 `1a40b353cc146263a38e4e4770bb65ed0d04d312bb55b161d5dc10a97a52373e`，app.so SHA256 `846b94b0571535cbb68e0503ad099ab1275b2eaecb6a5b6ae452a0dbfb1118e5`；源为HEAD `bc20da19`加本轮已审diff。工作树`codex/liquid-optical-study`，开工HEAD及实时远端均`bc20da19ce923691198202844a4096e0de94595f`，基线`1.0.119+215`；主区开工保护新鲜哈希2815文件及完整porcelain状态，终态校验待执行。开工空间4,382,003,912B，构建后4,325,353,720B（统计0错，工具临时占用自然变化，不称主动清理），低于5GB；截图0，不克隆/Bundle，不操作主区、日常206包、BAT/dist、真实数据库/缓存/偏好。正常pre-push严格lib分析/全量测试及提交推送仍待执行，未过不得称Git交付完成。原生Windows窗口、外网真实登录、Android设备差分、真人GUI均未做。阶段命令时间见 `build/task-tmp/source-login-ui-js-20261121/*-result.json`，设计编码累计耗时未知。证据保留测试、Release日志、版本/hash/空间与主区保护文件。
+
 **静态书源登录表单（2026-11-21，1.0.119+215，源码/构建/Git交付完成）**：本组 `SRC-014/BASE-018/UIFMT-002~005`：静态loginUi的default、toggle/select/chars、选择action、表单空值/空格保存恢复及受限可滚动面板；无chars安全禁用、旧选择可见。动态JS loginUi、viewName/style、完整source方法桥仍未完成，不能扩大结论。Windows外网/真人GUI及Android设备差分未做。日志和保护证据见 `build/task-tmp/source-login-ui-20261121/`；不得同步日常206包。
 
 **后续阶段清单（当前排期，不表示已实现）**：①继续其它源状态/登录消费者：动态JS loginUi、source共享状态/基类方法、cookie jar缺省及RSS jsLib等，以能力底表实际缺口排序；②剩余parser方言与请求边界，包括字段/URL模板及库初始化HTTP、RSS、POST+WebView/XML响应等；③有真实规则需求时补Windows WebView宿主桥，明确平台替代；④按样本评估扩展API与综合回归。文件下载剩余边界按真实样本另立子组。Windows原生保存/登录窗口、外网源、Android设备差分及真人GUI验收仍待进行，自动化组件测试不替代。本批已完成；下一子组优先动态JS loginUi与source状态方法，不自动混入当前交付。
@@ -745,6 +747,18 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.120+216 — 2026-11-21 — 接通动态书源登录表单
+
+本轮工作树为 `codex/liquid-optical-study`，基线 HEAD/实时远端均为 `bc20da19ce923691198202844a4096e0de94595f`，版本 `1.0.119+215`。范围为首次动态 `loginUi` 生成和真实登录页状态初始化，涉及 `SRC-014/BASE-018/UIFMT-002~005`；不扩到通用source对象自动初始化、`reUiView/upUiData`、`viewName/style`或Android完整回调。固定参考 `legado-jingshiro@ae1c1622` 的 `BaseSource.kt:187-208`、`SourceLoginDialog.kt:102-130`只读复用，无代码移植。
+
+新增 `SourceLoginFormLoader`，在登录页异步读取状态、按 `@js:` / `<js>` 执行动态UI脚本，复用 `SourceLoginScriptRunner`、loginUrl局部定义、source jsLib和有界HTTP重放；支持字符串化JSON数组、顶层return和桌面原生数组扩展。非法脚本、空结果、非数组明确失败。静态/动态首屏补齐并保存缺省值，保留显式空文本、空格和隐藏键；动态初始化JS显式put/remove后重新读缓存。每次保存/动作前刷新缓存并合并可见字段，避免旧页面快照覆盖新token或复活已删除键。关闭时不建立新控件；已开始的脚本状态写入没有取消/事务语义。
+
+修前8项动态Widget入口回归失败；初版HTTP测试把loopback端口绑定放在FakeAsync导致挂起，夹具改用`tester.runAsync`后验证通过。最终8文件63项动态/静态登录、login runner、jsLib、HTTP响应、URL解析回归通过；回环动态表单请求只发生一次，加载中关闭通过。`dart analyze lib --fatal-infos`无问题，版本一致性测试通过；结构底表1640能力/291 manifest无错误，9文件UTF-8扫描和`git diff --check`通过。正常pre-push将承担冻结后的最终全量测试，本条写入时尚未运行。
+
+隔离Release `flutter build windows --release --no-pub` 成功（56.4秒），EXE FileVersion/ProductVersion均`1.0.120+216`，EXE SHA256 `1a40b353cc146263a38e4e4770bb65ed0d04d312bb55b161d5dc10a97a52373e`，app.so SHA256 `846b94b0571535cbb68e0503ad099ab1275b2eaecb6a5b6ae452a0dbfb1118e5`。主区开工保护2815路径已新鲜计算SHA256及porcelain状态；终态比较待Git收尾。开工空间4,382,003,912B，构建后4,325,353,720B、统计0错误，低于5GB。截图0；未改主区、日常206、BAT/dist及真实数据；未做原生GUI、外网、Android设备或真人验收。
+
+证据目录 `build/task-tmp/source-login-ui-js-20261121/`。命令实际计时在各结果JSON；设计编码累计耗时未知。此处当前状态：代码、底表与隔离构建完成，**正常pre-push/产品提交推送及主区保护终态仍待完成**。
 
 ### 1.0.119+215 — 2026-11-21 — 补齐静态书源登录表单
 

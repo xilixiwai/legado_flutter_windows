@@ -1,21 +1,25 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T17:45:00.000000+08:00",
+    "updated": "2026-11-21T20:11:18.930314+08:00",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.117+213",
+      "version": "1.0.120+216",
       "date": "2026-11-21",
       "affectedIds": [
-        "SRC-027",
-        "RULE-042"
+        "SRC-014",
+        "BASE-018",
+        "UIFMT-002",
+        "UIFMT-003",
+        "UIFMT-004",
+        "UIFMT-005"
       ],
-      "scope": "BookInfoRule.canReName字段JSON导入/DAO读回、搜索结果身份合并、详情刷新与表单编辑；SRC-027仍为partial，downloadUrls未完成。",
-      "fullSuite": "正常pre-push已通过：dart analyze lib --fatal-infos为0问题、flutter test全量通过；隔离Release成功，提交19e596e已推送至origin/codex-liquid-optical-study。终态证据见build/task-tmp/source-state-rename-20261121/。",
-      "targetedValidation": "9个详情/书源相关测试文件51项通过（含版本一致性）；完整测试1965通过/22环境跳过；严格lib分析、底表1640行/291 manifest结构门禁、文本编码和git diff --check均通过。"
+      "scope": "动态loginUi首次生成与登录页初值持久化、最新状态合并；保留partial，不扩大到通用source自动初始化或动态回调。",
+      "targetedValidation": "8文件63项相关回归已通过；最终版本检查及源码门禁/构建见任务记录。",
+      "fullSuite": "正常pre-push承担最终lib严格分析及全量；当前未执行，不预报成功。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -44159,33 +44163,32 @@
       ],
       "consumer": "lib/model/source_login_ui.dart消费/保存；共享流程细节见对应RULE/URL/BASE项。",
       "windows": [
-        "lib/data/entities/book_source.dart:32",
-        "lib/model/source_login_ui.dart:21",
-        "lib/model/source_login_ui.dart:5-78",
-        "lib/ui/source/book_source_login_page.dart:75-138",
-        "lib/ui/source/book_source_login_page.dart:480-620"
+        "lib/model/source_login_form_loader.dart:1-74",
+        "lib/model/source_login_ui.dart:1-91",
+        "lib/ui/source/book_source_login_page.dart:79-148",
+        "lib/ui/source/book_source_login_page.dart:586-646"
       ],
       "tests": [
-        "test/ui/source/book_source_login_form_test.dart:20-206",
-        "test/model/source_login_ui_test.dart:1-54"
+        "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+        "test/ui/source/book_source_login_form_test.dart:20-206"
       ],
       "status": "partial",
-      "gap": "静态text/password/button/toggle/select、chars/default及选项action已接实际表单和保存/重开；动态JS loginUi、viewName/style与完整UI回调未实现。未做Android设备差分、外网或真人验收。",
+      "gap": "已接静态五类控件与@js:/<js>动态首屏，复用loginUrl定义/jsLib/HTTP，补缺初值持久化并保留最新隐藏状态；viewName/style、reUiView/upUiData及完整UI回调未实现。未做Android设备差分、外网或真人验收。",
       "priority": "P2",
-      "plan": "继续动态JS登录表单与真实source状态桥；viewName/style和Android平台细节按真实规则需求单独验证，不扩大本轮静态表单结论。",
+      "plan": "先补真实source状态/基类方法及通用初始化消费者；viewName/style、动态UI回调与平台细节按真实需求另组验证，保持partial。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.119+215",
+        "version": "1.0.120+216",
         "references": [
-          "lib/model/source_login_ui.dart:5-78",
-          "lib/ui/source/book_source_login_page.dart:75-138",
-          "lib/ui/source/book_source_login_page.dart:480-620",
-          "lib/utils/source_login_script_runner.dart:198-210",
-          "test/ui/source/book_source_login_form_test.dart:20-206",
-          "test/model/source_login_ui_test.dart:1-54"
+          "lib/model/source_login_form_loader.dart:1-74",
+          "lib/model/source_login_ui.dart:1-91",
+          "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+          "lib/ui/source/book_source_login_page.dart:79-148",
+          "lib/ui/source/book_source_login_page.dart:586-646",
+          "test/ui/source/book_source_login_form_test.dart:20-206"
         ],
-        "result": "215：书源JSON导入/内存DAO→实际登录页静态表单→default/切换/下拉→缓存保存/重开→真实QuickJS登录action读取当前Map；显式空值/空格/隐藏键保留，560×480与125%文字滚动及纯表单dispose回归。组件与内存存储测试，非外网登录、Android设备差分或真人GUI。"
+        "result": "216：JSON导入→内存DAO→真实登录页→QuickJS动态首屏→缓存/动作；@js:/<js>、顶层return、loginUrl函数和jsLib、原生数组桌面扩展、缺省自动保存/空值/隐藏键、脚本状态写入、最新缓存合并/删除及回环HTTP仅请求一次/加载中关闭有具体断言。8文件63项相关回归通过；最终版本/门禁见工作日志与任务目录。组件/回环测试不等于原生Windows、外网登录或Android设备差分。"
       }
     },
     {
@@ -48571,32 +48574,32 @@
       ],
       "consumer": "lib/model/source_login_ui.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
-        "lib/model/source_login_ui.dart:21",
-        "lib/model/source_login_ui.dart:5-78",
-        "lib/ui/source/book_source_login_page.dart:75-138",
-        "lib/ui/source/book_source_login_page.dart:480-620"
+        "lib/model/source_login_form_loader.dart:1-74",
+        "lib/model/source_login_ui.dart:1-91",
+        "lib/ui/source/book_source_login_page.dart:79-148",
+        "lib/ui/source/book_source_login_page.dart:586-646"
       ],
       "tests": [
-        "test/ui/source/book_source_login_form_test.dart:20-206",
-        "test/model/source_login_ui_test.dart:1-54"
+        "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+        "test/ui/source/book_source_login_form_test.dart:20-206"
       ],
       "status": "partial",
-      "gap": "登录页将静态default/选项及已保存值传给登录runner的getLoginInfoMap，保留空输入；通用source对象上的自动动态loginUi/default持久初始化仍未实现，不能据登录页路径外推全链。",
+      "gap": "登录页静态/动态首屏补缺初值并持久化，保存/动作合并最新缓存后供登录runner读取；通用source对象在其它解析入口的自动loginUi初始化仍未实现，不能外推全链。",
       "priority": "P2",
-      "plan": "继续动态JS登录表单与真实source状态桥；viewName/style和Android平台细节按真实规则需求单独验证，不扩大本轮静态表单结论。",
+      "plan": "先补真实source状态/基类方法及通用初始化消费者；viewName/style、动态UI回调与平台细节按真实需求另组验证，保持partial。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.119+215",
+        "version": "1.0.120+216",
         "references": [
-          "lib/model/source_login_ui.dart:5-78",
-          "lib/ui/source/book_source_login_page.dart:75-138",
-          "lib/ui/source/book_source_login_page.dart:480-620",
-          "lib/utils/source_login_script_runner.dart:198-210",
-          "test/ui/source/book_source_login_form_test.dart:20-206",
-          "test/model/source_login_ui_test.dart:1-54"
+          "lib/model/source_login_form_loader.dart:1-74",
+          "lib/model/source_login_ui.dart:1-91",
+          "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+          "lib/ui/source/book_source_login_page.dart:79-148",
+          "lib/ui/source/book_source_login_page.dart:586-646",
+          "test/ui/source/book_source_login_form_test.dart:20-206"
         ],
-        "result": "215：书源JSON导入/内存DAO→实际登录页静态表单→default/切换/下拉→缓存保存/重开→真实QuickJS登录action读取当前Map；显式空值/空格/隐藏键保留，560×480与125%文字滚动及纯表单dispose回归。组件与内存存储测试，非外网登录、Android设备差分或真人GUI。"
+        "result": "216：JSON导入→内存DAO→真实登录页→QuickJS动态首屏→缓存/动作；@js:/<js>、顶层return、loginUrl函数和jsLib、原生数组桌面扩展、缺省自动保存/空值/隐藏键、脚本状态写入、最新缓存合并/删除及回环HTTP仅请求一次/加载中关闭有具体断言。8文件63项相关回归通过；最终版本/门禁见工作日志与任务目录。组件/回环测试不等于原生Windows、外网登录或Android设备差分。"
       }
     },
     {
@@ -48873,33 +48876,32 @@
       ],
       "consumer": "lib/model/source_login_ui.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
-        "lib/model/source_login_ui.dart:40",
-        "lib/model/source_login_ui.dart:5-78",
-        "lib/ui/source/book_source_login_page.dart:75-138",
-        "lib/ui/source/book_source_login_page.dart:480-620"
+        "lib/model/source_login_form_loader.dart:1-74",
+        "lib/model/source_login_ui.dart:1-91",
+        "lib/ui/source/book_source_login_page.dart:79-148",
+        "lib/ui/source/book_source_login_page.dart:586-646"
       ],
       "tests": [
-        "test/model/source_login_ui_test.dart:19",
-        "test/ui/source/book_source_login_form_test.dart:20-206",
-        "test/model/source_login_ui_test.dart:1-54"
+        "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+        "test/ui/source/book_source_login_form_test.dart:20-206"
       ],
       "status": "partial",
-      "gap": "静态五类控件均消费，unknown安全隐藏；动态UI重建与Android交互细节未全齐。",
+      "gap": "静态及动态首屏消费五类控件，unknown安全隐藏；持续动态重建与Android交互细节未全齐。",
       "priority": "P2",
-      "plan": "继续动态JS登录表单与真实source状态桥；viewName/style和Android平台细节按真实规则需求单独验证，不扩大本轮静态表单结论。",
+      "plan": "先补真实source状态/基类方法及通用初始化消费者；viewName/style、动态UI回调与平台细节按真实需求另组验证，保持partial。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.119+215",
+        "version": "1.0.120+216",
         "references": [
-          "lib/model/source_login_ui.dart:5-78",
-          "lib/ui/source/book_source_login_page.dart:75-138",
-          "lib/ui/source/book_source_login_page.dart:480-620",
-          "lib/utils/source_login_script_runner.dart:198-210",
-          "test/ui/source/book_source_login_form_test.dart:20-206",
-          "test/model/source_login_ui_test.dart:1-54"
+          "lib/model/source_login_form_loader.dart:1-74",
+          "lib/model/source_login_ui.dart:1-91",
+          "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+          "lib/ui/source/book_source_login_page.dart:79-148",
+          "lib/ui/source/book_source_login_page.dart:586-646",
+          "test/ui/source/book_source_login_form_test.dart:20-206"
         ],
-        "result": "215：书源JSON导入/内存DAO→实际登录页静态表单→default/切换/下拉→缓存保存/重开→真实QuickJS登录action读取当前Map；显式空值/空格/隐藏键保留，560×480与125%文字滚动及纯表单dispose回归。组件与内存存储测试，非外网登录、Android设备差分或真人GUI。"
+        "result": "216：JSON导入→内存DAO→真实登录页→QuickJS动态首屏→缓存/动作；@js:/<js>、顶层return、loginUrl函数和jsLib、原生数组桌面扩展、缺省自动保存/空值/隐藏键、脚本状态写入、最新缓存合并/删除及回环HTTP仅请求一次/加载中关闭有具体断言。8文件63项相关回归通过；最终版本/门禁见工作日志与任务目录。组件/回环测试不等于原生Windows、外网登录或Android设备差分。"
       }
     },
     {
@@ -48912,33 +48914,32 @@
       ],
       "consumer": "lib/ui/source/book_source_login_page.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
-        "lib/ui/source/book_source_login_page.dart:482",
-        "lib/model/source_login_ui.dart:5-78",
-        "lib/ui/source/book_source_login_page.dart:75-138",
-        "lib/ui/source/book_source_login_page.dart:480-620"
+        "lib/model/source_login_form_loader.dart:1-74",
+        "lib/model/source_login_ui.dart:1-91",
+        "lib/ui/source/book_source_login_page.dart:79-148",
+        "lib/ui/source/book_source_login_page.dart:586-646"
       ],
       "tests": [
-        "test/model/source_login_ui_test.dart:20",
-        "test/ui/source/book_source_login_form_test.dart:20-206",
-        "test/model/source_login_ui_test.dart:1-54"
+        "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+        "test/ui/source/book_source_login_form_test.dart:20-206"
       ],
       "status": "partial",
-      "gap": "按钮与toggle/select的URL或JS action复用登录runner，选择变化后读到当前值；完整source对象、动态UI回调和长按语义未实现。",
+      "gap": "动态生成的按钮及既有toggle/select动作使用同一登录runner，保留最新隐藏键/删除；完整source对象、reUiView/upUiData和长按语义未实现。",
       "priority": "P2",
-      "plan": "继续动态JS登录表单与真实source状态桥；viewName/style和Android平台细节按真实规则需求单独验证，不扩大本轮静态表单结论。",
+      "plan": "先补真实source状态/基类方法及通用初始化消费者；viewName/style、动态UI回调与平台细节按真实需求另组验证，保持partial。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.119+215",
+        "version": "1.0.120+216",
         "references": [
-          "lib/model/source_login_ui.dart:5-78",
-          "lib/ui/source/book_source_login_page.dart:75-138",
-          "lib/ui/source/book_source_login_page.dart:480-620",
-          "lib/utils/source_login_script_runner.dart:198-210",
-          "test/ui/source/book_source_login_form_test.dart:20-206",
-          "test/model/source_login_ui_test.dart:1-54"
+          "lib/model/source_login_form_loader.dart:1-74",
+          "lib/model/source_login_ui.dart:1-91",
+          "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+          "lib/ui/source/book_source_login_page.dart:79-148",
+          "lib/ui/source/book_source_login_page.dart:586-646",
+          "test/ui/source/book_source_login_form_test.dart:20-206"
         ],
-        "result": "215：书源JSON导入/内存DAO→实际登录页静态表单→default/切换/下拉→缓存保存/重开→真实QuickJS登录action读取当前Map；显式空值/空格/隐藏键保留，560×480与125%文字滚动及纯表单dispose回归。组件与内存存储测试，非外网登录、Android设备差分或真人GUI。"
+        "result": "216：JSON导入→内存DAO→真实登录页→QuickJS动态首屏→缓存/动作；@js:/<js>、顶层return、loginUrl函数和jsLib、原生数组桌面扩展、缺省自动保存/空值/隐藏键、脚本状态写入、最新缓存合并/删除及回环HTTP仅请求一次/加载中关闭有具体断言。8文件63项相关回归通过；最终版本/门禁见工作日志与任务目录。组件/回环测试不等于原生Windows、外网登录或Android设备差分。"
       }
     },
     {
@@ -48951,32 +48952,32 @@
       ],
       "consumer": "lib/model/source_login_ui.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
-        "lib/model/source_login_ui.dart:7",
-        "lib/model/source_login_ui.dart:5-78",
-        "lib/ui/source/book_source_login_page.dart:75-138",
-        "lib/ui/source/book_source_login_page.dart:480-620"
+        "lib/model/source_login_form_loader.dart:1-74",
+        "lib/model/source_login_ui.dart:1-91",
+        "lib/ui/source/book_source_login_page.dart:79-148",
+        "lib/ui/source/book_source_login_page.dart:586-646"
       ],
       "tests": [
-        "test/ui/source/book_source_login_form_test.dart:20-206",
-        "test/model/source_login_ui_test.dart:1-54"
+        "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+        "test/ui/source/book_source_login_form_test.dart:20-206"
       ],
       "status": "partial",
-      "gap": "静态chars已用于toggle循环与select下拉，过滤null/重复；缺失或空列表禁用，旧保存值保留可见；此为Windows安全降级策略，未验证动态UI或Android设备差分。",
+      "gap": "静态/动态首屏的chars用于toggle循环和select下拉；过滤null/重复、空列表禁用及旧保存值可见为Windows安全策略，未做持续重建或Android设备差分。",
       "priority": "P2",
-      "plan": "继续动态JS登录表单与真实source状态桥；viewName/style和Android平台细节按真实规则需求单独验证，不扩大本轮静态表单结论。",
+      "plan": "先补真实source状态/基类方法及通用初始化消费者；viewName/style、动态UI回调与平台细节按真实需求另组验证，保持partial。",
       "module": "source-url",
       "baselineStatus": "missing",
       "currentEvidence": {
-        "version": "1.0.119+215",
+        "version": "1.0.120+216",
         "references": [
-          "lib/model/source_login_ui.dart:5-78",
-          "lib/ui/source/book_source_login_page.dart:75-138",
-          "lib/ui/source/book_source_login_page.dart:480-620",
-          "lib/utils/source_login_script_runner.dart:198-210",
-          "test/ui/source/book_source_login_form_test.dart:20-206",
-          "test/model/source_login_ui_test.dart:1-54"
+          "lib/model/source_login_form_loader.dart:1-74",
+          "lib/model/source_login_ui.dart:1-91",
+          "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+          "lib/ui/source/book_source_login_page.dart:79-148",
+          "lib/ui/source/book_source_login_page.dart:586-646",
+          "test/ui/source/book_source_login_form_test.dart:20-206"
         ],
-        "result": "215：书源JSON导入/内存DAO→实际登录页静态表单→default/切换/下拉→缓存保存/重开→真实QuickJS登录action读取当前Map；显式空值/空格/隐藏键保留，560×480与125%文字滚动及纯表单dispose回归。组件与内存存储测试，非外网登录、Android设备差分或真人GUI。"
+        "result": "216：JSON导入→内存DAO→真实登录页→QuickJS动态首屏→缓存/动作；@js:/<js>、顶层return、loginUrl函数和jsLib、原生数组桌面扩展、缺省自动保存/空值/隐藏键、脚本状态写入、最新缓存合并/删除及回环HTTP仅请求一次/加载中关闭有具体断言。8文件63项相关回归通过；最终版本/门禁见工作日志与任务目录。组件/回环测试不等于原生Windows、外网登录或Android设备差分。"
       }
     },
     {
@@ -48989,32 +48990,32 @@
       ],
       "consumer": "lib/model/source_login_ui.dart实际消费者；root共享JS桥清单与本表一起形成闭包。",
       "windows": [
-        "lib/model/source_login_ui.dart:7",
-        "lib/model/source_login_ui.dart:5-78",
-        "lib/ui/source/book_source_login_page.dart:75-138",
-        "lib/ui/source/book_source_login_page.dart:480-620"
+        "lib/model/source_login_form_loader.dart:1-74",
+        "lib/model/source_login_ui.dart:1-91",
+        "lib/ui/source/book_source_login_page.dart:79-148",
+        "lib/ui/source/book_source_login_page.dart:586-646"
       ],
       "tests": [
-        "test/ui/source/book_source_login_form_test.dart:20-206",
-        "test/model/source_login_ui_test.dart:1-54"
+        "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+        "test/ui/source/book_source_login_form_test.dart:20-206"
       ],
       "status": "partial",
-      "gap": "静态表单无保存值时消费default，显式空文本和首尾空格保留，选项缺省取首项；仅保存/动作时持久化，不含通用source对象/动态UI自动初始化。",
+      "gap": "登录页静态/动态首屏补缺初值并持久化，保存空文本/空格优先，选项缺省取首项；生成脚本的显式状态写入后重新读取，不能外推通用source对象自动初始化。",
       "priority": "P2",
-      "plan": "继续动态JS登录表单与真实source状态桥；viewName/style和Android平台细节按真实规则需求单独验证，不扩大本轮静态表单结论。",
+      "plan": "先补真实source状态/基类方法及通用初始化消费者；viewName/style、动态UI回调与平台细节按真实需求另组验证，保持partial。",
       "module": "source-url",
       "baselineStatus": "missing",
       "currentEvidence": {
-        "version": "1.0.119+215",
+        "version": "1.0.120+216",
         "references": [
-          "lib/model/source_login_ui.dart:5-78",
-          "lib/ui/source/book_source_login_page.dart:75-138",
-          "lib/ui/source/book_source_login_page.dart:480-620",
-          "lib/utils/source_login_script_runner.dart:198-210",
-          "test/ui/source/book_source_login_form_test.dart:20-206",
-          "test/model/source_login_ui_test.dart:1-54"
+          "lib/model/source_login_form_loader.dart:1-74",
+          "lib/model/source_login_ui.dart:1-91",
+          "test/ui/source/book_source_dynamic_login_form_test.dart:1-321",
+          "lib/ui/source/book_source_login_page.dart:79-148",
+          "lib/ui/source/book_source_login_page.dart:586-646",
+          "test/ui/source/book_source_login_form_test.dart:20-206"
         ],
-        "result": "215：书源JSON导入/内存DAO→实际登录页静态表单→default/切换/下拉→缓存保存/重开→真实QuickJS登录action读取当前Map；显式空值/空格/隐藏键保留，560×480与125%文字滚动及纯表单dispose回归。组件与内存存储测试，非外网登录、Android设备差分或真人GUI。"
+        "result": "216：JSON导入→内存DAO→真实登录页→QuickJS动态首屏→缓存/动作；@js:/<js>、顶层return、loginUrl函数和jsLib、原生数组桌面扩展、缺省自动保存/空值/隐藏键、脚本状态写入、最新缓存合并/删除及回环HTTP仅请求一次/加载中关闭有具体断言。8文件63项相关回归通过；最终版本/门禁见工作日志与任务目录。组件/回环测试不等于原生Windows、外网登录或Android设备差分。"
       }
     },
     {

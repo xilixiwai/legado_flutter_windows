@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../data/entities/book_source.dart';
+import '../../model/source_login_form_loader.dart';
 import '../../model/source_login_ui.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_login_info_store.dart';
@@ -57,7 +58,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   bool _canGoBack = false;
   bool _canGoForward = false;
   bool _disposed = false;
-  late final List<SourceLoginUiItem> _loginUiItems;
+  List<SourceLoginUiItem> _loginUiItems = const [];
   final Map<String, TextEditingController> _loginInputControllers = {};
   final Map<String, String> _loginChoiceValues = {};
   Map<String, String> _storedLoginInfo = {};
@@ -70,37 +71,28 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   @override
   void initState() {
     super.initState();
-    _initLoginUi();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_initializeLogin());
     });
   }
 
-  void _initLoginUi() {
-    if (_isPaymentFlow) {
-      _loginUiItems = const [];
-      return;
-    }
-    _loginUiItems = SourceLoginUiItem.parseList(widget.source.loginUi);
-    for (final item in _loginUiItems.where((item) => item.isInput)) {
-      _loginInputControllers.putIfAbsent(
-        item.name,
-        () => TextEditingController(text: item.initialValue(const {})),
-      );
-    }
-  }
-
   Future<void> _loadLoginInfo() async {
-    if (_loginUiItems.isEmpty) return;
-    final info = await SourceLoginInfoStore.load(
-      widget.cacheDao,
-      widget.source.bookSourceUrl,
+    if (_isPaymentFlow) return;
+    final form = await SourceLoginFormLoader.load(
+      source: widget.source,
+      cacheDao: widget.cacheDao,
     );
-    if (!mounted) return;
-    _storedLoginInfo = info;
+    if (!mounted || _disposed) return;
+    _loginUiItems = form.items;
+    _storedLoginInfo = form.values;
     for (final item in _loginUiItems) {
-      final value = item.initialValue(info);
-      if (item.isInput) _loginInputControllers[item.name]?.text = value;
+      final value = item.initialValue(form.values);
+      if (item.isInput) {
+        _loginInputControllers.putIfAbsent(
+          item.name,
+          () => TextEditingController(text: value),
+        );
+      }
       if (item.isChoice) _loginChoiceValues[item.name] = value;
     }
   }
@@ -129,12 +121,25 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
     };
   }
 
-  Future<void> _saveLoginInfo() {
-    return SourceLoginInfoStore.save(
+  Future<void> _saveLoginInfo() async {
+    final latest = await SourceLoginInfoStore.load(
       widget.cacheDao,
       widget.source.bookSourceUrl,
-      _loginUiData(),
     );
+    if (!mounted || _disposed) return;
+    final values = <String, String>{
+      ...latest,
+      ..._loginInputControllers.map(
+        (key, controller) => MapEntry(key, controller.text),
+      ),
+      ..._loginChoiceValues,
+    };
+    await SourceLoginInfoStore.save(
+      widget.cacheDao,
+      widget.source.bookSourceUrl,
+      values,
+    );
+    _storedLoginInfo = values;
   }
 
   Future<void> _initWebView() async {
@@ -592,6 +597,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
     try {
       await _saveLoginInfo();
+      if (!mounted || _disposed) return;
       if (action.startsWith('http://') || action.startsWith('https://')) {
         await launchUrl(
           Uri.parse(action),
@@ -633,20 +639,10 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   String _loginUiScript(String action) {
-    final loginJs = _unwrapLoginJs(widget.source.loginUrl);
+    final loginJs =
+        SourceLoginUiItem.unwrapScript(widget.source.loginUrl) ?? '';
     if (loginJs.isEmpty) return action;
     return '$loginJs\n$action';
-  }
-
-  String _unwrapLoginJs(String? loginUrl) {
-    final raw = TextSanitizer.displayText(loginUrl).trim();
-    if (raw.startsWith('@js:')) return raw.substring(4).trim();
-    if (raw.toLowerCase().startsWith('<js>')) {
-      final lower = raw.toLowerCase();
-      final end = lower.lastIndexOf('</js>');
-      if (end > 4) return raw.substring(4, end).trim();
-    }
-    return '';
   }
 
   String? _resolveLoginUrl() {
@@ -955,6 +951,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
     try {
       await _saveLoginInfo();
+      if (!mounted || _disposed) return;
       final loginScriptResult = await _runSourceLoginScriptIfAvailable();
       LogHelper.info('[登录] 保存时读取当前 WebView Cookie');
       final cookiesByHost = await _readWebViewCookiesByHost();
@@ -1036,7 +1033,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
   }
 
   Future<SourceLoginScriptResult?> _runSourceLoginScriptIfAvailable() async {
-    final loginJs = _unwrapLoginJs(widget.source.loginUrl);
+    final loginJs =
+        SourceLoginUiItem.unwrapScript(widget.source.loginUrl) ?? '';
     if (_loginUiItems.isEmpty || loginJs.isEmpty) return null;
     try {
       final result = await SourceLoginScriptRunner.run(

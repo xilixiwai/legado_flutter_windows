@@ -25,6 +25,19 @@ class SourceLoginUiItem {
   bool get isChoice =>
       type == SourceLoginUiType.toggle || type == SourceLoginUiType.select;
 
+  /// Null means a static value; an empty script remains a dynamic value and
+  /// must be validated by its consumer instead of silently becoming no form.
+  static String? unwrapScript(String? value) {
+    final raw = TextSanitizer.displayText(value).trim();
+    if (raw.startsWith('@js:')) return raw.substring(4).trim();
+    if (raw.toLowerCase().startsWith('<js>')) {
+      final end = raw.toLowerCase().lastIndexOf('</js>');
+      if (end >= 4) return raw.substring(4, end).trim();
+      return raw.substring(4).trim();
+    }
+    return null;
+  }
+
   String initialValue(Map<String, String> saved) {
     final stored = saved[name];
     // Empty text is an explicit user value. Choices without a saved selection

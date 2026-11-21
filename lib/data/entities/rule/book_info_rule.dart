@@ -5,6 +5,7 @@ part 'book_info_rule.g.dart';
 
 @JsonSerializable()
 class BookInfoRule {
+  final String? init;
   final String? name;
   final String? author;
   final String? coverUrl;
@@ -17,6 +18,7 @@ class BookInfoRule {
   final String? canUpdate;
 
   const BookInfoRule({
+    this.init,
     this.name,
     this.author,
     this.coverUrl,
@@ -29,7 +31,8 @@ class BookInfoRule {
     this.canUpdate,
   });
 
-  factory BookInfoRule.fromJson(Map<String, dynamic> json) => _$BookInfoRuleFromJson(json);
+  factory BookInfoRule.fromJson(Map<String, dynamic> json) =>
+      _$BookInfoRuleFromJson(json);
 
   Map<String, dynamic> toJson() => _$BookInfoRuleToJson(this);
 
@@ -44,6 +47,7 @@ class BookInfoRule {
   }
 
   BookInfoRule copyWith({
+    String? init,
     String? name,
     String? author,
     String? coverUrl,
@@ -56,6 +60,7 @@ class BookInfoRule {
     String? canUpdate,
   }) {
     return BookInfoRule(
+      init: init ?? this.init,
       name: name ?? this.name,
       author: author ?? this.author,
       coverUrl: coverUrl ?? this.coverUrl,

@@ -630,6 +630,14 @@ class BookInfoService {
       }
       rule.setSource(_sourceToJsMap(source));
 
+      // The fixed Android BookInfo consumer replaces its current content with
+      // the elements selected by init before extracting any detail fields.
+      // Keep the same request URL/redirect context; only the parser input changes.
+      final initRule = bookInfoRule.init?.trim();
+      if (initRule != null && initRule.isNotEmpty) {
+        rule.setContent(rule.getElementHtmlList(initRule).join('\n'));
+      }
+
       LogHelper.debug('设置解析内容完成，开始提取字段');
 
       // 解析各个字段
@@ -732,6 +740,7 @@ class BookInfoService {
       const standardFields = {
         'name',
         'author',
+        'init',
         'coverUrl',
         'intro',
         'kind',

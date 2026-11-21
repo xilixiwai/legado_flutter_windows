@@ -7,6 +7,7 @@ part of 'book_info_rule.dart';
 // **************************************************************************
 
 BookInfoRule _$BookInfoRuleFromJson(Map<String, dynamic> json) => BookInfoRule(
+  init: json['init'] as String?,
   name: json['name'] as String?,
   author: json['author'] as String?,
   coverUrl: json['coverUrl'] as String?,
@@ -21,6 +22,7 @@ BookInfoRule _$BookInfoRuleFromJson(Map<String, dynamic> json) => BookInfoRule(
 
 Map<String, dynamic> _$BookInfoRuleToJson(BookInfoRule instance) =>
     <String, dynamic>{
+      'init': instance.init,
       'name': instance.name,
       'author': instance.author,
       'coverUrl': instance.coverUrl,

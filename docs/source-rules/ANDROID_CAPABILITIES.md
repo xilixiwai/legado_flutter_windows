@@ -29,14 +29,19 @@
 | --- | ---: |
 | 有回归证据 | 43 |
 | 静态已接入·待逐项验证 | 73 |
-| 部分实现 | 390 |
-| 未实现 | 832 |
+| 部分实现 | 391 |
+| 未实现 | 831 |
 | 需平台替代 | 23 |
 | 未验证 | 279 |
 
+## 212轮：书籍详情规则初始化
+
+- `SRC-027` 保持部分实现：`ruleBookInfo.init` 已通过真实书源 JSON 导入、内存 Drift DAO 写入/读回和 `BookInfoService` 详情消费闭环；`canReName` 与 `downloadUrls` 仍未实现。
+- `RULE-032` 从未实现更新为部分实现。非空 CSS 规则先选出详情响应节点，再让名称、作者和目录链接规则作用于选中内容；空白/缺省 `init` 继续原页面解析。来源编辑表单可查看/编辑该字段。
+- 验证先以缺陷用例复现生产链失败，再修复后通过；回归还断言请求仅一次、源与书籍身份不变、相对目录 URL 仍使用详情地址基址。只证明当前 CSS 初始化样本；XPath/JSONPath/JS 初始化语法没有逐项验证，不把能力泛化为完整支持，也未运行Android设备差分或真人GUI验收。证据位于 `test/model/book_info_init_rule_test.dart`、`test/ui/source/rule_form_editor_test.dart` 与 `build/task-tmp/source-state-20261121/`。
+
 ## parser（194项）
 
-| ID / 能力 | 安卓语义与固定源码 | 桌面实现 / 真实入口 | 回归证据 | 状态与差异 | 最小方向 / 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | PARSE-001<br>setContent(content, baseUrl?) | 非空内容；Node不会判为JSON；更新baseUrl；清除三个后端实例，内容未变化时复用缓存后端。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:96` | `lib/analyzer/analyze_rule.dart:95`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/analyze_rule_test.dart:32` | 部分实现<br>Windows允许null；getCss/getXPath每次重新构造；无Android Node/JXNode对象身份保留。 | P2<br>保持业务输入不变，增加null/已解析节点/重复取字段契约；性能与对象语义分开处理。 |
 | PARSE-002<br>setBaseUrl / setRedirectUrl / data: URL | baseUrl用于空URL回退；redirectUrl为相对URL解析依据；data URL不覆写redirectUrl，非法URL保留既值。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:110` | `lib/analyzer/analyze_rule.dart:100`<br>`lib/model/analyze_url.dart:52`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/redirect_context_test.dart:10`<br>`test/model/source_redirect_chain_test.dart:24`<br>209：真实QuickJS和回环HTTP专项断言见引用；修复前7项生产链均失败。最终专项/正常pre-push终态见build/task-tmp/source-http-20261121，不是Android设备差分、原生GUI或真人验收。 | 部分实现<br>209新增原baseUrl与有效HTTP redirectUrl独立状态；data/非法地址不覆盖、JS规则桥继承，以及BookSource普通HTTP六入口有专项。RSS/WebView最终地址未接，旧rawHtml缓存不存逐页地址；空URL回退及非HTTP URL对象语义仍未完整对齐。 | P1<br>保持本批非空相对链接与脚本双基址；以实际失败样本继续评估RSS/WebView与缓存重解析，不将空URL回退机械改成无限翻页。 |

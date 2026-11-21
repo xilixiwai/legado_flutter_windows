@@ -396,6 +396,12 @@ const contentRuleFields = [
 
 // === 书籍详情规则字段定义 ===
 const bookInfoRuleFields = [
+  RuleFieldDef(
+    key: 'init',
+    label: '详情初始化',
+    hint: r'CSS / XPath / JSONPath 规则',
+    multiline: true,
+  ),
   RuleFieldDef(key: 'name', label: '书名', hint: r'$.name'),
   RuleFieldDef(key: 'author', label: '作者', hint: r'$.author'),
   RuleFieldDef(key: 'coverUrl', label: '封面', hint: r'$.cover'),

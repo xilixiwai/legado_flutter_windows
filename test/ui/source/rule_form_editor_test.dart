@@ -85,6 +85,25 @@ void main() {
     expect(decoded['kind'], '#new-kind');
   });
 
+  testWidgets('edits BookInfo init while retaining its other rule fields', (
+    tester,
+  ) async {
+    final value = ValueNotifier(
+      jsonEncode({'init': '.old-detail', 'name': 'h1@text'}),
+    );
+    addTearDown(value.dispose);
+
+    await tester.pumpWidget(
+      _EditorHost(value: value, fields: bookInfoRuleFields),
+    );
+
+    await tester.enterText(find.byType(TextField).at(0), '.detail');
+
+    final decoded = jsonDecode(value.value) as Map<String, dynamic>;
+    expect(decoded['init'], '.detail');
+    expect(decoded['name'], 'h1@text');
+  });
+
   testWidgets('keeps a focused field editable when the host rebuilds', (
     tester,
   ) async {
@@ -147,7 +166,7 @@ void main() {
     );
     expect(
       _fieldKeys(bookInfoRuleFields),
-      containsAll(<String>['tag', 'canUpdate']),
+      containsAll(<String>['init', 'tag', 'canUpdate']),
     );
     expect(
       _fieldKeys(tocRuleFields),

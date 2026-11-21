@@ -1,49 +1,21 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T03:54:12.156702+08:00",
+    "updated": "2026-11-21T15:23:31.000000+08:00",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.114+210",
+      "version": "1.0.116+212",
       "date": "2026-11-21",
       "affectedIds": [
-        "JS-0003",
-        "JS-0004",
-        "JS-0005",
-        "JS-0006",
-        "JS-0009",
-        "JS-0010",
-        "JS-0011",
-        "JS-0035",
-        "JS-0036",
-        "JS-0037",
-        "JS-0038",
-        "JS-0039",
-        "JS-0040",
-        "JS-0245",
-        "JS-0246",
-        "JS-0248",
-        "JS-0249",
-        "JS-0250",
-        "JS-0251",
-        "JS-0252",
-        "JS-0254",
-        "JS-0824",
-        "JS-0828",
-        "JS-0835",
-        "JS-0837",
-        "JS-0841",
-        "JS-0842",
-        "JS-0843",
-        "JS-0848",
-        "URL-039"
+        "SRC-027",
+        "RULE-032"
       ],
-      "scope": "既有AnalyzeUrl/WebBook bodyJs及登录脚本的真实缓冲响应、有限Jsoup/StrResponse读面和有界重放；30项全部保留partial，不等于完整网络/规则兼容。 预载与脚本保持同一调用scope，使source.login可见局部login函数，并隔离每次调用。",
-      "fullSuite": "正常pre-push承担终态严格lib分析与全量；专项、构建、提交/推送结果见build/task-tmp/source-response-20261121/，不预报未执行结果。",
-      "targetedValidation": "最终合并回归128项通过，10个变更Dart文件严格分析0问题；真实终态见build/task-tmp/source-response-20261121/regression-final-result.json、regression-final.log、analyze-changed-result.json与analyze-changed.log。正常pre-push全量/提交推送终态另记，不由专项外推。"
+      "scope": "详情规则BookInfoRule.init：JSON导入/DAO读回、BookInfo详情消费者的非空CSS初始化，以及空白/缺省不变；不涵盖canReName、downloadUrls或未逐项验证的XPath/JSONPath/JS初始化语法。",
+      "fullSuite": "正常pre-push承担终态严格lib分析与全量；专项、隔离Release、提交/推送结果见build/task-tmp/source-state-20261121/，不预报未执行结果。",
+      "targetedValidation": "修复前生产链测试失败，修复后内存Drift DAO导入/回读+回环HTTP详情请求测试通过；详情初始化、表单与版本检查及相关既有回归通过。完整结果和严格分析见build/task-tmp/source-state-20261121/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -66,9 +38,9 @@
     },
     "warning": "有限声明/语法底表不是所有脚本组合全兼容证明；有回归证据仅指该行列明语义与用例。未运行Android设备差分。",
     "counts": {
-      "partial": 390,
+      "partial": 391,
       "verified": 43,
-      "missing": 832,
+      "missing": 831,
       "platform": 23,
       "unverified": 279,
       "wired": 73
@@ -126,6 +98,55 @@
           "URL-030"
         ],
         "fullSuite": "正常pre-push承担终态严格lib分析与全量；结果见build/task-tmp/source-http-20261121/push-result.json，不预报未运行结果。"
+      },
+      {
+        "version": "1.0.114+210",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "JS-0003",
+          "JS-0004",
+          "JS-0005",
+          "JS-0006",
+          "JS-0009",
+          "JS-0010",
+          "JS-0011",
+          "JS-0035",
+          "JS-0036",
+          "JS-0037",
+          "JS-0038",
+          "JS-0039",
+          "JS-0040",
+          "JS-0245",
+          "JS-0246",
+          "JS-0248",
+          "JS-0249",
+          "JS-0250",
+          "JS-0251",
+          "JS-0252",
+          "JS-0254",
+          "JS-0824",
+          "JS-0828",
+          "JS-0835",
+          "JS-0837",
+          "JS-0841",
+          "JS-0842",
+          "JS-0843",
+          "JS-0848",
+          "URL-039"
+        ],
+        "fullSuite": "正常pre-push执行一次；终态见build/task-tmp/source-response-20261121/push-result.json。"
+      },
+      {
+        "version": "1.0.115+211",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "URL-001",
+          "URL-004",
+          "URL-007",
+          "URL-022",
+          "URL-027"
+        ],
+        "fullSuite": "正常pre-push执行一次；终态见build/task-tmp/source-main-options-20261121/push-result.json。"
       }
     ]
   },
@@ -44378,11 +44399,20 @@
       ],
       "tests": [],
       "status": "partial",
-      "gap": "init/canReName/downloadUrls无相应语义。",
+      "gap": "ruleBookInfo.init已接入并经导入/DAO读回和详情消费者回归；canReName/downloadUrls仍未闭环。",
       "priority": "P1",
       "plan": "先补该消费入口的失败夹具，再最小补齐；不引入整套Android架构。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.116+212",
+        "references": [
+          "lib/model/book_info.dart:636-638",
+          "test/model/book_info_init_rule_test.dart:54-126",
+          "test/ui/source/rule_form_editor_test.dart:88-108"
+        ],
+        "result": "ruleBookInfo.init经JSON导入、内存DAO回读及真实BookInfo回环HTTP消费者验证；表单编辑保持其它字段。canReName与downloadUrls仍未闭环。"
+      }
     },
     {
       "id": "SRC-028",
@@ -45178,16 +45208,30 @@
       ],
       "consumer": "lib/model/book_info.dart实际提取/保存；仅定义或未消费已在gap标记。",
       "windows": [
-        "lib/data/entities/rule/book_info_rule.dart:7",
-        "lib/model/book_info.dart:624"
+        "lib/data/entities/rule/book_info_rule.dart:8",
+        "lib/model/book_info.dart:636-638"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "字段未在BookInfoRule建模；raw规则被当非标准扩展字段延后提取，未执行Android详情预处理根内容，不能计作支持。",
+      "tests": [
+        "test/model/book_info_init_rule_test.dart:54-126",
+        "test/ui/source/rule_form_editor_test.dart:88-108"
+      ],
+      "status": "partial",
+      "gap": "已验证非空CSS初始化规则将详情HTML切换到选中元素，空白/缺省不改变原流程；未逐项验证XPath、JSONPath或JS初始化语法，故不计为完整字段兼容。",
       "priority": "P1",
       "plan": "先补该消费入口的失败夹具，再最小补齐；不引入整套Android架构。",
       "module": "source-url",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.116+212",
+        "references": [
+          "lib/data/entities/rule/book_info_rule.dart:8",
+          "lib/model/book_info.dart:636-638",
+          "lib/ui/source/rule_form_editor.dart:398-403",
+          "test/model/book_info_init_rule_test.dart:54-126",
+          "test/ui/source/rule_form_editor_test.dart:88-108"
+        ],
+        "result": "真实生产链先红后绿：JSON导入→内存Drift DAO写入/回读→本机HTTP详情→BookInfoService；CSS选择结果影响名称、作者和目录相对URL。缺省/空白继续原流程。"
+      }
     },
     {
       "id": "RULE-033",

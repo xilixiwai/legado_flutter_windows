@@ -749,8 +749,8 @@ void dispose() {
 - **基线与范围**：隔离工作树 `codex/liquid-optical-study`，开工clean `a87cb95bbf497a0febd11a1655b7d552892e5a7c` / `1.0.115+211`；主工作区 `feat/liquid-v4-waterline` 保留原修改。只闭合 `SRC-027/RULE-032` 中 `ruleBookInfo.init` 的详情生产消费；不扩到 `canReName`、`downloadUrls`、登录状态或其他源字段。
 - **实现**：`BookInfoRule` 增加 `init` 和JSON序列化；详情字段解析前，将非空 `init` 选出的内容设为当前解析输入。源、书籍身份、原请求及最终相对URL上下文沿用原详情链；缺省/空白保持原始页面解析，`init` 不再被当作额外书籍变量。规则编辑表单新增“详情初始化”字段。
 - **证据与边界**：生产链测试经书源JSON导入→内存Drift DAO写入/读回→本机HTTP→`BookInfoService`；修前红灯，修后选中内容影响名称/作者/目录相对链接，且请求次数、源与书籍身份不变。空/缺省用例通过。当前仅验证CSS初始化样本；XPath/JSONPath/JS初始化语法未逐项验证。`RULE-032`升为partial；`SRC-027`保持partial并将剩余项明确为`canReName`和`downloadUrls`。
-- **验证**：六个相关生产回归文件33项通过；本轮详情初始化2项、详情规则表单8项及版本一致性1项通过。`dart analyze --fatal-infos lib` 0问题；能力清单1640行/291 manifest结构门禁0错误，编码扫描11文件及`git diff --check`通过。隔离Windows Release构建成功（54.9秒），EXE `FileVersion` / `ProductVersion`均为`1.0.116+212`；产物哈希及完整命令结果见`build/task-tmp/source-state-20261121/`。正常Git推送钩子全量和严格分析、提交与远端ref终态见同目录`push-result.json`；须以该文件中的实际结果为准。
-- **保护与未验收**：主工作区HEAD、分支和Git状态摘要不变，502保护文件无变化；项目根最终4,321,730,600字节（统计0读取错误，低于5GB）。日常BAT目标仍为`1.0.110+206`，本轮未改日常Release、正式dist、真实数据、偏好或EPUB；无Android设备差分、原生GUI及真人验收。0截图，无新克隆、Bundle或历史清理。
+- **验证**：六个相关生产回归文件33项通过；本轮详情初始化2项、详情规则表单8项及版本一致性1项通过。`dart analyze --fatal-infos lib` 0问题；能力清单1640行/291 manifest结构门禁0错误，编码扫描11文件及`git diff --check`通过。隔离Windows Release构建成功（54.9秒），EXE `FileVersion` / `ProductVersion`均为`1.0.116+212`；产物哈希及命令结果见`build/task-tmp/source-state-20261121/`。产品提交`524105e62dccd9672beece456ea4184c88c03d0b`已通过正常pre-push（严格分析0 issue、全量测试通过、89秒）并推送，与`origin/codex/liquid-optical-study`同步；本条工作日志的后续文档提交另见该分支历史。
+- **保护与未验收**：主工作区HEAD、分支和Git状态摘要不变，502保护文件无变化；隔离构建后4,321,730,600字节，正常pre-push全量后4,379,321,856字节，最终统计0读取错误且低于5GB。日常BAT目标仍为`1.0.110+206`，本轮未改日常Release、正式dist、真实数据、偏好或EPUB；无Android设备差分、原生GUI及真人验收。0截图，无新克隆、Bundle或历史清理。
 
 ### 2026-11-21 · 1.0.115+211 · 普通搜索/发现主请求消费URL选项
 

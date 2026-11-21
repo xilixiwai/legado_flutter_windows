@@ -21,9 +21,9 @@
 
 ## 进行中
 
-**RSS Cookie 缺省与消费链调查（2026-11-21，1.0.122+218，本轮待验证与Git交付）**：本轮从 `SRC-010` / `RSS-009` 开始。调查确认普通书源 `enabledCookieJar` 的默认调整不足以修复 HTTP Cookie 实际消费，因此保持其代码与状态不变；RSS JSON 导入缺省原为false、Android `RssSource` 默认true，WebView同步受该字段控制。仅将新JSON导入缺省改为true，显式false保留；手动创建默认和既有数据库记录不迁移。`RSS-009` 维持partial，不宣称HTTP/WebView全链兼容。定点/严格分析、全量门禁、提交与推送状态待补记。
+**RSS Cookie 缺省与消费链调查（2026-11-21，1.0.122+218，源码与Git交付完成）**：本轮从 `SRC-010` / `RSS-009` 开始。调查确认普通书源 `enabledCookieJar` 的默认调整不足以修复 HTTP Cookie 实际消费，因此保持其代码与状态不变；RSS JSON 导入缺省原为false、Android `RssSource` 默认true，WebView同步受该字段控制。仅将新JSON导入缺省改为true，显式false保留；手动创建默认和既有数据库记录不迁移。`RSS-009` 维持partial，不宣称HTTP/WebView全链兼容。定点/严格分析、全量门禁已通过；提交 `42455bf` 已推送，远端推送时 pre-push 严格分析与全量测试通过。隔离Windows Release构建未形成可观察进程/日志，未计为成功。
 
-**普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，本轮待最终Git门禁）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。完整分析、版本测试、库存门禁、全量pre-push、隔离构建及提交推送终态待本轮逐项补记。
+**普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，已随本轮门禁交付）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。最终严格分析、全量pre-push、提交与推送已由 `1.0.122+218` 本轮一并确认；隔离构建限制见本轮记录。
 
 **下一阶段排期**：RSS状态字段及共享库（`RSS-008/010`）、剩余RSS请求/parser方言、必要WebView DOM宿主桥和具体样本驱动的API验证；Android设备差分、真实外网书源和真人Windows验收仍待完成。
 

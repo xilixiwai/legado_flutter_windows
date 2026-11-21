@@ -21,13 +21,13 @@
 
 ## 进行中
 
-**普通搜索/发现主请求选项消费（2026-11-21，1.0.115+211源码已完成，Git收尾中）**：
+**普通搜索/发现主请求选项消费（2026-11-21，1.0.115+211源码与Git交付完成）**：
 - 目标/收益：修复URL解析器认识HEAD/type/proxy及POST编码，但WebBook实际主请求遗漏消费的问题；本批精确`URL-001/004/007/022/027`，不称全部请求/响应完成。
 - 基线/保护：dev隔离树`codex/liquid-optical-study`，开工clean `33875746` / `1.0.114+210`，远端ref在开工核实同值；主区`0e7f6a14`既有治理/视觉修改、109未跟踪及502保护文件新鲜指纹保留。隔离树复用，不新克隆/Bundle；终态再次核对主区保护摘要和空间记录。
 - 范围/实现：WebBook主搜索/发现实际消费HTTP方法、任何非null `type`转hex并跳过bodyJs、独立proxy和默认POST form/JSON/XML准备；共享`LegadoUrlParser.preparePostBody`，显式Content-Type优先、UTF-8/GBK表单编码及已编码值保持，并避免用source响应回退charset重新编码请求。代理优先级为独立option、URL头、source头；`direct`可直连，重试传递代理/type/source上下文，代理元数据不成为HTTP头并关闭独立客户端。页码选择器误处理options正文已修，XML标签与正文模板留存。没有重新运行URL模板或扩大到WebView宿主；XML请求`application/xml`沿用Windows策略，固定Android fallback是JSON MIME，此处为已记录的平台差异，不宣称逐字节等价。
-- 验收/验证：普通搜索与发现真实生产入口接本机HTTP及代理回环；初始回归先红后绿。最终`targeted-release-ready.log`合并81项（80项行为回归+1项版本一致性检查）；`dart analyze lib --fatal-infos` 0 issue，能力清单1640项/291 manifest结构门禁0错误，UTF-8检查及`git diff --check`通过。正常隔离Release构建成功，EXE FileVersion和ProductVersion均`1.0.115+211`；构建日志与专项结果在`build/task-tmp/source-main-options-20261121/`。终态全量与最终严格分析由正常pre-push运行，不能以专项结果替代。
-- 阶段/空间：13:06:49 +08记录开工；合并定点测试13.54秒、Release-ready回归17.93秒、Release构建57.72秒（日志/JSON保留实际起止及退出码），初始红测及修复后回归也保留。调查/设计/编码累计耗时未完整计时，写未知，不以会话时长推算。收尾空间4,262,376,816B<5GB，统计0错误；截图0，不复制样本、不清理历史。
-- 剩余/停止：RSS、POST+WebView、XML响应预处理`URL-031`、字段/URL模板与库初始化HTTP、源状态/登录字段、parser其余方言及必要WebView宿主仍未闭环；未做Android设备差分、真实书源外网或真人GUI验收，不同步日常206包。Git收尾完成后停止，不自动开启下一子组。
+- 验收/验证：普通搜索与发现真实生产入口接本机HTTP及代理回环；初始回归先红后绿。最终`targeted-release-ready.log`合并81项（80项行为回归+1项版本一致性检查）；`dart analyze lib --fatal-infos` 0 issue，能力清单1640项/291 manifest结构门禁0错误，UTF-8检查及`git diff --check`通过。正常隔离Release构建成功，EXE FileVersion和ProductVersion均`1.0.115+211`。正常pre-push最终严格分析及全量测试均通过（87秒），没有用专项结果替代最终门禁。
+- 阶段/空间：13:06:49 +08记录开工；合并定点测试13.54秒、Release-ready回归17.93秒、Release构建57.72秒、pre-push门禁87秒（具体命令实际起止及退出码见任务证据），初始红测及修复后回归也保留。调查/设计/编码累计耗时未完整计时，写未知，不以会话时长推算。收尾空间4,310,589,448B<5GB，统计0错误；截图0，不复制样本、不清理历史。
+- 剩余/停止：RSS、POST+WebView、XML响应预处理`URL-031`、字段/URL模板与库初始化HTTP、源状态/登录字段、parser其余方言及必要WebView宿主仍未闭环；未做Android设备差分、真实书源外网或真人GUI验收，不同步日常206包。已完成本子组并停止，不自动开启下一子组。
 
 **既有JS请求入口的真实响应契约（2026-11-21，1.0.114+210）专项与隔离构建通过，Git终态见本轮证据**：
 - 目标/收益：让依赖响应正文、状态码、响应头和最终地址的书源脚本在既有bodyJs/登录入口实际运行，避免空token提前POST；不将本子组称作全部请求兼容。
@@ -747,9 +747,9 @@ void dispose() {
 - **基线/范围**：dev隔离工作树`codex/liquid-optical-study`，开工clean `33875746` / `1.0.114+210`，开工远端ref同值；主工作区`feat/liquid-v4-waterline` / `0e7f6a14`的既有内容独立保护。仅处理普通搜索/发现主请求`URL-001/004/007/022/027`及解析器页码选择器误处理options正文；不改UI/EPUB/数据库/用户配置、WebView宿主、BAT/dist/日常运行包。
 - **实际改动**：WebBook真实搜索与发现请求保留GET/POST/HEAD，任何非null `type`（包括空串）返回原字节hex并跳过`bodyJs`及文本/WebView路径；POST复用共享请求准备，含默认表单、JSON/XML识别、UTF-8/GBK及防重复编码，显式非空Content-Type保持raw body，响应回退charset不污染请求编码。代理按option→URL metadata→source metadata优先，支持`direct`、重试保留选择，代理字段不发为HTTP头，并在请求后关闭代理Dio。分页选择只改URL，不吞掉XML正文标签和变量。
 - **平台差异/剩余边界**：XML请求MIME延续Windows `application/xml`；固定Android源码fallback为JSON MIME，是明确的桌面策略差异，不声称逐字节一致。RSS、POST+WebView、XML响应处理、字段/URL模板与库初始化HTTP、源状态/登录字段、parser其余方言、WebView宿主及开放扩展能力仍未闭环；不据本组推断全部书源兼容。未做Android设备差分、外网真实源或真人GUI验收；日常BAT仍206，未同步。
-- **验证**：搜索/发现真实生产入口连接本机HTTP及代理回环，最终定点合并81项（80行为回归+1版本测试）通过；`dart analyze lib --fatal-infos` 0 issue、`scripts/check_source_rule_inventory.py` 1640项/291 manifest/0错误、文本编码及`git diff --check`通过。隔离Release成功，EXE File/ProductVersion均为`1.0.115+211`。全量套件与最终lib严格分析由正常pre-push执行，具体结果以后续终态证据为准。
-- **证据/保护**：`build/task-tmp/source-main-options-20261121/`保留修前/修后日志、定点结果、构建及开工保护记录。主区`0e7f6a14`、109个原未跟踪文件、502个保护文件需在提交推送后再对照开工指纹确认；最终空间4,262,376,816B（<5GB，0统计错误）。截图0，无历史清理、样本复制或日常包同步。
-- **Git终态**：按13文件显式白名单暂存，完整diff复核后中文提交；只正常推送`codex/liquid-optical-study`并运行原pre-push。提交号、推送退出码、远端ref、最终保护摘要及门禁实际结果记录在`build/task-tmp/source-main-options-20261121/`；只有本地HEAD与实际远端ref一致且主区保护摘要通过才视为Git闭环。完成本组后停止，等待验收。
+- **验证**：搜索/发现真实生产入口连接本机HTTP及代理回环，最终定点合并81项（80行为回归+1版本测试）通过；`dart analyze lib --fatal-infos` 0 issue、`scripts/check_source_rule_inventory.py` 1640项/291 manifest/0错误、文本编码及`git diff --check`通过。隔离Release成功，EXE File/ProductVersion均为`1.0.115+211`；正常pre-push严格分析与全量测试均通过，耗时87秒。
+- **证据/保护**：`build/task-tmp/source-main-options-20261121/`保留修前/修后日志、定点结果、构建及开工保护记录。主区`0e7f6a14`、109个原未跟踪文件、502个保护文件、主区状态与完整diff指纹均与开工相同；最终空间4,310,589,448B（<5GB，0统计错误）。截图0，无历史清理、样本复制或日常包同步。
+- **Git终态**：13文件显式白名单提交`35a170ebc3be2a5a953c7c2ad5258d38cf2c8990`（`修复搜索发现主请求选项消费`），正常`git push origin codex/liquid-optical-study`退出码0；远端refs/heads与本地HEAD一致，工作树clean。门禁、远端核对与最终保护/空间结果在`build/task-tmp/source-main-options-20261121/`。完成本组后停止，等待验收。
 
 ### 2026-11-21 · 1.0.114+210 · 既有书源脚本入口的真实HTTP响应
 

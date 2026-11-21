@@ -1,7 +1,7 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T17:39:00.000000+08:00",
+    "updated": "2026-11-21T17:45:00.000000+08:00",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
@@ -14,8 +14,8 @@
         "RULE-042"
       ],
       "scope": "BookInfoRule.canReName字段JSON导入/DAO读回、搜索结果身份合并、详情刷新与表单编辑；SRC-027仍为partial，downloadUrls未完成。",
-      "fullSuite": "本地dart analyze --fatal-infos lib为0问题、flutter test为1965通过/22环境跳过；正常pre-push负责提交推送前的最终严格分析与全量门禁。隔离Release及Git终态见build/task-tmp/source-state-rename-20261121/。",
-      "targetedValidation": "9个详情/书源相关测试文件51项通过（含版本一致性）；严格lib分析、全量测试、底表1640行/291 manifest结构门禁、文本编码和git diff --check结果见本轮交付。"
+      "fullSuite": "正常pre-push已通过：dart analyze lib --fatal-infos为0问题、flutter test全量通过；隔离Release成功，提交19e596e已推送至origin/codex-liquid-optical-study。终态证据见build/task-tmp/source-state-rename-20261121/。",
+      "targetedValidation": "9个详情/书源相关测试文件51项通过（含版本一致性）；完整测试1965通过/22环境跳过；严格lib分析、底表1640行/291 manifest结构门禁、文本编码和git diff --check均通过。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [

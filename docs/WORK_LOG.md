@@ -748,9 +748,9 @@ void dispose() {
 
 - **基线与范围**：隔离工作树 `codex/liquid-optical-study`，开工clean HEAD/远端均为 `86f008c219f006743bc297733a051a5b2f74b6a0` / `1.0.116+212`；主工作区 `feat/liquid-v4-waterline` 的既有未提交成果原样保留，开工时重算502条保护路径哈希。只实现 `SRC-027/RULE-042 canReName` 的JSON模型、书名/作者消费、详情刷新与表单编辑，不含 `RULE-043 downloadUrls`、其它源状态/登录字段、Android设备差分、主区代码、日常Release/BAT、dist或用户数据。
 - **实现**：详情规则JSON现保留 `canReName` 字段并在规则编辑表单可编辑；非空规则值允许有效详情书名/作者替换已有搜索或书架身份。缺省/空白保留已有身份，空身份仍可由详情补齐；无效详情身份不覆盖有效旧值，调用方显式关闭也保持原书名/作者。刷新把现有书籍身份作为种子传回同一详情解析链，规则值不进入额外变量。
-- **验证**：修复前详情刷新红测已复现；补上搜索结果合并路径的调用方禁用及无效详情名/作者覆盖回归。最终9个相关测试文件51项通过（包含版本一致性）；此前7个相关生产文件47项也曾通过。`dart analyze --fatal-infos lib` 0问题、完整测试1965通过/22环境跳过；能力底表1640项/291 manifest结构门禁0错误，13个文本文件编码扫描及`git diff --check`通过。正常pre-push最终门禁待推送执行。
+- **验证**：修复前详情刷新红测已复现；补上搜索结果合并路径的调用方禁用及无效详情名/作者覆盖回归。最终9个相关测试文件51项通过（包含版本一致性）；此前7个相关生产文件47项也曾通过。`dart analyze --fatal-infos lib` 0问题、完整测试1965通过/22环境跳过；能力底表1640项/291 manifest结构门禁0错误，13个文本文件编码扫描及`git diff --check`通过。正常pre-push最终门禁通过：严格分析0问题、全量测试通过，耗时78秒。
 - **未完成安排**：`RULE-043 downloadUrls` 尚无消费者闭环，是下一个独立子组；其他 `BASE-*`/`SRC-*`/`RSS-*` 状态与登录字段、parser剩余方言、必要WebView宿主及平台/真人验收仍在底表。没有Android设备差分或真人GUI验收；不把Windows本机HTTP回环测试说成双端实测。
-- **构建/保护/Git**：隔离Windows Release成功（50.9秒），32个运行文件；EXE File/ProductVersion均为`1.0.117+213`，EXE SHA256 `9bcb025a9105afd9a022845f27c07fd9596b9124d09a57aa5d0e837ba10971f`，`app.so` SHA256 `d0f26dd25cf5298ce29fb6f7f2c15859509cf32527645a51ea09d89a8e864550`。任务证据目录 `build/task-tmp/source-state-rename-20261121/`。开工空间4,379,666,752 B，Release后4,333,474,152 B（低于5 GB；工具缓存自然伸缩，不称主动清理）；502条主工作区保护文件SHA256全部一致，主区HEAD/分支未变。正常pre-push最终门禁、提交和一次推送状态待完成后记入。
+- **构建/保护/Git**：隔离Windows Release成功（50.9秒），32个运行文件；EXE File/ProductVersion均为`1.0.117+213`，EXE SHA256 `9bcb025a9105afd9a022845f27c07fd9596b9124d09a57aa5d0e837ba10971f`，`app.so` SHA256 `d0f26dd25cf5298ce29fb6f7f2c15859509cf32527645a51ea09d89a8e864550`。任务证据目录 `build/task-tmp/source-state-rename-20261121/`。开工空间4,379,666,752 B，Release后4,333,474,152 B（低于5 GB；工具缓存自然伸缩，不称主动清理）；502条主工作区保护文件SHA256全部一致，主区HEAD/分支未变。提交 `19e596e`（`接通详情书名作者覆写门禁`）已正常推送，远端 `origin/codex/liquid-optical-study` 与本地一致；工作树待本条日志回写后再确认干净。
 
 ### 1.0.116+212 — 2026-11-21 — 接通书籍详情初始化规则
 

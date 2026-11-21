@@ -85,17 +85,16 @@ class LegadoUrlParser {
       jsEvaluator,
       charset: templateCharset,
     );
-    ruleUrl = _replacePageSelectors(ruleUrl, variables['page']);
-    ruleUrl = _replaceLegacyPlaceholders(
-      ruleUrl,
+    final rawParsed = _splitOptions(ruleUrl);
+    var url = _replacePageSelectors(rawParsed.url, variables['page']);
+    url = _restoreEncodedTemplateMarkers(
+      _replaceLegacyPlaceholders(url, variables, charset: templateCharset),
+    ).trim();
+    final options = _replaceLegacyOptionValues(
+      rawParsed.options,
       variables,
       charset: templateCharset,
     );
-    ruleUrl = _restoreEncodedTemplateMarkers(ruleUrl);
-
-    final parsed = _splitOptions(ruleUrl);
-    var url = parsed.url.trim();
-    final options = parsed.options;
 
     var method = (options['method']?.toString() ?? 'GET').toUpperCase();
     if (method != 'POST' && method != 'HEAD') method = 'GET';
@@ -107,7 +106,9 @@ class LegadoUrlParser {
     final webJs = _stringOrNull(options['webJs']);
     final useWebView = _parseBool(options['webView']) || webJs != null;
     final bodyJs = _stringOrNull(options['bodyJs']);
-    final type = _stringOrNull(options['type']);
+    // Android's request path checks type != null, so an explicitly empty
+    // string still selects the raw-response hex branch.
+    final type = options['type']?.toString();
     final proxy = _stringOrNull(options['proxy']);
     final webViewDelayTime = _parseNonNegativeInt(options['webViewDelayTime']);
 
@@ -348,6 +349,7 @@ class LegadoUrlParser {
     String raw,
     Map<String, dynamic> variables, {
     String? charset,
+    bool replaceAnglePlaceholders = true,
   }) {
     var result = raw;
     for (final entry in variables.entries) {
@@ -355,11 +357,115 @@ class LegadoUrlParser {
       final encoded = (entry.key == 'key' || entry.key == 'keyword')
           ? _encodeComponent(value, charset)
           : value;
-      result = result
-          .replaceAll('{${entry.key}}', encoded)
-          .replaceAll('<${entry.key}>', encoded);
+      result = result.replaceAll('{${entry.key}}', encoded);
+      if (replaceAnglePlaceholders) {
+        result = result.replaceAll('<${entry.key}>', encoded);
+      }
     }
     return result;
+  }
+
+  static Map<String, dynamic> _replaceLegacyOptionValues(
+    Map<String, dynamic> options,
+    Map<String, dynamic> variables, {
+    String? charset,
+  }) {
+    return options.map((key, value) {
+      if (key == 'body') {
+        final isXmlBody = value is String && value.trimLeft().startsWith('<');
+        return MapEntry(
+          key,
+          _replaceLegacyOptionValue(
+            value,
+            variables,
+            charset: charset,
+            replaceAnglePlaceholders: !isXmlBody,
+          ),
+        );
+      }
+      return MapEntry(
+        key,
+        _replaceLegacyOptionValue(value, variables, charset: charset),
+      );
+    });
+  }
+
+  static dynamic _replaceLegacyOptionValue(
+    dynamic value,
+    Map<String, dynamic> variables, {
+    String? charset,
+    bool replaceAnglePlaceholders = true,
+  }) {
+    if (value is String) {
+      final replaceAngles =
+          replaceAnglePlaceholders && !value.trimLeft().startsWith('<');
+      return _restoreEncodedTemplateMarkers(
+        _replaceLegacyPlaceholders(
+          value,
+          variables,
+          charset: charset,
+          replaceAnglePlaceholders: replaceAngles,
+        ),
+      );
+    }
+    if (value is List) {
+      return value
+          .map(
+            (item) => _replaceLegacyOptionValue(
+              item,
+              variables,
+              charset: charset,
+              replaceAnglePlaceholders: replaceAnglePlaceholders,
+            ),
+          )
+          .toList();
+    }
+    if (value is Map) {
+      return value.map(
+        (key, item) => MapEntry(
+          key,
+          _replaceLegacyOptionValue(
+            item,
+            variables,
+            charset: charset,
+            replaceAnglePlaceholders: replaceAnglePlaceholders,
+          ),
+        ),
+      );
+    }
+    return value;
+  }
+
+  /// Prepares an already parsed POST body without evaluating URL rules again.
+  /// Explicit nonempty Content-Type keeps the body unchanged. XML uses the
+  /// existing Windows MIME policy; otherwise infer JSON or encode form fields.
+  static ({String body, String? encodedForm}) preparePostBody(
+    String body,
+    Map<String, dynamic> headers, {
+    String? charset,
+  }) {
+    final contentTypeKeys = headers.keys
+        .where((key) => key.toLowerCase() == 'content-type')
+        .toList();
+    if (contentTypeKeys.any(
+      (key) => headers[key]?.toString().isNotEmpty ?? false,
+    )) {
+      return (body: body, encodedForm: null);
+    }
+    for (final key in contentTypeKeys) {
+      headers.remove(key);
+    }
+    final trimmed = body.trimLeft();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      headers['Content-Type'] = 'application/json';
+    } else if (trimmed.startsWith('<')) {
+      headers['Content-Type'] = 'application/xml';
+    } else {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      final encoded = encodeForm(body, charset: charset);
+      return (body: encoded, encodedForm: encoded);
+    }
+    return (body: body, encodedForm: null);
   }
 
   /// Encodes form fields without double-encoding an already escaped value.

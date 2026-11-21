@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -96,6 +97,8 @@ class WebBook {
       final retry = parsed['retry'] as int? ?? 0;
       final webJs = parsed['webJs'] as String?;
       final bodyJs = parsed['bodyJs'] as String?;
+      final type = parsed['type'] as String?;
+      final proxy = parsed['proxy'] as String?;
       final webViewDelayTime = parsed['webViewDelayTime'] as int? ?? 0;
 
       // 调试：打印请求详情
@@ -109,6 +112,9 @@ class WebBook {
         method: method,
         body: body,
         charset: charset ?? _sourceResponseCharset(source.charset),
+        requestCharset: charset,
+        type: type,
+        proxy: proxy,
         urlHeaders: urlHeaders,
         enabledCookieJar: source.enabledCookieJar == true,
         useWebView: useWebView,
@@ -121,7 +127,7 @@ class WebBook {
       );
       var response = fetched?.body;
       final responseUrl = fetched?.url ?? fullUrl;
-      if (response != null) {
+      if (response != null && type == null) {
         response = await _applyBodyJs(
           bodyJs: bodyJs,
           response: response,
@@ -279,6 +285,9 @@ class WebBook {
     String method = 'GET',
     String? body,
     String? charset,
+    String? requestCharset,
+    String? type,
+    String? proxy,
     Map<String, dynamic>? urlHeaders, // URL 级别 headers
     bool enabledCookieJar = false,
     bool useWebView = false, // 是否使用 WebView 加载
@@ -300,6 +309,9 @@ class WebBook {
         method: method,
         body: body,
         charset: charset,
+        requestCharset: requestCharset,
+        type: type,
+        proxy: proxy,
         urlHeaders: urlHeaders,
         enabledCookieJar: enabledCookieJar,
         useWebView: useWebView,
@@ -317,6 +329,9 @@ class WebBook {
     String method = 'GET',
     String? body,
     String? charset,
+    String? requestCharset,
+    String? type,
+    String? proxy,
     Map<String, dynamic>? urlHeaders,
     bool enabledCookieJar = false,
     bool useWebView = false,
@@ -330,27 +345,39 @@ class WebBook {
       return null;
     }
 
+    Dio? proxyDio;
     try {
-      final headers = SourceHeaderResolver.parse(
-        header,
-        baseUrl: url,
-        variables: {'source': ?sourceInfo},
-      );
+      // Resolve the same case-insensitive header map that Dio will send before
+      // inferring POST MIME, so URL overrides (including empty MIME) win here.
+      final headers =
+          LinkedHashMap<String, dynamic>(
+            equals: (a, b) => a.toLowerCase() == b.toLowerCase(),
+            hashCode: (key) => key.toLowerCase().hashCode,
+          )..addAll(
+            SourceHeaderResolver.parse(
+              header,
+              baseUrl: url,
+              variables: {'source': ?sourceInfo},
+            ),
+          );
+      var requestProxy = SourceRequestHeaders.proxyFromMetadata(headers);
       // 合并 URL 级别 headers（优先级高于书源 headers）
       if (urlHeaders != null) {
         headers.addAll(urlHeaders);
+        requestProxy =
+            SourceRequestHeaders.proxyFromMetadata(urlHeaders) ?? requestProxy;
       }
-      final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
+      requestProxy = proxy ?? requestProxy;
       SourceRequestHeaders.applyDefaults(headers);
 
-      // 如果是 POST 请求且未设置 Content-Type，自动设置为 form-urlencoded
-      if (method == 'POST' && body != null && body.isNotEmpty) {
-        if (!headers.containsKey('Content-Type') &&
-            !headers.containsKey('content-type')) {
-          final contentType = _inferPostContentType(body);
-          headers['Content-Type'] = contentType;
-          LogHelper.debug('[HTTP] 自动设置Content-Type: $contentType');
-        }
+      var requestBody = body;
+      if (method == 'POST' && body != null) {
+        requestBody = LegadoUrlParser.preparePostBody(
+          body,
+          headers,
+          // A source's fallback response charset must not re-encode requests.
+          charset: requestCharset,
+        ).body;
       }
 
       final requestHeaders = SourceRequestHeaders.withCookie(
@@ -360,10 +387,10 @@ class WebBook {
       );
 
       // 如果使用 WebView 加载
-      if (useWebView && WebViewLoader.isChallengeBlocked(url)) {
+      if (type == null && useWebView && WebViewLoader.isChallengeBlocked(url)) {
         // 该站点刚刚证明无头环境过不了安全验证，跳过探测直接走 HTTP。
         LogHelper.warning('WebView 站点无法通过无头安全验证，直接改用 HTTP 请求: $url');
-      } else if (useWebView) {
+      } else if (type == null && useWebView) {
         LogHelper.info('使用 WebView 加载: $url');
         final result = await WebViewLoader.tryLoad(
           url,
@@ -371,7 +398,7 @@ class WebBook {
           headers: requestHeaders.map(
             (key, value) => MapEntry(key, value.toString()),
           ),
-          proxy: proxy,
+          proxy: requestProxy,
           waitForJs: _webViewWaitForJs(webViewDelayTime),
         );
 
@@ -398,16 +425,17 @@ class WebBook {
       LogHelper.debug('[HTTP] method: $method');
       LogHelper.debug('[HTTP] headers: $requestHeaders');
       if (method == 'POST') {
-        LogHelper.debug('[HTTP] body: $body');
+        LogHelper.debug('[HTTP] body: $requestBody');
       }
 
-      Response response;
-      final dio = proxy == null ? _dio : DioHelper.create(proxy: proxy);
-      if (method == 'POST') {
-        response = await dio.post(url, data: body, options: options);
-      } else {
-        response = await dio.get(url, options: options);
-      }
+      final dio = requestProxy == null
+          ? _dio
+          : (proxyDio = DioHelper.create(proxy: requestProxy));
+      final response = await dio.request<List<int>>(
+        url,
+        data: method == 'POST' ? requestBody : null,
+        options: options,
+      );
 
       // 调试：打印HTTP响应详情
       LogHelper.debug('[HTTP] 请求URL: $url');
@@ -423,6 +451,15 @@ class WebBook {
         );
       }
 
+      // Android's type branch returns raw bytes before WebView/text/bodyJs.
+      if (type != null) {
+        final bytes = response.data ?? const <int>[];
+        return (
+          body: bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
+          url: responseUrl,
+        );
+      }
+
       final decoded = _decodeResponseData(
         response.data,
         charset: charset,
@@ -432,6 +469,10 @@ class WebBook {
     } catch (e) {
       if (retry > 0) {
         LogHelper.debug('[HTTP] 重试剩余次数: $retry | $url');
+        // Release this failed proxy client before recursively creating the
+        // next attempt; the shared default client remains open.
+        proxyDio?.close();
+        proxyDio = null;
         await Future.delayed(const Duration(milliseconds: 500));
         // 递归调 Inner 而非 _fetchUrl：重试要在同一次限流配额内完成。
         // 调外层包装会在配额未释放时再次申请，间隔模式下必然自锁。
@@ -441,26 +482,25 @@ class WebBook {
           method: method,
           body: body,
           charset: charset,
+          requestCharset: requestCharset,
+          type: type,
+          proxy: proxy,
           urlHeaders: urlHeaders,
           enabledCookieJar: enabledCookieJar,
           useWebView: useWebView,
           webJs: webJs,
           webViewDelayTime: webViewDelayTime,
           retry: retry - 1,
+          sourceInfo: sourceInfo,
         );
       }
       final shortUrl = url.length > 100 ? '${url.substring(0, 100)}...' : url;
       LogHelper.warning('请求失败: $shortUrl | $e');
       return null;
+    } finally {
+      // Never close the shared client; only dispose this request's proxy client.
+      proxyDio?.close();
     }
-  }
-
-  static String _inferPostContentType(String body) {
-    final trimmed = body.trimLeft();
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      return 'application/json';
-    }
-    return 'application/x-www-form-urlencoded';
   }
 
   static Duration _webViewWaitForJs(int delayTimeMs) {
@@ -1054,6 +1094,8 @@ class WebBook {
       final retry = parsed['retry'] as int? ?? 0;
       final webJs = parsed['webJs'] as String?;
       final bodyJs = parsed['bodyJs'] as String?;
+      final type = parsed['type'] as String?;
+      final proxy = parsed['proxy'] as String?;
       final webViewDelayTime = parsed['webViewDelayTime'] as int? ?? 0;
 
       final logUrl = url.length > 200 ? '${url.substring(0, 200)}...' : url;
@@ -1064,6 +1106,9 @@ class WebBook {
         method: method,
         body: body,
         charset: charset ?? _sourceResponseCharset(source.charset),
+        requestCharset: charset,
+        type: type,
+        proxy: proxy,
         urlHeaders: urlHeaders,
         enabledCookieJar: source.enabledCookieJar == true,
         useWebView: useWebView,
@@ -1076,7 +1121,7 @@ class WebBook {
       );
       var response = fetched?.body;
       final responseUrl = fetched?.url ?? url;
-      if (response != null) {
+      if (response != null && type == null) {
         response = await _applyBodyJs(
           bodyJs: bodyJs,
           response: response,

@@ -268,20 +268,13 @@ class AnalyzeUrl {
 
   void _preparePostBody() {
     if (method != RequestMethod.POST || body == null) return;
-    final contentTypeKeys = headers.keys.where(
-      (key) => key.toLowerCase() == 'content-type',
+    final prepared = LegadoUrlParser.preparePostBody(
+      body!,
+      headers,
+      charset: charset,
     );
-    if (contentTypeKeys.any((key) => headers[key]!.isNotEmpty)) return;
-    final trimmed = body!.trimLeft();
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      headers['Content-Type'] = 'application/json';
-    } else if (trimmed.startsWith('<')) {
-      headers['Content-Type'] = 'application/xml';
-    } else {
-      headers['Content-Type'] = 'application/x-www-form-urlencoded';
-      encodedForm = LegadoUrlParser.encodeForm(body!, charset: charset);
-      body = encodedForm;
-    }
+    body = prepared.body;
+    encodedForm = prepared.encodedForm;
   }
 
   /// 执行请求，返回响应字符串

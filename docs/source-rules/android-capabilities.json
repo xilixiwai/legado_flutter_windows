@@ -47090,17 +47090,31 @@
       ],
       "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:100"
+        "lib/utils/legado_url_parser.dart:100",
+        "lib/model/web_book.dart:100",
+        "lib/model/web_book.dart:434"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:119"
+        "test/model/android_url_parity_test.dart:119",
+        "test/model/web_book_main_options_test.dart:51"
       ],
       "status": "partial",
-      "gap": "parser及详情/目录/正文有GET/POST/HEAD；搜索/发现仅POST或dio.get，HEAD变GET；RSS固定GET。",
+      "gap": "普通搜索/发现现消费GET/POST/HEAD且HEAD正文为空；RSS仍固定GET，其他入口按各自证据记录。",
       "priority": "P1",
       "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.115+211",
+        "references": [
+          "lib/utils/legado_url_parser.dart:100",
+          "lib/model/web_book.dart:100",
+          "lib/model/web_book.dart:434",
+          "test/model/web_book_main_options_test.dart:51",
+          "test/model/web_book_main_options_test.dart:320"
+        ],
+        "result": "普通搜索和发现经真实生产入口到回环HTTP，HEAD到达传输层且没有正文；既有GET、bodyJs和最终重定向URL回归保留。RSS与设备差分未覆盖。"
+      }
     },
     {
       "id": "URL-002",
@@ -47154,15 +47168,33 @@
       ],
       "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:104"
+        "lib/utils/legado_url_parser.dart:104",
+        "lib/model/web_book.dart:373",
+        "lib/utils/legado_url_parser.dart:441"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/web_book_main_options_test.dart:101",
+        "test/model/web_book_main_options_test.dart:170",
+        "test/model/web_book_main_options_test.dart:189"
+      ],
       "status": "partial",
-      "gap": "详情/目录/正文已支持form/JSON/XML；搜索/发现仅JSON/form判定且未编码form；RSS和POST+WebView未传body。",
+      "gap": "普通搜索/发现字符串body经实际请求路径发送；默认表单/JSON/XML已覆盖；RSS与POST+WebView仍未接入，Map/List正文有既有JSON序列化行为。",
       "priority": "P1",
       "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.115+211",
+        "references": [
+          "lib/utils/legado_url_parser.dart:104",
+          "lib/model/web_book.dart:373",
+          "lib/utils/legado_url_parser.dart:441",
+          "test/model/web_book_main_options_test.dart:101",
+          "test/model/web_book_main_options_test.dart:320",
+          "test/utils/legado_url_parser_test.dart:71"
+        ],
+        "result": "普通搜索和发现分别以真实HTTP请求覆盖字符串表单、JSON、XML以及URL选项页码模板；XML标签和正文模板保留，正文页码选择器不再覆盖选项正文。Map/List序列化与RSS/POST+WebView入口仍按单独能力记录。"
+      }
     },
     {
       "id": "URL-005",
@@ -47214,17 +47246,31 @@
       ],
       "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/model/analyze_url.dart:177"
+        "lib/utils/legado_url_parser.dart:111",
+        "lib/model/web_book.dart:100",
+        "lib/model/web_book.dart:455"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:68"
+        "test/model/android_url_parity_test.dart:68",
+        "test/model/web_book_main_options_test.dart:75"
       ],
       "status": "partial",
-      "gap": "详情/目录/正文真实字节hex有回环；搜索/发现虽parser保留但不消费，RSS也不消费。",
+      "gap": "普通搜索/发现现按任何非null type（包括空串）返回原响应字节hex并跳过bodyJs/文本处理；RSS尚未接入。",
       "priority": "P1",
       "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.115+211",
+        "references": [
+          "lib/utils/legado_url_parser.dart:111",
+          "lib/model/web_book.dart:100",
+          "lib/model/web_book.dart:455",
+          "test/model/web_book_main_options_test.dart:75",
+          "test/model/web_book_main_options_test.dart:320"
+        ],
+        "result": "搜索和发现生产入口以二进制响应断言hex字节值，覆盖普通、MIME和空type；bodyJs没有覆盖其优先结果，后续解析仍使用该十六进制字符串。RSS/Android设备差分未覆盖。"
+      }
     },
     {
       "id": "URL-008",
@@ -47520,15 +47566,33 @@
       ],
       "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/model/analyze_url.dart:131"
+        "lib/model/web_book.dart:375",
+        "lib/model/web_book.dart:434",
+        "lib/utils/legado_url_parser.dart:441"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/web_book_main_options_test.dart:101",
+        "test/model/web_book_main_options_test.dart:170",
+        "test/model/web_book_main_options_test.dart:189",
+        "test/model/web_book_main_options_test.dart:273"
+      ],
       "status": "partial",
-      "gap": "主链推断和form编码已回环；搜索/发现infer不识XML，不执行encodeForm。",
+      "gap": "普通搜索/发现主请求现消费共享POST MIME推断与表单编码；Android固定fallback MIME与Windows策略有记录差异；RSS与POST+WebView未覆盖。",
       "priority": "P1",
       "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.115+211",
+        "references": [
+          "lib/model/web_book.dart:375",
+          "lib/model/web_book.dart:434",
+          "lib/utils/legado_url_parser.dart:441",
+          "test/model/web_book_main_options_test.dart:101",
+          "test/model/web_book_main_options_test.dart:320"
+        ],
+        "result": "两条真实生产入口验证默认UTF8表单、显式GBK、不重复编码、已转义值、XML正文与JSON模板、显式Content-Type及URL头覆盖优先级；source响应charset不误作请求字符集。固定Android JSON fallback与Windows XML MIME仍是策略差异，非逐字节等价声明。"
+      }
     },
     {
       "id": "URL-023",
@@ -47540,17 +47604,33 @@
       ],
       "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/model/analyze_url.dart:136"
+        "lib/model/analyze_url.dart:271",
+        "lib/model/web_book.dart:375",
+        "lib/utils/legado_url_parser.dart:441"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:122"
+        "test/model/android_url_parity_test.dart:122",
+        "test/model/web_book_main_options_test.dart:213",
+        "test/model/web_book_main_options_test.dart:273"
       ],
       "status": "verified",
-      "gap": "该raw优先级已有控制回环；不能将其误报为form漏编码。",
+      "gap": "显式非空Content-Type在既有AnalyzeUrl和普通搜索/发现主请求均保留原始正文；其他RSS/WebView消费入口仍单列。",
       "priority": "P1",
       "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
       "module": "source-url",
-      "baselineStatus": "verified"
+      "baselineStatus": "verified",
+      "currentEvidence": {
+        "version": "1.0.115+211",
+        "references": [
+          "lib/model/analyze_url.dart:271",
+          "lib/model/web_book.dart:375",
+          "lib/utils/legado_url_parser.dart:441",
+          "test/model/android_url_parity_test.dart:122",
+          "test/model/web_book_main_options_test.dart:213",
+          "test/model/web_book_main_options_test.dart:273"
+        ],
+        "result": "显式form Content-Type保留未经percent编码的原始body；搜索和发现的源header/URL header显式MIME优先级以回环HTTP断言，空Content-Type仍走推断。"
+      }
     },
     {
       "id": "URL-024",
@@ -47622,15 +47702,33 @@
       ],
       "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/model/analyze_url.dart:121"
+        "lib/model/web_book.dart:363",
+        "lib/model/web_book.dart:370",
+        "lib/model/web_book.dart:433"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/web_book_main_proxy_test.dart:46",
+        "test/model/web_book_main_proxy_test.dart:74",
+        "test/model/web_book_main_proxy_test.dart:99",
+        "test/model/web_book_main_proxy_test.dart:139"
+      ],
       "status": "partial",
-      "gap": "主链header/options代理可用，搜索/发现只读headers metadata，不读已解析独立option.proxy；RSS只支持source header代理。",
+      "gap": "普通搜索/发现消费独立option.proxy和来源/URL头代理元数据，按级别优先级与direct直连；RSS仍只消费source header代理。",
       "priority": "P1",
       "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.115+211",
+        "references": [
+          "lib/model/web_book.dart:363",
+          "lib/model/web_book.dart:370",
+          "lib/model/web_book.dart:433",
+          "test/model/web_book_main_proxy_test.dart:46",
+          "test/model/web_book_main_proxy_test.dart:244"
+        ],
+        "result": "搜索和发现请求经本机HTTP代理端点验证option.proxy、URL头覆盖source代理、独立option最高优先、direct直连、代理元数据不发为HTTP头与失败重试保留选择；没有外网代理或Android设备差分。"
+      }
     },
     {
       "id": "URL-028",

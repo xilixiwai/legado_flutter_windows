@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/utils/legado_url_parser.dart';
 
@@ -64,6 +66,25 @@ void main() {
 
       expect(firstPage.url, 'https://example.com/top/allvisit/');
       expect(secondPage.url, 'https://example.com/top/allvisit2/');
+    });
+
+    test('applies page selectors to URL without stripping XML POST body', () {
+      final options = jsonEncode({
+        'method': 'POST',
+        'body':
+            '<?xml version="1.0"?><page>{{page}}</page><query>{key}</query>',
+      });
+      final request = LegadoUrlParser.parse(
+        '/api/list<,{{page}}>,$options',
+        baseUrl: 'https://example.com',
+        variables: {'page': 2, 'key': '中文 query'},
+      );
+
+      expect(request.url, 'https://example.com/api/list2');
+      expect(
+        request.body,
+        '<?xml version="1.0"?><page>2</page><query>%E4%B8%AD%E6%96%87%20query</query>',
+      );
     });
 
     test('evaluates simple page arithmetic without js runtime', () {

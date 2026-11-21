@@ -1,5 +1,17 @@
 # 变更记录
 
+## [1.0.124+220] - 2026-11-21 - 接通规则订阅源共享库与请求限流
+
+- 规则驱动的订阅源列表字段、分页规则和文章正文规则现在执行时可调用该源的 `jsLib`；列表和详情请求按订阅源 URL 共用 `concurrentRate` 限流状态。
+- 数据库升级到 v18，为订阅源表补充 `jsLib` 与 `concurrentRate`；旧记录保留，新增字段为空。订阅源 JSON 导入和数据库写入会保存这两个字段。
+- 传统固定 XML RSS 仍未接入规则执行上下文；RSS Cookie、WebView DOM、其余请求/parser 方言以及 Android 设备差分、外网书源和真人 Windows 验收仍未完成，RSS 能力不视为全兼容。
+
+## [1.0.123+219] - 2026-11-21 - 接入传统 RSS 限流并保存共享库字段
+
+- 传统 RSS 源新增 `jsLib` 持久化字段，数据库 v16→v17 迁移保留旧源；字段支持 JSON 往返，旧 JSON 与旧数据库均默认为空。
+- RSS Feed 刷新现在把源级 `concurrentRate` 传入共享限流器，按源 URL 限制同一 Feed 的请求频率。
+- 当前 RSS 仍走固定 XML 标签解析，`jsLib` 尚未执行；RSS 文章详情、分页及完整规则解析链未接入同一限流上下文，本批不宣称完整 RSS 规则兼容。
+
 ## [1.0.122+218] - 2026-11-21 - 对齐 RSS 订阅源 Cookie 缺省值
 
 - 新导入的 JSON 订阅源在缺少 `enabledCookieJar` 时采用 Android RSS 源的 `true` 缺省值，并写入数据库 Companion；显式 `false` 继续保留。

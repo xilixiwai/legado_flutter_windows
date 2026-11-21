@@ -30,31 +30,33 @@ import 'tables/subscription_articles_table.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [
-  Books,
-  BookGroups,
-  BookSources,
-  Chapters,
-  SearchBooks,
-  SearchKeywords,
-  ReplaceRules,
-  Bookmarks,
-  Cookies,
-  RssSources,
-  RssArticles,
-  RssStars,
-  RssReadRecords,
-  TxtTocRules,
-  ReadRecords,
-  HttpTTS,
-  Caches,
-  RuleSubs,
-  DictRules,
-  KeyboardAssists,
-  Servers,
-  SubscriptionSources,
-  SubscriptionArticles,
-])
+@DriftDatabase(
+  tables: [
+    Books,
+    BookGroups,
+    BookSources,
+    Chapters,
+    SearchBooks,
+    SearchKeywords,
+    ReplaceRules,
+    Bookmarks,
+    Cookies,
+    RssSources,
+    RssArticles,
+    RssStars,
+    RssReadRecords,
+    TxtTocRules,
+    ReadRecords,
+    HttpTTS,
+    Caches,
+    RuleSubs,
+    DictRules,
+    KeyboardAssists,
+    Servers,
+    SubscriptionSources,
+    SubscriptionArticles,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection(PathUtils.dbPath));
 
@@ -62,145 +64,154 @@ class AppDatabase extends _$AppDatabase {
   ///
   /// 公共资料库继续使用 [AppDatabase] 默认构造；隐私模式通过此构造创建
   /// 完全独立的 SQLite 文件，避免任何查询遗漏导致数据串库。
-  AppDatabase.atPath(String databasePath) : super(_openConnection(databasePath));
+  AppDatabase.atPath(String databasePath)
+    : super(_openConnection(databasePath));
 
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 18;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (Migrator m) async {
-          await m.createAll();
-          await _ensureBookGroupsIsSystemColumn();
-          await _insertDefaultGroups();
-          await _createBookTocRulesTable();
-          await _createBookGroupRelationsTable();
-        },
-        onUpgrade: (Migrator m, int from, int to) async {
-          if (from < 2) {
-            await m.addColumn(bookSources, bookSources.charset);
+    onCreate: (Migrator m) async {
+      await m.createAll();
+      await _ensureBookGroupsIsSystemColumn();
+      await _insertDefaultGroups();
+      await _createBookTocRulesTable();
+      await _createBookGroupRelationsTable();
+    },
+    onUpgrade: (Migrator m, int from, int to) async {
+      if (from < 2) {
+        await m.addColumn(bookSources, bookSources.charset);
+      }
+      if (from < 3) {
+        await _migrateToV3();
+      }
+      if (from < 4) {
+        await m.addColumn(chapters, chapters.level);
+        await m.addColumn(chapters, chapters.parentId);
+      }
+      if (from < 5) {
+        await _migrateToV5();
+      }
+      if (from < 6) {
+        await m.createTable(subscriptionSources);
+        await m.createTable(subscriptionArticles);
+      }
+      if (from < 7) {
+        // v7: 订阅源表增加规则字段
+        // 使用 try-catch 处理列已存在的情况（避免 duplicate column 错误）
+        final columnsToAdd = [
+          subscriptionSources.singleUrl,
+          subscriptionSources.enableJs,
+          subscriptionSources.enabledCookieJar,
+          subscriptionSources.loadWithBaseUrl,
+          subscriptionSources.articleListRule,
+          subscriptionSources.articleTitleRule,
+          subscriptionSources.articleContentRule,
+          subscriptionSources.articleUrlRule,
+          subscriptionSources.articleTimeRule,
+        ];
+        for (final column in columnsToAdd) {
+          try {
+            await m.addColumn(subscriptionSources, column);
+          } catch (e) {
+            if (!e.toString().contains('duplicate column')) rethrow;
           }
-          if (from < 3) {
-            await _migrateToV3();
+        }
+      }
+      if (from < 8) {
+        // v8: 订阅源表增加高级配置字段
+        final columnsToAdd = [
+          subscriptionSources.sourceComment,
+          subscriptionSources.variableComment,
+          subscriptionSources.sortUrl,
+          subscriptionSources.loginUrl,
+          subscriptionSources.loginUi,
+          subscriptionSources.injectJs,
+          subscriptionSources.jsUrlInterceptor,
+          subscriptionSources.articleDescriptionRule,
+          subscriptionSources.articleNextPageRule,
+          subscriptionSources.coverDecodeJs,
+          subscriptionSources.contentWhitelist,
+          subscriptionSources.contentBlacklist,
+        ];
+        for (final column in columnsToAdd) {
+          try {
+            await m.addColumn(subscriptionSources, column);
+          } catch (e) {
+            if (!e.toString().contains('duplicate column')) rethrow;
           }
-          if (from < 4) {
-            await m.addColumn(chapters, chapters.level);
-            await m.addColumn(chapters, chapters.parentId);
+        }
+      }
+      if (from < 9) {
+        // v9: 订阅源表补全剩余字段
+        final columnsToAdd = [
+          subscriptionSources.cacheFirst,
+          subscriptionSources.preload,
+          subscriptionSources.showWebLog,
+          subscriptionSources.style,
+          subscriptionSources.articleStyle,
+          subscriptionSources.articleImageRule,
+        ];
+        for (final column in columnsToAdd) {
+          try {
+            await m.addColumn(subscriptionSources, column);
+          } catch (e) {
+            if (!e.toString().contains('duplicate column')) rethrow;
           }
-          if (from < 5) {
-            await _migrateToV5();
-          }
-          if (from < 6) {
-            await m.createTable(subscriptionSources);
-            await m.createTable(subscriptionArticles);
-          }
-          if (from < 7) {
-            // v7: 订阅源表增加规则字段
-            // 使用 try-catch 处理列已存在的情况（避免 duplicate column 错误）
-            final columnsToAdd = [
-              subscriptionSources.singleUrl,
-              subscriptionSources.enableJs,
-              subscriptionSources.enabledCookieJar,
-              subscriptionSources.loadWithBaseUrl,
-              subscriptionSources.articleListRule,
-              subscriptionSources.articleTitleRule,
-              subscriptionSources.articleContentRule,
-              subscriptionSources.articleUrlRule,
-              subscriptionSources.articleTimeRule,
-            ];
-            for (final column in columnsToAdd) {
-              try {
-                await m.addColumn(subscriptionSources, column);
-              } catch (e) {
-                if (!e.toString().contains('duplicate column')) rethrow;
-              }
-            }
-          }
-          if (from < 8) {
-            // v8: 订阅源表增加高级配置字段
-            final columnsToAdd = [
-              subscriptionSources.sourceComment,
-              subscriptionSources.variableComment,
-              subscriptionSources.sortUrl,
-              subscriptionSources.loginUrl,
-              subscriptionSources.loginUi,
-              subscriptionSources.injectJs,
-              subscriptionSources.jsUrlInterceptor,
-              subscriptionSources.articleDescriptionRule,
-              subscriptionSources.articleNextPageRule,
-              subscriptionSources.coverDecodeJs,
-              subscriptionSources.contentWhitelist,
-              subscriptionSources.contentBlacklist,
-            ];
-            for (final column in columnsToAdd) {
-              try {
-                await m.addColumn(subscriptionSources, column);
-              } catch (e) {
-                if (!e.toString().contains('duplicate column')) rethrow;
-              }
-            }
-          }
-          if (from < 9) {
-            // v9: 订阅源表补全剩余字段
-            final columnsToAdd = [
-              subscriptionSources.cacheFirst,
-              subscriptionSources.preload,
-              subscriptionSources.showWebLog,
-              subscriptionSources.style,
-              subscriptionSources.articleStyle,
-              subscriptionSources.articleImageRule,
-            ];
-            for (final column in columnsToAdd) {
-              try {
-                await m.addColumn(subscriptionSources, column);
-              } catch (e) {
-                if (!e.toString().contains('duplicate column')) rethrow;
-              }
-            }
-          }
-          if (from < 10) {
-            // v10: 章节表添加漫画图片URL列表字段
-            try {
-              await m.addColumn(chapters, chapters.imageUrls);
-            } catch (e) {
-              if (!e.toString().contains('duplicate column')) rethrow;
-            }
-          }
-          if (from < 11) {
-            await _migrateToV11(m);
-          }
-          if (from < 12) {
-            await _migrateToV12(m);
-          }
-          if (from < 13) {
-            await _migrateToV13();
-          }
-          if (from < 14) {
-            await _ensureV14Columns();
-          }
-          if (from < 15) {
-            await _ensureV15Columns();
-          }
-          if (from < 16) {
-            await _ensureV16Columns();
-          }
-        },
-        beforeOpen: (details) async {
-          await _ensureBookGroupsIsSystemColumn();
-          await _insertDefaultGroups();
-          await _createBookTocRulesTable();
-          await _createBookGroupRelationsTable();
-          await _ensureGroupRelationIndexes();
-          await _ensureV11Columns();
-          await _ensureV12Columns();
-          await _ensureV13Columns();
-          await _ensureV14Columns();
-          await _ensureV15Columns();
-          await _ensureV16Columns();
-        },
-      );
+        }
+      }
+      if (from < 10) {
+        // v10: 章节表添加漫画图片URL列表字段
+        try {
+          await m.addColumn(chapters, chapters.imageUrls);
+        } catch (e) {
+          if (!e.toString().contains('duplicate column')) rethrow;
+        }
+      }
+      if (from < 11) {
+        await _migrateToV11(m);
+      }
+      if (from < 12) {
+        await _migrateToV12(m);
+      }
+      if (from < 13) {
+        await _migrateToV13();
+      }
+      if (from < 14) {
+        await _ensureV14Columns();
+      }
+      if (from < 15) {
+        await _ensureV15Columns();
+      }
+      if (from < 16) {
+        await _ensureV16Columns();
+      }
+      if (from < 17) {
+        await _ensureV17Columns();
+      }
+      if (from < 18) {
+        await _ensureV18Columns();
+      }
+    },
+    beforeOpen: (details) async {
+      await _ensureBookGroupsIsSystemColumn();
+      await _insertDefaultGroups();
+      await _createBookTocRulesTable();
+      await _createBookGroupRelationsTable();
+      await _ensureGroupRelationIndexes();
+      await _ensureV11Columns();
+      await _ensureV12Columns();
+      await _ensureV13Columns();
+      await _ensureV14Columns();
+      await _ensureV15Columns();
+      await _ensureV16Columns();
+      await _ensureV17Columns();
+      await _ensureV18Columns();
+    },
+  );
 
   Future<void> _migrateToV11(Migrator m) async {
     Future<void> addColumn(TableInfo table, GeneratedColumn column) async {
@@ -253,7 +264,9 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> _ensureV12Columns() async {
     try {
-      await customStatement('ALTER TABLE book_sources ADD COLUMN variable TEXT');
+      await customStatement(
+        'ALTER TABLE book_sources ADD COLUMN variable TEXT',
+      );
     } catch (e) {
       if (!e.toString().contains('duplicate column')) rethrow;
     }
@@ -302,10 +315,33 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
+  /// v17：传统 RSS 源新增共享 JS 库声明。
+  Future<void> _ensureV17Columns() async {
+    try {
+      await customStatement('ALTER TABLE rss_sources ADD COLUMN js_lib TEXT');
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  /// v18：规则驱动订阅源新增共享 JS 库和源级请求限流声明。
+  Future<void> _ensureV18Columns() async {
+    for (final statement in [
+      'ALTER TABLE subscription_sources ADD COLUMN js_lib TEXT',
+      'ALTER TABLE subscription_sources ADD COLUMN concurrent_rate TEXT',
+    ]) {
+      try {
+        await customStatement(statement);
+      } catch (e) {
+        if (!e.toString().contains('duplicate column')) rethrow;
+      }
+    }
+  }
+
   Future<void> _ensureBookGroupsIsSystemColumn() async {
     try {
       await customStatement(
-        'ALTER TABLE book_groups ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0'
+        'ALTER TABLE book_groups ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0',
       );
     } catch (e) {
       if (!e.toString().contains('duplicate column')) rethrow;
@@ -340,10 +376,10 @@ class AppDatabase extends _$AppDatabase {
   /// 确保关联表索引存在（幂等）
   Future<void> _ensureGroupRelationIndexes() async {
     await customStatement(
-      'CREATE INDEX IF NOT EXISTS idx_group_relations_book ON book_group_relations(book_url)'
+      'CREATE INDEX IF NOT EXISTS idx_group_relations_book ON book_group_relations(book_url)',
     );
     await customStatement(
-      'CREATE INDEX IF NOT EXISTS idx_group_relations_group ON book_group_relations(group_id)'
+      'CREATE INDEX IF NOT EXISTS idx_group_relations_group ON book_group_relations(group_id)',
     );
   }
 
@@ -352,7 +388,7 @@ class AppDatabase extends _$AppDatabase {
     // 1. 给 book_groups 添加 is_system 列
     try {
       await customStatement(
-        "ALTER TABLE book_groups ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0"
+        "ALTER TABLE book_groups ADD COLUMN is_system INTEGER NOT NULL DEFAULT 0",
       );
     } catch (_) {
       // 列已存在则忽略
@@ -363,7 +399,7 @@ class AppDatabase extends _$AppDatabase {
 
     // 3. 标记系统分组
     await customStatement(
-      "UPDATE book_groups SET is_system = 1 WHERE group_id IN (-1, -2, -3, -4, -5, -11)"
+      "UPDATE book_groups SET is_system = 1 WHERE group_id IN (-1, -2, -3, -4, -5, -11)",
     );
 
     // 4. 迁移现有书籍的单分组数据到关联表
@@ -447,19 +483,37 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> _insertDefaultGroups() async {
     final defaultGroups = [
-      BookGroupsCompanion.insert(groupId: const Value(-1), groupName: const Value('全部')),
-      BookGroupsCompanion.insert(groupId: const Value(-2), groupName: const Value('本地')),
-      BookGroupsCompanion.insert(groupId: const Value(-3), groupName: const Value('音视频')),
-      BookGroupsCompanion.insert(groupId: const Value(-4), groupName: const Value('网络未分组')),
-      BookGroupsCompanion.insert(groupId: const Value(-5), groupName: const Value('本地未分组')),
-      BookGroupsCompanion.insert(groupId: const Value(-11), groupName: const Value('更新失败')),
+      BookGroupsCompanion.insert(
+        groupId: const Value(-1),
+        groupName: const Value('全部'),
+      ),
+      BookGroupsCompanion.insert(
+        groupId: const Value(-2),
+        groupName: const Value('本地'),
+      ),
+      BookGroupsCompanion.insert(
+        groupId: const Value(-3),
+        groupName: const Value('音视频'),
+      ),
+      BookGroupsCompanion.insert(
+        groupId: const Value(-4),
+        groupName: const Value('网络未分组'),
+      ),
+      BookGroupsCompanion.insert(
+        groupId: const Value(-5),
+        groupName: const Value('本地未分组'),
+      ),
+      BookGroupsCompanion.insert(
+        groupId: const Value(-11),
+        groupName: const Value('更新失败'),
+      ),
     ];
     for (final g in defaultGroups) {
       await into(bookGroups).insertOnConflictUpdate(g);
     }
     // 标记系统分组
     await customStatement(
-      "UPDATE book_groups SET is_system = 1 WHERE group_id IN (-1, -2, -3, -4, -5, -11)"
+      "UPDATE book_groups SET is_system = 1 WHERE group_id IN (-1, -2, -3, -4, -5, -11)",
     );
   }
 }

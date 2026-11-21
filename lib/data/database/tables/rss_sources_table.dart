@@ -14,6 +14,7 @@ class RssSources extends Table {
   TextColumn get header => text().nullable()();
   TextColumn get loginUrl => text().nullable()();
   TextColumn get variable => text().nullable()();
+  TextColumn get jsLib => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {sourceUrl};

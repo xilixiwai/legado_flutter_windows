@@ -20,6 +20,7 @@ RssSource _$RssSourceFromJson(Map<String, dynamic> json) => RssSource(
   header: json['header'] as String?,
   loginUrl: json['loginUrl'] as String?,
   variable: json['variable'] as String?,
+  jsLib: json['jsLib'] as String?,
 );
 
 Map<String, dynamic> _$RssSourceToJson(RssSource instance) => <String, dynamic>{
@@ -36,4 +37,5 @@ Map<String, dynamic> _$RssSourceToJson(RssSource instance) => <String, dynamic>{
   'header': instance.header,
   'loginUrl': instance.loginUrl,
   'variable': instance.variable,
+  'jsLib': instance.jsLib,
 };

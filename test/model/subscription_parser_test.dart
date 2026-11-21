@@ -200,9 +200,9 @@ void main() {
       expect(configs, hasLength(1));
       expect(configs.single.enabledCookieJar, isTrue);
       expect(
-        SubscriptionParser.configToCompanion(configs.single)
-            .enabledCookieJar
-            .value,
+        SubscriptionParser.configToCompanion(
+          configs.single,
+        ).enabledCookieJar.value,
         isTrue,
       );
 
@@ -210,6 +210,18 @@ void main() {
         '{"sourceUrl":"https://example.com/feed-2","enabledCookieJar":false}',
       );
       expect(explicitFalse.single.enabledCookieJar, isFalse);
+    });
+
+    test('imports and stores jsLib and concurrentRate for rule sources', () {
+      final configs = SubscriptionParser.parseSourceJson(
+        '{"sourceUrl":"https://example.com/feed","jsLib":"function label() { return \\\"ok\\\"; }","concurrentRate":"5/1000"}',
+      );
+
+      expect(configs.single.jsLib, contains('function label()'));
+      expect(configs.single.concurrentRate, '5/1000');
+      final companion = SubscriptionParser.configToCompanion(configs.single);
+      expect(companion.jsLib.value, configs.single.jsLib);
+      expect(companion.concurrentRate.value, '5/1000');
     });
 
     test('resolves source headers and shared login cookie for feed requests', () {

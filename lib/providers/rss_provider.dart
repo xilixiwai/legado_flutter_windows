@@ -53,6 +53,7 @@ class RssProvider extends ChangeNotifier {
             header: db.header,
             loginUrl: db.loginUrl,
             variable: db.variable,
+            jsLib: db.jsLib,
           ),
         )
         .toList();
@@ -128,6 +129,7 @@ class RssProvider extends ChangeNotifier {
       final articles = await RssService.fetchFeed(
         sourceUrl,
         header: source.header,
+        concurrentRate: source.concurrentRate,
       );
 
       if (articles.isNotEmpty) {

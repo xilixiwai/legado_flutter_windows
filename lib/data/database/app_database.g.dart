@@ -8161,6 +8161,15 @@ class $RssSourcesTable extends RssSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _jsLibMeta = const VerificationMeta('jsLib');
+  @override
+  late final GeneratedColumn<String> jsLib = GeneratedColumn<String>(
+    'js_lib',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     sourceUrl,
@@ -8176,6 +8185,7 @@ class $RssSourcesTable extends RssSources
     header,
     loginUrl,
     variable,
+    jsLib,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8281,6 +8291,12 @@ class $RssSourcesTable extends RssSources
         variable.isAcceptableOrUnknown(data['variable']!, _variableMeta),
       );
     }
+    if (data.containsKey('js_lib')) {
+      context.handle(
+        _jsLibMeta,
+        jsLib.isAcceptableOrUnknown(data['js_lib']!, _jsLibMeta),
+      );
+    }
     return context;
   }
 
@@ -8342,6 +8358,10 @@ class $RssSourcesTable extends RssSources
         DriftSqlType.string,
         data['${effectivePrefix}variable'],
       ),
+      jsLib: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}js_lib'],
+      ),
     );
   }
 
@@ -8365,6 +8385,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
   final String? header;
   final String? loginUrl;
   final String? variable;
+  final String? jsLib;
   const RssSource({
     required this.sourceUrl,
     required this.sourceName,
@@ -8379,6 +8400,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     this.header,
     this.loginUrl,
     this.variable,
+    this.jsLib,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8409,6 +8431,9 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     }
     if (!nullToAbsent || variable != null) {
       map['variable'] = Variable<String>(variable);
+    }
+    if (!nullToAbsent || jsLib != null) {
+      map['js_lib'] = Variable<String>(jsLib);
     }
     return map;
   }
@@ -8442,6 +8467,9 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       variable: variable == null && nullToAbsent
           ? const Value.absent()
           : Value(variable),
+      jsLib: jsLib == null && nullToAbsent
+          ? const Value.absent()
+          : Value(jsLib),
     );
   }
 
@@ -8464,6 +8492,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       header: serializer.fromJson<String?>(json['header']),
       loginUrl: serializer.fromJson<String?>(json['loginUrl']),
       variable: serializer.fromJson<String?>(json['variable']),
+      jsLib: serializer.fromJson<String?>(json['jsLib']),
     );
   }
   @override
@@ -8483,6 +8512,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       'header': serializer.toJson<String?>(header),
       'loginUrl': serializer.toJson<String?>(loginUrl),
       'variable': serializer.toJson<String?>(variable),
+      'jsLib': serializer.toJson<String?>(jsLib),
     };
   }
 
@@ -8500,6 +8530,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     Value<String?> header = const Value.absent(),
     Value<String?> loginUrl = const Value.absent(),
     Value<String?> variable = const Value.absent(),
+    Value<String?> jsLib = const Value.absent(),
   }) => RssSource(
     sourceUrl: sourceUrl ?? this.sourceUrl,
     sourceName: sourceName ?? this.sourceName,
@@ -8516,6 +8547,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     header: header.present ? header.value : this.header,
     loginUrl: loginUrl.present ? loginUrl.value : this.loginUrl,
     variable: variable.present ? variable.value : this.variable,
+    jsLib: jsLib.present ? jsLib.value : this.jsLib,
   );
   RssSource copyWithCompanion(RssSourcesCompanion data) {
     return RssSource(
@@ -8544,6 +8576,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       header: data.header.present ? data.header.value : this.header,
       loginUrl: data.loginUrl.present ? data.loginUrl.value : this.loginUrl,
       variable: data.variable.present ? data.variable.value : this.variable,
+      jsLib: data.jsLib.present ? data.jsLib.value : this.jsLib,
     );
   }
 
@@ -8562,7 +8595,8 @@ class RssSource extends DataClass implements Insertable<RssSource> {
           ..write('concurrentRate: $concurrentRate, ')
           ..write('header: $header, ')
           ..write('loginUrl: $loginUrl, ')
-          ..write('variable: $variable')
+          ..write('variable: $variable, ')
+          ..write('jsLib: $jsLib')
           ..write(')'))
         .toString();
   }
@@ -8582,6 +8616,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     header,
     loginUrl,
     variable,
+    jsLib,
   );
   @override
   bool operator ==(Object other) =>
@@ -8599,7 +8634,8 @@ class RssSource extends DataClass implements Insertable<RssSource> {
           other.concurrentRate == this.concurrentRate &&
           other.header == this.header &&
           other.loginUrl == this.loginUrl &&
-          other.variable == this.variable);
+          other.variable == this.variable &&
+          other.jsLib == this.jsLib);
 }
 
 class RssSourcesCompanion extends UpdateCompanion<RssSource> {
@@ -8616,6 +8652,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
   final Value<String?> header;
   final Value<String?> loginUrl;
   final Value<String?> variable;
+  final Value<String?> jsLib;
   final Value<int> rowid;
   const RssSourcesCompanion({
     this.sourceUrl = const Value.absent(),
@@ -8631,6 +8668,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     this.header = const Value.absent(),
     this.loginUrl = const Value.absent(),
     this.variable = const Value.absent(),
+    this.jsLib = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RssSourcesCompanion.insert({
@@ -8647,6 +8685,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     this.header = const Value.absent(),
     this.loginUrl = const Value.absent(),
     this.variable = const Value.absent(),
+    this.jsLib = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : sourceUrl = Value(sourceUrl);
   static Insertable<RssSource> custom({
@@ -8663,6 +8702,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     Expression<String>? header,
     Expression<String>? loginUrl,
     Expression<String>? variable,
+    Expression<String>? jsLib,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -8679,6 +8719,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
       if (header != null) 'header': header,
       if (loginUrl != null) 'login_url': loginUrl,
       if (variable != null) 'variable': variable,
+      if (jsLib != null) 'js_lib': jsLib,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -8697,6 +8738,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     Value<String?>? header,
     Value<String?>? loginUrl,
     Value<String?>? variable,
+    Value<String?>? jsLib,
     Value<int>? rowid,
   }) {
     return RssSourcesCompanion(
@@ -8713,6 +8755,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
       header: header ?? this.header,
       loginUrl: loginUrl ?? this.loginUrl,
       variable: variable ?? this.variable,
+      jsLib: jsLib ?? this.jsLib,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -8759,6 +8802,9 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     if (variable.present) {
       map['variable'] = Variable<String>(variable.value);
     }
+    if (jsLib.present) {
+      map['js_lib'] = Variable<String>(jsLib.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -8781,6 +8827,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
           ..write('header: $header, ')
           ..write('loginUrl: $loginUrl, ')
           ..write('variable: $variable, ')
+          ..write('jsLib: $jsLib, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -13690,6 +13737,26 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _jsLibMeta = const VerificationMeta('jsLib');
+  @override
+  late final GeneratedColumn<String> jsLib = GeneratedColumn<String>(
+    'js_lib',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _concurrentRateMeta = const VerificationMeta(
+    'concurrentRate',
+  );
+  @override
+  late final GeneratedColumn<String> concurrentRate = GeneratedColumn<String>(
+    'concurrent_rate',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _loginUrlMeta = const VerificationMeta(
     'loginUrl',
   );
@@ -14006,6 +14073,8 @@ class $SubscriptionSourcesTable extends SubscriptionSources
     variable,
     variableComment,
     sortUrl,
+    jsLib,
+    concurrentRate,
     loginUrl,
     loginUi,
     loginCheckJs,
@@ -14131,6 +14200,21 @@ class $SubscriptionSourcesTable extends SubscriptionSources
       context.handle(
         _sortUrlMeta,
         sortUrl.isAcceptableOrUnknown(data['sort_url']!, _sortUrlMeta),
+      );
+    }
+    if (data.containsKey('js_lib')) {
+      context.handle(
+        _jsLibMeta,
+        jsLib.isAcceptableOrUnknown(data['js_lib']!, _jsLibMeta),
+      );
+    }
+    if (data.containsKey('concurrent_rate')) {
+      context.handle(
+        _concurrentRateMeta,
+        concurrentRate.isAcceptableOrUnknown(
+          data['concurrent_rate']!,
+          _concurrentRateMeta,
+        ),
       );
     }
     if (data.containsKey('login_url')) {
@@ -14391,6 +14475,14 @@ class $SubscriptionSourcesTable extends SubscriptionSources
         DriftSqlType.string,
         data['${effectivePrefix}sort_url'],
       ),
+      jsLib: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}js_lib'],
+      ),
+      concurrentRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}concurrent_rate'],
+      ),
       loginUrl: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}login_url'],
@@ -14514,6 +14606,8 @@ class SubscriptionSource extends DataClass
   final String? variable;
   final String? variableComment;
   final String? sortUrl;
+  final String? jsLib;
+  final String? concurrentRate;
   final String? loginUrl;
   final String? loginUi;
   final String? loginCheckJs;
@@ -14552,6 +14646,8 @@ class SubscriptionSource extends DataClass
     this.variable,
     this.variableComment,
     this.sortUrl,
+    this.jsLib,
+    this.concurrentRate,
     this.loginUrl,
     this.loginUi,
     this.loginCheckJs,
@@ -14606,6 +14702,12 @@ class SubscriptionSource extends DataClass
     }
     if (!nullToAbsent || sortUrl != null) {
       map['sort_url'] = Variable<String>(sortUrl);
+    }
+    if (!nullToAbsent || jsLib != null) {
+      map['js_lib'] = Variable<String>(jsLib);
+    }
+    if (!nullToAbsent || concurrentRate != null) {
+      map['concurrent_rate'] = Variable<String>(concurrentRate);
     }
     if (!nullToAbsent || loginUrl != null) {
       map['login_url'] = Variable<String>(loginUrl);
@@ -14699,6 +14801,12 @@ class SubscriptionSource extends DataClass
       sortUrl: sortUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(sortUrl),
+      jsLib: jsLib == null && nullToAbsent
+          ? const Value.absent()
+          : Value(jsLib),
+      concurrentRate: concurrentRate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(concurrentRate),
       loginUrl: loginUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(loginUrl),
@@ -14779,6 +14887,8 @@ class SubscriptionSource extends DataClass
       variable: serializer.fromJson<String?>(json['variable']),
       variableComment: serializer.fromJson<String?>(json['variableComment']),
       sortUrl: serializer.fromJson<String?>(json['sortUrl']),
+      jsLib: serializer.fromJson<String?>(json['jsLib']),
+      concurrentRate: serializer.fromJson<String?>(json['concurrentRate']),
       loginUrl: serializer.fromJson<String?>(json['loginUrl']),
       loginUi: serializer.fromJson<String?>(json['loginUi']),
       loginCheckJs: serializer.fromJson<String?>(json['loginCheckJs']),
@@ -14828,6 +14938,8 @@ class SubscriptionSource extends DataClass
       'variable': serializer.toJson<String?>(variable),
       'variableComment': serializer.toJson<String?>(variableComment),
       'sortUrl': serializer.toJson<String?>(sortUrl),
+      'jsLib': serializer.toJson<String?>(jsLib),
+      'concurrentRate': serializer.toJson<String?>(concurrentRate),
       'loginUrl': serializer.toJson<String?>(loginUrl),
       'loginUi': serializer.toJson<String?>(loginUi),
       'loginCheckJs': serializer.toJson<String?>(loginCheckJs),
@@ -14871,6 +14983,8 @@ class SubscriptionSource extends DataClass
     Value<String?> variable = const Value.absent(),
     Value<String?> variableComment = const Value.absent(),
     Value<String?> sortUrl = const Value.absent(),
+    Value<String?> jsLib = const Value.absent(),
+    Value<String?> concurrentRate = const Value.absent(),
     Value<String?> loginUrl = const Value.absent(),
     Value<String?> loginUi = const Value.absent(),
     Value<String?> loginCheckJs = const Value.absent(),
@@ -14913,6 +15027,10 @@ class SubscriptionSource extends DataClass
         ? variableComment.value
         : this.variableComment,
     sortUrl: sortUrl.present ? sortUrl.value : this.sortUrl,
+    jsLib: jsLib.present ? jsLib.value : this.jsLib,
+    concurrentRate: concurrentRate.present
+        ? concurrentRate.value
+        : this.concurrentRate,
     loginUrl: loginUrl.present ? loginUrl.value : this.loginUrl,
     loginUi: loginUi.present ? loginUi.value : this.loginUi,
     loginCheckJs: loginCheckJs.present ? loginCheckJs.value : this.loginCheckJs,
@@ -14991,6 +15109,10 @@ class SubscriptionSource extends DataClass
           ? data.variableComment.value
           : this.variableComment,
       sortUrl: data.sortUrl.present ? data.sortUrl.value : this.sortUrl,
+      jsLib: data.jsLib.present ? data.jsLib.value : this.jsLib,
+      concurrentRate: data.concurrentRate.present
+          ? data.concurrentRate.value
+          : this.concurrentRate,
       loginUrl: data.loginUrl.present ? data.loginUrl.value : this.loginUrl,
       loginUi: data.loginUi.present ? data.loginUi.value : this.loginUi,
       loginCheckJs: data.loginCheckJs.present
@@ -15070,6 +15192,8 @@ class SubscriptionSource extends DataClass
           ..write('variable: $variable, ')
           ..write('variableComment: $variableComment, ')
           ..write('sortUrl: $sortUrl, ')
+          ..write('jsLib: $jsLib, ')
+          ..write('concurrentRate: $concurrentRate, ')
           ..write('loginUrl: $loginUrl, ')
           ..write('loginUi: $loginUi, ')
           ..write('loginCheckJs: $loginCheckJs, ')
@@ -15113,6 +15237,8 @@ class SubscriptionSource extends DataClass
     variable,
     variableComment,
     sortUrl,
+    jsLib,
+    concurrentRate,
     loginUrl,
     loginUi,
     loginCheckJs,
@@ -15155,6 +15281,8 @@ class SubscriptionSource extends DataClass
           other.variable == this.variable &&
           other.variableComment == this.variableComment &&
           other.sortUrl == this.sortUrl &&
+          other.jsLib == this.jsLib &&
+          other.concurrentRate == this.concurrentRate &&
           other.loginUrl == this.loginUrl &&
           other.loginUi == this.loginUi &&
           other.loginCheckJs == this.loginCheckJs &&
@@ -15195,6 +15323,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
   final Value<String?> variable;
   final Value<String?> variableComment;
   final Value<String?> sortUrl;
+  final Value<String?> jsLib;
+  final Value<String?> concurrentRate;
   final Value<String?> loginUrl;
   final Value<String?> loginUi;
   final Value<String?> loginCheckJs;
@@ -15234,6 +15364,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     this.variable = const Value.absent(),
     this.variableComment = const Value.absent(),
     this.sortUrl = const Value.absent(),
+    this.jsLib = const Value.absent(),
+    this.concurrentRate = const Value.absent(),
     this.loginUrl = const Value.absent(),
     this.loginUi = const Value.absent(),
     this.loginCheckJs = const Value.absent(),
@@ -15274,6 +15406,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     this.variable = const Value.absent(),
     this.variableComment = const Value.absent(),
     this.sortUrl = const Value.absent(),
+    this.jsLib = const Value.absent(),
+    this.concurrentRate = const Value.absent(),
     this.loginUrl = const Value.absent(),
     this.loginUi = const Value.absent(),
     this.loginCheckJs = const Value.absent(),
@@ -15314,6 +15448,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Expression<String>? variable,
     Expression<String>? variableComment,
     Expression<String>? sortUrl,
+    Expression<String>? jsLib,
+    Expression<String>? concurrentRate,
     Expression<String>? loginUrl,
     Expression<String>? loginUi,
     Expression<String>? loginCheckJs,
@@ -15354,6 +15490,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       if (variable != null) 'variable': variable,
       if (variableComment != null) 'variable_comment': variableComment,
       if (sortUrl != null) 'sort_url': sortUrl,
+      if (jsLib != null) 'js_lib': jsLib,
+      if (concurrentRate != null) 'concurrent_rate': concurrentRate,
       if (loginUrl != null) 'login_url': loginUrl,
       if (loginUi != null) 'login_ui': loginUi,
       if (loginCheckJs != null) 'login_check_js': loginCheckJs,
@@ -15399,6 +15537,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     Value<String?>? variable,
     Value<String?>? variableComment,
     Value<String?>? sortUrl,
+    Value<String?>? jsLib,
+    Value<String?>? concurrentRate,
     Value<String?>? loginUrl,
     Value<String?>? loginUi,
     Value<String?>? loginCheckJs,
@@ -15439,6 +15579,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
       variable: variable ?? this.variable,
       variableComment: variableComment ?? this.variableComment,
       sortUrl: sortUrl ?? this.sortUrl,
+      jsLib: jsLib ?? this.jsLib,
+      concurrentRate: concurrentRate ?? this.concurrentRate,
       loginUrl: loginUrl ?? this.loginUrl,
       loginUi: loginUi ?? this.loginUi,
       loginCheckJs: loginCheckJs ?? this.loginCheckJs,
@@ -15507,6 +15649,12 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
     }
     if (sortUrl.present) {
       map['sort_url'] = Variable<String>(sortUrl.value);
+    }
+    if (jsLib.present) {
+      map['js_lib'] = Variable<String>(jsLib.value);
+    }
+    if (concurrentRate.present) {
+      map['concurrent_rate'] = Variable<String>(concurrentRate.value);
     }
     if (loginUrl.present) {
       map['login_url'] = Variable<String>(loginUrl.value);
@@ -15608,6 +15756,8 @@ class SubscriptionSourcesCompanion extends UpdateCompanion<SubscriptionSource> {
           ..write('variable: $variable, ')
           ..write('variableComment: $variableComment, ')
           ..write('sortUrl: $sortUrl, ')
+          ..write('jsLib: $jsLib, ')
+          ..write('concurrentRate: $concurrentRate, ')
           ..write('loginUrl: $loginUrl, ')
           ..write('loginUi: $loginUi, ')
           ..write('loginCheckJs: $loginCheckJs, ')
@@ -20007,6 +20157,7 @@ typedef $$RssSourcesTableCreateCompanionBuilder =
       Value<String?> header,
       Value<String?> loginUrl,
       Value<String?> variable,
+      Value<String?> jsLib,
       Value<int> rowid,
     });
 typedef $$RssSourcesTableUpdateCompanionBuilder =
@@ -20024,6 +20175,7 @@ typedef $$RssSourcesTableUpdateCompanionBuilder =
       Value<String?> header,
       Value<String?> loginUrl,
       Value<String?> variable,
+      Value<String?> jsLib,
       Value<int> rowid,
     });
 
@@ -20098,6 +20250,11 @@ class $$RssSourcesTableFilterComposer
 
   ColumnFilters<String> get variable => $composableBuilder(
     column: $table.variable,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get jsLib => $composableBuilder(
+    column: $table.jsLib,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -20175,6 +20332,11 @@ class $$RssSourcesTableOrderingComposer
     column: $table.variable,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get jsLib => $composableBuilder(
+    column: $table.jsLib,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RssSourcesTableAnnotationComposer
@@ -20236,6 +20398,9 @@ class $$RssSourcesTableAnnotationComposer
 
   GeneratedColumn<String> get variable =>
       $composableBuilder(column: $table.variable, builder: (column) => column);
+
+  GeneratedColumn<String> get jsLib =>
+      $composableBuilder(column: $table.jsLib, builder: (column) => column);
 }
 
 class $$RssSourcesTableTableManager
@@ -20282,6 +20447,7 @@ class $$RssSourcesTableTableManager
                 Value<String?> header = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<String?> jsLib = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RssSourcesCompanion(
                 sourceUrl: sourceUrl,
@@ -20297,6 +20463,7 @@ class $$RssSourcesTableTableManager
                 header: header,
                 loginUrl: loginUrl,
                 variable: variable,
+                jsLib: jsLib,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -20314,6 +20481,7 @@ class $$RssSourcesTableTableManager
                 Value<String?> header = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
                 Value<String?> variable = const Value.absent(),
+                Value<String?> jsLib = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RssSourcesCompanion.insert(
                 sourceUrl: sourceUrl,
@@ -20329,6 +20497,7 @@ class $$RssSourcesTableTableManager
                 header: header,
                 loginUrl: loginUrl,
                 variable: variable,
+                jsLib: jsLib,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -22852,6 +23021,8 @@ typedef $$SubscriptionSourcesTableCreateCompanionBuilder =
       Value<String?> variable,
       Value<String?> variableComment,
       Value<String?> sortUrl,
+      Value<String?> jsLib,
+      Value<String?> concurrentRate,
       Value<String?> loginUrl,
       Value<String?> loginUi,
       Value<String?> loginCheckJs,
@@ -22893,6 +23064,8 @@ typedef $$SubscriptionSourcesTableUpdateCompanionBuilder =
       Value<String?> variable,
       Value<String?> variableComment,
       Value<String?> sortUrl,
+      Value<String?> jsLib,
+      Value<String?> concurrentRate,
       Value<String?> loginUrl,
       Value<String?> loginUi,
       Value<String?> loginCheckJs,
@@ -22987,6 +23160,16 @@ class $$SubscriptionSourcesTableFilterComposer
 
   ColumnFilters<String> get sortUrl => $composableBuilder(
     column: $table.sortUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get jsLib => $composableBuilder(
+    column: $table.jsLib,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get concurrentRate => $composableBuilder(
+    column: $table.concurrentRate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -23185,6 +23368,16 @@ class $$SubscriptionSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get jsLib => $composableBuilder(
+    column: $table.jsLib,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get concurrentRate => $composableBuilder(
+    column: $table.concurrentRate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get loginUrl => $composableBuilder(
     column: $table.loginUrl,
     builder: (column) => ColumnOrderings(column),
@@ -23370,6 +23563,14 @@ class $$SubscriptionSourcesTableAnnotationComposer
   GeneratedColumn<String> get sortUrl =>
       $composableBuilder(column: $table.sortUrl, builder: (column) => column);
 
+  GeneratedColumn<String> get jsLib =>
+      $composableBuilder(column: $table.jsLib, builder: (column) => column);
+
+  GeneratedColumn<String> get concurrentRate => $composableBuilder(
+    column: $table.concurrentRate,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get loginUrl =>
       $composableBuilder(column: $table.loginUrl, builder: (column) => column);
 
@@ -23537,6 +23738,8 @@ class $$SubscriptionSourcesTableTableManager
                 Value<String?> variable = const Value.absent(),
                 Value<String?> variableComment = const Value.absent(),
                 Value<String?> sortUrl = const Value.absent(),
+                Value<String?> jsLib = const Value.absent(),
+                Value<String?> concurrentRate = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
                 Value<String?> loginUi = const Value.absent(),
                 Value<String?> loginCheckJs = const Value.absent(),
@@ -23576,6 +23779,8 @@ class $$SubscriptionSourcesTableTableManager
                 variable: variable,
                 variableComment: variableComment,
                 sortUrl: sortUrl,
+                jsLib: jsLib,
+                concurrentRate: concurrentRate,
                 loginUrl: loginUrl,
                 loginUi: loginUi,
                 loginCheckJs: loginCheckJs,
@@ -23617,6 +23822,8 @@ class $$SubscriptionSourcesTableTableManager
                 Value<String?> variable = const Value.absent(),
                 Value<String?> variableComment = const Value.absent(),
                 Value<String?> sortUrl = const Value.absent(),
+                Value<String?> jsLib = const Value.absent(),
+                Value<String?> concurrentRate = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
                 Value<String?> loginUi = const Value.absent(),
                 Value<String?> loginCheckJs = const Value.absent(),
@@ -23656,6 +23863,8 @@ class $$SubscriptionSourcesTableTableManager
                 variable: variable,
                 variableComment: variableComment,
                 sortUrl: sortUrl,
+                jsLib: jsLib,
+                concurrentRate: concurrentRate,
                 loginUrl: loginUrl,
                 loginUi: loginUi,
                 loginCheckJs: loginCheckJs,

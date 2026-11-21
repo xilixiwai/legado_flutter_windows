@@ -16,12 +16,14 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：最新全量结果见下方本轮 `1.0.119+215` 交付记录；既有历史基线及环境跳过数只供追溯，不替代本轮门禁结果。
+- `flutter test`：最新全量结果见下方本轮 `1.0.124+220` 交付记录；既有历史基线及环境跳过数只供追溯，不替代本轮门禁结果。
 - 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.110+206`；BAT 和 dist 不变，源码门禁与推送终态另见本轮证据，不以运行包替代Git交付。
 
 ## 进行中
 
-**RSS Cookie 缺省与消费链调查（2026-11-21，1.0.122+218，源码与Git交付完成）**：本轮从 `SRC-010` / `RSS-009` 开始。调查确认普通书源 `enabledCookieJar` 的默认调整不足以修复 HTTP Cookie 实际消费，因此保持其代码与状态不变；RSS JSON 导入缺省原为false、Android `RssSource` 默认true，WebView同步受该字段控制。仅将新JSON导入缺省改为true，显式false保留；手动创建默认和既有数据库记录不迁移。`RSS-009` 维持partial，不宣称HTTP/WebView全链兼容。定点/严格分析、全量门禁已通过；提交 `42455bf` 已推送，远端推送时 pre-push 严格分析与全量测试通过。隔离Windows Release构建未形成可观察进程/日志，未计为成功。
+**规则驱动订阅源闭环（2026-11-21，1.0.124+220，源码门禁已完成；Git交付收尾中）**：规则驱动的订阅列表字段、分页和正文在 `SourceJsLibrary` realm执行；列表与详情HTTP请求按订阅源规范化 URL 共用 `SourceRateLimiter` key，并有服务端时间戳回环断言。`SubscriptionSources` 增加 `jsLib`、`concurrentRate`，schema v17→v18迁移保留旧行并补空列；JSON导入及Companion写入保留字段。RSS-008/010、BASE-006、ENV-001仍为partial：传统固定XML `RssService` 未执行 `jsLib`，也没有与订阅规则入口统一；Cookie、WebView DOM及剩余parser/request方言仍待后续。全量 `flutter test` 已通过 2006 项、跳过 22 项；`dart analyze lib --fatal-infos`、版本测试、能力底表、编码及 `git diff --check` 均通过。隔离 Release 构建命令曾长时间无 Flutter/Dart/CMake 进程且无输出，已终止；现有产物仍为旧版 1.0.120+216，不能视为本轮构建成功。空间只读门禁 4.386 GB、统计无错误，低于 5 GB 上限。
+
+**后续阶段待办清单**：确认传统固定XML RSS 是否需要转为/补充规则驱动入口，以便闭合 `RSS-008/010` 在该模型中的消费；补RSS Cookie真实消费链（`RSS-009`）及剩余RSS parser/请求方言；随后按样本推进必要Windows WebView DOM宿主桥和扩展API差异。Android设备差分、真实外网书源及真人Windows验收独立未完成；不得将自动化通过写成全规则兼容。
 
 **普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，已随本轮门禁交付）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。最终严格分析、全量pre-push、提交与推送已由 `1.0.122+218` 本轮一并确认；隔离构建限制见本轮记录。
 
@@ -753,6 +755,20 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.124+220 — 2026-11-21 — 接通规则驱动订阅源共享库与请求限流
+
+- **范围**：完成规则驱动订阅源 `RSS-008/010` 消费闭环：列表字段/分页/正文的 `AnalyzeRule` 在 `SourceJsLibrary` 中执行；列表与详情请求都按同一规范化 `sourceUrl` 使用 `SourceRateLimiter`。订阅源 JSON/Companion 保存 `jsLib` 和 `concurrentRate`，schema v17→v18为旧表幂等补列并保留旧行。
+- **技术边界**：这一消费链属于规则驱动订阅源；传统固定XML `RssService` 仍未执行共享库或规则请求上下文。`RSS-008/010`、`BASE-006`、`ENV-001`仍为partial。RSS Cookie、WebView DOM、剩余parser/request方言、Android设备差分、外网真实源和真人Windows验收仍待完成。
+- **验证**：v17→v18迁移专项通过，旧订阅记录字段保留且新增列为null；订阅解析/分页回环HTTP专项25项通过，含列表jsLib、正文jsLib、服务端列表→详情限流间隔断言；完整 `flutter test` 为 2006 通过、22 跳过、0 失败；版本测试通过；`dart analyze lib --fatal-infos` 0 issue；能力清单 1640 行/291 manifest 无结构错误；编码扫描 642 个文件通过；`git diff --check` 通过。两次隔离 `flutter build windows --release --no-pub` 尝试均长时间无输出，期间无可观察 Flutter/Dart/CMake 编译进程，已停止，未把旧版 1.0.120+216 产物当作本轮构建成功。
+- **Git/保护**：隔离树 `build/codex-liquid-study`，分支 `codex/liquid-optical-study`；主工作区 Liquid 挑战稿不纳入。空间只读门禁 4.386 GB、统计 0 错误，低于 5 GB 上限。逐文件显式暂存，仅纳入本阶段 1.0.123+219 与 1.0.124+220 交付文件；待提交并尝试推送。禁止触碰 BAT、dist、日常 Release 和真实数据库/缓存/偏好。
+
+### 1.0.123+219 — 2026-11-21 — 补齐传统 RSS 源状态字段与 Feed 限流
+
+- **范围**：推进能力 `RSS-008/010`。`RssSource.jsLib` 加入实体 JSON、Drift 表与 Provider/DAO映射，schema从16升17并迁移旧行；`concurrentRate` 由 RSS Provider 传入 Feed 服务，并按 Feed URL 经 `SourceRateLimiter` 限流。
+- **边界**：固定 XML Feed parser 尚无 `AnalyzeRule/source` 执行上下文，jsLib目前仅持久化；详情、分页及其它规则请求没有共用同一限流上下文，故两项均记partial。未改变RSS规则解析架构或既有数据库以外的数据。
+- **验证/Git**：RSS、实体JSON、DAO、v16→v17迁移、缓存迁移及版本一致性定点共28项通过；`dart analyze lib --fatal-infos` 0 issue；底表1640项/291 manifest结构门禁0错误；15个相关文本编码扫描、`git diff --check`通过。全量测试为2001通过/22跳过/1失败，唯一失败是未修改的 `test/model/local_book/epub_parse_session_test.dart:672` 在 `openWrite()` 后立即同步检查临时文件存在；独立单文件复跑15项通过，历史同一时序窗口见1.0.109记录。本轮未改无关EPUB测试、不绕过门禁。远端ref查询受Git for Windows信号管道Win32 error 5阻断，因此尚未提交或推送；待门禁/远端可读后再闭环。
+- **未完成**：RSS规则执行上下文和jsLib消费、详情/分页限流、Cookie真实消费链、剩余RSS parser/request边界、必要WebView DOM宿主桥；Android设备差分、真实外网源与真人Windows验收未做。
 
 ### 1.0.122+218 — 2026-11-21 — 对齐 RSS 订阅源 Cookie 缺省值并完成状态回归
 

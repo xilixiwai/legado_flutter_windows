@@ -3,25 +3,38 @@ import 'package:xml/xml.dart';
 import '../data/entities/rss_article.dart';
 import '../utils/logger.dart';
 import 'dio_helper.dart';
+import 'source_rate_limiter.dart';
 
 /// RSS/Atom Feed 解析服务
 class RssService {
-  static final Dio _dio = DioHelper.create(receiveTimeout: const Duration(seconds: 15));
+  static final Dio _dio = DioHelper.create(
+    receiveTimeout: const Duration(seconds: 15),
+  );
 
   /// 抓取并解析 RSS Feed
-  static Future<List<RssArticle>> fetchFeed(String feedUrl, {String? header}) async {
+  static Future<List<RssArticle>> fetchFeed(
+    String feedUrl, {
+    String? header,
+    String? concurrentRate,
+  }) async {
     LogHelper.info('[RSS] 抓取 Feed: $feedUrl');
 
     try {
       final headers = _parseHeaders(header);
-      final response = await _dio.get(
-        feedUrl,
-        options: Options(
-          headers: headers,
-          receiveTimeout: const Duration(seconds: 15),
-          responseType: ResponseType.plain,
-        ),
-      );
+      final response =
+          await SourceRateLimiter(
+            sourceKey: feedUrl,
+            concurrentRate: concurrentRate,
+          ).withLimit(
+            () => _dio.get(
+              feedUrl,
+              options: Options(
+                headers: headers,
+                receiveTimeout: const Duration(seconds: 15),
+                responseType: ResponseType.plain,
+              ),
+            ),
+          );
 
       final xmlStr = response.data?.toString();
       if (xmlStr == null || xmlStr.isEmpty) {
@@ -31,7 +44,11 @@ class RssService {
 
       return _parseFeedXml(xmlStr, feedUrl);
     } catch (e, stackTrace) {
-      LogHelper.error('[RSS] 抓取 Feed 失败: $feedUrl', error: e, stackTrace: stackTrace);
+      LogHelper.error(
+        '[RSS] 抓取 Feed 失败: $feedUrl',
+        error: e,
+        stackTrace: stackTrace,
+      );
       rethrow;
     }
   }
@@ -71,23 +88,27 @@ class RssService {
       final link = _getText(item, 'link');
       if (title.isEmpty || link.isEmpty) continue;
 
-      articles.add(RssArticle(
-        origin: feedUrl,
-        title: title,
-        link: link,
-        description: _getText(item, 'description'),
-        image: _getImage(item),
-        content: _firstNonEmpty([
-          _getText(item, 'content:encoded'),
-          _getText(item, 'description'),
-        ]),
-        // RSS 1.0 没有 pubDate，用 Dublin Core 的 dc:date（ISO 8601）。
-        // 文章列表按 pubDate 倒序排，取不到会全为 0、顺序变成随机。
-        pubDate: _parseDate(_firstNonEmpty([
-          _getText(item, 'pubDate'),
-          _getText(item, 'dc:date'),
-        ])),
-      ));
+      articles.add(
+        RssArticle(
+          origin: feedUrl,
+          title: title,
+          link: link,
+          description: _getText(item, 'description'),
+          image: _getImage(item),
+          content: _firstNonEmpty([
+            _getText(item, 'content:encoded'),
+            _getText(item, 'description'),
+          ]),
+          // RSS 1.0 没有 pubDate，用 Dublin Core 的 dc:date（ISO 8601）。
+          // 文章列表按 pubDate 倒序排，取不到会全为 0、顺序变成随机。
+          pubDate: _parseDate(
+            _firstNonEmpty([
+              _getText(item, 'pubDate'),
+              _getText(item, 'dc:date'),
+            ]),
+          ),
+        ),
+      );
     }
 
     LogHelper.info('[RSS] 解析 RSS 完成: ${articles.length} 篇文章');
@@ -118,21 +139,25 @@ class RssService {
       final link = linkEl?.getAttribute('href') ?? '';
       if (title.isEmpty || link.isEmpty) continue;
 
-      articles.add(RssArticle(
-        origin: feedUrl,
-        title: title,
-        link: link,
-        description: _getText(entry, 'summary'),
-        image: _getImage(entry),
-        content: _firstNonEmpty([
-          _getText(entry, 'content'),
-          _getText(entry, 'summary'),
-        ]),
-        pubDate: _parseDate(_firstNonEmpty([
-          _getText(entry, 'updated'),
-          _getText(entry, 'published'),
-        ])),
-      ));
+      articles.add(
+        RssArticle(
+          origin: feedUrl,
+          title: title,
+          link: link,
+          description: _getText(entry, 'summary'),
+          image: _getImage(entry),
+          content: _firstNonEmpty([
+            _getText(entry, 'content'),
+            _getText(entry, 'summary'),
+          ]),
+          pubDate: _parseDate(
+            _firstNonEmpty([
+              _getText(entry, 'updated'),
+              _getText(entry, 'published'),
+            ]),
+          ),
+        ),
+      );
     }
 
     LogHelper.info('[RSS] 解析 Atom 完成: ${articles.length} 篇文章');
@@ -183,8 +208,12 @@ class RssService {
         if (m != null) {
           try {
             return DateTime(
-              int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!),
-              int.parse(m.group(4)!), int.parse(m.group(5)!), int.parse(m.group(6)!),
+              int.parse(m.group(1)!),
+              int.parse(m.group(2)!),
+              int.parse(m.group(3)!),
+              int.parse(m.group(4)!),
+              int.parse(m.group(5)!),
+              int.parse(m.group(6)!),
             ).millisecondsSinceEpoch;
           } catch (_) {}
         }
@@ -201,7 +230,10 @@ class RssService {
           header.split('\n').map((line) {
             final parts = line.split(':');
             if (parts.length >= 2) {
-              return MapEntry(parts[0].trim(), parts.sublist(1).join(':').trim());
+              return MapEntry(
+                parts[0].trim(),
+                parts.sublist(1).join(':').trim(),
+              );
             }
             return MapEntry(line, '');
           }),

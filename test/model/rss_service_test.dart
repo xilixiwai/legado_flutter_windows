@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/model/rss_service.dart';
 
@@ -48,6 +51,36 @@ void main() {
         articles.first.pubDate,
         DateTime.parse('2026-07-09T10:20:30Z').millisecondsSinceEpoch,
       );
+    });
+
+    test('concurrent RSS fetches obey the source rate interval', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final requestTimes = <DateTime>[];
+      final subscription = server.listen((request) async {
+        requestTimes.add(DateTime.now());
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType('application', 'xml')
+          ..write('<rss><channel/></rss>');
+        await request.response.close();
+      });
+      final feedUrl = 'http://${server.address.address}:${server.port}/feed';
+
+      try {
+        await Future.wait([
+          RssService.fetchFeed(feedUrl, concurrentRate: '1200'),
+          RssService.fetchFeed(feedUrl, concurrentRate: '1200'),
+        ]);
+
+        expect(requestTimes, hasLength(2));
+        expect(
+          requestTimes.last.difference(requestTimes.first).inMilliseconds,
+          greaterThanOrEqualTo(1100),
+        );
+      } finally {
+        await subscription.cancel();
+        await server.close(force: true);
+      }
     });
   });
 }

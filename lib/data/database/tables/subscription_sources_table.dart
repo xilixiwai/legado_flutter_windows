@@ -15,6 +15,8 @@ class SubscriptionSources extends Table {
   TextColumn get variable => text().nullable()();
   TextColumn get variableComment => text().nullable()(); // 变量说明
   TextColumn get sortUrl => text().nullable()(); // 排序URL（多源切换）
+  TextColumn get jsLib => text().nullable()(); // 共享 JavaScript 库
+  TextColumn get concurrentRate => text().nullable()(); // 请求限流声明
 
   // ===== 登录认证 =====
   TextColumn get loginUrl => text().nullable()();
@@ -24,15 +26,21 @@ class SubscriptionSources extends Table {
   // ===== WebView 配置 =====
   BoolColumn get singleUrl => boolean().withDefault(const Constant(false))();
   BoolColumn get enableJs => boolean().withDefault(const Constant(false))();
-  BoolColumn get enabledCookieJar => boolean().withDefault(const Constant(false))();
-  BoolColumn get loadWithBaseUrl => boolean().withDefault(const Constant(false))();
-  BoolColumn get cacheFirst => boolean().withDefault(const Constant(false))(); // 缓存优先
-  BoolColumn get preload => boolean().withDefault(const Constant(false))(); // 预加载
-  BoolColumn get showWebLog => boolean().withDefault(const Constant(false))(); // 显示Web日志
+  BoolColumn get enabledCookieJar =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get loadWithBaseUrl =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get cacheFirst =>
+      boolean().withDefault(const Constant(false))(); // 缓存优先
+  BoolColumn get preload =>
+      boolean().withDefault(const Constant(false))(); // 预加载
+  BoolColumn get showWebLog =>
+      boolean().withDefault(const Constant(false))(); // 显示Web日志
   TextColumn get injectJs => text().nullable()(); // 注入JavaScript
   TextColumn get jsUrlInterceptor => text().nullable()(); // JS URL拦截器
   TextColumn get style => text().nullable()(); // 样式
-  IntColumn get articleStyle => integer().withDefault(const Constant(0))(); // 文章样式
+  IntColumn get articleStyle =>
+      integer().withDefault(const Constant(0))(); // 文章样式
 
   // ===== 文章列表规则 =====
   TextColumn get articleListRule => text().nullable()();

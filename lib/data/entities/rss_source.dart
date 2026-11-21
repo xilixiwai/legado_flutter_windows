@@ -28,6 +28,7 @@ class RssSource implements BaseSource {
   final String? loginUrl;
   @override
   final String? variable;
+  final String? jsLib;
 
   const RssSource({
     required this.sourceUrl,
@@ -43,9 +44,11 @@ class RssSource implements BaseSource {
     this.header,
     this.loginUrl,
     this.variable,
+    this.jsLib,
   });
 
-  factory RssSource.fromJson(Map<String, dynamic> json) => _$RssSourceFromJson(json);
+  factory RssSource.fromJson(Map<String, dynamic> json) =>
+      _$RssSourceFromJson(json);
 
   Map<String, dynamic> toJson() => _$RssSourceToJson(this);
 
@@ -63,6 +66,7 @@ class RssSource implements BaseSource {
     String? header,
     String? loginUrl,
     String? variable,
+    String? jsLib,
   }) {
     return RssSource(
       sourceUrl: sourceUrl ?? this.sourceUrl,
@@ -78,6 +82,7 @@ class RssSource implements BaseSource {
       header: header ?? this.header,
       loginUrl: loginUrl ?? this.loginUrl,
       variable: variable ?? this.variable,
+      jsLib: jsLib ?? this.jsLib,
     );
   }
 
@@ -92,5 +97,6 @@ class RssSource implements BaseSource {
   int get hashCode => sourceUrl.hashCode;
 
   @override
-  String toString() => 'RssSource(sourceUrl: $sourceUrl, sourceName: $sourceName)';
+  String toString() =>
+      'RssSource(sourceUrl: $sourceUrl, sourceName: $sourceName)';
 }

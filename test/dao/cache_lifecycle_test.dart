@@ -29,7 +29,9 @@ void main() {
   }
 
   Future<int> cacheCount() async {
-    final rows = await db.customSelect('SELECT COUNT(*) AS n FROM caches').get();
+    final rows = await db
+        .customSelect('SELECT COUNT(*) AS n FROM caches')
+        .get();
     return rows.first.data['n'] as int;
   }
 
@@ -54,7 +56,11 @@ void main() {
 
     test('规则 A：在架书籍缓存即使超过保留期也不自动清理', () async {
       await insertBook('https://a/1');
-      await insertCacheRow('content_a1', bookUrl: 'https://a/1', lastAccessAt: eightDaysAgo);
+      await insertCacheRow(
+        'content_a1',
+        bookUrl: 'https://a/1',
+        lastAccessAt: eightDaysAgo,
+      );
 
       final deleted = await dao.deleteUnshelvedBookCaches(7);
       expect(deleted, 0);
@@ -62,8 +68,17 @@ void main() {
     });
 
     test('规则 B：未入架缓存超过保留期后被清理', () async {
-      await insertCacheRow('content_old', bookUrl: 'https://tmp/1', lastAccessAt: eightDaysAgo);
-      await insertCacheRow('toc_old', bookUrl: 'https://tmp/1', kind: 'toc', lastAccessAt: eightDaysAgo);
+      await insertCacheRow(
+        'content_old',
+        bookUrl: 'https://tmp/1',
+        lastAccessAt: eightDaysAgo,
+      );
+      await insertCacheRow(
+        'toc_old',
+        bookUrl: 'https://tmp/1',
+        kind: 'toc',
+        lastAccessAt: eightDaysAgo,
+      );
 
       final deleted = await dao.deleteUnshelvedBookCaches(7);
       expect(deleted, 2);
@@ -71,7 +86,11 @@ void main() {
     });
 
     test('规则 B：未入架缓存保留期内不清理', () async {
-      await insertCacheRow('content_new', bookUrl: 'https://tmp/2', lastAccessAt: threeDaysAgo);
+      await insertCacheRow(
+        'content_new',
+        bookUrl: 'https://tmp/2',
+        lastAccessAt: threeDaysAgo,
+      );
 
       final deleted = await dao.deleteUnshelvedBookCaches(7);
       expect(deleted, 0);
@@ -96,17 +115,29 @@ void main() {
 
     test('规则 C：从书架移除（books 行删除）后缓存保留并可被识别，超期后才清理', () async {
       await insertBook('https://a/2');
-      await dao.saveCache('content_c', '正文', 0, bookUrl: 'https://a/2', kind: 'content');
+      await dao.saveCache(
+        'content_c',
+        '正文',
+        0,
+        bookUrl: 'https://a/2',
+        kind: 'content',
+      );
 
       // 模拟"移出书架"：只删 books 行（新语义不再删 caches 行）
-      await db.customStatement('DELETE FROM books WHERE book_url = ?', ['https://a/2']);
+      await db.customStatement('DELETE FROM books WHERE book_url = ?', [
+        'https://a/2',
+      ]);
       // 刚移出：last_access 是刚写入的，未超期 → 保留
       expect(await dao.deleteUnshelvedBookCaches(7), 0);
       expect(await dao.getCacheByKey('content_c'), isNotNull);
     });
 
     test('规则 C：重新加入书架后缓存恢复保护', () async {
-      await insertCacheRow('content_re', bookUrl: 'https://tmp/4', lastAccessAt: eightDaysAgo);
+      await insertCacheRow(
+        'content_re',
+        bookUrl: 'https://tmp/4',
+        lastAccessAt: eightDaysAgo,
+      );
       // 重新加入书架（books 行出现）——即使缓存已超期也不得清理
       await insertBook('https://tmp/4');
 
@@ -129,8 +160,18 @@ void main() {
     });
 
     test('清理范围限于正文/目录类：wordcount 等其他类别不清理', () async {
-      await insertCacheRow('wc_1', bookUrl: 'https://tmp/6', kind: 'wordcount', lastAccessAt: eightDaysAgo);
-      await insertCacheRow('wb_1', bookUrl: 'https://tmp/6', kind: 'webbind', lastAccessAt: eightDaysAgo);
+      await insertCacheRow(
+        'wc_1',
+        bookUrl: 'https://tmp/6',
+        kind: 'wordcount',
+        lastAccessAt: eightDaysAgo,
+      );
+      await insertCacheRow(
+        'wb_1',
+        bookUrl: 'https://tmp/6',
+        kind: 'webbind',
+        lastAccessAt: eightDaysAgo,
+      );
 
       final deleted = await dao.deleteUnshelvedBookCaches(7);
       expect(deleted, 0);
@@ -138,7 +179,11 @@ void main() {
     });
 
     test('保留天数 0 表示永不自动清理', () async {
-      await insertCacheRow('content_keep', bookUrl: 'https://tmp/7', lastAccessAt: eightDaysAgo);
+      await insertCacheRow(
+        'content_keep',
+        bookUrl: 'https://tmp/7',
+        lastAccessAt: eightDaysAgo,
+      );
 
       expect(await dao.deleteUnshelvedBookCaches(0), 0);
       expect(await dao.deleteUnshelvedBookCaches(-1), 0);
@@ -147,7 +192,11 @@ void main() {
 
     test('规则 D：清理前书架状态即时生效——判定瞬间已在架的缓存不被删除', () async {
       // 缓存行先存在（未架、已超期）
-      await insertCacheRow('content_race', bookUrl: 'https://a/9', lastAccessAt: eightDaysAgo);
+      await insertCacheRow(
+        'content_race',
+        bookUrl: 'https://a/9',
+        lastAccessAt: eightDaysAgo,
+      );
       // 在执行清理前把书加回书架——同一连接串行执行，
       // DELETE 内的子查询实时读 books，不会删掉已在架的缓存
       await insertBook('https://a/9');
@@ -158,7 +207,13 @@ void main() {
     });
 
     test('写入打标：saveCache 记录 book_url/kind/last_access_at', () async {
-      await dao.saveCache('content_marked', '正文', 0, bookUrl: 'https://a/3', kind: 'content');
+      await dao.saveCache(
+        'content_marked',
+        '正文',
+        0,
+        bookUrl: 'https://a/3',
+        kind: 'content',
+      );
       final row = await dao.getCacheByKey('content_marked');
       expect(row, isNotNull);
       expect(row!.bookUrl, 'https://a/3');
@@ -167,7 +222,11 @@ void main() {
     });
 
     test('deadline 过期清理与临时书清理互不影响', () async {
-      await insertCacheRow('content_dead', bookUrl: 'https://tmp/8', lastAccessAt: threeDaysAgo);
+      await insertCacheRow(
+        'content_dead',
+        bookUrl: 'https://tmp/8',
+        lastAccessAt: threeDaysAgo,
+      );
       // 带过期 deadline 的行（旧机制）
       await db.customStatement(
         'INSERT INTO caches (key, value, deadline, book_url, kind, last_access_at) '
@@ -219,7 +278,7 @@ void main() {
 
       // 3. 用 AppDatabase 重新打开 → onUpgrade(from 14) → v15 补列
       final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
-      expect(migrated.schemaVersion, 16);
+      expect(migrated.schemaVersion, 18);
 
       final cols = await migrated
           .customSelect('PRAGMA table_info(caches)')

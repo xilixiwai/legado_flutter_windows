@@ -21,21 +21,30 @@ void main() {
     String url = 'https://rss.example.com',
     String name = '测试RSS',
     bool enabled = true,
+    String? jsLib,
+    String? concurrentRate,
   }) {
     return RssSourcesCompanion.insert(
       sourceUrl: url,
       sourceName: Value(name),
       enabled: Value(enabled),
+      jsLib: Value(jsLib),
+      concurrentRate: Value(concurrentRate),
     );
   }
 
   group('RssSourceDao', () {
     test('insertRssSource and getRssSourceByUrl', () async {
-      await dao.insertRssSource(createRssSource());
+      await dao.insertRssSource(createRssSource(
+        jsLib: 'function rssTitle(v) { return v; }',
+        concurrentRate: '1000',
+      ));
 
       final result = await dao.getRssSourceByUrl('https://rss.example.com');
       expect(result, isNotNull);
       expect(result!.sourceName, '测试RSS');
+      expect(result.jsLib, contains('rssTitle'));
+      expect(result.concurrentRate, '1000');
     });
 
     test('getAllRssSources returns sources ordered by customOrder', () async {

@@ -6,12 +6,14 @@ import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../analyzer/analyze_rule.dart';
 import '../../analyzer/analyze_url.dart';
+import '../../analyzer/source_js_library.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_header_resolver.dart';
 import '../../utils/source_login_header_store.dart';
 import '../../utils/source_request_headers.dart';
 import '../../utils/url_utils.dart';
 import '../dio_helper.dart';
+import '../source_rate_limiter.dart';
 
 /// 订阅源解析服务
 /// 支持从源仓库网站抓取并解析书源列表
@@ -89,6 +91,8 @@ class SubscriptionParser {
       variable: json['variable']?.toString(),
       variableComment: json['variableComment']?.toString(),
       sortUrl: json['sortUrl']?.toString(),
+      jsLib: json['jsLib']?.toString(),
+      concurrentRate: json['concurrentRate']?.toString(),
       loginUrl: json['loginUrl']?.toString(),
       loginUi: json['loginUi']?.toString(),
       loginCheckJs: json['loginCheckJs']?.toString(),
@@ -141,6 +145,8 @@ class SubscriptionParser {
       variable: Value(config.variable),
       variableComment: Value(config.variableComment),
       sortUrl: Value(config.sortUrl),
+      jsLib: Value(config.jsLib),
+      concurrentRate: Value(config.concurrentRate),
       loginUrl: Value(config.loginUrl),
       loginUi: Value(config.loginUi),
       loginCheckJs: Value(config.loginCheckJs),
@@ -197,14 +203,21 @@ class SubscriptionParser {
       final dio = requestConfig.proxy == null
           ? DioHelper.create()
           : DioHelper.create(proxy: requestConfig.proxy);
-      final response = await dio.get(
-        requestUrl,
-        options: Options(
-          headers: requestConfig.headers,
-          receiveTimeout: const Duration(seconds: 30),
-          responseType: ResponseType.plain,
-        ),
-      );
+      final sourceKey = _sourceKey(sourceUrl, sourceRule);
+      final response =
+          await SourceRateLimiter(
+            sourceKey: sourceKey,
+            concurrentRate: sourceRule?.concurrentRate,
+          ).withLimit(
+            () => dio.get(
+              requestUrl,
+              options: Options(
+                headers: requestConfig.headers,
+                receiveTimeout: const Duration(seconds: 30),
+                responseType: ResponseType.plain,
+              ),
+            ),
+          );
 
       var content = response.data?.toString();
       if (content == null || content.isEmpty) {
@@ -229,29 +242,35 @@ class SubscriptionParser {
         return SubscriptionArticlePageResult.empty(requestUrl: requestUrl);
       }
 
-      final articles =
-          sourceRule != null &&
-              sourceRule.articleListRule != null &&
-              sourceRule.articleListRule!.isNotEmpty
-          ? _parseWithRules(content, requestUrl, sourceRule)
-          : _parseContent(content, requestUrl);
-      final storedArticles = articleSourceUrl == null
-          ? articles
-          : articles
-                .map((article) => article.withSourceUrl(articleSourceUrl))
-                .toList();
-
-      final nextPageUrl = sourceRule == null
-          ? null
-          : _parseNextPageUrl(
-              content,
-              requestUrl,
-              sourceRule,
-              pageTemplateUrl: pageTemplateUrl ?? sourceUrl,
-            );
+      final parsed = await SourceJsLibrary.run(
+        sourceKey: sourceKey,
+        jsLib: sourceRule?.jsLib,
+        action: () {
+          final articles =
+              sourceRule != null &&
+                  sourceRule.articleListRule != null &&
+                  sourceRule.articleListRule!.isNotEmpty
+              ? _parseWithRules(content!, requestUrl, sourceRule)
+              : _parseContent(content!, requestUrl);
+          final storedArticles = articleSourceUrl == null
+              ? articles
+              : articles
+                    .map((article) => article.withSourceUrl(articleSourceUrl))
+                    .toList();
+          final nextPageUrl = sourceRule == null
+              ? null
+              : _parseNextPageUrl(
+                  content,
+                  requestUrl,
+                  sourceRule,
+                  pageTemplateUrl: pageTemplateUrl ?? sourceUrl,
+                );
+          return (storedArticles, nextPageUrl);
+        },
+      );
       return SubscriptionArticlePageResult(
-        articles: storedArticles,
-        nextPageUrl: nextPageUrl,
+        articles: parsed.$1,
+        nextPageUrl: parsed.$2,
         requestUrl: requestUrl,
       );
     } catch (e, stackTrace) {
@@ -277,14 +296,21 @@ class SubscriptionParser {
     final dio = requestConfig.proxy == null
         ? DioHelper.create()
         : DioHelper.create(proxy: requestConfig.proxy);
-    final response = await dio.get(
-      articleUrl,
-      options: Options(
-        headers: requestConfig.headers,
-        receiveTimeout: const Duration(seconds: 30),
-        responseType: ResponseType.plain,
-      ),
-    );
+    final sourceKey = _sourceKey(source.sourceUrl, source);
+    final response =
+        await SourceRateLimiter(
+          sourceKey: sourceKey,
+          concurrentRate: source.concurrentRate,
+        ).withLimit(
+          () => dio.get(
+            articleUrl,
+            options: Options(
+              headers: requestConfig.headers,
+              receiveTimeout: const Duration(seconds: 30),
+              responseType: ResponseType.plain,
+            ),
+          ),
+        );
     var content = response.data?.toString() ?? '';
     if (content.trim().isEmpty) return '';
 
@@ -294,11 +320,22 @@ class SubscriptionParser {
     final rule = source.articleContentRule?.trim() ?? '';
     if (rule.isEmpty) return content;
 
-    final analyzer = AnalyzeRule(baseUrl: articleUrl)
-      ..setContent(content)
-      ..setSource(_sourceRuleContext(source));
-    return analyzer.getString(rule).trim();
+    return SourceJsLibrary.run(
+      sourceKey: sourceKey,
+      jsLib: source.jsLib,
+      action: () {
+        final analyzer = AnalyzeRule(baseUrl: articleUrl)
+          ..setContent(content)
+          ..setSource(_sourceRuleContext(source));
+        return analyzer.getString(rule).trim();
+      },
+    );
   }
+
+  static String _sourceKey(
+    String requestSourceUrl,
+    SubscriptionSource? source,
+  ) => parseUrlWithConfig(source?.sourceUrl ?? requestSourceUrl).url;
 
   /// 使用规则解析文章列表
   static List<SubscriptionArticleData> _parseWithRules(
@@ -1042,6 +1079,8 @@ class SubscriptionSourceConfig {
   final String? variable;
   final String? variableComment;
   final String? sortUrl;
+  final String? jsLib;
+  final String? concurrentRate;
   final String? loginUrl;
   final String? loginUi;
   final String? loginCheckJs;
@@ -1083,6 +1122,8 @@ class SubscriptionSourceConfig {
     this.variable,
     this.variableComment,
     this.sortUrl,
+    this.jsLib,
+    this.concurrentRate,
     this.loginUrl,
     this.loginUi,
     this.loginCheckJs,

@@ -2,11 +2,17 @@
 
 > **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-> **最近一次语义复核：2026-11-21，1.0.116+212。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+> **最近一次语义复核：2026-11-21，1.0.117+213。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 213轮：详情书名与作者覆写门禁
+
+- `RULE-042`现有回归证据：`BookInfoRule.canReName` 作为非空门禁，允许有效详情书名/作者更新已有搜索结果或书架身份；缺省、空串或空白时保留已有身份；原身份缺失时仍由详情补齐。无效详情值不覆盖有效旧值，调用方也可显式关闭覆写。
+- 字段经书源JSON导入、内存Drift DAO读回、详情生产请求、书架详情刷新和编辑表单验证。刷新把已有书名/作者作为种子传回，门禁打开才会更新身份；规则字符串不作为额外变量存储。
+- `SRC-027`继续为部分实现：`init` 与本轮 `canReName` 已闭合；`RULE-043 downloadUrls` 文件型源下载链尚未接通。未做Android设备差分、真人GUI或真实外网源验收。证据及门禁结果见 `build/task-tmp/source-state-rename-20261121/`。
 
 ## 212轮：书籍详情规则初始化
 
-- `SRC-027`仍为partial：已闭合详情初始化字段的JSON导入→内存DAO读回→`BookInfoService`真实消费者，`canReName`与`downloadUrls`保持未完成。
+- `SRC-027`仍为partial：已闭合详情初始化字段的JSON导入→内存DAO读回→`BookInfoService`真实消费者；当时 `canReName` 与 `downloadUrls` 未完成，后者仍待实现。
 - `RULE-032`为partial：测试证明非空CSS `init` 选取详情内容后，书名、作者和目录相对地址规则从选中节点解析；空白/缺省规则保持原内容。详情规则表单也可编辑`init`。
 - 证据先红后绿，覆盖单次请求、源/书籍身份、变量未误写及相对链接基址。未单独验证XPath、JSONPath、JS语法，不外推为所有初始化规则已兼容；无Android设备差分/真人GUI验收。相关测试与实现见`test/model/book_info_init_rule_test.dart`、`test/ui/source/rule_form_editor_test.dart`，全量/分析/隔离构建终态见`build/task-tmp/source-state-20261121/`。
 

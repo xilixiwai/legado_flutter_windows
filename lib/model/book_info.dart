@@ -30,6 +30,7 @@ class BookInfoService {
     required BookSource source,
     required String bookUrl,
     SearchBook? seedBook,
+    bool canReName = true,
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) async {
@@ -59,6 +60,7 @@ class BookInfoService {
             source: source,
             bookUrl: bookUrl,
             seedBook: seedBook,
+            canReName: canReName,
             onSourceVariablesStored: onSourceVariablesStored,
           ),
         );
@@ -113,6 +115,7 @@ class BookInfoService {
         redirectUrl: fetched.redirectUrl,
         bookInfoRule: bookInfoRule,
         seedBook: seedBook,
+        canReName: canReName,
       );
       if (parsed == null) return null;
       await onSourceVariablesStored?.call(parsed.sourceVariables);
@@ -127,6 +130,7 @@ class BookInfoService {
   static Future<Book?> getBookInfoFromSearchBook({
     BookSource? source,
     required SearchBook searchBook,
+    bool canReName = true,
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) async {
@@ -156,12 +160,19 @@ class BookInfoService {
       source: source,
       bookUrl: searchBook.bookUrl,
       seedBook: searchBook,
+      canReName: canReName,
       onSourceVariablesStored: onSourceVariablesStored,
     );
 
     if (book != null) {
       // 智能合并：详情页数据优先，但如果字段无效则使用搜索结果数据
-      final mergedBook = _mergeBookData(book, searchBook);
+      final mergedBook = _mergeBookData(
+        book,
+        searchBook,
+        canRenameIdentity:
+            canReName &&
+            (source.bookInfoRule?.canReName?.trim().isNotEmpty ?? false),
+      );
       LogHelper.bookInfoParseSuccess(mergedBook.name);
       return mergedBook;
     }
@@ -185,18 +196,20 @@ class BookInfoService {
 
   /// 智能合并详情页和搜索结果的数据
   /// 详情页数据优先，但如果字段无效则使用搜索结果数据
-  static Book _mergeBookData(Book detailBook, SearchBook searchBook) {
+  static Book _mergeBookData(
+    Book detailBook,
+    SearchBook searchBook, {
+    required bool canRenameIdentity,
+  }) {
     // 验证并合并各个字段
-    final name = _mergeIdentityValue(
-      detailBook.name,
-      searchBook.name,
-      _isValidBookName,
-    );
-    final author = _mergeIdentityValue(
-      detailBook.author,
-      searchBook.author,
-      _isValidAuthor,
-    );
+    final name = canRenameIdentity
+        ? detailBook.name
+        : (searchBook.name.isNotEmpty ? searchBook.name : detailBook.name);
+    final author = canRenameIdentity
+        ? detailBook.author
+        : (searchBook.author.isNotEmpty
+              ? searchBook.author
+              : detailBook.author);
     final kind = _getValidValue(detailBook.kind, searchBook.kind, _isValidKind);
     final intro = _getValidValue(
       detailBook.intro,
@@ -262,20 +275,6 @@ class BookInfoService {
     if (validator(primary)) return primary;
     if (validator(fallback)) return fallback;
     return primary ?? fallback; // 都无效时返回主值（可能是 null）
-  }
-
-  /// Discovery results already contain the identity shown to the user. Keep a
-  /// non-empty result when the detail rule only produced a placeholder or an
-  /// invalid field, including short but legitimate book names.
-  static String _mergeIdentityValue(
-    String? primary,
-    String? fallback,
-    bool Function(String?) validator,
-  ) {
-    if (validator(primary)) return primary!.trim();
-    final fallbackValue = fallback?.trim() ?? '';
-    if (fallbackValue.isNotEmpty) return fallbackValue;
-    return primary?.trim() ?? '';
   }
 
   /// 验证作者名是否有效
@@ -595,6 +594,7 @@ class BookInfoService {
     required String bookUrl,
     required BookInfoRule bookInfoRule,
     SearchBook? seedBook,
+    bool canReName = true,
   }) {
     return _parseBookInfo(
           content: content,
@@ -602,6 +602,7 @@ class BookInfoService {
           bookUrl: bookUrl,
           bookInfoRule: bookInfoRule,
           seedBook: seedBook,
+          canReName: canReName,
         )?.sourceVariables ??
         const {};
   }
@@ -614,6 +615,7 @@ class BookInfoService {
     String? pageUrl,
     String? redirectUrl,
     SearchBook? seedBook,
+    bool canReName = true,
   }) {
     try {
       LogHelper.debug('开始解析书籍信息，内容长度: ${content.length}');
@@ -657,6 +659,20 @@ class BookInfoService {
         'lastChapter',
       );
       final tocUrl = _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
+      final canRenameExistingIdentity =
+          canReName && (bookInfoRule.canReName?.trim().isNotEmpty ?? false);
+      final resolvedName = _resolveDetailIdentity(
+        extracted: name,
+        existing: seedBook?.name,
+        canRename: canRenameExistingIdentity,
+        isValid: _isValidBookName,
+      );
+      final resolvedAuthor = _resolveDetailIdentity(
+        extracted: author,
+        existing: seedBook?.author,
+        canRename: canRenameExistingIdentity,
+        isValid: _isValidAuthor,
+      );
 
       // 提取额外字段（如 resourceID），存入 variable 供 JS 规则使用
       final extraVariables = _decodeVariableMap(seedBook?.variable);
@@ -696,8 +712,8 @@ class BookInfoService {
         tocUrl: absoluteTocUrl.isNotEmpty ? absoluteTocUrl : bookUrl,
         origin: source.bookSourceUrl,
         originName: source.bookSourceName,
-        name: name.isNotEmpty ? name : '未知书名',
-        author: author.isNotEmpty ? author : '未知作者',
+        name: resolvedName.isNotEmpty ? resolvedName : '未知书名',
+        author: resolvedAuthor.isNotEmpty ? resolvedAuthor : '未知作者',
         coverUrl: absoluteCoverUrl.isNotEmpty ? absoluteCoverUrl : null,
         intro: intro.isNotEmpty ? intro : null,
         kind: kind.isNotEmpty ? kind : null,
@@ -715,6 +731,22 @@ class BookInfoService {
       LogHelper.bookInfoParseFailed(e, stackTrace);
       return null;
     }
+  }
+
+  static String _resolveDetailIdentity({
+    required String extracted,
+    required String? existing,
+    required bool canRename,
+    required bool Function(String?) isValid,
+  }) {
+    if (extracted.isNotEmpty &&
+        (existing == null ||
+            existing.trim().isEmpty ||
+            (canRename && isValid(extracted)))) {
+      return extracted;
+    }
+    if (existing != null && existing.trim().isNotEmpty) return existing;
+    return extracted;
   }
 
   /// 提取 ruleBookInfo 中的额外字段（非标准字段）
@@ -747,6 +779,7 @@ class BookInfoService {
         'wordCount',
         'lastChapter',
         'tocUrl',
+        'canReName',
         'tag',
         'canUpdate',
       };

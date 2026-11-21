@@ -1,21 +1,21 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T15:23:31.000000+08:00",
+    "updated": "2026-11-21T17:39:00.000000+08:00",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.116+212",
+      "version": "1.0.117+213",
       "date": "2026-11-21",
       "affectedIds": [
         "SRC-027",
-        "RULE-032"
+        "RULE-042"
       ],
-      "scope": "详情规则BookInfoRule.init：JSON导入/DAO读回、BookInfo详情消费者的非空CSS初始化，以及空白/缺省不变；不涵盖canReName、downloadUrls或未逐项验证的XPath/JSONPath/JS初始化语法。",
-      "fullSuite": "正常pre-push承担终态严格lib分析与全量；专项、隔离Release、提交/推送结果见build/task-tmp/source-state-20261121/，不预报未执行结果。",
-      "targetedValidation": "修复前生产链测试失败，修复后内存Drift DAO导入/回读+回环HTTP详情请求测试通过；详情初始化、表单与版本检查及相关既有回归通过。完整结果和严格分析见build/task-tmp/source-state-20261121/。"
+      "scope": "BookInfoRule.canReName字段JSON导入/DAO读回、搜索结果身份合并、详情刷新与表单编辑；SRC-027仍为partial，downloadUrls未完成。",
+      "fullSuite": "本地dart analyze --fatal-infos lib为0问题、flutter test为1965通过/22环境跳过；正常pre-push负责提交推送前的最终严格分析与全量门禁。隔离Release及Git终态见build/task-tmp/source-state-rename-20261121/。",
+      "targetedValidation": "9个详情/书源相关测试文件51项通过（含版本一致性）；严格lib分析、全量测试、底表1640行/291 manifest结构门禁、文本编码和git diff --check结果见本轮交付。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -39,8 +39,8 @@
     "warning": "有限声明/语法底表不是所有脚本组合全兼容证明；有回归证据仅指该行列明语义与用例。未运行Android设备差分。",
     "counts": {
       "partial": 391,
-      "verified": 43,
-      "missing": 831,
+      "verified": 44,
+      "missing": 830,
       "platform": 23,
       "unverified": 279,
       "wired": 73
@@ -147,6 +147,24 @@
           "URL-027"
         ],
         "fullSuite": "正常pre-push执行一次；终态见build/task-tmp/source-main-options-20261121/push-result.json。"
+      },
+      {
+        "version": "1.0.117+213",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "SRC-027",
+          "RULE-042"
+        ],
+        "fullSuite": "正常pre-push最终严格分析与全量测试通过；隔离构建及Git推送终态见build/task-tmp/source-state-20261121/。"
+      },
+      {
+        "version": "1.0.116+212",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "SRC-027",
+          "RULE-032"
+        ],
+        "fullSuite": "正常pre-push最终严格分析与全量测试通过；隔离构建及Git推送终态见build/task-tmp/source-state-20261121/。"
       }
     ]
   },
@@ -44395,23 +44413,28 @@
       "consumer": "lib/model/book_info.dart消费/保存；共享流程细节见对应RULE/URL/BASE项。",
       "windows": [
         "lib/data/entities/book_source.dart:46",
-        "lib/model/book_info.dart:82"
+        "lib/data/entities/rule/book_info_rule.dart:7",
+        "lib/model/book_info.dart:82",
+        "lib/model/book_info.dart:131-181",
+        "lib/providers/book_detail_provider.dart:215-222"
       ],
       "tests": [],
       "status": "partial",
-      "gap": "ruleBookInfo.init已接入并经导入/DAO读回和详情消费者回归；canReName/downloadUrls仍未闭环。",
+      "gap": "ruleBookInfo.init与canReName已通过真实消费者回归；文件型源downloadUrls仍未闭环。",
       "priority": "P1",
       "plan": "先补该消费入口的失败夹具，再最小补齐；不引入整套Android架构。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.116+212",
+        "version": "1.0.117+213",
         "references": [
-          "lib/model/book_info.dart:636-638",
+          "lib/model/book_info.dart:636-681",
+          "lib/providers/book_detail_provider.dart:215-222",
           "test/model/book_info_init_rule_test.dart:54-126",
-          "test/ui/source/rule_form_editor_test.dart:88-108"
+          "test/model/book_info_can_rename_rule_test.dart:1-241",
+          "test/ui/source/rule_form_editor_test.dart:160-175"
         ],
-        "result": "ruleBookInfo.init经JSON导入、内存DAO回读及真实BookInfo回环HTTP消费者验证；表单编辑保持其它字段。canReName与downloadUrls仍未闭环。"
+        "result": "init和canReName均经JSON导入、内存Drift DAO回读及真实详情消费者回归；canReName还覆盖书架详情刷新和有效值门禁。downloadUrls仍未闭环。"
       }
     },
     {
@@ -45439,18 +45462,36 @@
         "app/src/main/java/io/legado/app/data/entities/rule/BookInfoRule.kt:23",
         "app/src/main/java/io/legado/app/model/webBook/BookInfo.kt:34"
       ],
-      "consumer": "lib/model/book_info.dart实际提取/保存；仅定义或未消费已在gap标记。",
+      "consumer": "lib/model/book_info.dart在搜索结果合并与详情解析时消费，BookDetailProvider.refreshBookInfo以现有书名/作者重新请求。",
       "windows": [
-        "lib/data/entities/rule/book_info_rule.dart:7",
-        "lib/model/book_info.dart:624"
+        "lib/data/entities/rule/book_info_rule.dart:7-18",
+        "lib/model/book_info.dart:131-181",
+        "lib/model/book_info.dart:656-746",
+        "lib/providers/book_detail_provider.dart:215-222",
+        "lib/ui/source/rule_form_editor.dart:404-414"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "字段未在BookInfoRule建模；raw规则被当非标准扩展字段延后提取，未执行Android允许已有书名/作者被详情覆写的门禁，不能计作支持。",
+      "tests": [
+        "test/model/book_info_can_rename_rule_test.dart:1-241",
+        "test/ui/source/rule_form_editor_test.dart:160-175"
+      ],
+      "status": "verified",
+      "gap": "",
       "priority": "P1",
-      "plan": "先补该消费入口的失败夹具，再最小补齐；不引入整套Android架构。",
+      "plan": "保留字段显式非空作为覆写门禁；只有新书名/作者有效时才替换已有身份，SRC-027剩余downloadUrls单独评估。",
       "module": "source-url",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.117+213",
+        "references": [
+          "lib/model/book_info.dart:131-181",
+          "lib/model/book_info.dart:656-746",
+          "lib/providers/book_detail_provider.dart:215-222",
+          "lib/ui/source/rule_form_editor.dart:404-414",
+          "test/model/book_info_can_rename_rule_test.dart:1-241",
+          "test/ui/source/rule_form_editor_test.dart:160-175"
+        ],
+        "result": "经JSON导入/DAO读回和搜索结果、详情及刷新生产链验证：缺省/空白保留已有身份，非空值允许有效详情值覆写，空身份可补全，无效详情值不覆盖有效身份，调用方可禁用；规则字段不落入额外变量。"
+      }
     },
     {
       "id": "RULE-043",

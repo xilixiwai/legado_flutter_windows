@@ -404,6 +404,11 @@ const bookInfoRuleFields = [
   ),
   RuleFieldDef(key: 'name', label: '书名', hint: r'$.name'),
   RuleFieldDef(key: 'author', label: '作者', hint: r'$.author'),
+  RuleFieldDef(
+    key: 'canReName',
+    label: '允许详情覆写书名/作者',
+    hint: '填入任意非空值启用，留空时保留已有身份',
+  ),
   RuleFieldDef(key: 'coverUrl', label: '封面', hint: r'$.cover'),
   RuleFieldDef(key: 'intro', label: '简介', hint: r'$.intro', multiline: true),
   RuleFieldDef(key: 'kind', label: '分类', hint: r'$.category'),

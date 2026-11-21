@@ -27,16 +27,22 @@
 
 | 状态 | 条目 |
 | --- | ---: |
-| 有回归证据 | 43 |
+| 有回归证据 | 44 |
 | 静态已接入·待逐项验证 | 73 |
 | 部分实现 | 391 |
-| 未实现 | 831 |
+| 未实现 | 830 |
 | 需平台替代 | 23 |
 | 未验证 | 279 |
 
+## 213轮：详情书名与作者覆写门禁
+
+- `RULE-042`升级为有回归证据：书源规则 JSON 中 `canReName` 非空时允许有效详情名称/作者覆写已有搜索或书架身份；未配置/空白时保留已有身份。名称/作者缺失可补全，启用时无效详情结果仍不能覆盖有效旧值，调用方可禁用覆写。
+- 已验证 JSON 导入及 DAO 读回、真实详情 HTTP 解析、详情刷新、规则表单和规则字符串不进入额外变量。没有Android设备差分或真人GUI验收。
+- `SRC-027`仍为部分实现：`init` 与 `canReName` 已闭环，文件型源 `downloadUrls` 未完成；其它源状态/登录字段仍按其独立行排期。终态与验证见 `build/task-tmp/source-state-rename-20261121/`。
+
 ## 212轮：书籍详情规则初始化
 
-- `SRC-027` 保持部分实现：`ruleBookInfo.init` 已通过真实书源 JSON 导入、内存 Drift DAO 写入/读回和 `BookInfoService` 详情消费闭环；`canReName` 与 `downloadUrls` 仍未实现。
+- `SRC-027` 保持部分实现：`ruleBookInfo.init` 已通过真实书源 JSON 导入、内存 Drift DAO 写入/读回和 `BookInfoService` 详情消费闭环；当时 `canReName` 与 `downloadUrls` 尚未实现。
 - `RULE-032` 从未实现更新为部分实现。非空 CSS 规则先选出详情响应节点，再让名称、作者和目录链接规则作用于选中内容；空白/缺省 `init` 继续原页面解析。来源编辑表单可查看/编辑该字段。
 - 验证先以缺陷用例复现生产链失败，再修复后通过；回归还断言请求仅一次、源与书籍身份不变、相对目录 URL 仍使用详情地址基址。只证明当前 CSS 初始化样本；XPath/JSONPath/JS 初始化语法没有逐项验证，不把能力泛化为完整支持，也未运行Android设备差分或真人GUI验收。证据位于 `test/model/book_info_init_rule_test.dart`、`test/ui/source/rule_form_editor_test.dart` 与 `build/task-tmp/source-state-20261121/`。
 

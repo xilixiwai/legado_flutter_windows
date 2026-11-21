@@ -215,6 +215,7 @@ class BookDetailProvider extends ChangeNotifier {
       final newBook = await BookInfoService.getBookInfo(
         source: _source!,
         bookUrl: oldBook.bookUrl,
+        seedBook: _toSearchBook(oldBook),
         onSourceVariablesStored: _persistSourceVariables,
       );
 
@@ -325,6 +326,24 @@ class BookDetailProvider extends ChangeNotifier {
       variable: Value(book.variable),
       readConfig: Value(book.readConfig),
       syncTime: Value(book.syncTime),
+    );
+  }
+
+  SearchBook _toSearchBook(Book book) {
+    return SearchBook(
+      bookUrl: book.bookUrl,
+      origin: book.origin,
+      originName: book.originName,
+      name: book.name,
+      author: book.author,
+      kind: book.kind,
+      coverUrl: book.coverUrl,
+      intro: book.intro,
+      type: book.type,
+      latestChapterTitle: book.latestChapterTitle,
+      wordCount: book.wordCount,
+      originOrder: book.originOrder,
+      variable: book.variable,
     );
   }
 }

@@ -14,6 +14,7 @@ class BookInfoRule {
   final String? wordCount;
   final String? lastChapter;
   final String? tocUrl;
+  final String? canReName;
   final String? tag;
   final String? canUpdate;
 
@@ -27,6 +28,7 @@ class BookInfoRule {
     this.wordCount,
     this.lastChapter,
     this.tocUrl,
+    this.canReName,
     this.tag,
     this.canUpdate,
   });
@@ -56,6 +58,7 @@ class BookInfoRule {
     String? wordCount,
     String? lastChapter,
     String? tocUrl,
+    String? canReName,
     String? tag,
     String? canUpdate,
   }) {
@@ -69,6 +72,7 @@ class BookInfoRule {
       wordCount: wordCount ?? this.wordCount,
       lastChapter: lastChapter ?? this.lastChapter,
       tocUrl: tocUrl ?? this.tocUrl,
+      canReName: canReName ?? this.canReName,
       tag: tag ?? this.tag,
       canUpdate: canUpdate ?? this.canUpdate,
     );

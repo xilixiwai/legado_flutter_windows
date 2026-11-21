@@ -18,8 +18,8 @@
         "UIFMT-005"
       ],
       "scope": "动态loginUi首次生成与登录页初值持久化、最新状态合并；保留partial，不扩大到通用source自动初始化或动态回调。",
-      "targetedValidation": "8文件63项相关回归已通过；最终版本检查及源码门禁/构建见任务记录。",
-      "fullSuite": "正常pre-push承担最终lib严格分析及全量；当前未执行，不预报成功。"
+      "targetedValidation": "8文件63项相关回归通过；版本一致性测试通过，隔离Windows Release的EXE File/ProductVersion为1.0.120+216；详见build/task-tmp/source-login-ui-js-20261121。",
+      "fullSuite": "正常pre-push通过：dart analyze lib --fatal-infos与flutter test全量均通过，93秒；产品提交78179b83e577a7a7e35e0df54a68c17d1e4f7811已推送至origin/codex/liquid-optical-study。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [

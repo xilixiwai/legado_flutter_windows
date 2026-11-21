@@ -761,7 +761,7 @@ void dispose() {
 - **范围**：完成规则驱动订阅源 `RSS-008/010` 消费闭环：列表字段/分页/正文的 `AnalyzeRule` 在 `SourceJsLibrary` 中执行；列表与详情请求都按同一规范化 `sourceUrl` 使用 `SourceRateLimiter`。订阅源 JSON/Companion 保存 `jsLib` 和 `concurrentRate`，schema v17→v18为旧表幂等补列并保留旧行。
 - **技术边界**：这一消费链属于规则驱动订阅源；传统固定XML `RssService` 仍未执行共享库或规则请求上下文。`RSS-008/010`、`BASE-006`、`ENV-001`仍为partial。RSS Cookie、WebView DOM、剩余parser/request方言、Android设备差分、外网真实源和真人Windows验收仍待完成。
 - **验证**：v17→v18迁移专项通过，旧订阅记录字段保留且新增列为null；订阅解析/分页回环HTTP专项25项通过，含列表jsLib、正文jsLib、服务端列表→详情限流间隔断言；完整 `flutter test` 为 2006 通过、22 跳过、0 失败；版本测试通过；`dart analyze lib --fatal-infos` 0 issue；能力清单 1640 行/291 manifest 无结构错误；编码扫描 642 个文件通过；`git diff --check` 通过。两次隔离 `flutter build windows --release --no-pub` 尝试均长时间无输出，期间无可观察 Flutter/Dart/CMake 编译进程，已停止，未把旧版 1.0.120+216 产物当作本轮构建成功。
-- **Git/保护**：隔离树 `build/codex-liquid-study`，分支 `codex/liquid-optical-study`；主工作区 Liquid 挑战稿不纳入。空间只读门禁 4.386 GB、统计 0 错误，低于 5 GB 上限。逐文件显式暂存，仅纳入本阶段 1.0.123+219 与 1.0.124+220 交付文件；待提交并尝试推送。禁止触碰 BAT、dist、日常 Release 和真实数据库/缓存/偏好。
+- **Git/保护**：隔离树 `build/codex-liquid-study`，分支 `codex/liquid-optical-study`；主工作区 Liquid 挑战稿不纳入。空间只读门禁 4.386 GB、统计 0 错误，低于 5 GB 上限。24 个明确文件已提交为 `55cfcc7679d0022805a62d6e909ee0adecd3b059`（`接通规则驱动订阅源共享库与限流`）；正常 pre-push 严格分析和全量测试通过（110秒），服务器返回 `822dc5d..55cfcc7` 推送成功。提交后独立 `git ls-remote` 仍因 Git for Windows 信号管道 `Win32 error 5` 失败，本地跟踪状态显示分支同步。未触碰 BAT、dist、日常 Release 和真实数据库/缓存/偏好。
 
 ### 1.0.123+219 — 2026-11-21 — 补齐传统 RSS 源状态字段与 Feed 限流
 

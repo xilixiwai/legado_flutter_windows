@@ -405,6 +405,12 @@ const bookInfoRuleFields = [
   RuleFieldDef(key: 'name', label: '书名', hint: r'$.name'),
   RuleFieldDef(key: 'author', label: '作者', hint: r'$.author'),
   RuleFieldDef(
+    key: 'downloadUrls',
+    label: '文件下载链接',
+    hint: '文件型书源：可返回多个 URL',
+    multiline: true,
+  ),
+  RuleFieldDef(
     key: 'canReName',
     label: '允许详情覆写书名/作者',
     hint: '填入任意非空值启用，留空时保留已有身份',

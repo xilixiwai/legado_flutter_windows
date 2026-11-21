@@ -22,6 +22,7 @@ abstract final class AppIcons {
   static const IconData lock = LucideIcons.lock;
   static const IconData unlock = LucideIcons.lockOpen;
   static const IconData fileImport = LucideIcons.fileText;
+  static const IconData download = LucideIcons.download;
   static const IconData folderImport = LucideIcons.folderOpen;
   static const IconData webService = LucideIcons.hardDrive;
 

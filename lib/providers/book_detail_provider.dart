@@ -9,6 +9,7 @@ import '../data/entities/search_book.dart';
 import '../model/book_info.dart';
 import '../utils/logger.dart';
 import '../utils/source_variable_utils.dart';
+import '../utils/source_type_utils.dart';
 
 class BookDetailProvider extends ChangeNotifier {
   final AppDatabase _database;
@@ -79,6 +80,10 @@ class BookDetailProvider extends ChangeNotifier {
           _book = book;
         }
         await _checkIsInBookshelf();
+      } else if (source?.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
+        _book = null;
+        _isInBookshelf = false;
+        _errorMessage = '文件型书源没有返回下载链接，请检查详情规则';
       }
     } catch (e) {
       _errorMessage = '加载书籍信息失败: $e';
@@ -106,6 +111,10 @@ class BookDetailProvider extends ChangeNotifier {
       );
 
       _book = book;
+      if (book == null &&
+          source.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
+        _errorMessage = '文件型书源没有返回下载链接，请检查详情规则';
+      }
       await _checkIsInBookshelf();
     } catch (e) {
       _errorMessage = '加载书籍信息失败: $e';
@@ -157,6 +166,7 @@ class BookDetailProvider extends ChangeNotifier {
 
   Future<bool> addToBookshelf() async {
     if (_book == null) return false;
+    if (SourceTypeUtils.isWebFileBook(_book!)) return false;
 
     try {
       // 使用 insertOnConflictUpdate 处理重复的 bookUrl

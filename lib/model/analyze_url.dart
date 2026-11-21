@@ -350,6 +350,66 @@ class AnalyzeUrl {
     return _rateLimiter.withLimit(_requestResponseInner);
   }
 
+  /// Fetch the response as raw bytes for file-source downloads.
+  ///
+  /// Unlike [request], this path never decodes text, applies `bodyJs`, or turns
+  /// a `type` response into hex; it retains the source URL's method, headers,
+  /// retry and proxy settings and exposes status/redirect metadata to callers.
+  Future<Response<List<int>>?> requestByteResponse({
+    CancelToken? cancelToken,
+  }) async {
+    _responseUrl = null;
+    if (!UrlUtils.isHttpUrl(url)) {
+      LogHelper.warning('[AnalyzeUrl] 跳过非 HTTP 文件下载: $url');
+      return null;
+    }
+    return _rateLimiter.withLimit(
+      () => _requestByteResponseInner(cancelToken ?? CancelToken()),
+    );
+  }
+
+  Future<Response<List<int>>?> _requestByteResponseInner(
+    CancelToken cancelToken,
+  ) async {
+    final dio = DioHelper.create(proxy: proxy);
+    try {
+      for (var attempt = 0; attempt <= retry; attempt++) {
+        _responseUrl = null;
+        try {
+          final response = await dio.request<List<int>>(
+            url,
+            data: method == RequestMethod.POST ? body : null,
+            cancelToken: cancelToken,
+            onReceiveProgress: (received, total) {
+              // FilePicker's save API requires a buffered Uint8List. Bound
+              // downloads instead of letting a file source exhaust memory.
+              if (received > 128 * 1024 * 1024 || total > 128 * 1024 * 1024) {
+                cancelToken.cancel('文件超过 128 MiB 下载上限');
+              }
+            },
+            options: Options(
+              method: method.name,
+              headers: headers,
+              responseType: ResponseType.bytes,
+              receiveTimeout: const Duration(seconds: 30),
+              validateStatus: (_) => true,
+            ),
+          );
+          _responseUrl = DioHelper.responseUri(response).toString();
+          return response;
+        } catch (error) {
+          _responseUrl = null;
+          LogHelper.networkError(url, error);
+          if (cancelToken.isCancelled || attempt >= retry) rethrow;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+      }
+      return null;
+    } finally {
+      dio.close(force: true);
+    }
+  }
+
   Future<Response?> _requestResponseInner() async {
     final dio = DioHelper.create(proxy: proxy);
 

@@ -22,6 +22,8 @@ class SourceTypeUtils {
         source?.bookSourceType == bookSourceTypeImage;
   }
 
+  static bool isWebFileBook(Book book) => hasBookType(book, bookTypeWebFile);
+
   static bool isAudioBook(Book book, BookSource? source) {
     return hasBookType(book, bookTypeAudio) ||
         source?.bookSourceType == bookSourceTypeAudio;

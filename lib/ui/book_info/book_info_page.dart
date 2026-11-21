@@ -1,6 +1,8 @@
 import 'dart:io';
 import '../theme/optical_business.dart';
 
+import 'package:file_picker/file_picker.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
@@ -20,6 +22,7 @@ import '../../utils/source_type_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../../model/local_book/txt_parser.dart';
 import '../../model/temp_progress_manager.dart';
+import '../../model/web_file_download_service.dart';
 import '../reader/read_page.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/video_player_page.dart';
@@ -61,6 +64,14 @@ class _BookInfoPageState extends State<_BookInfoBody> {
   Book? _dbBook; // 从数据库读取的书籍（包含阅读进度）
   _LocalBookStats? _localBookStats;
   String? _loadingLocalStatsBookUrl;
+  bool _isDownloadingWebFile = false;
+  CancelToken? _downloadCancelToken;
+
+  @override
+  void dispose() {
+    _downloadCancelToken?.cancel('已离开书籍详情');
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -161,11 +172,12 @@ class _BookInfoPageState extends State<_BookInfoBody> {
       LogHelper.warning('[目录预加载] !mounted, 跳过');
       return;
     }
-    final book = _dbBook ?? context.read<BookDetailProvider>().book;
+    final book = context.read<BookDetailProvider>().book ?? _dbBook;
     if (book == null) {
       LogHelper.warning('[目录预加载] book==null, 跳过');
       return;
     }
+    if (SourceTypeUtils.isWebFileBook(book)) return;
 
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
@@ -430,6 +442,10 @@ class _BookInfoPageState extends State<_BookInfoBody> {
     if (book == null || !mounted) return;
 
     final source = widget.source ?? context.read<BookDetailProvider>().source;
+    if (SourceTypeUtils.isWebFileBook(book) ||
+        source?.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
+      return;
+    }
     if (source == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -539,6 +555,12 @@ class _BookInfoPageState extends State<_BookInfoBody> {
       await context.read<BookDetailProvider>().loadBookInfo(
         searchBook: searchBook,
         source: widget.source,
+      );
+    } else if (widget.bookUrl != null &&
+        widget.source?.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
+      await context.read<BookDetailProvider>().loadBookInfoFromUrl(
+        bookUrl: widget.bookUrl!,
+        source: widget.source!,
       );
     }
   }
@@ -656,22 +678,24 @@ class _BookInfoPageState extends State<_BookInfoBody> {
                     dense: true,
                   ),
                 ),
-                const PopupMenuItem(
-                  value: 'refresh_toc',
-                  child: ListTile(
-                    leading: Icon(AppIcons.chapters),
-                    title: Text('刷新章节目录'),
-                    dense: true,
+                if (!SourceTypeUtils.isWebFileBook(book))
+                  const PopupMenuItem(
+                    value: 'refresh_toc',
+                    child: ListTile(
+                      leading: Icon(AppIcons.chapters),
+                      title: Text('刷新章节目录'),
+                      dense: true,
+                    ),
                   ),
-                ),
-                const PopupMenuItem(
-                  value: 'refresh_all',
-                  child: ListTile(
-                    leading: Icon(AppIcons.refresh),
-                    title: Text('全部刷新'),
-                    dense: true,
+                if (!SourceTypeUtils.isWebFileBook(book))
+                  const PopupMenuItem(
+                    value: 'refresh_all',
+                    child: ListTile(
+                      leading: Icon(AppIcons.refresh),
+                      title: Text('全部刷新'),
+                      dense: true,
+                    ),
                   ),
-                ),
               ],
             ),
           ],
@@ -930,6 +954,40 @@ class _BookInfoPageState extends State<_BookInfoBody> {
     AppLayoutTokens layout,
   ) {
     final source = widget.source ?? provider.source;
+    if (SourceTypeUtils.isWebFileBook(book)) {
+      final count = book.downloadUrls?.length ?? 0;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: layout.pagePadding),
+        child: SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _isDownloadingWebFile
+                ? null
+                : () => _showWebFileDownloadOptions(
+                    book,
+                    provider.source ?? source,
+                  ),
+            icon: _isDownloadingWebFile
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(AppIcons.download),
+            label: Text(
+              _isDownloadingWebFile
+                  ? '正在下载'
+                  : count == 0
+                  ? '没有可用下载链接'
+                  : '选择文件下载（$count）',
+              overflow: TextOverflow.ellipsis,
+            ),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          ),
+        ),
+      );
+    }
     final canLoadToc =
         book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
     return Padding(
@@ -996,6 +1054,119 @@ class _BookInfoPageState extends State<_BookInfoBody> {
         ],
       ),
     );
+  }
+
+  Future<void> _showWebFileDownloadOptions(
+    Book book,
+    BookSource? source,
+  ) async {
+    final urls = book.downloadUrls ?? const <String>[];
+    if (source == null) {
+      _showWebFileMessage('找不到书源，无法下载');
+      return;
+    }
+    if (urls.isEmpty) {
+      _showWebFileMessage('书源没有返回可用的文件下载链接');
+      return;
+    }
+
+    final selectedUrl = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('选择下载文件'),
+        content: SizedBox(
+          width: 440,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: urls.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final url = urls[index];
+              return ListTile(
+                leading: const Icon(AppIcons.file),
+                title: Text(
+                  WebFileDownloadService.candidateLabel(url, book),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => Navigator.pop(dialogContext, url),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (selectedUrl == null || !mounted) return;
+    await _downloadWebFile(book: book, source: source, url: selectedUrl);
+  }
+
+  Future<void> _downloadWebFile({
+    required Book book,
+    required BookSource source,
+    required String url,
+  }) async {
+    setState(() => _isDownloadingWebFile = true);
+    final token = CancelToken();
+    _downloadCancelToken = token;
+    try {
+      final downloaded = await const WebFileDownloadService().download(
+        url: url,
+        book: book,
+        source: source,
+        cancelToken: token,
+      );
+      if (!mounted || token.isCancelled) return;
+      final savedUri = await FilePicker.saveFile(
+        dialogTitle: '保存书源文件',
+        fileName: downloaded.fileName,
+        bytes: downloaded.bytes,
+        mimeType: downloaded.contentType ?? 'application/octet-stream',
+        type: FileType.any,
+      );
+      if (savedUri == null || !mounted) return;
+
+      if (WebFileDownloadService.isImportableBookFile(downloaded.fileName)) {
+        if (!WebFileDownloadService.isImportableBookFile(
+          savedUri.toFilePath(),
+        )) {
+          _showWebFileMessage('文件已保存；文件名需使用 .txt 或 .epub 后缀才能导入书架');
+          return;
+        }
+        final imported = await context.read<BookshelfProvider>().importFromFile(
+          File(savedUri.toFilePath()),
+        );
+        if (imported == null) {
+          _showWebFileMessage('文件已保存，但未能导入本地书架');
+        } else {
+          _showWebFileMessage('下载完成，已加入本地书架');
+        }
+      } else {
+        _showWebFileMessage('文件已保存：${downloaded.fileName}');
+      }
+    } catch (error) {
+      if (mounted) _showWebFileMessage('下载失败：$error');
+    } finally {
+      if (identical(_downloadCancelToken, token)) _downloadCancelToken = null;
+      if (mounted) setState(() => _isDownloadingWebFile = false);
+    }
+  }
+
+  void _showWebFileMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildBookIntro(Book book, AppLayoutTokens layout) {

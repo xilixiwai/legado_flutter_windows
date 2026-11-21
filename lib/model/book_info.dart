@@ -12,6 +12,7 @@ import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
 import '../utils/source_request_headers.dart';
+import '../utils/source_type_utils.dart';
 import 'analyze_url.dart';
 import 'source_rate_limiter.dart';
 
@@ -177,6 +178,12 @@ class BookInfoService {
       return mergedBook;
     }
 
+    // A file source without a download link is unusable; don't expose it as a
+    // normal empty-catalog book after detail parsing fails.
+    if (source.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
+      return null;
+    }
+
     // 如果获取详情失败，使用搜索结果构造 Book
     LogHelper.bookInfoFallbackToSearchBook(searchBook.name);
     return Book(
@@ -263,6 +270,8 @@ class BookInfoService {
       variable: detailBook.variable,
       readConfig: detailBook.readConfig,
       syncTime: detailBook.syncTime,
+      type: detailBook.type,
+      downloadUrls: detailBook.downloadUrls,
     );
   }
 
@@ -658,7 +667,22 @@ class BookInfoService {
         bookInfoRule.lastChapter,
         'lastChapter',
       );
-      final tocUrl = _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
+      final isWebFile =
+          source.bookSourceType == SourceTypeUtils.bookSourceTypeFile;
+      final tocUrl = isWebFile
+          ? ''
+          : _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
+      final downloadUrls = isWebFile
+          ? rule
+                .getStringList(bookInfoRule.downloadUrls)
+                .map((value) => UrlUtils.absolute(value, linkBaseUrl).trim())
+                .where((value) => value.isNotEmpty)
+                .toSet()
+                .toList()
+          : const <String>[];
+      if (isWebFile && downloadUrls.isEmpty) {
+        throw StateError('文件型书源未解析到任何下载链接');
+      }
       final canRenameExistingIdentity =
           canReName && (bookInfoRule.canReName?.trim().isNotEmpty ?? false);
       final resolvedName = _resolveDetailIdentity(
@@ -709,7 +733,11 @@ class BookInfoService {
 
       final book = Book(
         bookUrl: bookUrl,
-        tocUrl: absoluteTocUrl.isNotEmpty ? absoluteTocUrl : bookUrl,
+        tocUrl: isWebFile
+            ? ''
+            : absoluteTocUrl.isNotEmpty
+            ? absoluteTocUrl
+            : bookUrl,
         origin: source.bookSourceUrl,
         originName: source.bookSourceName,
         name: resolvedName.isNotEmpty ? resolvedName : '未知书名',
@@ -720,6 +748,10 @@ class BookInfoService {
         wordCount: wordCount.isNotEmpty ? wordCount : null,
         latestChapterTitle: lastChapter.isNotEmpty ? lastChapter : null,
         variable: variableStr,
+        type: isWebFile
+            ? SourceTypeUtils.bookTypeText | SourceTypeUtils.bookTypeWebFile
+            : 0,
+        downloadUrls: isWebFile ? downloadUrls : null,
       );
 
       LogHelper.bookInfoParseSuccess(book.name);
@@ -780,6 +812,7 @@ class BookInfoService {
         'lastChapter',
         'tocUrl',
         'canReName',
+        'downloadUrls',
         'tag',
         'canUpdate',
       };

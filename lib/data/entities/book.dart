@@ -68,6 +68,10 @@ class Book implements BaseBook {
   @override
   final int syncTime;
 
+  /// Detail-session only file links for a web-file source; never stored in DB.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  final List<String>? downloadUrls;
+
   const Book({
     required this.bookUrl,
     this.tocUrl = '',
@@ -100,6 +104,7 @@ class Book implements BaseBook {
     this.variable,
     this.readConfig,
     this.syncTime = 0,
+    this.downloadUrls,
   });
 
   factory Book.fromJson(Map<String, dynamic> json) => _$BookFromJson(json);
@@ -138,6 +143,7 @@ class Book implements BaseBook {
     String? variable,
     String? readConfig,
     int? syncTime,
+    List<String>? downloadUrls,
   }) {
     return Book(
       bookUrl: bookUrl ?? this.bookUrl,
@@ -171,6 +177,7 @@ class Book implements BaseBook {
       variable: variable ?? this.variable,
       readConfig: readConfig ?? this.readConfig,
       syncTime: syncTime ?? this.syncTime,
+      downloadUrls: downloadUrls ?? this.downloadUrls,
     );
   }
 

@@ -17,6 +17,7 @@ BookInfoRule _$BookInfoRuleFromJson(Map<String, dynamic> json) => BookInfoRule(
   lastChapter: json['lastChapter'] as String?,
   tocUrl: json['tocUrl'] as String?,
   canReName: json['canReName'] as String?,
+  downloadUrls: json['downloadUrls'] as String?,
   tag: json['tag'] as String?,
   canUpdate: json['canUpdate'] as String?,
 );
@@ -33,6 +34,7 @@ Map<String, dynamic> _$BookInfoRuleToJson(BookInfoRule instance) =>
       'lastChapter': instance.lastChapter,
       'tocUrl': instance.tocUrl,
       'canReName': instance.canReName,
+      'downloadUrls': instance.downloadUrls,
       'tag': instance.tag,
       'canUpdate': instance.canUpdate,
     };

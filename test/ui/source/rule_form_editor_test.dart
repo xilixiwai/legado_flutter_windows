@@ -166,7 +166,13 @@ void main() {
     );
     expect(
       _fieldKeys(bookInfoRuleFields),
-      containsAll(<String>['init', 'canReName', 'tag', 'canUpdate']),
+      containsAll(<String>[
+        'init',
+        'canReName',
+        'downloadUrls',
+        'tag',
+        'canUpdate',
+      ]),
     );
     expect(
       _fieldKeys(tocRuleFields),

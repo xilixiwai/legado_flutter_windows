@@ -15,6 +15,7 @@ class BookInfoRule {
   final String? lastChapter;
   final String? tocUrl;
   final String? canReName;
+  final String? downloadUrls;
   final String? tag;
   final String? canUpdate;
 
@@ -29,6 +30,7 @@ class BookInfoRule {
     this.lastChapter,
     this.tocUrl,
     this.canReName,
+    this.downloadUrls,
     this.tag,
     this.canUpdate,
   });
@@ -59,6 +61,7 @@ class BookInfoRule {
     String? lastChapter,
     String? tocUrl,
     String? canReName,
+    String? downloadUrls,
     String? tag,
     String? canUpdate,
   }) {
@@ -73,6 +76,7 @@ class BookInfoRule {
       lastChapter: lastChapter ?? this.lastChapter,
       tocUrl: tocUrl ?? this.tocUrl,
       canReName: canReName ?? this.canReName,
+      downloadUrls: downloadUrls ?? this.downloadUrls,
       tag: tag ?? this.tag,
       canUpdate: canUpdate ?? this.canUpdate,
     );

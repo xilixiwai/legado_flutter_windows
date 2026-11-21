@@ -21,9 +21,9 @@
 
 ## 进行中
 
-**静态书源登录表单（2026-11-21，1.0.119+215，专项/隔离构建完成，待Git门禁交付）**：本组 `SRC-014/BASE-018/UIFMT-002~005`：静态loginUi的default、toggle/select/chars、选择action、表单空值/空格保存恢复及受限可滚动面板；无chars安全禁用、旧选择可见。动态JS loginUi、viewName/style、完整source方法桥仍未完成，不能扩大结论。Windows外网/真人GUI及Android设备差分未做。日志和保护证据见 `build/task-tmp/source-login-ui-20261121/`；不得同步日常206包。
+**静态书源登录表单（2026-11-21，1.0.119+215，源码/构建/Git交付完成）**：本组 `SRC-014/BASE-018/UIFMT-002~005`：静态loginUi的default、toggle/select/chars、选择action、表单空值/空格保存恢复及受限可滚动面板；无chars安全禁用、旧选择可见。动态JS loginUi、viewName/style、完整source方法桥仍未完成，不能扩大结论。Windows外网/真人GUI及Android设备差分未做。日志和保护证据见 `build/task-tmp/source-login-ui-20261121/`；不得同步日常206包。
 
-**后续阶段清单（当前排期，不表示已实现）**：①继续其它源状态/登录消费者：动态JS loginUi、source共享状态/基类方法、cookie jar缺省及RSS jsLib等，以能力底表实际缺口排序；②剩余parser方言与请求边界，包括字段/URL模板及库初始化HTTP、RSS、POST+WebView/XML响应等；③有真实规则需求时补Windows WebView宿主桥，明确平台替代；④按样本评估扩展API与综合回归。文件下载剩余边界按真实样本另立子组。Windows原生保存/登录窗口、外网源、Android设备差分及真人GUI验收仍待进行，自动化组件测试不替代。当前静态表单本批完成后停止，不自动混入下一子组。
+**后续阶段清单（当前排期，不表示已实现）**：①继续其它源状态/登录消费者：动态JS loginUi、source共享状态/基类方法、cookie jar缺省及RSS jsLib等，以能力底表实际缺口排序；②剩余parser方言与请求边界，包括字段/URL模板及库初始化HTTP、RSS、POST+WebView/XML响应等；③有真实规则需求时补Windows WebView宿主桥，明确平台替代；④按样本评估扩展API与综合回归。文件下载剩余边界按真实样本另立子组。Windows原生保存/登录窗口、外网源、Android设备差分及真人GUI验收仍待进行，自动化组件测试不替代。本批已完成；下一子组优先动态JS loginUi与source状态方法，不自动混入当前交付。
 
 **普通搜索/发现主请求选项消费（2026-11-21，1.0.115+211源码与Git交付完成）**：
 - 目标/收益：修复URL解析器认识HEAD/type/proxy及POST编码，但WebBook实际主请求遗漏消费的问题；本批精确`URL-001/004/007/022/027`，不称全部请求/响应完成。
@@ -754,7 +754,7 @@ void dispose() {
 - **源码/台账**：严格记录静态闭环；`SRC-014/BASE-018/UIFMT-002~005`全保持partial，UIFMT-004/005从missing转partial；不宣称dynamic loginUi、viewName/style、通用source对象绑定或Android设备差分。1640行/291 manifest底表结构检查0错误，12个文本文件编码扫描与git diff --check通过；产品lib及新增测试严格分析均0问题。
 - **构建**：正常lib/main.dart入口隔离Windows Release成功（命令58.20秒），EXE FileVersion/ProductVersion均1.0.119+215，EXE SHA256 `309bcd23e41a2c4087caf16609bafbc4d8f56967973916a17b07591061888e13`，app.so SHA256 `575419c6211d801ec0ccefd8844ec347bac20e6424debd45e3276523b0c8ba54`；日常BAT仍206，未同步。没有原生GUI、外网登录或Android设备差分，组件通过不替代这些验收。
 - **保护/成本**：开工2815条主区源码与运行/偏好文件哈希及完整Git状态记录于任务目录；隔离构建后2815条全部一致，主区HEAD/status不变。开工空间4,385,103,464 B，构建后4,339,008,504 B，0统计错误、低于5GB；自然缓存伸缩不记为主动清理。截图0，不创建Bundle/仓库副本、不复制实书、不操作真人窗口；复用原登录runner和现有控件，避免引入另一套JS执行器。未计时调查/设计/编码写未知，命令实耗见JSON，不用会话墙钟推估。
-- **Git终态**：待显式白名单中文提交、正常pre-push严格lib分析+全量测试、隔离Release和普通推送后回写commit/ref、空间及保护复核。未观察到最终退出码前不称交付完成。
+- **Git终态**：12文件显式白名单产品提交 `1ec12690f57d4dbfe89f62622485fc4b935300bd`（补齐静态书源登录表单选项与保存恢复）已正常推送，实时远端ref一致；pre-push严格lib分析及全量测试通过，门禁90秒、推送命令92.46秒。最终2815条保护文件、主区HEAD与完整Git状态不变；全量后空间4,381,245,472 B，较开工减少3,857,992 B，0统计错误且低于5GB。日志 `push.log/push-result.json/protection-final.json/space-final.json`。仅本条终态Markdown后续回写按纯文档规则核实待推范围，复用刚通过的产品门禁，不重复全量。
 - **未完成安排**：动态JS loginUi、source共享状态/基类方法、cookie jar缺省与RSS状态/字段继续排查；其后剩余parser/HTTP入口、必要WebView桥、扩展API依具体规则收敛。真人Windows及Android设备差分独立待验收。
 
 ### 1.0.118+214 — 2026-11-21 — 文件型书源下载与本地导入

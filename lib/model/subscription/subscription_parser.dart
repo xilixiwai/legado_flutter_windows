@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
@@ -9,6 +10,7 @@ import '../../analyzer/analyze_url.dart';
 import '../../analyzer/source_js_library.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_header_resolver.dart';
+import '../../utils/source_cookie_store.dart';
 import '../../utils/source_login_header_store.dart';
 import '../../utils/source_request_headers.dart';
 import '../../utils/url_utils.dart';
@@ -191,33 +193,31 @@ class SubscriptionParser {
     String? articleSourceUrl,
     String? pageTemplateUrl,
   }) async {
+    final sourceKey = _sourceKey(sourceUrl, sourceRule);
+    if (!SourceJsLibrary.isActiveFor(sourceKey, sourceRule?.jsLib)) {
+      return SourceJsLibrary.run(
+        sourceKey: sourceKey,
+        jsLib: sourceRule?.jsLib,
+        action: () => fetchArticlesPage(
+          sourceUrl: sourceUrl,
+          header: header,
+          sourceRule: sourceRule,
+          page: page,
+          articleSourceUrl: articleSourceUrl,
+          pageTemplateUrl: pageTemplateUrl,
+        ),
+      );
+    }
     final requestUrl = resolveRequestUrl(sourceUrl, page: page);
     LogHelper.info('[订阅源] 抓取内容: $requestUrl');
 
     try {
-      final requestConfig = requestConfigFor(
-        sourceUrl: requestUrl,
+      final response = await _fetchResponse(
+        requestUrl,
+        sourceKey: sourceKey,
+        source: sourceRule,
         header: header ?? sourceRule?.header,
-        enabledCookieJar: sourceRule?.enabledCookieJar == true,
       );
-      final dio = requestConfig.proxy == null
-          ? DioHelper.create()
-          : DioHelper.create(proxy: requestConfig.proxy);
-      final sourceKey = _sourceKey(sourceUrl, sourceRule);
-      final response =
-          await SourceRateLimiter(
-            sourceKey: sourceKey,
-            concurrentRate: sourceRule?.concurrentRate,
-          ).withLimit(
-            () => dio.get(
-              requestUrl,
-              options: Options(
-                headers: requestConfig.headers,
-                receiveTimeout: const Duration(seconds: 30),
-                responseType: ResponseType.plain,
-              ),
-            ),
-          );
 
       var content = response.data?.toString();
       if (content == null || content.isEmpty) {
@@ -287,30 +287,22 @@ class SubscriptionParser {
     required String articleUrl,
     required SubscriptionSource source,
   }) async {
-    LogHelper.info('[订阅源] 抓取文章正文: $articleUrl');
-    final requestConfig = requestConfigFor(
-      sourceUrl: articleUrl,
-      header: source.header,
-      enabledCookieJar: source.enabledCookieJar,
-    );
-    final dio = requestConfig.proxy == null
-        ? DioHelper.create()
-        : DioHelper.create(proxy: requestConfig.proxy);
     final sourceKey = _sourceKey(source.sourceUrl, source);
-    final response =
-        await SourceRateLimiter(
-          sourceKey: sourceKey,
-          concurrentRate: source.concurrentRate,
-        ).withLimit(
-          () => dio.get(
-            articleUrl,
-            options: Options(
-              headers: requestConfig.headers,
-              receiveTimeout: const Duration(seconds: 30),
-              responseType: ResponseType.plain,
-            ),
-          ),
-        );
+    if (!SourceJsLibrary.isActiveFor(sourceKey, source.jsLib)) {
+      return SourceJsLibrary.run(
+        sourceKey: sourceKey,
+        jsLib: source.jsLib,
+        action: () =>
+            fetchArticleContent(articleUrl: articleUrl, source: source),
+      );
+    }
+    LogHelper.info('[订阅源] 抓取文章正文: $articleUrl');
+    final response = await _fetchResponse(
+      articleUrl,
+      sourceKey: sourceKey,
+      source: source,
+      header: source.header,
+    );
     var content = response.data?.toString() ?? '';
     if (content.trim().isEmpty) return '';
 
@@ -330,6 +322,42 @@ class SubscriptionParser {
         return analyzer.getString(rule).trim();
       },
     );
+  }
+
+  // Called inside the source library binding, before field parsing. A fresh
+  // client owns each request and is closed even for an HTTP error.
+  static Future<Response<String>> _fetchResponse(
+    String url, {
+    required String sourceKey,
+    required SubscriptionSource? source,
+    required String? header,
+  }) async {
+    final enabledCookieJar = source?.enabledCookieJar == true;
+    final config = requestConfigFor(
+      sourceUrl: url,
+      header: header,
+      enabledCookieJar: enabledCookieJar,
+      sourceInfo: source?.toJson() ?? {'sourceUrl': sourceKey},
+    );
+    final dio = DioHelper.create(proxy: config.proxy);
+    try {
+      return await SourceRateLimiter(
+        sourceKey: sourceKey,
+        concurrentRate: source?.concurrentRate,
+      ).withLimit(
+        () => dio.get<String>(
+          url,
+          options: Options(
+            headers: config.headers,
+            extra: {'enabledCookieJar': enabledCookieJar},
+            receiveTimeout: const Duration(seconds: 30),
+            responseType: ResponseType.plain,
+          ),
+        ),
+      );
+    } finally {
+      dio.close(force: true);
+    }
   }
 
   static String _sourceKey(
@@ -515,6 +543,9 @@ class SubscriptionParser {
   static Map<String, String> _sourceRuleContext(SubscriptionSource source) => {
     'sourceUrl': source.sourceUrl,
     'sourceName': source.sourceName,
+    'sourceGroup': source.sourceGroup ?? '',
+    'jsLib': source.jsLib ?? '',
+    'concurrentRate': source.concurrentRate ?? '',
     'header': source.header ?? '',
     'variable': source.variable ?? '',
     'articleContentRule': source.articleContentRule ?? '',
@@ -1041,17 +1072,35 @@ class SubscriptionParser {
     required String sourceUrl,
     String? header,
     bool enabledCookieJar = false,
+    Map<String, dynamic> sourceInfo = const {},
   }) {
-    final headers = SourceHeaderResolver.parse(header, baseUrl: sourceUrl);
-    headers.addAll(SourceLoginHeaderStore.headersForUrl(sourceUrl));
+    final headers =
+        LinkedHashMap<String, dynamic>(
+          equals: (a, b) => a.toLowerCase() == b.toLowerCase(),
+          hashCode: (key) => key.toLowerCase().hashCode,
+        )..addAll(
+          SourceHeaderResolver.parse(
+            header,
+            baseUrl: sourceUrl,
+            variables: {'source': sourceInfo},
+          ),
+        );
+    // Explicit source headers win, including an explicitly supplied Cookie.
+    // Keep other login headers when disabling automatic cookies.
+    for (final entry in SourceLoginHeaderStore.headersForUrl(
+      sourceUrl,
+    ).entries) {
+      if (!enabledCookieJar && entry.key.toLowerCase() == 'cookie') continue;
+      headers.putIfAbsent(entry.key, () => entry.value);
+    }
+    if (enabledCookieJar && !headers.containsKey('Cookie')) {
+      final cookie = SourceCookieStore.cookieForUrl(sourceUrl);
+      if (cookie != null && cookie.isNotEmpty) headers['Cookie'] = cookie;
+    }
     SourceRequestHeaders.applyDefaults(headers);
     final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
     return SubscriptionRequestConfig(
-      headers: SourceRequestHeaders.withCookie(
-        headers: headers,
-        url: sourceUrl,
-        enabledCookieJar: enabledCookieJar,
-      ),
+      headers: SourceRequestHeaders.withoutMetadata(headers),
       proxy: proxy,
     );
   }

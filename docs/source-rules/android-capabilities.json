@@ -7,7 +7,7 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.130+226",
+      "version": "1.0.131+227",
       "date": "2026-11-23",
       "affectedIds": [
         "RSS-008",
@@ -18,9 +18,9 @@
         "BASE-012",
         "ENV-001"
       ],
-      "scope": "传统RSS共享库与JSON/JS/模板请求头字段上下文；XML入库、Cookie/登录/限流回归；不含字段规则、source方法、URL方言及详情分页。",
-      "targetedValidation": "9项新增行为红测均失败，修后10文件84项通过。测试导入冲突和放行/到达计时断言分别修正并留证。",
-      "fullSuite": "最终正常pre-push完整测试、严格分析、隔离Release和Git结果见WORK_LOG与build/task-tmp/rss-context-226-20261123/。"
+      "scope": "规则订阅请求前共享库/source字段、列表/分页/正文Cookie门控与客户端关闭；按用户要求同步日常程序。",
+      "targetedValidation": "8项新增红测均失败，修后10文件56项通过，严格lib及两测试分析0问题。",
+      "fullSuite": "日常同步前独立全量及最终pre-push、Release和日常启动/迁移核验见WORK_LOG与build/task-tmp/subscription-context-227-20261123/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -242,6 +242,22 @@
         "scope": "标准JSON @put参数边界、阶段/备选求值与JS文本隔离，搜索/发现/下载实际消费；不扩宽松JSON/持久scope/RSS。",
         "targetedValidation": "修正的49项核心夹具在3db509a修前9通过/40失败；修后9文件217项通过。新增JS注释/正则护栏及版本检查在绿测中覆盖。",
         "fullSuite": "严格lib与改动测试分析0问题。最终全量由正常pre-push承担，隔离Release与Git终态见WORK_LOG及build/task-tmp/put-boundary-225-20261123/，不以专项预报未执行检查。"
+      },
+      {
+        "version": "1.0.130+226",
+        "date": "2026-11-23",
+        "affectedIds": [
+          "RSS-008",
+          "RSS-009",
+          "RSS-010",
+          "RSS-011",
+          "BASE-006",
+          "BASE-012",
+          "ENV-001"
+        ],
+        "scope": "传统RSS共享库与JSON/JS/模板请求头字段上下文；XML入库、Cookie/登录/限流回归；不含字段规则、source方法、URL方言及详情分页。",
+        "targetedValidation": "9项新增行为红测均失败，修后10文件84项通过。测试导入冲突和放行/到达计时断言分别修正并留证。",
+        "fullSuite": "最终正常pre-push完整测试、严格分析、隔离Release和Git结果见WORK_LOG与build/task-tmp/rss-context-226-20261123/。"
       }
     ]
   },
@@ -46789,39 +46805,47 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:32"
       ],
-      "consumer": "RSS页面刷新 → RssProvider.refreshArticles → RssService.fetchFeed → HTTP → XML文章入库；规则驱动订阅为独立消费者。",
+      "consumer": "SubscriptionProvider.refreshSource/loadMore/loadArticleContent → SubscriptionParser请求前共享库/header → HTTP → 规则解析/入库；传统RSS请求头已由226接通。",
       "windows": [
         "lib/data/database/tables/rss_sources_table.dart:15",
         "lib/data/entities/rss_source.dart:26",
         "lib/data/database/app_database.dart:304",
         "lib/model/rss_service.dart:31",
         "lib/providers/rss_provider.dart:136",
-        "lib/utils/source_header_resolver.dart:12"
+        "lib/utils/source_header_resolver.dart:12",
+        "lib/model/subscription/subscription_parser.dart:196",
+        "lib/model/subscription/subscription_parser.dart:286",
+        "lib/model/subscription/subscription_parser.dart:329",
+        "lib/model/subscription/subscription_parser.dart:1071"
       ],
       "tests": [
         "test/model/rss_source_test.dart:5-18",
         "test/dao/rss_source_migration_test.dart:10-46",
         "test/providers/rss_request_context_test.dart:19",
         "test/providers/rss_provider_test.dart:12",
-        "test/model/rss_service_test.dart:8"
+        "test/model/rss_service_test.dart:8",
+        "test/model/subscription_request_context_test.dart:21",
+        "test/model/subscription_android_next_page_test.dart:15",
+        "test/model/subscription_parser_test.dart:22"
       ],
       "status": "partial",
-      "gap": "传统RSS刷新已在请求头求值前准备jsLib，支持内嵌/有序远程库、按源隔离、复用、编辑失效及失败重试，Provider传递当前源字段/variable。固定XML仍无AnalyzeRule字段规则；详情外部浏览器打开，传统分页/正文规则和完整source方法桥未接。规则驱动订阅的字段/分页/正文已有库，其请求前header仍未进入库上下文。",
+      "gap": "传统RSS请求头226已接；227规则驱动订阅在列表/分页/正文请求前准备库，header和字段解析共用同源库，读取当前数据库source字段/variable。有序远程库、编辑变量、并发源隔离、失败阻断重试与Provider入库/正文缓存已验。传统XML字段AnalyzeRule/详情/分页及完整source方法仍未统一。",
       "priority": "P1",
-      "plan": "保持partial；下一批先补规则驱动订阅请求前共享库/source上下文，验证分页和正文消费者。传统固定XML的字段规则、完整source方法及详情/分页另按实际入口补齐。",
+      "plan": "保持partial；下一批聚焦传统XML字段/详情/分页实际消费者设计，URL选项/header内HTTP及WebView由真实阻断样本确定优先级。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.130+226",
+        "version": "1.0.131+227",
         "references": [
-          "lib/model/rss_service.dart:31",
-          "lib/providers/rss_provider.dart:136",
-          "lib/utils/source_header_resolver.dart:12",
-          "test/providers/rss_request_context_test.dart:19",
-          "test/providers/rss_provider_test.dart:12",
-          "test/model/rss_service_test.dart:8"
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ],
-        "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
+        "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
       },
       "baselineEvidence": {
         "windows": [
@@ -46851,6 +46875,18 @@
             "test/model/subscription_android_next_page_test.dart:46-89"
           ],
           "note": "传统RssSource的jsLib字段已持久化、JSON往返并覆盖v16到v17迁移；规则驱动订阅源列表字段、分页和正文在SourceJsLibrary上下文执行并有回环HTTP回归。固定XML解析入口尚未执行该库，故仍为partial。"
+        },
+        {
+          "version": "1.0.130+226",
+          "references": [
+            "lib/model/rss_service.dart:31",
+            "lib/providers/rss_provider.dart:136",
+            "lib/utils/source_header_resolver.dart:12",
+            "test/providers/rss_request_context_test.dart:19",
+            "test/providers/rss_provider_test.dart:12",
+            "test/model/rss_service_test.dart:8"
+          ],
+          "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
         }
       ]
     },
@@ -46862,7 +46898,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:35"
       ],
-      "consumer": "RSS页面刷新 → RssProvider.refreshArticles → RssService.fetchFeed → HTTP → XML文章入库；规则驱动订阅为独立消费者。",
+      "consumer": "SubscriptionProvider.refreshSource/loadMore/loadArticleContent → SubscriptionParser请求前共享库/header → HTTP → 规则解析/入库；传统RSS请求头已由226接通。",
       "windows": [
         "lib/data/entities/rss_source.dart:17",
         "lib/providers/rss_provider.dart:134",
@@ -46871,7 +46907,11 @@
         "lib/data/database/app_database.dart:346",
         "lib/model/rss_service.dart:31",
         "lib/providers/rss_provider.dart:136",
-        "lib/utils/source_header_resolver.dart:12"
+        "lib/utils/source_header_resolver.dart:12",
+        "lib/model/subscription/subscription_parser.dart:196",
+        "lib/model/subscription/subscription_parser.dart:286",
+        "lib/model/subscription/subscription_parser.dart:329",
+        "lib/model/subscription/subscription_parser.dart:1071"
       ],
       "tests": [
         "test/model/rss_source_test.dart:4",
@@ -46882,25 +46922,29 @@
         "test/model/rss_service_test.dart:193",
         "test/model/dio_helper_test.dart:33",
         "test/providers/rss_request_context_test.dart:19",
-        "test/model/rss_service_test.dart:8"
+        "test/model/rss_service_test.dart:8",
+        "test/model/subscription_request_context_test.dart:21",
+        "test/model/subscription_android_next_page_test.dart:15",
+        "test/model/subscription_parser_test.dart:22"
       ],
       "status": "partial",
-      "gap": "传统XML RSS实体/JSON/Provider/HTTP已消费开关，v19迁移旧RSS行默认true；禁用不发送共享或登录态Cookie、不保存普通/错误响应Cookie，保留显式Cookie和其他登录头。按最终host保存及空值删除最后Cookie有回归；完整Domain/Path/Expires/Max-Age、安全属性、WebView及其他订阅入口未闭合。",
+      "gap": "传统RSS与规则订阅列表/分页/正文均消费enabledCookieJar；false过滤自动共享/登录Cookie、不保存正常或错误响应Cookie，显式源Cookie及其它登录头保留。订阅headers按大小写不敏感合并，显式头优先。完整Domain/Path/Expires/Max-Age、安全属性和WebView仍待。",
       "priority": "P2",
-      "plan": "保持partial；下一批先补规则驱动订阅请求前共享库/source上下文，验证分页和正文消费者。传统固定XML的字段规则、完整source方法及详情/分页另按实际入口补齐。",
+      "plan": "保持partial；下一批聚焦传统XML字段/详情/分页实际消费者设计，URL选项/header内HTTP及WebView由真实阻断样本确定优先级。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.130+226",
+        "version": "1.0.131+227",
         "references": [
-          "lib/model/rss_service.dart:31",
-          "lib/providers/rss_provider.dart:136",
-          "lib/utils/source_header_resolver.dart:12",
-          "test/providers/rss_request_context_test.dart:19",
-          "test/providers/rss_provider_test.dart:12",
-          "test/model/rss_service_test.dart:8"
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ],
-        "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
+        "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
       },
       "baselineEvidence": {
         "windows": [
@@ -46939,6 +46983,18 @@
             "test/model/dio_helper_test.dart:33"
           ],
           "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+        },
+        {
+          "version": "1.0.130+226",
+          "references": [
+            "lib/model/rss_service.dart:31",
+            "lib/providers/rss_provider.dart:136",
+            "lib/utils/source_header_resolver.dart:12",
+            "test/providers/rss_request_context_test.dart:19",
+            "test/providers/rss_provider_test.dart:12",
+            "test/model/rss_service_test.dart:8"
+          ],
+          "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
         }
       ]
     },
@@ -46950,14 +47006,18 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:37"
       ],
-      "consumer": "RSS页面刷新 → RssProvider.refreshArticles → RssService.fetchFeed → HTTP → XML文章入库；规则驱动订阅为独立消费者。",
+      "consumer": "SubscriptionProvider.refreshSource/loadMore/loadArticleContent → SubscriptionParser请求前共享库/header → HTTP → 规则解析/入库；传统RSS请求头已由226接通。",
       "windows": [
         "lib/model/rss_service.dart:25",
         "lib/providers/rss_provider.dart:115",
         "lib/data/database/tables/rss_sources_table.dart:13",
         "lib/model/rss_service.dart:31",
         "lib/providers/rss_provider.dart:136",
-        "lib/utils/source_header_resolver.dart:12"
+        "lib/utils/source_header_resolver.dart:12",
+        "lib/model/subscription/subscription_parser.dart:196",
+        "lib/model/subscription/subscription_parser.dart:286",
+        "lib/model/subscription/subscription_parser.dart:329",
+        "lib/model/subscription/subscription_parser.dart:1071"
       ],
       "tests": [
         "test/model/rss_service_test.dart:50-82",
@@ -46965,25 +47025,29 @@
         "test/dao/rss_source_migration_test.dart:10-46",
         "test/providers/rss_request_context_test.dart:19",
         "test/providers/rss_provider_test.dart:12",
-        "test/model/rss_service_test.dart:8"
+        "test/model/rss_service_test.dart:8",
+        "test/model/subscription_request_context_test.dart:21",
+        "test/model/subscription_android_next_page_test.dart:15",
+        "test/model/subscription_parser_test.dart:22"
       ],
       "status": "partial",
-      "gap": "传统Feed按sourceUrl限流、规则驱动订阅列表/正文按源共用限流已接。226动态头接入后旧限流回归通过；源限流控制服务放行时间，Dio主机排队后的网络到达间隔不保证等于声明间隔。传统详情/分页及动态concurrentRate尚未覆盖。",
+      "gap": "传统RSS、规则订阅列表/分页/正文保留按源限流，227统一订阅HTTP帮助函数并关闭每次Dio；既有限流回归通过。动态concurrentRate/传统详情分页未覆盖，Dio排队后网络到达间隔不保证等于源放行间隔。",
       "priority": "P1",
-      "plan": "保持partial；下一批先补规则驱动订阅请求前共享库/source上下文，验证分页和正文消费者。传统固定XML的字段规则、完整source方法及详情/分页另按实际入口补齐。",
+      "plan": "保持partial；下一批聚焦传统XML字段/详情/分页实际消费者设计，URL选项/header内HTTP及WebView由真实阻断样本确定优先级。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.130+226",
+        "version": "1.0.131+227",
         "references": [
-          "lib/model/rss_service.dart:31",
-          "lib/providers/rss_provider.dart:136",
-          "lib/utils/source_header_resolver.dart:12",
-          "test/providers/rss_request_context_test.dart:19",
-          "test/providers/rss_provider_test.dart:12",
-          "test/model/rss_service_test.dart:8"
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ],
-        "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
+        "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
       },
       "baselineEvidence": {
         "windows": [
@@ -47014,6 +47078,18 @@
             "test/model/subscription_android_next_page_test.dart:69-89"
           ],
           "note": "传统RSS Feed抓取和规则驱动订阅列表/详情均经过SourceRateLimiter；列表到详情的回环HTTP服务端时间戳验证同源至少100ms间隔。传统固定XML文章详情/分页规则链仍未覆盖，故仍为partial。"
+        },
+        {
+          "version": "1.0.130+226",
+          "references": [
+            "lib/model/rss_service.dart:31",
+            "lib/providers/rss_provider.dart:136",
+            "lib/utils/source_header_resolver.dart:12",
+            "test/providers/rss_request_context_test.dart:19",
+            "test/providers/rss_provider_test.dart:12",
+            "test/model/rss_service_test.dart:8"
+          ],
+          "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
         }
       ]
     },
@@ -47025,23 +47101,30 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:39"
       ],
-      "consumer": "RSS页面刷新 → RssProvider.refreshArticles → RssService.fetchFeed → HTTP → XML文章入库；规则驱动订阅为独立消费者。",
+      "consumer": "SubscriptionProvider.refreshSource/loadMore/loadArticleContent → SubscriptionParser请求前共享库/header → HTTP → 规则解析/入库；传统RSS请求头已由226接通。",
       "windows": [
         "lib/model/subscription/subscription_parser.dart:10",
         "lib/model/subscription/subscription_parser.dart:187",
         "lib/model/rss_service.dart:31",
         "lib/providers/rss_provider.dart:136",
-        "lib/utils/source_header_resolver.dart:12"
+        "lib/utils/source_header_resolver.dart:12",
+        "lib/model/subscription/subscription_parser.dart:196",
+        "lib/model/subscription/subscription_parser.dart:286",
+        "lib/model/subscription/subscription_parser.dart:329",
+        "lib/model/subscription/subscription_parser.dart:1071"
       ],
       "tests": [
         "test/providers/rss_request_context_test.dart:19",
         "test/providers/rss_provider_test.dart:12",
-        "test/model/rss_service_test.dart:8"
+        "test/model/rss_service_test.dart:8",
+        "test/model/subscription_request_context_test.dart:21",
+        "test/model/subscription_android_next_page_test.dart:15",
+        "test/model/subscription_parser_test.dart:22"
       ],
       "status": "partial",
-      "gap": "传统RSS的JSON、@js:/<js>整段和模板请求头已使用共享库及当前source字段；保留行格式和Dio登录头/Cookie策略。默认UA、完整source.getHeaderMap方法、脚本内HTTP、URLoptions头、WebView与规则驱动订阅请求前库仍未统一。",
+      "gap": "传统RSS及规则订阅请求头均支持JSON/@js:/<js>/模板与jsLib/source字段；订阅默认头、代理元数据过滤、显式头优先和Cookie门控接实际HTTP。完整source.getHeaderMap、header内HTTP、URLoptions头/WebView尚未统一。",
       "priority": "P1",
-      "plan": "保持partial；下一批先补规则驱动订阅请求前共享库/source上下文，验证分页和正文消费者。传统固定XML的字段规则、完整source方法及详情/分页另按实际入口补齐。",
+      "plan": "保持partial；下一批聚焦传统XML字段/详情/分页实际消费者设计，URL选项/header内HTTP及WebView由真实阻断样本确定优先级。",
       "module": "source-url",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -47054,17 +47137,32 @@
         "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。"
       },
       "currentEvidence": {
-        "version": "1.0.130+226",
+        "version": "1.0.131+227",
         "references": [
-          "lib/model/rss_service.dart:31",
-          "lib/providers/rss_provider.dart:136",
-          "lib/utils/source_header_resolver.dart:12",
-          "test/providers/rss_request_context_test.dart:19",
-          "test/providers/rss_provider_test.dart:12",
-          "test/model/rss_service_test.dart:8"
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ],
-        "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
-      }
+        "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.130+226",
+          "references": [
+            "lib/model/rss_service.dart:31",
+            "lib/providers/rss_provider.dart:136",
+            "lib/utils/source_header_resolver.dart:12",
+            "test/providers/rss_request_context_test.dart:19",
+            "test/providers/rss_provider_test.dart:12",
+            "test/model/rss_service_test.dart:8"
+          ],
+          "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
+        }
+      ]
     },
     {
       "id": "RSS-012",
@@ -48890,24 +48988,31 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/BaseSource.kt:62"
       ],
-      "consumer": "RSS页面刷新 → RssProvider.refreshArticles → RssService.fetchFeed → HTTP → XML文章入库；规则驱动订阅为独立消费者。",
+      "consumer": "SubscriptionProvider.refreshSource/loadMore/loadArticleContent → SubscriptionParser请求前共享库/header → HTTP → 规则解析/入库；传统RSS请求头已由226接通。",
       "windows": [
         "lib/analyzer/source_js_library.dart:1-34",
         "lib/model/web_book.dart:1-1298",
         "lib/model/rss_service.dart:31",
         "lib/providers/rss_provider.dart:136",
-        "lib/utils/source_header_resolver.dart:12"
+        "lib/utils/source_header_resolver.dart:12",
+        "lib/model/subscription/subscription_parser.dart:196",
+        "lib/model/subscription/subscription_parser.dart:286",
+        "lib/model/subscription/subscription_parser.dart:329",
+        "lib/model/subscription/subscription_parser.dart:1071"
       ],
       "tests": [
         "test/model/source_js_library_chain_test.dart:1-670",
         "test/providers/rss_request_context_test.dart:19",
         "test/providers/rss_provider_test.dart:12",
-        "test/model/rss_service_test.dart:8"
+        "test/model/rss_service_test.dart:8",
+        "test/model/subscription_request_context_test.dart:21",
+        "test/model/subscription_android_next_page_test.dart:15",
+        "test/model/subscription_parser_test.dart:22"
       ],
       "status": "partial",
-      "gap": "BookSource、规则驱动订阅解析阶段与传统RSS请求头均有实际jsLib消费者；传统RSS字段AnalyzeRule/详情/分页、完整BaseSource方法与宿主仍不统一。",
+      "gap": "BookSource、规则订阅请求与解析、传统RSS请求头均消费jsLib。传统XML字段/详情/分页、完整BaseSource方法/宿主仍未统一。",
       "priority": "P2",
-      "plan": "保持partial；下一批先补规则驱动订阅请求前共享库/source上下文，验证分页和正文消费者。传统固定XML的字段规则、完整source方法及详情/分页另按实际入口补齐。",
+      "plan": "保持partial；下一批聚焦传统XML字段/详情/分页实际消费者设计，URL选项/header内HTTP及WebView由真实阻断样本确定优先级。",
       "module": "source-url",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -48919,16 +49024,17 @@
         "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。"
       },
       "currentEvidence": {
-        "version": "1.0.130+226",
+        "version": "1.0.131+227",
         "references": [
-          "lib/model/rss_service.dart:31",
-          "lib/providers/rss_provider.dart:136",
-          "lib/utils/source_header_resolver.dart:12",
-          "test/providers/rss_request_context_test.dart:19",
-          "test/providers/rss_provider_test.dart:12",
-          "test/model/rss_service_test.dart:8"
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ],
-        "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
+        "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
       },
       "previousEvidence": [
         {
@@ -48941,6 +49047,18 @@
             "test/model/subscription_android_next_page_test.dart:46-89"
           ],
           "result": "BookSource和规则驱动订阅源均在Windows真实QuickJS/回环HTTP生产链使用共享库；订阅源仅覆盖字段/分页/正文入口，传统固定XML RSS、WebView DOM、库顶层HTTP和完整BaseSource契约仍未完成。非Android设备差分或真人验收。"
+        },
+        {
+          "version": "1.0.130+226",
+          "references": [
+            "lib/model/rss_service.dart:31",
+            "lib/providers/rss_provider.dart:136",
+            "lib/utils/source_header_resolver.dart:12",
+            "test/providers/rss_request_context_test.dart:19",
+            "test/providers/rss_provider_test.dart:12",
+            "test/model/rss_service_test.dart:8"
+          ],
+          "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
         }
       ]
     },
@@ -49052,22 +49170,29 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/BaseSource.kt:104"
       ],
-      "consumer": "RSS页面刷新 → RssProvider.refreshArticles → RssService.fetchFeed → HTTP → XML文章入库；规则驱动订阅为独立消费者。",
+      "consumer": "SubscriptionProvider.refreshSource/loadMore/loadArticleContent → SubscriptionParser请求前共享库/header → HTTP → 规则解析/入库；传统RSS请求头已由226接通。",
       "windows": [
         "lib/utils/source_header_resolver.dart:11",
         "lib/model/rss_service.dart:31",
         "lib/providers/rss_provider.dart:136",
-        "lib/utils/source_header_resolver.dart:12"
+        "lib/utils/source_header_resolver.dart:12",
+        "lib/model/subscription/subscription_parser.dart:196",
+        "lib/model/subscription/subscription_parser.dart:286",
+        "lib/model/subscription/subscription_parser.dart:329",
+        "lib/model/subscription/subscription_parser.dart:1071"
       ],
       "tests": [
         "test/providers/rss_request_context_test.dart:19",
         "test/providers/rss_provider_test.dart:12",
-        "test/model/rss_service_test.dart:8"
+        "test/model/rss_service_test.dart:8",
+        "test/model/subscription_request_context_test.dart:21",
+        "test/model/subscription_android_next_page_test.dart:15",
+        "test/model/subscription_parser_test.dart:22"
       ],
       "status": "partial",
-      "gap": "公共header helper已被传统RSS实际刷新消费，JSON/整段JS/模板及source字段/variable和共享库有回环回归；不是source.getHeaderMap方法桥，默认UA/完整登录合并和全部入口仍有差异。",
+      "gap": "RSS/订阅header helper真实消费动态/静态头与source字段，共享库在请求前可用；订阅显式源头优先、禁用自动Cookie仍保留非Cookie登录头。不是source.getHeaderMap方法桥，完整登录方法和其它宿主未实现。",
       "priority": "P2",
-      "plan": "保持partial；下一批先补规则驱动订阅请求前共享库/source上下文，验证分页和正文消费者。传统固定XML的字段规则、完整source方法及详情/分页另按实际入口补齐。",
+      "plan": "保持partial；下一批聚焦传统XML字段/详情/分页实际消费者设计，URL选项/header内HTTP及WebView由真实阻断样本确定优先级。",
       "module": "source-url",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -49079,17 +49204,32 @@
         "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。"
       },
       "currentEvidence": {
-        "version": "1.0.130+226",
+        "version": "1.0.131+227",
         "references": [
-          "lib/model/rss_service.dart:31",
-          "lib/providers/rss_provider.dart:136",
-          "lib/utils/source_header_resolver.dart:12",
-          "test/providers/rss_request_context_test.dart:19",
-          "test/providers/rss_provider_test.dart:12",
-          "test/model/rss_service_test.dart:8"
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ],
-        "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
-      }
+        "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.130+226",
+          "references": [
+            "lib/model/rss_service.dart:31",
+            "lib/providers/rss_provider.dart:136",
+            "lib/utils/source_header_resolver.dart:12",
+            "test/providers/rss_request_context_test.dart:19",
+            "test/providers/rss_provider_test.dart:12",
+            "test/model/rss_service_test.dart:8"
+          ],
+          "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
+        }
+      ]
     },
     {
       "id": "BASE-013",
@@ -50124,14 +50264,18 @@
         "app/src/main/java/io/legado/app/model/SharedJsScope.kt:69",
         "app/src/main/java/io/legado/app/help/source/BaseSourceExtensions.kt:12"
       ],
-      "consumer": "RSS页面刷新 → RssProvider.refreshArticles → RssService.fetchFeed → HTTP → XML文章入库；规则驱动订阅为独立消费者。",
+      "consumer": "SubscriptionProvider.refreshSource/loadMore/loadArticleContent → SubscriptionParser请求前共享库/header → HTTP → 规则解析/入库；传统RSS请求头已由226接通。",
       "windows": [
         "lib/analyzer/source_js_library.dart:1-34",
         "lib/analyzer/js_runtime.dart:1-704",
         "lib/model/web_book.dart:1-1298",
         "lib/model/rss_service.dart:31",
         "lib/providers/rss_provider.dart:136",
-        "lib/utils/source_header_resolver.dart:12"
+        "lib/utils/source_header_resolver.dart:12",
+        "lib/model/subscription/subscription_parser.dart:196",
+        "lib/model/subscription/subscription_parser.dart:286",
+        "lib/model/subscription/subscription_parser.dart:329",
+        "lib/model/subscription/subscription_parser.dart:1071"
       ],
       "tests": [
         "test/analyzer/source_js_runtime_test.dart:1-466",
@@ -50140,12 +50284,15 @@
         "test/ui/reader/manga_js_library_test.dart:1-229",
         "test/providers/rss_request_context_test.dart:19",
         "test/providers/rss_provider_test.dart:12",
-        "test/model/rss_service_test.dart:8"
+        "test/model/rss_service_test.dart:8",
+        "test/model/subscription_request_context_test.dart:21",
+        "test/model/subscription_android_next_page_test.dart:15",
+        "test/model/subscription_parser_test.dart:22"
       ],
       "status": "partial",
-      "gap": "BookSource及规则驱动订阅字段/分页/正文已有共享库；226接通传统RSS请求头，验证初始化复用、最新source字段、源隔离和库失败恢复。传统RSS AnalyzeRule/详情/分页、订阅请求前库、WebView DOM、库顶层及header内HTTP和完整宿主未完成。",
+      "gap": "BookSource、传统RSS请求头、规则订阅列表/分页/正文的请求头及解析均可使用共享库。227Provider链验证库状态跨请求/字段复用与最新变量。传统XML字段/详情/分页、WebView DOM、库顶层及header内HTTP、完整source方法及原生执行预算仍未完成。",
       "priority": "P1",
-      "plan": "保持partial；下一批先补规则驱动订阅请求前共享库/source上下文，验证分页和正文消费者。传统固定XML的字段规则、完整source方法及详情/分页另按实际入口补齐。",
+      "plan": "保持partial；下一批聚焦传统XML字段/详情/分页实际消费者设计，URL选项/header内HTTP及WebView由真实阻断样本确定优先级。",
       "module": "environment",
       "baselineStatus": "missing",
       "baselineEvidence": {
@@ -50159,16 +50306,17 @@
         "plan": "共享注册/执行库并补齐所有生产上下文；先测发现/搜索/详情/目录/正文；不只修单个页面。"
       },
       "currentEvidence": {
-        "version": "1.0.130+226",
+        "version": "1.0.131+227",
         "references": [
-          "lib/model/rss_service.dart:31",
-          "lib/providers/rss_provider.dart:136",
-          "lib/utils/source_header_resolver.dart:12",
-          "test/providers/rss_request_context_test.dart:19",
-          "test/providers/rss_provider_test.dart:12",
-          "test/model/rss_service_test.dart:8"
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ],
-        "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
+        "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
       },
       "previousEvidence": [
         {
@@ -50185,6 +50333,18 @@
             "test/model/subscription_android_next_page_test.dart:46-89"
           ],
           "result": "Windows真实QuickJS/回环HTTP业务链覆盖BookSource及规则驱动订阅源列表/分页/正文；传统固定XML RSS、WebView DOM和完整Android宿主语义仍是partial。非Android设备差分或真人验收。"
+        },
+        {
+          "version": "1.0.130+226",
+          "references": [
+            "lib/model/rss_service.dart:31",
+            "lib/providers/rss_provider.dart:136",
+            "lib/utils/source_header_resolver.dart:12",
+            "test/providers/rss_request_context_test.dart:19",
+            "test/providers/rss_provider_test.dart:12",
+            "test/model/rss_service_test.dart:8"
+          ],
+          "result": "新增9项Provider真实HTTP回归修前全部失败，修后含旧RSS/XML、共享库/请求头/限流/版本检查共10文件84项通过。固定jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130；模板头和按源隔离沿用Windows契约，不称完整BaseSource/Rhino等价。新增多源并行夹具移除混淆源放行和HTTP到达时间的断言；既有源限流专项保留。无Android设备/外网/真人GUI验证。"
         }
       ]
     },
@@ -63815,6 +63975,20 @@
           "test/providers/rss_request_context_test.dart:19",
           "test/providers/rss_provider_test.dart:12",
           "test/model/rss_service_test.dart:8"
+        ]
+      },
+      "followup227": {
+        "version": "1.0.131+227",
+        "implemented": "规则订阅请求前及解析共用源库，Provider列表/分页/正文闭环；Cookie门控到HTTP响应。",
+        "remaining": "传统XML字段规则/详情/分页、完整source方法、header内HTTP及WebView DOM/原生执行预算。",
+        "evidence": [
+          "lib/model/subscription/subscription_parser.dart:196",
+          "lib/model/subscription/subscription_parser.dart:286",
+          "lib/model/subscription/subscription_parser.dart:329",
+          "lib/model/subscription/subscription_parser.dart:1071",
+          "test/model/subscription_request_context_test.dart:21",
+          "test/model/subscription_android_next_page_test.dart:15",
+          "test/model/subscription_parser_test.dart:22"
         ]
       }
     }

@@ -214,7 +214,7 @@ void main() {
 
     test('imports and stores jsLib and concurrentRate for rule sources', () {
       final configs = SubscriptionParser.parseSourceJson(
-        '{"sourceUrl":"https://example.com/feed","jsLib":"function label() { return \\\"ok\\\"; }","concurrentRate":"5/1000"}',
+        '{"sourceUrl":"https://example.com/feed","jsLib":"function label() { return \\"ok\\"; }","concurrentRate":"5/1000"}',
       );
 
       expect(configs.single.jsLib, contains('function label()'));
@@ -255,7 +255,7 @@ void main() {
       );
 
       expect(requestConfig.headers['Authorization'], 'Bearer token');
-      expect(requestConfig.headers['Cookie'], 'session=abc');
+      expect(requestConfig.headers['Cookie'], isNull);
     });
 
     test(

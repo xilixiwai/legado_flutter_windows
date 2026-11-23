@@ -63,6 +63,14 @@ class LegadoUrlRequest {
 }
 
 class LegadoUrlParser {
+  /// Reads the persisted URL/options boundary without evaluating any scripts.
+  /// Used by subscription import/navigation, where evaluating templates would
+  /// lose the page context and could repeat source-script side effects.
+  static ({String url, Map<String, dynamic> options}) splitOptions(String raw) {
+    final parsed = _splitOptions(raw, logFailure: false);
+    return (url: parsed.url.trim(), options: parsed.options);
+  }
+
   static LegadoUrlRequest parse(
     String raw, {
     required String baseUrl,

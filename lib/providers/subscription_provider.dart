@@ -340,7 +340,10 @@ class SubscriptionProvider extends ChangeNotifier {
       }
 
       final storageSourceUrl = articleSourceUrl ?? sourceUrl;
-      final pageUrl = requestUrl ?? sourceUrl;
+      final entries = SubscriptionParser.parseSortUrl(source.sortUrl);
+      final pageUrl =
+          requestUrl ??
+          (entries.isNotEmpty ? entries.first.requestUrl : sourceUrl);
       _articleSourceRules[storageSourceUrl] = sourceUrl;
       await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
 

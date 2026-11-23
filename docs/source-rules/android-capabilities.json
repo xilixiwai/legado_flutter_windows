@@ -7,16 +7,24 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.133+229",
+      "version": "1.0.134+230",
       "date": "2026-11-23",
       "affectedIds": [
-        "RSS-014",
-        "RSS-008",
-        "BASE-006"
+        "URL-001",
+        "URL-002",
+        "URL-003",
+        "URL-004",
+        "URL-011",
+        "URL-022",
+        "URL-023",
+        "URL-027",
+        "URL-038",
+        "RSS-001",
+        "RSS-016"
       ],
-      "scope": "订阅列表/分页/正文布尔登录检查；原生Windows标题栏跟随应用主题，日常程序同步。",
-      "targetedValidation": "12文件69项相关回归与严格lib/新增测试分析通过。",
-      "fullSuite": "完整回归、Release、原生接口与日常程序/Git终态见WORK_LOG及build/task-tmp/frame-login-229-20261123/。"
+      "scope": "订阅导入/分类到列表、同地址POST分页和正文的URL请求选项消费；同步日常程序。",
+      "targetedValidation": "11文件115项相关回归通过，严格lib/改动测试分析0问题。",
+      "fullSuite": "全量、Release、日常同步及Git终态见WORK_LOG与build/task-tmp/subscription-options-230-20261123/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -39,9 +47,9 @@
     },
     "warning": "有限声明/语法底表不是所有脚本组合全兼容证明；有回归证据仅指该行列明语义与用例。未运行Android设备差分。",
     "counts": {
-      "partial": 393,
+      "partial": 394,
       "verified": 49,
-      "missing": 823,
+      "missing": 822,
       "platform": 23,
       "unverified": 279,
       "wired": 73
@@ -286,6 +294,18 @@
         "scope": "默认RSS/RDF/Atom接入现有订阅解析/详情/分页；相对链接、Atom alternate及重定向基址；日常同步。",
         "targetedValidation": "228轮：9项服务/Provider行为和1项实际页面切换解析模式→刷新回归；8文件75项专项通过，追加详情多跳重定向由本轮全量覆盖。初始8项1通过/7失败，其中显式规则优先夹具误用XML link/title而触发旧HTML解析回退，改为已有CSS语法后通过；空Feed夹具加正文广告链接。Windows XML Base/Atom alternate和默认Feed可配正文/分页为限定扩展。全量/Release/日常同步见WORK_LOG和本轮证据。",
         "fullSuite": "本轮完整测试/正常pre-push、Release/日常启动和保护证据见build/task-tmp/rss-default-228-20261123/。"
+      },
+      {
+        "version": "1.0.133+229",
+        "date": "2026-11-23",
+        "affectedIds": [
+          "RSS-014",
+          "RSS-008",
+          "BASE-006"
+        ],
+        "scope": "订阅列表/分页/正文布尔登录检查；原生Windows标题栏跟随应用主题，日常程序同步。",
+        "targetedValidation": "12文件69项相关回归与严格lib/新增测试分析通过。",
+        "fullSuite": "完整回归、Release、原生接口与日常程序/Git终态见WORK_LOG及build/task-tmp/frame-login-229-20261123/。"
       }
     ]
   },
@@ -46688,17 +46708,40 @@
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:18",
         "app/src/main/java/io/legado/app/model/rss/RssParserByRule.kt:30"
       ],
-      "consumer": "lib/model/subscription/subscription_parser.dart真实消费；若仅保存已明确标partial/unverified。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
-        "lib/model/subscription/subscription_parser.dart:59"
+        "lib/model/subscription/subscription_parser.dart:59",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
+      ],
       "status": "partial",
-      "gap": "导入清除URL options后仅存纯URL；Android sourceUrl保持完整URL选项时语义丢失。",
+      "gap": "230导入保持历史纯URL数据库身份，原sourceUrl请求配置在无显式sortUrl时存入默认分类，下次刷新可消费；显式sortUrl优先。既有导入已丢失的配置需重导，source.sourceUrl仍为纯URL，未声明Android字段逐字等价。",
       "priority": "P2",
-      "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.134+230",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
+        ],
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      }
     },
     {
       "id": "RSS-002",
@@ -47337,18 +47380,41 @@
         "app/src/main/java/io/legado/app/model/rss/RssParserByRule.kt:24",
         "app/src/main/java/io/legado/app/help/source/RssSourceExtensions.kt:17"
       ],
-      "consumer": "lib/model/subscription/subscription_parser.dart真实消费；若仅保存已明确标partial/unverified。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
         "lib/model/subscription/subscription_parser.dart:89",
-        "lib/model/subscription/subscription_parser.dart:877"
+        "lib/model/subscription/subscription_parser.dart:877",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
+      ],
       "status": "partial",
-      "gap": "Windows只支持标题::地址和受限分隔（&&只在前字符为}时分隔），无Android动态JS分类及结果缓存；固定Android sortUrls也不解析JSON数组，不把JSON误记为差距。",
+      "gap": "230静态分类保留嵌套/编码URL options，经ArticleListPage刷新送入HTTP解析；仍仅标题::地址及受限分隔，无Android动态JS分类/结果缓存。",
       "priority": "P2",
-      "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.134+230",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
+        ],
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      }
     },
     {
       "id": "RSS-017",
@@ -48071,33 +48137,57 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:241"
       ],
-      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
         "lib/utils/legado_url_parser.dart:100",
         "lib/model/web_book.dart:100",
-        "lib/model/web_book.dart:434"
+        "lib/model/web_book.dart:434",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
       "tests": [
         "test/model/android_url_parity_test.dart:119",
-        "test/model/web_book_main_options_test.dart:51"
+        "test/model/web_book_main_options_test.dart:51",
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
       ],
       "status": "partial",
-      "gap": "普通搜索/发现现消费GET/POST/HEAD且HEAD正文为空；RSS仍固定GET，其他入口按各自证据记录。",
+      "gap": "230订阅解析入口已消费GET/POST/HEAD，与普通书籍链共用URL解析；传统RssService及WebView入口仍有限。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.115+211",
+        "version": "1.0.134+230",
         "references": [
-          "lib/utils/legado_url_parser.dart:100",
-          "lib/model/web_book.dart:100",
-          "lib/model/web_book.dart:434",
-          "test/model/web_book_main_options_test.dart:51",
-          "test/model/web_book_main_options_test.dart:320"
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
         ],
-        "result": "普通搜索和发现经真实生产入口到回环HTTP，HEAD到达传输层且没有正文；既有GET、bodyJs和最终重定向URL回归保留。RSS与设备差分未覆盖。"
-      }
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.115+211",
+          "references": [
+            "lib/utils/legado_url_parser.dart:100",
+            "lib/model/web_book.dart:100",
+            "lib/model/web_book.dart:434",
+            "test/model/web_book_main_options_test.dart:51",
+            "test/model/web_book_main_options_test.dart:320"
+          ],
+          "result": "普通搜索和发现经真实生产入口到回环HTTP，HEAD到达传输层且没有正文；既有GET、bodyJs和最终重定向URL回归保留。RSS与设备差分未覆盖。"
+        }
+      ]
     },
     {
       "id": "URL-002",
@@ -48107,19 +48197,41 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:255"
       ],
-      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:80"
+        "lib/utils/legado_url_parser.dart:80",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
       "tests": [
-        "test/model/android_url_parity_test.dart:141"
+        "test/model/android_url_parity_test.dart:141",
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
       ],
       "status": "partial",
-      "gap": "UTF8/GBK/Latin1等部分可用；escape、完整GB18030、自定义charset、显式媒体charset原始字节未对齐；RSS未消费。",
+      "gap": "230订阅请求复用charset表单编码（GBK真实HTTP回归）；订阅响应仍为Dio文本解码，显式响应charset、escape、完整GB18030及媒体charset原始字节未补。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.134+230",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
+        ],
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      }
     },
     {
       "id": "URL-003",
@@ -48129,17 +48241,40 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:248"
       ],
-      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:103"
+        "lib/utils/legado_url_parser.dart:103",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
+      ],
       "status": "partial",
-      "gap": "普通书籍链有效；RSS URLoptions被清除，WebView订阅仅设置UA，动态头完整上下文不足。",
+      "gap": "230订阅URL headers覆盖源header（大小写不敏感），保留登录回退/显式Cookie并遵守Cookie开关；传统RSS URL options、WebView头及完整动态HTTP上下文仍待。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.134+230",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
+        ],
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      }
     },
     {
       "id": "URL-004",
@@ -48149,35 +48284,59 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:251"
       ],
-      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
         "lib/utils/legado_url_parser.dart:104",
         "lib/model/web_book.dart:373",
-        "lib/utils/legado_url_parser.dart:441"
+        "lib/utils/legado_url_parser.dart:441",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
       "tests": [
         "test/model/web_book_main_options_test.dart:101",
         "test/model/web_book_main_options_test.dart:170",
-        "test/model/web_book_main_options_test.dart:189"
+        "test/model/web_book_main_options_test.dart:189",
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
       ],
       "status": "partial",
-      "gap": "普通搜索/发现字符串body经实际请求路径发送；默认表单/JSON/XML已覆盖；RSS与POST+WebView仍未接入，Map/List正文有既有JSON序列化行为。",
+      "gap": "230订阅列表/同地址POST分页/正文真实发送body；复用表单/JSON/XML和Map序列化，XML正文page标签不会被旧占位符破坏。传统RSS及POST+WebView未接。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.115+211",
+        "version": "1.0.134+230",
         "references": [
-          "lib/utils/legado_url_parser.dart:104",
-          "lib/model/web_book.dart:373",
-          "lib/utils/legado_url_parser.dart:441",
-          "test/model/web_book_main_options_test.dart:101",
-          "test/model/web_book_main_options_test.dart:320",
-          "test/utils/legado_url_parser_test.dart:71"
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
         ],
-        "result": "普通搜索和发现分别以真实HTTP请求覆盖字符串表单、JSON、XML以及URL选项页码模板；XML标签和正文模板保留，正文页码选择器不再覆盖选项正文。Map/List序列化与RSS/POST+WebView入口仍按单独能力记录。"
-      }
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.115+211",
+          "references": [
+            "lib/utils/legado_url_parser.dart:104",
+            "lib/model/web_book.dart:373",
+            "lib/utils/legado_url_parser.dart:441",
+            "test/model/web_book_main_options_test.dart:101",
+            "test/model/web_book_main_options_test.dart:320",
+            "test/utils/legado_url_parser_test.dart:71"
+          ],
+          "result": "普通搜索和发现分别以真实HTTP请求覆盖字符串表单、JSON、XML以及URL选项页码模板；XML标签和正文模板保留，正文页码选择器不再覆盖选项正文。Map/List序列化与RSS/POST+WebView入口仍按单独能力记录。"
+        }
+      ]
     },
     {
       "id": "URL-005",
@@ -48323,17 +48482,40 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:261"
       ],
-      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:118"
+        "lib/utils/legado_url_parser.dart:118",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
+      ],
       "status": "partial",
-      "gap": "纯计算JS能改变URL；source/shared scope/同步java.ajax/source变量缺失；错误字符串误判仍存在。",
+      "gap": "230订阅使用现有URL evaluator，显式return脚本可改地址且只执行一次，读取同源jsLib；隐式完成值、完整source持久方法/HTTP和错误字符串识别仍待。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.134+230",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
+        ],
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      }
     },
     {
       "id": "URL-012",
@@ -48547,35 +48729,59 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:272"
       ],
-      "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
         "lib/model/web_book.dart:375",
         "lib/model/web_book.dart:434",
-        "lib/utils/legado_url_parser.dart:441"
+        "lib/utils/legado_url_parser.dart:441",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
       "tests": [
         "test/model/web_book_main_options_test.dart:101",
         "test/model/web_book_main_options_test.dart:170",
         "test/model/web_book_main_options_test.dart:189",
-        "test/model/web_book_main_options_test.dart:273"
+        "test/model/web_book_main_options_test.dart:273",
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
       ],
       "status": "partial",
-      "gap": "普通搜索/发现主请求现消费共享POST MIME推断与表单编码；Android固定fallback MIME与Windows策略有记录差异；RSS与POST+WebView未覆盖。",
+      "gap": "230订阅复用共享POST MIME推断/请求charset编码，显式Content-Type保留原始body；普通书籍链已有回归。Android固定fallback MIME与Windows策略存在已记录差异，传统RSS与POST+WebView未覆盖。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.115+211",
+        "version": "1.0.134+230",
         "references": [
-          "lib/model/web_book.dart:375",
-          "lib/model/web_book.dart:434",
-          "lib/utils/legado_url_parser.dart:441",
-          "test/model/web_book_main_options_test.dart:101",
-          "test/model/web_book_main_options_test.dart:320"
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
         ],
-        "result": "两条真实生产入口验证默认UTF8表单、显式GBK、不重复编码、已转义值、XML正文与JSON模板、显式Content-Type及URL头覆盖优先级；source响应charset不误作请求字符集。固定Android JSON fallback与Windows XML MIME仍是策略差异，非逐字节等价声明。"
-      }
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.115+211",
+          "references": [
+            "lib/model/web_book.dart:375",
+            "lib/model/web_book.dart:434",
+            "lib/utils/legado_url_parser.dart:441",
+            "test/model/web_book_main_options_test.dart:101",
+            "test/model/web_book_main_options_test.dart:320"
+          ],
+          "result": "两条真实生产入口验证默认UTF8表单、显式GBK、不重复编码、已转义值、XML正文与JSON模板、显式Content-Type及URL头覆盖优先级；source响应charset不误作请求字符集。固定Android JSON fallback与Windows XML MIME仍是策略差异，非逐字节等价声明。"
+        }
+      ]
     },
     {
       "id": "URL-023",
@@ -48585,35 +48791,59 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:488"
       ],
-      "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
         "lib/model/analyze_url.dart:271",
         "lib/model/web_book.dart:375",
-        "lib/utils/legado_url_parser.dart:441"
+        "lib/utils/legado_url_parser.dart:441",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
       "tests": [
         "test/model/android_url_parity_test.dart:122",
         "test/model/web_book_main_options_test.dart:213",
-        "test/model/web_book_main_options_test.dart:273"
+        "test/model/web_book_main_options_test.dart:273",
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
       ],
       "status": "verified",
-      "gap": "显式非空Content-Type在既有AnalyzeUrl和普通搜索/发现主请求均保留原始正文；其他RSS/WebView消费入口仍单列。",
+      "gap": "230订阅真实HTTP验证显式Content-Type优先且原始body不自动编码；普通AnalyzeUrl/搜索/发现既有证据保留。其他RSS/WebView入口单列。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
       "baselineStatus": "verified",
       "currentEvidence": {
-        "version": "1.0.115+211",
+        "version": "1.0.134+230",
         "references": [
-          "lib/model/analyze_url.dart:271",
-          "lib/model/web_book.dart:375",
-          "lib/utils/legado_url_parser.dart:441",
-          "test/model/android_url_parity_test.dart:122",
-          "test/model/web_book_main_options_test.dart:213",
-          "test/model/web_book_main_options_test.dart:273"
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
         ],
-        "result": "显式form Content-Type保留未经percent编码的原始body；搜索和发现的源header/URL header显式MIME优先级以回环HTTP断言，空Content-Type仍走推断。"
-      }
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.115+211",
+          "references": [
+            "lib/model/analyze_url.dart:271",
+            "lib/model/web_book.dart:375",
+            "lib/utils/legado_url_parser.dart:441",
+            "test/model/android_url_parity_test.dart:122",
+            "test/model/web_book_main_options_test.dart:213",
+            "test/model/web_book_main_options_test.dart:273"
+          ],
+          "result": "显式form Content-Type保留未经percent编码的原始body；搜索和发现的源header/URL header显式MIME优先级以回环HTTP断言，空Content-Type仍走推断。"
+        }
+      ]
     },
     {
       "id": "URL-024",
@@ -48683,35 +48913,59 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:138"
       ],
-      "consumer": "lib/model/analyze_url.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
         "lib/model/web_book.dart:363",
         "lib/model/web_book.dart:370",
-        "lib/model/web_book.dart:433"
+        "lib/model/web_book.dart:433",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
       "tests": [
         "test/model/web_book_main_proxy_test.dart:46",
         "test/model/web_book_main_proxy_test.dart:74",
         "test/model/web_book_main_proxy_test.dart:99",
-        "test/model/web_book_main_proxy_test.dart:139"
+        "test/model/web_book_main_proxy_test.dart:139",
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
       ],
       "status": "partial",
-      "gap": "普通搜索/发现消费独立option.proxy和来源/URL头代理元数据，按级别优先级与direct直连；RSS仍只消费source header代理。",
+      "gap": "230订阅消费URL独立proxy及URL/source header代理元数据，独立option优先、URL头覆盖源头、direct可直连，元数据不上网；真实本机代理回归。传统RSS仍只消费源header。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.115+211",
+        "version": "1.0.134+230",
         "references": [
-          "lib/model/web_book.dart:363",
-          "lib/model/web_book.dart:370",
-          "lib/model/web_book.dart:433",
-          "test/model/web_book_main_proxy_test.dart:46",
-          "test/model/web_book_main_proxy_test.dart:244"
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
         ],
-        "result": "搜索和发现请求经本机HTTP代理端点验证option.proxy、URL头覆盖source代理、独立option最高优先、direct直连、代理元数据不发为HTTP头与失败重试保留选择；没有外网代理或Android设备差分。"
-      }
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.115+211",
+          "references": [
+            "lib/model/web_book.dart:363",
+            "lib/model/web_book.dart:370",
+            "lib/model/web_book.dart:433",
+            "test/model/web_book_main_proxy_test.dart:46",
+            "test/model/web_book_main_proxy_test.dart:244"
+          ],
+          "result": "搜索和发现请求经本机HTTP代理端点验证option.proxy、URL头覆盖source代理、独立option最高优先、direct直连、代理元数据不发为HTTP头与失败重试保留选择；没有外网代理或Android设备差分。"
+        }
+      ]
     },
     {
       "id": "URL-028",
@@ -48953,17 +49207,40 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:417"
       ],
-      "consumer": "lib/model/subscription/subscription_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
       "windows": [
-        "lib/model/subscription/subscription_parser.dart:195"
+        "lib/model/subscription/subscription_parser.dart:195",
+        "lib/model/subscription/subscription_parser.dart:355",
+        "lib/model/subscription/subscription_parser.dart:1119",
+        "lib/model/subscription/subscription_parser.dart:1348",
+        "lib/providers/subscription_provider.dart:343",
+        "lib/ui/subscription/article_list_page.dart:586",
+        "lib/utils/legado_url_parser.dart:69"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "SubscriptionParser先parseUrlWithConfig清除JSON，再旧analyzer AnalyzeUrl替换分页，固定GET；不能消费完整method/body/charset/bodyJs/type/retry等。",
+      "tests": [
+        "test/model/subscription_request_options_test.dart:14",
+        "test/ui/subscription_default_feed_page_test.dart:20"
+      ],
+      "status": "partial",
+      "gap": "230规则驱动订阅已保留嵌套/编码JSON配置，消费method/body/headers/请求charset/proxy、显式return URL JS及共享库模板。字面page占位符用于同地址POST分页判重，检查不执行JS；任意页算式/动态JS判重、响应charset/type/bodyJs/retry/WebView完整选项、传统RssService仍待。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
       "module": "source-url",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.134+230",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:355",
+          "lib/model/subscription/subscription_parser.dart:1119",
+          "lib/model/subscription/subscription_parser.dart:1348",
+          "lib/providers/subscription_provider.dart:343",
+          "lib/ui/subscription/article_list_page.dart:586",
+          "lib/utils/legado_url_parser.dart:69",
+          "test/model/subscription_request_options_test.dart:14",
+          "test/ui/subscription_default_feed_page_test.dart:20"
+        ],
+        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+      }
     },
     {
       "id": "URL-039",

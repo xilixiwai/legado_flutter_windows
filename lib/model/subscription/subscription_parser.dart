@@ -6,7 +6,7 @@ import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../analyzer/analyze_rule.dart';
-import '../../analyzer/analyze_url.dart';
+import '../../utils/legado_url_parser.dart';
 import '../../analyzer/source_js_library.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_header_resolver.dart';
@@ -66,8 +66,11 @@ class SubscriptionParser {
     final rawUrl = json['sourceUrl']?.toString();
     if (rawUrl == null || rawUrl.isEmpty) return null;
 
-    // 清理 URL：移除末尾的 JSON 参数（如 {"webView": true}）
+    // Keep the historical DB identity stable. When the source address is also
+    // a request rule, preserve it in the existing default category slot.
     final sourceUrl = _cleanUrl(rawUrl);
+    final sourceName = json['sourceName']?.toString() ?? '未命名';
+    final sortUrl = json['sortUrl']?.toString();
 
     // 辅助：优先取 articleXxx，其次取 ruleXxx（兼容原项目两种命名）
     String? rule(String articleKey, String ruleKey) =>
@@ -75,7 +78,7 @@ class SubscriptionParser {
 
     return SubscriptionSourceConfig(
       sourceUrl: sourceUrl,
-      sourceName: json['sourceName']?.toString() ?? '未命名',
+      sourceName: sourceName,
       sourceIcon: json['sourceIcon']?.toString(),
       sourceGroup: json['sourceGroup']?.toString(),
       sourceComment: json['sourceComment']?.toString(),
@@ -95,7 +98,11 @@ class SubscriptionParser {
       header: json['header']?.toString(),
       variable: json['variable']?.toString(),
       variableComment: json['variableComment']?.toString(),
-      sortUrl: json['sortUrl']?.toString(),
+      sortUrl:
+          (sortUrl == null || sortUrl.trim().isEmpty) &&
+              parseUrlWithConfig(rawUrl).config.isNotEmpty
+          ? '$sourceName::$rawUrl'
+          : sortUrl,
       jsLib: json['jsLib']?.toString(),
       concurrentRate: json['concurrentRate']?.toString(),
       loginUrl: json['loginUrl']?.toString(),
@@ -212,7 +219,7 @@ class SubscriptionParser {
       );
     }
     final requestUrl = resolveRequestUrl(sourceUrl, page: page);
-    LogHelper.info('[订阅源] 抓取内容: $requestUrl');
+    LogHelper.info('[订阅源] 抓取内容: ${parseUrlWithConfig(requestUrl).url}');
 
     try {
       final response = await _fetchResponse(
@@ -220,19 +227,20 @@ class SubscriptionParser {
         sourceKey: sourceKey,
         source: sourceRule,
         header: header ?? sourceRule?.header,
+        page: page,
       );
       final responseUrl = DioHelper.responseUri(response).toString();
 
       var content = response.data?.toString();
       if (content == null || content.isEmpty) {
-        LogHelper.warning('[订阅源] 内容为空: $requestUrl');
+        LogHelper.warning('[订阅源] 内容为空: ${parseUrlWithConfig(requestUrl).url}');
         return SubscriptionArticlePageResult.empty(requestUrl: requestUrl);
       }
 
       // 检测并处理加密内容
       if (_isEncryptedPage(content)) {
         LogHelper.info('[订阅源] 检测到加密页面，尝试解密...');
-        final decrypted = await _decryptPage(content, requestUrl);
+        final decrypted = await _decryptPage(content, responseUrl);
         if (decrypted != null && decrypted.isNotEmpty) {
           content = decrypted;
           LogHelper.info('[订阅源] 解密成功');
@@ -285,7 +293,7 @@ class SubscriptionParser {
       );
     } catch (e, stackTrace) {
       LogHelper.error(
-        '[订阅源] 抓取失败: $requestUrl',
+        '[订阅源] 抓取失败: ${parseUrlWithConfig(requestUrl).url}',
         error: e,
         stackTrace: stackTrace,
       );
@@ -306,7 +314,7 @@ class SubscriptionParser {
             fetchArticleContent(articleUrl: articleUrl, source: source),
       );
     }
-    LogHelper.info('[订阅源] 抓取文章正文: $articleUrl');
+    LogHelper.info('[订阅源] 抓取文章正文: ${parseUrlWithConfig(articleUrl).url}');
     final response = await _fetchResponse(
       articleUrl,
       sourceKey: sourceKey,
@@ -342,24 +350,46 @@ class SubscriptionParser {
     required String sourceKey,
     required SubscriptionSource? source,
     required String? header,
+    int page = 1,
   }) async {
+    final request = LegadoUrlParser.parse(
+      url,
+      baseUrl: sourceKey,
+      variables: {
+        'page': page,
+        'source': source?.toJson() ?? {'sourceUrl': sourceKey},
+      },
+    );
+    if (!UrlUtils.isHttpUrl(request.url)) {
+      throw StateError('订阅请求地址必须为 HTTP 或 HTTPS');
+    }
     final enabledCookieJar = source?.enabledCookieJar == true;
     final config = requestConfigFor(
-      sourceUrl: url,
+      sourceUrl: request.url,
       header: header,
+      urlHeaders: request.headers ?? const {},
       enabledCookieJar: enabledCookieJar,
       sourceInfo: source?.toJson() ?? {'sourceUrl': sourceKey},
     );
-    final dio = DioHelper.create(proxy: config.proxy);
+    final body = request.method == 'POST' && request.body != null
+        ? LegadoUrlParser.preparePostBody(
+            request.body!,
+            config.headers,
+            charset: request.charset,
+          ).body
+        : null;
+    final dio = DioHelper.create(proxy: request.proxy ?? config.proxy);
     try {
       final response =
           await SourceRateLimiter(
             sourceKey: sourceKey,
             concurrentRate: source?.concurrentRate,
           ).withLimit(
-            () => dio.get<String>(
-              url,
+            () => dio.request<String>(
+              request.url,
+              data: body,
               options: Options(
+                method: request.method,
                 headers: config.headers,
                 extra: {'enabledCookieJar': enabledCookieJar},
                 receiveTimeout: const Duration(seconds: 30),
@@ -971,21 +1001,8 @@ class SubscriptionParser {
   /// 解析 URL 中的配置参数
   /// 格式: http://example.com/?i=1,{"webView": true}
   static UrlParseResult parseUrlWithConfig(String rawUrl) {
-    String url = rawUrl;
-    Map<String, dynamic> config = {};
-
-    // 处理类似 http://example.com/?i=1,{"webView": true} 的 URL
-    final jsonMatch = RegExp(r',(\{[^}]*\})\s*$').firstMatch(url);
-    if (jsonMatch != null) {
-      try {
-        config = json.decode(jsonMatch.group(1)!);
-        url = url.substring(0, jsonMatch.start);
-      } catch (e) {
-        // JSON 解析失败，保持原 URL
-      }
-    }
-
-    return UrlParseResult(url: url, config: config);
+    final parts = LegadoUrlParser.splitOptions(rawUrl);
+    return UrlParseResult(url: parts.url, config: parts.options);
   }
 
   /// 解析 sortUrl 中的多源地址
@@ -1100,8 +1117,20 @@ class SubscriptionParser {
 
   /// 将书源 URL 中的分页模板替换为实际请求地址。
   static String resolveRequestUrl(String sourceUrl, {int page = 1}) {
-    final url = parseUrlWithConfig(sourceUrl).url;
-    return AnalyzeUrl(url, page: page).url;
+    // Also used by pagination look-ahead. Keep all options in the identity
+    // (POST pages can share a URL) and never run JS just to inspect hasMore.
+    final parts = parseUrlWithConfig(sourceUrl);
+    final url = parts.url
+        .replaceAll('<page>', '$page')
+        .replaceAll('<page-1>', '${page - 1}')
+        .replaceAll('<page+1>', '${page + 1}');
+    final rule = parts.config.isEmpty
+        ? url
+        : '$url,${jsonEncode(parts.config)}';
+    return rule
+        .replaceAll('{{page}}', '$page')
+        .replaceAll('{{page-1}}', '${page - 1}')
+        .replaceAll('{{page+1}}', '${page + 1}');
   }
 
   /// 解析时间戳
@@ -1119,6 +1148,7 @@ class SubscriptionParser {
     String? header,
     bool enabledCookieJar = false,
     Map<String, dynamic> sourceInfo = const {},
+    Map<String, dynamic> urlHeaders = const {},
   }) {
     final headers =
         LinkedHashMap<String, dynamic>(
@@ -1131,6 +1161,7 @@ class SubscriptionParser {
             variables: {'source': sourceInfo},
           ),
         );
+    headers.addAll(urlHeaders);
     // Explicit source headers win, including an explicitly supplied Cookie.
     // Keep other login headers when disabling automatic cookies.
     for (final entry in SourceLoginHeaderStore.headersForUrl(
@@ -1312,4 +1343,7 @@ class SourceEntry {
 
   /// 是否使用 WebView 模式
   bool get useWebView => config['webView'] == true;
+
+  /// Browser navigation uses [url]; HTTP parsing must keep the URL options.
+  String get requestUrl => config.isEmpty ? url : '$url,${jsonEncode(config)}';
 }

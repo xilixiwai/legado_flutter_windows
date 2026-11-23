@@ -583,7 +583,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
               final provider = context.read<SubscriptionProvider>();
               provider.refreshSource(
                 widget.sourceUrl,
-                requestUrl: _currentEntry.url,
+                requestUrl: _currentEntry.requestUrl,
                 articleSourceUrl: _currentEntry.url,
               );
             }
@@ -615,7 +615,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
     if (completed != true || !mounted || _mode != SourceMode.articles) return;
     await context.read<SubscriptionProvider>().refreshSource(
       widget.sourceUrl,
-      requestUrl: _currentEntry.url,
+      requestUrl: _currentEntry.requestUrl,
       articleSourceUrl: _currentEntry.url,
     );
   }
@@ -660,7 +660,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
           return _buildEmptyState(() {
             provider.refreshSource(
               widget.sourceUrl,
-              requestUrl: _currentEntry.url,
+              requestUrl: _currentEntry.requestUrl,
               articleSourceUrl: _currentEntry.url,
             );
           });
@@ -678,7 +678,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
       return RefreshIndicator(
         onRefresh: () => provider.refreshSource(
           widget.sourceUrl,
-          requestUrl: _currentEntry.url,
+          requestUrl: _currentEntry.requestUrl,
           articleSourceUrl: _currentEntry.url,
         ),
         child: GridView.builder(
@@ -703,7 +703,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
     return RefreshIndicator(
       onRefresh: () => provider.refreshSource(
         widget.sourceUrl,
-        requestUrl: _currentEntry.url,
+        requestUrl: _currentEntry.requestUrl,
         articleSourceUrl: _currentEntry.url,
       ),
       child: ListView.builder(

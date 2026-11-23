@@ -190,4 +190,63 @@ void main() {
       expect(requests, ['/entry/files', '/final/files']);
     },
   );
+
+  for (final downloadRule in [
+    r'{{"one.txt\ntwo.epub"}}',
+    '@put:{"files":"a@href"}@get:{files}',
+    'a@href<js>result.map(function(url) { return url.trim(); });</js>',
+  ]) {
+    test('file download consumer accepts value stage: $downloadRule', () async {
+      final book = await BookInfoService.getBookInfo(
+        source: BookSource(
+          bookSourceUrl: '$base/source/',
+          bookSourceType: 3,
+          ruleBookInfo: jsonEncode({
+            'name': 'h1@text',
+            'downloadUrls': downloadRule,
+          }),
+        ),
+        bookUrl: '$base/entry/files',
+      );
+      expect(book!.downloadUrls, [
+        '$base/final/one.txt',
+        '$base/final/two.epub',
+      ]);
+      expect(requests, ['/entry/files', '/final/files']);
+    });
+  }
+
+  test(
+    'search and explore consume object list with callback completion',
+    () async {
+      final fields = jsonEncode({
+        'bookList':
+            '<js>[{name:"Object book", meta:{path:"book"}}]'
+            '.map(function(item) { item.name += "!"; return item; });</js>',
+        'name': 'name',
+        'bookUrl': r'$.meta.path',
+      });
+      final source = BookSource(
+        bookSourceUrl: '$base/source/',
+        searchUrl: '$base/entry/list',
+        exploreUrl: '$base/entry/list',
+        ruleSearch: fields,
+        ruleExplore: fields,
+      );
+      for (final books in [
+        await WebBook.searchBook(source: source, keyword: 'book'),
+        await WebBook.exploreBooks(source: source),
+      ]) {
+        expect(books, hasLength(1));
+        expect(books.single.name, 'Object book!');
+        expect(books.single.bookUrl, '$base/final/book');
+      }
+      expect(requests, [
+        '/entry/list',
+        '/final/list',
+        '/entry/list',
+        '/final/list',
+      ]);
+    },
+  );
 }

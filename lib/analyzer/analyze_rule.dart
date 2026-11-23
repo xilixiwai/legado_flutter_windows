@@ -569,6 +569,12 @@ class AnalyzeRule {
               )
               .toList();
         }
+        if (madeUpSourceRule.replaceRegex != null && finalResult is! List) {
+          finalResult = _replaceRegex(
+            _stringifyStageValue(finalResult),
+            madeUpSourceRule,
+          );
+        }
         if (i + 1 < ruleList.length && !ruleList[i + 1].isAlternativeStart) {
           result = finalResult;
           continue;
@@ -688,18 +694,18 @@ class AnalyzeRule {
   }) {
     if (_isWholeGetRule(rule.rule)) {
       final value = _variables[_wholeGetRuleKey(rule.rule)] ?? '';
-      return value.isEmpty ? <String>[] : [value];
+      return value;
     }
     final effectiveRule = rule;
     if (isLiteral || effectiveRule.isCaptureLiteral) {
-      return effectiveRule.rule.isEmpty ? <String>[] : [effectiveRule.rule];
+      return effectiveRule.rule;
     }
     if (effectiveRule.rule.isEmpty && effectiveRule.replaceRegex != null) {
-      return content is List ? content : [content?.toString() ?? ''];
+      return content;
     }
     if (_isWholeGetRule(effectiveRule.rule)) {
       final value = _variables[_wholeGetRuleKey(effectiveRule.rule)] ?? '';
-      return value.isEmpty ? <String>[] : [value];
+      return value;
     }
     switch (effectiveRule.mode) {
       case AnalyzeMode.js:
@@ -731,15 +737,15 @@ class AnalyzeRule {
   }) {
     if (_isWholeGetRule(rule.rule)) {
       final value = _variables[_wholeGetRuleKey(rule.rule)] ?? '';
-      return value.isEmpty ? <String>[] : [value];
+      return value;
     }
     final effectiveRule = rule;
     if (isLiteral || effectiveRule.isCaptureLiteral) {
-      return effectiveRule.rule.isEmpty ? <String>[] : [effectiveRule.rule];
+      return effectiveRule.rule;
     }
     if (_isWholeGetRule(effectiveRule.rule)) {
       final value = _variables[_wholeGetRuleKey(effectiveRule.rule)] ?? '';
-      return value.isEmpty ? <String>[] : [value];
+      return value;
     }
     switch (effectiveRule.mode) {
       case AnalyzeMode.js:
@@ -957,7 +963,12 @@ class AnalyzeRule {
     return [];
   }
 
-  String _evalJS(String code, dynamic content, {dynamic result}) {
+  String _evalJS(
+    String code,
+    dynamic content, {
+    dynamic result,
+    bool encodeResult = false,
+  }) {
     JsRuntime? runtime;
     try {
       runtime = JsRuntime.acquire();
@@ -1005,21 +1016,10 @@ class AnalyzeRule {
       // 使用全局变量 __js_result__ 传递结果，避免 flutter_js 返回值问题
       runtime.evaluate('var __js_result__ = null;');
 
-      String wrappedCode;
-      final trimmedCode = code.trim();
-
-      // 检测代码是否已经是 IIFE 格式：(function(){...})()
-      final isIIFE =
-          trimmedCode.startsWith('(function') && trimmedCode.endsWith(')()');
-
-      if (isIIFE) {
-        // 已经是 IIFE，将返回值赋给全局变量
-        wrappedCode = '__js_result__ = $trimmedCode;';
-      } else {
-        // 统一包装成 IIFE，将返回值赋给全局变量
-        // 有 return 时正常返回；无 return 时返回 undefined（后续归一化处理）
-        wrappedCode = '__js_result__ = (function() { $trimmedCode })();';
-      }
+      final completion = _jsCompletionExpression(code);
+      final wrappedCode = encodeResult
+          ? '__js_result__ = JSON.stringify($completion);'
+          : '__js_result__ = $completion;';
 
       final ruleHandlers = _ruleBridgeHandlers(
         initialContent: contentStr,
@@ -1033,44 +1033,8 @@ class AnalyzeRule {
       _syncBridgeState(runtime);
 
       // 从全局变量获取结果
-      var jsResult = runtime.evaluate('__js_result__');
-      var jsResultStr = jsResult?.toString() ?? '';
-
-      // 如果 IIFE 返回 null/undefined（无 return 的 JS），尝试给最后一行加 return 重试
-      if (!isIIFE &&
-          (jsResult == null ||
-              jsResultStr == 'null' ||
-              jsResultStr == 'undefined')) {
-        final lines = trimmedCode.split('\n');
-        if (lines.isNotEmpty) {
-          var lastIdx = lines.length - 1;
-          while (lastIdx > 0 && lines[lastIdx].trim().isEmpty) {
-            lastIdx--;
-          }
-          final lastLine = lines[lastIdx].trim();
-          // 仅对表达式语句加 return（跳过声明/控制流）
-          if (lastLine.isNotEmpty &&
-              !lastLine.startsWith('var ') &&
-              !lastLine.startsWith('let ') &&
-              !lastLine.startsWith('const ') &&
-              !lastLine.startsWith('if ') &&
-              !lastLine.startsWith('for ') &&
-              !lastLine.startsWith('while ') &&
-              !lastLine.startsWith('return ')) {
-            lines[lastIdx] = 'return $lastLine';
-            final retryCode =
-                '__js_result__ = (function() { ${lines.join('\n')} })();';
-            runtime.evaluateWithMessageHandlers(
-              retryCode,
-              ruleHandlers,
-              prelude: _ruleBridgePrelude(),
-            );
-            _syncBridgeState(runtime);
-            jsResult = runtime.evaluate('__js_result__');
-            jsResultStr = jsResult?.toString() ?? '';
-          }
-        }
-      }
+      final jsResult = runtime.evaluate('__js_result__');
+      final jsResultStr = jsResult?.toString() ?? '';
 
       // 归一化：null/undefined/空 → ''
       if (jsResult == null ||
@@ -1227,9 +1191,7 @@ class AnalyzeRule {
       return simpleList;
     }
 
-    final wrappedCode =
-        'var __legado_list_value__ = (function() { ${_addImplicitReturn(code)} })(); return JSON.stringify(__legado_list_value__);';
-    final jsonText = _evalJS(wrappedCode, content, result: result);
+    final jsonText = _evalJS(code, content, result: result, encodeResult: true);
     if (jsonText.isEmpty) return _evalSimpleJsListFallback(code, content);
 
     try {
@@ -1382,33 +1344,28 @@ class AnalyzeRule {
     return null;
   }
 
-  String _addImplicitReturn(String code) {
-    final trimmedCode = code.trim();
-    final lines = trimmedCode.split('\n');
-    if (lines.isEmpty) return trimmedCode;
-
-    var lastIdx = lines.length - 1;
-    while (lastIdx > 0 && lines[lastIdx].trim().isEmpty) {
-      lastIdx--;
-    }
-    final lastLine = lines[lastIdx].trim();
-    final lastStatementStart = lastLine.lastIndexOf(';') + 1;
-    final prefix = lastLine.substring(0, lastStatementStart);
-    var expression = lastLine.substring(lastStatementStart).trim();
-    if (expression.endsWith(';')) {
-      expression = expression.substring(0, expression.length - 1).trim();
-    }
-    if (expression.isEmpty) return trimmedCode;
-    if (expression.startsWith('var ') ||
-        expression.startsWith('let ') ||
-        expression.startsWith('const ') ||
-        expression.startsWith('if ') ||
-        expression.startsWith('for ') ||
-        expression.startsWith('while ')) {
-      return trimmedCode;
-    }
-    lines[lastIdx] = '$prefix return $expression;';
-    return lines.join('\n');
+  /// Ask the engine for the program completion value, including expressions
+  /// containing callbacks, comments and semicolons. Legacy top-level return
+  /// rules still run as function bodies. The probe parses the entire program
+  /// but throws before any user statement; a runtime SyntaxError must never
+  /// cause a second execution of stateful rules. Probe declarations live in a
+  /// separate scope, and the original directives are retained at execution.
+  String _jsCompletionExpression(String code) {
+    final program = json.encode(code);
+    final probe = json.encode('throw null;\n$code');
+    return '''(function() {
+      try { (function() { eval($probe); })(); }
+      catch (error) {
+        if (error !== null) {
+          if (error instanceof SyntaxError &&
+              /return not in a function|Illegal return statement|return.*outside.*function/i.test(error.message)) {
+            return (new Function($program))();
+          }
+          throw error;
+        }
+      }
+      return eval($program);
+    })()''';
   }
 
   /// Interpolate a stage once, then split its final replacement suffix.

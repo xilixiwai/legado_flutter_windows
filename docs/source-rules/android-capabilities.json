@@ -7,14 +7,16 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.127+223",
+      "version": "1.0.128+224",
       "date": "2026-11-23",
       "affectedIds": [
-        "PARSE-020"
+        "PARSE-009",
+        "PARSE-015",
+        "PARSE-016"
       ],
-      "scope": "getStringList的Dart/JS URL末端收尾、文件下载统一消费，以及搜索/发现/目录/正文生产请求回归；PARSE-009新增隐式返回边界记录，未改实现。",
-      "targetedValidation": "8文件137项通过；正式修前2通过/9失败。初次测试夹具遗漏BookChapter必填baseUrl已修正，不计产品失败；追加隐式JS表达式边界另批处理。",
-      "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；flutter test完整2085通过/22跳过/0失败。隔离Release与普通pre-push推送终态见本轮WORK_LOG及build/task-tmp/url-list-223-20261123/。"
+      "scope": "模板/whole@get阶段类型、文本列表与元素列表末端边界、JS引擎完成值及单次执行；PARSE-023仅新增诊断记录。",
+      "targetedValidation": "最终夹具修前6通过/21失败；修后9文件184项通过。初期@put内嵌模板/JS暴露独立分段缺陷，已记录后续；正式本轮变量消费者使用CSS取值。",
+      "fullSuite": "严格lib与改动测试分析0问题；完整flutter test 2109通过/22跳过/0失败。隔离Release及正常pre-push推送终态见WORK_LOG与build/task-tmp/rule-types-224-20261123/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -204,6 +206,16 @@
         "scope": "收尾221/222：整段JS列表、捕获组字段消费、unescape、JSoup索引、统一%%及传统RSS Cookie开关；PARSE-020留独立下一批。",
         "targetedValidation": "18文件302项通过，包含搜索/发现/目录生产解析、正文单次解码、本机RSS HTTP与Provider、v19迁移及版本一致性。",
         "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；全量flutter test为2072通过/22跳过/0失败。隔离Windows Release和普通推送终态见WORK_LOG及build/task-tmp/rule-closeout-222-20261123/。"
+      },
+      {
+        "version": "1.0.127+223",
+        "date": "2026-11-23",
+        "affectedIds": [
+          "PARSE-020"
+        ],
+        "scope": "getStringList的Dart/JS URL末端收尾、文件下载统一消费，以及搜索/发现/目录/正文生产请求回归；PARSE-009新增隐式返回边界记录，未改实现。",
+        "targetedValidation": "8文件137项通过；正式修前2通过/9失败。初次测试夹具遗漏BookChapter必填baseUrl已修正，不计产品失败；追加隐式JS表达式边界另批处理。",
+        "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；flutter test完整2085通过/22跳过/0失败。隔离Release与普通pre-push推送终态见本轮WORK_LOG及build/task-tmp/url-list-223-20261123/。"
       }
     ]
   },
@@ -457,19 +469,19 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:153",
-        "lib/analyzer/analyze_rule.dart:1923"
+        "lib/analyzer/analyze_rule.dart:966",
+        "lib/analyzer/analyze_rule.dart:1353"
       ],
       "tests": [
-        "test/analyzer/rule_list_boundary_test.dart:96",
-        "test/model/android_rule_chain_parity_test.dart:10",
-        "test/model/book_chapter_list_service_test.dart:35",
-        "test/analyzer/analyze_rule_pipeline_parity_test.dart:78"
+        "test/analyzer/rule_stage_value_test.dart:7",
+        "test/model/url_list_consumer_test.dart:194",
+        "test/model/url_list_consumer_test.dart:220",
+        "test/analyzer/source_js_runtime_test.dart:445"
       ],
       "status": "partial",
-      "gap": "整段JS列表先识别程序再处理组合符，逻辑AND/OR不再被typed入口误拆；搜索、发现、目录及大小写JS前缀有回归。多段JS保留JSON可序列化值；Rhino/DOM/函数/undefined/循环对象身份及共享scope仍不等价。",
+      "gap": "由QuickJS程序完成值替代末行/分号猜测；嵌套回调、尾分号、注释、正则/模板字符串及控制流结果有回归。编译探针先抛空哨兵，用户脚本只执行一次，显式return兼容；空完成值与运行期SyntaxError不重试。共享jsLib函数/闭包可调用，阶段局部变量不跨调用保留。仍不覆盖Rhino/DOM/函数/循环对象身份或Android共享scope全等价。",
       "priority": "P1",
-      "plan": "保留partial；非JSON对象、宿主生命周期和作用域按具体消费者另立子组。",
+      "plan": "本轮已闭合223复现的嵌套回调返回问题；非JSON对象/宿主生命周期继续按实际样本处理。",
       "module": "parser",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -484,16 +496,16 @@
         "plan": "先复现p@text<js>...</js>后续阶段；实现同一阶段token序列服务标量/列表/元素。"
       },
       "currentEvidence": {
-        "version": "1.0.126+222",
+        "version": "1.0.128+224",
         "references": [
-          "lib/analyzer/analyze_rule.dart:153",
-          "lib/analyzer/analyze_rule.dart:1923",
-          "test/analyzer/rule_list_boundary_test.dart:96",
-          "test/model/android_rule_chain_parity_test.dart:10",
-          "test/model/book_chapter_list_service_test.dart:35",
-          "test/analyzer/analyze_rule_pipeline_parity_test.dart:78"
+          "lib/analyzer/analyze_rule.dart:966",
+          "lib/analyzer/analyze_rule.dart:1353",
+          "test/analyzer/rule_stage_value_test.dart:7",
+          "test/model/url_list_consumer_test.dart:194",
+          "test/model/url_list_consumer_test.dart:220",
+          "test/analyzer/source_js_runtime_test.dart:445"
         ],
-        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+        "result": "最终核心夹具在2150b08解析器修前6通过/21失败；修后9文件184项通过，含真实QuickJS和本机HTTP下载/搜索/发现。固定参考jingshiro@ae1c1622 AnalyzeRule.kt:237-281/376-442；Windows元素序列化策略明确保留，非Android设备或真人GUI验证。"
       },
       "previousEvidence": [
         {
@@ -506,6 +518,18 @@
             "test/model/android_rule_inventory_chain_test.dart:1-44"
           ],
           "result": "Windows真实生产类专项已通过；相关334项及最终XPath/管线57项（有重叠），具体断言见引用。Android预期来自固定源码/本机依赖探针，非Android设备差分。"
+        },
+        {
+          "version": "1.0.126+222",
+          "references": [
+            "lib/analyzer/analyze_rule.dart:153",
+            "lib/analyzer/analyze_rule.dart:1923",
+            "test/analyzer/rule_list_boundary_test.dart:96",
+            "test/model/android_rule_chain_parity_test.dart:10",
+            "test/model/book_chapter_list_service_test.dart:35",
+            "test/analyzer/analyze_rule_pipeline_parity_test.dart:78"
+          ],
+          "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
         }
       ],
       "followupFindings": [
@@ -516,7 +540,9 @@
             "lib/analyzer/analyze_rule.dart:1385",
             "test/analyzer/url_list_rule_test.dart:56"
           ],
-          "evidence": "build/task-tmp/url-list-223-20261123/targeted.log（隐式表达式失败）及targeted-final.log（显式return通过）"
+          "evidence": "build/task-tmp/url-list-223-20261123/targeted.log（隐式表达式失败）及targeted-final.log（显式return通过）",
+          "resolvedIn": "1.0.128+224",
+          "resolution": "删除_addImplicitReturn，统一引擎完成值；隐式回调/显式return与单次副作用均有回归。"
         }
       ]
     },
@@ -695,16 +721,19 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:350-401",
-        "lib/analyzer/analyze_rule.dart:532-575"
+        "lib/analyzer/analyze_rule.dart:497",
+        "lib/analyzer/analyze_rule.dart:689"
       ],
       "tests": [
-        "test/analyzer/analyze_rule_pipeline_parity_test.dart:101-107"
+        "test/analyzer/rule_stage_value_test.dart:7",
+        "test/model/url_list_consumer_test.dart:194",
+        "test/model/url_list_consumer_test.dart:220",
+        "test/analyzer/source_js_runtime_test.dart:445"
       ],
       "status": "partial",
-      "gap": "已验证最终JS String按换行拆分、JS数组的单项换行保留；模板与whole@get仍提前封装List，最终转换未统一；URL列表去重/绝对化另见PARSE-020。",
+      "gap": "JS、模板与whole@get保留阶段原值，最终String按换行拆分，实际数组的项内换行保留，替换后再收尾并接既有URL补全/剔空/去重。文件下载的模板/变量/回调规则均经回环HTTP验证；复杂嵌套语法与其他RSS入口未逐项验证。",
       "priority": "P1",
-      "plan": "先补模板和变量的字符串/数组类型交叉用例，再统一列表末端转换；不直接改元素列表契约。",
+      "plan": "本轮类型缺口已闭合；@put嵌套模板/JS分段缺陷另列PARSE-023，其他消费者由具体样本补证。",
       "module": "parser",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -717,14 +746,28 @@
         "plan": "测@js:return \"a/nb\"与返回[\"a/nb\"]的区别，再统一最终类型转换。"
       },
       "currentEvidence": {
-        "version": "1.0.111+207",
+        "version": "1.0.128+224",
         "references": [
-          "lib/analyzer/analyze_rule.dart:350-401",
-          "lib/analyzer/analyze_rule.dart:532-575",
-          "test/analyzer/analyze_rule_pipeline_parity_test.dart:101-107"
+          "lib/analyzer/analyze_rule.dart:497",
+          "lib/analyzer/analyze_rule.dart:689",
+          "test/analyzer/rule_stage_value_test.dart:7",
+          "test/model/url_list_consumer_test.dart:194",
+          "test/model/url_list_consumer_test.dart:220",
+          "test/analyzer/source_js_runtime_test.dart:445"
         ],
-        "result": "Windows真实生产类专项已通过；相关334项及最终XPath/管线57项（有重叠），具体断言见引用。Android预期来自固定源码/本机依赖探针，非Android设备差分。"
-      }
+        "result": "最终核心夹具在2150b08解析器修前6通过/21失败；修后9文件184项通过，含真实QuickJS和本机HTTP下载/搜索/发现。固定参考jingshiro@ae1c1622 AnalyzeRule.kt:237-281/376-442；Windows元素序列化策略明确保留，非Android设备或真人GUI验证。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.111+207",
+          "references": [
+            "lib/analyzer/analyze_rule.dart:350-401",
+            "lib/analyzer/analyze_rule.dart:532-575",
+            "test/analyzer/analyze_rule_pipeline_parity_test.dart:101-107"
+          ],
+          "result": "Windows真实生产类专项已通过；相关334项及最终XPath/管线57项（有重叠），具体断言见引用。Android预期来自固定源码/本机依赖探针，非Android设备差分。"
+        }
+      ]
     },
     {
       "id": "PARSE-016",
@@ -736,20 +779,46 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:300",
-        "lib/analyzer/analyze_rule.dart:426",
-        "lib/model/web_book.dart:832",
-        "lib/model/book_chapter_list.dart:577"
+        "lib/analyzer/analyze_rule.dart:549",
+        "lib/analyzer/analyze_rule.dart:733"
       ],
       "tests": [
-        "test/analyzer/analyze_rule_test.dart:127"
+        "test/analyzer/rule_stage_value_test.dart:7",
+        "test/model/url_list_consumer_test.dart:194",
+        "test/model/url_list_consumer_test.dart:220",
+        "test/analyzer/source_js_runtime_test.dart:445"
       ],
       "status": "partial",
-      "gap": "Windows正式入口主要getElementHtmlList，HTML/JSON串行化后再解析；JS对象方法、Node身份和捕获组数组不能完整保留。",
+      "gap": "元素入口在阶段内保留JS可JSON序列化数组/对象，模板/whole@get保持String供后续JS；末端String仍为完整单项，不按换行拆，替换亦生效。搜索/发现JSON对象列表及嵌套字段经生产入口验证；222 typed正则捕获上下文继续回归。最终仍序列化HTML/JSON，原生Node/JXNode身份、方法、函数与循环对象不保留。",
       "priority": "P1",
-      "plan": "先按真实消费者识别必须保留的类型，增内部typed结果而保持现有UI/DAO接口；不改用户源。",
+      "plan": "维持partial，不引入完整JVM对象图；后续按实书源证明必须保留的节点能力扩展。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:300",
+          "lib/analyzer/analyze_rule.dart:426",
+          "lib/model/web_book.dart:832",
+          "lib/model/book_chapter_list.dart:577"
+        ],
+        "tests": [
+          "test/analyzer/analyze_rule_test.dart:127"
+        ],
+        "gap": "Windows正式入口主要getElementHtmlList，HTML/JSON串行化后再解析；JS对象方法、Node身份和捕获组数组不能完整保留。",
+        "plan": "先按真实消费者识别必须保留的类型，增内部typed结果而保持现有UI/DAO接口；不改用户源。"
+      },
+      "currentEvidence": {
+        "version": "1.0.128+224",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:549",
+          "lib/analyzer/analyze_rule.dart:733",
+          "test/analyzer/rule_stage_value_test.dart:7",
+          "test/model/url_list_consumer_test.dart:194",
+          "test/model/url_list_consumer_test.dart:220",
+          "test/analyzer/source_js_runtime_test.dart:445"
+        ],
+        "result": "最终核心夹具在2150b08解析器修前6通过/21失败；修后9文件184项通过，含真实QuickJS和本机HTTP下载/搜索/发现。固定参考jingshiro@ae1c1622 AnalyzeRule.kt:237-281/376-442；Windows元素序列化策略明确保留，非Android设备或真人GUI验证。"
+      }
     },
     {
       "id": "PARSE-017",
@@ -891,7 +960,7 @@
       "status": "partial",
       "gap": "Dart可选isUrl和JS第二参数已共用末端URL收尾：每项按redirect/base补全、剔空、保序去重，在替换/规则链及组合之后执行；普通列表不变。搜索/发现/目录/正文JS消费和文件下载经真实重定向/分页回归。保留Windows UrlUtils的特殊scheme、URL选项与模板策略，空白项不回退当前页；未声称与Java URL逐字符等价。模板/变量末端类型见PARSE-015，正文仍先校验原始值后自行规范化以拦截整页HTML；其他RSS/宿主入口尚未逐项验证。",
       "priority": "P1",
-      "plan": "本批URL列表缺口已闭合，状态保留partial以列明Windows策略和其他入口；下一批优先PARSE-015/016及PARSE-009隐式JS返回边界，传统RSS上下文另批。",
+      "plan": "223完成限定URL列表收尾，224补模板/whole@get阶段类型；仍维持partial，Java URL差异及其他RSS宿主入口按样本验证。",
       "module": "parser",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -1000,9 +1069,20 @@
       "status": "partial",
       "gap": "标准JSON与提前求值有测试；Windowsjson.decode拒绝宽松JSON，@put写_variables而非持久scope桥。",
       "priority": "P1",
-      "plan": "保留标准JSON回归；有真实样本再对齐宽松语法和持久化目标，不能误把表达式当字面量。",
+      "plan": "先独立复现并修复标准JSON值内模板/JS被提前分段，再安排宽松JSON/持久scope；不据正常CSS变量消费者通过宣称嵌套语法已完成。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "followupFindings": [
+        {
+          "version": "1.0.128+224",
+          "note": "下载消费者诊断中，标准JSON的@put值内嵌{{...}}被_extractPutRules的右花括号正则截断；值内@js:又被_inlineJsIndex提前拆段。两例无法生成下载链接，独立于本轮whole@get末端类型，尚未修复。正常CSS取值@put:{\"files\":\"a@href\"}@get:{files}已通过生产回归。",
+          "references": [
+            "lib/analyzer/analyze_rule.dart:1605",
+            "lib/analyzer/analyze_rule.dart:1897"
+          ],
+          "evidence": "build/task-tmp/rule-types-224-20261123/red.log和targeted.log；最终CSS变量消费者见url_list_consumer_test.dart"
+        }
+      ]
     },
     {
       "id": "PARSE-024",

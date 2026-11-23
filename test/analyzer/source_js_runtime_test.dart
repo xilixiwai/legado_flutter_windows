@@ -440,6 +440,28 @@ void main() {
       throwsStateError,
     );
   });
+
+  test(
+    'rule completion and explicit return share library state without replay',
+    () {
+      final library = _library('rule-completion', '''
+      let count = 0;
+      function next() { return ++count; }
+    ''');
+      SourceJsBinding.run(library, () {
+        final rule = AnalyzeRule()..setContent('input');
+        expect(rule.getString('@js:next();'), '1');
+        expect(rule.getString('@js:return next();'), '2');
+        expect(
+          rule.getStringList('@js:[0].map(function() { return next(); });'),
+          ['3'],
+        );
+        expect(rule.getStringList('@js:return [next()];'), ['4']);
+        expect(rule.getString('@js:var local = next(); local;'), '5');
+        expect(rule.getString('@js:typeof local === "undefined"'), 'true');
+      });
+    },
+  );
 }
 
 PreparedJsLibrary _library(String source, String script, {String? cacheKey}) =>

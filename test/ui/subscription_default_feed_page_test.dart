@@ -18,9 +18,15 @@ class _RealHttp extends HttpOverrides {
 }
 
 void main() {
-  for (final viaCategory in [false, true]) {
+  for (final fixture in [
+    (category: false, dynamicPage: false),
+    (category: true, dynamicPage: false),
+    (category: true, dynamicPage: true),
+  ]) {
+    final viaCategory = fixture.category;
+    final dynamicPage = fixture.dynamicPage;
     testWidgets(
-      'default feed page preserves POST options via category=$viaCategory',
+      'default feed page POST category=$viaCategory dynamicPage=$dynamicPage',
       (tester) async {
         await HttpOverrides.runWithHttpOverrides(() async {
           SharedPreferences.setMockInitialValues({
@@ -42,8 +48,10 @@ void main() {
                 "${request.method}:${await utf8.decoder.bind(request).join()}:${request.headers.value('x-page')}",
               );
               request.response.write(
-                '''<rss><channel><item><title>Feed through page</title>
-<link>/article</link><description>Inline body</description></item></channel></rss>''',
+                dynamicPage && requests.length > 2
+                    ? '<rss><channel></channel></rss>'
+                    : '''<rss><channel><item><title>${requests.length == 1 ? 'Feed through page' : 'Next page'}</title>
+<link>/article${dynamicPage ? requests.length : ''}</link><description>Inline body</description></item></channel></rss>''',
               );
               await request.response.close();
             });
@@ -58,11 +66,12 @@ void main() {
                           'headers': {'X-Page': 'yes'},
                         })}',
                   'sourceName': 'Default feed',
+                  if (dynamicPage) 'ruleNextPage': 'PAGE',
                   if (viaCategory)
                     'sortUrl':
                         'Category::$url,${jsonEncode({
                           'method': 'POST',
-                          'body': {'page': 1},
+                          'body': dynamicPage ? 'offset={{(page-1)*20}}' : {'page': 1},
                           'headers': {'X-Page': 'yes'},
                         })}',
                 }),
@@ -110,10 +119,27 @@ void main() {
             );
             expect(
               provider.articles.single.articleUrl,
-              url.replaceFirst('/feed', '/article'),
+              url.replaceFirst('/feed', dynamicPage ? '/article1' : '/article'),
             );
             expect(provider.articles.single.content, 'Inline body');
-            expect(requests, ['POST:{"page":1}:yes']);
+            expect(requests, [
+              dynamicPage ? 'POST:offset=0:yes' : 'POST:{"page":1}:yes',
+            ]);
+            if (dynamicPage) {
+              await tester.ensureVisible(find.text('加载更多'));
+              await tester.runAsync(() => tester.tap(find.text('加载更多')));
+              await waitFor(() => find.text('Next page').evaluate().isNotEmpty);
+              expect(provider.articles, hasLength(2));
+              await tester.ensureVisible(find.text('加载更多'));
+              await tester.runAsync(() => tester.tap(find.text('加载更多')));
+              await waitFor(() => !provider.hasMore && !provider.isLoadingMore);
+              expect(requests, [
+                'POST:offset=0:yes',
+                'POST:offset=20:yes',
+                'POST:offset=40:yes',
+              ]);
+              expect(find.text('加载更多'), findsNothing);
+            }
             expect(find.byTooltip('切换到 WebView'), findsOneWidget);
             expect(tester.takeException(), isNull);
           } finally {

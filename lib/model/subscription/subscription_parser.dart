@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:html/parser.dart' as html_parser;
@@ -210,6 +211,7 @@ class SubscriptionParser {
     int page = 1,
     String? articleSourceUrl,
     String? pageTemplateUrl,
+    Set<String> loadedRequestKeys = const {},
   }) async {
     final sourceKey = _sourceKey(sourceUrl, sourceRule);
     if (!SourceJsLibrary.isActiveFor(sourceKey, sourceRule?.jsLib)) {
@@ -223,6 +225,7 @@ class SubscriptionParser {
           page: page,
           articleSourceUrl: articleSourceUrl,
           pageTemplateUrl: pageTemplateUrl,
+          loadedRequestKeys: loadedRequestKeys,
         ),
       );
     }
@@ -230,12 +233,15 @@ class SubscriptionParser {
     LogHelper.info('[订阅源] 抓取内容: ${parseUrlWithConfig(requestUrl).url}');
 
     try {
+      final requestKeys = <String>{};
       final response = await _fetchResponse(
         requestUrl,
         sourceKey: sourceKey,
         source: sourceRule,
         header: header ?? sourceRule?.header,
         page: page,
+        loadedRequestKeys: loadedRequestKeys,
+        requestKeys: requestKeys,
       );
       final responseUrl = DioHelper.responseUri(response).toString();
 
@@ -294,11 +300,36 @@ class SubscriptionParser {
           return (storedArticles, nextPageUrl);
         },
       );
+      var nextPageUrl = parsed.$2;
+      // A literal GET link with no source headers has a known identity without
+      // evaluating scripts. Response-only options do not change that identity.
+      if ((header ?? sourceRule?.header ?? '').trim().isEmpty &&
+          nextPageUrl != null) {
+        final next = LegadoUrlParser.splitOptions(nextPageUrl);
+        if (UrlUtils.isHttpUrl(next.url) &&
+            !RegExp(r'[{}<>]|@js:|,').hasMatch(next.url) &&
+            !RegExp(
+              r'\{\{|%7b|<|@js:',
+              caseSensitive: false,
+            ).hasMatch(nextPageUrl) &&
+            next.options.keys.every(
+              (key) => const {'bodyJs', 'type', 'retry'}.contains(key),
+            )) {
+          final nextKey = _pageRequestKey(method: 'GET', url: next.url);
+          if (requestKeys.contains(nextKey) ||
+              loadedRequestKeys.contains(nextKey)) {
+            nextPageUrl = null;
+          }
+        }
+      }
       return SubscriptionArticlePageResult(
         articles: parsed.$1,
-        nextPageUrl: parsed.$2,
+        nextPageUrl: nextPageUrl,
         requestUrl: responseUrl,
+        requestKeys: requestKeys,
       );
+    } on _RepeatedSubscriptionPage {
+      return SubscriptionArticlePageResult.empty(requestUrl: requestUrl);
     } catch (e, stackTrace) {
       LogHelper.error(
         '[订阅源] 抓取失败: ${parseUrlWithConfig(requestUrl).url}',
@@ -359,6 +390,8 @@ class SubscriptionParser {
     required SubscriptionSource? source,
     required String? header,
     int page = 1,
+    Set<String> loadedRequestKeys = const {},
+    Set<String>? requestKeys,
   }) async {
     final request = LegadoUrlParser.parse(
       url,
@@ -395,6 +428,15 @@ class SubscriptionParser {
       enabledCookieJar: enabledCookieJar,
       proxy: config.proxy,
     );
+    final requestKey = _pageRequestKey(
+      method: analyzer.method.name,
+      url: analyzer.url,
+      body: analyzer.body,
+      explicitHeaders: config.scriptHeaders,
+    );
+    if (loadedRequestKeys.contains(requestKey)) {
+      throw const _RepeatedSubscriptionPage();
+    }
     final loginSource = source?.toLoginBookSource();
     final hasCheck =
         loginSource != null && SourceLoginCheckEvaluator.hasCheck(loginSource);
@@ -453,7 +495,48 @@ class SubscriptionParser {
         response: response,
       );
     }
+    // GET redirects and recovered responses may return an already loaded page.
+    // Keep POST identity tied to its body, even when it redirects to a shared URL.
+    final responseKey = analyzer.method == RequestMethod.GET
+        ? _pageRequestKey(
+            method: analyzer.method.name,
+            url: DioHelper.responseUri(response).toString(),
+            explicitHeaders: config.scriptHeaders,
+          )
+        : requestKey;
+    if (loadedRequestKeys.contains(responseKey)) {
+      throw const _RepeatedSubscriptionPage();
+    }
+    requestKeys?.addAll({requestKey, responseKey});
     return response;
+  }
+
+  // Hash prepared request values, not source templates or automatic auth state.
+  // Normalizing header names/order keeps equivalent explicit headers identical.
+  static String _pageRequestKey({
+    required String method,
+    required String url,
+    String? body,
+    Map<String, String> explicitHeaders = const {},
+  }) {
+    // Fragments are local document anchors and never identify an HTTP page.
+    final networkUrl = Uri.tryParse(url)?.removeFragment().toString() ?? url;
+    final headers = SplayTreeMap<String, String>();
+    for (final entry in explicitHeaders.entries) {
+      headers[entry.key.toLowerCase()] = entry.value;
+    }
+    return sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              method,
+              networkUrl,
+              method == 'POST' ? body : null,
+              headers,
+            ]),
+          ),
+        )
+        .toString();
   }
 
   static String _sourceKey(
@@ -1353,15 +1436,21 @@ class SubscriptionArticlePageResult {
   final List<SubscriptionArticleData> articles;
   final String? nextPageUrl;
   final String requestUrl;
+  final Set<String> requestKeys;
 
   const SubscriptionArticlePageResult({
     required this.articles,
     required this.requestUrl,
     this.nextPageUrl,
+    this.requestKeys = const {},
   });
 
   factory SubscriptionArticlePageResult.empty({required String requestUrl}) =>
       SubscriptionArticlePageResult(articles: const [], requestUrl: requestUrl);
+}
+
+class _RepeatedSubscriptionPage implements Exception {
+  const _RepeatedSubscriptionPage();
 }
 
 /// URL 解析结果

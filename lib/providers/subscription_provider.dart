@@ -35,7 +35,7 @@ class SubscriptionProvider extends ChangeNotifier {
   bool _isLoadingMore = false;
   bool _hasMore = false;
   int _currentPage = 1;
-  final Set<String> _loadedPageUrls = {};
+  final Set<String> _loadedRequestKeys = {};
   final Map<String, String> _articleSourceRules = {};
 
   // 请求取消
@@ -364,10 +364,7 @@ class SubscriptionProvider extends ChangeNotifier {
         return;
       }
 
-      _loadedPageUrls.add(
-        SubscriptionParser.resolveRequestUrl(pageUrl, page: _currentPage),
-      );
-      _loadedPageUrls.add(result.requestUrl);
+      _loadedRequestKeys.addAll(result.requestKeys);
       _nextPageUrl = result.nextPageUrl;
       _hasMore = articles.isNotEmpty && _hasUsableNextPage();
 
@@ -417,7 +414,7 @@ class SubscriptionProvider extends ChangeNotifier {
 
   /// 加载更多文章（分页）
   Future<void> loadMore(String sourceUrl, {String? articleSourceUrl}) async {
-    if (_nextPageUrl == null || _isLoadingMore) return;
+    if (!_hasMore || _nextPageUrl == null || _isLoadingMore) return;
 
     _isLoadingMore = true;
     _errorMessage = null;
@@ -439,15 +436,6 @@ class SubscriptionProvider extends ChangeNotifier {
       await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
       final nextPage = _currentPage + 1;
       final nextUrl = _nextPageUrl!;
-      final requestUrl = SubscriptionParser.resolveRequestUrl(
-        nextUrl,
-        page: nextPage,
-      );
-      if (_loadedPageUrls.contains(requestUrl)) {
-        _hasMore = false;
-        return;
-      }
-
       // 抓取下一页
       final result = await SubscriptionParser.fetchArticlesPage(
         sourceUrl: nextUrl,
@@ -456,11 +444,11 @@ class SubscriptionProvider extends ChangeNotifier {
         page: nextPage,
         articleSourceUrl: storageSourceUrl,
         pageTemplateUrl: nextUrl,
+        loadedRequestKeys: _loadedRequestKeys,
       );
       final articles = result.articles;
       _currentPage = nextPage;
-      _loadedPageUrls.add(requestUrl);
-      _loadedPageUrls.add(result.requestUrl);
+      _loadedRequestKeys.addAll(result.requestKeys);
       _nextPageUrl = result.nextPageUrl;
       _hasMore = articles.isNotEmpty && _hasUsableNextPage();
 
@@ -513,17 +501,15 @@ class SubscriptionProvider extends ChangeNotifier {
     _nextPageUrl = null;
     _hasMore = false;
     _currentPage = 1;
-    _loadedPageUrls.clear();
+    _loadedRequestKeys.clear();
   }
 
   bool _hasUsableNextPage() {
     final nextPageUrl = _nextPageUrl;
     if (nextPageUrl == null || nextPageUrl.trim().isEmpty) return false;
-    final requestUrl = SubscriptionParser.resolveRequestUrl(
-      nextPageUrl,
-      page: _currentPage + 1,
-    );
-    return !_loadedPageUrls.contains(requestUrl);
+    // Dynamic rules are only evaluated when loading the page, inside the
+    // source-library context. The parser checks the prepared request before IO.
+    return true;
   }
 
   /// 标记文章已读

@@ -17,8 +17,8 @@ import '../../utils/source_login_check_evaluator.dart';
 import 'subscription_login_support.dart';
 import '../../utils/url_utils.dart';
 import '../dio_helper.dart';
+import '../analyze_url.dart';
 import '../rss_service.dart';
-import '../source_rate_limiter.dart';
 
 /// 订阅源解析服务
 /// 支持从源仓库网站抓取并解析书源列表
@@ -371,47 +371,35 @@ class SubscriptionParser {
       enabledCookieJar: enabledCookieJar,
       sourceInfo: source?.toJson() ?? {'sourceUrl': sourceKey},
     );
-    final body = request.method == 'POST' && request.body != null
-        ? LegadoUrlParser.preparePostBody(
-            request.body!,
-            config.headers,
-            charset: request.charset,
-          ).body
-        : null;
-    final dio = DioHelper.create(proxy: request.proxy ?? config.proxy);
-    try {
-      final response =
-          await SourceRateLimiter(
-            sourceKey: sourceKey,
-            concurrentRate: source?.concurrentRate,
-          ).withLimit(
-            () => dio.request<String>(
-              request.url,
-              data: body,
-              options: Options(
-                method: request.method,
-                headers: config.headers,
-                extra: {'enabledCookieJar': enabledCookieJar},
-                receiveTimeout: const Duration(seconds: 30),
-                responseType: ResponseType.plain,
-              ),
-            ),
-          );
-      if (source != null &&
-          SourceLoginCheckEvaluator.evaluateHttpResponse(
-                source: source.toLoginBookSource(),
-                sourceInfo: source.toJson(),
-                url: DioHelper.responseUri(response).toString(),
-                body: response.data ?? '',
-                throwOnError: true,
-              ) ==
-              false) {
-        throw StateError('订阅源需要登录，请登录后重试');
-      }
-      return response;
-    } finally {
-      dio.close(force: true);
+    final analyzer = AnalyzeUrl.fromParsed(
+      request,
+      requestHeaders: config.headers.map(
+        (key, value) => MapEntry(key, '$value'),
+      ),
+      baseUrl: sourceKey,
+      sourceKey: sourceKey,
+      sourceInfo:
+          source?.toJson().map(
+            (key, value) => MapEntry(key, value?.toString() ?? ''),
+          ) ??
+          {'sourceUrl': sourceKey},
+      concurrentRate: source?.concurrentRate,
+      enabledCookieJar: enabledCookieJar,
+      proxy: config.proxy,
+    );
+    final response = await analyzer.requestTextResponse();
+    if (source != null &&
+        SourceLoginCheckEvaluator.evaluateHttpResponse(
+              source: source.toLoginBookSource(),
+              sourceInfo: source.toJson(),
+              url: DioHelper.responseUri(response).toString(),
+              body: response.data ?? '',
+              throwOnError: true,
+            ) ==
+            false) {
+      throw StateError('订阅源需要登录，请登录后重试');
     }
+    return response;
   }
 
   static String _sourceKey(

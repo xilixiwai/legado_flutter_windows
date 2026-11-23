@@ -33,6 +33,9 @@ class AnalyzeUrl {
   /// 书源声明的 `concurrentRate`。不传则不限流。
   final String? concurrentRate;
 
+  /// Inherited by auxiliary bodyJs requests as well as the main request.
+  final bool enabledCookieJar;
+
   late String url;
   late String urlNoQuery;
   late RequestMethod method;
@@ -63,8 +66,30 @@ class AnalyzeUrl {
     this.sourceInfo,
     this.sourceKey,
     this.concurrentRate,
+    this.enabledCookieJar = true,
   }) {
     _init();
+  }
+
+  /// Accepts an already evaluated URL rule and resolved headers. Subscription
+  /// callers prepare page/source bindings once; retries must not rerun them.
+  AnalyzeUrl.fromParsed(
+    LegadoUrlRequest request, {
+    required Map<String, String> requestHeaders,
+    this.baseUrl,
+    this.sourceInfo,
+    this.sourceKey,
+    this.concurrentRate,
+    this.enabledCookieJar = true,
+    this.proxy,
+  }) : rawUrl = request.url,
+       headerMap = requestHeaders,
+       bookInfo = null,
+       chapterInfo = null {
+    headers = Map.of(requestHeaders);
+    url = request.url;
+    urlNoQuery = url;
+    _applyParsedOption(request, headersResolved: true);
   }
 
   factory AnalyzeUrl.fromJsRequest(
@@ -76,6 +101,7 @@ class AnalyzeUrl {
     Map<String, String>? sourceInfo,
     String? sourceKey,
     String? concurrentRate,
+    bool enabledCookieJar = true,
   }) {
     final jsoup = request.responseKind == 'jsoup';
     final result = AnalyzeUrl(
@@ -91,6 +117,7 @@ class AnalyzeUrl {
       sourceInfo: sourceInfo,
       sourceKey: sourceKey,
       concurrentRate: concurrentRate,
+      enabledCookieJar: enabledCookieJar,
     );
     if (jsoup) {
       result.url = UrlUtils.absolute(request.url, baseUrl);
@@ -146,6 +173,7 @@ class AnalyzeUrl {
             options: Options(
               method: method.name,
               headers: headers,
+              extra: {'enabledCookieJar': enabledCookieJar},
               responseType: ResponseType.bytes,
               followRedirects: request.followRedirects,
               validateStatus: (_) => true,
@@ -231,14 +259,17 @@ class AnalyzeUrl {
     _applyParsedOption(parsed);
   }
 
-  void _applyParsedOption(LegadoUrlRequest option) {
+  void _applyParsedOption(
+    LegadoUrlRequest option, {
+    bool headersResolved = false,
+  }) {
     method = switch (option.method) {
       'POST' => RequestMethod.POST,
       'HEAD' => RequestMethod.HEAD,
       _ => RequestMethod.GET,
     };
 
-    if (option.headers != null) {
+    if (!headersResolved && option.headers != null) {
       option.headers!.forEach((key, value) {
         if (_isProxyHeader(key)) {
           proxy = value.toString();
@@ -295,6 +326,7 @@ class AnalyzeUrl {
       try {
         final options = Options(
           headers: headers,
+          extra: {'enabledCookieJar': enabledCookieJar},
           receiveTimeout: const Duration(seconds: 30),
           responseType: ResponseType.bytes,
           validateStatus: (_) => true,
@@ -350,6 +382,74 @@ class AnalyzeUrl {
     return _rateLimiter.withLimit(_requestResponseInner);
   }
 
+  /// Subscription response with the common decoding/bodyJs semantics and
+  /// original HTTP metadata. HTTP errors retain the subscription's rejection
+  /// policy; only transport failures consume the declared retry allowance.
+  Future<Response<String>> requestTextResponse() {
+    _responseUrl = null;
+    if (!UrlUtils.isHttpUrl(url)) {
+      throw StateError('订阅请求地址必须为 HTTP 或 HTTPS');
+    }
+    return _rateLimiter.withLimit(() async {
+      final dio = DioHelper.create(proxy: proxy);
+      try {
+        Response<List<int>> response;
+        var attempt = 0;
+        while (true) {
+          try {
+            response = await dio.request<List<int>>(
+              url,
+              data: method == RequestMethod.POST ? body : null,
+              options: Options(
+                method: method.name,
+                headers: headers,
+                extra: {'enabledCookieJar': enabledCookieJar},
+                responseType: ResponseType.bytes,
+                receiveTimeout: const Duration(seconds: 30),
+              ),
+            );
+            break;
+          } on DioException catch (error) {
+            if (error.type == DioExceptionType.badResponse ||
+                error.type == DioExceptionType.cancel ||
+                attempt++ >= retry) {
+              rethrow;
+            }
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+        _responseUrl = DioHelper.responseUri(response).toString();
+        final text = type != null
+            ? (response.data ?? const <int>[])
+                  .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+                  .join()
+            : await _applyBodyJs(
+                _decodeResponseData(
+                      response.data,
+                      charset: charset,
+                      contentType: response.headers.value(
+                        Headers.contentTypeHeader,
+                      ),
+                    ) ??
+                    '',
+                responseUrl,
+              );
+        return Response<String>(
+          data: text,
+          requestOptions: response.requestOptions,
+          headers: response.headers,
+          statusCode: response.statusCode,
+          statusMessage: response.statusMessage,
+          isRedirect: response.isRedirect,
+          redirects: response.redirects,
+          extra: response.extra,
+        );
+      } finally {
+        dio.close(force: true);
+      }
+    });
+  }
+
   /// Fetch the response as raw bytes for file-source downloads.
   ///
   /// Unlike [request], this path never decodes text, applies `bodyJs`, or turns
@@ -390,6 +490,7 @@ class AnalyzeUrl {
             options: Options(
               method: method.name,
               headers: headers,
+              extra: {'enabledCookieJar': enabledCookieJar},
               responseType: ResponseType.bytes,
               receiveTimeout: const Duration(seconds: 30),
               validateStatus: (_) => true,
@@ -418,6 +519,7 @@ class AnalyzeUrl {
       try {
         final options = Options(
           headers: headers,
+          extra: {'enabledCookieJar': enabledCookieJar},
           receiveTimeout: const Duration(seconds: 30),
         );
 
@@ -468,6 +570,7 @@ class AnalyzeUrl {
           chapterInfo: chapterInfo,
           sourceInfo: sourceInfo,
           sourceKey: sourceKey,
+          enabledCookieJar: enabledCookieJar,
         );
         request.proxy ??= proxy;
         // The enclosing request owns concurrentRate=1 until bodyJs finishes.

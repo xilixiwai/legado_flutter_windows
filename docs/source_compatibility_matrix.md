@@ -2,7 +2,14 @@
 
 > **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-> **最近一次语义复核：2026-11-23，1.0.134+230。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+> **最近一次语义复核：2026-11-23，1.0.135+231。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 231轮：订阅响应选项消费
+
+- 列表、分页和正文共用AnalyzeUrl既有响应解码及bodyJs执行器：显式charset优先于HTTP头与HTML meta，非null type（包括空串）返回原始小写hex并跳过bodyJs；规则列表和默认Feed均在转换后解析。
+- URL脚本/请求头只准备一次，transport retry复用请求，耗尽报告失败；HTTP错误保留订阅既有拒绝策略，不自动重试或用bodyJs恢复。bodyJs异常保留原文、显式空字符串有效，转换后再执行布尔登录门控。
+- 辅助HTTP继承最终响应基址、代理和Cookie开关，复用父源限流名额；真实token→单次POST、concurrentRate=1及禁用Cookie收发通过。共享库/源字段仍可用；有界重放可重复JS副作用，不宣称与Android同步JS完全等价。
+- 新增14项Provider/QuickJS/真实HTTP回归，11文件129项相关回归通过。两项早期type夹具曾错误选择JSON列表形态，改用现有HTML元素合同后验证；不是为测试调整产品parser。完整loginCheck响应替换、HTTP错误恢复、WebView与传统RSS入口仍待。版本`1.0.135+231`，全量/Release/日常同步/Git详见WORK_LOG和`build/task-tmp/subscription-response-231-20261123/`。
 
 ## 230轮：订阅 URL 请求选项贯通
 

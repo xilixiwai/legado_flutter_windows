@@ -4,6 +4,7 @@ import '../analyzer/source_js_library.dart';
 import '../data/entities/rss_article.dart';
 import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
+import '../utils/url_utils.dart';
 import 'dio_helper.dart';
 import 'source_rate_limiter.dart';
 
@@ -68,7 +69,11 @@ class RssService {
         return [];
       }
 
-      return _parseFeedXml(xmlStr, feedUrl);
+      return parseFeedXml(
+        xmlStr,
+        feedUrl,
+        baseUrl: DioHelper.responseUri(response).toString(),
+      );
     } catch (e, stackTrace) {
       LogHelper.error(
         '[RSS] 抓取 Feed 失败: $feedUrl',
@@ -80,38 +85,53 @@ class RssService {
   }
 
   /// 解析 RSS/Atom XML 字符串，供测试和已获取内容的调用方复用。
-  static List<RssArticle> parseFeedXml(String xmlStr, String feedUrl) {
-    return _parseFeedXml(xmlStr, feedUrl);
+  static List<RssArticle> parseFeedXml(
+    String xmlStr,
+    String feedUrl, {
+    String? baseUrl,
+  }) {
+    return tryParseFeedXml(xmlStr, feedUrl, baseUrl: baseUrl) ?? [];
   }
 
-  /// 解析 RSS/Atom XML
-  static List<RssArticle> _parseFeedXml(String xmlStr, String feedUrl) {
+  /// null means this is not a valid feed. An empty list is a recognized feed
+  /// with no articles, and must not fall through to HTML link extraction.
+  static List<RssArticle>? tryParseFeedXml(
+    String xmlStr,
+    String feedUrl, {
+    String? baseUrl,
+  }) {
     try {
       final doc = XmlDocument.parse(xmlStr);
       final root = doc.rootElement;
       final rootTag = root.name.local.toLowerCase();
 
       if (rootTag == 'rss' || rootTag == 'rdf') {
-        return _parseRss(root, feedUrl);
+        return _parseRss(root, feedUrl, baseUrl ?? feedUrl);
       } else if (rootTag == 'feed') {
-        return _parseAtom(root, feedUrl);
+        return _parseAtom(root, feedUrl, baseUrl ?? feedUrl);
       }
 
-      LogHelper.warning('[RSS] 未知 Feed 格式: $rootTag');
-      return [];
+      return null;
     } catch (e, stackTrace) {
-      LogHelper.error('[RSS] XML 解析失败', error: e, stackTrace: stackTrace);
-      return [];
+      LogHelper.debug('[RSS] 非有效 Feed XML: $e', stackTrace: stackTrace);
+      return null;
     }
   }
 
   /// 解析 RSS 2.0 与 RSS 1.0（RDF）格式
-  static List<RssArticle> _parseRss(XmlElement root, String feedUrl) {
+  static List<RssArticle> _parseRss(
+    XmlElement root,
+    String feedUrl,
+    String baseUrl,
+  ) {
     final articles = <RssArticle>[];
 
     for (final item in _findRssItems(root)) {
       final title = _getText(item, 'title');
-      final link = _getText(item, 'link');
+      final linkEl = item.findElements('link').firstOrNull;
+      final link = linkEl == null
+          ? ''
+          : _resolveLink(linkEl.innerText, linkEl, baseUrl);
       if (title.isEmpty || link.isEmpty) continue;
 
       articles.add(
@@ -120,7 +140,7 @@ class RssService {
           title: title,
           link: link,
           description: _getText(item, 'description'),
-          image: _getImage(item),
+          image: _getImage(item, baseUrl),
           content: _firstNonEmpty([
             _getText(item, 'content:encoded'),
             _getText(item, 'description'),
@@ -156,13 +176,31 @@ class RssService {
   }
 
   /// 解析 Atom 格式
-  static List<RssArticle> _parseAtom(XmlElement root, String feedUrl) {
+  static List<RssArticle> _parseAtom(
+    XmlElement root,
+    String feedUrl,
+    String baseUrl,
+  ) {
     final articles = <RssArticle>[];
 
     for (final entry in root.findElements('entry')) {
       final title = _getText(entry, 'title');
-      final linkEl = entry.findElements('link').firstOrNull;
-      final link = linkEl?.getAttribute('href') ?? '';
+      final alternateLinks = entry.findElements('link').where((link) {
+        final rel = link.getAttribute('rel') ?? 'alternate';
+        return rel == 'alternate' &&
+            (link.getAttribute('href')?.trim().isNotEmpty ?? false);
+      });
+      final linkEl =
+          alternateLinks.where((link) {
+            final type = link.getAttribute('type');
+            return type == null ||
+                type == 'text/html' ||
+                type == 'application/xhtml+xml';
+          }).firstOrNull ??
+          alternateLinks.firstOrNull;
+      final link = linkEl == null
+          ? ''
+          : _resolveLink(linkEl.getAttribute('href'), linkEl, baseUrl);
       if (title.isEmpty || link.isEmpty) continue;
 
       articles.add(
@@ -171,7 +209,7 @@ class RssService {
           title: title,
           link: link,
           description: _getText(entry, 'summary'),
-          image: _getImage(entry),
+          image: _getImage(entry, baseUrl),
           content: _firstNonEmpty([
             _getText(entry, 'content'),
             _getText(entry, 'summary'),
@@ -201,22 +239,53 @@ class RssService {
     return '';
   }
 
-  static String? _getImage(XmlElement item) {
+  // XML Base applies from the document root down to the URL-bearing element.
+  // The persisted origin remains the user's source URL, even after redirects.
+  static String _resolveLink(
+    String? value,
+    XmlElement element,
+    String baseUrl,
+  ) {
+    final parents = <XmlElement>[];
+    XmlNode? current = element;
+    while (current != null) {
+      if (current is XmlElement) parents.add(current);
+      current = current.parent;
+    }
+    var resolvedBase = baseUrl;
+    for (final parent in parents.reversed) {
+      final declaredBase = parent.getAttribute('xml:base');
+      if (declaredBase?.trim().isNotEmpty == true) {
+        resolvedBase = UrlUtils.absolute(declaredBase, resolvedBase);
+      }
+    }
+    return UrlUtils.absolute(value, resolvedBase);
+  }
+
+  static String? _getImage(XmlElement item, String baseUrl) {
     // <enclosure url="..." type="image/...">
     for (final enc in item.findElements('enclosure')) {
       final type = enc.getAttribute('type') ?? '';
       if (type.startsWith('image/')) {
-        return enc.getAttribute('url');
+        final image = _resolveLink(enc.getAttribute('url'), enc, baseUrl);
+        if (image.isNotEmpty) return image;
       }
     }
     // <media:content url="...">
     for (final media in item.findElements('media:content')) {
-      return media.getAttribute('url');
+      final image = _resolveLink(media.getAttribute('url'), media, baseUrl);
+      if (image.isNotEmpty) return image;
     }
     // 从 description 中提取第一个 <img>
     final desc = _getText(item, 'description');
     final imgMatch = RegExp(r'<img[^>]+src="([^"]+)"').firstMatch(desc);
-    if (imgMatch != null) return imgMatch.group(1);
+    if (imgMatch != null) {
+      return _resolveLink(
+        imgMatch.group(1),
+        item.findElements('description').firstOrNull ?? item,
+        baseUrl,
+      );
+    }
     return null;
   }
 

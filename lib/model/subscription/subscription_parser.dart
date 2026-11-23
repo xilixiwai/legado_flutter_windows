@@ -15,6 +15,7 @@ import '../../utils/source_login_header_store.dart';
 import '../../utils/source_request_headers.dart';
 import '../../utils/url_utils.dart';
 import '../dio_helper.dart';
+import '../rss_service.dart';
 import '../source_rate_limiter.dart';
 
 /// 订阅源解析服务
@@ -218,6 +219,7 @@ class SubscriptionParser {
         source: sourceRule,
         header: header ?? sourceRule?.header,
       );
+      final responseUrl = DioHelper.responseUri(response).toString();
 
       var content = response.data?.toString();
       if (content == null || content.isEmpty) {
@@ -249,19 +251,25 @@ class SubscriptionParser {
           final articles =
               sourceRule != null &&
                   sourceRule.articleListRule != null &&
-                  sourceRule.articleListRule!.isNotEmpty
-              ? _parseWithRules(content!, requestUrl, sourceRule)
-              : _parseContent(content!, requestUrl);
-          final storedArticles = articleSourceUrl == null
-              ? articles
-              : articles
-                    .map((article) => article.withSourceUrl(articleSourceUrl))
-                    .toList();
+                  sourceRule.articleListRule!.trim().isNotEmpty
+              ? _parseWithRules(content!, responseUrl, sourceRule)
+              : _parseContent(
+                  content!,
+                  responseUrl,
+                  hasContentRule:
+                      sourceRule?.articleContentRule?.trim().isNotEmpty == true,
+                );
+          final storedArticles = articles
+              .map(
+                (article) =>
+                    article.withSourceUrl(articleSourceUrl ?? requestUrl),
+              )
+              .toList();
           final nextPageUrl = sourceRule == null
               ? null
               : _parseNextPageUrl(
                   content,
-                  requestUrl,
+                  responseUrl,
                   sourceRule,
                   pageTemplateUrl: pageTemplateUrl ?? sourceUrl,
                 );
@@ -271,7 +279,7 @@ class SubscriptionParser {
       return SubscriptionArticlePageResult(
         articles: parsed.$1,
         nextPageUrl: parsed.$2,
-        requestUrl: requestUrl,
+        requestUrl: responseUrl,
       );
     } catch (e, stackTrace) {
       LogHelper.error(
@@ -316,9 +324,10 @@ class SubscriptionParser {
       sourceKey: sourceKey,
       jsLib: source.jsLib,
       action: () {
-        final analyzer = AnalyzeRule(baseUrl: articleUrl)
-          ..setContent(content)
-          ..setSource(_sourceRuleContext(source));
+        final analyzer =
+            AnalyzeRule(baseUrl: DioHelper.responseUri(response).toString())
+              ..setContent(content)
+              ..setSource(_sourceRuleContext(source));
         return analyzer.getString(rule).trim();
       },
     );
@@ -640,9 +649,31 @@ class SubscriptionParser {
   /// 解析内容（自动检测格式）
   static List<SubscriptionArticleData> _parseContent(
     String content,
-    String sourceUrl,
-  ) {
+    String sourceUrl, {
+    bool hasContentRule = false,
+  }) {
     final trimmed = content.trim();
+
+    if (trimmed.startsWith('<')) {
+      final feed = RssService.tryParseFeedXml(content, sourceUrl);
+      if (feed != null) {
+        return feed
+            .map(
+              (article) => SubscriptionArticleData(
+                sourceUrl: sourceUrl,
+                title: article.title,
+                articleUrl: article.link,
+                description: article.description,
+                // Feed summaries/content must not short-circuit a configured detail
+                // rule through SubscriptionProvider's nonempty-content cache.
+                content: hasContentRule ? null : article.content,
+                imageUrl: article.image,
+                publishTime: article.pubDate,
+              ),
+            )
+            .toList();
+      }
+    }
 
     // 1. 优先尝试 JSON 格式（源仓库 JSON 列表）
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {

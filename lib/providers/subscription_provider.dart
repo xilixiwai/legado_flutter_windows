@@ -361,6 +361,9 @@ class SubscriptionProvider extends ChangeNotifier {
         return;
       }
 
+      _loadedPageUrls.add(
+        SubscriptionParser.resolveRequestUrl(pageUrl, page: _currentPage),
+      );
       _loadedPageUrls.add(result.requestUrl);
       _nextPageUrl = result.nextPageUrl;
       _hasMore = articles.isNotEmpty && _hasUsableNextPage();
@@ -452,6 +455,7 @@ class SubscriptionProvider extends ChangeNotifier {
       );
       final articles = result.articles;
       _currentPage = nextPage;
+      _loadedPageUrls.add(requestUrl);
       _loadedPageUrls.add(result.requestUrl);
       _nextPageUrl = result.nextPageUrl;
       _hasMore = articles.isNotEmpty && _hasUsableNextPage();

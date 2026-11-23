@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：`1.0.131+227` 专项10文件56项通过，严格lib/改动测试分析0问题；日常同步前完整2168通过/22跳过/0失败，正常pre-push最终门禁与Git终态见本轮证据。隔离与日常Release均227。
-- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果。用户2026-11-23明确要求同步日常程序，现已从隔离正常入口构建同步到`1.0.131+227`，原BAT启动路径/窗口书架24本已核对；GUI激活失败，关于页和退出重启待验收。公共库正常启动升级16→19、旧列逐表数据相同；私密库未打开仍16。BAT/dist不变；源码提交/最终门禁见227交付证据。
+- `flutter test`：`1.0.132+228` 专项8文件75项及页面回归通过；追加详情多跳重定向后完整2178通过/22跳过/0失败，严格lib/新增测试分析0问题；正常pre-push最终门禁和Git终态见228证据。隔离与日常Release均228。
+- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果。用户要求每批同步日常，原BAT目标已更新到`1.0.132+228`；实际启动路径/书架24本已核对，GUI激活两次失败，关于页及退出重启待验。公共库schema19/24本书/3书签、私密库schema16/0本均逐表内容不变；配置/BAT/dist/书籍缓存保持。
 
 ## 进行中
+
+**228批：默认RSS/Atom接入订阅消费者（2026-11-23，实现/全量/构建/日常同步完成，Git终态见本轮证据）**：目标RSS-019/020/025/026，补列表规则为空时的标准Feed识别，复用RssService及SubscriptionProvider现成详情/分页/缓存入口；修复Feed相对链接、Atom正文链接选择与HTTP重定向基址。基线隔离codex/liquid-optical-study/f37dcc3、clean，远端开工只读核实同值；主区1176路径新鲜哈希保护。先本机HTTP/内存DAO红测后实现，不复制规则表/详情UI，不新增依赖/schema，不改主区源码/BAT/dist/真实书籍缓存。显式规则优先；默认Feed可配正文/下一页规则是Windows扩展，不能宣称Android全等。专项、严格分析、正常pre-push全量、隔离Release228与日常同步后停止；下一批RSS请求URL选项/loginCheckJs与样本驱动source/DOM缺口。证据build/task-tmp/rss-default-228-20261123预计<3MB，差异运行备份<25MB；截图≤4；空间基线4.702GB<5GB。命令实际计时，调查编码累计未知；数据备份复用227已验证双库备份，当前无迁移且新鲜逻辑快照。日常窗口正常关闭/启动及关于页核验采用computer-use，失败准确记录。
 
 **227 批：订阅请求前共享库及日常程序同步（2026-11-23，实现/全量/构建/日常同步完成，Git终态见本轮证据）**：目标RSS-008/009/010/011、BASE-006/012、ENV-001。列表/分页/正文在请求前进入同一源库上下文，header读取当前source字段；修复订阅HTTP Cookie开关遗漏，复用现有执行器/限流，显式释放临时Dio。真实入口SubscriptionProvider刷新→分页→正文入库；先回环红测、后实现，验证失败阻断、源隔离/编辑、登录头和Cookie。隔离分支581f6e7与远端相同且clean，主区1176文件新鲜保护，空间4.532GB<5GB。用户本轮明确要求同步日常版本：完成隔离Release后备份206差异运行文件和两份schema16数据库，再白名单同步227，原BAT正常启动/退出重启核对路径/版本/日志及增量迁移；允许正常启动写入，按逻辑数据比对记录，不声称DB字节不变。主源码Liquid既有修改/BAT/dist/书籍缓存不改，不打开书籍重建缓存。预计证据<3MB、运行+数据库备份<200MB、截图≤4；不建新树/Bundle/依赖。严格分析/专项/正常pre-push全量、构建及日常同步后中文提交推送停止。下一批传统XML规则消费者及样本驱动请求/DOM缺口，命令实际计时，调查编码累计未知。证据build/task-tmp/subscription-context-227-20261123/。
 
@@ -39,7 +41,7 @@
 
 **规则驱动订阅源闭环（2026-11-21，1.0.124+220，源码门禁已完成；Git交付收尾中）**：规则驱动的订阅列表字段、分页和正文在 `SourceJsLibrary` realm执行；列表与详情HTTP请求按订阅源规范化 URL 共用 `SourceRateLimiter` key，并有服务端时间戳回环断言。`SubscriptionSources` 增加 `jsLib`、`concurrentRate`，schema v17→v18迁移保留旧行并补空列；JSON导入及Companion写入保留字段。RSS-008/010、BASE-006、ENV-001仍为partial：传统固定XML `RssService` 未执行 `jsLib`，也没有与订阅规则入口统一；Cookie、WebView DOM及剩余parser/request方言仍待后续。全量 `flutter test` 已通过 2006 项、跳过 22 项；`dart analyze lib --fatal-infos`、版本测试、能力底表、编码及 `git diff --check` 均通过。隔离 Release 构建命令曾长时间无 Flutter/Dart/CMake 进程且无输出，已终止；现有产物仍为旧版 1.0.120+216，不能视为本轮构建成功。空间只读门禁 4.386 GB、统计无错误，低于 5 GB 上限。
 
-**后续阶段安排（2026-11-23，227批更新）**：①传统固定XML RSS字段规则/正文详情/分页的实际消费者设计，当前只有Feed解析和外部浏览器打开，不能把规则驱动订阅的闭环当作传统RSS已完成。②请求URL选项、header内HTTP、完整source方法与WebView DOM按真实阻断样本推进；规则订阅请求前共享库已由227修复，不再重复列未做。③PARSE-023宽松JSON/持久scope及其他混合语法、Node/JXNode身份仍待具体样本。Android设备差分/外网真实源/真人Windows验收未做；227日常程序已同步，关于页及退出重启因窗口工具激活失败仍待验证。
+**后续阶段安排（2026-11-23，228批更新）**：①RSS/订阅请求URL选项与loginCheckJs实际消费，先找导入保存后未执行的字段并建立生产入口红测。②入口整合：传统RSS页面仍固定XML/外部浏览器，规则功能集中在现有订阅页；228已接默认Feed+详情/分页，不应再复制一套规则表/页面。③完整source方法、header内HTTP、WebView DOM、PARSE-023宽松JSON/持久scope及其他混合语法/Node身份按真实阻断样本推进。Android设备差分/外网真实源/真人Windows验收尚未完成；日常228已同步，关于页及退出重启受窗口工具激活失败限制。
 
 **普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，已随本轮门禁交付）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。最终严格分析、全量pre-push、提交与推送已由 `1.0.122+218` 本轮一并确认；隔离构建限制见本轮记录。
 
@@ -771,6 +773,17 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.132+228 — 2026-11-23 — 默认Feed订阅解析、重定向与日常同步
+
+- **收益/实际入口**：空白/缺省articleListRule现在调用现有RssService识别RSS/RDF/Atom，显式规则优先；有效空Feed返回空列表而不从元数据抽取广告链接。ArticleListPage保留网页默认入口，用户通过已有“切换到解析模式”→“刷新”看到文章。无需新增规则表/详情页，复用SubscriptionProvider的入库、正文加载与缓存、显式分页；有正文规则时默认Feed内容不提前占用缓存，确保详情真正执行。新增9项服务/Provider行为及1项页面操作回归；页面测试原生WebView插件缺失后可切到解析并真实HTTP刷新，不能外推为WebView验收。
+- **链接/边界**：传统RSS和订阅共享相对文章/图片链接、嵌套xml:base；Atom优先HTML alternate而非self/enclosure。复用DioHelper.responseUri解析相对/多跳重定向，列表/分页/正文使用最终基址，持久来源仍是原订阅地址；分页记录请求和最终地址防回环。固定jingshiro@ae1c1622 RssParserByRule.kt:39-42仅学习空列表规则选择默认解析原则，无代码移植。默认Feed可配置正文/分页和XML Base/Atom策略为限定Windows行为，不宣称Android全部等价；未自动解析Atom rel=next/完整命名空间/日期格式/URL请求选项。
+- **验证/修正**：初始8项1过7败；显式规则优先夹具误用XML link/title触发既有HTML解析回退，改为现成CSS语法，空Feed夹具增加元数据广告链接。首轮实现6过2败揭示Dio.realUri仍可能相对，改复用已有responseUri；修后8文件75项专项通过。页面测试首次在fake async区构造DB导致挂起，终止后把DB/Provider初始化移入runAsync，页面回归通过。追加详情多跳最终地址测试后，独立全量2178通过/22跳过/0失败（89.61秒含启动），严格lib/新增两测试0问题；1640条/291manifest、651文本编码及diff检查通过。普通pre-push仍执行最终完整门禁，结果见证据。
+- **构建/同步**：正常隔离Release成功（Flutter58.8秒），334输入哈希不变，EXE File/ProductVersion均1.0.132+228；EXE SHA256 `a9fb5a0de8bc3b67eb3763dd878a67ecde125e9dbbcdc109219945b3fbf989c0`，app.so SHA256 `ef683559f4998818f70b0c5eaeefb53ae08fa2019972b1da32383e5d391603ba`（实际权威值见release-manifest.json）。核实无日常进程后将旧EXE/app.so备份至`backups/release-227-before-228-20261123`（17,642,896B），只替换两文件；32运行文件全部与隔离构建相同，BAT未变。无schema/依赖变化，复用227已验证双库备份并生成228前后新鲜逻辑快照。
+- **日常/保护**：原BAT启动PID37732，正确EXE路径、无参数、主区工作目录，日志DB路径正确/firstFrame7ms/无错误。窗口UIA读到24本书。公共库19/24书/3书签、私密库16/0书逐表内容无变化，quick_check均ok；公共DB字节变化但逻辑相同，shared_preferences保持，图片缓存元数据正常启动更新。1176主区保护路径只两运行文件/公共DB改变，主源码HEAD与porcelain一致，书籍缓存/BAT/dist保持。
+- **未验收**：computer-use两次激活失败`failed to activate captured window`，按技能恢复一次后停止输入；关于页、正常关窗重启、真人阅读和外网源/Android设备未验。截图0，窗口工具问题不作程序失败结论，未用直接PowerShell UI自动化绕过；保留新版运行。
+- **空间/Git/复盘**：开工约4.702GB，日常同步后4,724,418,008B、0统计错误<5GB；证据路径`build/task-tmp/rss-default-228-20261123/`，中文白名单提交/普通push最终状态见push-result/git-delivery。命令计时可查，调查编码累计未知。避免新建重复RSS规则/详情系统，落实实际页面路径回归和复用现成重定向工具两项改进；下一轮优先RSS请求URL选项/loginCheckJs，入口整合另立范围，本批交付后停止。
+
 
 ### 1.0.131+227 — 2026-11-23 — 订阅请求前上下文与日常版本同步
 

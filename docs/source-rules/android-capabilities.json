@@ -7,20 +7,16 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.132+228",
+      "version": "1.0.133+229",
       "date": "2026-11-23",
       "affectedIds": [
-        "RSS-019",
-        "RSS-020",
-        "RSS-025",
-        "RSS-026",
+        "RSS-014",
         "RSS-008",
-        "BASE-006",
-        "ENV-001"
+        "BASE-006"
       ],
-      "scope": "默认RSS/RDF/Atom接入现有订阅解析/详情/分页；相对链接、Atom alternate及重定向基址；日常同步。",
-      "targetedValidation": "228轮：9项服务/Provider行为和1项实际页面切换解析模式→刷新回归；8文件75项专项通过，追加详情多跳重定向由本轮全量覆盖。初始8项1通过/7失败，其中显式规则优先夹具误用XML link/title而触发旧HTML解析回退，改为已有CSS语法后通过；空Feed夹具加正文广告链接。Windows XML Base/Atom alternate和默认Feed可配正文/分页为限定扩展。全量/Release/日常同步见WORK_LOG和本轮证据。",
-      "fullSuite": "本轮完整测试/正常pre-push、Release/日常启动和保护证据见build/task-tmp/rss-default-228-20261123/。"
+      "scope": "订阅列表/分页/正文布尔登录检查；原生Windows标题栏跟随应用主题，日常程序同步。",
+      "targetedValidation": "12文件69项相关回归与严格lib/新增测试分析通过。",
+      "fullSuite": "完整回归、Release、原生接口与日常程序/Git终态见WORK_LOG及build/task-tmp/frame-login-229-20261123/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -274,6 +270,22 @@
         "scope": "规则订阅请求前共享库/source字段、列表/分页/正文Cookie门控与客户端关闭；按用户要求同步日常程序。",
         "targetedValidation": "8项新增红测均失败，修后10文件56项通过，严格lib及两测试分析0问题。",
         "fullSuite": "日常同步前独立全量及最终pre-push、Release和日常启动/迁移核验见WORK_LOG与build/task-tmp/subscription-context-227-20261123/。"
+      },
+      {
+        "version": "1.0.132+228",
+        "date": "2026-11-23",
+        "affectedIds": [
+          "RSS-019",
+          "RSS-020",
+          "RSS-025",
+          "RSS-026",
+          "RSS-008",
+          "BASE-006",
+          "ENV-001"
+        ],
+        "scope": "默认RSS/RDF/Atom接入现有订阅解析/详情/分页；相对链接、Atom alternate及重定向基址；日常同步。",
+        "targetedValidation": "228轮：9项服务/Provider行为和1项实际页面切换解析模式→刷新回归；8文件75项专项通过，追加详情多跳重定向由本轮全量覆盖。初始8项1通过/7失败，其中显式规则优先夹具误用XML link/title而触发旧HTML解析回退，改为已有CSS语法后通过；空Feed夹具加正文广告链接。Windows XML Base/Atom alternate和默认Feed可配正文/分页为限定扩展。全量/Release/日常同步见WORK_LOG和本轮证据。",
+        "fullSuite": "本轮完整测试/正常pre-push、Release/日常启动和保护证据见build/task-tmp/rss-default-228-20261123/。"
       }
     ]
   },
@@ -46821,7 +46833,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:32"
       ],
-      "consumer": "ArticleListPage切换解析模式/刷新 → SubscriptionProvider → 默认RssService或显式AnalyzeRule → 文章入库/分页/详情缓存；传统RssProvider共享默认XML链接修复。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → SubscriptionParser HTTP成功响应 → SourceLoginCheckEvaluator布尔门控 → 解析/入库；失败后保留重试。",
       "windows": [
         "lib/data/database/tables/rss_sources_table.dart:15",
         "lib/data/entities/rss_source.dart:26",
@@ -46836,7 +46848,10 @@
         "lib/model/rss_service.dart:98",
         "lib/model/subscription/subscription_parser.dart:222",
         "lib/model/subscription/subscription_parser.dart:658",
-        "lib/providers/subscription_provider.dart:458"
+        "lib/providers/subscription_provider.dart:458",
+        "lib/model/subscription/subscription_parser.dart:371",
+        "lib/model/subscription/subscription_login_support.dart:17",
+        "lib/utils/source_login_check_evaluator.dart:96"
       ],
       "tests": [
         "test/model/rss_source_test.dart:5-18",
@@ -46848,25 +46863,26 @@
         "test/model/subscription_android_next_page_test.dart:15",
         "test/model/subscription_parser_test.dart:22",
         "test/model/subscription_default_feed_test.dart:17",
-        "test/ui/subscription_default_feed_page_test.dart:19"
+        "test/ui/subscription_default_feed_page_test.dart:19",
+        "test/model/subscription_login_check_test.dart:17",
+        "test/model/subscription_login_support_test.dart:5"
       ],
       "status": "partial",
-      "gap": "226传统RSS请求头与227订阅请求/规则库上下文已接；228默认Feed复用订阅入口，显式正文/分页规则继续沿用源库。传统RSS页面仍固定XML/外部打开，无独立规则编辑和详情UI；完整source方法、URL选项、header内HTTP仍待。",
+      "gap": "226传统RSS请求头与227订阅请求/规则库上下文已接；228默认Feed复用订阅入口，显式正文/分页规则继续沿用源库。传统RSS页面仍固定XML/外部打开，无独立规则编辑和详情UI；完整source方法、URL选项、header内HTTP仍待。 229登录模型适配补传jsLib，订阅请求后检查可调用同源库；完整响应替换语义仍待。",
       "priority": "P1",
-      "plan": "下一批优先RSS请求URL选项与loginCheckJs实际消费者；传统RSS页面和订阅页入口整合另立范围，完整source/DOM由阻断样本推进。",
+      "plan": "保持partial；下一批先补RSS/订阅请求URL选项与完整loginCheck响应语义，入口整合及source/DOM按真实样本推进。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.132+228",
+        "version": "1.0.133+229",
         "references": [
-          "lib/model/rss_service.dart:98",
-          "lib/model/subscription/subscription_parser.dart:222",
-          "lib/model/subscription/subscription_parser.dart:658",
-          "lib/providers/subscription_provider.dart:458",
-          "test/model/subscription_default_feed_test.dart:17",
-          "test/ui/subscription_default_feed_page_test.dart:19"
+          "lib/model/subscription/subscription_parser.dart:371",
+          "lib/model/subscription/subscription_login_support.dart:17",
+          "lib/utils/source_login_check_evaluator.dart:96",
+          "test/model/subscription_login_check_test.dart:17",
+          "test/model/subscription_login_support_test.dart:5"
         ],
-        "result": "228轮：9项服务/Provider行为和1项实际页面切换解析模式→刷新回归；8文件75项专项通过，追加详情多跳重定向由本轮全量覆盖。初始8项1通过/7失败，其中显式规则优先夹具误用XML link/title而触发旧HTML解析回退，改为已有CSS语法后通过；空Feed夹具加正文广告链接。Windows XML Base/Atom alternate和默认Feed可配正文/分页为限定扩展。全量/Release/日常同步见WORK_LOG和本轮证据。"
+        "result": "6项Provider/真实HTTP/QuickJS测试覆盖列表、分页、详情拒绝和重试、jsLib最新变量、最终URL/未配置及脚本错误；首轮5项行为失败、1项已有行为通过，修后均通过。12文件69项相关回归通过。仅Windows布尔登录检查；参考固定jingshiro@ae1c1622 Rss.kt:45-75的检查时机，未移植代码，不宣称Android完整响应合同。"
       },
       "baselineEvidence": {
         "windows": [
@@ -46921,6 +46937,18 @@
             "test/model/subscription_parser_test.dart:22"
           ],
           "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
+        },
+        {
+          "version": "1.0.132+228",
+          "references": [
+            "lib/model/rss_service.dart:98",
+            "lib/model/subscription/subscription_parser.dart:222",
+            "lib/model/subscription/subscription_parser.dart:658",
+            "lib/providers/subscription_provider.dart:458",
+            "test/model/subscription_default_feed_test.dart:17",
+            "test/ui/subscription_default_feed_page_test.dart:19"
+          ],
+          "result": "228轮：9项服务/Provider行为和1项实际页面切换解析模式→刷新回归；8文件75项专项通过，追加详情多跳重定向由本轮全量覆盖。初始8项1通过/7失败，其中显式规则优先夹具误用XML link/title而触发旧HTML解析回退，改为已有CSS语法后通过；空Feed夹具加正文广告链接。Windows XML Base/Atom alternate和默认Feed可配正文/分页为限定扩展。全量/Release/日常同步见WORK_LOG和本轮证据。"
         }
       ]
     },
@@ -47249,17 +47277,34 @@
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:45",
         "app/src/main/java/io/legado/app/model/rss/Rss.kt:53"
       ],
-      "consumer": "lib/model/subscription/subscription_parser.dart真实消费；若仅保存已明确标partial/unverified。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → SubscriptionParser HTTP成功响应 → SourceLoginCheckEvaluator布尔门控 → 解析/入库；失败后保留重试。",
       "windows": [
-        "lib/model/subscription/subscription_parser.dart:92"
+        "lib/model/subscription/subscription_parser.dart:92",
+        "lib/model/subscription/subscription_parser.dart:371",
+        "lib/model/subscription/subscription_login_support.dart:17",
+        "lib/utils/source_login_check_evaluator.dart:96"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_login_check_test.dart:17",
+        "test/model/subscription_login_support_test.dart:5"
+      ],
       "status": "partial",
-      "gap": "导入并保存在登录模型，但RSS抓取列表/详情不执行loginCheckJs。",
+      "gap": "229订阅列表/分页/正文HTTP成功响应在解析前执行Windows既有布尔登录检查；false或脚本异常阻断入库/缓存，可修复后重试，采用最终URL及最新源字段/jsLib。不是Android StrResponse返回替换合同；错误HTTP响应、脚本内HTTP/完整source桥、传统RSS刷新检查仍待。",
       "priority": "P1",
-      "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。",
+      "plan": "保持partial；下一批先补RSS/订阅请求URL选项与完整loginCheck响应语义，入口整合及source/DOM按真实样本推进。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.133+229",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:371",
+          "lib/model/subscription/subscription_login_support.dart:17",
+          "lib/utils/source_login_check_evaluator.dart:96",
+          "test/model/subscription_login_check_test.dart:17",
+          "test/model/subscription_login_support_test.dart:5"
+        ],
+        "result": "6项Provider/真实HTTP/QuickJS测试覆盖列表、分页、详情拒绝和重试、jsLib最新变量、最终URL/未配置及脚本错误；首轮5项行为失败、1项已有行为通过，修后均通过。12文件69项相关回归通过。仅Windows布尔登录检查；参考固定jingshiro@ae1c1622 Rss.kt:45-75的检查时机，未移植代码，不宣称Android完整响应合同。"
+      }
     },
     {
       "id": "RSS-015",
@@ -49098,7 +49143,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/BaseSource.kt:62"
       ],
-      "consumer": "ArticleListPage切换解析模式/刷新 → SubscriptionProvider → 默认RssService或显式AnalyzeRule → 文章入库/分页/详情缓存；传统RssProvider共享默认XML链接修复。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → SubscriptionParser HTTP成功响应 → SourceLoginCheckEvaluator布尔门控 → 解析/入库；失败后保留重试。",
       "windows": [
         "lib/analyzer/source_js_library.dart:1-34",
         "lib/model/web_book.dart:1-1298",
@@ -49112,7 +49157,10 @@
         "lib/model/rss_service.dart:98",
         "lib/model/subscription/subscription_parser.dart:222",
         "lib/model/subscription/subscription_parser.dart:658",
-        "lib/providers/subscription_provider.dart:458"
+        "lib/providers/subscription_provider.dart:458",
+        "lib/model/subscription/subscription_parser.dart:371",
+        "lib/model/subscription/subscription_login_support.dart:17",
+        "lib/utils/source_login_check_evaluator.dart:96"
       ],
       "tests": [
         "test/model/source_js_library_chain_test.dart:1-670",
@@ -49123,12 +49171,14 @@
         "test/model/subscription_android_next_page_test.dart:15",
         "test/model/subscription_parser_test.dart:22",
         "test/model/subscription_default_feed_test.dart:17",
-        "test/ui/subscription_default_feed_page_test.dart:19"
+        "test/ui/subscription_default_feed_page_test.dart:19",
+        "test/model/subscription_login_check_test.dart:17",
+        "test/model/subscription_login_support_test.dart:5"
       ],
       "status": "partial",
-      "gap": "BookSource、规则订阅请求与解析、传统RSS请求头均消费jsLib；228标准Feed接订阅现有正文/分页消费者，不新增第二套RSS规则表。完整BaseSource方法/宿主仍未统一。",
+      "gap": "BookSource、规则订阅请求与解析、传统RSS请求头均消费jsLib；228标准Feed接订阅现有正文/分页消费者，不新增第二套RSS规则表。完整BaseSource方法/宿主仍未统一。 229订阅登录模型补传jsLib，HTTP响应布尔检查可调用同源库；完整登录方法及StrResponse替换仍待。",
       "priority": "P2",
-      "plan": "下一批优先RSS请求URL选项与loginCheckJs实际消费者；传统RSS页面和订阅页入口整合另立范围，完整source/DOM由阻断样本推进。",
+      "plan": "保持partial；下一批先补RSS/订阅请求URL选项与完整loginCheck响应语义，入口整合及source/DOM按真实样本推进。",
       "module": "source-url",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -49140,16 +49190,15 @@
         "plan": "先为真实调用添加精准断言；明确平台差异，不用空壳冒充兼容。"
       },
       "currentEvidence": {
-        "version": "1.0.132+228",
+        "version": "1.0.133+229",
         "references": [
-          "lib/model/rss_service.dart:98",
-          "lib/model/subscription/subscription_parser.dart:222",
-          "lib/model/subscription/subscription_parser.dart:658",
-          "lib/providers/subscription_provider.dart:458",
-          "test/model/subscription_default_feed_test.dart:17",
-          "test/ui/subscription_default_feed_page_test.dart:19"
+          "lib/model/subscription/subscription_parser.dart:371",
+          "lib/model/subscription/subscription_login_support.dart:17",
+          "lib/utils/source_login_check_evaluator.dart:96",
+          "test/model/subscription_login_check_test.dart:17",
+          "test/model/subscription_login_support_test.dart:5"
         ],
-        "result": "228轮：9项服务/Provider行为和1项实际页面切换解析模式→刷新回归；8文件75项专项通过，追加详情多跳重定向由本轮全量覆盖。初始8项1通过/7失败，其中显式规则优先夹具误用XML link/title而触发旧HTML解析回退，改为已有CSS语法后通过；空Feed夹具加正文广告链接。Windows XML Base/Atom alternate和默认Feed可配正文/分页为限定扩展。全量/Release/日常同步见WORK_LOG和本轮证据。"
+        "result": "6项Provider/真实HTTP/QuickJS测试覆盖列表、分页、详情拒绝和重试、jsLib最新变量、最终URL/未配置及脚本错误；首轮5项行为失败、1项已有行为通过，修后均通过。12文件69项相关回归通过。仅Windows布尔登录检查；参考固定jingshiro@ae1c1622 Rss.kt:45-75的检查时机，未移植代码，不宣称Android完整响应合同。"
       },
       "previousEvidence": [
         {
@@ -49187,6 +49236,18 @@
             "test/model/subscription_parser_test.dart:22"
           ],
           "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
+        },
+        {
+          "version": "1.0.132+228",
+          "references": [
+            "lib/model/rss_service.dart:98",
+            "lib/model/subscription/subscription_parser.dart:222",
+            "lib/model/subscription/subscription_parser.dart:658",
+            "lib/providers/subscription_provider.dart:458",
+            "test/model/subscription_default_feed_test.dart:17",
+            "test/ui/subscription_default_feed_page_test.dart:19"
+          ],
+          "result": "228轮：9项服务/Provider行为和1项实际页面切换解析模式→刷新回归；8文件75项专项通过，追加详情多跳重定向由本轮全量覆盖。初始8项1通过/7失败，其中显式规则优先夹具误用XML link/title而触发旧HTML解析回退，改为已有CSS语法后通过；空Feed夹具加正文广告链接。Windows XML Base/Atom alternate和默认Feed可配正文/分页为限定扩展。全量/Release/日常同步见WORK_LOG和本轮证据。"
         }
       ]
     },

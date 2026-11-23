@@ -10,6 +10,7 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
 FlutterWindow::~FlutterWindow() {
+  theme_channel_.reset();
   book_drop_target_.reset();
   book_drop_channel_.reset();
   // Observe the existing member destruction, before base HWND destruction.
@@ -40,6 +41,36 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  theme_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "legado/window_theme",
+      &flutter::StandardMethodCodec::GetInstance());
+  theme_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    const auto* values = call.arguments()
+        ? std::get_if<flutter::EncodableMap>(call.arguments()) : nullptr;
+    if (call.method_name() != "setTheme") {
+      result->NotImplemented();
+      return;
+    }
+    if (!values) { result->Error("arguments", "Expected frame colors"); return; }
+    auto dark_it = values->find(flutter::EncodableValue("dark"));
+    const bool* dark = dark_it == values->end() ? nullptr : std::get_if<bool>(&dark_it->second);
+    auto color = [values](const char* key) -> std::optional<COLORREF> {
+      auto it = values->find(flutter::EncodableValue(key));
+      if (it == values->end()) return std::nullopt;
+      int64_t rgb = -1;
+      if (const auto* v = std::get_if<int32_t>(&it->second)) rgb = *v;
+      if (const auto* v = std::get_if<int64_t>(&it->second)) rgb = *v;
+      if (rgb < 0 || rgb > 0xffffff) return std::nullopt;
+      return RGB((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+    };
+    auto caption = color("caption"), text = color("text"), border = color("border");
+    if (!dark || !caption || !text || !border) {
+      result->Error("arguments", "Invalid frame colors");
+      return;
+    }
+    SetAppFrameColors({*dark, *caption, *text, *border});
+    result->Success();
+  });
   diagnostics_channel_ = close_diagnostics::CreateChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   book_drop_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -78,6 +109,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  theme_channel_.reset();
   book_drop_target_.reset();
   book_drop_channel_.reset();
   if (flutter_controller_) {

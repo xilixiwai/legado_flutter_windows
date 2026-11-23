@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "book_drop.cpp"
   "close_diagnostics.cpp"
   "flutter_window.cpp"
+  "native_window_theme.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"

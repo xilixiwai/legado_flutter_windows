@@ -291,6 +291,27 @@ class AppLiquidTokens extends ThemeExtension<AppLiquidTokens> {
 }
 
 abstract final class AppTheme {
+  /// Solid native frame colors complement the shell's static background.
+  /// DWM owns caption buttons and interaction; it cannot render Flutter glass.
+  static ({Color caption, Color text, Color border}) windowFrameColors(
+    AppVisualProfile profile,
+    bool dark,
+  ) {
+    final theme = dark
+        ? AppTheme.dark(profile: profile)
+        : light(profile: profile);
+    final caption = switch (profile) {
+      AppVisualProfile.optical => Color(dark ? 0xFF172E42 : 0xFFDAE9F2),
+      AppVisualProfile.liquid => Color(dark ? 0xFF0B141A : 0xFFE6F1F5),
+      _ => theme.scaffoldBackgroundColor,
+    };
+    return (
+      caption: caption,
+      text: theme.colorScheme.onSurface,
+      border: caption,
+    );
+  }
+
   static const double navigationRailBreakpoint = 960;
   static const double extendedNavigationRailBreakpoint = 1180;
 

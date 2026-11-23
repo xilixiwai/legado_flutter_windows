@@ -16,10 +16,13 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：`1.0.132+228` 专项8文件75项及页面回归通过；追加详情多跳重定向后完整2178通过/22跳过/0失败，严格lib/新增测试分析0问题；正常pre-push最终门禁和Git终态见228证据。隔离与日常Release均228。
-- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果。用户要求每批同步日常，原BAT目标已更新到`1.0.132+228`；实际启动路径/书架24本已核对，GUI激活两次失败，关于页及退出重启待验。公共库schema19/24本书/3书签、私密库schema16/0本均逐表内容不变；配置/BAT/dist/书籍缓存保持。
+- `flutter test`：`1.0.133+229` 相关12文件69项通过，完整2186通过/22跳过/0失败；严格lib及新增测试分析0问题。原生主题接口9项检查通过，隔离及日常Release均229；正常pre-push与Git终态见229证据。
+- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果。原BAT目标已同步`1.0.133+229`，实际窗口光汐浅深标题栏、恢复浅色、退出重启与关于页版本已核实；公共库schema19/24本书/3书签、私密库schema16/0本逐表内容不变。SharedPreferences/BAT/dist/书籍缓存不变；正常启动刷新图片缓存索引，未触碰真实书籍正文。
+
 
 ## 进行中
+
+**229批：原生标题栏主题适配与订阅登录检查（2026-11-23，实现/验证/日常同步完成，Git终态见本轮证据）**：用户截图为系统标题栏，当前只跟随系统明暗，未连接应用外观；保留原生拖动/缩放/系统按钮，用现有主题令牌同步DWM背景/文字/边框，旧系统回退明暗，高对比遵从系统；主app/切库等待页均接。订阅列表/分页/正文复用现有SourceLoginCheckEvaluator的布尔登录门控，拒绝未登录响应入库，完整Android StrResponse替换/错误响应/脚本内HTTP仍待。基线隔离codex/liquid-optical-study/8f6cb6f、clean；主区1176路径新鲜保护，用户已有Liquid源码/BAT/dist/真实书籍缓存不改。真实入口主题设置→MaterialApp→原生channel→DWM；订阅Provider→HTTP→检查→解析/缓存。先生产链红测再实现；专项、严格分析、全量、Release、原生日常版本同步及中文提交普通push后停止。无依赖/schema；证据build/task-tmp/frame-login-229-20261123预计<8MB、差异运行备份<25MB、截图计划≤6，实际9帧/保留2帧：UIA索引失效改坐标、重启画面被其它程序遮挡及关于页入口需补观测；原生GUI约4分18秒，项目<5GB。正常启动可能写DB，用逻辑快照核验；命令实际计时，调查编码累计未知。下一批RSS请求URL选项及完整loginCheck响应语义，入口整合/source/DOM另排。
 
 **228批：默认RSS/Atom接入订阅消费者（2026-11-23，实现/全量/构建/日常同步完成，Git终态见本轮证据）**：目标RSS-019/020/025/026，补列表规则为空时的标准Feed识别，复用RssService及SubscriptionProvider现成详情/分页/缓存入口；修复Feed相对链接、Atom正文链接选择与HTTP重定向基址。基线隔离codex/liquid-optical-study/f37dcc3、clean，远端开工只读核实同值；主区1176路径新鲜哈希保护。先本机HTTP/内存DAO红测后实现，不复制规则表/详情UI，不新增依赖/schema，不改主区源码/BAT/dist/真实书籍缓存。显式规则优先；默认Feed可配正文/下一页规则是Windows扩展，不能宣称Android全等。专项、严格分析、正常pre-push全量、隔离Release228与日常同步后停止；下一批RSS请求URL选项/loginCheckJs与样本驱动source/DOM缺口。证据build/task-tmp/rss-default-228-20261123预计<3MB，差异运行备份<25MB；截图≤4；空间基线4.702GB<5GB。命令实际计时，调查编码累计未知；数据备份复用227已验证双库备份，当前无迁移且新鲜逻辑快照。日常窗口正常关闭/启动及关于页核验采用computer-use，失败准确记录。
 
@@ -41,7 +44,7 @@
 
 **规则驱动订阅源闭环（2026-11-21，1.0.124+220，源码门禁已完成；Git交付收尾中）**：规则驱动的订阅列表字段、分页和正文在 `SourceJsLibrary` realm执行；列表与详情HTTP请求按订阅源规范化 URL 共用 `SourceRateLimiter` key，并有服务端时间戳回环断言。`SubscriptionSources` 增加 `jsLib`、`concurrentRate`，schema v17→v18迁移保留旧行并补空列；JSON导入及Companion写入保留字段。RSS-008/010、BASE-006、ENV-001仍为partial：传统固定XML `RssService` 未执行 `jsLib`，也没有与订阅规则入口统一；Cookie、WebView DOM及剩余parser/request方言仍待后续。全量 `flutter test` 已通过 2006 项、跳过 22 项；`dart analyze lib --fatal-infos`、版本测试、能力底表、编码及 `git diff --check` 均通过。隔离 Release 构建命令曾长时间无 Flutter/Dart/CMake 进程且无输出，已终止；现有产物仍为旧版 1.0.120+216，不能视为本轮构建成功。空间只读门禁 4.386 GB、统计无错误，低于 5 GB 上限。
 
-**后续阶段安排（2026-11-23，228批更新）**：①RSS/订阅请求URL选项与loginCheckJs实际消费，先找导入保存后未执行的字段并建立生产入口红测。②入口整合：传统RSS页面仍固定XML/外部浏览器，规则功能集中在现有订阅页；228已接默认Feed+详情/分页，不应再复制一套规则表/页面。③完整source方法、header内HTTP、WebView DOM、PARSE-023宽松JSON/持久scope及其他混合语法/Node身份按真实阻断样本推进。Android设备差分/外网真实源/真人Windows验收尚未完成；日常228已同步，关于页及退出重启受窗口工具激活失败限制。
+**后续阶段安排（2026-11-23，229批更新）**：①RSS/订阅请求URL选项与完整loginCheck响应语义；229已补列表/分页/正文布尔门控，仍待StrResponse返回替换、HTTP错误响应和脚本内HTTP，先建立生产入口红测。②入口整合：传统RSS页面仍固定XML/外部浏览器，规则功能集中在现有订阅页；228已接默认Feed+详情/分页，不应再复制一套规则表/页面。③完整source方法、header内HTTP、WebView DOM、PARSE-023宽松JSON/持久scope及其他混合语法/Node身份按真实阻断样本推进。Android设备差分/外网真实源/真人Windows验收尚未完成；日常229已同步，光汐浅深标题栏、关于页及退出重启已核实；其它外观原生GUI/Win10/高对比/多DPI待验。
 
 **普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，已随本轮门禁交付）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。最终严格分析、全量pre-push、提交与推送已由 `1.0.122+218` 本轮一并确认；隔离构建限制见本轮记录。
 
@@ -223,6 +226,8 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+- **229 原生标题栏与登录检查边界**：保持系统非客户区，DWM接应用外观颜色/明暗，主题变更才同步，不增加自绘按钮、hit-test或逐帧同步；高对比使用系统默认，旧系统仅明暗回退。Win11颜色属性仅支持设置，DwmGetWindowAttribute失败不能推断设置失败；改以生产setter HRESULT、dark读回、窗口style不变及真实浅深截图联合验证。订阅先复用Windows既有布尔门控，严格脚本错误通过JSON结果信封传递；完整Android StrResponse响应替换等另立范围，台账维持partial。
 
 ### 共享脚本库按Windows异步边界准备、按源复用（2026-11-21）
 
@@ -773,6 +778,17 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.133+229 — 原生标题栏主题与订阅登录门控（2026-11-23）
+
+- 用户截图确认系统标题栏脱离应用外观。保留原生窗口拖动/缩放/按钮/贴靠和DPI链路，通过`legado/window_theme`同步五种外观的背景、文字、边框及明暗；生产LegadoApp与切库等待页接入，只有外观变化发送，不随阅读夜间/普通通知反复刷新。光汐/流光使用背景底色，其余使用scaffold底色；高对比/旧系统采用系统回退。
+- 订阅列表/分页/正文HTTP成功响应在解析前执行loginCheckJs；false/脚本异常阻止入库与缓存，失败分页可重试且成功清错；登录适配补传jsLib，检查使用最新source字段和最终URL。6项真实QuickJS/HTTP/内存DAO回归，修前5项失败1项已有行为通过，修后均过。首次UI红测是夹具异步超时，不能算产品缺陷证据；修正夹具等待后真实LegadoApp channel回归通过。
+- 相关12文件69项通过，严格lib和新增/改动测试分析0问题；日常同步前因共享检查器及原生宿主改动，独立全量2186/22/0通过。Windows Release61.2秒成功（命令62.12秒）。隐藏原生窗口9项API检查、style/exstyle不变通过；早期Get颜色属性失败是误用只写属性，证据保留，最终改验证setter。没有修改系统设置。Win10与高对比实机未测。
+- 从原BAT启动日常229，21:33:36日志确认主区数据库，实际窗口光汐浅色/深色标题栏与应用色调一致；UIA元素索引两次过期，换当前截图坐标后切换成功，恢复原浅色，正常关闭、21:36:42重启并通过关于页确认`1.0.133+229 (Stable)`。最终保留应用打开。原生GUI约4分18秒；9帧观测仅保留2张浅深关键图（约2MB总证据），其它外观原生GUI/多DPI/真人长期体验待验。
+- 隔离与日常32个运行文件逐个一致，仅EXE/app.so变化，旧228差异备份17,642,896B；版本源码两处与EXE相同，337构建输入哈希一致。保护1176路径仅允许的EXE/app.so/公共DB字节变化；公共schema19、24书/3书签及私密schema16、0书的逐表内容/完整性不变。主HEAD/porcelain、真实SharedPreferences、BAT/dist/书籍缓存不变；正常启动刷新`libCachedImageData.json`图片缓存索引，准确单列。无schema/依赖变化，无旧书缓存重建。
+- 三份能力台账更新RSS-014/008、BASE-006，维持partial。完整响应替换、HTTP错误检查、脚本内HTTP、传统RSS检查、URL选项及完整source/DOM仍待；下一批先URL请求选项与完整登录响应合同，不重复建设订阅列表/详情。Android设备差分、外网真实源仍未做。
+- 工作树`build/codex-liquid-study`/`codex/liquid-optical-study`，基线`8f6cb6f`，交付前远端只读核对同值；主区`0e7f6a14`保留。空间4,726,476,000→4,749,899,200B，门禁0错误<5GB，终态见space-final。调查/设计/编码累计未知，专项14.08秒、分析12.29秒、全量92.30秒，Git门禁另记。避免重复Release副本/Bundle/重做UI；落实改进是从DWM设置结果到实际窗口浅深/重启的验证链，避免以mock代替系统效果。白名单中文提交、普通push/pre-push与远端核对结果见`build/task-tmp/frame-login-229-20261123/{push-result,git-delivery}.json`，不得以本段预称成功。
+
 
 ### 1.0.132+228 — 2026-11-23 — 默认Feed订阅解析、重定向与日常同步
 

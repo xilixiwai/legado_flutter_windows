@@ -417,6 +417,7 @@ class SubscriptionProvider extends ChangeNotifier {
     if (_nextPageUrl == null || _isLoadingMore) return;
 
     _isLoadingMore = true;
+    _errorMessage = null;
     notifyListeners();
 
     try {

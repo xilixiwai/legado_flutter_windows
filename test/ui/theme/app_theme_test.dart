@@ -3,6 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 
 void main() {
+  test('各外观的原生标题栏颜色不透明且文字对比度充足', () {
+    for (final profile in AppVisualProfile.values) {
+      for (final dark in [false, true]) {
+        final colors = AppTheme.windowFrameColors(profile, dark);
+        expect(colors.caption.a, 1);
+        expect(colors.text.a, 1);
+        expect(colors.border, colors.caption);
+        final a = colors.caption.computeLuminance();
+        final b = colors.text.computeLuminance();
+        final ratio = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+        expect(ratio, greaterThanOrEqualTo(4.5), reason: '$profile dark=$dark');
+      }
+    }
+  });
+
   test('静水书房浅深色使用明确的语义颜色与共同密度', () {
     final theme = AppTheme.light();
     expect(theme.colorScheme.primary, const Color(0xFF2457D4));

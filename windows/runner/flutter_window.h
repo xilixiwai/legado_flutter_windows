@@ -33,6 +33,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> diagnostics_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> book_drop_channel_;
   std::unique_ptr<BookDropTarget> book_drop_target_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> theme_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

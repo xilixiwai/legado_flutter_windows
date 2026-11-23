@@ -14,5 +14,6 @@ extension SubscriptionSourceLoginSupport on SubscriptionSource {
     loginUi: loginUi,
     loginCheckJs: loginCheckJs,
     variable: variable,
+    jsLib: jsLib,
   );
 }

@@ -93,6 +93,8 @@ class SourceLoginCheckEvaluator {
     required String url,
     required String body,
     String cookie = '',
+    bool throwOnError = false,
+    Map<String, dynamic> sourceInfo = const {},
   }) {
     final js = _unwrapJs(source.loginCheckJs).trim();
     if (js.isEmpty) return null;
@@ -108,6 +110,7 @@ class SourceLoginCheckEvaluator {
         'loginUrl': source.loginUrl ?? '',
         'header': source.header ?? '',
         'variable': source.variable ?? '',
+        ...sourceInfo,
       };
       final effectiveCookie = cookie.isNotEmpty
           ? cookie
@@ -148,11 +151,28 @@ if (typeof java !== "undefined" && java !== null) {
 }
 ''';
       final script = '(function(){ ${_wrapJsBody(js)} })()';
-      final result = runtime.evaluateWithContext(
-        script,
+      // The legacy non-library runtime returns JS errors as strings. A JSON
+      // envelope catches both execution and syntax errors without guessing
+      // from an error message that might also be legitimate response text.
+      final checkedScript =
+          '''
+(function() {
+  try { return JSON.stringify({ok:true, value:eval(${json.encode(script)})}); }
+  catch (_) { return JSON.stringify({ok:false}); }
+})()
+''';
+      var result = runtime.evaluateWithContext(
+        throwOnError ? checkedScript : script,
         globals: {'source': sourceMap, 'result': resultMap},
         prelude: prelude,
       );
+      if (throwOnError) {
+        final envelope = json.decode(result.toString());
+        if (envelope is! Map || envelope['ok'] != true) {
+          throw StateError('登录检查脚本执行失败，请检查订阅源配置');
+        }
+        result = envelope['value'];
+      }
       LogHelper.debug(
         '[登录] loginCheckJs 结果: ${_normalizeResult(result)}',
         module: DebugFlags.loginKey,
@@ -166,6 +186,7 @@ if (typeof java !== "undefined" && java !== null) {
         error: e,
         stackTrace: stackTrace,
       );
+      if (throwOnError) rethrow;
       return null;
     } finally {
       if (runtime != null) {

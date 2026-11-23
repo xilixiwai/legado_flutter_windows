@@ -13,6 +13,8 @@ import '../../utils/source_header_resolver.dart';
 import '../../utils/source_cookie_store.dart';
 import '../../utils/source_login_header_store.dart';
 import '../../utils/source_request_headers.dart';
+import '../../utils/source_login_check_evaluator.dart';
+import 'subscription_login_support.dart';
 import '../../utils/url_utils.dart';
 import '../dio_helper.dart';
 import '../rss_service.dart';
@@ -350,20 +352,33 @@ class SubscriptionParser {
     );
     final dio = DioHelper.create(proxy: config.proxy);
     try {
-      return await SourceRateLimiter(
-        sourceKey: sourceKey,
-        concurrentRate: source?.concurrentRate,
-      ).withLimit(
-        () => dio.get<String>(
-          url,
-          options: Options(
-            headers: config.headers,
-            extra: {'enabledCookieJar': enabledCookieJar},
-            receiveTimeout: const Duration(seconds: 30),
-            responseType: ResponseType.plain,
-          ),
-        ),
-      );
+      final response =
+          await SourceRateLimiter(
+            sourceKey: sourceKey,
+            concurrentRate: source?.concurrentRate,
+          ).withLimit(
+            () => dio.get<String>(
+              url,
+              options: Options(
+                headers: config.headers,
+                extra: {'enabledCookieJar': enabledCookieJar},
+                receiveTimeout: const Duration(seconds: 30),
+                responseType: ResponseType.plain,
+              ),
+            ),
+          );
+      if (source != null &&
+          SourceLoginCheckEvaluator.evaluateHttpResponse(
+                source: source.toLoginBookSource(),
+                sourceInfo: source.toJson(),
+                url: DioHelper.responseUri(response).toString(),
+                body: response.data ?? '',
+                throwOnError: true,
+              ) ==
+              false) {
+        throw StateError('订阅源需要登录，请登录后重试');
+      }
+      return response;
     } finally {
       dio.close(force: true);
     }

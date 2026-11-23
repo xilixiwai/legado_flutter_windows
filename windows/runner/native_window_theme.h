@@ -1,0 +1,22 @@
+#ifndef RUNNER_NATIVE_WINDOW_THEME_H_
+#define RUNNER_NATIVE_WINDOW_THEME_H_
+#include <windows.h>
+
+struct NativeFrameColors {
+  bool dark;
+  COLORREF caption;
+  COLORREF text;
+  COLORREF border;
+};
+
+struct NativeFrameThemeResult {
+  bool dark_applied;
+  bool colors_applied;
+};
+
+// Unsupported DWM attributes are harmless: Windows 10 retains its own colors
+// while still receiving the dark/light preference. No nonclient hit testing,
+// window styles, or system-wide theme settings are changed.
+NativeFrameThemeResult ApplyNativeWindowTheme(
+    HWND window, const NativeFrameColors& colors);
+#endif

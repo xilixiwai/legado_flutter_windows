@@ -47,6 +47,7 @@ import 'ui/subscription/subscription_page.dart';
 import 'ui/privacy/privacy_mode_dialog.dart';
 import 'ui/theme/app_icons.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/theme/native_window_theme.dart';
 import 'ui/theme/liquid_backdrop.dart';
 import 'ui/theme/liquid_study_backdrop.dart';
 import 'ui/theme/optical_chrome.dart';
@@ -431,24 +432,28 @@ class _DatabaseSwitchingApp extends StatelessWidget {
     // 避免切库/失败界面突然回到默认外观；未预载时回退静水书房。
     final profile =
         ReadConfigProvider.preloadedProfile ?? AppTheme.defaultProfile;
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(profile: profile),
-      darkTheme: AppTheme.dark(profile: profile),
-      themeMode: (ReadConfigProvider.preloadedIsAppDarkMode ?? false)
-          ? ThemeMode.dark
-          : ThemeMode.light,
-      home: Scaffold(
-        body: Center(
-          child: error == null
-              ? const CircularProgressIndicator()
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('临时进度或资料库读取/保存失败，原进度已保留'),
-                    TextButton(onPressed: onRetry, child: const Text('重试')),
-                  ],
-                ),
+    return NativeWindowTheme(
+      profile: profile,
+      dark: ReadConfigProvider.preloadedIsAppDarkMode ?? false,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(profile: profile),
+        darkTheme: AppTheme.dark(profile: profile),
+        themeMode: (ReadConfigProvider.preloadedIsAppDarkMode ?? false)
+            ? ThemeMode.dark
+            : ThemeMode.light,
+        home: Scaffold(
+          body: Center(
+            child: error == null
+                ? const CircularProgressIndicator()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('临时进度或资料库读取/保存失败，原进度已保留'),
+                      TextButton(onPressed: onRetry, child: const Text('重试')),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -499,28 +504,34 @@ class _LegadoAppState extends State<LegadoApp> {
   Widget build(BuildContext context) {
     return Consumer<ReadConfigProvider>(
       builder: (context, configProvider, _) {
-        return DesktopBookDrop(
-          importFiles: context.read<BookshelfProvider>().batchImportFiles,
-          isImporting: () => context.read<BookshelfProvider>().isImporting,
-          onMessage: (message) => _appScaffoldMessengerKey.currentState
-              ?.showSnackBar(SnackBar(content: Text(message))),
-          child: MaterialApp(
-            title: 'Legado 阅读',
-            debugShowCheckedModeBanner: false,
-            scaffoldMessengerKey: _appScaffoldMessengerKey,
-            locale: const Locale('zh', 'CN'),
-            supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-            ],
-            theme: AppTheme.light(profile: configProvider.appVisualProfile),
-            darkTheme: AppTheme.dark(profile: configProvider.appVisualProfile),
-            themeMode: configProvider.isAppDarkMode
-                ? ThemeMode.dark
-                : ThemeMode.light,
-            home: const MainPage(),
+        return NativeWindowTheme(
+          profile: configProvider.appVisualProfile,
+          dark: configProvider.isAppDarkMode,
+          child: DesktopBookDrop(
+            importFiles: context.read<BookshelfProvider>().batchImportFiles,
+            isImporting: () => context.read<BookshelfProvider>().isImporting,
+            onMessage: (message) => _appScaffoldMessengerKey.currentState
+                ?.showSnackBar(SnackBar(content: Text(message))),
+            child: MaterialApp(
+              title: 'Legado 阅读',
+              debugShowCheckedModeBanner: false,
+              scaffoldMessengerKey: _appScaffoldMessengerKey,
+              locale: const Locale('zh', 'CN'),
+              supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+              localizationsDelegates: const [
+                GlobalMaterialLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+              ],
+              theme: AppTheme.light(profile: configProvider.appVisualProfile),
+              darkTheme: AppTheme.dark(
+                profile: configProvider.appVisualProfile,
+              ),
+              themeMode: configProvider.isAppDarkMode
+                  ? ThemeMode.dark
+                  : ThemeMode.light,
+              home: const MainPage(),
+            ),
           ),
         );
       },

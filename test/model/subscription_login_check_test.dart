@@ -12,8 +12,8 @@ import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/model/subscription/subscription_parser.dart';
 import 'package:legado_windows/providers/subscription_provider.dart';
 
-// The Windows boolean login contract already used by books is deliberately
-// narrower than Android's response-replacing loginCheckJs contract.
+// Keep the historical Windows boolean/property contract alongside response
+// replacement covered in subscription_login_response_test.dart.
 void main() {
   late AppDatabase db;
   late HttpServer server;

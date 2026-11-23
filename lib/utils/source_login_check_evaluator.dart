@@ -1,10 +1,19 @@
 import 'dart:convert';
 
 import '../analyzer/js_runtime.dart';
+import '../analyzer/js_http_response.dart';
+import '../analyzer/js_http_script.dart';
 import '../data/entities/book_source.dart';
 import 'logger.dart';
 import 'source_cookie_store.dart';
 import 'text_sanitizer.dart';
+
+class SourceLoginCheckResponse {
+  final bool? allowed;
+  final JsHttpResponse? replacement;
+
+  const SourceLoginCheckResponse({this.allowed, this.replacement});
+}
 
 class SourceLoginCheckEvaluator {
   SourceLoginCheckEvaluator._();
@@ -193,6 +202,80 @@ if (typeof java !== "undefined" && java !== null) {
         JsRuntime.release(runtime);
       }
     }
+  }
+
+  /// Subscription checks retain Windows body/url string properties on their
+  /// input. Returned connect/ajaxAll responses use the existing method facade.
+  /// The complete script result is encoded before bounded replay releases JS.
+  static Future<SourceLoginCheckResponse> evaluateResponse({
+    required BookSource source,
+    required Map<String, dynamic> sourceInfo,
+    required JsHttpResponse response,
+    required Future<JsHttpResponse?> Function(JsHttpRequest) fetch,
+  }) async {
+    final js = _unwrapJs(source.loginCheckJs).trim();
+    if (js.isEmpty) return const SourceLoginCheckResponse();
+    final cookie = SourceCookieStore.getCookie(response.url);
+    final encoded = await JsHttpScript.run(
+      script: js,
+      globals: {
+        'source': {
+          'bookSourceUrl': source.bookSourceUrl,
+          'bookSourceName': source.bookSourceName,
+          ...sourceInfo,
+        },
+        '__loginCheckResponse': response.toJson(),
+        '__loginCheckCookie': cookie,
+        'result': {
+          'body': response.body,
+          'url': response.url,
+          'cookie': cookie,
+        },
+        'document': {
+          'cookie': cookie,
+          'documentElement': {'outerHTML': response.body},
+        },
+        'location': {'href': response.url},
+        'baseUrl': response.url,
+      },
+      prelude: r'''
+var inputResponse = __legadoHttpResponse(__loginCheckResponse, 'str');
+Object.keys(inputResponse).forEach(function(key) {
+  if (key !== 'body' && key !== 'url') result[key] = inputResponse[key];
+});
+__legadoResponseData.set(result, __loginCheckResponse);
+''',
+      resultEncoder: r'''function(value) {
+  if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
+    var response = __legadoResponseData.get(value);
+    if (!response) throw new Error('loginCheck must return an HTTP response or boolean');
+    return JSON.stringify({response: response});
+  }
+  return JSON.stringify({value: value});
+}''',
+      fetch: fetch,
+      maxConcurrency: 1,
+    );
+    if (encoded == null) {
+      throw StateError('登录检查脚本执行失败，请检查订阅源配置');
+    }
+    final decoded = json.decode(encoded) as Map<String, dynamic>;
+    final data = decoded['response'];
+    if (data is Map<String, dynamic>) {
+      return SourceLoginCheckResponse(
+        replacement: JsHttpResponse(
+          body: data['body'] as String,
+          url: data['url'] as String,
+          statusCode: data['statusCode'] as int,
+          statusMessage: data['statusMessage'] as String,
+          headers: (data['headers'] as Map<String, dynamic>).map(
+            (key, values) => MapEntry(key, (values as List).cast<String>()),
+          ),
+          callTime: data['callTime'] as int,
+        ),
+      );
+    }
+    return SourceLoginCheckResponse(allowed: parseResult(decoded['value']));
   }
 
   static bool isLoginRequiredHttpResponse({

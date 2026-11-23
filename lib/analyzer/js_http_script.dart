@@ -13,6 +13,9 @@ abstract final class JsHttpScript {
     Map<String, dynamic> globals = const {},
     Map<String, String Function(dynamic)> messageHandlers = const {},
     String? prelude,
+    // Optional JS function expression encoding the completed value. Runs in
+    // the same invocation, before response objects leave their bridge realm.
+    String? resultEncoder,
     int maxRounds = 6,
     int maxConcurrency = 4,
   }) async {
@@ -41,7 +44,7 @@ abstract final class JsHttpScript {
                 } else { throw error; }
               }
               return JSON.stringify({state: __legadoHttpWaiting ? 'pending' : 'complete',
-                body: value == null ? '' : String(value)});
+                body: ${resultEncoder == null ? "value == null ? '' : String(value)" : '($resultEncoder)(value)'}});
             } catch (error) {
               return JSON.stringify({state: __legadoHttpWaiting ? 'pending' : 'error'});
             }

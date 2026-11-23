@@ -6,6 +6,7 @@ import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../analyzer/analyze_rule.dart';
+import '../../analyzer/js_http_response.dart';
 import '../../utils/legado_url_parser.dart';
 import '../../analyzer/source_js_library.dart';
 import '../../utils/logger.dart';
@@ -24,9 +25,16 @@ import '../rss_service.dart';
 /// 支持从源仓库网站抓取并解析书源列表
 class SubscriptionRequestConfig {
   final Map<String, dynamic> headers;
+  // Source/URL headers without the automatic login/cookie snapshot. Recovery
+  // requests must obtain those dynamic values from the store at send time.
+  final Map<String, String> scriptHeaders;
   final String? proxy;
 
-  const SubscriptionRequestConfig({required this.headers, this.proxy});
+  const SubscriptionRequestConfig({
+    required this.headers,
+    this.scriptHeaders = const {},
+    this.proxy,
+  });
 }
 
 class SubscriptionParser {
@@ -387,17 +395,63 @@ class SubscriptionParser {
       enabledCookieJar: enabledCookieJar,
       proxy: config.proxy,
     );
-    final response = await analyzer.requestTextResponse();
-    if (source != null &&
-        SourceLoginCheckEvaluator.evaluateHttpResponse(
-              source: source.toLoginBookSource(),
-              sourceInfo: source.toJson(),
-              url: DioHelper.responseUri(response).toString(),
-              body: response.data ?? '',
-              throwOnError: true,
-            ) ==
-            false) {
-      throw StateError('订阅源需要登录，请登录后重试');
+    final loginSource = source?.toLoginBookSource();
+    final hasCheck =
+        loginSource != null && SourceLoginCheckEvaluator.hasCheck(loginSource);
+    var response = await analyzer.requestTextResponse(
+      allowHttpErrors: hasCheck,
+    );
+    if (hasCheck) {
+      final responseUrl = DioHelper.responseUri(response).toString();
+      final checked = await SourceLoginCheckEvaluator.evaluateResponse(
+        source: loginSource,
+        sourceInfo: source!.toJson(),
+        response: JsHttpResponse(
+          body: response.data ?? '',
+          url: responseUrl,
+          statusCode: response.statusCode ?? 0,
+          statusMessage: response.statusMessage ?? '',
+          headers: response.headers.map,
+          callTime: response.extra['callTime'] as int? ?? 0,
+        ),
+        fetch: (http) {
+          final auxiliary = AnalyzeUrl.fromJsRequest(
+            http,
+            baseUrl: responseUrl,
+            headerMap: config.scriptHeaders,
+            sourceInfo: analyzer.sourceInfo,
+            sourceKey: sourceKey,
+            concurrentRate: source.concurrentRate,
+            enabledCookieJar: enabledCookieJar,
+          );
+          auxiliary.proxy ??= analyzer.proxy;
+          // Main request released its slot before loginCheck. Each auxiliary
+          // request acquires the same source limiter, including rate=1.
+          return auxiliary.requestJsResponse(http);
+        },
+      );
+      if (checked.allowed == false) {
+        throw StateError('订阅源需要登录，请登录后重试');
+      }
+      final replacement = checked.replacement;
+      if (replacement != null) {
+        response = Response<String>(
+          data: replacement.body,
+          requestOptions: RequestOptions(path: replacement.url),
+          statusCode: replacement.statusCode,
+          statusMessage: replacement.statusMessage,
+          headers: Headers.fromMap(replacement.headers),
+          extra: {'callTime': replacement.callTime},
+        );
+      }
+    }
+    final status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) {
+      throw DioException.badResponse(
+        statusCode: status,
+        requestOptions: response.requestOptions,
+        response: response,
+      );
     }
     return response;
   }
@@ -1150,6 +1204,9 @@ class SubscriptionParser {
           ),
         );
     headers.addAll(urlHeaders);
+    final scriptHeaders = SourceRequestHeaders.withoutMetadata(
+      headers,
+    ).map((key, value) => MapEntry(key, '$value'));
     // Explicit source headers win, including an explicitly supplied Cookie.
     // Keep other login headers when disabling automatic cookies.
     for (final entry in SourceLoginHeaderStore.headersForUrl(
@@ -1166,6 +1223,7 @@ class SubscriptionParser {
     final proxy = SourceRequestHeaders.proxyFromMetadata(headers);
     return SubscriptionRequestConfig(
       headers: SourceRequestHeaders.withoutMetadata(headers),
+      scriptHeaders: scriptHeaders,
       proxy: proxy,
     );
   }

@@ -7,23 +7,19 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.135+231",
+      "version": "1.0.136+232",
       "date": "2026-11-23",
       "affectedIds": [
-        "URL-002",
-        "URL-006",
-        "URL-007",
-        "URL-012",
-        "URL-037",
-        "URL-038",
-        "URL-039",
-        "RSS-008",
+        "RSS-014",
         "RSS-009",
-        "RSS-014"
+        "RSS-008",
+        "URL-006",
+        "URL-038",
+        "URL-039"
       ],
-      "scope": "订阅charset/type/bodyJs/retry响应选项消费，复用AnalyzeUrl，保留HTTP错误拒绝及Cookie/限流。",
-      "targetedValidation": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。",
-      "fullSuite": "全量/Release/日常同步与Git终态见WORK_LOG及build/task-tmp/subscription-response-231-20261123/。"
+      "scope": "订阅loginCheck返回响应替换、HTTP错误恢复、有界辅助HTTP与最新自动Cookie消费。",
+      "targetedValidation": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。",
+      "fullSuite": "全量/Release/日常同步和Git终态见WORK_LOG与build/task-tmp/subscription-login-232-20261123/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -325,6 +321,25 @@
         "scope": "订阅导入/分类到列表、同地址POST分页和正文的URL请求选项消费；同步日常程序。",
         "targetedValidation": "11文件115项相关回归通过，严格lib/改动测试分析0问题。",
         "fullSuite": "全量、Release、日常同步及Git终态见WORK_LOG与build/task-tmp/subscription-options-230-20261123/。"
+      },
+      {
+        "version": "1.0.135+231",
+        "date": "2026-11-23",
+        "affectedIds": [
+          "URL-002",
+          "URL-006",
+          "URL-007",
+          "URL-012",
+          "URL-037",
+          "URL-038",
+          "URL-039",
+          "RSS-008",
+          "RSS-009",
+          "RSS-014"
+        ],
+        "scope": "订阅charset/type/bodyJs/retry响应选项消费，复用AnalyzeUrl，保留HTTP错误拒绝及Cookie/限流。",
+        "targetedValidation": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。",
+        "fullSuite": "全量/Release/日常同步与Git终态见WORK_LOG及build/task-tmp/subscription-response-231-20261123/。"
       }
     ]
   },
@@ -14526,7 +14541,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:731",
+          "lib/analyzer/js_runtime.dart:734",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -14578,7 +14593,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:716",
+          "lib/analyzer/js_runtime.dart:719",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -14659,7 +14674,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:715",
+          "lib/analyzer/js_runtime.dart:718",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -14710,7 +14725,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:728",
+          "lib/analyzer/js_runtime.dart:731",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -14761,7 +14776,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:729",
+          "lib/analyzer/js_runtime.dart:732",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -14812,7 +14827,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:717",
+          "lib/analyzer/js_runtime.dart:720",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -14863,7 +14878,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:730",
+          "lib/analyzer/js_runtime.dart:733",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -14942,7 +14957,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:718",
+          "lib/analyzer/js_runtime.dart:721",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -32744,7 +32759,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:716",
+          "lib/analyzer/js_runtime.dart:719",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -32886,7 +32901,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:724",
+          "lib/analyzer/js_runtime.dart:727",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -33117,7 +33132,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:717",
+          "lib/analyzer/js_runtime.dart:720",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -33198,7 +33213,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:725",
+          "lib/analyzer/js_runtime.dart:728",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -33339,7 +33354,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:726",
+          "lib/analyzer/js_runtime.dart:729",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -33392,7 +33407,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:722",
+          "lib/analyzer/js_runtime.dart:725",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -33446,7 +33461,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:723",
+          "lib/analyzer/js_runtime.dart:726",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -33619,7 +33634,7 @@
       "currentEvidence": {
         "version": "1.0.114+210",
         "references": [
-          "lib/analyzer/js_runtime.dart:715",
+          "lib/analyzer/js_runtime.dart:718",
           "lib/analyzer/js_http_response.dart:3",
           "lib/analyzer/js_http_script.dart:10",
           "lib/model/analyze_url.dart:95",
@@ -46750,9 +46765,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -46895,7 +46910,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:32"
       ],
-      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → AnalyzeUrl响应 → loginCheck有界HTTP/响应替换 → 非2xx拒绝 → 解析/缓存。",
       "windows": [
         "lib/data/database/tables/rss_sources_table.dart:15",
         "lib/data/entities/rss_source.dart:26",
@@ -46917,7 +46932,11 @@
         "lib/model/analyze_url.dart:76",
         "lib/model/analyze_url.dart:388",
         "lib/model/analyze_url.dart:549",
-        "lib/model/subscription/subscription_parser.dart:374"
+        "lib/model/subscription/subscription_parser.dart:374",
+        "lib/model/subscription/subscription_parser.dart:398",
+        "lib/utils/source_login_check_evaluator.dart:210",
+        "lib/analyzer/js_http_script.dart:18",
+        "lib/analyzer/js_runtime.dart:676"
       ],
       "tests": [
         "test/model/rss_source_test.dart:5-18",
@@ -46934,26 +46953,27 @@
         "test/model/subscription_login_support_test.dart:5",
         "test/model/subscription_response_options_test.dart:18",
         "test/model/subscription_request_options_test.dart:14",
-        "test/model/source_http_response_contract_test.dart:17"
+        "test/model/source_http_response_contract_test.dart:17",
+        "test/model/subscription_login_response_test.dart:18"
       ],
       "status": "partial",
-      "gap": "231订阅bodyJs与字段/登录规则共享既有源库及最新source字段，非HTTP转换只运行一次；HTTP重放可能重复脚本副作用。传统RSS固定XML已有请求头上下文，完整source方法/header内HTTP/统一入口仍待。",
+      "gap": "232登录响应检查和有界辅助HTTP继承源jsLib/最新字段，与请求/解析共用现有realm。完整source方法、header/库初始化HTTP及传统RSS入口统一仍待。",
       "priority": "P1",
-      "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。",
+      "plan": "动态分页/分类及传统RSS入口整合按样本推进；完整source/DOM与StrResponse JVM对象边界独立安排。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.135+231",
+        "version": "1.0.136+232",
         "references": [
-          "lib/model/analyze_url.dart:76",
+          "lib/model/subscription/subscription_parser.dart:398",
+          "lib/utils/source_login_check_evaluator.dart:210",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
-          "test/model/subscription_response_options_test.dart:18",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/model/source_http_response_contract_test.dart:17"
+          "lib/analyzer/js_http_script.dart:18",
+          "lib/analyzer/js_runtime.dart:676",
+          "test/model/subscription_login_response_test.dart:18",
+          "test/model/subscription_login_check_test.dart:17"
         ],
-        "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
+        "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
       },
       "baselineEvidence": {
         "windows": [
@@ -47031,6 +47051,19 @@
             "test/model/subscription_login_support_test.dart:5"
           ],
           "result": "6项Provider/真实HTTP/QuickJS测试覆盖列表、分页、详情拒绝和重试、jsLib最新变量、最终URL/未配置及脚本错误；首轮5项行为失败、1项已有行为通过，修后均通过。12文件69项相关回归通过。仅Windows布尔登录检查；参考固定jingshiro@ae1c1622 Rss.kt:45-75的检查时机，未移植代码，不宣称Android完整响应合同。"
+        },
+        {
+          "version": "1.0.135+231",
+          "references": [
+            "lib/model/analyze_url.dart:76",
+            "lib/model/analyze_url.dart:388",
+            "lib/model/analyze_url.dart:555",
+            "lib/model/subscription/subscription_parser.dart:382",
+            "test/model/subscription_response_options_test.dart:18",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/model/source_http_response_contract_test.dart:17"
+          ],
+          "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
         }
       ]
     },
@@ -47042,7 +47075,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:35"
       ],
-      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → AnalyzeUrl响应 → loginCheck有界HTTP/响应替换 → 非2xx拒绝 → 解析/缓存。",
       "windows": [
         "lib/data/entities/rss_source.dart:17",
         "lib/providers/rss_provider.dart:134",
@@ -47059,7 +47092,11 @@
         "lib/model/analyze_url.dart:76",
         "lib/model/analyze_url.dart:388",
         "lib/model/analyze_url.dart:549",
-        "lib/model/subscription/subscription_parser.dart:374"
+        "lib/model/subscription/subscription_parser.dart:374",
+        "lib/model/subscription/subscription_parser.dart:398",
+        "lib/utils/source_login_check_evaluator.dart:210",
+        "lib/analyzer/js_http_script.dart:18",
+        "lib/analyzer/js_runtime.dart:676"
       ],
       "tests": [
         "test/model/rss_source_test.dart:4",
@@ -47076,26 +47113,28 @@
         "test/model/subscription_parser_test.dart:22",
         "test/model/subscription_response_options_test.dart:18",
         "test/model/subscription_request_options_test.dart:14",
-        "test/model/source_http_response_contract_test.dart:17"
+        "test/model/source_http_response_contract_test.dart:17",
+        "test/model/subscription_login_response_test.dart:18",
+        "test/model/subscription_login_check_test.dart:17"
       ],
       "status": "partial",
-      "gap": "231订阅响应和bodyJs辅助HTTP继承enabledCookieJar，false不发送自动Cookie且不保存辅助响应Cookie，显式请求Cookie仍保留。完整domain/path协议与WebView Cookie作用域仍待。",
+      "gap": "232登录辅助HTTP按发送时读取最新自动Cookie，显式源/URL Cookie仍优先，false禁自动收发；不沿用主请求自动头快照。完整domain/path协议和WebView作用域仍待。",
       "priority": "P2",
-      "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。",
+      "plan": "动态分页/分类及传统RSS入口整合按样本推进；完整source/DOM与StrResponse JVM对象边界独立安排。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.135+231",
+        "version": "1.0.136+232",
         "references": [
-          "lib/model/analyze_url.dart:76",
+          "lib/model/subscription/subscription_parser.dart:398",
+          "lib/utils/source_login_check_evaluator.dart:210",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
-          "test/model/subscription_response_options_test.dart:18",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/model/source_http_response_contract_test.dart:17"
+          "lib/analyzer/js_http_script.dart:18",
+          "lib/analyzer/js_runtime.dart:676",
+          "test/model/subscription_login_response_test.dart:18",
+          "test/model/subscription_login_check_test.dart:17"
         ],
-        "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
+        "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
       },
       "baselineEvidence": {
         "windows": [
@@ -47159,6 +47198,19 @@
             "test/model/subscription_parser_test.dart:22"
           ],
           "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
+        },
+        {
+          "version": "1.0.135+231",
+          "references": [
+            "lib/model/analyze_url.dart:76",
+            "lib/model/analyze_url.dart:388",
+            "lib/model/analyze_url.dart:555",
+            "lib/model/subscription/subscription_parser.dart:382",
+            "test/model/subscription_response_options_test.dart:18",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/model/source_http_response_contract_test.dart:17"
+          ],
+          "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
         }
       ]
     },
@@ -47203,10 +47255,10 @@
       "currentEvidence": {
         "version": "1.0.131+227",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:196",
-          "lib/model/subscription/subscription_parser.dart:286",
-          "lib/model/subscription/subscription_parser.dart:329",
-          "lib/model/subscription/subscription_parser.dart:1059",
+          "lib/model/subscription/subscription_parser.dart:204",
+          "lib/model/subscription/subscription_parser.dart:294",
+          "lib/model/subscription/subscription_parser.dart:337",
+          "lib/model/subscription/subscription_parser.dart:1113",
           "test/model/subscription_request_context_test.dart:21",
           "test/model/subscription_android_next_page_test.dart:15",
           "test/model/subscription_parser_test.dart:22"
@@ -47303,10 +47355,10 @@
       "currentEvidence": {
         "version": "1.0.131+227",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:196",
-          "lib/model/subscription/subscription_parser.dart:286",
-          "lib/model/subscription/subscription_parser.dart:329",
-          "lib/model/subscription/subscription_parser.dart:1059",
+          "lib/model/subscription/subscription_parser.dart:204",
+          "lib/model/subscription/subscription_parser.dart:294",
+          "lib/model/subscription/subscription_parser.dart:337",
+          "lib/model/subscription/subscription_parser.dart:1113",
           "test/model/subscription_request_context_test.dart:21",
           "test/model/subscription_android_next_page_test.dart:15",
           "test/model/subscription_parser_test.dart:22"
@@ -47379,7 +47431,7 @@
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:45",
         "app/src/main/java/io/legado/app/model/rss/Rss.kt:53"
       ],
-      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → AnalyzeUrl响应 → loginCheck有界HTTP/响应替换 → 非2xx拒绝 → 解析/缓存。",
       "windows": [
         "lib/model/subscription/subscription_parser.dart:92",
         "lib/model/subscription/subscription_parser.dart:371",
@@ -47388,33 +47440,38 @@
         "lib/model/analyze_url.dart:76",
         "lib/model/analyze_url.dart:388",
         "lib/model/analyze_url.dart:549",
-        "lib/model/subscription/subscription_parser.dart:374"
+        "lib/model/subscription/subscription_parser.dart:374",
+        "lib/model/subscription/subscription_parser.dart:398",
+        "lib/utils/source_login_check_evaluator.dart:210",
+        "lib/analyzer/js_http_script.dart:18",
+        "lib/analyzer/js_runtime.dart:676"
       ],
       "tests": [
         "test/model/subscription_login_check_test.dart:17",
         "test/model/subscription_login_support_test.dart:5",
         "test/model/subscription_response_options_test.dart:18",
         "test/model/subscription_request_options_test.dart:14",
-        "test/model/source_http_response_contract_test.dart:17"
+        "test/model/source_http_response_contract_test.dart:17",
+        "test/model/subscription_login_response_test.dart:18"
       ],
       "status": "partial",
-      "gap": "231订阅在bodyJs转换后沿用布尔登录检查，拒绝未登录结果入库。完整StrResponse替换、错误HTTP检查/恢复、检查脚本内HTTP及传统RSS检查仍待。",
+      "gap": "232订阅列表/分页/正文loginCheck可返回现有connect/ajaxAll缓冲响应，替换正文/最终URL/状态/头；HTTP错误可检查并返回2xx恢复，false/脚本异常/非响应对象/未恢复非2xx拒绝入库。保留Windows输入result.body/url字符串和布尔合同，新增code/message/headers/isSuccessful/callTime方法；完整JVM属性方法双用、raw/errorBody对象、transport合成错误、source.login/状态方法及传统RSS检查未覆盖。",
       "priority": "P1",
-      "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。",
+      "plan": "动态分页/分类及传统RSS入口整合按样本推进；完整source/DOM与StrResponse JVM对象边界独立安排。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.135+231",
+        "version": "1.0.136+232",
         "references": [
-          "lib/model/analyze_url.dart:76",
+          "lib/model/subscription/subscription_parser.dart:398",
+          "lib/utils/source_login_check_evaluator.dart:210",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
-          "test/model/subscription_response_options_test.dart:18",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/model/source_http_response_contract_test.dart:17"
+          "lib/analyzer/js_http_script.dart:18",
+          "lib/analyzer/js_runtime.dart:676",
+          "test/model/subscription_login_response_test.dart:18",
+          "test/model/subscription_login_check_test.dart:17"
         ],
-        "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
+        "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
       },
       "previousEvidence": [
         {
@@ -47427,6 +47484,19 @@
             "test/model/subscription_login_support_test.dart:5"
           ],
           "result": "6项Provider/真实HTTP/QuickJS测试覆盖列表、分页、详情拒绝和重试、jsLib最新变量、最终URL/未配置及脚本错误；首轮5项行为失败、1项已有行为通过，修后均通过。12文件69项相关回归通过。仅Windows布尔登录检查；参考固定jingshiro@ae1c1622 Rss.kt:45-75的检查时机，未移植代码，不宣称Android完整响应合同。"
+        },
+        {
+          "version": "1.0.135+231",
+          "references": [
+            "lib/model/analyze_url.dart:76",
+            "lib/model/analyze_url.dart:388",
+            "lib/model/analyze_url.dart:555",
+            "lib/model/subscription/subscription_parser.dart:382",
+            "test/model/subscription_response_options_test.dart:18",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/model/source_http_response_contract_test.dart:17"
+          ],
+          "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
         }
       ]
     },
@@ -47485,9 +47555,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -47571,8 +47641,8 @@
         "version": "1.0.132+228",
         "references": [
           "lib/model/rss_service.dart:98",
-          "lib/model/subscription/subscription_parser.dart:222",
-          "lib/model/subscription/subscription_parser.dart:646",
+          "lib/model/subscription/subscription_parser.dart:230",
+          "lib/model/subscription/subscription_parser.dart:700",
           "lib/providers/subscription_provider.dart:458",
           "test/model/subscription_default_feed_test.dart:17",
           "test/ui/subscription_default_feed_page_test.dart:19"
@@ -47621,8 +47691,8 @@
         "version": "1.0.132+228",
         "references": [
           "lib/model/rss_service.dart:98",
-          "lib/model/subscription/subscription_parser.dart:222",
-          "lib/model/subscription/subscription_parser.dart:646",
+          "lib/model/subscription/subscription_parser.dart:230",
+          "lib/model/subscription/subscription_parser.dart:700",
           "lib/providers/subscription_provider.dart:458",
           "test/model/subscription_default_feed_test.dart:17",
           "test/ui/subscription_default_feed_page_test.dart:19"
@@ -47769,8 +47839,8 @@
         "version": "1.0.132+228",
         "references": [
           "lib/model/rss_service.dart:98",
-          "lib/model/subscription/subscription_parser.dart:222",
-          "lib/model/subscription/subscription_parser.dart:646",
+          "lib/model/subscription/subscription_parser.dart:230",
+          "lib/model/subscription/subscription_parser.dart:700",
           "lib/providers/subscription_provider.dart:458",
           "test/model/subscription_default_feed_test.dart:17",
           "test/ui/subscription_default_feed_page_test.dart:19"
@@ -47810,8 +47880,8 @@
         "version": "1.0.132+228",
         "references": [
           "lib/model/rss_service.dart:98",
-          "lib/model/subscription/subscription_parser.dart:222",
-          "lib/model/subscription/subscription_parser.dart:646",
+          "lib/model/subscription/subscription_parser.dart:230",
+          "lib/model/subscription/subscription_parser.dart:700",
           "lib/providers/subscription_provider.dart:458",
           "test/model/subscription_default_feed_test.dart:17",
           "test/ui/subscription_default_feed_page_test.dart:19"
@@ -48245,9 +48315,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -48310,8 +48380,8 @@
         "references": [
           "lib/model/analyze_url.dart:76",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
+          "lib/model/analyze_url.dart:555",
+          "lib/model/subscription/subscription_parser.dart:382",
           "test/model/subscription_response_options_test.dart:18",
           "test/model/subscription_request_options_test.dart:14",
           "test/model/source_http_response_contract_test.dart:17"
@@ -48366,9 +48436,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -48414,9 +48484,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -48468,38 +48538,59 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:256"
       ],
-      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → AnalyzeUrl响应 → loginCheck有界HTTP/响应替换 → 非2xx拒绝 → 解析/缓存。",
       "windows": [
         "lib/model/analyze_url.dart:161",
         "lib/model/analyze_url.dart:76",
         "lib/model/analyze_url.dart:388",
         "lib/model/analyze_url.dart:549",
-        "lib/model/subscription/subscription_parser.dart:374"
+        "lib/model/subscription/subscription_parser.dart:374",
+        "lib/model/subscription/subscription_parser.dart:398",
+        "lib/utils/source_login_check_evaluator.dart:210",
+        "lib/analyzer/js_http_script.dart:18",
+        "lib/analyzer/js_runtime.dart:676"
       ],
       "tests": [
         "test/model/subscription_response_options_test.dart:18",
         "test/model/subscription_request_options_test.dart:14",
-        "test/model/source_http_response_contract_test.dart:17"
+        "test/model/source_http_response_contract_test.dart:17",
+        "test/model/subscription_login_response_test.dart:18",
+        "test/model/subscription_login_check_test.dart:17"
       ],
       "status": "partial",
-      "gap": "231订阅连接/传输失败按retry重试准备好的请求，失败耗尽抛出且不入库；HTTP错误仍直接拒绝，不重试/不执行bodyJs。此为保留Windows订阅错误策略；传统RSS URL options未接。",
+      "gap": "232仅配置loginCheck的订阅允许收到真实HTTP错误供检查，主错误不重试且不执行bodyJs；恢复响应必须2xx。transport按既有retry耗尽后抛错，不造500响应。传统RSS URL options未接。",
       "priority": "P1",
-      "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。",
+      "plan": "动态分页/分类及传统RSS入口整合按样本推进；完整source/DOM与StrResponse JVM对象边界独立安排。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.135+231",
+        "version": "1.0.136+232",
         "references": [
-          "lib/model/analyze_url.dart:76",
+          "lib/model/subscription/subscription_parser.dart:398",
+          "lib/utils/source_login_check_evaluator.dart:210",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
-          "test/model/subscription_response_options_test.dart:18",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/model/source_http_response_contract_test.dart:17"
+          "lib/analyzer/js_http_script.dart:18",
+          "lib/analyzer/js_runtime.dart:676",
+          "test/model/subscription_login_response_test.dart:18",
+          "test/model/subscription_login_check_test.dart:17"
         ],
-        "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
-      }
+        "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.135+231",
+          "references": [
+            "lib/model/analyze_url.dart:76",
+            "lib/model/analyze_url.dart:388",
+            "lib/model/analyze_url.dart:555",
+            "lib/model/subscription/subscription_parser.dart:382",
+            "test/model/subscription_response_options_test.dart:18",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/model/source_http_response_contract_test.dart:17"
+          ],
+          "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
+        }
+      ]
     },
     {
       "id": "URL-007",
@@ -48537,8 +48628,8 @@
         "references": [
           "lib/model/analyze_url.dart:76",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
+          "lib/model/analyze_url.dart:555",
+          "lib/model/subscription/subscription_parser.dart:382",
           "test/model/subscription_response_options_test.dart:18",
           "test/model/subscription_request_options_test.dart:14",
           "test/model/source_http_response_contract_test.dart:17"
@@ -48650,9 +48741,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -48695,8 +48786,8 @@
         "references": [
           "lib/model/analyze_url.dart:76",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
+          "lib/model/analyze_url.dart:555",
+          "lib/model/subscription/subscription_parser.dart:382",
           "test/model/subscription_response_options_test.dart:18",
           "test/model/subscription_request_options_test.dart:14",
           "test/model/source_http_response_contract_test.dart:17"
@@ -48923,9 +49014,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -48984,9 +49075,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -49107,9 +49198,9 @@
       "currentEvidence": {
         "version": "1.0.134+230",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:355",
-          "lib/model/subscription/subscription_parser.dart:1107",
-          "lib/model/subscription/subscription_parser.dart:1336",
+          "lib/model/subscription/subscription_parser.dart:363",
+          "lib/model/subscription/subscription_parser.dart:1161",
+          "lib/model/subscription/subscription_parser.dart:1394",
           "lib/providers/subscription_provider.dart:343",
           "lib/ui/subscription/article_list_page.dart:586",
           "lib/utils/legado_url_parser.dart:69",
@@ -49376,8 +49467,8 @@
         "references": [
           "lib/model/analyze_url.dart:76",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
+          "lib/model/analyze_url.dart:555",
+          "lib/model/subscription/subscription_parser.dart:382",
           "test/model/subscription_response_options_test.dart:18",
           "test/model/subscription_request_options_test.dart:14",
           "test/model/source_http_response_contract_test.dart:17"
@@ -49393,7 +49484,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:417"
       ],
-      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → AnalyzeUrl响应 → loginCheck有界HTTP/响应替换 → 非2xx拒绝 → 解析/缓存。",
       "windows": [
         "lib/model/subscription/subscription_parser.dart:195",
         "lib/model/subscription/subscription_parser.dart:355",
@@ -49405,32 +49496,38 @@
         "lib/model/analyze_url.dart:76",
         "lib/model/analyze_url.dart:388",
         "lib/model/analyze_url.dart:549",
-        "lib/model/subscription/subscription_parser.dart:374"
+        "lib/model/subscription/subscription_parser.dart:374",
+        "lib/model/subscription/subscription_parser.dart:398",
+        "lib/utils/source_login_check_evaluator.dart:210",
+        "lib/analyzer/js_http_script.dart:18",
+        "lib/analyzer/js_runtime.dart:676"
       ],
       "tests": [
         "test/model/subscription_request_options_test.dart:14",
         "test/ui/subscription_default_feed_page_test.dart:20",
         "test/model/subscription_response_options_test.dart:18",
-        "test/model/source_http_response_contract_test.dart:17"
+        "test/model/source_http_response_contract_test.dart:17",
+        "test/model/subscription_login_response_test.dart:18",
+        "test/model/subscription_login_check_test.dart:17"
       ],
       "status": "partial",
-      "gap": "231在230请求侧基础上补订阅charset/type/bodyJs/retry响应消费，默认Feed/规则列表/分页/正文缓存均复用现有入口。完整loginCheck响应替换/错误HTTP恢复、WebView、动态页算式判重及传统RSS入口整合仍待。",
+      "gap": "232订阅补loginCheck响应替换、HTTP错误检查/恢复和脚本内HTTP；230/231请求/响应选项继续保留。完整Android StrResponse、WebView、动态分页及传统RSS入口整合仍待。",
       "priority": "P1",
-      "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。",
+      "plan": "动态分页/分类及传统RSS入口整合按样本推进；完整source/DOM与StrResponse JVM对象边界独立安排。",
       "module": "source-url",
       "baselineStatus": "missing",
       "currentEvidence": {
-        "version": "1.0.135+231",
+        "version": "1.0.136+232",
         "references": [
-          "lib/model/analyze_url.dart:76",
+          "lib/model/subscription/subscription_parser.dart:398",
+          "lib/utils/source_login_check_evaluator.dart:210",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
-          "test/model/subscription_response_options_test.dart:18",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/model/source_http_response_contract_test.dart:17"
+          "lib/analyzer/js_http_script.dart:18",
+          "lib/analyzer/js_runtime.dart:676",
+          "test/model/subscription_login_response_test.dart:18",
+          "test/model/subscription_login_check_test.dart:17"
         ],
-        "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
+        "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
       },
       "previousEvidence": [
         {
@@ -49446,6 +49543,19 @@
             "test/ui/subscription_default_feed_page_test.dart:20"
           ],
           "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        },
+        {
+          "version": "1.0.135+231",
+          "references": [
+            "lib/model/analyze_url.dart:76",
+            "lib/model/analyze_url.dart:388",
+            "lib/model/analyze_url.dart:555",
+            "lib/model/subscription/subscription_parser.dart:382",
+            "test/model/subscription_response_options_test.dart:18",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/model/source_http_response_contract_test.dart:17"
+          ],
+          "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
         }
       ]
     },
@@ -49457,7 +49567,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:507"
       ],
-      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。",
+      "consumer": "SubscriptionProvider刷新/分页/正文 → AnalyzeUrl响应 → loginCheck有界HTTP/响应替换 → 非2xx拒绝 → 解析/缓存。",
       "windows": [
         "lib/analyzer/js_http_script.dart:10",
         "lib/model/web_book.dart:233",
@@ -49466,7 +49576,11 @@
         "lib/model/analyze_url.dart:76",
         "lib/model/analyze_url.dart:388",
         "lib/model/analyze_url.dart:549",
-        "lib/model/subscription/subscription_parser.dart:374"
+        "lib/model/subscription/subscription_parser.dart:374",
+        "lib/model/subscription/subscription_parser.dart:398",
+        "lib/utils/source_login_check_evaluator.dart:210",
+        "lib/analyzer/js_http_script.dart:18",
+        "lib/analyzer/js_runtime.dart:676"
       ],
       "tests": [
         "test/model/source_http_response_contract_test.dart:155",
@@ -49479,26 +49593,28 @@
         "test/utils/source_login_script_runner_test.dart:36",
         "test/model/subscription_response_options_test.dart:18",
         "test/model/subscription_request_options_test.dart:14",
-        "test/model/source_http_response_contract_test.dart:17"
+        "test/model/source_http_response_contract_test.dart:17",
+        "test/model/subscription_login_response_test.dart:18",
+        "test/model/subscription_login_check_test.dart:17"
       ],
       "status": "partial",
-      "gap": "231订阅复用JsHttpScript首miss暂停/有界重放，真实HTTP token先于单次POST，继承Cookie开关且释放Dio。共享JS状态/显式持久写入仍可能随重放重复；不能声称任意脚本恰好执行一次。",
+      "gap": "232登录检查复用有界重放及响应编码，concurrentRate=1下token先于单次依赖POST；主请求释放槽后辅助请求正常获取源限制。JS状态写入可能随重放重复，不保证任意副作用恰好一次。",
       "priority": "P1",
-      "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。",
+      "plan": "动态分页/分类及传统RSS入口整合按样本推进；完整source/DOM与StrResponse JVM对象边界独立安排。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.135+231",
+        "version": "1.0.136+232",
         "references": [
-          "lib/model/analyze_url.dart:76",
+          "lib/model/subscription/subscription_parser.dart:398",
+          "lib/utils/source_login_check_evaluator.dart:210",
           "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:549",
-          "lib/model/subscription/subscription_parser.dart:374",
-          "test/model/subscription_response_options_test.dart:18",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/model/source_http_response_contract_test.dart:17"
+          "lib/analyzer/js_http_script.dart:18",
+          "lib/analyzer/js_runtime.dart:676",
+          "test/model/subscription_login_response_test.dart:18",
+          "test/model/subscription_login_check_test.dart:17"
         ],
-        "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
+        "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
       },
       "previousEvidence": [
         {
@@ -49518,6 +49634,19 @@
             "test/utils/source_login_script_runner_test.dart:36"
           ],
           "result": "210生产链覆盖依赖POST仅一次、catch pending边界与父源并发1不死锁；失败缓存及6轮预算由专项断言。 同调用scope的预载回调、顶层return两形态与库上下文、调用/来源隔离另有定点及原登录回归；测试断言见引用；专项及正常pre-push终态见build/task-tmp/source-response-20261121/，不预报未执行结果，非Android设备差分、GUI或真人验收。"
+        },
+        {
+          "version": "1.0.135+231",
+          "references": [
+            "lib/model/analyze_url.dart:76",
+            "lib/model/analyze_url.dart:388",
+            "lib/model/analyze_url.dart:555",
+            "lib/model/subscription/subscription_parser.dart:382",
+            "test/model/subscription_response_options_test.dart:18",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/model/source_http_response_contract_test.dart:17"
+          ],
+          "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
         }
       ]
     },
@@ -49698,9 +49827,9 @@
       "currentEvidence": {
         "version": "1.0.133+229",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:371",
+          "lib/model/subscription/subscription_parser.dart:379",
           "lib/model/subscription/subscription_login_support.dart:17",
-          "lib/utils/source_login_check_evaluator.dart:96",
+          "lib/utils/source_login_check_evaluator.dart:105",
           "test/model/subscription_login_check_test.dart:17",
           "test/model/subscription_login_support_test.dart:5"
         ],
@@ -49901,10 +50030,10 @@
       "currentEvidence": {
         "version": "1.0.131+227",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:196",
-          "lib/model/subscription/subscription_parser.dart:286",
-          "lib/model/subscription/subscription_parser.dart:329",
-          "lib/model/subscription/subscription_parser.dart:1059",
+          "lib/model/subscription/subscription_parser.dart:204",
+          "lib/model/subscription/subscription_parser.dart:294",
+          "lib/model/subscription/subscription_parser.dart:337",
+          "lib/model/subscription/subscription_parser.dart:1113",
           "test/model/subscription_request_context_test.dart:21",
           "test/model/subscription_android_next_page_test.dart:15",
           "test/model/subscription_parser_test.dart:22"
@@ -51010,8 +51139,8 @@
         "version": "1.0.132+228",
         "references": [
           "lib/model/rss_service.dart:98",
-          "lib/model/subscription/subscription_parser.dart:222",
-          "lib/model/subscription/subscription_parser.dart:646",
+          "lib/model/subscription/subscription_parser.dart:230",
+          "lib/model/subscription/subscription_parser.dart:700",
           "lib/providers/subscription_provider.dart:458",
           "test/model/subscription_default_feed_test.dart:17",
           "test/ui/subscription_default_feed_page_test.dart:19"

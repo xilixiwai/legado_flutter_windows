@@ -671,6 +671,9 @@ class JsRuntime {
   }
 
   static const _httpResponsePrelude = r'''
+    // Only bridge-created responses can be returned to a response consumer.
+    // Keep metadata out of the enumerable JS object and reset each invocation.
+    var __legadoResponseData = new WeakMap();
     function __legadoHttpResponse(data, kind) {
       var rawHeaders = data.headers || {};
       var keys = Object.keys(rawHeaders);
@@ -730,6 +733,7 @@ class JsRuntime {
         response.isSuccessful = function() { return data.statusCode >= 200 && data.statusCode < 300; };
         response.callTime = function() { return data.callTime; };
       }
+      __legadoResponseData.set(response, data);
       return response;
     }
   ''';

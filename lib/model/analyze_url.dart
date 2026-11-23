@@ -383,15 +383,16 @@ class AnalyzeUrl {
   }
 
   /// Subscription response with the common decoding/bodyJs semantics and
-  /// original HTTP metadata. HTTP errors retain the subscription's rejection
-  /// policy; only transport failures consume the declared retry allowance.
-  Future<Response<String>> requestTextResponse() {
+  /// original HTTP metadata. Login checks can opt into receiving HTTP errors;
+  /// only transport failures consume the declared retry allowance.
+  Future<Response<String>> requestTextResponse({bool allowHttpErrors = false}) {
     _responseUrl = null;
     if (!UrlUtils.isHttpUrl(url)) {
       throw StateError('订阅请求地址必须为 HTTP 或 HTTPS');
     }
     return _rateLimiter.withLimit(() async {
       final dio = DioHelper.create(proxy: proxy);
+      final elapsed = Stopwatch()..start();
       try {
         Response<List<int>> response;
         var attempt = 0;
@@ -406,6 +407,7 @@ class AnalyzeUrl {
                 extra: {'enabledCookieJar': enabledCookieJar},
                 responseType: ResponseType.bytes,
                 receiveTimeout: const Duration(seconds: 30),
+                validateStatus: allowHttpErrors ? (_) => true : null,
               ),
             );
             break;
@@ -419,21 +421,25 @@ class AnalyzeUrl {
           }
         }
         _responseUrl = DioHelper.responseUri(response).toString();
-        final text = type != null
+        var text = type != null
             ? (response.data ?? const <int>[])
                   .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
                   .join()
-            : await _applyBodyJs(
-                _decodeResponseData(
-                      response.data,
-                      charset: charset,
-                      contentType: response.headers.value(
-                        Headers.contentTypeHeader,
-                      ),
-                    ) ??
-                    '',
-                responseUrl,
-              );
+            : _decodeResponseData(
+                    response.data,
+                    charset: charset,
+                    contentType: response.headers.value(
+                      Headers.contentTypeHeader,
+                    ),
+                  ) ??
+                  '';
+        // Error pages are available to loginCheck, never silently recovered
+        // by bodyJs. Unconfigured callers keep Dio's normal rejection policy.
+        if (type == null &&
+            (response.statusCode ?? 0) >= 200 &&
+            (response.statusCode ?? 0) < 300) {
+          text = await _applyBodyJs(text, responseUrl);
+        }
         return Response<String>(
           data: text,
           requestOptions: response.requestOptions,
@@ -442,7 +448,7 @@ class AnalyzeUrl {
           statusMessage: response.statusMessage,
           isRedirect: response.isRedirect,
           redirects: response.redirects,
-          extra: response.extra,
+          extra: {...response.extra, 'callTime': elapsed.elapsedMilliseconds},
         );
       } finally {
         dio.close(force: true);

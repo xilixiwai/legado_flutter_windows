@@ -2,7 +2,15 @@
 
 > **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-> **最近一次语义复核：2026-11-23，1.0.135+231。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+> **最近一次语义复核：2026-11-23，1.0.136+232。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 232轮：订阅登录响应替换与HTTP错误恢复
+
+- 订阅列表、分页和正文的loginCheck返回现有connect/ajaxAll响应时，正文、最终URL、状态码和响应头一起替换；相对链接/下一页/正文缓存使用恢复后的结果。没有返回替代响应时沿用原响应和Windows布尔门控。
+- 实际HTTP错误可进入配置好的检查脚本，只有2xx恢复结果才允许解析；false、脚本异常、非法对象、重放耗尽或未恢复HTTP错误均阻止入库/缓存。主HTTP错误不执行bodyJs或retry；transport失败沿用原重试并抛出，不合成Android的500响应。
+- 复用JsHttpScript有界重放和AnalyzeUrl请求；共享库/源字段可见，源并发1无死锁，token后POST一次。辅助请求使用最新自动Cookie而非主请求快照，显式Cookie仍优先；关闭Cookie不自动收发。任意JS状态写入仍可能随重放重复。
+- 输入result.body/url保留Windows字符串属性，补code/message/headers/isSuccessful/callTime方法；返回connect响应沿用body()/url()读面。完整JVM属性方法双用、raw/errorBody/source.login/状态方法、传统RSS检查和外网/Android差分仍待，相关项保持partial。
+- 新增20项真实Provider/HTTP/QuickJS测试；相关16文件177项及后续Cookie修复5文件60项通过。版本`1.0.136+232`，最终全量、构建、日常同步和Git证据见WORK_LOG与`build/task-tmp/subscription-login-232-20261123/`。
 
 ## 231轮：订阅响应选项消费
 

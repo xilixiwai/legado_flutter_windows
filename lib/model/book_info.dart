@@ -673,12 +673,7 @@ class BookInfoService {
           ? ''
           : _extractField(rule, bookInfoRule.tocUrl, 'tocUrl');
       final downloadUrls = isWebFile
-          ? rule
-                .getStringList(bookInfoRule.downloadUrls)
-                .map((value) => UrlUtils.absolute(value, linkBaseUrl).trim())
-                .where((value) => value.isNotEmpty)
-                .toSet()
-                .toList()
+          ? rule.getStringList(bookInfoRule.downloadUrls, isUrl: true)
           : const <String>[];
       if (isWebFile && downloadUrls.isEmpty) {
         throw StateError('文件型书源未解析到任何下载链接');

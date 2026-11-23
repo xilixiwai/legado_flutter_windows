@@ -383,7 +383,22 @@ class AnalyzeRule {
     return '';
   }
 
-  List<String> getStringList(String? rule) {
+  List<String> getStringList(String? rule, {bool isUrl = false}) {
+    final values = _getRawStringList(rule);
+    if (!isUrl) return values;
+
+    // Finish the whole pipeline before filtering or deduplicating. Doing this
+    // inside a branch changes %% row counts and || branch selection.
+    return values
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .map(_getAbsoluteUrl)
+        .where((value) => value.isNotEmpty)
+        .toSet()
+        .toList();
+  }
+
+  List<String> _getRawStringList(String? rule) {
     if (rule == null || rule.isEmpty) return [];
     if (_isWholeJsRule(rule)) {
       final ruleList = _splitSourceRule(rule);
@@ -395,7 +410,7 @@ class AnalyzeRule {
     final parts = combination.parts;
 
     if (parts.length > 1 && combination.separator == '%%') {
-      final results = parts.map((p) => getStringList(p.trim())).toList();
+      final results = parts.map((p) => _getRawStringList(p.trim())).toList();
       return RuleAnalyzer.interleave(results);
     }
 
@@ -403,7 +418,7 @@ class AnalyzeRule {
     if (parts.length > 1 && combination.separator == '&&') {
       final allResults = <String>[];
       for (final part in parts) {
-        final result = getStringList(part.trim());
+        final result = _getRawStringList(part.trim());
         allResults.addAll(result);
       }
       return allResults;
@@ -412,7 +427,7 @@ class AnalyzeRule {
     // 处理 || 备选规则
     if (parts.length > 1 && combination.separator == '||') {
       for (final part in parts) {
-        final result = getStringList(part.trim());
+        final result = _getRawStringList(part.trim());
         if (result.isNotEmpty) {
           return result;
         }
@@ -1131,7 +1146,9 @@ class AnalyzeRule {
                 unescape: decoded['unescape'] != false,
               );
             case 'getStringList':
-              return json.encode(rule.getStringList(rawRule));
+              return json.encode(
+                rule.getStringList(rawRule, isUrl: decoded['isUrl'] == true),
+              );
             case 'getElements':
               return json.encode(rule.getElementHtmlList(rawRule));
           }

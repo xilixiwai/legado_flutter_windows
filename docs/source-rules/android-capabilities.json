@@ -7,21 +7,14 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.126+222",
+      "version": "1.0.127+223",
       "date": "2026-11-23",
       "affectedIds": [
-        "PARSE-009",
-        "PARSE-011",
-        "PARSE-012",
-        "PARSE-018",
-        "PARSE-036",
-        "PARSE-041",
-        "PARSE-043",
-        "RSS-009"
+        "PARSE-020"
       ],
-      "scope": "收尾221/222：整段JS列表、捕获组字段消费、unescape、JSoup索引、统一%%及传统RSS Cookie开关；PARSE-020留独立下一批。",
-      "targetedValidation": "18文件302项通过，包含搜索/发现/目录生产解析、正文单次解码、本机RSS HTTP与Provider、v19迁移及版本一致性。",
-      "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；全量flutter test为2072通过/22跳过/0失败。隔离Windows Release和普通推送终态见WORK_LOG及build/task-tmp/rule-closeout-222-20261123/。"
+      "scope": "getStringList的Dart/JS URL末端收尾、文件下载统一消费，以及搜索/发现/目录/正文生产请求回归；PARSE-009新增隐式返回边界记录，未改实现。",
+      "targetedValidation": "8文件137项通过；正式修前2通过/9失败。初次测试夹具遗漏BookChapter必填baseUrl已修正，不计产品失败；追加隐式JS表达式边界另批处理。",
+      "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；flutter test完整2085通过/22跳过/0失败。隔离Release与普通pre-push推送终态见本轮WORK_LOG及build/task-tmp/url-list-223-20261123/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -194,6 +187,23 @@
         "scope": "动态loginUi首次生成与登录页初值持久化、最新状态合并，普通AnalyzeRule源变量整表读写和独立source.get/put状态，以及RSS JSON导入缺省Cookie开关；不扩大到通用source自动初始化或动态回调。",
         "targetedValidation": "普通AnalyzeRule定点回归51项、RSS导入缺省/显式值回归13项、版本一致性1项通过；严格lib分析、底表结构门禁、编码扫描和git diff --check通过；全量flutter test为1998通过/22跳过/0失败。证据目录build/task-tmp/source-state-methods-20261121与rss-cookie-default-20261121。",
         "fullSuite": "本轮源码门禁通过：dart analyze lib --fatal-infos无问题，flutter test全量1998通过/22跳过/0失败；隔离Windows Release构建两次均未产生可观察进程或日志，未将旧产物计为本轮构建通过。"
+      },
+      {
+        "version": "1.0.126+222",
+        "date": "2026-11-23",
+        "affectedIds": [
+          "PARSE-009",
+          "PARSE-011",
+          "PARSE-012",
+          "PARSE-018",
+          "PARSE-036",
+          "PARSE-041",
+          "PARSE-043",
+          "RSS-009"
+        ],
+        "scope": "收尾221/222：整段JS列表、捕获组字段消费、unescape、JSoup索引、统一%%及传统RSS Cookie开关；PARSE-020留独立下一批。",
+        "targetedValidation": "18文件302项通过，包含搜索/发现/目录生产解析、正文单次解码、本机RSS HTTP与Provider、v19迁移及版本一致性。",
+        "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；全量flutter test为2072通过/22跳过/0失败。隔离Windows Release和普通推送终态见WORK_LOG及build/task-tmp/rule-closeout-222-20261123/。"
       }
     ]
   },
@@ -496,6 +506,17 @@
             "test/model/android_rule_inventory_chain_test.dart:1-44"
           ],
           "result": "Windows真实生产类专项已通过；相关334项及最终XPath/管线57项（有重叠），具体断言见引用。Android预期来自固定源码/本机依赖探针，非Android设备差分。"
+        }
+      ],
+      "followupFindings": [
+        {
+          "version": "1.0.127+223",
+          "note": "新增链式URL夹具暴露已有隐式返回边界：result.map(function(u) { return \"../\" + u; })的内部分号被_addImplicitReturn当末尾语句边界，返回空；显式外层return版本通过。本批未改此语义，下一独立批复现并修复。",
+          "references": [
+            "lib/analyzer/analyze_rule.dart:1385",
+            "test/analyzer/url_list_rule_test.dart:56"
+          ],
+          "evidence": "build/task-tmp/url-list-223-20261123/targeted.log（隐式表达式失败）及targeted-final.log（显式return通过）"
         }
       ]
     },
@@ -857,17 +878,45 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:253",
-        "lib/analyzer/analyze_rule.dart:968",
-        "lib/model/book_content.dart:1440"
+        "lib/analyzer/analyze_rule.dart:386",
+        "lib/analyzer/analyze_rule.dart:1148",
+        "lib/model/book_info.dart:676"
       ],
-      "tests": [],
+      "tests": [
+        "test/analyzer/url_list_rule_test.dart:6",
+        "test/model/url_list_consumer_test.dart:14",
+        "test/model/source_redirect_chain_test.dart:452",
+        "test/model/book_content_service_test.dart:560"
+      ],
       "status": "partial",
-      "gap": "Dart getStringList无isUrl参数；JS ruleBridge额外绝对化但未统一去重；业务多处分散后处理。",
+      "gap": "Dart可选isUrl和JS第二参数已共用末端URL收尾：每项按redirect/base补全、剔空、保序去重，在替换/规则链及组合之后执行；普通列表不变。搜索/发现/目录/正文JS消费和文件下载经真实重定向/分页回归。保留Windows UrlUtils的特殊scheme、URL选项与模板策略，空白项不回退当前页；未声称与Java URL逐字符等价。模板/变量末端类型见PARSE-015，正文仍先校验原始值后自行规范化以拦截整页HTML；其他RSS/宿主入口尚未逐项验证。",
       "priority": "P1",
-      "plan": "增加末端统一URL列表转换，消费者分别核对兼容原有去重/分页终止逻辑。",
+      "plan": "本批URL列表缺口已闭合，状态保留partial以列明Windows策略和其他入口；下一批优先PARSE-015/016及PARSE-009隐式JS返回边界，传统RSS上下文另批。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:253",
+          "lib/analyzer/analyze_rule.dart:968",
+          "lib/model/book_content.dart:1440"
+        ],
+        "tests": [],
+        "gap": "Dart getStringList无isUrl参数；JS ruleBridge额外绝对化但未统一去重；业务多处分散后处理。",
+        "plan": "增加末端统一URL列表转换，消费者分别核对兼容原有去重/分页终止逻辑。"
+      },
+      "currentEvidence": {
+        "version": "1.0.127+223",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:386",
+          "lib/analyzer/analyze_rule.dart:1148",
+          "lib/model/book_info.dart:676",
+          "test/analyzer/url_list_rule_test.dart:6",
+          "test/model/url_list_consumer_test.dart:14",
+          "test/model/source_redirect_chain_test.dart:452",
+          "test/model/book_content_service_test.dart:560"
+        ],
+        "result": "修复前正式夹具2通过/9失败，修后8文件137项通过。含真实QuickJS、回环HTTP搜索/发现/目录/正文/下载，重定向基址、重复URL、空终点及循环终止断言；复用固定jingshiro@ae1c1622 AnalyzeRule.kt:266-281与NetworkUtils.kt:161-190，非Android设备差分或真人GUI。"
+      }
     },
     {
       "id": "PARSE-021",

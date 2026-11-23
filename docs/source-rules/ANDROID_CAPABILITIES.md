@@ -1,7 +1,7 @@
 # Android 书源规则能力逐项对照表
 
 > 主参考 `legado-jingshiro@ae1c1622`；差异参考 `legado-with-MD3@f5c45b7f`。
-> 桌面盘点基线 `5790c6b6 / 1.0.110+206`；最近一次逐项语义更新为 `1.0.126+222`（2026-11-23）。完整结构化数据、源码哈希和差异见同目录 `android-capabilities.json`。
+> 桌面盘点基线 `5790c6b6 / 1.0.110+206`；最近一次逐项语义更新为 `1.0.127+223`（2026-11-23）。完整结构化数据、源码哈希和差异见同目录 `android-capabilities.json`。
 
 ## 口径
 
@@ -21,7 +21,7 @@
 
 1. 207轮交付多段JS/模板收尾、JSON数组取值与RSS原字段导入；208轮交付BookSource jsLib；209轮传递普通HTTP最终地址；220轮接入规则驱动订阅源的jsLib与共享限流，均保留各条边界。
 2. 210轮在既有AnalyzeUrl/WebBook bodyJs与登录入口接真实响应和有限Jsoup/StrResponse读面，统一首个miss中断与有界重放；预载与用户脚本同调用scope，保留source.login对局部login的可见性并隔离各调用。30项均保留“部分实现”。最终合并回归128项通过、10文件严格分析0问题；终态见`build/task-tmp/source-response-20261121/regression-final-result.json`与`analyze-changed-result.json`，正常pre-push全量/提交推送另记。
-3. 222轮闭合整段JS列表回归和各列表入口%%边界，并补捕获组、解码、索引和传统RSS Cookie限定消费证据。下一独立批为PARSE-020 URL列表绝对化、剔空与保序去重；其后PARSE-015/016模板与节点边界、传统RSS jsLib/source上下文，WebView DOM由真实阻断样本驱动。
+3. 222轮闭合整段JS列表回归和各列表入口%%边界，并补捕获组、解码、索引和传统RSS Cookie限定消费证据。223轮闭合PARSE-020的限定URL列表收尾与业务回归；下一批PARSE-015/016模板与节点边界及PARSE-009嵌套回调隐式返回、传统RSS jsLib/source上下文，WebView DOM由真实阻断样本驱动。
 
 ## 当前统计
 
@@ -33,6 +33,13 @@
 | 未实现 | 823 |
 | 需平台替代 | 23 |
 | 未验证 | 279 |
+
+## 223轮：URL列表末端收尾与实际消费者
+
+- `PARSE-020` 的Dart `getStringList(rule, isUrl: true)`与JS `java.getStringList(rule, true)`现在共用URL收尾：逐项按最终响应地址补全、过滤空白、保序去重；在规则链/替换/列表组合后执行，避免改变`%%`行槽或`||`选择。
+- 文件下载列表接入统一入口；真实回环HTTP验证搜索/发现脚本、目录循环停止、正文第二页与空白终点、重定向下载列表。正文仍先校验原始候选形态，不把HTML编码成地址后绕过校验；自动化专项8文件137项通过。
+- 状态仍为partial：Windows保留特殊scheme、URL选项和模板策略，空白项明确剔除；不宣称Java URL全等价或全部RSS/宿主入口已覆盖。完整门禁/隔离构建/Git见WORK_LOG及`build/task-tmp/url-list-223-20261123/`。
+- 下一批优先`PARSE-015/016`模板/变量末端类型与对象节点；同时针对`PARSE-009`已复现的嵌套回调隐式返回问题建立正式回归。传统RSS jsLib/source上下文、WebView及Android设备/真人Windows验收继续单列。
 
 ## 222轮：规则解析与传统 RSS Cookie 收尾
 
@@ -113,7 +120,7 @@
 | PARSE-017<br>NativeObject / LinkedTreeMap直接键访问 | 主参考NativeObject优先首规则字面键，模板多段返回组装值；LinkedTreeMap也首键；MD3另按JS/Json mode分发修正快捷路径。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:213` | `lib/analyzer/analyze_rule.dart:713`<br>`lib/analyzer/analyze_rule.dart:700`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/analyze_rule_test.dart:156` | 部分实现<br>Windows通过JSON字符串和bare path扩展，普通字段可用；无Rhino NativeObject，不能宣称复刻快捷路径。 | P1<br>采用业务可用语义并注明MD3差异；测试JS对象列表条目→name/$.name/@js字段三种写法。 |
 | PARSE-018<br>getString(unescape=true/false) | 默认StringEscapeUtils.unescapeHtml4；正文BookContent明确unescape=false，避免处理富HTML时二次实体解码。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:356` | `lib/analyzer/analyze_rule.dart:288`<br>`lib/analyzer/analyze_rule.dart:1174`<br>`lib/model/book_content.dart:1422`<br>`lib/utils/text_sanitizer.dart:46`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/analyze_rule_test.dart:69`<br>`test/analyzer/analyze_rule_test.dart:571`<br>`test/model/book_content_service_test.dart:380`<br>222轮：Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。 | 部分实现<br>getString默认末端解码且可unescape=false，JS第三参数已透传；正文关闭规则解码并在HTML清理后解码一次。Windows使用现有HTML5实体表，非Android Html4逐字符等价；其他消费者/复杂嵌套边界仍待验证。 | P1<br>missing推进为partial；有样本时补HTML4/HTML5差异和剩余消费者，保留正文单次解码回归。 |
 | PARSE-019<br>getString(isUrl=true) 非空与空字符串 | 非空经redirectUrl补绝对地址；空白回退baseUrl；CSSURL首项与其他模式分开。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:363` | `lib/analyzer/analyze_rule.dart:100`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/redirect_context_test.dart:10`<br>`test/model/source_redirect_chain_test.dart:24`<br>`test/analyzer/android_rule_flow_parity_test.dart:88`<br>209：真实QuickJS和回环HTTP专项断言见引用；修复前7项生产链均失败。最终专项/正常pre-push终态见build/task-tmp/source-http-20261121，不是Android设备差分、原生GUI或真人验收。 | 部分实现<br>209非空HTTP相对/协议相对链接按有效最终地址解析，保留原脚本base；无结果仍返回空而非Android原baseUrl，完整空白/列表收尾未对齐，保持partial。 | P1<br>本批未改空URL终止行为；后续按消费者独立验证回退和列表语义，避免破坏分页终止。 |
-| PARSE-020<br>getStringList(isUrl=true) 绝对化/剔空/保序去重 | 每个地址独立绝对化，排空并保序去重，不把整段多行当单URL。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:270` | `lib/analyzer/analyze_rule.dart:253`<br>`lib/analyzer/analyze_rule.dart:968`<br>`lib/model/book_content.dart:1440`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | — | 部分实现<br>Dart getStringList无isUrl参数；JS ruleBridge额外绝对化但未统一去重；业务多处分散后处理。 | P1<br>增加末端统一URL列表转换，消费者分别核对兼容原有去重/分页终止逻辑。 |
+| PARSE-020<br>getStringList(isUrl=true) 绝对化/剔空/保序去重 | 每个地址独立绝对化，排空并保序去重，不把整段多行当单URL。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:270` | `lib/analyzer/analyze_rule.dart:386`<br>`lib/analyzer/analyze_rule.dart:1148`<br>`lib/model/book_info.dart:676`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/url_list_rule_test.dart:6`<br>`test/model/url_list_consumer_test.dart:14`<br>`test/model/source_redirect_chain_test.dart:452`<br>`test/model/book_content_service_test.dart:560`<br>223轮：修复前正式夹具2通过/9失败，修后8文件137项通过。含真实QuickJS、回环HTTP搜索/发现/目录/正文/下载，重定向基址、重复URL、空终点及循环终止断言；复用固定jingshiro@ae1c1622 AnalyzeRule.kt:266-281与NetworkUtils.kt:161-190，非Android设备差分或真人GUI。 | 部分实现<br>Dart可选isUrl和JS第二参数已共用末端URL收尾：每项按redirect/base补全、剔空、保序去重，在替换/规则链及组合之后执行；普通列表不变。搜索/发现/目录/正文JS消费和文件下载经真实重定向/分页回归。保留Windows UrlUtils的特殊scheme、URL选项与模板策略，空白项不回退当前页；未声称与Java URL逐字符等价。模板/变量末端类型见PARSE-015，正文仍先校验原始值后自行规范化以拦截整页HTML；其他RSS/宿主入口尚未逐项验证。 | P1<br>本批URL列表缺口已闭合，状态保留partial以列明Windows策略和其他入口；下一批优先PARSE-015/016及PARSE-009隐式JS返回边界，传统RSS上下文另批。 |
 | PARSE-021<br>{{ JavaScript表达式 }} / {{@CSS:...}} / {{$.x}} / {{//...}} | 首@、$.、$[、//作为内嵌提取规则；否则执行JS；整数Double格式去.0；按原内容提取，不以中间结果替换全局content。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:714` | `lib/analyzer/analyze_rule.dart:1192`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/android_rule_flow_parity_test.dart:98`<br>`test/analyzer/analyze_rule_test.dart:270` | 部分实现<br>常见文字/嵌套/JS模板已测；跨模式组合、null/Double特殊格式与结构类型边界未全覆盖。 | P1<br>将模板分解和模式终结分离，精确保留空值、数字和嵌套来源。 |
 | PARSE-022<br>模板字面量的替换/isUrl/后续JS收尾 | AndroidmakeUpRule只组装值，仍继续替换及统一HTML/URL收尾；模板不是提前结束所有规则阶段。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:330` | `lib/analyzer/analyze_rule.dart:1201-1237`<br>`lib/analyzer/analyze_rule.dart:149-235`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者<br>本轮：`lib/analyzer/analyze_rule.dart:1201-1237`<br>`lib/analyzer/analyze_rule.dart:149-235`<br>`test/analyzer/analyze_rule_pipeline_parity_test.dart:186-223` | `test/analyzer/analyze_rule_pipeline_parity_test.dart:186-223`<br>本轮：Windows真实生产类专项已通过；相关334项及最终XPath/管线57项（有重叠），具体断言见引用。Android预期来自固定源码/本机依赖探针，非Android设备差分。 | 部分实现<br>模板已单次求值并继续后置替换、非空URL绝对化及后续JS，含JS正则模板防误判；统一HTML unescape见PARSE-018，空URL/redirect见019，列表模板最终类型见015，不能据本次用例外推。 | P1<br>保留partial，按018/019/015补最终收尾而非重复修模板三个已测分支。 |
 | PARSE-023<br>@put:{"key":"规则"} | 在本段解析前针对原content执行各value规则并保存；@put从规则串移除；非规范JSONAndroid可宽松GSON并只提醒一次。<br>`app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeRule.kt:445` | `lib/analyzer/analyze_rule.dart:1298`<br>`lib/analyzer/analyze_rule.dart:1304`<br>AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者 | `test/analyzer/analyze_rule_test.dart:243` | 部分实现<br>标准JSON与提前求值有测试；Windowsjson.decode拒绝宽松JSON，@put写_variables而非持久scope桥。 | P1<br>保留标准JSON回归；有真实样本再对齐宽松语法和持久化目标，不能误把表达式当字面量。 |

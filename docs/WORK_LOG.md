@@ -16,16 +16,20 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：最近已交付的全量基线为 `1.0.124+220`（2006 通过/22 跳过）；222 产品仍未交付。2026-11-23 审计专项 205 项通过；正常 pre-push 全量为 **2038 通过/22 跳过/3 失败**，另有四个隔离边界诊断失败。详见中断核查，修复后仍须完整门禁。
+- `flutter test`：`1.0.126+222` 收尾全量 **2072 通过/22 跳过/0 失败**，严格 lib 分析0问题，专项18文件302项通过；上次JS列表与两项迁移失败已修复。隔离正常入口Release为222；Git交付终态见本轮证据，日常包仍为206。
 - 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.110+206`；BAT 和 dist 不变，源码门禁与推送终态另见本轮证据，不以运行包替代Git交付。
 
 ## 进行中
 
-**中断核查（2026-11-23，无版本号；优先于下面旧进度说明）**：详见 [中断核查与下一轮安排](INTERRUPTION_AUDIT_2026-11-23.md)。开工本地/实时远端同为 `d1b46c83`，221/222 产品修改仍未提交，源码 `1.0.126+222`；日常 EXE 为 206、隔离 EXE 为 216。重新运行 12 文件 205 项专项通过、严格 lib 分析无问题；四个隔离边界诊断确认三项缺口：新 typed 元素入口误拆整段 JS 的逻辑操作符，搜索/发现实际返回空列表；`%%` 仅 typed 入口改为首有效分支长度，其它入口未统一；JS URL 列表 `isUrl` 被忽略。下一轮先修前两项并完成 222 台账/全量/隔离构建/产品提交推送，再独立推进 PARSE-020。底表 JSON 仍是 219 metadata，parser/Cookie 新证据未同步；下面旧“已更新底表”及顶部“222交付记录”不能视为完成证明。沙箱内 Flutter 空等在沙箱外重跑成功，记录为环境线索，不能归因前轮全部耗时。此次仅核查、诊断与文档交接，未改产品代码；证据 `build/task-tmp/interruption-audit-20261123/`。
+**222 批收尾（2026-11-23，1.0.126+222）**：实现、专项302项、严格分析、全量2072/22/0与隔离正常入口Release均完成。整段JS列表、各列表入口%%、迁移断言和finally关闭已修复；捕获组/unescape/索引/RSS Cookie既有修改一并验证，三份台账已同步。Git采用白名单中文提交与普通推送，终态以`build/task-tmp/rule-closeout-222-20261123/push-result.json`和`git-delivery.json`为准；下一独立批为PARSE-020。主区1176文件哈希、HEAD与porcelain状态相同，空间4.471GB<5GB；日常206包、BAT/dist和真实数据保持开工字节。以下中断记录保留历史，不表示上述修复仍未完成。
+
+**历史中断核查（2026-11-23，无版本号；JS/%%/迁移问题已由222收尾修复）**：详见 [中断核查与下一轮安排](INTERRUPTION_AUDIT_2026-11-23.md)。开工本地/实时远端同为 `d1b46c83`，221/222 产品修改仍未提交，源码 `1.0.126+222`；日常 EXE 为 206、隔离 EXE 为 216。重新运行 12 文件 205 项专项通过、严格 lib 分析无问题；四个隔离边界诊断确认三项缺口：新 typed 元素入口误拆整段 JS 的逻辑操作符，搜索/发现实际返回空列表；`%%` 仅 typed 入口改为首有效分支长度，其它入口未统一；JS URL 列表 `isUrl` 被忽略。下一轮先修前两项并完成 222 台账/全量/隔离构建/产品提交推送，再独立推进 PARSE-020。底表 JSON 仍是 219 metadata，parser/Cookie 新证据未同步；下面旧“已更新底表”及顶部“222交付记录”不能视为完成证明。沙箱内 Flutter 空等在沙箱外重跑成功，记录为环境线索，不能归因前轮全部耗时。此次仅核查、诊断与文档交接，未改产品代码；证据 `build/task-tmp/interruption-audit-20261123/`。
+
+**历史阶段记录：书源规则与 RSS Cookie 消费缺口收口（2026-11-22，已纳入222收尾）**：接续隔离分支 `codex/liquid-optical-study`，基线 HEAD/远端均为 `d1b46c83`，工作树中已有 `1.0.125+221` 的 RSS 与 parser 修改。本次审查确认实际范围是 Windows 阅读器的规则解析与 RSS 网络消费，没有 Agent 功能改动；主工作区 `feat/liquid-v4-waterline / 0e7f6a14` 的 Liquid 未提交内容保持独立。补漏包括禁用 RSS Cookie jar 时过滤登录态 `Cookie`、保留其他登录头及显式源头，并对 `##` 后 replacement `$1` 与前一规则捕获组作边界隔离。更新能力底表中的 `PARSE-011/012/018/041/043` 与 `RSS-009` 证据，维持 partial。下一轮先处理 `PARSE-020` 的 URL 列表绝对化/剔空/保序去重及搜索、发现、目录、正文分页终止回归；RSS 固定 XML 的 `jsLib`/规则上下文另批，WebView DOM 由真实样本驱动。当前下一步：跑专项与迁移测试、版本测试、底表/编码/严格分析和全量门禁，再核对隔离构建是否可行并按白名单提交推送；不动主工作区 Liquid、BAT、dist、真实数据。
 
 **规则驱动订阅源闭环（2026-11-21，1.0.124+220，源码门禁已完成；Git交付收尾中）**：规则驱动的订阅列表字段、分页和正文在 `SourceJsLibrary` realm执行；列表与详情HTTP请求按订阅源规范化 URL 共用 `SourceRateLimiter` key，并有服务端时间戳回环断言。`SubscriptionSources` 增加 `jsLib`、`concurrentRate`，schema v17→v18迁移保留旧行并补空列；JSON导入及Companion写入保留字段。RSS-008/010、BASE-006、ENV-001仍为partial：传统固定XML `RssService` 未执行 `jsLib`，也没有与订阅规则入口统一；Cookie、WebView DOM及剩余parser/request方言仍待后续。全量 `flutter test` 已通过 2006 项、跳过 22 项；`dart analyze lib --fatal-infos`、版本测试、能力底表、编码及 `git diff --check` 均通过。隔离 Release 构建命令曾长时间无 Flutter/Dart/CMake 进程且无输出，已终止；现有产物仍为旧版 1.0.120+216，不能视为本轮构建成功。空间只读门禁 4.386 GB、统计无错误，低于 5 GB 上限。
 
-**后续阶段待办清单**：确认传统固定XML RSS 是否需要转为/补充规则驱动入口，以便闭合 `RSS-008/010` 在该模型中的消费；补RSS Cookie真实消费链（`RSS-009`）及剩余RSS parser/请求方言；随后按样本推进必要Windows WebView DOM宿主桥和扩展API差异。Android设备差分、真实外网书源及真人Windows验收独立未完成；不得将自动化通过写成全规则兼容。
+**后续阶段安排（2026-11-22，按能力底表）**：① `PARSE-020`：统一 `getStringList(isUrl=true)` 对每项 URL 的绝对化、剔空和保序去重；逐一核对搜索、发现、目录与正文分页消费者，重点验证空列表/重复 URL 不会改变分页终止行为。② `PARSE-015/016`：继续核对模板/变量末端类型和元素/对象节点边界，只修有生产消费者证据的差异。③ `RSS-008/010`：单独设计传统固定 XML RSS 的 `jsLib`、AnalyzeRule/source 上下文以及文章详情/分页消费闭环，不与 PARSE-020 混批。④ `PARSE-010` WebView DOM 宿主桥仅在真实书源样本证明阻断后立项。Android 设备差分、真实外网源及真人 Windows 阅读验收独立安排，自动化回归不能替代。
 
 **普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，已随本轮门禁交付）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。最终严格分析、全量pre-push、提交与推送已由 `1.0.122+218` 本轮一并确认；隔离构建限制见本轮记录。
 
@@ -757,6 +761,15 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.126+222 — 2026-11-23 — 收尾规则解析与传统 RSS Cookie 消费
+
+- **范围与结果**：接续中断的221/222改动，修复typed元素入口误拆整段JS逻辑运算导致搜索/发现/目录为空的问题；协调器字符串/序列化/typed元素与JSoup/XPath/JSONPath共用首非空分支长度的`%%`交错逻辑。每条正则AllInOne结果携带自身捕获组供字段消费，`$1..$99`模板与`##`replacement分离；补大小写JS前缀、根级旧索引、负step与可控unescape，正文避免提前解码。
+- **RSS/迁移**：传统RSS的Cookie开关贯通实体/JSON/DB/Provider/HTTP，关闭时过滤共享与登录态Cookie并禁止普通/错误响应保存，保留显式Cookie及其他登录头。最后一个空值Cookie删除后清除host存储。schema18→19旧RSS记录默认true；修复cache/subscription迁移测试旧版本断言，保留数据检查并用finally确保关闭，避免文件占用掩盖失败。完整Domain/Path/Expires/Max-Age属性协议未实现，不把空值删除称为全面过期支持。
+- **验证**：正式边界夹具修前17通过/16失败，修后18文件302项通过；最终严格`dart analyze lib --fatal-infos`0问题；完整`flutter test`为2072通过/22跳过/0失败（85.32秒）。build_runner正常生成（21.47秒），现有生成器提示已移除的CLI选项及json_annotation约束告警，退出0且无新增依赖/无关生成文件改动。能力清单1640条/291 manifest结构检查0错误，645文件编码检查及`git diff --check`通过。
+- **构建**：隔离工作树正常入口Windows Release成功，Flutter编译59.7秒；EXE FileVersion/ProductVersion均`1.0.126+222`。EXE SHA256 `1351ca9ac7fe557cf0f4f672969f3918259f5ccfe6c0474dc29e65ed7f4eaf95`；app.so SHA256 `7fcc19eb552b62880fce6d7200ad76daf79a725f0699914fc7eb13abbc4017bc`。构建日志、退出码及源码输入摘要位于`build/task-tmp/rule-closeout-222-20261123/`。日常BAT运行包仍`1.0.110+206`，未执行原生GUI/Android设备差分/真实外网源或真人验收，自动化不替代这些结果。
+- **台账与后续**：JSON底表、逐项Markdown与兼容矩阵同步222证据；PARSE-012/018由missing推进partial，其余六项仍partial，总计partial393/missing823/verified49/wired73/platform23/unverified279（条目不等于独立功能数）。下一批仅PARSE-020：URL列表绝对化、剔空、保序去重及分页终止；随后PARSE-015/016模板/节点类型、传统RSS jsLib/source上下文，WebView DOM由真实阻断样本驱动。
+- **Git/保护与停止**：隔离分支`codex/liquid-optical-study`，开工HEAD`cc5d123`（含两条尚未推送的审计文档提交），remote上次实读`d1b46c83`；逐文件白名单暂存，中文提交，普通pre-push再次承担严格分析与全量，实际提交/推送终态见本轮`git-delivery.json`与`push-result.json`。主区`feat/liquid-v4-waterline/0e7f6a14`、1176受保护文件哈希与porcelain状态无变化；空间4,471,058,256字节、0统计错误，低于5GB。截图0、无新工作树/Bundle/依赖，不覆盖日常206包/BAT/dist/真实数据；临时证据保留供交接。调查编码累计耗时未知，各命令计时留JSON。此批到交付为止，不自动混入PARSE-020。
 
 ### 无版本号 — 2026-11-23 — 中断任务核查与下一轮收尾安排
 

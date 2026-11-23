@@ -4,6 +4,8 @@ class RssSources extends Table {
   TextColumn get sourceUrl => text()();
   TextColumn get sourceName => text().withDefault(const Constant(''))();
   TextColumn get sourceIcon => text().nullable()();
+  BoolColumn get enabledCookieJar =>
+      boolean().withDefault(const Constant(true))();
   TextColumn get sourceGroup => text().nullable()();
   IntColumn get customOrder => integer().withDefault(const Constant(0))();
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();

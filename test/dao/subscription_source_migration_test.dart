@@ -18,40 +18,52 @@ void main() {
 
       try {
         final bootstrap = AppDatabase.forTesting(NativeDatabase(dbFile));
-        await bootstrap.customSelect('SELECT 1').get();
-        await bootstrap.close();
+        try {
+          await bootstrap.customSelect('SELECT 1').get();
+        } finally {
+          await bootstrap.close();
+        }
 
         final raw = sqlite3.sqlite3.open(dbFile.path);
-        raw.execute('''
+        try {
+          raw.execute('''
         INSERT INTO subscription_sources (source_url, source_name, enabled)
         VALUES ('https://example.com/rss', '旧规则订阅', 1)
       ''');
-        raw.execute('ALTER TABLE subscription_sources DROP COLUMN js_lib');
-        raw.execute(
-          'ALTER TABLE subscription_sources DROP COLUMN concurrent_rate',
-        );
-        raw.execute('PRAGMA user_version = 17');
-        raw.dispose();
+          raw.execute('ALTER TABLE subscription_sources DROP COLUMN js_lib');
+          raw.execute(
+            'ALTER TABLE subscription_sources DROP COLUMN concurrent_rate',
+          );
+          raw.execute('PRAGMA user_version = 17');
+        } finally {
+          raw.dispose();
+        }
 
         final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
-        final row = await migrated
-            .customSelect(
-              'SELECT * FROM subscription_sources WHERE source_url = ?',
-              variables: [const Variable<String>('https://example.com/rss')],
-            )
-            .getSingle();
-        final columns = await migrated
-            .customSelect('PRAGMA table_info(subscription_sources)')
-            .get();
-        final names = columns.map((column) => column.data['name']).toSet();
+        try {
+          final row = await migrated
+              .customSelect(
+                'SELECT * FROM subscription_sources WHERE source_url = ?',
+                variables: [const Variable<String>('https://example.com/rss')],
+              )
+              .getSingle();
+          final columns = await migrated
+              .customSelect('PRAGMA table_info(subscription_sources)')
+              .get();
+          final names = columns.map((column) => column.data['name']).toSet();
 
-        expect(migrated.schemaVersion, 18);
-        expect(names, containsAll(['js_lib', 'concurrent_rate']));
-        expect(row.data['source_name'], '旧规则订阅');
-        expect(row.data['js_lib'], isNull);
-        expect(row.data['concurrent_rate'], isNull);
-
-        await migrated.close();
+          expect(migrated.schemaVersion, 19);
+          final version = await migrated
+              .customSelect('PRAGMA user_version')
+              .getSingle();
+          expect(version.data['user_version'], migrated.schemaVersion);
+          expect(names, containsAll(['js_lib', 'concurrent_rate']));
+          expect(row.data['source_name'], '旧规则订阅');
+          expect(row.data['js_lib'], isNull);
+          expect(row.data['concurrent_rate'], isNull);
+        } finally {
+          await migrated.close();
+        }
       } finally {
         if (tempDir.existsSync()) await tempDir.delete(recursive: true);
       }

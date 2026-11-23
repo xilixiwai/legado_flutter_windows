@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'analyze_by_jsoup.dart';
 import 'analyze_by_xpath.dart';
 import 'analyze_by_jsonpath.dart';
-import 'analyze_by_regex.dart';
 import 'js_runtime.dart';
 import 'rule_analyzer.dart';
 import '../utils/logger.dart';
@@ -10,6 +9,7 @@ import '../utils/source_args_store.dart';
 import '../utils/source_info_map_store.dart';
 import '../utils/source_variable_store.dart';
 import '../utils/source_variable_utils.dart';
+import '../utils/text_sanitizer.dart';
 import '../utils/url_utils.dart';
 
 enum AnalyzeMode { css, xpath, json, regex, js, unknown }
@@ -28,6 +28,15 @@ class JsStartBrowserRequest {
   });
 }
 
+/// A value returned by an element rule, retaining regex captures when the
+/// element was produced by a regex AllInOne stage.
+class AnalyzeElementResult {
+  final String value;
+  final List<String?>? captureGroups;
+
+  const AnalyzeElementResult({required this.value, this.captureGroups});
+}
+
 class SourceRule {
   final String rule;
   final AnalyzeMode mode;
@@ -36,6 +45,7 @@ class SourceRule {
   final bool replaceFirst;
   final bool isOnlyOne; // 正则 OnlyOne 模式
   final Map<String, String> putMap;
+  final bool isCaptureLiteral;
 
   /// 是否为一个 `||` 备选分支的起始规则。
   ///
@@ -52,6 +62,7 @@ class SourceRule {
     this.replaceFirst = false,
     this.isOnlyOne = false,
     this.putMap = const {},
+    this.isCaptureLiteral = false,
     this.isAlternativeStart = false,
   });
 
@@ -63,6 +74,7 @@ class SourceRule {
     replaceFirst: replaceFirst,
     isOnlyOne: isOnlyOne,
     putMap: putMap,
+    isCaptureLiteral: isCaptureLiteral,
     isAlternativeStart: true,
   );
 }
@@ -88,6 +100,8 @@ class AnalyzeRule {
   final Map<String, String> _bookInfo = {};
   final Map<String, String> _chapterInfo = {};
   final Map<String, String> _sourceInfo = {};
+  List<String?>? _regexGroups;
+  bool _preserveRegexGroups = false;
   final List<JsStartBrowserRequest> _startBrowserRequests = [];
   final Map<String, List<SourceRule>> _ruleCache = {};
 
@@ -108,9 +122,128 @@ class AnalyzeRule {
 
   AnalyzeRule setContent(dynamic content, {String? baseUrl}) {
     _content = content;
+    _regexGroups = null;
+    _preserveRegexGroups = false;
     if (baseUrl != null) _baseUrl = baseUrl;
     _isJson = _checkIsJson(content);
     return this;
+  }
+
+  /// Capture groups used by subsequent rule-template interpolation.
+  ///
+  /// A null value means that no regex capture context is available. An empty
+  /// list is a valid context and therefore causes out-of-range `$n` tokens to
+  /// be omitted, matching Android's List-based rule expansion.
+  List<String?>? get regexGroups =>
+      _regexGroups == null ? null : List<String?>.unmodifiable(_regexGroups!);
+
+  /// Sets the capture context consumed by later rule stages.
+  AnalyzeRule setRegexGroups(List<String?>? groups) {
+    _regexGroups = groups == null ? null : List<String?>.from(groups);
+    _preserveRegexGroups = groups != null;
+    return this;
+  }
+
+  /// Returns element values with their regex capture context when available.
+  ///
+  /// Regex AllInOne rules (`:pattern`, `regex:pattern`) return one item per
+  /// match, with group zero in [AnalyzeElementResult.value] and all groups in
+  /// [AnalyzeElementResult.captureGroups]. Other element rules return their
+  /// normal serialized values and a null capture list.
+  List<AnalyzeElementResult> getElementResults(String? rule) {
+    _regexGroups = null;
+    _preserveRegexGroups = false;
+    if (rule == null || rule.trim().isEmpty || _content == null) return [];
+    final trimmed = rule.trim();
+    var actualRule = trimmed;
+    var shouldReverse = false;
+    if (actualRule.startsWith('-')) {
+      shouldReverse = true;
+      actualRule = actualRule.substring(1);
+    } else if (actualRule.startsWith('+')) {
+      actualRule = actualRule.substring(1);
+    }
+
+    // A whole JS program owns its logical operators. Splitting it as selector
+    // branches would turn an array expression into a boolean/list fragment.
+    if (_isWholeJsRule(actualRule)) {
+      final values = _getElementHtmlList(_splitSourceRule(actualRule));
+      final ordered = shouldReverse ? values.reversed : values;
+      return ordered
+          .map((value) => AnalyzeElementResult(value: value))
+          .toList();
+    }
+
+    final combination = _splitOutsideJsTags(actualRule, ['&&', '||', '%%']);
+    final parts = combination.parts;
+    if (parts.length > 1) {
+      List<AnalyzeElementResult> results;
+      if (combination.separator == '||') {
+        results = <AnalyzeElementResult>[];
+        for (final part in parts) {
+          final candidate = getElementResults(part.trim());
+          if (candidate.isNotEmpty) {
+            results = candidate;
+            break;
+          }
+        }
+      } else {
+        final partResults = parts
+            .map((part) => getElementResults(part.trim()))
+            .toList();
+        results = combination.separator == '%%'
+            ? RuleAnalyzer.interleave(partResults)
+            : partResults.expand((items) => items).toList();
+      }
+
+      final orderedResults = shouldReverse
+          ? results.reversed.toList()
+          : results;
+      _setRegexGroupsFromElementResults(orderedResults);
+      return orderedResults;
+    }
+
+    final actualRules = _splitSourceRule(actualRule);
+    if (actualRules.length == 1 &&
+        actualRules.single.mode == AnalyzeMode.regex) {
+      try {
+        final prepared = _makeUpSourceRule(actualRules.single, _content);
+        final rawResults = _getRegexElementResults(_content, prepared.rule);
+        final results = prepared.replaceRegex == null
+            ? rawResults
+            : rawResults
+                  .map(
+                    (result) => AnalyzeElementResult(
+                      value: _replaceRegex(result.value, prepared),
+                      captureGroups: result.captureGroups,
+                    ),
+                  )
+                  .toList();
+        final orderedResults = shouldReverse
+            ? results.reversed.toList()
+            : results;
+        _regexGroups = orderedResults.isEmpty
+            ? null
+            : List<String?>.from(orderedResults.first.captureGroups!);
+        _preserveRegexGroups = _regexGroups != null;
+        return orderedResults;
+      } catch (_) {
+        _regexGroups = null;
+        _preserveRegexGroups = false;
+        return [];
+      }
+    }
+    _regexGroups = null;
+    final results = getElementHtmlList(
+      actualRule,
+    ).map((value) => AnalyzeElementResult(value: value)).toList();
+    return shouldReverse ? results.reversed.toList() : results;
+  }
+
+  void _setRegexGroupsFromElementResults(List<AnalyzeElementResult> results) {
+    final groups = results.isEmpty ? null : results.first.captureGroups;
+    _regexGroups = groups == null ? null : List<String?>.from(groups);
+    _preserveRegexGroups = _regexGroups != null;
   }
 
   bool _checkIsJson(dynamic content) {
@@ -152,10 +285,11 @@ class AnalyzeRule {
     );
   }
 
-  String getString(String? rule, {bool isUrl = false}) {
+  String getString(String? rule, {bool isUrl = false, bool unescape = true}) {
     if (rule == null || rule.isEmpty) return '';
     final ruleList = _splitSourceRule(rule);
-    return _getString(ruleList, isUrl: isUrl);
+    final result = _getString(ruleList, isUrl: isUrl);
+    return unescape ? TextSanitizer.unescapeHtmlEntities(result) : result;
   }
 
   static bool _chainRuleLogVerified = false;
@@ -262,7 +396,7 @@ class AnalyzeRule {
 
     if (parts.length > 1 && combination.separator == '%%') {
       final results = parts.map((p) => getStringList(p.trim())).toList();
-      return _interleaveResults(results);
+      return RuleAnalyzer.interleave(results);
     }
 
     // 处理 && 连接规则
@@ -320,7 +454,7 @@ class AnalyzeRule {
 
     if (parts.length > 1 && combination.separator == '%%') {
       final results = parts.map((p) => getElementHtmlList(p.trim())).toList();
-      return applyOrder(_interleaveResults(results));
+      return applyOrder(RuleAnalyzer.interleave(results));
     }
 
     if (parts.length > 1 && combination.separator == '&&') {
@@ -343,24 +477,6 @@ class AnalyzeRule {
 
     final ruleList = _splitSourceRule(actualRule);
     return applyOrder(_getElementHtmlList(ruleList));
-  }
-
-  /// 交错合并多个结果列表
-  /// 例如：[title1, title2] %% [author1, author2] → [title1, author1, title2, author2]
-  List<String> _interleaveResults(List<List<String>> results) {
-    if (results.isEmpty) return [];
-    if (results.length == 1) return results[0];
-
-    final maxLen = results.map((r) => r.length).reduce((a, b) => a > b ? a : b);
-    final interleaved = <String>[];
-    for (var i = 0; i < maxLen; i++) {
-      for (final result in results) {
-        if (i < result.length) {
-          interleaved.add(result[i]);
-        }
-      }
-    }
-    return interleaved;
   }
 
   List<String> _getStringList(List<SourceRule> ruleList) {
@@ -474,7 +590,9 @@ class AnalyzeRule {
         return value;
       }
       final effectiveRule = rule;
-      if (isLiteral) return effectiveRule.rule;
+      if (isLiteral || effectiveRule.isCaptureLiteral) {
+        return effectiveRule.rule;
+      }
       if (effectiveRule.rule.isEmpty && effectiveRule.replaceRegex != null) {
         return content;
       }
@@ -558,7 +676,7 @@ class AnalyzeRule {
       return value.isEmpty ? <String>[] : [value];
     }
     final effectiveRule = rule;
-    if (isLiteral) {
+    if (isLiteral || effectiveRule.isCaptureLiteral) {
       return effectiveRule.rule.isEmpty ? <String>[] : [effectiveRule.rule];
     }
     if (effectiveRule.rule.isEmpty && effectiveRule.replaceRegex != null) {
@@ -601,7 +719,7 @@ class AnalyzeRule {
       return value.isEmpty ? <String>[] : [value];
     }
     final effectiveRule = rule;
-    if (isLiteral) {
+    if (isLiteral || effectiveRule.isCaptureLiteral) {
       return effectiveRule.rule.isEmpty ? <String>[] : [effectiveRule.rule];
     }
     if (_isWholeGetRule(effectiveRule.rule)) {
@@ -761,9 +879,8 @@ class AnalyzeRule {
 
   String _getRegexString(dynamic content, String rule) {
     try {
-      final rules = rule.split('&&');
-      final result = AnalyzeByRegex.getElement(content.toString(), rules);
-      return result?.isNotEmpty == true ? result!.first : '';
+      final results = _getRegexElementResults(content, rule);
+      return results.isNotEmpty ? results.first.value : '';
     } catch (e) {
       return '';
     }
@@ -771,12 +888,58 @@ class AnalyzeRule {
 
   List<String> _getRegexStringList(dynamic content, String rule) {
     try {
-      final rules = rule.split('&&');
-      final result = AnalyzeByRegex.getElements(content.toString(), rules);
-      return result.map((e) => e.isNotEmpty ? e.first : '').toList();
+      return _getRegexElementResults(
+        content,
+        rule,
+      ).map((result) => result.value).toList();
     } catch (e) {
       return [];
     }
+  }
+
+  List<AnalyzeElementResult> _getRegexElementResults(
+    dynamic content,
+    String rule,
+  ) {
+    final rules = rule.split('&&');
+    if (rules.isEmpty || rules.any((part) => part.isEmpty)) {
+      _regexGroups = null;
+      return [];
+    }
+
+    var current = content?.toString() ?? '';
+    for (var index = 0; index < rules.length; index++) {
+      final pattern = RegExp(rules[index], dotAll: true);
+      final matches = pattern.allMatches(current).toList();
+      if (matches.isEmpty) {
+        if (!_preserveRegexGroups) _regexGroups = null;
+        return [];
+      }
+      if (index + 1 < rules.length) {
+        current = matches.map((match) => match.group(0) ?? '').join();
+        continue;
+      }
+
+      final results = matches
+          .map(
+            (match) => AnalyzeElementResult(
+              value: match.group(0) ?? '',
+              captureGroups: List<String?>.generate(
+                match.groupCount + 1,
+                match.group,
+              ),
+            ),
+          )
+          .toList();
+      if (!_preserveRegexGroups) {
+        _regexGroups = results.isEmpty
+            ? null
+            : List<String?>.from(results.first.captureGroups!);
+      }
+      return results;
+    }
+    if (!_preserveRegexGroups) _regexGroups = null;
+    return [];
   }
 
   String _evalJS(String code, dynamic content, {dynamic result}) {
@@ -962,7 +1125,11 @@ class AnalyzeRule {
           final rule = bridgeRule();
           switch (action) {
             case 'getString':
-              return rule.getString(rawRule, isUrl: decoded['isUrl'] == true);
+              return rule.getString(
+                rawRule,
+                isUrl: decoded['isUrl'] == true,
+                unescape: decoded['unescape'] != false,
+              );
             case 'getStringList':
               return json.encode(rule.getStringList(rawRule));
             case 'getElements':
@@ -1004,8 +1171,13 @@ class AnalyzeRule {
           try { content = text; src = text; } catch(e) {}
           return java;
         };
-        java.getString = function(rule, isUrl) {
-          return callRuleBridge({action: 'getString', rule: String(rule || ''), isUrl: !!isUrl});
+        java.getString = function(rule, isUrl, unescape) {
+          return callRuleBridge({
+            action: 'getString',
+            rule: String(rule || ''),
+            isUrl: !!isUrl,
+            unescape: unescape !== false
+          });
         };
         java.getStringList = function(rule, isUrl) {
           return parseArray(callRuleBridge({
@@ -1224,13 +1396,50 @@ class AnalyzeRule {
 
   /// Interpolate a stage once, then split its final replacement suffix.
   SourceRule _makeUpSourceRule(SourceRule rule, dynamic content) {
+    final templateReplacementStart = rule.rule.contains('{{')
+        ? _findTemplateReplacementStart(rule.rule)
+        : null;
     // A whole @get is a value stage. Keep its identity so its value is not
     // subsequently interpreted as a CSS selector by the prepared stage.
-    var effectiveRule = _isWholeGetRule(rule.rule)
+    String? effectiveRule = rule.rule;
+    if (!_isWholeGetRule(rule.rule)) {
+      if (templateReplacementStart == null) {
+        effectiveRule = _makeUpRuleText(rule.rule, content);
+      } else {
+        final prefix = _makeUpRuleText(
+          rule.rule.substring(0, templateReplacementStart),
+          content,
+        );
+        final suffix = _makeUpRuleText(
+          rule.rule.substring(templateReplacementStart),
+          content,
+          interpolateCaptureGroups: false,
+        );
+        effectiveRule = '${prefix ?? ''}${suffix ?? ''}';
+      }
+    }
+    final lowerOriginalRule = rule.rule.trimLeft().toLowerCase();
+    final captureInterpolatedRule = templateReplacementStart == null
         ? rule.rule
-        : _makeUpRuleText(rule.rule, content);
-    var effectiveReplaceRegex = _makeUpRuleText(rule.replaceRegex, content);
-    var effectiveReplacement = _makeUpRuleText(rule.replacement, content);
+        : rule.rule.substring(0, templateReplacementStart);
+    final isCaptureLiteral =
+        rule.isCaptureLiteral ||
+        (_regexGroups != null &&
+            _containsCaptureToken(captureInterpolatedRule) &&
+            !lowerOriginalRule.startsWith('@regex:') &&
+            !lowerOriginalRule.startsWith('regex:'));
+    // `$n` is a rule-template token only before the `##` suffix. The suffix
+    // replacement itself has independent regex replacement semantics.
+    var effectiveReplaceRegex = _makeUpRuleText(
+      rule.replaceRegex,
+      content,
+      interpolateCaptureGroups: false,
+    );
+    var effectiveReplacement = _makeUpRuleText(
+      rule.replacement,
+      content,
+      interpolateCaptureGroups: false,
+    );
     var replaceFirst = rule.replaceFirst;
     if (rule.rule.contains('{{') && effectiveRule != null) {
       final parts = effectiveRule.split('##');
@@ -1242,7 +1451,8 @@ class AnalyzeRule {
     if (effectiveRule == rule.rule &&
         effectiveReplaceRegex == rule.replaceRegex &&
         effectiveReplacement == rule.replacement &&
-        replaceFirst == rule.replaceFirst) {
+        replaceFirst == rule.replaceFirst &&
+        isCaptureLiteral == rule.isCaptureLiteral) {
       return rule;
     }
     final strippedRule = _stripModePrefix((effectiveRule ?? '').trim());
@@ -1256,13 +1466,41 @@ class AnalyzeRule {
       replaceFirst: replaceFirst,
       isOnlyOne: rule.isOnlyOne,
       putMap: rule.putMap,
+      isCaptureLiteral: isCaptureLiteral,
       isAlternativeStart: rule.isAlternativeStart,
     );
   }
 
-  String? _makeUpRuleText(String? value, dynamic content) {
+  int? _findTemplateReplacementStart(String value) {
+    var templateDepth = 0;
+    for (var index = 0; index < value.length - 1; index++) {
+      if (value.startsWith('{{', index)) {
+        templateDepth++;
+        index++;
+      } else if (templateDepth > 0 && value.startsWith('}}', index)) {
+        templateDepth--;
+        index++;
+      } else if (templateDepth == 0 && value.startsWith('##', index)) {
+        return index;
+      }
+    }
+    return null;
+  }
+
+  bool _containsCaptureToken(String value) =>
+      RegExp(r'\$(\d{1,2})').hasMatch(value);
+
+  String? _makeUpRuleText(
+    String? value,
+    dynamic content, {
+    bool interpolateCaptureGroups = true,
+  }) {
     if (value == null || value.isEmpty) return value;
-    var result = value.replaceAllMapped(
+    var result = value;
+    if (interpolateCaptureGroups) {
+      result = _replaceCaptureTokens(result);
+    }
+    result = result.replaceAllMapped(
       RegExp(r'@get:\{([^}]+)\}', caseSensitive: false),
       (match) => _variables[match.group(1)?.trim() ?? ''] ?? '',
     );
@@ -1273,14 +1511,28 @@ class AnalyzeRule {
       if (inner.isEmpty) return '';
       if (inner.startsWith('@@')) {
         inner = inner.substring(2);
-        return getString(inner);
+        return _getString(_splitSourceRule(inner));
       }
       if (_looksLikeNestedRule(inner)) {
-        return getString(inner);
+        return _getString(_splitSourceRule(inner));
       }
       return _evalJS(inner, content, result: content);
     });
     return result;
+  }
+
+  String _replaceCaptureTokens(String value) {
+    final groups = _regexGroups;
+    if (groups == null) return value;
+    return value.replaceAllMapped(RegExp(r'\$(\d{1,2})'), (match) {
+      final token = match.group(0)!;
+      final index = int.parse(match.group(1)!);
+      // Rule-template `$0` is deliberately literal. `$0` in a `##`
+      // replacement remains handled by _expandRegexReplacement instead.
+      if (index == 0) return token;
+      if (index >= groups.length) return '';
+      return groups[index] ?? '';
+    });
   }
 
   bool _looksLikeNestedRule(String rule) {
@@ -1418,6 +1670,7 @@ class AnalyzeRule {
       replacement: replacement,
       replaceFirst: replaceFirst,
       isOnlyOne: isOnlyOne,
+      isCaptureLiteral: false,
       putMap: extracted.putMap,
     );
   }
@@ -1560,7 +1813,7 @@ class AnalyzeRule {
     // 处理多行规则：JSONPath + @js: 代码
     // 例如: $.serialID\n@js:...
     // 需要分割成两个规则：JSONPath 提取值，JS 处理值
-    if (ruleStr.contains('\n@js:') || ruleStr.contains('\njs:')) {
+    if (RegExp(r'\n@?js:', caseSensitive: false).hasMatch(ruleStr)) {
       final lines = ruleStr.split('\n');
       final jsonPathPart = lines[0].trim();
       final jsPart = lines.sublist(1).join('\n').trim();
@@ -1668,13 +1921,12 @@ class AnalyzeRule {
   }
 
   int _inlineJsIndex(String rule) {
-    final atIndex = rule.indexOf('@js:');
-    final plainIndex = rule.indexOf('js:');
-    final candidates = [
-      if (atIndex > 0) atIndex,
-      if (plainIndex > 0) plainIndex,
-    ]..sort();
-    for (final index in candidates) {
+    for (final match in RegExp(
+      r'@?js:',
+      caseSensitive: false,
+    ).allMatches(rule)) {
+      final index = match.start;
+      if (index == 0) continue;
       final previous = rule[index - 1];
       if (previous == '@' || previous == '\n' || previous == '\r') continue;
       return index;

@@ -8048,6 +8048,21 @@ class $RssSourcesTable extends RssSources
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _enabledCookieJarMeta = const VerificationMeta(
+    'enabledCookieJar',
+  );
+  @override
+  late final GeneratedColumn<bool> enabledCookieJar = GeneratedColumn<bool>(
+    'enabled_cookie_jar',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled_cookie_jar" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _sourceGroupMeta = const VerificationMeta(
     'sourceGroup',
   );
@@ -8175,6 +8190,7 @@ class $RssSourcesTable extends RssSources
     sourceUrl,
     sourceName,
     sourceIcon,
+    enabledCookieJar,
     sourceGroup,
     customOrder,
     enabled,
@@ -8217,6 +8233,15 @@ class $RssSourcesTable extends RssSources
       context.handle(
         _sourceIconMeta,
         sourceIcon.isAcceptableOrUnknown(data['source_icon']!, _sourceIconMeta),
+      );
+    }
+    if (data.containsKey('enabled_cookie_jar')) {
+      context.handle(
+        _enabledCookieJarMeta,
+        enabledCookieJar.isAcceptableOrUnknown(
+          data['enabled_cookie_jar']!,
+          _enabledCookieJarMeta,
+        ),
       );
     }
     if (data.containsKey('source_group')) {
@@ -8318,6 +8343,10 @@ class $RssSourcesTable extends RssSources
         DriftSqlType.string,
         data['${effectivePrefix}source_icon'],
       ),
+      enabledCookieJar: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled_cookie_jar'],
+      )!,
       sourceGroup: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source_group'],
@@ -8375,6 +8404,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
   final String sourceUrl;
   final String sourceName;
   final String? sourceIcon;
+  final bool enabledCookieJar;
   final String? sourceGroup;
   final int customOrder;
   final bool enabled;
@@ -8390,6 +8420,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     required this.sourceUrl,
     required this.sourceName,
     this.sourceIcon,
+    required this.enabledCookieJar,
     this.sourceGroup,
     required this.customOrder,
     required this.enabled,
@@ -8410,6 +8441,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     if (!nullToAbsent || sourceIcon != null) {
       map['source_icon'] = Variable<String>(sourceIcon);
     }
+    map['enabled_cookie_jar'] = Variable<bool>(enabledCookieJar);
     if (!nullToAbsent || sourceGroup != null) {
       map['source_group'] = Variable<String>(sourceGroup);
     }
@@ -8445,6 +8477,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       sourceIcon: sourceIcon == null && nullToAbsent
           ? const Value.absent()
           : Value(sourceIcon),
+      enabledCookieJar: Value(enabledCookieJar),
       sourceGroup: sourceGroup == null && nullToAbsent
           ? const Value.absent()
           : Value(sourceGroup),
@@ -8482,6 +8515,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       sourceUrl: serializer.fromJson<String>(json['sourceUrl']),
       sourceName: serializer.fromJson<String>(json['sourceName']),
       sourceIcon: serializer.fromJson<String?>(json['sourceIcon']),
+      enabledCookieJar: serializer.fromJson<bool>(json['enabledCookieJar']),
       sourceGroup: serializer.fromJson<String?>(json['sourceGroup']),
       customOrder: serializer.fromJson<int>(json['customOrder']),
       enabled: serializer.fromJson<bool>(json['enabled']),
@@ -8502,6 +8536,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       'sourceUrl': serializer.toJson<String>(sourceUrl),
       'sourceName': serializer.toJson<String>(sourceName),
       'sourceIcon': serializer.toJson<String?>(sourceIcon),
+      'enabledCookieJar': serializer.toJson<bool>(enabledCookieJar),
       'sourceGroup': serializer.toJson<String?>(sourceGroup),
       'customOrder': serializer.toJson<int>(customOrder),
       'enabled': serializer.toJson<bool>(enabled),
@@ -8520,6 +8555,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     String? sourceUrl,
     String? sourceName,
     Value<String?> sourceIcon = const Value.absent(),
+    bool? enabledCookieJar,
     Value<String?> sourceGroup = const Value.absent(),
     int? customOrder,
     bool? enabled,
@@ -8535,6 +8571,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     sourceUrl: sourceUrl ?? this.sourceUrl,
     sourceName: sourceName ?? this.sourceName,
     sourceIcon: sourceIcon.present ? sourceIcon.value : this.sourceIcon,
+    enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
     sourceGroup: sourceGroup.present ? sourceGroup.value : this.sourceGroup,
     customOrder: customOrder ?? this.customOrder,
     enabled: enabled ?? this.enabled,
@@ -8558,6 +8595,9 @@ class RssSource extends DataClass implements Insertable<RssSource> {
       sourceIcon: data.sourceIcon.present
           ? data.sourceIcon.value
           : this.sourceIcon,
+      enabledCookieJar: data.enabledCookieJar.present
+          ? data.enabledCookieJar.value
+          : this.enabledCookieJar,
       sourceGroup: data.sourceGroup.present
           ? data.sourceGroup.value
           : this.sourceGroup,
@@ -8586,6 +8626,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
           ..write('sourceUrl: $sourceUrl, ')
           ..write('sourceName: $sourceName, ')
           ..write('sourceIcon: $sourceIcon, ')
+          ..write('enabledCookieJar: $enabledCookieJar, ')
           ..write('sourceGroup: $sourceGroup, ')
           ..write('customOrder: $customOrder, ')
           ..write('enabled: $enabled, ')
@@ -8606,6 +8647,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
     sourceUrl,
     sourceName,
     sourceIcon,
+    enabledCookieJar,
     sourceGroup,
     customOrder,
     enabled,
@@ -8625,6 +8667,7 @@ class RssSource extends DataClass implements Insertable<RssSource> {
           other.sourceUrl == this.sourceUrl &&
           other.sourceName == this.sourceName &&
           other.sourceIcon == this.sourceIcon &&
+          other.enabledCookieJar == this.enabledCookieJar &&
           other.sourceGroup == this.sourceGroup &&
           other.customOrder == this.customOrder &&
           other.enabled == this.enabled &&
@@ -8642,6 +8685,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
   final Value<String> sourceUrl;
   final Value<String> sourceName;
   final Value<String?> sourceIcon;
+  final Value<bool> enabledCookieJar;
   final Value<String?> sourceGroup;
   final Value<int> customOrder;
   final Value<bool> enabled;
@@ -8658,6 +8702,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     this.sourceUrl = const Value.absent(),
     this.sourceName = const Value.absent(),
     this.sourceIcon = const Value.absent(),
+    this.enabledCookieJar = const Value.absent(),
     this.sourceGroup = const Value.absent(),
     this.customOrder = const Value.absent(),
     this.enabled = const Value.absent(),
@@ -8675,6 +8720,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     required String sourceUrl,
     this.sourceName = const Value.absent(),
     this.sourceIcon = const Value.absent(),
+    this.enabledCookieJar = const Value.absent(),
     this.sourceGroup = const Value.absent(),
     this.customOrder = const Value.absent(),
     this.enabled = const Value.absent(),
@@ -8692,6 +8738,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     Expression<String>? sourceUrl,
     Expression<String>? sourceName,
     Expression<String>? sourceIcon,
+    Expression<bool>? enabledCookieJar,
     Expression<String>? sourceGroup,
     Expression<int>? customOrder,
     Expression<bool>? enabled,
@@ -8709,6 +8756,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
       if (sourceUrl != null) 'source_url': sourceUrl,
       if (sourceName != null) 'source_name': sourceName,
       if (sourceIcon != null) 'source_icon': sourceIcon,
+      if (enabledCookieJar != null) 'enabled_cookie_jar': enabledCookieJar,
       if (sourceGroup != null) 'source_group': sourceGroup,
       if (customOrder != null) 'custom_order': customOrder,
       if (enabled != null) 'enabled': enabled,
@@ -8728,6 +8776,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     Value<String>? sourceUrl,
     Value<String>? sourceName,
     Value<String?>? sourceIcon,
+    Value<bool>? enabledCookieJar,
     Value<String?>? sourceGroup,
     Value<int>? customOrder,
     Value<bool>? enabled,
@@ -8745,6 +8794,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
       sourceUrl: sourceUrl ?? this.sourceUrl,
       sourceName: sourceName ?? this.sourceName,
       sourceIcon: sourceIcon ?? this.sourceIcon,
+      enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
       sourceGroup: sourceGroup ?? this.sourceGroup,
       customOrder: customOrder ?? this.customOrder,
       enabled: enabled ?? this.enabled,
@@ -8771,6 +8821,9 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
     }
     if (sourceIcon.present) {
       map['source_icon'] = Variable<String>(sourceIcon.value);
+    }
+    if (enabledCookieJar.present) {
+      map['enabled_cookie_jar'] = Variable<bool>(enabledCookieJar.value);
     }
     if (sourceGroup.present) {
       map['source_group'] = Variable<String>(sourceGroup.value);
@@ -8817,6 +8870,7 @@ class RssSourcesCompanion extends UpdateCompanion<RssSource> {
           ..write('sourceUrl: $sourceUrl, ')
           ..write('sourceName: $sourceName, ')
           ..write('sourceIcon: $sourceIcon, ')
+          ..write('enabledCookieJar: $enabledCookieJar, ')
           ..write('sourceGroup: $sourceGroup, ')
           ..write('customOrder: $customOrder, ')
           ..write('enabled: $enabled, ')
@@ -20147,6 +20201,7 @@ typedef $$RssSourcesTableCreateCompanionBuilder =
       required String sourceUrl,
       Value<String> sourceName,
       Value<String?> sourceIcon,
+      Value<bool> enabledCookieJar,
       Value<String?> sourceGroup,
       Value<int> customOrder,
       Value<bool> enabled,
@@ -20165,6 +20220,7 @@ typedef $$RssSourcesTableUpdateCompanionBuilder =
       Value<String> sourceUrl,
       Value<String> sourceName,
       Value<String?> sourceIcon,
+      Value<bool> enabledCookieJar,
       Value<String?> sourceGroup,
       Value<int> customOrder,
       Value<bool> enabled,
@@ -20200,6 +20256,11 @@ class $$RssSourcesTableFilterComposer
 
   ColumnFilters<String> get sourceIcon => $composableBuilder(
     column: $table.sourceIcon,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get enabledCookieJar => $composableBuilder(
+    column: $table.enabledCookieJar,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -20283,6 +20344,11 @@ class $$RssSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get enabledCookieJar => $composableBuilder(
+    column: $table.enabledCookieJar,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get sourceGroup => $composableBuilder(
     column: $table.sourceGroup,
     builder: (column) => ColumnOrderings(column),
@@ -20358,6 +20424,11 @@ class $$RssSourcesTableAnnotationComposer
 
   GeneratedColumn<String> get sourceIcon => $composableBuilder(
     column: $table.sourceIcon,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get enabledCookieJar => $composableBuilder(
+    column: $table.enabledCookieJar,
     builder: (column) => column,
   );
 
@@ -20437,6 +20508,7 @@ class $$RssSourcesTableTableManager
                 Value<String> sourceUrl = const Value.absent(),
                 Value<String> sourceName = const Value.absent(),
                 Value<String?> sourceIcon = const Value.absent(),
+                Value<bool> enabledCookieJar = const Value.absent(),
                 Value<String?> sourceGroup = const Value.absent(),
                 Value<int> customOrder = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
@@ -20453,6 +20525,7 @@ class $$RssSourcesTableTableManager
                 sourceUrl: sourceUrl,
                 sourceName: sourceName,
                 sourceIcon: sourceIcon,
+                enabledCookieJar: enabledCookieJar,
                 sourceGroup: sourceGroup,
                 customOrder: customOrder,
                 enabled: enabled,
@@ -20471,6 +20544,7 @@ class $$RssSourcesTableTableManager
                 required String sourceUrl,
                 Value<String> sourceName = const Value.absent(),
                 Value<String?> sourceIcon = const Value.absent(),
+                Value<bool> enabledCookieJar = const Value.absent(),
                 Value<String?> sourceGroup = const Value.absent(),
                 Value<int> customOrder = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
@@ -20487,6 +20561,7 @@ class $$RssSourcesTableTableManager
                 sourceUrl: sourceUrl,
                 sourceName: sourceName,
                 sourceIcon: sourceIcon,
+                enabledCookieJar: enabledCookieJar,
                 sourceGroup: sourceGroup,
                 customOrder: customOrder,
                 enabled: enabled,

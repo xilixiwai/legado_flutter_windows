@@ -59,16 +59,7 @@ class AnalyzeByJSoup {
     }
     if (results.isEmpty) return [];
     if (ruleAnalyzes.elementsType == '%%') {
-      final result = <String>[];
-      final maxLength = results
-          .map((r) => r.length)
-          .reduce((a, b) => a > b ? a : b);
-      for (var i = 0; i < maxLength; i++) {
-        for (final temp in results) {
-          if (i < temp.length) result.add(temp[i]);
-        }
-      }
-      return result;
+      return RuleAnalyzer.interleave(results);
     }
     final result = <String>[];
     for (final temp in results) {
@@ -141,16 +132,7 @@ class AnalyzeByJSoup {
     }
     if (results.isEmpty) return [];
     if (ruleAnalyzes.elementsType == '%%') {
-      final result = <String>[];
-      final maxLength = results
-          .map((r) => r.length)
-          .reduce((a, b) => a > b ? a : b);
-      for (var i = 0; i < maxLength; i++) {
-        for (final temp in results) {
-          if (i < temp.length) result.add(temp[i]);
-        }
-      }
-      return result;
+      return RuleAnalyzer.interleave(results);
     }
     return results.expand((temp) => temp).toList();
   }
@@ -562,7 +544,13 @@ class AnalyzeByJSoup {
     ).firstMatch(trimmed);
     if (legacyMatch == null) return null;
     final beforeRule = trimmed.substring(0, legacyMatch.start).trim();
-    if (beforeRule.isEmpty || beforeRule == 'tag' || beforeRule == 'class') {
+    final marker = legacyMatch.group(1)!;
+    // Android's legacy `.0`/`!0` forms index the current children directly.
+    // Keep `:0` without a selector invalid because ':' is only a separator
+    // after an existing legacy selector.
+    if ((beforeRule.isEmpty && marker == ':') ||
+        beforeRule == 'tag' ||
+        beforeRule == 'class') {
       return null;
     }
     final specs = <_IndexSpec>[];
@@ -573,7 +561,7 @@ class AnalyzeByJSoup {
     }
     return _IndexSelection(
       beforeRule: beforeRule,
-      exclude: legacyMatch.group(1)! == '!',
+      exclude: marker == '!',
       specs: specs,
     );
   }
@@ -691,8 +679,11 @@ class AnalyzeByJSoup {
     start = start.clamp(0, length - 1);
     end = end.clamp(0, length - 1);
 
-    final step = spec.step == 0 ? 1 : spec.step.abs();
-    if (step >= length) return <int>[start];
+    final requestedStep = spec.step == 0 ? 1 : spec.step;
+    if (requestedStep > 0 && requestedStep >= length) return <int>[start];
+    final step = requestedStep < 0
+        ? (-requestedStep < length ? requestedStep + length : 1)
+        : requestedStep;
 
     final indexes = <int>[];
     if (end >= start) {

@@ -70,7 +70,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -195,6 +195,9 @@ class AppDatabase extends _$AppDatabase {
       if (from < 18) {
         await _ensureV18Columns();
       }
+      if (from < 19) {
+        await _ensureV19Columns();
+      }
     },
     beforeOpen: (details) async {
       await _ensureBookGroupsIsSystemColumn();
@@ -210,6 +213,7 @@ class AppDatabase extends _$AppDatabase {
       await _ensureV16Columns();
       await _ensureV17Columns();
       await _ensureV18Columns();
+      await _ensureV19Columns();
     },
   );
 
@@ -335,6 +339,17 @@ class AppDatabase extends _$AppDatabase {
       } catch (e) {
         if (!e.toString().contains('duplicate column')) rethrow;
       }
+    }
+  }
+
+  /// v19: traditional RSS sources gain the Android-compatible cookie switch.
+  Future<void> _ensureV19Columns() async {
+    try {
+      await customStatement(
+        'ALTER TABLE rss_sources ADD COLUMN enabled_cookie_jar INTEGER NOT NULL DEFAULT 1',
+      );
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
     }
   }
 

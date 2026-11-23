@@ -32,6 +32,47 @@ void main() {
   final jsRuntimeAvailable = canRunJsRuntime();
 
   group('BookChapterListService', () {
+    test('whole JS toc keeps logical operators and chapter URLs', () {
+      const source = BookSource(bookSourceUrl: 'https://example.com');
+      const book = Book(bookUrl: 'https://example.com/book/1', name: 'Demo');
+      final chapters = BookChapterListService.parseChapterListForTest(
+        content: '{"chapters":[{"title":"First","url":"/c1"}]}',
+        source: source,
+        book: book,
+        tocRule: const TocRule(
+          chapterList: '@js:true && (JSON.parse(result).chapters || [])',
+          chapterName: r'$.title',
+          chapterUrl: r'$.url',
+        ),
+        pageUrl: 'https://example.com/book/1/toc',
+      );
+      expect(chapters.single.title, 'First');
+      expect(chapters.single.url, 'https://example.com/c1');
+    });
+
+    test('toc interleave keeps first nonempty branch bound and captures', () {
+      const source = BookSource(bookSourceUrl: 'https://example.com');
+      const book = Book(bookUrl: 'https://example.com/book/1', name: 'Demo');
+      final chapters = BookChapterListService.parseChapterListForTest(
+        content: 'A|First|/c1 B|Second|/c2 B|Extra|/c3',
+        source: source,
+        book: book,
+        tocRule: const TocRule(
+          chapterList: r':missing%%:(A)\|(\w+)\|(/\w+)%%:(B)\|(\w+)\|(/\w+)',
+          chapterName: r'$2',
+          chapterUrl: r'$3',
+          tag: r'$1',
+        ),
+        pageUrl: 'https://example.com/book/1/toc',
+      );
+      expect(chapters.map((chapter) => chapter.title), ['First', 'Second']);
+      expect(chapters.map((chapter) => chapter.url), [
+        'https://example.com/c1',
+        'https://example.com/c2',
+      ]);
+      expect(chapters.map((chapter) => chapter.tag), ['A', 'B']);
+    });
+
     test('builds toc AnalyzeUrl with Legado request options', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',
@@ -142,6 +183,43 @@ void main() {
       expect(chapters.last.url, 'https://example.com/c1.html');
     });
 
+    test('uses each regex capture row for all toc fields', () {
+      const source = BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'Regex source',
+      );
+      const book = Book(
+        bookUrl: 'https://example.com/book/1',
+        tocUrl: 'https://example.com/book/1/toc',
+        name: 'Demo',
+      );
+
+      final chapters = BookChapterListService.parseChapterListForTest(
+        content: 'Chapter 1|First|/c1|1200|1\nChapter 2|Second|/c2|2400|0',
+        source: source,
+        book: book,
+        tocRule: const TocRule(
+          chapterList: r':Chapter (\d+)\|([^|]+)\|([^|]+)\|(\d+)\|([01])',
+          chapterName: r'$2',
+          chapterUrl: r'$3',
+          tag: r'$1',
+          wordCount: r'$4',
+          isVip: r'$5',
+        ),
+        pageUrl: 'https://example.com/book/1/toc',
+      );
+
+      expect(chapters, hasLength(2));
+      expect(chapters.map((chapter) => chapter.title), ['First', 'Second']);
+      expect(chapters.map((chapter) => chapter.url), [
+        'https://example.com/c1',
+        'https://example.com/c2',
+      ]);
+      expect(chapters.map((chapter) => chapter.tag), ['1', '2']);
+      expect(chapters.map((chapter) => chapter.wordCount), ['1200', '2400']);
+      expect(chapters.map((chapter) => chapter.isVip), [true, false]);
+    });
+
     test('applies toc formatJs to chapter titles', () {
       const source = BookSource(
         bookSourceUrl: 'https://example.com',
@@ -246,10 +324,7 @@ void main() {
         ),
         isFalse,
       );
-      expect(
-        BookChapterListService.shouldReverseToc(const TocRule()),
-        isFalse,
-      );
+      expect(BookChapterListService.shouldReverseToc(const TocRule()), isFalse);
     });
 
     test('单页解析不再逐页反序，保持文档顺序', () {
@@ -384,10 +459,7 @@ void main() {
     });
 
     test('没有重复时原样返回', () {
-      final chapters = [
-        ch('/c/1.html', '第一章'),
-        ch('/c/2.html', '第二章'),
-      ];
+      final chapters = [ch('/c/1.html', '第一章'), ch('/c/2.html', '第二章')];
 
       final result = BookChapterListService.dedupeChaptersForTest(chapters);
 

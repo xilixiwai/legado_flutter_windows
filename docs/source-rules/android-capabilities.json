@@ -1,33 +1,27 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-21T20:11:18.930314+08:00",
+    "updated": "2026-11-23",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.123+219",
-      "date": "2026-11-21",
+      "version": "1.0.126+222",
+      "date": "2026-11-23",
       "affectedIds": [
-        "SRC-014",
-        "BASE-018",
-        "UIFMT-002",
-        "UIFMT-003",
-        "UIFMT-004",
-        "UIFMT-005",
-        "BASE-021",
-        "BASE-022",
-        "BASE-023",
-        "BASE-024",
-        "BASE-025",
-        "RSS-009",
-        "RSS-008",
-        "RSS-010"
+        "PARSE-009",
+        "PARSE-011",
+        "PARSE-012",
+        "PARSE-018",
+        "PARSE-036",
+        "PARSE-041",
+        "PARSE-043",
+        "RSS-009"
       ],
-      "scope": "动态loginUi首次生成与登录页初值持久化、最新状态合并，普通AnalyzeRule源变量整表读写和独立source.get/put状态，以及RSS JSON导入缺省Cookie开关；不扩大到通用source自动初始化或动态回调。",
-      "targetedValidation": "普通AnalyzeRule定点回归51项、RSS导入缺省/显式值回归13项、版本一致性1项通过；严格lib分析、底表结构门禁、编码扫描和git diff --check通过；全量flutter test为1998通过/22跳过/0失败。证据目录build/task-tmp/source-state-methods-20261121与rss-cookie-default-20261121。",
-      "fullSuite": "本轮源码门禁通过：dart analyze lib --fatal-infos无问题，flutter test全量1998通过/22跳过/0失败；隔离Windows Release构建两次均未产生可观察进程或日志，未将旧产物计为本轮构建通过。"
+      "scope": "收尾221/222：整段JS列表、捕获组字段消费、unescape、JSoup索引、统一%%及传统RSS Cookie开关；PARSE-020留独立下一批。",
+      "targetedValidation": "18文件302项通过，包含搜索/发现/目录生产解析、正文单次解码、本机RSS HTTP与Provider、v19迁移及版本一致性。",
+      "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；全量flutter test为2072通过/22跳过/0失败。隔离Windows Release和普通推送终态见WORK_LOG及build/task-tmp/rule-closeout-222-20261123/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -50,9 +44,9 @@
     },
     "warning": "有限声明/语法底表不是所有脚本组合全兼容证明；有回归证据仅指该行列明语义与用例。未运行Android设备差分。",
     "counts": {
-      "partial": 391,
+      "partial": 393,
       "verified": 49,
-      "missing": 825,
+      "missing": 823,
       "platform": 23,
       "unverified": 279,
       "wired": 73
@@ -177,6 +171,29 @@
           "RULE-032"
         ],
         "fullSuite": "正常pre-push最终严格分析与全量测试通过；隔离构建及Git推送终态见build/task-tmp/source-state-20261121/。"
+      },
+      {
+        "version": "1.0.123+219",
+        "date": "2026-11-21",
+        "affectedIds": [
+          "SRC-014",
+          "BASE-018",
+          "UIFMT-002",
+          "UIFMT-003",
+          "UIFMT-004",
+          "UIFMT-005",
+          "BASE-021",
+          "BASE-022",
+          "BASE-023",
+          "BASE-024",
+          "BASE-025",
+          "RSS-009",
+          "RSS-008",
+          "RSS-010"
+        ],
+        "scope": "动态loginUi首次生成与登录页初值持久化、最新状态合并，普通AnalyzeRule源变量整表读写和独立source.get/put状态，以及RSS JSON导入缺省Cookie开关；不扩大到通用source自动初始化或动态回调。",
+        "targetedValidation": "普通AnalyzeRule定点回归51项、RSS导入缺省/显式值回归13项、版本一致性1项通过；严格lib分析、底表结构门禁、编码扫描和git diff --check通过；全量flutter test为1998通过/22跳过/0失败。证据目录build/task-tmp/source-state-methods-20261121与rss-cookie-default-20261121。",
+        "fullSuite": "本轮源码门禁通过：dart analyze lib --fatal-infos无问题，flutter test全量1998通过/22跳过/0失败；隔离Windows Release构建两次均未产生可观察进程或日志，未将旧产物计为本轮构建通过。"
       }
     ]
   },
@@ -430,18 +447,19 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:350-401",
-        "lib/analyzer/analyze_rule.dart:1003-1047",
-        "lib/analyzer/analyze_rule.dart:1515-1533"
+        "lib/analyzer/analyze_rule.dart:153",
+        "lib/analyzer/analyze_rule.dart:1923"
       ],
       "tests": [
-        "test/analyzer/analyze_rule_pipeline_parity_test.dart:35-185",
-        "test/model/android_rule_inventory_chain_test.dart:1-44"
+        "test/analyzer/rule_list_boundary_test.dart:96",
+        "test/model/android_rule_chain_parity_test.dart:10",
+        "test/model/book_chapter_list_service_test.dart:35",
+        "test/analyzer/analyze_rule_pipeline_parity_test.dart:78"
       ],
       "status": "partial",
-      "gap": "多段<js>已按顺序执行，标量/列表/元素入口保留JSON可序列化阶段值；JS内&&/||不再当选择器分隔。仍不能保留Rhino/DOM/函数/undefined/循环对象身份或共享scope语义。",
+      "gap": "整段JS列表先识别程序再处理组合符，逻辑AND/OR不再被typed入口误拆；搜索、发现、目录及大小写JS前缀有回归。多段JS保留JSON可序列化值；Rhino/DOM/函数/undefined/循环对象身份及共享scope仍不等价。",
       "priority": "P1",
-      "plan": "非JSON对象与库作用域另行做宿主/生命周期设计，不能标完整阶段对象兼容。",
+      "plan": "保留partial；非JSON对象、宿主生命周期和作用域按具体消费者另立子组。",
       "module": "parser",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -456,16 +474,30 @@
         "plan": "先复现p@text<js>...</js>后续阶段；实现同一阶段token序列服务标量/列表/元素。"
       },
       "currentEvidence": {
-        "version": "1.0.111+207",
+        "version": "1.0.126+222",
         "references": [
-          "lib/analyzer/analyze_rule.dart:350-401",
-          "lib/analyzer/analyze_rule.dart:1003-1047",
-          "lib/analyzer/analyze_rule.dart:1515-1533",
-          "test/analyzer/analyze_rule_pipeline_parity_test.dart:35-185",
-          "test/model/android_rule_inventory_chain_test.dart:1-44"
+          "lib/analyzer/analyze_rule.dart:153",
+          "lib/analyzer/analyze_rule.dart:1923",
+          "test/analyzer/rule_list_boundary_test.dart:96",
+          "test/model/android_rule_chain_parity_test.dart:10",
+          "test/model/book_chapter_list_service_test.dart:35",
+          "test/analyzer/analyze_rule_pipeline_parity_test.dart:78"
         ],
-        "result": "Windows真实生产类专项已通过；相关334项及最终XPath/管线57项（有重叠），具体断言见引用。Android预期来自固定源码/本机依赖探针，非Android设备差分。"
-      }
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.111+207",
+          "references": [
+            "lib/analyzer/analyze_rule.dart:350-401",
+            "lib/analyzer/analyze_rule.dart:1003-1047",
+            "lib/analyzer/analyze_rule.dart:1515-1533",
+            "test/analyzer/analyze_rule_pipeline_parity_test.dart:35-185",
+            "test/model/android_rule_inventory_chain_test.dart:1-44"
+          ],
+          "result": "Windows真实生产类专项已通过；相关334项及最终XPath/管线57项（有重叠），具体断言见引用。Android预期来自固定源码/本机依赖探针，非Android设备差分。"
+        }
+      ]
     },
     {
       "id": "PARSE-010",
@@ -498,16 +530,44 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:1595",
-        "lib/analyzer/analyze_rule.dart:728"
+        "lib/analyzer/analyze_rule.dart:33",
+        "lib/analyzer/analyze_rule.dart:153",
+        "lib/model/web_book.dart:843",
+        "lib/model/book_chapter_list.dart:618"
       ],
-      "tests": [],
+      "tests": [
+        "test/analyzer/analyze_rule_pipeline_parity_test.dart:307",
+        "test/model/android_rule_chain_parity_test.dart:146",
+        "test/model/book_chapter_list_service_test.dart:186"
+      ],
       "status": "partial",
-      "gap": "Windows任意取值入口首:直接正则，无isRegex连续上下文；元素结果转为group0字符串，捕获数组丢失。",
+      "gap": "AllInOne结果携带每项group0和捕获数组，搜索/发现/目录字段消费自身上下文，组合与倒序保留捕获，候选间清理旧值。Android isRegex全过程、任意阶段对象及其他消费者尚未逐项闭合。",
       "priority": "P1",
-      "plan": "保持捕获组结构至字段消费，建立:列表→$1书名/$2链接完整链路；勿仅测独立后端。",
+      "plan": "保留partial；继续依据实际消费者核对元素对象和阶段类型，避免只据typed接口存在认定全兼容。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:1595",
+          "lib/analyzer/analyze_rule.dart:728"
+        ],
+        "tests": [],
+        "gap": "Windows任意取值入口首:直接正则，无isRegex连续上下文；元素结果转为group0字符串，捕获数组丢失。",
+        "plan": "保持捕获组结构至字段消费，建立:列表→$1书名/$2链接完整链路；勿仅测独立后端。"
+      },
+      "currentEvidence": {
+        "version": "1.0.126+222",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:33",
+          "lib/analyzer/analyze_rule.dart:153",
+          "lib/model/web_book.dart:843",
+          "lib/model/book_chapter_list.dart:618",
+          "test/analyzer/analyze_rule_pipeline_parity_test.dart:307",
+          "test/model/android_rule_chain_parity_test.dart:146",
+          "test/model/book_chapter_list_service_test.dart:186"
+        ],
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      }
     },
     {
       "id": "PARSE-012",
@@ -519,16 +579,42 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:1192",
-        "lib/analyzer/analyze_rule.dart:738"
+        "lib/analyzer/analyze_rule.dart:1398",
+        "lib/analyzer/analyze_rule.dart:1524"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "Windows实现的是replacement中的$N；未实现SourceRule模板读取前一Regex捕获组列表，二者不同。",
+      "tests": [
+        "test/analyzer/analyze_rule_pipeline_parity_test.dart:241",
+        "test/analyzer/analyze_rule_pipeline_parity_test.dart:354",
+        "test/model/android_rule_chain_parity_test.dart:146",
+        "test/model/book_chapter_list_service_test.dart:186"
+      ],
+      "status": "partial",
+      "gap": "已实现前一Regex捕获上下文中的$1..$99插值、空组/越界置空、无上下文及$0保留；##后的replacement捕获独立，含模板后缀回归。复杂模板生成分隔符、任意非字符串阶段及其他消费者仍待验证。",
       "priority": "P1",
-      "plan": "新增带类型阶段结果和捕获上下文，先失败测试$1、$12、越界与普通JSONPath$。",
+      "plan": "missing推进为partial；下一步随PARSE-015/016验证具体模板末端类型与对象边界，不扩大为完整SourceRule等价。",
       "module": "parser",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:1192",
+          "lib/analyzer/analyze_rule.dart:738"
+        ],
+        "tests": [],
+        "gap": "Windows实现的是replacement中的$N；未实现SourceRule模板读取前一Regex捕获组列表，二者不同。",
+        "plan": "新增带类型阶段结果和捕获上下文，先失败测试$1、$12、越界与普通JSONPath$。"
+      },
+      "currentEvidence": {
+        "version": "1.0.126+222",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:1398",
+          "lib/analyzer/analyze_rule.dart:1524",
+          "test/analyzer/analyze_rule_pipeline_parity_test.dart:241",
+          "test/analyzer/analyze_rule_pipeline_parity_test.dart:354",
+          "test/model/android_rule_chain_parity_test.dart:146",
+          "test/model/book_chapter_list_service_test.dart:186"
+        ],
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      }
     },
     {
       "id": "PARSE-013",
@@ -677,16 +763,44 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:221",
-        "lib/model/book_content.dart:1320"
+        "lib/analyzer/analyze_rule.dart:288",
+        "lib/analyzer/analyze_rule.dart:1174",
+        "lib/model/book_content.dart:1422",
+        "lib/utils/text_sanitizer.dart:46"
       ],
-      "tests": [],
-      "status": "missing",
-      "gap": "Windows协调器没有unescape参数或末端Html4统一处理；CSS DOM已解码与JS/Regex/JSON返回实体结果不一致。",
+      "tests": [
+        "test/analyzer/analyze_rule_test.dart:69",
+        "test/analyzer/analyze_rule_test.dart:571",
+        "test/model/book_content_service_test.dart:380"
+      ],
+      "status": "partial",
+      "gap": "getString默认末端解码且可unescape=false，JS第三参数已透传；正文关闭规则解码并在HTML清理后解码一次。Windows使用现有HTML5实体表，非Android Html4逐字符等价；其他消费者/复杂嵌套边界仍待验证。",
       "priority": "P1",
-      "plan": "先测&aamp;/&#...;/HTML正文与纯字段差异；增加末端可控解码且核对正文消费者，不能一律解码。",
+      "plan": "missing推进为partial；有样本时补HTML4/HTML5差异和剩余消费者，保留正文单次解码回归。",
       "module": "parser",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:221",
+          "lib/model/book_content.dart:1320"
+        ],
+        "tests": [],
+        "gap": "Windows协调器没有unescape参数或末端Html4统一处理；CSS DOM已解码与JS/Regex/JSON返回实体结果不一致。",
+        "plan": "先测&aamp;/&#...;/HTML正文与纯字段差异；增加末端可控解码且核对正文消费者，不能一律解码。"
+      },
+      "currentEvidence": {
+        "version": "1.0.126+222",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:288",
+          "lib/analyzer/analyze_rule.dart:1174",
+          "lib/model/book_content.dart:1422",
+          "lib/utils/text_sanitizer.dart:46",
+          "test/analyzer/analyze_rule_test.dart:69",
+          "test/analyzer/analyze_rule_test.dart:571",
+          "test/model/book_content_service_test.dart:380"
+        ],
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      }
     },
     {
       "id": "PARSE-019",
@@ -1149,20 +1263,52 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:351",
-        "lib/analyzer/analyze_by_jsoup.dart:61",
-        "lib/analyzer/analyze_by_xpath.dart:37",
-        "lib/analyzer/analyze_by_jsonpath.dart:153"
+        "lib/analyzer/rule_analyzer.dart:4",
+        "lib/analyzer/analyze_rule.dart:195",
+        "lib/analyzer/analyze_by_jsoup.dart:62",
+        "lib/analyzer/analyze_by_xpath.dart:46",
+        "lib/analyzer/analyze_by_jsonpath.dart:154"
       ],
       "tests": [
-        "test/analyzer/analyze_by_jsonpath_test.dart:109"
+        "test/analyzer/rule_list_boundary_test.dart:50",
+        "test/analyzer/rule_list_boundary_test.dart:75",
+        "test/model/android_rule_chain_parity_test.dart:42",
+        "test/model/book_chapter_list_service_test.dart:53"
       ],
       "status": "partial",
-      "gap": "Windows所有层按最长列表范围，长度不等时多出尾部；现有等长测试不能证明Android等价。",
+      "gap": "协调器字符串/序列化元素/typed元素、JSoup、XPath及JSONPath列表均共用首个非空分支长度边界；后短跳缺项、后长截尾、全空为空。搜索/发现/目录已验证顺序和字段；原生节点对象及跨引擎复杂组合未完整覆盖。",
       "priority": "P1",
-      "plan": "先测首短/首空/后短，统一组合函数并确认已有Windows扩展是否需保留。",
+      "plan": "本批交错长度缺陷已闭合；状态保留partial，原生节点与复杂组合随PARSE-016按样本验证。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:351",
+          "lib/analyzer/analyze_by_jsoup.dart:61",
+          "lib/analyzer/analyze_by_xpath.dart:37",
+          "lib/analyzer/analyze_by_jsonpath.dart:153"
+        ],
+        "tests": [
+          "test/analyzer/analyze_by_jsonpath_test.dart:109"
+        ],
+        "gap": "Windows所有层按最长列表范围，长度不等时多出尾部；现有等长测试不能证明Android等价。",
+        "plan": "先测首短/首空/后短，统一组合函数并确认已有Windows扩展是否需保留。"
+      },
+      "currentEvidence": {
+        "version": "1.0.126+222",
+        "references": [
+          "lib/analyzer/rule_analyzer.dart:4",
+          "lib/analyzer/analyze_rule.dart:195",
+          "lib/analyzer/analyze_by_jsoup.dart:62",
+          "lib/analyzer/analyze_by_xpath.dart:46",
+          "lib/analyzer/analyze_by_jsonpath.dart:154",
+          "test/analyzer/rule_list_boundary_test.dart:50",
+          "test/analyzer/rule_list_boundary_test.dart:75",
+          "test/model/android_rule_chain_parity_test.dart:42",
+          "test/model/book_chapter_list_service_test.dart:53"
+        ],
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      }
     },
     {
       "id": "PARSE-037",
@@ -1265,18 +1411,38 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_by_jsoup.dart:560"
+        "lib/analyzer/analyze_by_jsoup.dart:547"
       ],
       "tests": [
         "test/analyzer/analyze_by_jsoup_test.dart:197",
-        "test/analyzer/analyze_by_jsoup_test.dart:203"
+        "test/analyzer/analyze_by_jsoup_test.dart:204"
       ],
       "status": "partial",
-      "gap": "常用多索引/负索引有测试；空前缀.0/!0 Android允许，Windows_parseLegadoIndexSelection拒绝空beforeRule。",
+      "gap": "空前缀.0/!0已能选择/排除当前子节点，保留无选择器:0为无效写法；常用多索引/负索引已有回归。全部嵌套组合与节点身份语义尚未逐项验证。",
       "priority": "P1",
-      "plan": "增加直接根旧式索引用例；严格区分:范围与旧式:多选。",
+      "plan": "保留partial；具体规则样本出现其余索引差异时再补完整业务回归。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_by_jsoup.dart:560"
+        ],
+        "tests": [
+          "test/analyzer/analyze_by_jsoup_test.dart:197",
+          "test/analyzer/analyze_by_jsoup_test.dart:203"
+        ],
+        "gap": "常用多索引/负索引有测试；空前缀.0/!0 Android允许，Windows_parseLegadoIndexSelection拒绝空beforeRule。",
+        "plan": "增加直接根旧式索引用例；严格区分:范围与旧式:多选。"
+      },
+      "currentEvidence": {
+        "version": "1.0.126+222",
+        "references": [
+          "lib/analyzer/analyze_by_jsoup.dart:547",
+          "test/analyzer/analyze_by_jsoup_test.dart:197",
+          "test/analyzer/analyze_by_jsoup_test.dart:204"
+        ],
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      }
     },
     {
       "id": "PARSE-042",
@@ -1312,17 +1478,35 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_by_jsoup.dart:678"
+        "lib/analyzer/analyze_by_jsoup.dart:682"
       ],
       "tests": [
-        "test/analyzer/analyze_by_jsoup_test.dart:209"
+        "test/analyzer/analyze_by_jsoup_test.dart:237"
       ],
       "status": "partial",
-      "gap": "闭区间与反向已有测试；Windows负step取abs、0改1，与Android负step换算不同。",
+      "gap": "负step已按列表长度偏移，绝对值越界回退1；闭区间、反向、正step与0边界有回归。复杂索引组合及所有生产消费者尚未逐项验证。",
       "priority": "P1",
-      "plan": "用len=6、step=-2等区分向量先复现，再统一索引展开函数。",
+      "plan": "保留partial；以实际书源索引组合继续验证，不据有限向量宣称全部索引等价。",
       "module": "parser",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_by_jsoup.dart:678"
+        ],
+        "tests": [
+          "test/analyzer/analyze_by_jsoup_test.dart:209"
+        ],
+        "gap": "闭区间与反向已有测试；Windows负step取abs、0改1，与Android负step换算不同。",
+        "plan": "用len=6、step=-2等区分向量先复现，再统一索引展开函数。"
+      },
+      "currentEvidence": {
+        "version": "1.0.126+222",
+        "references": [
+          "lib/analyzer/analyze_by_jsoup.dart:682",
+          "test/analyzer/analyze_by_jsoup_test.dart:237"
+        ],
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      }
     },
     {
       "id": "PARSE-044",
@@ -46462,26 +46646,66 @@
       ],
       "consumer": "lib/ui/subscription/article_list_page.dart真实消费；若仅保存已明确标partial/unverified。",
       "windows": [
-        "lib/model/subscription/subscription_parser.dart:79",
-        "lib/ui/subscription/article_list_page.dart:243"
+        "lib/data/entities/rss_source.dart:17",
+        "lib/providers/rss_provider.dart:134",
+        "lib/model/rss_service.dart:34",
+        "lib/model/dio_helper.dart:65",
+        "lib/data/database/app_database.dart:346"
       ],
-       "tests": [
-         "test/model/subscription_parser_test.dart:195-213"
-       ],
+      "tests": [
+        "test/model/rss_source_test.dart:4",
+        "test/dao/rss_source_migration_test.dart:10",
+        "test/providers/rss_provider_test.dart:12",
+        "test/model/rss_service_test.dart:93",
+        "test/model/rss_service_test.dart:147",
+        "test/model/rss_service_test.dart:193",
+        "test/model/dio_helper_test.dart:33"
+      ],
       "status": "partial",
-       "gap": "新JSON导入缺省已对齐true，显式true可同步WebView Cookie并合并HTTP；现有数据库记录、手动创建仍按各自保存值，HTTP拦截器未按该开关隔离。",
+      "gap": "传统XML RSS实体/JSON/Provider/HTTP已消费开关，v19迁移旧RSS行默认true；禁用不发送共享或登录态Cookie、不保存普通/错误响应Cookie，保留显式Cookie和其他登录头。按最终host保存及空值删除最后Cookie有回归；完整Domain/Path/Expires/Max-Age、安全属性、WebView及其他订阅入口未闭合。",
       "priority": "P2",
-      "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。",
+      "plan": "保留partial；传统RSS jsLib/source上下文另批，完整Cookie协议与WebView行为按样本补齐。",
       "module": "source-url",
-       "baselineStatus": "partial",
-       "currentEvidence": {
-         "version": "1.0.122+218",
-         "references": [
-           "lib/model/subscription/subscription_parser.dart:79",
-           "test/model/subscription_parser_test.dart:195-213"
-         ],
-         "note": "新JSON订阅源缺少enabledCookieJar时写入true；显式false仍为false并进入SubscriptionSourcesCompanion。未迁移既有数据库记录，RSS WebView/HTTP完整消费链仍待真实入口验证。"
-       }
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.126+222",
+        "references": [
+          "lib/data/entities/rss_source.dart:17",
+          "lib/providers/rss_provider.dart:134",
+          "lib/model/rss_service.dart:34",
+          "lib/model/dio_helper.dart:65",
+          "lib/data/database/app_database.dart:346",
+          "test/model/rss_source_test.dart:4",
+          "test/dao/rss_source_migration_test.dart:10",
+          "test/providers/rss_provider_test.dart:12",
+          "test/model/rss_service_test.dart:93",
+          "test/model/rss_service_test.dart:147",
+          "test/model/rss_service_test.dart:193",
+          "test/model/dio_helper_test.dart:33"
+        ],
+        "result": "Windows真实解析类、生产搜索/发现/目录与本机HTTP专项18文件302项通过；本批边界红测修前16项失败、修后通过。固定参考仍为legado-jingshiro@ae1c1622，未做Android设备差分或真人Windows验收；各行具体行为见测试引用。"
+      },
+      "baselineEvidence": {
+        "windows": [
+          "lib/model/subscription/subscription_parser.dart:79",
+          "lib/ui/subscription/article_list_page.dart:243"
+        ],
+        "tests": [
+          "test/model/subscription_parser_test.dart:195-213"
+        ],
+        "gap": "新JSON导入缺省已对齐true，显式true可同步WebView Cookie并合并HTTP；现有数据库记录、手动创建仍按各自保存值，HTTP拦截器未按该开关隔离。",
+        "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。"
+      },
+      "previousEvidence": [
+        {
+          "version": "1.0.122+218",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:79",
+            "test/model/subscription_parser_test.dart:195-213"
+          ],
+          "note": "新JSON订阅源缺少enabledCookieJar时写入true；显式false仍为false并进入SubscriptionSourcesCompanion。未迁移既有数据库记录，RSS WebView/HTTP完整消费链仍待真实入口验证。"
+        }
+      ]
     },
     {
       "id": "RSS-010",

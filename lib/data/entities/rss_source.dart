@@ -10,6 +10,11 @@ class RssSource implements BaseSource {
   @override
   final String sourceName;
   final String? sourceIcon;
+
+  /// Whether the shared source cookie jar participates in RSS HTTP requests.
+  /// Android defaults this field to true for legacy and newly imported sources.
+  @JsonKey(defaultValue: true)
+  final bool? enabledCookieJar;
   @override
   final String? sourceGroup;
   @override
@@ -34,6 +39,7 @@ class RssSource implements BaseSource {
     required this.sourceUrl,
     this.sourceName = '',
     this.sourceIcon,
+    this.enabledCookieJar = true,
     this.sourceGroup,
     this.customOrder = 0,
     this.enabled = true,
@@ -56,6 +62,7 @@ class RssSource implements BaseSource {
     String? sourceUrl,
     String? sourceName,
     String? sourceIcon,
+    bool? enabledCookieJar,
     String? sourceGroup,
     int? customOrder,
     bool? enabled,
@@ -72,6 +79,7 @@ class RssSource implements BaseSource {
       sourceUrl: sourceUrl ?? this.sourceUrl,
       sourceName: sourceName ?? this.sourceName,
       sourceIcon: sourceIcon ?? this.sourceIcon,
+      enabledCookieJar: enabledCookieJar ?? this.enabledCookieJar,
       sourceGroup: sourceGroup ?? this.sourceGroup,
       customOrder: customOrder ?? this.customOrder,
       enabled: enabled ?? this.enabled,

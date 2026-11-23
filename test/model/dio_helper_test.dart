@@ -28,6 +28,21 @@ void main() {
       'existing=1; Hm_lvt_test=1783523397,1783523415,1783523448; cf_clearance=abc.def',
     );
   });
+
+  test(
+    'removes a stored host cookie when Set-Cookie expires its last value',
+    () async {
+      SourceCookieStore.save('127.0.0.1', 'session=old');
+      final dio = DioHelper.create();
+      dio.httpClientAdapter = _SetCookieAdapter({
+        'set-cookie': ['session=; Max-Age=0; Path=/'],
+      });
+
+      await dio.get('http://127.0.0.1/session');
+
+      expect(SourceCookieStore.cookieForUrl('http://127.0.0.1/'), isNull);
+    },
+  );
 }
 
 class _SetCookieAdapter implements HttpClientAdapter {

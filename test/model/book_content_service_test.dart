@@ -377,6 +377,22 @@ void main() {
       },
     );
 
+    test('decodes html content once and preserves double encoded entities', () {
+      final textContent = BookContentService.parseContentForTest(
+        content: '<div id="content">&amp;amp; &amp; &#38;</div>',
+        contentRule: const ContentRule(content: '#content@text'),
+        baseUrl: 'https://example.com/chapter.html',
+      );
+      final content = BookContentService.parseContentForTest(
+        content: '<div id="content">&amp;amp; &amp; &#38;</div>',
+        contentRule: const ContentRule(content: '#content@html'),
+        baseUrl: 'https://example.com/chapter.html',
+      );
+
+      expect(textContent, '&amp; & &');
+      expect(content, '&amp; & &');
+    });
+
     test('cleans common mobile novel boilerplate from content container', () {
       final content = BookContentService.parseContentForTest(
         content: '''
@@ -558,7 +574,9 @@ result''',
         isFalse,
       );
       expect(
-        BookContentService.looksLikeUrlForTest('/read/1_2.html\n/read/1_3.html'),
+        BookContentService.looksLikeUrlForTest(
+          '/read/1_2.html\n/read/1_3.html',
+        ),
         isFalse,
       );
       expect(
@@ -580,7 +598,8 @@ result''',
         ''',
         contentRule: const ContentRule(
           content: '.page-content@html',
-          nextContentUrl: r'.chapterPages@tag.a!0@href@js:'
+          nextContentUrl:
+              r'.chapterPages@tag.a!0@href@js:'
               'for (let i in result) { result[i] = String(result[i]); }\nresult',
         ),
         baseUrl: 'https://www.example.net/58/58294/12371.html',

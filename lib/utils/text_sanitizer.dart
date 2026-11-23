@@ -43,6 +43,9 @@ class TextSanitizer {
     return wellFormedUtf16(text);
   }
 
+  static String unescapeHtmlEntities(String text) =>
+      _htmlUnescape.convert(text);
+
   static String displayText(String? text, {String fallback = ''}) {
     if (text == null) return fallback;
     return wellFormedUtf16(text);
@@ -50,7 +53,7 @@ class TextSanitizer {
 
   static String sourceDisplayText(String? text, {String fallback = ''}) {
     if (text == null) return fallback;
-    return wellFormedUtf16(_htmlUnescape.convert(text));
+    return wellFormedUtf16(unescapeHtmlEntities(text));
   }
 
   static bool hasDisplayText(String? text) {

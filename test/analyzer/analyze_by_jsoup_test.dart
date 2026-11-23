@@ -194,6 +194,28 @@ void main() {
         expect(result, ['Chapter A', 'Chapter B']);
       });
 
+      test('legacy root dot index selects a direct body child', () {
+        const sourceHtml = '<li>A</li><li>B</li>';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        expect(analyzer.getStringList('.0'), ['A']);
+      });
+
+      test('legacy root exclude index excludes a direct body child', () {
+        const sourceHtml = '<li>A</li><li>B</li>';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        expect(analyzer.getStringList('!0'), ['B']);
+      });
+
+      test('plain class selector keeps CSS semantics', () {
+        const sourceHtml =
+            '<div class="entry">A</div><div class="entry">B</div>';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        expect(analyzer.getStringList('.entry'), ['A', 'B']);
+      });
+
       test('legacy exclude index selector supports tag rules', () {
         final analyzer = AnalyzeByJSoup(html);
         final result = analyzer.getStringList('tag.li!1@text');
@@ -210,6 +232,18 @@ void main() {
         final analyzer = AnalyzeByJSoup(html);
         final result = analyzer.getStringList('li[-1:0]');
         expect(result, ['Item 3', 'Item 2', 'Item 1']);
+      });
+
+      test('negative step is offset by list length', () {
+        const sourceHtml = '''
+        <ul>
+          <li>A</li><li>B</li><li>C</li>
+          <li>D</li><li>E</li><li>F</li>
+        </ul>
+        ''';
+        final analyzer = AnalyzeByJSoup(sourceHtml);
+
+        expect(analyzer.getStringList('li[0:5:-2]'), ['A', 'E']);
       });
     });
 

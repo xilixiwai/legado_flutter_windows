@@ -151,16 +151,7 @@ class AnalyzeByJSonPath {
 
       if (results.isNotEmpty) {
         if (ruleAnalyzes.elementsType == '%%') {
-          final maxLength = results
-              .map((r) => r.length)
-              .reduce((a, b) => a > b ? a : b);
-          for (var i = 0; i < maxLength; i++) {
-            for (final temp in results) {
-              if (i < temp.length) {
-                result.add(temp[i]);
-              }
-            }
-          }
+          result.addAll(RuleAnalyzer.interleave(results));
         } else {
           for (final temp in results) {
             result.addAll(temp);
@@ -207,16 +198,7 @@ class AnalyzeByJSonPath {
 
       if (results.isNotEmpty) {
         if (ruleAnalyzes.elementsType == '%%') {
-          final maxLength = results
-              .map((r) => r.length)
-              .reduce((a, b) => a > b ? a : b);
-          for (var i = 0; i < maxLength; i++) {
-            for (final temp in results) {
-              if (i < temp.length) {
-                result.add(temp[i]);
-              }
-            }
-          }
+          result.addAll(RuleAnalyzer.interleave(results));
         } else {
           for (final temp in results) {
             result.addAll(temp);

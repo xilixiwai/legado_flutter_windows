@@ -840,19 +840,21 @@ class WebBook {
       var hasMatchedElements = false;
 
       for (final candidate in bookListCandidates) {
-        final bookListElements = rule.getElementHtmlList(candidate);
+        final bookListResults = rule.getElementResults(candidate);
         collectSourceVariables(rule);
-        hasMatchedElements = hasMatchedElements || bookListElements.isNotEmpty;
+        hasMatchedElements = hasMatchedElements || bookListResults.isNotEmpty;
         LogHelper.info(
-          '[搜索] bookList候选 "$candidate" 匹配: ${bookListElements.length}个元素',
+          '[搜索] bookList候选 "$candidate" 匹配: ${bookListResults.length}个元素',
         );
-        if (bookListElements.isEmpty) continue;
+        if (bookListResults.isEmpty) continue;
 
         final candidateResults = <SearchBook>[];
-        for (var i = 0; i < bookListElements.length; i++) {
+        for (var i = 0; i < bookListResults.length; i++) {
           try {
+            final element = bookListResults[i];
             final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
-            bookRule.setContent(bookListElements[i]);
+            bookRule.setContent(element.value);
+            bookRule.setRegexGroups(element.captureGroups);
             bookRule.setSource(sourceMap);
 
             final bookUrl = _extractField(bookRule, bookUrlRule, 'bookUrl');
@@ -1224,20 +1226,21 @@ class WebBook {
       var hasMatchedElements = false;
 
       for (final candidate in bookListCandidates) {
-        final bookListElements = rule.getElementHtmlList(candidate);
+        final bookListResults = rule.getElementResults(candidate);
         collectSourceVariables(rule);
-        hasMatchedElements = hasMatchedElements || bookListElements.isNotEmpty;
+        hasMatchedElements = hasMatchedElements || bookListResults.isNotEmpty;
         LogHelper.info(
-          '[发现] bookList候选 "$candidate" 匹配: ${bookListElements.length}个元素',
+          '[发现] bookList候选 "$candidate" 匹配: ${bookListResults.length}个元素',
         );
-        if (bookListElements.isEmpty) continue;
+        if (bookListResults.isEmpty) continue;
 
         final candidateResults = <SearchBook>[];
-        for (var i = 0; i < bookListElements.length; i++) {
-          final bookElement = bookListElements[i];
+        for (var i = 0; i < bookListResults.length; i++) {
+          final bookElement = bookListResults[i];
           try {
             final bookRule = AnalyzeRule(baseUrl: cleanBaseUrl);
-            bookRule.setContent(bookElement);
+            bookRule.setContent(bookElement.value);
+            bookRule.setRegexGroups(bookElement.captureGroups);
             bookRule.setSource(sourceMap);
 
             final bookUrl = _extractField(

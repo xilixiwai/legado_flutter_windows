@@ -66,6 +66,28 @@ void main() {
         expect(rule.getString(r'json:$.key'), 'value');
       });
 
+      test('decodes HTML entities once by default and can preserve them', () {
+        rule.setContent('{"value":"&amp; &#38; &#x41;"}');
+
+        expect(rule.getString(r'json:$.value'), '& & A');
+        expect(
+          rule.getString(r'json:$.value', unescape: false),
+          '&amp; &#38; &#x41;',
+        );
+      });
+
+      test(
+        'decodes entities from regex and JS scalar results',
+        () {
+          rule.setContent('&amp; &#38; &#x41;');
+          expect(rule.getString(r':(&amp; &#38; &#x41;)'), '& & A');
+
+          rule.setContent('seed');
+          expect(rule.getString(r'@js:return "&amp; &#38; &#x41;";'), '& & A');
+        },
+        skip: !jsRuntimeAvailable,
+      );
+
       test('empty rule returns empty', () {
         rule.setContent('<html><body></body></html>');
         expect(rule.getString(''), '');
@@ -408,10 +430,9 @@ return source.get('session') + ':' + source.getVariable('v');
           );
           expect(persisted, '{"session":"abc"}');
           await SourceInfoMapStore.load(cacheDao, sourceUrl);
-          expect(
-            SourceInfoMapStore.infoMapForSourceUrl(sourceUrl),
-            {'session': 'abc'},
-          );
+          expect(SourceInfoMapStore.infoMapForSourceUrl(sourceUrl), {
+            'session': 'abc',
+          });
           expect(
             SourceVariableStore.variableForSourceUrl(sourceUrl),
             '{"v":"1"}',
@@ -545,6 +566,24 @@ return res.url + '|' + res.body() + '|' + res.code() + '|' + res.message() + '|'
         expect(result, contains('正文'));
         expect(result, endsWith('hereispagebreak'));
       }, skip: !jsRuntimeAvailable);
+
+      test(
+        'JS java.getString preserves or decodes entities by its unescape argument',
+        () {
+          rule.setContent('{"value":"&amp; &#38; &#x41;"}');
+
+          expect(rule.evalJS(r'''java.getString('json:$.value')'''), '& & A');
+          expect(
+            rule.evalJS(r'''java.getString('json:$.value', false, false)'''),
+            '&amp; &#38; &#x41;',
+          );
+          expect(
+            rule.evalJS(r'''java.getString('json:$.value', false, true)'''),
+            '& & A',
+          );
+        },
+        skip: !jsRuntimeAvailable,
+      );
 
       test(
         'pure js tag element list returns virtual chapters',
@@ -719,71 +758,49 @@ list
         </body></html>
       ''';
 
-      test(
-        '前段选择器失配时，JS 阶段不应拿到整页 HTML',
-        () {
-          // 站点没有 .missing 这个元素时，链式的 JS 阶段应当拿到空值。
-          // 此前「非空才推进 result」会让 result 停在原始页面内容，
-          // JS 里的 result 被绑定成整页 HTML，书源常见的
-          // `for (let i in result) {...} result` 会把整页 HTML 原样返回，
-          // 被上层当成下一页地址，拼出畸形 URL 后雪球式请求。
-          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
-            ..setContent(html);
+      test('前段选择器失配时，JS 阶段不应拿到整页 HTML', () {
+        // 站点没有 .missing 这个元素时，链式的 JS 阶段应当拿到空值。
+        // 此前「非空才推进 result」会让 result 停在原始页面内容，
+        // JS 里的 result 被绑定成整页 HTML，书源常见的
+        // `for (let i in result) {...} result` 会把整页 HTML 原样返回，
+        // 被上层当成下一页地址，拼出畸形 URL 后雪球式请求。
+        final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+          ..setContent(html);
 
-          final result = rule.getString('.missing@tag.a@href@js:result');
+        final result = rule.getString('.missing@tag.a@href@js:result');
 
-          expect(
-            result,
-            isEmpty,
-            reason: '前段失配应得到空值，而不是整页 HTML',
-          );
-        },
-        skip: !jsRuntimeAvailable,
-      );
+        expect(result, isEmpty, reason: '前段失配应得到空值，而不是整页 HTML');
+      }, skip: !jsRuntimeAvailable);
 
-      test(
-        '|| 备选仍然生效：前一个候选失配时用后一个',
-        () {
-          // 备选依赖的也是「失败候选不消耗内容」，修链式时不能破坏这条。
-          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
-            ..setContent(html);
+      test('|| 备选仍然生效：前一个候选失配时用后一个', () {
+        // 备选依赖的也是「失败候选不消耗内容」，修链式时不能破坏这条。
+        final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+          ..setContent(html);
 
-          expect(
-            rule.getString('.a@tag.a@href||.b@tag.a@href'),
-            '/from-b.html',
-          );
-        },
-      );
+        expect(rule.getString('.a@tag.a@href||.b@tag.a@href'), '/from-b.html');
+      });
 
-      test(
-        '|| 与 @js: 混用时备选仍然生效',
-        () {
-          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
-            ..setContent(html);
+      test('|| 与 @js: 混用时备选仍然生效', () {
+        final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+          ..setContent(html);
 
-          expect(
-            rule.getString('.a@tag.a@href||.b@tag.a@href@js:result'),
-            '/from-b.html',
-          );
-        },
-        skip: !jsRuntimeAvailable,
-      );
+        expect(
+          rule.getString('.a@tag.a@href||.b@tag.a@href@js:result'),
+          '/from-b.html',
+        );
+      }, skip: !jsRuntimeAvailable);
 
-      test(
-        '前一个备选的链式整体失败后，仍会回退到后一个备选',
-        () {
-          // 第一个候选是 .missing@href@js:result，整条链失败并把 result 推进成空；
-          // 进入第二个候选时必须重置回原始内容，否则没有内容可匹配。
-          final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
-            ..setContent(html);
+      test('前一个备选的链式整体失败后，仍会回退到后一个备选', () {
+        // 第一个候选是 .missing@href@js:result，整条链失败并把 result 推进成空；
+        // 进入第二个候选时必须重置回原始内容，否则没有内容可匹配。
+        final rule = AnalyzeRule(baseUrl: 'https://example.com/book/1.html')
+          ..setContent(html);
 
-          expect(
-            rule.getString('.missing@tag.a@href@js:result||.b@tag.a@href'),
-            '/from-b.html',
-          );
-        },
-        skip: !jsRuntimeAvailable,
-      );
+        expect(
+          rule.getString('.missing@tag.a@href@js:result||.b@tag.a@href'),
+          '/from-b.html',
+        );
+      }, skip: !jsRuntimeAvailable);
     });
   });
 }

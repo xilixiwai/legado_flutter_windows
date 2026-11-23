@@ -43,6 +43,7 @@ class RssProvider extends ChangeNotifier {
             sourceUrl: db.sourceUrl,
             sourceName: db.sourceName,
             sourceIcon: db.sourceIcon,
+            enabledCookieJar: db.enabledCookieJar,
             sourceGroup: db.sourceGroup,
             customOrder: db.customOrder,
             enabled: db.enabled,
@@ -130,6 +131,7 @@ class RssProvider extends ChangeNotifier {
         sourceUrl,
         header: source.header,
         concurrentRate: source.concurrentRate,
+        enabledCookieJar: source.enabledCookieJar,
       );
 
       if (articles.isNotEmpty) {

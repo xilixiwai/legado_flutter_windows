@@ -260,43 +260,56 @@ void main() {
     });
 
     test('v14 库打开后自动补列且历史数据完整保留', () async {
-      // 1. 用当前 schema 正常建库（v15）
+      // 1. 用当前 schema 正常建库
       final bootstrap = AppDatabase.forTesting(NativeDatabase(dbFile));
-      await bootstrap.customSelect('SELECT 1').get();
-      await bootstrap.close();
+      try {
+        await bootstrap.customSelect('SELECT 1').get();
+      } finally {
+        await bootstrap.close();
+      }
 
       // 2. raw SQLite 模拟回退到 v14：删掉三列、降版本号
       final raw = sqlite3.sqlite3.open(dbFile.path);
-      raw.execute('ALTER TABLE caches DROP COLUMN book_url');
-      raw.execute('ALTER TABLE caches DROP COLUMN kind');
-      raw.execute('ALTER TABLE caches DROP COLUMN last_access_at');
-      raw.execute(
-        "INSERT INTO caches (key, value, deadline) VALUES ('content_legacy', '旧正文', 0)",
-      );
-      raw.execute('PRAGMA user_version = 14');
-      raw.dispose();
+      try {
+        raw.execute('ALTER TABLE caches DROP COLUMN book_url');
+        raw.execute('ALTER TABLE caches DROP COLUMN kind');
+        raw.execute('ALTER TABLE caches DROP COLUMN last_access_at');
+        raw.execute(
+          "INSERT INTO caches (key, value, deadline) VALUES ('content_legacy', '旧正文', 0)",
+        );
+        raw.execute('PRAGMA user_version = 14');
+      } finally {
+        raw.dispose();
+      }
 
-      // 3. 用 AppDatabase 重新打开 → onUpgrade(from 14) → v15 补列
+      // 3. 重新打开升级到当前版本，包含 v15 补列
       final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
-      expect(migrated.schemaVersion, 18);
+      try {
+        expect(migrated.schemaVersion, 19);
 
-      final cols = await migrated
-          .customSelect('PRAGMA table_info(caches)')
-          .get();
-      final colNames = cols.map((r) => r.data['name']).toSet();
-      expect(colNames, containsAll(['book_url', 'kind', 'last_access_at']));
+        final cols = await migrated
+            .customSelect('PRAGMA table_info(caches)')
+            .get();
+        final colNames = cols.map((r) => r.data['name']).toSet();
+        expect(colNames, containsAll(['book_url', 'kind', 'last_access_at']));
+        final version = await migrated
+            .customSelect('PRAGMA user_version')
+            .getSingle();
+        expect(version.data['user_version'], migrated.schemaVersion);
 
-      // 4. 历史数据保留，三个新列为 NULL（永不参与自动清理）
-      final legacy = await migrated
-          .customSelect("SELECT * FROM caches WHERE key = 'content_legacy'")
-          .getSingle();
-      expect(legacy.data['value'], '旧正文');
-      expect(legacy.data['book_url'], isNull);
+        // 4. 历史数据保留，三个新列为 NULL（永不参与自动清理）
+        final legacy = await migrated
+            .customSelect("SELECT * FROM caches WHERE key = 'content_legacy'")
+            .getSingle();
+        expect(legacy.data['value'], '旧正文');
+        expect(legacy.data['book_url'], isNull);
 
-      final dao2 = CacheDao(migrated);
-      expect(await dao2.deleteUnshelvedBookCaches(7), 0);
-      expect(await dao2.getCacheValue('content_legacy'), '旧正文');
-      await migrated.close();
+        final dao2 = CacheDao(migrated);
+        expect(await dao2.deleteUnshelvedBookCaches(7), 0);
+        expect(await dao2.getCacheValue('content_legacy'), '旧正文');
+      } finally {
+        await migrated.close();
+      }
     });
   });
 }

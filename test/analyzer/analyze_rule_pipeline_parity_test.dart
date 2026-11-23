@@ -75,6 +75,38 @@ void main() {
       );
     });
 
+    test('inline @JS prefix is case insensitive after a selector', () {
+      final rule = AnalyzeRule()..setContent('<p id="title">Alpha</p>');
+
+      expect(
+        rule.getString('#title@text@JS:return result.toUpperCase();'),
+        'ALPHA',
+      );
+    });
+
+    test('multiline @JS prefix is case insensitive after a JSONPath stage', () {
+      final rule = AnalyzeRule()..setContent('{"serialID":"alpha"}');
+
+      expect(
+        rule.getString(r'''
+$.serialID
+@JS:return result.toUpperCase();
+'''),
+        'ALPHA',
+      );
+    });
+
+    test('inline @JS stage receives an empty selector result', () {
+      final rule = AnalyzeRule()..setContent('<p id="title">Alpha</p>');
+
+      expect(
+        rule.getString(
+          '#missing@text@JS:return result === "" ? "empty" : "unexpected";',
+        ),
+        'empty',
+      );
+    });
+
     test('list JS stages preserve the preceding array', () {
       final rule = AnalyzeRule()..setContent('original');
 
@@ -206,6 +238,14 @@ void main() {
       expect(rule.getStringList('{{"A"}}##A##B'), ['B']);
     });
 
+    test('template replacement groups do not consume prior rule captures', () {
+      final rule = AnalyzeRule()
+        ..setContent('<p>original</p>')
+        ..setRegexGroups(['prior whole match', 'prior capture']);
+
+      expect(rule.getString(r'{{"A12"}}##(\d+)##[$1]'), 'A[12]');
+    });
+
     test('literal templates advance into a tagged JS stage', () {
       final rule = AnalyzeRule()..setContent('<p>original</p>');
 
@@ -261,6 +301,160 @@ void main() {
       expect(rule.getElementHtmlList(r'$[*]'), [
         '{"name":"A"}',
         '{"name":"B"}',
+      ]);
+    });
+
+    test('regex element results retain group zero and captures', () {
+      final rule = AnalyzeRule()..setContent('Book A12\nBook B34');
+
+      final results = rule.getElementResults(r':Book ([A-Z])(\d+)');
+
+      expect(results, hasLength(2));
+      expect(results[0].value, 'Book A12');
+      expect(results[0].captureGroups, ['Book A12', 'A', '12']);
+      expect(results[1].value, 'Book B34');
+      expect(results[1].captureGroups, ['Book B34', 'B', '34']);
+    });
+
+    test('typed regex elements apply replacements without losing captures', () {
+      final rule = AnalyzeRule()..setContent('Book A12\nBook B34');
+
+      final results = rule.getElementResults(
+        r':Book ([A-Z])(\d+)##([A-Z])(\d+)##<$1>',
+      );
+
+      expect(results.map((result) => result.value), ['Book <A>', 'Book <B>']);
+      expect(results.map((result) => result.captureGroups), [
+        ['Book A12', 'A', '12'],
+        ['Book B34', 'B', '34'],
+      ]);
+    });
+
+    test('typed regex results do not leak captures into later candidates', () {
+      final rule = AnalyzeRule()..setContent('Book A12');
+
+      rule.getElementResults(r':Book ([A-Z])(\d+)');
+
+      expect(
+        rule.getElementResults(r'{{"literal-$1"}}').single.value,
+        r'literal-$1',
+      );
+    });
+
+    test('regex captures remain available to a later rule template', () {
+      final rule = AnalyzeRule()..setContent('Book A12');
+
+      expect(rule.getString(r':Book ([A-Z])(\d+)'), 'Book A12');
+      expect(rule.getString(r'$1'), 'A');
+      expect(rule.getString(r'$2'), '12');
+      expect(rule.getString(r'{{"$1-$2"}}'), 'A-12');
+      expect(rule.getString(r'{{"$0"}}'), r'$0');
+    });
+
+    test('capture tokens use two digits and omit out of range groups', () {
+      final rule = AnalyzeRule()..setContent('Book A12');
+
+      rule.getString(r':Book ([A-Z])(\d+)');
+
+      expect(rule.getString(r'{{"$12"}}'), '');
+      expect(rule.getString(r'{{"prefix-$3-suffix"}}'), 'prefix--suffix');
+    });
+
+    test(r'capture token $12 selects group twelve as one token', () {
+      final rule = AnalyzeRule()..setContent(':abcdefghijkl');
+
+      rule.getString(r':(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)(l)');
+
+      expect(rule.getString(r'{{"$12"}}'), 'l');
+    });
+
+    test('null capture groups are omitted from rule templates', () {
+      final rule = AnalyzeRule()..setContent(':Ab');
+
+      rule.getString(r':A(a)?(b)');
+
+      expect(rule.getString(r'{{"$1/$2"}}'), '/b');
+    });
+
+    test('non-capture context leaves template tokens literal', () {
+      final rule = AnalyzeRule()..setContent('original');
+
+      rule.setRegexGroups(null);
+      expect(rule.getString(r'{{"$1"}}'), r'$1');
+    });
+
+    test('ordinary JSONPath is not interpreted as a capture token', () {
+      final rule = AnalyzeRule()
+        ..setContent({'name': 'A'})
+        ..setRegexGroups(['whole', 'wrong']);
+
+      expect(rule.getString(r'$.name'), 'A');
+    });
+
+    test('regex field rules consume the current capture context', () {
+      final rule = AnalyzeRule()
+        ..setContent('id=123')
+        ..setRegexGroups(['id=123', '123']);
+
+      expect(rule.getString(r'@regex:$1'), '123');
+    });
+
+    test('regex field rules preserve the element capture context', () {
+      final rule = AnalyzeRule()
+        ..setContent('Book A12')
+        ..setRegexGroups(['Book A12', 'A', '12']);
+
+      expect(rule.getString(r'@regex:$1'), 'A');
+      expect(rule.regexGroups, ['Book A12', 'A', '12']);
+      expect(rule.getString(r'{{"$2"}}'), '12');
+    });
+
+    test('invalid regex element rules return an empty result', () {
+      final rule = AnalyzeRule()..setContent('Book A12');
+
+      expect(rule.getElementResults(r':['), isEmpty);
+      expect(rule.regexGroups, isNull);
+    });
+
+    test('empty element rules clear a previous capture context', () {
+      final rule = AnalyzeRule()..setContent('Book A12');
+
+      rule.getElementResults(r':Book ([A-Z])(\d+)');
+      expect(rule.regexGroups, ['Book A12', 'A', '12']);
+
+      expect(rule.getElementResults(null), isEmpty);
+      expect(rule.regexGroups, isNull);
+
+      rule.setRegexGroups(['old', 'capture']);
+      expect(rule.getElementResults(''), isEmpty);
+      expect(rule.regexGroups, isNull);
+    });
+
+    test('non-regex element results expose no capture groups', () {
+      final rule = AnalyzeRule()..setContent('<p>A</p>');
+
+      final results = rule.getElementResults('p');
+
+      expect(results, hasLength(1));
+      expect(results.single.value, '<p>A</p>');
+      expect(results.single.captureGroups, isNull);
+    });
+
+    test('typed regex elements support reverse and alternative prefixes', () {
+      final rule = AnalyzeRule()..setContent('A1\nB2');
+
+      expect(rule.getElementResults(r'-:([A-Z])(\d+)').map((e) => e.value), [
+        'B2',
+        'A1',
+      ]);
+      expect(
+        rule.getElementResults(r':missing||:([A-Z])(\d+)').map((e) => e.value),
+        ['A1', 'B2'],
+      );
+      expect(rule.getElementResults(r':([A-Z])(\d+)').first.captureGroups, [
+        'A1',
+        'A',
+        '1',
       ]);
     });
   });

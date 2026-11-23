@@ -1,4 +1,16 @@
 class RuleAnalyzer {
+  /// Interleaves non-empty branches up to the first branch's length.
+  /// Later short branches skip absent items; later long tails are omitted.
+  static List<T> interleave<T>(Iterable<List<T>> branches) {
+    final effective = branches.where((items) => items.isNotEmpty).toList();
+    if (effective.isEmpty) return <T>[];
+    return [
+      for (var row = 0; row < effective.first.length; row++)
+        for (final items in effective)
+          if (row < items.length) items[row],
+    ];
+  }
+
   final String _queue;
   int _pos = 0;
   int _start = 0;
@@ -297,7 +309,9 @@ class RuleAnalyzer {
     while (_consumeTo(inner)) {
       final posPre = _pos;
       if (_chompCodeBalanced('{', '}')) {
-        final frv = replacer(_queue.substring(posPre + startStep, _pos - endStep));
+        final frv = replacer(
+          _queue.substring(posPre + startStep, _pos - endStep),
+        );
         if (frv != null && frv.isNotEmpty) {
           st.write(_queue.substring(_startX, posPre));
           st.write(frv);

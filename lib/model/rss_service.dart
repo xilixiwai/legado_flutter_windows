@@ -16,6 +16,7 @@ class RssService {
     String feedUrl, {
     String? header,
     String? concurrentRate,
+    bool enabledCookieJar = true,
   }) async {
     LogHelper.info('[RSS] 抓取 Feed: $feedUrl');
 
@@ -30,6 +31,7 @@ class RssService {
               feedUrl,
               options: Options(
                 headers: headers,
+                extra: {'enabledCookieJar': enabledCookieJar},
                 receiveTimeout: const Duration(seconds: 15),
                 responseType: ResponseType.plain,
               ),

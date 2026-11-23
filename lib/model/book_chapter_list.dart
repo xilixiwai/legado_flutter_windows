@@ -615,91 +615,64 @@ class BookChapterListService {
         chapterListRule = chapterListRule.substring(1);
       }
 
-      final chapterElements = rule.getElementHtmlList(chapterListRule);
-      totalElements = chapterElements.length;
+      final chapterResults = rule.getElementResults(chapterListRule);
+      totalElements = chapterResults.length;
       LogHelper.info('[目录] 规则匹配: $totalElements 个元素');
 
-      if (chapterElements.isEmpty) {
+      if (chapterResults.isEmpty) {
         LogHelper.warning('[目录] 规则未匹配: $chapterListRule');
       }
 
-      final isRegexAllInOne = chapterListRule.startsWith(':');
-
-      for (var i = 0; i < chapterElements.length; i++) {
-        final chapterElement = chapterElements[i];
+      for (var i = 0; i < chapterResults.length; i++) {
+        final chapterResult = chapterResults[i];
         final isFirst = i == 0;
 
         try {
-          String chapterName = '';
-          String chapterUrl = '';
-          String isVip = '';
-          String isPay = '';
-          String isVolume = '';
-          String tag = '';
-          String wordCount = '';
+          final chapterRule = AnalyzeRule(
+            baseUrl: originalBaseUrl,
+            redirectUrl: redirectUrl,
+          );
+          chapterRule.setContent(chapterResult.value);
+          chapterRule.setRegexGroups(chapterResult.captureGroups);
+          chapterRule.setBook(
+            _bookToJsMap(book, extraVariables: bookVariables),
+          );
+          chapterRule.setSource(_sourceToJsMap(source));
+          chapterRule.setChapter({
+            'title': '',
+            'url': '',
+            'baseUrl': listBaseUrl,
+            'bookUrl': book.bookUrl,
+            'index': '$i',
+          });
 
-          if (isRegexAllInOne) {
-            final regexPattern = RegExp(
-              chapterListRule.substring(1),
-              dotAll: true,
-            );
-            final match = regexPattern.firstMatch(content);
-            if (match != null) {
-              final groups = <String>[];
-              for (var g = 0; g <= match.groupCount; g++) {
-                groups.add(match.group(g) ?? '');
-              }
-              chapterName = _replaceRegexGroups(
-                tocRule.chapterName ?? '',
-                groups,
-              );
-              chapterUrl = _replaceRegexGroups(
-                tocRule.chapterUrl ?? '',
-                groups,
-              );
-            }
-          } else {
-            final chapterRule = AnalyzeRule(
-              baseUrl: originalBaseUrl,
-              redirectUrl: redirectUrl,
-            );
-            chapterRule.setContent(chapterElement);
-            chapterRule.setBook(
-              _bookToJsMap(book, extraVariables: bookVariables),
-            );
-            chapterRule.setSource(_sourceToJsMap(source));
-            chapterRule.setChapter({
-              'title': '',
-              'url': '',
-              'baseUrl': listBaseUrl,
-              'bookUrl': book.bookUrl,
-              'index': '$i',
-            });
+          var chapterName = _extractField(
+            chapterRule,
+            tocRule.chapterName,
+            'chapterName',
+            verbose: isFirst,
+          );
+          final chapterUrl = _extractField(
+            chapterRule,
+            tocRule.chapterUrl,
+            'chapterUrl',
+            verbose: isFirst,
+          );
+          final isVip = _extractField(chapterRule, tocRule.isVip, 'isVip');
+          final isPay = _extractField(chapterRule, tocRule.isPay, 'isPay');
+          final isVolume = _extractField(
+            chapterRule,
+            tocRule.isVolume,
+            'isVolume',
+          );
+          final tag = _extractField(chapterRule, tocRule.tag, 'tag');
+          final wordCount = _extractField(
+            chapterRule,
+            tocRule.wordCount,
+            'wordCount',
+          );
 
-            chapterName = _extractField(
-              chapterRule,
-              tocRule.chapterName,
-              'chapterName',
-              verbose: isFirst,
-            );
-            chapterUrl = _extractField(
-              chapterRule,
-              tocRule.chapterUrl,
-              'chapterUrl',
-              verbose: isFirst,
-            );
-            isVip = _extractField(chapterRule, tocRule.isVip, 'isVip');
-            isPay = _extractField(chapterRule, tocRule.isPay, 'isPay');
-            isVolume = _extractField(chapterRule, tocRule.isVolume, 'isVolume');
-            tag = _extractField(chapterRule, tocRule.tag, 'tag');
-            wordCount = _extractField(
-              chapterRule,
-              tocRule.wordCount,
-              'wordCount',
-            );
-          }
-
-          chapterName = TextSanitizer.sourceDisplayText(chapterName).trim();
+          chapterName = TextSanitizer.displayText(chapterName).trim();
           final volume = _isTruthy(isVolume);
 
           final effectiveChapterUrl = chapterUrl.isNotEmpty
@@ -821,7 +794,7 @@ class BookChapterListService {
           ..setChapter(_chapterToJsMap(chapter, index: i + 1));
         rule.put('title', chapter.title);
         rule.put('index', '${i + 1}');
-        final formatted = TextSanitizer.sourceDisplayText(
+        final formatted = TextSanitizer.displayText(
           rule.getString(_asJsRule(formatJs)),
         ).trim();
         result.add(
@@ -1012,16 +985,6 @@ class BookChapterListService {
       LogHelper.error('解析 URL 数组失败', error: e);
       return '';
     }
-  }
-
-  /// 替换正则捕获组引用（$1, $2, ...）
-  static String _replaceRegexGroups(String template, List<String> groups) {
-    if (template.isEmpty) return '';
-    var result = template;
-    for (var i = 0; i < groups.length; i++) {
-      result = result.replaceAll('\$$i', groups[i]);
-    }
-    return result;
   }
 
   static String _getAbsoluteUrl(String url, String baseUrl) {

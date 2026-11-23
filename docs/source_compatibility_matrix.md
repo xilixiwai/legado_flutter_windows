@@ -2,7 +2,20 @@
 
 > **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-> **最近一次语义复核：2026-11-21，1.0.124+220。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+> **最近一次语义复核：2026-11-23，1.0.126+222。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 222轮：规则解析与传统 RSS Cookie 收尾
+
+- 整段JS逻辑运算不再被元素组合拆开；搜索/发现/目录保留每条正则捕获组，模板插值与replacement分离。
+- 字符串/元素各列表入口统一首个非空分支长度的`%%`交错规则；补根索引、负step及正文单次实体解码回归。
+- RSS Cookie开关从JSON/数据库贯通Provider和HTTP，禁用过滤登录态Cookie但保留显式头；最后一个空值Cookie可删除。完整Cookie协议与WebView未闭合。
+- 本批八项均为partial；PARSE-012/018从missing推进为partial。专项302项通过，完整门禁/构建/Git结果见WORK_LOG及`build/task-tmp/rule-closeout-222-20261123/`。PARSE-020仍为下一独立批。
+
+## 221轮：传统固定 RSS Cookie 消费链
+
+- `RSS-009` 从“仅 JSON 缺省和字段保存”推进为传统固定 XML RSS HTTP 消费的限定实现：`enabledCookieJar` 通过 `RssProvider` → `RssService` → Dio 请求上下文传递；禁用时不自动注入共享 Cookie，也不保存响应 `Set-Cookie`，手动 `Cookie` 头仍优先。
+- 普通 2xx 和 HTTP 错误响应的 `Set-Cookie` 都按最终响应 host 写入共享 `SourceCookieStore`；host 匹配保持精确或子域规则，不把一个 host 的 Cookie 串到其他 host。数据库 v18→v19 为旧 RSS 源添加默认 `true` 列，JSON 往返和旧行迁移均有回归。
+- 这不覆盖 RSS `jsLib`/AnalyzeRule 规则上下文、WebView DOM、文章详情/分页规则、完整请求选项和 parser 方言；普通书源与订阅规则的其他入口不因本批变为全兼容。Android 设备差分、真实外网源和真人 Windows 验收仍未完成。
 
 ## 220轮：规则驱动订阅源 jsLib 与共享限流
 

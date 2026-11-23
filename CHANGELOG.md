@@ -1,5 +1,21 @@
 # 变更记录
 
+## [1.0.126+222] - 2026-11-23 - 补齐规则解析与 RSS Cookie 消费缺口
+
+- 修复整段 JavaScript 列表中的逻辑运算被误拆，恢复对应搜索、发现和目录结果；统一各解析器的 `%%` 交织边界，以首个非空分支长度为准。
+- 搜索、发现和目录规则消费现在保留正则 AllInOne 每项的捕获组，可用于后续 `$1`、`$2` 规则字段；`##` 后的正则替换继续按 replacement 语义处理。
+- 规则解析补充 HTML 实体解码控制、JSoup 根级旧索引和负 step 行为；正文显式关闭规则层解码，避免富 HTML 被提前二次解码。
+- RSS Cookie 开关关闭时过滤登录态头中的 `Cookie`，保留其他登录头和源规则显式 `Cookie`；Provider 到 HTTP 请求的开关与限流参数均有回环测试。
+- 修复空值 `Set-Cookie` 删除最后一个 Cookie 后旧值仍留在存储的问题；未扩展为完整 Cookie 过期协议。
+- 以上仅覆盖列明入口和边界，相关 Android 能力仍为部分实现；传统 RSS 规则上下文、WebView DOM、其他 parser 方言及 Android 设备/真人 Windows 验收尚未闭环。
+
+## [1.0.125+221] - 2026-11-21 - 完善传统 RSS Cookie 消费链
+
+- 传统固定 XML RSS 源现在完整传递 `enabledCookieJar`：禁用时不会自动注入或保存 Cookie，显式 `Cookie` 请求头仍保留。
+- 普通响应和 HTTP 错误响应中的 `Set-Cookie` 都按源开关写入共享 Cookie 存储，并保留按目标 host 的隔离。
+- RSS 源数据库升级到 v19，旧记录默认启用 Cookie；Provider、JSON 往返和迁移均保留该字段。
+- 本批仍不宣称传统 RSS 已接入 `jsLib`、WebView DOM 或全部 Android 请求/parser 语义；真实外网源、Android 设备差分和真人 Windows 验收未完成。
+
 ## [1.0.124+220] - 2026-11-21 - 接通规则订阅源共享库与请求限流
 
 - 规则驱动的订阅源列表字段、分页规则和文章正文规则现在执行时可调用该源的 `jsLib`；列表和详情请求按订阅源 URL 共用 `concurrentRate` 限流状态。

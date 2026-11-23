@@ -43,16 +43,7 @@ class AnalyzeByXPath {
     if (results.isEmpty) return [];
 
     if (ruleAnalyzes.elementsType == '%%') {
-      final result = <String>[];
-      final maxLength = results
-          .map((r) => r.length)
-          .reduce((a, b) => a > b ? a : b);
-      for (var i = 0; i < maxLength; i++) {
-        for (final temp in results) {
-          if (i < temp.length) result.add(temp[i]);
-        }
-      }
-      return result;
+      return RuleAnalyzer.interleave(results);
     }
 
     final result = <String>[];
@@ -118,16 +109,7 @@ class AnalyzeByXPath {
     if (results.isEmpty) return [];
 
     if (ruleAnalyzes.elementsType == '%%') {
-      final result = <String>[];
-      final maxLength = results
-          .map((r) => r.length)
-          .reduce((a, b) => a > b ? a : b);
-      for (var i = 0; i < maxLength; i++) {
-        for (final temp in results) {
-          if (i < temp.length) result.add(temp[i]);
-        }
-      }
-      return result;
+      return RuleAnalyzer.interleave(results);
     }
 
     return results.expand((temp) => temp).toList();

@@ -1310,7 +1310,7 @@ class BookContentService {
       if (bookMap != null) rule.setBook(bookMap);
       if (chapterMap != null) rule.setChapter(chapterMap);
       if (sourceMap != null) rule.setSource(sourceMap);
-      return TextSanitizer.sourceDisplayText(rule.getString(titleRule)).trim();
+      return TextSanitizer.displayText(rule.getString(titleRule)).trim();
     } on SourceJsLibraryException {
       rethrow;
     } catch (e, stackTrace) {
@@ -1419,7 +1419,7 @@ class BookContentService {
         return const _ParsedContent(text: '', startBrowserRequests: []);
       }
 
-      final result = rule.getString(contentRuleStr);
+      final result = rule.getString(contentRuleStr, unescape: false);
 
       // 清理 HTML 标签，保留纯文本
       var cleaned = result;
@@ -1429,14 +1429,13 @@ class BookContentService {
           Logger.module('parser', '正文规则未命中，使用常见正文容器兜底', tag: 'Parser');
         }
       }
-      if (cleaned.contains('<') && cleaned.contains('>')) {
+      if ((cleaned.contains('<') && cleaned.contains('>')) ||
+          _usesHtmlExtractor(contentRuleStr)) {
         cleaned = _stripHtmlTags(cleaned);
       }
 
       final startBrowserRequests = rule.startBrowserRequests;
-      cleaned = _cleanParsedContentText(
-        TextSanitizer.sourceDisplayText(cleaned),
-      );
+      cleaned = _cleanParsedContentText(TextSanitizer.displayText(cleaned));
       if (cleaned.isEmpty && startBrowserRequests.isNotEmpty) {
         cleaned = _formatStartBrowserRequests(startBrowserRequests);
       }
@@ -1834,18 +1833,15 @@ class BookContentService {
     }
 
     // 解码 HTML 实体
-    cleaned = cleaned
-        .replaceAll('&nbsp;', ' ')
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'");
+    cleaned = TextSanitizer.unescapeHtmlEntities(cleaned);
 
     // 清理多余空行
     final result = cleaned.replaceAll(RegExp(r'\n\s*\n'), '\n\n').trim();
     return result;
   }
+
+  static bool _usesHtmlExtractor(String rule) =>
+      RegExp(r'@html(?=##|@|$)', caseSensitive: false).hasMatch(rule);
 
   static String _normalizeHtmlLineBreaks(String html) {
     return html

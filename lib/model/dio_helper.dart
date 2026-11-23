@@ -62,10 +62,15 @@ class DioHelper {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           await _waitForInterval(options.uri.host);
+          final enabledCookieJar =
+              options.extra['enabledCookieJar'] as bool? ?? true;
           final loginHeaders = SourceLoginHeaderStore.headersForUrl(
             options.uri.toString(),
           );
           for (final entry in loginHeaders.entries) {
+            if (!enabledCookieJar && entry.key.toLowerCase() == 'cookie') {
+              continue;
+            }
             final exists = options.headers.keys.any(
               (key) => key.toLowerCase() == entry.key.toLowerCase(),
             );
@@ -76,7 +81,7 @@ class DioHelper {
           final hasCookieHeader = options.headers.keys.any(
             (key) => key.toLowerCase() == 'cookie',
           );
-          if (!hasCookieHeader) {
+          if (enabledCookieJar && !hasCookieHeader) {
             final cookie = SourceCookieStore.cookieForUrl(
               options.uri.toString(),
             );
@@ -87,8 +92,21 @@ class DioHelper {
           handler.next(options);
         },
         onResponse: (response, handler) {
-          _saveResponseCookies(response);
+          final enabledCookieJar =
+              response.requestOptions.extra['enabledCookieJar'] as bool? ??
+              true;
+          if (enabledCookieJar) _saveResponseCookies(response);
           handler.next(response);
+        },
+        onError: (error, handler) {
+          final response = error.response;
+          final enabledCookieJar =
+              response?.requestOptions.extra['enabledCookieJar'] as bool? ??
+              true;
+          if (response != null && enabledCookieJar) {
+            _saveResponseCookies(response);
+          }
+          handler.next(error);
         },
       ),
     );
@@ -118,11 +136,13 @@ class DioHelper {
     final uri = responseUri(response);
     final url = uri.toString();
     final cookies = _parseCookieHeader(SourceCookieStore.cookieForUrl(url));
+    var removedCookie = false;
     for (final header in setCookies) {
       final cookie = _parseSetCookie(header);
       if (cookie == null) continue;
       if (cookie.value.isEmpty) {
         cookies.remove(cookie.key);
+        removedCookie = true;
       } else {
         cookies[cookie.key] = cookie.value;
       }
@@ -134,6 +154,10 @@ class DioHelper {
         .join('; ');
     if (cookieString.isNotEmpty) {
       SourceCookieStore.save(uri.host, cookieString);
+    } else if (removedCookie) {
+      // A response containing only an expired cookie must remove the stored
+      // host entry as well; otherwise the old value is sent on the next call.
+      SourceCookieStore.remove(uri.host);
     }
   }
 

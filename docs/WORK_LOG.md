@@ -16,10 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：`1.0.129+225` 严格lib/改动测试分析0问题，专项9文件217项通过；最终全量与Git终态由正常pre-push验证，见本轮push-result.json（不以专项预报结果）。隔离正常入口Release为225；日常包仍为206。上一版本224完整2109通过/22跳过/0失败。
+- `flutter test`：`1.0.130+226` 专项10文件84项通过，严格lib/新增测试分析0问题；最终全量与Git终态由正常pre-push验证，见本轮push-result.json。隔离正常入口Release为226，日常包仍为206；不以专项预报全量结果。
 - 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果，不合并开发分支。日常运行包已于 2026-11-20 从 `codex/liquid-optical-study` 正常入口构建并同步至 `1.0.110+206`；BAT 和 dist 不变，源码门禁与推送终态另见本轮证据，不以运行包替代Git交付。
 
 ## 进行中
+
+**226 批：传统RSS共享库与请求头上下文（2026-11-23，实现/专项/隔离构建完成，最终全量和Git终态见本轮证据）**：目标RSS-008/011、BASE-006/012、ENV-001，并回归RSS-009/010。实际入口RSS页面刷新→RssProvider→RssService→HTTP→XML文章入库；补JSON/JS/模板请求头与源字段/变量/jsLib上下文。基线隔离树codex/liquid-optical-study/b371029与实时远端同值、clean，主区1176文件新鲜哈希保护；空间4.526GB<5GB。仅服务/Provider/回归/版本及三份台账；固定XML没有字段规则，详情通过外部浏览器打开，本批不新增规则表/详情UI/分页或URL方言。复用SourceJsLibrary与SourceHeaderResolver，不重建执行器；固定jingshiro@ae1c1622 Rss.kt:35-79的请求源上下文和BaseSource.getHeaderMap语义作参考，无代码移植。先Provider真实HTTP红测再实现，验证源隔离/库更新/失败重试、JSON/JS头、Cookie/登录/限流旧行为；严格分析、专项、正常pre-push全量、隔离Release226后白名单中文提交推送并停止。下一批查规则驱动订阅的请求前jsLib及分页/正文上下文。证据build/task-tmp/rss-context-226-20261123预计<5MB、截图0、不加依赖/树/Bundle；不动主区/日常206/BAT/dist/真实数据。命令实际计时，累计调查编码未知。
 
 **225 批：@put嵌套规则边界（2026-11-23，实现/专项/隔离构建完成，最终全量和Git终态见本轮证据）**：目标PARSE-023，修复标准JSON参数内模板/JS/替换与组合标记被外层拆分，保证声明在所属阶段执行且缓存不缓存值。隔离分支codex/liquid-optical-study基线3db509a，实时远端同值、clean；主区1176文件新鲜哈希保护。范围仅解析器与书源消费者回归、版本/三份能力台账；不扩宽松JSON/持久scope/RSS/DOM。先红测后实现，验证引号/转义/完整JSON边界、同名覆盖、备选/链式求值、无效输入不执行嵌套代码；真实QuickJS和HTTP搜索/发现/下载入口。严格分析/专项/正常pre-push全量、隔离Release225、白名单中文提交推送后停止；下一批传统RSS jsLib/source上下文。证据build/task-tmp/put-boundary-225-20261123预计<5MB，保留关键文本日志/哈希，截图0，不加依赖/树/Bundle，5GB门禁；不动主区/日常206/BAT/dist/真实数据。命令实际计时，调查编码累计未知。
 
@@ -35,7 +37,7 @@
 
 **规则驱动订阅源闭环（2026-11-21，1.0.124+220，源码门禁已完成；Git交付收尾中）**：规则驱动的订阅列表字段、分页和正文在 `SourceJsLibrary` realm执行；列表与详情HTTP请求按订阅源规范化 URL 共用 `SourceRateLimiter` key，并有服务端时间戳回环断言。`SubscriptionSources` 增加 `jsLib`、`concurrentRate`，schema v17→v18迁移保留旧行并补空列；JSON导入及Companion写入保留字段。RSS-008/010、BASE-006、ENV-001仍为partial：传统固定XML `RssService` 未执行 `jsLib`，也没有与订阅规则入口统一；Cookie、WebView DOM及剩余parser/request方言仍待后续。全量 `flutter test` 已通过 2006 项、跳过 22 项；`dart analyze lib --fatal-infos`、版本测试、能力底表、编码及 `git diff --check` 均通过。隔离 Release 构建命令曾长时间无 Flutter/Dart/CMake 进程且无输出，已终止；现有产物仍为旧版 1.0.120+216，不能视为本轮构建成功。空间只读门禁 4.386 GB、统计无错误，低于 5 GB 上限。
 
-**后续阶段安排（2026-11-23，225批更新）**：① `RSS-008/010`：传统固定XML RSS的jsLib、AnalyzeRule/source上下文、详情/分页闭环；先定位现有RssService与订阅规则入口差异，再按实际消费者拆分。② PARSE-023标准JSON嵌套分段由225修复，宽松JSON/持久scope、其它复杂混合语法由具体样本决定；不再把已修模板/JS缺陷列为未做。③ PARSE-010 WebView DOM由真实阻断源驱动。原生Node/JXNode身份、Android设备差分、外网真实源与真人Windows验收仍未完成。
+**后续阶段安排（2026-11-23，226批更新）**：① 规则驱动订阅的列表/分页/正文请求前jsLib与source上下文：220只包了解析阶段，动态header尚未入库作用域。② 传统RSS此次完成Feed动态header/源字段，固定XML没有规则列且详情外部打开；AnalyzeRule字段规则、正文/分页需按真实入口设计，不能声称226已做。③ PARSE-023宽松JSON/持久scope和其他混合语法、PARSE-010 WebView DOM继续由真实阻断样本驱动。原生Node/JXNode身份、Android设备差分、外网真实源与真人Windows验收仍未完成。
 
 **普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，已随本轮门禁交付）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。最终严格分析、全量pre-push、提交与推送已由 `1.0.122+218` 本轮一并确认；隔离构建限制见本轮记录。
 
@@ -767,6 +769,14 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.130+226 — 2026-11-23 — 传统RSS共享库与动态请求头
+
+- **收益/实现**：RSS页面刷新→RssProvider读取当前数据库配置→RssService请求前SourceJsLibrary→SourceHeaderResolver→HTTP→XML文章入库。JSON、@js:/<js>及模板header可调用共享库并读取source字段/variable，替换只支持行格式的私有解析器。按源隔离、库初始化复用、最新源字段、库编辑失效、远程依赖顺序和失败后重试经真实QuickJS/本机HTTP验证；库加载/初始化失败在Feed请求前抛出，Provider清理loading并报告错误，不写成功时间。
+- **边界/依据**：RSS-008/011、BASE-006/012、ENV-001以及回归RSS-009/010均保持partial。固定归档jingshiro@ae1c1622 Rss.kt:35-79、BaseSource.kt:104-130为源上下文/动态头参考，无代码移植；按源隔离、行格式和模板头是既有Windows策略。只传字段，不宣称完整source方法/AnalyzeRule上下文；header内HTTP、URL选项、默认UA、传统XML字段规则/详情/分页未新增。无依赖、schema或UI变动。
+- **验证**：初次测试导入isNull冲突已修并单独留证；9项新增生产行为修前全部失败。首轮33通过/1失败，失败夹具混淆源放行与Dio主机队列后的HTTP到达时刻，修为只验证并发源隔离，既有限流专项保持；限流不是网络到达间隔保证。最终10文件84项通过（11.20秒），严格lib/新增测试分析0问题（10.57秒），1640条/291manifest底表、648文本编码及diff门禁通过。终态全量由普通pre-push执行，实际结果/退出码见push-result.json，不用专项替代。
+- **构建/保护**：隔离正常入口Windows Release成功（Flutter编译59.5秒），EXE File/ProductVersion均1.0.130+226；EXE SHA256 `04abe10cbf48dbf7035ab724969b5b18fa5ace2ee03b3d83fb6a40a1e2e7cc20`，app.so SHA256 `dfcdc62150680fd3c51997230aa048072d88d07b8a353eb539b8e8b450448d25`，334源码输入指纹不变。主区1176文件/HEAD/porcelain一致；构建后空间4,478,937,152字节<5GB，统计0错（临时占用变化，不称主动清理）。日常206/BAT/dist/真实数据和主区Liquid未提交修改不动，截图0，无新树/Bundle；Android设备、外网真实源、原生GUI及真人验收未做。
+- **Git/下一轮**：开工隔离HEAD/实时远端b371029且clean，复用codex/liquid-optical-study；白名单中文提交、普通push，最终本地/远端/clean及主区保护见`build/task-tmp/rss-context-226-20261123/`。命令实际计时，调查编码累计未知。下一轮先补规则驱动订阅列表/分页/正文请求前的共享库和source上下文（220只接解析阶段），再按实际入口补传统XML字段/详情/分页。此次交付到此停止；避免重做已有库执行器/数据库字段和追踪外部仓库。
 
 ### 1.0.129+225 — 2026-11-23 — 修复 @put 标准JSON嵌套规则边界
 

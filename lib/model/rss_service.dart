@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:xml/xml.dart';
+import '../analyzer/source_js_library.dart';
 import '../data/entities/rss_article.dart';
 import '../utils/logger.dart';
+import '../utils/source_header_resolver.dart';
 import 'dio_helper.dart';
 import 'source_rate_limiter.dart';
 
@@ -17,11 +19,33 @@ class RssService {
     String? header,
     String? concurrentRate,
     bool enabledCookieJar = true,
+    String? jsLib,
+    Map<String, dynamic> sourceInfo = const {},
   }) async {
     LogHelper.info('[RSS] 抓取 Feed: $feedUrl');
 
     try {
-      final headers = _parseHeaders(header);
+      // Prepare the library before evaluating scripted/template headers. Keep
+      // the persisted source identity (also the limiter/DB key) for this realm;
+      // each refresh supplies fresh fields rather than caching credentials.
+      final headers = await SourceJsLibrary.run(
+        sourceKey: feedUrl,
+        jsLib: jsLib,
+        action: () => SourceHeaderResolver.parse(
+          header,
+          baseUrl: feedUrl,
+          variables: {
+            'source': {
+              ...sourceInfo,
+              'sourceUrl': feedUrl,
+              'header': header,
+              'jsLib': jsLib,
+              'concurrentRate': concurrentRate,
+              'enabledCookieJar': enabledCookieJar,
+            },
+          },
+        ),
+      );
       final response =
           await SourceRateLimiter(
             sourceKey: feedUrl,
@@ -221,28 +245,6 @@ class RssService {
         }
       }
       return 0;
-    }
-  }
-
-  static Map<String, dynamic> _parseHeaders(String? header) {
-    if (header == null || header.isEmpty) return {};
-    try {
-      return Map<String, dynamic>.from(
-        Map<String, String>.fromEntries(
-          header.split('\n').map((line) {
-            final parts = line.split(':');
-            if (parts.length >= 2) {
-              return MapEntry(
-                parts[0].trim(),
-                parts.sublist(1).join(':').trim(),
-              );
-            }
-            return MapEntry(line, '');
-          }),
-        ),
-      );
-    } catch (_) {
-      return {};
     }
   }
 }

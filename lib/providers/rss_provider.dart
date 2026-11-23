@@ -132,6 +132,8 @@ class RssProvider extends ChangeNotifier {
         header: source.header,
         concurrentRate: source.concurrentRate,
         enabledCookieJar: source.enabledCookieJar,
+        jsLib: source.jsLib,
+        sourceInfo: source.toJson(),
       );
 
       if (articles.isNotEmpty) {

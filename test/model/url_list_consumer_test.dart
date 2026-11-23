@@ -194,6 +194,9 @@ void main() {
   for (final downloadRule in [
     r'{{"one.txt\ntwo.epub"}}',
     '@put:{"files":"a@href"}@get:{files}',
+    '@put:${jsonEncode({'files': r'{{"one.txt\ntwo.epub"}}'})}@get:{files}',
+    '@put:${jsonEncode({'files': r'@js:return "one.txt\ntwo.epub";'})}@get:{files}',
+    '@put:${jsonEncode({'files': r'<js>return "one.txt\ntwo.epub";</js>'})}@get:{files}',
     'a@href<js>result.map(function(url) { return url.trim(); });</js>',
   ]) {
     test('file download consumer accepts value stage: $downloadRule', () async {
@@ -249,4 +252,34 @@ void main() {
       ]);
     },
   );
+
+  test('search and explore fields consume nested put templates and JS', () async {
+    final fields = jsonEncode({
+      'bookList': 'article',
+      'name':
+          '@put:${jsonEncode({'title': '<js>return {name:"Nested book"}.name;</js>'})}@get:{title}',
+      'bookUrl': '@put:${jsonEncode({'path': '{{"book"}}'})}@get:{path}',
+    });
+    final source = BookSource(
+      bookSourceUrl: '$base/source/',
+      searchUrl: '$base/entry/list',
+      exploreUrl: '$base/entry/list',
+      ruleSearch: fields,
+      ruleExplore: fields,
+    );
+    for (final books in [
+      await WebBook.searchBook(source: source, keyword: 'book'),
+      await WebBook.exploreBooks(source: source),
+    ]) {
+      expect(books, hasLength(1));
+      expect(books.single.name, 'Nested book');
+      expect(books.single.bookUrl, '$base/final/book');
+    }
+    expect(requests, [
+      '/entry/list',
+      '/final/list',
+      '/entry/list',
+      '/final/list',
+    ]);
+  });
 }

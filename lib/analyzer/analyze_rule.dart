@@ -207,6 +207,7 @@ class AnalyzeRule {
     if (actualRules.length == 1 &&
         actualRules.single.mode == AnalyzeMode.regex) {
       try {
+        _putRule(actualRules.single.putMap);
         final prepared = _makeUpSourceRule(actualRules.single, _content);
         final rawResults = _getRegexElementResults(_content, prepared.rule);
         final results = prepared.replaceRegex == null
@@ -1581,7 +1582,20 @@ class AnalyzeRule {
       marker += '_';
     }
     final stages = <String, String>{};
-    final protected = rule.replaceAllMapped(_jsTagPattern, (match) {
+    final putBlocks = <String, String>{};
+    final buffer = StringBuffer();
+    var start = 0;
+    for (final span in _putRuleSpans(rule)) {
+      final token = '${marker}PUT${putBlocks.length}__';
+      putBlocks[token] = rule.substring(span.start, span.end);
+      buffer.write(rule.substring(start, span.start));
+      buffer.write(token);
+      start = span.end;
+    }
+    buffer.write(rule.substring(start));
+    final protected = buffer.toString().replaceAllMapped(_jsTagPattern, (
+      match,
+    ) {
       final token = '$marker${stages.length}__';
       stages[token] = match.group(0)!;
       return token;
@@ -1590,6 +1604,9 @@ class AnalyzeRule {
     final parts = analyzer.splitRule(separators).map((part) {
       for (final stage in stages.entries) {
         part = part.replaceAll(stage.key, stage.value);
+      }
+      for (final block in putBlocks.entries) {
+        part = part.replaceAll(block.key, block.value);
       }
       return part;
     }).toList();
@@ -1602,26 +1619,107 @@ class AnalyzeRule {
     }
   }
 
-  _PutRuleExtraction _extractPutRules(String rule) {
-    final putMap = <String, String>{};
-    final cleanRule = rule.replaceAllMapped(
-      RegExp(r'@put:(\{[^}]+?\})', caseSensitive: false),
-      (match) {
-        final jsonStr = match.group(1) ?? '';
-        try {
-          final decoded = json.decode(jsonStr);
-          if (decoded is Map) {
-            for (final entry in decoded.entries) {
-              putMap[entry.key.toString()] = entry.value?.toString() ?? '';
-            }
-          }
-        } catch (e) {
-          Logger.warning('@put 解析失败: $jsonStr', tag: 'Rule', error: e);
+  /// Locate complete JSON envelopes before any outer rule splitting. Braces
+  /// and rule markers inside JSON strings belong to the stored value rule.
+  /// Incomplete envelopes consume their remaining text, so nested JS cannot
+  /// escape a malformed declaration and execute as an outer stage.
+  Iterable<({int start, int end})> _putRuleSpans(String rule) sync* {
+    if (!rule.toLowerCase().contains('@put:')) return;
+    String? quote;
+    final prefix = RegExp(r'@put:\s*\{', caseSensitive: false);
+    final jsPrefix = RegExp(r'@?js:', caseSensitive: false);
+    for (var index = 0; index < rule.length; index++) {
+      final character = rule[index];
+      if (quote != null) {
+        if (character == r'\') {
+          index++;
+        } else if (character == quote) {
+          quote = null;
         }
-        return '';
-      },
-    );
-    return _PutRuleExtraction(rule: cleanRule, putMap: putMap);
+        continue;
+      }
+      if (character == '"' || character == "'" || character == '`') {
+        quote = character;
+        continue;
+      }
+      // JS bodies own their comments, regexes and strings. Only declarations
+      // outside those bodies are outer rule syntax; resume after closed tags.
+      if (jsPrefix.matchAsPrefix(rule, index) != null) return;
+      if (character == '<') {
+        final tag = _jsTagPattern.matchAsPrefix(rule, index);
+        if (tag != null) {
+          index = tag.end - 1;
+          continue;
+        }
+      }
+      if (character != '@') continue;
+      final match = prefix.matchAsPrefix(rule, index);
+      if (match == null) continue;
+      var depth = 1;
+      var inString = false;
+      var end = match.end;
+      for (; end < rule.length; end++) {
+        final c = rule[end];
+        if (inString) {
+          if (c == r'\') {
+            end++;
+          } else if (c == '"') {
+            inString = false;
+          }
+        } else if (c == '"') {
+          inString = true;
+        } else if (c == '{') {
+          depth++;
+        } else if (c == '}' && --depth == 0) {
+          end++;
+          break;
+        }
+      }
+      if (end > rule.length) end = rule.length;
+      yield (start: index, end: end);
+      index = end - 1;
+    }
+  }
+
+  /// Same-length whitespace keeps source offsets stable for tag/JS/suffix
+  /// splitting without exposing declarations' contents to those parsers.
+  String _maskPutRules(String rule) {
+    final buffer = StringBuffer();
+    var start = 0;
+    for (final span in _putRuleSpans(rule)) {
+      buffer.write(rule.substring(start, span.start));
+      buffer.write(' ' * (span.end - span.start));
+      start = span.end;
+    }
+    if (start == 0) return rule;
+    buffer.write(rule.substring(start));
+    return buffer.toString();
+  }
+
+  _PutRuleExtraction _extractPutRules(String rule, {bool leadingOnly = false}) {
+    final putMap = <String, String>{};
+    final cleanRule = StringBuffer();
+    var start = 0;
+    for (final span in _putRuleSpans(rule)) {
+      if (leadingOnly && rule.substring(start, span.start).trim().isNotEmpty) {
+        break;
+      }
+      cleanRule.write(rule.substring(start, span.start));
+      final jsonStr = rule.substring(rule.indexOf('{', span.start), span.end);
+      try {
+        final decoded = json.decode(jsonStr);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            putMap[entry.key.toString()] = entry.value?.toString() ?? '';
+          }
+        }
+      } catch (e) {
+        Logger.warning('@put 解析失败: $jsonStr', tag: 'Rule', error: e);
+      }
+      start = span.end;
+    }
+    cleanRule.write(rule.substring(start));
+    return _PutRuleExtraction(rule: cleanRule.toString(), putMap: putMap);
   }
 
   SourceRule _sourceRule({
@@ -1632,14 +1730,14 @@ class AnalyzeRule {
     bool replaceFirst = false,
     bool isOnlyOne = false,
   }) {
-    final extracted = _extractPutRules(rule);
+    final extracted = _extractPutRules(
+      rule,
+      leadingOnly: mode == AnalyzeMode.js,
+    );
     final cleanRule = _stripModePrefix(extracted.rule.trim());
-    final cleanMode = rule.trimLeft().startsWith('@put:')
-        ? _detectMode(extracted.rule)
-        : mode;
     return SourceRule(
       rule: cleanRule,
-      mode: cleanMode,
+      mode: mode,
       replaceRegex: replaceRegex,
       replacement: replacement,
       replaceFirst: replaceFirst,
@@ -1737,14 +1835,10 @@ class AnalyzeRule {
     }
 
     final rules = <SourceRule>[];
+    final maskedRule = _maskPutRules(ruleStr);
 
-    if (_isWholeJsRule(ruleStr)) {
-      rules.add(
-        _sourceRule(
-          rule: _stripModePrefix(ruleStr.trim()),
-          mode: AnalyzeMode.js,
-        ),
-      );
+    if (_isWholeJsRule(maskedRule)) {
+      rules.add(_sourceRule(rule: ruleStr, mode: AnalyzeMode.js));
       _ruleCache[ruleStr] = rules;
       return rules;
     }
@@ -1767,14 +1861,24 @@ class AnalyzeRule {
 
     // Android JS_PATTERN creates real sequential stages; JS output is the
     // next stage's content, never text interpolated into a CSS selector.
-    final jsTags = _jsTagPattern.allMatches(ruleStr).toList();
+    final jsTags = _jsTagPattern.allMatches(maskedRule).toList();
     if (jsTags.isNotEmpty) {
       var start = 0;
       for (final match in jsTags) {
         final before = ruleStr.substring(start, match.start).trim();
-        if (before.isNotEmpty) rules.addAll(_splitSourceRule(before));
+        final declarationOnly = maskedRule
+            .substring(start, match.start)
+            .trim()
+            .isEmpty;
+        if (before.isNotEmpty && !declarationOnly) {
+          rules.addAll(_splitSourceRule(before));
+        }
         rules.add(
-          _sourceRule(rule: match.group(1) ?? '', mode: AnalyzeMode.js),
+          _sourceRule(
+            rule:
+                '${declarationOnly ? before : ''}${ruleStr.substring(match.start + 4, match.end - 5)}',
+            mode: AnalyzeMode.js,
+          ),
         );
         start = match.end;
       }
@@ -1787,14 +1891,17 @@ class AnalyzeRule {
     // 处理多行规则：JSONPath + @js: 代码
     // 例如: $.serialID\n@js:...
     // 需要分割成两个规则：JSONPath 提取值，JS 处理值
-    if (RegExp(r'\n@?js:', caseSensitive: false).hasMatch(ruleStr)) {
-      final lines = ruleStr.split('\n');
-      final jsonPathPart = lines[0].trim();
-      final jsPart = lines.sublist(1).join('\n').trim();
+    final multilineJs = RegExp(
+      r'\n@?js:',
+      caseSensitive: false,
+    ).firstMatch(maskedRule);
+    if (multilineJs != null) {
+      final jsonPathPart = ruleStr.substring(0, multilineJs.start).trim();
+      final jsPart = ruleStr.substring(multilineJs.start).trim();
 
       if (jsonPathPart.isNotEmpty) {
         // 添加 JSONPath 规则
-        final jsonMode = _detectMode(jsonPathPart);
+        final jsonMode = _detectMode(_maskPutRules(jsonPathPart).trim());
         rules.add(
           _sourceRule(rule: _stripModePrefix(jsonPathPart), mode: jsonMode),
         );
@@ -1813,7 +1920,7 @@ class AnalyzeRule {
 
     // 处理 ## 替换规则：rule##regex##replacement 或 ##regex##replacement###
     // 注意：如果是模板语法 {{...}}，不应该在这里分割 ##
-    final inlineJsIndex = _inlineJsIndex(ruleStr);
+    final inlineJsIndex = _inlineJsIndex(maskedRule);
     if (inlineJsIndex > 0) {
       final selectorPart = ruleStr.substring(0, inlineJsIndex).trim();
       final jsPart = ruleStr.substring(inlineJsIndex).trim();
@@ -1821,7 +1928,7 @@ class AnalyzeRule {
         rules.add(
           _sourceRule(
             rule: _stripModePrefix(selectorPart),
-            mode: _detectMode(selectorPart),
+            mode: _detectMode(_maskPutRules(selectorPart).trim()),
           ),
         );
       }
@@ -1841,10 +1948,10 @@ class AnalyzeRule {
 
     // 检查是否包含模板语法 {{...}}，支持规则中任意位置的模板
     // 例如: "☁️ 更新时间：\n\n{{@@.block_txt2@tag.p.6@text##更新时间：}}"
-    if (ruleStr.contains('{{')) {
+    if (maskedRule.contains('{{')) {
       // 检查是否包含模板
       final templatePattern = RegExp(r'\{\{.*?\}\}', dotAll: true);
-      final matches = templatePattern.allMatches(ruleStr).toList();
+      final matches = templatePattern.allMatches(maskedRule).toList();
 
       if (matches.isNotEmpty) {
         // 包含模板，整体作为一个规则，不分割 ##
@@ -1855,20 +1962,20 @@ class AnalyzeRule {
       }
     }
 
-    if (ruleStr.contains('##')) {
+    if (maskedRule.contains('##')) {
       // 检查是否为 OnlyOne 模式（以 ### 结尾）
-      if (ruleStr.endsWith('###')) {
+      if (maskedRule.endsWith('###')) {
         isOnlyOne = true;
         // 去掉末尾的 ###
         final withoutTrailing = ruleStr.substring(0, ruleStr.length - 3);
-        final parts = withoutTrailing.split('##');
+        final parts = _splitPutProtectedSuffix(withoutTrailing);
         if (parts.length >= 2) {
           cleanRule = parts[0]; // 可能为空（OnlyOne 模式下通常为空）
           replaceRegex = parts[1];
           replacement = parts.length >= 3 ? parts[2] : '';
         }
       } else {
-        final parts = ruleStr.split('##');
+        final parts = _splitPutProtectedSuffix(ruleStr);
         if (parts.length >= 2) {
           cleanRule = parts[0];
           replaceRegex = parts[1];
@@ -1877,7 +1984,7 @@ class AnalyzeRule {
       }
     }
 
-    final mode = _detectMode(cleanRule);
+    final mode = _detectMode(_maskPutRules(cleanRule).trim());
     final finalRule = _stripModePrefix(cleanRule);
 
     rules.add(
@@ -1906,6 +2013,17 @@ class AnalyzeRule {
       return index;
     }
     return -1;
+  }
+
+  List<String> _splitPutProtectedSuffix(String rule) {
+    final parts = <String>[];
+    var start = 0;
+    for (final match in RegExp('##').allMatches(_maskPutRules(rule))) {
+      parts.add(rule.substring(start, match.start));
+      start = match.end;
+    }
+    parts.add(rule.substring(start));
+    return parts;
   }
 
   AnalyzeMode _detectMode(String rule) {
@@ -1938,7 +2056,7 @@ class AnalyzeRule {
   }
 
   bool _isWholeJsRule(String rule) {
-    final trimmed = rule.trimLeft();
+    final trimmed = _maskPutRules(rule).trimLeft();
     final lowerRule = trimmed.toLowerCase();
     return lowerRule.startsWith('@js:') ||
         lowerRule.startsWith('js:') ||

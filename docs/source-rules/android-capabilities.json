@@ -7,16 +7,14 @@
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.128+224",
+      "version": "1.0.129+225",
       "date": "2026-11-23",
       "affectedIds": [
-        "PARSE-009",
-        "PARSE-015",
-        "PARSE-016"
+        "PARSE-023"
       ],
-      "scope": "模板/whole@get阶段类型、文本列表与元素列表末端边界、JS引擎完成值及单次执行；PARSE-023仅新增诊断记录。",
-      "targetedValidation": "最终夹具修前6通过/21失败；修后9文件184项通过。初期@put内嵌模板/JS暴露独立分段缺陷，已记录后续；正式本轮变量消费者使用CSS取值。",
-      "fullSuite": "严格lib与改动测试分析0问题；完整flutter test 2109通过/22跳过/0失败。隔离Release及正常pre-push推送终态见WORK_LOG与build/task-tmp/rule-types-224-20261123/。"
+      "scope": "标准JSON @put参数边界、阶段/备选求值与JS文本隔离，搜索/发现/下载实际消费；不扩宽松JSON/持久scope/RSS。",
+      "targetedValidation": "修正的49项核心夹具在3db509a修前9通过/40失败；修后9文件217项通过。新增JS注释/正则护栏及版本检查在绿测中覆盖。",
+      "fullSuite": "严格lib与改动测试分析0问题。最终全量由正常pre-push承担，隔离Release与Git终态见WORK_LOG及build/task-tmp/put-boundary-225-20261123/，不以专项预报未执行检查。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -216,6 +214,18 @@
         "scope": "getStringList的Dart/JS URL末端收尾、文件下载统一消费，以及搜索/发现/目录/正文生产请求回归；PARSE-009新增隐式返回边界记录，未改实现。",
         "targetedValidation": "8文件137项通过；正式修前2通过/9失败。初次测试夹具遗漏BookChapter必填baseUrl已修正，不计产品失败；追加隐式JS表达式边界另批处理。",
         "fullSuite": "严格dart analyze lib --fatal-infos为0 issue；flutter test完整2085通过/22跳过/0失败。隔离Release与普通pre-push推送终态见本轮WORK_LOG及build/task-tmp/url-list-223-20261123/。"
+      },
+      {
+        "version": "1.0.128+224",
+        "date": "2026-11-23",
+        "affectedIds": [
+          "PARSE-009",
+          "PARSE-015",
+          "PARSE-016"
+        ],
+        "scope": "模板/whole@get阶段类型、文本列表与元素列表末端边界、JS引擎完成值及单次执行；PARSE-023仅新增诊断记录。",
+        "targetedValidation": "最终夹具修前6通过/21失败；修后9文件184项通过。初期@put内嵌模板/JS暴露独立分段缺陷，已记录后续；正式本轮变量消费者使用CSS取值。",
+        "fullSuite": "严格lib与改动测试分析0问题；完整flutter test 2109通过/22跳过/0失败。隔离Release及正常pre-push推送终态见WORK_LOG与build/task-tmp/rule-types-224-20261123/。"
       }
     ]
   },
@@ -733,7 +743,7 @@
       "status": "partial",
       "gap": "JS、模板与whole@get保留阶段原值，最终String按换行拆分，实际数组的项内换行保留，替换后再收尾并接既有URL补全/剔空/去重。文件下载的模板/变量/回调规则均经回环HTTP验证；复杂嵌套语法与其他RSS入口未逐项验证。",
       "priority": "P1",
-      "plan": "本轮类型缺口已闭合；@put嵌套模板/JS分段缺陷另列PARSE-023，其他消费者由具体样本补证。",
+      "plan": "224闭合阶段类型，225闭合PARSE-023标准JSON内模板/JS分段；其余RSS/混合语法消费者按具体样本补证。",
       "module": "parser",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -1060,16 +1070,20 @@
       ],
       "consumer": "AnalyzeRule.getString/getStringList/getElement/getElements → BookList/BookInfo/BookChapterList/BookContent/RSS规则消费者",
       "windows": [
-        "lib/analyzer/analyze_rule.dart:1298",
-        "lib/analyzer/analyze_rule.dart:1304"
+        "lib/analyzer/analyze_rule.dart:1616",
+        "lib/analyzer/analyze_rule.dart:1626",
+        "lib/analyzer/analyze_rule.dart:1686",
+        "lib/analyzer/analyze_rule.dart:1699"
       ],
       "tests": [
-        "test/analyzer/analyze_rule_test.dart:243"
+        "test/analyzer/put_rule_boundary_test.dart:9",
+        "test/model/url_list_consumer_test.dart:194",
+        "test/model/url_list_consumer_test.dart:256"
       ],
       "status": "partial",
-      "gap": "标准JSON与提前求值有测试；Windowsjson.decode拒绝宽松JSON，@put写_variables而非持久scope桥。",
+      "gap": "标准JSON完整边界已保护：字符串内模板/JS/对象花括号、转义、替换/组合符不被外层拆分；声明在所属阶段求值，备选按需执行，缓存只保留规则不保留结果，直接接JS保留输入，typed正则入口保留捕获组。JS字符串/注释/正则不是声明，无效或未闭合JSON不执行其内部程序。搜索/发现/下载生产入口已验证。仍拒绝宽松JSON，@put写_variables而非完整持久scope，复杂混合语法/其它RSS入口未全覆盖。",
       "priority": "P1",
-      "plan": "先独立复现并修复标准JSON值内模板/JS被提前分段，再安排宽松JSON/持久scope；不据正常CSS变量消费者通过宣称嵌套语法已完成。",
+      "plan": "224发现的标准JSON分段缺陷已由225修复；保持partial，宽松JSON和持久scope需真实样本再独立评估。下批优先传统RSS jsLib/source上下文。",
       "module": "parser",
       "baselineStatus": "partial",
       "followupFindings": [
@@ -1080,9 +1094,35 @@
             "lib/analyzer/analyze_rule.dart:1605",
             "lib/analyzer/analyze_rule.dart:1897"
           ],
-          "evidence": "build/task-tmp/rule-types-224-20261123/red.log和targeted.log；最终CSS变量消费者见url_list_consumer_test.dart"
+          "evidence": "build/task-tmp/rule-types-224-20261123/red.log和targeted.log；最终CSS变量消费者见url_list_consumer_test.dart",
+          "resolvedIn": "1.0.129+225",
+          "resolution": "完整JSON对象边界扫描与外层标记保护，标准JSON内模板/@js/<js>已通过实际消费者。"
         }
-      ]
+      ],
+      "baselineEvidence": {
+        "windows": [
+          "lib/analyzer/analyze_rule.dart:1298",
+          "lib/analyzer/analyze_rule.dart:1304"
+        ],
+        "tests": [
+          "test/analyzer/analyze_rule_test.dart:243"
+        ],
+        "gap": "标准JSON与提前求值有测试；Windowsjson.decode拒绝宽松JSON，@put写_variables而非持久scope桥。",
+        "plan": "先独立复现并修复标准JSON值内模板/JS被提前分段，再安排宽松JSON/持久scope；不据正常CSS变量消费者通过宣称嵌套语法已完成。"
+      },
+      "currentEvidence": {
+        "version": "1.0.129+225",
+        "references": [
+          "lib/analyzer/analyze_rule.dart:1616",
+          "lib/analyzer/analyze_rule.dart:1626",
+          "lib/analyzer/analyze_rule.dart:1686",
+          "lib/analyzer/analyze_rule.dart:1699",
+          "test/analyzer/put_rule_boundary_test.dart:9",
+          "test/model/url_list_consumer_test.dart:194",
+          "test/model/url_list_consumer_test.dart:256"
+        ],
+        "result": "经修正的49项核心夹具对3db509a解析器9通过/40失败；修后含追加JS注释/正则与版本检查的9文件217项通过。真实QuickJS、本机HTTP搜索/发现/下载验证；固定jingshiro@ae1c1622 AnalyzeRule.kt:445-475只复用阶段求值语义，完整JSON边界为Windows修复，不宣称宽松GSON等价。"
+      }
     },
     {
       "id": "PARSE-024",

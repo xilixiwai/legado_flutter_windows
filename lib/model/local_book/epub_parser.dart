@@ -721,7 +721,14 @@ class EpubParser extends BookFileParser {
         _EpubChapter(
           title: current.title,
           content: content,
-          isVolume: current.isVolume,
+          isVolume:
+              current.isVolume &&
+              !_hasReadableTocContent(
+                package.archive,
+                current.title,
+                _planTocRanges(spinePaths, current, next),
+                documents,
+              ),
           level: current.level,
           parentId: current.parentId,
         ),
@@ -775,6 +782,118 @@ class EpubParser extends BookFileParser {
     }
     return ranges;
   }
+
+  /// A parent TOC is navigation-only only when its own ranges contain no
+  /// visible content beyond its label. Probe structural parents before the
+  /// worker snapshots plans, without converting all their text or images.
+  /// The original range, DOM/CSS and conversion visibility rules stay shared.
+  bool _hasReadableTocContent(
+    Archive archive,
+    String title,
+    List<_ChapterRange> ranges,
+    _EpubDocuments documents,
+  ) {
+    final unescape = HtmlUnescape();
+    final whitespace = RegExp(r'[\s\u00a0]');
+    final label = unescape.convert(title).replaceAll(whitespace, '');
+    var matched = 0;
+
+    bool hasBodyText(String text) {
+      // Match at most the TOC label. Stop at the first different/additional
+      // character instead of collecting a parent's potentially huge body.
+      final visible = unescape.convert(text);
+      for (var i = 0; i < visible.length; i++) {
+        if (whitespace.hasMatch(visible[i])) continue;
+        if (matched == label.length ||
+            visible.codeUnitAt(i) != label.codeUnitAt(matched)) {
+          return true;
+        }
+        matched++;
+      }
+      return false;
+    }
+
+    for (final range in ranges) {
+      try {
+        final xhtml = _readArchiveText(archive, range.path);
+        if (xhtml == null) continue;
+        final context = documents.contextFor(range.path, xhtml);
+        final active = context.range(
+          startId: range.startId,
+          endId: range.endId,
+        );
+        final styles = documents.stylesFor(context);
+
+        bool visit(dom.Node node, bool inHeading, bool superscript) {
+          if (!active.intersects(node)) return false;
+          if (node is dom.Text) return hasBodyText(node.text);
+          if (node is! dom.Element) return false;
+          final tag = node.localName?.toLowerCase() ?? '';
+          final heading = RegExp(r'^h[1-6]$').hasMatch(tag);
+          final style = styles.computedStyleFor(node);
+          if (_skipContentElement(node, style, inHeading || heading)) {
+            return false;
+          }
+          if (tag == 'img' || tag == 'image') {
+            if (superscript) {
+              final alt = node.attributes['alt']?.trim() ?? '';
+              return hasBodyText(alt.isEmpty ? '注' : alt);
+            }
+            final source =
+                node.attributes['src'] ??
+                node.attributes['xlink:href'] ??
+                node.attributes['href'];
+            if (source == null || source.trim().isEmpty) return false;
+            final path = _resolveArchivePath(range.path, source);
+            // The whole parser extracts these raster formats. Existence is
+            // enough here: conversion retains its existing decode fallback.
+            return !path.startsWith('../') &&
+                const {
+                  '.jpg',
+                  '.jpeg',
+                  '.png',
+                  '.gif',
+                  '.webp',
+                  '.bmp',
+                }.contains(p.posix.extension(path).toLowerCase()) &&
+                archive.findFile(path)?.isFile == true;
+          }
+          final raised = superscript || tag == 'sup' || _isEpubNoteref(node);
+          return node.nodes.any(
+            (child) => visit(child, inHeading || heading, raised),
+          );
+        }
+
+        if (context.document.body case final body?) {
+          if (visit(body, false, false)) return true;
+        }
+      } finally {
+        final entry = archive.findFile(range.path);
+        if (entry != null) releaseEpubEntryCache(entry);
+      }
+    }
+    // A shorter, different heading is also readable content; only empty text
+    // or the complete parent label may remain a navigation-only volume.
+    return matched > 0 && matched != label.length;
+  }
+
+  bool _skipContentElement(
+    dom.Element node,
+    EpubComputedStyle style,
+    bool inHeading,
+  ) =>
+      const {
+        'script',
+        'style',
+        'noscript',
+        'template',
+        'rp',
+      }.contains(node.localName?.toLowerCase()) ||
+      node.attributes.containsKey('hidden') ||
+      (style.isHidden && inHeading) ||
+      RegExp(
+        r'display\s*:\s*none',
+      ).hasMatch(node.attributes['style']?.toLowerCase() ?? '');
 
   String _extractTocContent(
     Archive archive,
@@ -1121,19 +1240,11 @@ class EpubParser extends BookFileParser {
           final tag = node.localName?.toLowerCase() ?? '';
           final titleMatch = RegExp(r'^h([1-6])$').firstMatch(tag);
           final style = documentStyles.computedStyleFor(node);
-          if (const {
-                'script',
-                'style',
-                'noscript',
-                'template',
-                'rp',
-              }.contains(tag) ||
-              node.attributes.containsKey('hidden') ||
-              (style.isHidden &&
-                  (activeHeading != null || titleMatch != null)) ||
-              RegExp(
-                r'display\s*:\s*none',
-              ).hasMatch(node.attributes['style']?.toLowerCase() ?? '')) {
+          if (_skipContentElement(
+            node,
+            style,
+            activeHeading != null || titleMatch != null,
+          )) {
             return;
           }
           if (tag == 'img' || tag == 'image') {
@@ -2005,7 +2116,7 @@ class EpubParseSession {
     await _package.input.close();
   }
 
-  /// 打开会话并建立章节计划（标题与结构，不含正文转换）。
+  /// 打开会话并建立章节计划（标题、结构及父项可读性，不含正文转换）。
   ///
   /// 没有 TOC 的书返回 null，调用方沿用旧整体解析；ZIP/OPF 损坏抛出与
   /// 旧 parse 相同的异常。
@@ -2061,13 +2172,21 @@ class EpubParseSession {
       for (var i = 0; i < tocEntries.length; i++) {
         final current = tocEntries[i];
         final next = i + 1 < tocEntries.length ? tocEntries[i + 1] : null;
+        final ranges = parser._planTocRanges(spinePaths, current, next);
         session._planned.add(
           _PlannedChapter(
             title: current.title,
-            isVolume: current.isVolume,
+            isVolume:
+                current.isVolume &&
+                !parser._hasReadableTocContent(
+                  package.archive,
+                  current.title,
+                  ranges,
+                  documents,
+                ),
             level: current.level,
             parentId: current.parentId,
-            ranges: parser._planTocRanges(spinePaths, current, next),
+            ranges: ranges,
           ),
         );
       }

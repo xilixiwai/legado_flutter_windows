@@ -252,7 +252,7 @@ void main() {
   });
 
   group('xml 契约：目录结构', () {
-    test('NCX 的 navPoint 嵌套还原成卷/章层级', () async {
+    test('NCX 的 navPoint 保留父子层级且带正文父项可读', () async {
       // 嵌套判定靠 `children.whereType<XmlElement>()` 只取直接子元素。
       // 若升级后它变成取全部后代，层级会整体错位。
       final archive = Archive()
@@ -313,12 +313,14 @@ void main() {
       expect(titles, contains('第二章'));
 
       final volume = result.chapters.firstWhere((c) => c.title == '第一卷');
-      expect(volume.isVolume, isTrue, reason: '有子 navPoint 的应判为卷');
+      expect(volume.isVolume, isFalse, reason: '卷首语是可读正文，不能因含子目录被跳过');
+      expect(volume.level, 0);
+      expect(volume.parentId, isNull);
 
       final chapter = result.chapters.firstWhere((c) => c.title == '第一章');
       expect(chapter.isVolume, isFalse);
       expect(chapter.level, greaterThan(volume.level));
-      expect(chapter.parentId, isNotNull, reason: '子章节该挂在卷下');
+      expect(chapter.parentId, 'epub-toc-0', reason: '可读父项仍保留子章节身份');
     });
 
     test('NCX 里指向同一 path#fragment 的条目会被去重', () async {

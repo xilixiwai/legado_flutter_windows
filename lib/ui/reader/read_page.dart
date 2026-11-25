@@ -48,6 +48,7 @@ import '../../providers/bookshelf_provider.dart';
 import '../../providers/replace_rule_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../model/chapter_preloader.dart';
+import '../../model/progress_write_queue.dart';
 import '../../model/book_content.dart';
 import '../../model/web_service_reader_service.dart';
 import '../../loader/web_view_loader.dart';
@@ -347,6 +348,8 @@ class _ReadPageState extends State<ReadPage> {
   List<TextPage> _pages = [];
   // 目录里的章节字数，见 chapter_word_count_controller.dart
   late final ChapterWordCountController _wordCounts;
+  Future<void>? _wordCountPreload;
+  int _wordCountPreloadGeneration = 0;
 
   /// 获取有效章节数量（在线书源优先）
   int get _chapterCount => _onlineChapters?.length ?? _chapters.length;
@@ -544,6 +547,7 @@ class _ReadPageState extends State<ReadPage> {
   bool _isProcessingRules = false;
   // 仅供目录数量行显示；编码切换沿用原有扫描和保存流程。
   bool _isEncodingTocScanning = false;
+  bool _encodingCommitInFlight = false;
   String _processingMessage = '';
 
   @override
@@ -761,7 +765,8 @@ class _ReadPageState extends State<ReadPage> {
   /// 同步保存进度（用于 dispose 中，确保保存完成）
   void _saveProgressSync() {
     try {
-      if (_pages.isEmpty) return;
+      // COMMIT完成前仍是旧页；不能让退出队列在新目录之后回写旧坐标。
+      if (_encodingCommitInFlight || _pages.isEmpty) return;
       _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
 
       // 获取章节标题
@@ -2276,20 +2281,34 @@ class _ReadPageState extends State<ReadPage> {
   ///
   /// 不 await：它是后台任务，逐批让出 UI 线程，见 ChapterWordCountController。
   void _startWordCountPreload() {
-    CloseDiagnostics.observe(
-      'word_count_preload',
-      _wordCounts.preload(
+    // 串行结束上一轮；编码提交前可取消并等待，避免旧字数在失效后回写。
+    final previous = _wordCountPreload;
+    final generation = ++_wordCountPreloadGeneration;
+    _wordCounts.cancelPreload();
+    final directory = _chapters;
+    final charset = _currentCharset;
+    final preload = () async {
+      await previous;
+      if (!mounted ||
+          generation != _wordCountPreloadGeneration ||
+          !identical(_chapters, directory) ||
+          _currentCharset != charset) {
+        return;
+      }
+      await _wordCounts.preload(
         bookUrl: widget.book.bookUrl,
-        chapters: _chapters,
+        chapters: directory,
         cacheDao: _cacheDao,
         readContent: (chapter) => _readerService.readChapterContent(
           widget.book,
           chapter,
-          encoding: _encodingFromCharset(_currentCharset),
+          encoding: _encodingFromCharset(charset),
           silent: true,
         ),
-      ),
-    );
+      );
+    }();
+    _wordCountPreload = preload;
+    CloseDiagnostics.observe('word_count_preload', preload);
   }
 
   /// 去掉内容开头与章节标题重复的部分
@@ -2924,7 +2943,7 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 保存当前页码到会话记录和数据库（串行化，避免并发写入竞态）
   Future<void> _saveCurrentPosition() async {
-    if (_pages.isEmpty) return;
+    if (_isEncodingTocScanning || _pages.isEmpty) return;
     _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
     final startOffset = _currentPageStartOffset();
     if (startOffset != null) {
@@ -4357,6 +4376,7 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 朗读从当前页到本章末尾
   void _startTts() {
+    if (_isEncodingTocScanning) return;
     LogHelper.info(
       '[Reader][TTS] start button pressed: chapter=$_currentChapterIndex, page=$_currentPageIndex, pages=${_pages.length}',
     );
@@ -4367,6 +4387,9 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   Future<void> _startTtsSafely() async {
+    if (!mounted || _isEncodingTocScanning) return;
+    final directory = _chapters;
+    final charset = _currentCharset;
     LogHelper.info('[Reader][TTS] start task entered');
     if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) {
       LogHelper.warning(
@@ -4408,6 +4431,12 @@ class _ReadPageState extends State<ReadPage> {
         LogHelper.info(
           '[Reader][TTS] voices loaded: count=${_ttsProvider.availableVoices.length}',
         );
+      }
+      if (!mounted ||
+          _isEncodingTocScanning ||
+          !identical(_chapters, directory) ||
+          _currentCharset != charset) {
+        return;
       }
       LogHelper.info('[Reader][TTS] before speakText');
       await _ttsProvider.speakText(text);
@@ -4727,6 +4756,161 @@ class _ReadPageState extends State<ReadPage> {
     _epubInlineImages.clear();
   }
 
+  Future<void> _switchTxtEncoding(String newCharset) async {
+    if (_isEncodingTocScanning ||
+        _isProcessingRules ||
+        (_needsBackgroundScan && !_backgroundScanCompleted)) {
+      return;
+    }
+    if (_ttsProvider.isPlaying ||
+        _ttsProvider.isPaused ||
+        _ttsProvider.isPreparing) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先停止朗读再切换编码')));
+      return;
+    }
+    final oldChapters = _chapters;
+    final oldCharset = _currentCharset;
+    final oldIndex = _currentChapterIndex;
+    final oldPage = _currentPageIndex;
+    final bookmarkProvider = context.read<BookmarkProvider>();
+    bool isActive() =>
+        mounted &&
+        identical(_chapters, oldChapters) &&
+        _currentCharset == oldCharset &&
+        _currentChapterIndex == oldIndex &&
+        _currentPageIndex == oldPage;
+    var committed = false;
+    var cancelledWordCount = false;
+    setState(() {
+      _isLoading = true;
+      _isEncodingTocScanning = true;
+      _loadingMessage = '正在重新扫描章节...';
+    });
+    try {
+      final file = File(
+        widget.book.bookUrl.replaceFirst(AppConstants.localScheme, ''),
+      );
+      final beforeScan = await file.stat();
+      if (beforeScan.type != FileSystemEntityType.file ||
+          beforeScan.size == 0) {
+        throw StateError('TXT文件不存在或为空');
+      }
+      final ruleDao = BookTocRuleDao(_db);
+      await ruleDao.ensureBuiltinRulesUpToDate(widget.book.bookUrl);
+      final rules = await ruleDao.getEnabledRulesForBook(widget.book.bookUrl);
+      final patterns = rules
+          .map((r) => r.rule ?? '')
+          .where((s) => s.isNotEmpty)
+          .toList();
+      final args = [widget.book.bookUrl, patterns, newCharset];
+      final freshChapters = widget.useIsolate
+          ? await compute(_fullScanInIsolate, args)
+          : await _fullScanInIsolate(args);
+      if (!isActive()) return;
+      final afterScan = await file.stat();
+      if (afterScan.type != FileSystemEntityType.file ||
+          afterScan.size != beforeScan.size ||
+          afterScan.modified != beforeScan.modified) {
+        throw StateError('扫描期间文件已变化，请重试');
+      }
+      if (!freshChapters.any((c) => !c.isVolume && c.endByte > c.startByte)) {
+        throw StateError('新目录没有可读内容');
+      }
+
+      // 等待旧字数写入和既有进度队列结束，再进入原子提交。
+      cancelledWordCount = true;
+      _wordCountPreloadGeneration++;
+      _wordCounts.cancelPreload();
+      await _wordCountPreload;
+      await _pendingSave;
+      await ProgressWriteQueue.flush();
+      if (!isActive()) return;
+      _encodingCommitInFlight = true;
+      final relocated = await _readerService.saveChaptersAndCharsetToDb(
+        widget.book.bookUrl,
+        freshChapters,
+        charset: newCharset,
+        currentChapterIndex: oldIndex,
+        isActive: isActive,
+      );
+      committed = true;
+      if (mounted) {
+        // SQL提交后立即发布同一目录和页0，退出保存也只会写新坐标。
+        setState(() {
+          _currentCharset = newCharset.isEmpty ? null : newCharset;
+          // 旧读任务可能仍在释放IO；新会话不再共享其自动检测状态。
+          _readerService = LocalBookReaderService(_db);
+          _chapters = freshChapters;
+          _currentChapterIndex = relocated;
+          _currentPageIndex = 0;
+          _pages = [];
+          _currentContent = '';
+          _chapterLoadGeneration++;
+          _chapterStartOffsets
+            ..clear()
+            ..[relocated] = 0;
+          _chapterPagePositions
+            ..clear()
+            ..[relocated] = 0;
+          _boundaryPreviewPages.clear();
+          _boundaryPreviewTasks.clear();
+          _boundaryPreviewGeneration++;
+          _bookmarkCtl.takeJumpTarget(oldIndex);
+          _searchSession = null;
+          _currentSearchKeyword = '';
+          _navSearchKeyword = '';
+          _showNavigationPanel = false;
+          _searchHighlightVersion++;
+          _needsBackgroundScan = false;
+          _backgroundScanCompleted = true;
+          _quickScanStartByte = 0;
+        });
+      }
+      // JSON与SQL不是同一事务；即使COMMIT尾部关闭也要移除旧临时坐标。
+      await _bookshelfProvider.tempProgress.clear(widget.book.bookUrl);
+      await _bookshelfProvider.tempProgress.persistNow();
+      if (!mounted) return;
+      // DB失效已在事务内完成；此处只清内存，不再吞SQL失败。
+      await _wordCounts.clear(bookUrl: widget.book.bookUrl);
+      await _bookshelfProvider.refreshBooks();
+      if (!mounted) return;
+      await bookmarkProvider.loadBookmarksByBookUrl(widget.book.bookUrl);
+      if (!mounted) return;
+      _bookmarkCtl.replaceAll(List.of(bookmarkProvider.bookmarks));
+      await _loadChapterContent();
+      if (mounted) _startWordCountPreload();
+    } catch (e) {
+      LogHelper.error(
+        committed ? '[Reader] 编码已保存，刷新失败' : '[Reader] 编码切换失败',
+        error: e,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              committed ? '编码已保存，刷新失败，请重新打开书籍：$e' : '编码切换失败，已保留原状态：$e',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _encodingCommitInFlight = false;
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isEncodingTocScanning = false;
+        });
+        if (!committed &&
+            cancelledWordCount &&
+            identical(_chapters, oldChapters)) {
+          _startWordCountPreload();
+        }
+      }
+    }
+  }
+
   void _showEncodingSelector() {
     const encodings = [
       'UTF-8',
@@ -4760,96 +4944,7 @@ class _ReadPageState extends State<ReadPage> {
                     : null,
                 onTap: () async {
                   Navigator.pop(ctx);
-                  final db = context.read<AppDatabase>();
-                  final bookDao = BookDao(db);
-                  final chapterDao = BookChapterDao(db);
-                  final newCharset = enc == '自动检测' ? '' : enc;
-                  await bookDao.updateBookCharset(
-                    widget.book.bookUrl,
-                    newCharset,
-                  );
-                  if (mounted) {
-                    setState(() {
-                      _currentCharset = newCharset.isEmpty ? null : newCharset;
-                      _isLoading = true;
-                      _loadingMessage = '正在重新扫描章节...';
-                    });
-                  }
-                  // 保留旧目录用于重定位（内存里的目录与 DB 一致）
-                  final oldChapters = List<ChapterInfo>.of(_chapters);
-                  await chapterDao.deleteChaptersByBookUrl(widget.book.bookUrl);
-                  _readerService.detectedEncoding = null;
-                  final ruleDao = BookTocRuleDao(db);
-                  await ruleDao.ensureBuiltinRulesUpToDate(widget.book.bookUrl);
-                  final bookRules = await ruleDao.getEnabledRulesForBook(
-                    widget.book.bookUrl,
-                  );
-                  final extraPatterns = bookRules
-                      .map((r) => r.rule ?? '')
-                      .where((s) => s.isNotEmpty)
-                      .toList();
-                  final freshArgs = [
-                    widget.book.bookUrl,
-                    extraPatterns,
-                    newCharset,
-                  ];
-                  List<ChapterInfo> freshChapters;
-                  if (mounted) {
-                    setState(() => _isEncodingTocScanning = true);
-                  }
-                  try {
-                    if (widget.useIsolate) {
-                      freshChapters = await compute(
-                        _fullScanInIsolate,
-                        freshArgs,
-                      );
-                    } else {
-                      freshChapters = await _fullScanInIsolate(freshArgs);
-                    }
-                  } finally {
-                    if (mounted) {
-                      setState(() => _isEncodingTocScanning = false);
-                    }
-                  }
-                  if (freshChapters.isNotEmpty && mounted) {
-                    await _readerService.saveChaptersToDb(
-                      widget.book.bookUrl,
-                      freshChapters,
-                    );
-
-                    // 取消正在进行的字数预加载
-                    CloseDiagnostics.event('word_count_cancel_requested');
-                    _wordCounts.cancelPreload();
-
-                    // 清空字数缓存（编码切换导致章节重编）
-                    _wordCounts.clear(
-                      bookUrl: widget.book.bookUrl,
-                      cacheDao: _cacheDao,
-                    );
-                    LogHelper.debug('[Reader] 编码切换已清空字数缓存');
-
-                    setState(() {
-                      _chapters = freshChapters;
-                      // 与 _backgroundScanChapters 一致：按旧章节的
-                      // startByte 在新目录中重定位，避免编码切换后跳回第 0 章
-                      final oldChapter =
-                          _currentChapterIndex < oldChapters.length &&
-                              _currentChapterIndex >= 0
-                          ? oldChapters[_currentChapterIndex]
-                          : null;
-                      final relocated = oldChapter != null
-                          ? freshChapters.indexWhere(
-                              (c) => c.startByte == oldChapter.startByte,
-                            )
-                          : -1;
-                      _currentChapterIndex =
-                          relocated >= 0 ? relocated : 0;
-                    });
-                    await _loadChapterContent();
-
-                    // 启动新的字数预加载（preload 内部会重置取消状态）
-                    _startWordCountPreload();
-                  }
+                  await _switchTxtEncoding(enc == '自动检测' ? '' : enc);
                 },
               ),
             ),

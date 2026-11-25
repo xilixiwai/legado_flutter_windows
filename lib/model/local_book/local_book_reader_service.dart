@@ -261,6 +261,79 @@ class LocalBookReaderService {
     await _saveChapters(bookUrl, chapters);
   }
 
+  /// 候选扫描完成后才提交编码、目录、保守进度与字数失效。
+  /// 跨编码的章内坐标尚不能安全换算，有书签时保留完整旧状态。
+  Future<int> saveChaptersAndCharsetToDb(
+    String bookUrl,
+    List<ChapterInfo> chapters, {
+    required String? charset,
+    required int currentChapterIndex,
+    required bool Function() isActive,
+  }) async {
+    final firstReadable = chapters.indexWhere((c) => !c.isVolume);
+    if (firstReadable < 0) throw StateError('新目录没有可读章节');
+
+    return _db.transaction(() async {
+      void checkActive() {
+        if (!isActive()) throw StateError('阅读会话已失效，保留原编码和目录');
+      }
+
+      checkActive();
+      final book = await (_db.select(
+        _db.books,
+      )..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
+      if (book == null) throw StateError('书籍已不存在');
+      if ((book.charset ?? '') != (charset ?? '')) {
+        final marks = await (_db.select(
+          _db.bookmarks,
+        )..where((t) => t.bookUrl.equals(bookUrl))).get();
+        if (marks.isNotEmpty) {
+          throw StateError('本书已有书签，暂不支持安全迁移跨编码位置，已保留原编码和目录');
+        }
+      }
+      final oldChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
+      final old = oldChapters.where((c) => c.index == currentChapterIndex);
+      var relocated = firstReadable;
+      if (old.length == 1 && !old.single.isVolume && old.single.start != null) {
+        final matches = [
+          for (var i = 0; i < chapters.length; i++)
+            if (!chapters[i].isVolume &&
+                chapters[i].startByte == old.single.start)
+              i,
+        ];
+        if (matches.length == 1) relocated = matches.single;
+      }
+
+      await _saveChapters(bookUrl, chapters);
+      await (_db.update(
+        _db.books,
+      )..where((t) => t.bookUrl.equals(bookUrl))).write(
+        BooksCompanion(
+          charset: Value(charset),
+          durChapterIndex: Value(relocated),
+          durChapterPos: const Value(0),
+          durChapterTitle: Value(chapters[relocated].title),
+          durChapterTime: Value(DateTime.now().millisecondsSinceEpoch),
+        ),
+      );
+
+      // 字面前缀与整数后缀匹配控制器实际读取的保留键；URL中的%/_
+      // 不作为SQL通配符。历史无metadata的缓存也必须一起失效。
+      final prefix = 'wordcount_${bookUrl}_';
+      final caches = await _db.select(_db.caches).get();
+      for (final cache in caches) {
+        if (cache.key.startsWith(prefix) &&
+            int.tryParse(cache.key.substring(prefix.length)) != null) {
+          await (_db.delete(
+            _db.caches,
+          )..where((t) => t.key.equals(cache.key))).go();
+        }
+      }
+      checkActive();
+      return relocated;
+    });
+  }
+
   /// 从 EPUB 缓存文件读取章节内容
   Future<String> _readEpubChapter(
     Book book,

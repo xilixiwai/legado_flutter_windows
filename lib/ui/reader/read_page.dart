@@ -4812,7 +4812,8 @@ class _ReadPageState extends State<ReadPage> {
       final afterScan = await file.stat();
       if (afterScan.type != FileSystemEntityType.file ||
           afterScan.size != beforeScan.size ||
-          afterScan.modified != beforeScan.modified) {
+          afterScan.modified != beforeScan.modified ||
+          afterScan.changed != beforeScan.changed) {
         throw StateError('扫描期间文件已变化，请重试');
       }
       if (!freshChapters.any((c) => !c.isVolume && c.endByte > c.startByte)) {
@@ -4834,6 +4835,7 @@ class _ReadPageState extends State<ReadPage> {
         charset: newCharset,
         currentChapterIndex: oldIndex,
         isActive: isActive,
+        scannedFileStat: beforeScan,
       );
       committed = true;
       if (mounted) {

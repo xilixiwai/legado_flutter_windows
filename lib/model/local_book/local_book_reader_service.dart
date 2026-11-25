@@ -56,6 +56,33 @@ class EpubSearchSnapshot {
   }
 }
 
+/// 仅保存校验所需的数据库快照，不保留章节字节或正文。
+class _TxtBookmarkEncodingProof {
+  final String? charset;
+  final List<BookChapterData> chapters;
+  final List<Bookmark> bookmarks;
+  final File file;
+  final FileStat scannedStat;
+
+  const _TxtBookmarkEncodingProof({
+    required this.charset,
+    required this.chapters,
+    required this.bookmarks,
+    required this.file,
+    required this.scannedStat,
+  });
+
+  Future<void> checkFile() async {
+    final current = await file.stat();
+    if (current.type != FileSystemEntityType.file ||
+        current.size != scannedStat.size ||
+        current.modified != scannedStat.modified ||
+        current.changed != scannedStat.changed) {
+      throw StateError('书签校验期间TXT文件已变化，保留原编码和目录');
+    }
+  }
+}
+
 class LocalBookReaderService {
   final AppDatabase _db;
   late final BookChapterDao _chapterDao;
@@ -262,16 +289,26 @@ class LocalBookReaderService {
   }
 
   /// 候选扫描完成后才提交编码、目录、保守进度与字数失效。
-  /// 跨编码的章内坐标尚不能安全换算，有书签时保留完整旧状态。
+  /// 跨编码只迁移字节范围、标题与完整解码文本都不变的现代offset书签。
+  /// 其余坐标不猜测；当前阅读进度仍从保守章锚的页0开始。
   Future<int> saveChaptersAndCharsetToDb(
     String bookUrl,
     List<ChapterInfo> chapters, {
     required String? charset,
     required int currentChapterIndex,
     required bool Function() isActive,
+    FileStat? scannedFileStat,
   }) async {
     final firstReadable = chapters.indexWhere((c) => !c.isVolume);
     if (firstReadable < 0) throw StateError('新目录没有可读章节');
+    // 文件读取在SQL事务外；事务内逐字段复验快照，拒绝准备期间的增删改。
+    final proof = await _prepareTxtBookmarkEncodingProof(
+      bookUrl,
+      chapters,
+      charset,
+      scannedFileStat,
+      isActive,
+    );
 
     return _db.transaction(() async {
       void checkActive() {
@@ -283,15 +320,21 @@ class LocalBookReaderService {
         _db.books,
       )..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
       if (book == null) throw StateError('书籍已不存在');
+      final oldChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
+      final marks = await _txtBookmarks(bookUrl);
+      if (proof != null) {
+        if (book.charset != proof.charset ||
+            !_sameRows(oldChapters, proof.chapters) ||
+            !_sameRows(marks, proof.bookmarks)) {
+          throw StateError('书签校验后书籍数据已变化，请重新切换编码');
+        }
+        await proof.checkFile();
+      }
       if ((book.charset ?? '') != (charset ?? '')) {
-        final marks = await (_db.select(
-          _db.bookmarks,
-        )..where((t) => t.bookUrl.equals(bookUrl))).get();
-        if (marks.isNotEmpty) {
+        if (marks.isNotEmpty && proof == null) {
           throw StateError('本书已有书签，暂不支持安全迁移跨编码位置，已保留原编码和目录');
         }
       }
-      final oldChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
       final old = oldChapters.where((c) => c.index == currentChapterIndex);
       var relocated = firstReadable;
       if (old.length == 1 && !old.single.isVolume && old.single.start != null) {
@@ -329,9 +372,150 @@ class LocalBookReaderService {
           )..where((t) => t.key.equals(cache.key))).go();
         }
       }
+      if (proof != null) await proof.checkFile();
       checkActive();
       return relocated;
     });
+  }
+
+  Future<List<Bookmark>> _txtBookmarks(String bookUrl) =>
+      (_db.select(_db.bookmarks)
+            ..where((t) => t.bookUrl.equals(bookUrl))
+            ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+          .get();
+
+  static bool _sameRows<T>(List<T> left, List<T> right) {
+    if (left.length != right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      if (left[i] != right[i]) return false;
+    }
+    return true;
+  }
+
+  static TextEncodingType? _explicitTxtEncoding(String? charset) =>
+      switch (charset) {
+        'UTF-8' => TextEncodingType.utf8,
+        'UTF-16LE' => TextEncodingType.utf16le,
+        'UTF-16BE' => TextEncodingType.utf16be,
+        'GBK' => TextEncodingType.gbk,
+        'GB18030' => TextEncodingType.gb18030,
+        'Latin1' => TextEncodingType.latin1,
+        _ => null,
+      };
+
+  Future<_TxtBookmarkEncodingProof?> _prepareTxtBookmarkEncodingProof(
+    String bookUrl,
+    List<ChapterInfo> chapters,
+    String? charset,
+    FileStat? scannedStat,
+    bool Function() isActive,
+  ) async {
+    final book = await (_db.select(
+      _db.books,
+    )..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
+    if (book == null || (book.charset ?? '') == (charset ?? '')) return null;
+    final marks = await _txtBookmarks(bookUrl);
+    if (marks.isEmpty) return null;
+    Never reject() => throw StateError('无法确认书签章节与解码正文完全不变，已保留原编码、目录和全部书签');
+    final oldEncoding = _explicitTxtEncoding(book.charset);
+    final newEncoding = _explicitTxtEncoding(charset);
+    if (oldEncoding == null ||
+        newEncoding == null ||
+        scannedStat == null ||
+        scannedStat.type != FileSystemEntityType.file ||
+        !bookUrl.startsWith(AppConstants.localScheme) ||
+        !_getFilePath(bookUrl).toLowerCase().endsWith('.txt')) {
+      reject();
+    }
+    final old = await _chapterDao.getChaptersByBookUrl(bookUrl);
+    final proof = _TxtBookmarkEncodingProof(
+      charset: book.charset,
+      chapters: old,
+      bookmarks: marks,
+      file: File(_getFilePath(bookUrl)),
+      scannedStat: scannedStat,
+    );
+    await proof.checkFile();
+    final oldByStart = <int, BookChapterData?>{};
+    for (final chapter in old) {
+      final start = chapter.start;
+      if (!chapter.isVolume && start != null) {
+        oldByStart.update(start, (_) => null, ifAbsent: () => chapter);
+      }
+    }
+    final newByStart = <int, ChapterInfo?>{};
+    for (final chapter in chapters) {
+      if (!chapter.isVolume) {
+        newByStart.update(
+          chapter.startByte,
+          (_) => null,
+          ifAbsent: () => chapter,
+        );
+      }
+    }
+    final indices = <int>{};
+    var total = 0;
+    final prefix = '$bookUrl#chapter=';
+    for (final mark in marks) {
+      final index = mark.chapterUrl.startsWith(prefix)
+          ? int.tryParse(mark.chapterUrl.substring(prefix.length))
+          : null;
+      final pos = mark.pagePos;
+      final offset = pos != null && pos.startsWith('offset:')
+          ? int.tryParse(pos.substring('offset:'.length))
+          : null;
+      if (index == null ||
+          index < 0 ||
+          index >= old.length ||
+          mark.chapterUrl != '$prefix$index' ||
+          offset == null ||
+          offset < 0 ||
+          pos != 'offset:$offset') {
+        reject();
+      }
+      if (!indices.add(index)) continue;
+      final source = old[index];
+      final start = source.start;
+      final end = source.end;
+      if (source.index != index ||
+          source.url != mark.chapterUrl ||
+          source.isVolume ||
+          start == null ||
+          end == null ||
+          start < 0 ||
+          end <= start ||
+          end > scannedStat.size ||
+          oldByStart[start] != source) {
+        reject();
+      }
+      final target = newByStart[start];
+      if (target == null ||
+          target.endByte != end ||
+          target.title != source.title) {
+        reject();
+      }
+      final length = end - start;
+      total += length;
+      if (length > 4 * 1024 * 1024 || total > 32 * 1024 * 1024) reject();
+    }
+    final input = await proof.file.open();
+    try {
+      for (final index in indices) {
+        if (!isActive()) reject();
+        final chapter = old[index];
+        final length = chapter.end! - chapter.start!;
+        await input.setPosition(chapter.start!);
+        final bytes = await input.read(length);
+        if (bytes.length != length ||
+            oldEncoding.decode(bytes) != newEncoding.decode(bytes)) {
+          reject();
+        }
+      }
+    } finally {
+      await input.close();
+    }
+    await proof.checkFile();
+    return proof;
   }
 
   /// 从 EPUB 缓存文件读取章节内容

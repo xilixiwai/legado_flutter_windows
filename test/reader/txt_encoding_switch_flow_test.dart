@@ -176,6 +176,8 @@ void main() {
   }
 
   Future<void> checkSwitch(WidgetTester tester, String scenario) async {
+    final safe = scenario.startsWith('safe:');
+    final succeeds = safe || scenario == 'success' || scenario == 'commit-exit';
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(600, 1000);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -191,7 +193,10 @@ void main() {
       }
     });
     final preface = '这是前言。\n';
-    final first = '第一章 起点\nFIRST ${'正文甲' * 1400}\n';
+    final firstTitle = safe ? 'Chapter 1 Same' : '第一章 起点';
+    final first = safe
+        ? '$firstTitle\r\n\t  FIRST ${'same words and spaces.\r\n  ' * 800}\n'
+        : '$firstTitle\nFIRST ${'正文甲' * 1400}\n';
     final second = '第二章 终点\nSECOND 独有𠀀终点${'正文乙' * 600}\n';
     final prefaceSize = utf8.encode(preface).length;
     final firstEnd = prefaceSize + utf8.encode(first).length;
@@ -212,13 +217,28 @@ void main() {
     await tester.runAsync(() async {
       await BookDao(db).insertOrUpdateEntity(book);
       await storage.saveChaptersToDb(book.bookUrl, [
-        ChapterInfo(title: '第一章 起点', startByte: prefaceSize, endByte: firstEnd),
+        ChapterInfo(
+          title: firstTitle,
+          startByte: prefaceSize,
+          endByte: firstEnd,
+        ),
         ChapterInfo(
           title: '第二章 终点',
           startByte: firstEnd,
           endByte: utf8.encode(preface + first + second).length,
         ),
       ]);
+      if (safe) {
+        await db
+            .into(db.replaceRules)
+            .insert(
+              ReplaceRulesCompanion.insert(
+                name: const Value('补充平面与清洗坐标'),
+                pattern: const Value('same'),
+                replacement: const Value('𠀀😀xy'),
+              ),
+            );
+      }
       if (scenario.startsWith('bookmark:')) {
         await db
             .into(db.bookmarks)
@@ -230,7 +250,7 @@ void main() {
                       ? '第一章 起点'
                       : '${book.bookUrl}#chapter=0',
                 ),
-                chapterName: const Value('第一章 起点'),
+                chapterName: Value(firstTitle),
                 pageIndex: const Value(2),
                 pagePos: Value(
                   scenario == 'bookmark:percentage' ? '0.5' : 'offset:40',
@@ -273,6 +293,22 @@ void main() {
       '旧编码已有目录应可读',
     );
     expect(view(tester).page.pageIndex, 2);
+    final originalPage = view(tester).page;
+    if (safe) {
+      expect(originalPage.startOffset, greaterThan(0));
+      expect(originalPage.pageText, contains('𠀀😀'));
+      view(tester).onToggleMenu!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byTooltip('添加书签'));
+      await drain(
+        tester,
+        () => find.byTooltip('取消书签').evaluate().isNotEmpty,
+        '实际按钮添加非首页offset书签',
+      );
+      view(tester).onToggleMenu!();
+      await tester.pump();
+    }
     await panel(tester);
     await drain(
       tester,
@@ -359,7 +395,7 @@ void main() {
     final saved = (await tester.runAsync(
       () => BookDao(db).getBookByUrl(book.bookUrl),
     ))!;
-    if (scenario != 'success' && scenario != 'commit-exit') {
+    if (!succeeds) {
       expect(saved.charset, 'Latin1', reason: '失败不可提前提交charset');
       expect(
         (await tester.runAsync(
@@ -428,6 +464,85 @@ void main() {
       expect(view(tester).page.pageText, contains('FIRST'));
       final drawer = await panel(tester);
       expect(drawer.chapters, hasLength(3));
+      if (safe) {
+        final marks = (await tester.runAsync(
+          () => db.select(db.bookmarks).get(),
+        ))!;
+        expect(marks.single.toJson(), {
+          ...beforeMarks.single.toJson(),
+          'chapterUrl': '${book.bookUrl}#chapter=1',
+        });
+        final mark = drawer.bookmarks.single;
+        expect(mark.pagePos, 'offset:${originalPage.startOffset}');
+        Future<void> clickMark() async {
+          await panel(tester);
+          await tester.tap(find.widgetWithText(Tab, '书签'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final tile = find.ancestor(
+            of: find.text(mark.content!),
+            matching: find.byType(ListTile),
+          );
+          expect(tile, findsOneWidget);
+          await tester.ensureVisible(tile);
+          await tester.tap(tile);
+          await tester.pump();
+          await drain(
+            tester,
+            () =>
+                find.byType(ReadView).evaluate().isNotEmpty &&
+                view(tester).page.chapterIndex == 1 &&
+                view(tester).page.startOffset == originalPage.startOffset,
+            '迁移书签实际点击应落回相同UTF16页首',
+          );
+          expect(view(tester).page.pageText, originalPage.pageText);
+        }
+
+        await clickMark();
+        await close(tester);
+        // close disposed the old shelf; a fresh shelf and config own reopening.
+        final reopened = (await tester.runAsync(() async {
+          final value = BookshelfProvider(db, tempProgress: progress);
+          await value.loadBooks();
+          return value;
+        }))!;
+        shelf = reopened;
+        config = ReadConfigProvider();
+        await tester.runAsync(config.load);
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<AppDatabase>.value(value: db),
+              ChangeNotifierProvider<BookshelfProvider>.value(value: reopened),
+              ChangeNotifierProvider(create: (_) => BookmarkProvider(db)),
+              ChangeNotifierProvider(create: (_) => ReadingStatsProvider(db)),
+              ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(db)),
+              ChangeNotifierProvider(create: (_) => config),
+              ChangeNotifierProvider(create: (_) => TtsProvider(db)),
+            ],
+            child: MaterialApp(
+              home: ReadPage(book: reopened.books.single, useIsolate: false),
+            ),
+          ),
+        );
+        await drain(
+          tester,
+          () => find.byType(ReadView).evaluate().isNotEmpty,
+          '迁移保存后新会话重开',
+        );
+        (await panel(tester)).onChapterTap(0);
+        await drain(
+          tester,
+          () =>
+              find.byType(ReadView).evaluate().isNotEmpty &&
+              view(tester).page.chapterIndex == 0,
+          '重开后先离开书签章，避免点击无效仍误判通过',
+        );
+        await clickMark();
+        expect(tester.takeException(), isNull);
+        await close(tester);
+        return;
+      }
       final hits = <SearchHit>[];
       var done = 0;
       await tester.runAsync(
@@ -488,6 +603,7 @@ void main() {
     'bookmark:offset',
     'bookmark:percentage',
     'bookmark:legacy',
+    'safe:offset',
   ]) {
     testWidgets('真实编码选择器：$scenario', (tester) => checkSwitch(tester, scenario));
   }

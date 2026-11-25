@@ -1,8 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
+import 'package:legado_windows/model/local_book/txt_parser.dart';
 
 /// 章节重扫后的书签对齐：书签 chapterUrl 里的章节索引按 startByte
 /// 映射到新目录，重扫不使书签错位；对不上的书签保持原样。
@@ -97,19 +101,55 @@ void main() {
     expect(rows.every((c) => c.isFallback), isTrue,
         reason: '兜底标记应持久化，重开后仍可辨识');
   });
+
+  test('真实TXT补入前言后书签仍指向原章并保持页内位置与摘录', () async {
+    final dir = await Directory.systemTemp.createTemp('preface-bookmark-');
+    addTearDown(() => dir.delete(recursive: true));
+    const bookUrl = 'local://C:/book.txt';
+    const prefix = '原目录遗漏的开篇正文。\r\n';
+    final first = '第1章 开始\r\n${'正式章节正文。' * 40}\r\n';
+    final text = '$prefix$first第2章 继续\r\n后续正文。\r\n';
+    final file = await File('${dir.path}/book.txt').writeAsString(text);
+    final firstStart = utf8.encode(prefix).length;
+    final secondStart = utf8.encode('$prefix$first').length;
+    await service.saveChaptersToDb(bookUrl, [
+      chapter('第1章 开始', firstStart, secondStart),
+      chapter('第2章 继续', secondStart, utf8.encode(text).length),
+    ]);
+    await db.into(db.bookmarks).insert(BookmarksCompanion.insert(
+      bookUrl: bookUrl,
+      chapterUrl: const Value('$bookUrl#chapter=1'),
+      chapterName: const Value('第2章 继续'),
+      pagePos: const Value('7'),
+      content: const Value('后续正文。'),
+    ));
+
+    final scanned = await TxtParser.fullScanChapters(file.path);
+    expect(scanned.map((c) => c.title), ['前言', '第1章 开始', '第2章 继续']);
+    await service.saveChaptersToDb(bookUrl, [
+      for (final offset in scanned)
+        ChapterInfo(
+          title: offset.title,
+          startByte: offset.startByte,
+          endByte: offset.endByte,
+          isVolume: offset.isVolume,
+          level: offset.level,
+          parentId: offset.parentId,
+          isFallback: offset.isFallback,
+        ),
+    ]);
+    final mark = await db.select(db.bookmarks).getSingle();
+    expect(mark.chapterUrl, '$bookUrl#chapter=2');
+    expect(mark.chapterName, '第2章 继续');
+    expect(mark.pagePos, '7');
+    expect(mark.content, '后续正文。');
+    final rows = await db.select(db.chapters).get();
+    expect(rows.singleWhere((c) => c.index == 1).start, firstStart);
+    expect(rows.singleWhere((c) => c.index == 2).start, secondStart);
+  });
 }
 
 extension on ChapterInfo {
-  ChapterInfo copyWithStart(int start) => ChapterInfo(
-        title: title,
-        startByte: start,
-        endByte: endByte,
-        isVolume: isVolume,
-        level: level,
-        parentId: parentId,
-        isFallback: isFallback,
-      );
-
   ChapterInfo withFallback() => ChapterInfo(
         title: title,
         startByte: startByte,

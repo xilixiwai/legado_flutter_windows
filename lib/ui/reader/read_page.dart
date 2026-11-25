@@ -1588,6 +1588,41 @@ class _ReadPageState extends State<ReadPage> {
       final oldChapters = _chapters;
       final oldChapterCount = oldChapters.length;
 
+      // 前插前言等目录变化会移动索引；页内记忆只能随同一字节范围迁移。
+      // 边界已经变化的章节不复用旧位置，避免套用另一段正文的偏移。
+      if (_pages.isNotEmpty) {
+        _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
+        final startOffset = _currentPageStartOffset();
+        if (startOffset != null) {
+          _chapterStartOffsets[_currentChapterIndex] = startOffset;
+        }
+      }
+      final newIndexByStart = {
+        for (var i = 0; i < chapters.length; i++) chapters[i].startByte: i,
+      };
+      void remapPositions(Map<int, int> positions) {
+        final remapped = <int, int>{};
+        for (final entry in positions.entries) {
+          if (entry.key < 0 || entry.key >= oldChapters.length) continue;
+          final old = oldChapters[entry.key];
+          final newIndex = newIndexByStart[old.startByte];
+          if (newIndex != null &&
+              chapters[newIndex].endByte == old.endByte &&
+              chapters[newIndex].isVolume == old.isVolume) {
+            remapped[newIndex] = entry.value;
+          }
+        }
+        positions
+          ..clear()
+          ..addAll(remapped);
+      }
+      remapPositions(_chapterStartOffsets);
+      remapPositions(_chapterPagePositions);
+      // 相邻章正文预览以索引为键，不能让旧索引命中新目录中的其他章节。
+      _boundaryPreviewPages.clear();
+      _boundaryPreviewTasks.clear();
+      _boundaryPreviewGeneration++;
+
       // 取消正在进行的字数预加载（避免竞态条件）
       CloseDiagnostics.event('word_count_cancel_requested');
       _wordCounts.cancelPreload();

@@ -538,7 +538,7 @@ class TxtParser extends BookFileParser {
     );
   }
 
-  /// 快速扫描：只读前 [scanBytes] 字节，找第一个章节标记
+  /// 快速扫描：只读前 [scanBytes] 字节，找首个标题或其前面的正文。
   /// [extraPatterns] 是用户自定义的正则规则，优先级低于内置规则
   static Future<ChapterOffset?> quickScanFirstChapter(
     String filePath, {
@@ -578,9 +578,9 @@ class TxtParser extends BookFileParser {
           bomBytes = 2;
         }
         for (final line in encoding.decode(sampleBytes).split('\n')) {
-          entries.add((line, offset + bomBytes));
-          if (bomBytes > 0) bomBytes = 0;
-          offset += line.length * 2 + 2;
+          entries.add((line, offset));
+          offset += line.length * 2 + 2 + bomBytes;
+          bomBytes = 0;
         }
       } else {
         var lineStart = 0;
@@ -604,6 +604,7 @@ class TxtParser extends BookFileParser {
         }
       }
 
+      var hasLeadingText = false;
       for (final (line, lineStartByte) in entries) {
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;
@@ -613,6 +614,7 @@ class TxtParser extends BookFileParser {
         final isCh =
             !isVol && _isChapterTitle(trimmed, extraPatterns: compiledRules);
         if (isVol || isCh) {
+          if (hasLeadingText) return _prefaceOffset(lineStartByte);
           final title = _extractTitle(trimmed);
           return ChapterOffset(
             title: title,
@@ -628,6 +630,7 @@ class TxtParser extends BookFileParser {
             fromExtraPattern: matchedExtra,
           );
         }
+        hasLeadingText = true;
       }
 
       return null;
@@ -696,6 +699,7 @@ class TxtParser extends BookFileParser {
     var lineStartByte = 0;
     var remainderBytes = <int>[];
     String? currentVolumeUrl;
+    var hasLeadingText = false;
 
     while (filePosition < fileSize) {
       final readSize = min(65536, fileSize - filePosition);
@@ -719,7 +723,7 @@ class TxtParser extends BookFileParser {
 
           if (lineBytes.isNotEmpty) {
             final line = encoding.decode(lineBytes);
-            _consumeScannedLine(
+            hasLeadingText = _consumeScannedLine(
               line: line,
               lineStartByte: lineAbsoluteStart,
               filePath: filePath,
@@ -728,6 +732,7 @@ class TxtParser extends BookFileParser {
               offsets: offsets,
               currentVolumeUrlRef: (url) => currentVolumeUrl = url,
               currentVolumeUrl: currentVolumeUrl,
+              hasLeadingText: hasLeadingText,
             );
           }
         }
@@ -740,7 +745,7 @@ class TxtParser extends BookFileParser {
 
     if (remainderBytes.isNotEmpty) {
       final line = encoding.decode(remainderBytes);
-      _consumeScannedLine(
+      hasLeadingText = _consumeScannedLine(
         line: line,
         lineStartByte: lineStartByte,
         filePath: filePath,
@@ -749,6 +754,7 @@ class TxtParser extends BookFileParser {
         offsets: offsets,
         currentVolumeUrlRef: (url) => currentVolumeUrl = url,
         currentVolumeUrl: currentVolumeUrl,
+        hasLeadingText: hasLeadingText,
       );
     }
 
@@ -774,6 +780,7 @@ class TxtParser extends BookFileParser {
     var pendingBytes = <int>[];
     var stringRemainder = '';
     String? currentVolumeUrl;
+    var hasLeadingText = false;
     var bomBytes = 0;
     var firstChunk = true;
 
@@ -810,7 +817,7 @@ class TxtParser extends BookFileParser {
       stringRemainder = lines.removeLast();
 
       for (final line in lines) {
-        _consumeScannedLine(
+        hasLeadingText = _consumeScannedLine(
           line: line,
           lineStartByte: lineStartByte,
           filePath: filePath,
@@ -819,6 +826,7 @@ class TxtParser extends BookFileParser {
           offsets: offsets,
           currentVolumeUrlRef: (url) => currentVolumeUrl = url,
           currentVolumeUrl: currentVolumeUrl,
+          hasLeadingText: hasLeadingText,
         );
         // 每行 = 行内容（2×code unit）+ 换行符（2 字节）；首行还需
         // 加上被解码剥掉的 BOM 字节数。
@@ -831,7 +839,7 @@ class TxtParser extends BookFileParser {
     }
 
     if (stringRemainder.isNotEmpty) {
-      _consumeScannedLine(
+      hasLeadingText = _consumeScannedLine(
         line: stringRemainder,
         lineStartByte: lineStartByte,
         filePath: filePath,
@@ -840,15 +848,20 @@ class TxtParser extends BookFileParser {
         offsets: offsets,
         currentVolumeUrlRef: (url) => currentVolumeUrl = url,
         currentVolumeUrl: currentVolumeUrl,
+        hasLeadingText: hasLeadingText,
       );
     }
 
     return offsets;
   }
 
-  /// 扫描循环共用的行处理：卷/章判定 → 闭合上一条目 → 追加新条目。
-  /// offsets 与 currentVolumeUrl 由调用方持有，跨行累积。
-  static void _consumeScannedLine({
+  // 前言独立为可读章节，不能并入可能被导航/搜索跳过的首个卷标题。
+  static ChapterOffset _prefaceOffset(int endByte) =>
+      ChapterOffset(title: '前言', startByte: 0, endByte: endByte);
+
+  /// 扫描循环共用的行处理，返回首个标题前是否存在非空正文。
+  /// 没有匹配标题时不添加条目，继续使用既有等长兜底。
+  static bool _consumeScannedLine({
     required String line,
     required int lineStartByte,
     required String filePath,
@@ -857,9 +870,10 @@ class TxtParser extends BookFileParser {
     required List<ChapterOffset> offsets,
     required void Function(String url) currentVolumeUrlRef,
     required String? currentVolumeUrl,
+    required bool hasLeadingText,
   }) {
     final trimmed = line.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) return hasLeadingText;
 
     final isVolume = _isVolumeTitle(trimmed);
     final matchedExtra =
@@ -875,6 +889,9 @@ class TxtParser extends BookFileParser {
     }
 
     if (isVolume || isChapter) {
+      if (offsets.isEmpty && hasLeadingText) {
+        offsets.add(_prefaceOffset(lineStartByte));
+      }
       if (offsets.isNotEmpty) {
         final last = offsets.last;
         offsets[offsets.length - 1] =
@@ -905,6 +922,7 @@ class TxtParser extends BookFileParser {
         currentVolumeUrlRef(url);
       }
     }
+    return hasLeadingText || offsets.isEmpty;
   }
 
   /// 扫描收尾：近距合并 → 巨型章节拆分 → 兜底切分 → 摘要日志。

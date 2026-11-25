@@ -260,8 +260,14 @@ void main() {
           fileB.path, encoding: detectedB);
       expect(chaptersA.where((o) => !o.isVolume).length, 2,
           reason: '文件 A 章节识别正常（实际: ${chaptersA.map((o) => o.title).take(3)}）');
-      expect(chaptersB.where((o) => !o.isVolume).length, 2,
-          reason: '文件 B（内容完全相同）章节识别正常');
+      expect(chaptersB.map((o) => o.title), ['前言', ...chaptersA.map((o) => o.title)],
+          reason: '文件 B 应保留额外的两字节开篇，两个正式章节仍与 A 相同');
+      expect(chaptersB.first.startByte, 0);
+      expect(chaptersB.first.endByte, 2);
+      final prefix = await TxtParser.readChapterContent(
+        fileB.path, chaptersB.first, encoding: detectedB,
+      );
+      expect(prefix, 'x\n');
     });
   });
 

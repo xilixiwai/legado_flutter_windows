@@ -39,8 +39,27 @@ void main() {
       // 15. 【卷名】第二十章 逆转乾坤
       // 16. 第二十二话 天命难违
       // 17. 后记
-      expect(chapters.length, 18,
-        reason: '样本文件包含 18 个应被识别的章节标题');
+      expect(chapters.length, 19,
+        reason: '18 个识别标题之前的实际文字应保留为独立前言');
+      expect(chapters.first.title, '前言');
+      expect(chapters.first.isVolume, isFalse);
+      expect(chapters.skip(1).map((c) => c.title), [
+        '第一卷 风起云涌', '第一章 初入江湖', '第二章 客栈风波', '第三章 剑出鞘',
+        '第一百零三章 封星诀', '第一百零四章 暗流涌动', '===第1014章 最终决战===',
+        'Chapter 1 The Beginning', 'Chapter 2 The Journey',
+        '序章', '楔子', '番外 少年时光', '卷二 剑指苍穹', '第十五集 万剑归宗',
+        '【卷名】第二十章 逆转乾坤', '第二十二话 天命难违', '第二十五章！天命难违', '后记',
+      ]);
+    });
+
+    test('首标题前的样本文字可完整读取', () async {
+      final content = await TxtParser.readChapterContent(
+        sampleFile.path, chapters.first, encoding: TextEncodingType.utf8,
+      );
+      expect(content, contains('本书由xxx整理'));
+      expect(content, contains('更多精彩小说请访问www.example.com'));
+      expect(content, isNot(contains('第一卷 风起云涌')));
+      expect(chapters.first.endByte, chapters[1].startByte);
     });
 
     test('基本格式：第X章', () {
@@ -150,11 +169,16 @@ void main() {
   });
 
   group('quickScanFirstChapter - 快速扫描', () {
-    test('应能识别第一个章节标题', () async {
+    test('首屏应保留第一个章节标题前的文字', () async {
       final result = await TxtParser.quickScanFirstChapter(sampleFile.path, scanBytes: 2000);
       expect(result, isNotNull);
-      expect(result!.title, '第一卷 风起云涌',
-        reason: '第一个章节标题应为"第一卷 风起云涌"');
+      expect(result!.title, '前言');
+      expect(result.startByte, 0);
+      final content = await TxtParser.readChapterContent(
+        sampleFile.path, result, encoding: TextEncodingType.utf8,
+      );
+      expect(content, contains('本书由xxx整理'));
+      expect(content, isNot(contains('第一卷 风起云涌')));
     });
   });
 

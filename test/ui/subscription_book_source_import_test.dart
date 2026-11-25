@@ -202,7 +202,7 @@ void main() {
       expect(arguments['headers'], const {'Content-Type': 'application/json'});
       expect(arguments['body'], orderedEquals(body));
     } finally {
-      controller.dispose();
+      await controller.dispose();
       messenger.setMockMethodCallHandler(plugin, null);
       messenger.setMockMethodCallHandler(instance, null);
       messenger.setMockMethodCallHandler(events, null);

@@ -2285,6 +2285,7 @@ class _ReadPageState extends State<ReadPage> {
         readContent: (chapter) => _readerService.readChapterContent(
           widget.book,
           chapter,
+          encoding: _encodingFromCharset(_currentCharset),
           silent: true,
         ),
       ),
@@ -5333,6 +5334,7 @@ class _ReadPageState extends State<ReadPage> {
                 : await _readerService.readChapterContent(
                     widget.book,
                     _chapters[i],
+                    encoding: _encodingFromCharset(_currentCharset),
                     silent: true,
                   );
             if (epubSnapshot != null) {

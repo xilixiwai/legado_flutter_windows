@@ -5454,7 +5454,7 @@ class _ReadPageState extends State<ReadPage> {
 
           // 搜索内容必须与打开章节时使用同一套清洗规则，否则替换规则和
           // EPUB 排版标记会改变命中偏移，点击结果后可能看起来没有跳转。
-          final cleaned = _prepareChapterContent(content, chapterTitle);
+          final cleaned = _prepareChapterContent(content, _chapterTitle(i));
           // 所有格式的分页都会解析样式标记。搜索复用同一份可见文本，
           // 并保留换行及首尾空白占用的UTF-16位置，不另压缩段落坐标。
           final searchableContent = page.displayTextForSearch(cleaned);

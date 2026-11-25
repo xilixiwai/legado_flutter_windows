@@ -13,6 +13,7 @@ import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_chapter.dart';
 import 'package:legado_windows/data/entities/book_source.dart' as source;
+import 'package:legado_windows/data/entities/replace_rule.dart' as entity;
 import 'package:legado_windows/model/book_chapter_list.dart';
 import 'package:legado_windows/model/book_content.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
@@ -40,6 +41,7 @@ void main() {
   late TempProgressManager progress;
   BookshelfProvider? shelf;
   var online = false;
+  var readableChapters = 2;
 
   setUp(() async {
     expect(ProgressWriteQueue.pendingCount, 0);
@@ -131,7 +133,7 @@ void main() {
         await drawer(tester);
         await drain(tester, () {
           final panel = tester.widget<ReaderDrawer>(find.byType(ReaderDrawer));
-          return panel.chapterWordCounts.length == 2;
+          return panel.chapterWordCounts.length == readableChapters;
         }, '等待合成TXT字数任务结束再释放内存库');
       }
     } finally {
@@ -156,8 +158,12 @@ void main() {
     List<String> bodies, {
     required bool useOnline,
     bool styles = true,
+    List<String> titles = const ['Chapter 0', 'Chapter 1'],
+    List<bool> volumes = const [false, false],
+    List<entity.ReplaceRule> rules = const [],
   }) async {
     online = useOnline;
+    readableChapters = volumes.where((isVolume) => !isVolume).length;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(600, 500);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -202,8 +208,9 @@ void main() {
                 url: '${book.bookUrl}/$i',
                 baseUrl: book.bookUrl,
                 bookUrl: book.bookUrl,
-                title: 'Chapter $i',
+                title: titles[i],
                 index: i,
+                isVolume: volumes[i],
               ).toJson(),
           ]),
           0,
@@ -221,14 +228,16 @@ void main() {
       } else {
         await LocalBookReaderService(db).saveChaptersToDb(book.bookUrl, [
           ChapterInfo(
-            title: 'Chapter 0',
+            title: titles[0],
             startByte: 0,
             endByte: utf8.encode(bodies[0]).length,
+            isVolume: volumes[0],
           ),
           ChapterInfo(
-            title: 'Chapter 1',
+            title: titles[1],
             startByte: utf8.encode(bodies[0]).length,
             endByte: utf8.encode(bodies.join()).length,
+            isVolume: volumes[1],
           ),
         ]);
       }
@@ -240,10 +249,15 @@ void main() {
     }))!;
     shelf = activeShelf;
     final config = ReadConfigProvider();
+    final replacements = ReplaceRuleProvider(db);
     await tester.runAsync(() async {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setBool('config_enable_text_styles', styles);
       await config.load();
+      await replacements.loadRules();
+      for (final rule in rules) {
+        await replacements.addRule(rule);
+      }
     });
     await tester.pumpWidget(
       MultiProvider(
@@ -252,7 +266,7 @@ void main() {
           ChangeNotifierProvider<BookshelfProvider>.value(value: activeShelf),
           ChangeNotifierProvider(create: (_) => BookmarkProvider(db)),
           ChangeNotifierProvider(create: (_) => ReadingStatsProvider(db)),
-          ChangeNotifierProvider(create: (_) => ReplaceRuleProvider(db)),
+          ChangeNotifierProvider(create: (_) => replacements),
           ChangeNotifierProvider(create: (_) => config),
           ChangeNotifierProvider(create: (_) => TtsProvider(db)),
         ],
@@ -284,6 +298,7 @@ void main() {
     required int chapter,
     required int start,
     required int end,
+    String? resultTitle,
   }) async {
     await drawer(tester);
     final input = find.byWidgetPredicate(
@@ -292,11 +307,23 @@ void main() {
     );
     await tester.enterText(input, keyword);
     await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
     final tile = find.descendant(
       of: find.byType(ReaderDrawer),
       matching: find.byKey(ValueKey('${chapter}_$start')),
     );
-    await drain(tester, () => tile.evaluate().isNotEmpty, '实际输入应生成固定UTF16坐标结果');
+    await drain(
+      tester,
+      () => find.textContaining(RegExp(r'^共 \d+ 个结果$')).evaluate().isNotEmpty,
+      '实际输入的搜索应完成',
+    );
+    expect(tile, findsOneWidget, reason: '实际输入应生成固定UTF16坐标结果');
+    if (resultTitle != null) {
+      expect(
+        find.descendant(of: tile, matching: find.text(resultTitle)),
+        findsOneWidget,
+      );
+    }
     await tester.ensureVisible(tile);
     await tester.tap(tile);
     await drain(
@@ -324,6 +351,132 @@ void main() {
 
   for (final useOnline in [false, true]) {
     final kind = useOnline ? '缓存在线' : 'TXT';
+    for (final rawPrefix in [true, false]) {
+      for (final crossChapter in [false, true]) {
+        testWidgets(
+          '$kind标题替换后${rawPrefix ? 'raw' : 'display'}前缀实际搜索${crossChapter ? '跨章' : '同章'}点击',
+          (tester) async {
+            final chapter = crossChapter ? 1 : 0;
+            final prefix = rawPrefix
+                ? 'Chapter $chapter'
+                : 'Shown𠀀😀 $chapter';
+            const keyword = 'NEEDLE𠀀😀';
+            final body = '$prefix\n\ntag${('  alpha  \n\n') * 80}  $keyword\n';
+            // 阅读先以display标题去重，再执行仅正文规则：seed𠀀😀 = 8，
+            // 80段各11码元、缩进2；raw标题前缀额外保留9+2码元。
+            final start = rawPrefix ? 901 : 890;
+            await open(
+              tester,
+              [
+                crossChapter ? 'Other chapter with separate body.\n' : body,
+                crossChapter ? body : 'Other chapter with separate body.\n',
+              ],
+              useOnline: useOnline,
+              rules: const [
+                entity.ReplaceRule(
+                  name: '仅标题改名',
+                  pattern: 'Chapter ',
+                  replacement: 'Shown𠀀😀 ',
+                  scopeTitle: true,
+                  scopeContent: false,
+                ),
+                entity.ReplaceRule(
+                  name: '仅正文改变长度',
+                  pattern: 'tag',
+                  replacement: 'seed𠀀😀',
+                  scopeTitle: false,
+                  scopeContent: true,
+                ),
+              ],
+            );
+            await searchAndClick(
+              tester,
+              keyword: keyword,
+              chapter: chapter,
+              start: start,
+              end: start + 10,
+              resultTitle: 'Chapter $chapter',
+            );
+            expect(view(tester).page.pageIndex, greaterThan(0));
+            await close(tester);
+          },
+        );
+      }
+    }
+    testWidgets('$kind显示标题变空仍按阅读正文搜索且保留raw结果标签', (tester) async {
+      await open(
+        tester,
+        [
+          'Chapter 0\n\nBefore𠀀😀NEEDLE足够长的正文',
+          'Other chapter has enough readable text.\n',
+        ],
+        useOnline: useOnline,
+        rules: const [
+          entity.ReplaceRule(
+            name: '隐藏显示标题',
+            pattern: 'Chapter 0',
+            replacement: '',
+            scopeTitle: true,
+            scopeContent: false,
+          ),
+        ],
+      );
+      // raw标题9 + 两个换行2 + Before6 + 两个增补字符4。
+      await searchAndClick(
+        tester,
+        keyword: 'NEEDLE',
+        chapter: 0,
+        start: 21,
+        end: 27,
+        resultTitle: 'Chapter 0',
+      );
+      await close(tester);
+    });
+    for (final excluded in ['empty', 'end', 'volume']) {
+      testWidgets('$kind标题替换保留$excluded章的原始筛选边界', (tester) async {
+        final title = switch (excluded) {
+          'empty' => '',
+          'end' => '(本章完)原始标题',
+          _ => 'Chapter 1',
+        };
+        await open(
+          tester,
+          [
+            'Other chapter has enough readable text.\n',
+            'NEEDLE𠀀😀 only in the chapter that should be skipped.\n',
+          ],
+          useOnline: useOnline,
+          titles: ['Chapter 0', title],
+          volumes: [false, excluded == 'volume'],
+          rules: [
+            entity.ReplaceRule(
+              name: '过滤前不使用显示标题',
+              pattern: '^${RegExp.escape(title)}\$',
+              replacement: 'Visible chapter',
+              isRegex: true,
+              scopeTitle: true,
+              scopeContent: false,
+            ),
+          ],
+        );
+        await drawer(tester);
+        final input = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.hintText == '输入关键词搜索...',
+        );
+        await tester.enterText(input, 'NEEDLE𠀀😀');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pump();
+        await drain(
+          tester,
+          () => find.text('输入关键词搜索全文').evaluate().isNotEmpty,
+          'raw空标题、本章完和卷项仍应跳过',
+        );
+        expect(find.text('共 1 个结果'), findsNothing);
+        await close(tester);
+      });
+    }
     for (final crlf in [false, true]) {
       for (final crossChapter in [false, true]) {
         testWidgets(
@@ -400,6 +553,7 @@ void main() {
         );
         await tester.enterText(input, '**');
         await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pump();
         await drain(
           tester,
           () => find.text('输入关键词搜索全文').evaluate().isNotEmpty,

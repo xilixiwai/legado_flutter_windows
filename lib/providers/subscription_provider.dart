@@ -314,6 +314,14 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
+  /// Load category rules with the current persisted login headers.
+  Future<List<SourceEntry>> loadSourceEntries(String sourceUrl) async {
+    final source = await _sourceDao.getSourceByUrl(sourceUrl);
+    if (source == null) throw StateError('订阅源不存在');
+    await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
+    return SubscriptionParser.resolveSortUrl(source);
+  }
+
   /// 刷新订阅源（抓取新文章）
   Future<void> refreshSource(
     String sourceUrl, {
@@ -340,12 +348,14 @@ class SubscriptionProvider extends ChangeNotifier {
       }
 
       final storageSourceUrl = articleSourceUrl ?? sourceUrl;
-      final entries = SubscriptionParser.parseSortUrl(source.sortUrl);
+      await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
+      final entries = requestUrl == null
+          ? await SubscriptionParser.resolveSortUrl(source)
+          : const <SourceEntry>[];
       final pageUrl =
           requestUrl ??
           (entries.isNotEmpty ? entries.first.requestUrl : sourceUrl);
       _articleSourceRules[storageSourceUrl] = sourceUrl;
-      await SourceLoginHeaderStore.load(_cacheDao, source.sourceUrl);
 
       // 抓取第一页
       final result = await SubscriptionParser.fetchArticlesPage(

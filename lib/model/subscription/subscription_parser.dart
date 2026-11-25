@@ -8,6 +8,7 @@ import 'package:html/parser.dart' as html_parser;
 import '../../data/database/app_database.dart';
 import '../../analyzer/analyze_rule.dart';
 import '../../analyzer/js_http_response.dart';
+import '../../analyzer/js_http_script.dart';
 import '../../utils/legado_url_parser.dart';
 import '../../analyzer/source_js_library.dart';
 import '../../utils/logger.dart';
@@ -1130,6 +1131,86 @@ class SubscriptionParser {
     return UrlParseResult(url: parts.url, config: parts.options);
   }
 
+  /// Resolves categories at an asynchronous source boundary, never in build.
+  /// Keep the result page-local: edits and login changes are visible on reopen.
+  static Future<List<SourceEntry>> resolveSortUrl(SubscriptionSource source) {
+    final baseUrl = _sourceKey(source.sourceUrl, source);
+    return SourceJsLibrary.run(
+      sourceKey: baseUrl,
+      // Static menus must not download a library just to display their tabs.
+      jsLib: UrlUtils.isDynamicScriptRule(source.sortUrl) ? source.jsLib : null,
+      action: () async {
+        var text = source.sortUrl?.trim() ?? '';
+        final lower = text.toLowerCase();
+        String? script;
+        if (lower.startsWith('@js:')) {
+          script = text.substring(4);
+        } else if (lower.startsWith('<js>')) {
+          if (!lower.endsWith('</js>')) {
+            throw const FormatException('订阅分类脚本标签未闭合');
+          }
+          script = text.substring(4, text.length - 5);
+        }
+        if (script != null) {
+          var hadHttpError = false;
+          // Resolve explicit headers once per actual HTTP dependency. Cookie
+          // and login state are read by AnalyzeUrl at send time.
+          final result = await JsHttpScript.run(
+            script: script,
+            globals: {'baseUrl': baseUrl, 'source': source.toJson()},
+            resultEncoder: '''function(value) {
+              if (value == null) return '';
+              if (typeof value !== 'string') throw new Error('Expected category text');
+              return value;
+            }''',
+            fetch: (http) async {
+              final config = requestConfigFor(
+                sourceUrl: baseUrl,
+                header: source.header,
+                sourceInfo: source.toJson(),
+                enabledCookieJar: source.enabledCookieJar == true,
+              );
+              final request = AnalyzeUrl.fromJsRequest(
+                http,
+                baseUrl: baseUrl,
+                headerMap: config.scriptHeaders,
+                sourceInfo: _sourceRuleContext(source),
+                sourceKey: baseUrl,
+                concurrentRate: source.concurrentRate,
+                enabledCookieJar: source.enabledCookieJar == true,
+              );
+              request.proxy ??= config.proxy;
+              final response = await request.requestJsResponse(http);
+              if (response == null ||
+                  response.statusCode < 200 ||
+                  response.statusCode >= 300) {
+                hadHttpError = true;
+              }
+              return response;
+            },
+          );
+          if (result == null || (result.trim().isEmpty && hadHttpError)) {
+            throw StateError('订阅分类脚本执行失败，请重试');
+          }
+          text = result.trim();
+        }
+        final entries = parseSortUrl(text);
+        if (script != null && text.isNotEmpty && entries.isEmpty) {
+          throw const FormatException('订阅分类结果应为“名称::地址”列表');
+        }
+        return entries
+            .map(
+              (entry) => SourceEntry(
+                name: entry.name,
+                url: UrlUtils.absolute(entry.url, baseUrl),
+                config: entry.config,
+              ),
+            )
+            .toList();
+      },
+    );
+  }
+
   /// 解析 sortUrl 中的多源地址
   /// 支持格式：
   /// - 名称::地址,{"webView": true}
@@ -1141,10 +1222,7 @@ class SubscriptionParser {
     try {
       final entries = <SourceEntry>[];
 
-      // 按 && 或换行分隔
-      final lines = sortUrl
-          .split(RegExp(r'(?<=\})\s*&&\s*|\n'))
-          .where((l) => l.trim().isNotEmpty);
+      final lines = _splitSortEntries(sortUrl);
 
       for (final line in lines) {
         final trimmed = line.trim();
@@ -1161,6 +1239,7 @@ class SubscriptionParser {
             .trim(); // 处理 URL 中可能包含 :: 的情况
 
         final result = parseUrlWithConfig(fullUrl);
+        if (result.url.isEmpty) continue;
         entries.add(
           SourceEntry(name: name, url: result.url, config: result.config),
         );
@@ -1175,6 +1254,46 @@ class SubscriptionParser {
       LogHelper.error('[订阅源] sortUrl 解析异常', error: e);
       return [];
     }
+  }
+
+  // Split only category boundaries, preserving quoted/nested URL options and
+  // templates. A new category has its own name:: prefix; && inside a URL stays.
+  static Iterable<String> _splitSortEntries(String text) sync* {
+    var start = 0;
+    var depth = 0;
+    String? quote;
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (quote != null) {
+        if (c == r'\') {
+          i++;
+          continue;
+        }
+        if (c == quote) quote = null;
+        continue;
+      }
+      if (depth > 0 && (c == '"' || c == "'")) {
+        quote = c;
+        continue;
+      }
+      if (c == '{' || c == '[' || c == '(') depth++;
+      if ((c == '}' || c == ']' || c == ')') && depth > 0) depth--;
+      if (depth != 0) continue;
+      final separator = c == '\n'
+          ? 1
+          : text.startsWith('&&', i)
+          ? 2
+          : 0;
+      if (separator == 0) continue;
+      if (separator == 2 &&
+          !RegExp(r'^\s*[^\r\n&{}]*?::').hasMatch(text.substring(i + 2))) {
+        continue;
+      }
+      yield text.substring(start, i);
+      i += separator - 1;
+      start = i + 1;
+    }
+    yield text.substring(start);
   }
 
   /// 解析模板语法 {{@.选择器@属性}}

@@ -49,6 +49,8 @@ class _ArticleListPageState extends State<ArticleListPage> {
 
   // sortUrl 多源支持
   List<SourceEntry> _entries = [];
+  bool _isLoadingSource = true;
+  String? _sourceError;
   int _currentIndex = 0;
   SourceEntry get _currentEntry => _entries.isNotEmpty
       ? _entries[_currentIndex]
@@ -79,18 +81,32 @@ class _ArticleListPageState extends State<ArticleListPage> {
 
   /// 初始化订阅源
   Future<void> _initSource() async {
-    // 从数据库获取订阅源信息
+    if (!mounted) return;
+    setState(() {
+      _isLoadingSource = true;
+      _sourceError = null;
+    });
     try {
       final db = context.read<AppDatabase>();
+      final provider = context.read<SubscriptionProvider>();
       final dao = SubscriptionSourceDao(db);
-      _source = await dao.getSourceByUrl(widget.sourceUrl);
+      final source = await dao.getSourceByUrl(widget.sourceUrl);
+      if (!mounted) return;
+      _source = source;
+      final entries = source == null
+          ? <SourceEntry>[]
+          : await provider.loadSourceEntries(widget.sourceUrl);
+      if (!mounted) return;
+      _source = source;
+      _entries = entries;
     } catch (e) {
-      LogHelper.error('[订阅源] 获取源信息失败', error: e);
-    }
-
-    // 解析 sortUrl 生成地址列表
-    if (_source?.sortUrl != null && _source!.sortUrl!.isNotEmpty) {
-      _entries = SubscriptionParser.parseSortUrl(_source!.sortUrl);
+      LogHelper.error('[订阅源] 分类加载失败', error: e);
+      if (!mounted) return;
+      setState(() {
+        _isLoadingSource = false;
+        _sourceError = '加载订阅分类失败: $e';
+      });
+      return;
     }
 
     // 如果没有 sortUrl，使用 sourceUrl 作为唯一地址
@@ -106,7 +122,8 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
 
     // 加载第一个地址的内容
-    _loadContent(0);
+    setState(() => _isLoadingSource = false);
+    await _loadContent(0);
   }
 
   /// 加载指定索引的内容
@@ -435,7 +452,11 @@ class _ArticleListPageState extends State<ArticleListPage> {
           if (_entries.length > 1) _buildSourceTabs(),
           // 内容区域
           Expanded(
-            child: _mode == SourceMode.articles
+            child: _isLoadingSource
+                ? _buildLoadingState()
+                : _sourceError != null
+                ? _buildErrorState(_sourceError!, _initSource)
+                : _mode == SourceMode.articles
                 ? _buildArticleView()
                 : _buildWebView(),
           ),
@@ -538,63 +559,65 @@ class _ArticleListPageState extends State<ArticleListPage> {
             tooltip: '登录',
             onPressed: _openLogin,
           ),
-        if (_mode == SourceMode.webView) ...[
+        if (!_isLoadingSource && _sourceError == null) ...[
+          if (_mode == SourceMode.webView) ...[
+            IconButton(
+              icon: const Icon(Icons.arrow_back),
+              tooltip: '后退',
+              onPressed: _canWebGoBack
+                  ? () {
+                      unawaited(_webController?.goBack());
+                    }
+                  : null,
+            ),
+            IconButton(
+              icon: const Icon(Icons.arrow_forward),
+              tooltip: '前进',
+              onPressed: _canWebGoForward
+                  ? () {
+                      unawaited(_webController?.goForward());
+                    }
+                  : null,
+            ),
+          ],
+          // 模式切换按钮
           IconButton(
-            icon: const Icon(Icons.arrow_back),
-            tooltip: '后退',
-            onPressed: _canWebGoBack
-                ? () {
-                    unawaited(_webController?.goBack());
-                  }
-                : null,
+            icon: Icon(
+              _mode == SourceMode.webView ? Icons.article : Icons.language,
+            ),
+            tooltip: _mode == SourceMode.webView ? '切换到解析模式' : '切换到 WebView',
+            onPressed: () => _toggleMode(),
           ),
+          // 刷新按钮
           IconButton(
-            icon: const Icon(Icons.arrow_forward),
-            tooltip: '前进',
-            onPressed: _canWebGoForward
-                ? () {
-                    unawaited(_webController?.goForward());
-                  }
-                : null,
+            icon: _mode == SourceMode.webView && _isLoadingPage
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            tooltip: '刷新',
+            onPressed: () {
+              if (_mode == SourceMode.webView && _isWebInitialized) {
+                _webController?.reload();
+              } else if (_mode == SourceMode.articles) {
+                final provider = context.read<SubscriptionProvider>();
+                provider.refreshSource(
+                  widget.sourceUrl,
+                  requestUrl: _currentEntry.requestUrl,
+                  articleSourceUrl: _currentEntry.url,
+                );
+              }
+            },
+          ),
+          // 在浏览器中打开
+          IconButton(
+            icon: const Icon(Icons.open_in_browser),
+            tooltip: '在浏览器中打开',
+            onPressed: () => _openInBrowser(),
           ),
         ],
-        // 模式切换按钮
-        IconButton(
-          icon: Icon(
-            _mode == SourceMode.webView ? Icons.article : Icons.language,
-          ),
-          tooltip: _mode == SourceMode.webView ? '切换到解析模式' : '切换到 WebView',
-          onPressed: () => _toggleMode(),
-        ),
-        // 刷新按钮
-        IconButton(
-          icon: _mode == SourceMode.webView && _isLoadingPage
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh),
-          tooltip: '刷新',
-          onPressed: () {
-            if (_mode == SourceMode.webView && _isWebInitialized) {
-              _webController?.reload();
-            } else if (_mode == SourceMode.articles) {
-              final provider = context.read<SubscriptionProvider>();
-              provider.refreshSource(
-                widget.sourceUrl,
-                requestUrl: _currentEntry.requestUrl,
-                articleSourceUrl: _currentEntry.url,
-              );
-            }
-          },
-        ),
-        // 在浏览器中打开
-        IconButton(
-          icon: const Icon(Icons.open_in_browser),
-          tooltip: '在浏览器中打开',
-          onPressed: () => _openInBrowser(),
-        ),
       ],
     );
   }
@@ -612,7 +635,12 @@ class _ArticleListPageState extends State<ArticleListPage> {
         ),
       ),
     );
-    if (completed != true || !mounted || _mode != SourceMode.articles) return;
+    if (completed != true || !mounted) return;
+    if (_sourceError != null) {
+      await _initSource();
+      return;
+    }
+    if (_mode != SourceMode.articles) return;
     await context.read<SubscriptionProvider>().refreshSource(
       widget.sourceUrl,
       requestUrl: _currentEntry.requestUrl,

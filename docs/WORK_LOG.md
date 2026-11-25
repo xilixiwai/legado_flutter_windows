@@ -16,11 +16,13 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：`1.0.137+233` 新增13项；12文件119过1败定位静态bodyJs回环回归，修复后5文件50项全通过。完整2246通过/22环境跳过/0失败，严格分析0问题；Release与日常EXE233，正常pre-push及Git终态见233证据。
-- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果。原BAT目标已同步`1.0.137+233`；正常启动/Alt+F4退出/原BAT重启通过，24本书架可访问性已核实。UIA控件索引两次失效，关于页待验；EXE内嵌版本一致。公共schema19/24书/3书签、私密schema16/0书逐表内容不变；SharedPreferences/BAT/dist/书籍缓存不变，图片缓存索引正常刷新。
+- `flutter test`：`1.0.138+234` 新增15项；9文件89项相关回归通过，严格分析0问题，完整2261通过/22环境跳过/0失败。Release/日常EXE234，正常pre-push及Git终态见234证据。
+- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果。原BAT目标已同步`1.0.138+234`；原BAT于2026-11-25 12:36:39启动1.0.138+234；窗口画面与可访问性树可确认书架24本。Computer Use第一次窗口激活失败；刷新窗口句柄后能再次捕获，但点击时再次报激活失败，按规范停止。共2帧；关于页版本、Alt+F4退出和原BAT重启未验，真实源操作也未做。双库内容与schema未变化；启动日志显示firstFrameMs=12且无启动错误。 公共schema19/24书/3书签、私密schema16/0书逐表内容不变；SharedPreferences/BAT/dist/书籍缓存不变，libCachedImageData缓存索引正常更新。
 
 
-## 进行中
+## 最近阶段记录
+
+**234批：订阅动态分类（2026-11-24，实现/验证/构建/日常同步完成，Git终态见证据）**：目标RSS-016及RSS-008/009/010/011；sortUrl的@js:/<js>异步生成文本分类，复用共享库/有界HTTP，保留Cookie/登录头/源限流及嵌套URL options；静态&&分隔修复。真实ArticleListPage加载→标签→刷新→HTTP入库，加载失败可重试并保留登录，离页不setState。基线eb22657与远端相同、clean，主区1176路径保护。初始9项2过7败，15新增、相关89全过，严格0、全量2261/22/0；Release和日常234，32文件一致，差异备份<25MB。原BAT于2026-11-25 12:36:39启动1.0.138+234；窗口画面与可访问性树可确认书架24本。Computer Use第一次窗口激活失败；刷新窗口句柄后能再次捕获，但点击时再次报激活失败，按规范停止。共2帧；关于页版本、Alt+F4退出和原BAT重启未验，真实源操作也未做。双库内容与schema未变化；启动日志显示firstFrameMs=12且无启动错误。 证据build/task-tmp/subscription-categories-234-20261124<5MB，GUI≤5分钟/6帧；开工4,841,599,912B、最终空间见space-final。主源码/BAT/dist/schema/依赖/真实缓存不改；仅当前页面保留分类结果，不泛化完整Android/JVM/磁盘缓存。下一批实际分类地址的URL脚本/WebView请求选项边界，传统RSS入口整合另排；命令计时已记，调查编码累计未知。
 
 **233批：订阅动态分页请求判重（2026-11-23开工/24日收尾，实现/验证/构建/日常同步完成，Git终态见证据）**：目标为实际书源功能，不以完整Android/JVM对象复刻为路线。PAGE算式、整段URL JS、option js、POST body和header游标在实际准备后判重；hasMore不执行脚本；fragment/GET重定向回环终止，失败同页重试。基线7869ed8与远端一致、clean，主区1176路径保护。13新增；初始10项2过8败，fragment11过1败，较广12文件119过1败后修复静态bodyJs链接立即终止，5文件50全通过；严格分析0、全量2246/22/0，Release60.8秒成功。仅EXE/app.so同步，旧232差异备份17,646,992B，32文件一致。24日00:04:11原BAT启动，正常Alt+F4退出，00:07:27重启，24本书架可访问性确认；4帧0落盘约4分钟，关于页UIA索引失效待验。双库逐表/主HEAD及状态/偏好/BAT/dist/书籍缓存不变。开工4,834,353,160B→Git前4,853,782,392B，最终见space-final。证据build/task-tmp/subscription-pagination-233-20261123<5MB；命令计时已记，调查编码累计未知。下一批动态分类按实际样本独立推进，避免泛化JVM对象工作；不建新执行器/工作树/Bundle/依赖/schema。
 
@@ -52,7 +54,7 @@
 
 **规则驱动订阅源闭环（2026-11-21，1.0.124+220，源码门禁已完成；Git交付收尾中）**：规则驱动的订阅列表字段、分页和正文在 `SourceJsLibrary` realm执行；列表与详情HTTP请求按订阅源规范化 URL 共用 `SourceRateLimiter` key，并有服务端时间戳回环断言。`SubscriptionSources` 增加 `jsLib`、`concurrentRate`，schema v17→v18迁移保留旧行并补空列；JSON导入及Companion写入保留字段。RSS-008/010、BASE-006、ENV-001仍为partial：传统固定XML `RssService` 未执行 `jsLib`，也没有与订阅规则入口统一；Cookie、WebView DOM及剩余parser/request方言仍待后续。全量 `flutter test` 已通过 2006 项、跳过 22 项；`dart analyze lib --fatal-infos`、版本测试、能力底表、编码及 `git diff --check` 均通过。隔离 Release 构建命令曾长时间无 Flutter/Dart/CMake 进程且无输出，已终止；现有产物仍为旧版 1.0.120+216，不能视为本轮构建成功。空间只读门禁 4.386 GB、统计无错误，低于 5 GB 上限。
 
-**后续阶段安排（233批更新）**：①动态分页判重已完成；下一批动态分类按实际使用样本推进，传统RSS入口整合复用现有订阅表/详情。②source方法、header内HTTP、WebView DOM、PARSE-023宽松JSON/持久scope及混合语法由具体书源阻断样本决定优先级。③“Android响应对象”只是历史HTTP结果接口参考名称；现有正文/最终URL/状态/头与登录恢复是书源功能的一部分，不把完整JVM属性/方法/raw/errorBody图作为独立目标。外网真实源/真人验收及Android设备差分未做；233已验证正常退出重启，关于页仍待。
+**后续阶段安排（234批更新）**：①动态分页和文本动态分类已接通；下一批先用实际规则核实分类地址在WebView中的URL脚本/请求选项消费，再决定最小修复范围。②传统RSS与规则订阅的入口整合复用现有数据/UI；source方法、header内HTTP、DOM和宽松JSON由阻断样本安排。③HTTP结果接口仍只按书源可观察需要补齐，不以完整Android/JVM复刻为目标。分类结果目前仅保存在当前页面，重新打开更新；磁盘缓存无明确收益暂不添加。外网真实源、Android设备差分和真人实源仍待。
 
 **普通规则源状态与基类方法消费（2026-11-21，1.0.121+217，已随本轮门禁交付）**：本阶段闭合 `BASE-021~025` 在普通 `AnalyzeRule` 生产入口的有限语义：`source.getVariable()` 读整份JSON，`setVariable` / 单参数 `putVariable` 替换整表，双参数写入与 `null` 删除按键；`source.get/put` 使用独立源信息Map，经 `SourceInfoMapStore` 共享、CacheDao持久化并跨规则实例恢复。新增了变量与源信息命名空间隔离、删除及CacheDao恢复回归。明确不覆盖RSS、通用source自动初始化、`refreshJSLib`、动态并发率、WebView DOM或Android/JVM完整对象图。五项能力的底表状态由partial限定升级为verified，结构化计数partial 389 / verified 49，不表示全部书源兼容。证据目录 `build/task-tmp/source-state-methods-20261121/`；开工HEAD `48a3180d119d67178d88482c3d2f7573c1f71d30` / `1.0.120+216`，隔离分支 `codex/liquid-optical-study`，主工作区既有改动不触碰。最终严格分析、全量pre-push、提交与推送已由 `1.0.122+218` 本轮一并确认；隔离构建限制见本轮记录。
 
@@ -234,6 +236,8 @@
 **三份东西一起冻在 7-10/7-11**：审计文档、能力矩阵、扫描器。它们是同一批「备份：xx兼容快照」提交的产物。已把状态口径合并到审计一处，矩阵改为只记实现位置和注意事项——**两处状态表分头更新，是这次账目出错的直接原因**。
 
 ## 技术决策
+
+**订阅分类按需执行（234）**：分类生成放在Provider异步入口，页面初始化和源列表刷新可调用；已选择分类的请求跳过生成器。复用SourceJsLibrary/JsHttpScript/AnalyzeUrl，源key限流和登录头来自现有数据层，不新增JS引擎/缓存表。结果合同为字符串名称::地址，JSON数组/任意对象不猜测转义；&&仅在平衡JSON/模板之外且后继为分类前缀时拆分。Windows页内持有结果，重开/失败重试重新执行，静态菜单不初始化库；明确区别参考中的磁盘缓存。HTTP失败造成空结果时拒绝回退首页，有效非空脚本回退仍允许；任意本地JS副作用可能随有界重放重复，不承诺恰好一次。页面等待时隐藏分类动作、失败保留登录和重试，mounted检查保护离页。
 
 **书源行为目标与动态分页（233）**：用户明确质疑“完整Android响应对象”与书源完善的关系，后续统一按书源脚本实际需要的HTTP正文、状态、头、最终地址等行为规划，不以复刻Android/JVM对象为目标。订阅复用LegadoUrlParser和AnalyzeUrl，在同一源上下文只准备一次请求，使用规范化URL（去fragment）/method/POST body/显式header的SHA256作为本轮成功页身份；自动会话头不纳入，避免登录变化绕过回环。GET同时记最终地址，POST保留body身份。UI hasMore不求值；只对无源header、明确静态GET及响应选项作无脚本提前判断，其余点击后求值并在HTTP前判重。失败不推进页码/记录成功，刷新重置；不重写共享URL引擎。
 
@@ -794,6 +798,15 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.138+234 — 订阅动态分类（2026-11-24）
+
+- 打开订阅源→ArticleListPage._initSource→Provider.loadSourceEntries加载当前持久登录头→Parser.resolveSortUrl→共享库/脚本HTTP→标签列表；选择分类、刷新和文章入库使用完整请求选项。源列表刷新默认解析首分类，显式requestUrl跳过生成。支持@js:/<js>完成值/return字符串、源variable和库函数、相对地址、POST body/header与分页模板；静态&&/换行不拆嵌套/转义内容。范围为RSS-016/008/009/010/011，三份能力台账保持partial。
+- 分类HTTP复用既有源限流、Cookie开关、显式头和持久登录头，token后POST一次且concurrentRate=1不死锁。HTTP错误得到空分类、脚本异常、对象结果和标签未闭合均显示失败，不静默请求首页；显式成功空结果仍使用默认源，有效非空脚本回退保留。页面结果不跨次持久缓存，重开读取当前source/jsLib；静态分类不初始化无关库。完整source/DOM/header内HTTP/WebView动态请求不在本批，固定归档RssSourceExtensions.kt:17仅参考文本合同，无移植。
+- 新增12项Provider/QuickJS/真实HTTP与3项页面测试。测试初次因drift/matcher名称冲突未编译，限定Value导入；自动审批一次超时未执行，允许的一次重试成功；有效红测9项2过7败。实现后暴露空HTTP错误被当默认首页，加入错误标记；离页测试的Completer在fake-async区释放造成测试定时器，移入runAsync完成真实响应后验证无离页异常。动态header表达式完成值是既有URL resolver限制，测试改用已支持的显式return，不顺带扩引擎；多非法结果夹具原重复导入未更新，改持久字段后分别验证。9文件89项通过（29.47秒），严格lib及新增测试0问题（7.45秒）；完整2261通过/22环境跳过/0失败（106.90秒），含版本同步。分类触及所有订阅初始化，日常同步前提前全量，普通pre-push仍跑最终门禁。
+- 页面widget集成覆盖Science/News标签与刷新、失败重试/登录入口、等待中离页；未在真实库导入测试源。Release与测试串行，337源码输入哈希冻结，EXE两处版本1.0.138+234；仅EXE/app.so同步，旧233差异备份backups/release-233-before-234-20261124，32文件一致。原BAT于2026-11-25 12:36:39启动1.0.138+234；窗口画面与可访问性树可确认书架24本。Computer Use第一次窗口激活失败；刷新窗口句柄后能再次捕获，但点击时再次报激活失败，按规范停止。共2帧；关于页版本、Alt+F4退出和原BAT重启未验，真实源操作也未做。双库内容与schema未变化；启动日志显示firstFrameMs=12且无启动错误。
+- 公共schema19/24书/3书签和私密schema16/0书逐表内容一致、quick_check均ok。1176保护路径仅运行EXE/app.so及正常启动公共DB字节变化，主HEAD/porcelain、SharedPreferences、BAT/dist、书籍缓存不变，libCachedImageData缓存索引正常更新；未迁移schema/加依赖/新建工作树或Bundle。开工空间4,841,599,912B，最终见space-final；证据<5MB、截图与GUI耗时见verification-summary。版本、编码、1640项能力/291清单结构和diff通过。
+- 完成本批停止，下一批以分类地址URL脚本/WebView真实消费缺口为候选，传统RSS入口整合另排；外网源/Android差分/真人实源未验。调查设计编码累计未知，命令实测在本批*-result.json。避免重建执行器与持久缓存，落实改进为页内生成复用/静态快速路径/离页生命周期同时测试。显式文件中文提交、正常push与远端clean终态见本批push-result/git-delivery.json。
 
 ### 1.0.137+233 — 订阅动态分页与兼容目标澄清（2026-11-23至24日）
 

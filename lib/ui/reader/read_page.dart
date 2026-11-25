@@ -5455,12 +5455,14 @@ class _ReadPageState extends State<ReadPage> {
           // 搜索内容必须与打开章节时使用同一套清洗规则，否则替换规则和
           // EPUB 排版标记会改变命中偏移，点击结果后可能看起来没有跳转。
           final cleaned = _prepareChapterContent(content, chapterTitle);
-          // EPUB 分页会移除排版/链接/锚点标记，搜索也必须使用同一份可见文本，
-          // 否则命中偏移会落在错误页面，表现为点击结果没有跳转。
-          final searchableContent = _isLocalEpubBook
-              ? page.displayTextForSearch(cleaned)
+          // 所有格式的分页都会解析样式标记。搜索复用同一份可见文本，
+          // 并保留换行及首尾空白占用的UTF-16位置，不另压缩段落坐标。
+          final searchableContent = page.displayTextForSearch(cleaned);
+          // 保持既有短章筛选依据；统一坐标不额外排除带样式的短正文。
+          final lengthFilterContent = _isLocalEpubBook
+              ? searchableContent
               : cleaned;
-          if (searchableContent.trim().length < 10) {
+          if (lengthFilterContent.trim().length < 10) {
             skippedChapters++;
             continue;
           }
@@ -5542,42 +5544,8 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   int _displayOffsetForContentOffset(int contentOffset) {
-    if (_currentContent.isEmpty || contentOffset <= 0) return 0;
-
-    final safeOffset = contentOffset.clamp(0, _currentContent.length);
-    if (_isLocalEpubBook) {
-      // EPUB 搜索已经基于分页使用的可见文本计算偏移，直接使用即可。
-      return safeOffset.toInt();
-    }
-
-    var displayOffset = 0;
-    var rawOffset = 0;
-    final lines = _currentContent.split('\n');
-    for (final line in lines) {
-      final lineStart = rawOffset;
-      final lineEnd = lineStart + line.length;
-      final trimmed = line.trim();
-
-      if (contentOffset <= lineEnd) {
-        if (trimmed.isEmpty) return displayOffset;
-
-        final trimStart = line.indexOf(trimmed);
-        final trimEnd = trimStart + trimmed.length;
-        final offsetInLine = (contentOffset - lineStart)
-            .clamp(0, line.length)
-            .toInt();
-        if (offsetInLine <= trimStart) return displayOffset;
-        if (offsetInLine >= trimEnd) return displayOffset + trimmed.length;
-        return displayOffset + offsetInLine - trimStart;
-      }
-
-      if (trimmed.isNotEmpty) {
-        displayOffset += trimmed.length;
-      }
-      rawOffset = lineEnd + 1;
-    }
-
-    return displayOffset;
+    // 搜索与分页共用可见文本坐标；分页虽不绘制空白，仍保留其源偏移。
+    return contentOffset.clamp(0, _currentContent.length).toInt();
   }
 
   void _navigateToOffset(int charOffset) {

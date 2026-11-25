@@ -664,18 +664,27 @@ void main() {
 
     // abort 契约：中途放弃后无 cache/meta/.building。
     final abortedSession = (await EpubParseSession.open(epubFile, bookUrl))!;
-    await abortedSession.beginStreamingCommit();
-    abortedSession.appendChapterToCache(
-      plans[0].title,
-      await abortedSession.convertChapter(0),
-    );
-    expect(
-      File('${PathUtils.getEpubCachePath(bookUrl)}.building').existsSync(),
-      isTrue,
-      reason: 'abort 前临时文件应存在',
-    );
-    await abortedSession.abortStreamingCommit();
-    await abortedSession.close();
+    try {
+      await abortedSession.beginStreamingCommit();
+      abortedSession.appendChapterToCache(
+        plans[0].title,
+        await abortedSession.convertChapter(0),
+      );
+      // openWrite/add 异步创建文件；预转换首章并不提供额外 I/O 屏障。
+      final building = File('${PathUtils.getEpubCachePath(bookUrl)}.building');
+      final deadline = Stopwatch()..start();
+      while (!await building.exists() &&
+          deadline.elapsed < const Duration(seconds: 5)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(await building.exists(), isTrue, reason: 'abort 前临时文件应存在');
+    } finally {
+      try {
+        await abortedSession.abortStreamingCommit();
+      } finally {
+        await abortedSession.close();
+      }
+    }
     expect(
       File('${PathUtils.getEpubCachePath(bookUrl)}.building').existsSync(),
       isFalse,

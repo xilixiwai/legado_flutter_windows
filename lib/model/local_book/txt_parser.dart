@@ -242,10 +242,32 @@ class TxtParser extends BookFileParser {
 
     // 0x00 字节在 UTF-8/GBK 文本中几乎不出现：优先按 UTF-16 试。
     if (sampleBytes.contains(0) && sampleBytes.length >= 2) {
-      if (_tryUtf16WithChinese(sampleBytes, true)) {
+      final leValid = _tryUtf16WithChinese(sampleBytes, true);
+      final beValid = _tryUtf16WithChinese(sampleBytes, false);
+      if (leValid && beValid) {
+        // 字节交换后也可能碰巧含中文。只用完整、对齐的 LF 码元消歧；
+        // CRLF 自带 LF，残尾/跨码元字节不能作证。双方都有或都没有
+        // 换行时保留原回退，不按数量猜测（U+0A00 会产生反向证据）。
+        var hasLeNewline = false;
+        var hasBeNewline = false;
+        for (var i = 0; i + 1 < sampleBytes.length; i += 2) {
+          if (sampleBytes[i] == 0x0A && sampleBytes[i + 1] == 0) {
+            hasLeNewline = true;
+          }
+          if (sampleBytes[i] == 0 && sampleBytes[i + 1] == 0x0A) {
+            hasBeNewline = true;
+          }
+        }
+        if (hasLeNewline != hasBeNewline) {
+          return hasLeNewline
+              ? TextEncodingType.utf16le
+              : TextEncodingType.utf16be;
+        }
+      }
+      if (leValid) {
         return TextEncodingType.utf16le;
       }
-      if (_tryUtf16WithChinese(sampleBytes, false)) {
+      if (beValid) {
         return TextEncodingType.utf16be;
       }
     }

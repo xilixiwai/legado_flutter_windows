@@ -77,25 +77,25 @@ void main() {
           expect(full[1].title, '第1章 正式开始');
           expect(full.last.endByte, bytes.length);
           expect(await readAll(file, full, encoding), encoding.decode(bytes));
-          // Existing BOM-less BE detection can choose LE for short Chinese
-          // samples. Full scan uses the known encoding above; that independent
-          // detector heuristic is outside the prefix fix.
-          if (encoding != TextEncodingType.utf16be || bom) {
-            final quick = await TxtParser.quickScanFirstChapter(file.path);
-            expect(quick, isNotNull);
-            expect(
-              (quick!.startByte, quick.endByte, quick.title),
-              (first.startByte, first.endByte, first.title),
-            );
-            expect(
-              await TxtParser.readChapterContent(
-                file.path,
-                quick,
-                encoding: encoding,
-              ),
-              prefix,
-            );
-          }
+          final automatic = await TxtParser.fullScanChapters(file.path);
+          expect(
+            automatic.map((c) => (c.title, c.startByte, c.endByte)),
+            full.map((c) => (c.title, c.startByte, c.endByte)),
+          );
+          final quick = await TxtParser.quickScanFirstChapter(file.path);
+          expect(quick, isNotNull);
+          expect(
+            (quick!.startByte, quick.endByte, quick.title),
+            (first.startByte, first.endByte, first.title),
+          );
+          expect(
+            await TxtParser.readChapterContent(
+              file.path,
+              quick,
+              encoding: encoding,
+            ),
+            prefix,
+          );
         },
       );
     }
@@ -113,10 +113,11 @@ void main() {
         expect(full, hasLength(1));
         expect(full.single.title, '第1章 正文');
         expect(full.single.startByte, encode(prefix, encoding, bom).length);
-        if (encoding != TextEncodingType.utf16be || bom) {
-          final quick = await TxtParser.quickScanFirstChapter(file.path);
-          expect(quick!.startByte, full.single.startByte);
-        }
+        final automatic = await TxtParser.fullScanChapters(file.path);
+        expect(automatic.single.title, full.single.title);
+        expect(automatic.single.startByte, full.single.startByte);
+        final quick = await TxtParser.quickScanFirstChapter(file.path);
+        expect(quick!.startByte, full.single.startByte);
       },
     );
   }

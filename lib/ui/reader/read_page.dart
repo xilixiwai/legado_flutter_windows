@@ -520,6 +520,7 @@ class _ReadPageState extends State<ReadPage> {
   SearchSession? _searchSession; // 搜索会话（集中管理搜索状态）
   OverlayEntry? _activeHighlightOverlay;
   int _searchHighlightVersion = 0;
+  int _searchJumpRequest = 0;
   final ValueNotifier<String?> _epubLinkHighlight = ValueNotifier(null);
   Timer? _epubLinkHighlightTimer;
   int _epubLinkRequest = 0;
@@ -2010,6 +2011,7 @@ class _ReadPageState extends State<ReadPage> {
   Future<void> _loadChapterContent({
     bool forceRefresh = false,
     bool fromSearch = false,
+    VoidCallback? onLoaded,
   }) async {
     // 确保在下一帧执行，避免布局冲突
     await Future.delayed(Duration.zero);
@@ -2222,6 +2224,8 @@ class _ReadPageState extends State<ReadPage> {
           }
         });
       }
+      // 过期或失败的加载也会结束 Future，只允许成功发布的当前章回调定位。
+      if (isLoadActive()) onLoaded?.call();
     } catch (e) {
       LogHelper.error('[Reader] 加载内容失败', error: e);
       if (isLoadActive()) {
@@ -4113,6 +4117,7 @@ class _ReadPageState extends State<ReadPage> {
               },
               onSearchIncremental:
                   (keyword, onBatch, onDone, isCancelled) async {
+                    _searchJumpRequest++;
                     final tag = LogHelper.beginSearchSession(keyword);
                     await _searchAllChaptersIncremental(
                       keyword,
@@ -5508,38 +5513,55 @@ class _ReadPageState extends State<ReadPage> {
 
   void _jumpToSearchHit(SearchHit hit) {
     final keyword = _currentSearchKeyword;
+    final request = ++_searchJumpRequest;
+    final session = _searchSession;
     Logger.info(
       '[SearchJump] keyword="$keyword" ch=${hit.chapterIndex} offset=${hit.startOffset} current=$_currentChapterIndex',
       tag: 'Search',
     );
 
     // 设置当前激活的搜索命中（用于单命中高亮和计数显示）
-    _searchSession?.indexOf(hit);
+    session?.indexOf(hit);
+    final activeHit = session?.activeHit;
     setState(() {
       _searchHighlightVersion++;
     });
 
-    if (hit.chapterIndex != _currentChapterIndex) {
-      // 不同章节：切换章节后用偏移量精确定位
-      _saveCurrentPosition();
-      setState(() {
-        _currentChapterIndex = hit.chapterIndex;
-      });
-      _loadChapterContent(fromSearch: true).then((_) {
-        if (!mounted) return;
-        final displayOffset = _displayOffsetForContentOffset(hit.startOffset);
-        _navigateToOffset(displayOffset);
-        setState(() {
-          _searchHighlightVersion++;
-        });
-      });
-    } else {
-      // 同章节：用偏移量精确定位到对应页面
+    void navigateIfCurrent() {
+      if (!mounted ||
+          request != _searchJumpRequest ||
+          !identical(session, _searchSession) ||
+          !identical(activeHit, session?.activeHit) ||
+          keyword != _currentSearchKeyword ||
+          hit.chapterIndex != _currentChapterIndex ||
+          _isLoading ||
+          _pages.isEmpty ||
+          _pages.first.chapterIndex != hit.chapterIndex) {
+        return;
+      }
       final displayOffset = _displayOffsetForContentOffset(hit.startOffset);
       _navigateToOffset(displayOffset);
       setState(() {
         _searchHighlightVersion++;
       });
+    }
+
+    if (hit.chapterIndex != _currentChapterIndex ||
+        _isLoading ||
+        _pages.isEmpty ||
+        _pages.first.chapterIndex != hit.chapterIndex) {
+      // 加载中章索引已更新、正文和分页却可能仍属旧章，不能走同步定位。
+      if (!_isLoading &&
+          _pages.isNotEmpty &&
+          _pages.first.chapterIndex == _currentChapterIndex) {
+        _saveCurrentPosition();
+      }
+      setState(() {
+        _currentChapterIndex = hit.chapterIndex;
+      });
+      _loadChapterContent(fromSearch: true, onLoaded: navigateIfCurrent);
+    } else {
+      navigateIfCurrent();
     }
   }
 

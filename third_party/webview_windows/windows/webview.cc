@@ -2,9 +2,14 @@
 
 #include <wrl.h>
 
+#include <algorithm>
+#include <cctype>
 #include <format>
 #include <cstring>
 #include <iostream>
+#include <iterator>
+#include <limits>
+#include <string_view>
 
 #include "util/composition.desktop.interop.h"
 #include "util/string_converter.h"
@@ -55,6 +60,83 @@ inline COREWEBVIEW2_PERMISSION_STATE WebViewPermissionStateToCW2PermissionState(
   }
 }
 
+std::string LowerAscii(std::string value) {
+  std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return value;
+}
+
+std::optional<std::string> OriginFromUrl(std::string_view url) {
+  const auto separator = url.find("://");
+  if (separator == std::string_view::npos || separator == 0) return std::nullopt;
+  const auto scheme = LowerAscii(std::string(url.substr(0, separator)));
+  const auto authority_start = separator + 3;
+  const auto authority_end = url.find_first_of("/?#", authority_start);
+  auto authority = std::string(url.substr(
+      authority_start,
+      authority_end == std::string_view::npos
+          ? std::string_view::npos
+          : authority_end - authority_start));
+  const auto user_info = authority.rfind('@');
+  if (user_info != std::string::npos) authority.erase(0, user_info + 1);
+  if (authority.empty()) return std::nullopt;
+  authority = LowerAscii(std::move(authority));
+
+  const bool bracketed_ipv6 = authority.front() == '[';
+  const auto port_separator = bracketed_ipv6
+                                  ? authority.find(']', 1) + 1
+                                  : authority.rfind(':');
+  bool has_port = port_separator != std::string::npos &&
+                  port_separator < authority.size() &&
+                  authority[port_separator] == ':';
+  if (!bracketed_ipv6 && authority.find(':') != authority.rfind(':')) {
+    return std::nullopt;
+  }
+  if (has_port) {
+    const auto port = authority.substr(port_separator + 1);
+    if (port.empty() ||
+        !std::all_of(port.begin(), port.end(), [](unsigned char c) {
+          return std::isdigit(c);
+        })) {
+      return std::nullopt;
+    }
+    if ((scheme == "http" && port == "80") ||
+        (scheme == "https" && port == "443")) {
+      authority.erase(port_separator);
+      has_port = false;
+    }
+  }
+  if (!has_port) {
+    if (scheme == "http") authority.append(":80");
+    if (scheme == "https") authority.append(":443");
+  }
+  return scheme + "://" + authority;
+}
+
+bool IsValidRequestHeaderName(std::string_view name) {
+  if (name.empty()) return false;
+  constexpr std::string_view punctuation = "!#$%&'*+-.^_`|~";
+  return std::all_of(name.begin(), name.end(), [punctuation](unsigned char c) {
+    return std::isalnum(c) || punctuation.find(static_cast<char>(c)) !=
+                                  std::string_view::npos;
+  });
+}
+
+bool IsWebViewManagedHeader(std::string_view name) {
+  const auto lower = LowerAscii(std::string(name));
+  constexpr std::string_view managed[] = {
+      "accept-encoding", "connection", "content-length", "cookie", "host",
+      "keep-alive", "proxy-authorization", "proxy-connection", "te",
+      "trailer", "transfer-encoding", "upgrade"};
+  if (std::any_of(std::begin(managed), std::end(managed), [&lower](auto item) {
+        return lower == item;
+      })) {
+    return true;
+  }
+  return lower.starts_with("sec-");
+}
+
 }  // namespace
 
 Webview::Webview(
@@ -91,6 +173,7 @@ Webview::Webview(
 }
 
 Webview::~Webview() {
+  ResetCustomNavigation();
   if (owns_window_) {
     DestroyWindow(hwnd_);
   }
@@ -193,9 +276,68 @@ void Webview::RegisterEventHandlers() {
           [this](ICoreWebView2* sender,
                  ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
             wil::unique_cotaskmem_string uri;
-            if (SUCCEEDED(args->get_Uri(&uri)) &&
-                InterceptNavigation(util::Utf8FromUtf16(uri.get()))) {
+            if (FAILED(args->get_Uri(&uri))) {
+              if (custom_navigation_active_ &&
+                  (!custom_navigation_header_names_.empty() ||
+                   custom_navigation_has_body_)) {
+                custom_navigation_redirect_blocked_ = true;
+                custom_navigation_origin_.reset();
+              }
+              return S_OK;
+            }
+            const auto target_url = util::Utf8FromUtf16(uri.get());
+            if (InterceptNavigation(target_url)) {
               args->put_Cancel(TRUE);
+              return S_OK;
+            }
+
+            if (custom_navigation_active_) {
+              BOOL is_redirected = FALSE;
+              UINT64 navigation_id = 0;
+              if (FAILED(args->get_IsRedirected(&is_redirected)) ||
+                  FAILED(args->get_NavigationId(&navigation_id))) {
+                if (!custom_navigation_header_names_.empty() ||
+                    custom_navigation_has_body_) {
+                  custom_navigation_redirect_blocked_ = true;
+                  custom_navigation_origin_.reset();
+                }
+                return S_OK;
+              }
+              if (!is_redirected) {
+                if (custom_navigation_id_ &&
+                    *custom_navigation_id_ != navigation_id) {
+                  ResetCustomNavigation();
+                } else if (!custom_navigation_id_) {
+                  // Anchor the guard to WebView2's actual first navigation,
+                  // after its URL canonicalization (for example an IDN host or
+                  // a numeric IP spelling). Keep this origin for all redirects.
+                  custom_navigation_origin_ = OriginFromUrl(target_url);
+                  custom_navigation_id_ = navigation_id;
+                  if (!custom_navigation_origin_ &&
+                      (!custom_navigation_header_names_.empty() ||
+                       custom_navigation_has_body_)) {
+                    custom_navigation_redirect_blocked_ = true;
+                  }
+                }
+              } else {
+                // Redirect event args can expose a different navigation ID on
+                // some WebView2 runtimes; the redirect flag is the reliable
+                // signal while this explicit request is still active.
+                custom_navigation_id_ = navigation_id;
+                const auto target_origin = OriginFromUrl(target_url);
+                const bool cross_origin =
+                    !custom_navigation_origin_ || !target_origin ||
+                    *custom_navigation_origin_ != *target_origin;
+                if (cross_origin &&
+                    (!custom_navigation_header_names_.empty() ||
+                     custom_navigation_has_body_)) {
+                  // This notification can follow the redirect network request.
+                  // The temporary Document WebResourceRequested handler must
+                  // replace that request before network I/O; cancellation here
+                  // cannot provide a credential boundary.
+                  custom_navigation_redirect_blocked_ = true;
+                }
+              }
             }
             return S_OK;
           }).Get(),
@@ -203,7 +345,17 @@ void Webview::RegisterEventHandlers() {
 
   webview_->add_ContentLoading(
       Callback<ICoreWebView2ContentLoadingEventHandler>(
-          [this](ICoreWebView2* sender, IUnknown* args) -> HRESULT {
+          [this](ICoreWebView2* sender,
+                 ICoreWebView2ContentLoadingEventArgs* args) -> HRESULT {
+            // ContentLoading belongs to the final document response: HTTP
+            // redirects are over. Stop observing before its frames/subresources.
+            // A previous document's late event must not remove a newer guard.
+            UINT64 navigation_id = 0;
+            if (custom_navigation_active_ && custom_navigation_id_ &&
+                SUCCEEDED(args->get_NavigationId(&navigation_id)) &&
+                navigation_id == *custom_navigation_id_) {
+              RemoveCustomNavigationGuard();
+            }
             if (loading_state_changed_callback_) {
               loading_state_changed_callback_(WebviewLoadingState::Loading);
             }
@@ -217,11 +369,29 @@ void Webview::RegisterEventHandlers() {
       Callback<ICoreWebView2NavigationCompletedEventHandler>(
           [this](ICoreWebView2* sender,
                  ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+            UINT64 navigation_id = 0;
+            const bool is_custom_navigation =
+                custom_navigation_active_ && custom_navigation_id_ &&
+                SUCCEEDED(args->get_NavigationId(&navigation_id)) &&
+                navigation_id == *custom_navigation_id_;
+            // A previous navigation may finish after a new request has begun.
+            // Only translate/reset the error flag for its own navigation ID.
+            const bool redirect_blocked =
+                is_custom_navigation && custom_navigation_redirect_blocked_;
+            if (is_custom_navigation) {
+              ResetCustomNavigation();
+            }
             BOOL is_success;
             args->get_IsSuccess(&is_success);
-            if (!is_success && on_load_error_callback_) {
+            // A locally supplied 403 is a successful browser navigation, but
+            // the subscription request itself was intentionally blocked.
+            if ((!is_success || redirect_blocked) && on_load_error_callback_) {
               COREWEBVIEW2_WEB_ERROR_STATUS web_error_status;
-              args->get_WebErrorStatus(&web_error_status);
+              if (redirect_blocked) {
+                web_error_status = COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED;
+              } else {
+                args->get_WebErrorStatus(&web_error_status);
+              }
               on_load_error_callback_(web_error_status);
             }
 
@@ -654,12 +824,184 @@ void Webview::SetScrollDelta(double delta_x, double delta_y) {
 
 void Webview::LoadUrl(const std::string& url) {
   if (IsValid()) {
+    ResetCustomNavigation();
     webview_->Navigate(util::Utf16FromUtf8(url).c_str());
   }
 }
 
+HRESULT Webview::InstallCustomNavigationGuard(
+    ICoreWebView2Environment* environment) {
+  // Pre-create the replacement response before allowing the explicit request
+  // to start, so rejecting a redirect never depends on network or script work.
+  auto hr = environment->CreateWebResourceResponse(
+      nullptr, 403, L"Forbidden",
+      L"Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n",
+      custom_navigation_blocked_response_.put());
+  if (FAILED(hr)) return hr;
+  hr = webview_->add_WebResourceRequested(
+      Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+          [this](ICoreWebView2* sender,
+                 ICoreWebView2WebResourceRequestedEventArgs* args) -> HRESULT {
+            if (!custom_navigation_active_) return S_OK;
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT context;
+            if (FAILED(args->get_ResourceContext(&context)) ||
+                context != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT) {
+              return S_OK;
+            }
+            wil::com_ptr<ICoreWebView2WebResourceRequest> request;
+            if (FAILED(args->get_Request(request.put()))) return E_FAIL;
+            // Document can include frames on some runtimes. Chromium controls
+            // this header (loadRequest rejects sec-* overrides); leave explicit
+            // iframe/frame requests on the browser's ordinary resource path.
+            wil::com_ptr<ICoreWebView2HttpRequestHeaders> request_headers;
+            if (SUCCEEDED(request->get_Headers(request_headers.put()))) {
+              wil::unique_cotaskmem_string destination;
+              if (SUCCEEDED(request_headers->GetHeader(
+                      L"Sec-Fetch-Dest", &destination))) {
+                const auto value =
+                    LowerAscii(util::Utf8FromUtf16(destination.get()));
+                if (value == "iframe" || value == "frame") return S_OK;
+              }
+            }
+            wil::unique_cotaskmem_string uri;
+            std::optional<std::string> target_origin;
+            if (SUCCEEDED(request->get_Uri(&uri))) {
+              target_origin = OriginFromUrl(util::Utf8FromUtf16(uri.get()));
+            }
+            if (custom_navigation_origin_ && target_origin &&
+                *custom_navigation_origin_ == *target_origin) {
+              return S_OK;
+            }
+            custom_navigation_redirect_blocked_ = true;
+            return args->put_Response(custom_navigation_blocked_response_.get());
+          }).Get(),
+      &custom_navigation_resource_requested_token_);
+  if (FAILED(hr)) {
+    custom_navigation_blocked_response_.reset();
+    return hr;
+  }
+  hr = webview_->AddWebResourceRequestedFilter(
+      L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT);
+  if (FAILED(hr)) {
+    webview_->remove_WebResourceRequested(
+        custom_navigation_resource_requested_token_);
+    custom_navigation_blocked_response_.reset();
+    return hr;
+  }
+  custom_navigation_guard_installed_ = true;
+  return S_OK;
+}
+
+void Webview::RemoveCustomNavigationGuard() {
+  if (custom_navigation_guard_installed_ && webview_) {
+    webview_->RemoveWebResourceRequestedFilter(
+        L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT);
+    webview_->remove_WebResourceRequested(
+        custom_navigation_resource_requested_token_);
+  }
+  custom_navigation_guard_installed_ = false;
+  custom_navigation_blocked_response_.reset();
+}
+
+void Webview::ResetCustomNavigation() {
+  RemoveCustomNavigationGuard();
+  custom_navigation_active_ = false;
+  custom_navigation_redirect_blocked_ = false;
+  custom_navigation_has_body_ = false;
+  custom_navigation_origin_.reset();
+  custom_navigation_id_.reset();
+  custom_navigation_header_names_.clear();
+}
+
+HRESULT Webview::LoadRequest(
+    const std::string& url, const std::string& method,
+    const std::vector<std::pair<std::string, std::string>>& headers,
+    const std::optional<std::vector<uint8_t>>& body) {
+  if (!IsValid()) return E_FAIL;
+  if (method != "GET" && method != "POST") {
+    return E_INVALIDARG;
+  }
+  if (body && method != "POST") return E_INVALIDARG;
+  // Reject raw control characters and backslashes before parsing authority.
+  // Browsers normalize these differently from a literal HTTP URL, which must
+  // not let the initial request and its redirect guard disagree on the host.
+  if (std::any_of(url.begin(), url.end(), [](unsigned char c) {
+        return c < 0x20 || c == 0x7f || c == '\\';
+      })) {
+    return E_INVALIDARG;
+  }
+  const auto origin = OriginFromUrl(url);
+  if (!origin || (!origin->starts_with("http://") &&
+                  !origin->starts_with("https://"))) {
+    return E_INVALIDARG;
+  }
+
+  std::string header_text;
+  for (const auto& [name, value] : headers) {
+    if (!IsValidRequestHeaderName(name) || IsWebViewManagedHeader(name) ||
+        value.find_first_of("\r\n") != std::string::npos ||
+        value.find('\0') != std::string::npos) {
+      return E_INVALIDARG;
+    }
+    header_text.append(name).append(": ").append(value).append("\r\n");
+  }
+
+  auto webview2 = webview_.try_query<ICoreWebView2_2>();
+  if (!webview2) return E_NOINTERFACE;
+  wil::com_ptr<ICoreWebView2Environment> environment;
+  auto hr = webview2->get_Environment(environment.put());
+  if (FAILED(hr)) return hr;
+  auto environment2 = environment.try_query<ICoreWebView2Environment2>();
+  if (!environment2) return E_NOINTERFACE;
+
+  wil::com_ptr<IStream> post_data;
+  if (body) {
+    hr = CreateStreamOnHGlobal(nullptr, TRUE, post_data.put());
+    if (FAILED(hr)) return hr;
+    if (body->size() > (std::numeric_limits<ULONG>::max)()) return E_INVALIDARG;
+    ULONG written = 0;
+    hr = post_data->Write(body->data(), static_cast<ULONG>(body->size()),
+                          &written);
+    if (FAILED(hr)) return hr;
+    if (written != static_cast<ULONG>(body->size())) return E_FAIL;
+    LARGE_INTEGER start{};
+    hr = post_data->Seek(start, STREAM_SEEK_SET, nullptr);
+    if (FAILED(hr)) return hr;
+  }
+
+  wil::com_ptr<ICoreWebView2WebResourceRequest> request;
+  const auto uri = util::Utf16FromUtf8(url);
+  const auto verb = util::Utf16FromUtf8(method);
+  const auto request_headers = util::Utf16FromUtf8(header_text);
+  hr = environment2->CreateWebResourceRequest(
+      uri.c_str(), verb.c_str(), post_data.get(),
+      header_text.empty() ? nullptr : request_headers.c_str(), request.put());
+  if (FAILED(hr)) return hr;
+  ResetCustomNavigation();
+  if (!headers.empty() || body) {
+    hr = InstallCustomNavigationGuard(environment.get());
+    if (FAILED(hr)) return hr;
+  }
+  custom_navigation_active_ = true;
+  custom_navigation_redirect_blocked_ = false;
+  custom_navigation_has_body_ = body.has_value();
+  custom_navigation_origin_ = origin;
+  custom_navigation_id_.reset();
+  custom_navigation_header_names_.clear();
+  custom_navigation_header_names_.reserve(headers.size());
+  for (const auto& [name, value] : headers) {
+    custom_navigation_header_names_.push_back(name);
+  }
+  hr = webview2->NavigateWithWebResourceRequest(request.get());
+  if (FAILED(hr)) {
+    ResetCustomNavigation();
+  }
+  return hr;
+}
+
 void Webview::LoadStringContent(const std::string& content) {
   if (IsValid()) {
+    ResetCustomNavigation();
     webview_->NavigateToString(util::Utf16FromUtf8(content).c_str());
   }
 }

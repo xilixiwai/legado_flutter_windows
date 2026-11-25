@@ -329,6 +329,26 @@ class WebviewController extends ValueNotifier<WebviewValue> {
     return _methodChannel.invokeMethod('loadUrl', url);
   }
 
+  /// Loads a top-level HTTP request with an explicit method, headers and body.
+  ///
+  /// [body] is raw request data. Ordinary [loadUrl] navigations and subsequent
+  /// browser navigations keep their existing behavior.
+  Future<void> loadRequest({
+    required String url,
+    String method = 'GET',
+    Map<String, String> headers = const {},
+    Uint8List? body,
+  }) async {
+    if (_isDisposed) return;
+    assert(value.isInitialized);
+    return _methodChannel.invokeMethod('loadRequest', {
+      'url': url,
+      'method': method,
+      'headers': headers,
+      if (body != null) 'body': body,
+    });
+  }
+
   /// Loads a document from the given string.
   Future<void> loadStringContent(String content) async {
     if (_isDisposed) {

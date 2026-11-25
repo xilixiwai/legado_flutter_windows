@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_windows/webview_windows.dart';
 import 'book_source_import_bridge.dart';
+import '../../analyzer/source_js_library.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/subscription_source_dao.dart';
@@ -62,6 +63,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
   StreamSubscription<dynamic>? _webMessageSubscription;
   StreamSubscription<HistoryChanged>? _webHistorySubscription;
   StreamSubscription<LoadingState>? _webLoadingSubscription;
+  StreamSubscription<WebErrorStatus>? _webErrorSubscription;
   bool _isWebInitialized = false;
   bool _hasWebError = false;
   String _webErrorMessage = '';
@@ -69,6 +71,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
   bool _isLoadingPage = true;
   bool _canWebGoBack = false;
   bool _canWebGoForward = false;
+  SubscriptionWebViewRequest? _activeWebViewRequest;
+  bool _initialWebJsPending = false;
+  int _webViewGeneration = 0;
+  int _webDocumentGeneration = 0;
   BookSourceImportBridge? _bookSourceImport;
 
   @override
@@ -153,7 +159,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
 
     if (useWebView) {
       setState(() => _mode = SourceMode.webView);
-      _initWebView(entry.url);
+      _initWebView(entry);
     } else {
       setState(() => _mode = SourceMode.articles);
       final provider = context.read<SubscriptionProvider>();
@@ -162,42 +168,106 @@ class _ArticleListPageState extends State<ArticleListPage> {
   }
 
   /// 初始化 WebView
-  Future<void> _initWebView(String url) async {
+  Future<void> _initWebView(SourceEntry entry) async {
+    final generation = ++_webViewGeneration;
     try {
+      final source = _source;
+      final sourceUrl = source?.sourceUrl ?? widget.sourceUrl;
+      final request = await SourceJsLibrary.run(
+        sourceKey: SubscriptionParser.parseUrlWithConfig(sourceUrl).url,
+        jsLib: source?.jsLib,
+        action: () {
+          if (!mounted || generation != _webViewGeneration) return null;
+          return SubscriptionParser.prepareWebViewRequest(
+            entry: entry,
+            sourceUrl: sourceUrl,
+            sourceHeader: source?.header,
+            sourceInfo:
+                source?.toJson() ??
+                {'sourceUrl': sourceUrl, 'sourceName': widget.sourceName},
+            enabledCookieJar: source?.enabledCookieJar == true,
+          );
+        },
+      );
+      if (request == null || !mounted || generation != _webViewGeneration) {
+        return;
+      }
+      _activeWebViewRequest = request;
+      _initialWebJsPending = request.webJs?.trim().isNotEmpty == true;
+      _webDocumentGeneration++;
+      setState(() => _hasWebError = false);
+
       // 如果 WebView 未初始化，创建新实例
       if (_webController == null) {
-        _webController = WebviewController();
-        await _webController!.initialize();
-        await _configureSubscriptionWebView(url);
+        final controller = WebviewController();
+        _webController = controller;
+        await controller.initialize();
+        if (!_isCurrentWebViewGeneration(generation, controller)) return;
 
         // 设置弹窗策略：在同一窗口中打开（避免新窗口）
-        await _webController!.setPopupWindowPolicy(
+        await controller.setPopupWindowPolicy(
           WebviewPopupWindowPolicy.sameWindow,
         );
+        if (!_isCurrentWebViewGeneration(generation, controller)) return;
 
         // 监听 URL 变化
         if (!mounted) return;
-        _bookSourceImport = BookSourceImportBridge.forContext(context);
-        await _bookSourceImport!.install(_webController!);
-        await _installSubscriptionNavigationBridge();
+        final importBridge = BookSourceImportBridge.forContext(context);
+        _bookSourceImport = importBridge;
+        await importBridge.install(controller);
+        if (!_isCurrentWebViewGeneration(generation, controller)) {
+          importBridge.dispose();
+          if (identical(_bookSourceImport, importBridge)) {
+            _bookSourceImport = null;
+          }
+          return;
+        }
+        await _installSubscriptionNavigationBridge(controller);
+        if (!_isCurrentWebViewGeneration(generation, controller)) return;
 
-        _urlSubscription = _webController!.url.listen(_handleWebViewUrlChanged);
-        _webLoadingSubscription = _webController!.loadingState.listen(
-          _handleWebViewLoadingState,
+        _urlSubscription = controller.url.listen((url) {
+          if (_isCurrentWebViewController(controller)) {
+            _handleWebViewUrlChanged(url);
+          }
+        });
+        _webLoadingSubscription = controller.loadingState.listen(
+          (state) {
+            if (_isCurrentWebViewController(controller)) {
+              _handleWebViewLoadingState(state);
+            }
+          },
           onError: (Object error) {
             LogHelper.warning('[订阅源] WebView 加载状态监听失败', error: error);
           },
         );
-        _webMessageSubscription = _webController!.webMessage.listen(
-          _handleWebViewMessage,
+        _webErrorSubscription = controller.onLoadError.listen((error) {
+          if (!_isCurrentWebViewController(controller) ||
+              error == WebErrorStatus.WebErrorStatusOperationCanceled) {
+            return;
+          }
+          _webDocumentGeneration++;
+          _initialWebJsPending = false;
+          setState(() {
+            _hasWebError = true;
+            _isLoadingPage = false;
+            _webErrorMessage =
+                error == WebErrorStatus.WebErrorStatusRedirectFailed
+                ? 'WebView 重定向失败；带自定义请求头的跨站跳转不受支持。'
+                : 'WebView 页面加载失败：${error.name}';
+          });
+        });
+        _webMessageSubscription = controller.webMessage.listen(
+          (message) {
+            if (_isCurrentWebViewController(controller)) {
+              _handleWebViewMessage(message);
+            }
+          },
           onError: (Object error) {
             LogHelper.warning('[订阅源] WebView 消息解析失败', error: error);
           },
         );
-        _webHistorySubscription = _webController!.historyChanged.listen((
-          history,
-        ) {
-          if (!mounted) return;
+        _webHistorySubscription = controller.historyChanged.listen((history) {
+          if (!_isCurrentWebViewController(controller)) return;
           setState(() {
             _canWebGoBack = history.canGoBack;
             _canWebGoForward = history.canGoForward;
@@ -207,17 +277,33 @@ class _ArticleListPageState extends State<ArticleListPage> {
         _isWebInitialized = true;
       }
 
-      // 加载 URL
-      await _webController!.loadUrl(url);
-      if (mounted) {
+      final controller = _webController;
+      if (controller == null ||
+          !_isCurrentWebViewGeneration(generation, controller)) {
+        return;
+      }
+      await _configureSubscriptionWebView(controller, request, generation);
+      if (!_isCurrentWebViewGeneration(generation, controller)) return;
+      // Keep ordinary URL navigation on the existing path. Requests carrying
+      // explicit URL method/body/headers use WebView2's request API.
+      if (request.requiresCustomNavigation) {
+        await controller.loadRequest(
+          url: request.url,
+          method: request.method,
+          headers: request.headers,
+          body: request.body,
+        );
+      } else {
+        await controller.loadUrl(request.url);
+      }
+      if (_isCurrentWebViewGeneration(generation, controller)) {
         setState(() {
           _isLoadingPage = false;
-          _hasWebError = false;
         });
       }
     } catch (e) {
       LogHelper.error('[订阅源] WebView 初始化失败', error: e);
-      if (mounted) {
+      if (mounted && generation == _webViewGeneration) {
         setState(() {
           _hasWebError = true;
           _webErrorMessage = 'WebView 初始化失败: $e';
@@ -227,32 +313,79 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
   }
 
-  Future<void> _configureSubscriptionWebView(String url) async {
-    final headers = SourceHeaderResolver.parse(_source?.header, baseUrl: url);
-    SourceRequestHeaders.applyDefaults(headers);
-    final userAgent = headers.entries
-        .firstWhere(
-          (entry) => entry.key.toLowerCase() == 'user-agent',
-          orElse: () => const MapEntry(
-            'User-Agent',
-            SourceRequestHeaders.defaultUserAgent,
-          ),
-        )
-        .value
-        .toString();
+  bool _isCurrentWebViewGeneration(
+    int generation,
+    WebviewController controller,
+  ) =>
+      mounted &&
+      generation == _webViewGeneration &&
+      identical(controller, _webController);
+
+  bool _isCurrentWebViewController(WebviewController controller) =>
+      mounted && identical(controller, _webController);
+
+  Future<void> _configureSubscriptionWebView(
+    WebviewController controller,
+    SubscriptionWebViewRequest request,
+    int generation,
+  ) async {
     try {
-      await _webController?.setUserAgent(userAgent);
+      await controller.setUserAgent(request.userAgent);
     } catch (e) {
+      if (request.hasCustomUserAgent) rethrow;
       LogHelper.debug('[订阅源] WebView 设置 User-Agent 失败: $e');
+    }
+    if (!_isCurrentWebViewGeneration(generation, controller)) return;
+    final cookie = request.cookie;
+    if (cookie != null && cookie.isNotEmpty) {
+      await controller.setCookies(request.url, cookie);
     }
   }
 
   void _handleWebViewLoadingState(LoadingState state) {
     if (!mounted) return;
+    if (state == LoadingState.loading) _webDocumentGeneration++;
     setState(() => _isLoadingPage = state == LoadingState.loading);
-    if (state == LoadingState.navigationCompleted) {
-      unawaited(_runInjectJs());
+    if (state == LoadingState.navigationCompleted && !_hasWebError) {
+      if (_initialWebJsPending) {
+        _initialWebJsPending = false;
+        unawaited(_runInitialWebJs(_webDocumentGeneration));
+      } else {
+        unawaited(_runInjectJs());
+      }
       unawaited(_syncWebViewCookies());
+    }
+  }
+
+  Future<void> _runInitialWebJs(int documentGeneration) async {
+    final request = _activeWebViewRequest;
+    final controller = _webController;
+    if (request == null || controller == null || !mounted) return;
+    final delay = request.webViewDelayTime <= 0
+        ? const Duration(seconds: 2)
+        : Duration(milliseconds: 1000 + request.webViewDelayTime);
+    await Future<void>.delayed(delay);
+    if (!mounted ||
+        documentGeneration != _webDocumentGeneration ||
+        !identical(request, _activeWebViewRequest) ||
+        !identical(controller, _webController)) {
+      return;
+    }
+    await _runInjectJs();
+    if (!mounted ||
+        documentGeneration != _webDocumentGeneration ||
+        !identical(request, _activeWebViewRequest) ||
+        !identical(controller, _webController)) {
+      return;
+    }
+    try {
+      await controller.executeScript(request.webJs!);
+    } catch (e, stackTrace) {
+      LogHelper.warning(
+        '[订阅源] 分类 WebView JS 执行失败: ${request.url}',
+        error: e,
+        stackTrace: stackTrace,
+      );
     }
   }
 
@@ -292,7 +425,9 @@ class _ArticleListPageState extends State<ArticleListPage> {
     }
   }
 
-  Future<void> _installSubscriptionNavigationBridge() async {
+  Future<void> _installSubscriptionNavigationBridge(
+    WebviewController controller,
+  ) async {
     const script = r'''
 (() => {
   if (window.__legadoSubscriptionNavigationBridge) return;
@@ -327,7 +462,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
 })();
 ''';
 
-    await _webController?.addScriptToExecuteOnDocumentCreated(script);
+    await controller.addScriptToExecuteOnDocumentCreated(script);
   }
 
   /// 处理 WebView URL 变化
@@ -337,7 +472,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
       return;
     }
 
-    if (mounted) setState(() => _currentUrl = url);
+    if (mounted) {
+      if (url != _currentUrl) _webDocumentGeneration++;
+      setState(() => _currentUrl = url);
+    }
   }
 
   void _handleWebViewMessage(dynamic message) {
@@ -415,6 +553,10 @@ class _ArticleListPageState extends State<ArticleListPage> {
 
   /// 释放 WebView 资源
   void _disposeWebView() {
+    _webViewGeneration++;
+    _webDocumentGeneration++;
+    _activeWebViewRequest = null;
+    _initialWebJsPending = false;
     _bookSourceImport?.dispose();
     _bookSourceImport = null;
     _urlSubscription?.cancel();
@@ -425,6 +567,8 @@ class _ArticleListPageState extends State<ArticleListPage> {
     _webHistorySubscription = null;
     _webLoadingSubscription?.cancel();
     _webLoadingSubscription = null;
+    _webErrorSubscription?.cancel();
+    _webErrorSubscription = null;
     _canWebGoBack = false;
     _canWebGoForward = false;
 
@@ -486,7 +630,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
 
     // 如果切换到 WebView 模式，初始化 WebView
     if (_mode == SourceMode.webView) {
-      _initWebView(_currentEntry.url);
+      _initWebView(_currentEntry);
     }
   }
 
@@ -600,7 +744,14 @@ class _ArticleListPageState extends State<ArticleListPage> {
             tooltip: '刷新',
             onPressed: () {
               if (_mode == SourceMode.webView && _isWebInitialized) {
-                _webController?.reload();
+                final request = _activeWebViewRequest;
+                if (request?.requiresCustomNavigation == true ||
+                    request?.webJs?.trim().isNotEmpty == true) {
+                  setState(() => _isLoadingPage = true);
+                  _initWebView(_currentEntry);
+                } else {
+                  _webController?.reload();
+                }
               } else if (_mode == SourceMode.articles) {
                 final provider = context.read<SubscriptionProvider>();
                 provider.refreshSource(
@@ -1268,7 +1419,7 @@ class _ArticleListPageState extends State<ArticleListPage> {
                   _hasWebError = false;
                   _isLoadingPage = true;
                 });
-                _initWebView(_currentEntry.url);
+                _initWebView(_currentEntry);
               },
               child: const Text('重试'),
             ),

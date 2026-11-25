@@ -1,24 +1,36 @@
 {
   "metadata": {
     "schemaVersion": 1,
-    "updated": "2026-11-23",
+    "updated": "2026-11-25",
     "windowsBaseline": {
       "commit": "5790c6b6c52cdd157ce2cc4cc4055688caec37af",
       "version": "1.0.110+206"
     },
     "currentDelivery": {
-      "version": "1.0.138+234",
-      "date": "2026-11-24",
+      "version": "1.0.139+235",
+      "date": "2026-11-25",
       "affectedIds": [
-        "RSS-016",
         "RSS-008",
         "RSS-009",
-        "RSS-010",
-        "RSS-011"
+        "RSS-011",
+        "RSS-016",
+        "URL-001",
+        "URL-002",
+        "URL-003",
+        "URL-004",
+        "URL-008",
+        "URL-009",
+        "URL-011",
+        "URL-014",
+        "URL-022",
+        "URL-023",
+        "URL-027",
+        "URL-028",
+        "URL-038"
       ],
-      "scope": "订阅动态分类共享库/有界HTTP及页面消费，静态分类分隔和可重试错误状态。",
-      "targetedValidation": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。",
-      "fullSuite": "全量/Release/日常同步与Git终态见WORK_LOG及build/task-tmp/subscription-categories-234-20261124/。"
+      "scope": "订阅分类WebView首次GET/POST请求、头/正文/Cookie/共享库及明确拒绝和重定向边界；现有能力状态计数不变。",
+      "targetedValidation": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。",
+      "fullSuite": "完整2280通过/22环境跳过/0失败，严格分析0问题；普通Release/运行同步和Git终态见WORK_LOG与build/task-tmp/subscription-webview-request-235-20261125/。"
     },
     "manifestMeaning": "固定206盘点指纹；各行currentEvidence单列后续验证版本，未更新行不视为本轮逐项重跑。",
     "references": [
@@ -46941,7 +46953,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:32"
       ],
-      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。",
+      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/data/database/tables/rss_sources_table.dart:15",
         "lib/data/entities/rss_source.dart:26",
@@ -46971,7 +46983,10 @@
         "lib/model/subscription/subscription_parser.dart:1136",
         "lib/model/subscription/subscription_parser.dart:1261",
         "lib/providers/subscription_provider.dart:318",
-        "lib/ui/subscription/article_list_page.dart:83"
+        "lib/ui/subscription/article_list_page.dart:83",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/rss_source_test.dart:5-18",
@@ -46991,25 +47006,29 @@
         "test/model/source_http_response_contract_test.dart:17",
         "test/model/subscription_login_response_test.dart:18",
         "test/model/subscription_dynamic_categories_test.dart:17",
-        "test/ui/subscription_dynamic_categories_page_test.dart:23"
+        "test/ui/subscription_dynamic_categories_page_test.dart:23",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "234分类脚本复用SourceJsLibrary/JsHttpScript，支持共享函数、当前source字段/variable、源隔离及编辑后的库替换。静态菜单不加载jsLib；有界HTTP重放沿用既有副作用边界，不承诺任意状态写入恰好一次。",
+      "gap": "235订阅分类首次WebView请求也在SourceJsLibrary异步上下文中准备，源header与分类URL/options可调用同源共享函数，失败不创建或导航浏览器。234动态分类和既有HTTP消费者保留；header自身HTTP、完整source/DOM方法与任意状态写入恰好一次仍不承诺。",
       "priority": "P1",
-      "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.138+234",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:1136",
-          "lib/model/subscription/subscription_parser.dart:1261",
-          "lib/providers/subscription_provider.dart:318",
-          "lib/ui/subscription/article_list_page.dart:83",
-          "test/model/subscription_dynamic_categories_test.dart:17",
-          "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "baselineEvidence": {
         "windows": [
@@ -47113,6 +47132,20 @@
             "test/model/subscription_login_check_test.dart:17"
           ],
           "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
+        },
+        {
+          "version": "1.0.138+234",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:1136",
+            "lib/model/subscription/subscription_parser.dart:1261",
+            "lib/providers/subscription_provider.dart:318",
+            "lib/ui/subscription/article_list_page.dart:83",
+            "test/model/subscription_dynamic_categories_test.dart:17",
+            "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          ],
+          "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。",
+          "gap": "234分类脚本复用SourceJsLibrary/JsHttpScript，支持共享函数、当前source字段/variable、源隔离及编辑后的库替换。静态菜单不加载jsLib；有界HTTP重放沿用既有副作用边界，不承诺任意状态写入恰好一次。",
+          "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。"
         }
       ]
     },
@@ -47124,7 +47157,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:35"
       ],
-      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。",
+      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/data/entities/rss_source.dart:17",
         "lib/providers/rss_provider.dart:134",
@@ -47149,7 +47182,10 @@
         "lib/model/subscription/subscription_parser.dart:1136",
         "lib/model/subscription/subscription_parser.dart:1261",
         "lib/providers/subscription_provider.dart:318",
-        "lib/ui/subscription/article_list_page.dart:83"
+        "lib/ui/subscription/article_list_page.dart:83",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/rss_source_test.dart:4",
@@ -47170,25 +47206,29 @@
         "test/model/subscription_login_response_test.dart:18",
         "test/model/subscription_login_check_test.dart:17",
         "test/model/subscription_dynamic_categories_test.dart:17",
-        "test/ui/subscription_dynamic_categories_page_test.dart:23"
+        "test/ui/subscription_dynamic_categories_page_test.dart:23",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "234分类HTTP继承enabledCookieJar与持久登录Cookie；false不自动收发，登录后可重试分类。完整domain/path协议及WebView Cookie作用域仍待。",
+      "gap": "235首次WebView导航前通过既有CDP setCookies注入显式Cookie或按开关读取的共享/登录Cookie；enabledCookieJar只控制应用共享/登录Cookie的注入，不清除浏览器已有Cookie。浏览器配置文件中的同域Cookie可供后续浏览使用，不提供每请求/每源隔离；完整domain/path删除语义及真实站点登录另验。",
       "priority": "P2",
-      "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.138+234",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:1136",
-          "lib/model/subscription/subscription_parser.dart:1261",
-          "lib/providers/subscription_provider.dart:318",
-          "lib/ui/subscription/article_list_page.dart:83",
-          "test/model/subscription_dynamic_categories_test.dart:17",
-          "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "baselineEvidence": {
         "windows": [
@@ -47278,6 +47318,20 @@
             "test/model/subscription_login_check_test.dart:17"
           ],
           "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
+        },
+        {
+          "version": "1.0.138+234",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:1136",
+            "lib/model/subscription/subscription_parser.dart:1261",
+            "lib/providers/subscription_provider.dart:318",
+            "lib/ui/subscription/article_list_page.dart:83",
+            "test/model/subscription_dynamic_categories_test.dart:17",
+            "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          ],
+          "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。",
+          "gap": "234分类HTTP继承enabledCookieJar与持久登录Cookie；false不自动收发，登录后可重试分类。完整domain/path协议及WebView Cookie作用域仍待。",
+          "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。"
         }
       ]
     },
@@ -47402,7 +47456,7 @@
       "android": [
         "app/src/main/java/io/legado/app/data/entities/RssSource.kt:39"
       ],
-      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。",
+      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/model/subscription/subscription_parser.dart:10",
         "lib/model/subscription/subscription_parser.dart:187",
@@ -47416,7 +47470,10 @@
         "lib/model/subscription/subscription_parser.dart:1136",
         "lib/model/subscription/subscription_parser.dart:1261",
         "lib/providers/subscription_provider.dart:318",
-        "lib/ui/subscription/article_list_page.dart:83"
+        "lib/ui/subscription/article_list_page.dart:83",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/providers/rss_request_context_test.dart:19",
@@ -47426,12 +47483,15 @@
         "test/model/subscription_android_next_page_test.dart:15",
         "test/model/subscription_parser_test.dart:22",
         "test/model/subscription_dynamic_categories_test.dart:17",
-        "test/ui/subscription_dynamic_categories_page_test.dart:23"
+        "test/ui/subscription_dynamic_categories_page_test.dart:23",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "234分类HTTP使用现有SourceHeaderResolver读取共享库函数/source.variable生成的显式头，再由AnalyzeUrl消费；动态header仍沿用明确return约定，header自身HTTP不在本批。",
+      "gap": "235初始WebView请求继承源header、分类URL头及持久登录头，分类值大小写不敏感覆盖源值；UA走浏览器设置，Cookie单独预装。请求准备继承jsLib，浏览器管理头明确拒绝；header脚本内HTTP和全局资源请求头覆盖仍未扩展。",
       "priority": "P1",
-      "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "baselineEvidence": {
@@ -47444,16 +47504,17 @@
         "plan": "先补真实入口失败夹具，再按最小消费链补齐；缺省行为须用导入样本固定。"
       },
       "currentEvidence": {
-        "version": "1.0.138+234",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:1136",
-          "lib/model/subscription/subscription_parser.dart:1261",
-          "lib/providers/subscription_provider.dart:318",
-          "lib/ui/subscription/article_list_page.dart:83",
-          "test/model/subscription_dynamic_categories_test.dart:17",
-          "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -47480,6 +47541,20 @@
             "test/model/subscription_parser_test.dart:22"
           ],
           "result": "8项新增回环行为修前均失败；修后10文件56项通过，真实Provider刷新→分页→正文→缓存、共享库顺序/源隔离/失败重试和Cookie开关。首轮夹具空正文被装饰为非空造成提前缓存，修正夹具保留空值；旧Cookie断言更新为禁用自动Cookie。固定jingshiro@ae1c1622 Rss.kt:35-79,98-144及BaseSource.kt:104-130，Windows显式源头优先/按源隔离是既有策略，非Android设备差分。"
+        },
+        {
+          "version": "1.0.138+234",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:1136",
+            "lib/model/subscription/subscription_parser.dart:1261",
+            "lib/providers/subscription_provider.dart:318",
+            "lib/ui/subscription/article_list_page.dart:83",
+            "test/model/subscription_dynamic_categories_test.dart:17",
+            "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          ],
+          "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。",
+          "gap": "234分类HTTP使用现有SourceHeaderResolver读取共享库函数/source.variable生成的显式头，再由AnalyzeUrl消费；动态header仍沿用明确return约定，header自身HTTP不在本批。",
+          "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。"
         }
       ]
     },
@@ -47634,7 +47709,7 @@
         "app/src/main/java/io/legado/app/model/rss/RssParserByRule.kt:24",
         "app/src/main/java/io/legado/app/help/source/RssSourceExtensions.kt:17"
       ],
-      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。",
+      "consumer": "ArticleListPage打开/失败重试→Provider加载登录头→Parser生成分类→标签选择/刷新→HTTP→文章入库；列表刷新默认取首分类。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/model/subscription/subscription_parser.dart:89",
         "lib/model/subscription/subscription_parser.dart:877",
@@ -47647,31 +47722,38 @@
         "lib/model/subscription/subscription_parser.dart:1136",
         "lib/model/subscription/subscription_parser.dart:1261",
         "lib/providers/subscription_provider.dart:318",
-        "lib/ui/subscription/article_list_page.dart:83"
+        "lib/ui/subscription/article_list_page.dart:83",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/subscription_request_options_test.dart:14",
         "test/ui/subscription_default_feed_page_test.dart:20",
         "test/model/subscription_dynamic_categories_test.dart:17",
-        "test/ui/subscription_dynamic_categories_page_test.dart:23"
+        "test/ui/subscription_dynamic_categories_page_test.dart:23",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "234动态sortUrl的@js:/<js>在异步入口生成名称::地址文本分类，支持完成值/return、相对地址及嵌套URL options；静态&&/换行不拆JSON/模板。页面只生成一次，选择/刷新不重跑，失败可重试且保留登录入口，离页不setState。仅当前页面持有结果，未移植磁盘分类缓存；对象/数组结果拒绝，完整DOM/source方法及脚本返回URL的WebView执行未覆盖。",
+      "gap": "234动态sortUrl生成文本分类并页内复用；235选择分类/刷新时消费完整首次GET/POST、头、POST正文、Cookie、URL脚本及webJs/延迟选项。共享库异步准备与离页代次守卫覆盖初始导航；对象/数组分类、完整DOM/source方法及分类磁盘缓存不在本批。",
       "priority": "P2",
-      "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.138+234",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:1136",
-          "lib/model/subscription/subscription_parser.dart:1261",
-          "lib/providers/subscription_provider.dart:318",
-          "lib/ui/subscription/article_list_page.dart:83",
-          "test/model/subscription_dynamic_categories_test.dart:17",
-          "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -47687,6 +47769,20 @@
             "test/ui/subscription_default_feed_page_test.dart:20"
           ],
           "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        },
+        {
+          "version": "1.0.138+234",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:1136",
+            "lib/model/subscription/subscription_parser.dart:1261",
+            "lib/providers/subscription_provider.dart:318",
+            "lib/ui/subscription/article_list_page.dart:83",
+            "test/model/subscription_dynamic_categories_test.dart:17",
+            "test/ui/subscription_dynamic_categories_page_test.dart:23"
+          ],
+          "result": "新增12项真实Provider/HTTP/QuickJS及3项ArticleListPage测试；有效首轮9项2过7败，修复后9文件89项通过。覆盖前缀/标签JS、分类HTTP/依赖POST、相对地址/嵌套options、失败重试/禁止错误回退、源字段/库编辑隔离、登录Cookie/动态header、静态库快速路径、真实标签点击/刷新/离页。固定归档jingshiro@ae1c1622 RssSourceExtensions.kt:17核对字符串分类合同，无代码移植；未验Android设备和外网真实源。",
+          "gap": "234动态sortUrl的@js:/<js>在异步入口生成名称::地址文本分类，支持完成值/return、相对地址及嵌套URL options；静态&&/换行不拆JSON/模板。页面只生成一次，选择/刷新不重跑，失败可重试且保留登录入口，离页不setState。仅当前页面持有结果，未移植磁盘分类缓存；对象/数组结果拒绝，完整DOM/source方法及脚本返回URL的WebView执行未覆盖。",
+          "plan": "后续按实际阻断样本补分类结果中的URL脚本/WebView请求选项及传统RSS入口整合；不泛化完整Android/JVM接口，分类持久缓存需明确收益后独立设计。"
         }
       ]
     },
@@ -48427,7 +48523,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:241"
       ],
-      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/utils/legado_url_parser.dart:100",
         "lib/model/web_book.dart:100",
@@ -48437,33 +48533,38 @@
         "lib/model/subscription/subscription_parser.dart:1348",
         "lib/providers/subscription_provider.dart:343",
         "lib/ui/subscription/article_list_page.dart:586",
-        "lib/utils/legado_url_parser.dart:69"
+        "lib/utils/legado_url_parser.dart:69",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/android_url_parity_test.dart:119",
         "test/model/web_book_main_options_test.dart:51",
         "test/model/subscription_request_options_test.dart:14",
-        "test/ui/subscription_default_feed_page_test.dart:20"
+        "test/ui/subscription_default_feed_page_test.dart:20",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "230订阅解析入口已消费GET/POST/HEAD，与普通书籍链共用URL解析；传统RssService及WebView入口仍有限。",
+      "gap": "230订阅解析入口消费GET/POST/HEAD；235订阅分类浏览器首次请求只支持WebView2允许的GET/POST，HEAD导航前明确拒绝，不改成GET。普通书籍WebView及传统RSS入口边界独立保留。",
       "priority": "P1",
-      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.134+230",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:397",
-          "lib/model/subscription/subscription_parser.dart:1363",
-          "lib/model/subscription/subscription_parser.dart:1602",
-          "lib/providers/subscription_provider.dart:343",
-          "lib/ui/subscription/article_list_page.dart:586",
-          "lib/utils/legado_url_parser.dart:69",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -48476,6 +48577,22 @@
             "test/model/web_book_main_options_test.dart:320"
           ],
           "result": "普通搜索和发现经真实生产入口到回环HTTP，HEAD到达传输层且没有正文；既有GET、bodyJs和最终重定向URL回归保留。RSS与设备差分未覆盖。"
+        },
+        {
+          "version": "1.0.134+230",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:397",
+            "lib/model/subscription/subscription_parser.dart:1363",
+            "lib/model/subscription/subscription_parser.dart:1602",
+            "lib/providers/subscription_provider.dart:343",
+            "lib/ui/subscription/article_list_page.dart:586",
+            "lib/utils/legado_url_parser.dart:69",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。",
+          "gap": "230订阅解析入口已消费GET/POST/HEAD，与普通书籍链共用URL解析；传统RssService及WebView入口仍有限。",
+          "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。"
         }
       ]
     },
@@ -48487,7 +48604,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:255"
       ],
-      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。",
+      "consumer": "订阅解析模式刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文 → AnalyzeUrl响应转换 → 登录门控 → 解析/缓存。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/utils/legado_url_parser.dart:80",
         "lib/model/subscription/subscription_parser.dart:355",
@@ -48499,33 +48616,39 @@
         "lib/model/analyze_url.dart:76",
         "lib/model/analyze_url.dart:388",
         "lib/model/analyze_url.dart:549",
-        "lib/model/subscription/subscription_parser.dart:374"
+        "lib/model/subscription/subscription_parser.dart:374",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/android_url_parity_test.dart:141",
         "test/model/subscription_request_options_test.dart:14",
         "test/ui/subscription_default_feed_page_test.dart:20",
         "test/model/subscription_response_options_test.dart:18",
-        "test/model/source_http_response_contract_test.dart:17"
+        "test/model/source_http_response_contract_test.dart:17",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "231订阅列表/分页/正文按URL charset优先，其次HTTP Content-Type及HTML meta解码，GBK/GB2312中文真实HTTP通过。沿用AnalyzeUrl有限codec，完整GB18030、XML声明探测、escape及媒体charset仍不覆盖；传统RssService未消费URL options。",
+      "gap": "231订阅HTTP响应charset优先级保留；235WebView POST复用既有请求charset编码（含GBK表单百分号编码），不将URL charset冒充浏览器响应解码设置。完整GB18030、XML声明探测及传统RssService URL options仍未覆盖。",
       "priority": "P1",
-      "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.135+231",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/analyze_url.dart:76",
-          "lib/model/analyze_url.dart:388",
-          "lib/model/analyze_url.dart:555",
-          "lib/model/subscription/subscription_parser.dart:416",
-          "test/model/subscription_response_options_test.dart:18",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/model/source_http_response_contract_test.dart:17"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -48541,6 +48664,21 @@
             "test/ui/subscription_default_feed_page_test.dart:20"
           ],
           "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        },
+        {
+          "version": "1.0.135+231",
+          "references": [
+            "lib/model/analyze_url.dart:76",
+            "lib/model/analyze_url.dart:388",
+            "lib/model/analyze_url.dart:555",
+            "lib/model/subscription/subscription_parser.dart:416",
+            "test/model/subscription_response_options_test.dart:18",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/model/source_http_response_contract_test.dart:17"
+          ],
+          "result": "14项Provider/真实HTTP/QuickJS响应回归与11文件129项相关测试通过：GBK显式/头/meta、type含空串、共享库转换、默认Feed/空结果、重定向相对辅助HTTP、单次依赖POST/Cookie禁用、分页正文缓存、transport retry/耗尽和HTTP错误拒绝。既有普通书源HTTP测试回归；没有Android设备差分/外网真实源，复用本项目现有执行器，无外部代码移植。",
+          "gap": "231订阅列表/分页/正文按URL charset优先，其次HTTP Content-Type及HTML meta解码，GBK/GB2312中文真实HTTP通过。沿用AnalyzeUrl有限codec，完整GB18030、XML声明探测、escape及媒体charset仍不覆盖；传统RssService未消费URL options。",
+          "plan": "下一批完整loginCheck响应替换与HTTP错误恢复；动态分类/分页、传统RSS入口整合、完整source及DOM由样本驱动。"
         }
       ]
     },
@@ -48552,7 +48690,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:248"
       ],
-      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。",
+      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/utils/legado_url_parser.dart:103",
         "lib/model/subscription/subscription_parser.dart:355",
@@ -48563,29 +48701,37 @@
         "lib/utils/legado_url_parser.dart:69",
         "lib/model/subscription/subscription_parser.dart:422",
         "lib/model/subscription/subscription_parser.dart:507",
-        "lib/providers/subscription_provider.dart:416"
+        "lib/providers/subscription_provider.dart:416",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/subscription_request_options_test.dart:14",
         "test/ui/subscription_default_feed_page_test.dart:20",
-        "test/model/subscription_dynamic_pagination_test.dart:13"
+        "test/model/subscription_dynamic_pagination_test.dart:13",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "230订阅URL headers覆盖源header（大小写不敏感），保留登录回退/显式Cookie并遵守Cookie开关；传统RSS URL options、WebView头及完整动态HTTP上下文仍待。 233订阅分页身份纳入求值后的显式headers，名称大小写/顺序归一；自动Cookie/登录态不作为页身份。已有动态header游标HTTP断言。",
+      "gap": "235初始WebView请求传递分类URL头并覆盖源header，登录头按既有优先级回退；UA/Cookie分别配置，浏览器管理头拒绝。有自定义头或正文时仅在活动首次导航临时守卫顶层Document，跨origin发送前返回本地403并映射可重试RedirectFailed；未建立后续页面/子资源的通用头注入。233HTTP分页header身份规则保留。",
       "priority": "P1",
-      "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.137+233",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:435",
-          "lib/model/subscription/subscription_parser.dart:520",
-          "lib/providers/subscription_provider.dart:426",
-          "test/model/subscription_dynamic_pagination_test.dart:13",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -48601,6 +48747,19 @@
             "test/ui/subscription_default_feed_page_test.dart:20"
           ],
           "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        },
+        {
+          "version": "1.0.137+233",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:435",
+            "lib/model/subscription/subscription_parser.dart:520",
+            "lib/providers/subscription_provider.dart:426",
+            "test/model/subscription_dynamic_pagination_test.dart:13",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。",
+          "gap": "230订阅URL headers覆盖源header（大小写不敏感），保留登录回退/显式Cookie并遵守Cookie开关；传统RSS URL options、WebView头及完整动态HTTP上下文仍待。 233订阅分页身份纳入求值后的显式headers，名称大小写/顺序归一；自动Cookie/登录态不作为页身份。已有动态header游标HTTP断言。",
+          "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。"
         }
       ]
     },
@@ -48612,7 +48771,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:251"
       ],
-      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。",
+      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/utils/legado_url_parser.dart:104",
         "lib/model/web_book.dart:373",
@@ -48625,7 +48784,10 @@
         "lib/utils/legado_url_parser.dart:69",
         "lib/model/subscription/subscription_parser.dart:422",
         "lib/model/subscription/subscription_parser.dart:507",
-        "lib/providers/subscription_provider.dart:416"
+        "lib/providers/subscription_provider.dart:416",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/web_book_main_options_test.dart:101",
@@ -48633,24 +48795,29 @@
         "test/model/web_book_main_options_test.dart:189",
         "test/model/subscription_request_options_test.dart:14",
         "test/ui/subscription_default_feed_page_test.dart:20",
-        "test/model/subscription_dynamic_pagination_test.dart:13"
+        "test/model/subscription_dynamic_pagination_test.dart:13",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "230订阅列表/同地址POST分页/正文真实发送body；复用表单/JSON/XML和Map序列化，XML正文page标签不会被旧占位符破坏。传统RSS及POST+WebView未接。 233订阅相同URL的POST分页按求值后body区分，页码算式0/20/40通过；POST响应重定向不抹掉原body身份。",
+      "gap": "230/233订阅HTTP正文及POST分页身份保留；235分类首次WebView直接发送POST原始字节，JSON/XML/表单准备复用现有实现，非POST正文明确拒绝。普通书籍WebView和传统RSS消费者不由本批补齐。",
       "priority": "P1",
-      "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.137+233",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:435",
-          "lib/model/subscription/subscription_parser.dart:520",
-          "lib/providers/subscription_provider.dart:426",
-          "test/model/subscription_dynamic_pagination_test.dart:13",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -48678,6 +48845,19 @@
             "test/ui/subscription_default_feed_page_test.dart:20"
           ],
           "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        },
+        {
+          "version": "1.0.137+233",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:435",
+            "lib/model/subscription/subscription_parser.dart:520",
+            "lib/providers/subscription_provider.dart:426",
+            "test/model/subscription_dynamic_pagination_test.dart:13",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。",
+          "gap": "230订阅列表/同地址POST分页/正文真实发送body；复用表单/JSON/XML和Map序列化，XML正文page标签不会被旧占位符破坏。传统RSS及POST+WebView未接。 233订阅相同URL的POST分页按求值后body区分，页码算式0/20/40通过；POST响应重定向不抹掉原body身份。",
+          "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。"
         }
       ]
     },
@@ -48829,17 +49009,37 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:257"
       ],
-      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:108"
+        "lib/utils/legado_url_parser.dart:108",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
+      ],
       "status": "partial",
-      "gap": "Windows布尔解析更窄，且webJs非空自动触发webView（Android只按webView字段）；详情未接WebView。",
+      "gap": "235订阅分类实际选择WebView模式并在首次导航保留已准备请求；无额外配置GET继续loadUrl。Windows布尔解析较Android窄且webJs非空会触发WebView，详情及普通书籍其余入口差异仍保留。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.139+235",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
+        ],
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
+      }
     },
     {
       "id": "URL-009",
@@ -48849,17 +49049,37 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:258"
       ],
-      "consumer": "lib/model/book_content.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "lib/model/book_content.dart真实URL解析/网络消费；入口差异见gap。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
-        "lib/model/book_content.dart:546"
+        "lib/model/book_content.dart:546",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
+      ],
       "status": "partial",
-      "gap": "搜索/发现/目录/正文WebView实际执行；详情无接线，订阅options未消费。",
+      "gap": "235订阅分类消费初始webJs；导航完成并按延迟等待后执行，分类/控制器/文档代次变化时不在新文档误执行。搜索/发现/目录/正文既有路径保留；调用方jsStr优先级、完整DOM/宿主方法与详情入口不因此补齐。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.139+235",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
+        ],
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
+      }
     },
     {
       "id": "URL-010",
@@ -48889,7 +49109,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:261"
       ],
-      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。",
+      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/utils/legado_url_parser.dart:118",
         "lib/model/subscription/subscription_parser.dart:355",
@@ -48900,29 +49120,37 @@
         "lib/utils/legado_url_parser.dart:69",
         "lib/model/subscription/subscription_parser.dart:422",
         "lib/model/subscription/subscription_parser.dart:507",
-        "lib/providers/subscription_provider.dart:416"
+        "lib/providers/subscription_provider.dart:416",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/subscription_request_options_test.dart:14",
         "test/ui/subscription_default_feed_page_test.dart:20",
-        "test/model/subscription_dynamic_pagination_test.dart:13"
+        "test/model/subscription_dynamic_pagination_test.dart:13",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "230订阅使用现有URL evaluator，显式return脚本可改地址且只执行一次，读取同源jsLib；隐式完成值、完整source持久方法/HTTP和错误字符串识别仍待。 233订阅option js在真实请求准备时执行一次，返回地址参与分页判重；hasMore访问不执行脚本，有共享计数器断言。",
+      "gap": "235分类初始WebView URL/options脚本沿用现有LegadoUrlParser且可读取同源jsLib；233HTTP实际准备一次及分页身份规则保留。完整source持久方法、脚本内HTTP、隐式完成值和错误字符串识别仍按现有URL evaluator边界处理。",
       "priority": "P1",
-      "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.137+233",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:435",
-          "lib/model/subscription/subscription_parser.dart:520",
-          "lib/providers/subscription_provider.dart:426",
-          "test/model/subscription_dynamic_pagination_test.dart:13",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -48938,6 +49166,19 @@
             "test/ui/subscription_default_feed_page_test.dart:20"
           ],
           "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        },
+        {
+          "version": "1.0.137+233",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:435",
+            "lib/model/subscription/subscription_parser.dart:520",
+            "lib/providers/subscription_provider.dart:426",
+            "test/model/subscription_dynamic_pagination_test.dart:13",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。",
+          "gap": "230订阅使用现有URL evaluator，显式return脚本可改地址且只执行一次，读取同源jsLib；隐式完成值、完整source持久方法/HTTP和错误字符串识别仍待。 233订阅option js在真实请求准备时执行一次，返回地址参与分页判重；hasMore访问不执行脚本，有共享计数器断言。",
+          "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。"
         }
       ]
     },
@@ -49011,17 +49252,37 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:267"
       ],
-      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:112"
+        "lib/utils/legado_url_parser.dart:112",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
+      ],
       "status": "partial",
-      "gap": "书籍WebView消费者存在但有最大等待夹限；详情/RSS options未接。",
+      "gap": "235订阅分类初始webJs消费webViewDelayTime，并以文档代次防止延迟脚本落入后续导航。沿用Windows既有等待策略，不宣称与Android计时完全等价；详情及其它未接入口仍单列。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
-      "baselineStatus": "partial"
+      "baselineStatus": "partial",
+      "currentEvidence": {
+        "version": "1.0.139+235",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
+        ],
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
+      }
     },
     {
       "id": "URL-015",
@@ -49223,7 +49484,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:272"
       ],
-      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/model/web_book.dart:375",
         "lib/model/web_book.dart:434",
@@ -49233,7 +49494,10 @@
         "lib/model/subscription/subscription_parser.dart:1348",
         "lib/providers/subscription_provider.dart:343",
         "lib/ui/subscription/article_list_page.dart:586",
-        "lib/utils/legado_url_parser.dart:69"
+        "lib/utils/legado_url_parser.dart:69",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/web_book_main_options_test.dart:101",
@@ -49241,27 +49505,29 @@
         "test/model/web_book_main_options_test.dart:189",
         "test/model/web_book_main_options_test.dart:273",
         "test/model/subscription_request_options_test.dart:14",
-        "test/ui/subscription_default_feed_page_test.dart:20"
+        "test/ui/subscription_default_feed_page_test.dart:20",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "230订阅复用共享POST MIME推断/请求charset编码，显式Content-Type保留原始body；普通书籍链已有回归。Android固定fallback MIME与Windows策略存在已记录差异，传统RSS与POST+WebView未覆盖。",
+      "gap": "235分类WebView POST复用既有MIME推断和请求charset表单编码，JSON/XML及显式MIME路径保持；230订阅HTTP与普通书籍证据保留。Android固定fallback MIME与Windows策略差异、普通书籍WebView和传统RSS其余入口未消除。",
       "priority": "P1",
-      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.134+230",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:397",
-          "lib/model/subscription/subscription_parser.dart:1363",
-          "lib/model/subscription/subscription_parser.dart:1602",
-          "lib/providers/subscription_provider.dart:343",
-          "lib/ui/subscription/article_list_page.dart:586",
-          "lib/utils/legado_url_parser.dart:69",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -49274,6 +49540,22 @@
             "test/model/web_book_main_options_test.dart:320"
           ],
           "result": "两条真实生产入口验证默认UTF8表单、显式GBK、不重复编码、已转义值、XML正文与JSON模板、显式Content-Type及URL头覆盖优先级；source响应charset不误作请求字符集。固定Android JSON fallback与Windows XML MIME仍是策略差异，非逐字节等价声明。"
+        },
+        {
+          "version": "1.0.134+230",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:397",
+            "lib/model/subscription/subscription_parser.dart:1363",
+            "lib/model/subscription/subscription_parser.dart:1602",
+            "lib/providers/subscription_provider.dart:343",
+            "lib/ui/subscription/article_list_page.dart:586",
+            "lib/utils/legado_url_parser.dart:69",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。",
+          "gap": "230订阅复用共享POST MIME推断/请求charset编码，显式Content-Type保留原始body；普通书籍链已有回归。Android固定fallback MIME与Windows策略存在已记录差异，传统RSS与POST+WebView未覆盖。",
+          "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。"
         }
       ]
     },
@@ -49285,7 +49567,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:488"
       ],
-      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/model/analyze_url.dart:271",
         "lib/model/web_book.dart:375",
@@ -49295,34 +49577,39 @@
         "lib/model/subscription/subscription_parser.dart:1348",
         "lib/providers/subscription_provider.dart:343",
         "lib/ui/subscription/article_list_page.dart:586",
-        "lib/utils/legado_url_parser.dart:69"
+        "lib/utils/legado_url_parser.dart:69",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/android_url_parity_test.dart:122",
         "test/model/web_book_main_options_test.dart:213",
         "test/model/web_book_main_options_test.dart:273",
         "test/model/subscription_request_options_test.dart:14",
-        "test/ui/subscription_default_feed_page_test.dart:20"
+        "test/ui/subscription_default_feed_page_test.dart:20",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "verified",
-      "gap": "230订阅真实HTTP验证显式Content-Type优先且原始body不自动编码；普通AnalyzeUrl/搜索/发现既有证据保留。其他RSS/WebView入口单列。",
+      "gap": "普通AnalyzeUrl/搜索/发现及230订阅HTTP已有显式Content-Type优先证据；235新增分类WebView相同入口，明确MIME时保留raw body，不自动百分号重编码。保留原verified限定范围；原生最终结果见235任务证据，不外推其它RSS/WebView入口。",
       "priority": "P1",
-      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "verified",
       "currentEvidence": {
-        "version": "1.0.134+230",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:397",
-          "lib/model/subscription/subscription_parser.dart:1363",
-          "lib/model/subscription/subscription_parser.dart:1602",
-          "lib/providers/subscription_provider.dart:343",
-          "lib/ui/subscription/article_list_page.dart:586",
-          "lib/utils/legado_url_parser.dart:69",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -49336,6 +49623,22 @@
             "test/model/web_book_main_options_test.dart:273"
           ],
           "result": "显式form Content-Type保留未经percent编码的原始body；搜索和发现的源header/URL header显式MIME优先级以回环HTTP断言，空Content-Type仍走推断。"
+        },
+        {
+          "version": "1.0.134+230",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:397",
+            "lib/model/subscription/subscription_parser.dart:1363",
+            "lib/model/subscription/subscription_parser.dart:1602",
+            "lib/providers/subscription_provider.dart:343",
+            "lib/ui/subscription/article_list_page.dart:586",
+            "lib/utils/legado_url_parser.dart:69",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。",
+          "gap": "230订阅真实HTTP验证显式Content-Type优先且原始body不自动编码；普通AnalyzeUrl/搜索/发现既有证据保留。其他RSS/WebView入口单列。",
+          "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。"
         }
       ]
     },
@@ -49407,7 +49710,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:138"
       ],
-      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。",
+      "consumer": "导入/静态分类 → ArticleListPage刷新 → SubscriptionProvider → SubscriptionParser列表/分页/正文HTTP → 解析/缓存。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/model/web_book.dart:363",
         "lib/model/web_book.dart:370",
@@ -49417,7 +49720,10 @@
         "lib/model/subscription/subscription_parser.dart:1348",
         "lib/providers/subscription_provider.dart:343",
         "lib/ui/subscription/article_list_page.dart:586",
-        "lib/utils/legado_url_parser.dart:69"
+        "lib/utils/legado_url_parser.dart:69",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/web_book_main_proxy_test.dart:46",
@@ -49425,27 +49731,29 @@
         "test/model/web_book_main_proxy_test.dart:99",
         "test/model/web_book_main_proxy_test.dart:139",
         "test/model/subscription_request_options_test.dart:14",
-        "test/ui/subscription_default_feed_page_test.dart:20"
+        "test/ui/subscription_default_feed_page_test.dart:20",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "230订阅消费URL独立proxy及URL/source header代理元数据，独立option优先、URL头覆盖源头、direct可直连，元数据不上网；真实本机代理回归。传统RSS仍只消费源header。",
+      "gap": "235分类WebView明确拒绝URL独立proxy及源/URL头代理元数据，不静默无代理导航；WebView2按请求代理未实现。230HTTP代理优先级/隔离/直连证据保留，传统RSS仅源header代理能力单列。",
       "priority": "P1",
-      "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "partial",
       "currentEvidence": {
-        "version": "1.0.134+230",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:397",
-          "lib/model/subscription/subscription_parser.dart:1363",
-          "lib/model/subscription/subscription_parser.dart:1602",
-          "lib/providers/subscription_provider.dart:343",
-          "lib/ui/subscription/article_list_page.dart:586",
-          "lib/utils/legado_url_parser.dart:69",
-          "test/model/subscription_request_options_test.dart:14",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -49458,6 +49766,22 @@
             "test/model/web_book_main_proxy_test.dart:244"
           ],
           "result": "搜索和发现请求经本机HTTP代理端点验证option.proxy、URL头覆盖source代理、独立option最高优先、direct直连、代理元数据不发为HTTP头与失败重试保留选择；没有外网代理或Android设备差分。"
+        },
+        {
+          "version": "1.0.134+230",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:397",
+            "lib/model/subscription/subscription_parser.dart:1363",
+            "lib/model/subscription/subscription_parser.dart:1602",
+            "lib/providers/subscription_provider.dart:343",
+            "lib/ui/subscription/article_list_page.dart:586",
+            "lib/utils/legado_url_parser.dart:69",
+            "test/model/subscription_request_options_test.dart:14",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "初始8项1过7败；最终12项Provider/真实HTTP/QuickJS和2项真实页面回归通过，11文件115项相关回归及严格lib/改动测试分析通过。覆盖导入/分类、嵌套与编码JSON、POST分页/正文缓存、HEAD、头/Cookie优先、GBK表单、显式Content-Type、代理、JS仅执行一次和GET重定向终止。复用既有URL解析/编码实现，无外部代码移植；仅列明Windows合同，Android设备差分/外网真实源未验。",
+          "gap": "230订阅消费URL独立proxy及URL/source header代理元数据，独立option优先、URL头覆盖源头、direct可直连，元数据不上网；真实本机代理回归。传统RSS仍只消费源header。",
+          "plan": "下一批订阅响应charset/type/bodyJs/retry及完整loginCheck响应语义；传统RSS入口整合、动态分页/完整source和DOM按真实样本推进。"
         }
       ]
     },
@@ -49469,17 +49793,37 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:447"
       ],
-      "consumer": "lib/model/book_content.dart真实URL解析/网络消费；入口差异见gap。",
+      "consumer": "lib/model/book_content.dart真实URL解析/网络消费；入口差异见gap。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
-        "lib/model/book_content.dart:544"
+        "lib/model/book_content.dart:544",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
+      ],
       "status": "missing",
-      "gap": "WindowsWebView只接URL/headers/webJs，不接POST/method/body/HTML；会把POST错误改成网页GET。",
+      "gap": "此项Android先HTTP POST取得最终URL/HTML再交WebView的预请求流程仍未移植。235仅为订阅分类提供Windows WebView2直接POST替代路径，不重复HTTP提交；普通书籍WebView仍未接method/body，不能据本批称全局POST+WebView已完成。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
-      "baselineStatus": "missing"
+      "baselineStatus": "missing",
+      "currentEvidence": {
+        "version": "1.0.139+235",
+        "references": [
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
+        ],
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
+      }
     },
     {
       "id": "URL-029",
@@ -49722,7 +50066,7 @@
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:417"
       ],
-      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。",
+      "consumer": "订阅分类/刷新/ArticleListPage加载更多 → SubscriptionProvider → Parser准备真实请求并判重 → HTTP → 文章入库。 235分类选择/刷新→异步共享库→请求准备→WebView2首次顶层导航，后续浏览器导航不扩展。",
       "windows": [
         "lib/model/subscription/subscription_parser.dart:195",
         "lib/model/subscription/subscription_parser.dart:355",
@@ -49741,7 +50085,10 @@
         "lib/analyzer/js_runtime.dart:676",
         "lib/model/subscription/subscription_parser.dart:422",
         "lib/model/subscription/subscription_parser.dart:507",
-        "lib/providers/subscription_provider.dart:416"
+        "lib/providers/subscription_provider.dart:416",
+        "lib/model/subscription/subscription_parser.dart:1168",
+        "lib/ui/subscription/article_list_page.dart:171",
+        "third_party/webview_windows/lib/src/webview.dart:336"
       ],
       "tests": [
         "test/model/subscription_request_options_test.dart:14",
@@ -49750,24 +50097,29 @@
         "test/model/source_http_response_contract_test.dart:17",
         "test/model/subscription_login_response_test.dart:18",
         "test/model/subscription_login_check_test.dart:17",
-        "test/model/subscription_dynamic_pagination_test.dart:13"
+        "test/model/subscription_dynamic_pagination_test.dart:13",
+        "test/model/subscription_webview_request_test.dart:8",
+        "test/ui/subscription_webview_request_page_test.dart:22",
+        "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "233订阅动态分页接通实际URL/method/body/显式headers判重，补GET重定向回环、失败重试及刷新重置。动态分类、传统RSS入口整合、WebView和样本要求的其他脚本方法尚待。",
+      "gap": "230至234订阅HTTP请求/响应/登录/分页及文本分类证据保留；235补分类初始WebView GET/POST、头、正文、Cookie、共享库和webJs/延迟。HEAD/proxy/retry/bodyJs/type及浏览器管理头明确拒绝；有头或正文的loadRequest活动期间以临时顶层Document发送前守卫阻断跨origin重定向，传统RSS入口整合和完整source/DOM继续按阻断样本评估。",
       "priority": "P1",
-      "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。",
+      "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
       "baselineStatus": "missing",
       "currentEvidence": {
-        "version": "1.0.137+233",
+        "version": "1.0.139+235",
         "references": [
-          "lib/model/subscription/subscription_parser.dart:435",
-          "lib/model/subscription/subscription_parser.dart:520",
-          "lib/providers/subscription_provider.dart:426",
-          "test/model/subscription_dynamic_pagination_test.dart:13",
-          "test/ui/subscription_default_feed_page_test.dart:20"
+          "lib/model/subscription/subscription_parser.dart:1168",
+          "lib/ui/subscription/article_list_page.dart:171",
+          "third_party/webview_windows/lib/src/webview.dart:336",
+          "test/model/subscription_webview_request_test.dart:8",
+          "test/ui/subscription_webview_request_page_test.dart:22",
+          "test/ui/subscription_book_source_import_test.dart:168",
+          "tool/subscription_import/native_main.dart:68"
         ],
-        "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。"
+        "result": "235定向准备器/共享库/页面/MethodChannel回归通过；完整2280通过/22环境跳过/0失败，严格分析0问题。真实WebView2回环29项全通过且运行异常0：POST原始18字节UTF-8/MIME/头覆盖/首次Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、普通GET旧loadUrl与Cookie-only跨host作用域。临时顶层Document WebResourceRequested守卫在发送前以本地403阻断并映射RedirectFailed；仅活动loadRequest有自定义头或正文时启用，不是通用资源执行器。证据build/task-tmp/subscription-webview-request-235-20261125/native-sandbox-resume-guard/result.json；普通Release、运行同步和Git终态见WORK_LOG及本批任务目录。未验证外网实源、Android设备差分或真人实源。"
       },
       "previousEvidence": [
         {
@@ -49809,6 +50161,19 @@
             "test/model/subscription_login_check_test.dart:17"
           ],
           "result": "新增20项Provider/真实HTTP/QuickJS回归；首轮12项6过6败，修后18项及16文件177项相关通过，追加Cookie边界修复后5文件60项通过（全量另记）。覆盖响应替换/最终URL、401恢复、分页重试/正文缓存、空响应、脚本异常/有界耗尽、真实状态和头、单次POST/源限流、更新自动Cookie与显式覆盖。初始Cookie夹具被Provider加载空登录头清除，改用持久非Cookie登录头后复现旧快照缺陷。不外推Android设备/真人实源；固定归档Rss.kt/StrResponse.kt仅作合同参考，无代码移植。"
+        },
+        {
+          "version": "1.0.137+233",
+          "references": [
+            "lib/model/subscription/subscription_parser.dart:435",
+            "lib/model/subscription/subscription_parser.dart:520",
+            "lib/providers/subscription_provider.dart:426",
+            "test/model/subscription_dynamic_pagination_test.dart:13",
+            "test/ui/subscription_default_feed_page_test.dart:20"
+          ],
+          "result": "新增12项Provider/真实HTTP/QuickJS回归和1项ArticleListPage加载更多测试；首次10项2过8败，新增fragment边界11过1败，12文件119过1败定位静态bodyJs链接立即终止回归，修复后5文件50项全通过。复用本项目既有URL求值器及PAGE约定，无外部代码移植。未进行外网实源或Android设备差分，不据合成样本宣称全书源兼容。",
+          "gap": "233订阅动态分页接通实际URL/method/body/显式headers判重，补GET重定向回环、失败重试及刷新重置。动态分类、传统RSS入口整合、WebView和样本要求的其他脚本方法尚待。",
+          "plan": "下一批动态分类按真实使用样本独立推进；传统RSS入口整合及具体脚本缺口按阻断场景安排。目标是Windows书源可观察行为，不把完整复刻Android/JVM对象作为完成条件。"
         }
       ]
     },

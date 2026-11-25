@@ -16,9 +16,12 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：`1.0.138+234` 新增15项；9文件89项相关回归通过，严格分析0问题，完整2261通过/22环境跳过/0失败。Release/日常EXE234，正常pre-push及Git终态见234证据。
-- 主工作区源码：`feat/liquid-v4-waterline` / `0e7f6a14`，保留既有未提交成果。原BAT目标已同步`1.0.138+234`；原BAT于2026-11-25 12:36:39启动1.0.138+234；窗口画面与可访问性树可确认书架24本。Computer Use第一次窗口激活失败；刷新窗口句柄后能再次捕获，但点击时再次报激活失败，按规范停止。共2帧；关于页版本、Alt+F4退出和原BAT重启未验，真实源操作也未做。双库内容与schema未变化；启动日志显示firstFrameMs=12且无启动错误。 公共schema19/24书/3书签、私密schema16/0书逐表内容不变；SharedPreferences/BAT/dist/书籍缓存不变，libCachedImageData缓存索引正常更新。
+- `flutter test`：`1.0.139+235` 较234新增19项；请求/页面定向18项通过，严格分析0问题，完整2280通过/22环境跳过/0失败；真实WebView2回环29项通过。正常pre-push及Git终态见235证据。
+- 主工作区源码：`feat/liquid-v4-waterline / 0e7f6a14`保留既有未提交成果，开发源码在既有`build/codex-liquid-study / codex/liquid-optical-study`。原BAT目标已同步`1.0.139+235`，2026-11-25 17:04:12 +08:00从原BAT启动，进程路径及数据路径正确、firstFrameMs=8；本批截图0、不做坐标/视觉自动化，关于页及正常退出重启未验。公共schema19/24书/3书签、私密schema16/0书逐表及schema不变，quick_check均ok；公共DB字节与图片缓存索引正常变化。SharedPreferences设置、BAT/dist、书籍缓存及主区HEAD/porcelain不变。
 
+## 进行中
+
+**235批已完成源码/原生/全量与日常运行同步（2026-11-25，1.0.139+235）**：本机WebView2回环29项通过，完整2280/22/0、严格分析0问题，正常入口Release及原BAT启动日志已核对；白名单中文提交/正常pre-push/推送与最终clean以`build/task-tmp/subscription-webview-request-235-20261125/{push-result,git-delivery}.json`为准。未操作关于页、正常退出重启或真人外网实源，不能把本机API验证当作真人验收。下一独立优先项为合法Unicode正文清洗，尚未改阅读器代码；范围及其余缺口见`docs/NEXT_STAGE_PLAN_2026-11-25.md`，不自动扩展RSS/DOM或完整JVM对象。
 
 ## 最近阶段记录
 
@@ -798,6 +801,18 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 1.0.139+235 — 订阅分类 WebView 首次请求与中断收尾（2026-11-25）
+
+- 接续用户“开始下一步开发”后中断的235批，实际工作树为`build/codex-liquid-study`、分支`codex/liquid-optical-study`、基线`278a717b`；实时远端同值。根目录仍是旧Liquid v4候选，不覆盖其原有未提交成果、不新建树/依赖/Bundle。请求范围为ArticleListPage分类/刷新→同源SourceJsLibrary异步准备→SubscriptionParser→独立loadRequest→WebView2初始顶层导航。GET/POST、POST正文/既有UTF-8与GBK表单编码、MIME、分类头覆盖源头与持久登录头、UA设置及既有CDP Cookie预装均接通，普通无额外配置GET保留loadUrl。HEAD为WebView2 API限制，含实际方法的明确报错；proxy/retry/bodyJs/type/浏览器保留头同样发导航前拒绝。
+- 中断遗留的库上下文遗漏由页面生产链红测固定：共享库URL/两层header、坏库阻断及HEAD提示共3失败，修后18项定向通过。取消导航不误报，实际连接失败后点击重试会新建并导航；加载库/初始化期间切分类或离页均按generation守卫，延迟webJs按document身份拒绝在后来的页面执行。新增正式测试19项（相对234的2261→2280），包含独立MethodChannel旧loadUrl/新raw body请求合同。无真实库注入测试源。
+- **原生验证推翻了预判**：NavigationStarting的RequestHeaders是只读快照，改头无效；改为Cancel仍已向跨origin服务器发出Authorization和自定义头，本轮失败原始result保留，不能把Dart错误提示当作安全证据。最终仅对带自定义头或body的loadRequest临时安装Document WebResourceRequested守卫，在跨origin请求发送前返回本地403；匹配navigationId映射RedirectFailed和重试提示，完成/替换/dispose回收，不拦iframe/frame或一般子资源，不建立通用网络执行器。首次实际规范URL锚定origin，原始反斜杠/控制URL拒绝，迟到ContentLoading/Completed按自身ID回收。Cookie仍属共享浏览器配置文件，不提供每请求/每源独立cookie jar。
+- 最终本机WebView2探针29项全true、passed=true、runtimeErrors=[]：UTF-8 POST18字节/MIME/header优先、首Cookie、同origin302保留头转GET、跨origin302/307/308零目标服务器请求、阻断重试、custom GET、Cookie-only跨host无Cookie及旧源仓库导入/普通导航均通过。精简结果`native-sandbox-resume-guard/result.json`保留，旧失败结果同目录分开存档；未验外网实源/Android差分/真人实源。原生探针属于API验证，不代表产品GUI体验；本轮截图0，无坐标/视觉自动化。
+- 严格lib/新增测试/原生Dart工具分析0问题（17.28秒），完整2280通过/22环境跳过/0失败（84.61秒）。正常主入口Release44.18秒成功，EXE FileVersion/ProductVersion均`1.0.139+235`；390源输入冻结一致。仅EXE、data/app.so、webview_windows_plugin.dll与日常32文件比对后同步，旧234三差异文件备份`backups/release-234-before-235-20261125`，18,157,456B。17:04:12 +08:00原BAT启动进程14448，路径/DB路径正确、firstFrameMs=8，无启动错误；未操作关于页、正常退出重启，真人验收另列，不沿用234截图结论。
+- 接续保护506文件，最终仅3运行文件及公共DB字节变化；公共schema19/24书/3书签、私密schema16/0书/0书签，逐表内容与schema相同、quick_check均ok。图片索引libCachedImageData正常更新，SharedPreferences设置、BAT、dist、书籍缓存及主区HEAD/porcelain不变。开工4,861,960,512B，接续4,825,476,472B；Git前4,902,844,936B/0读取错误<5GB。逐路径清理15个本批探针可再生profile/cache/temp共22,736,475逻辑字节，保留结果/日志/合成DB，未清真实资料或开发依赖；最终空间以space-final为准。
+- 17项能力台账保留原状态/历史证据，结构1640项/291清单errors=[]；URL-028的Android先HTTP后HTML预请求仍未移植，不把订阅Windows直发POST泛化到全部WebView。插件⑦补丁及下一阶段规划同步，下一优先合法Unicode正文，TXT前言/EPUB带正文卷项/书签身份独立排序，RSS整合继续样本评估。
+- 版本/编码/diff及显式文件清单收尾，中文提交/普通push/pre-push与远端clean以本轮`push-result.json`和`git-delivery.json`实际结果为准，失败不得称推送成功。命令实际耗时在各*-result.json，调查/设计/编码累计未知；默认sandbox Flutter零输出且无进程已终止，授权环境复用现有隔离wrapper成功，不跳过检查。证据根目录`build/task-tmp/subscription-webview-request-235-20261125/`，汇总`verification-summary.json`。
+
 
 ### 1.0.138+234 — 订阅动态分类（2026-11-24）
 

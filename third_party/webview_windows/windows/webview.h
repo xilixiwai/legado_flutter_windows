@@ -7,6 +7,9 @@
 #include <winrt/base.h>
 
 #include <functional>
+#include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 class WebviewHost;
@@ -136,6 +139,10 @@ class Webview {
   void SetPointerButtonState(WebviewPointerButton button, bool isDown);
   void SetScrollDelta(double delta_x, double delta_y);
   void LoadUrl(const std::string& url);
+  HRESULT LoadRequest(
+      const std::string& url, const std::string& method,
+      const std::vector<std::pair<std::string, std::string>>& headers,
+      const std::optional<std::vector<uint8_t>>& body);
   void LoadStringContent(const std::string& content);
   bool Stop();
   bool Reload();
@@ -244,6 +251,16 @@ class Webview {
 
   WebviewHost* host_;
   EventRegistrations event_registrations_{};
+  bool custom_navigation_active_ = false;
+  bool custom_navigation_redirect_blocked_ = false;
+  bool custom_navigation_has_body_ = false;
+  bool custom_navigation_guard_installed_ = false;
+  EventRegistrationToken custom_navigation_resource_requested_token_{};
+  wil::com_ptr<ICoreWebView2WebResourceResponse>
+      custom_navigation_blocked_response_;
+  std::optional<std::string> custom_navigation_origin_;
+  std::optional<UINT64> custom_navigation_id_;
+  std::vector<std::string> custom_navigation_header_names_;
 
   UrlChangedCallback url_changed_callback_;
   UrlChangedCallback navigation_intercepted_callback_;
@@ -269,6 +286,9 @@ class Webview {
       winrt::com_ptr<ABI::Windows::UI::Composition::ICompositor> compositor,
       HWND hwnd, bool offscreen_only);
   void RegisterEventHandlers();
+  HRESULT InstallCustomNavigationGuard(ICoreWebView2Environment* environment);
+  void RemoveCustomNavigationGuard();
+  void ResetCustomNavigation();
   bool InterceptNavigation(const std::string& url);
   void EnableSecurityUpdates();
   void SendScroll(double offset, bool horizontal);

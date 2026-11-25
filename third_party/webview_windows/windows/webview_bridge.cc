@@ -3,7 +3,11 @@
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_result_functions.h>
 
+#include <algorithm>
+#include <cctype>
 #include <format>
+#include <optional>
+#include <vector>
 
 #ifdef HAVE_FLUTTER_D3D_TEXTURE
 #include "texture_bridge_gpu.h"
@@ -15,6 +19,7 @@ namespace {
 constexpr auto kErrorInvalidArgs = "invalidArguments";
 
 constexpr auto kMethodLoadUrl = "loadUrl";
+constexpr auto kMethodLoadRequest = "loadRequest";
 constexpr auto kMethodLoadStringContent = "loadStringContent";
 constexpr auto kMethodReload = "reload";
 constexpr auto kMethodStop = "stop";
@@ -447,6 +452,59 @@ void WebviewBridge::HandleMethodCall(
       return result->Success();
     }
     return result->Error(kErrorInvalidArgs);
+  }
+
+  // loadRequest: {url, method, headers, optional Uint8List body}
+  if (method_name.compare(kMethodLoadRequest) == 0) {
+    const auto* args = std::get_if<flutter::EncodableMap>(method_call.arguments());
+    if (!args) return result->Error(kErrorInvalidArgs);
+
+    const auto url_it = args->find(flutter::EncodableValue("url"));
+    const auto method_it = args->find(flutter::EncodableValue("method"));
+    const auto headers_it = args->find(flutter::EncodableValue("headers"));
+    if (url_it == args->end() || method_it == args->end() ||
+        headers_it == args->end()) {
+      return result->Error(kErrorInvalidArgs);
+    }
+    const auto* url = std::get_if<std::string>(&url_it->second);
+    const auto* method = std::get_if<std::string>(&method_it->second);
+    const auto* header_map =
+        std::get_if<flutter::EncodableMap>(&headers_it->second);
+    if (!url || !method || !header_map || url->empty()) {
+      return result->Error(kErrorInvalidArgs);
+    }
+
+    auto normalized_method = *method;
+    std::transform(normalized_method.begin(), normalized_method.end(),
+                   normalized_method.begin(), [](unsigned char value) {
+                     return static_cast<char>(std::toupper(value));
+                   });
+    std::vector<std::pair<std::string, std::string>> headers;
+    headers.reserve(header_map->size());
+    for (const auto& [key, value] : *header_map) {
+      const auto* name = std::get_if<std::string>(&key);
+      const auto* text = std::get_if<std::string>(&value);
+      if (!name || !text) return result->Error(kErrorInvalidArgs);
+      headers.emplace_back(*name, *text);
+    }
+
+    std::optional<std::vector<uint8_t>> body;
+    const auto body_it = args->find(flutter::EncodableValue("body"));
+    if (body_it != args->end() &&
+        !std::holds_alternative<std::monostate>(body_it->second)) {
+      const auto* bytes = std::get_if<std::vector<uint8_t>>(&body_it->second);
+      if (!bytes) return result->Error(kErrorInvalidArgs);
+      body = *bytes;
+    }
+
+    const auto hr = webview_->LoadRequest(*url, normalized_method, headers, body);
+    if (FAILED(hr)) {
+      return result->Error(
+          kMethodFailed,
+          std::format("loadRequest failed (HRESULT 0x{:08X})",
+                      static_cast<unsigned int>(hr)));
+    }
+    return result->Success();
   }
 
   // loadStringContent: string

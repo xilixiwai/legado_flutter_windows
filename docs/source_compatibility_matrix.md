@@ -2,7 +2,15 @@
 
 > **完整盘点入口**：[`source-rules/ANDROID_CAPABILITIES.md`](source-rules/ANDROID_CAPABILITIES.md) 逐项列有限规则语法、字段、URL选项、JS签名、继承/主要返回对象及业务消费者；同目录 `android-capabilities.json` 保存固定源码哈希、参考版本差异、基线/当前状态与后续实施计划。1640是来源条目，291是含两端源码和依赖成员的清单条目，均非独立功能数；任意JVM类及无限返回对象图不是封闭全集。
 
-> **最近一次语义复核：2026-11-24，1.0.138+234。** 下列是有对应回归证据的覆盖及明确边界，不是“全部 Android 书源兼容”证明。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+> **最近一次语义复核：2026-11-25，1.0.139+235。** 下列逐批列出已验证范围与明确边界；运行同步和Git终态以WORK_LOG及任务证据为准。7月清单和8月复核仅覆盖当时列出的13项，不能推出只剩一个缺口。后续状态更新逐项底表和本页，旧审计保留历史事实。
+
+## 235轮：订阅分类 WebView 首次请求
+
+- 真实入口为ArticleListPage选择分类/刷新→异步共享库上下文→请求准备→WebView2首次顶层导航。分类URL及源请求头可读取同源jsLib；GET/POST、分类头覆盖源头、持久登录头、显式Content-Type和POST正文一起传入独立loadRequest通道。普通GET无额外请求头/正文时继续loadUrl。
+- POST复用既有JSON/XML/表单准备，UTF-8正文和GBK表单百分号编码沿用现有策略，不把响应charset当成浏览器解码设置。Cookie由既有CDP setCookies在首次导航前写入浏览器配置文件，User-Agent走WebView设置，不作为普通自定义头发送；Cookie可能用于该配置文件后续同域浏览，不能宣称单次请求或按源隔离。
+- WebView2请求API仅允许GET/POST；HEAD、URL/源级代理、retry、bodyJs、type和浏览器管理头在导航前明确拒绝。带自定义头或正文的loadRequest在活动首次导航期间临时安装顶层Document的WebResourceRequested守卫：跨origin请求发送前返回本地403，并映射RedirectFailed供页面重试。同origin302保留适用头并由浏览器转GET；iframe/frame及普通资源走原浏览器路径，导航结束移除守卫，不建立通用资源执行器。
+- 真实WebView2回环29项全部通过，runtimeErrors为空：原始POST正文18字节UTF-8、MIME/头覆盖/首次Cookie、同origin302转GET、跨origin302/307/308零目标服务器请求、阻断后重试、普通GET旧loadUrl及Cookie-only跨host不带Cookie均已核验。页面共享库/生命周期/错误重试与MethodChannel回归通过，完整2280通过/22环境跳过/0失败、严格分析0问题；Release、运行同步和Git终态见WORK_LOG与`build/task-tmp/subscription-webview-request-235-20261125/`。未验证外网实源、Android设备差分或真人实源。
+- 相关RSS/URL条目保留既有状态和历史证据。URL-028特指Android的HTTP预请求后交HTML策略，仍未移植；订阅分类使用Windows直接POST替代路径，普通书籍WebView不由本批补齐。下一独立优先项是合法Unicode正文完整性，传统RSS整合继续以阻断样本评估。
 
 ## 234轮：订阅动态分类
 

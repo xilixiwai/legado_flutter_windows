@@ -164,4 +164,48 @@ void main() {
       messenger.setMockMethodCallHandler(events, null);
     }
   });
+
+  test('WebView 请求通道传递 method、headers、body 且旧 loadUrl 仍只传 URL', () async {
+    const plugin = MethodChannel('io.jns.webview.win');
+    const instance = MethodChannel('io.jns.webview.win/81');
+    const events = MethodChannel('io.jns.webview.win/81/events');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(
+      plugin,
+      (call) async => call.method == 'initialize' ? {'textureId': 81} : null,
+    );
+    messenger.setMockMethodCallHandler(instance, (call) async {
+      calls.add(call);
+      return null;
+    });
+    messenger.setMockMethodCallHandler(events, (_) async => null);
+    final controller = WebviewController();
+    try {
+      await controller.initialize();
+      await controller.loadUrl('https://example.test/ordinary');
+      final body = Uint8List.fromList([0x7b, 0x7d]);
+      await controller.loadRequest(
+        url: 'https://example.test/post',
+        method: 'POST',
+        headers: const {'Content-Type': 'application/json'},
+        body: body,
+      );
+
+      expect(calls[0].method, 'loadUrl');
+      expect(calls[0].arguments, 'https://example.test/ordinary');
+      expect(calls[1].method, 'loadRequest');
+      final arguments = calls[1].arguments as Map<dynamic, dynamic>;
+      expect(arguments['url'], 'https://example.test/post');
+      expect(arguments['method'], 'POST');
+      expect(arguments['headers'], const {'Content-Type': 'application/json'});
+      expect(arguments['body'], orderedEquals(body));
+    } finally {
+      controller.dispose();
+      messenger.setMockMethodCallHandler(plugin, null);
+      messenger.setMockMethodCallHandler(instance, null);
+      messenger.setMockMethodCallHandler(events, null);
+    }
+  });
 }

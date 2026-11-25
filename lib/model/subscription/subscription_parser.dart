@@ -39,6 +39,38 @@ class SubscriptionRequestConfig {
   });
 }
 
+/// The first top-level WebView navigation for a subscription category.
+///
+/// Cookie is installed through WebView2's cookie manager so browser-managed
+/// redirects keep normal domain scoping. User-Agent is applied to the WebView
+/// settings; the remaining headers are attached to just the initial request.
+class SubscriptionWebViewRequest {
+  final String url;
+  final String method;
+  final Map<String, String> headers;
+  final String userAgent;
+  final bool hasCustomUserAgent;
+  final String? cookie;
+  final Uint8List? body;
+  final String? webJs;
+  final int webViewDelayTime;
+
+  bool get requiresCustomNavigation =>
+      method != 'GET' || body != null || headers.isNotEmpty;
+
+  const SubscriptionWebViewRequest({
+    required this.url,
+    required this.method,
+    required this.headers,
+    required this.userAgent,
+    required this.hasCustomUserAgent,
+    required this.cookie,
+    required this.body,
+    required this.webJs,
+    required this.webViewDelayTime,
+  });
+}
+
 class SubscriptionParser {
   // ========== 订阅源 JSON 导入 ==========
 
@@ -1129,6 +1161,159 @@ class SubscriptionParser {
   static UrlParseResult parseUrlWithConfig(String rawUrl) {
     final parts = LegadoUrlParser.splitOptions(rawUrl);
     return UrlParseResult(url: parts.url, config: parts.options);
+  }
+
+  /// Prepares the single browser navigation for a category without silently
+  /// dropping URL method/body/header options.
+  static SubscriptionWebViewRequest prepareWebViewRequest({
+    required SourceEntry entry,
+    required String sourceUrl,
+    String? sourceHeader,
+    Map<String, dynamic> sourceInfo = const {},
+    bool enabledCookieJar = false,
+  }) {
+    final request = LegadoUrlParser.parse(
+      entry.requestUrl,
+      baseUrl: sourceUrl,
+      variables: {
+        'page': 1,
+        'source': sourceInfo.isEmpty ? {'sourceUrl': sourceUrl} : sourceInfo,
+      },
+    );
+    final uri = Uri.tryParse(request.url);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      throw const FormatException('WebView 分类地址必须为 HTTP 或 HTTPS');
+    }
+    if (request.method != 'GET' && request.method != 'POST') {
+      throw UnsupportedError(
+        'WebView 分类不支持 ${request.method} 请求，仅支持 GET 或 POST',
+      );
+    }
+    if (request.proxy != null && request.proxy!.trim().isNotEmpty) {
+      throw UnsupportedError('WebView 分类暂不支持 URL 级代理');
+    }
+    if ((request.bodyJs?.trim().isNotEmpty ?? false) || request.type != null) {
+      throw UnsupportedError('WebView 页面不支持 bodyJs 或 type 响应转换选项');
+    }
+    if (request.retry > 0) {
+      throw UnsupportedError('WebView 分类暂不支持 retry 请求选项');
+    }
+    if (request.body != null && request.method != 'POST') {
+      throw UnsupportedError('WebView 分类仅支持 POST 请求正文');
+    }
+
+    final config = requestConfigFor(
+      sourceUrl: request.url,
+      header: sourceHeader,
+      sourceInfo: sourceInfo.isEmpty ? {'sourceUrl': sourceUrl} : sourceInfo,
+      urlHeaders: request.headers ?? const {},
+      enabledCookieJar: enabledCookieJar,
+    );
+    if (config.proxy != null) {
+      throw UnsupportedError('WebView 分类暂不支持源请求头中的代理设置');
+    }
+
+    final effectiveHeaders = LinkedHashMap<String, dynamic>(
+      equals: (a, b) => a.toLowerCase() == b.toLowerCase(),
+      hashCode: (key) => key.toLowerCase().hashCode,
+    )..addAll(config.headers);
+    String? cookie = _headerValue(effectiveHeaders, 'cookie');
+    final userAgent =
+        _headerValue(effectiveHeaders, 'user-agent') ??
+        SourceRequestHeaders.defaultUserAgent;
+
+    final requestHeaders = LinkedHashMap<String, String>(
+      equals: (a, b) => a.toLowerCase() == b.toLowerCase(),
+      hashCode: (key) => key.toLowerCase().hashCode,
+    );
+    requestHeaders.addAll(config.scriptHeaders);
+    for (final loginHeader in SourceLoginHeaderStore.headersForUrl(
+      request.url,
+    ).entries) {
+      if (!enabledCookieJar && loginHeader.key.toLowerCase() == 'cookie') {
+        continue;
+      }
+      requestHeaders.putIfAbsent(loginHeader.key, () => loginHeader.value);
+    }
+
+    Uint8List? body;
+    if (request.method == 'POST' && request.body != null) {
+      final prepared = LegadoUrlParser.preparePostBody(
+        request.body!,
+        effectiveHeaders,
+        charset: request.charset,
+      );
+      body = Uint8List.fromList(utf8.encode(prepared.body));
+      final contentType = _headerValue(effectiveHeaders, 'content-type');
+      if (contentType != null) requestHeaders['Content-Type'] = contentType;
+    }
+
+    final filteredHeaders = <String, String>{};
+    var hasCustomUserAgent = false;
+    for (final entry in requestHeaders.entries) {
+      final name = entry.key.trim();
+      final lowerName = name.toLowerCase();
+      final value = entry.value.trim();
+      if (lowerName == 'cookie') {
+        cookie ??= value;
+        continue;
+      }
+      if (lowerName == 'user-agent') {
+        hasCustomUserAgent = true;
+        continue;
+      }
+      if (_webViewManagedHeaders.contains(lowerName) ||
+          lowerName.startsWith('sec-')) {
+        throw UnsupportedError('WebView 浏览器管理请求头，无法覆盖：$name');
+      }
+      if (!_isValidWebViewHeaderName(name) ||
+          value.contains('\r') ||
+          value.contains('\n')) {
+        throw FormatException('WebView 请求头格式无效：$name');
+      }
+      filteredHeaders[name] = value;
+    }
+
+    return SubscriptionWebViewRequest(
+      url: request.url,
+      method: request.method,
+      headers: Map.unmodifiable(filteredHeaders),
+      userAgent: userAgent,
+      hasCustomUserAgent: hasCustomUserAgent,
+      cookie: cookie?.trim().isEmpty == true ? null : cookie?.trim(),
+      body: body,
+      webJs: request.webJs,
+      webViewDelayTime: request.webViewDelayTime,
+    );
+  }
+
+  static const Set<String> _webViewManagedHeaders = {
+    'accept-encoding',
+    'connection',
+    'content-length',
+    'host',
+    'keep-alive',
+    'proxy-authorization',
+    'proxy-connection',
+    'te',
+    'trailer',
+    'transfer-encoding',
+    'upgrade',
+  };
+
+  static bool _isValidWebViewHeaderName(String name) =>
+      RegExp(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$").hasMatch(name);
+
+  static String? _headerValue(Map<String, dynamic> headers, String name) {
+    final lowerName = name.toLowerCase();
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == lowerName) {
+        return entry.value?.toString();
+      }
+    }
+    return null;
   }
 
   /// Resolves categories at an asynchronous source boundary, never in build.

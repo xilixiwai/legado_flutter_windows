@@ -2,11 +2,15 @@ import '../../data/entities/bookmark.dart';
 
 /// 判断书签落在哪一页时需要的当前位置快照。
 ///
-/// 只带值不带引用：Controller 不认识 `TextPage`、不认识分页器，
+/// 只带章节索引等只读值：Controller 不认识 `TextPage`、不认识分页器，
 /// 由阅读页在同一帧里现算一份传进来。
 class ReaderPagePosition {
-  /// 当前章节的显示标题。书签是按标题匹配章节的（不是按索引）。
+  /// 当前章节的显示标题；只有旧标题型记录才允许唯一标题回退。
   final String chapterName;
+
+  /// 只读章节值索引；不持有Widget、TextPage或分页器。
+  final BookmarkChapterLookup? chapters;
+  final int? chapterIndex;
 
   /// 当前页码。没有 offset 信息的老书签靠它匹配。
   final int pageIndex;
@@ -19,10 +23,71 @@ class ReaderPagePosition {
 
   const ReaderPagePosition({
     required this.chapterName,
+    this.chapters,
+    this.chapterIndex,
     required this.pageIndex,
     this.pageStartOffset,
     this.nextPageStartOffset,
   });
+}
+
+/// 章节身份与展示名分离；目录和标题规则变化后由阅读页重建。
+class BookmarkChapterIdentity {
+  final String url;
+  final String rawName;
+  final String displayName;
+  final bool isVolume;
+
+  const BookmarkChapterIdentity({
+    required this.url,
+    required this.rawName,
+    required this.displayName,
+    this.isVolume = false,
+  });
+}
+
+/// 共用唯一解析规则，禁止同名旧书签或失效地址猜中另一章。
+class BookmarkChapterLookup {
+  final String bookUrl;
+  final Map<String, int?> _urls = {};
+  final Map<String, int?> _names = {};
+  final Set<int> _volumes = {};
+
+  BookmarkChapterLookup(this.bookUrl, List<BookmarkChapterIdentity> chapters) {
+    for (var i = 0; i < chapters.length; i++) {
+      final chapter = chapters[i];
+      if (chapter.url.isNotEmpty) _add(_urls, chapter.url, i);
+      if (chapter.isVolume) {
+        _volumes.add(i);
+        continue;
+      }
+      for (final name in {chapter.rawName, chapter.displayName}) {
+        if (name.isNotEmpty) _add(_names, name, i);
+      }
+    }
+  }
+
+  static void _add(Map<String, int?> map, String value, int index) {
+    map[value] = map.containsKey(value) ? null : index;
+  }
+
+  static bool isLegacy(Bookmark bookmark) =>
+      bookmark.chapterUrl.isEmpty ||
+      bookmark.chapterUrl == bookmark.chapterName;
+
+  int? indexForUrl(String url) {
+    final index = _urls[url];
+    return index != null && !_volumes.contains(index) ? index : null;
+  }
+
+  int? resolve(Bookmark bookmark) {
+    if (bookmark.bookUrl != bookUrl) return null;
+    // 即使旧标题型URL恰与真实URL相同，也优先尊重精确身份。
+    if (_urls.containsKey(bookmark.chapterUrl)) {
+      return indexForUrl(bookmark.chapterUrl);
+    }
+    return isLegacy(bookmark) ? _names[bookmark.chapterName] : null;
+  }
 }
 
 /// 书签跳转要落到的位置。二者只会有一个非空。
@@ -141,10 +206,20 @@ class BookmarkController {
 
   /// 书签是否落在 [position] 这一页上。
   ///
-  /// 先按章节标题过滤，再按位置：有 offset 且当前页边界已知时用区间判断
+  /// 先按章节身份过滤；旧记录仅允许唯一标题回退。有offset时用区间判断
   /// （分页会随字号窗口变化，页码不可靠，偏移可靠）；否则退回比页码。
   static bool matches(Bookmark bookmark, ReaderPagePosition position) {
-    if (bookmark.chapterName != position.chapterName) return false;
+    final chapters = position.chapters;
+    if (chapters != null) {
+      if (position.chapterIndex == null ||
+          chapters.resolve(bookmark) != position.chapterIndex) {
+        return false;
+      }
+    } else if (!BookmarkChapterLookup.isLegacy(bookmark) ||
+        bookmark.chapterName != position.chapterName) {
+      // 兼容尚未提供目录索引的纯值调用方；显式URL不能退成标题匹配。
+      return false;
+    }
 
     final offset = offsetOf(bookmark);
     final currentStart = position.pageStartOffset;

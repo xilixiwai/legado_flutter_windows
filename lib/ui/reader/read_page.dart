@@ -351,6 +351,43 @@ class _ReadPageState extends State<ReadPage> {
   /// 获取有效章节数量（在线书源优先）
   int get _chapterCount => _onlineChapters?.length ?? _chapters.length;
 
+  BookmarkChapterLookup? _bookmarkChapterLookup;
+  Object? _bookmarkDirectory;
+  List<ReplaceRule> _bookmarkTitleRules = const [];
+
+  String _chapterUrl(int index) => _onlineChapters != null
+      ? _onlineChapters![index].url
+      : '${widget.book.bookUrl}#chapter=$index';
+
+  BookmarkChapterLookup get _bookmarkLookup {
+    final directory = _onlineChapters ?? _chapters;
+    final rules = context.read<ReplaceRuleProvider>().allEnabledRules;
+    // Provider返回新List，但规则实体不可变。逐对象比较，避免同id编辑漏失效。
+    final sameRules =
+        rules.length == _bookmarkTitleRules.length &&
+        Iterable<int>.generate(
+          rules.length,
+        ).every((i) => identical(rules[i], _bookmarkTitleRules[i]));
+    if (_bookmarkChapterLookup == null ||
+        !identical(directory, _bookmarkDirectory) ||
+        !sameRules) {
+      _bookmarkDirectory = directory;
+      _bookmarkTitleRules = rules;
+      _bookmarkChapterLookup = BookmarkChapterLookup(widget.book.bookUrl, [
+        for (var i = 0; i < _chapterCount; i++)
+          BookmarkChapterIdentity(
+            url: _chapterUrl(i),
+            rawName: _rawChapterTitle(i),
+            displayName: _chapterTitle(i),
+            isVolume: _onlineChapters != null
+                ? _onlineChapters![i].isVolume
+                : _chapters[i].isVolume,
+          ),
+      ]);
+    }
+    return _bookmarkChapterLookup!;
+  }
+
   /// 获取有效章节标题
   String _chapterTitle(int index) {
     final rawTitle = _rawChapterTitle(index);
@@ -388,6 +425,7 @@ class _ReadPageState extends State<ReadPage> {
     );
     if (index < 0 || chapters[index].title == updatedChapter.title) return;
     chapters[index] = updatedChapter;
+    _bookmarkChapterLookup = null;
     unawaited(
       BookChapterDao(_db)
           .updateChapterTitle(
@@ -1493,6 +1531,7 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   Future<void> _backgroundScanChapters() async {
+    final bookmarkProvider = context.read<BookmarkProvider>();
     LogHelper.debug('[Reader] _backgroundScanChapters 开始执行');
 
     // 设置加载状态
@@ -1588,6 +1627,13 @@ class _ReadPageState extends State<ReadPage> {
       final oldChapters = _chapters;
       final oldChapterCount = oldChapters.length;
 
+      // 书签与目录原子保存成功后才发布新索引。失败时保留整个旧会话状态。
+      await _readerService.saveChaptersToDb(widget.book.bookUrl, chapters);
+      if (!mounted || !identical(_chapters, oldChapters)) return;
+      await bookmarkProvider.loadBookmarksByBookUrl(widget.book.bookUrl);
+      if (!mounted || !identical(_chapters, oldChapters)) return;
+      _bookmarkCtl.replaceAll(List.of(bookmarkProvider.bookmarks));
+
       // 前插前言等目录变化会移动索引；页内记忆只能随同一字节范围迁移。
       // 边界已经变化的章节不复用旧位置，避免套用另一段正文的偏移。
       if (_pages.isNotEmpty) {
@@ -1647,9 +1693,6 @@ class _ReadPageState extends State<ReadPage> {
       });
 
       if (!mounted) return;
-
-      // 保存到数据库
-      await _readerService.saveChaptersToDb(widget.book.bookUrl, chapters);
 
       // 无条件清空所有缓存（规则切换/编码切换可能导致章节边界变化）
       // 等待数据库缓存清除完成
@@ -2753,6 +2796,8 @@ class _ReadPageState extends State<ReadPage> {
         _currentPageIndex >= 0 && _currentPageIndex < _pages.length;
     return ReaderPagePosition(
       chapterName: _chapterTitle(_currentChapterIndex),
+      chapters: _bookmarkCtl.bookmarks.isEmpty ? null : _bookmarkLookup,
+      chapterIndex: _currentChapterIndex,
       pageIndex: _currentPageIndex,
       pageStartOffset: hasPage ? _pages[_currentPageIndex].startOffset : null,
       nextPageStartOffset: hasPage && _currentPageIndex < _pages.length - 1
@@ -4038,7 +4083,9 @@ class _ReadPageState extends State<ReadPage> {
               onBookmarkDelete: (int id) async {
                 final provider = context.read<BookmarkProvider>();
                 await provider.deleteBookmark(id);
+                if (!mounted) return;
                 await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
+                if (!mounted) return;
                 setState(() {
                   _bookmarkCtl.replaceAll(provider.bookmarks);
                   _updateBookmarkState();
@@ -4191,6 +4238,8 @@ class _ReadPageState extends State<ReadPage> {
 
   void _addBookmark() async {
     if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) return;
+    final chapterUrl = _chapterUrl(_currentChapterIndex);
+    if (_bookmarkLookup.indexForUrl(chapterUrl) != _currentChapterIndex) return;
 
     final provider = context.read<BookmarkProvider>();
     final chapterName = _chapterTitle(_currentChapterIndex);
@@ -4204,13 +4253,12 @@ class _ReadPageState extends State<ReadPage> {
     if (existing != null) {
       // 已有 → 删除
       await provider.deleteBookmark(existing.id);
+      if (!mounted) return;
       await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
       if (mounted) {
         setState(() {
-          _bookmarkCtl.replaceAll(
-            provider.bookmarks,
-            currentPageBookmarked: false,
-          );
+          _bookmarkCtl.replaceAll(provider.bookmarks);
+          _updateBookmarkState();
         });
       }
       if (mounted) {
@@ -4235,19 +4283,18 @@ class _ReadPageState extends State<ReadPage> {
           bookUrl: widget.book.bookUrl,
           bookName: widget.book.name,
           chapterName: chapterName,
-          chapterUrl: chapterName,
+          chapterUrl: chapterUrl,
           pageIndex: _currentPageIndex,
           pagePos: 'offset:${_currentPageStartOffset() ?? 0}',
           content: preview,
         ),
       );
+      if (!mounted) return;
       await provider.loadBookmarksByBookUrl(widget.book.bookUrl);
       if (mounted) {
         setState(() {
-          _bookmarkCtl.replaceAll(
-            provider.bookmarks,
-            currentPageBookmarked: true,
-          );
+          _bookmarkCtl.replaceAll(provider.bookmarks);
+          _updateBookmarkState();
         });
       }
       if (mounted) {
@@ -4263,18 +4310,8 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 从书签跳转到对应章节和位置
   void _jumpToBookmark(Bookmark bookmark) {
-    // 优先在在线章节中查找
-    int chapterIndex;
-    if (_onlineChapters != null) {
-      chapterIndex = _onlineChapters!.indexWhere(
-        (c) => c.title == bookmark.chapterName,
-      );
-    } else {
-      chapterIndex = _chapters.indexWhere(
-        (c) => c.title == bookmark.chapterName,
-      );
-    }
-    if (chapterIndex < 0) {
+    final chapterIndex = _bookmarkLookup.resolve(bookmark);
+    if (chapterIndex == null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('未找到对应章节')));

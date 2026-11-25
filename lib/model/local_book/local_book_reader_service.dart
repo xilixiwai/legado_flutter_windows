@@ -243,9 +243,7 @@ class LocalBookReaderService {
   }
 
   int _findEpubAnchorOffset(String content, String requestedTarget) {
-    final markerPattern = RegExp(
-      r'\[\[LEGADO_EPUB_ANCHOR\|([^\]]+)\]\]',
-    );
+    final markerPattern = RegExp(r'\[\[LEGADO_EPUB_ANCHOR\|([^\]]+)\]\]');
     for (final match in markerPattern.allMatches(content)) {
       final storedTarget = EpubAnchorMarker.tryParsePrefix(match.group(0)!);
       if (storedTarget != null &&
@@ -341,89 +339,116 @@ class LocalBookReaderService {
     // 重扫可能改变章节数与顺序，而书签用 chapterUrl（含章节索引）定位。
     // 先把旧章节按 startByte 对齐到新索引并迁移书签，再删旧目录，
     // 避免章节重排后书签指向错误的章节。
-    final oldChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
-    if (oldChapters.isNotEmpty) {
-      await _migrateBookmarksForRescan(bookUrl, oldChapters, chapters);
+    final moved = await _db.transaction(() async {
+      final oldChapters = await _chapterDao.getChaptersByBookUrl(bookUrl);
+      final moved = oldChapters.isEmpty
+          ? 0
+          : await _migrateBookmarksForRescan(bookUrl, oldChapters, chapters);
+
+      // 先清除旧章节，防止 (bookUrl, index) UNIQUE 约束冲突
+      await _chapterDao.deleteChaptersByBookUrl(bookUrl);
+
+      // 批量插入，避免逐条 insert 在千章级 TXT 导入时的性能问题
+      final companions = chapters.asMap().entries.map((entry) {
+        final i = entry.key;
+        final chapter = entry.value;
+        return ChaptersCompanion.insert(
+          url: '$bookUrl#chapter=$i',
+          title: chapter.title,
+          baseUrl: bookUrl,
+          bookUrl: bookUrl,
+          index: i,
+          isVolume: Value(chapter.isVolume),
+          level: Value(chapter.level),
+          parentId: Value(chapter.parentId),
+          start: Value(chapter.startByte),
+          end: Value(chapter.endByte),
+          isFallback: Value(chapter.isFallback),
+        );
+      }).toList();
+
+      await _chapterDao.importChapters(companions);
+      return moved;
+    });
+    if (moved > 0) {
+      LogHelper.info('[Reader] 章节重扫后已按 startByte 对齐 $moved 条书签');
     }
-
-    // 先清除旧章节，防止 (bookUrl, index) UNIQUE 约束冲突
-    await _chapterDao.deleteChaptersByBookUrl(bookUrl);
-
-    // 批量插入，避免逐条 insert 在千章级 TXT 导入时的性能问题
-    final companions = chapters.asMap().entries.map((entry) {
-      final i = entry.key;
-      final chapter = entry.value;
-      return ChaptersCompanion.insert(
-        url: '$bookUrl#chapter=$i',
-        title: chapter.title,
-        baseUrl: bookUrl,
-        bookUrl: bookUrl,
-        index: i,
-        isVolume: Value(chapter.isVolume),
-        level: Value(chapter.level),
-        parentId: Value(chapter.parentId),
-        start: Value(chapter.startByte),
-        end: Value(chapter.endByte),
-        isFallback: Value(chapter.isFallback),
-      );
-    }).toList();
-
-    await _chapterDao.importChapters(companions);
   }
 
   /// 章节重扫后的书签对齐：书签 chapterUrl 里的章节索引按 startByte
-  /// 映射到新列表。startByte 在新目录中不存在的书签保持原样并记日志，
-  /// 不做删除（数据安全优先）。
-  Future<void> _migrateBookmarksForRescan(
+  /// 映射到新列表。未匹配记录不删除；若保留地址会误指另一可读章，拒绝重扫。
+  /// 必须在目录保存事务内调用，临时地址和新目录一起提交或回滚。
+  Future<int> _migrateBookmarksForRescan(
     String bookUrl,
     List<BookChapterData> oldChapters,
     List<ChapterInfo> newChapters,
   ) async {
-    try {
-      final marks = await (_db.select(
-        _db.bookmarks,
-      )..where((tbl) => tbl.bookUrl.equals(bookUrl))).get();
-      if (marks.isEmpty) return;
+    final marks = await (_db.select(
+      _db.bookmarks,
+    )..where((tbl) => tbl.bookUrl.equals(bookUrl))).get();
+    if (marks.isEmpty) return 0;
 
-      final oldStartByIndex = <int, int>{
-        for (final c in oldChapters) c.index: c.start ?? -1,
-      };
-      var moved = 0;
-      for (final mark in marks) {
-        final url = mark.chapterUrl;
-        final tag = '#chapter=';
-        final pos = url.lastIndexOf(tag);
-        if (pos < 0) continue;
-        final oldIndex = int.tryParse(url.substring(pos + tag.length));
-        if (oldIndex == null) continue;
-        final oldStart = oldStartByIndex[oldIndex];
-        if (oldStart == null || oldStart < 0) continue;
-        final newIndex = newChapters.indexWhere(
-          (c) => c.startByte == oldStart && !c.isVolume,
-        );
-        if (newIndex < 0 || newIndex == oldIndex) {
-          if (newIndex < 0) {
-            LogHelper.warning(
-              '[Reader] 书签章节在新目录中未找到对应位置，保持原样: ${mark.chapterName}',
-            );
-          }
-          continue;
-        }
-        await (_db.update(
-          _db.bookmarks,
-        )..where((tbl) => tbl.id.equals(mark.id))).write(
-          BookmarksCompanion(
-            chapterUrl: Value('$bookUrl#chapter=$newIndex'),
-          ),
-        );
-        moved++;
-      }
-      if (moved > 0) {
-        LogHelper.info('[Reader] 章节重扫后已按 startByte 对齐 $moved 条书签');
-      }
-    } catch (e) {
-      // 书签迁移失败不阻断章节保存
-      LogHelper.warning('[Reader] 书签对齐失败，保持原书签不变', error: e);
+    final oldStartByIndex = <int, int>{
+      for (final c in oldChapters) c.index: c.start ?? -1,
+    };
+    final newIndexByStart = <int, int?>{};
+    for (var i = 0; i < newChapters.length; i++) {
+      final chapter = newChapters[i];
+      if (chapter.isVolume) continue;
+      newIndexByStart.update(chapter.startByte, (_) => null, ifAbsent: () => i);
     }
+    final moves = <({int id, String url})>[];
+    final finalKeys = <(String, int)>{};
+    final reservedUrls = {for (final mark in marks) mark.chapterUrl};
+    final prefix = '$bookUrl#chapter=';
+    for (final mark in marks) {
+      var finalUrl = mark.chapterUrl;
+      final oldIndex = finalUrl.startsWith(prefix)
+          ? int.tryParse(finalUrl.substring(prefix.length))
+          : null;
+      if (oldIndex != null && finalUrl == '$prefix$oldIndex') {
+        final oldStart = oldStartByIndex[oldIndex];
+        final newIndex = oldStart == null || oldStart < 0
+            ? null
+            : newIndexByStart[oldStart];
+        if (newIndex != null) {
+          finalUrl = '$prefix$newIndex';
+        } else {
+          // 原索引若被新可读章复用，保持旧 URL 也会静默跳错，必须保留旧目录。
+          if (oldIndex >= 0 &&
+              oldIndex < newChapters.length &&
+              !newChapters[oldIndex].isVolume) {
+            throw StateError('重扫无法安全对齐书签章节: ${mark.chapterName}');
+          }
+          LogHelper.warning(
+            '[Reader] 书签章节在新目录中未找到对应位置，保持失效记录: ${mark.chapterName}',
+          );
+        }
+      }
+      if (!finalKeys.add((finalUrl, mark.pageIndex))) {
+        throw StateError('重扫后的书签地址冲突，保留原目录与书签');
+      }
+      reservedUrls.add(finalUrl);
+      if (finalUrl != mark.chapterUrl) moves.add((id: mark.id, url: finalUrl));
+    }
+
+    Future<void> updateUrl(int id, String url) =>
+        (_db.update(_db.bookmarks)..where((tbl) => tbl.id.equals(id))).write(
+          BookmarksCompanion(chapterUrl: Value(url)),
+        );
+
+    // SQLite 的 UNIQUE 即时检查；先腾空全部移动地址，支持前移、后移及交换。
+    var counter = 0;
+    for (final move in moves) {
+      String temporary;
+      do {
+        temporary = '$bookUrl#bookmark-rescan=${counter++}';
+      } while (!reservedUrls.add(temporary));
+      await updateUrl(move.id, temporary);
+    }
+    for (final move in moves) {
+      await updateUrl(move.id, move.url);
+    }
+    return moves.length;
   }
 }

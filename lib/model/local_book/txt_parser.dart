@@ -761,12 +761,12 @@ class TxtParser extends BookFileParser {
     return offsets;
   }
 
-  /// UTF-16 系编码的流式扫描：整块解码成字符串后按 '\n' 切行。
+  /// UTF-16 系编码的流式扫描：按原始双字节换行切行，再解码完整行。
   ///
   /// 不能沿用字节路径：UTF-16 的换行是 2 字节（LE 为 0A 00），按单字节找
   /// 0x0A 会让后续行从半个码元开始，奇偶错位后全部解码成乱码，导致整本
-  /// 书只剩首章。行的字节偏移按 code unit 数 ×2 精确折算（每码元恒为
-  /// 2 字节，含代理对——配对后的增补平面字符占 2 个 code unit）。
+  /// 书只剩首章。未完成行保留原字节，避免代理对被读取边界拆开后丢弃；
+  /// 坐标按实际消耗的字节推进，不依赖可能剥掉 BOM/孤立代理的解码长度。
   static Future<List<ChapterOffset>> _fullScanUtf16Lines(
     RandomAccessFile raf,
     String filePath,
@@ -777,48 +777,28 @@ class TxtParser extends BookFileParser {
     var offsets = <ChapterOffset>[];
     var filePosition = 0;
     var lineStartByte = 0;
-    var pendingBytes = <int>[];
-    var stringRemainder = '';
+    var remainderBytes = <int>[];
     String? currentVolumeUrl;
     var hasLeadingText = false;
-    var bomBytes = 0;
-    var firstChunk = true;
+    final littleEndian = encoding == TextEncodingType.utf16le;
 
     while (filePosition < fileSize) {
       final readSize = min(65536, fileSize - filePosition);
       final buffer = await raf.read(readSize);
-      filePosition += readSize;
+      if (buffer.isEmpty) break;
+      filePosition += buffer.length;
 
-      final combined = pendingBytes.isEmpty
+      final combined = remainderBytes.isEmpty
           ? buffer
-          : [...pendingBytes, ...buffer];
-      pendingBytes = [];
-      var usable = combined;
-      if (usable.length.isOdd) {
-        // 保留未配对的最后 1 字节，与下一块拼成一个完整码元。
-        pendingBytes = [usable.last];
-        usable = usable.sublist(0, usable.length - 1);
-      }
-      if (firstChunk) {
-        firstChunk = false;
-        if (usable.length >= 2 &&
-            ((encoding == TextEncodingType.utf16le &&
-                    usable[0] == 0xFF &&
-                    usable[1] == 0xFE) ||
-                (encoding == TextEncodingType.utf16be &&
-                    usable[0] == 0xFE &&
-                    usable[1] == 0xFF))) {
-          bomBytes = 2;
-        }
-      }
-
-      final text = encoding.decode(usable);
-      final lines = (stringRemainder + text).split('\n');
-      stringRemainder = lines.removeLast();
-
-      for (final line in lines) {
+          : [...remainderBytes, ...buffer];
+      var lineDataStart = 0;
+      for (var i = 0; i + 1 < combined.length; i += 2) {
+        final isNewline = littleEndian
+            ? combined[i] == 0x0A && combined[i + 1] == 0
+            : combined[i] == 0 && combined[i + 1] == 0x0A;
+        if (!isNewline) continue;
         hasLeadingText = _consumeScannedLine(
-          line: line,
+          line: encoding.decode(combined.sublist(lineDataStart, i)),
           lineStartByte: lineStartByte,
           filePath: filePath,
           fileSize: fileSize,
@@ -828,19 +808,15 @@ class TxtParser extends BookFileParser {
           currentVolumeUrl: currentVolumeUrl,
           hasLeadingText: hasLeadingText,
         );
-        // 每行 = 行内容（2×code unit）+ 换行符（2 字节）；首行还需
-        // 加上被解码剥掉的 BOM 字节数。
-        lineStartByte += line.length * 2 + 2;
-        if (bomBytes > 0) {
-          lineStartByte += bomBytes;
-          bomBytes = 0;
-        }
+        lineStartByte += i + 2 - lineDataStart;
+        lineDataStart = i + 2;
       }
+      remainderBytes = combined.sublist(lineDataStart);
     }
 
-    if (stringRemainder.isNotEmpty) {
+    if (remainderBytes.isNotEmpty) {
       hasLeadingText = _consumeScannedLine(
-        line: stringRemainder,
+        line: encoding.decode(remainderBytes),
         lineStartByte: lineStartByte,
         filePath: filePath,
         fileSize: fileSize,

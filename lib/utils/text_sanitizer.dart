@@ -6,6 +6,35 @@ class TextSanitizer {
 
   static final HtmlUnescape _htmlUnescape = HtmlUnescape();
 
+  // Unicode mode treats a valid surrogate pair as one scalar, so the surrogate
+  // range matches only isolated code units. Retain the reader's existing BMP
+  // private-use/replacement-character policy without deleting supplementary text.
+  static final RegExp _readerInvalidText = RegExp(
+    r'[\uD800-\uDFFF\uE000-\uF8FF\uFFFD]',
+    unicode: true,
+  );
+
+  static String readerText(String text) =>
+      text.replaceAll(_readerInvalidText, '');
+
+  /// Next Unicode scalar boundary, expressed in the existing UTF-16 offsets.
+  /// [start] must be a character boundary inside [text].
+  static int nextScalarBoundary(String text, int start) =>
+      _isHighSurrogate(text.codeUnitAt(start)) &&
+          start + 1 < text.length &&
+          _isLowSurrogate(text.codeUnitAt(start + 1))
+      ? start + 2
+      : start + 1;
+
+  /// Keeps a bounded UTF-16 slice from ending between a valid surrogate pair.
+  static int boundaryBefore(String text, int end) =>
+      end > 0 &&
+          end < text.length &&
+          _isHighSurrogate(text.codeUnitAt(end - 1)) &&
+          _isLowSurrogate(text.codeUnitAt(end))
+      ? end - 1
+      : end;
+
   /// Removes isolated UTF-16 surrogate code units.
   ///
   /// Dart strings can contain malformed UTF-16 when data comes from external

@@ -6,6 +6,7 @@ import '../page_entities/text_char.dart';
 import '../page_entities/text_paragraph.dart';
 import '../page_entities/read_config.dart';
 import '../../../utils/logger.dart';
+import '../../../utils/text_sanitizer.dart';
 import '../../../model/local_book/epub_content_marker.dart';
 
 class StyledSegment {
@@ -917,7 +918,8 @@ class PageProvider {
       width = 0;
     }
 
-    for (final char in title.split('')) {
+    for (final rune in title.runes) {
+      final char = String.fromCharCode(rune);
       final charWidth = _measureChar(char, fontSize);
       if (width + charWidth > contentWidth && chars.isNotEmpty) {
         flush();
@@ -1009,8 +1011,9 @@ class PageProvider {
       }
     }
 
-    for (int i = 0; i < text.length; i++) {
-      final char = text[i];
+    for (var i = 0; i < text.length;) {
+      final nextOffset = TextSanitizer.nextScalarBoundary(text, i);
+      final char = text.substring(i, nextOffset);
       final style = _styleAt(globalOffset + i);
       final headingType = paragraph.epubHeading == null
           ? null
@@ -1037,7 +1040,8 @@ class PageProvider {
         );
         currentChars = [];
         currentWidth = 0;
-        currentLineStartOffset = globalOffset + i + 1;
+        currentLineStartOffset = globalOffset + nextOffset;
+        i = nextOffset;
         continue;
       }
       final emphasis = preciseBody
@@ -1138,7 +1142,9 @@ class PageProvider {
         }
         // Do not emit a separate line consisting only of synthetic indentation.
         if (breakAt > indentCount) {
-          final rewind = currentChars.length - breakAt;
+          final rewind = currentChars
+              .skip(breakAt)
+              .fold(0, (sum, c) => sum + c.char.length);
           if (rewind > 0) {
             currentChars = currentChars.sublist(0, breakAt);
             currentWidth = currentChars.fold(0.0, (sum, c) => sum + c.width);
@@ -1162,7 +1168,7 @@ class PageProvider {
           currentWidth = 0;
           currentLineStartOffset = globalOffset + i - rewind;
           if (rewind > 0) {
-            i -= rewind + 1;
+            i -= rewind;
             continue;
           }
         }
@@ -1195,6 +1201,7 @@ class PageProvider {
         ),
       );
       currentWidth += charWidth;
+      i = nextOffset;
     }
 
     // 添加最后一行
@@ -1233,26 +1240,29 @@ class PageProvider {
     while (runStart > 0) {
       final previous = _styleAt(globalOffset + runStart - 1);
       if (!previous.isSuperscript || previous.linkTarget != target) break;
-      runStart--;
+      runStart = TextSanitizer.boundaryBefore(text, runStart - 1);
     }
 
-    var runEnd = index + 1;
+    final charEnd = TextSanitizer.nextScalarBoundary(text, index);
+    var runEnd = charEnd;
     while (runEnd < text.length) {
       final next = _styleAt(globalOffset + runEnd);
       if (!next.isSuperscript || next.linkTarget != target) break;
-      runEnd++;
+      runEnd = TextSanitizer.nextScalarBoundary(text, runEnd);
     }
-    if (index != runEnd - 1 && (!preciseBody || index != runStart)) return 0;
+    if (charEnd != runEnd && (!preciseBody || index != runStart)) return 0;
 
     var rawRunWidth = 0.0;
     var glyphHeight = 0.0;
     final superscriptFontSize = fontSize * 0.72;
-    for (var i = runStart; i < runEnd; i++) {
+    for (var i = runStart; i < runEnd;) {
+      final nextOffset = TextSanitizer.nextScalarBoundary(text, i);
+      final char = text.substring(i, nextOffset);
       final runStyle = _styleAt(globalOffset + i);
       final em = runStyle.emphasis ?? const EpubEmphasis();
       final metric = preciseBody
           ? _measureHeadingChar(
-              text[i],
+              char,
               superscriptFontSize,
               em.effectiveWeight(enabled: true, forceBold: config.fontBold),
               italic: em.effectiveItalic(
@@ -1267,11 +1277,12 @@ class PageProvider {
       rawRunWidth +=
           metric?.width ??
           _measureChar(
-            text[i],
+            char,
             superscriptFontSize,
             isBold: runStyle.isBold,
             isItalic: runStyle.isItalic,
           );
+      i = nextOffset;
     }
 
     // TextPagePainter 会按注号文本宽度绘制圆形标记。把边框和前后留白
@@ -1288,7 +1299,7 @@ class PageProvider {
     if (preciseBody) {
       final padding = (markerWidth - rawRunWidth) / 2;
       return (index == runStart ? superscriptLinkLeadingGap + padding : 0) +
-          (index == runEnd - 1 ? superscriptLinkTrailingGap + padding : 0);
+          (charEnd == runEnd ? superscriptLinkTrailingGap + padding : 0);
     }
     return reservedWidth > rawRunWidth ? reservedWidth - rawRunWidth : 0;
   }
@@ -1454,7 +1465,7 @@ class PageProvider {
     bool isBold = false,
     bool isItalic = false,
   }) {
-    final code = char.codeUnitAt(0);
+    final code = char.length == 1 ? char.codeUnitAt(0) : char.runes.first;
     if (code >= 0x4E00 && code <= 0x9FFF) {
       return fontSize;
     }

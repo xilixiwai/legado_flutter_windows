@@ -721,7 +721,7 @@ class _ReadViewState extends State<ReadView>
       final nextX = line.characterRight(i, characterPositions);
       if (relativeX < (currentX + nextX) / 2) return i;
     }
-    return text.length;
+    return line.charCount;
   }
 
   double _lineStartX(TextLine line, double pageWidth) {

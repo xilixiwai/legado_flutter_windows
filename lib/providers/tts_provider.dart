@@ -9,6 +9,7 @@ import '../data/dao/http_tts_dao.dart';
 import '../data/database/app_database.dart';
 import '../model/online_tts_service.dart';
 import '../utils/logger.dart';
+import '../utils/text_sanitizer.dart';
 
 enum TtsEngineMode { local, online }
 
@@ -966,10 +967,14 @@ class TtsProvider extends ChangeNotifier {
         result.add(segment);
         continue;
       }
-      for (var start = 0; start < segment.length; start += 220) {
-        final end = (start + 220).clamp(0, segment.length);
+      for (var start = 0; start < segment.length;) {
+        final end = TextSanitizer.boundaryBefore(
+          segment,
+          (start + 220).clamp(0, segment.length),
+        );
         final chunk = segment.substring(start, end).trim();
         if (_containsOnlineTtsSpeakableText(chunk)) result.add(chunk);
+        start = end;
       }
     }
     return result;
@@ -1477,8 +1482,8 @@ class TtsProvider extends ChangeNotifier {
     final sentences = <String>[];
     final buffer = StringBuffer();
 
-    for (var i = 0; i < text.length; i++) {
-      final char = text[i];
+    for (final rune in text.runes) {
+      final char = String.fromCharCode(rune);
       buffer.write(char);
 
       if (_isSentenceEnd(char) || buffer.length >= 200) {

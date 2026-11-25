@@ -94,6 +94,22 @@ class TextLine {
 
   int get charCount => chars.length;
 
+  /// Selection uses measured character indices; chapter/search offsets remain
+  /// UTF-16 code units. A supplementary scalar occupies one char and two units.
+  int utf16OffsetForChar(int index) => chars
+      .take(index.clamp(0, chars.length))
+      .fold(0, (offset, char) => offset + char.char.length);
+
+  int charIndexForUtf16(int offset, {bool roundUp = false}) {
+    var units = 0;
+    for (var i = 0; i < chars.length; i++) {
+      if (offset <= units) return i;
+      units += chars[i].char.length;
+      if (offset < units) return roundUp ? i + 1 : i;
+    }
+    return chars.length;
+  }
+
   bool get isEmpty => chars.isEmpty;
 
   Rect imageRect(double pageWidth, double padding, double y) =>

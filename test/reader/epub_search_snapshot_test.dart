@@ -60,7 +60,8 @@ void main() {
         for (var i = 0; i < 12; i++)
           'Text/chapter-$i.xhtml':
               '<body><h1>章节$i</h1>'
-              '<p>第$i章的唯一资料包含快照标记、数字${i * 37}与英文 Entry$i。</p></body>',
+              '<p>第$i章的唯一资料包含快照标记、数字${i * 37}与英文 Entry$i。</p>'
+              '${i == 7 ? '<p>Unicode前缀𠀀𠮷😀末尾坐标。</p>' : ''}</body>',
       },
     );
     final parsed = await EpubParser().parse(file);
@@ -171,6 +172,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     return tester.widget<ReaderDrawer>(find.byType(ReaderDrawer));
   }
+
+  testWidgets('EPUB正文保留扩展字和emoji，搜索点击保持UTF16位置', (tester) async {
+    await open(tester);
+    final panel = await drawer(tester);
+    final hits = <SearchHit>[];
+    await tester.runAsync(
+      () => panel.onSearchIncremental!('𠮷😀', hits.addAll, () {}, () => false),
+    );
+    expect(hits, hasLength(1));
+    expect(hits.single.matchedText, '𠮷😀');
+    expect(hits.single.endOffset - hits.single.startOffset, 4);
+    panel.onSearchResultsChanged!(hits, true, '𠮷😀');
+    panel.onSearchHitTap!(hits.single, '𠮷😀');
+    await drain(
+      tester,
+      () =>
+          find.byType(ReadView).evaluate().isNotEmpty &&
+          view(tester).page.chapterIndex == hits.single.chapterIndex,
+    );
+    await tester.pump();
+    expect(view(tester).page.pageText, contains('Unicode前缀𠀀𠮷😀末尾坐标。'));
+    expect(view(tester).searchHitStartOffset, hits.single.startOffset);
+    expect(view(tester).searchHitEndOffset, hits.single.endOffset);
+    await close(tester);
+  });
 
   testWidgets('EPUB 搜索批间响应事件循环取消，不交付后续批次', (tester) async {
     await open(tester);

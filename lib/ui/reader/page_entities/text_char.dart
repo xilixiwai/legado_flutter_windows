@@ -7,6 +7,8 @@ const double superscriptLinkLeadingGap = 2.5;
 const double superscriptLinkTrailingGap = 3.5;
 
 class TextChar {
+  /// One measured Unicode scalar (one or two UTF-16 code units), or an image
+  /// slot. Chapter offsets count code units; selection counts these entries.
   final String char;
   final double width;
   final double height;

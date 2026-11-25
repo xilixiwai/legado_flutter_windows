@@ -16,12 +16,18 @@
 
 - 版本：见 `pubspec.yaml` 与 `lib/config/app_version.dart`（两者必须一致）
 - `dart analyze lib`：**完全干净，0 issue**（1.0.12+108 起）。若出现新 info，说明是本次改动引入的，不要当成既有噪声放过。
-- `flutter test`：`1.0.139+235` 较234新增19项；请求/页面定向18项通过，严格分析0问题，完整2280通过/22环境跳过/0失败；真实WebView2回环29项通过。正常pre-push及Git终态见235证据。
-- 主工作区源码：`feat/liquid-v4-waterline / 0e7f6a14`保留既有未提交成果，开发源码在既有`build/codex-liquid-study / codex/liquid-optical-study`。原BAT目标已同步`1.0.139+235`，2026-11-25 17:04:12 +08:00从原BAT启动，进程路径及数据路径正确、firstFrameMs=8；本批截图0、不做坐标/视觉自动化，关于页及正常退出重启未验。公共schema19/24书/3书签、私密schema16/0书逐表及schema不变，quick_check均ok；公共DB字节与图片缓存索引正常变化。SharedPreferences设置、BAT/dist、书籍缓存及主区HEAD/porcelain不变。
+- `flutter test`：`1.0.140+236` 较235新增12项；13文件104项相关回归通过，严格lib/4份改动测试分析0问题，完整2292通过/22环境跳过/0失败。235的真实WebView2回环29项为上一批证据，本批未重跑；普通push被自动审批拒绝，pre-push未执行，等价本地全量门禁已通过，远程交付仍未完成。
+- 主工作区源码：`feat/liquid-v4-waterline / 0e7f6a14`保留既有未提交成果，开发源码在既有`build/codex-liquid-study / codex/liquid-optical-study`。原BAT目标已同步`1.0.140+236`，2026-11-25 18:25:53 +08:00从原BAT启动，进程46440路径及数据路径正确、firstFrameMs=8；本批截图0、不做坐标/视觉自动化，关于页、正常退出重启及真人实书/长时听书未验。公共schema19/24书/3书签、私密schema16/0书/0书签逐表及schema不变，quick_check均ok；公共DB字节与图片缓存索引正常变化。SharedPreferences设置、BAT/dist、书籍缓存及主区HEAD/porcelain不变。
 
 ## 进行中
 
-**235批源码/原生/全量与日常运行同步完成，产品已提交，交接记录与推送待放行（2026-11-25，1.0.139+235）**：本机WebView2回环29项通过，完整2280/22/0、严格分析0问题，正常入口Release及原BAT启动日志已核对；19文件白名单产品提交`94afb71`已完成。普通push两次在自动权限审批阶段超时，命令和pre-push均未启动，远程尚未交付；本次WORK_LOG阻塞交接记录的git add也审批超时，仍为唯一未暂存修改。下一步取得用户显式放行后，单独中文提交本份交接记录，正常推送当前分支并运行既有pre-push，再核实远端ref及clean；保留本次审批超时证据，最终状态见`build/task-tmp/subscription-webview-request-235-20261125/{push-result,git-delivery}.json`。未操作关于页、正常退出重启或真人外网实源，不能把本机API验证当作真人验收。下一独立优先项为合法Unicode正文清洗，尚未改阅读器代码；范围及其余缺口见`docs/NEXT_STAGE_PLAN_2026-11-25.md`，不自动扩展RSS/DOM或完整JVM对象。
+**236批：合法Unicode正文完整性（2026-11-25，1.0.140+236，本地实现/验证/构建/日常同步完成，Git终态见证据，远程待明确授权）**：用户已授权“允许提交，然后开始下一阶段”。合法代理对构成的扩展汉字/emoji不再被清洗删除或分页拆开，孤立代理继续防护；保留UTF-16章节/搜索/书签偏移契约。基线既有`build/codex-liquid-study / codex/liquid-optical-study / a5dbdd4`、clean，实时远端`278a717b`，235产品`94afb71`及收尾`a5dbdd4`本地已提交。普通push被自动审批拒绝：要求另行明确批准向已配置Gitee目标传输源码，本轮不绕过；236本地中文提交与最终clean以本批`git-delivery.json`为准，不能称远程交付完成。
+
+- 范围/真实入口：ReadPage正文准备/在线重解析→共享TextSanitizer→PageProvider→行绘制/选择复制/搜索UTF-16映射；在线TTS固定长度分段不拆代理对。根因红测先覆盖生产EPUB→ReadPage→搜索点击及窄页分页，TXT/在线共用清洗路径；不扩展通用字素簇排版、TXT前言/EPUB卷正文/书签身份。
+- 禁止修改/风险：不变更schema、缓存格式/版本、依赖，不打开真实书籍或自动重建旧缓存；主区既有Liquid、BAT/dist/设置/数据/缓存保护506路径已新鲜快照。旧私用区/替换符删除策略本批保留。阅读核心由主代理单流程实现，子代理仅只读审查。截图预算0；不做桌面坐标/视觉自动化，真机30分钟阅读/听书与实书验收仍需另列。
+- 验收/资源：13文件104项专项、严格分析0、全量2292/22/0及正常lib/main.dart Release通过；32运行文件一致，仅EXE/app.so变化，旧235两文件备份17,663,376B，原BAT已启动236。506保护文件复核通过，公共DB字节和图片索引随正常启动变化，逻辑数据/schema不变。开工4,904,234,104B，Git前4,929,408,784B/0错误<5GB；最终空间与证据大小见本批终态，不建树/Bundle、不主动清理。证据`build/task-tmp/reader-unicode-236-20261125/`。调查/设计/编码累计时间未知，实际命令单独计时；本批停止，下一独立计划仅为TXT首标题前内容，不自动扩展其它阅读问题。
+
+**235批Git续接**：用户允许后，收尾日志已提交`a5dbdd4`；随后普通push在执行前被自动审批拒绝，理由为未获目标`git@gitee.com:zzzxyao/legado_flutter_windows.git`的明确传输批准。只读ls-remote确认远端仍为`278a717b`；产品及日志保留本地，pre-push未执行。前轮两次审批超时记录保留；实际实现/全量/原生/日常同步与未验边界不变。
 
 ## 最近阶段记录
 
@@ -802,6 +808,17 @@ void dispose() {
 
 ## 交付记录
 
+### 1.0.140+236 — 合法Unicode正文完整性（2026-11-25，本地完成，远程待授权）
+
+- 用户允许提交235收尾并开始下一阶段；交接提交`a5dbdd4`完成后，远程push被自动审批在执行前拒绝，要求明确批准向`git@gitee.com:zzzxyao/legado_flutter_windows.git`的`codex/liquid-optical-study`分支传输源码。实时远端只读核实仍为`278a717b`，235产品`94afb71`/交接及236均保留本地；本轮不重试被拒绝的推送、不跳钩子或换通道。236从既有隔离工作树`a5dbdd4`/clean开始，不改主区既有Liquid成果。
+- 根因是ReadPage清洗正则按UTF-16码元删除整个代理区间；共享`TextSanitizer.readerText`改为Unicode模式，保留合法代理对，孤立代理及既有BMP私用区/替换符策略保留。标题/正文/脚注逐scalar测量，英文断行回退按实际UTF-16长度回退，宽度缓存用完整码点；只保留合法字符仍不足以修复分页拆分，因此本批同时覆盖测量链路。
+- `TextChar`代表一个scalar，选择/命中索引按测量字符计数；`TextLine`提供与UTF-16的显式转换。普通/样式/两端对齐搜索几何、精确TextPainter选区及ReadView行尾命中均使用一致映射。章节、页首、搜索、书签偏移仍为UTF-16，不改schema/缓存格式/依赖。TTS生产分句的200码元门槛改按完整rune遍历，在线220码元兜底切片使用安全边界。
+- 首轮有效红测7项3过4败，实际EPUB生产加载→ReadPage→搜索点击及窄页分页失败；按真正200边界补充的TTS红测也失败。首次修后测试因加载期间直接取ReadView和Ahem实心字形遮住高亮背景失败，分别修夹具等待条件及含空格关键词，保留失败日志。最终13文件104项全过（9.08秒），较235新增12项，覆盖完整行/页、UTF-16坐标、标题/脚注、普通/样式/justify像素范围和实际指针复制、EPUB搜索跳转及TTS分段。只读复审完整产品diff和新回归，未发现阻断问题；未用合成样本替代所有实书验收。
+- 严格lib及4份改动测试0问题（21.47秒），完整2292通过/22环境跳过/0失败（99.07秒）。性能夹具复用生产清洗入口；为通过该改动文件的严格分析，将原有14处print改为stdout.writeln，未改生产日志。未另跑被环境门控的大书基准，不宣称性能收益。正常主入口Release构建命令64.56秒成功（Flutter显示63.5秒），390构建输入哈希冻结一致；EXE File/ProductVersion均`1.0.140+236`，产物哈希在`release-artifacts.json`。
+- 确认无阅读器进程后，只将EXE和data/app.so同步到原BAT日常目录，32运行文件全匹配，原生插件字节不变。旧235差异文件已校验备份至主根`backups/release-235-before-236-20261125`，17,663,376B。18:25:53 +08:00从原BAT启动PID46440，进程路径/公共DB路径正确，firstFrameMs=8，启动增量日志无错误。截图0、无桌面坐标/视觉自动化；关于页、正常退出重启、真实书籍和不少于30分钟真人阅读/听书均未验收。
+- 506保护路径最终仅2运行文件及正常启动公共DB字节变化；公共schema19/24书/3书签与私密schema16/0书/0书签逐表内容/列结构不变，quick_check均ok。图片缓存索引正常更新，SharedPreferences设置、BAT/dist、真实书籍缓存、主区HEAD及完整porcelain保持。开工4,904,234,104B，Git前4,929,408,784B/0读取错误，最终以`space-final.json`为准；不新建树/Bundle或清理真实数据。运行同步审批第一次仅超时未执行，工具允许的一次重试成功，与远程push的明确拒绝分开记录。
+- 17份显式文件白名单、版本同步测试、编码扫描及diff检查均核对；本地中文提交和最终clean以`git-delivery.json`为准。证据`build/task-tmp/reader-unicode-236-20261125/`，命令阶段时间见各result，调查/设计/编码累计未知。旧缓存不自动重建，已丢失字符不自动恢复，复杂字素簇/emoji塑形不在本批。避免了无关大文件格式化和新增排版体系；可核验改进为生产清洗入口复用、标量与UTF-16边界明确及三种实际高亮/复制回归。本批停止，下一独立计划TXT首标题前内容，其余EPUB卷正文/书签身份仍按计划排序。
+
 ### 1.0.139+235 — 订阅分类 WebView 首次请求与中断收尾（2026-11-25）
 
 - 接续用户“开始下一步开发”后中断的235批，实际工作树为`build/codex-liquid-study`、分支`codex/liquid-optical-study`、基线`278a717b`；实时远端同值。根目录仍是旧Liquid v4候选，不覆盖其原有未提交成果、不新建树/依赖/Bundle。请求范围为ArticleListPage分类/刷新→同源SourceJsLibrary异步准备→SubscriptionParser→独立loadRequest→WebView2初始顶层导航。GET/POST、POST正文/既有UTF-8与GBK表单编码、MIME、分类头覆盖源头与持久登录头、UA设置及既有CDP Cookie预装均接通，普通无额外配置GET保留loadUrl。HEAD为WebView2 API限制，含实际方法的明确报错；proxy/retry/bodyJs/type/浏览器保留头同样发导航前拒绝。
@@ -813,6 +830,7 @@ void dispose() {
 - 17项能力台账保留原状态/历史证据，结构1640项/291清单errors=[]；URL-028的Android先HTTP后HTML预请求仍未移植，不把订阅Windows直发POST泛化到全部WebView。插件⑦补丁及下一阶段规划同步，下一优先合法Unicode正文，TXT前言/EPUB带正文卷项/书签身份独立排序，RSS整合继续样本评估。
 - 版本/编码/diff及显式文件清单收尾，中文提交/普通push/pre-push与远端clean以本轮`push-result.json`和`git-delivery.json`实际结果为准，失败不得称推送成功。命令实际耗时在各*-result.json，调查/设计/编码累计未知；默认sandbox Flutter零输出且无进程已终止，授权环境复用现有隔离wrapper成功，不跳过检查。证据根目录`build/task-tmp/subscription-webview-request-235-20261125/`，汇总`verification-summary.json`。
 - Git收尾阻塞：19文件白名单核对、全部UTF-8解码及cached diff检查通过，产品提交`94afb71`已完成；普通push在自动权限审批阶段超时，按工具允许重试一次后再次超时，两次均未创建进程，pre-push未运行。并非测试或网络失败，也没有跳过钩子；远端最后核验仍为开工`278a717b`，不能声称已同步。本份交接记录的git add也审批超时，仍未暂存；需用户显式放行后单独中文提交此记录、正常push并核验远端ref及clean，不递增产品版本、不改冻结源码或运行产物。产品提交后再次只读核对双库/保护文件通过，最终Git与空间见本轮证据。
+- 后续状态（无版本号交接）：用户允许后，本份交接日志已单独提交`a5dbdd4`。随后普通push被自动审批明确拒绝，理由为尚未批准向配置Gitee地址传输项目源码/文档；命令和pre-push均未执行，不能绕过。旧两次超时证据保留，新的目标授权阻塞另记`push-target-approval-block.json`；235远程状态仍待授权，236已在本地独立推进。
 
 
 ### 1.0.138+234 — 订阅动态分类（2026-11-24）

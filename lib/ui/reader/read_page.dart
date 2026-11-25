@@ -28,6 +28,7 @@ import '../../model/local_book/epub_content_marker.dart';
 import '../../utils/path_utils.dart';
 import '../../config/app_constants.dart';
 import '../../utils/logger.dart';
+import '../../utils/text_sanitizer.dart';
 import 'provider/chapter_provider.dart' as page;
 import 'page_entities/text_page.dart';
 import 'page_entities/read_config.dart';
@@ -2222,18 +2223,8 @@ class _ReadPageState extends State<ReadPage> {
     return content;
   }
 
-  /// 清除文本中会导致 Flutter 渲染崩溃的无效 UTF-16 代理字符
-  /// 清除文本中会导致 Flutter 崩溃或显示乱码的无效字符
-  /// - U+D800-DFFF: 无效 UTF-16 代理对（Flutter 渲染崩溃原因）
-  /// - U+E000-F8FF: 私用区字符（GBK 解码边界错位产生）
-  /// - U+FFFD: Unicode 替换字符（解码失败的标记）
-  static final RegExp _sanitizeRegex = RegExp(
-    r'[\uD800-\uDFFF\uE000-\uF8FF\uFFFD]',
-  );
-
-  String _sanitizeText(String text) {
-    return text.replaceAll(_sanitizeRegex, '');
-  }
+  /// 保留合法扩展字符；孤立代理及旧私用区/替换符策略由共享入口处理。
+  String _sanitizeText(String text) => TextSanitizer.readerText(text);
 
   TextEncodingType? _encodingFromCharset(String? charset) {
     if (charset == null || charset.isEmpty) return null;

@@ -279,12 +279,9 @@ class TextPagePainter extends CustomPainter {
       final matches = <int>{};
       final hitRange = _searchRangeForLine(line);
       if (keyword != null && keyword.isNotEmpty && hitRange != null) {
-        matches.addAll(
-          List.generate(
-            hitRange.end - hitRange.start,
-            (i) => hitRange.start + i,
-          ),
-        );
+        final start = line.charIndexForUtf16(hitRange.start);
+        final end = line.charIndexForUtf16(hitRange.end, roundUp: true);
+        matches.addAll(List.generate(end - start, (i) => start + i));
       } else if (keyword != null && keyword.isNotEmpty) {
         final text = line.lineText.toLowerCase();
         var start = 0;
@@ -299,7 +296,12 @@ class TextPagePainter extends CustomPainter {
               absolute >= searchHitStartOffset! &&
                   (searchHitEndOffset == null ||
                       absolute + keyword.length <= searchHitEndOffset!)) {
-            matches.addAll(List.generate(keyword.length, (i) => start + i));
+            final first = line.charIndexForUtf16(start);
+            final last = line.charIndexForUtf16(
+              start + keyword.length,
+              roundUp: true,
+            );
+            matches.addAll(List.generate(last - first, (i) => first + i));
           }
           start += keyword.length;
         }
@@ -444,10 +446,12 @@ class TextPagePainter extends CustomPainter {
     if (selectionColor != null && page.lines.isNotEmpty) {
       final lineIndex = page.lines.indexOf(line);
       if (lineIndex >= 0 && _isLineInSelection(lineIndex)) {
-        final text = line.lineText;
         final (selStart, selEnd) = _getSelectionForLine(lineIndex);
-        if (selStart < selEnd && selEnd <= text.length) {
-          final sel = TextSelection(baseOffset: selStart, extentOffset: selEnd);
+        if (selStart < selEnd && selEnd <= line.charCount) {
+          final sel = TextSelection(
+            baseOffset: line.utf16OffsetForChar(selStart),
+            extentOffset: line.utf16OffsetForChar(selEnd),
+          );
           final boxes = tp.getBoxesForSelection(sel);
           for (final box in boxes) {
             canvas.drawRect(
@@ -525,7 +529,7 @@ class TextPagePainter extends CustomPainter {
     }
   }
 
-  /// Search already supplies chapter-relative character offsets. Intersect
+  /// Search supplies chapter-relative UTF-16 offsets. Intersect
   /// them with each final line, including when a long word spans pages.
   TextRange? _searchRangeForLine(TextLine line) {
     if (searchHitStartOffset == null || searchHitEndOffset == null) return null;
@@ -534,11 +538,11 @@ class TextPagePainter extends CustomPainter {
         : 0;
     final start = (searchHitStartOffset! - line.startOffset + indent).clamp(
       indent,
-      line.chars.length,
+      line.lineText.length,
     );
     final end = (searchHitEndOffset! - line.startOffset + indent).clamp(
       start,
-      line.chars.length,
+      line.lineText.length,
     );
     return TextRange(start: start, end: end);
   }
@@ -812,13 +816,17 @@ class TextPagePainter extends CustomPainter {
     final hit = searchKeyword?.isNotEmpty == true
         ? _searchRangeForLine(line)
         : null;
+    final hitStart = hit == null ? 0 : line.charIndexForUtf16(hit.start);
+    final hitEnd = hit == null
+        ? 0
+        : line.charIndexForUtf16(hit.end, roundUp: true);
     for (var i = 0; i < line.chars.length; i++) {
       final selected =
           selectionColor != null &&
           _isLineInSelection(lineIndex) &&
           i >= selection.$1 &&
           i < selection.$2;
-      if (selected || hit != null && i >= hit.start && i < hit.end) {
+      if (selected || hit != null && i >= hitStart && i < hitEnd) {
         canvas.drawRect(
           line.characterRect(i, positions).shift(Offset(x, y)),
           Paint()

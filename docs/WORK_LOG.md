@@ -21,7 +21,7 @@
 
 ## 进行中
 
-**235批已完成源码/原生/全量与日常运行同步（2026-11-25，1.0.139+235）**：本机WebView2回环29项通过，完整2280/22/0、严格分析0问题，正常入口Release及原BAT启动日志已核对；白名单中文提交/正常pre-push/推送与最终clean以`build/task-tmp/subscription-webview-request-235-20261125/{push-result,git-delivery}.json`为准。未操作关于页、正常退出重启或真人外网实源，不能把本机API验证当作真人验收。下一独立优先项为合法Unicode正文清洗，尚未改阅读器代码；范围及其余缺口见`docs/NEXT_STAGE_PLAN_2026-11-25.md`，不自动扩展RSS/DOM或完整JVM对象。
+**235批源码/原生/全量与日常运行同步完成，产品已提交，交接记录与推送待放行（2026-11-25，1.0.139+235）**：本机WebView2回环29项通过，完整2280/22/0、严格分析0问题，正常入口Release及原BAT启动日志已核对；19文件白名单产品提交`94afb71`已完成。普通push两次在自动权限审批阶段超时，命令和pre-push均未启动，远程尚未交付；本次WORK_LOG阻塞交接记录的git add也审批超时，仍为唯一未暂存修改。下一步取得用户显式放行后，单独中文提交本份交接记录，正常推送当前分支并运行既有pre-push，再核实远端ref及clean；保留本次审批超时证据，最终状态见`build/task-tmp/subscription-webview-request-235-20261125/{push-result,git-delivery}.json`。未操作关于页、正常退出重启或真人外网实源，不能把本机API验证当作真人验收。下一独立优先项为合法Unicode正文清洗，尚未改阅读器代码；范围及其余缺口见`docs/NEXT_STAGE_PLAN_2026-11-25.md`，不自动扩展RSS/DOM或完整JVM对象。
 
 ## 最近阶段记录
 
@@ -812,6 +812,7 @@ void dispose() {
 - 接续保护506文件，最终仅3运行文件及公共DB字节变化；公共schema19/24书/3书签、私密schema16/0书/0书签，逐表内容与schema相同、quick_check均ok。图片索引libCachedImageData正常更新，SharedPreferences设置、BAT、dist、书籍缓存及主区HEAD/porcelain不变。开工4,861,960,512B，接续4,825,476,472B；Git前4,902,844,936B/0读取错误<5GB。逐路径清理15个本批探针可再生profile/cache/temp共22,736,475逻辑字节，保留结果/日志/合成DB，未清真实资料或开发依赖；最终空间以space-final为准。
 - 17项能力台账保留原状态/历史证据，结构1640项/291清单errors=[]；URL-028的Android先HTTP后HTML预请求仍未移植，不把订阅Windows直发POST泛化到全部WebView。插件⑦补丁及下一阶段规划同步，下一优先合法Unicode正文，TXT前言/EPUB带正文卷项/书签身份独立排序，RSS整合继续样本评估。
 - 版本/编码/diff及显式文件清单收尾，中文提交/普通push/pre-push与远端clean以本轮`push-result.json`和`git-delivery.json`实际结果为准，失败不得称推送成功。命令实际耗时在各*-result.json，调查/设计/编码累计未知；默认sandbox Flutter零输出且无进程已终止，授权环境复用现有隔离wrapper成功，不跳过检查。证据根目录`build/task-tmp/subscription-webview-request-235-20261125/`，汇总`verification-summary.json`。
+- Git收尾阻塞：19文件白名单核对、全部UTF-8解码及cached diff检查通过，产品提交`94afb71`已完成；普通push在自动权限审批阶段超时，按工具允许重试一次后再次超时，两次均未创建进程，pre-push未运行。并非测试或网络失败，也没有跳过钩子；远端最后核验仍为开工`278a717b`，不能声称已同步。本份交接记录的git add也审批超时，仍未暂存；需用户显式放行后单独中文提交此记录、正常push并核验远端ref及clean，不递增产品版本、不改冻结源码或运行产物。产品提交后再次只读核对双库/保护文件通过，最终Git与空间见本轮证据。
 
 
 ### 1.0.138+234 — 订阅动态分类（2026-11-24）

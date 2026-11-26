@@ -1617,7 +1617,10 @@ class _ReadPageState extends State<ReadPage> {
         _activeEpubPreview = null;
         _wordCounts.record(
           index,
-          ChapterWordCountController.countWords(content),
+          ChapterWordCountController.countWords(
+            content,
+            isEpub: _isLocalEpubBook,
+          ),
         );
         _updateBookmarkState();
       });
@@ -2147,7 +2150,10 @@ class _ReadPageState extends State<ReadPage> {
       _currentContent = cleanedContent;
       _wordCounts.record(
         _currentChapterIndex,
-        ChapterWordCountController.countWords(cleanedContent),
+        ChapterWordCountController.countWords(
+          cleanedContent,
+          isEpub: _isLocalEpubBook,
+        ),
       );
       final pages = _pageProvider.paginate(
         content: cleanedContent,
@@ -2317,7 +2323,10 @@ class _ReadPageState extends State<ReadPage> {
       // 计算并缓存章节字数
       _wordCounts.record(
         _currentChapterIndex,
-        ChapterWordCountController.countWords(cleanedContent),
+        ChapterWordCountController.countWords(
+          cleanedContent,
+          isEpub: _isLocalEpubBook,
+        ),
       );
 
       // 加载背景图片
@@ -2461,6 +2470,9 @@ class _ReadPageState extends State<ReadPage> {
     _wordCounts.cancelPreload();
     final directory = _chapters;
     final charset = _currentCharset;
+    final allRules = context.read<ReplaceRuleProvider>().allEnabledRules;
+    final bodyRules = _enabledBodyReplaceRules();
+    final scope = ChapterWordCountController.cacheScope(widget.book, allRules);
     final preload = () async {
       await previous;
       if (!mounted ||
@@ -2473,12 +2485,31 @@ class _ReadPageState extends State<ReadPage> {
         bookUrl: widget.book.bookUrl,
         chapters: directory,
         cacheDao: _cacheDao,
-        readContent: (chapter) => _readerService.readChapterContent(
-          widget.book,
-          chapter,
-          encoding: _encodingFromCharset(charset),
-          silent: true,
-        ),
+        isEpub: _isLocalEpubBook,
+        cacheScope: scope,
+        readContent: (chapter) async {
+          final content = await _readerService.readChapterContent(
+            widget.book,
+            chapter,
+            encoding: _encodingFromCharset(charset),
+            silent: true,
+          );
+          if (!mounted || generation != _wordCountPreloadGeneration) {
+            return null;
+          }
+          return _prepareChapterContent(
+            content,
+            ContentProcessor.applyReplaceRules(
+              content: chapter.title,
+              rules: allRules,
+              targetScopeType: ContentProcessor.scopeTitle,
+              bookName: widget.book.name,
+              bookOrigin: widget.book.origin,
+              bookSourceUrl: _replaceRuleSourceUrl,
+            ),
+            bodyRules: bodyRules,
+          );
+        },
       );
     }();
     _wordCountPreload = preload;
@@ -3737,7 +3768,10 @@ class _ReadPageState extends State<ReadPage> {
     _boundaryPreviewPages.clear();
     _boundaryPreviewTasks.clear();
     _boundaryPreviewGeneration++;
+    _wordCountPreloadGeneration++;
+    _wordCounts.invalidate();
     await _loadChapterContent();
+    if (mounted && _onlineChapters == null) _startWordCountPreload();
   }
 
   Future<void> _handleEpubLinkTap(String target) async {

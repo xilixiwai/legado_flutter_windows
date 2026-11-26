@@ -1,9 +1,16 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import '../../data/dao/cache_dao.dart';
+import '../../data/entities/book.dart';
+import '../../data/entities/replace_rule.dart';
+import '../../model/local_book/epub_content_marker.dart';
 import '../../model/local_book/local_book_reader_service.dart';
 import '../../utils/logger.dart';
+import 'provider/chapter_provider.dart' show displayTextForSearch;
 
 /// 目录里每章「多少字」的来源：内存 Map + `caches` 表持久化 + 分批预加载。
 ///
@@ -22,6 +29,7 @@ class ChapterWordCountController {
 
   bool _cancelled = false;
   Completer<void>? _canceller;
+  String? _cacheScope;
 
   ChapterWordCountController({required this.onUpdated});
 
@@ -33,12 +41,41 @@ class ChapterWordCountController {
 
   /// 记下某一章的字数。加载章节正文后调用。
   ///
-  /// 刻意不写 `caches` 表——保持抽取前的行为。这里的字数是在**替换净化后的
-  /// 正文**上算的，而 [preload] 是在原始正文上算的，两者口径不同；写进同一张
-  /// 表会让「先读过的章」和「预加载的章」显示的数字不一致。这个不一致是既有
-  /// 现象，不在 ⑦-7 范围内。
+  /// 当前章立即显示；持久化由 [preload] 读取完整、同口径正文后统一完成，
+  /// 避免将 EPUB 冷开时尚未补全的预览字数写入永久缓存。
   void record(int chapterIndex, int wordCount) {
     _counts[chapterIndex] = wordCount;
+  }
+
+  /// 规则变化时先取消旧任务，再清掉内存；不删除其他口径的磁盘缓存。
+  void invalidate() {
+    cancelPreload();
+    _counts.clear();
+    _cacheScope = null;
+  }
+
+  /// 计数口径与替换规则的身份；详情页与阅读器必须使用同一个身份。
+  static String cacheScope(Book book, Iterable<ReplaceRule> rules) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            book.name,
+            book.origin,
+            for (final rule in rules) rule.toJson(),
+          ]),
+        ),
+      )
+      .toString();
+
+  static String encodeCachedCount(int count, {String scope = ''}) =>
+      'visible-v1|$scope|$count';
+
+  /// 拒绝旧原文计数、规则身份不符及无效值，不迁移或清理真实数据库。
+  static int? decodeCachedCount(String? value, {String scope = ''}) {
+    final prefix = 'visible-v1|$scope|';
+    if (value == null || !value.startsWith(prefix)) return null;
+    final count = int.tryParse(value.substring(prefix.length));
+    return count != null && count > 0 ? count : null;
   }
 
   /// 取消正在跑的预加载。切目录规则、切编码、退出阅读页时调用。
@@ -56,7 +93,7 @@ class ChapterWordCountController {
 
   /// 清空内存与库里这本书的字数缓存。章节边界变化后调用。
   Future<void> clear({required String bookUrl, CacheDao? cacheDao}) async {
-    _counts.clear();
+    invalidate();
     if (cacheDao == null) return;
     try {
       final allCaches = await cacheDao.getAllCaches();
@@ -81,9 +118,13 @@ class ChapterWordCountController {
     required List<ChapterInfo> chapters,
     required CacheDao? cacheDao,
     required Future<String?> Function(ChapterInfo chapter) readContent,
+    bool isEpub = false,
+    String cacheScope = '',
   }) async {
     if (chapters.isEmpty || cacheDao == null) return;
 
+    if (_cacheScope != null && _cacheScope != cacheScope) _counts.clear();
+    _cacheScope = cacheScope;
     _cancelled = false;
     _canceller = Completer<void>();
     final cancelFuture = _canceller!.future;
@@ -95,8 +136,13 @@ class ChapterWordCountController {
 
     LogHelper.info('[字数预加载] 开始: 总章节=$totalChapters');
 
-    await _loadCached(bookUrl: bookUrl, cacheDao: cacheDao);
-    final cachedCount = _counts.length;
+    final cached = await _loadCached(
+      bookUrl: bookUrl,
+      cacheDao: cacheDao,
+      chapters: chapters,
+      scope: cacheScope,
+    );
+    final cachedCount = cached.length;
     if (cachedCount > 0) {
       LogHelper.debug('[字数预加载] 从缓存加载了 $cachedCount 章');
     }
@@ -107,7 +153,7 @@ class ChapterWordCountController {
     int loadedCount = 0;
     const showCount = 3; // 首尾各显示 3 条
     bool middleLogged = false;
-    final totalUncached = totalChapters - _counts.length;
+    final totalUncached = totalChapters - cached.length;
     final enableCompression = totalUncached > showCount * 2; // 超过 6 条才压缩
     for (int start = 0; start < totalChapters; start += batchSize) {
       if (_cancelled) return;
@@ -116,7 +162,7 @@ class ChapterWordCountController {
       bool hasNewData = false;
 
       for (int i = start; i < end; i++) {
-        if (_counts.containsKey(i)) continue; // 已缓存，跳过
+        if (cached.contains(i)) continue; // 完整正文已持久化，跳过
         if (chapters[i].isVolume) continue; // 跳过卷标题
         if (_cancelled) return;
 
@@ -147,7 +193,7 @@ class ChapterWordCountController {
 
           if (_cancelled || content == null) return;
 
-          final wordCount = countWords(content);
+          final wordCount = countWords(content, isEpub: isEpub);
 
           // 只有字数大于 0 才保存，0 表示加载失败，下次会重试
           if (wordCount > 0) {
@@ -163,7 +209,7 @@ class ChapterWordCountController {
 
             await cacheDao.saveCache(
               'wordcount_${bookUrl}_$i',
-              wordCount.toString(),
+              encodeCachedCount(wordCount, scope: cacheScope),
               0,
               bookUrl: bookUrl,
               kind: 'wordcount',
@@ -192,35 +238,56 @@ class ChapterWordCountController {
   }
 
   /// 从 `caches` 表把这本书已算过的字数读进内存。
-  Future<void> _loadCached({
+  Future<Set<int>> _loadCached({
     required String bookUrl,
     required CacheDao cacheDao,
+    required List<ChapterInfo> chapters,
+    required String scope,
   }) async {
+    final loaded = <int>{};
     try {
       final prefix = 'wordcount_${bookUrl}_';
       final allCaches = await cacheDao.getAllCaches();
+      if (_cancelled) return loaded;
       for (final cache in allCaches) {
         if (!cache.key.startsWith(prefix)) continue;
         final index = int.tryParse(cache.key.substring(prefix.length));
-        final wordCount = int.tryParse(cache.value ?? '0');
-        if (index != null && wordCount != null) {
-          _counts[index] = wordCount;
+        final wordCount = decodeCachedCount(cache.value, scope: scope);
+        if (index != null &&
+            index >= 0 &&
+            index < chapters.length &&
+            !chapters[index].isVolume &&
+            wordCount != null) {
+          _counts.putIfAbsent(index, () => wordCount);
+          loaded.add(index);
         }
       }
     } catch (e) {
       LogHelper.error('[字数预加载] 读取缓存失败', error: e);
     }
+    return loaded;
   }
 
   static final RegExp _htmlTagRegExp = RegExp(r'<[^>]*>');
   static final RegExp _whitespaceRegExp = RegExp(r'\s+');
 
-  /// 去掉 HTML 标签和全部空白后的字符数。
+  /// EPUB 按实际可见文字计数；其他正文沿用去 HTML 标签、空白的合同。
   ///
   /// 和阅读会话的「中文字数」不是一个口径：这里数的是所有非空白字符，
   /// 拉丁字母、数字都算，用于目录里显示章节长度。
-  static int countWords(String content) {
+  static int countWords(String content, {bool isEpub = false}) {
     if (content.isEmpty) return 0;
+    if (isEpub) {
+      // 复用分页/搜索对合法样式与图片的解析；这里只移除定位占位符，
+      // 不改正文、搜索文本或 UTF-16 坐标。TXT 的同名字面保持原样。
+      content = displayTextForSearch(content)
+          .split('\n')
+          .map((line) => EpubParagraphMarker.tryParse(line)?.text ?? line)
+          .join('\n')
+          .replaceAll('\u2060', '');
+      // EPUB 文本已由解析器解码；未知尖括号是可见字面，不能再当 HTML 删掉。
+      return content.replaceAll(_whitespaceRegExp, '').length;
+    }
     final plainText = content.replaceAll(_htmlTagRegExp, '');
     return plainText.replaceAll(_whitespaceRegExp, '').length;
   }

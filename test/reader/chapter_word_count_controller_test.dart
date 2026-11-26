@@ -81,7 +81,7 @@ void main() {
       expect(controller.counts, hasLength(1));
     });
 
-    test('record 不写库——预加载仍会重算这一章', () async {
+    test('record 不单独写库，等待完整正文预加载', () async {
       controller.record(0, 999);
       final caches = await cacheDao.getAllCaches();
       expect(caches, isEmpty);
@@ -96,11 +96,14 @@ void main() {
       );
 
       expect(controller.counts, hasLength(2));
-      expect(controller.counts[0], ChapterWordCountController.countWords('正文内容0'));
+      expect(
+        controller.counts[0],
+        ChapterWordCountController.countWords('正文内容0'),
+      );
       expect(updateCount, greaterThan(0));
 
       final cached = await cacheDao.getCacheByKey('wordcount_book-1_0');
-      expect(cached?.value, controller.counts[0].toString());
+      expect(cached?.value, 'visible-v1||${controller.counts[0]}');
     });
 
     test('第二次预加载直接吃缓存，不再读正文', () async {

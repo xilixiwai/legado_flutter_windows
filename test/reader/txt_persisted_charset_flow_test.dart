@@ -270,12 +270,13 @@ void main() {
       reason: '字数必须来自未打开章预载，不能被正文record覆盖',
     );
     if (countOnly) {
-      // These fixtures contain only CR/TAB/ASCII space as whitespace.
-      final expected = parts[1].codeUnits.where((unit) => unit > 0x20).length;
+      // 251统一阅读口径后，预载也去掉已显示的目录标题；仍用独立原文
+      // 固定保存编码的期望，不调用生产字数函数。空白只有CR/TAB/ASCII空格。
+      final expected = secondBody.codeUnits.where((unit) => unit > 0x20).length;
       expect(
         drawer.chapterWordCounts[1],
         expected,
-        reason: '未缓存、未打开章节字数应按保存编码的原文计算',
+        reason: '未缓存、未打开章节字数应按保存编码的正文计算，去除重复标题',
       );
     } else {
       final hits = <SearchHit>[];

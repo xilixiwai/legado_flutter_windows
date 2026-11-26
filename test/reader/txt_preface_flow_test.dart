@@ -283,6 +283,9 @@ void main() {
     // Move through the real directory callback, then return to the prefix via
     // the real search-hit callback. Neither operation depends on screen pixels.
     panel.onChapterTap(1);
+    // Match the real ListTile tap: closing the drawer schedules the frame
+    // needed by ReadPage's post-frame chapter navigation callback.
+    panel.onClose();
     await tester.pump();
     await drain(
       tester,

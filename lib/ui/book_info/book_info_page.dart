@@ -13,9 +13,11 @@ import '../../data/database/app_database.dart' hide Book, BookSource;
 import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_chapter_dao.dart';
 import '../../data/dao/cache_dao.dart';
+import '../../data/dao/replace_rule_dao.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/search_book.dart';
+import '../../data/entities/replace_rule.dart' as entity;
 import '../../utils/logger.dart';
 import '../../utils/path_utils.dart';
 import '../../utils/source_type_utils.dart';
@@ -24,6 +26,7 @@ import '../../model/local_book/txt_parser.dart';
 import '../../model/temp_progress_manager.dart';
 import '../../model/web_file_download_service.dart';
 import '../reader/read_page.dart';
+import '../reader/chapter_word_count_controller.dart';
 import '../reader/manga_reader_page.dart';
 import '../reader/video_player_page.dart';
 import '../search/search_page.dart';
@@ -265,7 +268,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
     }
 
     final fileSize = await file.length();
-    final cachedWordStats = await _loadCachedLocalWordStats(book.bookUrl);
+    final cachedWordStats = await _loadCachedLocalWordStats(book);
     final estimatedWordCount = cachedWordStats?.isComplete == true
         ? cachedWordStats!.totalWordCount
         : await _estimateLocalWordCount(book, file, fileSize);
@@ -281,8 +284,9 @@ class _BookInfoPageState extends State<_BookInfoBody> {
     );
   }
 
-  Future<_CachedWordStats?> _loadCachedLocalWordStats(String bookUrl) async {
+  Future<_CachedWordStats?> _loadCachedLocalWordStats(Book book) async {
     try {
+      final bookUrl = book.bookUrl;
       final db = context.read<AppDatabase>();
       final chapterDao = BookChapterDao(db);
       final cacheDao = CacheDao(db);
@@ -291,6 +295,11 @@ class _BookInfoPageState extends State<_BookInfoBody> {
           .where((chapter) => chapter.isVolume != true)
           .toList();
       if (effectiveChapters.isEmpty) return null;
+      final rules = await ReplaceRuleDao(db).getAllReplaceRules();
+      final scope = ChapterWordCountController.cacheScope(book, [
+        for (final rule in rules)
+          if (rule.isEnabled) entity.ReplaceRule.fromJson(rule.toJson()),
+      ]);
 
       var total = 0;
       var counted = 0;
@@ -298,7 +307,10 @@ class _BookInfoPageState extends State<_BookInfoBody> {
         final value = await cacheDao.getCacheValue(
           'wordcount_${bookUrl}_${chapter.index}',
         );
-        final wordCount = int.tryParse(value ?? '');
+        final wordCount = ChapterWordCountController.decodeCachedCount(
+          value,
+          scope: scope,
+        );
         if (wordCount == null || wordCount <= 0) continue;
         total += wordCount;
         counted++;

@@ -197,7 +197,8 @@ void main() {
     final first = safe
         ? '$firstTitle\r\n\t  FIRST ${'same words and spaces.\r\n  ' * 800}\n'
         : '$firstTitle\nFIRST ${'正文甲' * 1400}\n';
-    final second = '第二章 终点\nSECOND 独有𠀀终点${'正文乙' * 600}\n';
+    final secondBody = 'SECOND 独有𠀀终点${'正文乙' * 600}\n';
+    final second = '第二章 终点\n$secondBody';
     final prefaceSize = utf8.encode(preface).length;
     final firstEnd = prefaceSize + utf8.encode(first).length;
     final file = (await tester.runAsync(
@@ -569,7 +570,7 @@ void main() {
         tester
             .widget<ReaderDrawer>(find.byType(ReaderDrawer))
             .chapterWordCounts[2],
-        second.replaceAll(RegExp(r'\s+'), '').length,
+        secondBody.replaceAll(RegExp(r'\s+'), '').length,
       );
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

@@ -10,6 +10,8 @@
 
 所有外部源码在 `build/epub-reference-qa/research/`，不提交 Git。来源 URL、ZIP 大小/SHA256、关键文件 SHA256、函数与行号见 [证据索引](EPUB_REFERENCE_RESEARCH_EVIDENCE_2026-11-06.json)。下文路径相对于各根，T/N/S/R/K/B/C/L 是明确的路径缩写。
 
+2026-11-26 定位补充：上段记录的是研究时的原位置；重新归并后，选定的 20 份研究源码和许可证位于当前开发树的 `build/retained-archive/2026-11-13/reference-sources.tar.xz`，按 [归并与恢复索引](ARCHIVE_RETENTION_2026-11-26.md) 校验并单文件恢复。包内 KOReader Git 存储仅为 partial/promisor 元数据，不能据此认为原外部源码树全部保留或可完整离线恢复；本报告的固定版本与原证据哈希继续保留。
+
 | 缩写 | 仓库与固定版本 | research 下源码根 |
 | --- | --- | --- |
 | T | edrlab/thorium-reader **v3.5.1**，`137e8901196bc47173580856105fe78b40473570` | `edrlab__thorium-reader-v3.5.1/files/` |

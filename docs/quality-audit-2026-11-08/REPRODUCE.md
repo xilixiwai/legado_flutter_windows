@@ -2,6 +2,8 @@
 
 主报告：`docs/QUALITY_AUDIT_2026-11-08.md`。本轮不改产品版本，不把诊断探针混入正式test目录；Git记录报告和结构化结果，可执行脚本及完整日志在本地证据包。**请保留该ZIP**；`build/`不受Git保护，Git bundle不包含它。
 
+2026-11-26 资料重新归并：原 ZIP 已按原字节保留在 `build/retained-archive/2026-11-13/history-evidence.tar.xz`，先依 [归并与恢复索引](../ARCHIVE_RETENTION_2026-11-26.md) 将 `2026-11-13/history/build/quality-audit-20261108/quality-audit-evidence.zip` 单独恢复到新任务目录，再按本目录 `artifacts.json` 核对原 SHA256。下文旧路径表示原证据位置，执行复测时应改指恢复后的 ZIP 和独立目录；原始哈希及同条件复测要求不变。
+
 - 证据包：`build/quality-audit-20261108/quality-audit-evidence.zip`。
 - SHA256及逐文件摘要：本目录 `artifacts.json`。
 - 脚本原件：`build/quality-audit-20261108/run_audit.py`、`audit_benchmark_test.dart`、`audit_probes_test.dart`、`prepare_probes.py`、`audit_memory_test.dart`、`prepare_memory.py`、`audit_controls_test.dart`、`summarize.py`。

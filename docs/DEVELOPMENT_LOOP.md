@@ -17,7 +17,7 @@
 
 脚本只读统计文件分配空间，包含隐藏文件，跳过重解析点，对硬链接按文件身份去重；共享 Git 空间只计一次，不计 NTFS 目录/MFT 元数据。退出码 0=上限内且统计完整，1=超限，2=读取错误。光汐工作树的脚本默认也统计共享项目根目录。
 
-历史资料位置：E:/AI/AiCoding/legado_windows_archive/2026-11-13/history/原项目相对路径。两份 docs/reference-sources 参考仓库亦已完整迁出，保留独有上游提交。项目外归档根目录的 governance-evidence 包含逐路径处置、Git/Bundle 校验、原始哈希及恢复映射；归档中相同静态资料可能通过硬链接共用存储，应只读使用，需要修改时先复制出来。当前主工作区 build/liquid-v4-20261113 和光汐 build/optical-controls 关键验收证据继续留在活动项目。
+2026-11-26 重新归并后的历史资料位于当前开发树 `E:/AI/AiCoding/legado_windows/build/codex-liquid-study/build/retained-archive/2026-11-13/`，包哈希、保留范围与单文件恢复方式见 [归并与恢复索引](ARCHIVE_RETENTION_2026-11-26.md)。这两份 ignored 压缩包是长期保留资料，未上传 Git 远端，不能按可再生产物清理；两份 Legado 浅克隆保留固定提交，KOReader partial/promisor 元数据不构成完整源码备份。原路径与治理证据保留在包内，只按需恢复到独立任务目录并核对 SHA256，不整包回灌历史工作区或覆盖当前数据库、缓存；旧目录最终清理状态另见本轮交付记录。当前主工作区 build/liquid-v4-20261113 和光汐 build/optical-controls 关键验收证据继续留在活动项目。
 
 
 本文档用于把当前协作中已经形成的工作方式固化下来，减少重复沟通，并让后续线程或其他 AI 工具能按同一套流程继续维护项目。

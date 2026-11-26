@@ -7,6 +7,7 @@ import '../../config/app_constants.dart';
 import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
 import '../../utils/path_utils.dart';
+import '../../utils/gb18030_decoder.dart';
 import 'book_file_parser.dart';
 import 'local_book_result.dart';
 
@@ -112,7 +113,7 @@ extension TextEncodingDecode on TextEncodingType {
         case TextEncodingType.gbk:
           return GbkCodec(allowMalformed: true).decode(bytes);
         case TextEncodingType.gb18030:
-          return GbkCodec(allowMalformed: true).decode(bytes);
+          return const Gb18030Decoder(allowMalformed: true).convert(bytes);
         case TextEncodingType.latin1:
           return latin1.decode(bytes, allowInvalid: true);
       }
@@ -272,8 +273,8 @@ class TxtParser extends BookFileParser {
       }
     }
 
-    // GBK：必须解出中文才算证据（英文文本/空序列不能作为 GBK 判据）。
-    if (_tryGbkWithChinese(sampleBytes)) {
+    // 兼容GBK；合法四字节本身也是GB18030证据，不能只看基本区中文。
+    if (_tryGb18030(sampleBytes)) {
       return TextEncodingType.gb18030;
     }
 
@@ -317,17 +318,29 @@ class TxtParser extends BookFileParser {
     }
   }
 
-  /// GBK 严格解码并要求解出中文；尾部悬空的 GBK 首字节裁掉重试一次。
-  static bool _tryGbkWithChinese(List<int> bytes) {
-    for (var trim = 0; trim <= 1 && trim < bytes.length; trim++) {
-      try {
-        final text = gbk.decode(
-          trim == 0 ? bytes : bytes.sublist(0, bytes.length - trim),
-        );
-        return _isValidChineseText(text);
-      } catch (_) {}
+  /// 严格检查完整序列，仅允许采样末尾的1-3个合法残字节被忽略。
+  /// 普通GBK仍需中文证据；四字节允许纯增补字符或BMP扩展字符文本。
+  static bool _tryGb18030(List<int> bytes) {
+    try {
+      final text = const Gb18030Decoder(
+        ignoreIncompleteTail: true,
+      ).convert(bytes);
+      if (_isValidChineseText(text)) return true;
+      // 上一步已校验完整序列；按字符前进，避免把GBK尾字节误当首字节。
+      for (var i = 0; i + 1 < bytes.length; i++) {
+        if (bytes[i] >= 0x81 && bytes[i] <= 0xfe) {
+          if (i + 3 < bytes.length &&
+              bytes[i + 1] >= 0x30 &&
+              bytes[i + 1] <= 0x39) {
+            return true;
+          }
+          i++;
+        }
+      }
+      return false;
+    } on FormatException {
+      return false;
     }
-    return false;
   }
 
   /// UTF-16 字符高位字节（LE=奇位、BE=偶位）落在 CJK 区间 [0x4E,0x9F]
@@ -584,7 +597,8 @@ class TxtParser extends BookFileParser {
 
       // 生成 (行文本, 行起始字节) 序列。UTF-16 必须按字符串切行——
       // 字节级找 0x0A 会在码元中间错位（与 _fullScanUtf16Lines 同因）。
-      final isUtf16 = encoding == TextEncodingType.utf16le ||
+      final isUtf16 =
+          encoding == TextEncodingType.utf16le ||
           encoding == TextEncodingType.utf16be;
       final entries = <(String, int)>[];
       if (isUtf16) {
@@ -694,11 +708,19 @@ class TxtParser extends BookFileParser {
       if (encoding == TextEncodingType.utf16le ||
           encoding == TextEncodingType.utf16be) {
         scanned = await _fullScanUtf16Lines(
-          raf, filePath, fileSize, encoding, compiledRules,
+          raf,
+          filePath,
+          fileSize,
+          encoding,
+          compiledRules,
         );
       } else {
         scanned = await _fullScanByteLines(
-          raf, filePath, fileSize, encoding, compiledRules,
+          raf,
+          filePath,
+          fileSize,
+          encoding,
+          compiledRules,
         );
       }
       return await _finalizeScan(filePath, fileSize, encoding, scanned);
@@ -892,8 +914,7 @@ class TxtParser extends BookFileParser {
       }
       if (offsets.isNotEmpty) {
         final last = offsets.last;
-        offsets[offsets.length - 1] =
-            _copyOffset(last, endByte: lineStartByte);
+        offsets[offsets.length - 1] = _copyOffset(last, endByte: lineStartByte);
       }
       final url = '$filePath#$lineStartByte';
       final displayTitle = _extractTitle(trimmed);
@@ -1193,8 +1214,7 @@ class TxtParser extends BookFileParser {
         result.add(offset);
         continue;
       }
-      final boundaries =
-          await _findSplitPoints(filePath, offset, encoding);
+      final boundaries = await _findSplitPoints(filePath, offset, encoding);
       var partStart = offset.startByte;
       for (var i = 0; i < boundaries.length; i++) {
         result.add(
@@ -1257,7 +1277,8 @@ class TxtParser extends BookFileParser {
     final to = min(offset.endByte, target + window ~/ 2);
     if (to <= from) return null;
 
-    final isUtf16 = encoding == TextEncodingType.utf16le ||
+    final isUtf16 =
+        encoding == TextEncodingType.utf16le ||
         encoding == TextEncodingType.utf16be;
     final raf = await File(filePath).open(mode: FileMode.read);
     try {

@@ -28,6 +28,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fixtures/utf16_stream_fixture.dart';
+import '../fixtures/gb18030_fixture.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -161,8 +162,12 @@ void main() {
     }
   }
 
-  for (final encoding in [TextEncodingType.utf16le, TextEncodingType.utf16be]) {
-    testWidgets('无charset无BOM冷开自动识别UTF16并持久化与搜索 $encoding', (tester) async {
+  for (final encoding in [
+    TextEncodingType.utf16le,
+    TextEncodingType.utf16be,
+    TextEncodingType.gb18030,
+  ]) {
+    testWidgets('无charset无BOM冷开自动识别并持久化与搜索 $encoding', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(600, 500);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -179,20 +184,33 @@ void main() {
       // check, so this consumer test exercises the ambiguous detector branch.
       const firstTitle = '第1章 未命名开篇唯一标记';
       const header = '$firstTitle\n';
-      final filler = '甲' * ((65534 ~/ 2) - header.length);
-      final fixture = Utf16StreamFixture(
-        encoding,
-        false,
-        ['$header$filler𠀀\n', '第2章 继续\n这里是后章独有落点。\n${'后续普通正文。' * 60}\n'],
-        [firstTitle, '第2章 继续'],
+      final isGb18030 = encoding == TextEncodingType.gb18030;
+      final filler = isGb18030
+          ? 'a' * (65534 - gb18030FixtureBytes(header).length)
+          : '甲' * ((65534 ~/ 2) - header.length);
+      final parts = [
+        '$header$filler𠀀\n',
+        '第2章 继续\n这里是后章独有落点。\n${'后续普通正文。' * 60}\n',
+      ];
+      final fixture = (
+        parts: parts,
+        titles: [firstTitle, '第2章 继续'],
+        bytes: isGb18030
+            ? gb18030FixtureBytes(parts.join())
+            : Utf16StreamFixture(encoding, false, parts, [
+                firstTitle,
+                '第2章 继续',
+              ]).bytes,
+        text: parts.join(),
       );
+      final secondStart = isGb18030 ? 65539 : 65540;
       final file = (await tester.runAsync(
         () => File('${dir.path}/boundary.txt').writeAsBytes(fixture.bytes),
       ))!;
       final book = Book(
         bookUrl: '${AppConstants.localScheme}${file.path}',
         origin: AppConstants.localOrigin,
-        name: 'UTF16自动编码回归',
+        name: 'TXT自动编码回归',
       );
       expect(book.charset, isNull);
       await tester.runAsync(() => BookDao(db).insertOrUpdateEntity(book));
@@ -236,8 +254,8 @@ void main() {
       }, '必须消费完整扫描目录，而非quick init临时整书章节');
       final complete = tester.widget<ReaderDrawer>(find.byType(ReaderDrawer));
       final ui = complete.chapters.cast<ChapterInfo>();
-      expect(ui[1].startByte, 65540);
-      expect(ui.first.endByte, 65540);
+      expect(ui[1].startByte, secondStart);
+      expect(ui.first.endByte, secondStart);
       final stored = (await tester.runAsync(
         () => reader.getChaptersFromDb(book),
       ))!;
@@ -246,11 +264,15 @@ void main() {
       ))!;
       expect(
         storedBook.charset,
-        encoding == TextEncodingType.utf16le ? 'UTF-16LE' : 'UTF-16BE',
+        isGb18030
+            ? 'GB18030'
+            : encoding == TextEncodingType.utf16le
+            ? 'UTF-16LE'
+            : 'UTF-16BE',
       );
       expect(stored.map((c) => c.title), fixture.titles);
-      expect(stored.map((c) => c.startByte), [0, 65540]);
-      expect(stored.first.endByte, 65540);
+      expect(stored.map((c) => c.startByte), [0, secondStart]);
+      expect(stored.first.endByte, secondStart);
       expect(stored.last.endByte, fixture.bytes.length);
       expect(stored.every((c) => !c.isFallback && !c.isVolume), isTrue);
       final readBack = <String>[];
@@ -282,6 +304,7 @@ void main() {
       expect(hits.single.startOffset, filler.length);
       expect(hits.single.endOffset, filler.length + 2);
       complete.onChapterTap(1);
+      complete.onClose();
       await tester.pump();
       await drain(
         tester,

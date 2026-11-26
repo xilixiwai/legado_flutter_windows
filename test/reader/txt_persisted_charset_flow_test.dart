@@ -28,6 +28,8 @@ import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../fixtures/gb18030_fixture.dart';
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
@@ -172,7 +174,7 @@ void main() {
     required String firstBody,
     required String secondBody,
     required String keyword,
-    required TextEncodingType automatic,
+    TextEncodingType? automatic,
     bool countOnly = false,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -192,7 +194,9 @@ void main() {
     final encoded = parts.map(encode).toList();
     // The unopened chapter is intentionally large enough to be detected alone.
     expect(encoded[1].length, greaterThan(64));
-    expect(TxtParser.detectEncoding(encoded[1]), automatic);
+    if (automatic != null) {
+      expect(TxtParser.detectEncoding(encoded[1]), automatic);
+    }
     final file = (await tester.runAsync(
       () => File(
         '${dir.path}/persisted.txt',
@@ -327,6 +331,17 @@ void main() {
 
   for (final countOnly in [false, true]) {
     final operation = countOnly ? '未打开章字数' : '搜索与跳转';
+    testWidgets('已有目录重开GB18030四字节：$operation', (tester) async {
+      await checkStoredCharset(
+        tester,
+        charset: 'GB18030',
+        encode: gb18030FixtureBytes,
+        firstBody: '首章😀保存编码正文可读。${'甲' * 100}',
+        secondBody: '未命名第二章正文${'甲😀' * 550}独有𠀀终点\r\t',
+        keyword: '𠀀',
+        countOnly: countOnly,
+      );
+    });
     for (final littleEndian in [false, true]) {
       final charset = littleEndian ? 'UTF-16LE' : 'UTF-16BE';
       testWidgets('已有目录重开$charset优先于相反自动端序：$operation', (tester) async {

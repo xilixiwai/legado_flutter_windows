@@ -484,6 +484,9 @@ class _ReadPageState extends State<ReadPage> {
 
   int _currentPageIndex = 0;
   int _currentChapterIndex = 0;
+  late int _restoredChapterIndex;
+  late int _restoredChapterPos;
+  String? _restoredChapterTitle;
   String? _currentCharset;
   bool _isLoading = true;
   bool _showMenu = false;
@@ -561,32 +564,13 @@ class _ReadPageState extends State<ReadPage> {
       },
     );
 
-    // 立即从 widget.book 获取进度，避免先显示 0 再跳到正确位置
-    if (widget.initialChapterIndex > 0) {
-      // 如果指定了 initialChapterIndex，使用它
-      _currentChapterIndex = widget.initialChapterIndex;
-    } else {
-      // 检查是否在书架中，如果不在则从临时进度恢复
-      final bookshelf = context.read<BookshelfProvider>();
-      if (!bookshelf.hasBook(widget.book.bookUrl)) {
-        // 不在书架中，从临时进度恢复
-        final tempProgress = bookshelf.tempProgress.getProgress(
-          widget.book.bookUrl,
-        );
-        if (tempProgress != null) {
-          _currentChapterIndex = tempProgress['chapterIndex'] as int? ?? 0;
-          LogHelper.info('[Reader] 从临时进度恢复: 章节=$_currentChapterIndex');
-        } else {
-          _currentChapterIndex = widget.book.durChapterIndex;
-        }
-      } else {
-        // 在书架中，从 book 的阅读进度恢复
-        _currentChapterIndex = widget.book.durChapterIndex;
-      }
-      if (_currentChapterIndex < 0) {
-        _currentChapterIndex = 0;
-      }
-    }
+    // 加载正文前再从持久化存储确定恢复来源，暂用调用方进度。
+    _restoredChapterIndex = widget.book.durChapterIndex;
+    _restoredChapterPos = widget.book.durChapterPos;
+    _restoredChapterTitle = widget.book.durChapterTitle;
+    _currentChapterIndex = widget.initialChapterIndex > 0
+        ? widget.initialChapterIndex
+        : (_restoredChapterIndex < 0 ? 0 : _restoredChapterIndex);
 
     _currentCharset = widget.book.charset;
     // 保存 Provider 引用，dispose 中不能使用 context.read
@@ -808,6 +792,32 @@ class _ReadPageState extends State<ReadPage> {
 
     try {
       final db = context.read<AppDatabase>();
+      // SQL有书籍行时不用JSON；保留书架传入的较新内存进度回退。
+      // 书架列表异步加载不能证明行不存在，JSON清理失败也不能夺回归属。
+      final savedBook = await BookDao(_db).getBookByUrl(widget.book.bookUrl);
+      if (!mounted) return;
+      if (savedBook != null) {
+        if (savedBook.durChapterTime >= widget.book.durChapterTime) {
+          _restoredChapterIndex = savedBook.durChapterIndex;
+          _restoredChapterPos = savedBook.durChapterPos;
+          _restoredChapterTitle = savedBook.durChapterTitle;
+        }
+      } else {
+        final tempProgress = _bookshelfProvider.tempProgress;
+        await tempProgress.ensureLoaded();
+        if (!mounted) return;
+        final saved = tempProgress.getProgress(widget.book.bookUrl);
+        if (saved != null) {
+          _restoredChapterIndex = saved['chapterIndex'] as int? ?? 0;
+          _restoredChapterPos = saved['chapterPos'] as int? ?? 0;
+          _restoredChapterTitle = saved['chapterTitle'] as String?;
+        }
+      }
+      if (widget.initialChapterIndex <= 0) {
+        _currentChapterIndex = _restoredChapterIndex < 0
+            ? 0
+            : _restoredChapterIndex;
+      }
       _readerService.releaseEpubSession();
 
       // 初始化 CacheDao（在线和本地书籍都需要，用于字数缓存）
@@ -930,8 +940,8 @@ class _ReadPageState extends State<ReadPage> {
           );
           _currentChapterIndex = widget.initialChapterIndex;
         } else {
-          // 始终从 book 的 durChapterIndex 恢进度（不论 rememberPosition 设置）
-          final savedIndex = widget.book.durChapterIndex;
+          // 沿用选定来源的章节进度（不论 rememberPosition 设置）。
+          final savedIndex = _restoredChapterIndex;
           LogHelper.info(
             '[Restore] chaptersLoaded=true, chapterCount=$_chapterCount, savedIndex=$savedIndex',
           );
@@ -1093,8 +1103,8 @@ class _ReadPageState extends State<ReadPage> {
             '[Restore] 跳过进度恢复: 使用指定的 initialChapterIndex=${widget.initialChapterIndex}',
           );
         } else if (_config.rememberPosition) {
-          final savedIndex = widget.book.durChapterIndex;
-          final savedTitle = widget.book.durChapterTitle;
+          final savedIndex = _restoredChapterIndex;
+          final savedTitle = _restoredChapterTitle;
           LogHelper.info(
             '[Restore] chaptersLoaded=true, chapterCount=${_chapters.length}, savedIndex=$savedIndex, savedTitle=$savedTitle',
           );
@@ -3022,20 +3032,9 @@ class _ReadPageState extends State<ReadPage> {
         _pages.length - 1,
       );
     }
-    // 从临时进度恢复（不在书架中的书籍）
-    final tempProgress = _bookshelfProvider.tempProgress.getProgress(
-      widget.book.bookUrl,
-    );
-    if (tempProgress != null &&
-        _currentChapterIndex == (tempProgress['chapterIndex'] as int? ?? 0)) {
-      return (tempProgress['chapterPos'] as int? ?? 0).clamp(
-        0,
-        _pages.length - 1,
-      );
-    }
-    // 从数据库恢复当前章的位置
-    if (_currentChapterIndex == widget.book.durChapterIndex) {
-      return widget.book.durChapterPos.clamp(0, _pages.length - 1);
+    // 章节与页码使用初始化时选定的同一持久化来源。
+    if (_currentChapterIndex == _restoredChapterIndex) {
+      return _restoredChapterPos.clamp(0, _pages.length - 1);
     }
     return 0;
   }

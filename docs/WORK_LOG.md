@@ -15,7 +15,7 @@
 ## 当前基线
 
 - 版本：`1.0.152+248`，源码及日常Release均已更新；详见下方交付记录与`build/task-tmp/progress-recovery-248-20261126/`。
-- `master`、`origin/master`与`abfaa8ab8b693aaf270c77173b5cdbe27801a7dc`一致，master工作树干净。根目录的`feat/liquid-v4-waterline`和未提交用户文件仍保留；后续仅在`build/codex-liquid-study`的`master`继续。
+- 248代码提交`abfaa8ab8b693aaf270c77173b5cdbe27801a7dc`当时已与`origin/master`对齐。本轮交接文档已本地提交；普通推送的本地pre-push检查通过，但Gitee随后关闭连接，远端本轮文档提交状态未确认且不重试。文档提交后工作树保持干净。根目录的`feat/liquid-v4-waterline`和未提交用户文件仍保留；后续仅在`build/codex-liquid-study`的`master`继续。
 - 248源码、严格分析、相关测试及原完整门禁已完成；Release 83.6878秒，FileVersion/ProductVersion均`1.0.152+248`，394项冻结产品输入保持。旧247运行差异已备份，32项运行文件核对一致，原BAT两次启动首帧10ms、无ERROR/FATAL且数据库路径正确，正常关闭及重启通过。详细文件哈希见`release-artifacts.json`。
 - 双库完整结构、逐表逻辑数据和版本保持，quick_check为ok；公共库24本书/3书签、私密库0本书/0书签。关于页检查后的`protection-about-check.json`显示两库表数据/结构不变，公共库文件字节变化、私密库字节不变；设置未变，仅图片缓存更新，32个Release运行文件匹配。设置、BAT、dist及主工作区状态保护通过。项目空间4,955,972,888字节、0读取错误，低于5GB。
 - GUI关于页已从原BAT打开的日常程序确认显示`1.0.152+248 (Stable)`；检查后回到书架，未打开或翻动真实书籍。真实书籍/外网源与至少30分钟真人阅读/TTS仍待用户参与，不用合成测试代替。

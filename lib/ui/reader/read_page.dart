@@ -143,6 +143,23 @@ class _BoundaryPreview {
   const _BoundaryPreview({required this.content, required this.pages});
 }
 
+class _EpubPreviewState {
+  final int revision;
+  final int buildGeneration;
+  final int chapterIndex;
+  final int chapterLoadGeneration;
+  final bool restoredPageWasClamped;
+  int? requestedOffset;
+
+  _EpubPreviewState({
+    required this.revision,
+    required this.buildGeneration,
+    required this.chapterIndex,
+    required this.chapterLoadGeneration,
+    required this.restoredPageWasClamped,
+  });
+}
+
 /// 同书后台构建的运行句柄（key=bookUrl）。
 ///
 /// 用于治理"快速关开同一本书出现双 worker 整书构建"的重复峰值：新页面
@@ -259,6 +276,8 @@ class ReadPage extends StatefulWidget {
   final BookSource? source;
   final int initialChapterIndex;
   final bool useIsolate;
+  @visibleForTesting
+  final Future<void> Function()? beforeEpubPreviewCompletionForTesting;
 
   const ReadPage({
     super.key,
@@ -266,6 +285,7 @@ class ReadPage extends StatefulWidget {
     this.source,
     this.initialChapterIndex = 0,
     this.useIsolate = true,
+    this.beforeEpubPreviewCompletionForTesting,
   });
 
   @override
@@ -301,6 +321,9 @@ class _ReadPageState extends State<ReadPage> {
   final Map<int, Completer<String>> _epubChapterRequests = {};
   bool _epubBuildActive = false;
   int _epubBuildGeneration = 0;
+  int _completedEpubBuildGeneration = -1;
+  int _epubPreviewRevision = 0;
+  _EpubPreviewState? _activeEpubPreview;
 
   /// 由 `_startEpubOpenWorker` 注入的会话收尾（注销注册表、结束 done
   /// future、清理端口），供完成/失败处理器调用。
@@ -666,6 +689,7 @@ class _ReadPageState extends State<ReadPage> {
     _epubLinkRequest++;
     _epubLinkHighlightTimer?.cancel();
     _epubLinkHighlight.dispose();
+    _invalidateEpubPreview();
     LogHelper.debug(
       '[Reader] dispose 开始: 章节=$_currentChapterIndex, 页=$_currentPageIndex',
     );
@@ -1240,23 +1264,47 @@ class _ReadPageState extends State<ReadPage> {
       _chapters.length - 1,
     );
     _currentChapterIndex = targetIndex;
-    await _loadEpubInlineImages(opened.previewText!);
+    final previewContent = _prepareChapterContent(
+      opened.previewText!,
+      _chapterTitle(targetIndex),
+    );
+    await _loadEpubInlineImages(previewContent);
     if (!mounted) return;
     final pages = _pageProvider.paginate(
-      content: opened.previewText!,
+      content: previewContent,
       chapterIndex: targetIndex,
       chapterTitle: _chapters[targetIndex].title,
     );
+    if (pages.isEmpty) {
+      throw StateError('EPUB目标章预览未生成可显示页面');
+    }
+    final desiredRestoredPage =
+        _config.rememberPosition && targetIndex == _restoredChapterIndex
+        ? _restoredChapterPos
+        : 0;
+    final previewState = _EpubPreviewState(
+      revision: ++_epubPreviewRevision,
+      buildGeneration: _epubBuildGeneration,
+      chapterIndex: targetIndex,
+      chapterLoadGeneration: _chapterLoadGeneration,
+      restoredPageWasClamped: desiredRestoredPage >= pages.length,
+    );
     if (mounted) {
       setState(() {
+        _currentContent = previewContent;
         _pages = pages;
+        _currentPageIndex = _getRestoredPageIndex().clamp(0, pages.length - 1);
         _isLoading = false;
+        _activeEpubPreview = previewState;
       });
     }
     LogHelper.info(
       '[Reader] EPUB 首屏就绪: 章节=$targetIndex, '
       '整书后台构建中 (${_chapters.length} 章)',
     );
+    if (_completedEpubBuildGeneration == previewState.buildGeneration) {
+      unawaited(_completeEpubPreview(previewState));
+    }
   }
 
   /// 启动 worker isolate 并等待首屏消息。失败抛出，由 `_initReader`
@@ -1268,9 +1316,7 @@ class _ReadPageState extends State<ReadPage> {
     // 残差，只作为协作取消未及时生效的最后手段）。
     final previous = _activeEpubBuilds[widget.book.bookUrl];
     if (previous != null && !previous.doneCompleter.isCompleted) {
-      LogHelper.info(
-        '[Reader] 检测到同书构建仍在进行：协作取消旧构建 (${widget.book.bookUrl})',
-      );
+      LogHelper.info('[Reader] 检测到同书构建仍在进行：协作取消旧构建 (${widget.book.bookUrl})');
       final previousPort = previous.controlPort;
       if (previousPort != null) {
         previousPort.send(const ['cancel']);
@@ -1307,6 +1353,7 @@ class _ReadPageState extends State<ReadPage> {
     }
 
     final generation = ++_epubBuildGeneration;
+    _completedEpubBuildGeneration = -1;
     final completer = Completer<EpubOpenedMessage>();
     final doneCompleter = Completer<void>();
     _epubBuildDoneCompleter = doneCompleter;
@@ -1314,7 +1361,6 @@ class _ReadPageState extends State<ReadPage> {
     EpubParser.registerExternalBuild(widget.book.bookUrl, doneCompleter.future);
 
     final replyPort = ReceivePort();
-    final exitPort = ReceivePort();
     _epubBuildPort = replyPort;
     final request = EpubOpenRequest(
       replyPort: replyPort.sendPort,
@@ -1333,11 +1379,12 @@ class _ReadPageState extends State<ReadPage> {
       isolate = await Isolate.spawn(
         epubOpenWorkerMain,
         request,
-        onExit: exitPort.sendPort,
+        // Worker payloads and the implicit exit signal must share a port:
+        // ordering across separate SendPorts is not guaranteed.
+        onExit: replyPort.sendPort,
         errorsAreFatal: true,
       );
     } catch (e, stackTrace) {
-      exitPort.close();
       replyPort.close();
       EpubParser.unregisterExternalBuild(
         widget.book.bookUrl,
@@ -1346,7 +1393,11 @@ class _ReadPageState extends State<ReadPage> {
       if (identical(_activeEpubBuilds[widget.book.bookUrl], handle)) {
         _activeEpubBuilds.remove(widget.book.bookUrl);
       }
-      LogHelper.error('[Reader] EPUB worker 启动失败', error: e, stackTrace: stackTrace);
+      LogHelper.error(
+        '[Reader] EPUB worker 启动失败',
+        error: e,
+        stackTrace: stackTrace,
+      );
       // spawn 失败也必须释放等待者（ensureCache 的外部构建等待循环、
       // 搜索/脚注的 done 等待）：以正常完成释放，等待者随后按各自回退
       // 路径继续（ensureCache 落到主 isolate parse 兜底）。
@@ -1357,6 +1408,7 @@ class _ReadPageState extends State<ReadPage> {
     _epubBuildIsolate = isolate;
 
     bool finished = false;
+    bool completionMessageReceived = false;
     void finishBuild() {
       if (finished) return;
       finished = true;
@@ -1370,28 +1422,25 @@ class _ReadPageState extends State<ReadPage> {
       if (!doneCompleter.isCompleted) doneCompleter.complete();
       _stopEpubBuildWorker();
     }
+
     _epubBuildFinish = finishBuild;
 
-    exitPort.listen((_) {
-      if (generation != _epubBuildGeneration) {
-        exitPort.close();
+    replyPort.listen((message) {
+      if (message == null) {
+        if (generation == _epubBuildGeneration &&
+            !finished &&
+            !completionMessageReceived) {
+          // 同端口上的前序 payload 已先处理；null 才表示 worker 退出，
+          // 而此前没有收到终态消息。
+          _handleEpubBuildFailed('worker 提前退出');
+          if (!completer.isCompleted) {
+            completer.completeError(StateError('EPUB 构建失败: worker 提前退出'));
+          }
+        } else {
+          replyPort.close();
+        }
         return;
       }
-      // worker 退出：正常路径已完成消息处理；若构建未结束则视为异常死亡，
-      // 走失败回退（注册一次性 compute 构建，避免等待者在 UI isolate 重解析）。
-      if (!finished) {
-        _handleEpubBuildFailed('worker 提前退出');
-        if (!completer.isCompleted) {
-          completer.completeError(
-            StateError('EPUB 构建失败: worker 提前退出'),
-          );
-        }
-      } else {
-        exitPort.close();
-      }
-    });
-
-    replyPort.listen((message) {
       if (generation != _epubBuildGeneration) return;
       if (message is SendPort) {
         _epubWorkerControlPort = message;
@@ -1401,9 +1450,10 @@ class _ReadPageState extends State<ReadPage> {
       if (message is EpubOpenedMessage) {
         if (message.offsetsFinal) {
           // spine 兜底：opened 即构建结束（缓存已在 worker 提交）。
+          completionMessageReceived = true;
           _epubBuildActive = false;
           if (!completer.isCompleted) completer.complete(message);
-          unawaited(_handleEpubBuildCompleted(message.chapters));
+          unawaited(_handleEpubBuildCompleted(message.chapters, generation));
         } else {
           _epubBuildActive = true;
           if (!completer.isCompleted) completer.complete(message);
@@ -1411,11 +1461,14 @@ class _ReadPageState extends State<ReadPage> {
         return;
       }
       if (message is EpubChapterTextMessage) {
-        _epubChapterRequests.remove(message.chapterIndex)?.complete(message.text);
+        _epubChapterRequests
+            .remove(message.chapterIndex)
+            ?.complete(message.text);
         return;
       }
       if (message is EpubCompletedMessage) {
-        unawaited(_handleEpubBuildCompleted(message.chapters));
+        completionMessageReceived = true;
+        unawaited(_handleEpubBuildCompleted(message.chapters, generation));
         return;
       }
       if (message is EpubCancelledMessage) {
@@ -1446,7 +1499,10 @@ class _ReadPageState extends State<ReadPage> {
 
   /// 整书构建完成：先刷新正式章节目录与数据库，再释放等待者——
   /// 顺序保证 ensureCache/搜索/脚注的等待者看到的是真实偏移。
-  Future<void> _handleEpubBuildCompleted(List<EpubChapterRecord> records) async {
+  Future<void> _handleEpubBuildCompleted(
+    List<EpubChapterRecord> records,
+    int generation,
+  ) async {
     final done = _epubBuildDoneCompleter;
     final alreadyDone = done?.isCompleted ?? true;
     final chapters = records
@@ -1484,6 +1540,105 @@ class _ReadPageState extends State<ReadPage> {
       _epubBuildFinish?.call();
     }
     _epubBuildActive = false;
+    _completedEpubBuildGeneration = generation;
+    final preview = _activeEpubPreview;
+    if (preview != null && preview.buildGeneration == generation) {
+      await _completeEpubPreview(preview);
+    }
+  }
+
+  bool _ownsEpubPreview(_EpubPreviewState preview) =>
+      mounted &&
+      identical(_activeEpubPreview, preview) &&
+      preview.revision == _epubPreviewRevision &&
+      preview.buildGeneration == _completedEpubBuildGeneration &&
+      preview.chapterLoadGeneration == _chapterLoadGeneration &&
+      _currentChapterIndex == preview.chapterIndex &&
+      _pages.isNotEmpty &&
+      _pages.first.chapterIndex == preview.chapterIndex;
+
+  Future<void> _completeEpubPreview(_EpubPreviewState preview) async {
+    if (!_ownsEpubPreview(preview) ||
+        preview.chapterIndex < 0 ||
+        preview.chapterIndex >= _chapters.length) {
+      return;
+    }
+
+    try {
+      await widget.beforeEpubPreviewCompletionForTesting?.call();
+      if (!_ownsEpubPreview(preview)) return;
+
+      final index = preview.chapterIndex;
+      final rawContent = await _readerService.readChapterContent(
+        widget.book,
+        _chapters[index],
+        encoding: TextEncodingType.utf8,
+        silent: true,
+      );
+      if (!_ownsEpubPreview(preview)) return;
+
+      final content = _prepareChapterContent(rawContent, _chapterTitle(index));
+      await _loadEpubInlineImages(content);
+      if (!_ownsEpubPreview(preview)) return;
+
+      // ReadPage's MediaQuery may lag a debounced window resize. Reuse the
+      // latest applied layout so completion cannot restore stale page
+      // geometry after the preview was reflowed.
+      final size = Size(_lastPageWidth, _lastPageHeight);
+      final pageProvider = page.PageProvider(
+        config: _config,
+        pageWidth: size.width,
+        pageHeight: size.height,
+      );
+      final pages = pageProvider.paginate(
+        content: content,
+        chapterIndex: index,
+        chapterTitle: _chapterTitle(index),
+      );
+      if (pages.isEmpty || !_ownsEpubPreview(preview)) return;
+
+      final movedWithinPreview =
+          _chapterPagePositions.containsKey(index) ||
+          _chapterStartOffsets.containsKey(index);
+      final restoreSavedOrdinal =
+          preview.restoredPageWasClamped &&
+          !movedWithinPreview &&
+          preview.requestedOffset == null;
+      final anchorOffset = preview.requestedOffset ?? _currentPageStartOffset();
+      setState(() {
+        _currentContent = content;
+        _pageProvider = pageProvider;
+        _lastPageWidth = size.width;
+        _lastPageHeight = size.height;
+        _pages = pages;
+        _currentPageIndex = restoreSavedOrdinal
+            ? _restoredChapterPos.clamp(0, pages.length - 1)
+            : _pageIndexForOffset(anchorOffset, pages);
+        _activeEpubPreview = null;
+        _wordCounts.record(
+          index,
+          ChapterWordCountController.countWords(content),
+        );
+        _updateBookmarkState();
+      });
+      _countPageWords();
+      LogHelper.info('[Reader] EPUB目标章预览已补全: 章节=$index, pages=${pages.length}');
+    } catch (e, stackTrace) {
+      if (_ownsEpubPreview(preview)) {
+        _activeEpubPreview = null;
+        LogHelper.warning(
+          '[Reader] EPUB目标章预览补全失败，保留首屏内容',
+          error: e,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+  }
+
+  void _invalidateEpubPreview() {
+    if (_activeEpubPreview == null) return;
+    _epubPreviewRevision++;
+    _activeEpubPreview = null;
   }
 
   /// 构建失败：注册一次性 compute 回退构建并释放当前等待者。
@@ -1678,6 +1833,7 @@ class _ReadPageState extends State<ReadPage> {
           ..clear()
           ..addAll(remapped);
       }
+
       remapPositions(_chapterStartOffsets);
       remapPositions(_chapterPagePositions);
       // 相邻章正文预览以索引为键，不能让旧索引命中新目录中的其他章节。
@@ -2023,6 +2179,9 @@ class _ReadPageState extends State<ReadPage> {
     bool fromSearch = false,
     VoidCallback? onLoaded,
   }) async {
+    // 在首个await前撤销冷开预览归属，避免迟到worker在正文加载
+    // generation递增前重新分页并抢回当前页面。
+    _invalidateEpubPreview();
     // 确保在下一帧执行，避免布局冲突
     await Future.delayed(Duration.zero);
     if (!mounted) return;
@@ -2129,7 +2288,8 @@ class _ReadPageState extends State<ReadPage> {
           // EPUB 阶段化构建期间，正式缓存尚未提交：优先向 worker 按需
           // 请求章文本；构建已结束或请求失败时回退常规读取路径。
           if (_isLocalEpubBook) {
-            content = await _requestEpubBuildChapter(_currentChapterIndex) ??
+            content =
+                await _requestEpubBuildChapter(_currentChapterIndex) ??
                 await _readerService.readChapterContent(
                   widget.book,
                   _chapters[_currentChapterIndex],
@@ -2826,8 +2986,7 @@ class _ReadPageState extends State<ReadPage> {
     if (_chapterCount == 0 || _currentChapterIndex >= _chapterCount) {
       return null;
     }
-    final hasPage =
-        _currentPageIndex >= 0 && _currentPageIndex < _pages.length;
+    final hasPage = _currentPageIndex >= 0 && _currentPageIndex < _pages.length;
     return ReaderPagePosition(
       chapterName: _chapterTitle(_currentChapterIndex),
       chapters: _bookmarkCtl.bookmarks.isEmpty ? null : _bookmarkLookup,
@@ -2958,6 +3117,10 @@ class _ReadPageState extends State<ReadPage> {
   /// 保存当前页码到会话记录和数据库（串行化，避免并发写入竞态）
   Future<void> _saveCurrentPosition() async {
     if (_isEncodingTocScanning || _pages.isEmpty) return;
+    final preview = _activeEpubPreview;
+    if (preview?.chapterIndex == _currentChapterIndex) {
+      preview!.requestedOffset = null;
+    }
     _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
     final startOffset = _currentPageStartOffset();
     if (startOffset != null) {
@@ -3183,6 +3346,7 @@ class _ReadPageState extends State<ReadPage> {
     final targetIndex = _nextChapterTargetIndex(consumeBackgroundScan: true);
     if (targetIndex == null) return;
 
+    _invalidateEpubPreview();
     _isChapterTransitioning = true;
     try {
       _BoundaryPreview? preview;
@@ -3226,6 +3390,7 @@ class _ReadPageState extends State<ReadPage> {
     final prevIdx = _findPreviousChapterIndex(_currentChapterIndex);
     if (prevIdx == null) return;
 
+    _invalidateEpubPreview();
     _isChapterTransitioning = true;
     try {
       _BoundaryPreview? preview;
@@ -5539,7 +5704,7 @@ class _ReadPageState extends State<ReadPage> {
         return;
       }
       final displayOffset = _displayOffsetForContentOffset(hit.startOffset);
-      _navigateToOffset(displayOffset);
+      _navigateToOffset(displayOffset, restorationOffset: hit.startOffset);
       setState(() {
         _searchHighlightVersion++;
       });
@@ -5569,8 +5734,13 @@ class _ReadPageState extends State<ReadPage> {
     return contentOffset.clamp(0, _currentContent.length).toInt();
   }
 
-  void _navigateToOffset(int charOffset) {
+  void _navigateToOffset(int charOffset, {int? restorationOffset}) {
     if (_pages.isEmpty) return;
+
+    final preview = _activeEpubPreview;
+    if (preview?.chapterIndex == _currentChapterIndex) {
+      preview!.requestedOffset = restorationOffset ?? charOffset;
+    }
 
     var targetPage = _pages.length - 1;
     for (var i = 0; i < _pages.length; i++) {

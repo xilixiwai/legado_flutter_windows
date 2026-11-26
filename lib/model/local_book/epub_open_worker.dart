@@ -82,6 +82,33 @@ class EpubCancelledMessage {
 /// 上限一致，防止超大章节在主 isolate 分页过久。
 const int epubPreviewMaxUnits = 102400;
 
+/// 首屏预览按UTF-16单元限长，但不能暴露半个代理对或不完整的EPUB标记。
+String truncateEpubPreview(String text) {
+  if (text.length <= epubPreviewMaxUnits) return text;
+
+  var end = epubPreviewMaxUnits;
+  const markerPrefix = '[[LEGADO_EPUB_';
+  final markerStart = text.lastIndexOf(markerPrefix, end - 1);
+  if (markerStart >= 0) {
+    final markerEnd = text.indexOf(']]', markerStart + markerPrefix.length);
+    if (markerEnd < 0 || markerEnd + 2 > end) {
+      end = markerStart;
+    }
+  }
+
+  if (end > 0 && end < text.length) {
+    final before = text.codeUnitAt(end - 1);
+    final after = text.codeUnitAt(end);
+    final splitsSurrogatePair =
+        before >= 0xd800 &&
+        before <= 0xdbff &&
+        after >= 0xdc00 &&
+        after <= 0xdfff;
+    if (splitsSurrogatePair) end--;
+  }
+  return text.substring(0, end);
+}
+
 /// 乱序章节暂存上限。超出后丢弃索引最大的暂存结果，放置推进到该章时
 /// 重新转换（确定性转换，允许少量重复计算换内存上限）。
 const int epubStagingCap = 32;
@@ -98,7 +125,11 @@ void epubOpenWorkerMain(EpubOpenRequest request) {
   PathUtils.init(projectRoot: request.projectRoot);
   PathUtils.usePrivateStorage(request.privateStorage);
   runZonedGuarded(() => _runEpubOpen(request), (error, stackTrace) {
-    LogHelper.error('[EPUB-Worker] 构建异常退出', error: error, stackTrace: stackTrace);
+    LogHelper.error(
+      '[EPUB-Worker] 构建异常退出',
+      error: error,
+      stackTrace: stackTrace,
+    );
     request.replyPort.send(EpubFailedMessage(error.toString()));
   });
 }
@@ -163,10 +194,7 @@ Future<void> _runEpubOpen(EpubOpenRequest request) async {
       '[EPUB-Worker] 会话打开: ${file.path}, ${plans.length} 章, 目标章=$target',
     );
     final targetFullText = await session.convertChapter(target);
-    var previewText = targetFullText;
-    if (previewText.length > epubPreviewMaxUnits) {
-      previewText = previewText.substring(0, epubPreviewMaxUnits);
-    }
+    final previewText = truncateEpubPreview(targetFullText);
     request.replyPort.send(
       EpubOpenedMessage(
         targetChapterIndex: target,

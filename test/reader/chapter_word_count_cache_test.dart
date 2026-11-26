@@ -44,11 +44,13 @@ void main() {
     List<ChapterInfo> directory = chapters,
     CacheDao? cacheDao,
     Future<String?> Function(ChapterInfo)? readContent,
+    String scope = '',
   }) => controller.preload(
     bookUrl: 'book-1',
     chapters: directory,
     cacheDao: cacheDao ?? dao,
     readContent: readContent ?? (_) async => '正文AB',
+    cacheScope: scope,
   );
 
   test('默认TXT计数保持非空白UTF16码元合同', () {
@@ -71,14 +73,20 @@ void main() {
 
     expect(reads, 1);
     expect(controller.counts, {0: 4});
-    expect((await dao.getCacheByKey(key))?.value, 'visible-v1||4');
+    expect(
+      (await dao.getCacheByKey(key))?.value,
+      ChapterWordCountController.encodeCachedCount(4),
+    );
     expect((await dao.getCacheByKey('wordcount_book-2_0'))?.value, '777');
     expect((await dao.getCacheByKey('other_key'))?.value, 'keep');
   });
 
   test('重新创建Controller复用新口径持久值，不重读正文', () async {
     await load();
-    expect((await dao.getCacheByKey(key))?.value, 'visible-v1||4');
+    expect(
+      (await dao.getCacheByKey(key))?.value,
+      ChapterWordCountController.encodeCachedCount(4),
+    );
     controller = ChapterWordCountController(onUpdated: () {});
     var reads = 0;
     await load(
@@ -92,7 +100,10 @@ void main() {
     expect(controller.counts, {0: 4});
   });
 
-  for (final cachedValue in ['30', 'visible-v1||30']) {
+  for (final cachedValue in [
+    '30',
+    ChapterWordCountController.encodeCachedCount(30),
+  ]) {
     test('卷和越界缓存不进入当前字数表：$cachedValue', () async {
       await dao.saveCaches({
         key: '999',
@@ -127,10 +138,16 @@ void main() {
     await load();
 
     expect(controller.counts, {0: 4});
-    expect((await dao.getCacheByKey(key))?.value, 'visible-v1||4');
+    expect(
+      (await dao.getCacheByKey(key))?.value,
+      ChapterWordCountController.encodeCachedCount(4),
+    );
   });
 
-  for (final cachedValue in ['2', 'visible-v1||2']) {
+  for (final cachedValue in [
+    '2',
+    ChapterWordCountController.encodeCachedCount(2),
+  ]) {
     test('缓存快照读取期间record不被覆盖：$cachedValue', () async {
       await dao.saveCache(key, cachedValue, 0);
       final delayedDao = _DelayedCacheDao(db);
@@ -146,4 +163,24 @@ void main() {
       expect(controller.counts, {0: 4});
     });
   }
+
+  test('旧scope的缓存快照晚归不能污染已开始的新一轮', () async {
+    await dao.saveCache(
+      key,
+      ChapterWordCountController.encodeCachedCount(999, scope: 'old'),
+      0,
+    );
+    final delayed = _DelayedCacheDao(db);
+    final old = load(cacheDao: delayed, scope: 'old');
+    await delayed.started.future;
+    try {
+      controller.cancelPreload();
+      await load(scope: 'new', readContent: (_) async => null);
+      expect(controller.counts, isEmpty);
+    } finally {
+      delayed.release.complete();
+      await old;
+    }
+    expect(controller.counts, isEmpty, reason: '新轮重置取消状态后，旧轮仍须保持失效');
+  });
 }

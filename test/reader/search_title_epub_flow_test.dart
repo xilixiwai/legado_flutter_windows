@@ -142,6 +142,30 @@ void main() {
           final panel = tester.widget<ReaderDrawer>(find.byType(ReaderDrawer));
           return panel.chapterWordCounts.length == 3;
         }, '等待合成EPUB的字数读取结束再释放内存库');
+        // A live record is published before the full background read finishes.
+        // Wait for the final persisted chapter before deleting fixture files.
+        final bookUrl = tester
+            .widget<ReadPage>(find.byType(ReadPage))
+            .book
+            .bookUrl;
+        var persisted = false;
+        for (var i = 0; i < 400 && !persisted; i++) {
+          persisted =
+              await tester.runAsync(() async {
+                final rows = await (db.select(
+                  db.caches,
+                )..where((c) => c.key.equals('wordcount_${bookUrl}_2'))).get();
+                return rows.isNotEmpty;
+              }) ??
+              false;
+          if (!persisted) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            );
+            await tester.pump(const Duration(milliseconds: 10));
+          }
+        }
+        expect(persisted, isTrue, reason: '末章完整字数应落库后再释放夹具');
       }
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

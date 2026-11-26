@@ -137,7 +137,7 @@ void main() {
     await tester.pump();
     // 等待真实 IO 完成，避免 fake_async 在测试结束后冻结尚未关闭的文件句柄。
     var preloaded = false;
-    for (var i = 0; i < 30 && !preloaded; i++) {
+    for (var i = 0; i < 400 && !preloaded; i++) {
       var checked = false;
       final task =
           (database.select(database.caches)
@@ -149,6 +149,12 @@ void main() {
               });
       await drain(tester, () => checked);
       await task;
+      if (!preloaded) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
     }
     expect(preloaded, isTrue);
   }

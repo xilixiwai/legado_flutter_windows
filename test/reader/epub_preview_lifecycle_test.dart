@@ -123,6 +123,32 @@ void main() {
           expect(ready(), isTrue);
         }
 
+        Future<void> finishBackgroundReads() async {
+          var persisted = false;
+          final last = parsed.chapters.length - 1;
+          for (var i = 0; i < 400 && !persisted; i++) {
+            persisted =
+                await tester.runAsync(() async {
+                  final rows =
+                      await (database.select(database.caches)..where(
+                            (c) => c.key.equals(
+                              'wordcount_${parsed.book.bookUrl}_$last',
+                            ),
+                          ))
+                          .get();
+                  return rows.isNotEmpty;
+                }) ??
+                false;
+            if (!persisted) {
+              await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 10)),
+              );
+              await tester.pump(const Duration(milliseconds: 10));
+            }
+          }
+          expect(persisted, isTrue, reason: '末章读完并落库后再释放图片和临时文件');
+        }
+
         await tester.binding.setSurfaceSize(const Size(600, 500));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         try {
@@ -206,6 +232,7 @@ void main() {
           for (final image in view().inlineImages.values) {
             expect(image.debugDisposed, isFalse);
           }
+          await finishBackgroundReads();
           final owned = view().inlineImages.values.toList();
           await tester.pumpWidget(const SizedBox.shrink());
           for (final image in owned) {

@@ -1,16 +1,45 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
 import '../../data/dao/cache_dao.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/replace_rule.dart';
+import '../../config/app_constants.dart';
 import '../../model/local_book/epub_content_marker.dart';
 import '../../model/local_book/local_book_reader_service.dart';
 import '../../utils/logger.dart';
+import '../../utils/path_utils.dart';
 import 'provider/chapter_provider.dart' show displayTextForSearch;
+
+/// Metadata identity follows the local reader's existing file snapshot contract.
+/// It deliberately avoids hashing an entire large book on every open.
+class LocalWordCountIdentity {
+  final String? scope;
+  final List<(File, FileStat)> _files;
+
+  LocalWordCountIdentity._(this.scope, this._files);
+
+  Future<bool> isCurrent() async {
+    try {
+      for (final (file, before) in _files) {
+        final after = await file.stat();
+        if (after.type != FileSystemEntityType.file ||
+            after.size != before.size ||
+            after.modified != before.modified ||
+            after.changed != before.changed) {
+          return false;
+        }
+      }
+      return true;
+    } on FileSystemException {
+      return false;
+    }
+  }
+}
 
 /// 目录里每章「多少字」的来源：内存 Map + `caches` 表持久化 + 分批预加载。
 ///
@@ -30,6 +59,7 @@ class ChapterWordCountController {
   bool _cancelled = false;
   Completer<void>? _canceller;
   String? _cacheScope;
+  bool _hasCacheScope = false;
 
   ChapterWordCountController({required this.onUpdated});
 
@@ -52,6 +82,7 @@ class ChapterWordCountController {
     cancelPreload();
     _counts.clear();
     _cacheScope = null;
+    _hasCacheScope = false;
   }
 
   /// 计数口径与替换规则的身份；详情页与阅读器必须使用同一个身份。
@@ -67,12 +98,79 @@ class ChapterWordCountController {
       )
       .toString();
 
+  /// Reader and details share the same persisted identity. An unknown/automatic
+  /// TXT charset cannot prove which decoder was used, so only live counts apply.
+  static Future<LocalWordCountIdentity?> localCacheIdentity(
+    Book book,
+    Iterable<ReplaceRule> rules,
+    Iterable<ChapterInfo> chapters, {
+    required String? charset,
+  }) async {
+    if (!book.bookUrl.startsWith(AppConstants.localScheme)) return null;
+    final file = File(book.bookUrl.substring(AppConstants.localScheme.length));
+    final isEpub = file.path.toLowerCase().endsWith('.epub');
+    final canPersist =
+        isEpub ||
+        const {
+          'UTF-8',
+          'UTF-16LE',
+          'UTF-16BE',
+          'GB18030',
+          'GBK',
+          'Latin1',
+        }.contains(charset);
+    try {
+      final files = <(File, FileStat)>[];
+      for (final input in [
+        file,
+        if (isEpub) File(PathUtils.getEpubCachePath(book.bookUrl)),
+      ]) {
+        final stat = await input.stat();
+        if (stat.type != FileSystemEntityType.file) return null;
+        files.add((input, stat));
+      }
+      final scope = sha256
+          .convert(
+            utf8.encode(
+              jsonEncode([
+                // Bump this revision when the decoder/preparation contract changes.
+                'local-visible-253-gb18030-252',
+                cacheScope(book, rules),
+                isEpub ? 'EPUB' : charset,
+                for (final (input, stat) in files)
+                  [
+                    input.absolute.path,
+                    stat.size,
+                    stat.modified.microsecondsSinceEpoch,
+                    stat.changed.microsecondsSinceEpoch,
+                  ],
+                for (final chapter in chapters)
+                  [
+                    chapter.title,
+                    chapter.startByte,
+                    chapter.endByte,
+                    chapter.isVolume,
+                  ],
+              ]),
+            ),
+          )
+          .toString();
+      final identity = LocalWordCountIdentity._(
+        canPersist ? scope : null,
+        files,
+      );
+      return await identity.isCurrent() ? identity : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   static String encodeCachedCount(int count, {String scope = ''}) =>
-      'visible-v1|$scope|$count';
+      'visible-v2|$scope|$count';
 
   /// 拒绝旧原文计数、规则身份不符及无效值，不迁移或清理真实数据库。
   static int? decodeCachedCount(String? value, {String scope = ''}) {
-    final prefix = 'visible-v1|$scope|';
+    final prefix = 'visible-v2|$scope|';
     if (value == null || !value.startsWith(prefix)) return null;
     final count = int.tryParse(value.substring(prefix.length));
     return count != null && count > 0 ? count : null;
@@ -119,15 +217,30 @@ class ChapterWordCountController {
     required CacheDao? cacheDao,
     required Future<String?> Function(ChapterInfo chapter) readContent,
     bool isEpub = false,
-    String cacheScope = '',
+    String? cacheScope = '',
+    Future<bool> Function()? isContentCurrent,
   }) async {
+    cancelPreload();
     if (chapters.isEmpty || cacheDao == null) return;
-
-    if (_cacheScope != null && _cacheScope != cacheScope) _counts.clear();
+    if (_hasCacheScope && _cacheScope != cacheScope) _counts.clear();
     _cacheScope = cacheScope;
+    _hasCacheScope = true;
     _cancelled = false;
     _canceller = Completer<void>();
-    final cancelFuture = _canceller!.future;
+    final owner = _canceller!;
+    final cancelFuture = owner.future;
+    bool isActive() => !_cancelled && identical(_canceller, owner);
+    Future<bool> canUseContent() async {
+      if (!isActive()) return false;
+      final current = await isContentCurrent?.call() ?? true;
+      if (!isActive()) return false;
+      if (!current) {
+        _counts.clear();
+        cancelPreload();
+        onUpdated();
+      }
+      return current;
+    }
 
     final totalChapters = chapters.length;
     const batchSize = 20;
@@ -141,13 +254,14 @@ class ChapterWordCountController {
       cacheDao: cacheDao,
       chapters: chapters,
       scope: cacheScope,
+      canUseContent: canUseContent,
     );
     final cachedCount = cached.length;
     if (cachedCount > 0) {
       LogHelper.debug('[字数预加载] 从缓存加载了 $cachedCount 章');
     }
 
-    if (_cancelled) return;
+    if (!isActive()) return;
     onUpdated();
 
     int loadedCount = 0;
@@ -156,7 +270,7 @@ class ChapterWordCountController {
     final totalUncached = totalChapters - cached.length;
     final enableCompression = totalUncached > showCount * 2; // 超过 6 条才压缩
     for (int start = 0; start < totalChapters; start += batchSize) {
-      if (_cancelled) return;
+      if (!isActive()) return;
 
       final end = (start + batchSize).clamp(0, totalChapters);
       bool hasNewData = false;
@@ -164,7 +278,7 @@ class ChapterWordCountController {
       for (int i = start; i < end; i++) {
         if (cached.contains(i)) continue; // 完整正文已持久化，跳过
         if (chapters[i].isVolume) continue; // 跳过卷标题
-        if (_cancelled) return;
+        if (!isActive()) return;
 
         try {
           final chapter = chapters[i];
@@ -191,7 +305,7 @@ class ChapterWordCountController {
             // Future.any 可能抛出异常，忽略
           }
 
-          if (_cancelled || content == null) return;
+          if (!isActive() || content == null || !await canUseContent()) return;
 
           final wordCount = countWords(content, isEpub: isEpub);
 
@@ -207,13 +321,16 @@ class ChapterWordCountController {
               LogHelper.debug('[字数预加载] 第${i + 1}章: ${chapter.title}');
             }
 
-            await cacheDao.saveCache(
-              'wordcount_${bookUrl}_$i',
-              encodeCachedCount(wordCount, scope: cacheScope),
-              0,
-              bookUrl: bookUrl,
-              kind: 'wordcount',
-            );
+            if (cacheScope != null) {
+              await cacheDao.saveCache(
+                'wordcount_${bookUrl}_$i',
+                encodeCachedCount(wordCount, scope: cacheScope),
+                0,
+                bookUrl: bookUrl,
+                kind: 'wordcount',
+              );
+              if (!await canUseContent()) return;
+            }
           }
         } catch (e) {
           // 不设置字数，保持未加载状态，下次打开时会重试
@@ -224,7 +341,7 @@ class ChapterWordCountController {
         LogHelper.debug('[字数预加载] 进度: $end/$totalChapters');
       }
 
-      if (hasNewData) onUpdated();
+      if (hasNewData && isActive()) onUpdated();
 
       if (end < totalChapters) {
         await Future.delayed(batchDelay);
@@ -242,13 +359,15 @@ class ChapterWordCountController {
     required String bookUrl,
     required CacheDao cacheDao,
     required List<ChapterInfo> chapters,
-    required String scope,
+    required String? scope,
+    required Future<bool> Function() canUseContent,
   }) async {
     final loaded = <int>{};
     try {
+      if (!await canUseContent() || scope == null) return loaded;
       final prefix = 'wordcount_${bookUrl}_';
       final allCaches = await cacheDao.getAllCaches();
-      if (_cancelled) return loaded;
+      if (!await canUseContent()) return loaded;
       for (final cache in allCaches) {
         if (!cache.key.startsWith(prefix)) continue;
         final index = int.tryParse(cache.key.substring(prefix.length));

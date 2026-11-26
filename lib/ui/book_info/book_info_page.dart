@@ -23,6 +23,7 @@ import '../../utils/path_utils.dart';
 import '../../utils/source_type_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../../model/local_book/txt_parser.dart';
+import '../../model/local_book/local_book_reader_service.dart';
 import '../../model/temp_progress_manager.dart';
 import '../../model/web_file_download_service.dart';
 import '../reader/read_page.dart';
@@ -296,10 +297,24 @@ class _BookInfoPageState extends State<_BookInfoBody> {
           .toList();
       if (effectiveChapters.isEmpty) return null;
       final rules = await ReplaceRuleDao(db).getAllReplaceRules();
-      final scope = ChapterWordCountController.cacheScope(book, [
-        for (final rule in rules)
-          if (rule.isEnabled) entity.ReplaceRule.fromJson(rule.toJson()),
-      ]);
+      final identity = await ChapterWordCountController.localCacheIdentity(
+        book,
+        [
+          for (final rule in rules)
+            if (rule.isEnabled) entity.ReplaceRule.fromJson(rule.toJson()),
+        ],
+        [
+          for (final chapter in chapters)
+            ChapterInfo(
+              title: chapter.title,
+              startByte: chapter.start ?? 0,
+              endByte: chapter.end ?? 0,
+              isVolume: chapter.isVolume,
+            ),
+        ],
+        charset: book.charset,
+      );
+      if (identity == null || identity.scope == null) return null;
 
       var total = 0;
       var counted = 0;
@@ -309,13 +324,14 @@ class _BookInfoPageState extends State<_BookInfoBody> {
         );
         final wordCount = ChapterWordCountController.decodeCachedCount(
           value,
-          scope: scope,
+          scope: identity.scope!,
         );
         if (wordCount == null || wordCount <= 0) continue;
         total += wordCount;
         counted++;
       }
 
+      if (!await identity.isCurrent()) return null;
       return _CachedWordStats(
         totalWordCount: total,
         countedChapters: counted,

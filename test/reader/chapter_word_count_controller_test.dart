@@ -103,7 +103,10 @@ void main() {
       expect(updateCount, greaterThan(0));
 
       final cached = await cacheDao.getCacheByKey('wordcount_book-1_0');
-      expect(cached?.value, 'visible-v1||${controller.counts[0]}');
+      expect(
+        cached?.value,
+        ChapterWordCountController.encodeCachedCount(controller.counts[0]!),
+      );
     });
 
     test('第二次预加载直接吃缓存，不再读正文', () async {
@@ -174,26 +177,46 @@ void main() {
 
     test('cancelPreload 能中断进行中的预加载', () async {
       final gate = Completer<String?>();
+      final started = Completer<void>();
       var reads = 0;
 
       final running = preload(
         chapters: chaptersOf(5),
         readContent: (c) async {
           reads++;
-          if (reads == 1) return gate.future;
+          if (reads == 1) {
+            started.complete();
+            return gate.future;
+          }
           return '正文';
         },
       );
 
       // 等第一章卡在 gate 上，再取消。
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await started.future;
       controller.cancelPreload();
       await running;
 
       // 取消信号让 Future.any 先完成并返回 null，整轮就此停下。
       expect(reads, 1);
       expect(controller.counts, isEmpty);
-      gate.complete('收尾');
+      await controller.preload(
+        bookUrl: 'book-1',
+        chapters: chaptersOf(1),
+        cacheDao: cacheDao,
+        cacheScope: 'new',
+        readContent: (_) async => '新轮正文',
+      );
+      final updates = updateCount;
+      gate.complete('旧轮正文不应覆盖新轮');
+      await gate.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.counts, {0: 4});
+      expect(updateCount, updates);
+      expect(
+        (await cacheDao.getCacheByKey('wordcount_book-1_0'))?.value,
+        ChapterWordCountController.encodeCachedCount(4, scope: 'new'),
+      );
     });
 
     test('取消后可以重新预加载（cancelPreload 两次也不炸）', () async {

@@ -2472,13 +2472,19 @@ class _ReadPageState extends State<ReadPage> {
     final charset = _currentCharset;
     final allRules = context.read<ReplaceRuleProvider>().allEnabledRules;
     final bodyRules = _enabledBodyReplaceRules();
-    final scope = ChapterWordCountController.cacheScope(widget.book, allRules);
     final preload = () async {
       await previous;
+      final identity = await ChapterWordCountController.localCacheIdentity(
+        widget.book,
+        allRules,
+        directory,
+        charset: charset,
+      );
       if (!mounted ||
           generation != _wordCountPreloadGeneration ||
           !identical(_chapters, directory) ||
-          _currentCharset != charset) {
+          _currentCharset != charset ||
+          identity == null) {
         return;
       }
       await _wordCounts.preload(
@@ -2486,7 +2492,8 @@ class _ReadPageState extends State<ReadPage> {
         chapters: directory,
         cacheDao: _cacheDao,
         isEpub: _isLocalEpubBook,
-        cacheScope: scope,
+        cacheScope: identity.scope,
+        isContentCurrent: identity.isCurrent,
         readContent: (chapter) async {
           final content = await _readerService.readChapterContent(
             widget.book,

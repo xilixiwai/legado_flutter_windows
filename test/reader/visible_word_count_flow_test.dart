@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +33,7 @@ import 'package:legado_windows/utils/path_utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../fixtures/gb18030_fixture.dart';
 
 // Expected counts come from the fixture's visible words, never the production
 // counter, marker stripper or pagination text. Keep the existing UTF-16 unit.
@@ -103,7 +105,11 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<void> fixture({required bool epub}) async {
+  Future<void> fixture({
+    required bool epub,
+    bool gb18030 = false,
+    bool charsetProbe = false,
+  }) async {
     if (epub) {
       final archive = Archive()
         ..addFile(
@@ -171,8 +177,22 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
       expect(content, contains('[[LEGADO_EPUB_IMAGE|'));
       expect(content, contains('[[LEGADO_EPUB_INLINE_IMAGE|'));
     } else {
-      final parts = ['第一章\n$_txtBody\n', '第二章\n$_txtBody\n'];
-      final bytes = parts.map(utf8.encode).toList();
+      final body = gb18030
+          ? '正文¥𠀀'
+          : charsetProbe
+          ? 'ABé'
+          : _txtBody;
+      final titles = charsetProbe ? ['Chapter 1', 'Chapter 2'] : ['第一章', '第二章'];
+      // Keep both ASCII headings beyond the scanner's 300-byte merge gap.
+      // Whitespace does not change the independent UTF-8/Latin1 counts.
+      final padding = charsetProbe ? '\n${List.filled(320, ' ').join()}' : '';
+      final parts = [
+        '${titles[0]}\n$body$padding\n',
+        '${titles[1]}\n$body$padding\n',
+      ];
+      final bytes = parts
+          .map(gb18030 ? gb18030FixtureBytes : utf8.encode)
+          .toList();
       final file = await File(
         p.join(root.path, 'visible.txt'),
       ).writeAsBytes(bytes.expand((b) => b).toList());
@@ -180,12 +200,12 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
         bookUrl: 'local://${file.path}',
         origin: 'local',
         name: '可见字数TXT',
-        charset: 'UTF-8',
+        charset: gb18030 ? 'GB18030' : 'UTF-8',
       );
       await reader.saveChaptersToDb(book.bookUrl, [
-        ChapterInfo(title: '第一章', startByte: 0, endByte: bytes[0].length),
+        ChapterInfo(title: titles[0], startByte: 0, endByte: bytes[0].length),
         ChapterInfo(
-          title: '第二章',
+          title: titles[1],
           startByte: bytes[0].length,
           endByte: bytes[0].length + bytes[1].length,
         ),
@@ -428,5 +448,173 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets('252之前的完整scope暖缓存也须重算未打开章，保留其他缓存', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(() => fixture(epub: false));
+    // This is the exact 251/252 identity, independent of the new implementation.
+    final oldScope = sha256
+        .convert(utf8.encode(jsonEncode([book.name, book.origin])))
+        .toString();
+    await tester.runAsync(
+      () => CacheDao(db).saveCaches({
+        for (var i = 0; i < 2; i++)
+          'wordcount_${book.bookUrl}_$i': 'visible-v1|$oldScope|99999',
+        'wordcount_other-book_0': 'visible-v1||777',
+        'other-cache': 'keep',
+      }),
+    );
+    await open(tester);
+    expect(drawer(tester).chapterWordCounts[1], _txtBody.length);
+    await close(tester);
+    await tester.runAsync(() async {
+      expect(
+        await CacheDao(db).getCacheValue('wordcount_other-book_0'),
+        'visible-v1||777',
+      );
+      expect(await CacheDao(db).getCacheValue('other-cache'), 'keep');
+    });
+  });
+
+  testWidgets('同路径等长TXT正文修改后，重开详情与未读章拒绝旧准确字数', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(() => fixture(epub: false));
+    await open(tester);
+    expect(drawer(tester).chapterWordCounts[1], _txtBody.length);
+    await close(tester);
+    await tester.runAsync(() async {
+      final file = File(book.bookUrl.substring('local://'.length));
+      final before = await file.stat();
+      final bytes = await file.readAsBytes();
+      final changed = utf8.encode(utf8.decode(bytes).replaceAll('OLD', '   '));
+      expect(changed.length, bytes.length);
+      await file.writeAsBytes(changed, flush: true);
+      await file.setLastModified(
+        before.modified.add(const Duration(seconds: 2)),
+      );
+    });
+    await openDetail(tester);
+    await drain(tester, () => find.text('文件大小').evaluate().isNotEmpty);
+    expect(
+      find.text('${_txtBody.length * 2}字'),
+      findsNothing,
+      reason: '变化后不能继续把旧全覆盖缓存标成准确字数',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await open(tester);
+    expect(drawer(tester).chapterWordCounts, {
+      0: _txtBody.length - 3,
+      1: _txtBody.length - 3,
+    });
+    await close(tester);
+    await openDetail(tester);
+    await drain(
+      tester,
+      () => find.text('${(_txtBody.length - 3) * 2}字').evaluate().isNotEmpty,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('保存编码改变后，暖缓存未读章按新编码重算并供详情使用', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(() => fixture(epub: false, charsetProbe: true));
+    await open(tester);
+    expect(drawer(tester).chapterWordCounts[1], 3);
+    await close(tester);
+    await tester.runAsync(() async {
+      book = book.copyWith(charset: 'Latin1');
+      await BookDao(db).updateBookCharset(book.bookUrl, 'Latin1');
+    });
+    await open(tester);
+    // AB + UTF-8 C3 A9 decode as four Latin1 units; headings remain ASCII.
+    const expected = 4;
+    expect(drawer(tester).chapterWordCounts[1], expected);
+    await close(tester);
+    await openDetail(tester);
+    await drain(
+      tester,
+      () => find.text('${expected * 2}字').evaluate().isNotEmpty,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('GB18030旧decoder暖缓存按当前正文重算且不重扫已有目录', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(() => fixture(epub: false, gb18030: true));
+    final oldScope = sha256
+        .convert(utf8.encode(jsonEncode([book.name, book.origin])))
+        .toString();
+    final before = await tester.runAsync(() => reader.getChaptersFromDb(book));
+    await tester.runAsync(
+      () => CacheDao(db).saveCaches({
+        for (var i = 0; i < 2; i++)
+          'wordcount_${book.bookUrl}_$i': 'visible-v1|$oldScope|6',
+      }),
+    );
+    await open(tester);
+    expect(drawer(tester).chapterWordCounts, {0: 5, 1: 5});
+    await close(tester);
+    final after = (await tester.runAsync(
+      () => reader.getChaptersFromDb(book),
+    ))!;
+    expect(
+      after.map((c) => (c.title, c.startByte, c.endByte)),
+      before!.map((c) => (c.title, c.startByte, c.endByte)),
+    );
+    await open(tester);
+    expect(drawer(tester).chapterWordCounts, {0: 5, 1: 5});
+    await close(tester);
+  });
+
+  testWidgets('实际编码选择自动检测后不沿用widget原编码持久化字数', (tester) async {
+    await prepare(tester);
+    await tester.runAsync(() => fixture(epub: false, charsetProbe: true));
+    await open(tester);
+    drawer(tester).onClose();
+    await tester.pump();
+    view(tester).onToggleMenu!();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    tester
+        .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.more_vert))
+        .onPressed!();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    tester.widget<ListTile>(find.widgetWithText(ListTile, '编码选择')).onTap!();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final action = tester
+        .widget<ListTile>(find.widgetWithText(ListTile, '自动检测'))
+        .onTap!;
+    await drive(
+      tester,
+      Future<void>.sync(() async {
+        await Function.apply(action, const []);
+      }),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await drain(tester, () => find.byType(ReadView).evaluate().isNotEmpty);
+    view(tester).onSearch!('');
+    await tester.pump();
+    await drain(
+      tester,
+      () =>
+          find.byType(ReaderDrawer).evaluate().isNotEmpty &&
+          drawer(tester).chapterWordCounts.length == 2,
+    );
+    expect(drawer(tester).chapterWordCounts, {0: 3, 1: 3});
+    await close(tester);
+    await tester.runAsync(() async {
+      expect((await BookDao(db).getBookByUrl(book.bookUrl))!.charset, '');
+      final caches = await CacheDao(db).getAllCaches();
+      expect(
+        caches.where((c) => c.key.startsWith('wordcount_${book.bookUrl}_')),
+        isEmpty,
+      );
+    });
   });
 }

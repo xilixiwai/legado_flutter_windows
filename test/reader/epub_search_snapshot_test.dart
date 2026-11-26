@@ -31,6 +31,7 @@ void main() {
   late Directory dir;
   late AppDatabase database;
   late Book book;
+  late int lastChapterIndex;
   late TempProgressManager progress;
 
   setUp(() async {
@@ -66,6 +67,7 @@ void main() {
     );
     final parsed = await EpubParser().parse(file);
     book = parsed.book;
+    lastChapterIndex = parsed.chapters.length - 1;
     await LocalBookReaderService(database).saveChaptersToDb(
       book.bookUrl,
       parsed.chapters
@@ -131,11 +133,13 @@ void main() {
     await tester.pump();
     // 等待真实 IO 完成，避免 fake_async 在测试结束后冻结尚未关闭的文件句柄。
     var preloaded = false;
-    for (var i = 0; i < 30 && !preloaded; i++) {
+    for (var i = 0; i < 400 && !preloaded; i++) {
       var checked = false;
       final task =
-          (database.select(database.caches)
-                ..where((c) => c.key.equals('wordcount_${book.bookUrl}_1')))
+          (database.select(database.caches)..where(
+                (c) =>
+                    c.key.equals('wordcount_${book.bookUrl}_$lastChapterIndex'),
+              ))
               .get()
               .then((rows) {
                 preloaded = rows.isNotEmpty;
@@ -143,6 +147,12 @@ void main() {
               });
       await drain(tester, () => checked);
       await task;
+      if (!preloaded) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 10));
+      }
     }
     expect(preloaded, isTrue);
   }

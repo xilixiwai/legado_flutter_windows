@@ -30,6 +30,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _keyword = 'PARENT_BODY_238𠀀😀';
+const _hiddenKeyword = 'HIDDEN_BODY_250_UNIQUE';
 const _parentTitle = '正文父卷';
 const _pureTitle = '纯导航卷';
 const _bodyTokens = [
@@ -55,6 +56,7 @@ Future<File> _writeReaderFixture(Directory root) async {
 <dc:title>EPUB父项阅读链</dc:title></metadata><manifest>
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 ${[for (var i = 0; i < 5; i++) '<item id="c$i" href="c$i.xhtml" media-type="application/xhtml+xml"/>'].join('\n')}
+<item id="css" href="visibility.css" media-type="text/css"/>
 </manifest><spine>
 ${[for (var i = 0; i < 5; i++) '<itemref idref="c$i"/>'].join('\n')}
 </spine></package>'''),
@@ -69,13 +71,18 @@ ${[for (var i = 0; i < 5; i++) '<itemref idref="c$i"/>'].join('\n')}
 <li><a href="c3.xhtml">$_pureTitle</a><ol>
 <li><a href="c4.xhtml">导航卷子章</a></li></ol></li>
 </ol></nav></body></html>'''),
+    )
+    ..addFile(
+      ArchiveFile.string('OEBPS/visibility.css', '.gone {display:none}'),
     );
   const titles = ['序章', _parentTitle, '父卷子章', _pureTitle, '导航卷子章'];
   for (var i = 0; i < 5; i++) {
     archive.addFile(
       ArchiveFile.string('OEBPS/c$i.xhtml', '''
-<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>${titles[i]}</h1>
+<html xmlns="http://www.w3.org/1999/xhtml"><head>
+<link rel="stylesheet" href="visibility.css"/></head><body><h1>${titles[i]}</h1>
 ${i == 3 ? '<a id="empty-anchor"></a>  ' : '<p>短章正文前置𠮷😀，${_bodyTokens[i]}。</p>'}
+${i == 1 || i == 3 ? '<p class="gone">$_hiddenKeyword</p>' : ''}
 </body></html>'''),
     );
   }
@@ -485,6 +492,48 @@ void main() {
       _chapterSnapshot(before),
     );
     expect((reopened.chapters[1] as ChapterInfo).isVolume, isFalse);
+    expect(tester.takeException(), isNull);
+    await close(tester);
+  });
+
+  testWidgets('CSS隐藏正文不进入真实搜索，可见命中的UTF16定位保持', (tester) async {
+    await prepare(tester);
+    await open(tester);
+    final search = await panel(tester);
+    final hiddenHits = <SearchHit>[];
+    var hiddenCompleted = 0;
+    await tester.runAsync(
+      () => search.onSearchIncremental!(
+        _hiddenKeyword,
+        hiddenHits.addAll,
+        () => hiddenCompleted++,
+        () => false,
+      ),
+    );
+    expect(hiddenCompleted, 1);
+    expect(hiddenHits, isEmpty, reason: '可读父项中的CSS隐藏正文也不能命中');
+    final hits = <SearchHit>[];
+    var completed = 0;
+    await tester.runAsync(
+      () => search.onSearchIncremental!(
+        _keyword,
+        hits.addAll,
+        () => completed++,
+        () => false,
+      ),
+    );
+    expect(completed, 1);
+    final hit = hits.single;
+    expect(hit.chapterIndex, 1);
+    expect(hit.chapterTitle, _parentTitle);
+    expect(hit.matchedText, _keyword);
+    expect(hit.endOffset - hit.startOffset, _keyword.length);
+    search.onSearchResultsChanged!(hits, true, _keyword);
+    search.onSearchHitTap!(hit, _keyword);
+    await expectChapter(tester, 1, '可见搜索命中应定位到可读父项');
+    expect(view(tester).page.pageText, isNot(contains(_hiddenKeyword)));
+    expect(view(tester).searchHitStartOffset, hit.startOffset);
+    expect(view(tester).searchHitEndOffset, hit.endOffset);
     expect(tester.takeException(), isNull);
     await close(tester);
   });

@@ -824,14 +824,13 @@ class EpubParser extends BookFileParser {
         );
         final styles = documents.stylesFor(context);
 
-        bool visit(dom.Node node, bool inHeading, bool superscript) {
+        bool visit(dom.Node node, bool superscript) {
           if (!active.intersects(node)) return false;
           if (node is dom.Text) return hasBodyText(node.text);
           if (node is! dom.Element) return false;
           final tag = node.localName?.toLowerCase() ?? '';
-          final heading = RegExp(r'^h[1-6]$').hasMatch(tag);
           final style = styles.computedStyleFor(node);
-          if (_skipContentElement(node, style, inHeading || heading)) {
+          if (_skipContentElement(node, style)) {
             return false;
           }
           if (tag == 'img' || tag == 'image') {
@@ -859,13 +858,11 @@ class EpubParser extends BookFileParser {
                 archive.findFile(path)?.isFile == true;
           }
           final raised = superscript || tag == 'sup' || _isEpubNoteref(node);
-          return node.nodes.any(
-            (child) => visit(child, inHeading || heading, raised),
-          );
+          return node.nodes.any((child) => visit(child, raised));
         }
 
         if (context.document.body case final body?) {
-          if (visit(body, false, false)) return true;
+          if (visit(body, false)) return true;
         }
       } finally {
         final entry = archive.findFile(range.path);
@@ -877,11 +874,7 @@ class EpubParser extends BookFileParser {
     return matched > 0 && matched != label.length;
   }
 
-  bool _skipContentElement(
-    dom.Element node,
-    EpubComputedStyle style,
-    bool inHeading,
-  ) =>
+  bool _skipContentElement(dom.Element node, EpubComputedStyle style) =>
       const {
         'script',
         'style',
@@ -890,10 +883,7 @@ class EpubParser extends BookFileParser {
         'rp',
       }.contains(node.localName?.toLowerCase()) ||
       node.attributes.containsKey('hidden') ||
-      (style.isHidden && inHeading) ||
-      RegExp(
-        r'display\s*:\s*none',
-      ).hasMatch(node.attributes['style']?.toLowerCase() ?? '');
+      style.isHidden;
 
   String _extractTocContent(
     Archive archive,
@@ -1011,17 +1001,20 @@ class EpubParser extends BookFileParser {
       final listItems = <dom.Element, EpubListItem>{};
       final listNodes = doc.querySelectorAll('ul, ol');
       final itemNodes = doc.querySelectorAll('li');
-      String ownText(dom.Node node) => node.nodes
-          .map(
-            (child) =>
-                child is dom.Element &&
-                    (child.localName == 'ul' || child.localName == 'ol')
-                ? ''
-                : child is dom.Text
-                ? child.text
-                : ownText(child),
-          )
-          .join();
+      String ownText(dom.Node node) {
+        if (node is dom.Element &&
+            (node.localName == 'ul' ||
+                node.localName == 'ol' ||
+                _skipContentElement(
+                  node,
+                  documentStyles.computedStyleFor(node),
+                ))) {
+          return '';
+        }
+        if (node is dom.Text) return node.text;
+        return node.nodes.map(ownText).join();
+      }
+
       for (final list in listNodes) {
         final parents = <dom.Element>[list];
         for (var p = list.parent; p != null; p = p.parent) {
@@ -1240,11 +1233,7 @@ class EpubParser extends BookFileParser {
           final tag = node.localName?.toLowerCase() ?? '';
           final titleMatch = RegExp(r'^h([1-6])$').firstMatch(tag);
           final style = documentStyles.computedStyleFor(node);
-          if (_skipContentElement(
-            node,
-            style,
-            activeHeading != null || titleMatch != null,
-          )) {
+          if (_skipContentElement(node, style)) {
             return;
           }
           if (tag == 'img' || tag == 'image') {
@@ -1381,6 +1370,13 @@ class EpubParser extends BookFileParser {
             // A chapter beginning inside an existing item is a continuation.
             if (!activeRange.includes(node)) {
               dom.Node? firstVisible(dom.Node n) {
+                if (n is dom.Element &&
+                    _skipContentElement(
+                      n,
+                      documentStyles.computedStyleFor(n),
+                    )) {
+                  return null;
+                }
                 if (n is dom.Text && n.text.trim().isNotEmpty) return n;
                 if (n is dom.Element && n.localName == 'img') return n;
                 for (final child in n.nodes) {

@@ -56,6 +56,7 @@ Archive _archive({
   required bool nav,
   required List<_Entry> entries,
   required Map<String, String> documents,
+  Map<String, String> styles = const {},
   bool image = false,
 }) {
   final archive = Archive()
@@ -73,6 +74,7 @@ Archive _archive({
 <dc:title>父目录正文回归</dc:title></metadata><manifest>
 ${nav ? '<item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>' : '<item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'}
 ${[for (var i = 0; i < names.length; i++) '<item id="d$i" href="${_xml(names[i])}" media-type="application/xhtml+xml"/>'].join('\n')}
+${[for (var i = 0; i < styles.length; i++) '<item id="s$i" href="${_xml(styles.keys.elementAt(i))}" media-type="text/css"/>'].join('\n')}
 ${image ? '<item id="image" href="images/dot.png" media-type="image/png"/>' : ''}
 </manifest><spine${nav ? '' : ' toc="toc"'}>
 ${[for (var i = 0; i < names.length; i++) '<itemref idref="d$i"/>'].join('\n')}
@@ -110,6 +112,9 @@ ${entries.map(item).join()}
     archive.addFile(
       ArchiveFile.string('OEBPS/${document.key}', document.value),
     );
+  }
+  for (final style in styles.entries) {
+    archive.addFile(ArchiveFile.string('OEBPS/${style.key}', style.value));
   }
   if (image) {
     final bytes = base64Decode(
@@ -482,6 +487,158 @@ void main() {
       expect(checked.cached[0], isNot(contains('普通缺失')));
     });
 
+    test('$format 普通正文遵守CSS级联与祖先隐藏，父项分类和转换一致', () async {
+      String styled(String body) => '''
+<html xmlns="http://www.w3.org/1999/xhtml"><head>
+<link rel="stylesheet" href="styles/visibility.css"/>
+<style>.local-gone {display:none}</style></head><body>$body</body></html>''';
+      final file = await write(
+        _archive(
+          nav: nav,
+          entries: const [
+            _Entry('隐藏正文卷', 'hidden.xhtml', [_Entry('隐藏卷子章', 'one.xhtml')]),
+            _Entry('可见正文卷', 'visible.xhtml', [_Entry('可见卷子章', 'two.xhtml')]),
+          ],
+          documents: {
+            'hidden.xhtml': styled('''
+<h1>隐藏正文卷</h1><p class="gone">HIDDEN_EXTERNAL</p>
+<p><span class="local-gone">HIDDEN_EMBEDDED_INLINE</span></p>
+<div class="gone" id="hidden-ancestor"><p style="display:block">HIDDEN_CHILD</p>
+<img src="images/dot.png"/><a href="#forbidden">HIDDEN_LINK</a></div>
+<p style="display:none">HIDDEN_INLINE</p>
+<p class="must-hide" style="display:block">HIDDEN_IMPORTANT</p>
+<p hidden="hidden" class="shown">HIDDEN_ATTRIBUTE</p>'''),
+            'one.xhtml': _html('<p>FIRST_CHILD_VISIBLE</p>'),
+            'visible.xhtml': styled('''
+<h1>可见正文卷</h1>
+<p class="shown" style="display:none">VISIBLE_CSS_IMPORTANT</p>
+<p class="gone" style="display:block!important">VISIBLE_INLINE_IMPORTANT</p>
+<p style="display:none;display:block">VISIBLE_LAST_DECLARATION</p>
+<div id="original-tree"><p class="gone">HIDDEN_TREE_FIRST</p>
+<p>VISIBLE_TREE_SECOND</p><p>VISIBLE_TREE_THIRD</p></div>'''),
+            'two.xhtml': _html('<p>SECOND_CHILD_VISIBLE</p>'),
+          },
+          styles: const {
+            'styles/visibility.css': '''
+.gone {display:none} .must-hide {display:none!important}
+.shown {display:block!important}
+#original-tree > p:first-child {display:none}''',
+          },
+          image: true,
+        ),
+      );
+      final checked = await _checkParseAndSession(file, const [
+        (title: '隐藏正文卷', volume: true, level: 0, parent: null),
+        (title: '隐藏卷子章', volume: false, level: 2, parent: 'epub-toc-0'),
+        (title: '可见正文卷', volume: false, level: 0, parent: null),
+        (title: '可见卷子章', volume: false, level: 2, parent: 'epub-toc-2'),
+      ]);
+      for (final text in [...checked.converted, ...checked.cached]) {
+        expect(text, isNot(contains('HIDDEN_')));
+      }
+      expect(_visible(checked.converted[0]), '隐藏正文卷');
+      expect(EpubImageMarker.extract(checked.converted[0]), isEmpty);
+      expect(
+        checked.converted[0],
+        isNot(
+          contains(EpubLinkMarker.encodeOpen('OEBPS/hidden.xhtml#forbidden')),
+        ),
+      );
+      expect(
+        checked.converted[0],
+        isNot(
+          contains(
+            EpubAnchorMarker.encode(
+              'hidden-ancestor',
+              documentPath: 'OEBPS/hidden.xhtml',
+            ),
+          ),
+        ),
+      );
+      for (final token in [
+        'VISIBLE_CSS_IMPORTANT',
+        'VISIBLE_INLINE_IMPORTANT',
+        'VISIBLE_LAST_DECLARATION',
+        'VISIBLE_TREE_SECOND',
+        'VISIBLE_TREE_THIRD',
+      ]) {
+        expect(_visible(checked.converted[2]), contains(token));
+      }
+    });
+
+    test('$format 隐藏前缀不抑制列表编号或误判切片延续，原锚点范围保持', () async {
+      final file = await write(
+        _archive(
+          nav: nav,
+          entries: const [
+            _Entry('前段', 'all.xhtml#hidden-start'),
+            _Entry('后段', 'all.xhtml#cut'),
+          ],
+          documents: {
+            'all.xhtml': '''
+<html xmlns="http://www.w3.org/1999/xhtml"><head>
+<style>.gone {display:none}</style></head><body>
+<span class="gone" id="hidden-start">HIDDEN_START</span><h2>可见标题</h2>
+<ol start="7"><li><span class="gone" id="hidden-number">1.</span>VISIBLE_LABEL</li>
+<li><span class="gone" id="hidden-prefix">HIDDEN_PREFIX</span>
+<span id="cut">VISIBLE_SPLIT</span>
+<a id="visible-link" href="#target">VISIBLE_LINK</a></li></ol>
+<p id="target">VISIBLE_TARGET</p></body></html>''',
+          },
+        ),
+      );
+      final checked = await _checkParseAndSession(file, const [
+        (title: '前段', volume: false, level: 1, parent: null),
+        (title: '后段', volume: false, level: 1, parent: null),
+      ]);
+      final items = [
+        for (final (index, token) in [
+          (0, 'VISIBLE_LABEL'),
+          (1, 'VISIBLE_SPLIT'),
+        ])
+          EpubParagraphMarker.tryParse(
+            checked.converted[index]
+                .split('\n')
+                .singleWhere((line) => _visible(line).contains(token)),
+          )!.paragraph!.listItem!,
+      ];
+      expect(
+        [
+          for (final item in items)
+            (item.manual, item.first, item.ordinal, item.label),
+        ],
+        [(false, true, 7, '7.'), (false, true, 8, '8.')],
+      );
+      for (final text in [...checked.converted, ...checked.cached]) {
+        expect(text, isNot(contains('HIDDEN_')));
+        for (final id in ['hidden-start', 'hidden-number', 'hidden-prefix']) {
+          expect(
+            text,
+            isNot(
+              contains(
+                EpubAnchorMarker.encode(id, documentPath: 'OEBPS/all.xhtml'),
+              ),
+            ),
+          );
+        }
+      }
+      expect(_visible(checked.converted[0]), contains('可见标题'));
+      expect(_visible(checked.converted[1]), contains('VISIBLE_SPLIT'));
+      expect(_visible(checked.converted[1]), contains('VISIBLE_LINK'));
+      for (final id in ['cut', 'visible-link', 'target']) {
+        expect(
+          checked.converted[1],
+          contains(
+            EpubAnchorMarker.encode(id, documentPath: 'OEBPS/all.xhtml'),
+          ),
+        );
+      }
+      expect(
+        checked.converted[1],
+        contains(EpubLinkMarker.encodeOpen('OEBPS/all.xhtml#target')),
+      );
+    });
+
     test('$format 脚注图片的替代字按现有可见文本算父正文', () async {
       final file = await write(
         _archive(
@@ -519,7 +676,11 @@ void main() {
         documents: {
           'parent.xhtml': _html('<h1>正文卷</h1><p>WORKER_PARENT_TEXT。</p>'),
           'one.xhtml': _html('<p>WORKER_CHILD_ONE。</p>'),
-          'title.xhtml': _html('<h1>纯标题卷</h1><a id="anchor"></a>'),
+          'title.xhtml': '''
+<html xmlns="http://www.w3.org/1999/xhtml"><head>
+<style>.gone {display:none}</style></head><body>
+<h1>纯标题卷</h1><a id="anchor"></a><p class="gone">HIDDEN_WORKER_BODY</p>
+</body></html>''',
           'two.xhtml': _html('<p>WORKER_CHILD_TWO。</p>'),
         },
       ),
@@ -590,6 +751,7 @@ void main() {
         );
       }
       expect(await cache.readAsBytes(), originalBytes);
+      expect(await cache.readAsString(), isNot(contains('HIDDEN_WORKER_BODY')));
       expect(await EpubParser.isCacheValid(file, bookUrl), isTrue);
     } finally {
       if (isolate != null && !exited.isCompleted) {

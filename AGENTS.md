@@ -97,6 +97,8 @@ sh scripts/audit_unused_deps.sh
 
 固定协作流程、书源格式兼容流程、UI 修改流程和 Git 备份流程见 `docs/DEVELOPMENT_LOOP.md`。后续代码修改应优先遵守该文档，再结合本文件的模块规范执行。
 
+UI改版按 [UI视觉与体验审核职责](docs/DEVELOPMENT_LOOP.md#ui视觉与体验审核职责) 核对原图、代表页面与实际效果；较大改版安排独立复核，具体职责及扩页条件只维护在开发循环。
+
 ### 数据流架构
 
 ```

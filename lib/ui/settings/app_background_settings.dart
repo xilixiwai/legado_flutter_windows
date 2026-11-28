@@ -101,6 +101,8 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
     final colors = Theme.of(context).colorScheme;
     final moonColors = MoonThemeTokens.maybeOf(context);
     final layout = AppTheme.layoutOf(context);
+    // The shared scene includes the window caption, not just this page's body.
+    final windowAspect = MediaQuery.sizeOf(context).aspectRatio;
     Widget panel(Widget child) => moon
         ? MoonGlassPanel(padding: const EdgeInsets.all(20), child: child)
         : Card(
@@ -148,16 +150,33 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(layout.controlRadius),
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: AppBackgroundImage(
-                          key: const ValueKey('app-background-preview'),
-                          config: preview,
-                          catalog: catalog,
-                          showFallbackNotice: true,
+                    Align(
+                      alignment: Alignment.center,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: 320 * windowAspect,
                         ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            layout.controlRadius,
+                          ),
+                          child: AspectRatio(
+                            aspectRatio: windowAspect,
+                            child: AppBackgroundImage(
+                              key: const ValueKey('app-background-preview'),
+                              config: preview,
+                              catalog: catalog,
+                              showFallbackNotice: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '按当前窗口比例预览',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -281,6 +300,12 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Text(switch (config.fit) {
+                      AppBackgroundFit.cover => '等比铺满窗口，不留边；超出边缘的画面会被裁切。',
+                      AppBackgroundFit.contain => '完整保留图片，不裁切；窗口比例不同时会留边。',
+                      AppBackgroundFit.fill => '填满窗口，不留边；图片可能被拉伸变形。',
+                    }, style: TextStyle(color: colors.onSurfaceVariant)),
                     const SizedBox(height: 20),
                     Row(
                       children: [

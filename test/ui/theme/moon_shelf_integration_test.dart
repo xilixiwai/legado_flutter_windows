@@ -645,7 +645,138 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'responsive background preview follows the real window and preserves preferences',
+    (tester) async {
+      await mount(tester);
+      final provider = config(tester);
+      await provider.setAppBackground(
+        provider.appBackground.copyWith(
+          fit: AppBackgroundFit.contain,
+          dim: .25,
+        ),
+      );
+      final background = provider.appBackground;
+      final reader = provider.globalConfig;
+      final preferences = await SharedPreferences.getInstance();
+      final saved = preferences.getString('app_background_preferences_v1');
+      await tester.tap(find.text('设置').first);
+      await settle(tester);
+      await tester.tap(find.text('应用背景').first);
+      await settle(tester);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.25;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final size in [
+        const Size(1280, 1000),
+        const Size(640, 720),
+        const Size(640, 1000),
+      ]) {
+        tester.view.physicalSize = size;
+        await settle(tester);
+        final scene = tester.getSize(
+          find
+              .descendant(
+                of: find.byType(AppThemeBackdrop),
+                matching: find.byType(AppBackgroundImage),
+              )
+              .first,
+        );
+        final preview = tester.getSize(
+          find.byKey(const ValueKey('app-background-preview')),
+        );
+        expect(scene, size);
+        expect(preview.aspectRatio, closeTo(scene.aspectRatio, .001));
+        expect(preview.height, lessThanOrEqualTo(320.001));
+        expect(provider.appBackground, background);
+        expect(provider.globalConfig, same(reader));
+        expect(preferences.getString('app_background_preferences_v1'), saved);
+        expect(tester.takeException(), isNull);
+      }
+      await provider.setAppDarkMode(true);
+      await settle(tester);
+      expect(provider.appBackground, background);
+      expect(preferences.getString('app_background_preferences_v1'), saved);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   if (visualOutput.isNotEmpty) {
+    testWidgets('render responsive background samples', (tester) async {
+      await mount(tester);
+      const baseline = bool.fromEnvironment('MOON_RESPONSIVE_BASELINE');
+      debugDisableShadows = false;
+      addTearDown(() => debugDisableShadows = true);
+      Future<void> save(String name) async {
+        await settle(tester);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(renderKey),
+        );
+        final image = (await tester.runAsync(
+          () => boundary.toImage(pixelRatio: 1),
+        ))!;
+        final png = await tester.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.png),
+        );
+        File(
+          '$visualOutput/$name.png',
+        ).writeAsBytesSync(png!.buffer.asUint8List());
+        image.dispose();
+        expect(tester.takeException(), isNull);
+      }
+
+      for (final (name, size, fit, dark) in [
+        (
+          'wide-cover-1280x1000',
+          const Size(1280, 1000),
+          AppBackgroundFit.cover,
+          false,
+        ),
+        (
+          'narrow-cover-640x720',
+          const Size(640, 720),
+          AppBackgroundFit.cover,
+          false,
+        ),
+        (
+          'long-cover-640x1000',
+          const Size(640, 1000),
+          AppBackgroundFit.cover,
+          false,
+        ),
+        (
+          'long-contain-640x1000',
+          const Size(640, 1000),
+          AppBackgroundFit.contain,
+          false,
+        ),
+        (
+          'long-dark-cover-640x1000',
+          const Size(640, 1000),
+          AppBackgroundFit.cover,
+          true,
+        ),
+      ]) {
+        if (baseline && name != 'long-cover-640x1000') continue;
+        tester.view.physicalSize = size;
+        await config(tester).setAppBackground(
+          config(tester).appBackground.copyWith(fit: fit, dim: .25),
+        );
+        await config(tester).setAppDarkMode(dark);
+        await save(name);
+      }
+      await config(tester).setAppDarkMode(false);
+      await config(tester).setAppBackground(
+        config(tester).appBackground.copyWith(fit: AppBackgroundFit.contain),
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 1.25;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.tap(find.byTooltip('设置').first);
+      await settle(tester);
+      await tester.tap(find.text('应用背景').first);
+      await save('settings-contain-long-125');
+      debugDisableShadows = true;
+    });
+
     testWidgets('render current real-font shell samples', (tester) async {
       await mount(tester);
       debugDisableShadows = false;

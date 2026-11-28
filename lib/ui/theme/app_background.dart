@@ -88,6 +88,14 @@ class AppBackgroundImage extends StatelessWidget {
       Widget assetImage(String asset) => Image(
         image: bounded(AssetImage(asset)),
         fit: config.fit.boxFit,
+        // Keep the moon and pavilion in view in a tall window. This belongs to
+        // the bundled composition; user images and uncropped modes stay centered.
+        alignment:
+            config.fit == AppBackgroundFit.cover &&
+                asset ==
+                    'assets/themes/moon_hidden_sea/backgrounds/moon_lake.png'
+            ? const Alignment(.3, 0)
+            : Alignment.center,
         width: double.infinity,
         height: double.infinity,
         filterQuality: FilterQuality.medium,

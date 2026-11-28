@@ -70,26 +70,40 @@ class MoonShelfSearch extends StatelessWidget {
       },
       child: ValueListenableBuilder(
         valueListenable: search.controller,
-        builder: (context, value, _) => TextField(
-          controller: search.controller,
-          focusNode: search.focus,
-          decoration: InputDecoration(
-            hintText: '搜索书名或作者…',
-            fillColor: c.searchGlass(context),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 10,
+        builder: (context, value, _) => MoonGlassPanel(
+          radius: 24,
+          shadow: false,
+          fill: c.searchGlass(context),
+          child: TextField(
+            controller: search.controller,
+            focusNode: search.focus,
+            style: TextStyle(color: c.searchInk),
+            cursorColor: c.searchInk,
+            decoration: InputDecoration(
+              hintText: '搜索书名或作者…',
+              hintStyle: TextStyle(color: c.searchMuted),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: BorderSide(color: c.accent, width: 1.6),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+              prefixIcon: Icon(AppIcons.search, size: 21, color: c.searchMuted),
+              suffixIcon: value.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: '清空搜索',
+                      icon: Icon(AppIcons.close, size: 18, color: c.searchInk),
+                      onPressed: clear,
+                    ),
             ),
-            prefixIcon: const Icon(AppIcons.search, size: 21),
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: '清空搜索',
-                    icon: const Icon(AppIcons.close, size: 18),
-                    onPressed: clear,
-                  ),
+            onChanged: change,
           ),
-          onChanged: change,
         ),
       ),
     );

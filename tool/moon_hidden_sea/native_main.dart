@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show FrameTiming;
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -74,6 +75,13 @@ Future<void> _verify(
       : 'save';
   final watch = Stopwatch()..start();
   final checks = <String>[];
+  // Small release-mode sample during this existing bounded window check. This
+  // is diagnostic evidence, not a benchmark or proof of desktop input quality.
+  final frames = <FrameTiming>[];
+  void collectFrames(List<FrameTiming> values) => frames.addAll(values);
+  if (windowChecks) {
+    WidgetsBinding.instance.addTimingsCallback(collectFrames);
+  }
   IconButton captionButton(String label) {
     IconButton? result;
     void locate(Element element) {
@@ -209,6 +217,18 @@ Future<void> _verify(
         'currentRss': ProcessInfo.currentRss,
         'desktopInputVerified': false,
         if (windowChecks) 'nativeWindowChecks': checks,
+        if (windowChecks)
+          'frameSample': {
+            'scope':
+                'startup and native window state transitions; not a benchmark',
+            'count': frames.length,
+            'buildMicros': frames
+                .map((f) => f.buildDuration.inMicroseconds)
+                .toList(),
+            'rasterMicros': frames
+                .map((f) => f.rasterDuration.inMicroseconds)
+                .toList(),
+          },
       }),
     );
   } catch (error, stack) {
@@ -216,6 +236,9 @@ Future<void> _verify(
       '${output.path}/$mode-error.txt',
     ).writeAsString('$error\n$stack');
   } finally {
+    if (windowChecks) {
+      WidgetsBinding.instance.removeTimingsCallback(collectFrames);
+    }
     if (windowChecks) {
       // Exercise the actual caption callback and its existing close guard.
       try {

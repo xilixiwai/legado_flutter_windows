@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../providers/read_config_provider.dart';
 import 'app_background_config.dart';
 import 'app_theme.dart';
+import 'moon_theme.dart';
 
 /// A single shared application background. Reader paper is painted above it.
 class AppThemeBackdrop extends StatelessWidget {
@@ -95,6 +96,7 @@ class AppBackgroundImage extends StatelessWidget {
         errorBuilder: (_, _, _) => const SizedBox.expand(),
       );
       final entry = catalog.background(config.backgroundId);
+      final moon = MoonThemeTokens.maybeOf(context);
       final filePath = config.userImagePath;
       final image = filePath == null
           ? assetImage(entry.asset)
@@ -138,6 +140,20 @@ class AppBackgroundImage extends StatelessWidget {
               ColoredBox(
                 color: (config.dim > 0 ? Colors.black : Colors.white)
                     .withValues(alpha: config.dim.abs().clamp(0.0, .7)),
+              ),
+            if (moon != null)
+              // Appearance follows the user's own image/dim adjustment without
+              // rewriting preferences. The settings preview shares this layer.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: moon.dark
+                        ? const [Color(0x5006112B), Color(0x730B1832)]
+                        : const [Color(0x08C8DFFF), Color(0x4DCEDDF8)],
+                  ),
+                ),
               ),
           ],
         ),

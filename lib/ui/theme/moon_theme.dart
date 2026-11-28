@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import '../../config/app_constants.dart';
@@ -25,14 +27,23 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   Color get surface => _tone(0xFF304C70, 0xFF203550);
   // Shell glass lets the shared scene show through. Solid surface/field remain
   // separate for menus, dialogs and dense tool inputs over arbitrary images.
-  Color get glass => _tone(0x7A142D4B, 0x8A142945);
+  Color get glass => _tone(0x285C83BD, 0x38122340);
   Color get glassSelected => _tone(0xDF1C3555, 0xE3152946);
-  Color get glassField => _tone(0x9A142D4B, 0xA5142945);
+  Color get glassField => _tone(0xA8BED6F5, 0x70324C74);
+  Color get searchInk => _tone(0xFF19365D, 0xFFF1F6FF);
+  Color get searchMuted => _tone(0xFF2C4970, 0xFFD7E4F8);
+  Color get navigationInk => _tone(0xFF19365D, 0xFFF5F8FF);
+  Color navigationGlass(BuildContext context) =>
+      MoonSceneScope.needsTextBackingOf(context)
+      ? _tone(0xEBBAD1F5, 0xEB284B78)
+      : _tone(0xA893B6EF, 0x8C3D608D);
   Color get textScrim => _tone(0xC7142D4B, 0xD1142945);
   Color shellGlass(BuildContext context) =>
       MoonSceneScope.needsTextBackingOf(context) ? textScrim : glass;
   Color searchGlass(BuildContext context) =>
-      MoonSceneScope.needsTextBackingOf(context) ? textScrim : glassField;
+      MoonSceneScope.needsTextBackingOf(context)
+      ? _tone(0xEBD1E1FA, 0xE0203A5B)
+      : glassField;
   Color get panel => _tone(0x406A87B2, 0x50314768);
   Color get edge => _tone(0x66E3EEFF, 0x4FBCD1F0);
   Color get shadow => _tone(0x4D102848, 0x66070F20);
@@ -79,7 +90,8 @@ class MoonSceneScope extends InheritedWidget {
       oldWidget.needsTextBacking != needsTextBacking;
 }
 
-/// A static material: one fill, one rim and an optional shadow, without blur.
+/// Shared fill and rim. Only the two fixed chrome regions opt into frost;
+/// cards and reader content never acquire a backdrop filter through reuse.
 class MoonGlassPanel extends StatelessWidget {
   const MoonGlassPanel({
     super.key,
@@ -91,6 +103,8 @@ class MoonGlassPanel extends StatelessWidget {
     this.hovered = false,
     this.shadow = true,
     this.fill,
+    this.frosted = false,
+    this.showBorder = true,
   });
 
   final Widget child;
@@ -101,6 +115,8 @@ class MoonGlassPanel extends StatelessWidget {
   final bool hovered;
   final bool shadow;
   final Color? fill;
+  final bool frosted;
+  final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
@@ -108,10 +124,12 @@ class MoonGlassPanel extends StatelessWidget {
     final rounding = borderRadius ?? BorderRadius.circular(radius);
     final base = fill ?? (selected ? c.glassSelected : c.shellGlass(context));
     final top = Color.alphaBlend(
-      c.highlight.withValues(alpha: hovered ? .09 : .035),
+      c.highlight.withValues(
+        alpha: frosted ? (c.dark ? .06 : .16) : (hovered ? .09 : .035),
+      ),
       base,
     );
-    return DecoratedBox(
+    final surface = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: rounding,
         gradient: LinearGradient(
@@ -119,10 +137,12 @@ class MoonGlassPanel extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [top, base],
         ),
-        border: Border.all(
-          color: selected ? c.accent : c.edge,
-          width: selected ? 1.2 : .8,
-        ),
+        border: showBorder
+            ? Border.all(
+                color: selected ? c.accent : c.edge,
+                width: selected ? 1.2 : .8,
+              )
+            : null,
         boxShadow: shadow
             ? [
                 BoxShadow(
@@ -139,6 +159,15 @@ class MoonGlassPanel extends StatelessWidget {
         borderRadius: rounding,
         clipBehavior: Clip.antiAlias,
         child: Padding(padding: padding, child: child),
+      ),
+    );
+    if (!frosted) return surface;
+    // This region has its own clip; the outer window clip would filter too much.
+    return ClipRRect(
+      borderRadius: rounding,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: surface,
       ),
     );
   }

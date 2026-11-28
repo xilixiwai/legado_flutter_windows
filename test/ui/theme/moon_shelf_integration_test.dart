@@ -360,17 +360,75 @@ void main() {
       }
 
       tester.view.physicalSize = const Size(1280, 1000);
-      await save('256-default-light-1280x1000');
+      await save('257-default-light-1280x1000');
       await config(tester).setAppDarkMode(true);
-      await save('256-default-dark-1280x1000');
+      await save('257-default-dark-1280x1000');
       tester.view.physicalSize = const Size(640, 720);
       tester.platformDispatcher.textScaleFactorTestValue = 1.25;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await save('256-narrow-dark-640x720-125');
+      await save('257-narrow-dark-640x720-125');
       expect(find.byType(MoonWindowChrome), findsOneWidget);
       debugDisableShadows = true;
     });
   }
+
+  testWidgets(
+    'night presentation preserves background and bounds chrome frost',
+    (tester) async {
+      await mount(tester);
+      final background = config(tester).appBackground;
+      final reader = config(tester).globalConfig;
+      final saved = (await SharedPreferences.getInstance()).getString(
+        'app_background_preferences_v1',
+      );
+      final filters = find.byType(BackdropFilter);
+      expect(filters, findsNWidgets(2));
+      final sizes = tester
+          .renderObjectList<RenderBox>(filters)
+          .map((box) => box.size);
+      expect(sizes, contains(const Size(1280, 68)));
+      expect(sizes, contains(const Size(183, 732)));
+      expect(
+        find.descendant(of: find.byType(BookshelfPage), matching: filters),
+        findsNothing,
+        reason: 'Scrolling cards must not each filter the scene.',
+      );
+      Future<double> sceneLight() async {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(renderKey),
+        );
+        final image = (await tester.runAsync(
+          () => boundary.toImage(pixelRatio: 1),
+        ))!;
+        final pixels = (await tester.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+        ))!;
+        final offset = (100 * image.width + 1000) * 4;
+        final color = Color.fromARGB(
+          255,
+          pixels.getUint8(offset),
+          pixels.getUint8(offset + 1),
+          pixels.getUint8(offset + 2),
+        );
+        image.dispose();
+        return color.computeLuminance();
+      }
+
+      final light = await sceneLight();
+      await config(tester).setAppDarkMode(true);
+      await settle(tester);
+      expect(await sceneLight(), lessThan(light * .7));
+      expect(config(tester).appBackground, background);
+      expect(config(tester).globalConfig, same(reader));
+      expect(
+        (await SharedPreferences.getInstance()).getString(
+          'app_background_preferences_v1',
+        ),
+        saved,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('moon shelf keeps real filters, sort, list and batch actions', (
     tester,
@@ -719,6 +777,7 @@ void main() {
     await settle(tester);
     final chosen = config(tester).appBackground;
     final findings = <String, double>{};
+    double? lightScene;
     const evidence = String.fromEnvironment('MOON_UI_EVIDENCE');
 
     Future<void> inspect(
@@ -754,11 +813,21 @@ void main() {
           '$evidence/$state.png',
         ).writeAsBytesSync(encoded!.buffer.asUint8List());
       }
-      expect(
-        pixel(const Offset(1000, 100)).computeLuminance(),
-        greaterThan(.8),
-        reason: 'The scene must remain bright; no global dark overlay.',
-      );
+      final scene = pixel(const Offset(1000, 100)).computeLuminance();
+      if (!config(tester).isAppDarkMode) {
+        expect(
+          scene,
+          greaterThan(.8),
+          reason: 'Light mode keeps a bright image.',
+        );
+        lightScene = scene;
+      } else {
+        expect(
+          scene,
+          lessThan(lightScene! * .7),
+          reason: 'Night presentation changes exposure without changing dim.',
+        );
+      }
       for (final label in labels) {
         final paragraph = tester.renderObject<RenderParagraph>(label);
         final rect = tester.getRect(label);

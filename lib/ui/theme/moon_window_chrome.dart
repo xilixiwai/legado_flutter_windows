@@ -164,8 +164,12 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
                         excluding: !framed,
                         child: Offstage(
                           offstage: !framed,
-                          child: Material(
-                            color: c.shellGlass(context),
+                          child: MoonGlassPanel(
+                            radius: 0,
+                            shadow: false,
+                            showBorder: false,
+                            frosted: true,
+                            fill: c.shellGlass(context),
                             child: SizedBox(
                               key: const ValueKey('moon-window-caption'),
                               height: 68,

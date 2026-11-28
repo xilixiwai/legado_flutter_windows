@@ -1,6 +1,11 @@
 #include "native_window_theme.h"
 #include <dwmapi.h>
 
+bool UsesFullWindowClient(HWND window, bool enabled) {
+  return enabled && window && !IsZoomed(window) &&
+      (GetWindowLongPtr(window, GWL_STYLE) & WS_THICKFRAME) != 0;
+}
+
 bool NativeWindowShape::Update(HWND window, bool enabled) {
   if (!window || IsIconic(window)) return true;
   RECT bounds{};
@@ -10,8 +15,7 @@ bool NativeWindowShape::Update(HWND window, bool enabled) {
   const UINT dpi = GetDpiForWindow(window);
   // window_manager removes THICKFRAME in fullscreen. Zoomed windows should
   // fill their work area, without rounded regions clipping the taskbar edge.
-  const bool rounded = enabled && !IsZoomed(window) &&
-      (GetWindowLongPtr(window, GWL_STYLE) & WS_THICKFRAME) != 0;
+  const bool rounded = UsesFullWindowClient(window, enabled);
   if (width_ == width && height_ == height && dpi_ == dpi && rounded_ == rounded) return true;
   const int radius = MulDiv(24, dpi ? dpi : 96, 96);
   HRGN region = rounded ? CreateRoundRectRgn(0, 0, width + 1, height + 1,
@@ -47,7 +51,9 @@ NativeFrameThemeResult ApplyNativeWindowTheme(
   constexpr COLORREF kDefault = 0xffffffff;
   const COLORREF caption = system_contrast ? kDefault : colors.caption;
   const COLORREF text = system_contrast ? kDefault : colors.text;
-  const COLORREF border = system_contrast ? kDefault : colors.border;
+  constexpr COLORREF kNoBorder = 0xfffffffe;
+  const COLORREF border = system_contrast ? kDefault :
+      (colors.custom_frame ? kNoBorder : colors.border);
   const auto border_result = DwmSetWindowAttribute(window, 34, &border, sizeof(border));
   const auto caption_result = DwmSetWindowAttribute(window, 35, &caption, sizeof(caption));
   const auto text_result = DwmSetWindowAttribute(window, 36, &text, sizeof(text));

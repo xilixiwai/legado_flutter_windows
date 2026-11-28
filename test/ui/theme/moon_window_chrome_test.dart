@@ -127,6 +127,60 @@ void main() {
   );
 
   testWidgets(
+    'ordinary moon edges resize without capturing the content or system states',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 600);
+      addTearDown(tester.view.reset);
+      final profile = ValueNotifier(AppVisualProfile.moonHiddenSea);
+      addTearDown(profile.dispose);
+      await tester.pumpWidget(app(profile, GlobalKey<NavigatorState>()));
+      await tester.pumpAndSettle();
+      for (final (point, edge) in [
+        (const Offset(400, 3), 'top'),
+        (const Offset(3, 300), 'left'),
+        (const Offset(797, 300), 'right'),
+        (const Offset(400, 597), 'bottom'),
+        // Inside both the 24px round region and the corner resize target.
+        (const Offset(12, 12), 'topLeft'),
+        (const Offset(788, 12), 'topRight'),
+        (const Offset(12, 588), 'bottomLeft'),
+        (const Offset(788, 588), 'bottomRight'),
+      ]) {
+        calls.clear();
+        await tester.dragFrom(point, const Offset(24, 24));
+        await tester.pumpAndSettle();
+        final resize = calls.where((call) => call.method == 'startResizing');
+        expect(resize, hasLength(1), reason: edge);
+        expect(resize.single.arguments['resizeEdge'], edge);
+      }
+      calls.clear();
+      await tester.drag(find.byType(TextField), const Offset(60, 0));
+      await tester.pumpAndSettle();
+      expect(calls.any((call) => call.method == 'startResizing'), isFalse);
+      maximized = true;
+      await event(tester, 'maximize');
+      calls.clear();
+      await tester.dragFrom(const Offset(3, 300), const Offset(24, 0));
+      expect(calls.any((call) => call.method == 'startResizing'), isFalse);
+      fullScreen = true;
+      await event(tester, 'enter-full-screen');
+      calls.clear();
+      await tester.dragFrom(const Offset(3, 300), const Offset(24, 0));
+      expect(calls.any((call) => call.method == 'startResizing'), isFalse);
+      maximized = fullScreen = false;
+      await event(tester, 'leave-full-screen');
+      profile.value = AppVisualProfile.quietLibrary;
+      await tester.pumpAndSettle();
+      calls.clear();
+      await tester.dragFrom(const Offset(3, 300), const Offset(24, 0));
+      expect(calls.any((call) => call.method == 'startResizing'), isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'routes and text state survive fullscreen and profile changes at 640/125%',
     (tester) async {
       tester.view.physicalSize = const Size(640, 720);

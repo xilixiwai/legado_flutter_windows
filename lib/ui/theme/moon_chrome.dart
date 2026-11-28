@@ -140,14 +140,9 @@ class _MoonNavItem extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: [
                     Color.alphaBlend(
-                      Colors.white.withValues(alpha: c.dark ? .10 : .52),
+                      Colors.white.withValues(alpha: c.dark ? .10 : .03),
                       c.navigationGlass(context),
                     ),
-                    if (!c.dark)
-                      Color.alphaBlend(
-                        Colors.white.withValues(alpha: .18),
-                        c.navigationGlass(context),
-                      ),
                     c.navigationGlass(context),
                   ],
                 )
@@ -155,16 +150,10 @@ class _MoonNavItem extends StatelessWidget {
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: c.accent.withValues(alpha: c.dark ? .10 : .44),
-                    blurRadius: c.dark ? 16 : 22,
+                    color: c.accent.withValues(alpha: .10),
+                    blurRadius: 16,
                     spreadRadius: -3,
                   ),
-                  if (!c.dark)
-                    const BoxShadow(
-                      color: Color(0xA8DCEBFF),
-                      blurRadius: 9,
-                      spreadRadius: -2,
-                    ),
                 ]
               : null,
         ),
@@ -186,7 +175,14 @@ class _MoonNavItem extends StatelessWidget {
                   (states.contains(WidgetState.hovered) ||
                       states.contains(WidgetState.focused) ||
                       states.contains(WidgetState.pressed))) {
-                return c.navigationInk.withValues(alpha: .08);
+                return c
+                    .navigationInk(context)
+                    .withValues(
+                      alpha:
+                          !c.dark && !MoonSceneScope.needsTextBackingOf(context)
+                          ? .03
+                          : .08,
+                    );
               }
               return null;
             }),
@@ -201,7 +197,7 @@ class _MoonNavItem extends StatelessWidget {
                   Icon(
                     icon,
                     size: 23,
-                    color: selected ? c.navigationInk : c.muted,
+                    color: selected ? c.navigationInk(context) : c.muted,
                   ),
                   if (!compact) ...[
                     const SizedBox(width: 16),
@@ -209,7 +205,7 @@ class _MoonNavItem extends StatelessWidget {
                       child: Text(
                         label,
                         style: TextStyle(
-                          color: selected ? c.navigationInk : c.ink,
+                          color: selected ? c.navigationInk(context) : c.ink,
                           fontSize: 15,
                           fontWeight: selected
                               ? FontWeight.w600

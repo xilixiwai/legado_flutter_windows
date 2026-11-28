@@ -68,9 +68,9 @@ bool FlutterWindow::OnCreate() {
       result->Error("arguments", "Invalid frame colors");
       return;
     }
-    SetAppFrameColors({*dark, *caption, *text, *border});
     auto rounded_it = values->find(flutter::EncodableValue("rounded"));
     const bool* rounded = rounded_it == values->end() ? nullptr : std::get_if<bool>(&rounded_it->second);
+    SetAppFrameColors({*dark, *caption, *text, *border, rounded && *rounded});
     if (!SetAppWindowRounded(rounded && *rounded)) {
       result->Error("window_shape", "Unable to apply window region");
       return;
@@ -137,6 +137,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (message != WM_DESTROY && message != WM_NCDESTROY) {
     close_diagnostics::WindowMessage(hwnd, message, wparam);
+  }
+  // Hidden captions in window_manager retain a nonclient band. Moon's region
+  // and Flutter clip must share the full HWND bounds. Leave system work-area
+  // and fullscreen calculations to the existing plugin for those states.
+  if (message == WM_NCCALCSIZE && wparam && UsesAppFullWindowClient()) {
+    return 0;
   }
   // Keep shape in sync before plugins can consume a native size/style event.
   // Region updates are cached to avoid recursive WINDOWPOS/WM_SIZE work.

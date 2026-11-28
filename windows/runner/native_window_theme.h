@@ -7,6 +7,7 @@ struct NativeFrameColors {
   COLORREF caption;
   COLORREF text;
   COLORREF border;
+  bool custom_frame = false;
 };
 
 struct NativeFrameThemeResult {
@@ -19,6 +20,9 @@ struct NativeFrameThemeResult {
 // window styles, or system-wide theme settings are changed.
 NativeFrameThemeResult ApplyNativeWindowTheme(
     HWND window, const NativeFrameColors& colors);
+
+// Moon paints its ordinary frame in Flutter; zoomed/fullscreen use the plugin.
+bool UsesFullWindowClient(HWND window, bool enabled);
 
 // Per-window shape cache; SetWindowRgn itself can send more size messages.
 // Ordinary profiles and maximized/fullscreen windows retain the system region.

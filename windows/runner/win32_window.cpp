@@ -308,8 +308,19 @@ void Win32Window::SetAppFrameColors(const NativeFrameColors& colors) {
 }
 
 bool Win32Window::SetAppWindowRounded(bool enabled) {
+  const bool changed = app_window_rounded_ != enabled;
+  // Commit before SetWindowRgn/FRAMECHANGED can synchronously re-enter messages.
   app_window_rounded_ = enabled;
-  return app_window_shape_.Update(GetHandle(), enabled);
+  const bool updated = app_window_shape_.Update(GetHandle(), enabled);
+  if (changed && !SetWindowPos(GetHandle(), nullptr, 0, 0, 0, 0,
+      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)) {
+    return false;
+  }
+  return updated;
+}
+
+bool Win32Window::UsesAppFullWindowClient() const {
+  return UsesFullWindowClient(window_handle_, app_window_rounded_);
 }
 
 void Win32Window::UpdateAppWindowShape() {

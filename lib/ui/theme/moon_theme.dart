@@ -27,16 +27,22 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   Color get surface => _tone(0xFF304C70, 0xFF203550);
   // Shell glass lets the shared scene show through. Solid surface/field remain
   // separate for menus, dialogs and dense tool inputs over arbitrary images.
-  Color get glass => _tone(0x285C83BD, 0x38122340);
+  Color get glass => _tone(0x185C83BD, 0x38122340);
   Color get glassSelected => _tone(0xDF1C3555, 0xE3152946);
-  Color get glassField => _tone(0xA8BED6F5, 0x70324C74);
-  Color get searchInk => _tone(0xFF19365D, 0xFFF1F6FF);
-  Color get searchMuted => _tone(0xFF2C4970, 0xFFD7E4F8);
-  Color get navigationInk => _tone(0xFF19365D, 0xFFF5F8FF);
+  Color get glassField => _tone(0x665F81B6, 0x70324C74);
+  Color searchInk(BuildContext context) =>
+      !dark && MoonSceneScope.needsTextBackingOf(context)
+      ? const Color(0xFF19365D)
+      : const Color(0xFFF5F8FF);
+  Color searchMuted(BuildContext context) =>
+      !dark && MoonSceneScope.needsTextBackingOf(context)
+      ? const Color(0xFF2C4970)
+      : const Color(0xFFE4ECFA);
+  Color navigationInk(BuildContext context) => searchInk(context);
   Color navigationGlass(BuildContext context) =>
       MoonSceneScope.needsTextBackingOf(context)
       ? _tone(0xEBBAD1F5, 0xEB284B78)
-      : _tone(0xA893B6EF, 0x8C3D608D);
+      : _tone(0x803D5F93, 0x8C3D608D);
   Color get textScrim => _tone(0xC7142D4B, 0xD1142945);
   Color shellGlass(BuildContext context) =>
       MoonSceneScope.needsTextBackingOf(context) ? textScrim : glass;
@@ -125,7 +131,7 @@ class MoonGlassPanel extends StatelessWidget {
     final base = fill ?? (selected ? c.glassSelected : c.shellGlass(context));
     final top = Color.alphaBlend(
       c.highlight.withValues(
-        alpha: frosted ? (c.dark ? .06 : .16) : (hovered ? .09 : .035),
+        alpha: frosted ? (c.dark ? .06 : .035) : (hovered ? .09 : .035),
       ),
       base,
     );
@@ -166,7 +172,10 @@ class MoonGlassPanel extends StatelessWidget {
     return ClipRRect(
       borderRadius: rounding,
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ui.ImageFilter.blur(
+          sigmaX: c.dark ? 12 : 4,
+          sigmaY: c.dark ? 12 : 4,
+        ),
         child: surface,
       ),
     );

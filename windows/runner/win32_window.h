@@ -53,6 +53,7 @@ class Win32Window {
   void SetAppFrameColors(const NativeFrameColors& colors);
   bool SetAppWindowRounded(bool enabled);
   void UpdateAppWindowShape();
+  bool UsesAppFullWindowClient() const;
 
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);

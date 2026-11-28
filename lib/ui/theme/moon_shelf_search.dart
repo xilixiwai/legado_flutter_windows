@@ -30,6 +30,7 @@ class MoonShelfSearchScope extends InheritedWidget {
   });
 
   final MoonShelfSearchState search;
+  // Ownership is independent of whether a pushed route hides the caption field.
   final bool inCaption;
 
   static MoonShelfSearchScope? maybeOf(BuildContext context) =>
@@ -77,11 +78,11 @@ class MoonShelfSearch extends StatelessWidget {
           child: TextField(
             controller: search.controller,
             focusNode: search.focus,
-            style: TextStyle(color: c.searchInk),
-            cursorColor: c.searchInk,
+            style: TextStyle(color: c.searchInk(context)),
+            cursorColor: c.searchInk(context),
             decoration: InputDecoration(
               hintText: '搜索书名或作者…',
-              hintStyle: TextStyle(color: c.searchMuted),
+              hintStyle: TextStyle(color: c.searchMuted(context)),
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
@@ -93,12 +94,20 @@ class MoonShelfSearch extends StatelessWidget {
                 horizontal: 14,
                 vertical: 10,
               ),
-              prefixIcon: Icon(AppIcons.search, size: 21, color: c.searchMuted),
+              prefixIcon: Icon(
+                AppIcons.search,
+                size: 21,
+                color: c.searchMuted(context),
+              ),
               suffixIcon: value.text.isEmpty
                   ? null
                   : IconButton(
                       tooltip: '清空搜索',
-                      icon: Icon(AppIcons.close, size: 18, color: c.searchInk),
+                      icon: Icon(
+                        AppIcons.close,
+                        size: 18,
+                        color: c.searchInk(context),
+                      ),
                       onPressed: clear,
                     ),
             ),

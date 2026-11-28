@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/dao/book_dao.dart';
+import 'package:legado_windows/data/dao/reading_session_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart'
     hide Book, BookGroup;
 import 'package:legado_windows/data/entities/book.dart';
@@ -18,13 +19,19 @@ import 'package:legado_windows/model/temp_progress_manager.dart';
 import 'package:legado_windows/providers/bookshelf_provider.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
 import 'package:legado_windows/providers/read_config_provider.dart';
+import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/bookshelf/bookshelf_page.dart';
 import 'package:legado_windows/ui/bookshelf/moon_book_card.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_chrome.dart';
 import 'package:legado_windows/ui/theme/moon_window_chrome.dart';
+import 'package:legado_windows/ui/theme/app_background.dart';
+import 'package:legado_windows/ui/theme/app_background_config.dart';
+import 'package:legado_windows/ui/reader/read_page.dart';
+import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/ui/reader/reading_stats_page.dart';
 import 'package:legado_windows/ui/settings/app_background_settings.dart';
+import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -131,13 +138,17 @@ void main() {
         widget is TextField && widget.decoration?.hintText == '搜索书名或作者…',
   );
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<void> mount(WidgetTester tester, {bool reader = false}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 800);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: privacy,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: privacy),
+          if (reader)
+            ChangeNotifierProvider(create: (_) => TtsProvider(database)),
+        ],
         child: RepaintBoundary(
           key: renderKey,
           child: AppDataScope(database: database, tempProgress: tempProgress),
@@ -165,6 +176,251 @@ void main() {
 
   void closeOverlay(WidgetTester tester) {
     Navigator.of(tester.element(find.byType(MainPage))).pop();
+  }
+
+  testWidgets('light background preserves the source scene without a wash', (
+    tester,
+  ) async {
+    final directory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('moon-scene-'),
+    ))!;
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() => directory.delete(recursive: true));
+    });
+    const source = Color(0xFF375E9B);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(source, BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = (await tester.runAsync(() => picture.toImage(16, 16)))!;
+    final png = (await tester.runAsync(
+      () => image.toByteData(format: ui.ImageByteFormat.png),
+    ))!;
+    final file = File('${directory.path}/source.png');
+    await tester.runAsync(() => file.writeAsBytes(png.buffer.asUint8List()));
+    image.dispose();
+    picture.dispose();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(128, 128);
+    addTearDown(tester.view.reset);
+    const key = ValueKey('source-scene-render');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+        home: RepaintBoundary(
+          key: key,
+          child: AppBackgroundImage(
+            catalog: AppBackgroundCatalog.fallback,
+            config: AppBackgroundConfig(userImagePath: file.path, dim: 0),
+          ),
+        ),
+      ),
+    );
+    for (var attempt = 0; attempt < 100; attempt++) {
+      final decoded = tester.widgetList<RawImage>(find.byType(RawImage));
+      if (decoded.any((widget) => widget.image?.width == 16)) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(key),
+    );
+    final rendered = (await tester.runAsync(
+      () => boundary.toImage(pixelRatio: 1),
+    ))!;
+    final pixels = (await tester.runAsync(
+      () => rendered.toByteData(format: ui.ImageByteFormat.rawRgba),
+    ))!;
+    for (final y in [16, 64, 112]) {
+      final offset = (y * rendered.width + 64) * 4;
+      for (final (channel, expected) in [(0, 0x37), (1, 0x5E), (2, 0x9B)]) {
+        expect(
+          pixels.getUint8(offset + channel),
+          closeTo(expected, 1),
+          reason: 'Light mode must retain source colors at top and bottom.',
+        );
+      }
+    }
+    rendered.dispose();
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final leaveFullscreen in [false, true]) {
+    testWidgets(
+      'real reader return keeps shelf chrome stable fullscreen=$leaveFullscreen',
+      (tester) async {
+        final directory = (await tester.runAsync(
+          () => Directory.systemTemp.createTemp('moon-reader-return-'),
+        ))!;
+        final originalRoot = PathUtils.projectRoot;
+        final originalPrivate = PathUtils.isUsingPrivateStorage;
+        PathUtils.init(projectRoot: directory.path);
+        PathUtils.usePrivateStorage(false);
+        tempProgress.resetForTesting();
+        tempProgress = TempProgressManager.forTesting(
+          '${directory.path}/progress.json',
+        );
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        var fullscreen = false;
+        messenger.setMockMethodCallHandler(
+          const MethodChannel('flutter_tts'),
+          (call) async =>
+              call.method == 'getLanguages' || call.method == 'getVoices'
+              ? <dynamic>[]
+              : 1,
+        );
+        messenger.setMockMethodCallHandler(
+          const MethodChannel('window_manager'),
+          (call) async {
+            switch (call.method) {
+              case 'isFullScreen':
+                return fullscreen;
+              case 'isMaximized':
+                return false;
+              case 'setFullScreen':
+                fullscreen = call.arguments['isFullScreen'] as bool;
+                // Native resize arrives after the async dispose restoration,
+                // including when the plugin omits its fullscreen event.
+                final size = Size(1280, fullscreen ? 801 : 800);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  tester.view.physicalSize = size;
+                });
+            }
+            return null;
+          },
+        );
+        addTearDown(() async {
+          await tester.runAsync(
+            () => ReadingSessionDao.waitForPendingWrites(database),
+          );
+          messenger.setMockMethodCallHandler(
+            const MethodChannel('flutter_tts'),
+            null,
+          );
+          messenger.setMockMethodCallHandler(
+            const MethodChannel('window_manager'),
+            null,
+          );
+          PathUtils.init(projectRoot: originalRoot);
+          PathUtils.usePrivateStorage(originalPrivate);
+          await tester.runAsync(() => directory.delete(recursive: true));
+        });
+        final file = File('${directory.path}/sample.txt');
+        await tester.runAsync(
+          () => file.writeAsString(
+            List.generate(
+              12,
+              (i) => '第${i + 1}章 返回验证\n\n${'这是用于正文返回回归的合成内容。\n' * 30}',
+            ).join('\n'),
+          ),
+        );
+        await tester.runAsync(
+          () => BookDao(database).insertOrUpdateEntities([
+            Book(
+              bookUrl: file.path,
+              tocUrl: file.path,
+              origin: 'loc_book',
+              name: '书籍 本地返回验证',
+              author: '作者 返回验证',
+              durChapterTime: 2000,
+            ),
+          ]),
+        );
+        await mount(tester, reader: true);
+        await tester.enterText(shelfSearch(), '书籍');
+        await settle(tester);
+        final controller = tester.widget<TextField>(shelfSearch()).controller!;
+        final focus = tester.widget<TextField>(shelfSearch()).focusNode!;
+        final searchRect = tester.getRect(shelfSearch());
+        final scroll = tester
+            .widget<CustomScrollView>(
+              find.byKey(const ValueKey('moon-shelf-scroll')),
+            )
+            .controller!;
+        scroll.jumpTo(220);
+        await tester.pump();
+        final card = find.byWidgetPredicate(
+          (widget) =>
+              widget is MoonBookCard && widget.book.bookUrl == file.path,
+        );
+        await tester.ensureVisible(card);
+        await tester.pump();
+        final scrollOffset = scroll.offset;
+        await tester.tap(card);
+        for (
+          var attempt = 0;
+          attempt < 400 && find.byType(ReadView).evaluate().isEmpty;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        expect(find.byType(ReadPage), findsOneWidget);
+        expect(
+          find.byType(ReadView),
+          findsOneWidget,
+          reason: 'Production local loading and pagination must finish.',
+        );
+        Finder pageSearch() => find.descendant(
+          of: find.byType(BookshelfPage, skipOffstage: false),
+          matching: find.byType(TextField, skipOffstage: false),
+          skipOffstage: false,
+        );
+        expect(
+          pageSearch(),
+          findsNothing,
+          reason: 'A pushed reader must not insert a second shelf search row.',
+        );
+        expect(focus.hasFocus, isFalse);
+        if (leaveFullscreen) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+          await settle(tester);
+          expect(fullscreen, isTrue);
+          expect(
+            find.byKey(const ValueKey('moon-window-caption')),
+            findsNothing,
+          );
+          // A route-level return exercises dispose restoring the fullscreen session.
+          Navigator.of(tester.element(find.byType(ReadPage))).pop();
+        } else {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        }
+        for (var frame = 0; frame < 12; frame++) {
+          await tester.pump(const Duration(milliseconds: 35));
+          expect(
+            pageSearch(),
+            findsNothing,
+            reason: 'No temporary page search during either pop transition.',
+          );
+          final fields = shelfSearch().evaluate();
+          expect(fields.length, lessThanOrEqualTo(1));
+        }
+        await settle(tester);
+        expect(fullscreen, isFalse);
+        expect(find.byType(ReadPage), findsNothing);
+        expect(pageSearch(), findsNothing);
+        expect(shelfSearch(), findsOneWidget);
+        expect(tester.getRect(shelfSearch()), searchRect);
+        expect(
+          tester.widget<TextField>(shelfSearch()).controller,
+          same(controller),
+        );
+        expect(controller.text, '书籍');
+        expect(shelf(tester).searchKeyword, '书籍');
+        expect(scroll.offset, scrollOffset);
+        expect(
+          focus.hasFocus,
+          isFalse,
+          reason: 'Returning should not steal focus into the caption.',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets(
@@ -336,6 +592,59 @@ void main() {
     },
   );
 
+  testWidgets('default scene keeps selected navigation readable with shadows', (
+    tester,
+  ) async {
+    await mount(tester);
+    tester.view.physicalSize = const Size(1280, 1000);
+    debugDisableShadows = false;
+    addTearDown(() => debugDisableShadows = true);
+    final navigation = find.text('书架').first;
+    Future<void> inspect(String state) async {
+      await settle(tester);
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(renderKey),
+      );
+      final image = (await tester.runAsync(
+        () => boundary.toImage(pixelRatio: 1),
+      ))!;
+      final pixels = (await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      ))!;
+      final rect = tester.getRect(navigation);
+      final point = rect.centerLeft - const Offset(2, 0);
+      final offset = (point.dy.floor() * image.width + point.dx.floor()) * 4;
+      final background = Color.fromARGB(
+        255,
+        pixels.getUint8(offset),
+        pixels.getUint8(offset + 1),
+        pixels.getUint8(offset + 2),
+      ).computeLuminance();
+      final paragraph = tester.renderObject<RenderParagraph>(navigation);
+      final foreground = paragraph.text.style!.color!.computeLuminance();
+      image.dispose();
+      expect(
+        (foreground + .05) / (background + .05),
+        greaterThanOrEqualTo(4.5),
+        reason: 'Default blue glass selected navigation: $state',
+      );
+    }
+
+    await inspect('rest');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(1, 1));
+    await mouse.moveTo(tester.getCenter(navigation));
+    await inspect('hover');
+    final focus = Focus.of(tester.element(navigation));
+    focus.requestFocus();
+    await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+    await inspect('focus');
+    focus.unfocus();
+    await mouse.removePointer();
+    debugDisableShadows = true;
+    expect(tester.takeException(), isNull);
+  });
+
   if (visualOutput.isNotEmpty) {
     testWidgets('render current real-font shell samples', (tester) async {
       await mount(tester);
@@ -360,13 +669,14 @@ void main() {
       }
 
       tester.view.physicalSize = const Size(1280, 1000);
-      await save('257-default-light-1280x1000');
+      await save('258-default-light-1280x1000');
       await config(tester).setAppDarkMode(true);
-      await save('257-default-dark-1280x1000');
+      await save('258-default-dark-1280x1000');
+      await config(tester).setAppDarkMode(false);
       tester.view.physicalSize = const Size(640, 720);
       tester.platformDispatcher.textScaleFactorTestValue = 1.25;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await save('257-narrow-dark-640x720-125');
+      await save('258-narrow-light-640x720-125');
       expect(find.byType(MoonWindowChrome), findsOneWidget);
       debugDisableShadows = true;
     });

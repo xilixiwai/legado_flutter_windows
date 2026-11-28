@@ -37,6 +37,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
     with WidgetsBindingObserver, WindowListener {
   bool _maximized = false;
   bool _fullScreen = false;
+  bool _keepCaptionSearchInFullScreen = false;
   final _minimizeFocus = FocusNode(debugLabel: 'moon-window-minimize');
   final _maximizeFocus = FocusNode(debugLabel: 'moon-window-maximize');
   final _closeFocus = FocusNode(debugLabel: 'moon-window-close');
@@ -68,7 +69,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
       if (mounted && (_maximized != values[0] || _fullScreen != values[1])) {
         setState(() {
           _maximized = values[0];
-          _fullScreen = values[1];
+          _recordFullScreen(values[1]);
         });
       }
     } on MissingPluginException {
@@ -94,10 +95,22 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
   void onWindowRestore() => unawaited(_refreshWindowState());
 
   @override
-  void onWindowEnterFullScreen() => setState(() => _fullScreen = true);
+  void onWindowEnterFullScreen() => setState(() => _recordFullScreen(true));
 
   @override
-  void onWindowLeaveFullScreen() => setState(() => _fullScreen = false);
+  void onWindowLeaveFullScreen() => setState(() => _recordFullScreen(false));
+
+  void _recordFullScreen(bool value) {
+    if (value && !_fullScreen) {
+      // A covered reader owns its fullscreen session. Keep the hidden shelf's
+      // search in the caption until dispose has actually restored the window;
+      // popping the route must not insert an intermediate page search row.
+      _keepCaptionSearchInFullScreen = !widget.showShelfSearch;
+    } else if (!value) {
+      _keepCaptionSearchInFullScreen = false;
+    }
+    _fullScreen = value;
+  }
 
   Future<void> _perform(Future<void> Function() action) async {
     try {
@@ -134,8 +147,11 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
     final framed = enabled && !_fullScreen;
     final rounded = framed && !_maximized;
     final radius = BorderRadius.circular(rounded ? 24 : 0);
-    final inCaption =
-        framed && widget.showShelfSearch && widget.shelfSearch != null;
+    final ownsSearch =
+        enabled &&
+        (!_fullScreen || _keepCaptionSearchInFullScreen) &&
+        widget.shelfSearch != null;
+    final inCaption = framed && ownsSearch && widget.showShelfSearch;
     final content = LayoutBuilder(
       builder: (context, constraints) {
         // This caption is above the Navigator's own Overlay. Supply one for
@@ -311,6 +327,31 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
       },
     );
     final search = widget.shelfSearch;
+    // Keep wrappers mounted when window state changes so the Navigator survives.
+    // Only narrow outer edges accept resize gestures, never the reading area.
+    final resizable = DragToResizeArea(
+      resizeEdgeSize: 6,
+      enableResizeEdges: rounded
+          ? const [
+              ResizeEdge.top,
+              ResizeEdge.left,
+              ResizeEdge.right,
+              ResizeEdge.bottom,
+            ]
+          : const [],
+      child: DragToResizeArea(
+        resizeEdgeSize: 16,
+        enableResizeEdges: rounded
+            ? const [
+                ResizeEdge.topLeft,
+                ResizeEdge.topRight,
+                ResizeEdge.bottomLeft,
+                ResizeEdge.bottomRight,
+              ]
+            : const [],
+        child: content,
+      ),
+    );
     final caption = CallbackShortcuts(
       bindings: inCaption
           ? {
@@ -323,13 +364,13 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
                   search?.onEscape?.call(),
             }
           : const {},
-      child: content,
+      child: resizable,
     );
     return search == null
         ? caption
         : MoonShelfSearchScope(
             search: search,
-            inCaption: inCaption,
+            inCaption: ownsSearch,
             child: caption,
           );
   }

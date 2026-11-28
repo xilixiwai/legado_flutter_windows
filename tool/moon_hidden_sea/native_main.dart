@@ -75,6 +75,7 @@ Future<void> _verify(
       : 'save';
   final watch = Stopwatch()..start();
   final checks = <String>[];
+  final timeline = <Map<String, Object>>[];
   // Small release-mode sample during this existing bounded window check. This
   // is diagnostic evidence, not a benchmark or proof of desktop input quality.
   final frames = <FrameTiming>[];
@@ -99,6 +100,11 @@ Future<void> _verify(
       await Future<void>.delayed(const Duration(milliseconds: 50));
       if (await condition()) {
         checks.add(label);
+        timeline.add({'check': label, 'at': DateTime.now().toIso8601String()});
+        // Let the bounded external geometry probe observe stable native states.
+        if (windowChecks) {
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+        }
         return;
       }
     }
@@ -206,6 +212,39 @@ Future<void> _verify(
         () async => captionButton('关闭窗口').focusNode!.canRequestFocus,
         'leave-fullscreen-restores-caption-focus',
       );
+      await windowManager.maximize();
+      await waitFor(windowManager.isMaximized, 'maximize-before-fullscreen');
+      await windowManager.setFullScreen(true);
+      await waitFor(windowManager.isFullScreen, 'maximized-fullscreen');
+      await windowManager.setFullScreen(false);
+      await waitFor(
+        () async =>
+            !await windowManager.isFullScreen() &&
+            await windowManager.isMaximized(),
+        'leave-fullscreen-restores-maximized',
+      );
+      await windowManager.unmaximize();
+      await waitFor(
+        () async => !await windowManager.isMaximized(),
+        'restore-ordinary',
+      );
+      final appearanceBefore = provider.isAppDarkMode;
+      await provider.setAppDarkMode(!appearanceBefore);
+      await waitFor(
+        () async => captionButton('关闭窗口').focusNode!.canRequestFocus,
+        'moon-other-appearance',
+      );
+      await provider.setAppDarkMode(appearanceBefore);
+      await provider.setAppVisualProfile(AppVisualProfile.quietLibrary);
+      await waitFor(
+        () async => !captionButton('关闭窗口').focusNode!.canRequestFocus,
+        'old-profile',
+      );
+      await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+      await waitFor(
+        () async => captionButton('关闭窗口').focusNode!.canRequestFocus,
+        'moon-profile-restored',
+      );
     }
     await File('${output.path}/$mode.json').writeAsString(
       jsonEncode({
@@ -217,6 +256,7 @@ Future<void> _verify(
         'currentRss': ProcessInfo.currentRss,
         'desktopInputVerified': false,
         if (windowChecks) 'nativeWindowChecks': checks,
+        if (windowChecks) 'nativeWindowTimeline': timeline,
         if (windowChecks)
           'frameSample': {
             'scope':

@@ -134,14 +134,13 @@ class AppBackgroundImage extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             image,
-            // A stable cool wash integrates bright areas without real-time blur.
-            const ColoredBox(color: Color(0x14203761)),
+            if (moon?.dark ?? false) const ColoredBox(color: Color(0x14203761)),
             if (config.dim != 0)
               ColoredBox(
                 color: (config.dim > 0 ? Colors.black : Colors.white)
                     .withValues(alpha: config.dim.abs().clamp(0.0, .7)),
               ),
-            if (moon != null)
+            if (moon?.dark ?? false)
               // Appearance follows the user's own image/dim adjustment without
               // rewriting preferences. The settings preview shares this layer.
               DecoratedBox(
@@ -149,9 +148,7 @@ class AppBackgroundImage extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: moon.dark
-                        ? const [Color(0x5006112B), Color(0x730B1832)]
-                        : const [Color(0x08C8DFFF), Color(0x4DCEDDF8)],
+                    colors: const [Color(0x5006112B), Color(0x730B1832)],
                   ),
                 ),
               ),

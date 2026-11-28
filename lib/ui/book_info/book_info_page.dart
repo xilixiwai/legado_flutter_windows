@@ -33,6 +33,7 @@ import '../reader/video_player_page.dart';
 import '../search/search_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../theme/business_visual.dart';
 import '../widgets/source_decoded_image.dart';
 import 'chapter_list_page.dart';
 
@@ -44,7 +45,7 @@ class BookInfoPage extends StatelessWidget {
   const BookInfoPage({super.key, this.searchBook, this.source, this.bookUrl});
 
   @override
-  Widget build(BuildContext context) => OpticalBusinessPage(
+  Widget build(BuildContext context) => BusinessVisual.page(
     backdrop: true,
     child: _BookInfoBody(
       searchBook: searchBook,
@@ -599,34 +600,42 @@ class _BookInfoPageState extends State<_BookInfoBody> {
       body: Consumer<BookDetailProvider>(
         builder: (context, provider, child) {
           if (provider.isLoading && provider.book == null) {
-            return const Center(child: CircularProgressIndicator());
+            return Center(
+              child: BusinessVisual.panel(
+                child: const CircularProgressIndicator(),
+              ),
+            );
           }
 
           if (provider.errorMessage != null && provider.book == null) {
             return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    AppIcons.warning,
-                    size: 64,
-                    color: OpticalBusiness.danger(context, Colors.red),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(TextSanitizer.displayText(provider.errorMessage)),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: _loadBookInfo,
-                    child: const Text('重试'),
-                  ),
-                ],
+              child: BusinessVisual.panel(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      AppIcons.warning,
+                      size: 64,
+                      color: BusinessVisual.danger(context, Colors.red),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(TextSanitizer.displayText(provider.errorMessage)),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: _loadBookInfo,
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
               ),
             );
           }
 
           final book = provider.book;
           if (book == null) {
-            return const Center(child: Text('无法加载书籍信息'));
+            return Center(
+              child: BusinessVisual.panel(child: const Text('无法加载书籍信息')),
+            );
           }
 
           return _buildBookInfo(book, provider);
@@ -831,11 +840,12 @@ class _BookInfoPageState extends State<_BookInfoBody> {
     return Container(
       color: OpticalBusiness.active(context)
           ? Colors.transparent
-          : colorScheme.surfaceContainerHighest,
+          : (BusinessVisual.moon(context)?.fallback ??
+                colorScheme.surfaceContainerHighest),
       child: Icon(
         AppIcons.book,
         size: 80,
-        color: OpticalBusiness.muted(context, colorScheme.onSurfaceVariant),
+        color: BusinessVisual.muted(context, colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -843,69 +853,72 @@ class _BookInfoPageState extends State<_BookInfoBody> {
   Widget _buildBookDetails(Book book, AppLayoutTokens layout) {
     return Padding(
       padding: EdgeInsets.all(layout.pagePadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: layout.bookGridGap,
-            runSpacing: layout.bookGridGap,
-            children: [
-              if (TextSanitizer.hasDisplayText(book.kind))
+      child: BusinessVisual.panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: layout.bookGridGap,
+              runSpacing: layout.bookGridGap,
+              children: [
+                if (TextSanitizer.hasDisplayText(book.kind))
+                  _buildChip(
+                    TextSanitizer.displayText(book.kind),
+                    AppIcons.category,
+                  ),
+                if (!(_isLocalBook(book) &&
+                        _localBookStats?.bookUrl == book.bookUrl &&
+                        _localBookStats!.exists &&
+                        _localBookStats!.estimatedWordCount != null) &&
+                    TextSanitizer.hasDisplayText(book.wordCount))
+                  _buildChip(
+                    TextSanitizer.displayText(book.wordCount),
+                    AppIcons.wordCount,
+                  ),
+                if (_isLocalBook(book) &&
+                    _localBookStats?.bookUrl == book.bookUrl &&
+                    _localBookStats!.exists &&
+                    _localBookStats!.fileSizeBytes != null)
+                  _buildChip(
+                    _formatFileSize(_localBookStats!.fileSizeBytes!),
+                    AppIcons.storage,
+                  ),
+                if (_isLocalBook(book) &&
+                    _localBookStats?.bookUrl == book.bookUrl &&
+                    _localBookStats!.exists &&
+                    _localBookStats!.estimatedWordCount != null)
+                  _buildChip(
+                    '${_localBookStats!.wordCountIsAccurate ? '' : '约'}${_formatWordCount(_localBookStats!.estimatedWordCount!)}',
+                    AppIcons.calculation,
+                  ),
                 _buildChip(
-                  TextSanitizer.displayText(book.kind),
-                  AppIcons.category,
+                  TextSanitizer.displayText(book.originName),
+                  AppIcons.sources,
                 ),
-              if (!(_isLocalBook(book) &&
-                      _localBookStats?.bookUrl == book.bookUrl &&
-                      _localBookStats!.exists &&
-                      _localBookStats!.estimatedWordCount != null) &&
-                  TextSanitizer.hasDisplayText(book.wordCount))
-                _buildChip(
-                  TextSanitizer.displayText(book.wordCount),
-                  AppIcons.wordCount,
-                ),
-              if (_isLocalBook(book) &&
-                  _localBookStats?.bookUrl == book.bookUrl &&
-                  _localBookStats!.exists &&
-                  _localBookStats!.fileSizeBytes != null)
-                _buildChip(
-                  _formatFileSize(_localBookStats!.fileSizeBytes!),
-                  AppIcons.storage,
-                ),
-              if (_isLocalBook(book) &&
-                  _localBookStats?.bookUrl == book.bookUrl &&
-                  _localBookStats!.exists &&
-                  _localBookStats!.estimatedWordCount != null)
-                _buildChip(
-                  '${_localBookStats!.wordCountIsAccurate ? '' : '约'}${_formatWordCount(_localBookStats!.estimatedWordCount!)}',
-                  AppIcons.calculation,
-                ),
-              _buildChip(
-                TextSanitizer.displayText(book.originName),
-                AppIcons.sources,
-              ),
-            ],
-          ),
-          SizedBox(height: layout.dense ? 12 : 16),
-          _buildLocalBookStatsSection(book),
-          if (book.latestChapterTitle != null &&
-              book.latestChapterTitle!.isNotEmpty)
-            ListTile(
-              leading: const Icon(AppIcons.latest),
-              title: const Text('最新章节'),
-              subtitle: Text(
-                TextSanitizer.displayText(book.latestChapterTitle),
-              ),
-              dense: true,
+              ],
             ),
-          if (book.durChapterTitle != null && book.durChapterTitle!.isNotEmpty)
-            ListTile(
-              leading: const Icon(AppIcons.bookmark),
-              title: const Text('阅读进度'),
-              subtitle: Text(TextSanitizer.displayText(book.durChapterTitle)),
-              dense: true,
-            ),
-        ],
+            SizedBox(height: layout.dense ? 12 : 16),
+            _buildLocalBookStatsSection(book),
+            if (book.latestChapterTitle != null &&
+                book.latestChapterTitle!.isNotEmpty)
+              ListTile(
+                leading: const Icon(AppIcons.latest),
+                title: const Text('最新章节'),
+                subtitle: Text(
+                  TextSanitizer.displayText(book.latestChapterTitle),
+                ),
+                dense: true,
+              ),
+            if (book.durChapterTitle != null &&
+                book.durChapterTitle!.isNotEmpty)
+              ListTile(
+                leading: const Icon(AppIcons.bookmark),
+                title: const Text('阅读进度'),
+                subtitle: Text(TextSanitizer.displayText(book.durChapterTitle)),
+                dense: true,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -966,12 +979,12 @@ class _BookInfoPageState extends State<_BookInfoBody> {
     return Chip(
       avatar: Icon(icon, size: 18),
       label: Text(label),
-      backgroundColor: OpticalBusiness.wash(
+      backgroundColor: BusinessVisual.wash(
         context,
         colorScheme.secondaryContainer,
       ),
       side: BorderSide(
-        color: OpticalBusiness.edge(context, colorScheme.outlineVariant),
+        color: BusinessVisual.edge(context, colorScheme.outlineVariant),
       ),
     );
   }
@@ -1205,16 +1218,18 @@ class _BookInfoPageState extends State<_BookInfoBody> {
 
     return Padding(
       padding: EdgeInsets.all(layout.pagePadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            '书籍简介',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(intro, style: const TextStyle(fontSize: 14, height: 1.5)),
-        ],
+      child: BusinessVisual.panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '书籍简介',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(intro, style: const TextStyle(fontSize: 14, height: 1.5)),
+          ],
+        ),
       ),
     );
   }
@@ -1226,7 +1241,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
   ) {
     return Padding(
       padding: EdgeInsets.all(layout.pagePadding),
-      child: OpticalBusinessCard(
+      child: BusinessVisual.card(
         child: Padding(
           padding: EdgeInsets.all(layout.dense ? 12 : AppSpacing.lg),
           child: Column(

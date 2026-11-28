@@ -5,6 +5,8 @@ import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/providers/book_source_provider.dart';
 import 'package:legado_windows/providers/search_provider.dart';
 import 'package:legado_windows/ui/search/search_page.dart';
+import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -48,6 +50,59 @@ void main() {
     await tester.pump();
     parentSearchProvider.dispose();
     bookSourceProvider.dispose();
+    await database.close();
+  });
+
+  testWidgets('Moon bright scene backs an empty discovery source state', (
+    tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final bookSourceProvider = BookSourceProvider(database);
+    final searchProvider = SearchProvider(database);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: database),
+          ChangeNotifierProvider<BookSourceProvider>.value(
+            value: bookSourceProvider,
+          ),
+          ChangeNotifierProvider<SearchProvider>.value(value: searchProvider),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+          home: MoonSceneScope(
+            needsTextBacking: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Colors.white),
+                const SearchPage(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(find.text('暂无发现内容'), findsOneWidget);
+    final panels = tester.widgetList<MoonGlassPanel>(
+      find.byType(MoonGlassPanel),
+    );
+    expect(
+      panels.any(
+        (panel) => panel.fill == MoonThemeTokens(dark: false).textScrim,
+      ),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    bookSourceProvider.dispose();
+    searchProvider.dispose();
     await database.close();
   });
 }

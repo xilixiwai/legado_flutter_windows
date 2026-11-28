@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/dao/book_source_dao.dart';
@@ -12,6 +12,7 @@ import '../../utils/logger.dart';
 import '../../utils/source_variable_utils.dart';
 import '../../utils/text_sanitizer.dart';
 import '../book_info/book_info_page.dart';
+import '../theme/moon_theme.dart';
 import '../widgets/source_decoded_image.dart';
 
 class ExplorePage extends StatefulWidget {
@@ -121,8 +122,13 @@ class _ExplorePageState extends State<ExplorePage> {
 
   @override
   Widget build(BuildContext context) {
+    final moon = MoonThemeTokens.maybeOf(context);
+    final needsTextBacking =
+        moon != null && MoonSceneScope.needsTextBackingOf(context);
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: needsTextBacking ? moon.textScrim : null,
+        foregroundColor: needsTextBacking ? moon.ink : null,
         title: Text(
           TextSanitizer.displayText(
             widget.title ?? _activeSource.bookSourceName,
@@ -149,37 +155,53 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Widget _buildBody() {
     if (_isLoading && _books.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('加载中...'),
-          ],
+      return Center(
+        child: BusinessVisual.panel(
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('加载中...'),
+            ],
+          ),
         ),
       );
     }
 
     if (_hasError && _books.isEmpty) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.error_outline, size: 64, color: OpticalBusiness.muted(context, Colors.grey)),
-            const SizedBox(height: 16),
-            Text('加载失败', style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!))),
-            const SizedBox(height: 8),
-            Text(
-              TextSanitizer.displayText(_errorMsg),
-              style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 12),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: _retryFailedPage,
-              child: const Text('重试'),
-            ),
-          ],
+        child: BusinessVisual.panel(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 64,
+                color: BusinessVisual.muted(context, Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '加载失败',
+                style: TextStyle(
+                  color: BusinessVisual.muted(context, Colors.grey[600]!),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                TextSanitizer.displayText(_errorMsg),
+                style: TextStyle(
+                  color: BusinessVisual.muted(context, Colors.grey[500]!),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _retryFailedPage,
+                child: const Text('重试'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -197,34 +219,55 @@ class _ExplorePageState extends State<ExplorePage> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.explore_off, size: 64, color: OpticalBusiness.muted(context, Colors.grey)),
-              const SizedBox(height: 16),
-              Text(
-                '暂无发现内容',
-                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!), fontSize: 16),
-              ),
-              if (missingItems.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  '书源缺少以下配置：',
-                  style: TextStyle(color: OpticalBusiness.warning(context, Colors.orange[700]!), fontSize: 13),
+          child: BusinessVisual.panel(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.explore_off,
+                  size: 64,
+                  color: BusinessVisual.muted(context, Colors.grey),
                 ),
-                const SizedBox(height: 4),
-                for (final item in missingItems)
-                  Text(
-                    '• $item',
-                    style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 12),
+                const SizedBox(height: 16),
+                Text(
+                  '暂无发现内容',
+                  style: TextStyle(
+                    color: BusinessVisual.muted(context, Colors.grey[600]!),
+                    fontSize: 16,
                   ),
-                const SizedBox(height: 8),
-                Text(
-                  '请编辑书源补充发现URL和发现规则',
-                  style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[400]!), fontSize: 11),
                 ),
+                if (missingItems.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '书源缺少以下配置：',
+                    style: TextStyle(
+                      color: BusinessVisual.warning(
+                        context,
+                        Colors.orange[700]!,
+                      ),
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final item in missingItems)
+                    Text(
+                      '• $item',
+                      style: TextStyle(
+                        color: BusinessVisual.muted(context, Colors.grey[500]!),
+                        fontSize: 12,
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '请编辑书源补充发现URL和发现规则',
+                    style: TextStyle(
+                      color: BusinessVisual.muted(context, Colors.grey[400]!),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       );
@@ -293,7 +336,7 @@ class _ExplorePageState extends State<ExplorePage> {
       book.latestChapterTitle,
     );
 
-    return OpticalBusinessCard(
+    return BusinessVisual.card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: ListTile(
         leading: _buildCover(book),
@@ -309,17 +352,26 @@ class _ExplorePageState extends State<ExplorePage> {
             if (author.isNotEmpty)
               Text(
                 author,
-                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[600]!), fontSize: 12),
+                style: TextStyle(
+                  color: BusinessVisual.muted(context, Colors.grey[600]!),
+                  fontSize: 12,
+                ),
               ),
             if (kind.isNotEmpty)
               Text(
                 kind,
-                style: TextStyle(color: OpticalBusiness.accent(context, Colors.blue[600]!), fontSize: 11),
+                style: TextStyle(
+                  color: BusinessVisual.accent(context, Colors.blue[600]!),
+                  fontSize: 11,
+                ),
               ),
             if (latestChapterTitle.isNotEmpty)
               Text(
                 '最新: $latestChapterTitle',
-                style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 11),
+                style: TextStyle(
+                  color: BusinessVisual.muted(context, Colors.grey[500]!),
+                  fontSize: 11,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -340,7 +392,7 @@ class _ExplorePageState extends State<ExplorePage> {
       book.latestChapterTitle,
     );
 
-    return OpticalBusinessCard(
+    return BusinessVisual.card(
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -374,7 +426,10 @@ class _ExplorePageState extends State<ExplorePage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: OpticalBusiness.muted(context, Colors.grey[600]!),
+                            color: BusinessVisual.muted(
+                              context,
+                              Colors.grey[600]!,
+                            ),
                             fontSize: 12,
                           ),
                         ),
@@ -385,7 +440,10 @@ class _ExplorePageState extends State<ExplorePage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: OpticalBusiness.accent(context, Colors.blue[600]!),
+                            color: BusinessVisual.accent(
+                              context,
+                              Colors.blue[600]!,
+                            ),
                             fontSize: 12,
                           ),
                         ),
@@ -397,7 +455,10 @@ class _ExplorePageState extends State<ExplorePage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: OpticalBusiness.muted(context, Colors.grey[500]!),
+                            color: BusinessVisual.muted(
+                              context,
+                              Colors.grey[500]!,
+                            ),
                             fontSize: 11,
                           ),
                         ),
@@ -410,7 +471,10 @@ class _ExplorePageState extends State<ExplorePage> {
                             maxLines: 4,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: OpticalBusiness.muted(context, Colors.grey[600]!),
+                              color: BusinessVisual.muted(
+                                context,
+                                Colors.grey[600]!,
+                              ),
                               fontSize: 12,
                               height: 1.35,
                             ),
@@ -422,7 +486,10 @@ class _ExplorePageState extends State<ExplorePage> {
                         alignment: Alignment.bottomRight,
                         child: Icon(
                           Icons.chevron_right,
-                          color: OpticalBusiness.muted(context, Colors.grey[400]!),
+                          color: BusinessVisual.muted(
+                            context,
+                            Colors.grey[400]!,
+                          ),
                           size: 20,
                         ),
                       ),
@@ -462,10 +529,14 @@ class _ExplorePageState extends State<ExplorePage> {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: OpticalBusiness.wash(context, Colors.grey[200]!),
+        color: BusinessVisual.wash(context, Colors.grey[200]!),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Icon(Icons.book, color: OpticalBusiness.muted(context, Colors.grey[400]!), size: width * 0.42),
+      child: Icon(
+        Icons.book,
+        color: BusinessVisual.muted(context, Colors.grey[400]!),
+        size: width * 0.42,
+      ),
     );
   }
 

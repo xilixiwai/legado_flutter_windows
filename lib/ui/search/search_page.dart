@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/business_visual.dart';
 import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../analyzer/source_js_library.dart';
@@ -23,7 +24,7 @@ class OnlineBookSearchPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final database = context.read<AppDatabase>();
-    return OpticalBusinessPage(
+    return BusinessVisual.page(
       backdrop: true,
       child: ChangeNotifierProvider(
         create: (_) => SearchProvider(database),
@@ -84,14 +85,16 @@ class _SearchPageState extends State<SearchPage> {
         // 有搜索结果时显示结果页
         if (provider.currentKeyword.isNotEmpty || provider.isSearching) {
           if (provider.isSearching && provider.searchResults.isEmpty) {
-            return const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 16),
-                  Text('搜索中...'),
-                ],
+            return Center(
+              child: BusinessVisual.panel(
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 16),
+                    Text('搜索中...'),
+                  ],
+                ),
               ),
             );
           }
@@ -254,22 +257,24 @@ class _SearchPageState extends State<SearchPage> {
       ),
       onSubmitted: (value) => _performSearch(value),
     );
-    return OpticalBusinessPanel(
-      child: OpticalBusinessSearchBar(
-        field: field,
-        bottom: 4,
-        legacy: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Row(
-            children: [
-              Expanded(child: field),
-              const SizedBox(width: 8),
-              search,
-            ],
-          ),
+    final searchBar = OpticalBusinessSearchBar(
+      field: field,
+      bottom: 4,
+      legacy: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Row(
+          children: [
+            Expanded(child: field),
+            const SizedBox(width: 8),
+            search,
+          ],
         ),
       ),
     );
+    if (OpticalBusiness.active(context)) {
+      return OpticalBusinessPanel(child: searchBar);
+    }
+    return BusinessVisual.panel(child: searchBar);
   }
 
   Widget _buildDiscoveryView(SearchProvider provider) {
@@ -281,59 +286,70 @@ class _SearchPageState extends State<SearchPage> {
 
         // 搜索历史
         if (provider.searchHistory.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          BusinessVisual.panel(
+            child: Column(
               children: [
-                const Text(
-                  '搜索历史',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        '搜索历史',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _clearHistory(provider),
+                        child: const Text('清空'),
+                      ),
+                    ],
+                  ),
                 ),
-                TextButton(
-                  onPressed: () => _clearHistory(provider),
-                  child: const Text('清空'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: provider.searchHistory.map((keyword) {
+                      return InputChip(
+                        label: Text(keyword),
+                        onPressed: () {
+                          _searchController.text = keyword;
+                          _performSearch(keyword);
+                        },
+                        onDeleted: () => provider.deleteHistoryItem(keyword),
+                        deleteButtonTooltipMessage: '删除',
+                      );
+                    }).toList(),
+                  ),
                 ),
               ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: provider.searchHistory.map((keyword) {
-                return InputChip(
-                  label: Text(keyword),
-                  onPressed: () {
-                    _searchController.text = keyword;
-                    _performSearch(keyword);
-                  },
-                  onDeleted: () => provider.deleteHistoryItem(keyword),
-                  deleteButtonTooltipMessage: '删除',
-                );
-              }).toList(),
             ),
           ),
         ],
 
         // 书源发现：列出启用的书源
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            children: [
-              const Icon(Icons.explore, size: 20),
-              const SizedBox(width: 8),
-              const Text(
-                '书源发现',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const Spacer(),
-              TextButton(
-                onPressed: () => _performSearch(_searchController.text),
-                child: const Text('搜索全部书源'),
-              ),
-            ],
+        BusinessVisual.panel(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.explore, size: 20),
+                const SizedBox(width: 8),
+                const Text(
+                  '书源发现',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => _performSearch(_searchController.text),
+                  child: const Text('搜索全部书源'),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -350,34 +366,36 @@ class _SearchPageState extends State<SearchPage> {
                   .toList();
               if (sources.isEmpty) {
                 return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.explore_off,
-                        size: 64,
-                        color: OpticalBusiness.muted(context, Colors.grey),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        '暂无发现内容',
-                        style: TextStyle(
-                          color: OpticalBusiness.muted(context, Colors.grey),
-                          fontSize: 16,
+                  child: BusinessVisual.panel(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.explore_off,
+                          size: 64,
+                          color: BusinessVisual.muted(context, Colors.grey),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '请添加或启用支持发现的书源',
-                        style: TextStyle(
-                          color: OpticalBusiness.muted(
-                            context,
-                            Colors.grey[500]!,
+                        const SizedBox(height: 16),
+                        Text(
+                          '暂无发现内容',
+                          style: TextStyle(
+                            color: BusinessVisual.muted(context, Colors.grey),
+                            fontSize: 16,
                           ),
-                          fontSize: 13,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        Text(
+                          '请添加或启用支持发现的书源',
+                          style: TextStyle(
+                            color: BusinessVisual.muted(
+                              context,
+                              Colors.grey[500]!,
+                            ),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               }
@@ -409,13 +427,13 @@ class _SearchPageState extends State<SearchPage> {
                     (item) => !item.isHeader,
                   );
 
-                  return OpticalBusinessCard(
+                  return BusinessVisual.card(
                     margin: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       children: [
                         ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: OpticalBusiness.wash(
+                            backgroundColor: BusinessVisual.wash(
                               context,
                               Colors.blue[100]!,
                             ),
@@ -424,7 +442,7 @@ class _SearchPageState extends State<SearchPage> {
                                   ? String.fromCharCode(sourceName.runes.first)
                                   : '?',
                               style: TextStyle(
-                                color: OpticalBusiness.accent(
+                                color: BusinessVisual.accent(
                                   context,
                                   Colors.blue[700]!,
                                 ),
@@ -452,7 +470,7 @@ class _SearchPageState extends State<SearchPage> {
                                   icon: Icon(
                                     Icons.login,
                                     size: 18,
-                                    color: OpticalBusiness.muted(
+                                    color: BusinessVisual.muted(
                                       context,
                                       Colors.grey[600]!,
                                     ),
@@ -475,7 +493,7 @@ class _SearchPageState extends State<SearchPage> {
                                   isExpanded
                                       ? Icons.expand_less
                                       : Icons.chevron_right,
-                                  color: OpticalBusiness.muted(
+                                  color: BusinessVisual.muted(
                                     context,
                                     Colors.grey,
                                   ),
@@ -555,7 +573,7 @@ class _SearchPageState extends State<SearchPage> {
       Navigator.push(
         context,
         MaterialPageRoute<void>(
-          builder: (_) => OpticalBusinessPage(
+          builder: (_) => BusinessVisual.page(
             backdrop: true,
             child: ExplorePage(source: source),
           ),
@@ -599,7 +617,7 @@ class _SearchPageState extends State<SearchPage> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: OpticalBusiness.muted(context, Colors.grey[700]!),
+                    color: BusinessVisual.muted(context, Colors.grey[700]!),
                   ),
                 ),
               ),
@@ -632,7 +650,7 @@ class _SearchPageState extends State<SearchPage> {
                           visualDensity: isNarrow
                               ? VisualDensity.compact
                               : VisualDensity.standard,
-                          backgroundColor: OpticalBusiness.wash(
+                          backgroundColor: BusinessVisual.wash(
                             context,
                             Colors.blue[50]!,
                           ),
@@ -640,7 +658,7 @@ class _SearchPageState extends State<SearchPage> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => OpticalBusinessPage(
+                                builder: (_) => BusinessVisual.page(
                                   backdrop: true,
                                   child: ExplorePage(
                                     source: source,

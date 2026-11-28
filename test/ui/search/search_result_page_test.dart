@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/search/search_result_page.dart';
+import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 
 void main() {
   testWidgets('shows a clear empty state after a completed search', (
@@ -52,5 +54,28 @@ void main() {
 
     expect(find.byTooltip('返回搜索'), findsOneWidget);
     expect(find.byTooltip('Back to search'), findsNothing);
+  });
+
+  testWidgets('Moon bright scene backs empty results locally', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+        home: MoonSceneScope(
+          needsTextBacking: true,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Colors.white),
+              Scaffold(body: SearchResultPage(results: [], hasMore: false)),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('未找到匹配书籍'), findsOneWidget);
+    final panel = tester.widget<MoonGlassPanel>(find.byType(MoonGlassPanel));
+    expect(panel.fill, MoonThemeTokens(dark: false).textScrim);
+    expect(tester.takeException(), isNull);
   });
 }

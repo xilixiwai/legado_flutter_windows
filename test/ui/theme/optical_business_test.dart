@@ -268,6 +268,13 @@ void main() {
     (tester) async {
       await mount(tester);
       await navigateBusiness(tester, 1);
+      expect(
+        find.ancestor(
+          of: find.byType(TextField).first,
+          matching: find.byType(OpticalBusinessPanel),
+        ),
+        findsOneWidget,
+      );
       final state = tester.state(find.byType(SearchPage));
       await tester.tap(find.text('山海书库').first);
       await tester.pump();

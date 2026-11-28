@@ -44,6 +44,27 @@ int main() {
     if (GetWindowLongPtr(window, GWL_STYLE) != style ||
         GetWindowLongPtr(window, GWL_EXSTYLE) != ex_style) ++failures;
   }
+  NativeWindowShape shape;
+  HRGN region = CreateRectRgn(0, 0, 0, 0);
+  if (!shape.Update(window, true) || GetWindowRgn(window, region) == ERROR ||
+      PtInRegion(region, 0, 0) || !PtInRegion(region, 320, 240)) ++failures;
+  RECT first{};
+  GetRgnBox(region, &first);
+  SetWindowPos(window, nullptr, 0, 0, 800, 600, SWP_NOACTIVATE | SWP_NOZORDER);
+  if (!shape.Update(window, true) || GetWindowRgn(window, region) == ERROR) ++failures;
+  RECT resized{};
+  GetRgnBox(region, &resized);
+  if (resized.right <= first.right || resized.bottom <= first.bottom) ++failures;
+  // Fullscreen removes THICKFRAME; returning restores the ordinary shape.
+  SetWindowLongPtr(window, GWL_STYLE, style & ~WS_THICKFRAME);
+  if (!shape.Update(window, true) || GetWindowRgn(window, region) != ERROR) ++failures;
+  SetWindowLongPtr(window, GWL_STYLE, style);
+  if (!shape.Update(window, true) || GetWindowRgn(window, region) == ERROR) ++failures;
+  if (!shape.Update(window, false) || GetWindowRgn(window, region) != ERROR) ++failures;
+  if (GetWindowLongPtr(window, GWL_STYLE) != style ||
+      GetWindowLongPtr(window, GWL_EXSTYLE) != ex_style) ++failures;
+  DeleteObject(region);
+  checked += 6;
   DestroyWindow(window);
   UnregisterClass(wc.lpszClassName, instance);
   std::cout << "checked=" << checked << " unsupported=" << unsupported

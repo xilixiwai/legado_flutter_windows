@@ -1,6 +1,33 @@
 #include "native_window_theme.h"
 #include <dwmapi.h>
 
+bool NativeWindowShape::Update(HWND window, bool enabled) {
+  if (!window || IsIconic(window)) return true;
+  RECT bounds{};
+  if (!GetWindowRect(window, &bounds)) return false;
+  const int width = bounds.right - bounds.left;
+  const int height = bounds.bottom - bounds.top;
+  const UINT dpi = GetDpiForWindow(window);
+  // window_manager removes THICKFRAME in fullscreen. Zoomed windows should
+  // fill their work area, without rounded regions clipping the taskbar edge.
+  const bool rounded = enabled && !IsZoomed(window) &&
+      (GetWindowLongPtr(window, GWL_STYLE) & WS_THICKFRAME) != 0;
+  if (width_ == width && height_ == height && dpi_ == dpi && rounded_ == rounded) return true;
+  const int radius = MulDiv(24, dpi ? dpi : 96, 96);
+  HRGN region = rounded ? CreateRoundRectRgn(0, 0, width + 1, height + 1,
+                                           radius * 2, radius * 2) : nullptr;
+  if (rounded && !region) return false;
+  // Set the cache first: synchronous WINDOWPOS/WM_SIZE must be a no-op.
+  width_ = width; height_ = height; dpi_ = dpi; rounded_ = rounded;
+  if (SetWindowRgn(window, region, TRUE) == 0) {
+    if (region) DeleteObject(region);
+    width_ = -1;
+    return false;
+  }
+  // Windows owns a successful region. Do not delete it here.
+  return true;
+}
+
 NativeFrameThemeResult ApplyNativeWindowTheme(
     HWND window, const NativeFrameColors& colors) {
   HIGHCONTRAST high_contrast{};

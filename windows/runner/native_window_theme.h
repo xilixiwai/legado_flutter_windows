@@ -19,4 +19,15 @@ struct NativeFrameThemeResult {
 // window styles, or system-wide theme settings are changed.
 NativeFrameThemeResult ApplyNativeWindowTheme(
     HWND window, const NativeFrameColors& colors);
+
+// Per-window shape cache; SetWindowRgn itself can send more size messages.
+// Ordinary profiles and maximized/fullscreen windows retain the system region.
+class NativeWindowShape {
+ public:
+  bool Update(HWND window, bool enabled);
+ private:
+  int width_ = -1, height_ = -1;
+  UINT dpi_ = 0;
+  bool rounded_ = false;
+};
 #endif

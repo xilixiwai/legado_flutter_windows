@@ -34,7 +34,7 @@ class MoonFrame extends StatelessWidget {
             Container(
               width: compact ? 72 : 184,
               decoration: BoxDecoration(
-                color: c.surface,
+                color: c.shellGlass(context),
                 border: Border(right: BorderSide(color: c.edge)),
               ),
               child: SafeArea(
@@ -126,7 +126,7 @@ class _MoonNavItem extends StatelessWidget {
     final item = Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Material(
-        color: selected ? c.selected : Colors.transparent,
+        color: selected ? c.glassSelected : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: selected ? c.edge : Colors.transparent),

@@ -26,6 +26,7 @@ import 'book_card_surface.dart';
 import 'liquid_study_book_card.dart';
 import '../theme/optical_chrome.dart';
 import '../theme/moon_theme.dart';
+import '../theme/moon_shelf_search.dart';
 import 'moon_book_card.dart';
 import 'moon_reading_summary.dart';
 
@@ -41,9 +42,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
   // 多选模式状态
   bool _isSelectionMode = false;
   final _scroll = ScrollController();
-  final _searchFocus = FocusNode();
+  final _ownSearchFocus = FocusNode();
+  MoonShelfSearchState? _moonSearch;
+  FocusNode get _searchFocus => _moonSearch?.focus ?? _ownSearchFocus;
   late final _ownSearch = TextEditingController();
-  TextEditingController get _search => widget.searchController ?? _ownSearch;
+  TextEditingController get _search =>
+      _moonSearch?.controller ?? widget.searchController ?? _ownSearch;
   final Set<String> _selectedUrls = {};
   BookshelfProvider? _bookshelfProvider;
   bool? _wasActive;
@@ -67,6 +71,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final search = MoonShelfSearchScope.maybeOf(context)?.search;
+    if (!identical(_moonSearch, search)) {
+      if (_moonSearch?.onEscape == _escapeMoonSearch) {
+        _moonSearch?.onEscape = null;
+      }
+      _moonSearch = search;
+      search?.onEscape = _escapeMoonSearch;
+    }
     final shelfLayout = MoonThemeTokens.maybeOf(context) != null
         ? 'moon'
         : Theme.of(context).extension<LiquidStudyColors>() != null
@@ -103,7 +115,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
   void dispose() {
     _bookshelfProvider?.onBookshelfHidden();
     _scroll.dispose();
-    _searchFocus.dispose();
+    if (_moonSearch?.onEscape == _escapeMoonSearch) {
+      _moonSearch?.onEscape = null;
+    }
+    _ownSearchFocus.dispose();
     _ownSearch.dispose();
     super.dispose();
   }
@@ -113,12 +128,15 @@ class _BookshelfPageState extends State<BookshelfPage> {
     return Consumer<BookshelfProvider>(
       key: const PageStorageKey('bookshelf-scroll'),
       builder: (context, provider, child) {
+        final background = context.watch<ReadConfigProvider>().appBackground;
+        final copyBacking =
+            background.userImagePath != null || background.dim < 0;
         if (provider.isLoading) {
           return const Center(child: CircularProgressIndicator());
         }
 
         if (MoonThemeTokens.maybeOf(context) != null) {
-          return _buildMoonShelf(provider);
+          return _buildMoonShelf(provider, copyBacking: copyBacking);
         }
         if (Theme.of(context).extension<LiquidStudyColors>() != null) {
           return _buildOpticalShelf(provider);
@@ -144,8 +162,13 @@ class _BookshelfPageState extends State<BookshelfPage> {
     );
   }
 
-  Widget _buildMoonShelf(BookshelfProvider provider) {
+  Widget _buildMoonShelf(
+    BookshelfProvider provider, {
+    required bool copyBacking,
+  }) {
     final c = MoonThemeTokens.of(context);
+    final captionSearch =
+        MoonShelfSearchScope.maybeOf(context)?.inCaption ?? false;
     final candidates =
         provider.books.where((book) => book.durChapterTime > 0).toList()
           ..sort((a, b) => b.durChapterTime.compareTo(a.durChapterTime));
@@ -159,14 +182,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
             _searchFocus.requestFocus,
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_isSelectionMode) {
-            _exitSelectionMode();
-          } else {
-            _search.clear();
-            search('');
-          }
-        },
+        const SingleActivator(LogicalKeyboardKey.escape): _escapeMoonSearch,
       },
       child: Focus(
         child: LayoutBuilder(
@@ -180,60 +196,43 @@ class _BookshelfPageState extends State<BookshelfPage> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(padding, 18, padding, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _search,
-                          focusNode: _searchFocus,
-                          decoration: InputDecoration(
-                            hintText: '搜索书名或作者…',
-                            prefixIcon: const Icon(AppIcons.search, size: 21),
-                            suffixIcon: _search.text.isEmpty
-                                ? null
-                                : IconButton(
-                                    tooltip: '清空搜索',
-                                    icon: const Icon(AppIcons.close),
-                                    onPressed: () {
-                                      _search.clear();
-                                      search('');
-                                    },
+                if (!captionSearch)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(padding, 18, padding, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _moonSearch != null
+                              ? MoonShelfSearch(search: _moonSearch!)
+                              : TextField(
+                                  controller: _search,
+                                  focusNode: _searchFocus,
+                                  decoration: InputDecoration(
+                                    hintText: '搜索书名或作者…',
+                                    fillColor: c.searchGlass(context),
+                                    prefixIcon: const Icon(
+                                      AppIcons.search,
+                                      size: 21,
+                                    ),
+                                    suffixIcon: _search.text.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            tooltip: '清空搜索',
+                                            icon: const Icon(AppIcons.close),
+                                            onPressed: () {
+                                              _search.clear();
+                                              search('');
+                                            },
+                                          ),
                                   ),
-                          ),
-                          onChanged: search,
+                                  onChanged: search,
+                                ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: '刷新书架',
-                        onPressed: provider.isRefreshing
-                            ? null
-                            : provider.loadBooks,
-                        icon: const Icon(AppIcons.refresh),
-                      ),
-                      IconButton(
-                        tooltip: '切换明暗外观',
-                        onPressed: () async {
-                          final config = context.read<ReadConfigProvider>();
-                          try {
-                            await config.setAppDarkMode(!config.isAppDarkMode);
-                          } catch (_) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('外观设置未能保存，请重试')),
-                              );
-                            }
-                          }
-                        },
-                        icon: Icon(
-                          c.dark ? AppIcons.appearance : AppIcons.darkMode,
-                        ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        const MoonShelfActions(),
+                      ],
+                    ),
                   ),
-                ),
                 SizedBox(
                   height: 3,
                   child: provider.isRefreshing
@@ -253,10 +252,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
                             padding,
                             26,
                           ),
-                          child: MoonGlassPanel(
+                          child: MoonCopyScrim(
                             key: const ValueKey('moon-hero-copy'),
-                            fill: c.surface,
-                            shadow: false,
+                            enabled: copyBacking,
                             padding: const EdgeInsets.all(14),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,10 +309,10 @@ class _BookshelfPageState extends State<BookshelfPage> {
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.symmetric(horizontal: padding),
-                          child: MoonGlassPanel(
+                          child: MoonCopyScrim(
                             key: const ValueKey('moon-shelf-heading'),
-                            fill: c.surface,
-                            shadow: false,
+                            enabled: copyBacking,
+                            fadeToScene: false,
                             padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
                             child: Row(
                               children: [
@@ -447,6 +445,17 @@ class _BookshelfPageState extends State<BookshelfPage> {
         ),
       ),
     );
+  }
+
+  void _escapeMoonSearch() {
+    if (!mounted) return;
+    if (_isSelectionMode) {
+      _exitSelectionMode();
+    } else {
+      _search.clear();
+      context.read<BookshelfProvider>().setSearchKeyword('');
+      setState(() {});
+    }
   }
 
   Widget _buildOpticalShelf(BookshelfProvider provider) {

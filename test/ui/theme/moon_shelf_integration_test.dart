@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:drift/native.dart';
@@ -21,6 +22,7 @@ import 'package:legado_windows/ui/bookshelf/bookshelf_page.dart';
 import 'package:legado_windows/ui/bookshelf/moon_book_card.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_chrome.dart';
+import 'package:legado_windows/ui/theme/moon_window_chrome.dart';
 import 'package:legado_windows/ui/reader/reading_stats_page.dart';
 import 'package:legado_windows/ui/settings/app_background_settings.dart';
 import 'package:provider/provider.dart';
@@ -34,6 +36,32 @@ void main() {
   late TempProgressManager tempProgress;
   var scope = 0;
   const renderKey = ValueKey('moon-test-render');
+  const visualOutput = String.fromEnvironment('MOON_RENDER_EVIDENCE');
+
+  setUpAll(() async {
+    if (visualOutput.isEmpty) return;
+    for (final (family, file) in [
+      ('Segoe UI', 'segoeui.ttf'),
+      ('Microsoft YaHei UI', 'msyh.ttc'),
+      ('Microsoft YaHei', 'msyh.ttc'),
+      ('Roboto', 'msyh.ttc'),
+    ]) {
+      final bytes = await File('C:/Windows/Fonts/$file').readAsBytes();
+      await (FontLoader(
+        family,
+      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+    }
+    final fonts =
+        jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+    for (final entry in fonts) {
+      final loader = FontLoader(entry['family']);
+      for (final font in entry['fonts']) {
+        loader.addFont(rootBundle.load(font['asset']));
+      }
+      await loader.load();
+    }
+    await Directory(visualOutput).create(recursive: true);
+  });
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
@@ -137,6 +165,211 @@ void main() {
 
   void closeOverlay(WidgetTester tester) {
     Navigator.of(tester.element(find.byType(MainPage))).pop();
+  }
+
+  testWidgets(
+    'caption search keeps one field, selection Escape and route focus',
+    (tester) async {
+      await mount(tester);
+      expect(tester.getRect(shelfSearch()).bottom, lessThanOrEqualTo(68));
+      expect(
+        tester.getRect(find.byTooltip('关闭窗口')).right,
+        greaterThan(tester.view.physicalSize.width - 16),
+        reason: 'Window controls stay at the right edge on a wide caption.',
+      );
+      expect(
+        find.ancestor(of: shelfSearch(), matching: find.byType(BookshelfPage)),
+        findsNothing,
+      );
+      await tester.enterText(shelfSearch(), '书籍');
+      await settle(tester);
+      final controller = tester.widget<TextField>(shelfSearch()).controller;
+      final focus = tester.widget<TextField>(shelfSearch()).focusNode!;
+      await tester.tap(find.byKey(const ValueKey('moon-multiselect')));
+      await tester.ensureVisible(find.byType(MoonBookCard).first);
+      await tester.tap(find.byType(MoonBookCard).first);
+      await tester.tap(shelfSearch());
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.text('已选择 1 本'), findsNothing);
+      expect(shelf(tester).searchKeyword, '书籍');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(shelf(tester).searchKeyword, isEmpty);
+      await tester.enterText(shelfSearch(), '作者 17');
+      await settle(tester);
+      final refresh = find.byTooltip('刷新书架');
+      await tester.tap(refresh);
+      await settle(tester);
+      Focus.of(
+        tester.element(
+          find.descendant(of: refresh, matching: find.byType(Icon)),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+      final appearance = find.byTooltip('切换明暗外观');
+      Focus.of(
+        tester.element(
+          find.descendant(of: appearance, matching: find.byType(Icon)),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(shelf(tester).searchKeyword, isEmpty);
+      expect(controller!.text, isEmpty);
+      await tester.enterText(shelfSearch(), '作者 17');
+      await settle(tester);
+      await tester.tap(find.text('设置').first);
+      await settle(tester);
+      expect(shelfSearch(), findsNothing);
+      expect(focus.hasFocus, isFalse);
+      await tester.tap(find.byTooltip('返回'));
+      await settle(tester);
+      expect(
+        tester.widget<TextField>(shelfSearch()).controller,
+        same(controller),
+      );
+      expect(controller.text, '作者 17');
+      await tester.tap(find.text('发现').first);
+      await settle(tester);
+      expect(shelfSearch(), findsNothing);
+      expect(focus.hasFocus, isFalse);
+      await tester.tap(find.text('书架').first);
+      await settle(tester);
+      expect(controller.text, '作者 17');
+      expect(shelf(tester).books.single.author, '作者 17');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'caption blank beside search drags without stealing text gestures',
+    (tester) async {
+      const channel = MethodChannel('window_manager');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return switch (call.method) {
+          'isFullScreen' || 'isMaximized' => false,
+          _ => null,
+        };
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await mount(tester);
+      tester.view.physicalSize = const Size(1200, 800);
+      await settle(tester);
+      final field = tester.getRect(shelfSearch());
+      final rightBlank = tester.getRect(
+        find.byKey(const ValueKey('moon-window-drag-space')),
+      );
+      final gap = Offset((field.right + rightBlank.left) / 2, field.center.dy);
+      expect(gap.dx - field.right, greaterThan(30));
+      calls.clear();
+      await tester.dragFrom(gap, const Offset(50, 0));
+      await tester.pumpAndSettle();
+      expect(calls.map((call) => call.method), contains('startDragging'));
+      calls.clear();
+      await tester.tapAt(gap);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(gap);
+      await tester.pumpAndSettle();
+      expect(calls.map((call) => call.method), contains('maximize'));
+      calls.clear();
+      await tester.enterText(shelfSearch(), '书籍');
+      await tester.drag(shelfSearch(), const Offset(50, 0));
+      await settle(tester);
+      expect(calls.any((call) => call.method == 'startDragging'), isFalse);
+      expect(tester.widget<TextField>(shelfSearch()).controller!.text, '书籍');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'fullscreen moves the single shelf field without losing its query',
+    (tester) async {
+      var fullscreen = false;
+      const channel = MethodChannel('window_manager');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => switch (call.method) {
+          'isFullScreen' => fullscreen,
+          'isMaximized' => false,
+          _ => null,
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await mount(tester);
+      await tester.enterText(shelfSearch(), '作者 17');
+      await settle(tester);
+      final controller = tester.widget<TextField>(shelfSearch()).controller;
+      fullscreen = true;
+      tester.view.physicalSize = const Size(1280, 801);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('moon-window-caption')), findsNothing);
+      expect(shelfSearch(), findsOneWidget);
+      expect(
+        find.ancestor(of: shelfSearch(), matching: find.byType(BookshelfPage)),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextField>(shelfSearch()).controller,
+        same(controller),
+      );
+      fullscreen = false;
+      tester.view.physicalSize = const Size(1280, 800);
+      await settle(tester);
+      expect(tester.getRect(shelfSearch()).bottom, lessThanOrEqualTo(68));
+      expect(shelf(tester).searchKeyword, '作者 17');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  if (visualOutput.isNotEmpty) {
+    testWidgets('render current real-font shell samples', (tester) async {
+      await mount(tester);
+      debugDisableShadows = false;
+      addTearDown(() => debugDisableShadows = true);
+      Future<void> save(String name) async {
+        await settle(tester);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(renderKey),
+        );
+        final image = (await tester.runAsync(
+          () => boundary.toImage(pixelRatio: 1),
+        ))!;
+        final png = await tester.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.png),
+        );
+        File(
+          '$visualOutput/$name.png',
+        ).writeAsBytesSync(png!.buffer.asUint8List());
+        image.dispose();
+        expect(tester.takeException(), isNull);
+      }
+
+      tester.view.physicalSize = const Size(1280, 1000);
+      await save('256-default-light-1280x1000');
+      await config(tester).setAppDarkMode(true);
+      await save('256-default-dark-1280x1000');
+      tester.view.physicalSize = const Size(640, 720);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.25;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await save('256-narrow-dark-640x720-125');
+      expect(find.byType(MoonWindowChrome), findsOneWidget);
+      debugDisableShadows = true;
+    });
   }
 
   testWidgets('moon shelf keeps real filters, sort, list and batch actions', (
@@ -522,7 +755,7 @@ void main() {
         ).writeAsBytesSync(encoded!.buffer.asUint8List());
       }
       expect(
-        pixel(const Offset(2, 100)).computeLuminance(),
+        pixel(const Offset(1000, 100)).computeLuminance(),
         greaterThan(.8),
         reason: 'The scene must remain bright; no global dark overlay.',
       );
@@ -546,6 +779,7 @@ void main() {
       await inspect('bright-shelf-$dark', [
         find.text('在书中，\n遇见更大的世界'),
         find.text('阅读，是一场永不落幕的旅行'),
+        find.text('共 ${shelf(tester).books.length} 本'),
         find.descendant(of: card, matching: find.textContaining('书籍')).first,
         find.descendant(of: card, matching: find.textContaining('作者')).first,
         find.text('发现').first,

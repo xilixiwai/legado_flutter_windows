@@ -23,6 +23,16 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   Color get accent => _tone(0xFFBDD2FF, 0xFFB0CCFF);
   Color get onAccent => const Color(0xFF203D67);
   Color get surface => _tone(0xFF304C70, 0xFF203550);
+  // Shell glass lets the shared scene show through. Solid surface/field remain
+  // separate for menus, dialogs and dense tool inputs over arbitrary images.
+  Color get glass => _tone(0x7A142D4B, 0x8A142945);
+  Color get glassSelected => _tone(0xDF1C3555, 0xE3152946);
+  Color get glassField => _tone(0x9A142D4B, 0xA5142945);
+  Color get textScrim => _tone(0xC7142D4B, 0xD1142945);
+  Color shellGlass(BuildContext context) =>
+      MoonSceneScope.needsTextBackingOf(context) ? textScrim : glass;
+  Color searchGlass(BuildContext context) =>
+      MoonSceneScope.needsTextBackingOf(context) ? textScrim : glassField;
   Color get panel => _tone(0x406A87B2, 0x50314768);
   Color get edge => _tone(0x66E3EEFF, 0x4FBCD1F0);
   Color get shadow => _tone(0x4D102848, 0x66070F20);
@@ -45,6 +55,28 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   @override
   MoonThemeTokens lerp(covariant MoonThemeTokens? other, double t) =>
       other == null || t < .5 ? this : other;
+}
+
+/// Only arbitrary or brightened scenes need stronger local text backing.
+/// Keep this presentation state shared by the caption, navigation and panels.
+class MoonSceneScope extends InheritedWidget {
+  const MoonSceneScope({
+    required this.needsTextBacking,
+    required super.child,
+    super.key,
+  });
+
+  final bool needsTextBacking;
+
+  static bool needsTextBackingOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<MoonSceneScope>()
+          ?.needsTextBacking ??
+      false;
+
+  @override
+  bool updateShouldNotify(MoonSceneScope oldWidget) =>
+      oldWidget.needsTextBacking != needsTextBacking;
 }
 
 /// A static material: one fill, one rim and an optional shadow, without blur.
@@ -74,9 +106,9 @@ class MoonGlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = MoonThemeTokens.of(context);
     final rounding = borderRadius ?? BorderRadius.circular(radius);
-    final base = fill ?? (selected ? c.selected : c.surface);
+    final base = fill ?? (selected ? c.glassSelected : c.shellGlass(context));
     final top = Color.alphaBlend(
-      c.highlight.withValues(alpha: hovered ? .20 : .10),
+      c.highlight.withValues(alpha: hovered ? .09 : .035),
       base,
     );
     return DecoratedBox(
@@ -108,6 +140,60 @@ class MoonGlassPanel extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Padding(padding: padding, child: child),
       ),
+    );
+  }
+}
+
+/// A feathered backing for copy on arbitrary images, without a large panel rim.
+class MoonCopyScrim extends StatelessWidget {
+  const MoonCopyScrim({
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.enabled = true,
+    this.fadeToScene = true,
+    super.key,
+  });
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final bool enabled;
+  final bool fadeToScene;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MoonThemeTokens.of(context);
+    if (!enabled) {
+      return Padding(
+        padding: padding,
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(
+            shadows: [
+              Shadow(
+                color: Color(0xCC102541),
+                blurRadius: 5,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      );
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(MoonThemeTokens.panelRadius),
+        color: fadeToScene ? null : c.textScrim,
+        gradient: fadeToScene
+            ? LinearGradient(
+                colors: [
+                  c.textScrim,
+                  c.textScrim,
+                  c.textScrim.withValues(alpha: 0),
+                ],
+                stops: const [0, .62, 1],
+              )
+            : null,
+      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
@@ -199,8 +285,11 @@ ThemeData buildMoonTheme(Brightness brightness) {
     shape: WidgetStatePropertyAll(shape),
     foregroundColor: WidgetStateProperty.resolveWith(foreground),
     overlayColor: overlayProperty,
-    textStyle: const WidgetStatePropertyAll(
-      TextStyle(fontSize: AppFontSize.body, fontWeight: FontWeight.w600),
+    textStyle: WidgetStatePropertyAll(
+      text.labelLarge!.copyWith(
+        fontSize: AppFontSize.body,
+        fontWeight: FontWeight.w600,
+      ),
     ),
   );
   final filled = button.copyWith(

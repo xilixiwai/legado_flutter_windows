@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../utils/logger.dart';
 import 'app_icons.dart';
 import 'moon_theme.dart';
+import 'moon_shelf_search.dart';
 
 /// One window frame above the Navigator, including pushed and switching pages.
 /// Keep the child in the same slot when switching themes or fullscreen so routes
@@ -16,11 +17,17 @@ class MoonWindowChrome extends StatefulWidget {
   const MoonWindowChrome({
     required this.enabled,
     required this.child,
+    this.shelfSearch,
+    this.showShelfSearch = false,
+    this.backdropBuilder,
     super.key,
   });
 
   final bool enabled;
   final Widget child;
+  final MoonShelfSearchState? shelfSearch;
+  final bool showShelfSearch;
+  final Widget Function(Widget child)? backdropBuilder;
 
   @override
   State<MoonWindowChrome> createState() => _MoonWindowChromeState();
@@ -41,6 +48,14 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
       WidgetsBinding.instance.addObserver(this);
       windowManager.addListener(this);
       unawaited(_refreshWindowState());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MoonWindowChrome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showShelfSearch && !widget.showShelfSearch) {
+      widget.shelfSearch?.focus.unfocus();
     }
   }
 
@@ -119,108 +134,171 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
     final framed = enabled && !_fullScreen;
     final rounded = framed && !_maximized;
     final radius = BorderRadius.circular(rounded ? 24 : 0);
-    return LayoutBuilder(
+    final inCaption =
+        framed && widget.showShelfSearch && widget.shelfSearch != null;
+    final content = LayoutBuilder(
       builder: (context, constraints) {
-        final inset = rounded ? (constraints.maxWidth < 760 ? 8.0 : 22.0) : 0.0;
         // This caption is above the Navigator's own Overlay. Supply one for
         // tooltips without moving controls inside any individual page route.
         return Overlay.wrap(
-          child: Padding(
-            padding: EdgeInsets.all(inset),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                color: framed ? c.panel : Colors.transparent,
-                border: framed ? Border.all(color: c.edge) : null,
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: Column(
-                  children: [
-                    ExcludeFocus(
-                      excluding: !framed,
-                      child: Offstage(
-                        offstage: !framed,
-                        child: Material(
-                          color: c.surface,
-                          child: SizedBox(
-                            key: const ValueKey('moon-window-caption'),
-                            height: 52,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: GestureDetector(
-                                    key: const ValueKey('moon-window-drag'),
-                                    behavior: HitTestBehavior.opaque,
-                                    onPanStart: (_) =>
-                                        _perform(windowManager.startDragging),
-                                    onDoubleTap: _toggleMaximize,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 18,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            AppIcons.library,
-                                            color: c.ink,
-                                            size: 25,
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Text(
-                                            'Legado 阅读',
-                                            style: TextStyle(
+          child: ClipRRect(
+            borderRadius: radius,
+            child: _backdrop(
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: widget.backdropBuilder == null && enabled
+                      ? c.fallback
+                      : null,
+                ),
+                child: Container(
+                  foregroundDecoration: framed
+                      ? BoxDecoration(
+                          borderRadius: radius,
+                          border: Border.all(color: c.edge, width: .8),
+                        )
+                      : null,
+                  child: Column(
+                    children: [
+                      ExcludeFocus(
+                        excluding: !framed,
+                        child: Offstage(
+                          offstage: !framed,
+                          child: Material(
+                            color: c.shellGlass(context),
+                            child: SizedBox(
+                              key: const ValueKey('moon-window-caption'),
+                              height: 68,
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: constraints.maxWidth >= 1060
+                                        ? 184
+                                        : 72,
+                                    child: GestureDetector(
+                                      key: const ValueKey('moon-window-drag'),
+                                      behavior: HitTestBehavior.opaque,
+                                      onPanStart: (_) =>
+                                          _perform(windowManager.startDragging),
+                                      onDoubleTap: _toggleMaximize,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              AppIcons.library,
                                               color: c.ink,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
+                                              size: 25,
                                             ),
-                                          ),
-                                          const SizedBox(width: 14),
-                                          if (constraints.maxWidth >= 760)
-                                            Text(
-                                              '月隐山海',
-                                              style: TextStyle(color: c.muted),
-                                            ),
-                                          const Spacer(),
-                                        ],
+                                            if (constraints.maxWidth >=
+                                                1060) ...[
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Text(
+                                                  'Legado 阅读',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: c.ink,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                _button(
-                                  '最小化',
-                                  AppIcons.minimizeWindow,
-                                  () => _perform(windowManager.minimize),
-                                  c,
-                                  focusNode: _minimizeFocus,
-                                ),
-                                _button(
-                                  _maximized ? '还原窗口' : '最大化',
-                                  _maximized
-                                      ? AppIcons.restoreWindow
-                                      : AppIcons.maximizeWindow,
-                                  _toggleMaximize,
-                                  c,
-                                  focusNode: _maximizeFocus,
-                                ),
-                                // close() emits the existing guarded close request;
-                                // never bypass progress persistence with destroy().
-                                _button(
-                                  '关闭窗口',
-                                  AppIcons.close,
-                                  () => _perform(windowManager.close),
-                                  c,
-                                  focusNode: _closeFocus,
-                                ),
-                                const SizedBox(width: 6),
-                              ],
+                                  if (inCaption)
+                                    Expanded(
+                                      flex: 5,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          // Hit-test behind the field: spare
+                                          // caption space drags, text does not.
+                                          GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onPanStart: (_) => _perform(
+                                              windowManager.startDragging,
+                                            ),
+                                            onDoubleTap: _toggleMaximize,
+                                            child: const SizedBox.expand(),
+                                          ),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 16,
+                                                  ),
+                                              child: ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      maxWidth: 440,
+                                                    ),
+                                                child: MoonShelfSearch(
+                                                  search: widget.shelfSearch!,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      key: const ValueKey(
+                                        'moon-window-drag-space',
+                                      ),
+                                      behavior: HitTestBehavior.opaque,
+                                      onPanStart: (_) =>
+                                          _perform(windowManager.startDragging),
+                                      onDoubleTap: _toggleMaximize,
+                                      child: const SizedBox.expand(),
+                                    ),
+                                  ),
+                                  if (inCaption) const MoonShelfActions(),
+                                  _button(
+                                    '最小化',
+                                    AppIcons.minimizeWindow,
+                                    () => _perform(windowManager.minimize),
+                                    c,
+                                    focusNode: _minimizeFocus,
+                                  ),
+                                  _button(
+                                    _maximized ? '还原窗口' : '最大化',
+                                    _maximized
+                                        ? AppIcons.restoreWindow
+                                        : AppIcons.maximizeWindow,
+                                    _toggleMaximize,
+                                    c,
+                                    focusNode: _maximizeFocus,
+                                  ),
+                                  // close() emits the existing guarded close request;
+                                  // never bypass progress persistence with destroy().
+                                  _button(
+                                    '关闭窗口',
+                                    AppIcons.close,
+                                    () => _perform(windowManager.close),
+                                    c,
+                                    focusNode: _closeFocus,
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Expanded(child: widget.child),
-                  ],
+                      Expanded(child: widget.child),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -228,7 +306,32 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
         );
       },
     );
+    final search = widget.shelfSearch;
+    final caption = CallbackShortcuts(
+      bindings: inCaption
+          ? {
+              const SingleActivator(
+                LogicalKeyboardKey.keyF,
+                control: true,
+              ): () =>
+                  search?.focus.requestFocus(),
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  search?.onEscape?.call(),
+            }
+          : const {},
+      child: content,
+    );
+    return search == null
+        ? caption
+        : MoonShelfSearchScope(
+            search: search,
+            inCaption: inCaption,
+            child: caption,
+          );
   }
+
+  Widget _backdrop(Widget child) =>
+      widget.backdropBuilder?.call(child) ?? child;
 
   Widget _button(
     String label,

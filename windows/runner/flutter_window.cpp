@@ -69,6 +69,12 @@ bool FlutterWindow::OnCreate() {
       return;
     }
     SetAppFrameColors({*dark, *caption, *text, *border});
+    auto rounded_it = values->find(flutter::EncodableValue("rounded"));
+    const bool* rounded = rounded_it == values->end() ? nullptr : std::get_if<bool>(&rounded_it->second);
+    if (!SetAppWindowRounded(rounded && *rounded)) {
+      result->Error("window_shape", "Unable to apply window region");
+      return;
+    }
     result->Success();
   });
   diagnostics_channel_ = close_diagnostics::CreateChannel(flutter_controller_->engine()->messenger());
@@ -131,6 +137,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (message != WM_DESTROY && message != WM_NCDESTROY) {
     close_diagnostics::WindowMessage(hwnd, message, wparam);
+  }
+  // Keep shape in sync before plugins can consume a native size/style event.
+  // Region updates are cached to avoid recursive WINDOWPOS/WM_SIZE work.
+  if (message == WM_SIZE || message == WM_STYLECHANGED ||
+      message == WM_WINDOWPOSCHANGED) {
+    UpdateAppWindowShape();
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

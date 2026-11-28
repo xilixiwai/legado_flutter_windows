@@ -198,6 +198,7 @@ Win32Window::MessageHandler(HWND hwnd,
 
       SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
                    newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+      UpdateAppWindowShape();
 
       return 0;
     }
@@ -304,4 +305,13 @@ void Win32Window::UpdateTheme(HWND const window) {
 void Win32Window::SetAppFrameColors(const NativeFrameColors& colors) {
   app_frame_colors_ = colors;
   UpdateTheme(GetHandle());
+}
+
+bool Win32Window::SetAppWindowRounded(bool enabled) {
+  app_window_rounded_ = enabled;
+  return app_window_shape_.Update(GetHandle(), enabled);
+}
+
+void Win32Window::UpdateAppWindowShape() {
+  app_window_shape_.Update(GetHandle(), app_window_rounded_);
 }

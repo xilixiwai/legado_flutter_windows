@@ -54,6 +54,7 @@ import 'ui/theme/optical_chrome.dart';
 import 'ui/theme/optical_business.dart';
 import 'ui/theme/moon_chrome.dart';
 import 'ui/theme/moon_window_chrome.dart';
+import 'ui/theme/moon_shelf_search.dart';
 import 'ui/theme/moon_theme.dart';
 import 'ui/theme/app_background.dart';
 import 'utils/logger.dart';
@@ -511,6 +512,19 @@ class LegadoApp extends StatefulWidget {
 }
 
 class _LegadoAppState extends State<LegadoApp> {
+  final _moonSearch = MoonShelfSearchState();
+  bool _rootOnTop = true;
+  bool _shelfSelected = true;
+  late final _captionObserver = MoonCaptionRouteObserver((visible) {
+    if (mounted && _rootOnTop != visible) setState(() => _rootOnTop = visible);
+  });
+
+  @override
+  void dispose() {
+    _moonSearch.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Consumer<ReadConfigProvider>(
@@ -527,6 +541,7 @@ class _LegadoAppState extends State<LegadoApp> {
               title: 'Legado 阅读',
               debugShowCheckedModeBanner: false,
               scaffoldMessengerKey: _appScaffoldMessengerKey,
+              navigatorObservers: [_captionObserver],
               locale: const Locale('zh', 'CN'),
               supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
               localizationsDelegates: const [
@@ -541,15 +556,28 @@ class _LegadoAppState extends State<LegadoApp> {
               themeMode: configProvider.isAppDarkMode
                   ? ThemeMode.dark
                   : ThemeMode.light,
-              builder: (context, child) => AppThemeBackdrop(
+              builder: (context, child) => MoonSceneScope(
+                needsTextBacking:
+                    configProvider.appBackground.userImagePath != null ||
+                    configProvider.appBackground.dim < 0,
                 child: MoonWindowChrome(
                   enabled:
                       configProvider.appVisualProfile ==
                       AppVisualProfile.moonHiddenSea,
+                  shelfSearch: _moonSearch,
+                  showShelfSearch: _rootOnTop && _shelfSelected,
+                  backdropBuilder: (content) =>
+                      AppThemeBackdrop(child: content),
                   child: child ?? const SizedBox.shrink(),
                 ),
               ),
-              home: const MainPage(),
+              home: MainPage(
+                onPageSelected: (index) {
+                  if (_shelfSelected != (index == 0)) {
+                    setState(() => _shelfSelected = index == 0);
+                  }
+                },
+              ),
             ),
           ),
         );
@@ -559,7 +587,8 @@ class _LegadoAppState extends State<LegadoApp> {
 }
 
 class MainPage extends StatefulWidget {
-  const MainPage({super.key});
+  const MainPage({super.key, this.onPageSelected});
+  final ValueChanged<int>? onPageSelected;
 
   @override
   State<MainPage> createState() => _MainPageState();
@@ -570,7 +599,10 @@ class _MainPageState extends State<MainPage> {
   final _indexedPagesKey = GlobalKey();
   final _bookshelfKey = GlobalKey();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _ownSearchController = TextEditingController();
+  TextEditingController get _searchController =>
+      MoonShelfSearchScope.maybeOf(context)?.search.controller ??
+      _ownSearchController;
 
   late final List<Widget?> _pageCache = List<Widget?>.filled(4, null);
 
@@ -585,7 +617,7 @@ class _MainPageState extends State<MainPage> {
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _ownSearchController.dispose();
     super.dispose();
   }
 
@@ -928,6 +960,7 @@ class _MainPageState extends State<MainPage> {
 
   void _selectMainPage(int index) {
     if (index == _currentIndex) return;
+    widget.onPageSelected?.call(index);
     setState(() {
       _currentIndex = index;
       _visitedPages.add(index);

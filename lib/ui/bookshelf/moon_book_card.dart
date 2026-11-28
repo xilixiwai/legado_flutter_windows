@@ -54,7 +54,9 @@ class _MoonBookCardState extends State<MoonBookCard> {
             selected: widget.selected,
             hovered: _hovered,
             shadow: false,
-            fill: widget.selected ? c.selected : c.panel.withValues(alpha: .12),
+            fill: widget.selected
+                ? c.glassSelected
+                : c.panel.withValues(alpha: .12),
             child: InkWell(
               onTap: widget.onTap,
               onLongPress: widget.onLongPress,
@@ -166,7 +168,11 @@ class _MoonBookCardState extends State<MoonBookCard> {
                   ),
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: c.surface,
+                      // Stronger local backing is only needed for arbitrary or
+                      // brightened scenes; default mountain details stay visible.
+                      color: MoonSceneScope.needsTextBackingOf(context)
+                          ? c.textScrim
+                          : Colors.transparent,
                       borderRadius: const BorderRadius.vertical(
                         bottom: Radius.circular(14),
                       ),

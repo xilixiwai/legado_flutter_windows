@@ -51,6 +51,8 @@ class Win32Window {
   // window properties. Returns nullptr if the window has been destroyed.
   HWND GetHandle();
   void SetAppFrameColors(const NativeFrameColors& colors);
+  bool SetAppWindowRounded(bool enabled);
+  void UpdateAppWindowShape();
 
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
@@ -93,6 +95,8 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   void UpdateTheme(HWND const window);
   std::optional<NativeFrameColors> app_frame_colors_;
+  bool app_window_rounded_ = false;
+  NativeWindowShape app_window_shape_;
 
   bool quit_on_close_ = false;
 

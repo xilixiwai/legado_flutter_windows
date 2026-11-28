@@ -100,6 +100,7 @@ class _NativeWindowThemeState extends State<NativeWindowTheme>
         'caption': colors.caption.toARGB32() & 0xffffff,
         'text': colors.text.toARGB32() & 0xffffff,
         'border': colors.border.toARGB32() & 0xffffff,
+        'rounded': widget.profile == AppVisualProfile.moonHiddenSea,
       });
     } on MissingPluginException {
       // Widget tests and secondary embedders have no main native window.

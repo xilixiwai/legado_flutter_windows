@@ -13,6 +13,14 @@ abstract final class AppIcons {
   static const IconData refresh = LucideIcons.refreshCw;
   static const IconData chapters = LucideIcons.list;
   static const IconData play = LucideIcons.play;
+  static const IconData sort = LucideIcons.arrowDownWideNarrow;
+  static const IconData listView = LucideIcons.list;
+  static const IconData gridView = LucideIcons.grid2x2;
+  static const IconData imageAdd = LucideIcons.imagePlus;
+  static const IconData reset = LucideIcons.rotateCcw;
+  static const IconData minimizeWindow = LucideIcons.minus;
+  static const IconData maximizeWindow = LucideIcons.square;
+  static const IconData restoreWindow = LucideIcons.copy;
 
   static const IconData library = LucideIcons.library;
   static const IconData discover = LucideIcons.compass;

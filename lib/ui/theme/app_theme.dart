@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import '../../config/app_constants.dart';
+import 'moon_theme.dart';
 
 /// 光汐 V1 共享视觉令牌；样板和正式可选主题使用同一份材质。
 /// 文字只与环境合成，封面不参与信息区的颜色混合。
@@ -82,6 +83,7 @@ enum AppVisualProfile {
   modernEditorial,
   liquid,
   optical,
+  moonHiddenSea,
 }
 
 extension AppVisualProfilePresentation on AppVisualProfile {
@@ -91,6 +93,7 @@ extension AppVisualProfilePresentation on AppVisualProfile {
     AppVisualProfile.modernEditorial => '编辑排版',
     AppVisualProfile.liquid => '流光 Liquid',
     AppVisualProfile.optical => '光汐',
+    AppVisualProfile.moonHiddenSea => '月隐山海',
   };
 
   String get description => switch (this) {
@@ -99,6 +102,7 @@ extension AppVisualProfilePresentation on AppVisualProfile {
     AppVisualProfile.modernEditorial => '更明确的内容层级和柔和强调色',
     AppVisualProfile.liquid => '清凉水色与层叠玻璃表面，柔和液态质感，保持信息密度',
     AppVisualProfile.optical => 'V1 水光背景、悬浮导航与独立玻璃书卡',
+    AppVisualProfile.moonHiddenSea => '东方山海与银蓝玻璃，独立背景和统一桌面控件',
   };
 }
 
@@ -303,6 +307,7 @@ abstract final class AppTheme {
     final caption = switch (profile) {
       AppVisualProfile.optical => Color(dark ? 0xFF172E42 : 0xFFDAE9F2),
       AppVisualProfile.liquid => Color(dark ? 0xFF0B141A : 0xFFE6F1F5),
+      AppVisualProfile.moonHiddenSea => Color(dark ? 0xFF182C47 : 0xFF304C70),
       _ => theme.scaffoldBackgroundColor,
     };
     return (
@@ -350,6 +355,15 @@ abstract final class AppTheme {
   }
 
   static ThemeData _build(Brightness brightness, AppVisualProfile profile) {
+    if (profile == AppVisualProfile.moonHiddenSea) {
+      final theme = buildMoonTheme(brightness);
+      return theme.copyWith(
+        extensions: <ThemeExtension<dynamic>>[
+          theme.extension<MoonThemeTokens>()!,
+          _layoutTokens(profile),
+        ],
+      );
+    }
     if (profile == AppVisualProfile.optical) {
       final c = LiquidStudyColors(brightness == Brightness.dark);
       // Routed pages keep a solid canvas; only MainPage exposes the V1 light field.
@@ -1244,6 +1258,7 @@ abstract final class AppTheme {
       AppVisualProfile.modernEditorial => const Color(0xFF6B455D),
       AppVisualProfile.liquid => const Color(0xFF0B6E8F),
       AppVisualProfile.optical => const Color(0xFF086481),
+      AppVisualProfile.moonHiddenSea => const Color(0xFF789FD9),
     };
   }
 
@@ -1287,6 +1302,14 @@ abstract final class AppTheme {
         bookGridGap: 14,
         bookCardRadius: 10,
         controlRadius: 8,
+        dense: false,
+      ),
+      AppVisualProfile.moonHiddenSea => const AppLayoutTokens(
+        navigationWidth: MoonThemeTokens.navigationWidth,
+        pagePadding: 24,
+        bookGridGap: 24,
+        bookCardRadius: MoonThemeTokens.panelRadius,
+        controlRadius: MoonThemeTokens.controlRadius,
         dense: false,
       ),
     };

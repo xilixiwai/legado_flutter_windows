@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 
 void main() {
   test('各外观的原生标题栏颜色不透明且文字对比度充足', () {
@@ -59,6 +60,7 @@ void main() {
       AppVisualProfile.modernEditorial: 8.0,
       AppVisualProfile.liquid: 10.0,
       AppVisualProfile.optical: 18.0,
+      AppVisualProfile.moonHiddenSea: 18.0,
     };
     for (final profile in AppVisualProfile.values) {
       final theme = AppTheme.light(profile: profile);
@@ -71,7 +73,12 @@ void main() {
       );
       expect(
         tokens.controlRadius,
-        lessThanOrEqualTo(profile == AppVisualProfile.optical ? 14 : 8),
+        lessThanOrEqualTo(
+          profile == AppVisualProfile.optical ||
+                  profile == AppVisualProfile.moonHiddenSea
+              ? 14
+              : 8,
+        ),
       );
       expect(tokens.navigationWidth, greaterThan(0));
       expect(tokens.pagePadding, greaterThan(0));
@@ -90,5 +97,54 @@ void main() {
       dark.extension<AppLayoutTokens>()!.navigationWidth,
     );
     expect(light.extension<AppLayoutTokens>()!.dense, isTrue);
+  });
+
+  test('月隐山海为独立主题，菜单与弹窗文字可读且不触发光汐布局', () {
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return x > y ? (x + .05) / (y + .05) : (y + .05) / (x + .05);
+    }
+
+    for (final dark in [false, true]) {
+      final theme = dark
+          ? AppTheme.dark(profile: AppVisualProfile.moonHiddenSea)
+          : AppTheme.light(profile: AppVisualProfile.moonHiddenSea);
+      final c = theme.extension<MoonThemeTokens>()!;
+      expect(c.dark, dark);
+      expect(theme.extension<LiquidStudyColors>(), isNull);
+      expect(theme.extension<AppLiquidTokens>(), isNull);
+      expect(theme.scaffoldBackgroundColor, Colors.transparent);
+      expect(theme.dialogTheme.backgroundColor, c.surface);
+      expect(theme.popupMenuTheme.color, c.surface);
+      expect(theme.canvasColor, c.surface);
+      expect(c.surface.a, 1);
+      expect(contrast(c.ink, c.surface), greaterThanOrEqualTo(4.5));
+      expect(contrast(c.muted, c.surface), greaterThanOrEqualTo(4.5));
+      expect(contrast(c.onAccent, c.accent), greaterThanOrEqualTo(4.5));
+      final filled = theme.filledButtonTheme.style!;
+      expect(
+        filled.backgroundColor!.resolve({WidgetState.disabled}),
+        isNot(filled.backgroundColor!.resolve({})),
+      );
+      expect(
+        theme.textButtonTheme.style!.overlayColor!.resolve({
+          WidgetState.hovered,
+        }),
+        isNotNull,
+      );
+      expect(
+        theme.inputDecorationTheme.focusedBorder!.borderSide.color,
+        c.accent,
+      );
+    }
+    expect(AppTheme.defaultProfile, AppVisualProfile.quietLibrary);
+    expect(AppVisualProfile.moonHiddenSea.displayName, '月隐山海');
+    expect(
+      identical(
+        AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+        AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+      ),
+      isTrue,
+    );
   });
 }

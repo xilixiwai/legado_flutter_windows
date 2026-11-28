@@ -1,0 +1,16 @@
+{
+  "id": "moon_hidden_sea",
+  "name": "月隐山海",
+  "backgrounds": [
+    {
+      "id": "moon_lake",
+      "name": "月下山海",
+      "asset": "assets/themes/moon_hidden_sea/backgrounds/moon_lake.png",
+      "width": 2048,
+      "height": 1152
+    }
+  ],
+  "defaultBackground": "moon_lake",
+  "defaultFit": "cover",
+  "defaultDim": 0.15
+}

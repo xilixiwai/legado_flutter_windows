@@ -24,7 +24,9 @@ import '../reader/page_entities/read_config.dart';
 import '../reader/page_entities/page_flip_style.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../theme/moon_theme.dart';
 import 'txt_toc_rule_settings_page.dart';
+import 'app_background_settings.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -34,11 +36,27 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  Future<bool> _saveAppAppearance(Future<void> Function() save) async {
+    try {
+      await save();
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('外观设置未能保存，请重试')));
+      }
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
     final readConfig = context.watch<ReadConfigProvider>();
+    final moonColors = MoonThemeTokens.maybeOf(context);
     return Scaffold(
+      backgroundColor: moonColors?.surface,
       appBar: AppBar(
         title: const Text('设置'),
         leading: IconButton(
@@ -65,13 +83,25 @@ class _SettingsPageState extends State<SettingsPage> {
                 onTap: () => _showAppAppearancePicker(context),
               ),
               const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.wallpaper_outlined),
+                title: const Text('应用背景'),
+                subtitle: const Text('月隐山海 · 背景图片、显示方式与明暗'),
+                trailing: const Icon(AppIcons.forward),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AppBackgroundSettingsPage(),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
               SwitchListTile(
                 secondary: const Icon(AppIcons.darkMode),
                 title: const Text('深色模式'),
                 subtitle: const Text('仅改变应用外壳；正文纸色和背景图独立设置'),
                 value: readConfig.isAppDarkMode,
                 onChanged: (value) =>
-                    context.read<ReadConfigProvider>().setAppDarkMode(value),
+                    _saveAppAppearance(() => readConfig.setAppDarkMode(value)),
               ),
             ],
           ),
@@ -613,6 +643,7 @@ class _SettingsPageState extends State<SettingsPage> {
     required String title,
     required List<Widget> children,
   }) {
+    final moonColors = MoonThemeTokens.maybeOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -623,7 +654,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: Colors.grey[600],
+              color: moonColors?.muted ?? Colors.grey[600],
             ),
           ),
         ),
@@ -686,8 +717,10 @@ class _SettingsPageState extends State<SettingsPage> {
                       )
                     : null,
                 onTap: () async {
-                  await provider.setAppVisualProfile(profile);
-                  if (ctx.mounted) Navigator.pop(ctx);
+                  final saved = await _saveAppAppearance(
+                    () => provider.setAppVisualProfile(profile),
+                  );
+                  if (saved && ctx.mounted) Navigator.pop(ctx);
                 },
               );
             },
@@ -801,7 +834,8 @@ class _SettingsPageState extends State<SettingsPage> {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Colors.grey[700],
+                color:
+                    MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[700],
               ),
             ),
           ),

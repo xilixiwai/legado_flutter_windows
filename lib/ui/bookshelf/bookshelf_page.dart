@@ -25,6 +25,9 @@ import '../widgets/source_decoded_image.dart';
 import 'book_card_surface.dart';
 import 'liquid_study_book_card.dart';
 import '../theme/optical_chrome.dart';
+import '../theme/moon_theme.dart';
+import 'moon_book_card.dart';
+import 'moon_reading_summary.dart';
 
 class BookshelfPage extends StatefulWidget {
   const BookshelfPage({super.key, this.searchController});
@@ -44,7 +47,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
   final Set<String> _selectedUrls = {};
   BookshelfProvider? _bookshelfProvider;
   bool? _wasActive;
-  bool? _wasOptical;
+  String? _previousShelfLayout;
 
   void _scheduleVisibilityChange(BookshelfProvider provider, bool isActive) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -64,8 +67,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final optical = Theme.of(context).extension<LiquidStudyColors>() != null;
-    if (_wasOptical != null && optical != _wasOptical && _scroll.hasClients) {
+    final shelfLayout = MoonThemeTokens.maybeOf(context) != null
+        ? 'moon'
+        : Theme.of(context).extension<LiquidStudyColors>() != null
+        ? 'optical'
+        : 'standard';
+    if (_previousShelfLayout != null &&
+        shelfLayout != _previousShelfLayout &&
+        _scroll.hasClients) {
       final offset = _scroll.offset;
       // The two themes use different chrome; restore after the new viewport lays out.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -74,7 +83,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
         }
       });
     }
-    _wasOptical = optical;
+    _previousShelfLayout = shelfLayout;
     final provider = context.read<BookshelfProvider>();
     if (!identical(_bookshelfProvider, provider)) {
       _bookshelfProvider?.onBookshelfHidden();
@@ -108,6 +117,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
           return const Center(child: CircularProgressIndicator());
         }
 
+        if (MoonThemeTokens.maybeOf(context) != null) {
+          return _buildMoonShelf(provider);
+        }
         if (Theme.of(context).extension<LiquidStudyColors>() != null) {
           return _buildOpticalShelf(provider);
         }
@@ -129,6 +141,311 @@ class _BookshelfPageState extends State<BookshelfPage> {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildMoonShelf(BookshelfProvider provider) {
+    final c = MoonThemeTokens.of(context);
+    final candidates =
+        provider.books.where((book) => book.durChapterTime > 0).toList()
+          ..sort((a, b) => b.durChapterTime.compareTo(a.durChapterTime));
+    final continuing = candidates.firstOrNull;
+    void search(String value) {
+      provider.setSearchKeyword(value.trim());
+      setState(() {});
+    }
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            _searchFocus.requestFocus,
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_isSelectionMode) {
+            _exitSelectionMode();
+          } else {
+            _search.clear();
+            search('');
+          }
+        },
+      },
+      child: Focus(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final narrow = constraints.maxWidth < 650;
+            final padding = narrow ? 16.0 : 28.0;
+            final columns = ((constraints.maxWidth - padding * 2 + 22) / 158)
+                .floor()
+                .clamp(1, provider.gridColumnCount)
+                .toInt();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(padding, 18, padding, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _search,
+                          focusNode: _searchFocus,
+                          decoration: InputDecoration(
+                            hintText: '搜索书名或作者…',
+                            prefixIcon: const Icon(AppIcons.search, size: 21),
+                            suffixIcon: _search.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: '清空搜索',
+                                    icon: const Icon(AppIcons.close),
+                                    onPressed: () {
+                                      _search.clear();
+                                      search('');
+                                    },
+                                  ),
+                          ),
+                          onChanged: search,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: '刷新书架',
+                        onPressed: provider.isRefreshing
+                            ? null
+                            : provider.loadBooks,
+                        icon: const Icon(AppIcons.refresh),
+                      ),
+                      IconButton(
+                        tooltip: '切换明暗外观',
+                        onPressed: () async {
+                          final config = context.read<ReadConfigProvider>();
+                          try {
+                            await config.setAppDarkMode(!config.isAppDarkMode);
+                          } catch (_) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('外观设置未能保存，请重试')),
+                              );
+                            }
+                          }
+                        },
+                        icon: Icon(
+                          c.dark ? AppIcons.appearance : AppIcons.darkMode,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 3,
+                  child: provider.isRefreshing
+                      ? const LinearProgressIndicator(minHeight: 2)
+                      : null,
+                ),
+                Expanded(
+                  child: CustomScrollView(
+                    key: const ValueKey('moon-shelf-scroll'),
+                    controller: _scroll,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            padding,
+                            narrow ? 28 : 44,
+                            padding,
+                            26,
+                          ),
+                          child: MoonGlassPanel(
+                            key: const ValueKey('moon-hero-copy'),
+                            fill: c.surface,
+                            shadow: false,
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '在书中，\n遇见更大的世界',
+                                  style: TextStyle(
+                                    fontSize: narrow ? 27 : 36,
+                                    height: 1.4,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 1.4,
+                                    color: c.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  '阅读，是一场永不落幕的旅行',
+                                  style: TextStyle(
+                                    fontSize: narrow ? 13 : 16,
+                                    color: c.muted,
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 14,
+                                  runSpacing: 10,
+                                  children: [
+                                    FilledButton.icon(
+                                      key: const ValueKey('moon-continue'),
+                                      onPressed: continuing == null
+                                          ? null
+                                          : () => _openBook(continuing),
+                                      icon: const Icon(AppIcons.play, size: 22),
+                                      label: const Text('继续阅读'),
+                                    ),
+                                    Text(
+                                      continuing == null
+                                          ? '选择一本书，开启新的旅程'
+                                          : '《${continuing.name}》${continuing.durChapterTitle?.isNotEmpty == true ? ' · ${continuing.durChapterTitle}' : ''}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: c.muted),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: padding),
+                          child: MoonGlassPanel(
+                            key: const ValueKey('moon-shelf-heading'),
+                            fill: c.surface,
+                            shadow: false,
+                            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 3,
+                                  height: 18,
+                                  margin: const EdgeInsets.only(right: 8),
+                                  decoration: BoxDecoration(
+                                    color: c.accent,
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    _isSelectionMode
+                                        ? '已选择 ${_selectedUrls.length} 本'
+                                        : '我的书架',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '共 ${provider.books.length} 本',
+                                  style: TextStyle(
+                                    color: c.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                PopupMenuButton<BookshelfSort>(
+                                  tooltip: '书架排序',
+                                  icon: const Icon(AppIcons.sort, size: 20),
+                                  onSelected: provider.setSortBy,
+                                  itemBuilder: (_) => [
+                                    for (final sort in BookshelfSort.values)
+                                      CheckedPopupMenuItem(
+                                        value: sort,
+                                        checked: provider.sortBy == sort,
+                                        child: Text(_sortLabel(sort)),
+                                      ),
+                                  ],
+                                ),
+                                IconButton(
+                                  tooltip:
+                                      provider.viewMode == BookshelfView.grid
+                                      ? '列表视图'
+                                      : '网格视图',
+                                  icon: Icon(
+                                    provider.viewMode == BookshelfView.grid
+                                        ? AppIcons.listView
+                                        : AppIcons.gridView,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => provider.setViewMode(
+                                    provider.viewMode == BookshelfView.grid
+                                        ? BookshelfView.list
+                                        : BookshelfView.grid,
+                                  ),
+                                ),
+                                IconButton(
+                                  key: const ValueKey('moon-multiselect'),
+                                  tooltip: _isSelectionMode ? '退出多选' : '多选书籍',
+                                  icon: Icon(
+                                    _isSelectionMode
+                                        ? AppIcons.close
+                                        : AppIcons.multiSelect,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => setState(() {
+                                    _isSelectionMode = !_isSelectionMode;
+                                    if (!_isSelectionMode) {
+                                      _selectedUrls.clear();
+                                    }
+                                  }),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(child: _buildGroupBar(provider)),
+                      if (provider.books.isEmpty)
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: 210,
+                            child: _buildEmptyView(),
+                          ),
+                        )
+                      else if (provider.viewMode == BookshelfView.list)
+                        SliverPadding(
+                          padding: EdgeInsets.symmetric(horizontal: padding),
+                          sliver: SliverList.builder(
+                            itemCount: provider.books.length,
+                            itemBuilder: (_, index) =>
+                                _buildBookListItem(provider.books[index]),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(padding, 6, padding, 20),
+                          sliver: SliverGrid.builder(
+                            itemCount: provider.books.length,
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: columns,
+                                  mainAxisSpacing: 20,
+                                  crossAxisSpacing: 22,
+                                  childAspectRatio: .64,
+                                ),
+                            itemBuilder: (_, index) =>
+                                _buildBookGridItem(provider.books[index]),
+                          ),
+                        ),
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(padding, 12, padding, 24),
+                        sliver: const SliverToBoxAdapter(
+                          child: MoonReadingSummary(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_isSelectionMode) _buildSelectionInfoBar(provider),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -539,7 +856,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            '点击右上角添加按钮导入本地书籍',
+            '使用“导入书籍”添加本地书籍',
             style: TextStyle(color: colorScheme.onSurfaceVariant),
           ),
         ],
@@ -858,6 +1175,33 @@ class _BookshelfPageState extends State<BookshelfPage> {
   }
 
   Widget _buildBookGridItem(Book book) {
+    if (MoonThemeTokens.maybeOf(context) != null) {
+      return MoonBookCard(
+        key: ValueKey('shelf-card-${book.bookUrl}'),
+        book: book,
+        cover: _buildBookCover(
+          book,
+          width: double.infinity,
+          height: double.infinity,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        selected: _selectedUrls.contains(book.bookUrl),
+        selectionMode: _isSelectionMode,
+        online: _isOnlineBook(book),
+        manga: _isMangaBook(book),
+        onTap: () =>
+            _isSelectionMode ? _toggleSelect(book.bookUrl) : _openBook(book),
+        onSelect: () => _isSelectionMode
+            ? _toggleSelect(book.bookUrl)
+            : _enterSelectionMode(book.bookUrl),
+        onLongPress: () => _isSelectionMode
+            ? _toggleSelect(book.bookUrl)
+            : _showBookContextMenu(book),
+        onSecondaryTap: () {
+          if (!_isSelectionMode) _showBookContextMenu(book);
+        },
+      );
+    }
     if (Theme.of(context).extension<LiquidStudyColors>() != null) {
       return _buildOpticalCard(book);
     }

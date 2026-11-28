@@ -17,7 +17,10 @@ void main() {
 
     // 与静水书房 B 可区分：画布、主色、表面均不同。
     final quietLight = AppTheme.light();
-    expect(light.scaffoldBackgroundColor, isNot(quietLight.scaffoldBackgroundColor));
+    expect(
+      light.scaffoldBackgroundColor,
+      isNot(quietLight.scaffoldBackgroundColor),
+    );
     expect(light.colorScheme.primary, isNot(quietLight.colorScheme.primary));
     expect(light.colorScheme.surface, isNot(quietLight.colorScheme.surface));
     expect(light.useMaterial3, isTrue);
@@ -41,12 +44,21 @@ void main() {
         c.surfaceContainerHigh,
         c.primaryContainer,
       ]) {
-        expect(contrast(c.onSurface, bg), greaterThanOrEqualTo(4.5),
-            reason: 'onSurface vs $bg');
-        expect(contrast(c.onSurfaceVariant, bg), greaterThanOrEqualTo(4.5),
-            reason: 'onSurfaceVariant vs $bg');
-        expect(contrast(c.primary, bg), greaterThanOrEqualTo(3),
-            reason: 'primary vs $bg');
+        expect(
+          contrast(c.onSurface, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'onSurface vs $bg',
+        );
+        expect(
+          contrast(c.onSurfaceVariant, bg),
+          greaterThanOrEqualTo(4.5),
+          reason: 'onSurfaceVariant vs $bg',
+        );
+        expect(
+          contrast(c.primary, bg),
+          greaterThanOrEqualTo(3),
+          reason: 'primary vs $bg',
+        );
       }
       expect(contrast(c.onPrimary, c.primary), greaterThanOrEqualTo(4.5));
       expect(
@@ -77,7 +89,10 @@ void main() {
     expect(tokens.navigationWidth, 148);
     expect(tokens.pagePadding, 20);
     expect(tokens.dense, isFalse);
-    expect(dark.extension<AppLayoutTokens>()!.bookCardRadius, tokens.bookCardRadius);
+    expect(
+      dark.extension<AppLayoutTokens>()!.bookCardRadius,
+      tokens.bookCardRadius,
+    );
     expect(dark.extension<AppLayoutTokens>()!.dense, tokens.dense);
   });
 
@@ -86,7 +101,10 @@ void main() {
     final second = AppTheme.light(profile: AppVisualProfile.liquid);
     expect(identical(first, second), isTrue);
     final dark = AppTheme.dark(profile: AppVisualProfile.liquid);
-    expect(identical(dark, AppTheme.dark(profile: AppVisualProfile.liquid)), isTrue);
+    expect(
+      identical(dark, AppTheme.dark(profile: AppVisualProfile.liquid)),
+      isTrue,
+    );
 
     // 静水书房 B 的既有钉值不受 Liquid 新增影响。
     final quiet = AppTheme.light();
@@ -99,6 +117,6 @@ void main() {
   test('应用外观设置项展示 Liquid 名称与描述', () {
     expect(AppVisualProfile.liquid.displayName, '流光 Liquid');
     expect(AppVisualProfile.liquid.description, isNotEmpty);
-    expect(AppVisualProfile.values.length, 5);
+    expect(AppVisualProfile.values.length, 6);
   });
 }

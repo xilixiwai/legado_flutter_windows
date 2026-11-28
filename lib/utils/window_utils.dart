@@ -17,16 +17,19 @@ class WindowUtils {
 
   static bool _preventCloseInstalled = false;
 
-  static Future<void> initWindow() async {
+  static Future<void> initWindow({bool customTitleBar = false}) async {
     try {
       await windowManager.ensureInitialized();
+      // Apply before runApp; ready-to-show must not overwrite a later theme.
+      await windowManager.setTitleBarStyle(
+        customTitleBar ? TitleBarStyle.hidden : TitleBarStyle.normal,
+      );
 
       const windowOptions = WindowOptions(
         size: Size(_defaultWidth, _defaultHeight),
         minimumSize: Size(_minWidth, _minHeight),
         center: true,
         title: 'Legado 阅读',
-        titleBarStyle: TitleBarStyle.normal,
       );
 
       // ready-to-show 依赖 Flutter 首帧，不能在 runApp 之前同步等待。

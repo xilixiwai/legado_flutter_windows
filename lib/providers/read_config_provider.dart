@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -6,12 +7,14 @@ import '../config/app_constants.dart';
 import '../ui/reader/page_entities/read_config.dart';
 import '../ui/reader/page_entities/page_flip_style.dart';
 import '../ui/theme/app_theme.dart';
+import '../ui/theme/app_background_config.dart';
 import '../utils/logger.dart';
 
 class ReadConfigProvider extends ChangeNotifier {
   static const _keyNightMode = 'night_mode';
   static const _keyAppDarkMode = 'app_dark_mode';
   static const _keyAppVisualProfile = 'app_visual_profile';
+  static const _keyAppBackground = 'app_background_preferences_v1';
 
   // 外观快照预载。Provider 由首帧 build 创建，而 load() 是异步的：
   // 不预载的话，持久化了非默认外观（如 Liquid）的启动和切库首帧
@@ -20,6 +23,9 @@ class ReadConfigProvider extends ChangeNotifier {
   static bool? _preloadedNightMode;
   static bool? _preloadedAppDarkMode;
   static AppVisualProfile? _preloadedProfile;
+  static AppBackgroundConfig? _preloadedBackground;
+  static AppBackgroundCatalog _preloadedBackgroundCatalog =
+      AppBackgroundCatalog.fallback;
 
   /// 首帧前预读外观相关键；失败时保留空快照，回退默认外观。
   static Future<void> preloadAppearance() async {
@@ -30,6 +36,11 @@ class ReadConfigProvider extends ChangeNotifier {
           prefs.getBool(_keyAppDarkMode) ?? _preloadedNightMode;
       _preloadedProfile = parseAppVisualProfile(
         prefs.getString(_keyAppVisualProfile),
+      );
+      _preloadedBackgroundCatalog = await AppBackgroundCatalog.loadBundled();
+      _preloadedBackground = _readAppBackground(
+        prefs,
+        _preloadedBackgroundCatalog,
       );
     } catch (e) {
       LogHelper.error('[配置] 预载外观快照失败', error: e);
@@ -45,6 +56,8 @@ class ReadConfigProvider extends ChangeNotifier {
     _preloadedNightMode = null;
     _preloadedAppDarkMode = null;
     _preloadedProfile = null;
+    _preloadedBackground = null;
+    _preloadedBackgroundCatalog = AppBackgroundCatalog.fallback;
   }
 
   static const _keyUseGlobalConfig = 'use_global_config';
@@ -76,6 +89,11 @@ class ReadConfigProvider extends ChangeNotifier {
   bool _isNightMode = false;
   bool _isAppDarkMode = false;
   AppVisualProfile _appVisualProfile = AppTheme.defaultProfile;
+  AppBackgroundCatalog _appBackgroundCatalog = AppBackgroundCatalog.fallback;
+  AppBackgroundConfig _appBackground = const AppBackgroundConfig();
+  Future<void> _appBackgroundWrite = Future<void>.value();
+  Future<void>? _appProfileWrite;
+  Future<void>? _appDarkWrite;
 
   ReadConfigProvider() {
     // 构造时若有预载快照，先按持久化值呈现，消除启动/切库首帧的主题闪变。
@@ -85,6 +103,8 @@ class ReadConfigProvider extends ChangeNotifier {
       _isAppDarkMode = _preloadedAppDarkMode ?? _isNightMode;
       _appVisualProfile = _preloadedProfile!;
     }
+    _appBackgroundCatalog = _preloadedBackgroundCatalog;
+    _appBackground = _preloadedBackground ?? _appBackgroundCatalog.defaults;
   }
 
   bool _useGlobalConfig = true;
@@ -99,6 +119,8 @@ class ReadConfigProvider extends ChangeNotifier {
   bool get isNightMode => _isNightMode;
   bool get isAppDarkMode => _isAppDarkMode;
   AppVisualProfile get appVisualProfile => _appVisualProfile;
+  AppBackgroundCatalog get appBackgroundCatalog => _appBackgroundCatalog;
+  AppBackgroundConfig get appBackground => _appBackground;
   bool get useGlobalConfig => _useGlobalConfig;
   ReadConfig get globalConfig => _globalConfig;
   List<String> get backgroundImagePresets =>
@@ -172,6 +194,8 @@ class ReadConfigProvider extends ChangeNotifier {
       _appVisualProfile = _parseAppVisualProfile(
         prefs.getString(_keyAppVisualProfile),
       );
+      _appBackgroundCatalog = await AppBackgroundCatalog.loadBundled();
+      _appBackground = _readAppBackground(prefs, _appBackgroundCatalog);
       _useGlobalConfig = prefs.getBool(_keyUseGlobalConfig) ?? true;
       _backgroundImagePresets = _normalizeImagePresets(
         prefs.getStringList(_keyBackgroundImagePresets),
@@ -252,9 +276,10 @@ class ReadConfigProvider extends ChangeNotifier {
   Future<void> _save() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      // Freeze the legacy shell fallback before saving a different reader
+      // night mode. Share the shell queue so this cannot undo a user choice.
+      await _saveAppDarkMode();
       await prefs.setBool(_keyNightMode, _isNightMode);
-      await prefs.setBool(_keyAppDarkMode, _isAppDarkMode);
-      await prefs.setString(_keyAppVisualProfile, _appVisualProfile.name);
       await prefs.setBool(_keyUseGlobalConfig, _useGlobalConfig);
       await prefs.setDouble(_keyFontSize, _globalConfig.fontSize);
       await prefs.setDouble(_keyLineHeight, _globalConfig.lineHeight);
@@ -325,19 +350,84 @@ class ReadConfigProvider extends ChangeNotifier {
     return AppTheme.defaultProfile;
   }
 
-  Future<void> setAppVisualProfile(AppVisualProfile profile) async {
-    if (_appVisualProfile == profile) return;
-    _appVisualProfile = profile;
-    await _save();
-    notifyListeners();
+  Future<void> setAppVisualProfile(AppVisualProfile profile) {
+    Future<void> save() async {
+      if (_appVisualProfile == profile) return;
+      final prefs = await SharedPreferences.getInstance();
+      final saved = await prefs.setString(_keyAppVisualProfile, profile.name);
+      if (!saved) throw StateError('保存应用外观失败');
+      _appVisualProfile = profile;
+      _preloadedProfile = profile;
+      _preloadedAppDarkMode = _isAppDarkMode;
+      _preloadedNightMode = _isNightMode;
+      if (!_isDisposed) notifyListeners();
+    }
+
+    // Start the first write in the caller's zone, then serialize selections.
+    // Only committed values reach the UI/preload, so failures can be retried.
+    final write = _appProfileWrite?.then((_) => save()) ?? save();
+    _appProfileWrite = write.catchError((Object error, StackTrace stack) {
+      LogHelper.error('[配置] 保存应用外观失败', error: error, stackTrace: stack);
+    });
+    return write;
+  }
+
+  static AppBackgroundConfig _readAppBackground(
+    SharedPreferences prefs,
+    AppBackgroundCatalog catalog,
+  ) {
+    try {
+      return catalog.readPreference(prefs.getString(_keyAppBackground));
+    } catch (_) {
+      return catalog.defaults;
+    }
+  }
+
+  /// Writes only application decoration. It never rewrites reader/book settings.
+  /// Serialize changes so a late disk write cannot replace a newer selection.
+  Future<void> setAppBackground(AppBackgroundConfig config) {
+    final next = _appBackgroundCatalog.normalize(config);
+    final write = _appBackgroundWrite.then((_) async {
+      if (next == _appBackground) return;
+      final prefs = await SharedPreferences.getInstance();
+      final saved = await prefs.setString(
+        _keyAppBackground,
+        jsonEncode(next.toJson()),
+      );
+      if (!saved) throw StateError('保存应用背景失败');
+      _appBackground = next;
+      _preloadedBackground = next;
+      _preloadedBackgroundCatalog = _appBackgroundCatalog;
+      if (!_isDisposed) notifyListeners();
+    });
+    _appBackgroundWrite = write.catchError((Object error, StackTrace stack) {
+      LogHelper.error('[配置] 保存应用背景失败', error: error, stackTrace: stack);
+    });
+    return write;
   }
 
   /// 外壳明暗独立于正文；正文夜间开关仍使用历史 night_mode。
-  Future<void> setAppDarkMode(bool value) async {
-    if (_isAppDarkMode == value) return;
-    _isAppDarkMode = value;
-    await _save();
-    notifyListeners();
+  Future<void> setAppDarkMode(bool value) => _saveAppDarkMode(value);
+
+  Future<void> _saveAppDarkMode([bool? selected]) {
+    Future<void> save() async {
+      if (selected != null && _isAppDarkMode == selected) return;
+      final value = selected ?? _isAppDarkMode;
+      final prefs = await SharedPreferences.getInstance();
+      final saved = await prefs.setBool(_keyAppDarkMode, value);
+      if (!saved) throw StateError('保存应用明暗模式失败');
+      _isAppDarkMode = value;
+      _preloadedAppDarkMode = value;
+      _preloadedProfile = _appVisualProfile;
+      _preloadedNightMode = _isNightMode;
+      if (selected != null && !_isDisposed) notifyListeners();
+    }
+
+    final write = _appDarkWrite?.then((_) => save()) ?? save();
+    _appDarkWrite = write.catchError((Object error, StackTrace stack) {
+      LogHelper.error('[配置] 保存应用明暗模式失败', error: error, stackTrace: stack);
+    });
+    return write;
   }
 
   /// 切换正文夜间模式

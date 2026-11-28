@@ -52,6 +52,10 @@ import 'ui/theme/liquid_backdrop.dart';
 import 'ui/theme/liquid_study_backdrop.dart';
 import 'ui/theme/optical_chrome.dart';
 import 'ui/theme/optical_business.dart';
+import 'ui/theme/moon_chrome.dart';
+import 'ui/theme/moon_window_chrome.dart';
+import 'ui/theme/moon_theme.dart';
+import 'ui/theme/app_background.dart';
 import 'utils/logger.dart';
 import 'utils/close_diagnostics.dart';
 import 'utils/window_utils.dart';
@@ -153,15 +157,18 @@ void main() async {
   await LogConfig.init();
   await CloseDiagnostics.initialize();
 
+  // 首帧前预读外观快照，避免持久化了非默认外观（如 Liquid）时按默认
+  // 外壳渲染一帧再跳变；等待页与切库后的新 Provider 作用域共用该快照。
+  await ReadConfigProvider.preloadAppearance();
   if (WindowUtils.isDesktop()) {
-    await WindowUtils.initWindow();
+    await WindowUtils.initWindow(
+      customTitleBar:
+          ReadConfigProvider.preloadedProfile == AppVisualProfile.moonHiddenSea,
+    );
   }
 
   final privacyMode = PrivacyModeProvider();
   await privacyMode.initialize();
-  // 首帧前预读外观快照，避免持久化了非默认外观（如 Liquid）时按默认
-  // 外壳渲染一帧再跳变；等待页与切库后的新 Provider 作用域共用该快照。
-  await ReadConfigProvider.preloadAppearance();
   runApp(
     PrivacySessionRoot(privacyMode: privacyMode, startupWatch: startupWatch),
   );
@@ -442,6 +449,10 @@ class _DatabaseSwitchingApp extends StatelessWidget {
         themeMode: (ReadConfigProvider.preloadedIsAppDarkMode ?? false)
             ? ThemeMode.dark
             : ThemeMode.light,
+        builder: (context, child) => MoonWindowChrome(
+          enabled: profile == AppVisualProfile.moonHiddenSea,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: Scaffold(
           body: Center(
             child: error == null
@@ -530,6 +541,14 @@ class _LegadoAppState extends State<LegadoApp> {
               themeMode: configProvider.isAppDarkMode
                   ? ThemeMode.dark
                   : ThemeMode.light,
+              builder: (context, child) => AppThemeBackdrop(
+                child: MoonWindowChrome(
+                  enabled:
+                      configProvider.appVisualProfile ==
+                      AppVisualProfile.moonHiddenSea,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
               home: const MainPage(),
             ),
           ),
@@ -580,9 +599,11 @@ class _MainPageState extends State<MainPage> {
     );
 
     final isOptical = Theme.of(context).extension<LiquidStudyColors>() != null;
+    final isMoon = MoonThemeTokens.maybeOf(context) != null;
     return LayoutBuilder(
       builder: (context, constraints) {
         final useNavigationRail =
+            isMoon ||
             isOptical ||
             constraints.maxWidth >= AppTheme.navigationRailBreakpoint;
         final layout = AppTheme.layoutOf(context);
@@ -604,9 +625,28 @@ class _MainPageState extends State<MainPage> {
               ? LiquidBackdropPainter(Theme.of(context).brightness)
               : null,
           child: Scaffold(
-            backgroundColor: isLiquid || isOptical ? Colors.transparent : null,
+            backgroundColor: isLiquid || isOptical || isMoon
+                ? Colors.transparent
+                : null,
             key: _scaffoldKey,
-            body: isOptical
+            body: isMoon
+                ? MoonFrame(
+                    selectedIndex: _currentIndex,
+                    onSelected: _selectMainPage,
+                    onOpenMenu: _openMainMenu,
+                    onSettings: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SettingsPage()),
+                    ),
+                    onStats: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ReadingStatsPage(),
+                      ),
+                    ),
+                    onImport: _showImportDialog,
+                    privateMode: isPrivateMode,
+                    child: pages,
+                  )
+                : isOptical
                 ? OpticalFrame(
                     navigation: OpticalNavigation(
                       compact: constraints.maxWidth < 1100,
@@ -737,6 +777,7 @@ class _MainPageState extends State<MainPage> {
     required bool useNavigationRail,
     required bool isPrivateMode,
   }) {
+    if (MoonThemeTokens.maybeOf(context) != null) return child;
     if (Theme.of(context).extension<LiquidStudyColors>() != null) return child;
     return Scaffold(
       appBar: AppBar(
@@ -1265,17 +1306,18 @@ class _MainDrawer extends StatelessWidget {
               ],
             ),
           ),
-          _buildDrawerSection(
-            icon: AppIcons.dashboard,
-            title: '主要',
-            initiallyExpanded: true,
-            children: [
-              _buildDrawerTabItem(context, AppIcons.library, '书架', 0),
-              _buildDrawerTabItem(context, AppIcons.discover, '发现', 1),
-              _buildDrawerTabItem(context, AppIcons.sources, '书源', 2),
-              _buildDrawerTabItem(context, AppIcons.subscriptions, '订阅', 3),
-            ],
-          ),
+          if (MoonThemeTokens.maybeOf(context) == null)
+            _buildDrawerSection(
+              icon: AppIcons.dashboard,
+              title: '主要',
+              initiallyExpanded: true,
+              children: [
+                _buildDrawerTabItem(context, AppIcons.library, '书架', 0),
+                _buildDrawerTabItem(context, AppIcons.discover, '发现', 1),
+                _buildDrawerTabItem(context, AppIcons.sources, '书源', 2),
+                _buildDrawerTabItem(context, AppIcons.subscriptions, '订阅', 3),
+              ],
+            ),
           _buildDrawerSection(
             icon: AppIcons.tools,
             title: '书源与规则',
@@ -1322,12 +1364,13 @@ class _MainDrawer extends StatelessWidget {
                 'RSS 阅读',
                 const RssPage(),
               ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.readingStats,
-                '阅读统计',
-                const ReadingStatsPage(),
-              ),
+              if (MoonThemeTokens.maybeOf(context) == null)
+                _buildDrawerPageItem(
+                  context,
+                  AppIcons.readingStats,
+                  '阅读统计',
+                  const ReadingStatsPage(),
+                ),
               _buildDrawerPageItem(
                 context,
                 AppIcons.tts,
@@ -1348,12 +1391,13 @@ class _MainDrawer extends StatelessWidget {
                 subtitle: Text(privacyMode.isPrivateMode ? '已开启' : '未开启'),
                 onTap: onOpenPrivacyMode,
               ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.settings,
-                '设置',
-                const SettingsPage(),
-              ),
+              if (MoonThemeTokens.maybeOf(context) == null)
+                _buildDrawerPageItem(
+                  context,
+                  AppIcons.settings,
+                  '设置',
+                  const SettingsPage(),
+                ),
               _buildDrawerPageItem(
                 context,
                 AppIcons.logs,

@@ -1,6 +1,8 @@
 import 'dart:async';
 import '../theme/optical_business.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_icons.dart';
+import '../theme/moon_theme.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -77,7 +79,19 @@ class _ReaderDrawerState extends State<ReaderDrawer>
   static const double _chapterTileHeight = ListItemHeight.chapter;
 
   /// 搜索结果列表项固定高度
-  static const double _searchResultTileHeight = ListItemHeight.searchResult;
+  double get _searchResultTileHeight {
+    if (_moon == null) return ListItemHeight.searchResult;
+    final scale = MediaQuery.textScalerOf(context);
+    // Uniform at each text scale, shared with hit-index scrolling. Reserve
+    // room for one title line, two excerpt lines, and the reference row insets.
+    return (AppSpacing.xl +
+            2 * AppSpacing.xs +
+            (scale.scale(AppFontSize.bodySmall) +
+                    2 * scale.scale(AppFontSize.small)) *
+                1.35)
+        .clamp(ListItemHeight.searchResult, double.infinity)
+        .toDouble();
+  }
 
   /// 日志去重：记录上次输出时间
   static final Map<String, int> _lastLogTime = {};
@@ -349,39 +363,281 @@ class _ReaderDrawerState extends State<ReaderDrawer>
   }
 
   @override
-  Widget build(BuildContext context) => OpticalBusinessPage(
-    backdrop: true,
-    child: Builder(
-      builder: (_) => OpticalBusinessPanel(child: _buildSurface()),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final moon = _moon;
+    if (moon != null) {
+      return _buildMoonSurface();
+    }
+    return OpticalBusinessPage(
+      backdrop: true,
+      child: Builder(
+        builder: (_) => OpticalBusinessPanel(child: _buildSurface()),
+      ),
+    );
+  }
+
+  MoonThemeTokens? get _moon => MoonThemeTokens.maybeOf(context);
+
+  MoonReaderDrawerColors get _drawerColors =>
+      MoonReaderDrawerColors(dark: _moon!.dark);
 
   LiquidStudyColors? get _optical =>
       Theme.of(context).extension<LiquidStudyColors>();
 
+  Widget _buildMoonSurface() {
+    final c = _drawerColors;
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: DecoratedBox(
+        key: const ValueKey('moon-reader-drawer-panel'),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(MoonThemeTokens.panelRadius),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [c.top, c.bottom],
+          ),
+          border: Border.all(color: c.edge, width: .8),
+          boxShadow: [
+            BoxShadow(
+              color: c.shadow,
+              blurRadius: AppSpacing.lg,
+              offset: const Offset(0, AppSpacing.xs),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(MoonThemeTokens.panelRadius),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              _buildMoonTabs(),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildChapterSummary(),
+                        if (widget.isScanningChapters)
+                          Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox.square(
+                                  dimension: AppIconSize.small,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: c.marker,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Text(
+                                  '正在扫描目录…',
+                                  style: TextStyle(
+                                    color: c.muted,
+                                    fontSize: AppFontSize.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        Expanded(child: _buildChapterList()),
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: _moonButton(
+                            label: '回到当前章节',
+                            icon: AppIcons.reset,
+                            onPressed: widget.chapters.isEmpty
+                                ? null
+                                : _scrollToCurrentChapter,
+                          ),
+                        ),
+                      ],
+                    ),
+                    _buildBookmarkList(),
+                    _buildSearchTab(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMoonTabs() {
+    final c = _drawerColors;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.line)),
+      ),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 300 &&
+              MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) >
+                  18;
+          Widget tab(IconData icon, String label) {
+            final children = [
+              Icon(icon, size: AppIconSize.standard),
+              SizedBox(
+                width: stacked
+                    ? 0
+                    : constraints.maxWidth < 300
+                    ? AppSpacing.xs / 2
+                    : AppSpacing.xs,
+              ),
+              Text(label, maxLines: 1),
+            ];
+            return Tab(
+              height: stacked ? 64 : LiquidStudyLayout.controlHeight,
+              child: stacked
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: children,
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: children,
+                    ),
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(
+                child: TabBar(
+                  controller: _tabController,
+                  labelColor: c.ink,
+                  unselectedLabelColor: c.muted,
+                  labelPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                  ),
+                  labelStyle: const TextStyle(
+                    fontSize: AppFontSize.bodySmall,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: AppFontSize.bodySmall,
+                  ),
+                  dividerHeight: 0,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      MoonThemeTokens.controlRadius,
+                    ),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [c.pillTop, c.pillBottom],
+                    ),
+                    border: Border.all(color: c.edge),
+                    boxShadow: [
+                      BoxShadow(color: c.glow, blurRadius: AppSpacing.sm),
+                    ],
+                  ),
+                  tabs: [
+                    tab(AppIcons.read, '目录'),
+                    tab(AppIcons.bookmark, '书签'),
+                    tab(AppIcons.search, '搜索'),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              IconButton(
+                tooltip: '关闭',
+                onPressed: widget.onClose,
+                icon: Icon(
+                  AppIcons.close,
+                  color: c.ink,
+                  size: AppIconSize.medium,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _moonButton({
+    required String label,
+    IconData? icon,
+    VoidCallback? onPressed,
+  }) {
+    final c = _drawerColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        gradient: LinearGradient(colors: [c.field, c.line]),
+        border: Border.all(color: c.edge, width: .8),
+      ),
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: c.ink,
+          minimumSize: const Size(0, LiquidStudyLayout.controlHeight),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: AppIconSize.standard),
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: AppFontSize.bodySmall,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSurface() {
     return Material(
-      color: _optical == null ? Colors.white : Colors.transparent,
+      color: _moon == null && _optical == null
+          ? Colors.white
+          : Colors.transparent,
       // The optical panel already casts its own shadow. A transparent Material
       // shadow would show through the glass as an opaque grey interior.
-      elevation: _optical == null ? 16 : 0,
+      elevation: _moon == null && _optical == null ? 16 : 0,
       child: Column(
         children: [
           // Tab 栏
           Container(
-            color: _optical?.information ?? Colors.grey[100],
+            color: _moon?.field ?? _optical?.information ?? Colors.grey[100],
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.close, size: 20),
+                  icon: Icon(Icons.close, size: 20, color: _moon?.ink),
                   onPressed: widget.onClose,
                 ),
                 Expanded(
                   child: TabBar(
                     controller: _tabController,
-                    labelColor: _optical?.accent ?? Colors.blue,
-                    unselectedLabelColor: _optical?.muted ?? Colors.grey[600],
-                    indicatorColor: _optical?.accent ?? Colors.blue,
+                    labelColor:
+                        _moon?.accent ?? _optical?.accent ?? Colors.blue,
+                    unselectedLabelColor:
+                        _moon?.muted ?? _optical?.muted ?? Colors.grey[600],
+                    indicatorColor:
+                        _moon?.accent ?? _optical?.accent ?? Colors.blue,
                     indicatorSize: TabBarIndicatorSize.label,
                     labelStyle: const TextStyle(
                       fontSize: 13,
@@ -451,6 +707,74 @@ class _ReaderDrawerState extends State<ReaderDrawer>
           : '章节目录 · 共 ${chapters.length} 项（$volumeCount 卷）';
     }
 
+    if (_moon != null) {
+      final c = _drawerColors;
+      return Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.line)),
+        ),
+        child: Tooltip(
+          message: '按当前目录条目统计，包含卷标题和拆分续段，不等同于原书章节数。',
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final heading = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    AppIcons.library,
+                    size: AppIconSize.standard,
+                    color: c.ink,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '目录概况',
+                    style: TextStyle(
+                      color: c.ink,
+                      fontSize: AppFontSize.body,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              );
+              final count = Text(
+                summary.startsWith('章节目录 · 共')
+                    ? summary.replaceFirst('章节目录 · ', '')
+                    : summary,
+                style: TextStyle(color: c.muted, fontSize: AppFontSize.tiny),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              );
+              if (constraints.maxWidth < 320) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    heading,
+                    const SizedBox(height: AppSpacing.xs),
+                    count,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  heading,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: count,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Tooltip(
@@ -458,7 +782,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
         child: Text(
           summary,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: _optical?.muted ?? Colors.grey[600],
+            color: _moon?.muted ?? _optical?.muted ?? Colors.grey[600],
           ),
         ),
       ),
@@ -522,11 +846,14 @@ class _ReaderDrawerState extends State<ReaderDrawer>
   }
 
   Widget _buildChapterList() {
+    if (_moon != null) return _buildMoonChapterList();
     if (widget.chapters.isEmpty) {
       return Center(
         child: Text(
           '暂无章节',
-          style: TextStyle(color: _optical?.muted ?? Colors.grey),
+          style: TextStyle(
+            color: _moon?.muted ?? _optical?.muted ?? Colors.grey,
+          ),
         ),
       );
     }
@@ -545,7 +872,8 @@ class _ReaderDrawerState extends State<ReaderDrawer>
             // 卷标题：加粗，无缩进，不同背景
             if (isVolume) {
               return Container(
-                color: _optical?.information ?? Colors.grey[100],
+                color:
+                    _moon?.field ?? _optical?.information ?? Colors.grey[100],
                 child: Material(
                   color: Colors.transparent,
                   child: ListTile(
@@ -556,7 +884,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
-                        color: _optical?.ink ?? Colors.black87,
+                        color: _moon?.ink ?? _optical?.ink ?? Colors.black87,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -577,7 +905,8 @@ class _ReaderDrawerState extends State<ReaderDrawer>
               dense: true,
               contentPadding: const EdgeInsets.only(left: 32, right: 16),
               selected: isCurrent,
-              selectedTileColor: _optical?.selected ?? Colors.blue[50],
+              selectedTileColor:
+                  _moon?.selected ?? _optical?.selected ?? Colors.blue[50],
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -585,15 +914,21 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                   Text(
                     TextSanitizer.displayText(chapter.title),
                     style: isCurrent
-                        ? _chapterCurrentStyle.copyWith(color: _optical?.accent)
-                        : _chapterNormalStyle.copyWith(color: _optical?.ink),
+                        ? _chapterCurrentStyle.copyWith(
+                            color: _moon?.accent ?? _optical?.accent,
+                          )
+                        : _chapterNormalStyle.copyWith(
+                            color: _moon?.ink ?? _optical?.ink,
+                          ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (wordCount.isNotEmpty)
                     Text(
                       '字数：$wordCount',
-                      style: _wordCountStyle.copyWith(color: _optical?.muted),
+                      style: _wordCountStyle.copyWith(
+                        color: _moon?.muted ?? _optical?.muted,
+                      ),
                     ),
                 ],
               ),
@@ -604,13 +939,13 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                     Icon(
                       Icons.cloud_outlined,
                       size: 16,
-                      color: _optical?.muted ?? Colors.grey,
+                      color: _moon?.muted ?? _optical?.muted ?? Colors.grey,
                     ),
                   if (isCurrent)
                     Icon(
                       Icons.check_circle,
                       size: 16,
-                      color: _optical?.accent ?? Colors.blue,
+                      color: _moon?.accent ?? _optical?.accent ?? Colors.blue,
                     ),
                 ],
               ),
@@ -639,15 +974,153 @@ class _ReaderDrawerState extends State<ReaderDrawer>
     );
   }
 
+  Widget _buildMoonChapterList() {
+    final c = _drawerColors;
+    if (widget.chapters.isEmpty) {
+      return Center(
+        child: Text('暂无章节', style: TextStyle(color: c.muted)),
+      );
+    }
+    // Display-only counts. Keep the original flat indices and fixed row extent
+    // shared by list layout and _doScrollToChapter.
+    final volumeCounts = <int, int>{};
+    int? volume;
+    for (var i = 0; i < widget.chapters.length; i++) {
+      if (widget.chapters[i].isVolume == true) {
+        volume = i;
+        volumeCounts[i] = 0;
+      } else if (volume != null) {
+        volumeCounts[volume] = volumeCounts[volume]! + 1;
+      }
+    }
+    return ListView.builder(
+      controller: _chapterScrollController,
+      padding: EdgeInsets.zero,
+      itemCount: widget.chapters.length,
+      itemExtent: _chapterTileHeight,
+      itemBuilder: (context, index) {
+        final chapter = widget.chapters[index];
+        final isVolume = chapter.isVolume == true;
+        final isCurrent = !isVolume && index == widget.currentChapterIndex;
+        final count = _getWordCount(chapter, index);
+        final isCached = _cacheStatus[index] ?? true;
+        return Padding(
+          padding: EdgeInsets.only(
+            left: isVolume ? AppSpacing.md : AppSpacing.xl,
+            right: AppSpacing.md,
+            top: AppSpacing.xs,
+            bottom: AppSpacing.xs,
+          ),
+          child: Material(
+            key: ValueKey('moon-chapter-$index'),
+            color: isCurrent ? c.selected : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                widget.onChapterTap(index);
+                widget.onClose();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Row(
+                  children: [
+                    if (isVolume)
+                      Icon(
+                        AppIcons.volume,
+                        color: c.muted,
+                        size: AppIconSize.standard,
+                      )
+                    else
+                      Container(
+                        width: AppSpacing.sm,
+                        height: AppSpacing.sm,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: c.marker,
+                        ),
+                      ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        TextSanitizer.displayText(chapter.title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: isVolume
+                              ? AppFontSize.body
+                              : AppFontSize.bodySmall,
+                          color: c.ink,
+                          fontWeight: isVolume || isCurrent
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    if (isVolume)
+                      Text(
+                        '${volumeCounts[index]} 项',
+                        style: TextStyle(
+                          color: c.muted,
+                          fontSize: AppFontSize.tiny,
+                        ),
+                      )
+                    else if (!isCached)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xs,
+                          vertical: AppSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.line,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Text(
+                          '未缓存',
+                          style: TextStyle(
+                            color: c.ink,
+                            fontSize: AppFontSize.tiny,
+                          ),
+                        ),
+                      )
+                    else if (count.isNotEmpty)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 88),
+                        child: Text(
+                          count.endsWith('字') ? count : '$count 字',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.muted,
+                            fontSize: AppFontSize.tiny,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildBookmarkList() {
+    if (_moon != null) return _buildMoonBookmarkList();
     if (widget.bookmarks.isEmpty) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.bookmark_border, size: 48, color: Colors.grey),
-            SizedBox(height: 8),
-            Text('暂无书签', style: TextStyle(color: Colors.grey)),
+            Icon(
+              Icons.bookmark_border,
+              size: 48,
+              color: _moon?.muted ?? Colors.grey,
+            ),
+            const SizedBox(height: 8),
+            Text('暂无书签', style: TextStyle(color: _moon?.muted ?? Colors.grey)),
           ],
         ),
       );
@@ -659,10 +1132,14 @@ class _ReaderDrawerState extends State<ReaderDrawer>
         final bookmark = widget.bookmarks[index];
         return ListTile(
           dense: true,
-          leading: const Icon(Icons.bookmark, color: Colors.amber, size: 20),
+          leading: Icon(
+            Icons.bookmark,
+            color: _moon?.accent ?? Colors.amber,
+            size: 20,
+          ),
           title: Text(
             TextSanitizer.displayText(bookmark.chapterName),
-            style: const TextStyle(fontSize: 13),
+            style: TextStyle(fontSize: 13, color: _moon?.ink),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -671,11 +1148,11 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                   TextSanitizer.displayText(bookmark.content),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11),
+                  style: TextStyle(fontSize: 11, color: _moon?.muted),
                 )
               : null,
           trailing: IconButton(
-            icon: const Icon(Icons.delete_outline, size: 18),
+            icon: Icon(Icons.delete_outline, size: 18, color: _moon?.muted),
             onPressed: () => widget.onBookmarkDelete(bookmark.id),
           ),
           onTap: () {
@@ -687,7 +1164,136 @@ class _ReaderDrawerState extends State<ReaderDrawer>
     );
   }
 
+  Widget _buildMoonBookmarkList() {
+    final c = _drawerColors;
+    if (widget.bookmarks.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.bookmark, size: AppSpacing.xxl, color: c.muted),
+            const SizedBox(height: AppSpacing.sm),
+            Text('暂无书签', style: TextStyle(color: c.muted)),
+          ],
+        ),
+      );
+    }
+    // No chapter-index positioning is involved here. Allow bookmark excerpts
+    // to grow with system text scale instead of clipping them to a chapter row.
+    return ListView.builder(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      itemCount: widget.bookmarks.length + 1,
+      itemBuilder: (context, index) {
+        if (index == widget.bookmarks.length) {
+          return Column(
+            children: [
+              Divider(color: c.line, height: AppSpacing.xl),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      AppIcons.info,
+                      color: c.muted,
+                      size: AppIconSize.small,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        '暂无更多书签',
+                        style: TextStyle(
+                          color: c.muted,
+                          fontSize: AppFontSize.small,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+        final bookmark = widget.bookmarks[index];
+        return InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () {
+            widget.onBookmarkTap(bookmark);
+            widget.onClose();
+          },
+          child: Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpacing.xs,
+              top: AppSpacing.sm,
+              bottom: AppSpacing.md,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Icon(
+                    AppIcons.bookmarked,
+                    color: c.marker,
+                    size: AppIconSize.standard,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        TextSanitizer.displayText(bookmark.chapterName),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: AppFontSize.bodySmall,
+                          color: c.ink,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (TextSanitizer.hasDisplayText(bookmark.content)) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          TextSanitizer.displayText(bookmark.content),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppFontSize.small,
+                            color: c.muted,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: '删除书签',
+                  icon: Icon(
+                    AppIcons.delete,
+                    size: AppIconSize.standard,
+                    color: c.muted,
+                  ),
+                  onPressed: () => widget.onBookmarkDelete(bookmark.id),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildSearchTab() {
+    final c = _moon == null ? null : _drawerColors;
+    final inputBorder = c == null
+        ? null
+        : OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            borderSide: BorderSide(color: c.edge, width: .8),
+          );
     return Column(
       children: [
         // 搜索输入框
@@ -698,31 +1304,56 @@ class _ReaderDrawerState extends State<ReaderDrawer>
               Expanded(
                 child: TextField(
                   controller: _searchController,
-                  style: const TextStyle(fontSize: 14),
+                  style: TextStyle(fontSize: 14, color: c?.ink),
                   decoration: InputDecoration(
                     hintText: '输入关键词搜索...',
                     hintStyle: TextStyle(
-                      color: _optical?.muted ?? Colors.grey[400],
+                      color: c?.muted ?? _optical?.muted ?? Colors.grey[400],
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 8,
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(
-                        color: _optical?.track ?? Colors.grey[300]!,
-                      ),
-                    ),
+                    filled: c == null ? null : true,
+                    fillColor: c?.field,
+                    prefixIcon: c == null
+                        ? null
+                        : Icon(
+                            AppIcons.search,
+                            color: c.muted,
+                            size: AppIconSize.standard,
+                          ),
+                    prefixIconConstraints: c == null
+                        ? null
+                        : const BoxConstraints(minWidth: 36),
+                    enabledBorder: inputBorder,
+                    border:
+                        inputBorder ??
+                        OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(
+                            color:
+                                _moon?.edge ??
+                                _optical?.track ??
+                                Colors.grey[300]!,
+                          ),
+                        ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(
+                        c == null ? 8 : AppRadius.pill,
+                      ),
                       borderSide: BorderSide(
-                        color: _optical?.accent ?? Colors.blue,
+                        color: c?.edge ?? _optical?.accent ?? Colors.blue,
                       ),
                     ),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
+                            tooltip: c == null ? null : '清空搜索',
+                            icon: Icon(
+                              c == null ? Icons.clear : AppIcons.close,
+                              size: 18,
+                              color: c?.ink,
+                            ),
                             onPressed: () {
                               _searchController.clear();
                               _cancelSearch();
@@ -751,19 +1382,58 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                 ),
               ),
               const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: _isSearching ? _cancelSearch : _doSearch,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+              if (c != null)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [c.pillTop, c.pillBottom],
+                    ),
+                    border: Border.all(color: c.edge, width: .8),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    boxShadow: [
+                      BoxShadow(color: c.glow, blurRadius: AppSpacing.sm),
+                    ],
+                  ),
+                  child: TextButton(
+                    onPressed: _isSearching ? _cancelSearch : _doSearch,
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.ink,
+                      minimumSize: const Size(
+                        60,
+                        LiquidStudyLayout.controlHeight,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                    ),
+                    child: Text(
+                      _isSearching ? '停止' : '搜索',
+                      style: const TextStyle(
+                        fontSize: AppFontSize.bodySmall,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ElevatedButton(
+                  onPressed: _isSearching ? _cancelSearch : _doSearch,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  child: Text(
+                    _isSearching ? '停止' : '搜索',
+                    style: const TextStyle(fontSize: 13),
                   ),
                 ),
-                child: Text(
-                  _isSearching ? '停止' : '搜索',
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ),
             ],
           ),
         ),
@@ -773,16 +1443,21 @@ class _ReaderDrawerState extends State<ReaderDrawer>
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Row(
               children: [
-                Text(
-                  _isSearching
-                      ? '正在搜索... 已找到 ${_searchResults.length} 个'
-                      : '共 ${_searchResults.length} 个结果',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: _optical?.muted ?? Colors.grey[500],
+                if (c != null && _isSearching) ...[
+                  SizedBox.square(
+                    dimension: AppIconSize.small,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: c.marker,
+                    ),
                   ),
-                ),
-                if (_isSearching) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                if (c == null)
+                  _buildSearchStatusText(_optical?.muted ?? Colors.grey[500])
+                else
+                  Expanded(child: _buildSearchStatusText(c.muted)),
+                if (c == null && _isSearching) ...[
                   const SizedBox(width: 8),
                   const SizedBox(
                     width: 12,
@@ -800,7 +1475,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                   child: Text(
                     _isSearching ? '正在搜索...' : '输入关键词搜索全文',
                     style: TextStyle(
-                      color: _optical?.muted ?? Colors.grey[400],
+                      color: c?.muted ?? _optical?.muted ?? Colors.grey[400],
                       fontSize: 13,
                     ),
                   ),
@@ -858,6 +1533,13 @@ class _ReaderDrawerState extends State<ReaderDrawer>
       ],
     );
   }
+
+  Widget _buildSearchStatusText(Color? color) => Text(
+    _isSearching
+        ? '正在搜索... 已找到 ${_searchResults.length} 个'
+        : '共 ${_searchResults.length} 个结果',
+    style: TextStyle(fontSize: AppFontSize.tiny, color: color),
+  );
 }
 
 /// 搜索结果列表项（独立 StatelessWidget，避免父级 setState 导致全部重建）
@@ -880,12 +1562,63 @@ class _SearchResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final preview = _effectivePreview();
+    final moon = MoonThemeTokens.maybeOf(context);
     final colors = OpticalBusiness.active(context)
         ? LiquidStudyColors.of(context)
         : null;
+    if (moon != null) {
+      final c = MoonReaderDrawerColors(dark: moon.dark);
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.xs,
+        ),
+        child: Material(
+          color: isCurrent ? c.selected : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${index + 1}.',
+                    style: TextStyle(
+                      color: c.muted,
+                      fontSize: AppFontSize.bodySmall,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildPreview(
+                          context,
+                          TextSanitizer.displayText(hit.chapterTitle),
+                          keyword,
+                          title: true,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        _buildPreview(context, preview, keyword),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Material(
       color: isCurrent
-          ? (colors?.selected ?? Colors.blue[50])
+          ? (moon?.selected ?? colors?.selected ?? Colors.blue[50])
           : Colors.transparent,
       child: InkWell(
         onTap: onTap,
@@ -897,15 +1630,15 @@ class _SearchResultTile extends StatelessWidget {
               CircleAvatar(
                 radius: 12,
                 backgroundColor: isCurrent
-                    ? (colors?.accent ?? Colors.blue)
-                    : (colors?.information ?? Colors.grey[300]),
+                    ? (moon?.accent ?? colors?.accent ?? Colors.blue)
+                    : (moon?.field ?? colors?.information ?? Colors.grey[300]),
                 child: Text(
                   '${index + 1}',
                   style: TextStyle(
                     fontSize: 9,
                     color: isCurrent
-                        ? (colors?.onAccent ?? Colors.white)
-                        : (colors?.muted ?? Colors.grey[600]),
+                        ? (moon?.onAccent ?? colors?.onAccent ?? Colors.white)
+                        : (moon?.muted ?? colors?.muted ?? Colors.grey[600]),
                   ),
                 ),
               ),
@@ -919,7 +1652,7 @@ class _SearchResultTile extends StatelessWidget {
                       TextSanitizer.displayText(hit.chapterTitle),
                       style: TextStyle(
                         fontSize: 11,
-                        color: colors?.muted ?? Colors.grey[500],
+                        color: moon?.muted ?? colors?.muted ?? Colors.grey[500],
                         height: 1.1,
                       ),
                       maxLines: 1,
@@ -960,7 +1693,14 @@ class _SearchResultTile extends StatelessWidget {
     return preview;
   }
 
-  Widget _buildPreview(BuildContext context, String preview, String keyword) {
+  Widget _buildPreview(
+    BuildContext context,
+    String preview,
+    String keyword, {
+    bool title = false,
+  }) {
+    final moon = MoonThemeTokens.maybeOf(context);
+    final c = moon == null ? null : MoonReaderDrawerColors(dark: moon.dark);
     final colors = OpticalBusiness.active(context)
         ? LiquidStudyColors.of(context)
         : null;
@@ -970,9 +1710,13 @@ class _SearchResultTile extends StatelessWidget {
     if (safeKeyword.isEmpty) {
       return Text(
         safeContext,
-        maxLines: 2,
+        maxLines: title ? 1 : 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12, height: 1.15),
+        style: TextStyle(
+          fontSize: title ? AppFontSize.bodySmall : 12,
+          height: c == null ? 1.15 : 1.35,
+          color: c?.ink,
+        ),
       );
     }
     final spans = <TextSpan>[];
@@ -990,7 +1734,8 @@ class _SearchResultTile extends StatelessWidget {
         TextSpan(
           text: safeContext.substring(idx, idx + safeKeyword.length),
           style: TextStyle(
-            color: colors?.accent ?? Colors.red,
+            color: c?.highlightInk ?? colors?.accent ?? Colors.red,
+            backgroundColor: c?.highlightBackground,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -1003,13 +1748,24 @@ class _SearchResultTile extends StatelessWidget {
     }
 
     return RichText(
-      maxLines: 3,
+      textScaler: moon == null
+          ? TextScaler.noScaling
+          : MediaQuery.textScalerOf(context),
+      maxLines: title ? 1 : (c == null ? 3 : 2),
       overflow: TextOverflow.ellipsis,
       text: TextSpan(
         style: TextStyle(
-          fontSize: 12,
-          color: colors?.ink ?? Colors.black87,
-          height: 1.15,
+          fontSize: title ? AppFontSize.bodySmall : 12,
+          color: c?.ink ?? colors?.ink ?? Colors.black87,
+          // Raw RichText does not inherit the app's font fallback like Text.
+          // Match the Moon UI copy without touching the reader's text font.
+          fontFamily: moon == null
+              ? null
+              : Theme.of(context).textTheme.bodyMedium?.fontFamily,
+          fontFamilyFallback: moon == null
+              ? null
+              : Theme.of(context).textTheme.bodyMedium?.fontFamilyFallback,
+          height: c == null ? 1.15 : 1.35,
         ),
         children: spans.isEmpty ? [TextSpan(text: safeContext)] : spans,
       ),

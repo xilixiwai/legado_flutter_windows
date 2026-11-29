@@ -19,8 +19,10 @@ import 'package:legado_windows/providers/replace_rule_provider.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/reader/read_page.dart';
 import 'package:legado_windows/ui/reader/read_view.dart';
+import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/ui/reader/tts_control_bar.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 
 class _MenuBookshelfProvider extends BookshelfProvider {
@@ -56,10 +58,10 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('flutter_tts'),
-          (call) async => call.method == 'getLanguages' ||
-              call.method == 'getVoices'
-          ? <dynamic>[]
-          : 1,
+          (call) async =>
+              call.method == 'getLanguages' || call.method == 'getVoices'
+              ? <dynamic>[]
+              : 1,
         );
     tempDir = await Directory.systemTemp.createTemp('read_menu_test');
     originalRoot = PathUtils.projectRoot;
@@ -117,7 +119,10 @@ void main() {
     activeShelf = null;
   }
 
-  Future<void> pumpReader(WidgetTester tester) async {
+  Future<void> pumpReader(
+    WidgetTester tester, {
+    AppVisualProfile profile = AppVisualProfile.quietLibrary,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -142,6 +147,7 @@ void main() {
     activeShelf = shelf;
     final config = ReadConfigProvider();
     await tester.runAsync(config.load);
+    await config.setAppVisualProfile(profile);
     addTearDown(() {
       activeShelf?.dispose();
       activeShelf = null;
@@ -160,8 +166,8 @@ void main() {
         ],
         child: Consumer<ReadConfigProvider>(
           builder: (context, config, _) => MaterialApp(
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
+            theme: AppTheme.light(profile: config.appVisualProfile),
+            darkTheme: AppTheme.dark(profile: config.appVisualProfile),
             themeMode: config.isAppDarkMode ? ThemeMode.dark : ThemeMode.light,
             home: ReadPage(book: book, useIsolate: false),
           ),
@@ -249,6 +255,64 @@ void main() {
       expect(y, greaterThan(sliderY), reason: '$label 在进度条下方');
       expect(y, lessThan(catalogY), reason: '$label 应在图标行上方的章节行，不再挤在图标行里');
     }
+    await closeReader(tester);
+  });
+
+  testWidgets('Moon菜单与导航保留浅色正文纸色与分页', (tester) async {
+    await pumpReader(tester, profile: AppVisualProfile.moonHiddenSea);
+    final config = tester
+        .element(find.byType(ReadPage))
+        .read<ReadConfigProvider>();
+    await config.updateGlobalConfig(
+      config.globalConfig.copyWith(backgroundColor: Colors.white),
+    );
+    await tester.pump();
+    final before = tester.widget<ReadView>(find.byType(ReadView));
+    await tester.tapAt(const Offset(600, 450));
+    await tester.pump(const Duration(milliseconds: 500));
+    for (final dark in [false, true]) {
+      await config.setAppDarkMode(dark);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final tokens = MoonThemeTokens(dark: dark);
+      final after = tester.widget<ReadView>(find.byType(ReadView));
+      expect(after.page, same(before.page));
+      expect(after.config.effectiveBackgroundColor, Colors.white);
+      expect(after.config.showNightModeColors, isFalse);
+      final back = tester.widget<Icon>(
+        find
+            .descendant(of: find.byTooltip('返回书架'), matching: find.byType(Icon))
+            .first,
+      );
+      expect(back.color, tokens.ink);
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      expect(slider.activeColor, tokens.accent);
+      expect(find.text('目录'), findsOneWidget);
+      expect(find.text('朗读'), findsOneWidget);
+    }
+    await tester.tap(find.text('目录'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final panel = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('moon-reader-drawer-panel')),
+    );
+    expect(
+      ((panel.decoration as BoxDecoration).gradient as LinearGradient).colors,
+      [
+        const MoonReaderDrawerColors(dark: true).top,
+        const MoonReaderDrawerColors(dark: true).bottom,
+      ],
+    );
+    expect(
+      find.descendant(
+        of: find.byType(ReaderDrawer),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
     await closeReader(tester);
   });
 

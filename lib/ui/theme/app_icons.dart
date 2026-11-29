@@ -76,5 +76,6 @@ abstract final class AppIcons {
   static const IconData delete = LucideIcons.trash2;
   static const IconData removeFromGroup = LucideIcons.circleMinus;
   static const IconData read = LucideIcons.bookOpen;
+  static const IconData volume = LucideIcons.layers;
   static const IconData multiSelect = LucideIcons.listChecks;
 }

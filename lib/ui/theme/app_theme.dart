@@ -4,6 +4,31 @@ import 'package:flutter/material.dart';
 import '../../config/app_constants.dart';
 import 'moon_theme.dart';
 
+/// 用户目录参考图的局部银蓝材质，仅用于阅读器的目录/书签/搜索浮层。
+/// 不依赖正文纸色，也不改变其他 Moon 页面共享的表面颜色。
+@immutable
+class MoonReaderDrawerColors {
+  const MoonReaderDrawerColors({required this.dark});
+  final bool dark;
+  Color _tone(int light, int night) => Color(dark ? night : light);
+
+  Color get top => _tone(0xFF526B95, 0xFF314969);
+  Color get bottom => _tone(0xFF4B638C, 0xFF253B59);
+  Color get ink => const Color(0xFFF8FAFF);
+  Color get muted => const Color(0xFFEDF2FF);
+  Color get edge => _tone(0xA1DCE8FF, 0x7CAFC8EC);
+  Color get line => const Color(0x38D4E3FC);
+  Color get selected => _tone(0xFF4166B0, 0xFF365C9C);
+  Color get pillTop => _tone(0xFF4F77BE, 0xFF3D63A3);
+  Color get pillBottom => _tone(0xFF3D60A4, 0xFF2F5088);
+  Color get field => const Color(0x246F9CDA);
+  Color get marker => _tone(0xFFAAC8FF, 0xFF9ABBF5);
+  Color get glow => const Color(0x59588FF7);
+  Color get shadow => const Color(0x52132A4C);
+  Color get highlightBackground => const Color(0xFFFFED9A);
+  Color get highlightInk => const Color(0xFF28334B);
+}
+
 /// 光汐 V1 共享视觉令牌；样板和正式可选主题使用同一份材质。
 /// 文字只与环境合成，封面不参与信息区的颜色混合。
 @immutable

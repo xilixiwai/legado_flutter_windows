@@ -36,12 +36,8 @@ class MoonFrame extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(right: BorderSide(color: c.edge)),
               ),
-              child: MoonGlassPanel(
-                radius: 0,
-                shadow: false,
-                showBorder: false,
-                frosted: true,
-                fill: c.shellGlass(context),
+              child: Material(
+                type: MaterialType.transparency,
                 child: SafeArea(
                   child: Column(
                     children: [
@@ -129,6 +125,9 @@ class _MoonNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MoonThemeTokens.of(context);
+    final idleInk = MoonSceneScope.needsTextBackingOf(context)
+        ? const Color(0xFF19365D)
+        : c.ink;
     final item = Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: DecoratedBox(
@@ -181,6 +180,8 @@ class _MoonNavItem extends StatelessWidget {
                       alpha:
                           !c.dark && !MoonSceneScope.needsTextBackingOf(context)
                           ? .03
+                          : c.dark
+                          ? .06
                           : .08,
                     );
               }
@@ -197,7 +198,7 @@ class _MoonNavItem extends StatelessWidget {
                   Icon(
                     icon,
                     size: 23,
-                    color: selected ? c.navigationInk(context) : c.muted,
+                    color: selected ? c.navigationInk(context) : idleInk,
                   ),
                   if (!compact) ...[
                     const SizedBox(width: 16),
@@ -205,7 +206,7 @@ class _MoonNavItem extends StatelessWidget {
                       child: Text(
                         label,
                         style: TextStyle(
-                          color: selected ? c.navigationInk(context) : c.ink,
+                          color: selected ? c.navigationInk(context) : idleInk,
                           fontSize: 15,
                           fontWeight: selected
                               ? FontWeight.w600

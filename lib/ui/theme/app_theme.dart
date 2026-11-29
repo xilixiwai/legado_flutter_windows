@@ -5,24 +5,27 @@ import '../../config/app_constants.dart';
 import 'moon_theme.dart';
 
 /// 用户目录参考图的局部银蓝材质，仅用于阅读器的目录/书签/搜索浮层。
-/// 不依赖正文纸色，也不改变其他 Moon 页面共享的表面颜色。
+/// 表面透出共享场景，前景按场景适配，不改变其他 Moon 页面的材质。
 @immutable
 class MoonReaderDrawerColors {
-  const MoonReaderDrawerColors({required this.dark});
+  const MoonReaderDrawerColors({required this.dark, this.darkInk = false});
   final bool dark;
+  final bool darkInk;
   Color _tone(int light, int night) => Color(dark ? night : light);
 
-  Color get top => _tone(0xFF526B95, 0xFF314969);
-  Color get bottom => _tone(0xFF4B638C, 0xFF253B59);
-  Color get ink => const Color(0xFFF8FAFF);
-  Color get muted => const Color(0xFFEDF2FF);
+  Color get top => _tone(0x425B7CB1, 0x423C5C8A);
+  Color get bottom => _tone(0x245775A6, 0x24314C74);
+  Color get ink => darkInk ? const Color(0xFF19365D) : const Color(0xFFF8FAFF);
+  Color get muted =>
+      darkInk ? const Color(0xFF29496F) : const Color(0xFFEDF2FF);
   Color get edge => _tone(0xA1DCE8FF, 0x7CAFC8EC);
   Color get line => const Color(0x38D4E3FC);
-  Color get selected => _tone(0xFF4166B0, 0xFF365C9C);
-  Color get pillTop => _tone(0xFF4F77BE, 0xFF3D63A3);
-  Color get pillBottom => _tone(0xFF3D60A4, 0xFF2F5088);
+  Color get selected => _tone(0x627AA5F2, 0x624F7BC8);
+  Color get pillTop => _tone(0x9493B5FF, 0x946087D1);
+  Color get pillBottom => _tone(0x525D8CE5, 0x524E75BD);
   Color get field => const Color(0x246F9CDA);
-  Color get marker => _tone(0xFFAAC8FF, 0xFF9ABBF5);
+  Color get marker =>
+      darkInk ? const Color(0xFF436FC5) : _tone(0xFFAAC8FF, 0xFF9ABBF5);
   Color get glow => const Color(0x59588FF7);
   Color get shadow => const Color(0x52132A4C);
   Color get highlightBackground => const Color(0xFFFFED9A);

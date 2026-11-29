@@ -24,6 +24,7 @@ import 'package:legado_windows/ui/bookshelf/bookshelf_page.dart';
 import 'package:legado_windows/ui/bookshelf/moon_book_card.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_chrome.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:legado_windows/ui/theme/moon_window_chrome.dart';
 import 'package:legado_windows/ui/theme/app_background.dart';
 import 'package:legado_windows/ui/theme/app_background_config.dart';
@@ -43,7 +44,13 @@ void main() {
   late TempProgressManager tempProgress;
   var scope = 0;
   const renderKey = ValueKey('moon-test-render');
-  const visualOutput = String.fromEnvironment('MOON_RENDER_EVIDENCE');
+  const transparencyOutput = String.fromEnvironment(
+    'MOON_TRANSPARENT_EVIDENCE',
+  );
+  const visualOutput = String.fromEnvironment(
+    'MOON_RENDER_EVIDENCE',
+    defaultValue: transparencyOutput,
+  );
 
   setUpAll(() async {
     if (visualOutput.isEmpty) return;
@@ -700,7 +707,7 @@ void main() {
     },
   );
 
-  if (visualOutput.isNotEmpty) {
+  if (visualOutput.isNotEmpty && transparencyOutput.isEmpty) {
     testWidgets('render responsive background samples', (tester) async {
       await mount(tester);
       const baseline = bool.fromEnvironment('MOON_RESPONSIVE_BASELINE');
@@ -814,7 +821,121 @@ void main() {
   }
 
   testWidgets(
-    'night presentation preserves background and bounds chrome frost',
+    'navigation transmits its scene without a wash even for custom images',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      addTearDown(tester.view.reset);
+      for (final dark in [false, true]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark
+                ? AppTheme.dark(profile: AppVisualProfile.moonHiddenSea)
+                : AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+            home: MoonSceneScope(
+              needsTextBacking: true,
+              child: RepaintBoundary(
+                key: renderKey,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Row(
+                      children: List.generate(
+                        128,
+                        (i) => Expanded(
+                          child: ColoredBox(
+                            color: i.isEven
+                                ? const Color(0xFF315784)
+                                : const Color(0xFF8DABC7),
+                          ),
+                        ),
+                      ),
+                    ),
+                    MoonFrame(
+                      selectedIndex: 0,
+                      onSelected: (_) {},
+                      onOpenMenu: () {},
+                      onSettings: () {},
+                      onStats: () {},
+                      onImport: () {},
+                      privateMode: false,
+                      child: const SizedBox.expand(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(BackdropFilter), findsNothing);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(renderKey),
+        );
+        final image = (await tester.runAsync(
+          () => boundary.toImage(pixelRatio: 1),
+        ))!;
+        final pixels = (await tester.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+        ))!;
+        for (final x in [40, 50, 60, 70]) {
+          final inside = (580 * image.width + x) * 4;
+          final outside = (580 * image.width + x + 200) * 4;
+          expect(
+            List.generate(4, (c) => pixels.getUint8(inside + c)),
+            List.generate(4, (c) => pixels.getUint8(outside + c)),
+            reason:
+                'The navigation must preserve the same scene color and detail.',
+          );
+        }
+        image.dispose();
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  if (transparencyOutput.isNotEmpty) {
+    testWidgets('render transparent navigation on the actual home page', (
+      tester,
+    ) async {
+      await mount(tester);
+      debugDisableShadows = false;
+      addTearDown(() => debugDisableShadows = true);
+      for (final (dark, size, name) in [
+        (false, const Size(1280, 800), 'glass-home-light'),
+        (true, const Size(1280, 800), 'glass-home-dark'),
+        (false, const Size(640, 720), 'glass-home-narrow-125'),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = size.width < 1000
+            ? 1.25
+            : 1;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await config(tester).setAppDarkMode(dark);
+        await settle(tester);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(renderKey),
+        );
+        final image = (await tester.runAsync(
+          () => boundary.toImage(pixelRatio: 1),
+        ))!;
+        final png = (await tester.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.png),
+        ))!;
+        await tester.runAsync(() async {
+          await File(
+            '$transparencyOutput/$name.png',
+          ).writeAsBytes(png.buffer.asUint8List());
+        });
+        image.dispose();
+        expect(tester.takeException(), isNull);
+      }
+      debugDisableShadows = true;
+    });
+  }
+
+  testWidgets(
+    'night presentation preserves background and only the title uses frost',
     (tester) async {
       await mount(tester);
       final background = config(tester).appBackground;
@@ -823,12 +944,16 @@ void main() {
         'app_background_preferences_v1',
       );
       final filters = find.byType(BackdropFilter);
-      expect(filters, findsNWidgets(2));
+      expect(filters, findsOneWidget);
       final sizes = tester
           .renderObjectList<RenderBox>(filters)
           .map((box) => box.size);
       expect(sizes, contains(const Size(1280, 68)));
-      expect(sizes, contains(const Size(183, 732)));
+      expect(sizes, isNot(contains(const Size(183, 732))));
+      expect(
+        find.descendant(of: find.byType(MoonFrame), matching: filters),
+        findsNothing,
+      );
       expect(
         find.descendant(of: find.byType(BookshelfPage), matching: filters),
         findsNothing,

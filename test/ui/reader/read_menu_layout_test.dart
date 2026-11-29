@@ -1,7 +1,10 @@
 import 'dart:io';
+import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -22,6 +25,7 @@ import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/ui/reader/tts_control_bar.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/app_background.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 
@@ -44,6 +48,48 @@ class _MenuBookshelfProvider extends BookshelfProvider {
 /// 用纵向位置判断，不依赖具体图标或文案。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  const evidence = String.fromEnvironment('MOON_TRANSPARENT_EVIDENCE');
+  const renderKey = ValueKey('transparent-real-reader');
+  setUpAll(() async {
+    if (evidence.isEmpty) return;
+    for (final (family, path) in [
+      ('Segoe UI', 'segoeui.ttf'),
+      ('Microsoft YaHei UI', 'msyh.ttc'),
+      ('Microsoft YaHei', 'msyh.ttc'),
+    ]) {
+      final bytes = await File('C:/Windows/Fonts/$path').readAsBytes();
+      await (FontLoader(
+        family,
+      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+    }
+    final manifest =
+        jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+    for (final entry in manifest) {
+      final loader = FontLoader(entry['family']);
+      for (final font in entry['fonts']) {
+        loader.addFont(rootBundle.load(font['asset']));
+      }
+      await loader.load();
+    }
+  });
+
+  Future<void> capture(WidgetTester tester, String name) async {
+    if (evidence.isEmpty) return;
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(renderKey),
+    );
+    final image = (await tester.runAsync(
+      () => boundary.toImage(pixelRatio: 1),
+    ))!;
+    final png = (await tester.runAsync(
+      () => image.toByteData(format: ui.ImageByteFormat.png),
+    ))!;
+    await tester.runAsync(() async {
+      await Directory(evidence).create(recursive: true);
+      await File('$evidence/$name.png').writeAsBytes(png.buffer.asUint8List());
+    });
+    image.dispose();
+  }
 
   late Directory tempDir;
   late File bookFile;
@@ -77,7 +123,8 @@ void main() {
     await bookFile.writeAsString(
       List.generate(
         30,
-        (i) => '第${i + 1}章 测试章节\n\n这是第${i + 1}章的正文内容。' * 3,
+        (i) =>
+            '第${i + 1}章 测试章节\n\n${List.generate(8, (j) => '清晨的阳光透过窗棂，洒在书桌上。少年缓缓睁开眼睛，望着窗外的天空。远处山海间云影流动，故事在安静的阅读中继续。这是第${i + 1}章的第${j + 1}段正文。').join('\n\n')}',
       ).join('\n\n'),
     );
   });
@@ -123,8 +170,9 @@ void main() {
     WidgetTester tester, {
     AppVisualProfile profile = AppVisualProfile.quietLibrary,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 900);
+    addTearDown(tester.view.reset);
 
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     activeDatabase = database;
@@ -164,12 +212,18 @@ void main() {
           ChangeNotifierProvider(create: (_) => config),
           ChangeNotifierProvider(create: (_) => TtsProvider(database)),
         ],
-        child: Consumer<ReadConfigProvider>(
-          builder: (context, config, _) => MaterialApp(
-            theme: AppTheme.light(profile: config.appVisualProfile),
-            darkTheme: AppTheme.dark(profile: config.appVisualProfile),
-            themeMode: config.isAppDarkMode ? ThemeMode.dark : ThemeMode.light,
-            home: ReadPage(book: book, useIsolate: false),
+        child: RepaintBoundary(
+          key: renderKey,
+          child: Consumer<ReadConfigProvider>(
+            builder: (context, config, _) => MaterialApp(
+              theme: AppTheme.light(profile: config.appVisualProfile),
+              darkTheme: AppTheme.dark(profile: config.appVisualProfile),
+              themeMode: config.isAppDarkMode
+                  ? ThemeMode.dark
+                  : ThemeMode.light,
+              builder: (_, child) => AppThemeBackdrop(child: child!),
+              home: ReadPage(book: book, useIsolate: false),
+            ),
           ),
         ),
       ),
@@ -179,6 +233,17 @@ void main() {
       tester,
       () => find.byType(ReadView).evaluate().isNotEmpty,
       '菜单断言前必须完成真实本地书加载与分页',
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await waitFor(
+      tester,
+      () => find.text('请稍候，正在重新解析章节').evaluate().isEmpty,
+      '真实阅读页取证前章节规则处理必须结束',
     );
   }
 
@@ -264,10 +329,17 @@ void main() {
         .element(find.byType(ReadPage))
         .read<ReadConfigProvider>();
     await config.updateGlobalConfig(
-      config.globalConfig.copyWith(backgroundColor: Colors.white),
+      config.globalConfig.copyWith(
+        backgroundColor: Colors.white,
+        fontFamily: evidence.isEmpty
+            ? config.globalConfig.fontFamily
+            : 'Microsoft YaHei',
+      ),
     );
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     final before = tester.widget<ReadView>(find.byType(ReadView));
+    final beforeState = tester.state(find.byType(ReadView));
+    final beforeSize = tester.getSize(find.byType(ReadView));
     await tester.tapAt(const Offset(600, 450));
     await tester.pump(const Duration(milliseconds: 500));
     for (final dark in [false, true]) {
@@ -295,9 +367,24 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    await waitFor(
+      tester,
+      () => find.text('正在扫描目录…').evaluate().isEmpty,
+      '目录必须已完成真实章节扫描',
+    );
     final panel = tester.widget<DecoratedBox>(
       find.byKey(const ValueKey('moon-reader-drawer-panel')),
     );
+    expect(tester.state(find.byType(ReadView)), same(beforeState));
+    expect(tester.getSize(find.byType(ReadView)), beforeSize);
+    expect(
+      tester.widget<ReadView>(find.byType(ReadView)).page,
+      same(before.page),
+    );
+    await capture(tester, 'glass-real-reader-white-paper-dark-ui');
+    await config.setAppDarkMode(false);
+    await tester.pump(const Duration(milliseconds: 500));
+    await capture(tester, 'glass-real-reader-white-paper-light-ui');
     expect(
       ((panel.decoration as BoxDecoration).gradient as LinearGradient).colors,
       [
@@ -313,6 +400,38 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ReaderDrawer),
+        matching: find.byTooltip('关闭'),
+      ),
+    );
+    await tester.pump();
+    expect(tester.state(find.byType(ReadView)), same(beforeState));
+    expect(
+      tester.widget<ReadView>(find.byType(ReadView)).page,
+      same(before.page),
+    );
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      Colors.white,
+    );
+    if (find.text('目录').evaluate().isEmpty) {
+      await tester.tapAt(const Offset(600, 450));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.tap(find.text('目录'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.state(find.byType(ReadView)), same(beforeState));
+    expect(tester.getSize(find.byType(ReadView)), beforeSize);
+    expect(
+      tester.widget<ReadView>(find.byType(ReadView)).page,
+      same(before.page),
+    );
+    await tester.tapAt(const Offset(1100, 450));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ReaderDrawer), findsNothing);
+    expect(tester.state(find.byType(ReadView)), same(beforeState));
     await closeReader(tester);
   });
 

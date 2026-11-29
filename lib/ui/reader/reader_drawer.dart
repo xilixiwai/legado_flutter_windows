@@ -24,6 +24,7 @@ class ReaderDrawer extends StatefulWidget {
   final Book? book;
   final CacheDao? cacheDao;
   final Map<int, int> chapterWordCounts;
+
   final VoidCallback onClose;
   final void Function(int index) onChapterTap;
   final void Function(Bookmark bookmark) onBookmarkTap;
@@ -378,8 +379,10 @@ class _ReaderDrawerState extends State<ReaderDrawer>
 
   MoonThemeTokens? get _moon => MoonThemeTokens.maybeOf(context);
 
-  MoonReaderDrawerColors get _drawerColors =>
-      MoonReaderDrawerColors(dark: _moon!.dark);
+  MoonReaderDrawerColors get _drawerColors => MoonReaderDrawerColors(
+    dark: _moon!.dark,
+    darkInk: MoonSceneScope.needsTextBackingOf(context),
+  );
 
   LiquidStudyColors? get _optical =>
       Theme.of(context).extension<LiquidStudyColors>();
@@ -1509,6 +1512,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
 
                       return _SearchResultTile(
                         key: ValueKey('${hit.chapterIndex}_${hit.startOffset}'),
+                        moonColors: c,
                         hit: hit,
                         index: index,
                         isCurrent: isCurrent,
@@ -1549,6 +1553,7 @@ class _SearchResultTile extends StatelessWidget {
   final bool isCurrent;
   final String keyword;
   final VoidCallback onTap;
+  final MoonReaderDrawerColors? moonColors;
 
   const _SearchResultTile({
     super.key,
@@ -1557,6 +1562,7 @@ class _SearchResultTile extends StatelessWidget {
     required this.isCurrent,
     required this.keyword,
     required this.onTap,
+    this.moonColors,
   });
 
   @override
@@ -1567,7 +1573,7 @@ class _SearchResultTile extends StatelessWidget {
         ? LiquidStudyColors.of(context)
         : null;
     if (moon != null) {
-      final c = MoonReaderDrawerColors(dark: moon.dark);
+      final c = moonColors ?? MoonReaderDrawerColors(dark: moon.dark);
       return Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
@@ -1700,7 +1706,9 @@ class _SearchResultTile extends StatelessWidget {
     bool title = false,
   }) {
     final moon = MoonThemeTokens.maybeOf(context);
-    final c = moon == null ? null : MoonReaderDrawerColors(dark: moon.dark);
+    final c = moon == null
+        ? null
+        : moonColors ?? MoonReaderDrawerColors(dark: moon.dark);
     final colors = OpticalBusiness.active(context)
         ? LiquidStudyColors.of(context)
         : null;

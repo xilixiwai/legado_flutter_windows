@@ -14,9 +14,17 @@ import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
 import 'package:legado_windows/model/text_search_service.dart';
 import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/app_background.dart';
+import 'package:legado_windows/ui/theme/app_background_config.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
 
-const _directory = String.fromEnvironment('MOON_READER_RENDER_EVIDENCE');
+const _transparentDirectory = String.fromEnvironment(
+  'MOON_TRANSPARENT_EVIDENCE',
+);
+const _directory = String.fromEnvironment(
+  'MOON_READER_RENDER_EVIDENCE',
+  defaultValue: _transparentDirectory,
+);
 const _renderOnly = String.fromEnvironment('MOON_READER_RENDER_ONLY');
 const _renderKey = ValueKey('moon-reader-controls-render');
 const _bookmark = Bookmark(
@@ -104,6 +112,7 @@ void main() {
     bool dark = false,
     bool moon = true,
     Color paper = Colors.white,
+    Widget? backdrop,
     double width = 420,
     double textScale = 1.25,
     int currentIndex = 1,
@@ -146,65 +155,68 @@ void main() {
               context,
             ).copyWith(textScaler: TextScaler.linear(textScale)),
             child: MoonSceneScope(
-              needsTextBacking: false,
+              needsTextBacking: backdrop == null && paper == Colors.white,
               child: RepaintBoundary(
                 key: _renderKey,
-                child: ColoredBox(
-                  color: paper,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      width: width,
-                      child: ReaderDrawer(
-                        key: ValueKey(
-                          '$dark-$moon-$paper-$width-$textScale-$online',
-                        ),
-                        chapters:
-                            chapters ??
-                            List.generate(
-                              12,
-                              (i) => ChapterInfo(
-                                title: i == 0
-                                    ? '第一卷 山与海'
-                                    : i == 5
-                                    ? '第二卷 云外的来客'
-                                    : '第${i + 1}章 山海之间的故事',
-                                startByte: i * 100,
-                                endByte: (i + 1) * 100,
-                                isVolume: i == 0 || i == 5,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    backdrop ?? ColoredBox(color: paper),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: width,
+                        child: ReaderDrawer(
+                          key: ValueKey(
+                            '$dark-$moon-$paper-$width-$textScale-$online',
+                          ),
+                          chapters:
+                              chapters ??
+                              List.generate(
+                                12,
+                                (i) => ChapterInfo(
+                                  title: i == 0
+                                      ? '第一卷 山与海'
+                                      : i == 5
+                                      ? '第二卷 云外的来客'
+                                      : '第${i + 1}章 山海之间的故事',
+                                  startByte: i * 100,
+                                  endByte: (i + 1) * 100,
+                                  isVolume: i == 0 || i == 5,
+                                ),
                               ),
-                            ),
-                        currentChapterIndex: currentIndex,
-                        initialTab: initialTab,
-                        isScanningChapters: scanning,
-                        book: online
-                            ? const Book(
-                                bookUrl: 'fixture:online',
-                                origin: 'fixture:source',
-                              )
-                            : null,
-                        cacheDao: online ? _UncachedFixture() : null,
-                        chapterWordCounts: const {
-                          1: 1234,
-                          2: 2310,
-                          3: 1860,
-                          4: 2040,
-                          6: 3120,
-                        },
-                        bookmarks: bookmarks,
-                        onClose: close ?? () {},
-                        onChapterTap: chapterTap ?? (_) {},
-                        onBookmarkTap: bookmarkTap ?? (_) {},
-                        onBookmarkDelete: bookmarkDelete ?? (_) {},
-                        initialSearchKeyword: initialKeyword,
-                        initialSearchResults: results,
-                        initialSearchDone: searchDone,
-                        onSearchIncremental: search,
-                        onSearchResultsChanged: resultsChanged,
-                        onSearchHitTap: searchTap,
+                          currentChapterIndex: currentIndex,
+                          initialTab: initialTab,
+                          isScanningChapters: scanning,
+                          book: online
+                              ? const Book(
+                                  bookUrl: 'fixture:online',
+                                  origin: 'fixture:source',
+                                )
+                              : null,
+                          cacheDao: online ? _UncachedFixture() : null,
+                          chapterWordCounts: const {
+                            1: 1234,
+                            2: 2310,
+                            3: 1860,
+                            4: 2040,
+                            6: 3120,
+                          },
+                          bookmarks: bookmarks,
+                          onClose: close ?? () {},
+                          onChapterTap: chapterTap ?? (_) {},
+                          onBookmarkTap: bookmarkTap ?? (_) {},
+                          onBookmarkDelete: bookmarkDelete ?? (_) {},
+                          initialSearchKeyword: initialKeyword,
+                          initialSearchResults: results,
+                          initialSearchDone: searchDone,
+                          onSearchIncremental: search,
+                          onSearchResultsChanged: resultsChanged,
+                          onSearchHitTap: searchTap,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -220,12 +232,16 @@ void main() {
   }
 
   testWidgets(
-    'Moon drawer stays readable on independent light and dark reader paper',
+    'Moon drawer transmits its actual paper while keeping foreground contrast',
     (tester) async {
       for (final dark in [false, true]) {
+        final samples = <Color>[];
         for (final paper in [Colors.white, Colors.black]) {
           await pumpDrawer(tester, dark: dark, paper: paper);
-          final tokens = MoonReaderDrawerColors(dark: dark);
+          final tokens = MoonReaderDrawerColors(
+            dark: dark,
+            darkInk: paper == Colors.white,
+          );
           final panel = tester.widget<DecoratedBox>(
             find.byKey(const ValueKey('moon-reader-drawer-panel')),
           );
@@ -239,17 +255,36 @@ void main() {
             BorderRadius.circular(MoonThemeTokens.panelRadius),
           );
           expect(find.byType(BackdropFilter), findsNothing);
+          expect(tokens.top.a, lessThan(.3));
+          expect(tokens.bottom.a, lessThan(.3));
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(_renderKey),
+          );
+          final image = (await tester.runAsync(
+            () => boundary.toImage(pixelRatio: 1),
+          ))!;
+          final pixels = (await tester.runAsync(
+            () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+          ))!;
+          final offset = (600 * image.width + 400) * 4;
+          samples.add(
+            Color.fromARGB(
+              255,
+              pixels.getUint8(offset),
+              pixels.getUint8(offset + 1),
+              pixels.getUint8(offset + 2),
+            ),
+          );
+          image.dispose();
           final selected = tester.widget<Material>(
             find.byKey(const ValueKey('moon-chapter-1')),
           );
           expect(selected.color, tokens.selected);
-          expect(_contrast(tokens.ink, tokens.top), greaterThanOrEqualTo(4.5));
+          final surface = Color.alphaBlend(tokens.top, paper);
+          expect(_contrast(tokens.ink, surface), greaterThanOrEqualTo(4.5));
+          expect(_contrast(tokens.muted, surface), greaterThanOrEqualTo(4.5));
           expect(
-            _contrast(tokens.muted, tokens.top),
-            greaterThanOrEqualTo(4.5),
-          );
-          expect(
-            _contrast(tokens.ink, tokens.selected),
+            _contrast(tokens.ink, Color.alphaBlend(tokens.selected, surface)),
             greaterThanOrEqualTo(4.5),
           );
           expect(tester.takeException(), isNull);
@@ -260,6 +295,11 @@ void main() {
             );
           }
         }
+        expect(
+          (samples[0].r - samples[1].r) * 255,
+          greaterThan(140),
+          reason: 'The same interior pixel must transmit the changed backdrop.',
+        );
       }
     },
   );
@@ -311,7 +351,7 @@ void main() {
           .firstWhere((text) => text.text.toPlainText() == _hit.contextPreview);
       expect(
         preview.text.style?.color,
-        const MoonReaderDrawerColors(dark: false).ink,
+        const MoonReaderDrawerColors(dark: false, darkInk: true).ink,
       );
       expect(preview.text.style?.fontFamily, 'Segoe UI');
       expect(preview.textScaler.scale(12), 15);
@@ -336,6 +376,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  if (_transparentDirectory.isNotEmpty) {
+    testWidgets('render thin glass over the actual landscape asset', (
+      tester,
+    ) async {
+      final catalog = await AppBackgroundCatalog.loadBundled();
+      for (final (tab, name) in [
+        (0, 'directory'),
+        (1, 'bookmark'),
+        (2, 'search'),
+      ]) {
+        await pumpDrawer(
+          tester,
+          initialTab: tab,
+          backdrop: AppBackgroundImage(
+            config: catalog.defaults,
+            catalog: catalog,
+          ),
+        );
+        for (var attempt = 0; attempt < 40; attempt++) {
+          if (tester
+              .widgetList<RawImage>(find.byType(RawImage))
+              .any((image) => image.image != null)) {
+            break;
+          }
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        expect(find.byType(BackdropFilter), findsNothing);
+        await _capture(tester, 'glass-component-$name-420-125.png');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+    });
+  }
 
   testWidgets(
     'Moon tabs preserve results and clearing or stopping rejects stale search batches',
@@ -566,6 +643,7 @@ Future<void> _capture(
   bool animating = false,
 }) async {
   if (_directory.isEmpty) return;
+  if (_transparentDirectory.isNotEmpty && !name.startsWith('glass-')) return;
   if (_renderOnly.isNotEmpty && !name.contains(_renderOnly)) return;
   if (animating) {
     await tester.pump(const Duration(milliseconds: 50));

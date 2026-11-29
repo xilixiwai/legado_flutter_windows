@@ -65,6 +65,7 @@ import 'widgets/percentage_slider_row.dart';
 import '../source/book_source_login_page.dart';
 import '../theme/optical_business.dart';
 import '../theme/app_theme.dart';
+import '../theme/moon_theme.dart';
 
 // 顶层跟踪函数，供 _quickInitInIsolate（顶层函数） 使用
 // args[0] = bookUrl, args[1] = extraPatterns (List<String>), args[2] = charsetName (可选)
@@ -3526,12 +3527,16 @@ class _ReadPageState extends State<ReadPage> {
 
   @override
   Widget build(BuildContext context) {
+    final revealNavigationScene =
+        _showNavigationPanel && MoonThemeTokens.maybeOf(context) != null;
     return Focus(
       focusNode: _focusNode,
       onKeyEvent: _handleKeyEvent,
       autofocus: true,
       child: Scaffold(
-        backgroundColor: _config.effectiveBackgroundColor,
+        backgroundColor: revealNavigationScene
+            ? Colors.transparent
+            : _config.effectiveBackgroundColor,
         body: LayoutBuilder(
           builder: (context, constraints) {
             // 确保布局完成后再渲染内容
@@ -3543,17 +3548,35 @@ class _ReadPageState extends State<ReadPage> {
               onTap: _toggleMenu,
               behavior: HitTestBehavior.translucent,
               child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  _buildReadView(),
-                  if (_showMenu) _buildTopBar(),
-                  // 左侧 → 按钮（菜单显示且面板未打开时）
-                  if (_showMenu && !_showNavigationPanel) _buildLeftNavButton(),
-                  // 规则切换加载提示
-                  if (_isProcessingRules) _buildProcessingOverlay(),
-                  // 朗读控制条 + 底部菜单，纵向堆叠
-                  _buildBottomArea(),
-                  // 右下角进度文字（始终显示）
-                  if (_pages.isNotEmpty && !_isLoading) _buildProgressText(),
+                  // Reveal the existing application scene only beneath the
+                  // Moon drawer. Keep the paper's layout and ReadView mounted.
+                  ClipRect(
+                    clipper: _NavigationPaperClipper(
+                      left: revealNavigationScene
+                          ? _navigationDrawerWidth(
+                              MediaQuery.sizeOf(context).width,
+                            )
+                          : 0,
+                    ),
+                    child: ColoredBox(
+                      color: _config.effectiveBackgroundColor,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _buildReadView(),
+                          if (_showMenu) _buildTopBar(),
+                          if (_showMenu && !_showNavigationPanel)
+                            _buildLeftNavButton(),
+                          if (_isProcessingRules) _buildProcessingOverlay(),
+                          _buildBottomArea(),
+                          if (_pages.isNotEmpty && !_isLoading)
+                            _buildProgressText(),
+                        ],
+                      ),
+                    ),
+                  ),
                   // 导航面板覆盖层（从左侧滑出）
                   if (_showNavigationPanel) _buildNavigationOverlay(),
                   // 搜索模式浮层
@@ -4228,12 +4251,14 @@ class _ReadPageState extends State<ReadPage> {
   }
 
   /// 左侧导航面板覆盖层（半透明背景 + ReaderDrawer）
+  double _navigationDrawerWidth(double screenWidth) => (screenWidth * .82)
+      .clamp(280.0, 420.0)
+      .clamp(0.0, screenWidth)
+      .toDouble();
+
   Widget _buildNavigationOverlay() {
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final preferredDrawerWidth = (screenWidth * 0.82)
-        .clamp(280.0, 420.0)
-        .toDouble();
-    final drawerWidth = preferredDrawerWidth.clamp(0.0, screenWidth).toDouble();
+    final drawerWidth = _navigationDrawerWidth(screenWidth);
 
     return Container(
       color: Colors.black26,
@@ -6114,6 +6139,20 @@ Widget readerSettingsPanelForTest({
   onConfigPreview: onPreview,
   onConfigSaved: onSaved,
 );
+
+/// Only the covered paint region changes; pagination and hit testing on the
+/// exposed paper keep the full original viewport.
+class _NavigationPaperClipper extends CustomClipper<Rect> {
+  const _NavigationPaperClipper({required this.left});
+  final double left;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(left, 0, size.width, size.height);
+
+  @override
+  bool shouldReclip(_NavigationPaperClipper oldClipper) =>
+      left != oldClipper.left;
+}
 
 class _SettingsPanel extends StatelessWidget {
   final ReadConfig config;

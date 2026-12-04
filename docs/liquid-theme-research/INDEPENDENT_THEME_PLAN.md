@@ -1,5 +1,9 @@
 # Liquid 独立主题与全页面接入规划
 
+> **历史规划（2026-11-11，基线 1.0.92+188）**：正文保留当时的页面覆盖与风险判断；迁移候选已由[外部审核材料](INDEPENDENT_THEME_EXTERNAL_REVIEW.md)及[证据第 9 节](INDEPENDENT_THEME_EVIDENCE.md#9-迁移策略比较与本轮推荐修订)修订。
+> 本文 `AppThemeType(original/liquid)` 双轴方案为历史候选；1.0.93+189 实际通过 `AppVisualProfile.liquid` 接入，主题身份、首帧预载与备份补齐的后续实施结果见[第一阶段实施验收](implementation-liquid-a1/REPORT.md)。
+> 后续进展与验收边界见[本工作树交接日志](../WORK_LOG.md)；本文不作为当前实施待办。
+
 2026-11-11；基线 `master / 33bef799 / 1.0.92+188`。第一阶段已初步认可，本轮仅规划。
 
 ## 结论与差距

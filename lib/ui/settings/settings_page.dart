@@ -27,6 +27,9 @@ import '../theme/app_theme.dart';
 import '../theme/moon_theme.dart';
 import 'txt_toc_rule_settings_page.dart';
 import 'app_background_settings.dart';
+import '../theme/app_background.dart';
+
+part 'settings_page_moon.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -55,6 +58,335 @@ class _SettingsPageState extends State<SettingsPage> {
     final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
     final readConfig = context.watch<ReadConfigProvider>();
     final moonColors = MoonThemeTokens.maybeOf(context);
+    final readingExtras = <Widget>[
+      ListTile(
+        leading: const Icon(Icons.space_bar),
+        title: const Text('段落间距'),
+        subtitle: Text(
+          context
+              .watch<ReadConfigProvider>()
+              .globalConfig
+              .paragraphSpacing
+              .toStringAsFixed(1),
+        ),
+        onTap: () => _showParagraphSpacingDialog(context),
+      ),
+      ListTile(
+        leading: const Icon(Icons.text_fields),
+        title: const Text('字间距'),
+        subtitle: Text(
+          context
+              .watch<ReadConfigProvider>()
+              .globalConfig
+              .letterSpacing
+              .toStringAsFixed(1),
+        ),
+        onTap: () => _showLetterSpacingDialog(context),
+      ),
+      const Divider(height: 1),
+      SwitchListTile(
+        secondary: const Icon(Icons.format_align_justify),
+        title: const Text('两端对齐'),
+        subtitle: const Text('文字左右对齐'),
+        value: context.watch<ReadConfigProvider>().globalConfig.enableJustify,
+        onChanged: (value) async {
+          final config = context.read<ReadConfigProvider>();
+          await config.updateGlobalConfig(
+            config.globalConfig.copyWith(enableJustify: value),
+          );
+        },
+      ),
+      SwitchListTile(
+        secondary: const Icon(Icons.format_indent_increase),
+        title: const Text('首行缩进'),
+        subtitle: const Text('段落首行缩进两个字符'),
+        value: context.watch<ReadConfigProvider>().globalConfig.enableIndent,
+        onChanged: (value) async {
+          final config = context.read<ReadConfigProvider>();
+          await config.updateGlobalConfig(
+            config.globalConfig.copyWith(enableIndent: value),
+          );
+        },
+      ),
+      SwitchListTile(
+        secondary: const Icon(Icons.bookmark),
+        title: const Text('记住阅读位置'),
+        subtitle: const Text('下次打开自动跳转到上次位置'),
+        value: context
+            .watch<ReadConfigProvider>()
+            .globalConfig
+            .rememberPosition,
+        onChanged: (value) async {
+          final config = context.read<ReadConfigProvider>();
+          await config.updateGlobalConfig(
+            config.globalConfig.copyWith(rememberPosition: value),
+          );
+        },
+      ),
+      const Divider(height: 1),
+      ListTile(
+        leading: const Icon(Icons.color_lens),
+        title: const Text('阅读背景'),
+        subtitle: Text(
+          _getBackgroundColorName(
+            context.watch<ReadConfigProvider>().globalConfig.backgroundColor,
+          ),
+        ),
+        onTap: () => _showBackgroundPicker(context),
+      ),
+      ListTile(
+        leading: const Icon(Icons.image),
+        title: const Text('阅读背景图片'),
+        subtitle: Text(
+          context
+                      .watch<ReadConfigProvider>()
+                      .globalConfig
+                      .backgroundImagePath !=
+                  null
+              ? '已设置'
+              : '无',
+        ),
+        onTap: () async {
+          final picked = await FilePicker.pickFile(
+            type: FileType.custom,
+            allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
+          );
+          if (!context.mounted) return;
+          if (picked?.path != null) {
+            context.read<ReadConfigProvider>().setBackgroundImagePath(
+              picked!.path,
+            );
+          }
+        },
+        trailing:
+            context
+                    .watch<ReadConfigProvider>()
+                    .globalConfig
+                    .backgroundImagePath !=
+                null
+            ? IconButton(
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  context.read<ReadConfigProvider>().clearBackgroundImage();
+                },
+              )
+            : null,
+      ),
+      const Divider(height: 1),
+      ListTile(
+        leading: const Icon(Icons.animation),
+        title: const Text('翻页动画'),
+        subtitle: Text(
+          _getFlipStyleName(
+            context.watch<ReadConfigProvider>().globalConfig.flipStyle,
+          ),
+        ),
+        onTap: () => _showFlipStylePicker(context),
+      ),
+      ListTile(
+        leading: const Icon(Icons.percent),
+        title: const Text('进度显示'),
+        subtitle: Text(
+          _getProgressDisplayName(
+            context.watch<ReadConfigProvider>().globalConfig.progressDisplay,
+          ),
+        ),
+        onTap: () => _showProgressDisplayPicker(context),
+      ),
+      const Divider(height: 1),
+      ListTile(
+        leading: const Icon(Icons.image_search),
+        title: const Text('\u6f2b\u753b\u9884\u52a0\u8f7d'),
+        subtitle: Text(
+          '${context.watch<ReadConfigProvider>().mangaPreloadCount} \u9875\u56fe\u7247',
+        ),
+        onTap: () => _showMangaPreloadDialog(context),
+      ),
+    ];
+    final maintenanceSections = <Widget>[
+      _buildSection(
+        title: '缓存管理',
+        children: [
+          ListTile(
+            leading: const Icon(Icons.storage),
+            title: const Text('缓存统计'),
+            subtitle: FutureBuilder<int>(
+              future: CacheDao(context.read<AppDatabase>()).getCachesCount(),
+              builder: (context, snapshot) {
+                final count = snapshot.data ?? 0;
+                return Text('$count 条缓存记录');
+              },
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.cleaning_services),
+            title: const Text('清理临时书与过期缓存'),
+            subtitle: const Text('按保留天数清理未加入书架书籍的正文/目录缓存'),
+            onTap: () async {
+              final db = context.read<AppDatabase>();
+              final dao = CacheDao(db);
+              await dao.deleteExpiredCaches();
+              final prefs = await SharedPreferences.getInstance();
+              final days =
+                  prefs.getInt(CacheDao.retentionDaysPrefKey) ??
+                  CacheDao.defaultUnshelvedRetentionDays;
+              final deleted = await dao.deleteUnshelvedBookCaches(days);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      days <= 0
+                          ? '临时书保留天数为"永不"，仅清理了带期限的过期缓存'
+                          : '已清理 $deleted 条临时书缓存（保留 $days 天）',
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.schedule),
+            title: const Text('临时书缓存保留天数'),
+            subtitle: const Text(
+              '未加入书架的书籍：正文/目录缓存超过保留天数后自动清理；'
+              '在书架上的书籍不受影响',
+            ),
+            onTap: () => _showRetentionDaysDialog(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_sweep, color: Colors.orange),
+            title: const Text('清除全部缓存', style: TextStyle(color: Colors.orange)),
+            onTap: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('清除缓存'),
+                  content: const Text('确定清除所有缓存？包括数据库缓存和文件缓存，下次阅读需要重新下载。'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('取消'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('确定'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                if (!context.mounted) return;
+                final db = context.read<AppDatabase>();
+                await CacheDao(db).deleteAllCaches();
+                // 清理文件缓存
+                await _clearFileCache();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(const SnackBar(content: Text('全部缓存已清除')));
+                }
+              }
+            },
+          ),
+        ],
+      ),
+      _buildSection(
+        title: '开发者选项',
+        children: [
+          SwitchListTile(
+            secondary: const Icon(AppIcons.logs),
+            title: const Text('关闭流程诊断'),
+            subtitle: Text(
+              CloseDiagnostics.enabled
+                  ? '已开启，独立于 DEBUG。建议重启后测试空闲关闭。\n${CloseDiagnostics.writerError == null ? CloseDiagnostics.filePath ?? '正在初始化诊断文件' : '诊断写入异常：${CloseDiagnostics.writerError}'}'
+                  : '默认关闭；仅记录阶段、耗时和任务状态，不记录正文或认证信息。',
+            ),
+            value: CloseDiagnostics.enabled,
+            onChanged: (value) async {
+              await CloseDiagnostics.setEnabled(value);
+              if (!context.mounted) return;
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    value
+                        ? (CloseDiagnostics.writerError == null
+                              ? '关闭流程诊断已开启；当前会话立即生效，重启可完整采集启动阶段'
+                              : '诊断通道异常：${CloseDiagnostics.writerError}')
+                        : '关闭流程诊断已关闭',
+                  ),
+                ),
+              );
+            },
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.bug_report),
+            title: const Text('调试模式'),
+            subtitle: const Text('开启后按下方细分开关输出 debug 日志'),
+            value: LogConfig.isDebugMode,
+            onChanged: (value) async {
+              await LogConfig.setDebugMode(value);
+              if (!context.mounted) return;
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(value ? '调试模式已开启' : '调试模式已关闭')),
+              );
+            },
+          ),
+          if (LogConfig.isDebugMode) ...[
+            const Divider(height: 1),
+            ExpansionTile(
+              key: const PageStorageKey('settings-debug-flags'),
+              leading: const Icon(Icons.tune),
+              title: const Text('细分调试开关'),
+              subtitle: Text(
+                '已开启 ${DebugFlags.values().values.where((v) => v).length}/${DebugFlags.options.length} 项，按场景开启登录、网页 HTML、目录、正文、翻页等调试信息',
+              ),
+              initiallyExpanded: false,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              children: [
+                ..._buildDebugFlagTiles(),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.restart_alt),
+                  title: const Text('恢复默认调试开关'),
+                  subtitle: const Text('保留搜索和阅读器基础日志，关闭高噪声 HTML/网络/JS 开关'),
+                  onTap: () async {
+                    await LogConfig.resetDebugFlags();
+                    if (!context.mounted) return;
+                    setState(() {});
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('调试开关已恢复默认')));
+                  },
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+      _buildSection(
+        title: '关于',
+        children: [
+          ListTile(
+            leading: const Icon(Icons.info),
+            title: const Text('版本'),
+            subtitle: const Text(AppVersion.displayVersion),
+          ),
+          ListTile(
+            leading: const Icon(Icons.code),
+            title: const Text('技术栈'),
+            subtitle: const Text('Flutter + Drift'),
+          ),
+        ],
+      ),
+    ];
+    if (moonColors != null) {
+      return _buildMoonSettingsPage(
+        readingExtras: readingExtras,
+        maintenanceSections: maintenanceSections,
+      );
+    }
     return Scaffold(
       backgroundColor: moonColors?.surface,
       appBar: AppBar(
@@ -148,163 +480,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 onTap: () => _showLineHeightDialog(context),
               ),
-              ListTile(
-                leading: const Icon(Icons.space_bar),
-                title: const Text('段落间距'),
-                subtitle: Text(
-                  context
-                      .watch<ReadConfigProvider>()
-                      .globalConfig
-                      .paragraphSpacing
-                      .toStringAsFixed(1),
-                ),
-                onTap: () => _showParagraphSpacingDialog(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.text_fields),
-                title: const Text('字间距'),
-                subtitle: Text(
-                  context
-                      .watch<ReadConfigProvider>()
-                      .globalConfig
-                      .letterSpacing
-                      .toStringAsFixed(1),
-                ),
-                onTap: () => _showLetterSpacingDialog(context),
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                secondary: const Icon(Icons.format_align_justify),
-                title: const Text('两端对齐'),
-                subtitle: const Text('文字左右对齐'),
-                value: context
-                    .watch<ReadConfigProvider>()
-                    .globalConfig
-                    .enableJustify,
-                onChanged: (value) async {
-                  final config = context.read<ReadConfigProvider>();
-                  await config.updateGlobalConfig(
-                    config.globalConfig.copyWith(enableJustify: value),
-                  );
-                },
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.format_indent_increase),
-                title: const Text('首行缩进'),
-                subtitle: const Text('段落首行缩进两个字符'),
-                value: context
-                    .watch<ReadConfigProvider>()
-                    .globalConfig
-                    .enableIndent,
-                onChanged: (value) async {
-                  final config = context.read<ReadConfigProvider>();
-                  await config.updateGlobalConfig(
-                    config.globalConfig.copyWith(enableIndent: value),
-                  );
-                },
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.bookmark),
-                title: const Text('记住阅读位置'),
-                subtitle: const Text('下次打开自动跳转到上次位置'),
-                value: context
-                    .watch<ReadConfigProvider>()
-                    .globalConfig
-                    .rememberPosition,
-                onChanged: (value) async {
-                  final config = context.read<ReadConfigProvider>();
-                  await config.updateGlobalConfig(
-                    config.globalConfig.copyWith(rememberPosition: value),
-                  );
-                },
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.color_lens),
-                title: const Text('阅读背景'),
-                subtitle: Text(
-                  _getBackgroundColorName(
-                    context
-                        .watch<ReadConfigProvider>()
-                        .globalConfig
-                        .backgroundColor,
-                  ),
-                ),
-                onTap: () => _showBackgroundPicker(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.image),
-                title: const Text('阅读背景图片'),
-                subtitle: Text(
-                  context
-                              .watch<ReadConfigProvider>()
-                              .globalConfig
-                              .backgroundImagePath !=
-                          null
-                      ? '已设置'
-                      : '无',
-                ),
-                onTap: () async {
-                  final picked = await FilePicker.pickFile(
-                    type: FileType.custom,
-                    allowedExtensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'],
-                  );
-                  if (!context.mounted) return;
-                  if (picked?.path != null) {
-                    context.read<ReadConfigProvider>().setBackgroundImagePath(
-                      picked!.path,
-                    );
-                  }
-                },
-                trailing:
-                    context
-                            .watch<ReadConfigProvider>()
-                            .globalConfig
-                            .backgroundImagePath !=
-                        null
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          context
-                              .read<ReadConfigProvider>()
-                              .clearBackgroundImage();
-                        },
-                      )
-                    : null,
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.animation),
-                title: const Text('翻页动画'),
-                subtitle: Text(
-                  _getFlipStyleName(
-                    context.watch<ReadConfigProvider>().globalConfig.flipStyle,
-                  ),
-                ),
-                onTap: () => _showFlipStylePicker(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.percent),
-                title: const Text('进度显示'),
-                subtitle: Text(
-                  _getProgressDisplayName(
-                    context
-                        .watch<ReadConfigProvider>()
-                        .globalConfig
-                        .progressDisplay,
-                  ),
-                ),
-                onTap: () => _showProgressDisplayPicker(context),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.image_search),
-                title: const Text('\u6f2b\u753b\u9884\u52a0\u8f7d'),
-                subtitle: Text(
-                  '${context.watch<ReadConfigProvider>().mangaPreloadCount} \u9875\u56fe\u7247',
-                ),
-                onTap: () => _showMangaPreloadDialog(context),
-              ),
+              ...readingExtras,
             ],
           ),
           _buildSection(
@@ -347,105 +523,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 leading: const Icon(Icons.backup),
                 title: const Text('备份数据'),
                 subtitle: Text(isPrivateMode ? '仅备份隐私资料库' : '仅备份公共资料库'),
-                onTap: () async {
-                  try {
-                    final db = context.read<AppDatabase>();
-                    final success = await BackupService.backupData(db);
-                    if (success && context.mounted) {
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(const SnackBar(content: Text('备份成功')));
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(SnackBar(content: Text('备份失败: $e')));
-                    }
-                  }
-                },
+                onTap: _backupData,
               ),
               ListTile(
                 leading: const Icon(Icons.restore),
                 title: const Text('恢复数据'),
                 subtitle: Text(isPrivateMode ? '将覆盖当前隐私资料库' : '将覆盖当前公共资料库'),
-                onTap: () async {
-                  final confirm = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('恢复数据'),
-                      content: Text(
-                        isPrivateMode
-                            ? '恢复将覆盖当前隐私资料库中的书籍、分组、书源、书签、替换规则、阅读记录与设置等数据；章节目录与正文缓存不受影响，目录会在打开书籍时重新抓取。确定继续？'
-                            : '恢复将覆盖当前公共资料库中的书籍、分组、书源、书签、替换规则、阅读记录与设置等数据；章节目录与正文缓存不受影响，目录会在打开书籍时重新抓取。确定继续？',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('取消'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text(
-                            '确定',
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (confirm != true) return;
-                  if (!context.mounted) return;
-
-                  try {
-                    final db = context.read<AppDatabase>();
-                    final result = await BackupService.restoreData(db);
-                    if (context.mounted) {
-                      if (result == 'ok') {
-                        // 刷新所有受恢复影响的界面状态。
-                        // 在 await 前同步捕获各 Provider，避免跨异步间隙使用 context。
-                        final bookshelfProvider = context
-                            .read<BookshelfProvider>();
-                        final bookSourceProvider = context
-                            .read<BookSourceProvider>();
-                        final replaceRuleProvider = context
-                            .read<ReplaceRuleProvider>();
-                        final ruleSubProvider = context.read<RuleSubProvider>();
-                        final ttsProvider = context.read<TtsProvider>();
-                        final rssProvider = context.read<RssProvider>();
-                        final subscriptionProvider = context
-                            .read<SubscriptionProvider>();
-                        final readConfigProvider = context
-                            .read<ReadConfigProvider>();
-                        await bookshelfProvider.refreshBooks();
-                        await Future.wait([
-                          bookSourceProvider.loadSources(),
-                          replaceRuleProvider.loadRules(),
-                          ruleSubProvider.loadSubs(),
-                          ttsProvider.loadVoices(),
-                          rssProvider.loadSources(),
-                          subscriptionProvider.loadSources(),
-                        ]);
-                        await readConfigProvider.load();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('数据恢复成功')),
-                          );
-                        }
-                      } else if (result != '已取消') {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text(result)));
-                      }
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(SnackBar(content: Text('恢复失败: $e')));
-                    }
-                  }
-                },
+                onTap: _restoreData,
               ),
               ListTile(
                 leading: const Icon(Icons.delete_forever, color: Colors.red),
@@ -454,189 +538,101 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ],
           ),
-          _buildSection(
-            title: '缓存管理',
-            children: [
-              ListTile(
-                leading: const Icon(Icons.storage),
-                title: const Text('缓存统计'),
-                subtitle: FutureBuilder<int>(
-                  future: CacheDao(
-                    context.read<AppDatabase>(),
-                  ).getCachesCount(),
-                  builder: (context, snapshot) {
-                    final count = snapshot.data ?? 0;
-                    return Text('$count 条缓存记录');
-                  },
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.cleaning_services),
-                title: const Text('清理临时书与过期缓存'),
-                subtitle: const Text('按保留天数清理未加入书架书籍的正文/目录缓存'),
-                onTap: () async {
-                  final db = context.read<AppDatabase>();
-                  final dao = CacheDao(db);
-                  await dao.deleteExpiredCaches();
-                  final prefs = await SharedPreferences.getInstance();
-                  final days =
-                      prefs.getInt(CacheDao.retentionDaysPrefKey) ??
-                      CacheDao.defaultUnshelvedRetentionDays;
-                  final deleted = await dao.deleteUnshelvedBookCaches(days);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          days <= 0
-                              ? '临时书保留天数为"永不"，仅清理了带期限的过期缓存'
-                              : '已清理 $deleted 条临时书缓存（保留 $days 天）',
-                        ),
-                      ),
-                    );
-                  }
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.schedule),
-                title: const Text('临时书缓存保留天数'),
-                subtitle: const Text(
-                  '未加入书架的书籍：正文/目录缓存超过保留天数后自动清理；'
-                  '在书架上的书籍不受影响',
-                ),
-                onTap: () => _showRetentionDaysDialog(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_sweep, color: Colors.orange),
-                title: const Text(
-                  '清除全部缓存',
-                  style: TextStyle(color: Colors.orange),
-                ),
-                onTap: () async {
-                  final confirm = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('清除缓存'),
-                      content: const Text('确定清除所有缓存？包括数据库缓存和文件缓存，下次阅读需要重新下载。'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('取消'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('确定'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (confirm == true) {
-                    if (!context.mounted) return;
-                    final db = context.read<AppDatabase>();
-                    await CacheDao(db).deleteAllCaches();
-                    // 清理文件缓存
-                    await _clearFileCache();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(const SnackBar(content: Text('全部缓存已清除')));
-                    }
-                  }
-                },
-              ),
-            ],
+          ...maintenanceSections,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _backupData() async {
+    final context = this.context;
+    try {
+      final db = context.read<AppDatabase>();
+      final success = await BackupService.backupData(db);
+      if (success && context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('备份成功')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('备份失败: $e')));
+      }
+    }
+  }
+
+  Future<void> _restoreData() async {
+    final context = this.context;
+    final isPrivateMode = context.read<PrivacyModeProvider>().isPrivateMode;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('恢复数据'),
+        content: Text(
+          isPrivateMode
+              ? '恢复将覆盖当前隐私资料库中的书籍、分组、书源、书签、替换规则、阅读记录与设置等数据；章节目录与正文缓存不受影响，目录会在打开书籍时重新抓取。确定继续？'
+              : '恢复将覆盖当前公共资料库中的书籍、分组、书源、书签、替换规则、阅读记录与设置等数据；章节目录与正文缓存不受影响，目录会在打开书籍时重新抓取。确定继续？',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
           ),
-          _buildSection(
-            title: '开发者选项',
-            children: [
-              SwitchListTile(
-                secondary: const Icon(AppIcons.logs),
-                title: const Text('关闭流程诊断'),
-                subtitle: Text(
-                  CloseDiagnostics.enabled
-                      ? '已开启，独立于 DEBUG。建议重启后测试空闲关闭。\n${CloseDiagnostics.writerError == null ? CloseDiagnostics.filePath ?? '正在初始化诊断文件' : '诊断写入异常：${CloseDiagnostics.writerError}'}'
-                      : '默认关闭；仅记录阶段、耗时和任务状态，不记录正文或认证信息。',
-                ),
-                value: CloseDiagnostics.enabled,
-                onChanged: (value) async {
-                  await CloseDiagnostics.setEnabled(value);
-                  if (!context.mounted) return;
-                  setState(() {});
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        value
-                            ? (CloseDiagnostics.writerError == null
-                                  ? '关闭流程诊断已开启；当前会话立即生效，重启可完整采集启动阶段'
-                                  : '诊断通道异常：${CloseDiagnostics.writerError}')
-                            : '关闭流程诊断已关闭',
-                      ),
-                    ),
-                  );
-                },
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.bug_report),
-                title: const Text('调试模式'),
-                subtitle: const Text('开启后按下方细分开关输出 debug 日志'),
-                value: LogConfig.isDebugMode,
-                onChanged: (value) async {
-                  await LogConfig.setDebugMode(value);
-                  if (!context.mounted) return;
-                  setState(() {});
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(value ? '调试模式已开启' : '调试模式已关闭')),
-                  );
-                },
-              ),
-              if (LogConfig.isDebugMode) ...[
-                const Divider(height: 1),
-                ExpansionTile(
-                  leading: const Icon(Icons.tune),
-                  title: const Text('细分调试开关'),
-                  subtitle: Text(
-                    '已开启 ${DebugFlags.values().values.where((v) => v).length}/${DebugFlags.options.length} 项，按场景开启登录、网页 HTML、目录、正文、翻页等调试信息',
-                  ),
-                  initiallyExpanded: false,
-                  childrenPadding: const EdgeInsets.only(bottom: 8),
-                  children: [
-                    ..._buildDebugFlagTiles(),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.restart_alt),
-                      title: const Text('恢复默认调试开关'),
-                      subtitle: const Text('保留搜索和阅读器基础日志，关闭高噪声 HTML/网络/JS 开关'),
-                      onTap: () async {
-                        await LogConfig.resetDebugFlags();
-                        if (!context.mounted) return;
-                        setState(() {});
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('调试开关已恢复默认')),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-          _buildSection(
-            title: '关于',
-            children: [
-              ListTile(
-                leading: const Icon(Icons.info),
-                title: const Text('版本'),
-                subtitle: const Text(AppVersion.displayVersion),
-              ),
-              ListTile(
-                leading: const Icon(Icons.code),
-                title: const Text('技术栈'),
-                subtitle: const Text('Flutter + Drift'),
-              ),
-            ],
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确定', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
+    if (confirm != true) return;
+    if (!context.mounted) return;
+
+    try {
+      final db = context.read<AppDatabase>();
+      final result = await BackupService.restoreData(db);
+      if (context.mounted) {
+        if (result == 'ok') {
+          // 刷新所有受恢复影响的界面状态。
+          // 在 await 前同步捕获各 Provider，避免跨异步间隙使用 context。
+          final bookshelfProvider = context.read<BookshelfProvider>();
+          final bookSourceProvider = context.read<BookSourceProvider>();
+          final replaceRuleProvider = context.read<ReplaceRuleProvider>();
+          final ruleSubProvider = context.read<RuleSubProvider>();
+          final ttsProvider = context.read<TtsProvider>();
+          final rssProvider = context.read<RssProvider>();
+          final subscriptionProvider = context.read<SubscriptionProvider>();
+          final readConfigProvider = context.read<ReadConfigProvider>();
+          await bookshelfProvider.refreshBooks();
+          await Future.wait([
+            bookSourceProvider.loadSources(),
+            replaceRuleProvider.loadRules(),
+            ruleSubProvider.loadSubs(),
+            ttsProvider.loadVoices(),
+            rssProvider.loadSources(),
+            subscriptionProvider.loadSources(),
+          ]);
+          await readConfigProvider.load();
+          if (context.mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('数据恢复成功')));
+          }
+        } else if (result != '已取消') {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(result)));
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('恢复失败: $e')));
+      }
+    }
   }
 
   Widget _buildSection({
@@ -644,6 +640,17 @@ class _SettingsPageState extends State<SettingsPage> {
     required List<Widget> children,
   }) {
     final moonColors = MoonThemeTokens.maybeOf(context);
+    if (moonColors != null) {
+      return _MoonSettingsSection(
+        title: title,
+        icon: switch (title) {
+          '缓存管理' => AppIcons.storage,
+          '开发者选项' => AppIcons.logs,
+          _ => AppIcons.info,
+        },
+        children: children,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1186,9 +1193,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   setDialogState(() => count = value.round());
                 },
               ),
-              const Text(
+              Text(
                 '\u8be5\u8bbe\u7f6e\u4ec5\u5f71\u54cd\u6f2b\u753b\u56fe\u7247\uff0c\u4e0d\u4f1a\u6539\u53d8\u5c0f\u8bf4\u6216\u89c6\u9891\u9884\u52a0\u8f7d\u3002',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(
+                  fontSize: 12,
+                  color:
+                      MoonThemeTokens.maybeOf(context)?.muted ?? Colors.black54,
+                ),
               ),
             ],
           ),

@@ -19,6 +19,8 @@ class RssProvider extends ChangeNotifier {
   String? _currentSourceUrl;
   bool _isLoading = false;
   bool _isLoadingArticles = false;
+  bool _articleLoadFailed = false;
+  Object? _articleLoadRequest;
   String? _errorMessage;
 
   RssProvider(AppDatabase db)
@@ -31,6 +33,7 @@ class RssProvider extends ChangeNotifier {
   String? get currentSourceUrl => _currentSourceUrl;
   bool get isLoading => _isLoading;
   bool get isLoadingArticles => _isLoadingArticles;
+  bool get articleLoadFailed => _articleLoadFailed;
   String? get errorMessage => _errorMessage;
 
   // === 源管理 ===
@@ -64,6 +67,9 @@ class RssProvider extends ChangeNotifier {
   Future<void> backToSourceList() async {
     _currentSourceUrl = null;
     _articles = [];
+    _articleLoadRequest = null;
+    _isLoadingArticles = false;
+    notifyListeners();
     await loadSources();
   }
 
@@ -88,6 +94,8 @@ class RssProvider extends ChangeNotifier {
     if (_currentSourceUrl == url) {
       _currentSourceUrl = null;
       _articles = [];
+      _articleLoadRequest = null;
+      _isLoadingArticles = false;
     }
     await loadSources();
   }
@@ -100,20 +108,28 @@ class RssProvider extends ChangeNotifier {
   // === 文章管理 ===
 
   Future<void> loadArticles(String sourceUrl) async {
+    final request = Object();
+    _articleLoadRequest = request;
+    if (_currentSourceUrl != sourceUrl) _articles = [];
     _currentSourceUrl = sourceUrl;
     _isLoadingArticles = true;
+    _articleLoadFailed = false;
     notifyListeners();
 
     try {
-      _articles = _convertArticles(
-        await _articleDao.getRssArticlesByOrigin(sourceUrl),
-      );
+      final articles = await _articleDao.getRssArticlesByOrigin(sourceUrl);
+      if (_articleLoadRequest == request) _articles = _convertArticles(articles);
     } catch (e) {
-      _errorMessage = '加载文章失败: $e';
+      if (_articleLoadRequest == request) {
+        _articleLoadFailed = true;
+        _errorMessage = '加载文章失败: $e';
+      }
       LogHelper.error('[RSS] 加载文章失败', error: e);
     } finally {
-      _isLoadingArticles = false;
-      notifyListeners();
+      if (_articleLoadRequest == request) {
+        _isLoadingArticles = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -157,9 +173,12 @@ class RssProvider extends ChangeNotifier {
 
       // 重新加载文章列表
       if (_currentSourceUrl == sourceUrl) {
-        _articles = _convertArticles(
-          await _articleDao.getRssArticlesByOrigin(sourceUrl),
-        );
+        final request = _articleLoadRequest;
+        final articles = await _articleDao.getRssArticlesByOrigin(sourceUrl);
+        if (_currentSourceUrl == sourceUrl && _articleLoadRequest == request) {
+          _articles = _convertArticles(articles);
+          _articleLoadFailed = false;
+        }
       }
 
       _isLoading = false;
@@ -191,6 +210,9 @@ class RssProvider extends ChangeNotifier {
   }
 
   // === 已读记录 ===
+
+  Stream<Set<String>> watchReadLinks(String origin) =>
+      _recordDao.watchReadLinks(origin);
 
   Future<bool> isRead(String origin, String link) async {
     return await _recordDao.isRssArticleRead(origin, link);

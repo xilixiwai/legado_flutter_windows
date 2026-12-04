@@ -1,11 +1,12 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/data/dao/cache_dao.dart';
 import 'package:path/path.dart' as p;
+// This project already uses sqlite3 for constructing historical migration fixtures.
+// ignore: depend_on_referenced_packages
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
 void main() {
@@ -279,13 +280,13 @@ void main() {
         );
         raw.execute('PRAGMA user_version = 14');
       } finally {
-        raw.dispose();
+        raw.close();
       }
 
       // 3. 重新打开升级到当前版本，包含 v15 补列
       final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
       try {
-        expect(migrated.schemaVersion, 19);
+        expect(migrated.schemaVersion, 20);
 
         final cols = await migrated
             .customSelect('PRAGMA table_info(caches)')

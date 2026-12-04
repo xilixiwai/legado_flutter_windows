@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
+import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:file_picker/file_picker.dart';
@@ -237,7 +239,13 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
               ],
             ),
             const SizedBox(height: 8),
-            const Text('或直接粘贴 JSON：', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            Text(
+              '或直接粘贴 JSON：',
+              style: TextStyle(
+                color: OpticalBusiness.muted(context, Colors.grey),
+                fontSize: 12,
+              ),
+            ),
             const SizedBox(height: 4),
             SizedBox(
               width: 500,
@@ -484,21 +492,34 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.rule, size: 64, color: Colors.grey),
+            Icon(
+              Icons.rule,
+              size: 64,
+              color: OpticalBusiness.muted(context, Colors.grey),
+            ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               '暂无自定义规则',
-              style: TextStyle(fontSize: 16, color: Colors.grey),
+              style: TextStyle(
+                fontSize: 16,
+                color: OpticalBusiness.muted(context, Colors.grey),
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               '添加规则来增强章节识别能力',
-              style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+              style: TextStyle(
+                fontSize: 13,
+                color: OpticalBusiness.muted(context, Colors.grey[500]!),
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               '内置规则会自动生效，自定义规则可补充内置规则',
-              style: TextStyle(fontSize: 12, color: Colors.grey[400]),
+              style: TextStyle(
+                fontSize: 12,
+                color: OpticalBusiness.muted(context, Colors.grey[400]!),
+              ),
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
@@ -521,7 +542,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
             '自定义规则 (${_rules.length})${_savingOrder ? ' · 正在保存顺序…' : ''}',
             style: TextStyle(
               fontSize: 13,
-              color: Colors.grey[600],
+              color: OpticalBusiness.muted(context, Colors.grey[600]!),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -574,14 +595,18 @@ class _RuleListTile extends StatelessWidget {
       child: ListTile(
         leading: Icon(
           rule.isEnabled ? Icons.check_circle : Icons.circle_outlined,
-          color: rule.isEnabled ? Colors.green : Colors.grey,
+          color: rule.isEnabled
+              ? Colors.green
+              : OpticalBusiness.muted(context, Colors.grey),
           size: 20,
         ),
         title: Text(
           rule.name,
           style: TextStyle(
             fontWeight: FontWeight.w500,
-            color: rule.isEnabled ? null : Colors.grey,
+            color: rule.isEnabled
+                ? null
+                : OpticalBusiness.muted(context, Colors.grey),
           ),
         ),
         subtitle: rule.rule != null && rule.rule!.isNotEmpty
@@ -620,7 +645,7 @@ class _RuleListTile extends StatelessWidget {
                     onDelete();
                 }
               },
-              itemBuilder: (context) => [
+              itemBuilder: (context) => appPopupMenuEntries([
                 const PopupMenuItem(
                   value: 'edit',
                   child: Row(
@@ -641,7 +666,7 @@ class _RuleListTile extends StatelessWidget {
                     ],
                   ),
                 ),
-              ],
+              ]),
             ),
           ],
         ),
@@ -858,7 +883,7 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.grey[100],
+                    color: OpticalBusiness.wash(context, Colors.grey[100]!),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(

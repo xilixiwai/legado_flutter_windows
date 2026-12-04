@@ -7,6 +7,8 @@ import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/model/web_book.dart';
 import 'package:legado_windows/utils/source_cookie_store.dart';
 
+import '../fixtures/gb18030_fixture.dart';
+
 void main() {
   group('WebBook explore request chain', () {
     late HttpServer server;
@@ -43,6 +45,24 @@ void main() {
       expect(requests.single.method, 'GET');
       expect(requests.single.pageQuery, '2');
     });
+
+    test(
+      'decodes a GB18030 four-byte character in an explore response',
+      () async {
+        final source = _source(
+          baseUri,
+          exploreUrl: '$baseUri/discover-gb18030',
+        );
+
+        final books = await WebBook.exploreBooks(source: source);
+
+        expect(books, hasLength(1));
+        expect(books.single.name, 'ASCII前𠀀後tail');
+        expect(books.single.bookUrl, '$baseUri/book/gb18030');
+        expect(requests, hasLength(1));
+        expect(requests.single.method, 'GET');
+      },
+    );
 
     test(
       'preserves POST body, option headers, content type, and cookies across pages',
@@ -130,6 +150,19 @@ Future<void> _serve(HttpServer server, List<_RequestProbe> requests) async {
           jsonEncode([
             {'name': 'GET page $page', 'url': '/book/get-$page'},
           ]),
+        );
+        break;
+      case '/discover-gb18030':
+        request.response.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'application/json; charset=gb18030',
+        );
+        request.response.add(
+          gb18030FixtureBytes(
+            jsonEncode([
+              {'name': 'ASCII前𠀀後tail', 'url': '/book/gb18030'},
+            ]),
+          ),
         );
         break;
       case '/discover-post':

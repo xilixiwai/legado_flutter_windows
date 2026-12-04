@@ -70,7 +70,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -198,6 +198,9 @@ class AppDatabase extends _$AppDatabase {
       if (from < 19) {
         await _ensureV19Columns();
       }
+      if (from < 20) {
+        await _ensureV20Columns();
+      }
     },
     beforeOpen: (details) async {
       await _ensureBookGroupsIsSystemColumn();
@@ -214,6 +217,7 @@ class AppDatabase extends _$AppDatabase {
       await _ensureV17Columns();
       await _ensureV18Columns();
       await _ensureV19Columns();
+      await _ensureV20Columns();
     },
   );
 
@@ -347,6 +351,17 @@ class AppDatabase extends _$AppDatabase {
     try {
       await customStatement(
         'ALTER TABLE rss_sources ADD COLUMN enabled_cookie_jar INTEGER NOT NULL DEFAULT 1',
+      );
+    } catch (e) {
+      if (!e.toString().contains('duplicate column')) rethrow;
+    }
+  }
+
+  /// v20: book-source subscriptions persist the last successful update time.
+  Future<void> _ensureV20Columns() async {
+    try {
+      await customStatement(
+        'ALTER TABLE rule_subs ADD COLUMN last_update_time INTEGER NOT NULL DEFAULT 0',
       );
     } catch (e) {
       if (!e.toString().contains('duplicate column')) rethrow;

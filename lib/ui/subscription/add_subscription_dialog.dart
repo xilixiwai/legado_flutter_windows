@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/optical_business.dart';
+import 'subscription_moon_dialog.dart';
 import 'package:flutter/services.dart';
 import '../../model/subscription/subscription_parser.dart';
 
@@ -29,7 +30,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
+    return SubscriptionDialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 500, maxHeight: 600),
         child: Column(
@@ -38,7 +39,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
+                border: Border(bottom: BorderSide(color: SubscriptionDialogStyle.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 children: [
@@ -91,17 +92,17 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: OpticalBusiness.wash(context, Colors.green[50]!),
+                          color: SubscriptionDialogStyle.wash(context, Colors.green[50]!),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: OpticalBusiness.edge(context, Colors.green[200]!)),
+                          border: Border.all(color: SubscriptionDialogStyle.edge(context, Colors.green[200]!)),
                         ),
                         child: Row(
                           children: [
-                            Icon(Icons.check_circle, color: OpticalBusiness.accent(context, Colors.green[600]!)),
+                            Icon(Icons.check_circle, color: SubscriptionDialogStyle.accent(context, Colors.green[600]!)),
                             const SizedBox(width: 8),
                             Text(
                               '解析成功：${_parsedConfigs!.length} 个订阅源',
-                              style: TextStyle(color: OpticalBusiness.accent(context, Colors.green[700]!)),
+                              style: TextStyle(color: SubscriptionDialogStyle.accent(context, Colors.green[700]!)),
                             ),
                           ],
                         ),
@@ -123,7 +124,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
                       if (_parsedConfigs!.length > 5)
                         Text(
                           '... 还有 ${_parsedConfigs!.length - 5} 个',
-                          style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey[500]!), fontSize: 12),
+                          style: TextStyle(color: SubscriptionDialogStyle.muted(context, Colors.grey[500]!), fontSize: 12),
                         ),
                     ],
                   ],
@@ -134,7 +135,7 @@ class _AddSubscriptionDialogState extends State<AddSubscriptionDialog> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
+                border: Border(top: BorderSide(color: SubscriptionDialogStyle.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 children: [

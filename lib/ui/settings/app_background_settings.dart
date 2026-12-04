@@ -110,7 +110,7 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
           );
 
     return Scaffold(
-      backgroundColor: moonColors?.surface,
+      backgroundColor: moonColors == null ? null : Colors.transparent,
       appBar: AppBar(title: const Text('应用背景')),
       body: Center(
         child: ConstrainedBox(
@@ -119,13 +119,14 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
             padding: EdgeInsets.all(layout.pagePadding),
             children: [
               Text(
-                '让山海成为阅读之外的风景',
+                '让山海成为统一的阅读风景',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(
-                '应用背景与正文纸色、阅读背景分别保存。自选图片保留在原位置；'
-                '文件移动或删除后会显示默认山水背景。',
+                '切入「月隐山海」时，会把当前图片带入全局阅读背景；之后两处可分别调整。'
+                '已有单书设置和正文夜间模式保留。自选图片保留在原位置；'
+                '应用背景图片失效时显示默认山水背景。',
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
               if (!moon) ...[

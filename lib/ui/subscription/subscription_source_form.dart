@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme/optical_business.dart';
+import '../theme/moon_theme.dart';
+import 'subscription_moon_dialog.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../data/database/app_database.dart';
 
@@ -138,16 +139,19 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
+    return SubscriptionDialog(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 650),
+        constraints: BoxConstraints(
+          maxWidth: MoonThemeTokens.maybeOf(context) == null ? 560 : 580,
+          maxHeight: 650,
+        ),
         child: Column(
           children: [
             // 标题栏
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
+                border: Border(bottom: BorderSide(color: SubscriptionDialogStyle.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 children: [
@@ -167,13 +171,14 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
             // Tab 栏
             Container(
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
+                border: Border(bottom: BorderSide(color: SubscriptionDialogStyle.edge(context, Colors.grey[200]!))),
               ),
               child: TabBar(
+                isScrollable: MoonThemeTokens.maybeOf(context) != null,
                 controller: _tabController,
-                labelColor: OpticalBusiness.accent(context, Colors.blue),
-                unselectedLabelColor: OpticalBusiness.muted(context, Colors.grey),
-                indicatorColor: OpticalBusiness.accent(context, Colors.blue),
+                labelColor: SubscriptionDialogStyle.accent(context, Colors.blue),
+                unselectedLabelColor: SubscriptionDialogStyle.muted(context, Colors.grey),
+                indicatorColor: SubscriptionDialogStyle.accent(context, Colors.blue),
                 labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 unselectedLabelStyle: const TextStyle(fontSize: 13),
                 tabs: const [
@@ -203,7 +208,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: OpticalBusiness.edge(context, Colors.grey[200]!))),
+                border: Border(top: BorderSide(color: SubscriptionDialogStyle.edge(context, Colors.grey[200]!))),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -242,7 +247,9 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
             keyboardType: TextInputType.url,
             validator: (v) {
               if (v == null || v.trim().isEmpty) return '请输入 URL';
-              if (!v.startsWith('http://') && !v.startsWith('https://')) return 'URL 必须以 http:// 或 https:// 开头';
+              if (!v.startsWith('http://') && !v.startsWith('https://')) {
+                return 'URL 必须以 http:// 或 https:// 开头';
+              }
               return null;
             },
           ),
@@ -390,18 +397,25 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
           _buildSectionHeader('文章样式'),
           DropdownButtonFormField<int>(
             initialValue: _articleStyle,
-            dropdownColor: OpticalBusiness.dropdownColor(context),
-            borderRadius: OpticalBusiness.dropdownRadius(context),
-            elevation: OpticalBusiness.dropdownElevation(context),
+            style: MoonThemeTokens.maybeOf(context) == null
+                ? null : const TextStyle(color: Colors.white),
+            selectedItemBuilder: MoonThemeTokens.maybeOf(context) == null
+                ? null : (context) => [
+                    for (final label in ['默认样式', '样式 1', '样式 2', '样式 3'])
+                      Text(label, style: TextStyle(color: MoonSubscriptionColors.of(context).ink)),
+                  ],
+            dropdownColor: SubscriptionDialogStyle.dropdownColor(context),
+            borderRadius: SubscriptionDialogStyle.dropdownRadius(context),
+            elevation: SubscriptionDialogStyle.dropdownElevation(context),
             decoration: const InputDecoration(
               labelText: '文章样式',
               border: OutlineInputBorder(),
             ),
-            items: const [
-              DropdownMenuItem(value: 0, child: Text('默认样式')),
-              DropdownMenuItem(value: 1, child: Text('样式 1')),
-              DropdownMenuItem(value: 2, child: Text('样式 2')),
-              DropdownMenuItem(value: 3, child: Text('样式 3')),
+            items: [
+              AppDropdownMenuItem(value: 0, child: Text('默认样式')),
+              AppDropdownMenuItem(value: 1, child: Text('样式 1')),
+              AppDropdownMenuItem(value: 2, child: Text('样式 2')),
+              AppDropdownMenuItem(value: 3, child: Text('样式 3')),
             ],
             onChanged: (v) => setState(() => _articleStyle = v ?? 0),
           ),
@@ -427,7 +441,7 @@ class _SubscriptionSourceFormState extends State<SubscriptionSourceForm> with Si
         style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.bold,
-          color: OpticalBusiness.muted(context, Colors.grey[700]!),
+          color: SubscriptionDialogStyle.muted(context, Colors.grey[700]!),
         ),
       ),
     );

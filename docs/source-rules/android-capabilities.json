@@ -48632,7 +48632,7 @@
         "test/ui/subscription_book_source_import_test.dart:168"
       ],
       "status": "partial",
-      "gap": "231订阅HTTP响应charset优先级保留；235WebView POST复用既有请求charset编码（含GBK表单百分号编码），不将URL charset冒充浏览器响应解码设置。完整GB18030、XML声明探测及传统RssService URL options仍未覆盖。",
+      "gap": "231订阅HTTP响应charset优先级保留；254普通AnalyzeUrl共享HTTP响应链已复用GB18030 decoder，含订阅Provider消费回归。235 WebView POST仅复用请求charset编码（含GBK表单百分号编码），不将URL charset冒充浏览器响应解码设置；XML声明探测、传统RssService URL options及WebView响应解码仍未覆盖。",
       "priority": "P1",
       "plan": "保持当前限定入口与失败边界；后续按实际阻断样本补普通书籍/传统RSS或source/DOM，不泛化Android/JVM对象或通用资源拦截。",
       "module": "source-url",
@@ -49686,19 +49686,25 @@
       "id": "URL-026",
       "category": "AnalyzeUrl/HTTP与端到端消费",
       "signature": "charset=GB18030完整字集",
-      "semantics": "Charset.forName支持扩展四字节字符。",
+      "semantics": "Charset.forName支持GB18030四字节扩展字符。",
       "android": [
         "app/src/main/java/io/legado/app/model/analyzeRule/AnalyzeUrl.kt:307"
       ],
       "consumer": "lib/utils/legado_url_parser.dart真实URL解析/网络消费；入口差异见gap。",
       "windows": [
-        "lib/utils/legado_url_parser.dart:420"
+        "lib/model/analyze_url.dart:627",
+        "lib/model/web_book.dart:545",
+        "lib/utils/gb18030_decoder.dart"
       ],
-      "tests": [],
+      "tests": [
+        "test/model/analyze_url_response_url_test.dart:43",
+        "test/model/web_book_explore_request_chain_test.dart:48",
+        "test/model/subscription_response_options_test.dart:143"
+      ],
       "status": "partial",
-      "gap": "Windows把GB18030当GBK，扩展字符可能替换或丢失。",
+      "gap": "254普通AnalyzeUrl和WebBook HTTP文本响应已复用本地Gb18030Decoder；混合ASCII/既有GBK/四字节字符并经发现列表、AnalyzeUrl和订阅Provider回环验证。decoder保留历史GBK一/二字节映射，并基于本机CP54936范围，不等于Android设备或GB18030各修订映射逐项一致；XML声明、传统RssService、媒体和WebView等独立响应链未覆盖。",
       "priority": "P1",
-      "plan": "先固定真实请求记录与失败回环，再统一最小消费路径；保留源身份并传递最终响应地址。",
+      "plan": "按具体外部响应字符或独立消费者失败样本继续验证；保持已接入普通HTTP响应的最小范围，不以清除partial状态为目标。",
       "module": "source-url",
       "baselineStatus": "partial"
     },

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../data/dao/book_toc_rule_dao.dart';
@@ -97,7 +98,11 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.rule, size: 64, color: Colors.grey),
+            Icon(
+              Icons.rule,
+              size: 64,
+              color: MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey,
+            ),
             const SizedBox(height: 16),
             const Text('暂无全局规则', style: TextStyle(fontSize: 16)),
             const SizedBox(height: 8),
@@ -115,7 +120,14 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text('选择一条规则用于本章节识别', style: TextStyle(fontSize: 13, color: Colors.grey[600])),
+          child: Text(
+            '选择一条规则用于本章节识别',
+            style: TextStyle(
+              fontSize: 13,
+              color:
+                  MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[600],
+            ),
+          ),
         ),
         Expanded(
           child: RadioGroup<String>(
@@ -135,7 +147,7 @@ class _BookTocRuleSettingsPageState extends State<BookTocRuleSettingsPage> {
                 value: rule.name,
                 secondary: Icon(
                   _activeRuleName == rule.name ? Icons.check_circle : Icons.circle_outlined,
-                  color: _activeRuleName == rule.name ? Colors.green : Colors.grey,
+                  color: _activeRuleName == rule.name ? Colors.green : (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey),
                 ),
               )),
               const SizedBox(height: 16),

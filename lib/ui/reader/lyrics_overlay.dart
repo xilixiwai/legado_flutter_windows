@@ -30,15 +30,23 @@ abstract final class LyricsOverlayPreferences {
   static const _backgroundOpacityKey = 'lyrics_overlay_background_opacity';
   static const _hideTextBackgroundKey = 'lyrics_overlay_hide_text_background';
   static const _fontSizeKey = 'lyrics_overlay_font_size';
+  static const _fontFamilyKey = 'lyrics_overlay_font_family';
   static const _lineHeightKey = 'lyrics_overlay_line_height';
   static const _fontBoldKey = 'lyrics_overlay_font_bold';
   static const _fontItalicKey = 'lyrics_overlay_font_italic';
   static const _textAlignKey = 'lyrics_overlay_text_align';
   static const _textColorModeKey = 'lyrics_overlay_text_color_mode';
   static const _alwaysOnTopKey = 'lyrics_overlay_always_on_top';
+  static const fontFamilies = <String>[
+    'Microsoft YaHei UI',
+    'Segoe UI',
+    'SimSun',
+    'Arial',
+  ];
 
   static Future<LyricsOverlayTextStyle> loadTextStyle() async {
     final prefs = await SharedPreferences.getInstance();
+    final hasLegacyOpacity = prefs.containsKey(_opacityKey);
     final legacyOpacity = _readDouble(prefs, _opacityKey, 0.92, 0.3, 1.0);
     final contentOpacity = _readDouble(
       prefs,
@@ -50,7 +58,7 @@ abstract final class LyricsOverlayPreferences {
     final backgroundOpacity = _readDouble(
       prefs,
       _backgroundOpacityKey,
-      legacyOpacity,
+      hasLegacyOpacity ? legacyOpacity : 0.62,
       0.0,
       1.0,
     );
@@ -62,6 +70,7 @@ abstract final class LyricsOverlayPreferences {
       backgroundOpacity: backgroundOpacity,
       hideTextBackground: prefs.getBool(_hideTextBackgroundKey) ?? false,
       fontSize: _readDouble(prefs, _fontSizeKey, 16.0, 12.0, 48.0),
+      fontFamily: _readFontFamily(prefs.getString(_fontFamilyKey)),
       lineHeight: _readDouble(prefs, _lineHeightKey, 1.5, 1.15, 2.2),
       isBold: prefs.getBool(_fontBoldKey) ?? false,
       isItalic: prefs.getBool(_fontItalicKey) ?? false,
@@ -79,6 +88,7 @@ abstract final class LyricsOverlayPreferences {
       prefs.setDouble(_backgroundOpacityKey, style.backgroundOpacity),
       prefs.setBool(_hideTextBackgroundKey, style.hideTextBackground),
       prefs.setDouble(_fontSizeKey, style.fontSize),
+      prefs.setString(_fontFamilyKey, style.fontFamily),
       prefs.setDouble(_lineHeightKey, style.lineHeight),
       prefs.setBool(_fontBoldKey, style.isBold),
       prefs.setBool(_fontItalicKey, style.isItalic),
@@ -100,6 +110,9 @@ abstract final class LyricsOverlayPreferences {
     return value.clamp(minimum, maximum).toDouble();
   }
 
+  static String _readFontFamily(String? value) =>
+      fontFamilies.contains(value) ? value! : fontFamilies.first;
+
   static TextAlign _parseTextAlign(String? value) {
     return switch (value) {
       'left' => TextAlign.left,
@@ -116,6 +129,7 @@ class LyricsOverlayTextStyle {
     double? backgroundOpacity,
     this.hideTextBackground = false,
     required this.fontSize,
+    this.fontFamily = 'Microsoft YaHei UI',
     required this.lineHeight,
     required this.isBold,
     required this.isItalic,
@@ -131,6 +145,7 @@ class LyricsOverlayTextStyle {
   final double backgroundOpacity;
   final bool hideTextBackground;
   final double fontSize;
+  final String fontFamily;
   final double lineHeight;
   final bool isBold;
   final bool isItalic;
@@ -146,6 +161,7 @@ class LyricsOverlayTextStyle {
     double? backgroundOpacity,
     bool? hideTextBackground,
     double? fontSize,
+    String? fontFamily,
     double? lineHeight,
     bool? isBold,
     bool? isItalic,
@@ -166,6 +182,9 @@ class LyricsOverlayTextStyle {
       backgroundOpacity: nextBackgroundOpacity,
       hideTextBackground: hideTextBackground ?? this.hideTextBackground,
       fontSize: fontSize ?? this.fontSize,
+      fontFamily: LyricsOverlayPreferences._readFontFamily(
+        fontFamily ?? this.fontFamily,
+      ),
       lineHeight: lineHeight ?? this.lineHeight,
       isBold: isBold ?? this.isBold,
       isItalic: isItalic ?? this.isItalic,
@@ -176,8 +195,11 @@ class LyricsOverlayTextStyle {
   }
 
   static const defaults = LyricsOverlayTextStyle(
-    opacity: 0.92,
+    opacity: 0.77,
+    contentOpacity: 0.92,
+    backgroundOpacity: 0.62,
     fontSize: 16.0,
+    fontFamily: 'Microsoft YaHei UI',
     lineHeight: 1.5,
     isBold: false,
     isItalic: false,
@@ -262,9 +284,7 @@ void _nativeOverlayPipeWorker(_NativeOverlayPipeBootstrap bootstrap) {
       final result = WriteFile(handle, buffer, bytes.length, written, nullptr);
       if (!result.value || written.value != bytes.length) {
         bootstrap.statusPort.send(
-          _NativeOverlayPipeFailure(
-            'WriteFile pipe failed: ${result.error}',
-          ),
+          _NativeOverlayPipeFailure('WriteFile pipe failed: ${result.error}'),
         );
       }
     } finally {
@@ -378,7 +398,10 @@ class LyricsOverlayService {
         '--parent-pid=$pid',
       ]);
       _process = process;
-      CloseDiagnostics.event('overlay_process_started', fields: {'childPid': process.pid});
+      CloseDiagnostics.event(
+        'overlay_process_started',
+        fields: {'childPid': process.pid},
+      );
       _stdoutSubscription = process.stdout
           .transform(utf8.decoder)
           .transform(const LineSplitter())
@@ -401,8 +424,10 @@ class LyricsOverlayService {
             },
           );
       process.exitCode.then((code) {
-        CloseDiagnostics.event('overlay_process_exit_observed',
-            fields: {'childPid': process.pid, 'exitCode': code});
+        CloseDiagnostics.event(
+          'overlay_process_exit_observed',
+          fields: {'childPid': process.pid, 'exitCode': code},
+        );
         if (!identical(_process, process)) return;
         if (code == 0) {
           _logOverlayDebug('[NativeOverlay] companion exited normally');
@@ -434,6 +459,7 @@ class LyricsOverlayService {
         'requestId': _nextRequestId(),
         'style': {
           'fontSize': textStyle.fontSize.round().clamp(12, 48),
+          'fontFamily': textStyle.fontFamily,
           'opacity': textStyle.opacity,
           'contentOpacity': textStyle.contentOpacity,
           'backgroundOpacity': textStyle.backgroundOpacity,
@@ -661,6 +687,7 @@ class LyricsOverlayService {
     final backgroundOpacity =
         (value['backgroundOpacity'] as num?)?.toDouble() ?? opacity;
     final fontSize = (value['fontSize'] as num?)?.toDouble();
+    final fontFamily = value['fontFamily']?.toString();
     final lineHeight = (value['lineHeight'] as num?)?.toDouble();
     final bold = value['bold'];
     final italic = value['italic'];
@@ -693,6 +720,7 @@ class LyricsOverlayService {
       backgroundOpacity: backgroundOpacity.clamp(0.0, 1.0).toDouble(),
       hideTextBackground: hideTextBackground,
       fontSize: fontSize.clamp(12.0, 48.0).toDouble(),
+      fontFamily: LyricsOverlayPreferences._readFontFamily(fontFamily),
       lineHeight: lineHeight.clamp(1.15, 2.2).toDouble(),
       isBold: bold,
       isItalic: italic,

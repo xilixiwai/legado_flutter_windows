@@ -3,6 +3,26 @@ import 'package:flutter/material.dart';
 import 'app_icons.dart';
 import 'moon_theme.dart';
 
+/// Window-owned navigation visibility, shared across page routes.
+class MoonSidebarScope extends InheritedWidget {
+  const MoonSidebarScope({
+    required this.visible,
+    required this.onToggle,
+    required super.child,
+    super.key,
+  });
+
+  final bool visible;
+  final VoidCallback onToggle;
+
+  static MoonSidebarScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MoonSidebarScope>();
+
+  @override
+  bool updateShouldNotify(MoonSidebarScope oldWidget) =>
+      visible != oldWidget.visible;
+}
+
 /// Application chrome for 月隐山海. Navigation callbacks remain owned by MainPage.
 class MoonFrame extends StatelessWidget {
   const MoonFrame({
@@ -14,6 +34,8 @@ class MoonFrame extends StatelessWidget {
     required this.onStats,
     required this.onImport,
     required this.privateMode,
+    this.settingsSelected = false,
+    this.mainMenu,
     super.key,
   });
 
@@ -22,86 +44,168 @@ class MoonFrame extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final VoidCallback onOpenMenu, onSettings, onStats, onImport;
   final bool privateMode;
+  final bool settingsSelected;
+  final Widget? mainMenu;
 
   @override
   Widget build(BuildContext context) {
     final c = MoonThemeTokens.of(context);
+    final sidebar = MoonSidebarScope.maybeOf(context);
+    final visible = sidebar?.visible ?? true;
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 1060;
-        return Row(
+        final sidebarWidth = !visible
+            ? 0.0
+            : mainMenu != null
+            ? MoonMainMenuLayout.widthForViewport(constraints.maxWidth)
+            : compact
+            ? 72.0
+            : 184.0;
+        // The open handle follows the divider. The closed handle is centred on
+        // the whole window, including the caption above this frame.
+        final handleCenter = visible
+            ? constraints.maxHeight / 2
+            : constraints.maxHeight - MediaQuery.sizeOf(context).height / 2;
+        return Stack(
+          fit: StackFit.expand,
           children: [
-            Container(
-              width: compact ? 72 : 184,
-              decoration: BoxDecoration(
-                border: Border(right: BorderSide(color: c.edge)),
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: SafeArea(
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 16),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Column(
-                            children: [
-                              for (final (index, icon, label) in [
-                                (0, AppIcons.library, '书架'),
-                                (1, AppIcons.discover, '发现'),
-                                (2, AppIcons.sources, '书源'),
-                                (3, AppIcons.subscriptions, '订阅'),
-                              ])
-                                _MoonNavItem(
-                                  icon: icon,
-                                  label: label,
-                                  compact: compact,
-                                  selected: selectedIndex == index,
-                                  onTap: () => onSelected(index),
-                                ),
-                              const SizedBox(height: 12),
-                              _MoonNavItem(
-                                icon: AppIcons.readingStats,
-                                label: '统计',
-                                compact: compact,
-                                onTap: onStats,
-                              ),
-                              _MoonNavItem(
-                                icon: AppIcons.settings,
-                                label: '设置',
-                                compact: compact,
-                                onTap: onSettings,
-                              ),
-                            ],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: sidebarWidth,
+                  child: !visible
+                      ? null
+                      : DecoratedBox(
+                          key: const ValueKey('moon-sidebar-boundary'),
+                          decoration: BoxDecoration(
+                            border: Border(right: BorderSide(color: c.edge)),
                           ),
+                          child:
+                              mainMenu ??
+                              Material(
+                                type: MaterialType.transparency,
+                                child: SafeArea(
+                                  child: Column(
+                                    children: [
+                                      const SizedBox(height: 16),
+                                      Expanded(
+                                        child: SingleChildScrollView(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              for (final (index, icon, label)
+                                                  in [
+                                                    (0, AppIcons.library, '书架'),
+                                                    (
+                                                      1,
+                                                      AppIcons.discover,
+                                                      '发现',
+                                                    ),
+                                                    (2, AppIcons.sources, '书源'),
+                                                    (
+                                                      3,
+                                                      AppIcons.subscriptions,
+                                                      '订阅',
+                                                    ),
+                                                  ])
+                                                _MoonNavItem(
+                                                  icon: icon,
+                                                  label: label,
+                                                  compact: compact,
+                                                  selected:
+                                                      !settingsSelected &&
+                                                      selectedIndex == index,
+                                                  onTap: () =>
+                                                      onSelected(index),
+                                                ),
+                                              const SizedBox(height: 12),
+                                              _MoonNavItem(
+                                                icon: AppIcons.readingStats,
+                                                label: '统计',
+                                                compact: compact,
+                                                onTap: onStats,
+                                              ),
+                                              _MoonNavItem(
+                                                icon: AppIcons.settings,
+                                                label: '设置',
+                                                compact: compact,
+                                                selected: settingsSelected,
+                                                onTap: settingsSelected
+                                                    ? null
+                                                    : onSettings,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          10,
+                                          8,
+                                          10,
+                                          16,
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            _MoonNavItem(
+                                              icon: AppIcons.add,
+                                              label: '导入书籍',
+                                              compact: compact,
+                                              onTap: onImport,
+                                            ),
+                                            _MoonNavItem(
+                                              icon: privateMode
+                                                  ? AppIcons.lock
+                                                  : AppIcons.menu,
+                                              label: privateMode
+                                                  ? '菜单 · 隐私模式'
+                                                  : '主菜单',
+                                              compact: compact,
+                                              onTap: onOpenMenu,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
-                        child: Column(
-                          children: [
-                            _MoonNavItem(
-                              icon: AppIcons.add,
-                              label: '导入书籍',
-                              compact: compact,
-                              onTap: onImport,
-                            ),
-                            _MoonNavItem(
-                              icon: privateMode ? AppIcons.lock : AppIcons.menu,
-                              label: privateMode ? '菜单 · 隐私模式' : '主菜单',
-                              compact: compact,
-                              onTap: onOpenMenu,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                ),
+                // Keep the page in this same slot when the navigation changes width.
+                Expanded(child: child),
+              ],
+            ),
+            if (sidebar != null && (!visible || mainMenu == null))
+              Positioned(
+                left: visible ? sidebarWidth - 10 : 0,
+                top: handleCenter - 20,
+                child: IconButton(
+                  key: const ValueKey('moon-sidebar-toggle'),
+                  tooltip: visible ? '收起侧边栏' : '展开',
+                  onPressed: sidebar.onToggle,
+                  icon: Icon(
+                    visible ? AppIcons.collapseSidebar : AppIcons.expandSidebar,
+                    size: 16,
+                  ),
+                  style: IconButton.styleFrom(
+                    foregroundColor: c.ink,
+                    backgroundColor: c.glass,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(20, 40),
+                    maximumSize: const Size(20, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    side: BorderSide(color: c.edge, width: .8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(child: child),
           ],
         );
       },
@@ -120,7 +224,7 @@ class _MoonNavItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool compact, selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

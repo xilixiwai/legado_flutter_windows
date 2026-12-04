@@ -349,14 +349,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
                                   tooltip: '书架排序',
                                   icon: const Icon(AppIcons.sort, size: 20),
                                   onSelected: provider.setSortBy,
-                                  itemBuilder: (_) => [
+                                  itemBuilder: (_) => appPopupMenuEntries([
                                     for (final sort in BookshelfSort.values)
                                       CheckedPopupMenuItem(
                                         value: sort,
                                         checked: provider.sortBy == sort,
                                         child: Text(_sortLabel(sort)),
                                       ),
-                                  ],
+                                  ]),
                                 ),
                                 IconButton(
                                   tooltip:
@@ -506,14 +506,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
                         box.size,
                     Offset.zero & overlay.size,
                   ),
-                  items: [
+                  items: appPopupMenuEntries([
                     for (final group in provider.topGroups)
                       CheckedPopupMenuItem(
                         value: group.groupId,
                         checked: selectedGroup == group.groupId,
                         child: Text(group.groupName),
                       ),
-                  ],
+                  ]),
                 );
                 if (result != null && mounted) {
                   await provider.selectGroup(result);
@@ -641,14 +641,14 @@ class _BookshelfPageState extends State<BookshelfPage> {
                                   box.size,
                               Offset.zero & overlay.size,
                             ),
-                            items: [
+                            items: appPopupMenuEntries([
                               for (final sort in BookshelfSort.values)
                                 CheckedPopupMenuItem(
                                   value: sort,
                                   checked: provider.sortBy == sort,
                                   child: Text(_sortLabel(sort)),
                                 ),
-                            ],
+                            ]),
                           );
                           if (result != null && mounted) {
                             await provider.setSortBy(result);
@@ -1056,12 +1056,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
             icon: const Icon(AppIcons.more),
             tooltip: '更多选项',
             onSelected: (action) => _handleBookAction(action, book),
-            itemBuilder: (context) => [
+            itemBuilder: (context) => appPopupMenuEntries([
               const PopupMenuItem(value: 'detail', child: Text('书籍详情')),
               const PopupMenuItem(value: 'chapters', child: Text('目录')),
               const PopupMenuItem(value: 'group', child: Text('管理分组')),
               const PopupMenuItem(value: 'delete', child: Text('删除')),
-            ],
+            ]),
           ),
           onTap: () {
             if (_isSelectionMode) {

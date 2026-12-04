@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:path/path.dart' as p;
+// This project already uses sqlite3 for constructing historical migration fixtures.
+// ignore: depend_on_referenced_packages
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
 void main() {
@@ -36,7 +38,7 @@ void main() {
           );
           raw.execute('PRAGMA user_version = 17');
         } finally {
-          raw.dispose();
+          raw.close();
         }
 
         final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
@@ -52,7 +54,7 @@ void main() {
               .get();
           final names = columns.map((column) => column.data['name']).toSet();
 
-          expect(migrated.schemaVersion, 19);
+          expect(migrated.schemaVersion, 20);
           final version = await migrated
               .customSelect('PRAGMA user_version')
               .getSingle();

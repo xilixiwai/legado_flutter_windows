@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 import '../../providers/subscription_provider.dart';
 import '../../data/database/app_database.dart';
 import '../theme/app_icons.dart';
+import '../theme/moon_theme.dart';
+import 'subscription_manager_moon.dart';
+import 'subscription_moon_dialog.dart';
 import 'article_list_page.dart';
 import 'add_subscription_dialog.dart';
 import 'subscription_source_form.dart';
@@ -23,11 +26,13 @@ class SubscriptionPage extends StatefulWidget {
 }
 
 class _SubscriptionPageState extends State<SubscriptionPage> {
+  Rect? _dialogBounds;
   @override
   void initState() {
     super.initState();
     // 延迟加载，避免在 build 期间调用
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       context.read<SubscriptionProvider>().loadSources();
     });
   }
@@ -38,6 +43,24 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         widget.showMainMenuButton && widget.onOpenMainMenu != null;
     return Consumer<SubscriptionProvider>(
       builder: (context, provider, child) {
+        if (MoonThemeTokens.maybeOf(context) != null) {
+          return MoonSubscriptionManager(
+            sources: provider.sources,
+            loading: provider.isLoading,
+            refreshing: provider.isRefreshing,
+            error: provider.errorMessage,
+            dialogBounds: _dialogBounds,
+            onOpenMainMenu: showMainMenuButton ? widget.onOpenMainMenu : null,
+            onAdd: () => _showAddDialog(provider),
+            onImport: () => _showImportJsonDialog(provider),
+            onRefreshAll: () => _refreshAll(provider),
+            onClear: () => _confirmDeleteAll(provider),
+            onRetry: () => provider.loadSources(),
+            onOpen: _openSource,
+            onSourceAction: (action, source) =>
+                _handleSourceAction(action, source, provider),
+          );
+        }
         return Scaffold(
           appBar: AppBar(
             automaticallyImplyLeading: false,
@@ -53,13 +76,13 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
               PopupMenuButton<String>(
                 tooltip: '更多操作',
                 onSelected: (action) => _handleMenuAction(action, provider),
-                itemBuilder: (context) => [
+                itemBuilder: (context) => appPopupMenuEntries([
                   const PopupMenuItem(
                     value: 'refresh_all',
                     child: Text('刷新全部'),
                   ),
                   const PopupMenuItem(value: 'delete_all', child: Text('清空所有')),
-                ],
+                ]),
               ),
             ],
           ),
@@ -211,7 +234,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                 tooltip: '更多操作',
                 onSelected: (action) =>
                     _handleSourceAction(action, source, provider),
-                itemBuilder: (context) => [
+                itemBuilder: (context) => appPopupMenuEntries([
                   const PopupMenuItem(value: 'edit', child: Text('编辑')),
                   const PopupMenuItem(value: 'refresh', child: Text('刷新')),
                   PopupMenuItem(
@@ -222,7 +245,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                     value: 'delete',
                     child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
                   ),
-                ],
+                ]),
               ),
             ],
           ),
@@ -251,8 +274,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   }
 
   void _showAddDialog(SubscriptionProvider provider) {
-    showDialog(
-      context: context,
+    _showManagementDialog(
       builder: (_) => SubscriptionSourceForm(
         onSave: (companion) async {
           // 检查是否已存在
@@ -284,8 +306,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   }
 
   void _showImportJsonDialog(SubscriptionProvider provider) {
-    showDialog(
-      context: context,
+    _showManagementDialog(
       builder: (_) => AddSubscriptionDialog(
         onImportJson: (configs) async {
           final count = await provider.importFromJson(configs);
@@ -375,8 +396,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     SubscriptionSource source,
     SubscriptionProvider provider,
   ) {
-    showDialog(
-      context: context,
+    _showManagementDialog(
       builder: (_) => SubscriptionSourceForm(
         source: source,
         onSave: (companion) async {
@@ -431,9 +451,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     SubscriptionSource source,
     SubscriptionProvider provider,
   ) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
+    _showManagementDialog(
+      builder: (ctx) => SubscriptionConfirmationDialog(
         title: const Text('删除订阅源'),
         content: Text('确定删除「${source.sourceName}」？\n\n关联的文章也会被删除。'),
         actions: [
@@ -455,9 +474,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
 
   void _confirmDeleteAll(SubscriptionProvider provider) {
     final count = provider.sources.length;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
+    _showManagementDialog(
+      builder: (ctx) => SubscriptionConfirmationDialog(
         title: const Text('清空所有订阅源'),
         content: Text('确定删除全部 $count 个订阅源？\n\n关联的文章也会被删除，此操作不可撤销。'),
         actions: [
@@ -492,5 +510,38 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
     if (diff.inDays < 1) return '${diff.inHours} 小时前';
     if (diff.inDays < 30) return '${diff.inDays} 天前';
     return '${dt.month}-${dt.day}';
+  }
+
+  Future<void> _showManagementDialog({required WidgetBuilder builder}) async {
+    final moon = MoonThemeTokens.maybeOf(context) != null;
+    await showDialog<void>(
+      context: context,
+      barrierColor: moon ? Colors.transparent : null,
+      animationStyle: moon ? AnimationStyle.noAnimation : null,
+      builder: (dialogContext) {
+        if (!moon) return builder(dialogContext);
+        // Center within this page, avoiding the existing main navigation/chrome.
+        final viewport = MediaQuery.sizeOf(dialogContext);
+        final box = context.findRenderObject()! as RenderBox;
+        final origin = box.localToGlobal(Offset.zero);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            origin.dx.clamp(0, viewport.width).toDouble(),
+            origin.dy.clamp(0, viewport.height).toDouble(),
+            (viewport.width - origin.dx - box.size.width).clamp(0, viewport.width).toDouble(),
+            (viewport.height - origin.dy - box.size.height).clamp(0, viewport.height).toDouble(),
+          ),
+          child: MoonSubscriptionDialogScope(
+              onBoundsChanged: (bounds) {
+                if (mounted && _dialogBounds != bounds) {
+                  setState(() => _dialogBounds = bounds);
+                }
+              },
+              child: builder(dialogContext),
+          ),
+        );
+      },
+    );
+    if (mounted) setState(() => _dialogBounds = null);
   }
 }

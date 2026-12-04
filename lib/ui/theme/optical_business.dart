@@ -3,6 +3,7 @@ import '../../config/app_constants.dart';
 import 'app_theme.dart';
 import 'liquid_study_backdrop.dart';
 import 'liquid_study_material.dart';
+import 'moon_theme.dart';
 
 /// Scoped to the three main business sections and their own routes/dialogs.
 /// The bookshelf and all four existing profiles keep their original themes.
@@ -221,21 +222,32 @@ abstract final class OpticalBusiness {
       Theme.of(context).extension<LiquidStudyColors>() != null &&
       Theme.of(context).extension<_BusinessScope>() != null;
   static Color muted(BuildContext context, Color legacy) =>
-      active(context) ? LiquidStudyColors.of(context).muted : legacy;
+      MoonThemeTokens.maybeOf(context)?.muted ??
+      (active(context) ? LiquidStudyColors.of(context).muted : legacy);
   static Color accent(BuildContext context, Color legacy) =>
-      active(context) ? LiquidStudyColors.of(context).accent : legacy;
+      MoonThemeTokens.maybeOf(context)?.accent ??
+      (active(context) ? LiquidStudyColors.of(context).accent : legacy);
   static Color wash(BuildContext context, Color legacy) =>
-      active(context) ? LiquidStudyColors.of(context).information : legacy;
+      MoonThemeTokens.maybeOf(context)?.panel ??
+      (active(context) ? LiquidStudyColors.of(context).information : legacy);
   static Color edge(BuildContext context, Color legacy) =>
-      active(context) ? LiquidStudyColors.of(context).track : legacy;
+      MoonThemeTokens.maybeOf(context)?.edge ??
+      (active(context) ? LiquidStudyColors.of(context).track : legacy);
   static Color danger(BuildContext context, Color legacy) =>
-      active(context) ? Theme.of(context).colorScheme.error : legacy;
+      active(context) || MoonThemeTokens.maybeOf(context) != null
+      ? Theme.of(context).colorScheme.error
+      : legacy;
   static Color warning(BuildContext context, Color legacy) =>
-      active(context) ? Theme.of(context).colorScheme.tertiary : legacy;
+      active(context) || MoonThemeTokens.maybeOf(context) != null
+      ? Theme.of(context).colorScheme.tertiary
+      : legacy;
   static Color dangerWash(BuildContext context, Color legacy) =>
-      active(context) ? Theme.of(context).colorScheme.errorContainer : legacy;
+      active(context) || MoonThemeTokens.maybeOf(context) != null
+      ? Theme.of(context).colorScheme.errorContainer
+      : legacy;
   static Color onAccent(BuildContext context, Color legacy) =>
-      active(context) ? LiquidStudyColors.of(context).onAccent : legacy;
+      MoonThemeTokens.maybeOf(context)?.onAccent ??
+      (active(context) ? LiquidStudyColors.of(context).onAccent : legacy);
 
   // DropdownButtonFormField creates its own route, not a PopupMenu route.
   // Only the light optical menu needs the raised business surface; preserve
@@ -243,7 +255,9 @@ abstract final class OpticalBusiness {
   static bool _lightMenu(BuildContext context) =>
       active(context) && Theme.of(context).brightness == Brightness.light;
   static Color? dropdownColor(BuildContext context) =>
-      _lightMenu(context) ? Theme.of(context).popupMenuTheme.color : null;
+      MoonThemeTokens.maybeOf(context) != null
+      ? MoonReaderSettingsColors.menuSurface
+      : (_lightMenu(context) ? Theme.of(context).popupMenuTheme.color : null);
   static BorderRadius? dropdownRadius(BuildContext context) =>
       _lightMenu(context)
       ? BorderRadius.circular(LiquidStudyLayout.controlRadius)

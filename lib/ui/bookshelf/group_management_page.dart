@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
@@ -135,7 +136,12 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
     return Container(
       width: 240,
       decoration: BoxDecoration(
-        border: Border(right: BorderSide(color: Colors.grey[300]!)),
+        border: Border(
+          right: BorderSide(
+            color:
+                (MoonThemeTokens.maybeOf(context)?.edge ?? Colors.grey[300]!),
+          ),
+        ),
       ),
       child: Column(
         children: [
@@ -158,14 +164,19 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
                 _buildSectionHeader('我的分组', 'user', Icons.folder),
                 if (_sectionExpanded['user'] ?? true)
                   if (_userGroups.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 12,
                       ),
                       child: Text(
                         '暂无分组',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color:
+                              (MoonThemeTokens.maybeOf(context)?.muted ??
+                              Colors.grey),
+                        ),
                       ),
                     )
                   else
@@ -203,7 +214,9 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
       leading: Icon(
         _getGroupIcon(group),
         size: 20,
-        color: isSelected ? Colors.blue : Colors.grey[600],
+        color: isSelected
+            ? Colors.blue
+            : (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[600]),
       ),
       title: Text(
         group.groupName,
@@ -228,13 +241,19 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
                       _confirmDeleteGroup(group);
                     }
                   },
-                  itemBuilder: (context) => const [
+                  itemBuilder: (context) => appPopupMenuEntries(const [
                     PopupMenuItem(value: 'rename', child: Text('重命名')),
                     PopupMenuItem(value: 'delete', child: Text('删除')),
-                  ],
+                  ]),
                 ),
                 if (showDrag)
-                  const Icon(Icons.drag_handle, size: 18, color: Colors.grey),
+                  Icon(
+                    Icons.drag_handle,
+                    size: 18,
+                    color:
+                        (MoonThemeTokens.maybeOf(context)?.muted ??
+                        Colors.grey),
+                  ),
               ],
             ),
       onTap: () => _selectGroup(group),
@@ -250,13 +269,20 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            Icon(icon, size: 16, color: Colors.grey[600]),
+            Icon(
+              icon,
+              size: 16,
+              color:
+                  (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[600]),
+            ),
             const SizedBox(width: 8),
             Text(
               title,
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.grey[600],
+                color:
+                    (MoonThemeTokens.maybeOf(context)?.muted ??
+                    Colors.grey[600]),
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -264,7 +290,8 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
             Icon(
               expanded ? Icons.expand_less : Icons.expand_more,
               size: 18,
-              color: Colors.grey[500],
+              color:
+                  (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[500]),
             ),
           ],
         ),
@@ -288,11 +315,17 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.library_books, size: 64, color: Colors.grey),
+            Icon(
+              Icons.library_books,
+              size: 64,
+              color: (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey),
+            ),
             const SizedBox(height: 16),
             Text(
               '「${_selectedGroup!.groupName}」暂无书籍',
-              style: const TextStyle(color: Colors.grey),
+              style: TextStyle(
+                color: (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey),
+              ),
             ),
           ],
         ),
@@ -303,7 +336,7 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
         // 分组信息栏
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          color: Colors.grey[100],
+          color: (MoonThemeTokens.maybeOf(context)?.panel ?? Colors.grey[100]),
           child: Row(
             children: [
               Text(
@@ -316,7 +349,12 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
               const SizedBox(width: 12),
               Text(
                 '${_groupBooks.length} 本书',
-                style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                style: TextStyle(
+                  color:
+                      (MoonThemeTokens.maybeOf(context)?.muted ??
+                      Colors.grey[600]),
+                  fontSize: 13,
+                ),
               ),
               const Spacer(),
               if (!_selectedGroup!.isSystem) ...[
@@ -373,7 +411,10 @@ class _GroupManagementPageState extends State<GroupManagementPage> {
       ),
       subtitle: Text(
         book.author.isNotEmpty ? book.author : '未知作者',
-        style: TextStyle(color: Colors.grey[600], fontSize: 12),
+        style: TextStyle(
+          color: (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[600]),
+          fontSize: 12,
+        ),
       ),
       onTap: () => _openBook(book),
     );

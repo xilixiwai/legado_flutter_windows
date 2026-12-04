@@ -6,6 +6,8 @@ import 'package:legado_windows/model/analyze_url.dart';
 import 'package:legado_windows/model/dio_helper.dart';
 import 'package:legado_windows/utils/source_cookie_store.dart';
 
+import '../fixtures/gb18030_fixture.dart';
+
 void main() {
   late HttpServer server;
   late Future<void> serving;
@@ -39,6 +41,17 @@ void main() {
       expect(request.url, originalUrl);
       expect(request.rawUrl, originalUrl);
       expect(requests, ['/start', '/moved/page.html?from=redirect']);
+    },
+  );
+
+  test(
+    'decodes GB18030 response bytes through the normal HTTP request',
+    () async {
+      final request = AnalyzeUrl(rawUrl: '$baseUrl/gb18030');
+
+      expect(await request.request(), 'ASCII前𠀀後tail');
+      expect(request.responseUrl, '$baseUrl/gb18030');
+      expect(requests, ['/gb18030']);
     },
   );
 
@@ -163,6 +176,12 @@ Future<void> _serve(HttpServer server, List<String> requests) async {
           ..headers.contentType = ContentType.text
           ..cookies.add(Cookie('session', 'redirected')..path = '/')
           ..write('cookie-ready');
+      case '/gb18030':
+        request.response.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'text/plain; charset=gb18030',
+        );
+        request.response.add(gb18030FixtureBytes('ASCII前𠀀後tail'));
       case '/drop':
         final socket = await request.response.detachSocket(writeHeaders: false);
         socket.destroy();

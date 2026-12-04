@@ -15,6 +15,8 @@ import 'package:legado_windows/providers/subscription_provider.dart';
 import 'package:legado_windows/utils/source_cookie_store.dart';
 import 'package:legado_windows/utils/source_login_header_store.dart';
 
+import '../fixtures/gb18030_fixture.dart';
+
 void main() {
   late AppDatabase db;
   late HttpServer server;
@@ -66,6 +68,9 @@ void main() {
           r.response.add(
             const GbkCodec().encode('<meta charset="gb2312">${list('中文订阅')}'),
           );
+        case '/gb18030':
+          r.response.headers.set('content-type', 'text/html; charset=gb18030');
+          r.response.add(gb18030FixtureBytes(list('ASCII前𠀀後tail')));
         case '/binary':
           r.response.add([0, 15, 128, 255]);
         case '/redirect':
@@ -138,6 +143,18 @@ void main() {
       expect(p.articles.single.title, '中文订阅');
     });
   }
+
+  test(
+    'shared AnalyzeUrl response decoding keeps GB18030 in subscription pages',
+    () async {
+      final p = await provider();
+      await p.refreshSource('$base/feed', requestUrl: options('/gb18030', {}));
+
+      expect(p.errorMessage, isNull);
+      expect(p.articles.single.title, 'ASCII前𠀀後tail');
+      expect(requests.map((r) => r.path), ['/gb18030']);
+    },
+  );
 
   for (final type in ['binary', '']) {
     test('type=$type exposes raw hex and bypasses bodyJs', () async {

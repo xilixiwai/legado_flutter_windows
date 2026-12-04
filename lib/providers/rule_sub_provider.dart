@@ -11,19 +11,21 @@ import '../data/entities/book_source.dart';
 class RuleSubProvider extends ChangeNotifier {
   final RuleSubDao _subDao;
   final BookSourceDao _sourceDao;
-  final Dio _dio = Dio();
+  final Dio _dio;
 
   List<RuleSub> _subs = [];
-  bool _isLoading = false;
+  final Set<String> _updatingSourceUrls = <String>{};
   String? _errorMessage;
 
-  RuleSubProvider(AppDatabase db)
+  RuleSubProvider(AppDatabase db, {Dio? dio})
       : _subDao = RuleSubDao(db),
-        _sourceDao = BookSourceDao(db);
+        _sourceDao = BookSourceDao(db),
+        _dio = dio ?? Dio();
 
   List<RuleSub> get subs => _subs;
-  bool get isLoading => _isLoading;
+  bool get isLoading => _updatingSourceUrls.isNotEmpty;
   String? get errorMessage => _errorMessage;
+  bool isSourceUpdating(String url) => _updatingSourceUrls.contains(url);
 
   Future<void> loadSubs() async {
     final dbSubs = await _subDao.getAllRuleSubs();
@@ -34,11 +36,11 @@ class RuleSubProvider extends ChangeNotifier {
       sourceGroup: db.sourceGroup,
       customOrder: db.customOrder,
       enabled: db.enabled,
+      lastUpdateTime: db.lastUpdateTime,
       concurrentRate: db.concurrentRate,
       header: db.header,
       loginUrl: db.loginUrl,
       variable: db.variable,
-      lastUpdateTime: 0,
     )).toList();
     notifyListeners();
   }
@@ -70,7 +72,7 @@ class RuleSubProvider extends ChangeNotifier {
 
   /// 从订阅 URL 拉取并更新书源
   Future<int> updateFromSub(String url) async {
-    _isLoading = true;
+    if (!_updatingSourceUrls.add(url)) return 0;
     _errorMessage = null;
     notifyListeners();
 
@@ -95,23 +97,19 @@ class RuleSubProvider extends ChangeNotifier {
         sources.map((s) => _toCompanion(s)).toList(),
       );
 
-      // 更新订阅的最后更新时间
-      final sub = await _subDao.getRuleSubByUrl(url);
-      if (sub != null) {
-        await _subDao.updateRuleSub(RuleSubsCompanion(
-          sourceUrl: Value(url),
-        ));
-      }
+      await _subDao.updateLastUpdateTime(
+        url,
+        DateTime.now().millisecondsSinceEpoch,
+      );
 
       await loadSubs();
-      _isLoading = false;
-      notifyListeners();
       return sources.length;
     } catch (e) {
-      _isLoading = false;
       _errorMessage = e.toString();
-      notifyListeners();
       rethrow;
+    } finally {
+      _updatingSourceUrls.remove(url);
+      notifyListeners();
     }
   }
 

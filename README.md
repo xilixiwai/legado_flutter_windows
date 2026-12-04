@@ -25,7 +25,7 @@ Legado 阅读 Windows 桌面版 — 基于 Flutter 开发的多源网络小说�
 - 章节内容持久化缓存（已读章节永久保存，无需重新加载）
 - 全文搜索（正文内搜索关键词，高亮跳转）
 - 阅读进度记录与书签
-- TTS 朗读（系统 TTS / HTTP TTS / Sherpa-ONNX）
+- TTS 朗读（系统 TTS / HTTP TTS）
 
 ### 书架与书源
 - 书架管理（分组、排序、批量换源）
@@ -47,12 +47,12 @@ Legado 阅读 Windows 桌面版 — 基于 Flutter 开发的多源网络小说�
 |------|------|
 | 框架 | Flutter 3.x + Dart 3.x |
 | 数据库 | Drift (SQLite) |
-| 网络 | Dio + Cookie Manager |
-| HTML 解析 | html + xpath_selector + petitparser |
+| 网络 | Dio + SourceCookieStore（Cookie 管理） |
+| HTML 解析 | html + xpath_selector + xpath_selector_html_parser |
 | JSON 解析 | json_path |
 | JS 引擎 | flutter_js |
-| 状态管理 | Provider + Riverpod |
-| TTS | flutter_tts / audioplayers / sherpa_onnx |
+| 状态管理 | Provider + ChangeNotifier |
+| TTS | flutter_tts / audioplayers |
 | WebView | webview_windows |
 
 ## 项目结构

@@ -32,6 +32,14 @@ class RuleSubDao extends DatabaseAccessor<AppDatabase> with _$RuleSubDaoMixin {
         .write(RuleSubsCompanion(enabled: Value(enabled)));
   }
 
+  Future<void> updateLastUpdateTime(
+    String sourceUrl,
+    int lastUpdateTime,
+  ) async {
+    await (update(ruleSubs)..where((t) => t.sourceUrl.equals(sourceUrl)))
+        .write(RuleSubsCompanion(lastUpdateTime: Value(lastUpdateTime)));
+  }
+
   Future<void> importRuleSubs(List<RuleSubsCompanion> ruleSubsList) async {
     await batch((batch) {
       batch.insertAll(ruleSubs, ruleSubsList, mode: InsertMode.insertOrReplace);

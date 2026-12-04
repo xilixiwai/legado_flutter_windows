@@ -80,9 +80,7 @@ class _MoonReadingSummaryState extends State<MoonReadingSummary> {
   Future<void> _openDetails() async {
     final database = _database;
     if (database == null) return;
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const ReadingStatsPage()));
+    await Navigator.of(context).push<void>(ReadingStatsPage.buildRoute(context));
     if (mounted && identical(database, _database)) {
       _refresh();
     }

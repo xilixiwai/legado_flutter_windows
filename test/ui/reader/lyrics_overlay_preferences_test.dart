@@ -11,11 +11,22 @@ void main() {
   });
 
   test('首次启动默认显示背景', () async {
+    final loaded = await LyricsOverlayPreferences.loadTextStyle();
     expect(LyricsOverlayTextStyle.defaults.hideTextBackground, isFalse);
-    expect(
-      (await LyricsOverlayPreferences.loadTextStyle()).hideTextBackground,
-      isFalse,
-    );
+    expect(loaded.hideTextBackground, isFalse);
+    expect(loaded.opacity, 0.77);
+    expect(loaded.contentOpacity, 0.92);
+    expect(loaded.backgroundOpacity, 0.62);
+    expect(loaded.fontFamily, 'Microsoft YaHei UI');
+  });
+
+  test('旧整体透明度以外观默认值初始化独立背景透明度', () async {
+    SharedPreferences.setMockInitialValues({'lyrics_overlay_font_size': 24.0});
+
+    final loaded = await LyricsOverlayPreferences.loadTextStyle();
+
+    expect(loaded.contentOpacity, 0.92);
+    expect(loaded.backgroundOpacity, 0.62);
   });
 
   test('旧配置没有开关时保留背景及已有样式', () async {
@@ -86,6 +97,7 @@ void main() {
       contentOpacity: 0.82,
       backgroundOpacity: 0.58,
       fontSize: 42.0,
+      fontFamily: 'Segoe UI',
       lineHeight: 1.9,
       isBold: true,
       isItalic: true,
@@ -101,6 +113,7 @@ void main() {
     expect(actual.contentOpacity, expected.contentOpacity);
     expect(actual.backgroundOpacity, expected.backgroundOpacity);
     expect(actual.fontSize, expected.fontSize);
+    expect(actual.fontFamily, expected.fontFamily);
     expect(actual.lineHeight, expected.lineHeight);
     expect(actual.isBold, isTrue);
     expect(actual.isItalic, isTrue);
@@ -117,6 +130,16 @@ void main() {
     expect(actual.opacity, 0.64);
     expect(actual.contentOpacity, 0.64);
     expect(actual.backgroundOpacity, 0.64);
+  });
+
+  test('无效字体配置回退到默认字体', () async {
+    SharedPreferences.setMockInitialValues({
+      'lyrics_overlay_font_family': 'Missing Font',
+    });
+
+    final actual = await LyricsOverlayPreferences.loadTextStyle();
+
+    expect(actual.fontFamily, 'Microsoft YaHei UI');
   });
 
   test('text color mode is clamped to supported presets', () async {

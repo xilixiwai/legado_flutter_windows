@@ -4,23 +4,364 @@
 
 ## 给接手模型的使用说明
 
-1. **接手前先读本文件全文**，再读 `AGENTS.md` 和 `docs/DEVELOPMENT_LOOP.md`。
-2. 每次交付（含纯文档、纯配置改动）必须在「交付记录」顶部新增一条，与 `CHANGELOG.md` 的版本号一致。
-3. 工作**中途被打断**时，必须更新「进行中」小节，写清下一步的具体动作，不要只写"待继续"。
+1. 接手前先核对本文件前段当前状态、保护事项和与任务相关的技术决策，再读 `AGENTS.md` 和 `docs/DEVELOPMENT_LOOP.md`；历史交付记录按任务相关性查阅，并以当前工作区为准核验状态。
+2. 每次交付都在「交付记录」顶部新增一条；产品版本与 `CHANGELOG.md` 的更新要求遵循 `docs/DEVELOPMENT_LOOP.md`，纯文档、流程说明和注释按其中规则标记「无版本号」。
+3. 重要或长时间任务到达计划检查点、工期明显变化、验证阻塞或工作**中途被打断**时，更新「进行中」小节，写清已取得的证据、下一步动作与新估时；不要求每次工具调用都写日志。
 4. 做了架构或方案取舍时，写进「技术决策」并附理由，避免后续模型反复推翻同一决定。
 5. 「不要动的地方」是已经确认过的结论，改动前必须先和用户确认，不要当成待清理项。
 
 ---
 
-## 当前基线（2026-11-29 文档核对）
+## 当前基线（2026-12-02 文档核对）
+
+**最新用户反馈优先（2026-12-01）**：用户拒绝267朗读设置的实体色材质后，已明确认可玻璃修正版预览“这次的效果质量就很好”，并要求固化为本主题规范。此后269正文阅读设置按用户批准方案完成Flutter源码候选和Windows Release构建；全量自动门禁通过，实窗运行与用户验收仍待完成。此前267实体色的设计符合性结论继续撤销，历史功能测试不证明材质正确。265／266共用同组不透明ReaderChromeColors，也存在同源材质问题，尚未重新验收；269那轮只处理指定页面，不扩展旧页范围。
 
 - **验收与备份基线**：最近完整交付产品为`1.0.157+253 / dec8622e`；255–259的本地恢复点见各批git-delivery.json，不等于发布或用户验收。本轮259仅修窄长窗口背景构图与设置预览；258浅色、边界及正文返回的用户验收仍分别保留，历史结果不自动覆盖新修改。
-- **在途源码**：两处版本1.1.6+262，schema19；用户明确拒绝261目录实底与主页左侧额外雾化，262已改为真实透共享山水的玻璃及透明左栏。严格分析、原完整门禁和8个最终静态输出有限PASS，用户接受仍PENDING_USER。其他261统计/TTS/旧侧按钮候选冻结；两套隔离运行仍260、日常254，本轮不构建/替换EXE、BAT或dist，仅本轮局部源码和文档投影留中文恢复点。原254、治理/SDD和QuickJS保持。
+- **在途源码**：当前源码候选为`1.1.13+273`、schema20，包含273书源订阅配置更新管理、272书源管理页及同批追加的书源编辑页视觉候选，以及271正文阅读设置「更多」和270排版页；各自的实现／验收边界见下方任务记录。273仅在月隐山海启用新书源订阅管理页，旧主题沿用原布局；最近成功更新时间由持久字段提供。269主题页的生产Flutter渲染、自动门禁、Windows Release构建及有限复核完成；实窗与用户视觉接受待验。268阅读统计页及267朗读设置、266页内朗读条、265阅读页工具栏保留各自待验边界。月隐山海以浅色原图为基础，并沿用既有深色适配；不增加“纯色主题”等第三套应用主题。用户明确拒绝261目录实底与主页左侧额外雾化，262已改为真实透共享山水的玻璃及透明左栏。263新增显式切入月隐山海时带入同图阅读背景，并保留阅读设置独立调整；正文在复杂图片上的默认深色文字可读性仍待用户验收。264继续调整独立桌面听书浮窗外观设置的可读性与正文悬停工具栏触发，Debug 原生候选已构建供用户手动目检，四状态截图验收仍待用户；具体静态/自动验证、IPC边界与空间收口见下方进行中记录。日常BAT仍指向`1.0.158+254`，正式dist不变；其他261统计/旧侧按钮候选、原254、治理/SDD和QuickJS保持。
+- **日常运行**：共享根目录 BAT 所指 EXE 为`1.0.158+254`，本轮只读确认 SHA-256 `B3A08E699ADB110EEAC7080E97FE4E52F4B3A6C4A582F4CC57E39FCFE15A76A0`，未运行、覆盖或复测。254 的 395 项产品/原生输入与 32 个运行文件曾与留存指纹核对；254 专项/严格分析/完整门禁缺可追溯执行日志，原 BAT 两次正常启停与 Git 收尾仍待补，不能沿用旧文字的通过数。
 - **259 状态 / 历史验证边界**：背景主要预览跟随整窗比例，模式说明区分留边、裁切和拉伸；内置山水cover略偏右保留窄长窗月亮与楼阁。历史自动化、静态看图及隔离构建不代替258/259用户验收与N/H。此前“接受侧栏残余轻糊”的记录已被262本轮明确反对额外雾化的反馈覆盖，不能继续作为设计依据；见[实施记录](MOON_HIDDEN_SEA_THEME.md)。
-- **开发与 Git 安排**：沿用本树master，262开工HEAD 5c4658ed；仅本轮12路径及共享文档/read_page投影留中文本地恢复点，不fetch/push，由用户手动推送。read_page必要moon_theme导入为本轮复用，旧侧按钮颜色候选排除；其他261、254、治理/SDD及QuickJS保留未提交。最终状态见build/task-tmp/moon-transparent-262-20261129/git-delivery.json；外层feat/liquid-v4-waterline/05b5c1aa及索引保持。
+- **开发与 Git 安排**：沿用本树master，263/264开工HEAD 34dd99c；工作树其他既有未提交内容保留，不fetch/push，由用户手动推送。263的read_page必要moon_theme导入为复用，旧侧按钮颜色候选排除；其他261、254、治理/SDD及QuickJS仍未提交。263最终状态见build/task-tmp/moon-reader-background-263-20261129/；264 Debug 浮窗产物仅供本轮用户验收，空间清理清单见build/task-tmp/overlay-settings-hover-20261130/cleanup-manifest.json；外层feat/liquid-v4-waterline/05b5c1aa及索引保持。
 - **保护对象**：外层 `feat/liquid-v4-waterline / 05b5c1aa` 的待审旧稿、原254、SDD、QuickJS输入/评估、日常 BAT、正式 dist、外层 Release 和真实数据库/缓存/偏好均保留。本轮保护结论限opening.json所列路径，不将未覆盖运行数据称为逐字节不变。两份长期ignored包及恢复方法见 [归并与恢复索引](ARCHIVE_RETENTION_2026-11-26.md)，不能按可再生产物清理。
+- **验证与未覆盖边界**：产品任务按开发循环执行严格分析、受影响专项与最终完整门禁，纯文档按文档检查策略执行；不要把历史绿测当作本轮结果。248曾检查关于页，249–253主要核实 EXE/日志与进程；实书、外网源和至少30分钟真人阅读/TTS等未验收事项按各批记录保留，不据测试数宣布全部完成。QuickJS执行保护仍为 [可行性评估](QUICKJS_EXECUTION_BUDGET_2026-11-27.md)，产品行为未改变。
 
 ## 进行中
+
+**PENDING_USER｜月隐山海全局表面与展开／收起前景统一收口（2026-12-04）**
+
+- **授权／范围**：用户明确要求一次统一ThemeData、共用表面令牌与全仓UI残留，不再单控件补丁；该授权取代上一批仅两个菜单的范围限制。沿用MHS-GLASS-1、现有布局和框架交互，只改主题色彩／材质／文字／公共封装；禁止业务、页面布局结构、版本及CHANGELOG改动，不跑全量或无头截图，最终由用户一次性实窗巡检。/root，开发树master / 34dd99c、1.1.13+273。
+- **根因／方案与验收**：①全局surface／canvas／card／菜单／对话框／底部弹层／输入框统一半透明角色，去掉Material叠加染色→ThemeData局部测试；②共享场景作用域统一普通前景，展开菜单独立亮字，原生下拉同一个item按实际挂载位置区分收起／展开→浅深场景、Button／FormField与选择回归；③全仓扫描UI显式实底和配色覆盖，已审批正文／媒体画布及其他独立主题不误改→逐页面清单与差量复核；④实际透景、底层前景干扰、Windows DPI／鼠标和用户接受→保留UNVERIFIED／PENDING_USER交用户巡检。达到局部分析／相关局测及清单收口后停止。
+- **保护／证据**：build/task-tmp/moon-global-surfaces-20261204/before留存91份UI／状态文档开工快照，约3MB；protected.json记录202份业务／main／版本／CHANGELOG指纹。仅用于本批差量恢复，保留至用户巡检；不清理既有资料／不动运行包和真实数据。实际重读外部权威E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，仍为2.6.0-rc.3候选修订版／2026-11-30，与入口一致。预计30–45分钟，首个检查点是全局默认与局部覆盖冲突清单；布局原封保持，不另做HTML新设计。
+- **实际完成／范围**：33个产品Dart文件仅改颜色／材质／公共主题封装；全局Material默认、ReaderChromeColors与既有OpticalBusiness颜色适配统一至MHS-GLASS-1。AppDropdownMenuItem区分原生收起／展开挂载点；appPopupMenuEntries收口21组菜单，补齐ListTile与原生勾选图标会覆盖菜单前景的继承路径，原生菜单尺寸、值、语义和回调保留。无新增依赖、背景资源、模糊或业务功能；main／model／providers／data、版本与CHANGELOG的202份保护哈希核对一致。主题文档修改前另补1份原字节副本，当前恢复集92份。
+- **验证／阻塞**：34个受影响Dart文件（含1个新增局部测试）严格静态分析退出0、No issues found；最终日志analyze-final.log。新增moon_material_defaults_test.dart含9个局部用例，覆盖表面、浅深前景、下拉Button／FormField、菜单Text／ListTile／勾选、对话框和主题切换状态。Flutter测试进程未启动：自动权限审查在执行前超时，按用户约束停止继续尝试；本轮无测试通过数，不沿用前批10项通过。未跑全量、构建或截图测试。
+- **扫描／未验证**：旧十组深蓝实底字面量与裸DropdownMenuItem构造已无残留，扫描仅证明所核对源码路径。保留其他独立主题、正文纸色／夜间预设、媒体黑底、背景兜底／原生窗框、语义前景和已批准浅色RSS确认框；不机械替换FF。实际透景、玻璃覆盖区下层文字、Windows实窗／DPI／原生输入和用户视觉接受仍UNVERIFIED。逐页面原问题→改后清单在docs/MOON_HIDDEN_SEA_UI_FIXES_2026-12-03.md，主题规范同步当前实施边界。
+- **交付／下一步**：源码清理与静态分析PASS，整体PENDING_USER，负责人/root；仅源码交付，无暂存／提交／推送、运行包或真实数据操作，版本保留1.1.13+273。用户在本开发树运行flutter --no-version-check test --no-pub test/ui/theme/moon_material_defaults_test.dart及flutter --no-version-check run -d windows --no-pub，统一巡检默认／浅色背景下的书架、发现、书源、订阅、设置、隐私／关于及阅读控件。达到本批范围后停止扩展，等待一次性实窗反馈。
+- **最终文本收口**：37份变更文本编码检查退出0，无乱码标记；限定文件git diff --check退出0，新局部测试另核对尾随空白。最终变更白名单、源码指纹、202项保护复核和未执行项目记录在verification.json；差量以before／diff为准，避免混入工作树既有未提交修改。
+
+**PENDING_USER｜月隐山海书源管理分组／每页菜单局部修复（2026-12-04）**
+
+- **目标与范围**：用户要求开始修复深色UI并避免过度开发。本批仅处理既有待修清单中的书源管理「全部分组」展开实底和「每页数量」浅场景展开字色不清；保留原布局、框架菜单行为与Provider筛选／分页。负责人/root，开发树master / 34dd99c，源码1.1.13+273；不改全局Material主题、其他页面、版本、CHANGELOG或运行包。
+- **依据／验收与停止条件**：MHS-GLASS-1及已确认浅背景图；复用正文排版既有紧凑下拉菜单银蓝半透明色。①浅／深场景展开菜单保持亮字且非实底；②收起值随页面前景，当前分组有勾选；③分组切换、每页数量、Esc与原分页可用；证据为受影响Dart严格分析及同一个书源管理局部测试。Windows实窗质感／DPI与用户接受单独保留UNVERIFIED／PENDING_USER；局部验证后即停止，不扩全页整改或全量构建。
+- **恢复与预计**：5份开工副本、8项保护指纹及状态位于build/task-tmp/moon-source-dropdown-fix-20261204/，预计不足1MB；用于仅恢复本批增量，保留至用户验收。预计10–15分钟，首个检查点为菜单配色及局部测试。已实际复核E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，版本2.6.0-rc.3、候选修订版、2026-11-30，与项目入口一致。
+- **实际完成／证据**：产品仅book_source_manager_moon.dart与MoonBookSourceManagerColors两个专用令牌；两菜单采用正文排版既有紧凑菜单色#2B456F、193/255不透明度，分组用框架CheckedPopupMenuItem显示当前勾选，展开白字；每页菜单用selectedItemBuilder保留收起前景。严格分析三个受影响Dart文件退出0、No issues found；仅test/ui/source/book_source_page_moon_test.dart共10项通过、退出0。覆盖默认山海深色模式／浅色自选背景、真实渲染文字颜色、每页代表背景合成对比度≥4.5∶1、筛选／恢复全部／分页／Esc、原搜索／书源动作／窄窗125%文字150%DPI及其他主题回归。日志analyze.log与test-final.log在本批临时目录；无截图或完整回归。
+- **验证纠偏／状态**：初始Flutter批处理无输出已停止；直接调用现有Flutter工具后确认自动版本查询fetch tags因网络重置拖延，改用--no-version-check／--suppress-analytics，最终同一文件8秒完成。test-first.log保留首轮6通过4失败；移除PopupMenuButton.initialValue避免框架选中ColoredBox与CheckedPopupMenuItem内ListTile冲突，显式设置菜单Text白字；下拉材质由框架绘制器绘制，测试读取实际DropdownButton配置及渲染文字。未将首次启动或修前复现宣称通过。源码与局部回归PASS，实窗透景／底层前景干扰／DPI与用户视觉接受仍UNVERIFIED，整体PENDING_USER，负责人/root；在本开发树flutter --no-version-check run -d windows --no-pub目检两个菜单后收口，不自动扩展其他页面。未提交／推送，不更新日常BAT、运行包或真实数据。
+- **收口核对**：与开工副本逐项比较，本批增量仅上述2个产品文件、1个局部测试及2份状态文档；8项保护文件哈希保持。5份文本编码扫描通过、git diff --check退出0；验证摘要及Dart源码指纹见verification.json。证据与恢复副本约1MiB，保持原目录，不清理历史资料。
+
+**PENDING_USER｜侧栏收展移到边缘中点，移除主菜单顶部操作行（2026-12-04）**
+
+- **目标／范围与依据**：用户认可当前单右线、居中搜索及菜单排版，要求精简顶栏／菜单顶部按钮，改为导航分界线中点收起、左窗边中点展开。/root，本树master / 34dd99c、源码1.1.13+273。仅main.dart移除返回绑定、moon_main_menu移除顶部整行及onBack、moon_window_chrome移除品牌旁收起按钮、moon_chrome边缘触发器、两个语义图标及原主菜单局部测试和本日志；沿用本轮明确直接修改授权，不改布局参数、右侧业务、版本或运行包。实际复核权威E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，仍为2.6.0-rc.3候选修订版／2026-11-30，与入口一致。
+- **实际完成／验收矩阵**：①顶栏无收起按钮，主菜单无返回／收起操作行，从书源与规则开始→组件与顶部几何PASS；②默认导航右侧分界线垂直中点放20×40触发器，16号左向图标，提示「收起侧边栏」→几何／图标／点击PASS；③收起后右侧内容占满，触发器贴左窗边、整窗垂直中点，右向图标与提示／语义「展开」→几何／点击PASS；④800×640、1280×900、1440×1000与150%字号、收展后的书架State／搜索保留，菜单点击外侧／Esc关闭、原RSS／隐私等交互→同文件测试PASS。Row仍负责导航与内容布局，新增Stack仅放20×40边缘触发器，主菜单显示时不放收展按钮，不加入遮罩或改变右侧页面槽位。
+- **验证／证据与保护**：六个受影响Dart文件dart analyze --fatal-infos退出0、No issues found；仅test/ui/main_menu_moon_test.dart，12项通过、退出0。日志、7份开工副本和7项保护指纹位于build/task-tmp/moon-sidebar-handle-20261204/，不足1MB；保护项为主题参数、右侧书架／摘要、共享底图、两处版本与CHANGELOG，保留至用户视觉接受后按清单处理，恢复仅取本批增量。未运行全量、构建或截图测试，未暂存／提交／推送，未改日常BAT、运行包或真实数据。
+- **当前状态／下一步**：源码与局部验证PASS；Windows实际按钮质感、DPI／鼠标命中与最终视觉接受仍UNVERIFIED／PENDING_USER，整体PENDING_USER，负责人/root。用户在本开发树flutter run -d windows --no-pub复验；完成局部收尾即停止。本条取代前序品牌旁及菜单头部的收展／返回入口决定，已认可的单右线、搜索居中、210–240宽、字号、缩进与隐私同行保持。
+
+**PENDING_USER｜月隐山海侧栏单右线、收展与顶栏搜索居中（2026-12-04）**
+
+- **目标／范围与基线**：/root，本树master / 34dd99c，源码1.1.13+273。用户明确推翻上一轮悬浮卡片外框，要求恢复默认侧栏同款单右线，加入整个左栏收起／展开，顶栏搜索按整窗居中，保留210–240宽、统一字号并减少缩进、隐私状态同行及主菜单返回入口。仅main.dart的菜单返回绑定、moon_chrome／moon_window_chrome／moon_main_menu、菜单令牌和语义图标、原主菜单局部测试及本日志；不改右侧业务、版本、CHANGELOG、依赖或运行包。
+- **方案／验收矩阵**：①导航与主菜单复用MoonFrame同一个透明单右边框，贴边且无封闭卡片→浅／深色结构与几何测试；②MoonWindowChrome持有可见性，经MoonSidebarScope供主壳及路由侧栏读取，隐藏占宽0且书架State／搜索保留→生产组件交互测试；③标题栏中点搜索与左右操作区不重叠→640–1440宽、150%文字几何／快捷键／窗口按钮及空白拖动；④返回导航／菜单内收起、210–240宽、隐私状态同行与小窗滚动→同文件测试。Windows真实材质／DPI／视觉接受为UNVERIFIED／PENDING_USER。
+- **实际完成／验收**：菜单移除四周14留白、四面框／圆角／阴影和面板填充；与默认侧栏共用唯一右侧1逻辑像素主题细线，直接透共享山水。顶栏品牌旁加入侧栏收展按钮；菜单头部独立提供「返回导航」与收起按钮，隐藏左栏后宽度归0，右侧页面固定在Row原槽位。搜索框按整个标题栏中心对齐，最大440，窄窗为左右各预留250而缩宽。子项缩进20→8、隐私状态移到同行右侧，所有普通项最小36，宽度为clamp(窗口20%,210,240)。原字号、图标体系与约8%白分组线保持。
+- **验证／证据**：七个受影响Dart文件dart analyze --fatal-infos退出0、No issues found（analyze-verified.log）；仅test/ui/main_menu_moon_test.dart，12项全部通过、退出0（test-verified.log）。上述自动验收①–④均PASS，含浅深色单右线、整个侧栏隐藏及菜单返回、书架State／搜索保留、640–1440宽150%字号下搜索居中与控件互不重叠、窄窗菜单隐私同行和滚动、Ctrl+F、最小化与空白拖动。首轮测试12通过；补充空白拖动测试曾发现窗口按钮默认点击区域额外占宽，修正为44×44 shrinkWrap后最终12通过，无命中警告。保留失败日志test-final.log，不以首轮结果替代最终证据。
+- **保护／状态与下一步**：开工8份副本与6项保护哈希在build/task-tmp/moon-sidebar-final-20261204/，不足1MB；右侧书架／摘要、公共背景、版本两处和CHANGELOG与开工一致，保留至用户实窗验收，恢复仅按本轮增量。源码与局部验证PASS，Windows实窗材质／DPI／视觉接受仍UNVERIFIED／PENDING_USER，整体PENDING_USER，负责人/root。用户在本开发树flutter run -d windows --no-pub目检；完成局部收尾即停止，未跑全量／构建／截图测试，未暂存／提交／推送，未改日常BAT／运行包或真实数据。本条取代前两轮主菜单外框、材质和最大宽度参数。
+- **规范**：本轮复核E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3候选修订版、2026-11-30，与入口一致；沿用已读取的开发循环与主题规范，按用户确认的本轮布局方向直接编码。
+
+**PENDING_USER｜月隐山海主菜单复用统计卡片玻璃（2026-12-04）**
+
+- **目标／依据**：用户认可前序菜单尺寸、排版、字号与系统分组可达性，本轮仅要求容器改成统计／趋势卡片同款悬浮玻璃。负责人/root；本树master / 34dd99c、源码1.1.13+273。实际读取E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，仍为2.6.0-rc.3候选修订版，与入口一致；用户明确直接局部修改与实窗复验。
+- **实际完成／范围**：产品仅moon_main_menu.dart与moon_theme.dart内菜单专用令牌。主菜单直接复用两张摘要卡的MoonGlassPanel，四角18逻辑像素、同款自适应填充／高光边颜色／阴影，四边1逻辑像素细边；在原宽度配额内四周留14逻辑像素，保留20%及210–260限宽。删除菜单独有35%→48%深蓝渐变、sigma3模糊与右侧22圆角；统计／趋势卡实际未启用额外BackdropFilter，菜单遵循该共享组件默认材质，不新增模糊。分组线改为白色约8%不透明度，字号、项高、交互与滚动沿用。此条覆盖前序菜单材质和贴边形态参数。
+- **验收／证据**：①浅／深色菜单外框为原配额内缩14、四角18、环绕1细边→PASS；②与生产阅读统计／趋势卡的渐变、边色、圆角和阴影一致且无局部BackdropFilter→PASS；③普通高度全部菜单可点、小高度／150%字号滚动可达→PASS；④原宽度比例、Row／完整书架、单一底图、搜索／State保留及Esc／点外侧／RSS／隐私与其他主题回归→PASS。仅test/ui/main_menu_moon_test.dart，9项通过，退出0；3个受影响Dart文件dart analyze --fatal-infos退出0，No issues found。证据位于build/task-tmp/moon-menu-card-20261204/的analyze.log、test.log；未执行全量回归、构建或截图测试。
+- **保护／状态与下一步**：同目录before/有4份开工副本；9项保护哈希确认主壳层、右侧书架／摘要、共享底图／标题栏、版本与CHANGELOG与开工一致，保留至用户验收后再按清单处理。源码及局部验证PASS；Windows真实材质、DPI、滚动观感与用户最终视觉接受UNVERIFIED／PENDING_USER，整体PENDING_USER。用户在本开发树运行flutter run -d windows --no-pub复验；完成局部收尾即停止，未提交／推送，未更新日常BAT、运行包或真实数据。
+
+**PENDING_USER｜月隐山海主菜单紧凑排版微调（2026-12-04）**
+
+- **目标／依据与状态**：用户本轮实窗反馈认可Row并排、共用底图及透明玻璃方向，要求移除重复品牌、收窄菜单并统一字号；本条覆盖前序主菜单的大尺寸几何参数。负责人/root，本树master / 34dd99c、源码1.1.13+273。属于明确局部微调，直接编码；实际规范仍为E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md的2.6.0-rc.3候选修订版，本轮已复核元数据一致。
+- **实际完成／范围**：产品仅moon_main_menu.dart与moon_theme.dart。删除菜单内部大图标、Legado阅读／Windows桌面版整块及不再使用的尺寸／品牌色；菜单宽度改为clamp(窗口宽×20%,210,260)逻辑像素，800／1150／1280／1440宽分别为210／230／256／260。分组复用bodyMedium的14号字，菜单复用AppFontSize.bodySmall的13号字，辅助12号，图标复用AppIconSize的16／18；分组最小40、普通项36、隐私项52，压紧内边距与子项缩进，保留ListView滚动。Row与底图、玻璃色值／模糊／细边／圆角及右侧业务代码沿用本轮已认可版本。
+- **验收矩阵／证据**：①内部品牌文字及大图标不存在→PASS；②800／1150／1280／1440／1920宽的生产菜单宽度及右侧边界→PASS；③正常字号、800×600窗口扣68标题栏后的532高内“关于”可直接点击，分组14／菜单13／图标16–18→PASS；④800×400／150%字号滚动后可点击“关于”→PASS；⑤前序搜索、书籍／筛选／统计、书架State保留及菜单路由→PASS。仅同一个test/ui/main_menu_moon_test.dart，7项全部通过，退出0；3个受影响Dart文件dart analyze --fatal-infos退出0，No issues found。日志位于build/task-tmp/moon-menu-compact-20261204/，没有生成截图或执行全量回归。
+- **恢复／未验证与下一步**：同目录before/有4份开工副本，9项保护哈希覆盖主壳层、Row组件、右侧书架／统计、共享底图／标题栏、版本与CHANGELOG；保留至用户实窗验收后再按明确清单处理。Windows最终视觉、真实DPI／滚动观感仍UNVERIFIED，整体PENDING_USER。用户在当前开发树运行flutter run -d windows --no-pub复验，本轮完成局部检查即停止；未改版本、启动器／运行包或真实数据，未提交／推送。
+
+**PENDING_USER｜月隐山海主壳层并排布局与主菜单玻璃修正（2026-12-04）**
+
+- **目标／确认依据**：/root；用户本轮实际截图与目标图，仅参考全窗共享底图及左侧玻璃材质／边缘，明确跳过HTML。当前主菜单通过Stack、Positioned及裁剪器切除下层左侧前景，确认是书架内容缺失的代码原因；没有侧栏独立背景图，色差来自局部染色和高亮边。此前主菜单覆盖方案由本轮明确的Row并排要求取代。
+- **范围／非目标**：仅main.dart、moon_chrome.dart、moon_main_menu.dart、Moon主菜单专用颜色、一个局部测试文件及本日志。保持右侧搜索、欢迎语、筛选、列表、累计阅读／趋势、原路由和数据；其他主题保留Drawer。仅主菜单按本次授权使用35%–48%冷深蓝、20%白边及轻度窗内模糊，不外推阅读器或其他组件。
+- **验收矩阵**：①打开主菜单→Row内菜单和Expanded内容边界互不重叠，原书架State／搜索状态保留→局部Widget几何／状态测试；②搜索、欢迎语、筛选及书籍列表、统计卡→仍位于右侧且可访问→同文件生产组件测试及书架源码哈希；③共享背景仅一处且开关菜单不改变其尺寸→背景实例／几何断言；④Esc／点外侧／RSS／隐私／窄窗150%字号／其他主题→原交互可用→局部测试；⑤受影响文件dart analyze→退出0。玻璃主观质感、系统DPI及Windows实窗视觉为UNVERIFIED，交用户目检。
+- **保护／baseline／停止条件**：本树master / 34dd99c，源码1.1.13+273；6份开工副本及7项保护文件哈希位于build/task-tmp/moon-shell-row-20261204/。只追加本轮增量，不暂存／提交／推送；不改版本、CHANGELOG、日常运行包或真实数据。预计15–25分钟，首个检查点为布局测试；完成局部分析和单测试文件即停止，不运行全量、构建或截图测试。
+- **规范来源**：实际读取E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3候选修订版，2026-11-30，与入口一致。
+- **实际完成／验收**：移除主菜单Stack覆盖、前景裁剪器及ModalBarrier；MoonFrame同一Row左侧在常规导航与主菜单之间切换，右侧Expanded始终复用原IndexedStack／书架State。菜单点击外侧关闭并允许右侧原操作；打开时显式转移焦点，修正已有搜索焦点时Esc先清空搜索的问题。背景沿用窗口公共AppThemeBackdrop，菜单不绘制图片；侧栏采用#203961@35%→#142D4A@48%纵向染色、sigma3局部BackdropFilter、白色20%／1逻辑像素细边及22逻辑像素右侧圆角，前景白色／#F2F6FF。
+- **证据与验证**：本任务test-before.log保留修前失败：菜单右缘440，书架左缘184；修后同文件6项Widget测试全部通过，test-after.log退出0。覆盖1440并排几何、搜索／书籍列表／筛选／累计与趋势卡、开关及960缩放的书架State／搜索保留、单一背景尺寸、800／150%文字滚动与原菜单路由、其他主题Drawer。五个受影响Dart文件dart analyze --fatal-infos退出0（No issues found），格式检查与git diff --check退出0。书架、阅读摘要、共享背景、窗口栏、两处版本及CHANGELOG七份保护哈希与开工一致；业务源码仅四文件加一个局部测试。测试使用内存数据库及模拟偏好，未制作截图或运行全量回归。沙箱内Flutter／分析命令无输出已中止，获工具批准后在沙箱外完成同范围验证。
+- **未验证／下一步**：源码和局部自动验收PASS；Windows实际材质、系统DPI、窗口输入及最终视觉接受UNVERIFIED／PENDING_USER，负责人/root。用户在本开发树运行flutter run -d windows --no-pub后打开主菜单目检；本轮未构建、启动实窗或更新BAT／Release／dist，未提交／推送。六份before/保留至用户验收，可按本任务增量定向恢复，不回退其他已有修改。
+
+**PENDING_USER｜设置页底部异常与透明页面过渡（2026-12-03，源码回归通过）**
+
+- **目标与实际完成**　/root，开发树 master / 34dd99c，源码 1.1.13+273。滚动后启用调试模式时，未设独立状态键的「细分调试开关」读取到 ListView 保存的 double 偏移并转成 bool?，与用户截图相符。补入唯一 PageStorageKey 后，启用、展开及继续滚动至关于区均通过原场景回归。
+- **过渡与范围**　Windows 默认 Material 缩放过渡会绘制主题 surface。提取统计页已有的无过渡方案为 buildMoonPageRoute，接入设置、主菜单页面（含同症状 RSS）和统计页。实际应用的设置／RSS 入口首帧已完成切换，返回与重开通过；其他主题仍走 MaterialPageRoute，测试验证正常过渡。修改 main.dart、settings_page.dart、moon_theme.dart、reading_stats_page.dart、一个设置测试文件及三份现有文档。
+- **预防规则**　在 DEVELOPMENT_LOOP 的「UI 改动验收」仅补页面连续性和隐藏状态两项，涵盖实际入口、首帧／中间帧、返回重开、加载／空／错误态、条件展开及 PageStorage 身份。主题待修记录同步具体状态，通用规则集中在开发流程。
+- **证据与验证**　build/task-tmp/app-settings-regression-20261203/ 保存 opening.json、before/、test-before.log、test-after.log、analyze.log 及 validation-final.json。修前局部测试 7 通过／3 失败，包含原 double 转 bool? 异常和设置／RSS 首帧缺失。修后同一 test/ui/settings/settings_page_moon_test.dart 全部 10 项通过，退出 0。五个受影响 Dart 文件的 dart analyze --fatal-infos 退出 0，No issues found。格式检查 5 文件零变更、编码扫描 8 文件及 git diff --check 均退出 0。本批差异已对照 before/ 逐项复核。测试使用 Windows 平台变体、内存数据库及模拟偏好。
+- **未验证与下一步**　源码及自动验收 PASS。Windows 实窗闪屏、系统 DPI 和最终用户视觉接受为 UNVERIFIED／PENDING_USER。源码候选可在本开发树以 flutter run -d windows --no-pub 启动，核对设置及主菜单 RSS 的首次进入、返回重开和调试展开。日常 BAT 当前仍指向 1.0.158+254，本轮交付为源码候选。当前任务整体 PENDING_USER，负责人 /root。
+- **规范与恢复**　实际读取 E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3 候选修订版，2026-11-30。按本批 before/ 副本和局部差异定向恢复，副本及诊断证据保留至用户验收。
+
+**PENDING_USER｜应用设置首页月隐山海实现（2026-12-03）**
+
+- **目标与验收**：用户已确认外层 [应用设置 HTML](../../task-tmp/application-settings-ui-20261203/application-settings.html)。四组设置、共享背景上的半透明卡片、真实入口和侧栏高亮、配置保存与回显、恢复／清空取消、640 宽与 150% 字号及浅深前景均有组件证据，状态为 PASS。Windows 实窗、系统 DPI、键盘焦点实机与独立视觉复核为 UNVERIFIED，最终用户视觉接受为 PENDING_USER。
+- **实际完成**：新增界面与外观、阅读设置、书架设置、数据管理四组。章节识别入口显示「自定义规则」，对应现有编辑页。其余阅读选项集中在「更多阅读设置」，缓存、开发者和关于可继续滚动访问。主程序设置入口复用月隐山海应用侧栏、窗口栏和背景，侧栏设置项高亮，原返回路径可用。书架搜索沿现有应用规则，仅在书架显示。备份、恢复和清空沿用原有回调。
+- **修改范围与恢复**：开发树 master / 34dd99c，候选 1.1.13+273、schema 20。修改 settings_page.dart、settings_page_moon.dart、main.dart 的月隐山海设置入口、moon_chrome.dart、设置专用主题和几何令牌、一个 Widget 测试文件及本日志。前序 opening.json 记录开工状态，原文件副本和接续前的 main.dart、moon_chrome.dart 副本见本树 build/task-tmp/app-settings-20261203/before/，保留至视觉验收，按本批 diff 定向恢复。
+- **证据**：dart analyze --fatal-infos 检查六个源码文件和一个测试文件，退出 0。Flutter 单文件测试 test/ui/settings/settings_page_moon_test.dart 退出 0，8 项通过，包含生产应用入口、配置保存后回显、内存数据库和模拟偏好中的数据取消、局部布局与主题。日志为同一任务目录下 analyze.log 和 test.log。
+- **未验证与下一步**：负责人 /root，整体 PENDING_USER。按单页 UI 流程在开发树用 flutter run -d windows --no-pub 验收，切到月隐山海后打开左侧「设置」。日常 BAT 核实仍运行 1.0.158+254，本轮为源码交付。
+- **规范来源**：实际读取唯一权威 E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3 候选修订版，更新于 2026-11-30，与入口一致。
+
+- **月隐山海 UI 待修与设置首页设计（2026-12-03）**　其他月隐山海待修问题见[待修记录](MOON_HIDDEN_SEA_UI_FIXES_2026-12-03.md)。设置首页当前状态见上条。
+
+**PENDING_USER｜RSS 订阅文章列表月隐山海实现（2026-12-03，无版本递增）**
+
+- **目标与验收**：用户确认文章列表 HTML 后要求实际开发。参考外层 `build/task-tmp/rss-article-list-review-20261203/rss-article-list.html`、`images/RSS订阅：文章列表.png` 和 `MHS-GLASS-1`。真实列表几何、分页、刷新／返回、已读动作、清空范围、菜单裁剪和窄窗适配由局部组件测试确认，状态 `PASS`。Windows 实窗与真实 DPI 状态 `UNVERIFIED`，用户视觉接受状态 `PENDING_USER`。
+- **实际完成**：月隐山海文章列表沿用应用共享场景，88 逻辑像素行高、8 像素行距、14 像素圆角，显示实际缩略图、摘要、发布日期和已读状态。每页显示 5 篇以对应预览的可见行数，统计覆盖该源的全部文章。订阅源没有简介字段，副标题使用订阅地址。展开菜单排除其覆盖区的页面前景，清空确认框采用原图浅色下角布局。沿用系统链接入口、刷新、返回和现有记录清理语义。
+- **修改范围与恢复**：开发树 `master/34dd99c`，源码 `1.1.13+273`、schema 20。本批涉及 `lib/ui/rss/rss_page.dart`、新增 `rss_article_list_moon.dart`、RSS 专用主题和几何令牌、`RssProvider` 和已读记录 DAO 的按源监听及幂等写入，以及单个组件测试和本日志。开工文件快照与工作树状态见本树 `build/task-tmp/rss-article-list-20261203/before/` 和 `opening.json`。其他主题使用原文章列表。工作树版本、发布记录及日常运行产物沿用开工状态。
+- **证据**：`dart analyze --fatal-infos` 对 6 个受影响源码文件和 1 个测试文件退出 0，`flutter --no-version-check test --no-pub -r expanded test/ui/rss/rss_article_list_moon_test.dart` 退出 0，6 项通过。测试使用内存 SQLite 和模拟刷新／系统链接通道，覆盖真实已读落库、分页与统计、菜单覆盖区裁剪和 Escape、单源／全部清空和取消、640 宽与 150% 字号、浅场景及另一主题。日志位于上述任务目录的 `analyze-final.log`、`test-final.log`。
+- **未验证与下一步**：Windows 实窗视觉、真实网络订阅和系统浏览器实跳待验收。本轮为单页源码交付，负责人 /root，整体 `PENDING_USER`。供实窗目检的入口为开发树 `flutter run -d windows --no-pub`，在月隐山海下由「主菜单 → 阅读工具 → RSS 阅读」打开任一订阅源。未执行全量测试、Windows 构建、暂存、提交或推送。
+- **规范来源**：实际读取 `E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3` 候选修订版，更新于 2026-11-30，与项目入口一致。
+
+**PENDING_USER｜RSS订阅源列表月隐山海实现（2026-12-03，无版本递增）**
+
+- **owner／baseline／依据**：/root；开发树`master/34dd99c`、源码候选`1.1.13+273`、schema20。用户在本线程确认HTML后要求“开始实际开发”；依据外层`build/task-tmp/rss-source-list-review-20261203/rss-source-list.html`、`images/RSS订阅：源列表.png`与`MHS-GLASS-1`。实际读取唯一权威规范`E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，为`2.6.0-rc.3`候选修订版/2026-11-30，与入口一致。
+- **目标／范围／验收**：仅月隐山海RSS源列表及添加／删除弹窗，复用既有窗口／共享背景与RSS Provider、真实名称和地址、刷新／删除／文章导航；其他主题与文章页保留。①真实源→78逻辑像素列表与原操作→局部Widget测试；②添加名称／URL校验、删除取消／确认与刷新反馈→内存库／隔离网络替身；③窄窗／150%文字、浅深前景与弹窗覆盖排除→局部布局／裁剪检查；④影响文件严格分析／编码／diff→退出0；⑤Windows实窗／真实DPI与用户视觉接受→用户目检，待验。正式页面按真实状态展示，不写入原图示例源或背景切换控件。
+- **恢复／停止条件**：开工工作区状态与本轮重叠文件原字节副本位于本树`build/task-tmp/rss-source-manager-20261203/opening.json`及`before/`，预计不足1MB，保留到用户验收；仅按文件与本批diff恢复，保护其他未提交工作。本轮不改全局版本／CHANGELOG，不构建／覆盖日常Release、dist或BAT，不操作真实数据库／偏好，不暂存／提交／推送。原BAT实际EXE只读核实仍为`1.0.158+254`。
+- **时间／检查点**：预计20–35分钟；首个结果为确认现有RSS交互与修改范围，已完成。下一检查为页面和原操作接通；完成源码及一个局部测试文件后停止扩展，等待用户目检。
+- **实际完成／验证**：新增`lib/ui/rss/rss_source_list_moon.dart`，以共享背景上的透明Sliver列表实现标题、78高宽窗行、独立刷新／删除／文章入口、窄窗分行、真实加载／空态／错误与成功提示；540宽添加表单支持可选名称、HTTP(S)地址及重复地址校验，删除保留源／文章／已读记录清理语义。弹窗透明屏障与实测圆角边界排除下层整页前景，Escape／关闭后恢复；不复制应用侧栏／窗口栏或背景图片。批量刷新沿既有Provider逐项执行，收集失败项定向重试；添加成功与首次抓取失败分别反馈。共享材质与几何仅新增RSS角色，不改其他页面令牌。
+- **最终证据**：`dart analyze --fatal-infos lib/ui/rss/rss_page.dart lib/ui/rss/rss_source_list_moon.dart lib/ui/theme/moon_theme.dart lib/config/app_constants.dart test/ui/rss/rss_source_list_moon_test.dart`退出0、No issues found；`flutter test --no-pub --no-version-check test/ui/rss/rss_source_list_moon_test.dart`退出0，7项通过，覆盖真实内存库名称落库、重复校验、添加后抓取失败、删除取消／确认及关联数据、启用源刷新与失败定向重试、加载／错误／空态、旧文章导航、640px／150%文字、弹窗绘制排除／Escape恢复、浅深前景及其他主题旧布局。最终日志为上述临时目录`analyze-final.log`／`test-final.log`；6文件编码扫描、`git diff --check`均退出0。首次沙箱内SDK命令无输出已中止，随后获批在沙箱外使用本机SDK完成验证；测试中的错误日志是明确注入的合成失败。
+- **未验证／交付状态**：源码与局部行为验收`PASS`；生产Flutter实际外观截图、Windows实窗／原生输入／真实DPI和真实网络订阅未验证，用户最终视觉接受`PENDING_USER`。本轮未执行全量回归、Windows构建、日常BAT或真实数据操作；日常EXE仍为只读核实的`1.0.158+254`，本轮源码候选不代表日常程序已更新。未暂存、提交、推送；整体`PENDING_USER`，负责人/root。
+- **下一步／停止条件**：源码开发与局部验证已完成，按单页流程停止；在本开发树运行`flutter run -d windows --no-pub`后，选择月隐山海，从“主菜单 → 阅读工具 → RSS 阅读”目检列表／添加／删除弹窗，可提供1–2张实窗图。后续真实运行与用户验收单独记录，不自动推进RSS文章列表改版。
+
+**PENDING_USER｜内容订阅分类与文章浏览月隐山海实现（2026-12-02，无版本递增）**
+
+- **owner／baseline／scope**：/root；开发树`master/34dd99c`、源码候选`1.1.13+272`。用户已确认内容订阅“分类与文章浏览”预览并要求开始实际开发；本轮只改月隐山海文章浏览呈现层与局部Widget测试，其他主题保留原布局，不改订阅Provider、DAO、schema、阅读语义或全局版本／CHANGELOG。
+- **实现**：新增`lib/ui/subscription/subscription_article_browser_moon.dart`，接入共享月隐山海玻璃令牌、分类侧栏／窄窗分类胶囊、文章搜索、全部／未读／收藏筛选、加载／空态／错误态、刷新、分页、阅读／收藏状态、长按菜单、浏览器打开、解析／网页模式切换及登录入口；`article_list_page.dart`仅在检测到月隐山海主题时路由到该Widget，原主题继续使用既有AppBar与列表。
+- **验证**：`dart analyze --fatal-infos lib/ui/subscription/article_list_page.dart lib/ui/subscription/subscription_article_browser_moon.dart test/ui/subscription_article_browser_moon_test.dart`退出0；`flutter test --no-pub --no-version-check test/ui/subscription_article_browser_moon_test.dart test/ui/subscription_dynamic_categories_page_test.dart test/ui/subscription_default_feed_page_test.dart`退出0，共10项通过；`git diff --check`通过。WebView测试日志包含既有测试环境缺少`io.jns.webview.win`插件的错误记录，但测试结果通过。
+- **未验证／证据边界**：已检查现有Flutter截图辅助实现；尝试以`RenderRepaintBoundary.toImage`生成本页代表图时测试进程在图像导出阶段无输出，已中止，未将其作为视觉证据。当前生产Flutter渲染、Windows实窗／真实DPI／原生输入及用户最终视觉接受仍为`UNVERIFIED`／`PENDING_USER`；未运行全量测试、Windows构建或日常BAT，未操作真实订阅数据。
+- **下一步／停止条件**：按单页UI流程停止在源码候选，等待用户目检或另行安排隔离Flutter／Windows实窗验证；不覆盖日常Release、dist、BAT或真实数据，不扩展其他订阅页面。
+
+**PENDING_USER｜内容订阅源管理页月隐山海实现（2026-12-02，无版本递增）**
+
+- **owner／baseline**：/root；当前开发树master/34dd99c、源码候选1.1.13+272、schema19。实际读取唯一权威规范`E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，版本2.6.0-rc.3、候选修订版/2026-11-30，与入口一致。
+- **目标／范围**：用户已要求按本线程HTML开始实际开发。依据外层`build/task-tmp/content-subscription-source-ui-20261202/content-subscription-source.html`和`images/内容订阅源管理页.png`，实现本主题的标题、四按钮、80逻辑像素表格行与更多菜单，使用MHS-GLASS-1；复用现有应用外壳、真实订阅源及原添加/编辑完整表单、JSON解析、刷新、启停、删除确认与文章导航。不把原图示例地址或预览背景切换写入产品，不改Provider/DAO/schema、其他主题或全局版本/CHANGELOG。
+- **acceptance**：①月隐山海入口→透明表格/按钮/日期与菜单→源码及局部Widget检查；②真实操作入口→既有回调/表单及删除确认保留→一个局部测试文件；③窄窗/150%文字、浅深前景→无溢出/可达→局部Widget检查；④Windows实窗外观/原生输入→用户目检/1–2张实窗图，尚待验；⑤影响文件静态分析/编码/diff→退出0。
+- **恢复／停止条件**：开工重叠文件逐字节副本和工作区基线见本树`build/task-tmp/content-subscription-manager-20261202/opening.json`及before文件，可按单文件恢复本批编辑，保留其他未提交成果。日常BAT指向外层1.0.158+254，未运行。仅源码开发与局部验证，不构建/覆盖日常Release或dist；遇到需改业务语义或共享外壳时停止扩展并记录差异。本轮不暂存/提交/推送。
+- **时间／检查点**：预计25–40分钟，首个结果为页面布局与原操作接通，开工后30分钟内复核；本轮临时文件仅上述目录，预计不足1MB（不新增截图包），保留至用户验收后按明确清单处理。
+- **最终实现**：新增`subscription_manager_moon.dart`提供本主题标题、54高四操作按钮、62高表头、80高宽窗行、绝对更新时间、禁用标记、虚拟化列表与窄窗分行呈现。行菜单采用已批准半透明深色渐变，绘制裁剪排除菜单覆盖的整个下层页面前景；Escape、外部点击及窗口大小变化关闭菜单。`subscription_moon_dialog.dart`复用原四标签完整表单、导入解析和删除确认，报告真实面板边界并排除覆盖区前景；对话框居中于当前页面，避开共享导航/外壳。未添加原图示例数据或品牌图标，实际源用统一RSS语义图标。其他主题走原页面和对话框布局。
+- **验证／证据**：`dart analyze`明确列出本批7份产品文件及`test/ui/subscription_manager_moon_test.dart`退出0、No issues found；`flutter test --no-pub --no-version-check test/ui/subscription_manager_moon_test.dart`退出0、7项全部通过，覆盖真实内存库数据/更新时间、刷新仅含启用源、Escape、清空取消、启停落库、删除取消/确认、添加必填/编辑字段、JSON解析导入、窄窗150%文字/标签可达、浅深前景/透明度及其他主题原布局。首次两项超时源于测试未等待真实SQLite Future，保留业务实现，测试改为等待实际操作Future后通过。最终原始日志为上述任务目录`analyze-final.log`、`test-final.log`；编码及diff检查见`validation-final.json`。
+- **状态／未验证**：源码实现、静态分析与局部行为验收`PASS`；实际Flutter/Windows外观、真实DPI/输入及非主要实现者视觉复核`UNVERIFIED`，用户最终视觉接受`PENDING_USER`。本轮没有生成/查看Flutter截图，不以局部测试证明外观已验收；未运行全量测试或Windows构建，未启动日常BAT，未操作真实数据库/缓存/偏好。任务整体`PENDING_USER`，负责人/root。
+- **下一步**：在本开发树执行`flutter run -d windows --no-pub`，切换月隐山海并进入“订阅”目检，或后续使用隔离实窗；用户可提供1–2张宽窗/菜单代表图作为视觉复核证据。日常BAT仍为1.0.158+254，本源码候选不等于日常运行版已更新。按单页流程不改全局版本/CHANGELOG；不继续扩展内容浏览页或RSS页。
+
+**PENDING_USER｜书源管理页月隐山海源码候选（272，2026-12-02）**
+
+- **目标与验收**：实现已确认的书源管理页预览，保留搜索、默认／音频／图片／文件类型、启停与分组筛选、添加／导入／导出、批量操作、单源编辑／登录／删除和分页；适配浅场景、深色与窄窗，不改变其他主题。
+- **实际完成**：月隐山海单独使用管理页呈现层，依据真实`SourceTypeUtils`类型映射筛选；书源操作仍复用既有回调。增加本地分页与每页数量选择、窄窗紧凑列表，使用共享月隐山海背景上的银蓝透明面板。菜单调整为不透明深蓝底，最终截图中菜单区域不再透出下层行按钮。产品版本在`pubspec.yaml`、`AppVersion`和`CHANGELOG.md`同步为`1.1.13+272`；provider、数据库、书源规则及既有书源数据未修改。
+- **修改范围**：`lib/ui/source/book_source_page.dart`、新增`lib/ui/source/book_source_manager_moon.dart`、`lib/ui/theme/moon_theme.dart`中的本页令牌、`test/ui/source/book_source_page_moon_test.dart`、版本／变更记录和本日志。工作树原有其他未提交改动保持；本轮未暂存、提交或推送。
+- **证据与验证**：严格分析命令`dart analyze --fatal-infos lib test/ui/source/book_source_page_moon_test.dart test/config/app_version_test.dart`退出0，`No issues found`。`flutter test --no-pub test/ui/source/book_source_page_moon_test.dart test/config/app_version_test.dart test/ui/theme/optical_business_test.dart`退出0，33项通过；后续`flutter test --no-pub --no-version-check test/ui/source/book_source_page_moon_test.dart`退出0，5项通过并重新生成当前代码对应截图；最终`flutter test --no-pub`退出0，2795项通过、22项跳过。组件截图位于`build/task-tmp/book-source-manager-implementation-20261202/`，覆盖默认、音频筛选、选中、浅场景、深色、操作菜单及640px／125%窄窗；截图已实际查看，不能替代Windows原生窗口验收。
+- **未验证与风险**：Windows Release构建、实窗／真实DPI／原生输入和用户最终视觉接受尚未执行，保留`UNVERIFIED`／`PENDING_USER`；本轮不运行日常BAT、不覆盖Release或dist、不访问真实书源资料库／阅读数据。自动测试输出中有项目既有Drift多数据库测试夹具警告，测试仍全部通过。
+- **当前状态与负责人**：实现与自动验证完成；任务整体`PENDING_USER`，源码与数据操作验收项`PASS`，Windows实窗验收`UNVERIFIED`，最终视觉接受`PENDING_USER`。负责人：/root。
+- **下一步或停止条件**：供用户目检当前Flutter组件效果；如需确认真实Windows窗口行为，再按既有运行隔离安排执行构建／实窗验证。本轮停止于源码候选，不替换日常运行版。
+- **规范版本与来源**：实际读取`E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，版本`2.6.0-rc.3`、候选修订版、2026-11-30；按`AGENTS.md`、`docs/DEVELOPMENT_LOOP.md`及已确认`MHS-GLASS-1`执行。
+- **2026-12-03布局反馈修正**：依据用户截图，将书源类型筛选移至搜索框下方，与右侧添加／导入／导出按钮同一行；宽度不足900逻辑像素时仍使用堆叠布局，避免按钮与筛选溢出。`book_source_page_moon_test.dart`增加筛选与按钮垂直中心对齐断言，实窗用户目检仍待完成。
+
+**PENDING_USER｜书源编辑页月隐山海视觉实现（272追加，2026-12-02）**
+
+- **基线／依据／范围**：/root；开发树master/`34dd99c42e8e4d56c4acaeb8972de38f2278d32f`、源码候选`1.1.13+272`、schema19。用户批准`build/task-tmp/book-source-edit-preview-20261202.html`后要求开始实际开发。仅按预览调整书源编辑页呈现并将侧栏入口接到现有主导航回调；保留五个标签、表单控制器、校验、JSON导入、规则测试和保存语义，其他主题继续原布局。
+- **实现**：月隐山海编辑页加入圆角玻璃工作区、顶部品牌／返回／保存、可响应式收窄的导航栏、五个图标标签和主题色表单面板。基本信息布局复用既有字段和验证；分组仍为原文本字段、书源类型仍为原四类下拉，规则测试卡继续可用。侧栏动作先退出编辑页，再调用应用现有页面切换、设置、统计、导入及主菜单回调。
+- **修改范围／版本**：`lib/main.dart`、`lib/ui/source/book_source_page.dart`、`lib/ui/source/book_source_edit_page.dart`、`lib/ui/theme/moon_theme.dart`、新增`test/ui/source/book_source_edit_page_moon_test.dart`及本日志。按单页UI工作流，不顺手修改全局版本号或`CHANGELOG.md`；当前候选仍标记`1.1.13+272`。保留其他工作区改动；本轮未暂存、提交或推送。
+- **验证**：`dart analyze lib/main.dart lib/ui/source/book_source_page.dart lib/ui/source/book_source_edit_page.dart lib/ui/theme/moon_theme.dart test/ui/source/book_source_edit_page_moon_test.dart`退出0、No issues found；`flutter test --no-pub test/ui/source/book_source_edit_page_moon_test.dart`通过3项（月隐山海布局与校验、其他主题旧布局、640px／150%缩放无溢出及标签滚动）；开发树`git diff --check`通过。未运行`flutter build`。
+- **未验证／下一步**：Windows实窗、真实DPI／输入及用户最终视觉接受仍为`UNVERIFIED`／`PENDING_USER`；不覆盖Release、日常BAT或dist，也不读取真实书源资料库。用户先查看当前正式Flutter界面并反馈；若需原生窗口验证，再另行安排隔离方式。
+- **2026-12-03截图反馈修正**：用户指出上一轮实窗存在嵌套、重复应用栏／左导航和标题层级未收敛。已移除编辑页副本的应用框架、主导航和面板内当前标签标题，将返回、编辑标题及保存放入唯一编辑页标题行；`BookSourcePage`不再向该页传递仅供副本导航使用的回调。严格分析及直接测试3项均通过，但这一修正版仍未在Windows实窗目检，待用户确认。
+
+**PENDING_USER｜正文阅读设置「更多」源码候选（271，2026-12-02）**
+
+- **Owner／baseline／scope**：/root；本树master/34dd99c，schema19。源UI预览阶段在`build/task-tmp/reader-more-preview-20261202/`完成；用户随后在原任务线程明确要求“开始实际开发”，设计确认转PASS。本轮仅改月隐山海“更多”标签、专用Widget回归、版本／CHANGELOG与本日志；`read_page.dart`、版本文件和270任务已有未提交内容，均保留既有差异。原图、MHS-GLASS-1两张批准参考与270排版生产Flutter图已查看。
+- **目标与验收**：按原图四组内容呈现记住阅读位置／使用全局配置、0–10章预加载、页码／百分比、覆盖／滑动／仿真／滚动／无动画；配置、预览和关闭保存沿现有回调工作，其他主题保留原界面。已通过开关／滑块／单选配置行为、方向键/Home/End、浅色与深色前景、640宽150%文字滚动，以及其他主题旧路径回归。
+- **实际实现／版本**：月隐山海单独路由到More专用构建器，四组使用MHS银蓝透明染色和细边；预加载0–10、当前值随配置显示；两套单选维持当前读配置选择。翻页默认遵循真实配置，不改枚举或默认值。版本`1.1.13+271`已同步`pubspec.yaml`、`AppVersion`与CHANGELOG。
+- **验证／视觉证据**：`dart analyze --fatal-infos lib`退出0、No issues found；版本测试通过；`reader_more_settings_moon_test.dart`5项全部通过，More与现有Moon主题回归合计21项通过；`flutter test --no-pub`全量门禁退出0，2789通过／22跳过（在最后补入浅/深前景单测前；该新增用例及More测试随后单独通过）。Flutter生产组件图4张，视口1440×900@100%、1280×800@100%、960×720@125%、640×800@150%，均已查看，位于`build/task-tmp/reader-more-implementation-20261202/`。
+- **未验证／风险**：未构建Windows Release，未启动日常BAT，未更新dist；生产Flutter组件图不代替Windows实窗／真实DPI与输入验收。用户对正式组件的最终视觉接受待确认。项目其他任务仍未收尾，本轮不扩大范围。
+- **Git／保护**：保留当前master工作区的其他未提交／未跟踪内容；本轮未暂存、提交或推送。未操作BAT、Release、dist及真实资料库／缓存／偏好；新增Widget使用SharedPreferences模拟值。HTML阶段约18.2MB临时产物与单文件预览服务保留；Flutter四张截图与校验JSON共约4.7MB，位于`build/task-tmp/reader-more-implementation-20261202/`，不自动清理。
+- **下一步／停止条件**：源码候选、自动验证与Flutter组件图已完成；等待用户目检／反馈及其后另行安排的Windows运行验收。未获本轮明确范围前不运行／替换日常程序或dist。实际加载`E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，2.6.0-rc.3候选修订版/2026-11-30；沿用MHS-GLASS-1。
+
+**ACTIVE｜正文阅读设置「排版」源码实现（270，2026-12-01）**
+
+- **Owner／baseline／scope**：/root；master/34dd99c，起始候选1.1.13+269。用户提供`E:/AI/AiCoding/legado_windows/images/正文阅读设置：排版.png`并已批准按此前预览实际实现。本轮仅月隐山海阅读设置排版页、直接Widget测试、版本／CHANGELOG／交接记录；保留其他主题原UI、阅读数据模型、分页及Provider语义。
+- **设计澄清**：山水原图归属浅色界面；现有深色应用适配继续沿用。HTML中的浅／深密集文字和纯色只是排版预览的透明面板可读性测试背景，不是新增产品主题，也不进入运行UI。
+- **已实现**：月隐山海排版页改为宽窗双列／窄窗单列，保留六个滑杆、四个主开关、三个字体样式开关及来源菜单。行距和段距来源仍分别存储；不一致时合并控件显示“分别设置”，只有用户主动选择后才同步两项。原主题继续使用原布局。版本同步为1.1.13+270。
+- **下一步／验收**：完成来源语义、滑杆/开关即时预览与窄窗150%文字测试，留存生产Flutter渲染截图；运行版本测试、专项Widget回归、严格静态分析和完整自动门禁。Windows Release与实窗/高DPI/原生输入按本轮授权范围核对，最终用户视觉接受标为PENDING_USER。
+- **规范**：已实际读取`E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，版本`2.6.0-rc.3`（候选修订版，2026-11-30）；遵循`AGENTS.md`、`docs/DEVELOPMENT_LOOP.md`和月隐山海主题规范。
+
+**PENDING_USER｜月隐山海正文阅读设置「主题」源码候选（269，2026-12-01）**
+
+- **owner／baseline／scope**：/root；master/34dd99c、开工1.1.12+268、schema19。用户明确“可以开始实际开发”，已批准HTML SHA256 456ea49b5893f06fa51403e27a2aa361b74bbc19255b47c107d771bbdce387a1；仅Moon阅读设置面板及主题页、必要绘制遮挡/令牌/图标、直接测试、版本与日志。保留排版/更多原行为、其他主题、正文State/分页/配置语义。开工产品指纹及9份逐字节备份见build/task-tmp/reader-theme-269-20261201/opening.json。
+- **acceptance**：①批准布局/材质→生产Flutter图和几何检查PASS；②共享背景透出、浅深正文/下层控件A/B零差、解除裁剪正例、resize/关闭恢复→像素、State、尺寸及分页配置对照PASS；③6真实预设/9底色/真实图片/透明度和原保存语义→直接测试PASS；④窄窗文字缩放、键盘及其他5主题→专项PASS；⑤版本、严格分析及全量门禁→PASS；⑥Windows Release构建PASS，Windows实窗运行与原生鼠标/键盘UNVERIFIED，用户视觉接受PENDING_USER。
+- **stop conditions／protection**：不改分页引擎/Provider/DAO/依赖/原生/真实资料库，不覆盖外层旧稿、日常BAT目标或dist，不fetch/push。实窗启动会访问系统用户级应用偏好，单独临时工作目录不能隔离该路径，因此本轮不启动实窗，避免读写真实偏好；保留Windows构建和Flutter渲染结果，等待隔离用户配置或用户目检。原HTML的两项像素对照仍保留历史UNVERIFIED，不由Flutter测试覆盖。
+- **time／next**：接续后已完成代码、门禁、有限独立复核和Windows Release候选；本轮停止在可审阅候选，下一步由用户确认正式视觉／实窗验收安排。任务证据和11张最终Flutter图见`build/task-tmp/reader-theme-269-20261201/`。
+- **规范**：实际读取E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3候选修订版/2026-11-30，与入口一致；主题索引及MHS-GLASS-1适用。
+- **续办复核（2026-12-01）**：校正validation-final.json的`frozenInputsCount`为opening.json清单实际的1056项，并重新核对全部SHA-256：仅9项既定输入变化、0项范围外漂移。实窗隔离复核确认Windows插件经`SHGetKnownFolderPath(RoamingAppData)`定位偏好，单设`APPDATA`／`LOCALAPPDATA`不构成隔离；未启动候选，运行及用户验收仍为`UNVERIFIED`／`PENDING_USER`。
+
+
+
+- **最终实现／回归**：候选`1.1.13+269`保留6个样式预设、9种底色、图片添加/空态与真实缩略图、透明度输入/边界和原配置回调；Moon设置作为底部玻璃面板覆盖区裁除正文/阅读控件前景，保留共享场景、ReadView State/尺寸、关闭恢复与其他主题旧分支。阅读器测试固定临时进度收尾后，两个浅/深纸场景共享景透出、遮挡A/B、解除裁剪正例、resize/关闭恢复均通过。
+- **最终验证／独立复核**：`dart analyze --fatal-infos lib`退出0、无问题；`flutter test --no-pub`退出0，2782通过／22跳过；主题与读菜单等直接回归退出0，版本同步测试包含在内。Windows Release `flutter build windows --release --no-pub`退出0，用时185.6秒，候选EXE版本`1.1.13+269`、SHA-256 `25839CB97E974277419D87183D1CF7A67B3EF6C20BB6DE0865D416E4024D4E17`，`data/app.so` SHA-256 `1C9FED28B43DEE8244C39ECCC6836D13274DC308334E425968B78F4F4225AE2D`。11张生产Flutter测试渲染图已留存并查看；有界独立只读复核未发现本范围阻断问题，具体范围/证据见`reader-theme-review` brief。
+- **运行边界／未验证**：开发树Windows Release构建成功，但没有启动候选或日常BAT。核实`shared_preferences_windows`通过Windows Known Folder路径解析用户级应用支持目录；临时工作目录无法将其重定向。为避免触碰真实用户偏好、数据库与缓存，本轮停止于构建和隔离测试证据；Windows实窗原生输入、高DPI与用户视觉接受保留UNVERIFIED/PENDING_USER。旧HTML两项严格像素对照也保留其历史UNVERIFIED。
+- **范围／Git**：任务修改限既定页面/主题/版本/日志与直接测试，测试夹具只清理自身临时进度Timer。外层Liquid候选、其他在途源码、日常BAT/Release、dist及真实资料不属于本轮修改；未暂存、提交或推送。
+
+**阶段记录｜月隐山海正文阅读设置「主题」HTML布局预览（2026-12-01，已进入269源码实现）**
+
+- **Owner／baseline／scope**：/root；master/34dd99c、在途1.1.12+268、schema19。已实际查看外层images/正文阅读设置：主题.png及MHS-GLASS-1两张已批准参考；本轮只生成build/task-tmp/reader-theme-preview-20261201/内预览、验证证据及本日志增量。668项具名产品／测试／原生／资源／规范输入哈希均保持；无正式源码、配置持久化、版本／依赖、构建／日常BAT／dist／真实数据和Git暂存／提交／推送修改。
+- **完成／验收**：reader-theme.html为约11.76MB自包含预览，底部共享山水银蓝玻璃、6真实样式、9底色、无图／保存图片／添加及加载失败、透明度规则与百分比输入；无底色25%–100%，有底色25%–72%。1440／1280／960／640、125%／150%文字、横向和垂直滚动、键盘选择与关闭恢复可检查。最终29项浏览器检查27项PASS／2项UNVERIFIED，7张最终图均实际自查；未作独立验收。共享场景位移PASS、浅色正文A/B零差及解除裁剪正例PASS。
+- **未通过／停止调参**：最终verify-preview.cjs退出1。深色正文显隐A/B在预设卡片圆角处固定28像素差、maxDelta16；相同坐标A/A零差，完整重绘与整数裁剪均未消除，原因未定，不称纯绘制噪声或防透字PASS。下层工具栏A/B本轮最终1131像素／maxDelta2，先前该项曾零差，仍保留UNVERIFIED，不降低阈值。诊断图与first／narrow-first／dark-partial-paint／pre-visual-fix记录保留；不继续盲试或用历史25项通过覆盖最终结果。
+- **有界修正／证据**：内嵌大图CSS变量被浏览器丢弃后改为直接共享背景声明；640标题与关闭间隔12px，失败标记移至右上避免压字，深浅／纯色场景不受纸色选择覆盖。最终预览哈希、截图哈希及验收映射见validation.json，原开工与冻结名单见opening.json。Node沙箱阻止子进程，获工具许可后仅用无界面Edge本地检查，0远程请求／脚本异常；不接管桌面。
+- **阶段收口**：用户已认可该预览质量并明确允许开始实际开发，后续已进入269源码实现；此段仅保留HTML阶段证据与边界。原HTML两项严格像素对照仍为历史UNVERIFIED，后续Flutter证据单独记录，不追写成浏览器检查通过，也不再阻止已授权的源码阶段。其余排版／更多及其他页面未纳入269。
+- **规范**：实际加载E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3候选修订版／2026-11-30，与入口一致。本轮临时产物约20MB，保留至正式UI验收后按明确清单评估，不自动清理。
+
+
+**PENDING_USER｜月隐山海阅读统计页：268源码与自动回归完成，Windows／用户验收待完成（2026-12-01）**
+
+- **Owner／baseline／scope**：/root接续原线程01a23008-b313-7671-b6d3-1ca18e86b4ce；本树master/34dd99c，候选1.1.12+268、schema19。用户已明确“网页没问题，可以开始实际的开发了”；以原图“阅读统计页.png”、已批准reading-stats.html及MHS-GLASS-1为依据。仅本页、必要局部主题/几何/图标、直接测试、版本与交接；不改DAO/统计口径/路由/正文/TTS，不构建或更新Windows运行包，不暂存/提交/推送。原开工与接续指纹见本任务opening.json、resume-opening.json。
+- **实际完成**：8项真实指标按宽窗4列/紧凑2列展示，七日趋势与各书记录分区；清时/删除/隐藏清理复用原语义。主卡26%→14%染色、共享唯一山水；菜单/确认框仅裁去覆盖区的统计前景，保留原State与布局。中文按钮继承字体，返回Tooltip保留原入口与无障碍定位。
+- **有界修复与证据**：独立复核发现柱高/轴线绘图区不一致、极值刻度裁断与resize遮挡证据缺口；现统一labelSpace/plotHeight，按实际字体与TextScaler测轴宽，布局约束变化后同步遮挡。新增1440/100%和640/150%零/半轴/满轴坐标断言；菜单/确认框在1280→900缩放后做精确像素A/B、几何断言和解除裁剪的正例。ResizeImage因尺寸变化会重解码，测试等待实际provider完成后比较，不放宽像素阈值。
+- **验收映射**：①八指标/七日趋势/记录/原管理操作PASS；②共享透景与菜单/确认框防透字PASS（Flutter固定及resize范围）；③山水、浅深密集前路由、纯色空态、960/640与125%/150%文字、键盘及其他5主题明暗PASS（已覆盖样本）；④版本/严格分析/专项/最终原完整门禁PASS；⑤Windows实窗、真实输入、高DPI UNVERIFIED，用户对正式实现视觉接受PENDING_USER。整体不标DONE。
+- **最终验证／独立复核**：resume-direct-verified.log为23项通过，resume-entry-regressions.log为2条入口回归通过，resume-strict-verified.log为No issues found，resume-full-gate-verified.log原严格分析+全量flutter test退出0/115.219秒；原门禁成功时隐藏测试总数，不推断数量。render-final/共18张真实Flutter生产组件图（合成内存DAO数据）；非实现者stats_independent_review实际看图/读源码两轮复核，三项问题消除、有限PASS，无新增阻断；不代替Windows/用户验收。完整命令、图哈希、修复映射与边界见validation-final.json。
+- **失败留存／保护**：首次完整门禁117.104秒，2764过/22跳过/2失败，均为返回Tooltip缺失，修后2条专项及最终全量通过；resume-direct-final.log为新resize A/B在背景解码期间的首次失败，等待对应provider后resume-resize-focused.log通过。沙箱Dart无输出已停止，沙箱外分析成功；首次门禁错误Git Bash路径未启动，未计为测试。接续643项输入仅本页part与直接测试2文件变化，原任务19保护输入和批准HTML指纹不变；日志从原字节副本定向更新并验证其余段落/行尾不变。日常EXE只读核实仍1.0.158+254；未启动桌面、未操作真实资料库/缓存/偏好。
+- **下一步／停止条件**：本轮停在可审阅源码和正式Flutter组件效果，等待用户视觉确认及后续Windows构建/实机验收安排，不继续调参/扩展其他页面。外层待审v4、其他在途工作及运行文件保持；本轮没有Git提交或远端同步。恢复时先核对validation-final.json对应输入，不沿用历史图冒充新构建。
+- **规范**：实际加载E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3候选修订版/2026-11-30，与入口声明一致；沿用AGENTS/DEVELOPMENT_LOOP及主题规范。任务证据统一位于build/task-tmp/reading-stats-268-20261201/。
+
+**DONE｜月隐山海专属视觉规范与主题路由（2026-12-01，无版本号；产品材质迁移未实施）**
+
+- **owner／scope**：/root；只新增主题索引、月隐山海视觉规范及两张既有已批准HTML截图的文档留存，接入两树AGENTS／开发循环，补当前树实施历史入口及本日志；不改业务代码。用户已提供设计依据且本次明确批准玻璃效果，不重复索要设计图。
+- **baseline／acceptance**：本树master／34dd99c、源码1.1.11+267／schema19，外层feat/liquid-v4-waterline／05b5c1aa；验收为主题隔离、玻璃合成／状态参数、证据分级与旧页整改清单可发现，文档引用／UTF-8／diff与定向冻结文件检查通过。开工6份原字节备份、18项具名冻结哈希及6项参考哈希见 `build/task-tmp/theme-style-contract-20261201/opening.json`。
+- **结果／停止条件**：已建立 [主题索引](themes/README.md) 与 [月隐山海视觉规范](themes/MOON_HIDDEN_SEA.md)，两张既有截图原字节留存2,004,619B；两树入口／开发循环可找到同一规范，外层仅薄链接，不复制第二份正文。UTF-8、38条新增／修改链接及锚点、批准参数与68项定向检查通过／退出0，两树文档diff检查退出0；最终复核见本任务validation.json。任务在文档交付点停止：不迁移页面、不构建／运行Flutter测试、不遍历／扫描／清理、不接触真实数据／音频、不改版本／CHANGELOG或依赖、不暂存／提交／推送。
+
+**材质整改待实施｜朗读设置：玻璃预览已确认，现有267源码仍为旧实底（2026-12-01）**
+
+**最新状态覆盖说明**：以下为已结束的修正版预览阶段记录，其当时PENDING_USER／等待确认现由用户本次明确认可更新为设计确认PASS；正式玻璃实现及Windows运行仍UNVERIFIED。后续设计以 [专属视觉规范](themes/MOON_HIDDEN_SEA.md) 为准，本轮不改产品源码；不要求用户再次确认同一材质。
+
+- **最新范围／负责人／停止条件**：/root；先只读核对原设计、262已定玻璃结论与267来源，仅修改本日志、旧验收清单的反馈限定和 `build/task-tmp/reader-tts-glass-review-20261201/` 内单文件替代预览及证据；所有产品源码冻结，不加版本，不构建、不运行真实音频／用户数据、不扫描／清理空间、不暂存／提交／推送。预计10–15分钟给出修正版；预览确认前停止正式代码修改。17项定向冻结哈希、日志与原267验收清单备份、验收矩阵见本任务opening.json。
+- **已证实原因**：原图有透景银蓝玻璃；旧HTML却使用不透明 `#395385→#294069`，267直接复用ReaderChromeColors这组FF Alpha，测试也断言同一渐变。此前262已明确解决“透明但不透正文”的合成问题，本轮未将其贯彻到后续预览；把防透字目标错误地通过整板实底达成。用户确认网页不能替代实施者对原图和主题基线的核对，不能继续要求用户承担此类遗漏。
+- **本轮结果／证据**：已生成 `build/task-tmp/reader-tts-glass-review-20261201/reader-tts-settings-glass.html`，单文件内嵌原设计对照图、原共享山水资源和旧267实底参数切换。默认表面使用262同组26%→14%透明染色、细亮边，选中项38%透明蓝；浅色／纯色背景用深色前景。仅在面板覆盖区裁剪下层文字与控件绘制，背景不贴图、不挪动；未配置提示另裁其覆盖区的设置前景。沿用262合成原则，但正式居中弹层及下层控件的Flutter裁剪尚未实施，不能视为现成复用完成。
+- **验证／边界**：`node build/task-tmp/reader-tts-glass-review-20261201/verify-preview.cjs` 最终退出0／21项浏览器检查；6张最终图均实际自查，未将其称为用户或独立验收。检查包含共享背景移动导致面板内像素变化、防正文透字A/B和解除裁剪的正例、下层朗读条不透入、展开菜单／键盘／640缩放；0外部请求／脚本异常。首轮PNG字节相等检查在原生滑块12像素、通道差1处失败，读出像素并添加可检测文字的反例后收敛，未掩盖文字差异；看图发现下层朗读条透入，已补HTML覆盖裁剪并重验。17项正式源码／规则冻结哈希不变，当前源码仍267；材质光感与对原图的视觉接近程度仍PENDING_USER，Flutter／Windows新材质UNVERIFIED。完整映射与哈希见本任务validation.json。
+- 以下267实现与自动测试结果为历史记录；材质符合性已被本次用户反馈否定，不能沿用为当前视觉PASS。
+
+- 用户已确认“网页没问题，可以开始实际的开发”；/root 在本树master／34dd99c上完成Moon专用设置弹层，源码1.1.11+267，schema19不变。开工9份原字节备份、37项冻结哈希、批准HTML哈希、11条路径白名单、验收与停止条件见 `build/task-tmp/reader-tts-settings-267-20261201/opening.json`；最终命令、图证、范围核对与验收映射见同目录 `validation.json`。
+- **实现与范围**：920px最大宽、24px圆角、不透明蓝渐变、白字与细边框；三项滑块保留范围／20等分和即时回调，系统／在线、语音选择、实底菜单、原未配置提示及关闭行为接回现有Provider。适配紧凑／窄窗和125／150%文字缩放，保留键盘、加载／空态。仅改入口、新弹层、集中令牌／图标、直接测试和版本日志；原设置类及Moon控制条与开工备份逐字一致，37项冻结输入无漂移，其他既有修改保留。
+- **验证结果**：最终 `dart analyze --fatal-infos lib test/ui/reader/tts_settings_dialog_moon_test.dart test/ui/reader/tts_control_bar_moon_test.dart` 无问题／退出0；新弹层9项＋控制条9项＋版本1项，共19项通过／退出0。最终 `flutter test --no-pub --reporter expanded` 2759通过／22跳过／退出0，112.560秒。11张当前代码Flutter生产组件状态图均已实际自查；包含密集浅／深文字、640缩放、菜单向下展开、440px未配置提示、长名称和加载／空态。图证使用测试引擎、内存DB与模拟通道，不是实际Windows窗口或真实语音。
+- **诊断与边界**：保留首次两处测试定位失败及最终视觉核对修正记录；后者收敛提示框宽度、菜单先留位滚动后展开和滑块轨道端点，未降低验收断言。未运行Windows构建、日常程序、真实数据／音频、空间扫描／清理、依赖变更或Git暂存／提交／推送；日常EXE未更新。独立视觉复核由后续人工承担，Windows高DPI／原生输入、实书长时听书及用户接受仍UNVERIFIED／PENDING_USER；不自动扩展其他页面。
+
+前序预览记录（历史；用户已确认，当前实施状态以上述267结果为准）：
+
+- /root 按用户“开始朗读设置弹层的ui开发”进入新的预览阶段；设计依据为外层 `images/朗读设置弹层.png`，已实际查看。已核对原 `_TtsSettingsSheet` 的三项滑块、系统语音列表、在线引擎选择及未配置提示；上一轮控制条的HTML批准不外推到本弹层源码实施。
+- 本树 `master / 34dd99c42e8e4d56c4acaeb8972de38f2278d32f`，源码保持 `1.1.10+266`。开工范围、验收矩阵、47项定向输入哈希及日志原字节备份见 `build/task-tmp/reader-tts-settings-preview-20261201/opening.json`；仅创建本任务自包含HTML／浏览器证据及本日志增量，保留已有修改。实际加载外部唯一权威规范2.6.0-rc.3候选版／2026-11-30，与入口一致。
+- 已生成 `build/task-tmp/reader-tts-settings-preview-20261201/reader-tts-settings.html`，内嵌现有山水资源；采用已确认蓝色不透明渐变、920px最大宽度、24px圆角、白字与1px边框。保留三项既有范围及20等分交互、系统／在线入口、语音选择、在线菜单与原未配置提示，不新增试听／保存／重置等产品功能。演示语音取自设计图，引擎名称取自项目内置样本，不读取设备或个人配置。
+- 隔离无头Edge最终32项检查退出0；四张最终图已实际自查，覆盖默认1440、在线展开／浅色密集文字1280、深色密集文字960、640／125%文字；另检查150%及Esc／键盘选择。菜单高度与列表可视区域完成一次局部调整，最终参数、逐项状态、日志和46项冻结输入无漂移核对见同目录 `validation.json`。5张浏览器截图包含一张诊断重复图，不冒充Flutter／Windows实窗证据。未修改业务源码或版本，未执行产品测试／构建、容量扫描／清理、日常程序／真实数据／音频操作、暂存／提交／推送；当前仅等待本弹层HTML确认，确认前停止正式编码。
+
+**PENDING_USER｜阅读页内朗读控制条：266 源码实现，运行包与实窗待验收（2026-12-01）**
+
+- 用户已确认“网页效果没问题，可以开始实际的开发了”，不再等待设计批准；/root 在本树 master／34dd99c 上实施，预计30–45分钟，15分钟内首版／局部检查。开工恢复快照、批准HTML哈希、范围、验收矩阵及停止条件在 `build/task-tmp/reader-tts-266-20261201/opening.json`。仅修改Moon控制条、必要集中令牌／图标、直接测试、版本和日志；保留所有既有未提交内容。禁止全量Windows构建、空间扫描、日常运行包／真实数据写入及提交／推送。
+- **实际完成／范围**：源码1.1.10+266；按164／148／216px面板高度、24px圆角、蓝色不透明渐变、白字／细边框和六操作实现Moon控制条。进度只读，播放／暂停图标与合成禁用态跟随既有Provider；设置仍打开原弹层，隐藏不停止。有效宽度沿用视口／文字缩放，640px125%改为三列两排，不覆盖用户字号。改动限10个开工白名单文件；ReadPage、原阅读工具栏、TTS Provider、原生浮窗、锁文件及两份入口规则的7项冻结哈希无漂移；旧主题进度／回调与朗读设置类原文保持。
+- **验收与证据**：①批准三档几何／材质及窄窗缩放、深浅密集文字→控制条9项专项与7张生产组件Flutter图，PASS（自动化样本）；②六操作、只读进度、合成禁用／取消、隐藏不停止及原设置弹层→直接Widget回归，PASS；③真实ReadPage共显间距10px，隐藏后State／page／配置／正文视口保持→隔离内存DB、模拟偏好和合成TXT聚焦测试及 `real-reader/tts-real-reader-menu.png`，PASS；④严格分析lib及两份直接测试 No issues found，版本测试与最终完整回归2750通过／22跳过，退出0；⑤Windows高DPI原生输入、实书／30分钟阅读听书与用户独立视觉复核→UNVERIFIED／PENDING_USER。8张相关最终图均已实际查看，图证为测试引擎渲染，不是Windows实窗验收。
+- **收口／下一步**：命令、退出码、哈希、逐项状态见同目录 `validation.json`，完整日志 `full-tests-final.log`。新增集成夹具的配置身份、误用toJson及退出零延时清理问题已按源码／堆栈收敛，仅修改测试并保留原诊断日志及 `validation-checkpoint.md`；最终聚焦测试与完整门禁通过，未以跳过或放宽断言替代。未构建Windows、未启动日常EXE／真实音频、未做容量扫描或提交／推送，BAT／Release／dist未更新；旧EXE不含265／266，不能用于判断本轮UI。后续需按构建授权准备含本轮源码的隔离运行候选，再完成实窗与人工验收；本轮停止扩页，规范仍为已实际加载的外部2.6.0-rc.3候选版。
+
+- 设计前序：外层 `images/阅读页内的朗读控制条.png`，批准的自包含 `build/task-tmp/reader-tts-preview-20261201/reader-tts.html`（SHA256见opening）。预览阶段26项浏览器检查及4张自查图在同目录 `preview-checks.json`；当时未改产品源码。HTML确认仅批准本控制条的布局与视觉，不等于正式Flutter／Windows验收；底部阅读菜单只作共显参照，设置继续使用现有弹层。
+
+**PENDING_USER｜阅读页工具栏与侧边入口：265 源码实现，运行包与实窗待验收（2026-12-01）**
+
+- **负责人／授权／基线**：/root；用户已确认“网页效果没问题，可以开始具体实现”，不再等待设计批准。开发树 `build/codex-liquid-study`，`master / 34dd99c42e8e4d56c4acaeb8972de38f2278d32f`；源码由264递增至 `1.1.9+265`。已实际加载外部唯一权威规范 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`／候选修订版／2026-11-30，无版本差异。
+- **范围／保护**：仅Moon阅读顶／底工具栏、左侧目录入口、更多菜单展示与既有回调接线，必要图标／参数、版本、直接测试和交接。9个既有文件开工原字节快照、批准HTML SHA-256及验收／停止条件见 `build/task-tmp/reader-toolbar-265-20261201/opening.json`；逐任务增量与快照对照审查。分页、手势、正文配置、目录设计、TTS状态机、原生浮窗、依赖及真实数据不纳入修改；原有未提交候选保留，不提交／推送、不更新日常BAT／Release／dist，不做空间扫描。
+- **已实现**：复现已批准1440×1024、1280×800、960×720尺寸与逻辑像素参数、24px圆角、`#395385 → #294069`不透明渐变、白字与1px边框。顶栏保留本地／在线操作区别；底栏进度、章节切换和操作分层，控制条显示时与底栏分开；悬浮窗入口移入“更多”，保留原操作，书签列表切至现有书签Tab。新增640px／125%文字缩放换行回退，页码不截断；菜单18px字体以Material 3实际渲染核对。
+- **验收矩阵**：①三个批准视口及深浅密集文字→实底无透字、控件有界→Flutter生产组件渲染／尺寸断言，`PASS（自动化样本）`；②入口回调、本地在线显隐、更多／Escape、正文State／page／配置不变、Moon和旧主题控制条分离→直接回归，`PASS`；③源码／版本静态验证→严格分析与版本测试，`PASS`；④Windows原生输入、高DPI实窗、实书／30分钟阅读听书及用户独立视觉复核→`UNVERIFIED / PENDING_USER`，不能以HTML或Flutter测试截图替代。
+- **证据／收口**：任务目录下 `targeted-tests-final.log` 为15项专项通过；`screens/` 为8张最终组件状态图（含更多展开／开启、密集文字悬停及640px125%），`real-reader/toolbar-real-reader-white-paper.png` 为实际ReadPage在隔离合成书上的测试引擎渲染。最终完整回归、输入哈希与命令退出码以同目录 `validation.json` 和 `full-tests-final.log` 为准；日志中既有缺图夹具警告为预期失败回退测试。本轮未执行Windows构建，现有EXE不包含265改动，运行包构建和实窗验收尚未完成；下一步先按现有构建边界准备可运行候选再验收，不能用旧EXE判断本轮UI，不自动扩展其他页面。
+
+
+**PENDING_USER｜桌面听书悬浮窗 264 与 IPC 边界后续收口（2026-11-30）**
+
+- **当前状态与基线**：本树 `master / 34dd99c42e8e4d56c4acaeb8972de38f2278d32f`，源码版本 `1.1.8+264`。本记录中的新结论覆盖下方 IPC 与 264 任务旧条目中的“当前阻塞／下一步”。
+- **IPC 静态安全结论**：只读复核 `native/overlay_poc/ipc_pipe.cpp` 当前 Git diff 共 `+48/-15`。当前 DACL 使用服务进程令牌取得的动态 logon SID 授予 `GR|GW`，并给对象所有者 `OW` 仅 `RC`；没有 `WD`、Everyone 或宽泛组 SID 授权。命名管道设置 `PIPE_REJECT_REMOTE_CLIENTS`。这划定为本机同一登录会话边界，不是仅指定 Flutter 进程的身份边界；同一 logon SID 下其他本机进程仍在许可主体内。用户报告外部 PowerShell 对当前 Debug EXE 运行 `scripts/test_native_overlay_poc.ps1` 返回 `Native overlay IPC smoke test passed.`，作为正常客户端正向功能证据；它不证明其他登录会话的负向拒绝或运行时读取到的最终 DACL，后两项仍 `UNVERIFIED`。IPC代码不因此改写，历史最初未隔离运行造成的真实 ini/log 基线缺失仍保留为风险。
+- **264 实际实现与验证**：`native/overlay_poc/main.cpp` 将设置面板底色 alpha 提高到242，并让浮窗正文区域悬停时显示工具栏，同时保留正文点击穿透、离开浮窗后收起工具栏；`--self-test-hover` 覆盖正文悬停、点击穿透和离窗收起。`flutter build windows --debug --no-pub` 成功；`flutter test test/config/app_version_test.dart` 通过；最终原生 Debug `--self-test-hover`、`--self-test-actions`、`--self-test-render` 退出0，IPC smoke 用户报告通过。当前可见 Debug 文件为 `build/windows/x64/runner/Debug/legado_overlay_poc.exe`，SHA256 `2B4035213D08AF4BA6D97BEF9186AB1CF903862FA253AD9DE32F8B5C622159AB`。上述均不替代真人鼠标、窗口和视觉验收；四状态截图（常态、悬停工具栏、拉高显示更多上下句、外观设置）待用户反馈。
+- **空间与恢复**：构建后共享项目占用曾为 `5,568,955,648` 分配字节，超过十进制5GB门槛。根据逐路径及SHA256清单，移除可重建CMake `.obj/.pdb/.ilk` 中间文件150项和 Flutter staging 输出18项，共582,509,781逻辑字节；保留 Debug 运行目录全部35个文件并逐SHA256复核一致。清理清单与哈希为 `build/task-tmp/overlay-settings-hover-20261130/cleanup-manifest.json`。完成后 `python scripts/check_project_space.py --max-gb 5` 退出0，读取错误0，分配空间 `4,986,159,896` 字节。旧 `build/test_cache` 未纳入清理。
+- **未验证与下一步**：四状态实际显示、真实鼠标触发稳定性、设置面板主观可读性及跨登录会话/远端客户端拒绝仍待验证；用户按隔离 LOCALAPPDATA 启动上述 Debug POC 后回传截图，主负责人再做视觉核对。当前不改正式 Release、BAT、dist或真实设置，不提交／推送。
+
+**PENDING_USER｜Herdr 单施工／串行独立验收：IPC 管道拒绝访问窄修复（后续静态复核与正向烟测完成）**
+
+- **owner / 调度**：Herdr 主控会话仅负责只读核对、拆解、调度、文档状态与验收，不修改业务源码；唯一施工 Codex 经 Herdr 新建，施工明确结束或 BLOCKED 后才新建只读验收 Codex。本文为单一权威状态，主控独占本条修改；子窗格以结构化 brief 交接，不另行扩派。
+- **baseline / 现场**：开发树 `E:\AI\AiCoding\legado_windows\build\codex-liquid-study`，`master / 34dd99c42e8e4d56c4acaeb8972de38f2278d32f`；工作树存在大量原有未提交修改，`ipc_pipe.cpp`、`ipc_pipe.h`、`main.cpp` 均已修改，必须保护并按开工字节区分本轮增量，禁止 reset/stash/clean、提交或推送。主控全文未找到用户提及的 AU/IU/SID 均拒绝、WD 可通的详细日志；本文件现有证据只确认 Connect 拒绝访问，该差异待施工核实，不作为既定根因。
+- **scope / 非目标**：仅定位并最小安全修复 `native/overlay_poc/ipc_pipe.cpp` 对 `scripts/test_native_overlay_poc.ps1` 客户端的 UnauthorizedAccessException。施工先保护当前文件，再对照同一令牌下服务端 SDDL、客户端请求权限位、进程令牌／完整性级别；只编译 `legado_overlay_poc` 并执行直接相关自测与 IPC smoke。任务证据放 `build/task-tmp/herdr-ipc-access-20261130/`；不改无关源码、UI、头文件、偏好／真实数据、版本、正式运行包、通用规范或现有其他候选；严禁 WD／Everyone 放权兜底。
+- **acceptance / 最终**：①根因PASS：等价受限安全上下文的对照证明restricted-SID二次访问检查缺少匹配授权主体，而非单独缺SYNCHRONIZE；②修复闭环BLOCKED：局部编译退出0，修后直接自测与原IPC smoke缺少成功执行证据；③管道安全UNVERIFIED：无WD等静态审查通过，最终实际DACL及正负向效果未验；④范围／残留／真实数据保护UNVERIFIED：1047输入保护和19:55:32进程清理快照通过，最初两次真实ini/log写入无开工前基线，且收尾发现19:51新一次真实文件更新，不能证明真实设置未变。
+- **stop conditions / 时间**：预计端到端25–45分钟；施工开始后15分钟内提交首份权限／令牌对照，首次检查不晚于该点。遵守 §6.4：连续两次实质尝试没有新增区分证据先停止并 brief；同回合跨子问题累计4–5轮修改失败未收敛即熔断；相同失败不原样重跑，预算超时停止本次命令并检查子进程，不并行启动重复任务。扩大文件／权限边界先停并报告，不修 `--self-test-background` 等无关既有失败。
+- **实际规范 / 调度环境**：已实际读取外部唯一权威 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，版本 `2.6.0-rc.3`，候选修订版，更新2026-11-30；已加载诊断、安全恢复、跨Agent专项及 §6.4/§6.5。HERDR_ENV=1；客户端／服务器0.9.5、protocol22兼容。普通客户端因服务器管理员权限拒绝，提升权限只读状态成功；不重启／降权／改服务器共享设置。
+- **派工实况（19:15 +08:00）**：主控 `w1:p1`；唯一新增施工窗格 `w1:p3 / ipc-fix-1130`，全新 `codex` 启动并确认 idle 后派工，已观察到 working。未创建验收窗格或其他代理。施工前提升权限查询 `legado_overlay_poc.exe` 返回空列表；普通令牌 CIM 查询拒绝不计作空列表。本轮待施工交接后才启动独立验收。
+- **首个检查点（19:20 +08:00，施工约5分钟）**：施工已保存4个原字节备份并逐哈希读回；空间门禁4,646,265,816B/5GB、读取错误0。主控实际读取 `baseline-access.json` 与 `baseline-smoke.command.json`：开工EXE `61AFA27D…` 的真实管道为 OW:FA；非受限令牌下 GR|GW 映射 `0x0012019F` 及各组成位 AccessCheck 均允许，原 IPC smoke 19:19:02–19:19:03、退出0。沙箱令牌存在额外 restricted SIDs；“缺访问位”的初始假设尚无支持，下一步只做同一受限令牌的区分对照，不据此盲改DACL。验收①仍UNVERIFIED；编译、新版测试、安全负向与终态清理尚未完成。剩余估时20–35分钟，施工继续；未开验收窗格。
+- **风险熔断（19:26 +08:00）**：同令牌对照已观察到 OW/当前用户SID全权限拒绝、登录SID `0x0012019F` 成功，指向 restricted-SID 授权主体而非单个缺位，仍待独立验收。施工披露前两次基线运行未隔离 LOCALAPPDATA，真实 `overlay_poc.ini` 与 `overlay_native.log` 被程序写入，且无开工原字节快照；不得声称真实偏好保持不变或猜测回滚。主控已中断施工并派发仅风险取证/brief/停止指令；禁止后续EXE/测试启动与产品源码修改，待核对实际影响、隔离机制及进程后再裁决是否继续。当前ipc_pipe.cpp仍与开工内容一致（Git累计1行原有新增），尚无本轮源码修复；尚未新建验收窗格。整体ACTIVE处于风险检查点，原“真实偏好不变”项UNVERIFIED。
+- **风险复核与有界恢复（19:29 +08:00）**：主控已实际读取 `risk-brief.md`、真实文件现状哈希、1047输入对照和同受限令牌连接/权限证据；Herdr确认施工idle，主控提升权限CIM查询无原生测试进程。两次基线写入真实ini/log属执行偏差，不能恢复或宣称无影响，保留UNVERIFIED风险；未改数据库/真实书籍的范围声明不扩大成系统全盘写入审计。后续恢复仍限原授权的单cpp窄修复，先静态核对任务目录内隔离路径、MAX_PATH及失败关闭，再允许隔离测试；每次运行前后核对两个真实文件哈希/元数据，任一漂移或隔离无法证明即停止。原始客户端/脚本不改；不再启动未隔离测试，不借机恢复真实设置。剩余估时15–25分钟；共享日志仍归主控，施工明确交接后才开全新只读验收窗格。
+- **施工最终交接 / 转独立验收**：已实际读取 `worker-brief.md`，施工明确 `WORKER_BLOCKED`，Herdr `agent get ipc-fix-1130` 已确认 idle（completion_seq57）；施工停止后才进入验收阶段。业务源码仅cpp一轮候选，当前SHA256 `AE4781CA…`，开工fontFamily改动保留；局部 `cmake --build build/windows/x64 --config Debug --target legado_overlay_poc --parallel 1` 退出0、3.417秒，新Debug EXE `516908E8…`。唯一获准辅助器修正重试创建的PowerShell在脚本入口前以 `0xC0000142` 退出，未启动原生EXE，隔离运行证明未通过；施工遵照熔断停止，不再换路线。原smoke修后结果、直接自测和最终真实管道正负向安全验证均UNVERIFIED，不能用开工普通令牌smoke退出0替代。根因对照暂记PASS待独立复核；真实文件与风险现状相比无新增漂移，最初两次写入仍UNVERIFIED。主控将新开唯一一个全新只读Codex验收窗格，仅审查现有diff/原始记录/哈希/安全边界，不启动测试或修改产品，预计5–8分钟；任务整体仍BLOCKED待复核，不声明修复完成。
+- **独立验收派工（19:40 +08:00 核对）**：施工idle之后才新建 `w1:p4 / ipc-review-1130`，启动实参为 `codex --sandbox read-only --ask-for-approval never --no-alt-screen`；已派发只读核验，禁止写文件、编译、测试、EXE或其他代理。主控读回CPP完整SHA256 `AE4781CA710BB357F2AA00D238164A0CC09A4F188A939228656542E4A6A5F036`、Debug EXE `516908E858A85F429D040AACBE2B4BE05E84BE3D64E7A9470A8BEA85ABDDA4BD`，与交接一致；施工 `git diff --check` 原记录退出0。外部规范当前SHA256 `2B49D6771DEA6568BE7AE686EDFB0600CC4370B3E2FBFFE2A73BED588A542B31`。验收brief由只读窗格在终端返回、主控保存并整合；等待验收，不向施工恢复新任务。
+- **独立验收完成／主控采纳（19:45完成，本次直接读取既有窗格）**：`w1:p4 / ipc-review-1130`明确输出 `REVIEW_COMPLETE — 整体状态：BLOCKED`；Herdr确认idle、completion_seq66。独立核对本轮cpp增量+47/-15与worker-only.diff一致，原fontFamily及其他开工改动保持；1047项输入只有cpp与主控日志变化。A根因PASS，B修复闭环BLOCKED，C实际安全与D真实数据保护UNVERIFIED。验收未运行EXE、测试或构建，未写文件。主控保存终端结论摘录于 `build/task-tmp/herdr-ipc-access-20261130/reviewer-output-summary.md`（明确标注非逐字转储）；未新建替代窗格或恢复施工。
+- **主控最终进程／输入核对（2026-11-30 19:55:32 +08:00）**：提升权限Win32_Process完整枚举成功，按原生同名进程及本任务辅助器／原smoke命令筛选，`remainingTestProcesses=[]`；无残留测试进程，未终止任何进程。记录过的PID43932现为19:39:32新启动的另一pwsh，不按PID重用误判。施工／验收均idle（completion_seq57／66）。CPP与Debug EXE完整SHA256仍与交接一致；头文件、main、原smoke哈希仍保持。原始记录见 `controller-final-check.json`；这是当前快照，不是持续监控或全盘写入审计。
+- **收尾新增真实文件漂移／证据边界**：19:55:32重算发现真实ini字节仍88B、A128E1DE…，但mtime变为19:51:02.1969999；真实log增至13892B、SHA256 `04C50D9A1798DA4C99F93D9053E86CBD0FD0F9734E3CD72166256232D49D70D6`、mtime19:51:02.2195649。只读尾部显示PID48916于19:51:02.075 process_start／pipe_ready，随后flutter_shutdown，19:51:02.219 process_exit。未取得该次发起者、命令、EXE哈希、令牌或测试退出码，不能冒认为本任务修后smoke成功或归责某会话；本次主控只读检查没有启动被测程序。19:45验收“与风险检查点一致”仅保留其当时效力，不外推到收尾；不猜测回滚真实设置。
+- **最终停止与所有权（历史检查点）**：当时整体BLOCKED，施工及验收停止，且保留了最初真实文件基线缺失的风险。
+- **后续收口状态（2026-11-30）**：主控对当前 diff 作只读复核，确认没有 `WD`／Everyone 放权；上述用户报告的原 smoke 通过补上正常客户端正向功能证据。静态 DACL 结论为PASS；运行时最终 DACL取值、其他登录会话或远程负向测试仍UNVERIFIED，真实 ini/log 的原始基线缺失仍UNVERIFIED。当前不恢复受限验证、不拓宽 DACL、不提交或发布。
+
+**PENDING_USER｜按设计图实现独立桌面听书悬浮窗（264，Debug 候选可验收）**
+
+- **目标与范围**：依据项目根目录 `悬浮窗设计图.png` 调整独立 Windows 原生浮窗的常态、悬停控制条、拉高上下句及外观设置；不扩书名栏、队列、定时关闭、锁定或阅读页业务。264没有独立权威任务卡；该条为任务结束后的复盘补记，不是当时的进度记录。Codex 历史任务记录的墙钟时间为1:59:45.344，包含工具与测试等待、轮询及中断，不代表持续编码时长或用户纯等待时间。
+- **现状与证据**：对照 `build/task-tmp/overlay-design-264-20261129/before-native_overlay_poc_main.cpp`，`native/overlay_poc/main.cpp` 有736行新增、177行删除（共913行变动）；不可据此把工作树其他修改都归入264。历史命令记录显示原生 Debug 目标一次失败后修改并编译通过；Dart偏好测试11项通过；`--self-test-actions` 无界面自测通过，但不能代替真实窗口目检。命名管道探针命令退出1；“拒绝访问”文字来自会话摘要，未在任务目录保存原始标准输出／错误。两次 Flutter 集成测试命令分别约380.670秒、127.518秒后退出1；更早一次无输出运行被手动停止。该轮目录只有开工快照，没有测试日志或最终 UI 截图，不能称集成或 UI 验收通过。
+- **2026-11-30 有界复核（外层通用规范 2.6.0-rc.3）**：`flutter test test/ui/reader/lyrics_overlay_preferences_test.dart` 11项通过；`dart analyze lib/ui/reader/lyrics_overlay.dart` 无问题；当前 Debug 候选直接自测 `--self-test-hover`、`--self-test-render`、`--self-test-actions`、`--self-test-stress` 均退出0，`--self-test-background` 退出6。`scripts/test_native_overlay_poc.ps1` 已捕获到 `NamedPipeClientStream.Connect` 拒绝访问；设置 `LEGADO_NATIVE_OVERLAY_EXE` 的 Flutter 原生测试分别在30秒、串行20秒无输出后按检查点停止，均不计作通过或断言失败。可视工具未返回可操作的原生浮窗句柄，启动的自测进程已退出；没有取得最终界面截图或真实鼠标／窗口验收。`git diff --check` 通过；本次复核未修改产品源码。
+- **偏离与原因**：未按2.5.0已有的范围、停止、UI验收及交付收口要求及时记录并完成验收；2.5.0也未定义端到端工期、定时检查或长命令预算到期停止动作。两类原因都成立：既有义务执行不到位，进度熔断机制也有缺口。外层根规范候选 `2.6.0-rc.1` 已补充控制动作并修正状态字段；候选仍需真实任务试点，不回溯把264变成已完成。
+- **当前修复与用户验收**：设置面板底色提高到alpha 242；hover检测扩到正文，正文仍点击穿透并在离窗后收起。原生 hover/actions/render 自测和版本同步测试通过，Windows Debug 构建成功；`--self-test-background` 的退出6与本轮设置面板及hover修复无关，未扩大范围修。用户用现有 Debug POC 手动检查常态、悬停工具栏、拉高上下句、外观设置四状态并回传截图后，再进行静态图与交互核对；目前视觉接受与真实鼠标验收均为 `PENDING_USER`。
+
+**PENDING_USER｜主题带入背景与桌面悬浮窗生图简报（2026-11-29，263）**
+
+- **Owner / Baseline / Goal**：/root统一修改，本树master/34dd99c、源码262，隔离运行260、日常254。用户授权选择新主题时将当前背景带入阅读页，之后可独立调整；同时要求下一个听书悬浮窗先交生图模型设计，Agent提供真实功能。规范2.5.0稳定版及SHA256已实际复核一致；非实现者只读配置风险及原生悬浮窗功能。
+- **Scope / Assumption**：仅显式非Moon→Moon时一次性同步“同一张图片”到全局阅读背景，复用现有cover/透明度，不新增fit/dim快照字段；重复Moon/重启/改应用图/切明暗不覆盖。正文夜间仍优先夜色，已有单书设置不变。受控内置asset同时支持正文加载与缩略图，不改分页/painter/正文手势或TTS。听书悬浮窗只做功能简报，不改原生UI。其他候选继续冻结，不构建/替换260、254/BAT/dist或操作真实数据。
+- **Protection / Acceptance / Stop**：13允许路径、1042 tracked、11现有文件ZIP逐字节读回见build/task-tmp/moon-reader-background-263-20261129/opening.json；共享read_page/文档只提交本轮投影，旧按钮及治理候选保留。验证内置/自选/重载/不覆盖/单书保护/失败精确回滚与保存交错；真实ReadPage解码和设置缩略图、纸面与page身份；严格分析/专项/原完整门禁，组件图计划2帧上限20。需正文引擎/DB/新依赖则停止扩展；N/H与用户接受分别保留待验收。
+- **Cost / Next**：开工allocated 4,883,465,880B、0读取错误，上限5GB；新图/文本预计<2MB，每个define后精确清已结束kernel并保留清单。先补Provider同序保存和asset入口，再验证/记录/中文本地提交，不fetch/push；SDK阶段计秒，调查编码总时长未知。
+
+## 本批交付记录｜RSS订阅源列表月隐山海实现（2026-12-03，无版本递增）
+
+- 用户确认本线程HTML后授权实际开发；仅在当前产品开发树改RSS源列表呈现、对应几何／颜色角色和一个局部Widget测试文件，并更新本日志。其他主题、RSS文章列表、Provider／DAO／schema、版本／CHANGELOG、日常Release／BAT／dist保留。
+- 已接通真实名称／地址、添加校验、单源／启用源批量刷新与失败重试、删除确认及文章导航；源列表使用虚拟化Sliver，弹窗按真实边界排除下层绘制，窄窗与150%文字重排。最终严格分析0问题，局部测试7项通过，编码／diff通过；恢复副本与日志见`build/task-tmp/rss-source-manager-20261203/`。
+- 状态`PENDING_USER`：源码与自动行为检查通过，Windows实际观感、真实DPI／输入／网络与用户最终视觉接受未验；本轮不构建或运行日常程序，不提交／推送。详细验收矩阵与限制见“进行中”同名记录，等待用户目检，不扩展RSS文章页。
+
+## 本批交付记录｜书源管理筛选行对齐（2026-12-03，无版本号）
+
+- 依据用户截图，将全部／默认／音频／图片／文件／其他类型筛选与右侧添加、导入、导出按钮放到搜索框下方同一行；可用宽度小于900逻辑像素时保留纵向堆叠。
+- 仅调整`book_source_manager_moon.dart`布局和`book_source_page_moon_test.dart`垂直中心对齐断言；测试、分析及diff检查结果见本轮记录。未改业务行为、产品版本、日常Release或Git交付状态。
+
+## 本批交付记录｜书源编辑页深色切换闪层（2026-12-03，无版本号）
+
+- **诊断与修复**：应用共享背景仍由`AppThemeBackdrop`在Navigator外绘制一份，编辑页Scaffold透明，未发现第二张背景图。闪暗来自Flutter Windows默认`ZoomPageTransitionsBuilder`在路由动画中绘制主题`ColorScheme.surface`遮罩；月隐山海该表面色为深蓝。仅月隐山海书源编辑／添加路由改为无过渡的`PageRouteBuilder`，保持共享场景稳定；其他主题继续默认`MaterialPageRoute`行为。
+- **范围与验证**：修改`lib/ui/source/book_source_page.dart`的编辑／添加入口及月隐山海书源管理Widget测试，新增浅色背景像素在打开编辑页前后保持不变的断言。`dart analyze --fatal-infos lib/ui/source/book_source_page.dart test/ui/source/book_source_page_moon_test.dart`退出0；`flutter test --no-pub --no-version-check test/ui/source/book_source_page_moon_test.dart`六项通过；目标文件`git diff --check`通过。
+- **状态与边界**：已定位并在源码与自动测试层消除该深色遮罩；真实Windows窗口中的用户目检仍`UNVERIFIED`／`PENDING_USER`。不改版本号／`CHANGELOG.md`，未构建或覆盖Release／BAT／dist，未操作真实书源数据，也未暂存、提交或推送。
+
+## 本批交付记录｜统计页深色切换闪层（2026-12-03，无版本号）
+
+- **诊断与修复**：统计页左侧导航入口和书架阅读摘要的“查看详情”均使用Flutter默认页面过渡，会在透明统计页面上短暂叠加深蓝表面遮罩。`ReadingStatsPage.buildRoute`统一两处入口：月隐山海直接切页，其他主题继续使用`MaterialPageRoute`。
+- **范围与验证**：修改统计页路由工厂、`MainPage`统计入口、书架摘要详情入口及统计页Widget测试。新增浅色场景背景像素断言；`dart analyze --fatal-infos lib/main.dart lib/ui/reader/reading_stats_page.dart lib/ui/bookshelf/moon_reading_summary.dart test/ui/reader/reading_stats_moon_test.dart`退出0；`flutter test --no-pub --no-version-check test/ui/reader/reading_stats_moon_test.dart`通过23项，`flutter test --no-pub --no-version-check test/ui/bookshelf/moon_reading_summary_test.dart`通过6项。
+- **状态与边界**：两个统计入口的代码与自动验证`PASS`；实际Windows窗口复看仍`UNVERIFIED`／`PENDING_USER`。未更新版本／`CHANGELOG.md`，未构建或覆盖Release／BAT／dist，未访问真实阅读数据库，也未暂存、提交或推送。
+
+## 本批交付记录｜书源订阅配置更新管理（2026-12-02，1.1.13+273／schema20，源码候选）
+
+- **目标与完成**：依已确认的网页预览，在独立`RuleSubPage`为月隐山海实现订阅表格、添加／删除弹层、单源和批量更新进度、启停及窄窗布局；其他主题继续旧页面。更新时间新增持久字段，成功更新后写入真实完成时间，旧订阅迁移后为0并显示“从未更新”。
+- **修改范围与恢复**：修改版本、变更记录、书源订阅Provider／DAO／表结构／schema20／生成代码、专属月隐山海配色／尺寸令牌及页面；新增v19迁移与页面测试。为使既有迁移回归断言接受当前schema，将缓存、RSS和内容订阅迁移测试里的4个schema期望从19改为20；同时把这些历史测试中弃用的sqlite关闭调用改为`close()`，为测试夹具的直接`sqlite3`导入添加与新迁移测试相同的lint说明。目标文件开工快照与哈希见`build/task-tmp/book-source-subscription-implementation-20261202/opening.json`及`before/`。保留同树其他待验候选；未暂存、提交或推送。
+- **证据与验证**：受影响实现和新测试运行`dart analyze --fatal-infos ...`退出0，`No issues found`；迁移、缓存/RSS/订阅回归、月隐山海页面和版本测试共21项通过；`git diff --check`退出0。完整`flutter test --no-pub --no-version-check`共2810项通过、22项跳过、3项失败：失败分别为`test/ui/source/book_source_page_moon_test.dart`中找不到预期的书源操作Tooltip，以及`test/ui/theme/optical_business_test.dart`在月隐山海内容订阅管理界面仍按旧布局查找`OpticalBusinessCard`的浅／深两项。它们属于工作树内其他待验UI候选，不涉及本批`RuleSubPage`或迁移文件；保留原候选，未扩展修复。
+- **未验证与风险**：真实Windows窗口／DPI／原生输入及用户最终视觉接受仍`UNVERIFIED`／`PENDING_USER`；真实用户数据库未读取或迁移。完整门禁有上述3项其他UI候选失败，不能称全量测试通过。日常BAT仍运行`1.0.158+254`；本轮不构建或覆盖日常Release、dist、BAT，也未操作真实数据。
+- **当前状态与下一步**：代码、持久更新时间及隔离迁移测试`PASS`；整体验收`PENDING_USER`，等待用户在Flutter Windows窗口中目检；可从`build/codex-liquid-study`运行`flutter run -d windows --no-pub`并进入“书源订阅”。工作树为`master / 34dd99c`，本次规范实际加载`AI-ENG-STD 2.6.0-rc.3`候选修订版（2026-11-30，`E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`），与项目声明一致。
+
+## 本批交付记录｜书源编辑页移除重复应用框架（2026-12-03，272追加候选，无版本号）
+
+- **问题与修改**：依据用户实窗截图，先前月隐山海编辑页重复绘制“Legado Windows 阅读器”品牌栏及整组主导航，表单内容又重复显示当前标签标题，造成嵌套工作区和两个页面标题区域竞争。现移除编辑页外层工作区边框、品牌栏、侧导航和面板内重复标签标题；“返回／添加书源或编辑书源／保存”合并为单一页面标题行，五标签直接置于其下，保留表单面板与控制器。编辑页不再暴露重复主导航回调；应用主框架导航与原主题页面均不变。
+- **范围与验证**：仅涉及`lib/ui/source/book_source_edit_page.dart`、`lib/ui/source/book_source_page.dart`、`lib/ui/theme/moon_theme.dart`、`lib/main.dart`、直接Widget测试和本日志；既有保存／必填校验、五标签及其他主题旧布局保留。`dart analyze --fatal-infos`对四份源码及该测试通过，`flutter test --no-pub --no-version-check test/ui/source/book_source_edit_page_moon_test.dart`三项通过（含640逻辑像素、150%文字缩放），`git diff --check`通过。
+- **验收状态与边界**：截图问题已按反馈在代码层修正，自动测试`PASS`；新源码尚未在Windows实窗目检，实际窗口标题、DPI及原生输入为`UNVERIFIED`，用户视觉验收`PENDING_USER`。未构建或覆盖Release／BAT／dist，未访问真实书源数据；不改版本号／`CHANGELOG.md`，未暂存、提交或推送。建议从`build/codex-liquid-study`运行`flutter run -d windows --no-pub`后进入“书源→添加书源”复核。
+
+## 本批交付记录｜书源编辑页月隐山海视觉实现（2026-12-02，272追加候选，无版本号）
+
+- 按用户已确认的单文件HTML实现月隐山海编辑工作区：顶部操作栏、响应式导航、五标签、银蓝玻璃面板及紧凑表单布局；其他主题保留旧编辑器。
+- 保存、校验、字段控制器、规则测试与导入逻辑沿用原实现；导航入口复用主应用回调。严格静态分析无问题，局部Widget文件3项通过，640px／150%文字缩放无溢出，`git diff --check`通过。
+- 不更新全局版本或`CHANGELOG.md`，按单页UI工作流沿用源码候选`1.1.13+272`。未运行Windows构建或真实窗口；原生DPI／输入及用户最终视觉验收仍待确认。未暂存、提交或推送。
+
+## 本批交付记录｜主题带入阅读背景与听书悬浮窗简报（2026-11-29，1.1.7+263，源码候选）
+
+- **完成内容**：显式从其他主题切入月隐山海时，将当前应用背景的同一图片身份写入全局阅读背景；内置主题图使用受控 asset 路径，自选图沿用文件路径。后续可在阅读设置独立调整图片、纸色、图片透明度和文字色，保留单书配置、正文夜间、排版、分页、正文手势和TTS。重复选择、重启、应用换图及应用明暗切换不会覆盖阅读自定义。
+- **可靠性处理**：主题选择与阅读配置写入共用有序队列；失败按键恢复原值，恢复失败会显式上报。背景异步加载按代次丢弃过期结果，替换和销毁释放图片；正文和设置缩略图同时支持 asset/file。内置图片加载阶段或失败时仅在透明纸色下使用深蓝托底，用户自选纸色保持自身颜色。
+- **视觉核对与边界**：最终阅读页与设置缩略图均确认使用同一张主题图，没有新增整页雾层或正文底板。独立视觉复核指出默认 `#333` 正文在亮月、云层、暗山和湖面间对比不稳定；本轮按用户要求保留原正文色，不自动改白字或增加衬底，该可读性问题交由用户验收。该结论不代替Windows实窗、真人阅读或用户风格接受。
+- **听书浮窗简报**：仅整理独立Windows桌面听书浮窗的真实功能、四种状态、七项操作、尺寸、透明度/字号/行距/主题/文字/字形/对齐/隐藏文字背景/重置等现有外观选项，以及穿透、置顶、关闭与退出边界；明确不混入书名栏、队列、定时关闭、锁定、全局热键、音量/倍速等不存在功能。本轮不修改浮窗UI，等待用户用生图模型提供效果图。
+- **验证与交付边界**：263专项回归65项通过；严格分析与原完整门禁在当前混合工作区完成并记录于`build/task-tmp/moon-reader-background-263-20261129/`。未构建/替换隔离260、日常254、BAT或dist，未操作真实数据；本地中文提交范围与保护指纹待收尾后核对，不fetch/push。
 
 **PENDING_USER｜透明玻璃与左栏透景已修正，待用户看图（2026-11-29，262）**
 
@@ -44,6 +385,16 @@
 - **Git／下一步**：仅本组代码/直接测试、两处261版本与本批文档投影作为中文本地恢复点；其他原有修改不纳入，不fetch/push。先由用户查看三态效果确认风格；确认前不推进其他UI，隔离运行260、日常254/BAT/dist继续保留。证据在build/task-tmp/moon-drawer-reference-261-20261129/。
 
 
+**HISTORICAL_WAITING_DESIGN｜260收尾与原261广泛候选（本组已按上条恢复，其他仍冻结）**
+
+- **最新用户决定 / 恢复条件**：用户明确要求“先把现有的UI确定好，没问题了，再去处理其他UI”，并指出当前设计与既定样式不匹配。后续由用户借助生图模型确定视觉，Agent先提供真实位置、现有功能、尺寸和可读性约束，再依据用户认可的设计实现。现停止261视觉调参、其他UI扩展、构建和提交，保留当前候选与证据；先确认阅读页左侧目录/书签/搜索这一组，待用户提供设计并确认后再恢复对应实现。自动化和独立静态样本通过不等于用户认可风格。
+- **中断收口 / 当前证据**：统计14项通过；控件专项首轮44通过/2夹具失败，修复重绘与主题动画等待后5项通过；搜索摘要Raw RichText补Moon应用既有font family/fallback后3项通过，未改正文阅读字体或旧主题路径。最终lib及4直接测试严格分析0问题（9.260秒）。最终8个代表静态样本经非实现者实际看图有限PASS，但用户视觉接受未通过；共14帧含6帧被替代/无效证据，上限20内。729输入/1字体/14图指纹见frozen-inputs-final.json。260旧运行两文件7,457,025B差分ZIP已在预备261构建前逐字节读回；261构建尚未开始。证据统一在build/task-tmp/moon-reader-261-20261129/；下一步先用主题文档中的功能简报获得用户设计，不自动补跑发布收尾或推进阅读设置/书源/订阅。
+
+- **Owner / Baseline / Authorization**：/root统一实施阅读器展示链路，独立Agent只读复核范围、回归和最终代表图。用户明确“可以开始下一阶段”；按既定主题顺序先补260未完成门禁/隔离Release，再启动下一批。沿用本树master/e34351e81c8152738db9f53ab5bcdbb08e1e1bbb，源码1.1.4+260、schema19，日常254和隔离259分别记录；258/259/260的用户验收及既有H不自动通过。外层待审v4、原254/治理/SDD/QuickJS的22项未提交工作和空索引保护，中文本地提交、用户手动推送，不fetch/push。
+- **Goal / Benefit / Scope**：260先补可追溯最终严格分析/完整门禁及既有隔离运行文件同步，让隔离入口确实展示已实现页面；随后以真实ReadingStatsPage为代表，复用既有Moon材质与局部文字承托，再适配ReaderDrawer目录/书签/搜索与实际正文工具控件。仅展示层及直接测试、版本、现有交接说明；统计Provider/DAO、章节/分页/正文阅读字体/正文纸色、选字、TTS播放及会话逻辑、持久配置/数据库均不变；TTS控制条仅展示配色，搜索摘要仅继承现有应用字体回退，不提前迁移阅读设置、书源/订阅，不加依赖或工作树，不更新日常254/BAT/dist及真实数据。
+- **Acceptance matrix**：①冻结260输入→严格分析/原完整门禁、隔离Release版本/文件一致→新鲜命令日志和哈希；②统计真实内存DAO数据、浅深/默认图/亮图/窄窗125%→数值/趋势/记录可读、无溢出，公共/隐私标签与管理确认保持→生产widget回归及真实字体渲染、非实现者看最终小样；③②无阻断后目录/书签/搜索及工具控件→选中/焦点可辨，定位/删除/搜索/返回/进度回调身份保持、旧主题与正文配置保持→直接专项和代表旧主题断言；④最终冻结本批→严格分析、原完整门禁及隔离Release检查通过→命令日志/指纹。A、N、H与用户接受分别记录，静态图不证明实窗输入；必要H未做则保持UNVERIFIED。
+- **260收尾结果**：原完整门禁156.686秒通过，隔离Release74.084秒通过，EXE内嵌1.1.4+260；34文件同哈希，仅EXE/app.so变化，旧259差分7,456,873B已ZIP逐字节读回后同步。707冻结输入中仅构建生成的windows/flutter/ephemeral/generated_config.cmake变化，706产品/测试/工具输入保持，见frozen-260.json与260-runtime-sync.json。沙箱首次Bash信号管道被拒、首次Flutter启动无输出已取消且运行产物未变，失败/中断保留原日志，权限重试成功；未启动GUI、未改隔离偏好或日常254。现推进261代表统计小样，统计实现与阅读器控件实现分离，阅读器由/root统一负责。
+- **Stop / Protection / Cost**：小样一轮实现加一轮缺陷修正；需要业务/数据库/正文引擎、新依赖或架构变更则停止该扩展。截图预算12帧、上限20，不创建新全量备份。规范已实际加载外层AI_ENGINEERING_STANDARD.md 2.5.0/稳定可用版/2026-11-28，SHA256 F50C9B4601B2A622B23B67B137481661B5B4BAA8AE8FE48CDBC1432D672F3D9C与声明一致。恢复ZIP9路径已逐字节读回，1041+710 tracked指纹、双套运行文件/隔离偏好及开工状态见build/task-tmp/moon-reader-261-20261129/opening.json。开工5,121,324,736B/0错误超过5GB；先按精确manifest核验清除已完成测试的两份219,675,728B可再生kernel，不清理历史证据/恢复包。调查/设计总时长未完整测量，命令阶段单独计时。
 
 **DONE_WAITING_USER｜月隐山海下一批：发现、分类浏览与详情视觉接入（2026-11-29，1.1.4+260）**
 
@@ -135,6 +486,37 @@
 - **H边界/执行改进**：4帧预算已用完，清晰整窗可见新顶栏且无旧系统caption；最大化/还原帧是过渡状态，鼠标关闭未退出，后用Alt+F4正常退出，不能记稳定显示/关闭点击通过。独占窗口103.203秒超过预告60秒，已即时交还，不能再以长时间占控替代自动化；本轮不再接管鼠标。隔离入口新增可选-DesktopCheck，40秒请求正常关闭，仍须核实进程退出。
 - **基线/保护/恢复**：沿用master/dec8622e和源码255，加载外层唯一规范2.2.0（2026-11-28，SHA256 E55C79BC1EFA97C89B5BB12EEF2CC709BD8620D8C639E53C717C3C1CAC662A52）。证据build/task-tmp/moon-window-nav-20261128/：11文件before.zip、runner/偏好小包和ignored原隔离app.so恢复包均已验回；开工511保护路径、705输入及两树HEAD/索引留存。20MB证据/4帧预算、无第三运行树，资源与最终指纹见verification.json；前序恢复链不清理。
 - **Git/下一步**：255完整UI闭包已保存为本地在途快照fbf5eff（36路径），共享文档仅提交UI投影，254、SDD、QuickJS及外层旧稿保留。此次审核职责补充采用4文件局部暂存，不fetch/push，不更新日常254/BAT/dist或真实数据。先修圆角窗体外轮廓和共享玻璃材质，统一顶部搜索，再补显示/鼠标验收；代表书架审核通过前不扩页。前批保护见moon-preview-backup-20261128/git-delivery.json；本轮before.zip已读回，证据目标≤1MB、截图0，空间开工4,975,659,280B/0读取错误，提交与保护结果见ui-visual-review-20261128/verification.json。
+
+**用户开发取舍与轻量SDD规范（2026-11-27，无版本号，仅文档，规则已写入，Git待交接）**
+
+- 目标/用户收益与取舍：将用户“先判断必要性，不因询问未完事项就连续开发”的要求固化，防止技术缺口自动变成功能任务。沿用现有规范和任务卡，不增加平行流程；明确需求自主推进，严重正确性风险按证据处理。
+- 基线/范围：仅`build/codex-liquid-study / master / dec8622e`；在上轮必要性文档基础上修改AGENTS、DEVELOPMENT_LOOP、NEXT_STAGE_PLAN和本日志；上轮QuickJS报告与原254的13项改动保持。不改产品/测试/版本/CHANGELOG/依赖或真实数据，不fetch/push，不开始新的产品任务。
+- 预期行为/边界：候选、已评估、近期已选、待收尾与完成分别记录；新任务先说明收益/证据/成本/取舍，再定可观察行为、范围与验收；小修复几句话即可。回答未完事项先给真实收尾和阻塞，再推荐少量有理由的工作；必要交付完成后停止扩展，阶段可结束。QuickJS等高成本候选继续暂缓，已做有效修复保留。
+- 验收/资源：核对四份既有指导文档的精确修改、UTF-8/引用/diff、395产品输入、原254非共享文件、511保护路径与根工作区；不跑Flutter/构建/GUI，截图0。证据`build/task-tmp/sdd-guidance-20261127/`预计≤2MB，保留至成功本地Git交接；开工4,921,707,776B/0读取错误，收尾重测。命令耗时留证，调查/编辑累计未知；独立只读审查补清无需逐级审批、严重风险、完整盘点及停止仍含必要收尾四项边界。
+- Git/下一步：上轮共享索引写入失败、两次自动审批超时未启动，本轮不改换等价命令重试；HEAD/空索引保持。已生成排除原254改动的五文档合并补丁，检查结果以本轮verification.json为准；原254仍待可信验证、运行保护与Git收尾，实书/外网源及长时阅读仍未验收。
+
+**下一阶段任务卡：QuickJS执行保护可行性（2026-11-27，无版本号，文档评估）**
+
+- 目标/收益：核实当前timeout与原生ABI，划清可中断边界、调用归属和错误传播，选定可验证的Windows实施路线；不将方案评估写成已具备脚本保护。
+- 基线/隔离：仅`build/codex-liquid-study / master / dec8622e`；开工13项254未提交改动及395输入已逐项留存。WORK_LOG和NEXT_STAGE_PLAN已有254内容，本轮只部分暂存新增评估段落；不fetch/push，远端继续用户手动。
+- 范围/禁止：新增评估Markdown、日志与计划中的评估段落；证据只在`build/task-tmp/quickjs-budget-20261127/`。不改产品/测试/依赖/版本/CHANGELOG，不替换DLL、不安装工具链、不编译或运行下载源码、不动真实数据/缓存/设置/BAT/dist，不新建分支/工作树/Bundle。
+- 真实入口/风险：普通规则、URL/header、动态发现、登录/bodyJs与共享库进入同步FFI；预算必须涵盖库初始化、结果转换、嵌套bridge、pending jobs和清理，超限不得被普通异常回退/HTTP重放吞掉。外部supervisor结束历史探针仅是历史失败证据。
+- 验收/停止：固定DLL哈希/导出、官方参考commit/许可、调用边界和方案取舍入报告；无法在现有工具链与许可范围内做窄原型时，明确停在构建前，列实施前提与可判定验收，不扩为引擎移植。文档编码/引用/diff、395输入与511保护/双库/32运行文件、空间和精确Git范围复核。
+- 资源/阶段：官方MIT参考15文件2,201,218B，只读核对后保留为下轮固定源码输入，预计总证据≤5MB，原始快照/清单保留到后续原型交付；截图预算0。参考落地后项目4,919,058,232B/0读取错误<5GB。调查/等待累计耗时未知，命令耗时与最终空间单独留证；254沙箱补测无结果中断后已恢复全部输入，两次提权自动审批超时且未启动，不再等价重试绕过。
+
+**254批任务卡：普通书源HTTP响应的GB18030四字节解码（2026-11-27，1.0.158+254）**
+
+- 目标/收益：普通书源搜索/发现及详情、目录、正文共用HTTP响应链声明`gb18030`时，当前两处解码器都退化为GBK，四字节字符丢失；通过真实loopback生产入口修复该明确反例。
+- 基线：唯一开发树`build/codex-liquid-study / master / dec8622`，版本`1.0.157+253`，开工clean，本地跟踪远端领先6提交；不fetch/push，沿既有安排中文本地提交、用户手动普通push。外层`feat/liquid-v4-waterline / 0e7f6a14`有用户未提交改动和未跟踪文件，本轮不在该工作树编辑；仅最终按显式清单同步已验证的日常Release文件。
+- 范围/禁止：仅`WebBook`及共享`AnalyzeUrl`普通HTTP**响应**解码中区分`gb18030`与GBK/GB2312，复用已有`Gb18030Decoder`；两条普通书源loopback链、共享AnalyzeUrl的订阅Provider消费回归、版本、CHANGELOG、工作日志和能力证据文档。AnalyzeUrl订阅消费者自然共享修复，但不改变其选项/规则；保持GBK/GB2312、UTF/Latin1及URL/请求头/body编码行为；不做POST请求体、QuickJS charset、媒体/RssService/WebView响应链、图片headers或全字符集标准修订扩围，不加依赖/分支/工作树/Bundle，不覆盖dist或用户数据。
+- 真实入口/验收：固定独立测试字节`95 32 82 36`→`𠀀`，HTTP头声明`charset=gb18030`，分别经`WebBook.exploreBooks`解析书名、`AnalyzeUrl.request`消费普通响应及`SubscriptionProvider`解析订阅页；输入含ASCII前后缀与传统GBK字符，确保恢复逻辑不吞相邻文本。253代码下同一最终夹具三条链红测均失败，再恢复最小helper接线验证。
+- 验收/停止：两个专项从同一字节夹具红转绿；版本测试、严格lib+改动测试分析、原完整pre-push门禁和版本能力清单结构检查完成；按实际构建差异审查后生成正常main Windows Release，仅对照白名单同步日常产物，核对原BAT、数据和工作区保护，中文本地提交后停止。不尝试推送；不将合成loopback当作外网/Android/真人验收。
+- 风险/资源：证据`build/task-tmp/http-gb18030-response-254-20261127/`，活动项目开工4,898,077,296B/0读取错误，5,000,000,000B硬上限；仅约101.9MB余量，任何空间治理须先逐路径新鲜核实、不得宽泛清理。任务证据目标≤3MB、差异运行备份目标≤25MB，截图0；阶段耗时从登记后记录。已有解码器按本地CP54936映射，不宣称Android/其它Windows或GB18030各修订版完整映射一致。
+- 阶段记录：调查已完成；最终三条链同夹具旧实现均失败，修复后三条请求/订阅回归及既有GBK/请求选项测试71项通过。lib/严格分析、版本测试、能力清单结构检查、完整门禁、Release、日常运行与Git保护阶段尚待执行，不预报结果。
+
+## 近期已完成批次记录（按需查阅）
+
+以下保留当时的实现、验证与保护结论；当前未完成事项以前段为准，不把历史“下一阶段”自动作为新任务授权。
 
 **253批任务卡：本地字数缓存身份（2026-11-27，1.0.157+253，源码、Release与运行核验完成，远端手动）**
 
@@ -581,6 +963,19 @@
 - 应用视觉复用 `AppVisualProfile`、`AppTheme`、`ReadConfigProvider` 的持久化与首帧预载；应用背景使用独立键与保存路径，不复用正文背景字段或重写阅读链路。共享静态材质与背景入口，正文不加实时模糊。
 - 整窗控件统一在Navigator外的MoonWindowChrome，MoonFrame仅侧栏/内容；旧主题保留系统caption。全屏状态以窗口事件和metrics实态查询共同维护，不改阅读F11/Esc或引入轮询；Menu按真实职责去重，不按名称相近合并订阅/RSS。
 - 原图保留在外层根目录；开发树的正式背景和设计参考分目录，参考图不进入运行包；同卷硬链接用于避免重复存储，修改素材时创建独立文件，不覆盖链接原图。接入已进入255，当前实现、资源注册和验收进度以 [实施记录](MOON_HIDDEN_SEA_THEME.md) 及前段任务卡为准，不再沿用“仅素材准备”的历史状态。
+
+### 开发安排以用户收益、问题证据和维护成本决定（2026-11-27）
+
+用户明确要求先判断必要性。已复现缺陷、测试数量和能力底表状态只构成技术依据，不能自动决定优先级；先区分基础正确性、按格式/书源触发的兼容、体验增强与工程研究。保留已有有效修复，不无依据撤回；新增高成本架构候选先比较最小方案、维护与回归成本。本次QuickJS完整worker从近期安排移出，报告只作条件方案记录。当前先收尾254，再验证常用阅读流程；没有值得继续的问题时可结束阶段。具体规则落在`docs/DEVELOPMENT_LOOP.md`，近期分组与顺序落在`docs/NEXT_STAGE_PLAN_2026-11-25.md`。
+
+后续采用轻量SDD并复用现有任务卡：必要性取舍 → 可观察行为/范围 → 验收条件 → 最小实现与验证 → 必要交付后停止扩展；文档按改动规模填写，不把阶段当逐级审批。候选、评估结论和历史“下一阶段”均不自动进入近期任务；回答未完事项先报告真实收尾/阻塞，再给至多3项有理由的默认建议，完整盘点另按用户要求展开并标状态。明确新需求可直接进入已选，可信严重数据/隐私/核心可用性风险无需等高频反馈才处理；只因没有高频证据也不能撤回有效修复。AGENTS入口提示与开发规范同步，避免更换模型后恢复无止境补清单。
+
+### QuickJS执行保护须先解决原生来源、非轮询内建与业务任务边界（2026-11-27）
+
+- 当前flutter_js 0.8.7 DLL没有interrupt/memory-limit导出；固定公开桥接源`jsNewRuntime`只接收channel，没有消费Dart第二个timeout参数。当前ABI不能靠外接FFI安装官方interrupt。历史18.42秒外部结束探针不重测、不冒充本轮成功。
+- 优先比较完整业务worker与合作式native budget：deadline可中断轮询到的JS字节码，却不能保证阻断宿主回调或2021-03-27未轮询的regexp执行。若目标是任意规则任务可有界终止，应以父进程监督完整业务worker为主候选；保留同步架构的native budget仅作明确范围的局部保护候选，不能叫完整硬中断。
+- flutter_js所指公开C++桥接仓库未找到明确许可证，不能直接当MIT fork/分发；官方MIT引擎固定源已小范围留存，但本机仅MSVC，直接构建存在GNU/平台适配缺口。本轮停在静态评估，不安装工具链、不移植引擎或替换日常DLL。后续须先拿到可复现且许可明确的Windows原生构建，或明确完整worker的session/IPC/状态提交设计。
+- 任一实施都要保留source/cacheKey/generation归属、嵌套最早截止时间、active runtime退栈后回收；超限需独立控制流贯穿AnalyzeRule、URL、发现与JsHttpScript，禁止普通fallback/重放。细节与停止条件见[执行保护评估](QUICKJS_EXECUTION_BUDGET_2026-11-27.md)。
 
 ### 本地字数采用编码、文件元数据与目录的共享身份（253）
 
@@ -1182,6 +1577,208 @@ void dispose() {
 
 ## 交付记录
 
+### 无版本递增 — 2026-12-04 — 月隐山海全局浮层与表面配色统一收口
+
+- 按用户本轮统一修复授权，根部Material表面／菜单／对话框／输入框改为MHS-GLASS-1，普通前景随现有场景，展开菜单独立白字；复用现有色彩适配，集中处理下拉收起／展开及原生菜单ListTile／勾选图标的继承冲突。逐页清理清单及旧记录状态见docs/MOON_HIDDEN_SEA_UI_FIXES_2026-12-03.md。
+- 本批33个产品文件、1个局部测试与3份文档；无业务／布局／版本／CHANGELOG增量。34文件严格静态分析退出0；Flutter局部测试在启动前自动权限审查超时而未运行。202份保护哈希一致；开工副本、逐文件差量、扫描和验证摘要位于build/task-tmp/moon-global-surfaces-20261204/。未执行全量、构建、无头截图或Git写操作。
+- 源码及静态分析PASS；实际渲染／覆盖区合成、Windows DPI与用户视觉接受UNVERIFIED，整体PENDING_USER。本批停在源码候选，等待用户本机局测与统一实窗巡检，不把历史测试结果或Alpha值当成验收。
+
+### 无版本递增 — 2026-12-04 — 书源管理分组／每页菜单局部配色修复
+
+- 两个菜单复用已确认紧凑银蓝半透明色，分组展开固定白字并以勾选区分当前项；每页菜单将展开白字和随背景适配的收起值分开。仅修改本页及其专用主题令牌，其他待修项保持，详情同步至UI待修记录。
+- 三文件严格分析无问题；同一个书源管理局部测试10项通过，最终证据见build/task-tmp/moon-source-dropdown-fix-20261204/。未跑全量、构建或截图测试，未改版本／CHANGELOG或运行包，未提交／推送；源码PASS，整体PENDING_USER，等待实窗目检。
+
+### 无版本递增 — 2026-12-04 — 精简按钮并将侧栏收展移到分界线中点
+
+- 移除顶栏品牌旁收起按钮与主菜单顶部整行，菜单从书源与规则开始。默认导航分界线中点放轻量左向收起触发器，收起后在左窗边整窗中点提供右向「展开」触发器；菜单仍点击外侧／Esc关闭。
+- 六文件严格分析无问题，同一主菜单局部测试12项通过，覆盖位置／缩放／点击与原书架搜索和菜单交互；证据见build/task-tmp/moon-sidebar-handle-20261204/。不改版本或运行包、不跑全量／截图测试，整体PENDING_USER，待用户实窗复验。
+
+### 无版本递增 — 2026-12-04 — 侧栏单右线、收展与居中搜索
+
+- 主菜单恢复透明贴边，和默认导航共用单右线；顶栏品牌旁增加侧栏收展按钮，菜单内有返回导航／收起入口。搜索按整窗居中并在窄窗缩宽。菜单限宽210–240、缩进8、隐私状态同行，保留原字号和右侧业务。
+- 七文件严格分析退出0，同一主菜单局部测试12项通过；最终日志、开工副本和保护指纹见build/task-tmp/moon-sidebar-final-20261204/。未改版本／CHANGELOG或运行产物，不跑全量／截图测试；整体PENDING_USER，待用户实窗复验。
+
+### 无版本递增 — 2026-12-04 — 月隐山海主菜单悬浮玻璃卡
+
+- 主菜单直接复用右下阅读统计／趋势的MoonGlassPanel：四周14留白、四角18圆角、环绕1细边、同款填充／高光边色／阴影；移除独立深蓝渐变和模糊，分组线淡至约8%白色。已认可的宽度、字号、项高、Row及右侧业务保留。
+- 3文件严格分析退出0，主菜单单文件9项通过，覆盖浅／深色材质一致性、留白几何及原交互和小窗滚动。9项保护哈希与开工一致；证据与副本见build/task-tmp/moon-menu-card-20261204/。本轮仅源码候选，整体PENDING_USER，由用户实窗目检，不改版本或运行产物。
+
+### 无版本递增 — 2026-12-04 — 月隐山海主菜单紧凑排版微调
+
+- 移除主菜单内部重复品牌区，宽度改为窗口20%并限制210–260逻辑像素；复用14／13号字和16／18图标，收紧项高与缩进，保留小窗大字滚动。玻璃与Row、右侧业务沿用前序版本。
+- 3文件严格分析无问题，原主菜单测试单文件7项通过；包含最小桌面内容高度内全部菜单可达、限宽／缩放与原交互回归。证据与开工副本见build/task-tmp/moon-menu-compact-20261204/，Windows实窗视觉PENDING_USER。
+
+### 无版本递增 — 2026-12-04 — 月隐山海主菜单并排布局与深海蓝玻璃修正
+
+- 主菜单从覆盖裁剪改为MoonFrame中的Row并排，右侧原书架、搜索、筛选、列表及统计保持；移除造成缺失的前景裁剪器，共用唯一窗口背景。侧栏专用材质按本轮授权设为35%–48%深蓝、sigma3局部模糊、20%白色细边和右圆角。
+- 五文件严格分析退出0，单文件6项测试通过，修前几何失败及修后结果见build/task-tmp/moon-shell-row-20261204/。原书架及摘要、公共背景、窗口栏、版本与CHANGELOG哈希保持。Windows视觉验收交用户目检，整体PENDING_USER，详情见「进行中」。
+
+### 无版本递增 — 2026-12-03 — 月隐山海应用设置首页源码实现
+
+- 按已确认 HTML 实现四组应用设置，保留共用侧栏与原有设置操作。受影响文件严格分析通过，单个 Widget 测试文件 8 项通过。日常启动器仍运行 1.0.158+254，开发树 1.1.13+273 的 Windows 实窗视觉等待验收，详见「进行中」。
+
+### 无版本号 — 2026-12-03 — 月隐山海 UI 待修记录与设置首页生图提示词
+
+- 收录用户实见的全部分组菜单、发现搜索栏、隐私模式弹窗、关于弹窗及进入 RSS 的深色闪屏，并合并前一轮配色排查项。复现入口、源码定位和验收条件见[月隐山海 UI 待修记录](MOON_HIDDEN_SEA_UI_FIXES_2026-12-03.md)。
+- 应用设置首页此前缺少专属设计，已按现有七个功能分组提供生图提示词，设计图待用户提供。交付范围为文档和提示词，RSS 闪屏根因与 Windows 实窗外观待核实。
+
+### 无版本递增 — 2026-12-03 — RSS 订阅文章列表月隐山海源码实现
+
+- 实现已确认的文章列表预览，接入实际订阅数据、分页、实时未读统计、标记和清空已读记录，并验证当前源与其他源的记录隔离。
+- 严格分析无问题，单文件 6 项组件测试通过。对应日志和恢复点见 `build/task-tmp/rss-article-list-20261203/`，Windows 实窗及视觉接受待验收。
+
+### 无版本递增 — 2026-12-02 — 内容订阅源管理页月隐山海源码实现
+
+- 用户确认本线程HTML后实施月隐山海管理页，保留完整源配置和原业务操作；使用共享背景上的MHS-GLASS-1玻璃、菜单/对话框前景排除与窄窗适配。其他主题延续旧结构，未改Provider、DAO、schema、全局版本或CHANGELOG。
+- 受影响产品文件与单个局部测试文件静态分析退出0、7项Widget测试通过；编码/diff/范围核对结果见`build/task-tmp/content-subscription-manager-20261202/validation-final.json`，详细验收与未验边界见前段同名`PENDING_USER`记录。
+- 未构建或运行Windows程序、未更新BAT目标/Release/dist；视觉证据与用户目检仍待完成。本轮改动未暂存、未提交、未推送。
+
+### 无版本号 — 2026-12-02 — 空间治理与 UI 工作流同步
+
+- **范围**：核对并明确两份开发循环文档的 2.0 GB 受控源码警戒线、`build/`／`.dart_tool/`／`backups/` 排除项和按需触发条件；同步两份检查脚本的默认值及自测。两份 `AGENTS.md` 的 UI 工作流统一为极速防拖慢版。
+- **验证**：实际读取权威 `AI_ENGINEERING_STANDARD.md`，版本 `2.6.0-rc.3`、候选修订版；`python scripts/check_project_space.py --self-test` 通过正反例和三个排除目录未遍历检查。该自测只使用小型临时夹具，没有扫描项目树。
+- **边界**：仅同步规范、脚本和本日志；未改业务源码、产品版本或 `CHANGELOG.md`，未运行 Flutter 构建／测试。
+
+### 2026-12-02（无版本号）：书源管理页网页效果图
+
+- 按用户指定原图和已确认MHS-GLASS-1材质，生成自包含预览`build/task-tmp/book-source-manager-preview-20261202/book-source-manager.html`；保留管理页信息层级，提供状态／背景切换与下层文字隔离对照。本地预览入口`http://127.0.0.1:41783/`。
+- 本地浏览器已实际渲染；脚本语法、六条样本、选中／展开／空态、背景切换、文字隔离A/B和无外部资源检查通过。当前停止于HTML设计审阅，等待用户确认后再开始正式UI实现；本阶段未改产品源码或版本。
+
+### 2026-12-02｜正文阅读设置「更多」（1.1.13+271，PENDING_USER）
+
+- 按已确认MHS-GLASS-1预览实现月隐山海“更多”标签，覆盖记住位置、全局配置、章节预加载、进度显示和翻页动画；其余主题继续走原设置页。真实配置选择决定单选项状态，保留原配置预览、关闭保存及全局设置行为。
+- 新增5项More Widget测试。More与现有Moon阅读设置回归共21项通过；`dart analyze --fatal-infos lib`和版本同步测试通过；全量`flutter test --no-pub`退出0，2789通过／22跳过（执行时尚未加入最后一条浅深前景用例，该新增用例随后随More测试通过）。四张Flutter生产组件截图已实际查看，覆盖1440/1280/960/640及100%/125%/150%文字。
+- 源码候选版本271，Windows Release、日常BAT、dist、实窗输入与用户最终视觉验收均未执行；工作区其他在途修改保留，未暂存／提交／推送。完整边界和截图路径见上方进行中记录。
+
+### 2026-12-02（无版本号）：正文阅读设置「更多」HTML预览阶段
+
+- 按现有更多页行为和用户原图生成MHS-GLASS-1交互预览；最终27项本地浏览器检查PASS、9张图已查看，670项具名输入及暂存保持。随后用户在原任务线程明确开始正式UI开发，该预览阶段停止状态已被后续源码实现覆盖。
+- 预览、失败留存、精确像素诊断、截图及本地入口统一在`build/task-tmp/reader-more-preview-20261202/`；源HTML验证仅表示浏览器阶段，不代替Flutter组件、Windows或用户验收，详见上方进行中记录。
+
+### 2026-12-01｜月隐山海正文阅读设置「主题」（1.1.13+269，PENDING_USER）
+
+- **目标与验收**：用户批准的布局／材质在生产Flutter图中实现PASS；真实六个主题预设、九种底色、图片与透明度、配置预览／保存、排版与更多标签、窄窗／键盘及旧主题回退PASS（自动化覆盖范围）；浅深正文与下层控件遮挡A/B、解除裁剪正例、共享背景位移、关闭恢复及ReadView状态/尺寸核对PASS；版本、严格分析、全量测试及Windows Release构建PASS；Windows实窗与原生输入UNVERIFIED，用户视觉接受PENDING_USER。
+- **实际完成／未完成**：实现Moon专用设置面板和主题页，保留原配置回调、分页和其他主题分支；生产Flutter测试图11张。Windows候选成功构建，未启动候选或日常BAT。
+- **修改范围**：`read_page.dart`与新part、局部布局／主题色／图标、版本/CHANGELOG、主题与阅读器测试及WORK_LOG；测试关闭阅读器后清理其临时进度防抖Timer。证据目录`build/task-tmp/reader-theme-269-20261201/`。
+- **证据与验证**：`dart analyze --fatal-infos lib`退出0、No issues found；`flutter test --no-pub`退出0，2782通过、22跳过；直接主题／阅读器／版本测试退出0。`flutter build windows --release --no-pub`退出0/185.6秒，EXE版本1.1.13+269，SHA-256 `25839CB97E974277419D87183D1CF7A67B3EF6C20BB6DE0865D416E4024D4E17`，app.so SHA-256 `1C9FED28B43DEE8244C39ECCC6836D13274DC308334E425968B78F4F4225AE2D`。严格日志、全量测试日志、Windows构建日志、最终渲染图及`validation-final.json`均在任务目录。非主要实现者只读复核未发现本范围阻断问题，未替代Windows或用户验收。
+- **未验证与风险**：Windows实窗、高DPI原生输入及用户目检未执行。Windows shared-preferences插件经系统Known Folder读取/写入用户级应用配置，仅改变工作目录不能隔离，因此没有启动候选触碰真实偏好；旧HTML的两项严格A/B仍保持历史UNVERIFIED，不由Flutter测试覆盖。长时间阅读/TTS实际观察不在本页行为修改范围内，亦未执行。
+- **当前状态与负责人**：整体PENDING_USER；/root。候选源码1.1.13+269、schema19；日常BAT目标仍为1.0.158+254（本轮只读确认SHA-256 `B3A08E699ADB110EEAC7080E97FE4E52F4B3A6C4A582F4CC57E39FCFE15A76A0`）；未暂存、提交或推送。其他既有未提交工作保持。
+- **下一步或停止条件**：由用户完成正式候选的Windows实窗／原生输入和视觉确认，或提供可验证的隔离Windows用户配置后再运行；确认前不更新日常BAT所指Release或dist，不把源码候选标为完整运行验收。
+- **规范版本与来源**：实际读取`E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版，2026-11-30；已读取项目主题索引、MHS-GLASS-1、AGENTS与DEVELOPMENT_LOOP。
+
+### 2026-12-01｜月隐山海正文阅读设置「主题」HTML预览（无版本号，PENDING_USER）
+
+- **目标与验收**：底部面板／真实选项／宽窄及文字缩放／输入与图片状态PASS（浏览器已覆盖范围）；防透字严格A/B中深色正文及下层工具栏UNVERIFIED，用户布局确认PENDING_USER。
+- **实际完成／未完成**：生成自包含reader-theme.html和7张最终浏览器图并实际看图；最终29检查27通过／2未全通过，原因与像素数见进行中，不称视觉全通过。Flutter／Windows未实施、未验证。
+- **修改范围**：build/task-tmp/reader-theme-preview-20261201/与本日志定向新增；正式产品及其他原有修改保持。
+- **证据与验证**：node build/task-tmp/reader-theme-preview-20261201/verify-preview.cjs退出1；preview-checks.json为最终结果。validation.json收录668冻结输入、最终HTML及7图哈希、验收映射与范围检查。环境为本机无界面Edge，不是生产Flutter或Windows实窗。
+- **未验证与风险**：两项像素A/B未达零差，不推定为浏览器噪声；独立复核、Flutter／Windows及用户视觉接受未完成。
+- **当前状态与负责人**：PENDING_USER；/root。候选产品仍1.1.12+268、schema19，无Git暂存／提交／推送。
+- **下一步或停止条件**：交付HTML及参数供用户查看后停止；正式编码前解释／消除两项差异并确认本页布局，不自动扩页。
+- **规范版本与来源**：已实际读取E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3候选修订版，与项目声明一致。
+
+
+### 2026-12-01｜月隐山海阅读统计页（1.1.12+268，PENDING_USER）
+
+- **目标与验收**：按用户批准HTML完成正式统计页；8指标/七日趋势/各书记录/原操作PASS，透景/防透字及响应式/键盘/旧主题PASS（Flutter覆盖范围），Windows/高DPI UNVERIFIED，用户视觉接受PENDING_USER。
+- **实际完成／未完成**：承接并收尾268实现，补图表坐标/极值轴宽、resize遮挡和返回Tooltip；完成23项专项、2条入口回归、严格分析与原完整门禁、18张最终组件图和独立有限PASS。没有构建Windows或更新日常程序。
+- **修改范围**：统计页及part、Moon局部材质可选参数/统计令牌、布局/图标、直接测试、两处版本、CHANGELOG及本日志；接续仅改本页part/直接测试/本日志，其他既有修改保留。
+- **证据与验证**：build/task-tmp/reading-stats-268-20261201/validation-final.json及render-final/；最终完整门禁退出0/115.219秒。前次失败及后续修复证据保留；完整门禁成功日志未提供测试总数，不作推断。
+- **未验证与风险**：未执行Windows实窗、真实输入、高DPI和用户正式实现目检；组件模拟与静态图不能替代。日常BAT目标只读核实仍1.0.158+254；无运行数据逐字节保持的扩大声明。
+- **当前状态与负责人**：PENDING_USER，/root；源码与自动验证完成，运行及用户验收分列；未暂存/提交/推送。
+- **下一步或停止条件**：等待正式Flutter效果确认及后续Windows验收安排，停止扩页/调参/运行产物替换；详细验收映射见本日志首个进行中条目。
+- **规范版本与来源**：实际加载E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3候选版/2026-11-30，版本与入口一致。
+
+### 2026-12-01｜月隐山海视觉规范与主题隔离入口（无版本号，DONE）
+
+- **目标与验收**：用户确认修正版玻璃效果后，要求固定本主题风格并减少后续UI返工。主题隔离、参数／状态、透景且不透字、参考图留存、入口可发现性与旧页分批清单均PASS（文档）；正式Flutter／Windows材质迁移未实施，仍UNVERIFIED。
+- **实际完成／未完成**：新增 `docs/themes/README.md` 与 `MOON_HIDDEN_SEA.md`，记录MHS-GLASS-1、语义色值、浅深背景、叠层裁剪、组件几何边界、原生浮窗区别、反例与验收。已确认267／266／265共用实底的具体位置，其他页面标为待核对；没有用文档交付冒充产品修复。用户本次设计认可已回写，不再等待同一材质确认。
+- **修改范围**：当前树4份既有Markdown增量、2份新规范、2张既有截图原字节留存；外层仅AGENTS与DEVELOPMENT_LOOP薄路由增量。共8份Markdown、2张PNG；保留各树原有其他配置与未提交内容，18项具名冻结输入及6项原始参考哈希保持。原267功能测试和被否定材质的历史记录不删除。
+- **证据与验证**：`python -X utf8 build/task-tmp/theme-style-contract-20261201/verify-docs.py` 退出0，68项检查／38条新增或修改链接与锚点通过；检查包含批准HTML参数、参考哈希、旧文本改动白名单、UTF-8与新文档空白。两树定向 `git diff --check` 均退出0；Git对两份既有混合行尾文件提示CRLF→LF，无格式错误。最终明细见同目录 `validation.json`，开工6份原字节备份见 `opening.json`；检查只针对列明文件，无工作区遍历。两张原图证的合计大小为2,004,619B，未新生成截图。
+- **未验证与风险**：本轮不做全项目UI审计，也不运行产品测试／构建／真实窗口／音频。开发树当前源码仍1.1.11+267／schema19且相关表面仍实底；两张留存图为已确认HTML样本，不是Flutter／Windows证据。外层尚未归并规范正文，入口显式指向开发树；移动工作树时需随正常归并调整路由，不另维护分叉规范。
+- **当前状态与负责人**：文档任务DONE，/root；用户确认的预览材质PASS，后续源码与实窗新材质UNVERIFIED。未暂存／提交／推送，未触碰真实数据或日常运行入口。
+- **下一步或停止条件**：后续新增／实质改版从主题索引读取适用规范；按已确认材质做本组件HTML，确认布局后实施与局部验证。旧页建议依次朗读设置→页内朗读条→阅读工具栏／菜单，再逐页核对共用Moon材质，清单不作为本轮批量改码授权；本轮文档交付后停止。
+- **规范版本与来源**：实际复核 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，2.6.0-rc.3候选修订版／2026-11-30，SHA256 `2B49D6771DEA6568BE7AE686EDFB0600CC4370B3E2FBFFE2A73BED588A542B31`；遵循§6.5／§6.7与§12.4–12.9，未改通用规范。纯文档不增产品版本、不写CHANGELOG、不运行Flutter门禁。
+
+### 2026-12-01｜267材质反馈核对与玻璃修正版预览（无版本号，PENDING_USER）
+
+- **目标与验收**：纠正整板实底偏离原图及主题基线的问题；旧267材质验收BLOCKED。新HTML的实际透景／防透字／交互与有界布局检查PASS（浏览器样本），材质设计符合性PENDING_USER，正式Flutter及Windows新材质UNVERIFIED。
+- **实际完成／未完成**：完成原图、262结论、旧HTML、ReaderChromeColors和测试断言的直接对照；根因是防透字策略过度推广、错误预览基线被逐层复用及缺少对原图的材质验收。交付一个含原设计与旧实底对照的玻璃HTML，正式源码未改。
+- **修改范围**：仅本日志、原267验收清单的用户否定反馈限定与 `build/task-tmp/reader-tts-glass-review-20261201/` 内任务预览／脚本／备份／证据。17项具名正式输入哈希不变；保留既有修改，版本仍1.1.11+267，不改AGENTS或通用规范。
+- **证据与验证**：`node build/task-tmp/reader-tts-glass-review-20261201/verify-preview.cjs` 退出0，21项检查／6张最终截图；`git diff --check -- docs/WORK_LOG.md` 退出0。原设计、预览与源文件哈希及像素反例检查见本任务validation.json；两轮早期诊断日志保留。未运行产品测试、构建或运行包。
+- **未验证与风险**：新图只证明HTML浏览器样本；真实背景适配、原生输入、Flutter中心孔裁剪及Windows实窗尚未实现／验证。主题玻璃不能只靠透明度数值验收，最终光感仍需直接对原图看图确认。265／266同源材质风险仅登记，不擅自扩改。
+- **当前状态与负责人**：PENDING_USER；/root。历史267的功能自动测试仍有效于其原源码快照，但材质符合性结论已撤销，不能用通过数继续推广实底。
+- **下一步或停止条件**：先确认同一HTML中的玻璃材质与背景连续性，再实施正式弹层；未确认前停止业务代码修改。原图已提供，不再要求用户重复提供；不得以用户曾确认旧网页为继续实底的依据。
+- **规范版本与来源**：已实际复核外部唯一权威 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md` 2.6.0-rc.3候选版／2026-11-30，按项目预览流程与§6.5／§6.7记录。未做空间遍历／扫描、清理、真实数据／音频或Git提交／推送。
+
+### 2026-12-01｜1.1.11+267 朗读设置弹层（源码，PENDING_USER）
+
+- **目标与验收**：已批准HTML的尺寸／材质、三项调节、语音／在线菜单、窄窗缩放、键盘及旧主题回归PASS（源码／自动化样本）；Windows实际窗口及真实出声UNVERIFIED，用户独立视觉复核PENDING_USER。
+- **实际完成／未完成**：Moon设置已从原底部弹层接到居中面板，保留现有参数／选择／未配置提示；没有新增引擎管理、试听、保存或重置功能。Windows运行包未构建或更新。
+- **修改范围**：11条白名单路径；新增弹层与9项直接测试，必要集中参数／颜色／图标、入口、版本和日志。原设置类／Moon控制条逐字保持，9份备份完整、37项冻结哈希不变；工作树既有修改保留。
+- **证据与验证**：最终严格分析退出0／无问题；`flutter test --no-pub --concurrency=1 --reporter expanded --dart-define=MOON_TTS_SETTINGS_EVIDENCE=build/task-tmp/reader-tts-settings-267-20261201/screens test/ui/reader/tts_settings_dialog_moon_test.dart test/ui/reader/tts_control_bar_moon_test.dart test/config/app_version_test.dart` 退出0／19通过；`flutter test --no-pub --reporter expanded` 退出0／2759通过、22跳过。11张实际Flutter生产组件PNG已自查，最终源文件哈希、命令与逐项结论见 `build/task-tmp/reader-tts-settings-267-20261201/validation.json`；`git diff --check -- <11条路径>` 退出0。
+- **未验证与风险**：生产组件测试渲染和模拟交互不等于Windows实窗、真实语音枚举／输出、高DPI或30分钟实书听书验收；未做独立视觉审核，交由用户人工复核。旧日常EXE不能显示本轮267界面；未扫描／清理空间，未触碰真实用户数据或运行包。
+- **当前状态与负责人**：PENDING_USER；/root，源码／自动验证已完成，Windows与人工验收待完成。未暂存／提交／推送。
+- **下一步或停止条件**：先核对本轮Flutter图证；后续在允许Windows构建的阶段生成独立候选，再验收实窗和真实听书。不继续改其他页面，不以旧EXE或已批准HTML替代267运行验收。
+- **规范版本与来源**：实际加载 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，2.6.0-rc.3候选修订版／2026-11-30，SHA256 `2B49D6771DEA6568BE7AE686EDFB0600CC4370B3E2FBFFE2A73BED588A542B31`；遵循本树AGENTS与开发循环及§6.5／§6.7。
+
+### 2026-12-01｜朗读设置弹层 HTML 预览（无版本号，PENDING_USER）
+
+- **目标与验收**：参考图布局与原有功能、深浅背景防透字、1440／1280／960及640文字缩放／键盘检查PASS（浏览器预览样本）；用户设计确认PENDING_USER；正式Flutter与Windows效果UNVERIFIED。
+- **实际完成／未完成**：交付一个可离线浏览、切换关键状态的自包含HTML；尚未实施正式弹层代码。现有控制条的批准范围不外推，用户确认本HTML后再实施。
+- **修改范围**：仅 `build/task-tmp/reader-tts-settings-preview-20261201/` 内预览、脚本、证据、日志备份和本日志新增；46项定向冻结输入哈希不变，既有未提交修改保留，源码仍1.1.10+266。
+- **证据与验证**：`node build/task-tmp/reader-tts-settings-preview-20261201/verify-preview.cjs` 最终退出0／32项检查，最新执行日志 `browser-menu-diagnostic.log`；四张最终状态图已自查，`git diff --check -- docs/WORK_LOG.md` 退出0。完整参数、输入哈希与验收逐项映射在本任务 `validation.json`。初次沙箱启动EPERM后经审批使用临时无头Edge；内嵌图超过CSS变量容量后改直接背景属性，菜单诊断的0.172px边界舍入在1px检查容差内，实际三项完整可见。
+- **未验证与风险**：HTML不证明Flutter／Windows窗口、真实语音枚举或引擎效果；未运行产品、音频或个人数据。正式实现与用户独立视觉复核待后续授权／确认。
+- **当前状态与负责人**：PENDING_USER；/root。保留现有265／266运行包未更新、实窗未验收状态。
+- **下一步或停止条件**：在用户浏览器确认本HTML前停止正式代码修改；可在同一HTML上接收明确微调，不自动扩展其他页面。
+- **规范版本与来源**：已实际加载外部唯一权威 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，2.6.0-rc.3候选修订版／2026-11-30，与项目入口一致；依本项目Step 2仅交付预览路径与核心参数。
+
+### 2026-12-01｜1.1.10+266 页内朗读控制条（源码，PENDING_USER）
+
+- 按用户已确认的 `reader-tts.html` 实现Moon控制条两行布局、只读句数进度、不透明蓝色渐变及六项既有操作，适配1440／1280／960和640px125%。保留旧主题、原设置弹层及所有TTS业务回调；未改Provider、正文、分页、手势或原生浮窗。
+- lib与直接测试严格分析退出0；控制条9项专项及真实ReadPage聚焦测试通过；最终 `flutter test --no-pub --reporter expanded` 为2750通过／22跳过，退出0。8张相关Flutter生产组件／ReadPage测试引擎图已自查，证据、范围保护与诊断说明见 `build/task-tmp/reader-tts-266-20261201/validation.json`。
+- 源码实现完成；Windows构建／日常包、原生输入、高DPI实窗、实书长时听书及用户目检未验收，保持PENDING_USER。保留既有未提交修改，未暂存／提交／推送，未扫描／清理空间。实际规范：外部唯一权威 `AI_ENGINEERING_STANDARD.md` 2.6.0-rc.3候选版。
+
+### 2026-12-01｜阅读页内朗读控制条 HTML 预览（无版本号，PENDING_USER）
+
+- 已读取对应设计图与现有 `TtsControlBar` 能力，制作两行、六操作的受限单文件HTML；采用上一组已确认的蓝色不透明底／白字／细边，进度仍为只读。包含播放／暂停／合成中／停止空态／悬停、密集文字背景与阅读菜单共显核对，不改朗读设置弹层或独立原生浮窗。
+- 隔离Edge 26项检查通过，4张关键图已自查；9项产品输入哈希不变。HTML、结果与截图均在 `build/task-tmp/reader-tts-preview-20261201/`。业务源码及版本未变，未构建／全量测试／容量扫描，等待本组HTML确认后才编码；实际产品验收未执行。范围、保护和规范来源见上方唯一进行中记录。
+
+### 2026-12-01｜1.1.9+265 阅读页工具栏与侧边入口（源码，PENDING_USER）
+
+- 用户批准HTML后完成Moon顶栏、底部进度／章节／操作行、左侧目录入口与更多菜单；浮窗开关移入更多，书签列表复用现有Tab，正文／分页／手势／TTS逻辑及其他主题不作本轮改造。
+- 严格分析 `lib` 与两份直接测试无问题；15项专项、版本一致性及Flutter实际字体渲染通过；最终完整测试与哈希清单见 `build/task-tmp/reader-toolbar-265-20261201/validation.json`。已自查批准尺寸、密集文字防透字、640px／125%缩放、菜单18px和Moon控制条无重叠；这些是测试引擎证据，不是Windows实窗验收。
+- 本轮没有Windows构建／BAT启动／Release或dist更新，未提交或推送；现有EXE仍不是265。真实输入、高DPI、实书长期使用与用户独立看图继续待验收；范围、保护快照和停止条件见上方唯一进行中记录。源码实现停止扩展，后续先补可运行候选与实窗证据。
+
+### 无版本号 — 2026-12-01 — 阅读页工具栏与侧边入口 HTML 候选（PENDING_USER）
+
+- **实际完成／范围**：依据用户专用设计图制作一个自包含 HTML 预览，含朗读中／未朗读、悬停、更多、目录与空态，以及浅色密集文字／深色密集文字／纯色背景切换；资源内嵌，无网络或业务调用。预览与证据位于 `build/task-tmp/reader-toolbar-preview-20261201/`，约 12 MB HTML 加四张截图等任务证据；保留到用户确认且正式实现证据替代后再按清单处理。
+- **验证／保护**：`node build/task-tmp/reader-toolbar-preview-20261201/verify-preview.cjs` 退出 0，16 项检查通过；实际查看默认、更多及深浅密集文字截图。三个视口无控件越界／重叠；开工记录的阅读入口、目录、主题、常量、版本和 AGENTS 共 7 个输入逐 SHA-256 核对未变。受限环境无缓存 Chromium且直接启动 Edge 被拒后，经审批使用隔离无头 Edge 完成检查并关闭；未使用真实浏览器配置或启动阅读器。
+- **状态／收口**：仅临时预览、局部验证脚本／JSON／截图和本日志新增；不改业务源码、版本、CHANGELOG、日常 BAT、原生浮窗或正式产物，不构建、不做容量扫描、不提交／推送。预览为候选，原图正文仅作静态上下文，悬浮窗入口位置调整尚未获批；整体 PENDING_USER，停止在 HTML 确认点。实际加载规范来源 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，版本 `2.6.0-rc.3`、候选修订版，按 §6.7／§6.5 区分预览证据与正式 UI 验收。
+
+
+### 无版本号 — 2026-11-30 — UI 默认先预览后编码工作流（文档）
+
+- **实际完成／范围**：两工作树的 `AGENTS.md` 分别新增《UI 开发默认工作流（先预览后编码）》；仅对新页面或实质性视觉／布局改版要求先询问缺失设计依据、受限单文件 HTML 预览并暂停，用户确认后再按参数编码和局部验证。局部小修豁免；明确防透字状态测试及 §6.7／§6.5 视觉证据与汇报要求。
+- **保护与验证**：两份 `AGENTS.md` 的 `git diff --check -- AGENTS.md` 均退出 0；逐字节回读并验证移除本轮插入段后与修改前完全一致，保留两树不同的原文和既有未提交修改。实际读取权威 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，版本 `2.6.0-rc.3`、状态“候选修订版（需真实任务试点）”，与入口一致。
+- **边界与收口**：仅修改两树入口与本交付记录；不改业务源码、产品版本或 `CHANGELOG.md`，不运行产品测试、构建或空间扫描，不暂存／提交／推送。文档规则已落地，后续真实 UI 任务的执行效果尚未验证。
+
+
+### 无版本号 — 2026-11-30 — Herdr IPC窄修复主控收口（REVIEW_COMPLETE，整体BLOCKED）
+
+- **目标与验收**：根因A PASS；候选修复与编译／对应自测／原smoke闭环B BLOCKED；最终管道安全C UNVERIFIED；范围／残留／真实数据保护D UNVERIFIED，其中范围保护及最终进程快照PASS。
+- **实际完成／未完成**：唯一施工 `w1:p3` 已WORKER_BLOCKED后，才创建全新只读验收 `w1:p4`；验收19:45 REVIEW_COMPLETE并停止。根因是restricting-SID第二次访问检查缺少匹配授权主体；已形成并局部编译单cpp候选。修后直接自测、原smoke及最终安全验证未完成，不能称修复DONE。
+- **修改范围**：施工仅 `native/overlay_poc/ipc_pipe.cpp` 本轮+47/-15；主控仅本日志与任务证据，不改业务源码。原有未提交内容保留，头文件、main、原测试脚本未改；不提交／推送、不改版本或正式产物。
+- **证据与验证**：开发树master/34dd99c；当前cpp AE4781CA…、Debug EXE 516908E8…。`cmake --build build/windows/x64 --config Debug --target legado_overlay_poc --parallel 1` 退出0、3.4172769秒；`git diff --check`原记录退出0。restricted_runner唯一修正重试子pwsh在原脚本入口前以0xC0000142退出，不算产品红／绿测。验收摘录、worker/risk brief与原始记录见 `build/task-tmp/herdr-ipc-access-20261130/`；主控19:55:32提升权限进程枚举退出0且无残留，见controller-final-check.json。
+- **未验证与风险**：最终实际DACL、普通／受限令牌正负向及远程拒绝效果未验。两次未隔离真实ini/log写入缺修前基线，不能准确恢复；主控又发现19:51 PID48916启动退出及真实文件更新，发起者／被测输入／测试结果不明，不纳入验收。仅保留候选，无WD兜底；background既有退出6不在本轮。
+- **当前状态与负责人**：整体BLOCKED；主控调度／独立验收／文档收口已完成。施工ipc-fix-1130与验收ipc-review-1130均idle；未新开窗格或追加任务，后续由主控协调。
+- **下一步或停止条件**：按§6.4保持停止，不重试失败辅助器。下一轮须先证明可靠隔离与合法有效验证上下文，再有界补运行及最终安全证据；缺失基线的真实设置风险继续披露，不猜测恢复。
+- **规范版本与来源**：实际加载外部唯一权威 `E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，2.6.0-rc.3，候选修订版，更新2026-11-30，SHA256 `2B49D6771DEA6568BE7AE686EDFB0600CC4370B3E2FBFFE2A73BED588A542B31`；遵循AGENTS、DEVELOPMENT_LOOP与Herdr skill。收口仅文档与只读检查，无产品版本号。
+
+### 无版本号 — 2026-11-29 — UI先确认设计再实施（当前候选等待设计）
+
+用户明确现有UI风格与预期不匹配，改为先确认当前页面、由用户借助生图模型设计，Agent提供真实位置和功能后按认可图实现。已冻结261候选并停止扩页、构建与提交；仅补当前状态与目录/书签/搜索功能简报，不增产品版本、不生成新设计或修改产品代码。已有测试、备份和未提交工作保留；静态可读性PASS不代表用户视觉接受。已提交260、隔离260、日常254分别记录，后续等设计确认再恢复对应实现。
+
 ### 1.1.4+259 — 2026-11-29 — 窄窗背景构图与如实预览（隔离候选，PENDING_USER）
 
 - **完成与效果 / 范围**：主要背景预览改用包含caption的整窗比例，并约束高度；显示方式说明留边、等比裁切和拉伸的差别。内置山水cover略偏右取景，640×1000保留月亮/楼阁；自选图与contain/fill仍居中，侧栏材质、明暗、正文配置及业务不变。仅2产品文件、2测试、2版本文件和3份既有文档；修复既有显示缺口，按PATCH/build至1.1.4+259。
@@ -1214,6 +1811,12 @@ void dispose() {
 - **保护与交付**：加载外层唯一规范2.5.0，指纹见开工记录；21文件ZIP及旧隔离EXE/app.so恢复包已读回，未做实际恢复演练。按20路径白名单、共享日志/CHANGELOG最小投影中文本地提交，保留原254/治理/SDD/QuickJS，外层HEAD/索引及已列保护路径核对，不fetch/push，不改日常254/BAT/dist。实际提交/空间/指纹见`build/task-tmp/moon-glass-shell-20261128/git-delivery.json`及`verification.json`。
 - **未完成与下一步**：本轮H退出核对74.445秒超过预告60秒，已确认进程退出并即时交还，不再桌面重试；累计生成15帧、本地PNG10张，调查总耗时未知，命令分阶段留证。主负责人/root在master停于PENDING_USER：用户通过既有隔离入口确认外观、顶栏空白拖动及鼠标关闭，再决定必要定点修正或下一批UI；不自动扩发现/分类/详情。避免了第三运行树、实时模糊与重复视觉矩阵；下一次先核对全部可见标题空白命中，避免再次漏区。
 
+### 无版本号 — 2026-11-29 — 通用规范进度控制候选修订
+
+- **复盘结论**：2.5.0 已有任务契约、范围边界、UI审核和主负责人收口要求，但没有整体工期、固定检查点和长命令预算到期动作。264的历史墙钟约1小时59分45秒，包含等待与中断；Debug原生目标、Dart偏好11项和无界面原生动作自测有通过记录，两次Flutter集成测试失败、管道冒烟命令失败、无最终UI截图。“拒绝访问”仅见会话摘要，任务目录未存原始输出。详细证据边界见本日志264的BLOCKED补记，不能据代码差异判完成。
+- **规则调整**：外层根规范候选 `2.6.0-rc.1` 补充开工估时、检查点、长命令预算到期停止及有限重试，清除重复字段并区分任务／验收状态；已有规则覆盖的失败先修执行和项目承接，不复制同义条文。2026-11-30用户再次暂停本轮复盘后，主负责人承认自身同样未落实估时／检查／及时回复；两树流程已按用户明确要求每项任务公开估时和检查时间，到点报告产出、阻塞、已耗时与剩余估时。没有证据把本次效率问题归因于压缩或模型变化。
+- **验证与边界**：七份文档严格UTF-8解码、无替换字符、代码块配对，两树版本／指纹及定向 `git diff --check` 已检查。候选正文 SHA-256为 `140BE022DBB4EA5329BB68CA7B5BF4C1F5FD0E56BD4120AB95F377A1FA0E549E`，仍待真实任务试点；264保持BLOCKED。本轮未继续产品实现、测试、构建、暂存、提交或推送。
+
 ### 2026-11-28 — 通用规范界面与体验职责增补（无产品版本号）
 
 - **Status / owner / baseline**：`DONE`，主负责人`/root`；本条为本轮唯一权威状态。开工外层`feat/liquid-v4-waterline / 0e7f6a14`、开发树`master / 68f8289`；规范正文与根树采用投影已本地提交`05b5c1a`，本树采用投影及保护终检结果见verification.json。
@@ -1232,6 +1835,64 @@ void dispose() {
 ### 1.1.0+255 — 2026-11-28 — 隔离查看入口与UI在途Git备份（非验收发布）
 
 补充现有无参数PowerShell 7隔离启动方式，不新增启动器、不启动软件或接管桌面。重看原图确认应为圆角矩形窗体，窗外展示背景不属于软件；目前内部圆角/外围矩形仍有偏差，优先修正后再进入其他页面。上一轮ZIP保护不能代替Git提交；本轮按36路径完整UI闭包做本地在途快照，排除254HTTP、SDD/治理与QuickJS，并仅暂存共享文档UI投影，不push。源码及隔离运行产物未变，沿用先前实际工作区的冻结验证；不称本快照已单独重新跑完整测试或完成视觉验收。具体提交结果和保护证据见build/task-tmp/moon-preview-backup-20261128/git-delivery.json。
+
+### 1.1.0+255 — 2026-11-28 — 整窗外壳与菜单去重（源码/原生通过，H与Git待收尾）
+
+统一跨路由品牌、窗口控制和全屏/焦点状态；Moon菜单6删10留，旧主题入口保留。产品/交互与窗口/质量只读审查形成实际取舍，原生漏全屏通知经红转绿回归修复；窗口专项10项、严格分析、最终原全量门禁、隔离Release及6项Windows状态检查通过，顶栏回调正常关闭且无进程残留。鼠标关闭/稳定显示与顶部搜索布局仍待收尾，桌面曾超时已记录并立即交还；恢复、保护、资源与下一步见前段统一任务卡和本轮verification.json。同一未交付255不增256，未提交/推送或更新日常254/正式dist。
+
+### 1.1.0+255 — 2026-11-28 — 第一批UI可读性与交互回归收尾（源码/隔离验证通过，交互与Git待完成）
+
+本批修正亮色背景下书架/书卡/导航/设置文字承托和选中叠色，沿用先前外观保存失败重试与空书架引导；未扩阅读业务或第二批页面。46项专项、改动测试与lib严格分析、原完整门禁、53.425秒隔离构建、34文件同步及新进程保存/恢复均通过。Windows桌面点击因工具激活失败未完成；独占进程已结束、沙箱库正常、控制权已即时交还，157.178秒窗口存活超出60秒预算。保护、恢复、Git、资源与下一步统一见前段任务卡及`build/task-tmp/moon-ui-final-20261128/verification.json`；未暂存、提交、推送或更新日常254/正式dist，不把本条称为整批交付完成。
+
+### 2026-11-28 — 采用角色范围核对增补 2.2.0（无产品版本号）
+
+按本轮用户要求采用外层规范 §1.4 的共同任务边界、实施／评审／验证必要性核对，以及发现与承诺分开的增补；本树只同步入口版本／正文指纹及交接记录。版本依据与范围统一见 [外层本轮记录](../../../docs/WORK_LOG.md) 和 [核对结果](../../task-tmp/standard-scope-20261128/verification.json)，不重复规范正文。前次 UI 验收扩围仍属执行问题，不能用修订规范替代纠正；255 当前范围和未完验证以本树进行中任务卡最后的用户纠正为准，必要回归及原门禁保留。后续回到 UI 第一批收尾，未启动新产品工作、测试、构建、桌面操作或 Git 写入。
+
+### 2026-11-28 — 规范编号更正为 2.1.0（无产品版本号）
+
+按用户对升级级别的质疑，更正本机采用版本为 `2.1.0`，同步入口指纹；3.0.0 曾采用的事实与原文恢复证据保留，附录 E 明确撤回，不能将本次写成正常向上升级或声称外部已同步。判断、范围与保护结果统一见 [外层本轮记录](../../../docs/WORK_LOG.md) 及 [核对结果](../../task-tmp/standard-version-policy-20261128/verification.json)。职责闭环和桌面控制正文、产品状态及原未完验收保持；未运行产品测试、构建、桌面操作或执行 Git 写入。
+
+### 2026-11-28 — 采用通用规范 3.0.0（无产品版本号）
+
+按用户授权采用外层通用规范新增的职责闭环与必要桌面控制要求；本树只同步 `AGENTS.md` 版本／正文指纹及本记录，不复制规范正文。范围、版本依据与恢复检查统一见 [外层本轮记录](../../../docs/WORK_LOG.md) 和 [核对结果](../../task-tmp/standard-roles-desktop-20261128/verification.json)。既有必要手动／真实运行验收保留；未改产品或原在途任务状态，未执行 Flutter、构建、桌面操作、暂存、提交或推送。
+
+### 2026-11-28 — 桌面控制提示与交还约定（无版本号）
+
+按用户反馈在两树开发流程补充开始预告、输入争用和停止信号处理、主动关闭本轮测试软件、结束控制后即时交还，再整理报告。隔离窗口已由用户关闭，当前只读核查未见阅读器进程。本轮只改两树流程与日志，不启动桌面控制，不改产品/通用规范/版本，不暂存、提交或推送。恢复与文档检查证据见共享根 `build/task-tmp/desktop-handoff-20261128/`。
+
+### 无版本号 — 2026-11-28 — 项目文档生命周期治理（文档已更新，未提交/推送）
+
+- 本轮采用通用规范2.0.0，同源指纹见本树AGENTS；两树范围与治理结论统一见 [外层日志本轮记录](../../../docs/WORK_LOG.md)。本树只修入口/README/地图/版本流程/开发循环和本日志，并为5份旧EPUB/Liquid报告补历史状态与后继链接。
+- 当前基线改为区分253提交、255源码和最近记录的254运行；两份月隐任务卡合一，255启动阻塞及未完验收保持；月隐长期决策不再写“仅素材准备”。SDD、QuickJS和254在途内容按原范围保留，未顺带实施。
+- 文档编码、引用、diff与两树HEAD/暂存索引/170保护文件核对通过；规范正文、产品/版本/CHANGELOG、工具配置、原图与用户资料未改。空间终检、增量补丁和恢复快照位置见 [本轮共享核对结果](../../task-tmp/doc-governance-20261128/verification.json)。不跑Flutter/构建/GUI；未暂存、提交或推送，产品收尾按前段任务卡执行。
+
+### 无版本号 — 月隐山海素材盘点与目录准备（2026-11-27，阶段1完成，后续执行阻塞，Git未提交）
+
+- 完成根目录全部3张PNG实看与映射：背景2048×1152/16:9，书架与阅读设置各1254×1254/1:1；记录缺少其他专页图，以及书城/笔记/订阅命名与真实功能差异。报告`docs/MOON_HIDDEN_SEA_THEME.md`；3图原样保留，整理路径为同卷硬链接，未新增重复图片存储。
+- 新增背景素材目录及待接入theme_config、设计参考目录/README，参考图与运行时背景区分；本阶段未改pubspec/Dart/版本/CHANGELOG，主题切换、逐页UI和Windows验收均未完成。按当前未改变产品行为的素材准备记录无版本号，不把整理资产称作主题功能交付。
+- 两树Git/远端配置/本地缓存ref、两套254 Release及根BAT/用户数据位置已核对；已校验本地源码ZIP，两套运行包保持，不启动日常程序、不变更真实数据、不清理历史。UTF-8/JSON/引用/diff、图片哈希与同物理文件、395产品输入/511保护路径/32运行文件及最终空间见本轮`verification.json`。
+- 隔离Flutter版本基线提权请求及一次允许重试均自动审批超时、未创建进程，无测试或构建结果；没有换等价方式绕过。执行放行后从基线和第一批主题/书架/外观设置继续；旧Git索引写入限制未解除，本轮未暂存、提交、fetch或push。证据目录`build/task-tmp/moon-hidden-sea-20261127/`，截图0，调查/编辑累计耗时未知，资源终态以本轮JSON为准。
+
+### 无版本号 — 固化轻量SDD与待办筛选规则（2026-11-27，文档已更新，Git尚未提交）
+
+- 在现有DEVELOPMENT_LOOP合并必要性判断、可观察行为、范围与验收/停止规则，复用任务卡并按改动规模填写；AGENTS增加入口提示，规划明确已选收尾与暂缓候选，技术决策同步。用户询问未完事项时优先报告真实未完/阻塞，再给少量有理由的建议，不把能力台账或研究清单变成连续实施任务。
+- 明确不逐级审批，具体新需求可直接进入已选；严重程度、触发可能性和修复风险分别判断，严重正确性风险可按可信证据优先处理。停止扩展仍包含必要验证、版本和交付收尾；完整盘点按要求展开，不因默认推荐数量隐瞒风险。
+- 本轮只改四份既有指导Markdown，上轮QuickJS报告及254产品改动保持，无新产品功能/依赖/版本/CHANGELOG变更。UTF-8、引用、diff、原有改动和保护指纹、空间及五文档合并补丁只读检查结果见`build/task-tmp/sdd-guidance-20261127/verification.json`；按纯文档风险不跑Flutter/构建/GUI，截图0。
+- 共享Git索引写入的既有沙箱拒绝与两次自动审批超时仍未解除，本轮未重试等价写入、未提交或推送；HEAD/空索引保持，不能称Git交付完成。最新补丁为本轮`assessment-necessity-and-sdd-docs.patch`，后续成功交接前重新核对；旧补丁保留为历史证据，不再直接用于当前暂存。
+
+### 无版本号 — 开发必要性与近期安排复核（2026-11-27，文档已更新，尚未本地提交）
+
+- 根据用户反馈，在现有开发循环增加四项必要性判断，在下一阶段规划归类近期230–254改动，并将QuickJS完整隔离明确移出近期实现；技术评估保留为条件参考。不把测试通过/缺口数量当用户收益，不为连续开发自动开启新研究。
+- 本轮仅四份Markdown插入说明，原254和上轮评估内容保留；不增版本、不改CHANGELOG、不做产品修改。验证与空间见`build/task-tmp/necessity-review-20261127/`；纯文档按风险不跑Flutter/构建/GUI。原13项改动、产品输入与根工作区保护纳入复核。
+- 上轮共享Git索引写入被沙箱拒绝，两次自动审批超时均未创建进程；本轮没有再次尝试暂存/提交或推送，HEAD/空索引保持。保留可复核的当前文档补丁，原254改动不混入；实际文档检查、原文保留和空间结果以本轮证据为准，不称Git交付完成。
+
+### 无版本号 — QuickJS执行保护可行性评估（2026-11-27，纯文档，评估完成，Git审批超时未提交，远端手动）
+
+- 结果/依据：新增`docs/QUICKJS_EXECUTION_BUDGET_2026-11-27.md`；本轮静态核验当前DLL的65导出/统一哈希和官方固定15文件哈希，复用2026-11-21失败探针而非重测。当前timeout不被bridge消费，ABI无interrupt；官方2021-03-27的regexp不轮询，uncatchable也不是任务持续取消。完整任务可终止优先验证受父进程监督的完整业务worker，native deadline仅是局部合作式候选。
+- 来源/停止：官方MIT参考固定`b5e62895`，共15文件2,201,218B，是不含libbf的静态子集；公开C++bridge未找到明确许可，现有MSVC构建还需适配。本轮明确停在构建前，没有引擎/工具链安装、下载代码编译执行、产品/DLL替换或新性能实测。报告给出任务IPC、源revision/闭包、超限错误不fallback、退栈回收、副作用与受监督验收条件；不能标为产品执行保护完成。
+- 254续接：395输入、候选/日常32文件与留存产物记录一致，原13项未提交改动保留，无需重建/重同步。旧71项和严格分析文字缺可追溯日志；本轮沙箱补测无结果取消后恢复并核对395输入，后两次自动审批超时均无进程。254最终门禁、原BAT两次启停与Git收尾仍待补；本轮仅补清单结构只读检查，不替代产品回归或真人验收。
+- 验证/保护：文档UTF-8/乱码、相对引用、diff及源码/原生参考清单核对，保护511路径、双库完整DDL/逐表逻辑/版本/quick_check、32运行文件/偏好/BAT和根工作区；具体执行结果与耗时见`build/task-tmp/quickjs-budget-20261127/documentation-checks.json`、`verification-summary.json`和`git-delivery.json`。本轮无产品/测试改动，按纯文档风险不跑Flutter、不构建、不生成截图（实际0）。
+- Git/资源：拟仅本报告与WORK_LOG、NEXT_STAGE_PLAN的新增评估内容部分暂存，原254同文件内容不得混入。补丁cached-check通过；默认暂存因共享Git索引只读失败，随后两次提权自动审批均超时、未创建进程，实际未暂存/未提交，不改换等价命令绕过。不fetch/push。最终父节点/3文件范围、原13项差异保留、Git前后保护与空间以本轮JSON为准，项目≤5GB，证据≤5MB，最终实际数值另行留证。调查/历史等待累计耗时未知，避免重复构建、无效timeout探针和工具链移植；复盘落实原始字节基线与部分暂存生成/复核，防止旧批混入新交付。
 
 ### 1.0.157+253 — 本地字数缓存身份与失效策略（2026-11-27，源码、Release与运行核验完成，远端手动）
 

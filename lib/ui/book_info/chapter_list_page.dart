@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import '../theme/optical_business.dart';
 import '../theme/app_theme.dart';
 import 'package:provider/provider.dart';
@@ -294,12 +295,20 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                   Icon(
                     Icons.menu_book,
                     size: 64,
-                    color: _optical?.muted ?? Colors.grey,
+                    color:
+                        MoonThemeTokens.maybeOf(context)?.muted ??
+                        _optical?.muted ??
+                        Colors.grey,
                   ),
                   const SizedBox(height: 16),
                   Text(
                     '暂无章节',
-                    style: TextStyle(color: _optical?.muted ?? Colors.grey),
+                    style: TextStyle(
+                      color:
+                          MoonThemeTokens.maybeOf(context)?.muted ??
+                          _optical?.muted ??
+                          Colors.grey,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   ElevatedButton(
@@ -367,9 +376,17 @@ class _ChapterListPageState extends State<_ChapterListBody> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: _optical?.information ?? Colors.grey[100],
+        color:
+            MoonThemeTokens.maybeOf(context)?.panel ??
+            _optical?.information ??
+            Colors.grey[100],
         border: Border(
-          bottom: BorderSide(color: _optical?.track ?? Colors.grey[300]!),
+          bottom: BorderSide(
+            color:
+                MoonThemeTokens.maybeOf(context)?.edge ??
+                _optical?.track ??
+                Colors.grey[300]!,
+          ),
         ),
       ),
       child: Column(
@@ -404,7 +421,10 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                 '最新: ${TextSanitizer.displayText(widget.book.latestChapterTitle)}',
                 style: TextStyle(
                   fontSize: 12,
-                  color: _optical?.muted ?? Colors.grey[600],
+                  color:
+                      MoonThemeTokens.maybeOf(context)?.muted ??
+                      _optical?.muted ??
+                      Colors.grey[600],
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -426,7 +446,10 @@ class _ChapterListPageState extends State<_ChapterListBody> {
     // 卷标题：加粗，灰色背景，无缩进
     if (chapter.isVolume) {
       return Container(
-        color: _optical?.information ?? Colors.grey[100],
+        color:
+            MoonThemeTokens.maybeOf(context)?.panel ??
+            _optical?.information ??
+            Colors.grey[100],
         child: Material(
           color: Colors.transparent,
           child: ListTile(
@@ -436,7 +459,10 @@ class _ChapterListPageState extends State<_ChapterListBody> {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
-                color: _optical?.ink ?? Colors.black87,
+                color:
+                    MoonThemeTokens.maybeOf(context)?.ink ??
+                    _optical?.ink ??
+                    Colors.black87,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -465,7 +491,9 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                 fontSize: 12,
                 color: isCurrent
                     ? (_optical?.accent ?? Theme.of(context).primaryColor)
-                    : (_optical?.muted ?? Colors.grey),
+                    : (MoonThemeTokens.maybeOf(context)?.muted ??
+                          _optical?.muted ??
+                          Colors.grey),
                 fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
               ),
               textAlign: TextAlign.center,
@@ -551,7 +579,10 @@ class _ChapterListPageState extends State<_ChapterListBody> {
             child: Icon(
               Icons.cloud_outlined,
               size: 16,
-              color: _optical?.muted ?? Colors.grey,
+              color:
+                  MoonThemeTokens.maybeOf(context)?.muted ??
+                  _optical?.muted ??
+                  Colors.grey,
             ),
           ),
         if (isCurrent)

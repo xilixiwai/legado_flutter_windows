@@ -17,6 +17,41 @@ constexpr wchar_t kPipeName[] = L"\\\\.\\pipe\\legado_overlay_poc_v1";
 constexpr int kProtocolVersion = 1;
 constexpr size_t kMaxMessageBytes = 64 * 1024;
 
+bool CreatePipeSecurityDescriptor(PSECURITY_DESCRIPTOR* descriptor) {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+    return false;
+  }
+  DWORD size = 0;
+  GetTokenInformation(token, TokenLogonSid, nullptr, 0, &size);
+  if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || size == 0) {
+    CloseHandle(token);
+    return false;
+  }
+  std::vector<BYTE> storage(size);
+  const BOOL queried = GetTokenInformation(token, TokenLogonSid, storage.data(), size, &size);
+  CloseHandle(token);
+  if (!queried) {
+    return false;
+  }
+  const auto* groups = reinterpret_cast<const TOKEN_GROUPS*>(storage.data());
+  if (groups->GroupCount != 1 ||
+      (groups->Groups[0].Attributes & SE_GROUP_LOGON_ID) != SE_GROUP_LOGON_ID) {
+    return false;
+  }
+  LPWSTR logon_sid = nullptr;
+  if (!ConvertSidToStringSidW(groups->Groups[0].Sid, &logon_sid)) {
+    return false;
+  }
+  // The logon SID also passes the restricted-token SID check. GR|GW includes
+  // SYNCHRONIZE and FILE_CREATE_PIPE_INSTANCE, as requested by the .NET client.
+  // OW:RC suppresses the owner's implicit WRITE_DAC; no ACL-management grant.
+  const std::wstring sddl = L"D:P(A;;GRGW;;;" + std::wstring(logon_sid) + L")(A;;RC;;;OW)";
+  LocalFree(logon_sid);
+  return ConvertStringSecurityDescriptorToSecurityDescriptorW(
+      sddl.c_str(), SDDL_REVISION_1, descriptor, nullptr) != FALSE;
+}
+
 std::wstring Utf8ToWide(const std::string& text) {
   if (text.empty()) {
     return L"";
@@ -336,6 +371,15 @@ bool OverlayPipeServer::SendJsonLine(const std::wstring& json) {
 }
 
 void OverlayPipeServer::Run() {
+  PSECURITY_DESCRIPTOR security_descriptor = nullptr;
+  if (!CreatePipeSecurityDescriptor(&security_descriptor)) {
+    return;
+  }
+  const std::unique_ptr<void, decltype(&LocalFree)> security_guard(security_descriptor, LocalFree);
+  SECURITY_ATTRIBUTES attributes{};
+  attributes.nLength = sizeof(attributes);
+  attributes.lpSecurityDescriptor = security_descriptor;
+
   while (true) {
     {
       std::lock_guard<std::mutex> lock(mutex_);
@@ -344,22 +388,10 @@ void OverlayPipeServer::Run() {
       }
     }
 
-    PSECURITY_DESCRIPTOR security_descriptor = nullptr;
-    SECURITY_ATTRIBUTES attributes{};
-    attributes.nLength = sizeof(attributes);
-    if (ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;OW)",
-                                                              SDDL_REVISION_1,
-                                                              &security_descriptor, nullptr)) {
-      attributes.lpSecurityDescriptor = security_descriptor;
-    }
-
     HANDLE pipe = CreateNamedPipeW(pipe_name_.c_str(), PIPE_ACCESS_DUPLEX,
-                                   PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT,
-                                   1, 64 * 1024, 64 * 1024, 0,
-                                   security_descriptor == nullptr ? nullptr : &attributes);
-    if (security_descriptor != nullptr) {
-      LocalFree(security_descriptor);
-    }
+                                   PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT |
+                                       PIPE_REJECT_REMOTE_CLIENTS,
+                                   1, 64 * 1024, 64 * 1024, 0, &attributes);
     if (pipe == INVALID_HANDLE_VALUE) {
       Sleep(50);
       continue;
@@ -529,6 +561,7 @@ void OverlayPipeServer::HandleLine(const std::wstring& line) {
   } else if (type == L"style") {
     command->type = OverlayPipeCommand::Type::style;
     command->has_font_size = FindInteger(line, L"fontSize", &command->font_size);
+    command->has_font_family = FindString(line, L"fontFamily", &command->font_family);
     command->has_always_on_top = FindBoolean(line, L"alwaysOnTop", &command->always_on_top);
     command->has_opacity = FindDouble(line, L"opacity", &command->opacity);
     command->has_content_opacity =

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../config/app_constants.dart';
@@ -106,8 +107,14 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _allBooks.isEmpty
-          ? const Center(
-              child: Text('没有在线书籍', style: TextStyle(color: Colors.grey)),
+          ? Center(
+              child: Text(
+                '没有在线书籍',
+                style: TextStyle(
+                  color:
+                      (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey),
+                ),
+              ),
             )
           : Column(
               children: [
@@ -140,7 +147,7 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
   Widget _buildTargetSourcePicker(List<BookSource> sources) {
     return Container(
       padding: const EdgeInsets.all(12),
-      color: Colors.grey[50],
+      color: (MoonThemeTokens.maybeOf(context)?.panel ?? Colors.grey[50]),
       child: Row(
         children: [
           const Text('目标书源: ', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -152,7 +159,7 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
               hint: const Text('选择目标书源'),
               items: sources
                   .map(
-                    (s) => DropdownMenuItem(
+                    (s) => AppDropdownMenuItem(
                       value: s.bookSourceUrl,
                       child: Text(
                         s.bookSourceName,
@@ -217,7 +224,11 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
           ),
           subtitle: Text(
             '${books.length} 本书',
-            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+            style: TextStyle(
+              fontSize: 12,
+              color:
+                  (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[500]),
+            ),
           ),
           children: books
               .map(
@@ -242,7 +253,12 @@ class _BatchSourceChangePageState extends State<BatchSourceChangePage> {
                   ),
                   subtitle: Text(
                     book.author,
-                    style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color:
+                          (MoonThemeTokens.maybeOf(context)?.muted ??
+                          Colors.grey[500]),
+                    ),
                   ),
                 ),
               )

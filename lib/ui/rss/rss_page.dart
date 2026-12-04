@@ -6,6 +6,10 @@ import '../../providers/rss_provider.dart';
 import '../../data/entities/rss_source.dart';
 import '../../data/entities/rss_article.dart';
 import '../../utils/text_sanitizer.dart';
+import '../../utils/logger.dart';
+import '../theme/moon_theme.dart';
+import 'rss_article_list_moon.dart';
+import 'rss_source_list_moon.dart';
 
 class RssPage extends StatefulWidget {
   const RssPage({super.key});
@@ -15,11 +19,19 @@ class RssPage extends StatefulWidget {
 }
 
 class _RssPageState extends State<RssPage> {
+  bool _loadingSources = true;
+  bool _sourceOperation = false;
+  String _sourceActivity = '正在刷新RSS源...';
+  String? _sourceError;
+  String? _sourceNotice;
+  List<String> _retryUrls = [];
+  Rect? _dialogBounds;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<RssProvider>().loadSources();
+      if (mounted) _loadSources(context.read<RssProvider>());
     });
   }
 
@@ -40,6 +52,34 @@ class _RssPageState extends State<RssPage> {
   // === 源列表 ===
 
   Widget _buildSourceList(RssProvider provider) {
+    if (MoonThemeTokens.maybeOf(context) != null) {
+      return MoonRssSourceList(
+        sources: provider.sources,
+        loading: _loadingSources,
+        refreshing: _sourceOperation || provider.isLoading,
+        error: _sourceError,
+        notice: _sourceNotice,
+        dialogBounds: _dialogBounds,
+        activity: _sourceActivity,
+        onBack: () => Navigator.maybePop(context),
+        onAdd: () => _showMoonAddDialog(provider),
+        onRefreshAll: () => _refreshMoonSources(
+          provider,
+          provider.sources
+              .where((source) => source.enabled)
+              .map((source) => source.sourceUrl)
+              .toList(),
+        ),
+        onRefresh: (source) =>
+            _refreshMoonSources(provider, [source.sourceUrl]),
+        onDelete: (source) => _confirmMoonDelete(provider, source),
+        onOpen: (source) => provider.loadArticles(source.sourceUrl),
+        onRetry: () => _retryUrls.isEmpty
+            ? _loadSources(provider)
+            : _refreshMoonSources(provider, List.of(_retryUrls)),
+        onDismissNotice: () => setState(() => _sourceNotice = null),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -125,7 +165,7 @@ class _RssPageState extends State<RssPage> {
           tooltip: '已读记录管理',
           icon: const Icon(Icons.more_vert),
           onSelected: (action) => _handleArticleListAction(provider, action),
-          itemBuilder: (context) => const [
+          itemBuilder: (context) => appPopupMenuEntries(const [
             PopupMenuItem(
               value: 'clear_current_read',
               child: ListTile(
@@ -144,7 +184,7 @@ class _RssPageState extends State<RssPage> {
                 contentPadding: EdgeInsets.zero,
               ),
             ),
-          ],
+          ]),
         ),
       ],
     );
@@ -198,38 +238,54 @@ class _RssPageState extends State<RssPage> {
   // === 文章列表 ===
 
   Widget _buildArticleList(RssProvider provider) {
+    final sourceUrl = provider.currentSourceUrl!;
+    final moon = MoonThemeTokens.maybeOf(context) != null;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _backToSourceList(provider);
       },
-      child: Scaffold(
-        appBar: _buildArticleAppBar(provider),
-        body: provider.isLoadingArticles
-            ? const Center(child: CircularProgressIndicator())
-            : provider.articles.isEmpty
-            ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.article, size: 64, color: Colors.grey),
-                    const SizedBox(height: 16),
-                    const Text('暂无文章', style: TextStyle(color: Colors.grey)),
-                    const SizedBox(height: 8),
-                    ElevatedButton(
-                      onPressed: () =>
-                          _refreshSource(provider, provider.currentSourceUrl!),
-                      child: const Text('刷新'),
-                    ),
-                  ],
-                ),
-              )
-            : ListView.builder(
-                itemCount: provider.articles.length,
-                itemBuilder: (context, index) =>
-                    _buildArticleItem(provider, provider.articles[index]),
+      child: moon
+          ? MoonRssArticleList(
+              key: ValueKey((provider, sourceUrl)),
+              provider: provider,
+              sourceUrl: sourceUrl,
+              sourceName: TextSanitizer.displayText(_getSourceName(provider)),
+              onBack: () => _backToSourceList(provider),
+              onRefresh: () => _refreshSource(provider, sourceUrl),
+              onOpen: _openArticle,
+            )
+          : _buildLegacyArticleList(provider),
+    );
+  }
+
+  Widget _buildLegacyArticleList(RssProvider provider) {
+    return Scaffold(
+      appBar: _buildArticleAppBar(provider),
+      body: provider.isLoadingArticles
+          ? const Center(child: CircularProgressIndicator())
+          : provider.articles.isEmpty
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.article, size: 64, color: Colors.grey),
+                  const SizedBox(height: 16),
+                  const Text('暂无文章', style: TextStyle(color: Colors.grey)),
+                  const SizedBox(height: 8),
+                  ElevatedButton(
+                    onPressed: () =>
+                        _refreshSource(provider, provider.currentSourceUrl!),
+                    child: const Text('刷新'),
+                  ),
+                ],
               ),
-      ),
+            )
+          : ListView.builder(
+              itemCount: provider.articles.length,
+              itemBuilder: (context, index) =>
+                  _buildArticleItem(provider, provider.articles[index]),
+            ),
     );
   }
 
@@ -274,7 +330,7 @@ class _RssPageState extends State<RssPage> {
               tooltip: '文章操作',
               onSelected: (action) =>
                   _handleArticleAction(provider, article, action),
-              itemBuilder: (context) => [
+              itemBuilder: (context) => appPopupMenuEntries([
                 PopupMenuItem(
                   value: isRead ? 'mark_unread' : 'mark_read',
                   child: ListTile(
@@ -288,7 +344,7 @@ class _RssPageState extends State<RssPage> {
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
-              ],
+              ]),
             ),
             onTap: () {
               provider.markAsRead(article.origin, article.link);
@@ -313,6 +369,159 @@ class _RssPageState extends State<RssPage> {
   }
 
   // === 操作 ===
+
+  Future<void> _loadSources(RssProvider provider) async {
+    setState(() {
+      _loadingSources = true;
+      _sourceError = null;
+      _retryUrls = [];
+    });
+    try {
+      await provider.loadSources();
+    } catch (error, stackTrace) {
+      LogHelper.error('[RSS] 加载源列表失败', error: error, stackTrace: stackTrace);
+      if (mounted) setState(() => _sourceError = '加载RSS源失败，请重试');
+    } finally {
+      if (mounted) setState(() => _loadingSources = false);
+    }
+  }
+
+  Future<void> _refreshMoonSources(
+    RssProvider provider,
+    List<String> urls,
+  ) async {
+    if (_sourceOperation || urls.isEmpty) return;
+    setState(() {
+      _sourceOperation = true;
+      _sourceActivity = '正在刷新RSS源...';
+      _sourceError = null;
+      _sourceNotice = null;
+      _retryUrls = [];
+    });
+    var count = 0;
+    final failed = <String>[];
+    try {
+      // The provider's refresh-all intentionally continues after failures.
+      // Keep that behavior while retaining every failed URL for truthful retry.
+      for (final url in urls) {
+        if (!mounted) return;
+        try {
+          count += await provider.refreshArticles(url);
+        } catch (error) {
+          failed.add(url);
+          LogHelper.warning('[RSS] 刷新失败', error: error);
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _retryUrls = failed;
+          _sourceError = failed.isEmpty
+              ? null
+              : failed.length == urls.length
+              ? '刷新失败，请稍后重试'
+              : '部分RSS源刷新失败，请稍后重试';
+          _sourceNotice = failed.isEmpty ? '刷新完成，$count 篇文章' : null;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _sourceOperation = false);
+    }
+  }
+
+  void _reportDialogBounds(Rect bounds) {
+    if (mounted && _dialogBounds != bounds) {
+      setState(() => _dialogBounds = bounds);
+    }
+  }
+
+  Future<T?> _showMoonDialog<T>(WidgetBuilder builder) async {
+    try {
+      return await showDialog<T>(
+        context: context,
+        barrierColor: Colors.transparent,
+        animationStyle: AnimationStyle.noAnimation,
+        builder: builder,
+      );
+    } finally {
+      if (mounted) setState(() => _dialogBounds = null);
+    }
+  }
+
+  Future<void> _showMoonAddDialog(RssProvider provider) async {
+    final input = await _showMoonDialog<MoonRssSourceInput>(
+      (context) => MoonRssAddDialog(
+        existingUrls: provider.sources
+            .map((source) => source.sourceUrl)
+            .toSet(),
+        onBoundsChanged: _reportDialogBounds,
+      ),
+    );
+    if (input == null || !mounted) return;
+    setState(() {
+      _sourceOperation = true;
+      _sourceActivity = '正在添加RSS源...';
+      _sourceError = null;
+      _sourceNotice = null;
+      _retryUrls = [];
+    });
+    try {
+      await provider.addSource(
+        input.url,
+        name: input.name.isEmpty ? null : input.name,
+      );
+      if (!mounted) return;
+      setState(() {
+        _sourceNotice = '添加成功';
+        _sourceActivity = '正在刷新RSS源...';
+      });
+      try {
+        // Same automatic first fetch as the existing RSS add operation.
+        await provider.refreshArticles(input.url);
+      } catch (error) {
+        LogHelper.warning('[RSS] 新源首次刷新失败', error: error);
+        if (mounted) {
+          setState(() {
+            _sourceError = 'RSS源已添加，刷新失败，请稍后重试';
+            _retryUrls = [input.url];
+          });
+        }
+      }
+    } catch (error) {
+      LogHelper.warning('[RSS] 添加源失败', error: error);
+      if (mounted) setState(() => _sourceError = '添加RSS源失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _sourceOperation = false);
+    }
+  }
+
+  Future<void> _confirmMoonDelete(
+    RssProvider provider,
+    RssSource source,
+  ) async {
+    final confirmed = await _showMoonDialog<bool>(
+      (context) => MoonRssDeleteDialog(
+        source: source,
+        onBoundsChanged: _reportDialogBounds,
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _sourceOperation = true;
+      _sourceActivity = '正在删除RSS源...';
+      _sourceError = null;
+      _sourceNotice = null;
+      _retryUrls = [];
+    });
+    try {
+      await provider.deleteSource(source.sourceUrl);
+      if (mounted) setState(() => _sourceNotice = '删除成功');
+    } catch (error) {
+      LogHelper.warning('[RSS] 删除源失败', error: error);
+      if (mounted) setState(() => _sourceError = '删除RSS源失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _sourceOperation = false);
+    }
+  }
 
   String _getSourceName(RssProvider provider) {
     final url = provider.currentSourceUrl;
@@ -501,9 +710,9 @@ class _RssPageState extends State<RssPage> {
     );
   }
 
-  void _openArticle(RssArticle article) {
+  Future<bool> _openArticle(RssArticle article) {
     // 使用外部浏览器打开文章链接
     final url = Uri.parse(article.link);
-    launchUrl(url);
+    return launchUrl(url);
   }
 }

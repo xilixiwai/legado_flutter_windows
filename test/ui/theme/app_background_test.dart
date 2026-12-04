@@ -394,7 +394,7 @@ void main() {
       );
     }
 
-    for (final label in ['应用背景', '让山海成为阅读之外的风景']) {
+    for (final label in ['应用背景', '让山海成为统一的阅读风景']) {
       final text = find.text(label);
       final paragraph = tester.renderObject<RenderParagraph>(text);
       final foreground = paragraph.text.style!.color!;

@@ -14,6 +14,7 @@ import '../analyzer/js_http_script.dart';
 import 'analyze_url.dart';
 import '../analyzer/source_js_library.dart';
 import '../utils/legado_url_parser.dart';
+import '../utils/gb18030_decoder.dart';
 import '../utils/logger.dart';
 import '../utils/source_header_resolver.dart';
 import '../utils/source_login_check_evaluator.dart';
@@ -539,8 +540,9 @@ class WebBook {
     switch (_normalizeCharset(charsetName)) {
       case 'gbk':
       case 'gb2312':
-      case 'gb18030':
         return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'gb18030':
+        return const Gb18030Decoder(allowMalformed: true).convert(bytes);
       case 'latin1':
       case 'iso-8859-1':
         return latin1.decode(bytes, allowInvalid: true);

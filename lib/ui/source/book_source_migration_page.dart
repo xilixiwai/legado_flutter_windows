@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart';
@@ -210,9 +211,12 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
               label: const Text('清理空配置'),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               '清理书源中的空字符串配置（header、loginUrl 等）',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(
+                fontSize: 12,
+                color: OpticalBusiness.muted(context, Colors.grey),
+              ),
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
@@ -221,9 +225,12 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
               label: const Text('修复书源数据'),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               '修复书源和书籍中的 NULL 值字段',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(
+                fontSize: 12,
+                color: OpticalBusiness.muted(context, Colors.grey),
+              ),
             ),
           ],
         ),

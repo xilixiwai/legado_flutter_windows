@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/rule_sub_provider.dart';
+import '../theme/moon_theme.dart';
+import 'rule_sub_manager_moon.dart';
 
 class RuleSubPage extends StatefulWidget {
   const RuleSubPage({super.key});
@@ -20,6 +22,10 @@ class _RuleSubPageState extends State<RuleSubPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (MoonThemeTokens.maybeOf(context) != null) {
+      return const MoonRuleSubManagerPage();
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('书源订阅'),

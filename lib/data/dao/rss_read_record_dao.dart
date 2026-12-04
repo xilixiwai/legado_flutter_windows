@@ -12,6 +12,15 @@ class RssReadRecordDao extends DatabaseAccessor<AppDatabase> with _$RssReadRecor
 
   Stream<List<RssReadRecord>> watchAllRssReadRecords() => select(rssReadRecords).watch();
 
+  Stream<Set<String>> watchReadLinks(String origin) {
+    final query = selectOnly(rssReadRecords)
+      ..addColumns([rssReadRecords.link])
+      ..where(rssReadRecords.origin.equals(origin));
+    return query.watch().map(
+      (rows) => rows.map((row) => row.read(rssReadRecords.link)!).toSet(),
+    );
+  }
+
   Future<RssReadRecord?> getRssReadRecordByUrl(String origin, String link) =>
       (select(rssReadRecords)..where((t) => t.origin.equals(origin) & t.link.equals(link)))
           .getSingleOrNull();
@@ -29,13 +38,10 @@ class RssReadRecordDao extends DatabaseAccessor<AppDatabase> with _$RssReadRecor
   }
 
   Future<void> markRssArticleAsRead(String origin, String link) async {
-    final existing = await getRssReadRecordByUrl(origin, link);
-    if (existing == null) {
-      await into(rssReadRecords).insert(RssReadRecordsCompanion.insert(
-        origin: origin,
-        link: link,
-      ));
-    }
+    await into(rssReadRecords).insert(
+      RssReadRecordsCompanion.insert(origin: origin, link: link),
+      mode: InsertMode.insertOrIgnore,
+    );
   }
 
   Future<void> deleteRssReadRecordsByOrigin(String origin) =>

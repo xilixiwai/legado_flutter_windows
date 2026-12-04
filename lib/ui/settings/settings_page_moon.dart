@@ -1,0 +1,616 @@
+part of 'settings_page.dart';
+
+extension _MoonAppSettings on _SettingsPageState {
+  Widget _buildMoonSettingsPage({
+    required List<Widget> readingExtras,
+    required List<Widget> maintenanceSections,
+  }) {
+    final read = context.watch<ReadConfigProvider>();
+    final shelf = context.watch<BookshelfProvider>();
+    final private = context.watch<PrivacyModeProvider>().isPrivateMode;
+    final colors = MoonAppSettingsColors.of(context);
+    final config = read.globalConfig;
+    final preset = ReadThemePreset.presets.where(
+      (preset) =>
+          preset.backgroundColor == config.backgroundColor &&
+          preset.textColor == config.textColor,
+    );
+    final readTheme = preset.firstOrNull?.name ?? '自定义';
+    final background = read.appBackground.userImagePath == null
+        ? '跟随主题'
+        : '自定义图片';
+    final theme = Theme.of(context);
+    final pageTheme = theme.copyWith(
+      colorScheme: theme.colorScheme.copyWith(
+        onSurface: colors.ink,
+        onSurfaceVariant: colors.secondary,
+      ),
+      textTheme: theme.textTheme.apply(
+        bodyColor: colors.ink,
+        displayColor: colors.ink,
+      ),
+      iconTheme: IconThemeData(color: colors.ink, size: 24),
+      dividerTheme: DividerThemeData(
+        color: colors.line,
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        textColor: colors.ink,
+        iconColor: colors.ink,
+        titleTextStyle: TextStyle(
+          color: colors.ink,
+          fontSize: AppSettingsLayout.labelSize,
+        ),
+        subtitleTextStyle: TextStyle(
+          color: colors.secondary,
+          fontSize: AppSettingsLayout.noteSize,
+        ),
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        textColor: colors.ink,
+        collapsedTextColor: colors.ink,
+        iconColor: colors.secondary,
+        collapsedIconColor: colors.secondary,
+      ),
+    );
+
+    return Theme(
+      data: pageTheme,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final narrow = constraints.maxWidth <= 760;
+            final inset = narrow
+                ? AppSettingsLayout.narrowInset
+                : constraints.maxWidth <= 1100
+                ? AppSettingsLayout.compactInset
+                : AppSettingsLayout.inset;
+            return SafeArea(
+              child: ListView(
+                key: const PageStorageKey('moon-app-settings-scroll'),
+                padding: EdgeInsets.fromLTRB(inset, 12, inset, 28),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: AppSettingsLayout.titleHeight,
+                      ),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(AppIcons.back),
+                            tooltip: '返回',
+                            color: colors.ink,
+                            onPressed: () => Navigator.maybePop(context),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '设置',
+                            style: TextStyle(
+                              fontSize: narrow
+                                  ? 26
+                                  : AppSettingsLayout.titleSize,
+                              fontWeight: FontWeight.w600,
+                              color: colors.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _MoonSettingsSection(
+                    title: '界面与外观',
+                    icon: AppIcons.appearance,
+                    children: [
+                      _MoonSettingsRow(
+                        label: '应用外观',
+                        value: read.appVisualProfile.displayName,
+                        thumbnail: _moonSettingsThumbnail(
+                          read,
+                          followTheme: true,
+                        ),
+                        onTap: () => _showAppAppearancePicker(this.context),
+                      ),
+                      _MoonSettingsRow(
+                        label: '应用背景',
+                        value: background,
+                        thumbnail: _moonSettingsThumbnail(read),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AppBackgroundSettingsPage(),
+                          ),
+                        ),
+                      ),
+                      _MoonSettingsRow(
+                        label: '深色模式',
+                        control: _MoonSettingsSwitch(
+                          value: read.isAppDarkMode,
+                          onChanged: (value) => _saveAppAppearance(
+                            () => read.setAppDarkMode(value),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  _MoonSettingsSection(
+                    title: '阅读设置',
+                    icon: AppIcons.readingTools,
+                    description: '正文外观可独立设置。',
+                    children: [
+                      _MoonSettingsRow(
+                        label: '正文阅读主题',
+                        value: readTheme,
+                        onTap: () => _showReadThemePresetPicker(this.context),
+                      ),
+                      _MoonSettingsRow(
+                        label: '章节识别规则',
+                        value: '自定义规则',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const TxtTocRuleSettingsPage(),
+                          ),
+                        ),
+                      ),
+                      _MoonSettingsRow(
+                        label: '字体大小',
+                        value: '${config.fontSize.toInt()} 号',
+                        onTap: () => _showFontSizeDialog(this.context),
+                      ),
+                      _MoonSettingsRow(
+                        label: '行间距',
+                        value: '${config.lineHeight.toStringAsFixed(1)} 倍',
+                        onTap: () => _showLineHeightDialog(this.context),
+                      ),
+                      ExpansionTile(
+                        key: const PageStorageKey('moon-more-reading-settings'),
+                        title: const Text('更多阅读设置'),
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: EdgeInsets.zero,
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        children: readingExtras,
+                      ),
+                    ],
+                  ),
+                  _MoonSettingsSection(
+                    title: '书架设置',
+                    icon: AppIcons.gridView,
+                    children: [
+                      _MoonSettingsRow(
+                        label: '书架布局',
+                        value: shelf.viewMode == BookshelfView.grid
+                            ? '网格模式'
+                            : '列表模式',
+                        onTap: () => _showLayoutPicker(this.context),
+                      ),
+                      _MoonSettingsRow(
+                        label: '排序方式',
+                        value: _getSortName(shelf.sortBy),
+                        onTap: () => _showSortPicker(this.context),
+                      ),
+                      _MoonSettingsRow(
+                        label: '网格列数',
+                        value: '${shelf.gridColumnCount} 列',
+                        onTap: () => _showGridColumnDialog(this.context),
+                      ),
+                    ],
+                  ),
+                  _MoonSettingsSurface(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 16,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final heading = _MoonSettingsHeading(
+                            title: '数据管理',
+                            icon: AppIcons.sources,
+                            description:
+                                '备份与管理${private ? '隐私' : '公共'}资料库。恢复将覆盖当前资料库。',
+                          );
+                          final actions = Wrap(
+                            spacing: 12,
+                            runSpacing: 12,
+                            children: [
+                              _moonDataButton('备份数据', _backupData),
+                              _moonDataButton('恢复数据', _restoreData),
+                              _moonDataButton(
+                                '清空数据',
+                                () => _showClearDataDialog(this.context),
+                                danger: true,
+                              ),
+                            ],
+                          );
+                          final stacked =
+                              constraints.maxWidth < 880 ||
+                              MediaQuery.textScalerOf(context).scale(18) > 22.5;
+                          return stacked
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    heading,
+                                    const SizedBox(height: 16),
+                                    actions,
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    Expanded(child: heading),
+                                    const SizedBox(width: 20),
+                                    actions,
+                                  ],
+                                );
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSettingsLayout.sectionGap),
+                  ...maintenanceSections,
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _moonSettingsThumbnail(
+    ReadConfigProvider read, {
+    bool followTheme = false,
+  }) => ClipRRect(
+    borderRadius: BorderRadius.circular(AppSettingsLayout.thumbnailRadius),
+    child: SizedBox(
+      width: AppSettingsLayout.thumbnailWidth,
+      height: AppSettingsLayout.thumbnailHeight,
+      child: AppBackgroundImage(
+        config: followTheme
+            ? read.appBackgroundCatalog.defaults
+            : read.appBackground,
+        catalog: read.appBackgroundCatalog,
+      ),
+    ),
+  );
+
+  Widget _moonDataButton(
+    String label,
+    VoidCallback onTap, {
+    bool danger = false,
+  }) => Builder(
+    builder: (context) => OutlinedButton(
+      style: _moonSettingsButtonStyle(context, danger: danger).copyWith(
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+        ),
+        textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 17)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSettingsLayout.buttonRadius),
+          ),
+        ),
+      ),
+      onPressed: onTap,
+      child: Text(label),
+    ),
+  );
+}
+
+ButtonStyle _moonSettingsButtonStyle(
+  BuildContext context, {
+  bool danger = false,
+  bool plain = false,
+}) {
+  final colors = MoonAppSettingsColors.of(context);
+  return ButtonStyle(
+    foregroundColor: WidgetStatePropertyAll(
+      danger ? colors.danger : colors.secondary,
+    ),
+    backgroundColor: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.hovered) ||
+          states.contains(WidgetState.pressed)) {
+        return danger
+            ? MoonAppSettingsColors.dangerHover
+            : MoonAppSettingsColors.hover;
+      }
+      return danger
+          ? MoonAppSettingsColors.dangerFill
+          : plain
+          ? Colors.transparent
+          : MoonAppSettingsColors.idle;
+    }),
+    overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    side: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.focused)) {
+        return const BorderSide(color: MoonAppSettingsColors.focus, width: 2);
+      }
+      return BorderSide(
+        color: danger
+            ? MoonAppSettingsColors.dangerEdge
+            : plain && !states.contains(WidgetState.hovered)
+            ? Colors.transparent
+            : colors.edge,
+      );
+    }),
+    minimumSize: const WidgetStatePropertyAll(
+      Size(0, AppSettingsLayout.controlHeight),
+    ),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    ),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSettingsLayout.controlRadius),
+      ),
+    ),
+    textStyle: const WidgetStatePropertyAll(
+      TextStyle(fontSize: AppSettingsLayout.labelSize),
+    ),
+  );
+}
+
+class _MoonSettingsSurface extends StatelessWidget {
+  const _MoonSettingsSurface({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoonAppSettingsColors.of(context);
+    return MoonGlassPanel(
+      radius: AppSettingsLayout.panelRadius,
+      shadow: false,
+      borderWidth: 1,
+      borderColor: colors.edge,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: colors.surface,
+      ),
+      child: child,
+    );
+  }
+}
+
+class _MoonSettingsHeading extends StatelessWidget {
+  const _MoonSettingsHeading({
+    required this.title,
+    required this.icon,
+    this.description,
+  });
+  final String title;
+  final IconData icon;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoonAppSettingsColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 24, color: colors.ink),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: AppSettingsLayout.sectionSize,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink,
+                ),
+              ),
+              if (description != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    description!,
+                    style: TextStyle(
+                      fontSize: AppSettingsLayout.noteSize,
+                      color: colors.secondary,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MoonSettingsSection extends StatelessWidget {
+  const _MoonSettingsSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+    this.description,
+  });
+  final String title;
+  final IconData icon;
+  final String? description;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSettingsLayout.sectionGap),
+    child: _MoonSettingsSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: description == null
+                  ? AppSettingsLayout.headerHeight
+                  : AppSettingsLayout.descriptionHeaderHeight,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              child: _MoonSettingsHeading(
+                title: title,
+                icon: icon,
+                description: description,
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < children.length; index++) ...[
+                  if (index > 0 && children[index] is _MoonSettingsRow)
+                    const Divider(height: 1),
+                  children[index],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _MoonSettingsRow extends StatelessWidget {
+  const _MoonSettingsRow({
+    required this.label,
+    this.value,
+    this.onTap,
+    this.thumbnail,
+    this.control,
+  });
+  final String label;
+  final String? value;
+  final VoidCallback? onTap;
+  final Widget? thumbnail;
+  final Widget? control;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoonAppSettingsColors.of(context);
+    final action =
+        control ??
+        Semantics(
+          label: label,
+          child: OutlinedButton(
+            style: _moonSettingsButtonStyle(context, plain: true),
+            onPressed: onTap,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (thumbnail != null) ...[
+                  thumbnail!,
+                  const SizedBox(width: 14),
+                ],
+                Flexible(child: Text(value!)),
+                const SizedBox(width: 14),
+                const Icon(AppIcons.forward, size: 18),
+              ],
+            ),
+          ),
+        );
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: thumbnail == null
+            ? AppSettingsLayout.rowHeight
+            : AppSettingsLayout.appearanceRowHeight,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final title = Text(
+            label,
+            style: TextStyle(
+              fontSize: AppSettingsLayout.labelSize,
+              color: colors.ink,
+            ),
+          );
+          final stacked =
+              constraints.maxWidth < 340 ||
+              constraints.maxWidth < 520 &&
+                  MediaQuery.textScalerOf(context).scale(18) > 22.5;
+          return stacked
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      title,
+                      Align(alignment: Alignment.centerRight, child: action),
+                    ],
+                  ),
+                )
+              : Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: 20),
+                    Flexible(child: action),
+                  ],
+                );
+        },
+      ),
+    );
+  }
+}
+
+class _MoonSettingsSwitch extends StatelessWidget {
+  const _MoonSettingsSwitch({required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoonAppSettingsColors.of(context);
+    return Semantics(
+      label: '深色模式',
+      toggled: value,
+      child: OutlinedButton(
+        style: _moonSettingsButtonStyle(context, plain: true),
+        onPressed: () => onChanged(!value),
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: AppSettingsLayout.switchWidth,
+                height: AppSettingsLayout.switchHeight,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: value
+                      ? MoonAppSettingsColors.switchOn
+                      : MoonAppSettingsColors.switchOff,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: colors.edge),
+                ),
+                child: Align(
+                  alignment: value
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: Container(
+                    width: AppSettingsLayout.switchThumb,
+                    height: AppSettingsLayout.switchThumb,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(value ? '开启' : '关闭'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

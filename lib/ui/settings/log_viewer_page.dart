@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
+import '../theme/optical_business.dart';
 import 'package:flutter/services.dart';
 
 class LogViewerPage extends StatefulWidget {
@@ -70,8 +72,13 @@ class _LogViewerPageState extends State<LogViewerPage> {
         ],
       ),
       body: _logs.isEmpty
-          ? const Center(
-              child: Text('暂无日志', style: TextStyle(color: Colors.grey)),
+          ? Center(
+              child: Text(
+                '暂无日志',
+                style: TextStyle(
+                  color: OpticalBusiness.muted(context, Colors.grey),
+                ),
+              ),
             )
           : ListView.builder(
               controller: _scrollController,
@@ -85,7 +92,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
   }
 
   Widget _buildLogItem(String log) {
-    Color textColor = Colors.black87;
+    Color textColor = MoonThemeTokens.maybeOf(context)?.ink ?? Colors.black87;
     Color bgColor = Colors.transparent;
     if (log.contains('[ERROR]')) {
       textColor = Colors.red;
@@ -96,7 +103,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
     } else if (log.contains('[INFO]')) {
       textColor = Colors.blue;
     } else if (log.contains('[DEBUG]')) {
-      textColor = Colors.grey;
+      textColor = OpticalBusiness.muted(context, Colors.grey);
     }
 
     return GestureDetector(
@@ -105,7 +112,11 @@ class _LogViewerPageState extends State<LogViewerPage> {
         padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
         decoration: BoxDecoration(
           color: bgColor,
-          border: Border(bottom: BorderSide(color: Colors.grey[200]!)),
+          border: Border(
+            bottom: BorderSide(
+              color: OpticalBusiness.edge(context, Colors.grey[200]!),
+            ),
+          ),
         ),
         child: SelectableText(
           log,

@@ -4,6 +4,7 @@ import '../theme/optical_business.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../providers/book_detail_provider.dart';
@@ -706,7 +707,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
                     break;
                 }
               },
-              itemBuilder: (context) => [
+              itemBuilder: (context) => appPopupMenuEntries([
                 const PopupMenuItem(
                   value: 'refresh_info',
                   child: ListTile(
@@ -733,7 +734,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
                       dense: true,
                     ),
                   ),
-              ],
+              ]),
             ),
           ],
           flexibleSpace: FlexibleSpaceBar(

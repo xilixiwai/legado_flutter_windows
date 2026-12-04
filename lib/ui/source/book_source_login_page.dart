@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../theme/optical_business.dart';
+import '../theme/moon_theme.dart';
 import 'package:webview_windows/webview_windows.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../data/dao/cache_dao.dart';
@@ -326,7 +328,11 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline, size: 64, color: Colors.grey),
+            Icon(
+              Icons.error_outline,
+              size: 64,
+              color: OpticalBusiness.muted(context, Colors.grey),
+            ),
             const SizedBox(height: 16),
             Text(_errorMessage, textAlign: TextAlign.center),
             const SizedBox(height: 16),
@@ -365,17 +371,24 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         // URL 显示栏
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          color: Colors.grey[100],
+          color: OpticalBusiness.wash(context, Colors.grey[100]!),
           child: Row(
             children: [
-              const Icon(Icons.link, size: 16, color: Colors.grey),
+              Icon(
+                Icons.link,
+                size: 16,
+                color: OpticalBusiness.muted(context, Colors.grey),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   _currentUrl.isNotEmpty
                       ? _currentUrl
                       : (_webViewEntryUrl ?? ''),
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: OpticalBusiness.muted(context, Colors.grey[600]!),
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -400,7 +413,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                         right: 12,
                         bottom: 12,
                         child: Material(
-                          color: Colors.orange[50],
+                          color: MoonThemeTokens.maybeOf(context)?.panel ??
+                              Colors.orange[50],
                           borderRadius: BorderRadius.circular(8),
                           child: Padding(
                             padding: const EdgeInsets.all(12),
@@ -484,7 +498,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
   Widget _buildLoginUiPanel() {
     return Material(
-      color: Colors.grey[50],
+      color: OpticalBusiness.wash(context, Colors.grey[50]!),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.45,
@@ -549,7 +563,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                       hint: const Text('未配置选项'),
                       items: options
                           .map(
-                            (option) => DropdownMenuItem(
+                            (option) => AppDropdownMenuItem(
                               value: option,
                               child: Text(
                                 option,

@@ -15,8 +15,10 @@ import '../../utils/logger.dart';
 import '../../utils/source_import_link_resolver.dart';
 import '../../utils/text_sanitizer.dart';
 import '../theme/app_icons.dart';
+import '../theme/moon_theme.dart';
 import 'book_source_edit_page.dart';
 import 'book_source_login_page.dart';
+import 'book_source_manager_moon.dart';
 
 class BookSourcePage extends StatefulWidget {
   const BookSourcePage({
@@ -36,6 +38,9 @@ class _BookSourcePageState extends State<BookSourcePage> {
   final _searchController = TextEditingController();
   final Set<String> _selectedUrls = {};
   bool _isMultiSelectMode = false;
+  int? _moonSourceTypeFilter;
+  int _moonPage = 0;
+  int _moonPageSize = 20;
 
   @override
   void dispose() {
@@ -45,6 +50,57 @@ class _BookSourcePageState extends State<BookSourcePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (MoonThemeTokens.maybeOf(context) != null) {
+      return MoonBookSourceManagerPage(
+        searchController: _searchController,
+        sourceTypeFilter: _moonSourceTypeFilter,
+        page: _moonPage,
+        pageSize: _moonPageSize,
+        isMultiSelectMode: _isMultiSelectMode,
+        selectedUrls: _selectedUrls,
+        onSearchChanged: (value) {
+          context.read<BookSourceProvider>().setSearchQuery(value);
+          setState(() => _moonPage = 0);
+        },
+        onClearSearch: () {
+          _searchController.clear();
+          context.read<BookSourceProvider>().setSearchQuery('');
+          setState(() => _moonPage = 0);
+        },
+        onClearFilters: _clearMoonFilters,
+        onSourceTypeChanged: (value) => setState(() {
+          _moonSourceTypeFilter = value;
+          _moonPage = 0;
+        }),
+        onEnabledFilterChanged: (value) {
+          context.read<BookSourceProvider>().setFilterEnabled(value);
+          setState(() => _moonPage = 0);
+        },
+        onGroupFilterChanged: (value) {
+          context.read<BookSourceProvider>().setFilterGroup(value);
+          setState(() => _moonPage = 0);
+        },
+        onPageChanged: (value) => setState(() => _moonPage = value),
+        onPageSizeChanged: (value) => setState(() {
+          _moonPageSize = value;
+          _moonPage = 0;
+        }),
+        onMenuAction: _handleMenuAction,
+        onSourceAction: _handleSourceAction,
+        onToggleEnabled: _toggleEnabled,
+        onToggleSelection: _toggleSelection,
+        onSelectSource: _selectSourceFromMoon,
+        onSelectAll: _selectAllForMoon,
+        onDeleteSelected: _deleteSelected,
+        onEnableSelected: _enableSelected,
+        onEnableAll: (enabled) =>
+            context.read<BookSourceProvider>().enableAll(enabled),
+        onDisableAll: () => context.read<BookSourceProvider>().enableAll(false),
+        onCancelSelection: _cancelMultiSelect,
+        onEnterMultiSelect: () => setState(() => _isMultiSelectMode = true),
+      );
+    }
+
     final showMainMenuButton =
         widget.showMainMenuButton && widget.onOpenMainMenu != null;
     return Scaffold(
@@ -89,14 +145,14 @@ class _BookSourcePageState extends State<BookSourcePage> {
             PopupMenuButton<String>(
               tooltip: '更多操作',
               onSelected: _handleMenuAction,
-              itemBuilder: (context) => [
+              itemBuilder: (context) => appPopupMenuEntries([
                 const PopupMenuItem(value: 'add', child: Text('添加书源')),
                 const PopupMenuItem(value: 'import', child: Text('导入书源')),
                 const PopupMenuItem(value: 'export_all', child: Text('导出全部')),
                 const PopupMenuItem(value: 'enable_all', child: Text('全部启用')),
                 const PopupMenuItem(value: 'disable_all', child: Text('全部禁用')),
                 const PopupMenuItem(value: 'multi_select', child: Text('多选模式')),
-              ],
+              ]),
             ),
           ],
         ],
@@ -104,47 +160,112 @@ class _BookSourcePageState extends State<BookSourcePage> {
       body: Column(
         children: [
           OpticalBusinessPanel(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [_buildSearchBar(), _buildFilterBar()]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [_buildSearchBar(), _buildFilterBar()],
+            ),
           ),
-          Expanded(child: OpticalBusinessPanel(margin: const EdgeInsets.all(8), child: _buildSourceList())),
+          Expanded(
+            child: OpticalBusinessPanel(
+              margin: const EdgeInsets.all(8),
+              child: _buildSourceList(),
+            ),
+          ),
         ],
       ),
     );
   }
 
+  void _clearMoonFilters() {
+    _searchController.clear();
+    final provider = context.read<BookSourceProvider>();
+    provider
+      ..setSearchQuery('')
+      ..setFilterEnabled(null)
+      ..setFilterGroup(null);
+    setState(() {
+      _moonSourceTypeFilter = null;
+      _moonPage = 0;
+    });
+  }
+
+  void _cancelMultiSelect() {
+    setState(() {
+      _isMultiSelectMode = false;
+      _selectedUrls.clear();
+    });
+  }
+
+  void _selectSourceFromMoon(String url) {
+    setState(() {
+      if (!_isMultiSelectMode) {
+        _isMultiSelectMode = true;
+        _selectedUrls.add(url);
+      } else if (!_selectedUrls.add(url)) {
+        _selectedUrls.remove(url);
+        if (_selectedUrls.isEmpty) _isMultiSelectMode = false;
+      }
+    });
+  }
+
+  void _selectAllForMoon() {
+    final filter = _moonSourceTypeFilter;
+    final sources = context
+        .read<BookSourceProvider>()
+        .sources
+        .where((source) {
+          if (filter == null) return true;
+          if (filter == -1) {
+            return source.bookSourceType < 0 || source.bookSourceType > 3;
+          }
+          return source.bookSourceType == filter;
+        })
+        .toList(growable: false);
+    setState(() {
+      _isMultiSelectMode = true;
+      final allSelected =
+          sources.isNotEmpty &&
+          sources.every(
+            (source) => _selectedUrls.contains(source.bookSourceUrl),
+          );
+      if (allSelected) {
+        _selectedUrls.removeAll(sources.map((source) => source.bookSourceUrl));
+      } else {
+        _selectedUrls.addAll(sources.map((source) => source.bookSourceUrl));
+      }
+    });
+  }
+
   Widget _buildSearchBar() {
     final optical = OpticalBusiness.active(context);
     final field = TextField(
-        controller: _searchController,
-        decoration: InputDecoration(
-          hintText: '搜索书源...',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    _searchController.clear();
-                    context.read<BookSourceProvider>().setSearchQuery('');
-                  },
-                )
-              : null,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          contentPadding: optical
-              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-              : null,
-          isDense: optical ? true : null,
-        ),
-        onChanged: (value) {
-          context.read<BookSourceProvider>().setSearchQuery(value);
-          setState(() {});
-        },
+      controller: _searchController,
+      decoration: InputDecoration(
+        hintText: '搜索书源...',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _searchController.text.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  _searchController.clear();
+                  context.read<BookSourceProvider>().setSearchQuery('');
+                },
+              )
+            : null,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        contentPadding: optical
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+            : null,
+        isDense: optical ? true : null,
+      ),
+      onChanged: (value) {
+        context.read<BookSourceProvider>().setSearchQuery(value);
+        setState(() {});
+      },
     );
     return OpticalBusinessSearchBar(
       field: field,
-      legacy: Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: field,
-      ),
+      legacy: Padding(padding: const EdgeInsets.all(8.0), child: field),
     );
   }
 
@@ -205,9 +326,18 @@ class _BookSourcePageState extends State<BookSourcePage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.library_books, size: 64, color: OpticalBusiness.muted(context, Colors.grey)),
+                Icon(
+                  Icons.library_books,
+                  size: 64,
+                  color: OpticalBusiness.muted(context, Colors.grey),
+                ),
                 const SizedBox(height: 16),
-                Text('暂无书源', style: TextStyle(color: OpticalBusiness.muted(context, Colors.grey))),
+                Text(
+                  '暂无书源',
+                  style: TextStyle(
+                    color: OpticalBusiness.muted(context, Colors.grey),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 ElevatedButton(
                   onPressed: () => _handleMenuAction('import'),
@@ -244,12 +374,16 @@ class _BookSourcePageState extends State<BookSourcePage> {
               onChanged: (value) => _toggleSelection(source.bookSourceUrl),
             )
           : CircleAvatar(
-              backgroundColor: source.enabled ? OpticalBusiness.accent(context, Colors.green) : OpticalBusiness.muted(context, Colors.grey),
+              backgroundColor: source.enabled
+                  ? OpticalBusiness.accent(context, Colors.green)
+                  : OpticalBusiness.muted(context, Colors.grey),
               child: Text(
                 sourceName.isNotEmpty
                     ? String.fromCharCodes([sourceName.runes.first])
                     : '?',
-                style: TextStyle(color: OpticalBusiness.onAccent(context, Colors.white)),
+                style: TextStyle(
+                  color: OpticalBusiness.onAccent(context, Colors.white),
+                ),
               ),
             ),
       title: Text(sourceName, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -265,7 +399,10 @@ class _BookSourcePageState extends State<BookSourcePage> {
           if (sourceGroup != null && sourceGroup.isNotEmpty)
             Text(
               sourceGroup,
-              style: TextStyle(fontSize: 11, color: OpticalBusiness.muted(context, Colors.grey[600]!)),
+              style: TextStyle(
+                fontSize: 11,
+                color: OpticalBusiness.muted(context, Colors.grey[600]!),
+              ),
             ),
         ],
       ),
@@ -281,13 +418,13 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 PopupMenuButton<String>(
                   tooltip: '更多操作',
                   onSelected: (action) => _handleSourceAction(action, source),
-                  itemBuilder: (context) => [
+                  itemBuilder: (context) => appPopupMenuEntries([
                     const PopupMenuItem(value: 'edit', child: Text('编辑')),
                     if (source.loginUrl != null && source.loginUrl!.isNotEmpty)
                       const PopupMenuItem(value: 'login', child: Text('登录')),
                     const PopupMenuItem(value: 'export', child: Text('导出')),
                     const PopupMenuItem(value: 'delete', child: Text('删除')),
-                  ],
+                  ]),
                 ),
               ],
             ),
@@ -339,12 +476,28 @@ class _BookSourcePageState extends State<BookSourcePage> {
   Future<void> _editSource(BookSource source) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => OpticalBusinessPage(backdrop: true, child: BookSourceEditPage(source: source)),
-      ),
+      _sourceEditRoute(source: source),
     );
     if (!mounted) return;
     context.read<BookSourceProvider>().loadSources();
+  }
+
+  Route<void> _sourceEditRoute({BookSource? source}) {
+    final page = OpticalBusinessPage(
+      backdrop: true,
+      child: BookSourceEditPage(source: source),
+    );
+    if (MoonThemeTokens.maybeOf(context) != null) {
+      // The default Windows zoom transition paints a ColorScheme.surface scrim
+      // over transparent pages. Keep the shared scene stable when opening the
+      // editor instead of flashing that extra dark layer.
+      return PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => page,
+      );
+    }
+    return MaterialPageRoute<void>(builder: (_) => page);
   }
 
   void _loginSource(BookSource source) {
@@ -402,10 +555,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
   }
 
   Future<void> _addSource() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const OpticalBusinessPage(backdrop: true, child: BookSourceEditPage())),
-    );
+    await Navigator.push<void>(context, _sourceEditRoute());
     if (!mounted) return;
     context.read<BookSourceProvider>().loadSources();
   }
@@ -666,7 +816,12 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 source.bookSourceUrl,
               );
             },
-            child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
+            child: Text(
+              '删除',
+              style: TextStyle(
+                color: OpticalBusiness.danger(context, Colors.red),
+              ),
+            ),
           ),
         ],
       ),
@@ -696,7 +851,12 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 _isMultiSelectMode = false;
               });
             },
-            child: Text('删除', style: TextStyle(color: OpticalBusiness.danger(context, Colors.red))),
+            child: Text(
+              '删除',
+              style: TextStyle(
+                color: OpticalBusiness.danger(context, Colors.red),
+              ),
+            ),
           ),
         ],
       ),

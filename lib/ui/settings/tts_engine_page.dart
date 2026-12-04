@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../model/online_tts_service.dart';
@@ -64,9 +65,12 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
               border: OutlineInputBorder(),
               isDense: true,
             ),
-            items: const [
-              DropdownMenuItem(value: TtsEngineMode.local, child: Text('系统语音')),
-              DropdownMenuItem(
+            items: [
+              AppDropdownMenuItem(
+                value: TtsEngineMode.local,
+                child: Text('系统语音'),
+              ),
+              AppDropdownMenuItem(
                 value: TtsEngineMode.online,
                 child: Text('在线引擎'),
               ),
@@ -88,7 +92,8 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
               hint: const Text('选择在线引擎'),
               items: onlineEngines
                   .map(
-                    (name) => DropdownMenuItem(value: name, child: Text(name)),
+                    (name) =>
+                        AppDropdownMenuItem(value: name, child: Text(name)),
                   )
                   .toList(),
               onChanged: (name) {
@@ -128,10 +133,7 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
                 label: const Text('试听'),
                 onPressed: tts.isPreparing
                     ? null
-                    : () => _previewTts(
-                        tts,
-                        '这是一段朗读试听，用来检查当前语音、语速和音量。',
-                      ),
+                    : () => _previewTts(tts, '这是一段朗读试听，用来检查当前语音、语速和音量。'),
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
@@ -197,14 +199,20 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: Colors.grey[600]),
+          Icon(
+            icon,
+            size: 20,
+            color:
+                (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[600]),
+          ),
           const SizedBox(width: 8),
           Text(
             title,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: Colors.grey[600],
+              color:
+                  (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey[600]),
             ),
           ),
         ],
@@ -262,7 +270,14 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               children: [
-                const Text('暂无在线 TTS 引擎', style: TextStyle(color: Colors.grey)),
+                Text(
+                  '暂无在线 TTS 引擎',
+                  style: TextStyle(
+                    color:
+                        (MoonThemeTokens.maybeOf(context)?.muted ??
+                        Colors.grey),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 ElevatedButton.icon(
                   icon: const Icon(Icons.add, size: 18),
@@ -310,7 +325,9 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: Colors.grey[600],
+                  color:
+                      (MoonThemeTokens.maybeOf(context)?.muted ??
+                      Colors.grey[600]),
                 ),
               ),
             ],
@@ -433,7 +450,10 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: isCurrent ? Colors.green.shade50 : null,
+          backgroundColor: isCurrent
+              ? (MoonThemeTokens.maybeOf(context)?.selected ??
+                    Colors.green.shade50)
+              : null,
           child: Icon(
             isCurrent ? Icons.check : Icons.cloud,
             color: isCurrent ? Colors.green : null,
@@ -450,12 +470,12 @@ class _TtsEnginePageState extends State<TtsEnginePage> {
         trailing: PopupMenuButton<String>(
           tooltip: '更多操作',
           onSelected: (action) => _handleAction(action, engine),
-          itemBuilder: (context) => [
+          itemBuilder: (context) => appPopupMenuEntries([
             const PopupMenuItem(value: 'use', child: Text('设为当前')),
             const PopupMenuItem(value: 'test', child: Text('试听')),
             const PopupMenuItem(value: 'edit', child: Text('编辑')),
             const PopupMenuItem(value: 'delete', child: Text('删除')),
-          ],
+          ]),
         ),
         onTap: () => _setCurrentEngine(engine),
       ),
@@ -624,7 +644,12 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
         actions: [
           TextButton(
             onPressed: _save,
-            child: const Text('保存', style: TextStyle(color: Colors.white)),
+            child: Text(
+              '保存',
+              style: TextStyle(
+                color: MoonThemeTokens.maybeOf(context)?.ink ?? Colors.white,
+              ),
+            ),
           ),
         ],
       ),
@@ -651,9 +676,9 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
                 labelText: '协议',
                 border: OutlineInputBorder(),
               ),
-              items: const [
-                DropdownMenuItem(value: 'http', child: Text('HTTP / HTTPS')),
-                DropdownMenuItem(value: 'edge', child: Text('内置 Edge TTS')),
+              items: [
+                AppDropdownMenuItem(value: 'http', child: Text('HTTP / HTTPS')),
+                AppDropdownMenuItem(value: 'edge', child: Text('内置 Edge TTS')),
               ],
               onChanged: (value) {
                 setState(() {
@@ -685,9 +710,9 @@ class _TtsEngineEditPageState extends State<TtsEngineEditPage> {
                 labelText: '请求方法',
                 border: OutlineInputBorder(),
               ),
-              items: const [
-                DropdownMenuItem(value: 'GET', child: Text('GET')),
-                DropdownMenuItem(value: 'POST', child: Text('POST')),
+              items: [
+                AppDropdownMenuItem(value: 'GET', child: Text('GET')),
+                AppDropdownMenuItem(value: 'POST', child: Text('POST')),
               ],
               onChanged: (value) => setState(() => _method = value ?? 'POST'),
             ),

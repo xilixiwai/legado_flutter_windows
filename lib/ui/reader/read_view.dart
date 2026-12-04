@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'page_entities/text_page.dart';
@@ -1207,6 +1208,7 @@ class _ReadViewState extends State<ReadView>
       0,
       viewWidth - approxToolbarWidth,
     );
+    final moon = MoonThemeTokens.maybeOf(context);
 
     return Positioned(
       top: top,
@@ -1215,9 +1217,12 @@ class _ReadViewState extends State<ReadView>
         onTap: () {},
         behavior: HitTestBehavior.opaque,
         child: Material(
-          elevation: 6,
+          elevation: moon == null ? 6 : 0,
           borderRadius: BorderRadius.circular(8),
-          color: Colors.grey[800],
+          color: moon == null
+              ? Colors.grey[800]
+              : MoonReaderSettingsColors.menuSurface,
+          surfaceTintColor: moon == null ? null : Colors.transparent,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

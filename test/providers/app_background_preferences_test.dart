@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/providers/read_config_provider.dart';
+import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
 import 'package:legado_windows/ui/theme/app_background_config.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,7 +28,8 @@ class _DelayedAppearanceStore extends InMemorySharedPreferencesStore {
     required this.blockedWriteCount,
     this.failedWrites = const {},
     this.throwingWrites = const {},
-  }) : super.withData({});
+    Map<String, Object> data = const {},
+  }) : super.withData(data);
 
   final String blockedKey;
   final int blockedWriteCount;
@@ -36,8 +38,11 @@ class _DelayedAppearanceStore extends InMemorySharedPreferencesStore {
   final List<_DelayedWrite> writes = [];
   final List<(int, Completer<void>)> _writeWaiters = [];
 
+  List<_DelayedWrite> get watchedWrites =>
+      writes.where((write) => write.key == blockedKey).toList();
+
   Future<void> waitForWrites(int count) async {
-    if (writes.length >= count) return;
+    if (watchedWrites.length >= count) return;
     final waiter = Completer<void>();
     _writeWaiters.add((count, waiter));
     await waiter.future.timeout(const Duration(seconds: 2));
@@ -45,7 +50,7 @@ class _DelayedAppearanceStore extends InMemorySharedPreferencesStore {
   }
 
   void releaseWrite(int index) {
-    final write = writes[index];
+    final write = watchedWrites[index];
     if (write.blocked && !write.release.isCompleted) {
       write.release.complete();
     }
@@ -61,7 +66,7 @@ class _DelayedAppearanceStore extends InMemorySharedPreferencesStore {
 
   void _wakeWriteWaiters() {
     for (final (count, waiter) in _writeWaiters.toList()) {
-      if (writes.length >= count && !waiter.isCompleted) {
+      if (watchedWrites.length >= count && !waiter.isCompleted) {
         waiter.complete();
         _writeWaiters.remove((count, waiter));
       }
@@ -98,7 +103,30 @@ void main() {
     return {for (final key in prefs.getKeys()) key: prefs.get(key)};
   }
 
-  test('主题与应用背景只写自己的键，不改写正文和其他偏好', () async {
+  List<Object?> layoutOf(ReadConfig config) => [
+    config.indentSource,
+    config.lineHeightSource,
+    config.paragraphSpacingSource,
+    config.fontSize,
+    config.lineHeight,
+    config.paragraphSpacing,
+    config.letterSpacing,
+    config.fontFamily,
+    config.pagePaddingHorizontal,
+    config.pagePaddingVertical,
+    config.enableJustify,
+    config.enableIndent,
+    config.rememberPosition,
+    config.showNightModeColors,
+    config.flipStyle,
+    config.progressDisplay,
+    config.enableTextStyles,
+    config.fontBold,
+    config.fontItalic,
+    config.preloadCount,
+  ];
+
+  test('切入Moon仅带入内置图及可读配色，不重写排版、单书和其他偏好', () async {
     SharedPreferences.setMockInitialValues({
       'night_mode': true,
       'config_bg_image_path': 'reader-paper.png',
@@ -126,14 +154,115 @@ void main() {
     );
 
     final after = await preferences();
-    after.remove('app_visual_profile');
+    final picture = provider.appBackgroundCatalog.background('moon_lake').asset;
+    expect(after.remove('app_visual_profile'), 'moonHiddenSea');
     after.remove('app_background_preferences_v1');
+    expect(after.remove('config_bg_image_path'), picture);
+    expect(after.remove('config_bg_image_opacity'), 1.0);
+    expect(after.remove('config_background_color'), 0);
+    expect(after.remove('config_text_color'), before['config_text_color']);
+    for (final key in [
+      'config_bg_image_path',
+      'config_bg_image_opacity',
+      'config_background_color',
+    ]) {
+      before.remove(key);
+    }
     expect(after, before);
-    expect(provider.globalConfig, same(readerBefore));
+    expect(layoutOf(provider.globalConfig), layoutOf(readerBefore));
     expect(provider.isNightMode, isTrue);
-    expect(provider.globalConfig.backgroundImagePath, 'reader-paper.png');
-    expect(provider.globalConfig.backgroundColor, const Color(0xFFF6ECD5));
+    expect(provider.globalConfig.showNightModeColors, isTrue);
+    expect(provider.globalConfig.backgroundImagePath, picture);
+    expect(provider.globalConfig.backgroundColor, Colors.transparent);
+    expect(provider.globalConfig.effectiveBackgroundImageOpacity, 1);
     expect(provider.globalConfig.fontSize, 23);
+  });
+
+  test('自选图只复制图片身份，重启和同主题、明暗、应用换图不覆盖阅读自定义', () async {
+    SharedPreferences.setMockInitialValues({'config_text_color': 0xFF192B42});
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    await provider.setAppBackground(
+      provider.appBackground.copyWith(
+        userImagePath: 'E:/图库/选择时的图.png',
+        fit: AppBackgroundFit.contain,
+        dim: .4,
+      ),
+    );
+    final layout = layoutOf(provider.globalConfig);
+    await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+    expect(provider.globalConfig.backgroundImagePath, 'E:/图库/选择时的图.png');
+    expect(provider.globalConfig.backgroundColor, Colors.transparent);
+    expect(provider.globalConfig.backgroundImageOpacity, 1);
+    expect(provider.globalConfig.textColor, const Color(0xFF192B42));
+    expect(layoutOf(provider.globalConfig), layout);
+
+    await provider.updateGlobalConfig(
+      provider.globalConfig.copyWith(
+        backgroundImagePath: 'E:/图库/阅读自定义.png',
+        backgroundColor: const Color(0xFFF6ECD5),
+        backgroundImageOpacity: .3,
+        textColor: const Color(0xFF352A1E),
+      ),
+    );
+    final customized = provider.globalConfig;
+    await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+    await provider.setAppDarkMode(true);
+    await provider.setAppBackground(
+      provider.appBackground.copyWith(userImagePath: 'E:/图库/应用后来换图.png'),
+    );
+    expect(provider.globalConfig, same(customized));
+    final restored = ReadConfigProvider();
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.globalConfig.backgroundImagePath, 'E:/图库/阅读自定义.png');
+    expect(restored.globalConfig.backgroundImageOpacity, .3);
+    expect(restored.globalConfig.backgroundColor, const Color(0xFFF6ECD5));
+    expect(restored.globalConfig.textColor, const Color(0xFF352A1E));
+
+    await restored.setAppVisualProfile(AppVisualProfile.quietLibrary);
+    expect(restored.globalConfig.backgroundImagePath, 'E:/图库/阅读自定义.png');
+    await restored.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+    expect(restored.globalConfig.backgroundImagePath, 'E:/图库/应用后来换图.png');
+    expect(restored.globalConfig.textColor, const Color(0xFF352A1E));
+  });
+
+  test('切入Moon保留单书选择及正文夜间，退出夜间后显示保存背景', () async {
+    final bookPrefix = 'book_cfg_${'book-one'.hashCode.toRadixString(36)}_';
+    final bookValues = <String, Object>{
+      '${bookPrefix}bgImage': 'book-only.png',
+      '${bookPrefix}backgroundColor': 0xFFE1F1E1,
+      '${bookPrefix}fontSize': 29.0,
+    };
+    SharedPreferences.setMockInitialValues({
+      'use_global_config': false,
+      'night_mode': true,
+      ...bookValues,
+    });
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+    expect(provider.useGlobalConfig, isFalse);
+    expect(provider.isNightMode, isTrue);
+    expect(
+      provider.globalConfig.effectiveBackgroundColor,
+      isNot(Colors.transparent),
+    );
+    final book = await provider.getBookConfig('book-one');
+    expect(book.backgroundImagePath, 'book-only.png');
+    expect(book.backgroundColor, const Color(0xFFE1F1E1));
+    expect(book.fontSize, 29);
+    expect(book.showNightModeColors, isTrue);
+    final prefs = await preferences();
+    for (final entry in bookValues.entries) {
+      expect(prefs[entry.key], entry.value);
+    }
+    final path = provider.globalConfig.backgroundImagePath;
+    await provider.setNightMode(false);
+    expect(provider.globalConfig.backgroundImagePath, path);
+    expect(provider.globalConfig.effectiveBackgroundColor, Colors.transparent);
   });
 
   test('自选图片、显示模式和明暗重启恢复且在首帧前可读', () async {
@@ -215,6 +344,192 @@ void main() {
     expect(saved['userImagePath'], isNull);
     expect(restored.appBackground.backgroundId, 'moon_lake');
     expect(restored.appBackground.fit, AppBackgroundFit.contain);
+  });
+
+  for (final key in [
+    'config_bg_image_path',
+    'config_bg_image_opacity',
+    'config_background_color',
+  ]) {
+    for (final throws in [false, true]) {
+      for (final existing in [false, true]) {
+        test(
+          '带入背景$key ${throws ? '异常' : 'false'}精确恢复${existing ? '原值' : '缺键'}后可重试',
+          () async {
+            final original = <String, Object>{
+              'flutter.unknown_setting': 'keep',
+              if (existing) ...{
+                'flutter.app_visual_profile':
+                    AppVisualProfile.quietLibrary.name,
+                'flutter.config_bg_image_path': 'reader-old.png',
+                'flutter.config_bg_image_opacity': .2,
+                'flutter.config_background_color': 0xFFF6ECD5,
+                'flutter.config_text_color': 0xFF352A1E,
+              },
+            };
+            final store = _DelayedAppearanceStore(
+              blockedKey: 'flutter.$key',
+              blockedWriteCount: 0,
+              failedWrites: throws ? {} : {0},
+              throwingWrites: throws ? {0} : {},
+              data: original,
+            );
+            SharedPreferencesStorePlatform.instance = store;
+            final provider = ReadConfigProvider();
+            addTearDown(provider.dispose);
+            await provider.load();
+            final previous = provider.globalConfig;
+            final previousProfile = provider.appVisualProfile;
+            final before = await preferences();
+            await expectLater(
+              provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea),
+              throwsStateError,
+            );
+            expect(provider.globalConfig, same(previous));
+            expect(provider.appVisualProfile, previousProfile);
+            expect(await preferences(), before, reason: '内存缓存恢复原值及原缺键');
+            expect(await store.getAll(), original, reason: '底层存储也精确恢复');
+            await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+            final restored = ReadConfigProvider();
+            addTearDown(restored.dispose);
+            await restored.load();
+            expect(restored.appVisualProfile, AppVisualProfile.moonHiddenSea);
+            expect(
+              restored.globalConfig.backgroundImagePath,
+              provider.appBackgroundCatalog.background('moon_lake').asset,
+            );
+            expect(restored.globalConfig.backgroundImageOpacity, 1);
+          },
+        );
+      }
+    }
+  }
+
+  test('恢复原偏好也失败时明确报告，不提交新主题到显示状态', () async {
+    final store = _DelayedAppearanceStore(
+      blockedKey: 'flutter.config_bg_image_opacity',
+      blockedWriteCount: 0,
+      failedWrites: {0, 1},
+      data: {'flutter.config_bg_image_opacity': .2},
+    );
+    SharedPreferencesStorePlatform.instance = store;
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    final before = provider.globalConfig;
+    await expectLater(
+      provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('恢复原设置也失败'),
+        ),
+      ),
+    );
+    expect(provider.appVisualProfile, AppTheme.defaultProfile);
+    expect(provider.globalConfig, same(before));
+  });
+
+  for (final path in ['reader-custom.png', null]) {
+    test('连续主题排队后更晚的${path == null ? '清除' : '自选'}阅读背景优先', () async {
+      final store = _DelayedAppearanceStore(
+        blockedKey: 'flutter.app_visual_profile',
+        blockedWriteCount: 1,
+        data: {'flutter.config_bg_image_path': ?path},
+      );
+      SharedPreferencesStorePlatform.instance = store;
+      addTearDown(store.releaseAll);
+      final provider = ReadConfigProvider();
+      addTearDown(provider.dispose);
+      await provider.load();
+      final first = provider.setAppVisualProfile(AppVisualProfile.liquid);
+      await store.waitForWrites(1);
+      final moon = provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+      final custom = provider.setBackgroundImagePath(path);
+      try {
+        store.releaseWrite(0);
+        await Future.wait([first, moon, custom]);
+      } finally {
+        store.releaseAll();
+      }
+      expect(provider.appVisualProfile, AppVisualProfile.moonHiddenSea);
+      expect(provider.globalConfig.backgroundImagePath, path);
+      final restored = ReadConfigProvider();
+      addTearDown(restored.dispose);
+      await restored.load();
+      expect(restored.globalConfig.backgroundImagePath, path);
+    });
+  }
+
+  test('Moon保存挂起时连续改字号和行距，不丢修改或恢复旧背景', () async {
+    final store = _DelayedAppearanceStore(
+      blockedKey: 'flutter.app_visual_profile',
+      blockedWriteCount: 1,
+    );
+    SharedPreferencesStorePlatform.instance = store;
+    addTearDown(store.releaseAll);
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    final moon = provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+    await store.waitForWrites(1);
+    final font = provider.updateGlobalConfig(
+      provider.globalConfig.copyWith(fontSize: 31),
+    );
+    expect(provider.globalConfig.fontSize, 31, reason: '保留原有即时编辑语义');
+    final spacing = provider.updateGlobalConfig(
+      provider.globalConfig.copyWith(lineHeight: 1.9),
+    );
+    try {
+      store.releaseWrite(0);
+      await Future.wait([moon, font, spacing]);
+    } finally {
+      store.releaseAll();
+    }
+    final restored = ReadConfigProvider();
+    addTearDown(restored.dispose);
+    await restored.load();
+    for (final config in [provider.globalConfig, restored.globalConfig]) {
+      expect(config.fontSize, 31);
+      expect(config.lineHeight, 1.9);
+      expect(
+        config.backgroundImagePath,
+        provider.appBackgroundCatalog.background('moon_lake').asset,
+      );
+    }
+  });
+
+  test('旧正文保存挂起后切Moon，旧磁盘写入不会覆盖新背景', () async {
+    final store = _DelayedAppearanceStore(
+      blockedKey: 'flutter.config_bg_image_path',
+      blockedWriteCount: 1,
+      data: {'flutter.config_bg_image_path': 'old-reader.png'},
+    );
+    SharedPreferencesStorePlatform.instance = store;
+    addTearDown(store.releaseAll);
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    final oldSave = provider.updateGlobalConfig(
+      provider.globalConfig.copyWith(fontSize: 25),
+    );
+    await store.waitForWrites(1);
+    final moon = provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+    try {
+      store.releaseWrite(0);
+      await Future.wait([oldSave, moon]);
+    } finally {
+      store.releaseAll();
+    }
+    final restored = ReadConfigProvider();
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.globalConfig.fontSize, 25);
+    expect(
+      restored.globalConfig.backgroundImagePath,
+      provider.appBackgroundCatalog.background('moon_lake').asset,
+    );
   });
 
   test('首次主题保存挂起时返回原主题，最终磁盘与显示都保留最后选择', () async {

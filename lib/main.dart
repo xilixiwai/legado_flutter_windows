@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
-import 'dart:ui';
+import 'dart:ui' as ui;
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
@@ -57,6 +58,7 @@ import 'ui/theme/moon_window_chrome.dart';
 import 'ui/theme/moon_shelf_search.dart';
 import 'ui/theme/moon_theme.dart';
 import 'ui/theme/app_background.dart';
+import 'ui/main_menu/moon_main_menu.dart';
 import 'utils/logger.dart';
 import 'utils/close_diagnostics.dart';
 import 'utils/window_utils.dart';
@@ -122,7 +124,7 @@ void main() async {
   };
 
   // 捕获异步错误
-  PlatformDispatcher.instance.onError = (error, stack) {
+  ui.PlatformDispatcher.instance.onError = (error, stack) {
     final errorStr = error.toString();
     if (errorStr.contains('RenderBox was not laid out') ||
         errorStr.contains('_debugDuringDeviceUpdate')) {
@@ -614,9 +616,12 @@ class _MainPageState extends State<MainPage> {
   final Set<int> _visitedPages = <int>{0};
 
   bool? _cachedShowMainMenuButton;
+  bool _moonMainMenuOpen = false;
+  final _moonMainMenuFocus = FocusNode(debugLabel: 'moon-main-menu');
 
   @override
   void dispose() {
+    _moonMainMenuFocus.dispose();
     _ownSearchController.dispose();
     super.dispose();
   }
@@ -650,6 +655,87 @@ class _MainPageState extends State<MainPage> {
             isPrivateMode: isPrivateMode,
           ),
         );
+        final mainBody = isMoon
+            ? CallbackShortcuts(
+                bindings: _moonMainMenuOpen
+                    ? <ShortcutActivator, VoidCallback>{
+                        const SingleActivator(LogicalKeyboardKey.escape):
+                            _closeMoonMainMenu,
+                      }
+                    : const <ShortcutActivator, VoidCallback>{},
+                child: MoonFrame(
+                  selectedIndex: _currentIndex,
+                  onSelected: _selectMainPage,
+                  onOpenMenu: _openMainMenu,
+                  onSettings: _openMoonSettings,
+                  onStats: () => Navigator.of(
+                    context,
+                  ).push(ReadingStatsPage.buildRoute(context)),
+                  onImport: _showImportDialog,
+                  privateMode: isPrivateMode,
+                  mainMenu: _moonMainMenuOpen
+                      ? TapRegion(
+                          onTapOutside: (_) => _closeMoonMainMenu(),
+                          child: Focus(
+                            focusNode: _moonMainMenuFocus,
+                            child: MoonMainMenu(
+                              privateMode: isPrivateMode,
+                              onAction: _handleMoonMainMenuAction,
+                            ),
+                          ),
+                        )
+                      : null,
+                  child: pages,
+                ),
+              )
+            : isOptical
+            ? OpticalFrame(
+                navigation: OpticalNavigation(
+                  compact: constraints.maxWidth < 1100,
+                  selectedIndex: _currentIndex,
+                  onDestinationSelected: _selectMainPage,
+                  onOpenMenu: _openMainMenu,
+                  onImport: _showImportDialog,
+                  footerLabel: isPrivateMode ? '主菜单 · 隐私模式' : '主菜单',
+                ),
+                child: pages,
+              )
+            : useNavigationRail
+            ? Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: _currentIndex,
+                    extended: extendNavigationRail,
+                    minExtendedWidth: layout.navigationWidth,
+                    leading: _buildMainMenuLeading(
+                      extended: extendNavigationRail,
+                      layout: layout,
+                    ),
+                    onDestinationSelected: _selectMainPage,
+                    destinations: const [
+                      NavigationRailDestination(
+                        icon: Icon(AppIcons.library),
+                        label: Text('书架'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(AppIcons.discover),
+                        label: Text('发现'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(AppIcons.sources),
+                        label: Text('书源'),
+                      ),
+                      NavigationRailDestination(
+                        icon: Icon(AppIcons.subscriptions),
+                        label: Text('订阅'),
+                      ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: pages),
+                ],
+              )
+            : pages;
         return CustomPaint(
           painter: isOptical
               ? LiquidStudyBackdropPainter(LiquidStudyColors.of(context))
@@ -661,71 +747,7 @@ class _MainPageState extends State<MainPage> {
                 ? Colors.transparent
                 : null,
             key: _scaffoldKey,
-            body: isMoon
-                ? MoonFrame(
-                    selectedIndex: _currentIndex,
-                    onSelected: _selectMainPage,
-                    onOpenMenu: _openMainMenu,
-                    onSettings: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const SettingsPage()),
-                    ),
-                    onStats: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ReadingStatsPage(),
-                      ),
-                    ),
-                    onImport: _showImportDialog,
-                    privateMode: isPrivateMode,
-                    child: pages,
-                  )
-                : isOptical
-                ? OpticalFrame(
-                    navigation: OpticalNavigation(
-                      compact: constraints.maxWidth < 1100,
-                      selectedIndex: _currentIndex,
-                      onDestinationSelected: _selectMainPage,
-                      onOpenMenu: _openMainMenu,
-                      onImport: _showImportDialog,
-                      footerLabel: isPrivateMode ? '主菜单 · 隐私模式' : '主菜单',
-                    ),
-                    child: pages,
-                  )
-                : useNavigationRail
-                ? Row(
-                    children: [
-                      NavigationRail(
-                        selectedIndex: _currentIndex,
-                        extended: extendNavigationRail,
-                        minExtendedWidth: layout.navigationWidth,
-                        leading: _buildMainMenuLeading(
-                          extended: extendNavigationRail,
-                          layout: layout,
-                        ),
-                        onDestinationSelected: _selectMainPage,
-                        destinations: const [
-                          NavigationRailDestination(
-                            icon: Icon(AppIcons.library),
-                            label: Text('书架'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(AppIcons.discover),
-                            label: Text('发现'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(AppIcons.sources),
-                            label: Text('书源'),
-                          ),
-                          NavigationRailDestination(
-                            icon: Icon(AppIcons.subscriptions),
-                            label: Text('订阅'),
-                          ),
-                        ],
-                      ),
-                      const VerticalDivider(width: 1),
-                      Expanded(child: pages),
-                    ],
-                  )
-                : pages,
+            body: mainBody,
             bottomNavigationBar: useNavigationRail
                 ? null
                 : NavigationBar(
@@ -758,12 +780,14 @@ class _MainPageState extends State<MainPage> {
             // 抽屉抽成独立 Widget：Scaffold 关着抽屉时不会挂载它的 Element，
             // 但只要 build 方法里现场拼装，那 20 多个 ListTile 的 Widget 对象
             // 每次 MainPage 重建（搜索框输入、隐私模式通知、切页）都要重新分配。
-            drawer: _MainDrawer(
-              currentIndex: _currentIndex,
-              onSelectPage: _selectMainPage,
-              onShowAbout: _showAboutDialog,
-              onOpenPrivacyMode: _openPrivacyMode,
-            ),
+            drawer: isMoon
+                ? null
+                : _MainDrawer(
+                    currentIndex: _currentIndex,
+                    onSelectPage: _selectMainPage,
+                    onShowAbout: _showAboutDialog,
+                    onOpenPrivacyMode: _openPrivacyMode,
+                  ),
           ),
         );
       },
@@ -967,17 +991,97 @@ class _MainPageState extends State<MainPage> {
     });
   }
 
+  void _openMoonSettings() {
+    Navigator.of(context).push(
+      buildMoonPageRoute<void>(
+        context,
+        builder: (routeContext) {
+          const settings = SettingsPage();
+          if (MoonThemeTokens.maybeOf(routeContext) == null) return settings;
+
+          return MoonFrame(
+            selectedIndex: _currentIndex,
+            settingsSelected: true,
+            onSelected: (index) {
+              Navigator.of(routeContext).pop();
+              _selectMainPage(index);
+            },
+            onOpenMenu: () {
+              Navigator.of(routeContext).pop();
+              _openMainMenu();
+            },
+            onSettings: _openMoonSettings,
+            onStats: () => Navigator.of(
+              routeContext,
+            ).push(ReadingStatsPage.buildRoute(routeContext)),
+            onImport: _showImportDialog,
+            privateMode: routeContext
+                .watch<PrivacyModeProvider>()
+                .isPrivateMode,
+            child: settings,
+          );
+        },
+      ),
+    );
+  }
+
   void _openMainMenu() {
+    if (MoonThemeTokens.maybeOf(context) != null) {
+      if (!_moonMainMenuOpen) {
+        setState(() => _moonMainMenuOpen = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _moonMainMenuOpen) _moonMainMenuFocus.requestFocus();
+        });
+      }
+      return;
+    }
     _scaffoldKey.currentState?.openDrawer();
   }
 
-  /// 从抽屉进入隐私模式。
+  void _closeMoonMainMenu() {
+    if (_moonMainMenuOpen && mounted) {
+      setState(() => _moonMainMenuOpen = false);
+    }
+  }
+
+  void _handleMoonMainMenuAction(MoonMainMenuAction action) {
+    _closeMoonMainMenu();
+    final Widget? page = switch (action) {
+      MoonMainMenuAction.batchSourceChange => const BatchSourceChangePage(),
+      MoonMainMenuAction.groupManagement => const GroupManagementPage(),
+      MoonMainMenuAction.sourceSubscriptions => const RuleSubPage(),
+      MoonMainMenuAction.replaceRules => const ReplaceRulePage(),
+      MoonMainMenuAction.chapterRules => const TxtTocRuleSettingsPage(),
+      MoonMainMenuAction.rssReader => const RssPage(),
+      MoonMainMenuAction.ttsEngine => const TtsEnginePage(),
+      MoonMainMenuAction.logs => const LogViewerPage(),
+      MoonMainMenuAction.privacyMode || MoonMainMenuAction.about => null,
+    };
+    switch (action) {
+      case MoonMainMenuAction.privacyMode:
+        _openPrivacyMode();
+        return;
+      case MoonMainMenuAction.about:
+        _showAboutDialog();
+        return;
+      default:
+        Navigator.of(
+          context,
+        ).push(buildMoonPageRoute<void>(context, builder: (_) => page!));
+    }
+  }
+
+  /// 从主菜单进入隐私模式。
   ///
   /// 抽屉是独立路由，关闭后 `_MainDrawer` 的 Element 会被卸载，它的
   /// BuildContext 随之失效。而解锁流程要在对话框里等用户输入密码之后才继续，
   /// 必须用页面级（State 的）context，否则密码校验与资料库切换都不会执行。
   void _openPrivacyMode() {
-    Navigator.pop(context);
+    if (MoonThemeTokens.maybeOf(context) != null) {
+      _closeMoonMainMenu();
+    } else {
+      Navigator.pop(context);
+    }
     PrivacyModeDialog.show(context);
   }
 
@@ -1503,7 +1607,10 @@ class _MainDrawer extends StatelessWidget {
       title: Text(title),
       onTap: () {
         Navigator.pop(context);
-        Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+        Navigator.push(
+          context,
+          buildMoonPageRoute<void>(context, builder: (_) => page),
+        );
       },
     );
   }

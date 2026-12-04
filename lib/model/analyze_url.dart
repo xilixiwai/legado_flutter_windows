@@ -8,6 +8,7 @@ import '../analyzer/js_runtime.dart';
 import '../analyzer/js_http_response.dart';
 import '../analyzer/js_http_script.dart';
 import '../utils/legado_url_parser.dart';
+import '../utils/gb18030_decoder.dart';
 import '../utils/logger.dart';
 import '../utils/source_request_headers.dart';
 import '../utils/url_utils.dart';
@@ -621,8 +622,9 @@ class AnalyzeUrl {
     switch (_normalizeCharset(charsetName)) {
       case 'gbk':
       case 'gb2312':
-      case 'gb18030':
         return GbkCodec(allowMalformed: true).decode(bytes);
+      case 'gb18030':
+        return const Gb18030Decoder(allowMalformed: true).convert(bytes);
       case 'latin1':
       case 'iso-8859-1':
         return latin1.decode(bytes, allowInvalid: true);

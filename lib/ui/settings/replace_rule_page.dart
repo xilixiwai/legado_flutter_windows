@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/replace_rule_provider.dart';
@@ -35,10 +36,10 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
           PopupMenuButton<String>(
             tooltip: '更多操作',
             onSelected: _handleMenuAction,
-            itemBuilder: (context) => [
+            itemBuilder: (context) => appPopupMenuEntries([
               const PopupMenuItem(value: 'import', child: Text('导入')),
               const PopupMenuItem(value: 'export_all', child: Text('导出全部')),
-            ],
+            ]),
           ),
         ],
       ),
@@ -205,11 +206,11 @@ class _ReplaceRulePageState extends State<ReplaceRulePage> {
         trailing: PopupMenuButton<String>(
           tooltip: '更多操作',
           onSelected: (action) => _handleRuleAction(action, rule),
-          itemBuilder: (context) => [
+          itemBuilder: (context) => appPopupMenuEntries([
             const PopupMenuItem(value: 'edit', child: Text('编辑')),
             const PopupMenuItem(value: 'export', child: Text('导出')),
             const PopupMenuItem(value: 'delete', child: Text('删除')),
-          ],
+          ]),
         ),
         onTap: () => _editRule(rule),
       ),

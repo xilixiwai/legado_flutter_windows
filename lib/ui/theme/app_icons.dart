@@ -4,11 +4,28 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// Lucide 图标语义映射。页面通过业务名称引用，便于分模块迁移。
 abstract final class AppIcons {
   static const IconData menu = LucideIcons.menu;
+  static const IconData collapseSidebar = LucideIcons.chevronLeft;
+  static const IconData expandSidebar = LucideIcons.chevronRight;
   static const IconData search = LucideIcons.search;
   static const IconData close = LucideIcons.x;
   static const IconData add = LucideIcons.plus;
   static const IconData back = LucideIcons.arrowLeft;
   static const IconData more = LucideIcons.ellipsisVertical;
+  // 阅读工具栏按模块迁移，不替换其他页面既有映射。
+  static const IconData readerMore = LucideIcons.ellipsis;
+  static const IconData readerPrevious = LucideIcons.chevronLeft;
+  static const IconData readerExpand = LucideIcons.chevronDown;
+  static const IconData readerStop = LucideIcons.square;
+  static const IconData readerOverlay = LucideIcons.panelsTopLeft;
+  static const IconData readerSkipPrevious = LucideIcons.skipBack;
+  static const IconData readerSkipNext = LucideIcons.skipForward;
+  static const IconData readerPause = LucideIcons.pause;
+  static const IconData readerPreparing = LucideIcons.hourglass;
+  static const IconData readerHideTts = LucideIcons.chevronUp;
+  static const IconData ttsRate = LucideIcons.gauge;
+  static const IconData ttsPitch = LucideIcons.music2;
+  static const IconData ttsVoice = LucideIcons.audioLines;
+  static const IconData ttsCheck = LucideIcons.check;
   static const IconData moveToTop = LucideIcons.arrowUpToLine;
   static const IconData refresh = LucideIcons.refreshCw;
   static const IconData chapters = LucideIcons.list;
@@ -17,6 +34,9 @@ abstract final class AppIcons {
   static const IconData listView = LucideIcons.list;
   static const IconData gridView = LucideIcons.grid2x2;
   static const IconData imageAdd = LucideIcons.imagePlus;
+  static const IconData readerNoBackground = LucideIcons.ban;
+  static const IconData readerBackgroundColor = LucideIcons.droplet;
+  static const IconData readerImageFailure = LucideIcons.imageOff;
   static const IconData reset = LucideIcons.rotateCcw;
   static const IconData minimizeWindow = LucideIcons.minus;
   static const IconData maximizeWindow = LucideIcons.square;
@@ -26,6 +46,8 @@ abstract final class AppIcons {
   static const IconData discover = LucideIcons.compass;
   static const IconData sources = LucideIcons.database;
   static const IconData subscriptions = LucideIcons.rss;
+  static const IconData editSource = LucideIcons.pencil;
+  static const IconData toggleSource = LucideIcons.toggleLeft;
 
   static const IconData lock = LucideIcons.lock;
   static const IconData unlock = LucideIcons.lockOpen;
@@ -43,6 +65,11 @@ abstract final class AppIcons {
   static const IconData readingTools = LucideIcons.bookOpen;
   static const IconData rssReader = LucideIcons.podcast;
   static const IconData readingStats = LucideIcons.chartNoAxesColumn;
+  static const IconData statsCalendar = LucideIcons.calendarDays;
+  static const IconData statsSpeed = LucideIcons.zap;
+  static const IconData statsManage = LucideIcons.history;
+  static const IconData statsClearTime = LucideIcons.timerOff;
+  static const IconData statsPurge = LucideIcons.brushCleaning;
   static const IconData tts = LucideIcons.volume2;
   static const IconData settings = LucideIcons.settings;
   static const IconData logs = LucideIcons.bug;

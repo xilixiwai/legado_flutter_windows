@@ -12053,6 +12053,18 @@ class $RuleSubsTable extends RuleSubs with TableInfo<$RuleSubsTable, RuleSub> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _lastUpdateTimeMeta = const VerificationMeta(
+    'lastUpdateTime',
+  );
+  @override
+  late final GeneratedColumn<int> lastUpdateTime = GeneratedColumn<int>(
+    'last_update_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _concurrentRateMeta = const VerificationMeta(
     'concurrentRate',
   );
@@ -12103,6 +12115,7 @@ class $RuleSubsTable extends RuleSubs with TableInfo<$RuleSubsTable, RuleSub> {
     sourceGroup,
     customOrder,
     enabled,
+    lastUpdateTime,
     concurrentRate,
     header,
     loginUrl,
@@ -12162,6 +12175,15 @@ class $RuleSubsTable extends RuleSubs with TableInfo<$RuleSubsTable, RuleSub> {
       context.handle(
         _enabledMeta,
         enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    if (data.containsKey('last_update_time')) {
+      context.handle(
+        _lastUpdateTimeMeta,
+        lastUpdateTime.isAcceptableOrUnknown(
+          data['last_update_time']!,
+          _lastUpdateTimeMeta,
+        ),
       );
     }
     if (data.containsKey('concurrent_rate')) {
@@ -12224,6 +12246,10 @@ class $RuleSubsTable extends RuleSubs with TableInfo<$RuleSubsTable, RuleSub> {
         DriftSqlType.bool,
         data['${effectivePrefix}enabled'],
       )!,
+      lastUpdateTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_update_time'],
+      )!,
       concurrentRate: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}concurrent_rate'],
@@ -12256,6 +12282,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
   final String? sourceGroup;
   final int customOrder;
   final bool enabled;
+  final int lastUpdateTime;
   final String? concurrentRate;
   final String? header;
   final String? loginUrl;
@@ -12267,6 +12294,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
     this.sourceGroup,
     required this.customOrder,
     required this.enabled,
+    required this.lastUpdateTime,
     this.concurrentRate,
     this.header,
     this.loginUrl,
@@ -12285,6 +12313,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
     }
     map['custom_order'] = Variable<int>(customOrder);
     map['enabled'] = Variable<bool>(enabled);
+    map['last_update_time'] = Variable<int>(lastUpdateTime);
     if (!nullToAbsent || concurrentRate != null) {
       map['concurrent_rate'] = Variable<String>(concurrentRate);
     }
@@ -12312,6 +12341,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
           : Value(sourceGroup),
       customOrder: Value(customOrder),
       enabled: Value(enabled),
+      lastUpdateTime: Value(lastUpdateTime),
       concurrentRate: concurrentRate == null && nullToAbsent
           ? const Value.absent()
           : Value(concurrentRate),
@@ -12339,6 +12369,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
       sourceGroup: serializer.fromJson<String?>(json['sourceGroup']),
       customOrder: serializer.fromJson<int>(json['customOrder']),
       enabled: serializer.fromJson<bool>(json['enabled']),
+      lastUpdateTime: serializer.fromJson<int>(json['lastUpdateTime']),
       concurrentRate: serializer.fromJson<String?>(json['concurrentRate']),
       header: serializer.fromJson<String?>(json['header']),
       loginUrl: serializer.fromJson<String?>(json['loginUrl']),
@@ -12355,6 +12386,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
       'sourceGroup': serializer.toJson<String?>(sourceGroup),
       'customOrder': serializer.toJson<int>(customOrder),
       'enabled': serializer.toJson<bool>(enabled),
+      'lastUpdateTime': serializer.toJson<int>(lastUpdateTime),
       'concurrentRate': serializer.toJson<String?>(concurrentRate),
       'header': serializer.toJson<String?>(header),
       'loginUrl': serializer.toJson<String?>(loginUrl),
@@ -12369,6 +12401,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
     Value<String?> sourceGroup = const Value.absent(),
     int? customOrder,
     bool? enabled,
+    int? lastUpdateTime,
     Value<String?> concurrentRate = const Value.absent(),
     Value<String?> header = const Value.absent(),
     Value<String?> loginUrl = const Value.absent(),
@@ -12380,6 +12413,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
     sourceGroup: sourceGroup.present ? sourceGroup.value : this.sourceGroup,
     customOrder: customOrder ?? this.customOrder,
     enabled: enabled ?? this.enabled,
+    lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
     concurrentRate: concurrentRate.present
         ? concurrentRate.value
         : this.concurrentRate,
@@ -12403,6 +12437,9 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
           ? data.customOrder.value
           : this.customOrder,
       enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      lastUpdateTime: data.lastUpdateTime.present
+          ? data.lastUpdateTime.value
+          : this.lastUpdateTime,
       concurrentRate: data.concurrentRate.present
           ? data.concurrentRate.value
           : this.concurrentRate,
@@ -12421,6 +12458,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
           ..write('sourceGroup: $sourceGroup, ')
           ..write('customOrder: $customOrder, ')
           ..write('enabled: $enabled, ')
+          ..write('lastUpdateTime: $lastUpdateTime, ')
           ..write('concurrentRate: $concurrentRate, ')
           ..write('header: $header, ')
           ..write('loginUrl: $loginUrl, ')
@@ -12437,6 +12475,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
     sourceGroup,
     customOrder,
     enabled,
+    lastUpdateTime,
     concurrentRate,
     header,
     loginUrl,
@@ -12452,6 +12491,7 @@ class RuleSub extends DataClass implements Insertable<RuleSub> {
           other.sourceGroup == this.sourceGroup &&
           other.customOrder == this.customOrder &&
           other.enabled == this.enabled &&
+          other.lastUpdateTime == this.lastUpdateTime &&
           other.concurrentRate == this.concurrentRate &&
           other.header == this.header &&
           other.loginUrl == this.loginUrl &&
@@ -12465,6 +12505,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
   final Value<String?> sourceGroup;
   final Value<int> customOrder;
   final Value<bool> enabled;
+  final Value<int> lastUpdateTime;
   final Value<String?> concurrentRate;
   final Value<String?> header;
   final Value<String?> loginUrl;
@@ -12477,6 +12518,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
     this.sourceGroup = const Value.absent(),
     this.customOrder = const Value.absent(),
     this.enabled = const Value.absent(),
+    this.lastUpdateTime = const Value.absent(),
     this.concurrentRate = const Value.absent(),
     this.header = const Value.absent(),
     this.loginUrl = const Value.absent(),
@@ -12490,6 +12532,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
     this.sourceGroup = const Value.absent(),
     this.customOrder = const Value.absent(),
     this.enabled = const Value.absent(),
+    this.lastUpdateTime = const Value.absent(),
     this.concurrentRate = const Value.absent(),
     this.header = const Value.absent(),
     this.loginUrl = const Value.absent(),
@@ -12503,6 +12546,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
     Expression<String>? sourceGroup,
     Expression<int>? customOrder,
     Expression<bool>? enabled,
+    Expression<int>? lastUpdateTime,
     Expression<String>? concurrentRate,
     Expression<String>? header,
     Expression<String>? loginUrl,
@@ -12516,6 +12560,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
       if (sourceGroup != null) 'source_group': sourceGroup,
       if (customOrder != null) 'custom_order': customOrder,
       if (enabled != null) 'enabled': enabled,
+      if (lastUpdateTime != null) 'last_update_time': lastUpdateTime,
       if (concurrentRate != null) 'concurrent_rate': concurrentRate,
       if (header != null) 'header': header,
       if (loginUrl != null) 'login_url': loginUrl,
@@ -12531,6 +12576,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
     Value<String?>? sourceGroup,
     Value<int>? customOrder,
     Value<bool>? enabled,
+    Value<int>? lastUpdateTime,
     Value<String?>? concurrentRate,
     Value<String?>? header,
     Value<String?>? loginUrl,
@@ -12544,6 +12590,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
       sourceGroup: sourceGroup ?? this.sourceGroup,
       customOrder: customOrder ?? this.customOrder,
       enabled: enabled ?? this.enabled,
+      lastUpdateTime: lastUpdateTime ?? this.lastUpdateTime,
       concurrentRate: concurrentRate ?? this.concurrentRate,
       header: header ?? this.header,
       loginUrl: loginUrl ?? this.loginUrl,
@@ -12573,6 +12620,9 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
     if (enabled.present) {
       map['enabled'] = Variable<bool>(enabled.value);
     }
+    if (lastUpdateTime.present) {
+      map['last_update_time'] = Variable<int>(lastUpdateTime.value);
+    }
     if (concurrentRate.present) {
       map['concurrent_rate'] = Variable<String>(concurrentRate.value);
     }
@@ -12600,6 +12650,7 @@ class RuleSubsCompanion extends UpdateCompanion<RuleSub> {
           ..write('sourceGroup: $sourceGroup, ')
           ..write('customOrder: $customOrder, ')
           ..write('enabled: $enabled, ')
+          ..write('lastUpdateTime: $lastUpdateTime, ')
           ..write('concurrentRate: $concurrentRate, ')
           ..write('header: $header, ')
           ..write('loginUrl: $loginUrl, ')
@@ -22209,6 +22260,7 @@ typedef $$RuleSubsTableCreateCompanionBuilder =
       Value<String?> sourceGroup,
       Value<int> customOrder,
       Value<bool> enabled,
+      Value<int> lastUpdateTime,
       Value<String?> concurrentRate,
       Value<String?> header,
       Value<String?> loginUrl,
@@ -22223,6 +22275,7 @@ typedef $$RuleSubsTableUpdateCompanionBuilder =
       Value<String?> sourceGroup,
       Value<int> customOrder,
       Value<bool> enabled,
+      Value<int> lastUpdateTime,
       Value<String?> concurrentRate,
       Value<String?> header,
       Value<String?> loginUrl,
@@ -22266,6 +22319,11 @@ class $$RuleSubsTableFilterComposer
 
   ColumnFilters<bool> get enabled => $composableBuilder(
     column: $table.enabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastUpdateTime => $composableBuilder(
+    column: $table.lastUpdateTime,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -22329,6 +22387,11 @@ class $$RuleSubsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get lastUpdateTime => $composableBuilder(
+    column: $table.lastUpdateTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get concurrentRate => $composableBuilder(
     column: $table.concurrentRate,
     builder: (column) => ColumnOrderings(column),
@@ -22385,6 +22448,11 @@ class $$RuleSubsTableAnnotationComposer
   GeneratedColumn<bool> get enabled =>
       $composableBuilder(column: $table.enabled, builder: (column) => column);
 
+  GeneratedColumn<int> get lastUpdateTime => $composableBuilder(
+    column: $table.lastUpdateTime,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get concurrentRate => $composableBuilder(
     column: $table.concurrentRate,
     builder: (column) => column,
@@ -22434,6 +22502,7 @@ class $$RuleSubsTableTableManager
                 Value<String?> sourceGroup = const Value.absent(),
                 Value<int> customOrder = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
+                Value<int> lastUpdateTime = const Value.absent(),
                 Value<String?> concurrentRate = const Value.absent(),
                 Value<String?> header = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
@@ -22446,6 +22515,7 @@ class $$RuleSubsTableTableManager
                 sourceGroup: sourceGroup,
                 customOrder: customOrder,
                 enabled: enabled,
+                lastUpdateTime: lastUpdateTime,
                 concurrentRate: concurrentRate,
                 header: header,
                 loginUrl: loginUrl,
@@ -22460,6 +22530,7 @@ class $$RuleSubsTableTableManager
                 Value<String?> sourceGroup = const Value.absent(),
                 Value<int> customOrder = const Value.absent(),
                 Value<bool> enabled = const Value.absent(),
+                Value<int> lastUpdateTime = const Value.absent(),
                 Value<String?> concurrentRate = const Value.absent(),
                 Value<String?> header = const Value.absent(),
                 Value<String?> loginUrl = const Value.absent(),
@@ -22472,6 +22543,7 @@ class $$RuleSubsTableTableManager
                 sourceGroup: sourceGroup,
                 customOrder: customOrder,
                 enabled: enabled,
+                lastUpdateTime: lastUpdateTime,
                 concurrentRate: concurrentRate,
                 header: header,
                 loginUrl: loginUrl,

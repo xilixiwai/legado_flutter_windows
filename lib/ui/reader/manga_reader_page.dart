@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -798,9 +799,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                   setDialogState(() => count = value.round());
                 },
               ),
-              const Text(
+              Text(
                 '\u8be5\u8bbe\u7f6e\u53ea\u5f71\u54cd\u6f2b\u753b\u56fe\u7247\u9884\u52a0\u8f7d\u3002',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(
+                  fontSize: 12,
+                  color:
+                      MoonThemeTokens.maybeOf(context)?.muted ?? Colors.black54,
+                ),
               ),
             ],
           ),

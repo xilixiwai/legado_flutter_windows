@@ -17,6 +17,8 @@ import '../../model/subscription/subscription_article_layout.dart';
 import '../../model/subscription/subscription_content_document.dart';
 import '../../model/subscription/subscription_webview_rules.dart';
 import '../widgets/source_decoded_image.dart';
+import '../theme/moon_theme.dart';
+import 'subscription_article_browser_moon.dart';
 import '../../utils/logger.dart';
 import '../../utils/source_cookie_store.dart';
 import '../../utils/source_header_resolver.dart';
@@ -588,24 +590,101 @@ class _ArticleListPageState extends State<ArticleListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isMoonTheme = Theme.of(context).extension<MoonThemeTokens>() != null;
     return Scaffold(
-      appBar: _buildAppBar(),
-      body: Column(
-        children: [
-          // 地址切换标签
-          if (_entries.length > 1) _buildSourceTabs(),
-          // 内容区域
-          Expanded(
-            child: _isLoadingSource
-                ? _buildLoadingState()
-                : _sourceError != null
-                ? _buildErrorState(_sourceError!, _initSource)
-                : _mode == SourceMode.articles
-                ? _buildArticleView()
-                : _buildWebView(),
+      backgroundColor: isMoonTheme ? Colors.transparent : null,
+      appBar: isMoonTheme ? null : _buildAppBar(),
+      body: isMoonTheme
+          ? _buildMoonArticleBrowser()
+          : Column(
+              children: [
+                // 地址切换标签
+                if (_entries.length > 1) _buildSourceTabs(),
+                // 内容区域
+                Expanded(
+                  child: _isLoadingSource
+                      ? _buildLoadingState()
+                      : _sourceError != null
+                      ? _buildErrorState(_sourceError!, _initSource)
+                      : _mode == SourceMode.articles
+                      ? _buildArticleView()
+                      : _buildWebView(),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildMoonArticleBrowser() {
+    return Consumer<SubscriptionProvider>(
+      builder: (context, provider, _) {
+        final categoryIndex = _entries.isEmpty ? 0 : _currentIndex;
+        final categories = _entries.isEmpty
+            ? [widget.sourceName]
+            : _entries.map((entry) => entry.name).toList(growable: false);
+        final categoryName = _entries.isEmpty
+            ? widget.sourceName
+            : _currentEntry.name;
+        return MoonSubscriptionArticleBrowser(
+          sourceName: widget.sourceName,
+          categoryName: categoryName,
+          categories: categories,
+          selectedCategory: categoryIndex,
+          articles: provider.articles,
+          source: _source,
+          isLoading: provider.isLoading || _isLoadingSource,
+          isRefreshing: provider.isRefreshing,
+          isLoadingMore: provider.isLoadingMore,
+          hasMore: provider.hasMore,
+          errorMessage: _sourceError ?? provider.errorMessage,
+          loginAvailable:
+              (_source?.loginUrl ?? '').trim().isNotEmpty ||
+              (_source?.loginUi ?? '').trim().isNotEmpty,
+          webViewMode: _mode == SourceMode.webView,
+          categoryLoading: _isLoadingSource,
+          webViewContent: _buildWebView(),
+          onBack: () => Navigator.maybePop(context),
+          onRefresh: () {
+            if (_mode == SourceMode.webView) {
+              _webController?.reload();
+              return;
+            }
+            unawaited(
+              provider.refreshSource(
+                widget.sourceUrl,
+                requestUrl: _currentEntry.requestUrl,
+                articleSourceUrl: _currentEntry.url,
+              ),
+            );
+          },
+          onOpenBrowser: _openInBrowser,
+          onToggleMode: _toggleMode,
+          onOpenLogin: () => unawaited(_openLogin()),
+          onRetry: () => unawaited(_initSource()),
+          onLoadMore: () => unawaited(
+            provider.loadMore(
+              widget.sourceUrl,
+              articleSourceUrl: _currentEntry.url,
+            ),
           ),
-        ],
-      ),
+          onSelectCategory: (index) {
+            if (index >= 0 &&
+                index < _entries.length &&
+                index != _currentIndex) {
+              unawaited(_loadContent(index));
+            }
+          },
+          onOpenArticle: (article) => _openArticle(article, provider),
+          onToggleRead: (article, read) => unawaited(
+            provider.markAsRead(article.sourceUrl, article.articleUrl, read),
+          ),
+          onToggleStar: (article, starred) => unawaited(
+            provider.toggleStar(article.sourceUrl, article.articleUrl, starred),
+          ),
+          onLongPressArticle: (article) =>
+              _showArticleActions(article, provider),
+        );
+      },
     );
   }
 

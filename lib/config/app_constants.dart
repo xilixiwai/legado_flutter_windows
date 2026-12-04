@@ -1,5 +1,133 @@
 import 'package:flutter/material.dart';
 
+/// Approved application-settings HTML, in logical pixels before text scaling.
+abstract final class AppSettingsLayout {
+  static const double inset = 36;
+  static const double compactInset = 24;
+  static const double narrowInset = 14;
+  static const double titleHeight = 52;
+  static const double titleSize = 30;
+  static const double sectionSize = 20;
+  static const double labelSize = 18;
+  static const double noteSize = 13;
+  static const double sectionGap = 18;
+  static const double panelRadius = 16;
+  static const double headerHeight = 50;
+  static const double descriptionHeaderHeight = 70;
+  static const double rowHeight = 42;
+  static const double appearanceRowHeight = 44;
+  static const double controlHeight = 40;
+  static const double controlRadius = 8;
+  static const double buttonRadius = 11;
+  static const double thumbnailWidth = 58;
+  static const double thumbnailHeight = 30;
+  static const double thumbnailRadius = 6;
+  static const double switchWidth = 52;
+  static const double switchHeight = 28;
+  static const double switchThumb = 20;
+}
+
+/// Approved RSS source-list HTML; CSS px = Flutter logical px / DIP.
+abstract final class RssSourceListLayout {
+  static const double inset = 30;
+  static const double narrowInset = 14;
+  static const double rowHeight = 78;
+  static const double panelRadius = 18;
+  static const double dialogRadius = 20;
+  static const double dialogWidth = 540;
+  static const double fieldRadius = 14;
+  static const double buttonHeight = 42;
+  static const double iconButtonSize = 44;
+  static const double compactWidth = 700;
+}
+
+/// RSS article preview dimensions in Flutter logical pixels.
+abstract final class RssArticleListLayout {
+  static const double toolbarHeight = 70;
+  static const double rowHeight = 88;
+  static const double rowGap = 8;
+  static const double rowRadius = 14;
+  static const double panelRadius = 16;
+  static const double thumbnailWidth = 116;
+  static const double thumbnailHeight = 68;
+  static const double actionSize = 42;
+  static const double menuRadius = 13;
+  static const double confirmationWidth = 474;
+  static const double confirmationRadius = 17;
+  static const int pageSize = 5;
+}
+
+/// Approved reader-theme.html; CSS px = Flutter logical px, before text scaling.
+@immutable
+class ReaderThemeSettingsLayout {
+  const ReaderThemeSettingsLayout(this.width);
+  final double width;
+  static const double radius = 24;
+  static const double groupRadius = 18;
+  static const double presetRadius = 15;
+  static const double imageRadius = 14;
+  static const double closeSize = 44;
+  static const double swatchSize = 44;
+  static const double swatchSlot = 48;
+  static const double imageWidth = 128;
+  static const double imageHeight = 84;
+  static const double presetHeight = 82;
+  static const double trackHeight = 8;
+  static const double thumbSize = 22;
+  static const double thumbRing = 5;
+  bool get compact => width <= 1000;
+  bool get narrow => width <= 680;
+  double get inset => compact ? 16 : 24;
+  double get bottom => compact ? 24 : 32;
+  double get heightReserve => compact ? 112 : 176;
+  double get headerHeight => compact ? 66 : 72;
+  double get titleSize => narrow ? 24 : (compact ? 26 : 28);
+  double get tabSize => narrow ? 18 : (compact ? 20 : 22);
+  double get sectionSize => compact ? 18 : 21;
+  double get presetWidth => compact ? 210 : 230;
+  double get colorGap => compact ? 16 : 12;
+  EdgeInsets get contentPadding => narrow
+      ? const EdgeInsets.all(12)
+      : compact
+      ? const EdgeInsets.fromLTRB(16, 12, 16, 16)
+      : const EdgeInsets.fromLTRB(24, 16, 24, 20);
+  EdgeInsets get groupPadding => narrow
+      ? const EdgeInsets.all(14)
+      : compact
+      ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
+      : const EdgeInsets.symmetric(horizontal: 20, vertical: 15);
+}
+
+/// Approved book-source-manager preview geometry; CSS px map to Flutter
+/// logical px before operating-system display scaling and text scaling.
+@immutable
+class BookSourceManagerLayout {
+  const BookSourceManagerLayout(this.width);
+
+  final double width;
+
+  static const double panelRadius = 16;
+  static const double controlRadius = 13;
+  static const double searchRadius = 14;
+  static const double tableHeaderHeight = 58;
+  static const double rowHeight = 62;
+  static const double searchHeight = 46;
+  static const double buttonHeight = 44;
+  static const double footerHeight = 58;
+
+  bool get compact => width <= 1120;
+  bool get narrow => width <= 820;
+  double get inset => narrow ? 12 : (compact ? 18 : 26);
+  double get sectionGap => narrow ? 8 : 12;
+  double get titleSize => narrow ? 28 : 34;
+  double get subtitleSize => narrow ? 14 : 17;
+  double get searchWidth => compact ? 300 : 330;
+  double get nameColumnWidth => compact ? 190 : 242;
+  double get groupColumnWidth => compact ? 125 : 155;
+  double get stateColumnWidth => compact ? 110 : 142;
+  double get actionColumnWidth => 112;
+}
+
 /// 光汐 V1 样板与正式可选主题共享几何；不改变其他主题和阅读器令牌。
 abstract final class LiquidStudyLayout {
   static const double outerInset = 20;
@@ -19,6 +147,138 @@ abstract final class LiquidStudyLayout {
   static const double reviewBarHeight = 38;
 }
 
+/// 用户确认的 reader-toolbar.html 几何；CSS px 对应 Flutter 逻辑像素。
+/// 只控制覆盖工具栏，不参与正文视口、分页或阅读配置。
+@immutable
+class ReaderChromeLayout {
+  const ReaderChromeLayout(this.width);
+
+  final double width;
+  bool get compact => width <= 1280;
+  bool get narrow => width <= 960;
+  bool get wrapActions => width < 760;
+  double get inset => compact ? 20 : 24;
+  double get verticalInset => compact ? 24 : 40;
+  double get topHeight => compact ? 76 : 88;
+  double get bottomHeight => (compact ? 210 : 232) + (wrapActions ? 60 : 0);
+  double get fontSize => narrow ? 16 : (compact ? 18 : 24);
+  double get titleFontSize => compact ? 17 : 22;
+  double get chapterFontSize => narrow ? 19 : (compact ? 21 : 25);
+  double get progressFontSize => compact ? 19 : 24;
+  double get iconSize => compact ? 25 : 30;
+  double get gap => narrow ? 9 : (compact ? 12 : 20);
+  double get actionGap => narrow ? 8 : (compact ? 10 : 14);
+  double get buttonHeight => compact ? 50 : 56;
+  double get chapterButtonWidth => narrow ? 174 : (compact ? 210 : 252);
+  double get bookSize => compact ? 46 : 54;
+  double get sideWidth => narrow ? 48 : 60;
+  double get sideHeight => narrow ? 62 : 72;
+  double get progressLabelWidth => compact ? 120 : 154;
+  double get totalLabelWidth => compact ? 112 : 142;
+  double get bottomPadding => compact ? 14 : 18;
+  double get rowGap => compact ? 10 : 12;
+
+  static const double panelRadius = 24;
+  static const double buttonRadius = 14;
+  static const double pillRadius = 30;
+  static const double menuRadius = 18;
+  static const double menuWidth = 316;
+  static const double menuFontSize = 18;
+  static const double menuRowHeight = 48;
+  static const double menuIconSize = 22;
+  static const double sideLeft = 8;
+  static const double sideCenterFraction = .467;
+  static const double switchWidth = 66;
+  static const double switchHeight = 36;
+  static const double switchThumb = 26;
+}
+
+/// 已确认 reader-tts.html 的几何；仅用于 Moon 页内朗读条。
+/// width 使用视口宽度 / 文字缩放，尺寸本身仍为 Flutter 逻辑像素。
+@immutable
+class ReaderTtsLayout {
+  const ReaderTtsLayout(this.width);
+
+  final double width;
+  bool get compact => width <= 1280;
+  bool get narrow => width <= 960;
+  bool get wrapActions => width < 760;
+  double get height => wrapActions ? 216 : (compact ? 148 : 164);
+  double get horizontalPadding => compact ? 20 : 24;
+  double get topPadding => compact ? 14 : 18;
+  double get bottomPadding => compact ? 14 : 16;
+  double get progressHeight => compact ? 36 : 40;
+  double get progressGap => wrapActions ? 14 : (compact ? 16 : 24);
+  double get labelWidth =>
+      wrapActions ? 0 : (narrow ? 140 : (compact ? 145 : 170));
+  double get currentWidth =>
+      wrapActions ? 0 : (narrow ? 154 : (compact ? 160 : 180));
+  double get rowGap => compact ? 10 : 12;
+  double get actionPadding => compact ? 12 : 14;
+  double get actionGap => narrow ? 10 : (compact ? 18 : 24);
+  double get buttonHeight => narrow ? 50 : (compact ? 52 : 60);
+  double get buttonRadius => narrow ? 18 : (compact ? 20 : 22);
+  double get buttonPadding => narrow ? 6 : (compact ? 10 : 14);
+  double get iconGap => narrow ? 7 : (compact ? 8 : 12);
+  double get progressIconGap => compact ? 10 : 14;
+  double get fontSize => narrow ? 18 : (compact ? 19 : 22);
+  double get iconSize => compact ? 25 : 28;
+  double get primaryIconSize => compact ? 30 : 34;
+
+  static const double trackHeight = 8;
+  static const double thumbSize = 28;
+  static const double thumbBorder = 7;
+}
+
+/// 已确认 reader-tts-settings.html；只用于 Moon 朗读设置，不参与正文布局。
+@immutable
+class ReaderTtsSettingsLayout {
+  const ReaderTtsSettingsLayout(this.viewport, this.textScale);
+  final Size viewport;
+  final double textScale;
+  bool get compact => viewport.height <= 850;
+  bool get narrow => viewport.width / textScale < 800;
+  double get outerHorizontal => narrow ? 16 : 32;
+  double get outerVertical => narrow ? 16 : 24;
+  double get horizontalPadding => narrow ? 20 : 32;
+  double get bodyPadding => narrow || compact ? 16 : 24;
+  double get headerHeight => compact ? 72 : 80;
+  double get headingSize => narrow ? 24 : (compact ? 26 : 28);
+  double get labelSize => narrow ? 18 : (compact ? 20 : 22);
+  double get voiceSize => narrow ? 18 : (compact ? 20 : 21);
+  double get smallSize => narrow ? 15 : (compact ? 16 : 17);
+  double get sliderRowHeight => narrow ? 72 : (compact ? 58 : 68);
+  double get sliderLabelWidth => narrow ? 112 : 146;
+  double get sliderValueWidth => narrow ? 58 : 66;
+  double get sliderGap => narrow ? 12 : 20;
+  double get iconGap => narrow ? 8 : 14;
+  double get voiceHeight => narrow ? 76 : (compact ? 68 : 76);
+  double get voiceListHeight => narrow ? 188 : (compact ? 212 : 238);
+  double get modeHeight => compact ? 48 : 52;
+  double get engineTopGap => compact ? 10 : 12;
+  double get engineTopPadding => compact ? 14 : 18;
+  double get engineHeadingGap => compact ? 12 : 14;
+  double get modeBottomGap => compact ? 12 : 16;
+  static const double maxWidth = 920;
+  static const double titleBarHeight = 56;
+  static const double radius = 24;
+  static const double controlRadius = 12;
+  static const double listRadius = 14;
+  static const double closeSize = 44;
+  static const double sliderHeight = 44;
+  static const double thumbSize = 22;
+  static const double thumbBorder = 5;
+  static const double trackHeight = 8;
+  static const double menuHeight = 144;
+  static const double menuRowHeight = 44;
+  static const double scrollbarGutter = 8;
+  static const double alertWidth = 440;
+  static const double alertPadding = 28;
+  static const double alertRadius = 20;
+  static const double alertHeadingSize = 24;
+  static const double alertBodySize = 18;
+}
+
 /// 应用常量集中管理
 ///
 /// 所有硬编码值统一在此定义，避免重复和不一致。
@@ -27,6 +287,30 @@ abstract final class LiquidStudyLayout {
 // ═══════════════════════════════════════════
 //  业务标识
 // ═══════════════════════════════════════════
+
+/// 阅读统计批准预览的逻辑像素；设备 DPI 由 Flutter 独立处理。
+abstract final class MoonStatsLayout {
+  static const maxWidth = 1480.0;
+  static const compactBreakpoint = 1100.0;
+  static const narrowBreakpoint = 680.0;
+  static const wideBreakpoint = 1700.0;
+  static const panelRadius = 18.0;
+  static const headingSize = 32.0;
+  static const headingWideSize = 38.0;
+  static const headingNarrowSize = 26.0;
+  static const metricSize = 25.0;
+  static const metricWideSize = 29.0;
+  static const metricNarrowSize = 22.0;
+  static const metricHeight = 112.0;
+  static const metricCompactHeight = 96.0;
+  static const metricNarrowHeight = 102.0;
+  static const metricWideHeight = 124.0;
+  static const chartHeight = 156.0;
+  static const chartNarrowHeight = 132.0;
+  static const chartWideHeight = 200.0;
+  static const menuWidth = 222.0;
+  static const dialogWidth = 480.0;
+}
 
 class AppConstants {
   AppConstants._();

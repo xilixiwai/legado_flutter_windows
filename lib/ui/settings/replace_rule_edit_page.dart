@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../providers/replace_rule_provider.dart';
@@ -125,11 +126,19 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
               ),
               child: TextButton.icon(
                 onPressed: _save,
-                icon: const Icon(Icons.save, color: Colors.white, size: 18),
-                label: const Text(
+                icon: Icon(
+                  Icons.save,
+                  color:
+                      (MoonThemeTokens.maybeOf(context)?.onAccent ??
+                      Colors.white),
+                  size: 18,
+                ),
+                label: Text(
                   '保存',
                   style: TextStyle(
-                    color: Colors.white,
+                    color:
+                        (MoonThemeTokens.maybeOf(context)?.onAccent ??
+                        Colors.white),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -241,11 +250,11 @@ class _ReplaceRuleEditPageState extends State<ReplaceRuleEditPage> {
                 helperText: '选择规则用于正文、标题或目录；通常保持“全部”即可',
                 border: OutlineInputBorder(),
               ),
-              items: const [
-                DropdownMenuItem(value: 0, child: Text('全部')),
-                DropdownMenuItem(value: 1, child: Text('正文')),
-                DropdownMenuItem(value: 2, child: Text('标题')),
-                DropdownMenuItem(value: 3, child: Text('目录')),
+              items: [
+                AppDropdownMenuItem(value: 0, child: Text('全部')),
+                AppDropdownMenuItem(value: 1, child: Text('正文')),
+                AppDropdownMenuItem(value: 2, child: Text('标题')),
+                AppDropdownMenuItem(value: 3, child: Text('目录')),
               ],
               onChanged: (value) => setState(() => _scopeType = value ?? 0),
             ),

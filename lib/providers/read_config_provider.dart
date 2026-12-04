@@ -92,8 +92,8 @@ class ReadConfigProvider extends ChangeNotifier {
   AppBackgroundCatalog _appBackgroundCatalog = AppBackgroundCatalog.fallback;
   AppBackgroundConfig _appBackground = const AppBackgroundConfig();
   Future<void> _appBackgroundWrite = Future<void>.value();
-  Future<void>? _appProfileWrite;
   Future<void>? _appDarkWrite;
+  Future<void>? _readerConfigWrite;
 
   ReadConfigProvider() {
     // 构造时若有预载快照，先按持久化值呈现，消除启动/切库首帧的主题闪变。
@@ -273,7 +273,17 @@ class ReadConfigProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _serializeReaderWrite(Future<void> Function() save) {
+    final write = _readerConfigWrite?.then((_) => save()) ?? save();
+    _readerConfigWrite = write.catchError((Object error, StackTrace stack) {
+      LogHelper.error('[配置] 保存阅读设置或应用外观失败', error: error, stackTrace: stack);
+    });
+    return write;
+  }
+
+  Future<void> _save() => _serializeReaderWrite(_saveCurrentConfig);
+
+  Future<void> _saveCurrentConfig() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       // Freeze the legacy shell fallback before saving a different reader
@@ -351,25 +361,72 @@ class ReadConfigProvider extends ChangeNotifier {
   }
 
   Future<void> setAppVisualProfile(AppVisualProfile profile) {
-    Future<void> save() async {
+    // Capture the picture the user sees when making this selection. Reader
+    // cover/opacity remain independent of application fit and dim settings.
+    final picture =
+        _appBackground.userImagePath ??
+        _appBackgroundCatalog.background(_appBackground.backgroundId).asset;
+    // Enqueue at the time of the request, including consecutive selections,
+    // so a later reader adjustment always follows the theme's initial copy.
+    return _serializeReaderWrite(() async {
       if (_appVisualProfile == profile) return;
       final prefs = await SharedPreferences.getInstance();
-      final saved = await prefs.setString(_keyAppVisualProfile, profile.name);
-      if (!saved) throw StateError('保存应用外观失败');
+      final updates = <String, Object>{
+        _keyAppVisualProfile: profile.name,
+        if (profile == AppVisualProfile.moonHiddenSea) ...{
+          _keyBackgroundImagePath: picture,
+          _keyBackgroundImageOpacity: 1.0,
+          _keyBackgroundColor: 0x00000000,
+        },
+      };
+      final previous = {for (final key in updates.keys) key: prefs.get(key)};
+      final attempted = <String>[];
+      Future<void> write(String key, Object? value) async {
+        final bool saved;
+        if (value == null) {
+          saved = await prefs.remove(key);
+        } else if (value is String) {
+          saved = await prefs.setString(key, value);
+        } else if (value is double) {
+          saved = await prefs.setDouble(key, value);
+        } else {
+          saved = await prefs.setInt(key, value as int);
+        }
+        if (!saved) throw StateError('保存应用外观或阅读背景失败：$key');
+      }
+
+      try {
+        for (final entry in updates.entries) {
+          attempted.add(entry.key);
+          await write(entry.key, entry.value);
+        }
+      } catch (error, stack) {
+        Object? rollbackError;
+        for (final key in attempted.reversed) {
+          try {
+            await write(key, previous[key]);
+          } catch (failure) {
+            rollbackError ??= failure;
+          }
+        }
+        if (rollbackError != null) {
+          throw StateError('外观保存失败，恢复原设置也失败：$rollbackError');
+        }
+        Error.throwWithStackTrace(error, stack);
+      }
+      if (profile == AppVisualProfile.moonHiddenSea) {
+        _globalConfig = _globalConfig.copyWith(
+          backgroundImagePath: picture,
+          backgroundImageOpacity: 1,
+          backgroundColor: const Color(0x00000000),
+        );
+      }
       _appVisualProfile = profile;
       _preloadedProfile = profile;
       _preloadedAppDarkMode = _isAppDarkMode;
       _preloadedNightMode = _isNightMode;
       if (!_isDisposed) notifyListeners();
-    }
-
-    // Start the first write in the caller's zone, then serialize selections.
-    // Only committed values reach the UI/preload, so failures can be retried.
-    final write = _appProfileWrite?.then((_) => save()) ?? save();
-    _appProfileWrite = write.catchError((Object error, StackTrace stack) {
-      LogHelper.error('[配置] 保存应用外观失败', error: error, stackTrace: stack);
     });
-    return write;
   }
 
   static AppBackgroundConfig _readAppBackground(
@@ -448,10 +505,33 @@ class ReadConfigProvider extends ChangeNotifier {
   }
 
   /// 更新全局默认配置
-  Future<void> updateGlobalConfig(ReadConfig config) async {
+  Future<void> updateGlobalConfig(ReadConfig config) {
+    final previous = _globalConfig;
+    // Keep the existing synchronous copyWith editing contract. A queued theme
+    // may still be saving, so only replay the reader fields actually edited
+    // here; a font-only adjustment must not restore a stale background.
     _globalConfig = config.copyWith(showNightModeColors: _isNightMode);
-    await _save();
-    notifyListeners();
+    return _serializeReaderWrite(() async {
+      _globalConfig = _globalConfig.copyWith(
+        backgroundColor: config.backgroundColor != previous.backgroundColor
+            ? config.backgroundColor
+            : null,
+        backgroundImageOpacity:
+            config.backgroundImageOpacity != previous.backgroundImageOpacity
+            ? config.backgroundImageOpacity
+            : null,
+        textColor: config.textColor != previous.textColor
+            ? config.textColor
+            : null,
+      );
+      if (config.backgroundImagePath != previous.backgroundImagePath) {
+        _globalConfig = _globalConfig.copyWith(
+          backgroundImagePath: config.backgroundImagePath,
+        );
+      }
+      await _saveCurrentConfig();
+      if (!_isDisposed) notifyListeners();
+    });
   }
 
   Future<void> applyGlobalThemePreset(ReadThemePreset preset) async {
@@ -466,12 +546,19 @@ class ReadConfigProvider extends ChangeNotifier {
   }
 
   /// 设置背景图片路径
-  Future<void> setBackgroundImagePath(String? path) async {
+  Future<void> setBackgroundImagePath(String? path) {
     final normalizedPath = path == null || path.trim().isEmpty ? null : path;
     _mergeBackgroundImagePreset(normalizedPath);
     _globalConfig = _globalConfig.copyWith(backgroundImagePath: normalizedPath);
-    await _save();
-    notifyListeners();
+    return _serializeReaderWrite(() async {
+      // This explicit choice includes clearing an already-empty path while a
+      // theme selection is pending, so it must replay even when unchanged.
+      _globalConfig = _globalConfig.copyWith(
+        backgroundImagePath: normalizedPath,
+      );
+      await _saveCurrentConfig();
+      if (!_isDisposed) notifyListeners();
+    });
   }
 
   /// 清除背景图片

@@ -1,13 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart';
 import '../../data/dao/reading_session_dao.dart';
 import '../../providers/privacy_mode_provider.dart';
+import '../theme/app_icons.dart';
+import '../theme/moon_theme.dart';
 import 'package:drift/drift.dart' hide Column;
+
+part 'reading_stats_moon.dart';
 
 class ReadingStatsPage extends StatefulWidget {
   const ReadingStatsPage({super.key});
+
+  /// Keeps the shared Moon scene stable when opening this transparent page.
+  static Route<void> buildRoute(BuildContext context) =>
+      buildMoonPageRoute<void>(
+        context,
+        builder: (_) => const ReadingStatsPage(),
+      );
+
   @override
   State<ReadingStatsPage> createState() => _ReadingStatsPageState();
 }
@@ -20,6 +34,57 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
   List<Map<String, dynamic>> _dailyStats = [];
   int _continuousDays = 0;
   bool _loading = true;
+  final GlobalKey _moonClipKey = GlobalKey();
+  GlobalKey? _activeMoonOverlayKey;
+  List<Rect> _moonOverlayRects = const [];
+  double _moonOverlayRadius = 18;
+
+  MoonThemeTokens? get _moon => MoonThemeTokens.maybeOf(context);
+
+  Color _muted(Color legacy) => _moon?.statsMuted(context) ?? legacy;
+  Color _accent(Color legacy) => _moon?.statsAccent(context) ?? legacy;
+
+  // Statistics predate the Optical business surfaces. Keep every existing
+  // profile on its original Card path; only Moon opts into local glass.
+  Widget _card({required Widget child, EdgeInsetsGeometry? margin}) =>
+      _moon == null
+      ? Card(margin: margin, child: child)
+      : Padding(
+          padding: margin ?? EdgeInsets.zero,
+          child: MoonGlassPanel(
+            shadow: false,
+            gradient: _moonPanelGradient(_moon!),
+            borderColor: _moonPanelBorder(_moon!),
+            borderWidth: 1,
+            child: child,
+          ),
+        );
+
+  LinearGradient _moonPanelGradient(MoonThemeTokens moon) {
+    final needsBacking = MoonSceneScope.needsTextBackingOf(context);
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: needsBacking && !moon.dark
+          ? [moon.statsLightPanelTop, moon.statsLightPanelBottom]
+          : [moon.statsPanelTop, moon.statsPanelBottom],
+    );
+  }
+
+  Color _moonPanelBorder(MoonThemeTokens moon) {
+    final needsLightBacking =
+        MoonSceneScope.needsTextBackingOf(context) && !moon.dark;
+    return needsLightBacking
+        ? moon.statsLightPanelBorder
+        : moon.statsPanelBorder;
+  }
+
+  Widget _copy(Widget child) => _moon == null
+      ? child
+      : MoonCopyScrim(
+          enabled: MoonSceneScope.needsTextBackingOf(context),
+          child: child,
+        );
 
   @override
   void initState() {
@@ -165,11 +230,201 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
     }
   }
 
+  Future<void> _openMoonStatsMenu(
+    BuildContext anchorContext, {
+    Map<String, dynamic>? book,
+  }) async {
+    final moon = _moon!;
+    final anchorBox = anchorContext.findRenderObject()! as RenderBox;
+    final overlayBox =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final anchor = Rect.fromPoints(
+      overlayBox.globalToLocal(anchorBox.localToGlobal(Offset.zero)),
+      overlayBox.globalToLocal(
+        anchorBox.localToGlobal(anchorBox.size.bottomRight(Offset.zero)),
+      ),
+    );
+    final actions = book == null
+        ? <(String, String, IconData)>[
+            ('clear_time', '清空总阅读时间', AppIcons.statsClearTime),
+            ('delete_all', '删除全部记录', AppIcons.delete),
+            ('purge_hidden', '彻底清理隐藏记录', AppIcons.statsPurge),
+          ]
+        : <(String, String, IconData)>[
+            ('clear_book_time', '清空本书时间', AppIcons.statsClearTime),
+            ('delete_book', '删除本书记录', AppIcons.delete),
+          ];
+    final menuKey = GlobalKey();
+    _activeMoonOverlayKey = menuKey;
+    _moonOverlayRadius = 12;
+    final selected = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (menuContext) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _syncMoonOverlayClip(menuKey),
+        );
+        return CustomSingleChildLayout(
+          delegate: _MoonStatsMenuPosition(anchor),
+          child: MoonGlassPanel(
+            key: menuKey,
+            radius: 12,
+            shadow: false,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [moon.statsMenuTop, moon.statsMenuBottom],
+            ),
+            borderColor: moon.statsPanelBorder,
+            borderWidth: 1,
+            padding: const EdgeInsets.all(6),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < actions.length; i++)
+                    TextButton.icon(
+                      autofocus: i == 0,
+                      onPressed: () =>
+                          Navigator.pop(menuContext, actions[i].$1),
+                      icon: Icon(actions[i].$3, size: 16),
+                      label: Text(actions[i].$2),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        overlayColor: moon.statsMenuHover,
+                        minimumSize: const Size(0, 42),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        alignment: Alignment.centerLeft,
+                        textStyle: Theme.of(
+                          menuContext,
+                        ).textTheme.labelLarge?.copyWith(fontSize: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _activeMoonOverlayKey = null;
+      _moonOverlayRects = const [];
+    });
+    if (selected == null) return;
+    if (book == null) {
+      await _handleGlobalAction(selected);
+    } else {
+      await _handleBookAction(selected, book);
+    }
+  }
+
   Future<bool> _confirmAction({
     required String title,
     required String message,
     required String actionLabel,
   }) async {
+    final moon = _moon;
+    if (moon != null) {
+      final dialogKey = GlobalKey();
+      _activeMoonOverlayKey = dialogKey;
+      _moonOverlayRadius = 18;
+      final result = await showDialog<bool>(
+        context: context,
+        barrierColor: Colors.transparent,
+        builder: (dialogContext) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _syncMoonOverlayClip(dialogKey),
+          );
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 24,
+            ),
+            constraints: const BoxConstraints(
+              maxWidth: MoonStatsLayout.dialogWidth,
+            ),
+            child: MoonGlassPanel(
+              key: dialogKey,
+              radius: 18,
+              shadow: false,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [moon.statsDialogTop, moon.statsDialogBottom],
+              ),
+              borderColor: moon.statsDialogBorder,
+              borderWidth: 1,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(dialogContext).textTheme.titleLarge
+                        ?.copyWith(fontSize: 20, color: Colors.white),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    message,
+                    style: Theme.of(dialogContext).textTheme.bodyMedium
+                        ?.copyWith(color: const Color(0xFFEDF2FF), height: 1.8),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor: const Color(0x2993B5FF),
+                            side: const BorderSide(color: Color(0x85DCE8FF)),
+                          ),
+                          child: const Text('取消'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor: const Color(0x616E9DF5),
+                            side: const BorderSide(color: Color(0xD6DEEDFF)),
+                          ),
+                          child: Text(actionLabel),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _activeMoonOverlayKey = null;
+          _moonOverlayRects = const [];
+        });
+      }
+      return result ?? false;
+    }
+
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -188,6 +443,28 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
       ),
     );
     return result ?? false;
+  }
+
+  void _syncMoonOverlayClip(GlobalKey dialogKey) {
+    if (!mounted || !identical(_activeMoonOverlayKey, dialogKey)) return;
+    final dialogRenderObject = dialogKey.currentContext?.findRenderObject();
+    final bodyRenderObject = _moonClipKey.currentContext?.findRenderObject();
+    if (dialogRenderObject is! RenderBox || bodyRenderObject is! RenderBox) {
+      return;
+    }
+    final dialogTopLeft = dialogRenderObject.localToGlobal(Offset.zero);
+    final dialogBottomRight = dialogRenderObject.localToGlobal(
+      dialogRenderObject.size.bottomRight(Offset.zero),
+    );
+    final localRect = Rect.fromPoints(
+      bodyRenderObject.globalToLocal(dialogTopLeft),
+      bodyRenderObject.globalToLocal(dialogBottomRight),
+    );
+    if (_moonOverlayRects.length == 1 &&
+        _moonOverlayRects.single == localRect) {
+      return;
+    }
+    setState(() => _moonOverlayRects = [localRect]);
   }
 
   Future<void> _runStatsAction(
@@ -226,15 +503,27 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
       (provider) => provider.isPrivateMode,
     );
     final databaseLabel = isPrivateMode ? '隐私资料库 · 独立统计' : '公共资料库 · 独立统计';
+    final moon = _moon;
+    if (moon != null) return _buildMoonPage(databaseLabel, moon);
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('阅读统计'),
-            Text(databaseLabel, style: Theme.of(context).textTheme.labelSmall),
-          ],
+        backgroundColor:
+            moon != null && MoonSceneScope.needsTextBackingOf(context)
+            ? moon.textScrim
+            : null,
+        foregroundColor: moon?.ink,
+        title: _copy(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('阅读统计'),
+              Text(
+                databaseLabel,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ],
+          ),
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
@@ -246,7 +535,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
             tooltip: '统计管理',
             icon: const Icon(Icons.more_vert),
             onSelected: _handleGlobalAction,
-            itemBuilder: (context) => const [
+            itemBuilder: (context) => appPopupMenuEntries(const [
               PopupMenuItem(
                 value: 'clear_time',
                 child: ListTile(
@@ -274,7 +563,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
-            ],
+            ]),
           ),
         ],
       ),
@@ -364,12 +653,14 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                   // 最近 7 天趋势图
                   if (_dailyStats.isNotEmpty) ...[
                     const SizedBox(height: 24),
-                    Text(
-                      '最近 7 天',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[700],
+                    _copy(
+                      Text(
+                        '最近 7 天',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: _muted(Colors.grey[700]!),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -378,24 +669,26 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                   // 各书记录
                   if (_perBook.isNotEmpty) ...[
                     const SizedBox(height: 24),
-                    Text(
-                      '各书记录',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[700],
+                    _copy(
+                      Text(
+                        '各书记录',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: _muted(Colors.grey[700]!),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 8),
                     ..._perBook.map(
-                      (b) => Card(
+                      (b) => _card(
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         child: ListTile(
                           leading: CircleAvatar(
-                            backgroundColor: Colors.blue[50],
+                            backgroundColor: moon?.selected ?? Colors.blue[50],
                             child: Icon(
                               Icons.book,
-                              color: Colors.blue[400],
+                              color: _accent(Colors.blue[400]!),
                               size: 20,
                             ),
                           ),
@@ -408,14 +701,14 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                             '${_fmtDur(b['durationMs'] as int)} · ${_fmtWds(b['wordsRead'] as int)}',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Colors.grey[500],
+                              color: _muted(Colors.grey[500]!),
                             ),
                           ),
                           trailing: PopupMenuButton<String>(
                             tooltip: '管理记录',
                             onSelected: (action) =>
                                 _handleBookAction(action, b),
-                            itemBuilder: (context) => const [
+                            itemBuilder: (context) => appPopupMenuEntries(const [
                               PopupMenuItem(
                                 value: 'clear_book_time',
                                 child: ListTile(
@@ -434,7 +727,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                                   contentPadding: EdgeInsets.zero,
                                 ),
                               ),
-                            ],
+                            ]),
                           ),
                         ),
                       ),
@@ -479,7 +772,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
         .reduce((a, b) => a > b ? a : b);
     final maxHeight = maxMs > 0 ? maxMs : 1;
 
-    return Card(
+    return _card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
@@ -506,7 +799,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                               _fmtDurShort(ms),
                               style: TextStyle(
                                 fontSize: 9,
-                                color: Colors.grey[500],
+                                color: _muted(Colors.grey[500]!),
                               ),
                             ),
                           const SizedBox(height: 4),
@@ -517,8 +810,9 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                             ),
                             decoration: BoxDecoration(
                               color: isToday
-                                  ? Colors.blue[400]
-                                  : Colors.blue[200],
+                                  ? _accent(Colors.blue[400]!)
+                                  : (_moon?.accent.withValues(alpha: .55) ??
+                                        Colors.blue[200]),
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(4),
                               ),
@@ -545,7 +839,9 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
-                      color: isToday ? Colors.blue[700] : Colors.grey[500],
+                      color: isToday
+                          ? (_moon?.ink ?? Colors.blue[700])
+                          : _muted(Colors.grey[500]!),
                     ),
                   ),
                 );
@@ -571,71 +867,83 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
   }
 
   Widget _metricCard(String label, String value, IconData icon, Color color) =>
-      Card(
+      _card(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             children: [
-              Icon(icon, size: 28, color: color),
+              Icon(icon, size: 28, color: _accent(color)),
               const SizedBox(height: 8),
               Text(
                 value,
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: color,
+                  color: _accent(color),
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 label,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _muted(Colors.grey[600]!),
+                ),
               ),
             ],
           ),
         ),
       );
 
-  Widget _bigCard(String l, String v, IconData ic, Color c) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Row(
-        children: [
-          Icon(ic, size: 40, color: c),
-          const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l, style: TextStyle(fontSize: 14, color: Colors.grey[600])),
-              const SizedBox(height: 4),
-              Text(
-                v,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: c,
-                ),
-              ),
-            ],
+  Widget _bigCard(String l, String v, IconData ic, Color c) {
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l,
+          style: TextStyle(fontSize: 14, color: _muted(Colors.grey[600]!)),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          v,
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: _accent(c),
           ),
-        ],
+        ),
+      ],
+    );
+    return _card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Row(
+          children: [
+            Icon(ic, size: 40, color: _accent(c)),
+            const SizedBox(width: 16),
+            if (_moon == null) copy else Expanded(child: copy),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
-  Widget _smallCard(String l, String v, Color c) => Card(
+  Widget _smallCard(String l, String v, Color c) => _card(
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
         children: [
-          Text(l, style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+          Text(
+            l,
+            style: TextStyle(fontSize: 12, color: _muted(Colors.grey[600]!)),
+          ),
           const SizedBox(height: 4),
           Text(
             v,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: c,
+              color: _accent(c),
             ),
           ),
         ],

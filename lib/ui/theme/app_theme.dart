@@ -32,6 +32,46 @@ class MoonReaderDrawerColors {
   Color get highlightInk => const Color(0xFF28334B);
 }
 
+/// Moon阅读控件的MHS-GLASS-1材质；前景由所在场景单独解析。
+abstract final class ReaderChromeColors {
+  static const top = Color(0x425B7CB1);
+  static const bottom = Color(0x245775A6);
+  static const ink = Color(0xFFFFFFFF);
+  static const muted = Color(0xFFD9E3F3);
+  static const edge = MoonReaderSettingsColors.menuEdge;
+  static const pillEdge = Color(0x40DBE8FF);
+  static const pill = MoonReaderSettingsColors.idle;
+  static const hover = MoonReaderSettingsColors.hover;
+  static const pressed = MoonReaderSettingsColors.selectedHover;
+  static const selected = MoonReaderSettingsColors.selected;
+  static const selectedEdge = Color(0xFFB3C9FF);
+  static const switchOn = Color(0xFF547DEC);
+  static const switchOff = Color(0xFF47618C);
+  static const menu = MoonReaderSettingsColors.menuSurface;
+  static const disabledInk = Color(0xFFC0CDE1);
+  static const disabled = Color(0x66142641);
+  static const ttsDisabledEdge = Color(0x24DBE8FF);
+  static const ttsPreparingInk = Color(0xFFE0E9FF);
+  static const track = Color(0x4DC4D6FB);
+  static const progress = Color(0xFFA7C2FF);
+  static const thumbRing = Color(0xFF85A6FF);
+  // 仅朗读设置使用的补充色；不改变既有工具栏／目录材质。
+  static const ttsSettingsMuted = Color(0xFFDCE7FA);
+  static const ttsSettingsLine = Color(0x3DDBE8FF);
+  static const ttsSettingsWell = Color(0x3D142641);
+  static const ttsSettingsMenu = MoonReaderSettingsColors.menuSurface;
+  static const ttsSettingsMenuHover = MoonReaderSettingsColors.hover;
+  static const ttsSettingsBarrier = Color(0x290A1426);
+  static const ttsSettingsAlertBarrier = ttsSettingsBarrier;
+  static const bookTop = Color(0xFF7898EE);
+  static const bookBottom = Color(0xFF4467C5);
+  static const gradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [top, bottom],
+  );
+}
+
 /// 光汐 V1 共享视觉令牌；样板和正式可选主题使用同一份材质。
 /// 文字只与环境合成，封面不参与信息区的颜色混合。
 @immutable
@@ -130,7 +170,7 @@ extension AppVisualProfilePresentation on AppVisualProfile {
     AppVisualProfile.modernEditorial => '更明确的内容层级和柔和强调色',
     AppVisualProfile.liquid => '清凉水色与层叠玻璃表面，柔和液态质感，保持信息密度',
     AppVisualProfile.optical => 'V1 水光背景、悬浮导航与独立玻璃书卡',
-    AppVisualProfile.moonHiddenSea => '东方山海与银蓝玻璃，独立背景和统一桌面控件',
+    AppVisualProfile.moonHiddenSea => '东方山海与银蓝玻璃；切入时带入同图阅读背景，之后可独立调整',
   };
 }
 

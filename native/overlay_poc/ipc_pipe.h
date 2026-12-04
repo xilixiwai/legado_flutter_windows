@@ -35,6 +35,8 @@ struct OverlayPipeCommand {
   int current_index = 0;
   bool has_font_size = false;
   int font_size = 0;
+  bool has_font_family = false;
+  std::wstring font_family;
   bool has_always_on_top = false;
   bool always_on_top = false;
   bool has_playing = false;

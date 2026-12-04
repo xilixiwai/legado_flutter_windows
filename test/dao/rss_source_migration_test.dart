@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:path/path.dart' as p;
+// This project already uses sqlite3 for constructing historical migration fixtures.
+// ignore: depend_on_referenced_packages
 import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
 void main() {
@@ -28,7 +30,7 @@ void main() {
       ''');
         raw.execute('ALTER TABLE rss_sources DROP COLUMN js_lib');
         raw.execute('PRAGMA user_version = 16');
-        raw.dispose();
+        raw.close();
 
         final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
         final row = await migrated
@@ -42,7 +44,7 @@ void main() {
             .get();
         final names = columns.map((column) => column.data['name']).toSet();
 
-        expect(migrated.schemaVersion, 19);
+        expect(migrated.schemaVersion, 20);
         expect(names, contains('js_lib'));
         expect(row.data['source_name'], '旧RSS源');
         expect(row.data['concurrent_rate'], '1000');
@@ -75,7 +77,7 @@ void main() {
       ''');
         raw.execute('ALTER TABLE rss_sources DROP COLUMN enabled_cookie_jar');
         raw.execute('PRAGMA user_version = 18');
-        raw.dispose();
+        raw.close();
 
         final migrated = AppDatabase.forTesting(NativeDatabase(dbFile));
         final row = await migrated
@@ -89,7 +91,7 @@ void main() {
             .get();
         final names = columns.map((column) => column.data['name']).toSet();
 
-        expect(migrated.schemaVersion, 19);
+        expect(migrated.schemaVersion, 20);
         expect(names, contains('enabled_cookie_jar'));
         expect(row.data['source_name'], '旧RSS源');
         expect(row.data['js_lib'], isNull);

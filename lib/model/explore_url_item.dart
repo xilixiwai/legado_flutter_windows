@@ -6,21 +6,55 @@ import '../utils/logger.dart';
 import '../utils/source_info_map_store.dart';
 import '../utils/url_utils.dart';
 
+/// The kind of control emitted by a dynamic discovery rule.
+enum ExploreUrlItemType { url, header, toggle, select }
+
+/// One option exposed by a dynamic select control.
+class ExploreUrlOption {
+  final String label;
+  final String value;
+  final String url;
+  final bool selected;
+
+  const ExploreUrlOption({
+    required this.label,
+    this.value = '',
+    this.url = '',
+    this.selected = false,
+  });
+}
+
 /// 发现页 URL 条目，解析自 BookSource.exploreUrl。
 class ExploreUrlItem {
   final String title;
   final String url;
   final int flexGrow;
   final double flexBasisPercent;
+  final ExploreUrlItemType type;
+  final List<ExploreUrlOption> options;
+  final bool? toggleValue;
+  final String? selectedValue;
+  final Map<String, dynamic> style;
 
   const ExploreUrlItem({
     required this.title,
     required this.url,
     this.flexGrow = 1,
     this.flexBasisPercent = 0.25,
+    this.type = ExploreUrlItemType.url,
+    this.options = const [],
+    this.toggleValue,
+    this.selectedValue,
+    this.style = const {},
   });
 
-  bool get isHeader => url.isEmpty;
+  bool get isHeader =>
+      type == ExploreUrlItemType.header ||
+      (type == ExploreUrlItemType.url && url.isEmpty);
+
+  bool get isToggle => type == ExploreUrlItemType.toggle;
+
+  bool get isSelect => type == ExploreUrlItemType.select;
 
   /// 兼容源项目的发现地址格式：
   /// JSON 数组、`标题::URL` 列表、`@js:`/`<js>` 动态生成和单个 URL。
@@ -46,6 +80,20 @@ class ExploreUrlItem {
               url: _resolveUrl(item.url, baseUri, cleanUrl),
               flexGrow: item.flexGrow,
               flexBasisPercent: item.flexBasisPercent,
+              type: item.type,
+              options: item.options
+                  .map(
+                    (option) => ExploreUrlOption(
+                      label: option.label,
+                      value: option.value,
+                      url: _resolveUrl(option.url, baseUri, cleanUrl),
+                      selected: option.selected,
+                    ),
+                  )
+                  .toList(growable: false),
+              toggleValue: item.toggleValue,
+              selectedValue: item.selectedValue,
+              style: item.style,
             ),
           )
           .toList();
@@ -60,17 +108,33 @@ class ExploreUrlItem {
     if (rule.startsWith('[')) {
       try {
         final list = json.decode(rule) as List;
-        return list.whereType<Map>().map((item) {
-          final title = item['title']?.toString() ?? '';
-          final style = item['style'] is Map ? item['style'] as Map : null;
-          return ExploreUrlItem(
-            title: title,
-            url: _resolveUrl(item['url']?.toString() ?? '', baseUri, cleanUrl),
-            flexGrow: style?['layout_flexGrow'] as int? ?? 1,
-            flexBasisPercent:
-                (style?['layout_flexBasisPercent'] as num?)?.toDouble() ?? 0.25,
-          );
-        }).toList();
+        return list
+            .whereType<Map>()
+            .map(_itemFromMap)
+            .whereType<_DynamicExploreItem>()
+            .map(
+              (item) => ExploreUrlItem(
+                title: item.title,
+                url: _resolveUrl(item.url, baseUri, cleanUrl),
+                flexGrow: item.flexGrow,
+                flexBasisPercent: item.flexBasisPercent,
+                type: item.type,
+                options: item.options
+                    .map(
+                      (option) => ExploreUrlOption(
+                        label: option.label,
+                        value: option.value,
+                        url: _resolveUrl(option.url, baseUri, cleanUrl),
+                        selected: option.selected,
+                      ),
+                    )
+                    .toList(growable: false),
+                toggleValue: item.toggleValue,
+                selectedValue: item.selectedValue,
+                style: item.style,
+              ),
+            )
+            .toList();
       } catch (_) {}
     }
 
@@ -275,8 +339,38 @@ class ExploreUrlItem {
         return {type: 'title', title: String(title || ''), url: '', style: style || {}};
       }
       function newText(title, style) { return newTitle(title, style); }
-      function newToggle(title, url, style) { return newUrl(title, url, style); }
-      function newSelect(title, url, style) { return newUrl(title, url, style); }
+      function __dynamicControl(type, title, value, style) {
+        var item = {type: type, title: String(title || ''), url: '', style: {}};
+        if (typeof value === 'string' || typeof value === 'number') {
+          item.url = String(value);
+        } else if (Array.isArray(value)) {
+          item.options = value;
+        } else if (value && typeof value === 'object') {
+          if (value.url !== undefined || value.href !== undefined) {
+            item.url = String(value.url || value.href || '');
+          }
+          if (value.options !== undefined) item.options = value.options;
+          if (value.items !== undefined) item.options = value.items;
+          if (value.values !== undefined) item.options = value.values;
+          if (value.checked !== undefined) item.checked = value.checked;
+          if (value.selected !== undefined) item.selected = value.selected;
+          if (value.value !== undefined) item.value = value.value;
+        }
+        if (style && typeof style === 'object' && !Array.isArray(style)) {
+          item.style = style;
+          if (style.options !== undefined && item.options === undefined) item.options = style.options;
+          if (style.items !== undefined && item.options === undefined) item.options = style.items;
+          if (style.values !== undefined && item.options === undefined) item.options = style.values;
+          if (style.checked !== undefined && item.checked === undefined) item.checked = style.checked;
+          if (style.selected !== undefined && item.selected === undefined) item.selected = style.selected;
+          if (style.value !== undefined && item.value === undefined) item.value = style.value;
+        } else if (type === 'toggle' && typeof style === 'boolean') {
+          item.checked = style;
+        }
+        return item;
+      }
+      function newToggle(title, url, style) { return __dynamicControl('toggle', title, url, style); }
+      function newSelect(title, url, style) { return __dynamicControl('select', title, url, style); }
       function pushUI(item) {
         if (Array.isArray(item)) {
           for (var i = 0; i < item.length; i++) pushUI(item[i]);
@@ -336,7 +430,7 @@ class ExploreUrlItem {
       dotAll: true,
     );
     final urlPattern = RegExp(
-      r'''(?:java\.)?(?:pushUI\s*\(\s*)?(?:java\.)?new(?:Url|Button|Toggle|Select)\s*\(\s*["']([^"']+)["']\s*,\s*["']([^"']*)["']''',
+      r'''(?:java\.)?(?:pushUI\s*\(\s*)?(?:java\.)?new(Url|Button|Toggle|Select)\s*\(\s*["']([^"']+)["']\s*,\s*["']([^"']*)["']''',
       caseSensitive: false,
       dotAll: true,
     );
@@ -346,7 +440,11 @@ class ExploreUrlItem {
       matches.add(
         _StaticMatch(
           match.start,
-          _DynamicExploreItem(title: match.group(1) ?? '', url: ''),
+          _DynamicExploreItem(
+            title: match.group(1) ?? '',
+            url: '',
+            type: ExploreUrlItemType.header,
+          ),
         ),
       );
     }
@@ -355,8 +453,9 @@ class ExploreUrlItem {
         _StaticMatch(
           match.start,
           _DynamicExploreItem(
-            title: match.group(1) ?? '',
-            url: match.group(2) ?? '',
+            title: match.group(2) ?? '',
+            url: match.group(3) ?? '',
+            type: _typeFromValue(match.group(1)),
           ),
         ),
       );
@@ -433,24 +532,257 @@ class ExploreUrlItem {
         item['name']?.toString() ??
         '';
     if (title.isEmpty) return null;
-    final type = item['type']?.toString().toLowerCase() ?? '';
-    final url = item['url']?.toString() ?? item['href']?.toString() ?? '';
-    final style = item['style'] is Map ? item['style'] as Map : const {};
+    final style = _asStringDynamicMap(item['style']);
+    final rawType = item['type'] ?? item['kind'] ?? item['control'];
+    final optionsSource =
+        item['options'] ??
+        item['items'] ??
+        item['values'] ??
+        style['options'] ??
+        style['items'] ??
+        style['values'];
+    var type = _typeFromValue(rawType);
+    final options = _parseOptions(optionsSource);
+    if (type == ExploreUrlItemType.url && options.isNotEmpty) {
+      type = ExploreUrlItemType.select;
+    }
+
+    var url = _stringValue(item['url'] ?? item['href']);
+    var normalizedOptions = options;
+    if (type == ExploreUrlItemType.select &&
+        normalizedOptions.isEmpty &&
+        _looksLikeOptionList(url)) {
+      final parsedText = _parseOptionText(url);
+      if (parsedText.isNotEmpty) {
+        normalizedOptions = parsedText;
+        url = '';
+      }
+    }
+
+    final rawToggle =
+        item['checked'] ??
+        item['enabled'] ??
+        (item['selected'] is bool ? item['selected'] : null) ??
+        style['checked'] ??
+        style['enabled'] ??
+        (style['selected'] is bool ? style['selected'] : null) ??
+        (type == ExploreUrlItemType.toggle && item['value'] is bool
+            ? item['value']
+            : null);
+    final toggleValue = _toBool(rawToggle);
+    final selectedRaw =
+        item['selectedValue'] ??
+        (type == ExploreUrlItemType.select ? item['value'] : null) ??
+        style['selectedValue'] ??
+        (type == ExploreUrlItemType.select ? style['value'] : null);
+    var selectedValue = _nullableString(selectedRaw);
+    if (selectedValue == null &&
+        type == ExploreUrlItemType.select &&
+        item['selectedIndex'] != null) {
+      final index = _toInt(item['selectedIndex']);
+      if (index != null && index >= 0 && index < normalizedOptions.length) {
+        selectedValue = normalizedOptions[index].value;
+      }
+    }
+    if (selectedValue == null && type == ExploreUrlItemType.select) {
+      final selectedOption = normalizedOptions.where(
+        (option) => option.selected,
+      );
+      if (selectedOption.isNotEmpty) selectedValue = selectedOption.first.value;
+    }
+
+    if (type == ExploreUrlItemType.header ||
+        (type == ExploreUrlItemType.url && url.isEmpty)) {
+      url = '';
+      type = ExploreUrlItemType.header;
+    }
     return _DynamicExploreItem(
       title: title,
-      url: type == 'title' ? '' : url,
-      flexGrow: style['layout_flexGrow'] is int
-          ? style['layout_flexGrow'] as int
-          : int.tryParse(style['layout_flexGrow']?.toString() ?? '') ?? 1,
-      flexBasisPercent:
-          (style['layout_flexBasisPercent'] is num
-                  ? style['layout_flexBasisPercent'] as num
-                  : num.tryParse(
-                          style['layout_flexBasisPercent']?.toString() ?? '',
-                        ) ??
-                        0.25)
-              .toDouble(),
+      url: url,
+      type: type,
+      options: normalizedOptions,
+      toggleValue: toggleValue,
+      selectedValue: selectedValue,
+      style: style,
+      flexGrow: _toInt(style['layout_flexGrow']) ?? 1,
+      flexBasisPercent: _toDouble(style['layout_flexBasisPercent']) ?? 0.25,
     );
+  }
+
+  static ExploreUrlItemType _typeFromValue(dynamic value) {
+    final normalized = value?.toString().trim().toLowerCase() ?? '';
+    switch (normalized) {
+      case 'header':
+      case 'title':
+      case 'text':
+        return ExploreUrlItemType.header;
+      case 'toggle':
+      case 'switch':
+      case 'checkbox':
+        return ExploreUrlItemType.toggle;
+      case 'select':
+      case 'dropdown':
+      case 'spinner':
+        return ExploreUrlItemType.select;
+      default:
+        return ExploreUrlItemType.url;
+    }
+  }
+
+  static Map<String, dynamic> _asStringDynamicMap(dynamic value) {
+    if (value is! Map) return <String, dynamic>{};
+    return value.map((key, value) => MapEntry(key.toString(), value));
+  }
+
+  static String _stringValue(dynamic value) {
+    if (value is Map) {
+      return _stringValue(value['url'] ?? value['href'] ?? value['link']);
+    }
+    return value?.toString() ?? '';
+  }
+
+  static String? _nullableString(dynamic value) {
+    if (value == null || value is bool) return null;
+    final string = value.toString();
+    return string.isEmpty ? null : string;
+  }
+
+  static bool? _toBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      switch (value.trim().toLowerCase()) {
+        case 'true':
+        case 'on':
+        case 'yes':
+        case '1':
+          return true;
+        case 'false':
+        case 'off':
+        case 'no':
+        case '0':
+          return false;
+      }
+    }
+    return null;
+  }
+
+  static int? _toInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
+  }
+
+  static double? _toDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '');
+  }
+
+  static List<ExploreUrlOption> _parseOptions(dynamic value) {
+    if (value == null) return const [];
+    if (value is String) return _parseOptionText(value);
+
+    final options = <ExploreUrlOption>[];
+    if (value is Map) {
+      for (final entry in value.entries) {
+        final key = entry.key?.toString() ?? '';
+        final raw = entry.value;
+        if (raw is Map) {
+          final parsed = _parseOptionMap(raw, fallbackLabel: key);
+          if (parsed != null) options.add(parsed);
+        } else {
+          final url = _stringValue(raw);
+          if (key.isNotEmpty || url.isNotEmpty) {
+            options.add(
+              ExploreUrlOption(
+                label: key.isEmpty ? url : key,
+                value: key,
+                url: url,
+              ),
+            );
+          }
+        }
+      }
+      return options;
+    }
+
+    if (value is Iterable) {
+      for (final raw in value) {
+        if (raw is Map) {
+          final parsed = _parseOptionMap(raw);
+          if (parsed != null) options.add(parsed);
+        } else {
+          final option = _parseOptionScalar(raw);
+          if (option != null) options.add(option);
+        }
+      }
+    }
+    return options;
+  }
+
+  static ExploreUrlOption? _parseOptionMap(
+    Map raw, {
+    String fallbackLabel = '',
+  }) {
+    final label = _stringValue(
+      raw['label'] ??
+          raw['title'] ??
+          raw['text'] ??
+          raw['name'] ??
+          raw['key'] ??
+          fallbackLabel,
+    );
+    final value = _stringValue(raw['value'] ?? raw['key'] ?? label);
+    final url = _stringValue(raw['url'] ?? raw['href'] ?? raw['link']);
+    if (label.isEmpty && value.isEmpty && url.isEmpty) return null;
+    return ExploreUrlOption(
+      label: label.isEmpty ? value : label,
+      value: value.isEmpty ? label : value,
+      url: url,
+      selected: _toBool(raw['selected'] ?? raw['checked']) ?? false,
+    );
+  }
+
+  static ExploreUrlOption? _parseOptionScalar(dynamic raw) {
+    final text = raw?.toString().trim() ?? '';
+    if (text.isEmpty) return null;
+    final split = _splitOption(text);
+    if (split == null) return ExploreUrlOption(label: text, value: text);
+    return ExploreUrlOption(label: split.$1, value: split.$1, url: split.$2);
+  }
+
+  static List<ExploreUrlOption> _parseOptionText(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return const [];
+    final parts = trimmed
+        .split(RegExp(r'\|\||\r?\n|&&'))
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty);
+    return parts
+        .map(_parseOptionScalar)
+        .whereType<ExploreUrlOption>()
+        .toList(growable: false);
+  }
+
+  static bool _looksLikeOptionList(String value) {
+    return value.contains('||') ||
+        value.contains('&&') ||
+        value.contains('::') ||
+        value.contains('=>') ||
+        value.contains('=') ||
+        value.contains('\n');
+  }
+
+  static (String, String)? _splitOption(String value) {
+    for (final separator in const ['::', '=>', '=']) {
+      final index = value.indexOf(separator);
+      if (index > 0) {
+        final label = value.substring(0, index).trim();
+        final url = value.substring(index + separator.length).trim();
+        if (label.isNotEmpty && url.isNotEmpty) return (label, url);
+      }
+    }
+    return null;
   }
 
   static bool _isJsError(String value) {
@@ -481,12 +813,22 @@ class _DynamicExploreItem {
   final String url;
   final int flexGrow;
   final double flexBasisPercent;
+  final ExploreUrlItemType type;
+  final List<ExploreUrlOption> options;
+  final bool? toggleValue;
+  final String? selectedValue;
+  final Map<String, dynamic> style;
 
   const _DynamicExploreItem({
     required this.title,
     required this.url,
     this.flexGrow = 1,
     this.flexBasisPercent = 0.25,
+    this.type = ExploreUrlItemType.url,
+    this.options = const [],
+    this.toggleValue,
+    this.selectedValue,
+    this.style = const {},
   });
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/business_visual.dart';
+import '../theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import '../../analyzer/source_js_library.dart';
 import '../../data/entities/book_source.dart' as entities;
@@ -54,6 +55,8 @@ class _SearchPageState extends State<SearchPage> {
   final _libraryExploreItems =
       <String, ({String signature, List<ExploreUrlItem> items})>{};
   final _loadingLibraryExplore = <String>{};
+  final Map<String, bool> _toggleValues = <String, bool>{};
+  final Map<String, String> _selectValues = <String, String>{};
 
   @override
   void initState() {
@@ -620,45 +623,11 @@ class _SearchPageState extends State<SearchPage> {
                       spacing: isNarrow ? 6 : 8,
                       runSpacing: isNarrow ? 4 : 6,
                       children: buttons.map((item) {
-                        final label = Text(
-                          item.title,
-                          style: TextStyle(fontSize: isNarrow ? 11 : 12),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        );
-                        return ActionChip(
-                          label: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth * 0.4,
-                            ),
-                            child: label,
-                          ),
-                          labelPadding: EdgeInsets.symmetric(
-                            horizontal: isNarrow ? 6 : 10,
-                            vertical: 0,
-                          ),
-                          visualDensity: isNarrow
-                              ? VisualDensity.compact
-                              : VisualDensity.standard,
-                          backgroundColor: BusinessVisual.wash(
-                            context,
-                            Colors.blue[50]!,
-                          ),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => BusinessVisual.page(
-                                  backdrop: true,
-                                  child: ExplorePage(
-                                    source: source,
-                                    title: item.title,
-                                    exploreUrl: item.url,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                        return _buildExploreItemControl(
+                          source,
+                          item,
+                          constraints.maxWidth,
+                          isNarrow,
                         );
                       }).toList(),
                     );
@@ -668,6 +637,163 @@ class _SearchPageState extends State<SearchPage> {
           );
         }).toList(),
       ),
+    );
+  }
+
+  String _exploreItemKey(dynamic source, ExploreUrlItem item) {
+    return '${source.bookSourceUrl}\u0000${item.type.name}\u0000${item.title}\u0000${item.url}';
+  }
+
+  void _openExploreItem(
+    dynamic source,
+    ExploreUrlItem item, {
+    String? targetUrl,
+  }) {
+    final url = (targetUrl ?? item.url).trim();
+    if (url.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BusinessVisual.page(
+          backdrop: true,
+          child: ExplorePage(
+            source: source,
+            title: item.title,
+            exploreUrl: url,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExploreItemControl(
+    dynamic source,
+    ExploreUrlItem item,
+    double maxWidth,
+    bool isNarrow,
+  ) {
+    final key = _exploreItemKey(source, item);
+    final textStyle = TextStyle(fontSize: isNarrow ? 11 : 12);
+
+    if (item.isToggle) {
+      final selected = _toggleValues[key] ?? item.toggleValue ?? false;
+      return FilterChip(
+        label: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth * 0.4),
+          child: Text(
+            item.title,
+            style: textStyle,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+          ),
+        ),
+        selected: selected,
+        showCheckmark: true,
+        labelPadding: EdgeInsets.symmetric(
+          horizontal: isNarrow ? 6 : 10,
+          vertical: 0,
+        ),
+        visualDensity: isNarrow
+            ? VisualDensity.compact
+            : VisualDensity.standard,
+        selectedColor: BusinessVisual.wash(context, Colors.blue[100]!),
+        backgroundColor: BusinessVisual.wash(context, Colors.blue[50]!),
+        onSelected: (value) {
+          setState(() => _toggleValues[key] = value);
+          _openExploreItem(source, item);
+        },
+      );
+    }
+
+    if (item.isSelect && item.options.isNotEmpty) {
+      final options = <ExploreUrlOption>[];
+      final seenValues = <String>{};
+      for (final option in item.options) {
+        final value = option.value.isEmpty ? option.label : option.value;
+        if (value.isNotEmpty && seenValues.add(value)) {
+          options.add(
+            option.value == value
+                ? option
+                : ExploreUrlOption(
+                    label: option.label,
+                    value: value,
+                    url: option.url,
+                    selected: option.selected,
+                  ),
+          );
+        }
+      }
+      if (options.isNotEmpty) {
+        final requestedValue = _selectValues[key] ?? item.selectedValue;
+        final selectedValue =
+            options.any((option) => option.value == requestedValue)
+            ? requestedValue
+            : options.first.value;
+        final width = maxWidth < 220 ? maxWidth : 220.0;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: width),
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: item.title,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 2,
+              ),
+              border: const OutlineInputBorder(),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: selectedValue,
+                isDense: true,
+                isExpanded: true,
+                items: [
+                  for (final option in options)
+                    AppDropdownMenuItem<String>(
+                      value: option.value,
+                      child: Text(
+                        option.label,
+                        style: textStyle,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  final option = options.firstWhere(
+                    (candidate) => candidate.value == value,
+                  );
+                  setState(() => _selectValues[key] = value);
+                  _openExploreItem(
+                    source,
+                    item,
+                    targetUrl: option.url.isNotEmpty ? option.url : item.url,
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    return ActionChip(
+      label: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth * 0.4),
+        child: Text(
+          item.title,
+          style: textStyle,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+        ),
+      ),
+      labelPadding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? 6 : 10,
+        vertical: 0,
+      ),
+      visualDensity: isNarrow ? VisualDensity.compact : VisualDensity.standard,
+      backgroundColor: BusinessVisual.wash(context, Colors.blue[50]!),
+      onPressed: () => _openExploreItem(source, item),
     );
   }
 }

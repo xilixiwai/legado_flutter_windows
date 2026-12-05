@@ -115,6 +115,76 @@ void main() {
     });
 
     test(
+      'keeps dynamic toggle and select controls with their state and options',
+      () {
+        const rule = r'''
+@js:return '[
+  {"type":"toggle","title":"Finished","url":"/full","checked":true},
+  {"type":"select","title":"Genre","options":[
+    {"label":"Fantasy","value":"x","url":"/x"},
+    {"label":"Urban","value":"d","url":"/d"}
+  ]}
+]'
+''';
+
+        final result = ExploreUrlItem.parse(rule, 'https://example.com');
+
+        expect(result.length, 2);
+        expect(result[0].type, ExploreUrlItemType.toggle);
+        expect(result[0].isToggle, isTrue);
+        expect(result[0].toggleValue, isTrue);
+        expect(result[0].url, 'https://example.com/full');
+        expect(result[1].type, ExploreUrlItemType.select);
+        expect(result[1].isSelect, isTrue);
+        expect(result[1].options.map((option) => option.label), [
+          'Fantasy',
+          'Urban',
+        ]);
+        expect(result[1].options.first.value, 'x');
+        expect(result[1].options.first.url, 'https://example.com/x');
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
+    test('preserves control types in static dynamic UI fallback', () {
+      const rule =
+          '@js:java.pushUI(java.newToggle("Finished","/full"));java.pushUI(java.newSelect("Genre","/genre"));';
+
+      final result = ExploreUrlItem.parse(rule, 'https://example.com');
+
+      expect(result.length, 2);
+      expect(result[0].type, ExploreUrlItemType.toggle);
+      expect(result[0].url, 'https://example.com/full');
+      expect(result[1].type, ExploreUrlItemType.select);
+      expect(result[1].url, 'https://example.com/genre');
+    });
+
+    test(
+      'preserves toggle and select controls emitted by dynamic UI helpers',
+      () {
+        const rule = r'''
+@js:
+java.pushUI(java.newToggle("Finished", "/full", {checked: true}));
+java.pushUI(java.newSelect("Genre", [
+  {label: "Fantasy", value: "x", url: "/x"},
+  {label: "Urban", value: "d", url: "/d"}
+], {}));
+''';
+
+        final result = ExploreUrlItem.parse(rule, 'https://example.com');
+
+        expect(result.length, 2);
+        expect(result[0].type, ExploreUrlItemType.toggle);
+        expect(result[0].toggleValue, isTrue);
+        expect(result[0].url, 'https://example.com/full');
+        expect(result[1].type, ExploreUrlItemType.select);
+        expect(result[1].options.length, 2);
+        expect(result[1].options.last.url, 'https://example.com/d');
+      },
+      skip: !jsRuntimeAvailable,
+    );
+
+    test(
       'parses dynamic comic categories from the final expression',
       () {
         const rule = r'''

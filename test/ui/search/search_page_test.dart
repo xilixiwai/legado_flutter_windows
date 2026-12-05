@@ -1,7 +1,8 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:legado_windows/data/database/app_database.dart';
+import 'package:legado_windows/data/database/app_database.dart' hide BookSource;
+import 'package:legado_windows/data/entities/book_source.dart';
 import 'package:legado_windows/providers/book_source_provider.dart';
 import 'package:legado_windows/providers/search_provider.dart';
 import 'package:legado_windows/ui/search/search_page.dart';
@@ -103,6 +104,52 @@ void main() {
     await tester.pump();
     bookSourceProvider.dispose();
     searchProvider.dispose();
+    await database.close();
+  });
+
+  testWidgets('discovery renders dynamic toggle and select controls', (
+    tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final bookSourceProvider = BookSourceProvider(database);
+    final searchProvider = SearchProvider(database);
+    await bookSourceProvider.addSource(
+      const BookSource(
+        bookSourceUrl: 'https://example.com',
+        bookSourceName: 'Dynamic Source',
+        exploreUrl:
+            '[{"type":"toggle","title":"Finished","url":"/full","checked":true},'
+            '{"type":"select","title":"Genre","options":['
+            '{"label":"Fantasy","value":"x","url":"/x"},'
+            '{"label":"Urban","value":"d","url":"/d"}]}]',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: database),
+          ChangeNotifierProvider<BookSourceProvider>.value(
+            value: bookSourceProvider,
+          ),
+          ChangeNotifierProvider<SearchProvider>.value(value: searchProvider),
+        ],
+        child: const MaterialApp(home: Scaffold(body: SearchPage())),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Dynamic Source'));
+    await tester.pumpAndSettle();
+
+    final toggle = tester.widget<FilterChip>(find.byType(FilterChip));
+    expect(toggle.selected, isTrue);
+    expect(find.byType(DropdownButton<String>), findsOneWidget);
+    expect(find.text('Fantasy'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    searchProvider.dispose();
+    bookSourceProvider.dispose();
     await database.close();
   });
 }

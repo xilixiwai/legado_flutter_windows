@@ -10,6 +10,8 @@
 
 该权威源为本机目录；新克隆或无法访问时应报告“通用规范未加载”，不得仅凭本声明视为已加载，也不在本树复制维护另一份正文。本文件维护项目事实和专属约束，`docs/DEVELOPMENT_LOOP.md` 维护工作流，`docs/WORK_LOG.md` 维护当前基线与交接状态。
 
+维护、升级、项目接入和候选验收流程见 `E:\AI\AiCoding\ai_standards\STANDARD_GOVERNANCE.md`；需要改变项目决定时遵循现有治理和授权流程，不复制通用规范正文。
+
 ## 项目简介
 
 Legado 阅读 Windows 桌面版，基于 Flutter 的多源网络小说阅读器。
@@ -51,7 +53,7 @@ lib/
 │   ├── book_content.dart
 │   ├── chapter_preloader.dart
 │   └── content_processor.dart
-├── providers/                # 状态管理
+├── providers/                # ChangeNotifier 状态管理
 ├── ui/                       # 界面层
 │   ├── bookshelf/            # 书架
 │   ├── reader/               # 阅读器（最复杂的模块）
@@ -69,9 +71,9 @@ lib/
 sh scripts/install_git_hooks.sh
 ```
 
-`.git/hooks/` 不进版本库，所以每个新克隆都要跑一次。装好后 `git push` 前会自动跑 `dart analyze lib --fatal-infos` 和 `flutter test` 全量，任一失败即中止推送。
+`.git/hooks/` 不进版本库，所以每个新克隆都要跑一次。装好后 `git push` 前会自动跑 `dart analyze lib --fatal-infos` 和 `flutter test` 全量，任一失败即中止推送；实际耗时随测试规模和环境变化。
 
-检查逻辑在 `scripts/pre_push_checks.sh`，改那份即时生效，不用重装。交付及允许跳过检查的条件见 `docs/DEVELOPMENT_LOOP.md`，不得仅凭本入口自行跳过。
+检查逻辑在 `scripts/pre_push_checks.sh`，改那份即时生效，不用重装。提交、推送授权、交付及允许跳过检查的条件见 `docs/DEVELOPMENT_LOOP.md`，不得仅凭本入口自行跳过。
 
 ## 常用命令
 

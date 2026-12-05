@@ -1,12 +1,15 @@
 # 月隐山海设计参考
 
-这两张图片仅用于开发对照，不应声明进 Flutter 的运行时资源清单。
+本目录保存仅供开发对照的设计参考图，不得加入 Flutter 运行时资源清单。现行主题结构和视觉规则见[月隐山海主题规范](../../../docs/themes/MOON_HIDDEN_SEA.md)；全应用真实页面与功能入口见[页面功能地图](../../../docs/themes/PAGE_FEATURE_MAP.md)；新增主题的底图和 Token 扩展约束见[主题系统指南](../../../docs/themes/THEME_SYSTEM_GUIDE.md)。
 
-| 文件 | 实际内容 | 用途 |
-| --- | --- | --- |
-| `bookshelf_reference.png` | 1254×1254的书架完整界面，包含导航、顶部搜索、继续阅读、书籍和统计卡片 | 全局视觉基准、书架布局对照 |
-| `reading_settings_reference.png` | 1254×1254的单张阅读设置界面 | 现有设置/阅读设置的视觉对照 |
+## 素材映射
 
-原文件仍保存在项目外层根目录，名称分别为`月隐山海设计图.png`、`月隐山海功能图.png`。本机整理路径使用同卷NTFS硬链接，与原图共享实际文件内容，未转换、压缩或覆盖原图。请将原图和这些链接都视为只读素材；若以后需要新版本，新增独立文件，不原地改写。Git在其他机器检出时会得到普通图片文件，不依赖本机外层目录存在。
+| 用途 | 仓库内文件 | 原始文件名 | 尺寸／比例 | 字节数 | SHA-256 | 进入运行时 |
+| --- | --- | --- | ---: | ---: | --- | --- |
+| 唯一共享场景背景：湖面、右上月亮与楼阁、山峦、樱花及左下羽翼；无 UI | [`assets/themes/moon_hidden_sea/backgrounds/moon_lake.png`](../../themes/moon_hidden_sea/backgrounds/moon_lake.png) | `月隐山海背景图.png` | 2048×1152／16:9 | 7,081,364 | `2a8308823704a2b6f14b8f9342eec04d566181b8ea0fce2865292d56413f1d61` | 是，由 `AppBackgroundCatalog` 注册 |
+| 书架完整界面与全局外壳参考；含顶部搜索、继续阅读、书籍及统计卡 | `bookshelf_reference.png` | `月隐山海设计图.png` | 1254×1254／1:1 | 1,968,557 | `1e4fe537b9d949fdc5d273ae55bf1cab55fd8f1c48cf3f74f7c15bb670df7c18` | 否 |
+| 阅读设置参考；含正文主题、字体、字号、行距和显示选项 | `reading_settings_reference.png` | `月隐山海功能图.png` | 1254×1254／1:1 | 1,751,010 | `2aea4a27f432bcfb81b63f2595780a00c538379a4b3dc39949ff1bc50863bd01` | 否 |
 
-运行时背景单独位于`assets/themes/moon_hidden_sea/backgrounds/moon_lake.png`。完整素材映射、页面名称差异和当前执行状态见[主题实施记录](../../../docs/MOON_HIDDEN_SEA_THEME.md)。
+SHA-256 和尺寸按仓库内文件实查；原设计素材曾以同卷 NTFS 硬链接整理，本地外层根目录原图不作为运行时或跨机器路径依赖。运行时清单由 `assets/themes/moon_hidden_sea/theme_config.json` 管理，本目录仅供人工按需查看。
+
+原始设计资料没有提供独立的发现／书源探索、书城、笔记、统计、详情、书源管理或订阅页设计图。后续页面以真实功能入口和[页面功能地图](../../../docs/themes/PAGE_FEATURE_MAP.md)为准，不从命名或设计稿中的示例账号、书籍及数字推导出不存在的产品功能。

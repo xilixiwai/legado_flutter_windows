@@ -198,6 +198,8 @@ void main() {
     WidgetTester tester, {
     AppVisualProfile profile = AppVisualProfile.moonHiddenSea,
     TtsProvider Function(AppDatabase)? ttsFactory,
+    bool lightScene = false,
+    bool loadSavedThemeBackground = false,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1200, 900);
@@ -222,18 +224,30 @@ void main() {
       return value;
     }))!;
     activeShelf = shelf;
+    if (loadSavedThemeBackground) {
+      // 直接加载已保存的主题来源，避免背景编辑 API 将其标成主动选图。
+      SharedPreferences.setMockInitialValues({
+        'app_visual_profile': profile.name,
+        'config_background_color': Colors.transparent.toARGB32(),
+        'config_bg_image_path':
+            'assets/themes/moon_hidden_sea/backgrounds/moon_lake.png',
+        'config_use_theme_background': true,
+      });
+    }
     final config = ReadConfigProvider();
     await tester.runAsync(config.load);
     await config.setAppVisualProfile(profile);
-    await config.updateGlobalConfig(
-      config.globalConfig.copyWith(
-        backgroundColor: Colors.transparent,
-        backgroundImagePath: config.appBackgroundCatalog
-            .background('moon_lake')
-            .asset,
-        useThemeBackground: true,
-      ),
-    );
+    if (!loadSavedThemeBackground) {
+      await config.updateGlobalConfig(
+        config.globalConfig.copyWith(
+          backgroundColor: Colors.transparent,
+          backgroundImagePath: config.appBackgroundCatalog
+              .background('moon_lake')
+              .asset,
+          useThemeBackground: false,
+        ),
+      );
+    }
     addTearDown(() {
       activeShelf?.dispose();
       activeShelf = null;
@@ -264,10 +278,13 @@ void main() {
                   : ThemeMode.light,
               builder: (_, child) => MoonSceneScope(
                 needsTextBacking:
+                    lightScene ||
                     config.appBackground.userImagePath != null ||
                     config.appBackground.dim < 0,
                 panelOpacity: config.uiAppearance.panelOpacity,
-                child: AppThemeBackdrop(child: child!),
+                child: lightScene
+                    ? ColoredBox(color: Colors.white, child: child!)
+                    : AppThemeBackdrop(child: child!),
               ),
               home: ReadPage(book: book, useIsolate: false),
             ),
@@ -341,12 +358,14 @@ void main() {
     expect(after.config.effectiveBackgroundColor, const Color(0xFFF6ECD5));
     expect(after.config.showNightModeColors, isFalse);
     expect(after.page, same(before.page));
-    final back = tester.widget<Icon>(
-      find
-          .descendant(of: find.byTooltip('返回书架'), matching: find.byType(Icon))
-          .first,
-    );
-    expect(back.color, AppTheme.dark().colorScheme.onSurface);
+    final back = find
+        .descendant(of: find.byTooltip('返回书架'), matching: find.byType(Icon))
+        .first;
+    final backContext = tester.element(back);
+    final colors = MoonReaderSettingsColors.of(backContext);
+    expect(colors.lightScene, isFalse);
+    expect(colors.ink, Colors.white);
+    expect(IconTheme.of(backContext).color, colors.ink);
     expect(find.byType(Slider), findsOneWidget);
     await closeReader(tester);
   });
@@ -470,7 +489,11 @@ void main() {
   }
 
   testWidgets('Moon工具栏无框贴边且仅排除覆盖区绘制，开合保留正文', (tester) async {
-    await pumpReader(tester, profile: AppVisualProfile.moonHiddenSea);
+    await pumpReader(
+      tester,
+      profile: AppVisualProfile.moonHiddenSea,
+      lightScene: true,
+    );
     final before = tester.widget<ReadView>(find.byType(ReadView));
     final state = tester.state(find.byType(ReadView));
     final rect = tester.getRect(find.byType(ReadView));
@@ -490,6 +513,16 @@ void main() {
     expect(side.left, rect.left);
     expect(side.size, const Size(36, 48));
     for (final isTop in [true, false]) {
+      final toolbar = find.byType(
+        isTop ? ReaderTopToolbar : ReaderBottomToolbar,
+      );
+      final colors = MoonReaderSettingsColors.of(tester.element(toolbar));
+      final icon = find
+          .descendant(of: toolbar, matching: find.byType(Icon))
+          .first;
+      final ink = IconTheme.of(tester.element(icon)).color!;
+      expect(colors.lightScene, isTrue);
+      expect(ink, colors.ink);
       final decoration =
           tester
                   .widget<DecoratedBox>(
@@ -507,11 +540,14 @@ void main() {
       expect(border.right.style, BorderStyle.none);
       expect((isTop ? border.top : border.bottom).style, BorderStyle.none);
       expect((isTop ? border.bottom : border.top).width, 1);
+      expect((decoration.gradient! as LinearGradient).colors, colors.surface);
       for (final color in (decoration.gradient! as LinearGradient).colors) {
         expect(color.a, inExclusiveRange(0, 1));
         final onWhite = Color.alphaBlend(color, Colors.white);
+        final inkOnWhite = Color.alphaBlend(ink, onWhite);
         expect(
-          1.05 / (onWhite.computeLuminance() + .05),
+          (onWhite.computeLuminance() + .05) /
+              (inkOnWhite.computeLuminance() + .05),
           greaterThanOrEqualTo(4.5),
         );
       }
@@ -581,7 +617,9 @@ void main() {
         .element(find.byType(ReadPage))
         .read<ReadConfigProvider>();
 
+    expect(config.globalConfig.useThemeBackground, isFalse);
     final initialView = tester.widget<ReadView>(find.byType(ReadView));
+    expect(initialView.config.useAppBackground, isTrue);
     await tester.runAsync(() => config.setUiAppearance(panelOpacity: .18));
     await tester.pumpAndSettle();
     final softened = tester.widget<ReadView>(find.byType(ReadView));
@@ -796,10 +834,11 @@ void main() {
   });
 
   testWidgets('应用主题不改正文，已选山海背景缩略图与主动选图独立可用', (tester) async {
-    await pumpReader(tester);
+    await pumpReader(tester, loadSavedThemeBackground: true);
     final config = tester
         .element(find.byType(ReadPage))
         .read<ReadConfigProvider>();
+    expect(config.globalConfig.useThemeBackground, isTrue);
     if (evidence.isNotEmpty) {
       await config.updateGlobalConfig(
         config.globalConfig.copyWith(fontFamily: 'Microsoft YaHei'),
@@ -874,6 +913,7 @@ void main() {
     final file = File('${tempDir.path}/custom-reader.png');
     await tester.runAsync(() => file.writeAsBytes(data.buffer.asUint8List()));
     await config.setBackgroundImagePath(file.path);
+    expect(config.globalConfig.useThemeBackground, isFalse);
     await waitFor(tester, () {
       final image = tester
           .widget<ReadView>(find.byType(ReadView))
@@ -1059,6 +1099,43 @@ void main() {
     );
     expect(menu.top - bar.bottom, 10);
     await capture(tester, 'tts-real-reader-menu');
+    expect(find.text('悬浮窗'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TtsControlBar),
+        matching: find.byTooltip('设置'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final settings = tester.getRect(
+      find.byKey(const ValueKey('reader-tts-settings-surface')),
+    );
+    expect(settings.width, lessThanOrEqualTo(660));
+    expect(settings.height, lessThanOrEqualTo(440));
+    expect(settings.bottom, lessThanOrEqualTo(bar.top - 12));
+    final foreground = find
+        .ancestor(of: find.byType(ReadView), matching: find.byType(ClipPath))
+        .last;
+    final box = tester.renderObject<RenderBox>(foreground);
+    final path = tester.widget<ClipPath>(foreground).clipper!.getClip(box.size);
+    expect(
+      path.contains(box.globalToLocal(settings.center)),
+      isFalse,
+      reason: '弹窗覆盖区必须排除正文和纸面，不能仅用低透明渐变盖字',
+    );
+    expect(tester.state(find.byType(ReadView)), same(viewState));
+    expect(tester.getSize(find.byType(ReadView)), viewSize);
+    expect(
+      tester.widget<ReadView>(find.byType(ReadView)).page,
+      same(view.page),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    final restored = tester
+        .widget<ClipPath>(foreground)
+        .clipper!
+        .getClip(box.size);
+    expect(restored.contains(box.globalToLocal(settings.center)), isTrue);
     await tester.tap(find.byTooltip('隐藏控制条'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('reader-tts-surface')), findsNothing);

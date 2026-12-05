@@ -13,6 +13,7 @@ import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/reader/tts_control_bar.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -164,6 +165,7 @@ void main() {
     bool dark = false,
     bool moon = true,
     bool scene = false,
+    double panelOpacity = .74,
   }) async {
     await tester.pumpWidget(const SizedBox.shrink());
     tester.view.devicePixelRatio = dpr;
@@ -185,7 +187,11 @@ void main() {
               data: MediaQuery.of(
                 context,
               ).copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
+              child: MoonSceneScope(
+                needsTextBacking: false,
+                panelOpacity: panelOpacity,
+                child: child!,
+              ),
             ),
             home: Scaffold(
               body: Stack(
@@ -282,6 +288,12 @@ void main() {
     expect(rect.right, lessThanOrEqualTo(size.width));
     expect(rect.top, greaterThanOrEqualTo(56));
     expect(rect.bottom, lessThanOrEqualTo(size.height));
+    expect(rect.width, lessThanOrEqualTo(660));
+    expect(rect.height, lessThanOrEqualTo(440));
+    final bar = tester.getRect(
+      find.byKey(const ValueKey('reader-tts-surface')),
+    );
+    expect(rect.bottom, lessThanOrEqualTo(bar.top - 12));
     expect(
       tester.getRect(find.text('朗读设置')).right,
       lessThan(tester.getRect(key('close')).left),
@@ -289,18 +301,23 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  testWidgets('批准桌面几何、实底材质、文字与三项滑块范围', (tester) async {
+  testWidgets('紧凑桌面几何、有界玻璃材质、文字与三项滑块范围', (tester) async {
     await pumpSettings(tester, scene: true);
     bounded(tester, const Size(1440, 1024));
-    expect(tester.getSize(find.byKey(_surface)).width, 920);
+    expect(tester.getSize(find.byKey(_surface)).width, 660);
     final surface =
         tester.widget<Container>(find.byKey(_surface)).decoration!
             as BoxDecoration;
-    expect(surface.gradient, ReaderChromeColors.gradient);
+    expect(
+      surface.gradient,
+      MoonReaderSettingsColors.of(
+        tester.element(find.byKey(_surface)),
+      ).gradient,
+    );
     expect(surface.borderRadius, BorderRadius.circular(24));
     expect((surface.border! as Border).top.width, 1);
-    expect(tester.widget<Text>(find.text('朗读设置')).style!.fontSize, 28);
-    expect(tester.widget<Text>(find.text('语速')).style!.fontSize, 22);
+    expect(tester.widget<Text>(find.text('朗读设置')).style!.fontSize, 19);
+    expect(tester.widget<Text>(find.text('语速')).style!.fontSize, 15);
     expect(find.text('0.70'), findsOneWidget);
     expect(find.text('1.20'), findsOneWidget);
     expect(find.text('0.80'), findsOneWidget);
@@ -314,9 +331,37 @@ void main() {
       expect(slider.max, max);
       expect(slider.divisions, 20);
     }
-    expect(find.byType(BackdropFilter), findsNothing);
+    final frost = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byType(BackdropFilter),
+    );
+    expect(frost, findsOneWidget);
+    expect(
+      find.ancestor(of: frost, matching: find.byType(ClipRRect)),
+      findsWidgets,
+    );
     expect(tts.events, isEmpty);
     await capture(tester, 'settings-system-1440');
+  });
+
+  testWidgets('朗读设置沿用全局玻璃透明度，不另存独立透明度', (tester) async {
+    final surfaces = <List<Color>>[];
+    for (final opacity in [.56, .84]) {
+      await pumpSettings(tester, panelOpacity: opacity);
+      final surface =
+          tester.widget<Container>(find.byKey(_surface)).decoration!
+              as BoxDecoration;
+      surfaces.add((surface.gradient! as LinearGradient).colors);
+      expect(
+        surfaces.last,
+        MoonReaderSettingsColors(
+          lightScene: false,
+          panelOpacity: opacity,
+        ).surface,
+      );
+    }
+    expect(surfaces.first.first.a, lessThan(surfaces.last.first.a));
+    expect(tts.events, isEmpty);
   });
 
   testWidgets('紧凑窄窗与125／150%文字可滚动且无溢出', (tester) async {
@@ -334,10 +379,9 @@ void main() {
         dpr: 1.5,
       );
       bounded(tester, size);
-      final layout = ReaderTtsSettingsLayout(size, scale);
       expect(
         tester.getSize(find.byKey(_surface)).width,
-        (size.width - 2 * layout.outerHorizontal).clamp(0, 920),
+        (size.width * .82).clamp(0, ReaderTtsSettingsLayout.maxWidth),
       );
       expect(
         MediaQuery.textScalerOf(tester.element(find.text('语速'))).scale(18),
@@ -396,6 +440,7 @@ void main() {
 
   testWidgets('系统语音选中、当前选择、方向键、悬停及关闭', (tester) async {
     await pumpSettings(tester);
+    await tester.ensureVisible(key('voices'));
     await tester.tap(key('voice-1'));
     await tester.pumpAndSettle();
     expect(find.text('当前选择：Microsoft Yaoyao'), findsOneWidget);
@@ -446,6 +491,7 @@ void main() {
     );
     expect(anchor.style!.elevation!.resolve({}), 0);
     await capture(tester, 'settings-online-expanded-light-1280');
+    await tester.ensureVisible(key('engine-${tts.engines[1]}'));
     await tester.tap(key('engine-${tts.engines[1]}'));
     await tester.pumpAndSettle();
     expect(tts.online, tts.engines[1]);
@@ -496,6 +542,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tts.chosen, voices.first);
     expect(tts.events.where((e) => e.startsWith('voice:')), hasLength(1));
+    await tester.ensureVisible(key('voices'));
     await tester.tap(key('voice-1'));
     await tester.pumpAndSettle();
     tts.changed();

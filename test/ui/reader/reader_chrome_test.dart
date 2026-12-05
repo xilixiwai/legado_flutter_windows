@@ -151,6 +151,7 @@ void main() {
                             chapterTitle: total == 0 ? '' : '第一章 星落山河',
                             playing: playing,
                             controlBarVisible: controlVisible,
+                            overlayVisible: overlayVisible,
                             onProgress: (_) => action('progress'),
                             onPrevious: () => action('previous'),
                             onNext: () => action('next'),
@@ -159,6 +160,7 @@ void main() {
                             onSearch: () => action('search'),
                             onTts: () => action('tts'),
                             onControlBar: () => action('control'),
+                            onOverlay: () => action('overlay'),
                             onSettings: () => action('settings'),
                           ),
                         ),
@@ -226,7 +228,7 @@ void main() {
     }
   });
 
-  testWidgets('操作仅转发既有回调；悬浮窗在更多中且菜单支持键盘退出', (tester) async {
+  testWidgets('显式悬浮窗转发既有回调，更多快捷入口和键盘退出保留', (tester) async {
     final events = <String>[];
     await pumpChrome(tester, events: events);
     for (final label in [
@@ -241,6 +243,7 @@ void main() {
       '搜索',
       '停止',
       '控制条',
+      '悬浮窗',
       '设置',
     ]) {
       await tester.tap(find.byTooltip(label));
@@ -258,6 +261,7 @@ void main() {
       'search',
       'tts',
       'control',
+      'overlay',
       'settings',
     ]);
     await tester.drag(find.byType(Slider), const Offset(120, 0));
@@ -285,6 +289,16 @@ void main() {
     expect(find.text('听书悬浮窗'), findsNothing);
     expect(tester.takeException(), isNull);
     await pumpChrome(tester, events: events, overlayVisible: true);
+    final overlayButton = tester.widget<TextButton>(
+      find.descendant(
+        of: find.byTooltip('悬浮窗'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    expect(
+      overlayButton.style!.backgroundColor!.resolve({}),
+      ReaderChromeColors.selected,
+    );
     await tester.tap(find.byTooltip('更多'));
     await tester.pumpAndSettle();
     expect(find.text('已开启'), findsOneWidget);
@@ -299,6 +313,7 @@ void main() {
     expect(find.byTooltip('批量缓存'), findsNothing);
     expect(find.text('0 / 0'), findsOneWidget);
     expect(find.text('朗读'), findsOneWidget);
+    expect(find.text('悬浮窗'), findsOneWidget, reason: '未开始朗读时也可调用悬浮窗');
     expect(find.text('控制条'), findsNothing);
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
     for (final label in ['上一章', '下一章']) {
@@ -353,6 +368,12 @@ void main() {
     }
     await pumpChrome(tester, size: const Size(640, 800), textScale: 1.25);
     expect(find.text('控制条'), findsOneWidget);
+    final bottom = tester.getRect(find.byType(ReaderBottomToolbar));
+    for (final label in ['控制条', '悬浮窗', '设置']) {
+      final button = tester.getRect(find.byTooltip(label));
+      expect(bottom.contains(button.topLeft), isTrue);
+      expect(bottom.contains(button.bottomRight), isTrue);
+    }
     for (final label in ['12 / 324', '共 324 页']) {
       final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
       expect(paragraph.didExceedMaxLines, isFalse);

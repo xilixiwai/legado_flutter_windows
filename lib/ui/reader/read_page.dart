@@ -60,6 +60,7 @@ import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/source_variable_utils.dart';
 import 'tts_control_bar.dart';
+import 'tts_settings_dialog.dart';
 import 'tts_page_tracker.dart';
 import 'full_screen_session.dart';
 import 'lyrics_overlay.dart';
@@ -3630,7 +3631,13 @@ class _ReadPageState extends State<ReadPage> {
                             clipper: _ReaderForegroundClipper(
                               left: 0,
                               top: chromeLayout?.topHeight ?? 0,
-                              bottom: chromeLayout?.bottomHeight ?? 0,
+                              bottom:
+                                  chromeLayout?.bottomHeightFor(
+                                    playing:
+                                        _ttsProvider.isPlaying ||
+                                        _ttsProvider.isPaused,
+                                  ) ??
+                                  0,
                               side:
                                   chromeLayout != null && !_showNavigationPanel
                                   ? Rect.fromLTWH(
@@ -4193,6 +4200,7 @@ class _ReadPageState extends State<ReadPage> {
                   horizontal: layout.compact ? 20 : 24,
                 ),
                 child: TtsControlBar(
+                  onShowMoonSettings: _showTtsSettingsPanel,
                   onHide: () {
                     if (mounted) setState(() => _showTtsControlBar = false);
                   },
@@ -4206,31 +4214,37 @@ class _ReadPageState extends State<ReadPage> {
                   final isPlaying =
                       tts.state == TtsState.playing ||
                       tts.state == TtsState.paused;
-                  return ReaderBottomToolbar(
-                    page: _pages.isEmpty ? 0 : _currentPageIndex + 1,
-                    totalPages: _pages.length,
-                    chapterTitle: _chapterCount > 0
-                        ? _chapterTitle(_currentChapterIndex)
-                        : '',
-                    playing: isPlaying,
-                    controlBarVisible: _showTtsControlBar,
-                    onProgress: _jumpToPageByProgress,
-                    onPrevious: _previousChapter,
-                    onNext: _nextChapter,
-                    onDirectory: _openNavigationPanel,
-                    onInfo: _goToBookInfo,
-                    onSearch: () {
-                      _navSearchKeyword = '';
-                      setState(() {
-                        _showNavigationPanel = true;
-                        _navInitialTab = 2;
-                      });
-                    },
-                    onTts: isPlaying ? _stopTts : _startTts,
-                    onControlBar: () => setState(
-                      () => _showTtsControlBar = !_showTtsControlBar,
-                    ),
-                    onSettings: _showSettingsPanel,
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: LyricsOverlayService.visibilityListenable,
+                    builder: (context, overlayVisible, _) =>
+                        ReaderBottomToolbar(
+                          page: _pages.isEmpty ? 0 : _currentPageIndex + 1,
+                          totalPages: _pages.length,
+                          chapterTitle: _chapterCount > 0
+                              ? _chapterTitle(_currentChapterIndex)
+                              : '',
+                          playing: isPlaying,
+                          controlBarVisible: _showTtsControlBar,
+                          overlayVisible: overlayVisible,
+                          onProgress: _jumpToPageByProgress,
+                          onPrevious: _previousChapter,
+                          onNext: _nextChapter,
+                          onDirectory: _openNavigationPanel,
+                          onInfo: _goToBookInfo,
+                          onSearch: () {
+                            _navSearchKeyword = '';
+                            setState(() {
+                              _showNavigationPanel = true;
+                              _navInitialTab = 2;
+                            });
+                          },
+                          onTts: isPlaying ? _stopTts : _startTts,
+                          onControlBar: () => setState(
+                            () => _showTtsControlBar = !_showTtsControlBar,
+                          ),
+                          onOverlay: _toggleLyricsOverlay,
+                          onSettings: _showSettingsPanel,
+                        ),
                   );
                 },
               ),
@@ -6337,6 +6351,29 @@ class _ReadPageState extends State<ReadPage> {
     );
     if (_settingsOverlayRect != rect) {
       setState(() => _settingsOverlayRect = rect);
+    }
+  }
+
+  Future<void> _showTtsSettingsPanel(
+    BuildContext anchor,
+    TtsProvider provider,
+  ) async {
+    final overlayKey = GlobalKey();
+    setState(() => _settingsOverlayKey = overlayKey);
+    try {
+      await showMoonTtsSettings(
+        anchor,
+        provider,
+        surfaceKey: overlayKey,
+        onLayout: () => _syncSettingsClip(overlayKey),
+      );
+    } finally {
+      if (mounted && identical(_settingsOverlayKey, overlayKey)) {
+        setState(() {
+          _settingsOverlayKey = null;
+          _settingsOverlayRect = null;
+        });
+      }
     }
   }
 

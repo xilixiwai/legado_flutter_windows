@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import '../theme/moon_theme.dart';
 import 'package:flutter/services.dart';
@@ -9,18 +11,49 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 
 /// Moon 专用展示层；沿用 Provider 的参数、语音、引擎与即时生效行为。
-Future<void> showMoonTtsSettings(BuildContext context, TtsProvider provider) =>
-    showDialog<void>(
-      context: context,
-      barrierColor: ReaderChromeColors.ttsSettingsBarrier,
-      builder: (_) => ChangeNotifierProvider<TtsProvider>.value(
-        value: provider,
-        child: const _MoonTtsSettings(),
-      ),
-    );
+Future<void> showMoonTtsSettings(
+  BuildContext context,
+  TtsProvider provider, {
+  GlobalKey? surfaceKey,
+  VoidCallback? onLayout,
+}) {
+  final controls = context.findRenderObject()! as RenderBox;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return showDialog<void>(
+    context: context,
+    barrierColor: ReaderChromeColors.ttsSettingsBarrier,
+    builder: (_) => LayoutBuilder(
+      builder: (context, constraints) {
+        final overlay =
+            navigator.overlay!.context.findRenderObject()! as RenderBox;
+        // Measure the existing bar, including any reader menu below it.
+        // Recompute during layout so resizing keeps the footer above the bar.
+        final top = controls.localToGlobal(Offset.zero, ancestor: overlay).dy;
+        return ChangeNotifierProvider<TtsProvider>.value(
+          value: provider,
+          child: _MoonTtsSettings(
+            bottomClearance: (overlay.size.height - top).clamp(
+              0,
+              overlay.size.height,
+            ),
+            surfaceKey: surfaceKey,
+            onLayout: onLayout,
+          ),
+        );
+      },
+    ),
+  );
+}
 
 class _MoonTtsSettings extends StatefulWidget {
-  const _MoonTtsSettings();
+  const _MoonTtsSettings({
+    required this.bottomClearance,
+    this.surfaceKey,
+    this.onLayout,
+  });
+  final double bottomClearance;
+  final GlobalKey? surfaceKey;
+  final VoidCallback? onLayout;
   @override
   State<_MoonTtsSettings> createState() => _MoonTtsSettingsState();
 }
@@ -30,6 +63,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
   final _voicesScroll = ScrollController();
   final _menu = MenuController();
   final _engineFocus = FocusNode();
+  final _footerInfoKey = GlobalKey();
   final _localFocus = FocusNode();
   final _onlineFocus = FocusNode();
   final _voiceFocus = <String, FocusNode>{};
@@ -38,6 +72,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
   };
   String? _focusedSlider;
   bool _reserveMenu = false;
+  double _menuMaxHeight = ReaderTtsSettingsLayout.menuHeight;
 
   @override
   void dispose() {
@@ -120,82 +155,105 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
         layout.outerHorizontal,
         ReaderTtsSettingsLayout.titleBarHeight + layout.outerVertical,
         layout.outerHorizontal,
-        layout.outerVertical,
+        widget.bottomClearance + layout.outerVertical,
       ),
-      constraints: const BoxConstraints(
-        maxWidth: ReaderTtsSettingsLayout.maxWidth,
-      ),
-      child: Container(
-        key: const ValueKey('reader-tts-settings-surface'),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          gradient: MoonReaderSettingsColors.of(context).gradient,
-          borderRadius: BorderRadius.circular(ReaderTtsSettingsLayout.radius),
-          border: Border.all(color: ReaderChromeColors.edge),
+      constraints: BoxConstraints(
+        minWidth: 0,
+        maxWidth: (media.size.width * .82).clamp(
+          0,
+          ReaderTtsSettingsLayout.maxWidth,
         ),
-        child: DefaultTextStyle(
-          style: _text(layout.labelSize),
-          child: Consumer<TtsProvider>(
-            builder: (context, provider, _) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _header(layout),
-                  Flexible(
-                    child: Scrollbar(
-                      controller: _bodyScroll,
-                      child: SingleChildScrollView(
-                        key: const ValueKey('reader-tts-settings-scroll'),
-                        controller: _bodyScroll,
-                        padding: EdgeInsets.fromLTRB(
-                          layout.horizontalPadding,
-                          layout.bodyPadding,
-                          layout.horizontalPadding +
-                              ReaderTtsSettingsLayout.scrollbarGutter,
-                          layout.bodyPadding,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _slider(
-                              layout,
-                              '语速',
-                              AppIcons.ttsRate,
-                              provider.speechRate,
-                              0,
-                              1,
-                              provider.setSpeechRate,
+        maxHeight: (media.size.height * .72).clamp(
+          0,
+          ReaderTtsSettingsLayout.maxHeight,
+        ),
+      ),
+      child: ClipRRect(
+        key: widget.surfaceKey,
+        borderRadius: BorderRadius.circular(ReaderTtsSettingsLayout.radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: MoonReaderToolbarColors.blurSigma,
+            sigmaY: MoonReaderToolbarColors.blurSigma,
+          ),
+          child: Container(
+            key: const ValueKey('reader-tts-settings-surface'),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              gradient: MoonReaderSettingsColors.of(context).gradient,
+              borderRadius: BorderRadius.circular(
+                ReaderTtsSettingsLayout.radius,
+              ),
+              border: Border.all(color: ReaderChromeColors.edge),
+            ),
+            child: DefaultTextStyle(
+              style: _text(layout.labelSize),
+              child: Consumer<TtsProvider>(
+                builder: (context, provider, _) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) widget.onLayout?.call();
+                  });
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _header(layout),
+                      Flexible(
+                        child: Scrollbar(
+                          controller: _bodyScroll,
+                          child: SingleChildScrollView(
+                            key: const ValueKey('reader-tts-settings-scroll'),
+                            controller: _bodyScroll,
+                            padding: EdgeInsets.fromLTRB(
+                              layout.horizontalPadding,
+                              layout.bodyPadding,
+                              layout.horizontalPadding +
+                                  ReaderTtsSettingsLayout.scrollbarGutter,
+                              layout.bodyPadding,
                             ),
-                            _slider(
-                              layout,
-                              '音调',
-                              AppIcons.ttsPitch,
-                              provider.pitch,
-                              .5,
-                              2,
-                              provider.setPitch,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _slider(
+                                  layout,
+                                  '语速',
+                                  AppIcons.ttsRate,
+                                  provider.speechRate,
+                                  0,
+                                  1,
+                                  provider.setSpeechRate,
+                                ),
+                                _slider(
+                                  layout,
+                                  '音调',
+                                  AppIcons.ttsPitch,
+                                  provider.pitch,
+                                  .5,
+                                  2,
+                                  provider.setPitch,
+                                ),
+                                _slider(
+                                  layout,
+                                  '音量',
+                                  AppIcons.tts,
+                                  provider.volume,
+                                  0,
+                                  1,
+                                  provider.setVolume,
+                                ),
+                                _engines(layout, provider),
+                              ],
                             ),
-                            _slider(
-                              layout,
-                              '音量',
-                              AppIcons.tts,
-                              provider.volume,
-                              0,
-                              1,
-                              provider.setVolume,
-                            ),
-                            _engines(layout, provider),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  _footer(layout, provider),
-                ],
-              );
-            },
+                      _footer(layout, provider),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -206,7 +264,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
     constraints: BoxConstraints(minHeight: layout.headerHeight),
     padding: EdgeInsets.symmetric(
       horizontal: layout.horizontalPadding,
-      vertical: layout.narrow ? 12 : 16,
+      vertical: 4,
     ),
     decoration: const BoxDecoration(
       border: Border(
@@ -232,7 +290,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
               key: const ValueKey('reader-tts-settings-close'),
               style: _buttonStyle(),
               onPressed: () => Navigator.pop(context),
-              child: const Icon(AppIcons.close, size: 26),
+              child: const Icon(AppIcons.close, size: 22),
             ),
           ),
         ),
@@ -260,7 +318,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
             children: [
               Icon(
                 icon,
-                size: 26,
+                size: 20,
                 color: MoonReaderSettingsColors.of(context).ink,
               ),
               SizedBox(width: layout.iconGap),
@@ -444,10 +502,10 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
                 children: [
                   Icon(
                     AppIcons.settings,
-                    size: 25,
+                    size: 20,
                     color: MoonReaderSettingsColors.of(context).ink,
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 8),
                   Text(
                     '朗读引擎',
                     style: _text(layout.labelSize).copyWith(height: 1.4),
@@ -467,7 +525,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
                       _localFocus,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: _modeButton(
                       layout,
@@ -526,18 +584,15 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
             focusNode: node,
             style: _buttonStyle(selected: selected).copyWith(
               padding: WidgetStatePropertyAll(
-                EdgeInsets.symmetric(
-                  horizontal: layout.narrow ? 10 : 16,
-                  vertical: 8,
-                ),
+                EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               ),
             ),
             onPressed: () => _setMode(provider, mode),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, size: 24),
-                SizedBox(width: layout.narrow ? 8 : 12),
+                Icon(icon, size: 20),
+                const SizedBox(width: 8),
                 Flexible(
                   child: Text(
                     label,
@@ -649,10 +704,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
                         Size(0, layout.voiceHeight),
                       ),
                       padding: WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(
-                          horizontal: layout.narrow ? 12 : 18,
-                          vertical: 10,
-                        ),
+                        EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       ),
                       side: WidgetStateProperty.resolveWith(
                         (states) => BorderSide(
@@ -673,8 +725,8 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
                     onPressed: () => provider.setVoice(voice),
                     child: Row(
                       children: [
-                        const Icon(AppIcons.ttsVoice, size: 25),
-                        SizedBox(width: layout.narrow ? 12 : 16),
+                        const Icon(AppIcons.ttsVoice, size: 20),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -736,8 +788,9 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: _reserveMenu
-            ? 250 * MediaQuery.textScalerOf(context).scale(1)
-            : layout.voiceListHeight,
+            ? (layout.modeHeight + ReaderTtsSettingsLayout.menuHeight + 36) *
+                  MediaQuery.textScalerOf(context).scale(1)
+            : layout.modeHeight + 28,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -776,11 +829,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
                   Size.fromWidth(constraints.maxWidth),
                 ),
                 maximumSize: WidgetStatePropertyAll(
-                  Size(
-                    constraints.maxWidth,
-                    ReaderTtsSettingsLayout.menuHeight *
-                        MediaQuery.textScalerOf(context).scale(1),
-                  ),
+                  Size(constraints.maxWidth, _menuMaxHeight),
                 ),
                 side: const WidgetStatePropertyAll(
                   BorderSide(color: ReaderChromeColors.selectedEdge),
@@ -850,9 +899,11 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
                   key: const ValueKey('reader-tts-settings-online-menu'),
                   focusNode: _engineFocus,
                   style: _buttonStyle().copyWith(
-                    minimumSize: const WidgetStatePropertyAll(Size(0, 52)),
+                    minimumSize: WidgetStatePropertyAll(
+                      Size(0, layout.modeHeight),
+                    ),
                     padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     ),
                     backgroundColor: const WidgetStatePropertyAll(
                       MoonReaderSettingsColors.dropdownField,
@@ -869,8 +920,8 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
                           style: _text(layout.voiceSize),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      const Icon(AppIcons.readerExpand, size: 24),
+                      const SizedBox(width: 10),
+                      const Icon(AppIcons.readerExpand, size: 20),
                     ],
                   ),
                 ),
@@ -888,13 +939,27 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
       return;
     }
     if (_reserveMenu) return;
-    // 与预览一样为菜单留出位置，先滚动再展开，避免窄窗菜单向上盖住参数。
+    // 为菜单留出滚动空间；按实际页脚位置限制高度，窄窗不越过面板底边。
     setState(() => _reserveMenu = true);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
-    if (_bodyScroll.hasClients) {
-      _bodyScroll.jumpTo(_bodyScroll.position.maxScrollExtent);
-    }
+    await Scrollable.ensureVisible(_engineFocus.context!, alignment: 0);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final field = _engineFocus.context!.findRenderObject()! as RenderBox;
+    final footer =
+        _footerInfoKey.currentContext!.findRenderObject()! as RenderBox;
+    final room =
+        footer.localToGlobal(Offset.zero).dy -
+        field.localToGlobal(Offset(0, field.size.height)).dy -
+        16;
+    setState(
+      () => _menuMaxHeight = room.clamp(
+        1,
+        ReaderTtsSettingsLayout.menuHeight *
+            MediaQuery.textScalerOf(context).scale(1),
+      ),
+    );
     await WidgetsBinding.instance.endOfFrame;
     if (mounted) _menu.open();
   }
@@ -913,10 +978,10 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
     }
     return Container(
       key: const ValueKey('reader-tts-settings-footer'),
-      constraints: const BoxConstraints(minHeight: 60),
+      constraints: const BoxConstraints(minHeight: 40),
       padding: EdgeInsets.symmetric(
         horizontal: layout.horizontalPadding,
-        vertical: layout.narrow ? 14 : 16,
+        vertical: 8,
       ),
       decoration: const BoxDecoration(
         border: Border(
@@ -924,6 +989,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
         ),
       ),
       child: Row(
+        key: _footerInfoKey,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
@@ -931,10 +997,10 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
             child: Icon(
               AppIcons.info,
               color: MoonReaderSettingsColors.of(context).ink,
-              size: 21,
+              size: 18,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           Expanded(child: Text(label, style: _text(layout.smallSize))),
         ],
       ),
@@ -942,7 +1008,7 @@ class _MoonTtsSettingsState extends State<_MoonTtsSettings> {
   }
 }
 
-/// 整条8px轨道；拇指位置仍由原生 Slider 的输入与无障碍逻辑计算。
+/// 紧凑轨道；拇指位置仍由原生 Slider 的输入与无障碍逻辑计算。
 class _TtsSettingsTrack extends RoundedRectSliderTrackShape {
   const _TtsSettingsTrack();
   @override

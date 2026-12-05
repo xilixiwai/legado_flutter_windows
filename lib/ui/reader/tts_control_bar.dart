@@ -10,8 +10,13 @@ import '../../providers/tts_provider.dart'
 
 class TtsControlBar extends StatelessWidget {
   final VoidCallback onHide;
+  final Future<void> Function(BuildContext, TtsProvider)? onShowMoonSettings;
 
-  const TtsControlBar({super.key, required this.onHide});
+  const TtsControlBar({
+    super.key,
+    required this.onHide,
+    this.onShowMoonSettings,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +155,7 @@ class TtsControlBar extends StatelessWidget {
 
   void _showSettings(BuildContext context, TtsProvider provider) {
     if (MoonThemeTokens.maybeOf(context) != null) {
-      showMoonTtsSettings(context, provider);
+      (onShowMoonSettings ?? showMoonTtsSettings)(context, provider);
       return;
     }
     showModalBottomSheet(

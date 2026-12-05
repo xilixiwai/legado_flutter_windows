@@ -295,6 +295,7 @@ class ReaderBottomToolbar extends StatelessWidget {
     required this.chapterTitle,
     required this.playing,
     required this.controlBarVisible,
+    required this.overlayVisible,
     required this.onProgress,
     required this.onPrevious,
     required this.onNext,
@@ -303,11 +304,12 @@ class ReaderBottomToolbar extends StatelessWidget {
     required this.onSearch,
     required this.onTts,
     required this.onControlBar,
+    required this.onOverlay,
     required this.onSettings,
   });
   final int page, totalPages;
   final String chapterTitle;
-  final bool playing, controlBarVisible;
+  final bool playing, controlBarVisible, overlayVisible;
   final ValueChanged<double> onProgress;
   final VoidCallback? onPrevious, onNext;
   final VoidCallback onDirectory,
@@ -315,6 +317,7 @@ class ReaderBottomToolbar extends StatelessWidget {
       onSearch,
       onTts,
       onControlBar,
+      onOverlay,
       onSettings;
 
   @override
@@ -388,6 +391,16 @@ class ReaderBottomToolbar extends StatelessWidget {
             ),
           ),
         ),
+      Semantics(
+        toggled: overlayVisible,
+        child: _ChromeButton(
+          label: '悬浮窗',
+          icon: AppIcons.readerOverlay,
+          pill: true,
+          selected: overlayVisible,
+          onPressed: onOverlay,
+        ),
+      ),
       _ChromeButton(
         label: '设置',
         icon: AppIcons.settings,
@@ -396,7 +409,7 @@ class ReaderBottomToolbar extends StatelessWidget {
       ),
     ];
     return SizedBox(
-      height: layout.bottomHeight,
+      height: layout.bottomHeightFor(playing: playing),
       child: _ChromeSurface(
         surfaceKey: const ValueKey('reader-bottom-toolbar-surface'),
         child: Padding(

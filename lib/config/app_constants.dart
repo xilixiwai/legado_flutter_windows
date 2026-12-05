@@ -149,6 +149,8 @@ class ReaderChromeLayout {
   double get verticalInset => 0;
   double get topHeight => compact ? 56 : 60;
   double get bottomHeight => (compact ? 164 : 180) + (wrapActions ? 48 : 0);
+  double bottomHeightFor({required bool playing}) =>
+      bottomHeight + (wrapActions && playing ? buttonHeight + actionGap : 0);
   double get fontSize => narrow ? 13 : (compact ? 14 : 15);
   double get titleFontSize => compact ? 14 : 16;
   double get chapterFontSize => compact ? 15 : 16;
@@ -232,45 +234,45 @@ class ReaderTtsLayout {
   static const double thumbBorder = 7;
 }
 
-/// 已确认 reader-tts-settings.html；只用于 Moon 朗读设置，不参与正文布局。
+/// 紧凑 Moon 朗读设置；与阅读设置同级，不参与正文布局。
 @immutable
 class ReaderTtsSettingsLayout {
   const ReaderTtsSettingsLayout(this.viewport, this.textScale);
   final Size viewport;
   final double textScale;
-  bool get compact => viewport.height <= 850;
   bool get narrow => viewport.width / textScale < 800;
-  double get outerHorizontal => narrow ? 16 : 32;
-  double get outerVertical => narrow ? 16 : 24;
-  double get horizontalPadding => narrow ? 20 : 32;
-  double get bodyPadding => narrow || compact ? 16 : 24;
-  double get headerHeight => compact ? 72 : 80;
-  double get headingSize => narrow ? 24 : (compact ? 26 : 28);
-  double get labelSize => narrow ? 18 : (compact ? 20 : 22);
-  double get voiceSize => narrow ? 18 : (compact ? 20 : 21);
-  double get smallSize => narrow ? 15 : (compact ? 16 : 17);
-  double get sliderRowHeight => narrow ? 72 : (compact ? 58 : 68);
-  double get sliderLabelWidth => narrow ? 112 : 146;
-  double get sliderValueWidth => narrow ? 58 : 66;
-  double get sliderGap => narrow ? 12 : 20;
-  double get iconGap => narrow ? 8 : 14;
-  double get voiceHeight => narrow ? 76 : (compact ? 68 : 76);
-  double get voiceListHeight => narrow ? 188 : (compact ? 212 : 238);
-  double get modeHeight => compact ? 48 : 52;
-  double get engineTopGap => compact ? 10 : 12;
-  double get engineTopPadding => compact ? 14 : 18;
-  double get engineHeadingGap => compact ? 12 : 14;
-  double get modeBottomGap => compact ? 12 : 16;
-  static const double maxWidth = 920;
-  static const double titleBarHeight = 56;
+  double get outerHorizontal => 12;
+  double get outerVertical => 12;
+  double get horizontalPadding => narrow ? 14 : 18;
+  double get bodyPadding => 10;
+  double get headerHeight => 52;
+  double get headingSize => 19;
+  double get labelSize => 15;
+  double get voiceSize => 15;
+  double get smallSize => 12;
+  double get sliderRowHeight => 52;
+  double get sliderLabelWidth => narrow ? 74 : 84;
+  double get sliderValueWidth => 48;
+  double get sliderGap => narrow ? 8 : 12;
+  double get iconGap => 8;
+  double get voiceHeight => 52;
+  double get voiceListHeight => 116;
+  double get modeHeight => 36;
+  double get engineTopGap => 6;
+  double get engineTopPadding => 8;
+  double get engineHeadingGap => 8;
+  double get modeBottomGap => 8;
+  static const double maxWidth = ReaderThemeSettingsLayout.maxWidth;
+  static const double maxHeight = ReaderThemeSettingsLayout.maxHeight;
+  static const double titleBarHeight = 60;
   static const double radius = 24;
   static const double controlRadius = 12;
   static const double listRadius = 14;
   static const double closeSize = 44;
-  static const double sliderHeight = 44;
-  static const double thumbSize = 22;
-  static const double thumbBorder = 5;
-  static const double trackHeight = 8;
+  static const double sliderHeight = 32;
+  static const double thumbSize = 18;
+  static const double thumbBorder = 4;
+  static const double trackHeight = 6;
   static const double menuHeight = 144;
   static const double menuRowHeight = 44;
   static const double scrollbarGutter = 8;

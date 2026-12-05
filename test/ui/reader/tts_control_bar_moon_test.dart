@@ -177,6 +177,12 @@ void main() {
                 : ThemeData(
                     brightness: dark ? Brightness.dark : Brightness.light,
                   ),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
             home: MediaQuery(
               data: MediaQueryData(
                 size: size,
@@ -209,28 +215,39 @@ void main() {
                           ),
                         ],
                         Positioned(
-                          left: moon ? layout.inset : 0,
-                          right: moon ? layout.inset : 0,
-                          bottom: moon ? layout.verticalInset : 0,
+                          left: 0,
+                          right: 0,
+                          bottom: moon && !menu
+                              ? (layout.compact ? 24 : 40)
+                              : 0,
                           child: StatefulBuilder(
                             builder: (context, setHostState) => Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (visible)
-                                  TtsControlBar(
-                                    onHide: () {
-                                      hidden++;
-                                      setHostState(() => visible = false);
-                                    },
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: moon
+                                          ? (layout.compact ? 20 : 24)
+                                          : 0,
+                                    ),
+                                    child: TtsControlBar(
+                                      onHide: () {
+                                        hidden++;
+                                        setHostState(() => visible = false);
+                                      },
+                                    ),
                                   ),
                                 if (menu) ...[
-                                  SizedBox(height: layout.rowGap),
+                                  if (visible && moon)
+                                    SizedBox(height: layout.compact ? 10 : 12),
                                   ReaderBottomToolbar(
                                     page: 12,
                                     totalPages: 324,
                                     chapterTitle: '第一章 星落山河',
                                     playing: true,
                                     controlBarVisible: visible,
+                                    overlayVisible: false,
                                     onProgress: (_) {},
                                     onPrevious: () {},
                                     onNext: () {},
@@ -239,6 +256,7 @@ void main() {
                                     onSearch: () {},
                                     onTts: () {},
                                     onControlBar: () {},
+                                    onOverlay: () {},
                                     onSettings: () {},
                                   ),
                                 ],
@@ -402,6 +420,35 @@ void main() {
     expect(find.byType(Slider), findsNWidgets(3));
     expect(tts.events, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('朗读设置与共显底栏保持间距，缩放和改窗后仍在控制条上方', (tester) async {
+    for (final (size, scale) in [
+      (const Size(1280, 800), 1.0),
+      (const Size(960, 720), 1.0),
+      (const Size(640, 800), 1.5),
+    ]) {
+      await pumpBar(tester, size: size, scale: scale, menu: true);
+      await tester.tap(button('设置').first);
+      await tester.pumpAndSettle();
+      void separated() {
+        final panel = tester.getRect(
+          find.byKey(const ValueKey('reader-tts-settings-surface')),
+        );
+        final bar = tester.getRect(find.byKey(_surfaceKey));
+        expect(panel.width, lessThanOrEqualTo(660));
+        expect(panel.height, lessThanOrEqualTo(440));
+        expect(panel.bottom, lessThanOrEqualTo(bar.top - 12));
+        expect(tester.takeException(), isNull);
+      }
+
+      separated();
+      tester.view.physicalSize = Size(size.width, size.height + 80);
+      await tester.pumpAndSettle();
+      separated();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('停止和无句子的活动空态不留下空面板', (tester) async {

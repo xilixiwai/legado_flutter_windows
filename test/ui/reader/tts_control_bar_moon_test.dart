@@ -164,9 +164,6 @@ void main() {
     tester.view.devicePixelRatio = dpr;
     tester.view.physicalSize = size * dpr;
     addTearDown(tester.view.reset);
-    final profile = moon
-        ? AppVisualProfile.moonHiddenSea
-        : AppVisualProfile.quietLibrary;
     var visible = true;
     await tester.pumpWidget(
       ChangeNotifierProvider<TtsProvider>.value(
@@ -175,9 +172,11 @@ void main() {
           key: _renderKey,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: dark
-                ? AppTheme.dark(profile: profile)
-                : AppTheme.light(profile: profile),
+            theme: moon
+                ? (dark ? AppTheme.dark() : AppTheme.light())
+                : ThemeData(
+                    brightness: dark ? Brightness.dark : Brightness.light,
+                  ),
             home: MediaQuery(
               data: MediaQueryData(
                 size: size,
@@ -507,7 +506,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('legacy深浅外壳保留原进度与按钮行为', (tester) async {
+  testWidgets('独立Material嵌入保留原进度与按钮行为', (tester) async {
     for (final dark in [false, true]) {
       tts.mode = TtsState.paused;
       await pumpBar(

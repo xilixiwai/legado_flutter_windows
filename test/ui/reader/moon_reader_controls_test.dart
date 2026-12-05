@@ -111,7 +111,6 @@ void main() {
   Future<void> pumpDrawer(
     WidgetTester tester, {
     bool dark = false,
-    bool moon = true,
     Color paper = Colors.white,
     Widget? backdrop,
     double width = 264,
@@ -142,9 +141,7 @@ void main() {
     tester.view.devicePixelRatio = 1.5;
     tester.view.physicalSize = const Size(960, 1080);
     addTearDown(tester.view.reset);
-    final profile = moon
-        ? AppVisualProfile.moonHiddenSea
-        : AppVisualProfile.quietLibrary;
+    const profile = AppVisualProfile.moonHiddenSea;
     await tester.pumpWidget(
       MaterialApp(
         theme: dark
@@ -169,7 +166,7 @@ void main() {
                         width: width,
                         child: ReaderDrawer(
                           key: ValueKey(
-                            '$dark-$moon-$paper-$width-$textScale-$online',
+                            '$dark-$paper-$width-$textScale-$online',
                           ),
                           chapters:
                               chapters ??
@@ -675,19 +672,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('legacy drawer keeps its white surface and blue selected row', (
-    tester,
-  ) async {
-    await pumpDrawer(tester, moon: false);
-    expect(find.byType(MoonGlassPanel), findsNothing);
-    final material = tester
-        .widgetList<Material>(find.byType(Material))
-        .firstWhere((item) => item.elevation == 16);
-    expect(material.color, Colors.white);
-    final selected = tester
-        .widgetList<ListTile>(find.byType(ListTile))
-        .firstWhere((tile) => tile.selected);
-    expect(selected.selectedTileColor, Colors.blue[50]);
+  testWidgets('目录始终使用月隐山海并保留当前章节选中状态', (tester) async {
+    await pumpDrawer(tester);
+    expect(find.byType(MoonGlassPanel), findsWidgets);
+    expect(find.byType(ReaderDrawer), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

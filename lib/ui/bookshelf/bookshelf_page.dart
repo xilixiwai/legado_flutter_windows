@@ -22,9 +22,6 @@ import '../reader/video_player_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/source_decoded_image.dart';
-import 'book_card_surface.dart';
-import 'liquid_study_book_card.dart';
-import '../theme/optical_chrome.dart';
 import '../theme/moon_theme.dart';
 import '../theme/moon_shelf_search.dart';
 import 'moon_book_card.dart';
@@ -51,7 +48,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
   final Set<String> _selectedUrls = {};
   BookshelfProvider? _bookshelfProvider;
   bool? _wasActive;
-  String? _previousShelfLayout;
 
   void _scheduleVisibilityChange(BookshelfProvider provider, bool isActive) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -79,23 +75,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
       _moonSearch = search;
       search?.onEscape = _escapeMoonSearch;
     }
-    final shelfLayout = MoonThemeTokens.maybeOf(context) != null
-        ? 'moon'
-        : Theme.of(context).extension<LiquidStudyColors>() != null
-        ? 'optical'
-        : 'standard';
-    if (_previousShelfLayout != null &&
-        shelfLayout != _previousShelfLayout &&
-        _scroll.hasClients) {
-      final offset = _scroll.offset;
-      // The two themes use different chrome; restore after the new viewport lays out.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _scroll.hasClients) {
-          _scroll.jumpTo(offset.clamp(0.0, _scroll.position.maxScrollExtent));
-        }
-      });
-    }
-    _previousShelfLayout = shelfLayout;
     final provider = context.read<BookshelfProvider>();
     if (!identical(_bookshelfProvider, provider)) {
       _bookshelfProvider?.onBookshelfHidden();
@@ -135,29 +114,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (MoonThemeTokens.maybeOf(context) != null) {
-          return _buildMoonShelf(provider, copyBacking: copyBacking);
-        }
-        if (Theme.of(context).extension<LiquidStudyColors>() != null) {
-          return _buildOpticalShelf(provider);
-        }
-        return Column(
-          children: [
-            _buildGroupBar(provider),
-            SizedBox(
-              height: 2,
-              child: provider.isRefreshing
-                  ? const LinearProgressIndicator(minHeight: 2)
-                  : const SizedBox.shrink(),
-            ),
-            Expanded(
-              child: provider.books.isEmpty
-                  ? _buildEmptyView()
-                  : _buildBookList(provider),
-            ),
-            if (_isSelectionMode) _buildSelectionInfoBar(provider),
-          ],
-        );
+        return _buildMoonShelf(provider, copyBacking: copyBacking);
       },
     );
   }
@@ -458,313 +415,17 @@ class _BookshelfPageState extends State<BookshelfPage> {
     }
   }
 
-  Widget _buildOpticalShelf(BookshelfProvider provider) {
-    final c = LiquidStudyColors.of(context);
-    final narrow = MediaQuery.sizeOf(context).width < 760;
-    final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
-    void search(String value) {
-      provider.setSearchKeyword(value.trim());
-      setState(() {});
-    }
-
-    final selectedGroup = provider.selectedGroupId;
-    final extraGroupSelected =
-        selectedGroup != BookGroup.idAll && selectedGroup != BookGroup.idLocal;
-    final filters = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (id, label, icon) in [
-          (BookGroup.idAll, '全部', AppIcons.library),
-          (BookGroup.idLocal, '本地', AppIcons.localBook),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(left: 6),
-            child: OpticalFilterChip(
-              key: ValueKey('optical-group-$id'),
-              label: label,
-              icon: icon,
-              selected: selectedGroup == id,
-              onTap: () => provider.selectGroup(id),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(left: 6),
-          child: Builder(
-            builder: (anchor) => OpticalFilterChip(
-              key: const ValueKey('optical-groups'),
-              label: '分组',
-              icon: AppIcons.folder,
-              selected: extraGroupSelected,
-              onTap: () async {
-                final overlay =
-                    Overlay.of(anchor).context.findRenderObject()! as RenderBox;
-                final box = anchor.findRenderObject()! as RenderBox;
-                final result = await showMenu<int>(
-                  context: anchor,
-                  position: RelativeRect.fromRect(
-                    box.localToGlobal(Offset.zero, ancestor: overlay) &
-                        box.size,
-                    Offset.zero & overlay.size,
-                  ),
-                  items: appPopupMenuEntries([
-                    for (final group in provider.topGroups)
-                      CheckedPopupMenuItem(
-                        value: group.groupId,
-                        checked: selectedGroup == group.groupId,
-                        child: Text(group.groupName),
-                      ),
-                  ]),
-                );
-                if (result != null && mounted) {
-                  await provider.selectGroup(result);
-                }
-              },
-            ),
-          ),
-        ),
-      ],
-    );
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            _searchFocus.requestFocus,
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_isSelectionMode) {
-            _exitSelectionMode();
-          } else {
-            _search.clear();
-            search('');
-          }
-        },
-      },
-      child: Focus(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            OpticalHeader(
-              compact: narrow,
-              itemCount: provider.books.length,
-              selectionMode: _isSelectionMode,
-              onToggleBrightness: () {
-                final config = context.read<ReadConfigProvider>();
-                config.setAppDarkMode(!config.isAppDarkMode);
-              },
-              onToggleSelection: () => setState(() {
-                _isSelectionMode = !_isSelectionMode;
-                if (!_isSelectionMode) _selectedUrls.clear();
-              }),
-            ),
-            const SizedBox(height: 12),
-            OpticalToolbar(
-              narrow: narrow,
-              controller: _search,
-              focusNode: _searchFocus,
-              onChanged: search,
-              filters: filters,
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              height: LiquidStudyLayout.sectionControlHeight * scale,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            _isSelectionMode
-                                ? '已选择 ${_selectedUrls.length} 本'
-                                : selectedGroup == BookGroup.idAll
-                                ? '全部书籍'
-                                : provider.topGroups
-                                          .where(
-                                            (g) => g.groupId == selectedGroup,
-                                          )
-                                          .firstOrNull
-                                          ?.groupName ??
-                                      '全部书籍',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppFontSize.bodySmall,
-                              fontWeight: FontWeight.w600,
-                              color: c.ink,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${provider.books.length}',
-                          style: TextStyle(
-                            fontSize: AppFontSize.small,
-                            color: c.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_isSelectionMode) ...[
-                    IconButton(
-                      tooltip: '批量移动到分组',
-                      icon: const Icon(AppIcons.folder, size: 16),
-                      onPressed: _batchMoveToGroup,
-                    ),
-                    IconButton(
-                      tooltip: '批量删除',
-                      icon: const Icon(AppIcons.delete, size: 16),
-                      onPressed: () => _batchDelete(provider),
-                    ),
-                    TextButton(
-                      onPressed: () => _toggleSelectAll(provider),
-                      child: const Text('全选'),
-                    ),
-                    TextButton(
-                      onPressed: _exitSelectionMode,
-                      child: const Text('完成'),
-                    ),
-                  ] else
-                    Builder(
-                      builder: (anchor) => TextButton.icon(
-                        key: const ValueKey('optical-sort'),
-                        onPressed: () async {
-                          final overlay =
-                              Overlay.of(anchor).context.findRenderObject()!
-                                  as RenderBox;
-                          final box = anchor.findRenderObject()! as RenderBox;
-                          final result = await showMenu<BookshelfSort>(
-                            context: anchor,
-                            position: RelativeRect.fromRect(
-                              box.localToGlobal(
-                                    Offset.zero,
-                                    ancestor: overlay,
-                                  ) &
-                                  box.size,
-                              Offset.zero & overlay.size,
-                            ),
-                            items: appPopupMenuEntries([
-                              for (final sort in BookshelfSort.values)
-                                CheckedPopupMenuItem(
-                                  value: sort,
-                                  checked: provider.sortBy == sort,
-                                  child: Text(_sortLabel(sort)),
-                                ),
-                            ]),
-                          );
-                          if (result != null && mounted) {
-                            await provider.setSortBy(result);
-                          }
-                        },
-                        icon: const Icon(AppIcons.chapters, size: 14),
-                        label: Text(
-                          _sortLabel(provider.sortBy),
-                          style: const TextStyle(fontSize: AppFontSize.small),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 2),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: provider.books.isEmpty
-                        ? _buildEmptyView()
-                        : provider.viewMode == BookshelfView.list
-                        ? _buildBookList(provider)
-                        : OpticalBookGrid(
-                            gridKey: const ValueKey('shelf-grid'),
-                            controller: _scroll,
-                            maxColumns: provider.gridColumnCount,
-                            itemCount: provider.books.length,
-                            itemBuilder: (context, index) =>
-                                _buildBookGridItem(provider.books[index]),
-                          ),
-                  ),
-                  if (provider.isRefreshing)
-                    const Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: LinearProgressIndicator(minHeight: 2),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _sortLabel(BookshelfSort sort) => switch (sort) {
-    BookshelfSort.manual => '手动排序',
-    BookshelfSort.lastRead => '最近阅读',
-    BookshelfSort.lastAdded => '最近添加',
-    BookshelfSort.name => '按书名',
-  };
-
-  Widget _buildOpticalCard(Book book) {
-    final online = _isOnlineBook(book);
-    final status = online
-        ? book.latestChapterTitle ?? ''
-        : book.totalChapterNum > 0
-        ? '已读 ${(book.durChapterIndex / book.totalChapterNum * 100).round()}%'
-        : '';
-    final item = LiquidStudyItem(book: book, status: status, isOnline: online);
-    final fallback = LiquidStudyCover(item: item);
-    return LiquidStudyBookCard(
-      key: ValueKey('shelf-card-${book.bookUrl}'),
-      item: item,
-      selected: _selectedUrls.contains(book.bookUrl),
-      selectionMode: _isSelectionMode,
-      coverWidget: book.coverUrl == null || book.coverUrl!.isEmpty
-          ? fallback
-          : SourceDecodedImage(
-              imageUrl: book.coverUrl!,
-              book: book,
-              source: _findSourceForBook(book),
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.medium,
-              placeholder: (_) => fallback,
-              errorWidget: (_, _) => fallback,
-            ),
-      onTap: () => _openBook(book),
-      onSelect: () => _toggleSelect(book.bookUrl),
-      onLongPress: () => _isSelectionMode
-          ? _toggleSelect(book.bookUrl)
-          : _showBookContextMenu(book),
-      onSecondaryTap: () {
-        if (!_isSelectionMode) _showBookContextMenu(book);
-      },
-    );
-  }
-
-  // ═══════════════════════════════════════════════════
-  // 顶部分组标签栏
-  // ═══════════════════════════════════════════════════
-
   Widget _buildGroupBar(BookshelfProvider provider) {
     final groups = provider.topGroups;
     final selectedId = provider.selectedGroupId;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final layout = AppTheme.layoutOf(context);
-    // Liquid 外观下分组条本身透明，筛选 chips 为薄玻璃药丸直接浮在水光背景上；
-    // 尺寸、位置与选择行为不变。其他外观保持实底分组条。
-    final liquid = theme.extension<AppLiquidTokens>();
-    final dark = theme.brightness == Brightness.dark;
-
     return Container(
       height: 48,
-      decoration: liquid == null
-          ? BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: colorScheme.outlineVariant),
-              ),
-            )
-          : null,
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
+      ),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(
@@ -777,45 +438,19 @@ class _BookshelfPageState extends State<BookshelfPage> {
           final group = groups[index];
           final isSelected = selectedId == group.groupId;
           return ChoiceChip(
-            label: Text(
-              group.groupName,
-              style: TextStyle(
-                fontSize: 13,
-                color: liquid == null
-                    ? null
-                    : isSelected
-                    ? (dark ? const Color(0xFFA9DFEC) : const Color(0xFF0A4E66))
-                    : colorScheme.onSurfaceVariant,
-              ),
-            ),
+            label: Text(group.groupName, style: const TextStyle(fontSize: 13)),
             selected: isSelected,
             onSelected: (selected) {
               if (!isSelected) {
                 provider.selectGroup(group.groupId);
               }
             },
-            avatar: liquid == null
-                ? Icon(_getGroupIcon(group), size: 16)
-                : Icon(
-                    _getGroupIcon(group),
-                    size: 16,
-                    color: isSelected
-                        ? (dark
-                              ? const Color(0xFFA9DFEC)
-                              : const Color(0xFF0A4E66))
-                        : colorScheme.onSurfaceVariant,
-                  ),
+            avatar: Icon(_getGroupIcon(group), size: 16),
             visualDensity: VisualDensity.compact,
             labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-            backgroundColor: liquid?.chipIdleFill,
-            selectedColor: liquid?.chipSelectedFill,
-            side: liquid == null
-                ? null
-                : BorderSide(
-                    color: isSelected
-                        ? colorScheme.primary.withValues(alpha: .45)
-                        : liquid.chipIdleBorder,
-                  ),
+            backgroundColor: null,
+            selectedColor: null,
+            side: null,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(layout.controlRadius),
             ),
@@ -847,6 +482,13 @@ class _BookshelfPageState extends State<BookshelfPage> {
     return AppIcons.folder;
   }
 
+  String _sortLabel(BookshelfSort sort) => switch (sort) {
+    BookshelfSort.manual => '手动排序',
+    BookshelfSort.lastRead => '最近阅读',
+    BookshelfSort.lastAdded => '最近添加',
+    BookshelfSort.name => '按书名',
+  };
+
   // ═══════════════════════════════════════════════════
   // 右侧书籍列表
   // ═══════════════════════════════════════════════════
@@ -870,51 +512,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildBookList(BookshelfProvider provider) {
-    final layout = AppTheme.layoutOf(context);
-    if (provider.viewMode == BookshelfView.grid) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final contentWidth = (constraints.maxWidth - layout.pagePadding * 2)
-              .clamp(0.0, double.infinity);
-          final maxColumnsByWidth =
-              ((contentWidth + layout.bookGridGap) /
-                      (BookshelfGrid.minItemWidth + layout.bookGridGap))
-                  .floor()
-                  .clamp(1, provider.gridColumnCount)
-                  .toInt();
-
-          return GridView.builder(
-            controller: _scroll,
-            padding: EdgeInsets.all(layout.pagePadding),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: maxColumnsByWidth,
-              childAspectRatio: BookshelfGrid.aspectRatio,
-              crossAxisSpacing: layout.bookGridGap,
-              mainAxisSpacing: layout.bookGridGap,
-            ),
-            itemCount: provider.books.length,
-            itemBuilder: (context, index) {
-              final book = provider.books[index];
-              return _buildBookGridItem(book);
-            },
-          );
-        },
-      );
-    }
-    return ListView.builder(
-      controller: _scroll,
-      padding: EdgeInsets.symmetric(
-        horizontal: layout.pagePadding,
-        vertical: layout.bookGridGap / 2,
-      ),
-      itemCount: provider.books.length,
-      itemBuilder: (context, index) {
-        return _buildBookListItem(provider.books[index]);
-      },
     );
   }
 
@@ -1127,38 +724,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
     );
   }
 
-  /// 网格卡片底部状态信息
-  Widget _buildGridStatusInfo(Book book, bool isOnline) {
-    String? text;
-    if (isOnline) {
-      // 在线书籍：显示最新章节
-      if (book.latestChapterTitle != null &&
-          book.latestChapterTitle!.isNotEmpty) {
-        text = book.latestChapterTitle!;
-      }
-    } else {
-      // 本地书籍：显示阅读进度
-      if (book.totalChapterNum > 0) {
-        final progress = (book.durChapterIndex / book.totalChapterNum * 100)
-            .round();
-        text = '已读 $progress%';
-      }
-    }
-
-    if (text == null) return const SizedBox.shrink();
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 2),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 10, color: colorScheme.onSurfaceVariant),
-      ),
-    );
-  }
-
   /// 判断是否为在线书籍（bookUrl 以 http:// 或 https:// 开头）
   bool _isOnlineBook(Book book) {
     return book.bookUrl.startsWith('http://') ||
@@ -1183,171 +748,31 @@ class _BookshelfPageState extends State<BookshelfPage> {
     );
   }
 
-  Widget _buildBookGridItem(Book book) {
-    if (MoonThemeTokens.maybeOf(context) != null) {
-      return MoonBookCard(
-        key: ValueKey('shelf-card-${book.bookUrl}'),
-        book: book,
-        cover: _buildBookCover(
-          book,
-          width: double.infinity,
-          height: double.infinity,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        selected: _selectedUrls.contains(book.bookUrl),
-        selectionMode: _isSelectionMode,
-        online: _isOnlineBook(book),
-        manga: _isMangaBook(book),
-        onTap: () =>
-            _isSelectionMode ? _toggleSelect(book.bookUrl) : _openBook(book),
-        onSelect: () => _isSelectionMode
-            ? _toggleSelect(book.bookUrl)
-            : _enterSelectionMode(book.bookUrl),
-        onLongPress: () => _isSelectionMode
-            ? _toggleSelect(book.bookUrl)
-            : _showBookContextMenu(book),
-        onSecondaryTap: () {
-          if (!_isSelectionMode) _showBookContextMenu(book);
-        },
-      );
-    }
-    if (Theme.of(context).extension<LiquidStudyColors>() != null) {
-      return _buildOpticalCard(book);
-    }
-    final isSelected = _selectedUrls.contains(book.bookUrl);
-    final isOnline = _isOnlineBook(book);
-    final colorScheme = Theme.of(context).colorScheme;
-    final layout = AppTheme.layoutOf(context);
-    return BookCardSurface(
-      key: ValueKey('shelf-card-${book.bookUrl}'),
-      selected: isSelected,
-      onTap: () {
-        if (_isSelectionMode) {
-          _toggleSelect(book.bookUrl);
-        } else {
-          _openBook(book);
-        }
-      },
-      onLongPress: () {
-        if (_isSelectionMode) {
-          _toggleSelect(book.bookUrl);
-        } else {
-          _showBookContextMenu(book);
-        }
-      },
-      onSecondaryTap: () {
-        if (!_isSelectionMode) {
-          _showBookContextMenu(book);
-        }
-      },
-      child: Stack(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _buildBookCover(
-                  book,
-                  width: double.infinity,
-                  height: double.infinity,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(layout.bookCardRadius),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Tooltip(
-                      message: book.name,
-                      triggerMode: TooltipTriggerMode.manual,
-                      child: Text(
-                        book.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    if (book.author.isNotEmpty)
-                      Text(
-                        book.author,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                    _buildGridStatusInfo(book, isOnline),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          // 在线书籍显示云图标标识
-          if (isOnline && !_isSelectionMode)
-            Positioned(
-              top: 4,
-              right: 4,
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: colorScheme.inverseSurface.withValues(alpha: 0.84),
-                  borderRadius: BorderRadius.circular(layout.controlRadius),
-                ),
-                child: Icon(
-                  AppIcons.onlineBook,
-                  size: 14,
-                  color: colorScheme.onInverseSurface,
-                ),
-              ),
-            ),
-          // 漫画书籍显示图片图标标识
-          if (_isMangaBook(book) && !_isSelectionMode)
-            Positioned(
-              top: 4,
-              right: isOnline ? 28 : 4,
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: colorScheme.tertiaryContainer.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(layout.controlRadius),
-                ),
-                child: Icon(
-                  AppIcons.imageBook,
-                  size: 14,
-                  color: colorScheme.onTertiaryContainer,
-                ),
-              ),
-            ),
-          if (_isSelectionMode)
-            Positioned(
-              top: 4,
-              right: 4,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colorScheme.surface,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isSelected ? AppIcons.selected : AppIcons.unselected,
-                  size: 22,
-                  color: isSelected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
+  Widget _buildBookGridItem(Book book) => MoonBookCard(
+    key: ValueKey('shelf-card-${book.bookUrl}'),
+    book: book,
+    cover: _buildBookCover(
+      book,
+      width: double.infinity,
+      height: double.infinity,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    selected: _selectedUrls.contains(book.bookUrl),
+    selectionMode: _isSelectionMode,
+    online: _isOnlineBook(book),
+    manga: _isMangaBook(book),
+    onTap: () =>
+        _isSelectionMode ? _toggleSelect(book.bookUrl) : _openBook(book),
+    onSelect: () => _isSelectionMode
+        ? _toggleSelect(book.bookUrl)
+        : _enterSelectionMode(book.bookUrl),
+    onLongPress: () => _isSelectionMode
+        ? _toggleSelect(book.bookUrl)
+        : _showBookContextMenu(book),
+    onSecondaryTap: () {
+      if (!_isSelectionMode) _showBookContextMenu(book);
+    },
+  );
   // ═══════════════════════════════════════════════════
   // 多选模式
   // ═══════════════════════════════════════════════════

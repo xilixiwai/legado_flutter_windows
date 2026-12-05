@@ -278,9 +278,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('其他主题使用原有文章列表', (tester) async {
+  testWidgets('历史主题回退月隐山海文章列表', (tester) async {
     await pumpPage(tester, profile: AppVisualProfile.quietLibrary);
-    expect(find.byType(MoonRssArticleList), findsNothing);
+    expect(find.byType(MoonRssArticleList), findsOneWidget);
     expect(find.text('测试文章 1'), findsOneWidget);
     expect(find.byTooltip('已读记录管理'), findsOneWidget);
     await unmount(tester);

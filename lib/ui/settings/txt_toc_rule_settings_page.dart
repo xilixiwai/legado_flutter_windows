@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../theme/moon_theme.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 import 'package:provider/provider.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:file_picker/file_picker.dart';
@@ -115,15 +115,18 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
             current.sourceId == sourceId &&
             (current.example ?? '') == (example ?? '') &&
             (scope == null || current.scope == scope)) {
-          final ordered = (await dao.getAllTxtTocRules())
-              .map((item) => item.name == name
-                  ? item.copyWith(serialNumber: serialNumber)
-                  : item)
-              .toList()
-            ..sort((a, b) {
-              final order = a.serialNumber.compareTo(b.serialNumber);
-              return order != 0 ? order : a.name.compareTo(b.name);
-            });
+          final ordered =
+              (await dao.getAllTxtTocRules())
+                  .map(
+                    (item) => item.name == name
+                        ? item.copyWith(serialNumber: serialNumber)
+                        : item,
+                  )
+                  .toList()
+                ..sort((a, b) {
+                  final order = a.serialNumber.compareTo(b.serialNumber);
+                  return order != 0 ? order : a.name.compareTo(b.name);
+                });
           await dao.saveOrder(ordered.map((item) => item.name).toList());
           await _loadRules();
           return;
@@ -195,18 +198,28 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
       context: context,
       builder: (ctx) => _TxtTocRuleEditorDialog(
         existing: existing,
-        onSave: (name, rule, enabled, scope, sourceId, example, serialNumber, originalName) {
-          _saveRule(
-            name: name,
-            rule: rule,
-            isEnabled: enabled,
-            scope: scope,
-            sourceId: sourceId,
-            example: example,
-            serialNumber: serialNumber,
-            originalName: originalName,
-          );
-        },
+        onSave:
+            (
+              name,
+              rule,
+              enabled,
+              scope,
+              sourceId,
+              example,
+              serialNumber,
+              originalName,
+            ) {
+              _saveRule(
+                name: name,
+                rule: rule,
+                isEnabled: enabled,
+                scope: scope,
+                sourceId: sourceId,
+                example: example,
+                serialNumber: serialNumber,
+                originalName: originalName,
+              );
+            },
       ),
     );
   }
@@ -242,7 +255,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
             Text(
               '或直接粘贴 JSON：',
               style: TextStyle(
-                color: OpticalBusiness.muted(context, Colors.grey),
+                color: BusinessVisual.muted(context, Colors.grey),
                 fontSize: 12,
               ),
             ),
@@ -255,7 +268,8 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
                 maxLines: null,
                 expands: true,
                 decoration: const InputDecoration(
-                  hintText: '[\n  {\n    "name": "目录(去空白)",\n    "rule": "(?<=[　\\\\s])(?:序章|楔子|正文...",\n    "enable": true\n  }\n]',
+                  hintText:
+                      '[\n  {\n    "name": "目录(去空白)",\n    "rule": "(?<=[　\\\\s])(?:序章|楔子|正文...",\n    "enable": true\n  }\n]',
                   border: OutlineInputBorder(),
                   contentPadding: EdgeInsets.all(12),
                 ),
@@ -329,9 +343,13 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
             continue;
           }
           // 兼容原项目格式：字段名 enable -> isEnabled
-          final enable = (map['enable'] as bool?) ?? (map['isEnabled'] as bool?) ?? true;
-          final serialNumber = (map['serialNumber'] as num?)?.toInt() ?? successCount;
-          final sourceId = (map['sourceId'] as num?)?.toInt() ?? (map['id'] as num?)?.toInt();
+          final enable =
+              (map['enable'] as bool?) ?? (map['isEnabled'] as bool?) ?? true;
+          final serialNumber =
+              (map['serialNumber'] as num?)?.toInt() ?? successCount;
+          final sourceId =
+              (map['sourceId'] as num?)?.toInt() ??
+              (map['id'] as num?)?.toInt();
           final example = map['example'] as String?;
 
           rulesToImport.add(
@@ -382,14 +400,18 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
       final rules = await dao.getAllTxtTocRules();
 
       // 兼容原项目格式
-      final jsonList = rules.map((rule) => {
-        'name': rule.name,
-        'rule': rule.rule ?? '',
-        'enable': rule.isEnabled,
-        'example': rule.example ?? '',
-        'serialNumber': rule.serialNumber,
-        'id': rule.sourceId ?? -1,
-      }).toList();
+      final jsonList = rules
+          .map(
+            (rule) => {
+              'name': rule.name,
+              'rule': rule.rule ?? '',
+              'enable': rule.isEnabled,
+              'example': rule.example ?? '',
+              'serialNumber': rule.serialNumber,
+              'id': rule.sourceId ?? -1,
+            },
+          )
+          .toList();
 
       final jsonString = const JsonEncoder.withIndent('  ').convert(jsonList);
 
@@ -408,9 +430,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              '已导出 ${rules.length} 条规则到: ${savedUri.toFilePath()}',
-            ),
+            content: Text('已导出 ${rules.length} 条规则到: ${savedUri.toFilePath()}'),
           ),
         );
       }
@@ -495,14 +515,14 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
             Icon(
               Icons.rule,
               size: 64,
-              color: OpticalBusiness.muted(context, Colors.grey),
+              color: BusinessVisual.muted(context, Colors.grey),
             ),
             const SizedBox(height: 16),
             Text(
               '暂无自定义规则',
               style: TextStyle(
                 fontSize: 16,
-                color: OpticalBusiness.muted(context, Colors.grey),
+                color: BusinessVisual.muted(context, Colors.grey),
               ),
             ),
             const SizedBox(height: 8),
@@ -510,7 +530,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
               '添加规则来增强章节识别能力',
               style: TextStyle(
                 fontSize: 13,
-                color: OpticalBusiness.muted(context, Colors.grey[500]!),
+                color: BusinessVisual.muted(context, Colors.grey[500]!),
               ),
             ),
             const SizedBox(height: 8),
@@ -518,7 +538,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
               '内置规则会自动生效，自定义规则可补充内置规则',
               style: TextStyle(
                 fontSize: 12,
-                color: OpticalBusiness.muted(context, Colors.grey[400]!),
+                color: BusinessVisual.muted(context, Colors.grey[400]!),
               ),
             ),
             const SizedBox(height: 24),
@@ -542,7 +562,7 @@ class _TxtTocRuleSettingsPageState extends State<TxtTocRuleSettingsPage> {
             '自定义规则 (${_rules.length})${_savingOrder ? ' · 正在保存顺序…' : ''}',
             style: TextStyle(
               fontSize: 13,
-              color: OpticalBusiness.muted(context, Colors.grey[600]!),
+              color: BusinessVisual.muted(context, Colors.grey[600]!),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -597,7 +617,7 @@ class _RuleListTile extends StatelessWidget {
           rule.isEnabled ? Icons.check_circle : Icons.circle_outlined,
           color: rule.isEnabled
               ? Colors.green
-              : OpticalBusiness.muted(context, Colors.grey),
+              : BusinessVisual.muted(context, Colors.grey),
           size: 20,
         ),
         title: Text(
@@ -606,7 +626,7 @@ class _RuleListTile extends StatelessWidget {
             fontWeight: FontWeight.w500,
             color: rule.isEnabled
                 ? null
-                : OpticalBusiness.muted(context, Colors.grey),
+                : BusinessVisual.muted(context, Colors.grey),
           ),
         ),
         subtitle: rule.rule != null && rule.rule!.isNotEmpty
@@ -688,15 +708,14 @@ class _TxtTocRuleEditorDialog extends StatefulWidget {
     String? example,
     int serialNumber,
     String? originalName,
-  ) onSave;
+  )
+  onSave;
 
-  const _TxtTocRuleEditorDialog({
-    this.existing,
-    required this.onSave,
-  });
+  const _TxtTocRuleEditorDialog({this.existing, required this.onSave});
 
   @override
-  State<_TxtTocRuleEditorDialog> createState() => _TxtTocRuleEditorDialogState();
+  State<_TxtTocRuleEditorDialog> createState() =>
+      _TxtTocRuleEditorDialogState();
 }
 
 class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
@@ -713,7 +732,9 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
     super.initState();
     _nameController = TextEditingController(text: widget.existing?.name ?? '');
     _ruleController = TextEditingController(text: widget.existing?.rule ?? '');
-    _testController = TextEditingController(text: widget.existing?.example ?? '');
+    _testController = TextEditingController(
+      text: widget.existing?.example ?? '',
+    );
     _serialController = TextEditingController(
       text: '${widget.existing?.serialNumber ?? 0}',
     );
@@ -754,8 +775,12 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
       _isEnabled,
       widget.existing?.scope,
       widget.existing?.sourceId,
-      _testController.text.trim().isNotEmpty ? _testController.text.trim() : null,
-      int.tryParse(_serialController.text.trim()) ?? widget.existing?.serialNumber ?? 0,
+      _testController.text.trim().isNotEmpty
+          ? _testController.text.trim()
+          : null,
+      int.tryParse(_serialController.text.trim()) ??
+          widget.existing?.serialNumber ??
+          0,
       widget.existing?.name,
     );
     Navigator.pop(context);
@@ -781,7 +806,10 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
       if (matches.isEmpty) {
         setState(() => _testResult = '没有匹配到任何内容');
       } else {
-        setState(() => _testResult = '匹配到 ${matches.length} 处:\n${matches.map((m) => '  "${m.group(0)}" (位置 ${m.start})').join('\n')}');
+        setState(
+          () => _testResult =
+              '匹配到 ${matches.length} 处:\n${matches.map((m) => '  "${m.group(0)}" (位置 ${m.start})').join('\n')}',
+        );
       }
     } catch (e) {
       setState(() => _testResult = '正则错误: $e');
@@ -883,7 +911,7 @@ class _TxtTocRuleEditorDialogState extends State<_TxtTocRuleEditorDialog> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: OpticalBusiness.wash(context, Colors.grey[100]!),
+                    color: BusinessVisual.wash(context, Colors.grey[100]!),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(

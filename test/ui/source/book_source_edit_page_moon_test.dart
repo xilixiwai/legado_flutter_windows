@@ -41,7 +41,7 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
-  testWidgets('其他主题继续使用原编辑页结构', (tester) async {
+  testWidgets('历史主题参数仍呈现月隐山海编辑页', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(profile: AppVisualProfile.quietLibrary),
@@ -49,7 +49,7 @@ void main() {
       ),
     );
 
-    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
     expect(find.text('添加书源'), findsOneWidget);
     expect(find.byType(Tab), findsNWidgets(5));
   });

@@ -606,13 +606,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('其他主题仍使用原Material抽屉', (tester) async {
+  testWidgets('右上角月亮按钮保存应用深浅模式且不改变正文', (tester) async {
+    await mount(tester, withCaption: true);
+    final reader = readConfig.globalConfig;
+    final night = readConfig.isNightMode;
+    final previous = readConfig.isAppDarkMode;
+    final toggle = find.byTooltip('切换应用深浅模式');
+    expect(toggle, findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(readConfig.isAppDarkMode, !previous);
+    expect(readConfig.appVisualProfile, AppVisualProfile.moonHiddenSea);
+    expect(readConfig.isNightMode, night);
+    expect(readConfig.globalConfig, same(reader));
+    expect(
+      (await SharedPreferences.getInstance()).getBool('app_dark_mode'),
+      !previous,
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(readConfig.isAppDarkMode, previous);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('历史主题调用回退月隐山海并使用当前主菜单', (tester) async {
     await mount(tester, profile: AppVisualProfile.precisionLibrary);
     await openMenu(tester, compact: true);
-
-    expect(find.byType(Drawer), findsOneWidget);
-    expect(find.byType(MoonMainMenu), findsNothing);
-    expect(find.text('主要'), findsOneWidget);
+    expect(readConfig.appVisualProfile, AppVisualProfile.moonHiddenSea);
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(MoonMainMenu), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

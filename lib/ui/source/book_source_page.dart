@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:drift/drift.dart' hide Column;
@@ -159,18 +159,11 @@ class _BookSourcePageState extends State<BookSourcePage> {
       ),
       body: Column(
         children: [
-          OpticalBusinessPanel(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [_buildSearchBar(), _buildFilterBar()],
-            ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [_buildSearchBar(), _buildFilterBar()],
           ),
-          Expanded(
-            child: OpticalBusinessPanel(
-              margin: const EdgeInsets.all(8),
-              child: _buildSourceList(),
-            ),
-          ),
+          Expanded(child: _buildSourceList()),
         ],
       ),
     );
@@ -237,7 +230,6 @@ class _BookSourcePageState extends State<BookSourcePage> {
   }
 
   Widget _buildSearchBar() {
-    final optical = OpticalBusiness.active(context);
     final field = TextField(
       controller: _searchController,
       decoration: InputDecoration(
@@ -253,20 +245,13 @@ class _BookSourcePageState extends State<BookSourcePage> {
               )
             : null,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-        contentPadding: optical
-            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-            : null,
-        isDense: optical ? true : null,
       ),
       onChanged: (value) {
         context.read<BookSourceProvider>().setSearchQuery(value);
         setState(() {});
       },
     );
-    return OpticalBusinessSearchBar(
-      field: field,
-      legacy: Padding(padding: const EdgeInsets.all(8.0), child: field),
-    );
+    return Padding(padding: const EdgeInsets.all(8.0), child: field);
   }
 
   Widget _buildFilterBar() {
@@ -329,13 +314,13 @@ class _BookSourcePageState extends State<BookSourcePage> {
                 Icon(
                   Icons.library_books,
                   size: 64,
-                  color: OpticalBusiness.muted(context, Colors.grey),
+                  color: BusinessVisual.muted(context, Colors.grey),
                 ),
                 const SizedBox(height: 16),
                 Text(
                   '暂无书源',
                   style: TextStyle(
-                    color: OpticalBusiness.muted(context, Colors.grey),
+                    color: BusinessVisual.muted(context, Colors.grey),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -375,14 +360,14 @@ class _BookSourcePageState extends State<BookSourcePage> {
             )
           : CircleAvatar(
               backgroundColor: source.enabled
-                  ? OpticalBusiness.accent(context, Colors.green)
-                  : OpticalBusiness.muted(context, Colors.grey),
+                  ? BusinessVisual.accent(context, Colors.green)
+                  : BusinessVisual.muted(context, Colors.grey),
               child: Text(
                 sourceName.isNotEmpty
                     ? String.fromCharCodes([sourceName.runes.first])
                     : '?',
                 style: TextStyle(
-                  color: OpticalBusiness.onAccent(context, Colors.white),
+                  color: BusinessVisual.onAccent(context, Colors.white),
                 ),
               ),
             ),
@@ -401,7 +386,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
               sourceGroup,
               style: TextStyle(
                 fontSize: 11,
-                color: OpticalBusiness.muted(context, Colors.grey[600]!),
+                color: BusinessVisual.muted(context, Colors.grey[600]!),
               ),
             ),
         ],
@@ -474,16 +459,13 @@ class _BookSourcePageState extends State<BookSourcePage> {
   }
 
   Future<void> _editSource(BookSource source) async {
-    await Navigator.push(
-      context,
-      _sourceEditRoute(source: source),
-    );
+    await Navigator.push(context, _sourceEditRoute(source: source));
     if (!mounted) return;
     context.read<BookSourceProvider>().loadSources();
   }
 
   Route<void> _sourceEditRoute({BookSource? source}) {
-    final page = OpticalBusinessPage(
+    final page = BusinessVisual.page(
       backdrop: true,
       child: BookSourceEditPage(source: source),
     );
@@ -819,7 +801,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
             child: Text(
               '删除',
               style: TextStyle(
-                color: OpticalBusiness.danger(context, Colors.red),
+                color: BusinessVisual.danger(context, Colors.red),
               ),
             ),
           ),
@@ -854,7 +836,7 @@ class _BookSourcePageState extends State<BookSourcePage> {
             child: Text(
               '删除',
               style: TextStyle(
-                color: OpticalBusiness.danger(context, Colors.red),
+                color: BusinessVisual.danger(context, Colors.red),
               ),
             ),
           ),

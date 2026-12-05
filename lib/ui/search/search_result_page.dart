@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../theme/business_visual.dart';
-import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/entities/book_source.dart';
@@ -32,7 +31,6 @@ class SearchResultPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BusinessVisual.page(
-    backdrop: !OpticalBusiness.active(context),
     child: _SearchResultBody(
       results: results,
       isLoading: isLoading,

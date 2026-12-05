@@ -176,7 +176,7 @@ class MoonShelfActions extends StatelessWidget {
           icon: const Icon(AppIcons.refresh, size: 20),
         ),
         IconButton(
-          tooltip: '切换明暗外观',
+          tooltip: '切换应用深浅模式',
           onPressed: () async {
             final config = context.read<ReadConfigProvider>();
             try {

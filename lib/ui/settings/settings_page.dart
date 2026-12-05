@@ -24,7 +24,6 @@ import '../../utils/close_diagnostics.dart';
 import '../reader/page_entities/read_config.dart';
 import '../reader/page_entities/page_flip_style.dart';
 import '../theme/app_icons.dart';
-import '../theme/app_theme.dart';
 import '../theme/moon_theme.dart';
 import 'txt_toc_rule_settings_page.dart';
 import 'app_background_settings.dart';
@@ -56,9 +55,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
-    final readConfig = context.watch<ReadConfigProvider>();
-    final moonColors = MoonThemeTokens.maybeOf(context);
     final readingExtras = <Widget>[
       ListTile(
         leading: const Icon(Icons.space_bar),
@@ -382,166 +378,9 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     ];
-    if (moonColors != null) {
-      return _buildMoonSettingsPage(
-        readingExtras: readingExtras,
-        maintenanceSections: maintenanceSections,
-      );
-    }
-    return Scaffold(
-      backgroundColor: moonColors?.surface,
-      appBar: AppBar(
-        title: const Text('设置'),
-        leading: IconButton(
-          icon: const Icon(AppIcons.back),
-          tooltip: '返回',
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: ListView(
-        children: [
-          _buildSection(
-            title: '界面与外观',
-            children: [
-              ListTile(
-                leading: const Icon(AppIcons.appearance),
-                title: const Text('应用外观'),
-                subtitle: Text(
-                  '当前：${readConfig.appVisualProfile.displayName}'
-                  ' · ${readConfig.isAppDarkMode ? '深色' : '浅色'}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(AppIcons.forward),
-                onTap: () => _showAppAppearancePicker(context),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.wallpaper_outlined),
-                title: const Text('应用背景'),
-                subtitle: const Text('月隐山海 · 背景图片、显示方式与明暗'),
-                trailing: const Icon(AppIcons.forward),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const AppBackgroundSettingsPage(),
-                  ),
-                ),
-              ),
-              const Divider(height: 1),
-              SwitchListTile(
-                secondary: const Icon(AppIcons.darkMode),
-                title: const Text('深色模式'),
-                subtitle: const Text('仅改变应用外壳；正文纸色和背景图独立设置'),
-                value: readConfig.isAppDarkMode,
-                onChanged: (value) =>
-                    _saveAppAppearance(() => readConfig.setAppDarkMode(value)),
-              ),
-            ],
-          ),
-          _buildSection(
-            title: '阅读设置',
-            children: [
-              ListTile(
-                leading: const Icon(Icons.rule),
-                title: const Text('章节识别规则'),
-                subtitle: const Text('自定义章节正则匹配规则'),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const TxtTocRuleSettingsPage(),
-                    ),
-                  );
-                },
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(AppIcons.readingTools),
-                title: const Text('正文阅读主题'),
-                subtitle: const Text('只调整正文配色、字号、行距和边距'),
-                onTap: () => _showReadThemePresetPicker(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.font_download),
-                title: const Text('字体大小'),
-                subtitle: Text(
-                  '${context.watch<ReadConfigProvider>().globalConfig.fontSize.toInt()}',
-                ),
-                onTap: () => _showFontSizeDialog(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.format_line_spacing),
-                title: const Text('行间距'),
-                subtitle: Text(
-                  context
-                      .watch<ReadConfigProvider>()
-                      .globalConfig
-                      .lineHeight
-                      .toStringAsFixed(1),
-                ),
-                onTap: () => _showLineHeightDialog(context),
-              ),
-              ...readingExtras,
-            ],
-          ),
-          _buildSection(
-            title: '书架设置',
-            children: [
-              ListTile(
-                leading: const Icon(Icons.view_module),
-                title: const Text('书架布局'),
-                subtitle: Text(
-                  context.read<BookshelfProvider>().viewMode ==
-                          BookshelfView.grid
-                      ? '网格'
-                      : '列表',
-                ),
-                onTap: () => _showLayoutPicker(context),
-              ),
-              ListTile(
-                leading: const Icon(Icons.sort),
-                title: const Text('排序方式'),
-                subtitle: Text(
-                  _getSortName(context.watch<BookshelfProvider>().sortBy),
-                ),
-                onTap: () => _showSortPicker(context),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.grid_on),
-                title: const Text('网格列数'),
-                subtitle: Text(
-                  '${context.watch<BookshelfProvider>().gridColumnCount} 列',
-                ),
-                onTap: () => _showGridColumnDialog(context),
-              ),
-            ],
-          ),
-          _buildSection(
-            title: '数据管理',
-            children: [
-              ListTile(
-                leading: const Icon(Icons.backup),
-                title: const Text('备份数据'),
-                subtitle: Text(isPrivateMode ? '仅备份隐私资料库' : '仅备份公共资料库'),
-                onTap: _backupData,
-              ),
-              ListTile(
-                leading: const Icon(Icons.restore),
-                title: const Text('恢复数据'),
-                subtitle: Text(isPrivateMode ? '将覆盖当前隐私资料库' : '将覆盖当前公共资料库'),
-                onTap: _restoreData,
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_forever, color: Colors.red),
-                title: const Text('清空数据', style: TextStyle(color: Colors.red)),
-                onTap: () => _showClearDataDialog(context),
-              ),
-            ],
-          ),
-          ...maintenanceSections,
-        ],
-      ),
+    return _buildMoonSettingsPage(
+      readingExtras: readingExtras,
+      maintenanceSections: maintenanceSections,
     );
   }
 
@@ -594,38 +433,35 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       final db = context.read<AppDatabase>();
       final result = await BackupService.restoreData(db);
-      if (context.mounted) {
-        if (result == 'ok') {
-          // 刷新所有受恢复影响的界面状态。
-          // 在 await 前同步捕获各 Provider，避免跨异步间隙使用 context。
-          final bookshelfProvider = context.read<BookshelfProvider>();
-          final bookSourceProvider = context.read<BookSourceProvider>();
-          final replaceRuleProvider = context.read<ReplaceRuleProvider>();
-          final ruleSubProvider = context.read<RuleSubProvider>();
-          final ttsProvider = context.read<TtsProvider>();
-          final rssProvider = context.read<RssProvider>();
-          final subscriptionProvider = context.read<SubscriptionProvider>();
-          final readConfigProvider = context.read<ReadConfigProvider>();
-          await bookshelfProvider.refreshBooks();
-          await Future.wait([
-            bookSourceProvider.loadSources(),
-            replaceRuleProvider.loadRules(),
-            ruleSubProvider.loadSubs(),
-            ttsProvider.loadVoices(),
-            rssProvider.loadSources(),
-            subscriptionProvider.loadSources(),
-          ]);
-          await readConfigProvider.load();
-          if (context.mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('数据恢复成功')));
-          }
-        } else if (result != '已取消') {
+      if (!context.mounted) return;
+      if (result == 'ok') {
+        final bookshelfProvider = context.read<BookshelfProvider>();
+        final bookSourceProvider = context.read<BookSourceProvider>();
+        final replaceRuleProvider = context.read<ReplaceRuleProvider>();
+        final ruleSubProvider = context.read<RuleSubProvider>();
+        final ttsProvider = context.read<TtsProvider>();
+        final rssProvider = context.read<RssProvider>();
+        final subscriptionProvider = context.read<SubscriptionProvider>();
+        final readConfigProvider = context.read<ReadConfigProvider>();
+        await bookshelfProvider.refreshBooks();
+        await Future.wait([
+          bookSourceProvider.loadSources(),
+          replaceRuleProvider.loadRules(),
+          ruleSubProvider.loadSubs(),
+          ttsProvider.loadVoices(),
+          rssProvider.loadSources(),
+          subscriptionProvider.loadSources(),
+        ]);
+        await readConfigProvider.load();
+        if (context.mounted) {
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(SnackBar(content: Text(result)));
+          ).showSnackBar(const SnackBar(content: Text('数据恢复成功')));
         }
+      } else if (result != '已取消') {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(result)));
       }
     } catch (e) {
       if (context.mounted) {
@@ -639,112 +475,16 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _buildSection({
     required String title,
     required List<Widget> children,
-  }) {
-    final moonColors = MoonThemeTokens.maybeOf(context);
-    if (moonColors != null) {
-      return _MoonSettingsSection(
-        title: title,
-        icon: switch (title) {
-          '缓存管理' => AppIcons.storage,
-          '开发者选项' => AppIcons.logs,
-          _ => AppIcons.info,
-        },
-        children: children,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: moonColors?.muted ?? Colors.grey[600],
-            ),
-          ),
-        ),
-        ...children,
-        const Divider(),
-      ],
-    );
-  }
+  }) => _MoonSettingsSection(
+    title: title,
+    icon: switch (title) {
+      '缓存管理' => AppIcons.storage,
+      '开发者选项' => AppIcons.logs,
+      _ => AppIcons.info,
+    },
+    children: children,
+  );
 
-  void _showAppAppearancePicker(BuildContext context) {
-    final provider = context.read<ReadConfigProvider>();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('应用外观'),
-        content: SizedBox(
-          width: 480,
-          child: ListView.separated(
-            shrinkWrap: true,
-            itemCount: AppVisualProfile.values.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (_, index) {
-              final profile = AppVisualProfile.values[index];
-              final isSelected = provider.appVisualProfile == profile;
-              final profileColor = AppTheme.profileSeedColor(profile);
-              return ListTile(
-                selected: isSelected,
-                selectedTileColor: Theme.of(ctx).colorScheme.secondaryContainer,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    AppTheme.layoutOf(ctx).controlRadius,
-                  ),
-                ),
-                leading: Container(
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: profileColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isSelected
-                          ? profileColor
-                          : Theme.of(ctx).colorScheme.outlineVariant,
-                      width: isSelected ? 2 : 1,
-                    ),
-                  ),
-                  child: Icon(AppIcons.appearance, color: profileColor),
-                ),
-                title: Text(profile.displayName),
-                subtitle: Text(
-                  profile.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: isSelected
-                    ? Icon(
-                        AppIcons.selected,
-                        color: Theme.of(ctx).colorScheme.primary,
-                      )
-                    : null,
-                onTap: () async {
-                  final saved = await _saveAppAppearance(
-                    () => provider.setAppVisualProfile(profile),
-                  );
-                  if (saved && ctx.mounted) Navigator.pop(ctx);
-                },
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 字体大小设置对话框
   void _showReadThemePresetPicker(BuildContext context) {
     final provider = context.read<ReadConfigProvider>();
     showDialog(

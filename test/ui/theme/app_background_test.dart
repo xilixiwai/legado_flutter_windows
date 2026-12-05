@@ -68,7 +68,7 @@ class _FailOnceAppearanceStore extends InMemorySharedPreferencesStore {
 
   @override
   Future<bool> setValue(String valueType, String key, Object value) {
-    if (key == 'flutter.app_visual_profile' && _fail) {
+    if (key == 'flutter.app_background_preferences_v1' && _fail) {
       _fail = false;
       return Future.value(false);
     }
@@ -95,11 +95,12 @@ void main() {
   });
   tearDown(ReadConfigProvider.clearAppearancePreload);
 
-  testWidgets('启用主题保存失败显示提示，保持原主题并允许同一按钮重试', (tester) async {
+  testWidgets('背景保存失败显示提示且同一控件可以重试', (tester) async {
     SharedPreferencesStorePlatform.instance = _FailOnceAppearanceStore();
     final provider = ReadConfigProvider();
     addTearDown(provider.dispose);
     await tester.runAsync(provider.load);
+    final before = provider.appBackground;
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: provider,
@@ -107,20 +108,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('使用月隐山海'));
+    final fit = find.text('拉伸适应');
+    await tester.scrollUntilVisible(fit.hitTestable(), 250);
+    await tester.tap(fit);
     await tester.pumpAndSettle();
-    expect(find.text('外观设置未能保存，请重试'), findsOneWidget);
-    expect(provider.appVisualProfile, AppTheme.defaultProfile);
-    expect(tester.takeException(), isNull);
-
-    await tester.tap(find.text('使用月隐山海'));
+    expect(find.text('背景设置未能保存，请重试'), findsOneWidget);
+    expect(provider.appBackground, before);
+    await tester.tap(fit);
     await tester.pumpAndSettle();
-    expect(provider.appVisualProfile, AppVisualProfile.moonHiddenSea);
+    expect(provider.appBackground.fit, AppBackgroundFit.fill);
     expect(find.text('使用月隐山海'), findsNothing);
+    expect(provider.appVisualProfile, AppVisualProfile.moonHiddenSea);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('切换主题与背景时保留已挂载页面State，其他主题不加载背景', (tester) async {
+  testWidgets('调整背景和明暗时保留页面State与共享场景', (tester) async {
     final provider = ReadConfigProvider();
     addTearDown(provider.dispose);
     await tester.runAsync(provider.load);
@@ -134,7 +136,7 @@ void main() {
       ),
     );
     final state = tester.state(find.byType(_StateProbe));
-    expect(find.byType(AppBackgroundImage), findsNothing);
+    expect(find.byType(AppBackgroundImage), findsOneWidget);
 
     await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
     await tester.pumpAndSettle();
@@ -143,10 +145,10 @@ void main() {
     await provider.setAppBackground(provider.appBackground.copyWith(dim: .4));
     await tester.pumpAndSettle();
     expect(tester.state(find.byType(_StateProbe)), same(state));
-    await provider.setAppVisualProfile(AppVisualProfile.quietLibrary);
+    await provider.setAppDarkMode(true);
     await tester.pumpAndSettle();
     expect(tester.state(find.byType(_StateProbe)), same(state));
-    expect(find.byType(AppBackgroundImage), findsNothing);
+    expect(find.byType(AppBackgroundImage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/moon_theme.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 
 /// Adapt only this page's existing form roles, leaving other profiles intact.
 abstract final class SubscriptionDialogStyle {
@@ -9,24 +9,24 @@ abstract final class SubscriptionDialogStyle {
       MoonThemeTokens.maybeOf(context) != null;
   static Color edge(BuildContext context, Color fallback) => _moon(context)
       ? MoonSubscriptionColors.of(context).line
-      : OpticalBusiness.edge(context, fallback);
+      : BusinessVisual.edge(context, fallback);
   static Color muted(BuildContext context, Color fallback) => _moon(context)
       ? MoonSubscriptionColors.of(context).secondary
-      : OpticalBusiness.muted(context, fallback);
+      : BusinessVisual.muted(context, fallback);
   static Color accent(BuildContext context, Color fallback) => _moon(context)
       ? MoonSubscriptionColors.of(context).ink
-      : OpticalBusiness.accent(context, fallback);
+      : BusinessVisual.accent(context, fallback);
   static Color wash(BuildContext context, Color fallback) => _moon(context)
       ? MoonSubscriptionColors.of(context).idle
-      : OpticalBusiness.wash(context, fallback);
+      : BusinessVisual.wash(context, fallback);
   static Color? dropdownColor(BuildContext context) => _moon(context)
       ? MoonThemeTokens.of(context).menuSurface
-      : OpticalBusiness.dropdownColor(context);
+      : BusinessVisual.dropdownColor(context);
   static BorderRadius? dropdownRadius(BuildContext context) => _moon(context)
       ? BorderRadius.circular(12)
-      : OpticalBusiness.dropdownRadius(context);
+      : BusinessVisual.dropdownRadius(context);
   static int dropdownElevation(BuildContext context) =>
-      _moon(context) ? 0 : OpticalBusiness.dropdownElevation(context);
+      _moon(context) ? 0 : BusinessVisual.dropdownElevation(context);
 }
 
 /// Bounds are reported after layout so the manager can omit covered foreground.

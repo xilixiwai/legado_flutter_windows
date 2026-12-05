@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/moon_theme.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 import 'package:flutter/services.dart';
 
 class LogViewerPage extends StatefulWidget {
@@ -76,7 +76,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
               child: Text(
                 '暂无日志',
                 style: TextStyle(
-                  color: OpticalBusiness.muted(context, Colors.grey),
+                  color: BusinessVisual.muted(context, Colors.grey),
                 ),
               ),
             )
@@ -103,7 +103,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
     } else if (log.contains('[INFO]')) {
       textColor = Colors.blue;
     } else if (log.contains('[DEBUG]')) {
-      textColor = OpticalBusiness.muted(context, Colors.grey);
+      textColor = BusinessVisual.muted(context, Colors.grey);
     }
 
     return GestureDetector(
@@ -114,7 +114,7 @@ class _LogViewerPageState extends State<LogViewerPage> {
           color: bgColor,
           border: Border(
             bottom: BorderSide(
-              color: OpticalBusiness.edge(context, Colors.grey[200]!),
+              color: BusinessVisual.edge(context, Colors.grey[200]!),
             ),
           ),
         ),
@@ -133,19 +133,16 @@ class _LogViewerPageState extends State<LogViewerPage> {
   void _copySingleLog(String log) {
     Clipboard.setData(ClipboardData(text: log));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('已复制单条日志'),
-        duration: Duration(seconds: 1),
-      ),
+      const SnackBar(content: Text('已复制单条日志'), duration: Duration(seconds: 1)),
     );
   }
 
   void _copyLogs() {
     final allLogs = _logs.join('\n');
     Clipboard.setData(ClipboardData(text: allLogs));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('日志已复制到剪贴板')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('日志已复制到剪贴板')));
   }
 
   void _clearLogs() {

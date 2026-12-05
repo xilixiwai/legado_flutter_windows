@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/main.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
+import 'package:legado_windows/ui/main_menu/moon_main_menu.dart';
 
 /// 回归用例：隐私模式入口在抽屉里。
 ///
@@ -31,10 +32,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<PrivacyModeProvider> pumpAppWithPassword(
-    WidgetTester tester,
-  ) async {
-    // 窄窗口才走底部导航 + 标题栏主菜单；加高只是为了让抽屉内容不用滚动。
+  Future<PrivacyModeProvider> pumpAppWithPassword(WidgetTester tester) async {
+    // 窄窗口使用月隐山海紧凑主菜单；加高以免密码入口需要滚动。
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -66,15 +65,13 @@ void main() {
   Future<void> openPrivacyDialogFromDrawer(WidgetTester tester) async {
     await tester.tap(find.byTooltip('主菜单'));
     await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
+    expect(find.byType(MoonMainMenu), findsOneWidget);
 
     await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('系统')),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('隐私模式')),
+      find.descendant(
+        of: find.byType(MoonMainMenu),
+        matching: find.text('隐私模式'),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -89,7 +86,7 @@ void main() {
     await openPrivacyDialogFromDrawer(tester);
 
     // 抽屉已关闭，密码对话框还在：这正是旧实现会在这里断掉的地方。
-    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(MoonMainMenu), findsNothing);
     expect(find.text('开启隐私模式'), findsOneWidget);
 
     await tester.enterText(dialogTextField(), 'secret123');

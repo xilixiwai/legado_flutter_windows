@@ -7,13 +7,8 @@
 | `AppVisualProfile` | 名称 | 设计依据与边界 |
 | --- | --- | --- |
 | `moonHiddenSea` | 月隐山海 | [专属视觉规范](MOON_HIDDEN_SEA.md)：2026-12-01用户确认的透景银蓝玻璃；后续属于本主题的新增与统一整改以此为准 |
-| `quietLibrary` | 静水书房 | 保留其现有基线；本次未重新验收，不继承月隐山海材质 |
-| `precisionLibrary` | 紧凑工具 | 同上，保留高信息密度定位 |
-| `modernEditorial` | 编辑排版 | 同上，保留自身内容层级与排版 |
-| `liquid` | 流光 Liquid | 同上，独立主题；不能因同属玻璃效果而混用月隐山海色值 |
-| `optical` | 光汐 | 同上，独立主题；不从月隐山海批量覆盖其令牌 |
 
-现有标识与名称核对位置：[app_theme.dart](../../lib/ui/theme/app_theme.dart) 的 `AppVisualProfile`。本表没有为其他主题新定风格，也不宣称它们已经全部通过视觉验收。
+月隐山海是唯一可选应用主题，保留独立的应用深浅模式和背景图片设置。历史 `quietLibrary`、`precisionLibrary`、`modernEditorial`、`liquid`、`optical` 及未知 ID 在加载时统一回退并保存为 `moonHiddenSea`；兼容常量不代表主题仍可选。旧主题专属页面、材质和依赖它们的渲染测试入口已下线，历史设计材料与封面样本仅供追溯。现有标识核对位置：[app_theme.dart](../../lib/ui/theme/app_theme.dart) 的 `AppVisualProfile`。
 
 ## 新增、修改与统一整改时怎么用
 

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../theme/business_visual.dart';
-import '../theme/optical_business.dart';
 import 'package:provider/provider.dart';
 import '../../analyzer/source_js_library.dart';
 import '../../data/entities/book_source.dart' as entities;
@@ -229,7 +228,6 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget _buildDiscoverySearch(SearchProvider provider) {
-    final optical = OpticalBusiness.active(context);
     final clear = IconButton(
       icon: const Icon(Icons.clear),
       onPressed: () {
@@ -248,19 +246,15 @@ class _SearchPageState extends State<SearchPage> {
       decoration: InputDecoration(
         hintText: '输入关键词搜索书源...',
         prefixIcon: const Icon(Icons.search, size: 20),
-        suffixIcon: optical
-            ? Row(mainAxisSize: MainAxisSize.min, children: [clear, search])
-            : clear,
+        suffixIcon: clear,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         isDense: true,
       ),
       onSubmitted: (value) => _performSearch(value),
     );
-    final searchBar = OpticalBusinessSearchBar(
-      field: field,
-      bottom: 4,
-      legacy: Padding(
+    return BusinessVisual.panel(
+      child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
         child: Row(
           children: [
@@ -271,10 +265,6 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ),
     );
-    if (OpticalBusiness.active(context)) {
-      return OpticalBusinessPanel(child: searchBar);
-    }
-    return BusinessVisual.panel(child: searchBar);
   }
 
   Widget _buildDiscoveryView(SearchProvider provider) {

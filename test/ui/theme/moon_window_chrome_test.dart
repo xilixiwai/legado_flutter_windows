@@ -149,7 +149,7 @@ void main() {
     final pageKey = GlobalKey();
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+        theme: AppTheme.light(),
         builder: (_, child) => MoonWindowChrome(enabled: true, child: child!),
         home: ValueListenableBuilder(
           valueListenable: showReader,
@@ -198,24 +198,20 @@ void main() {
   }
 
   Widget app(
-    ValueNotifier<AppVisualProfile> profile,
+    ValueNotifier<bool> chromeEnabled,
     GlobalKey<NavigatorState> key,
   ) => ValueListenableBuilder(
-    valueListenable: profile,
+    valueListenable: chromeEnabled,
     builder: (context, value, _) => NativeWindowTheme(
-      profile: value,
       dark: false,
       child: MaterialApp(
         navigatorKey: key,
-        theme: AppTheme.light(profile: value),
+        theme: AppTheme.light(),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
           ).copyWith(textScaler: TextScaler.linear(1.25)),
-          child: MoonWindowChrome(
-            enabled: value == AppVisualProfile.moonHiddenSea,
-            child: child!,
-          ),
+          child: MoonWindowChrome(enabled: value, child: child!),
         ),
         home: const Scaffold(body: TextField(key: ValueKey('stateful-field'))),
       ),
@@ -225,9 +221,9 @@ void main() {
   testWidgets(
     'caption performs real platform commands; only blank region drags',
     (tester) async {
-      final profile = ValueNotifier(AppVisualProfile.moonHiddenSea);
-      addTearDown(profile.dispose);
-      await tester.pumpWidget(app(profile, GlobalKey<NavigatorState>()));
+      final chromeEnabled = ValueNotifier(true);
+      addTearDown(chromeEnabled.dispose);
+      await tester.pumpWidget(app(chromeEnabled, GlobalKey<NavigatorState>()));
       await tester.pumpAndSettle();
       calls.clear();
       await tester.tap(find.byTooltip('最小化'));
@@ -276,9 +272,9 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(800, 600);
       addTearDown(tester.view.reset);
-      final profile = ValueNotifier(AppVisualProfile.moonHiddenSea);
-      addTearDown(profile.dispose);
-      await tester.pumpWidget(app(profile, GlobalKey<NavigatorState>()));
+      final chromeEnabled = ValueNotifier(true);
+      addTearDown(chromeEnabled.dispose);
+      await tester.pumpWidget(app(chromeEnabled, GlobalKey<NavigatorState>()));
       await tester.pumpAndSettle();
       for (final (point, edge) in [
         (const Offset(400, 3), 'top'),
@@ -314,7 +310,7 @@ void main() {
       expect(calls.any((call) => call.method == 'startResizing'), isFalse);
       maximized = fullScreen = false;
       await event(tester, 'leave-full-screen');
-      profile.value = AppVisualProfile.quietLibrary;
+      chromeEnabled.value = false;
       await tester.pumpAndSettle();
       calls.clear();
       await tester.dragFrom(const Offset(3, 300), const Offset(24, 0));
@@ -325,15 +321,15 @@ void main() {
   );
 
   testWidgets(
-    'routes and text state survive fullscreen and profile changes at 640/125%',
+    'routes and text state survive fullscreen and chromeEnabled changes at 640/125%',
     (tester) async {
       tester.view.physicalSize = const Size(640, 720);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final profile = ValueNotifier(AppVisualProfile.moonHiddenSea);
-      addTearDown(profile.dispose);
+      final chromeEnabled = ValueNotifier(true);
+      addTearDown(chromeEnabled.dispose);
       final key = GlobalKey<NavigatorState>();
-      await tester.pumpWidget(app(profile, key));
+      await tester.pumpWidget(app(chromeEnabled, key));
       await tester.pumpAndSettle();
       final fieldState = tester.state(find.byType(TextField));
       await tester.enterText(find.byType(TextField), '保留页面状态');
@@ -353,7 +349,7 @@ void main() {
       fullScreen = true;
       await event(tester, 'enter-full-screen');
       expect(find.byTooltip('关闭窗口'), findsNothing);
-      profile.value = AppVisualProfile.quietLibrary;
+      chromeEnabled.value = false;
       await tester.pumpAndSettle();
       fullScreen = false;
       await event(tester, 'leave-full-screen');
@@ -378,7 +374,7 @@ void main() {
             .join(', '),
       );
       expect(find.text('设置/统计等覆盖路由'), findsOneWidget);
-      profile.value = AppVisualProfile.moonHiddenSea;
+      chromeEnabled.value = true;
       await tester.pumpAndSettle();
       expect(find.byTooltip('关闭窗口'), findsOneWidget);
       key.currentState!.pop();
@@ -399,9 +395,9 @@ void main() {
   );
 
   testWidgets('caption close supports keyboard focus', (tester) async {
-    final profile = ValueNotifier(AppVisualProfile.moonHiddenSea);
-    addTearDown(profile.dispose);
-    await tester.pumpWidget(app(profile, GlobalKey<NavigatorState>()));
+    final chromeEnabled = ValueNotifier(true);
+    addTearDown(chromeEnabled.dispose);
+    await tester.pumpWidget(app(chromeEnabled, GlobalKey<NavigatorState>()));
     await tester.pumpAndSettle();
     final close = tester.widget<IconButton>(
       find.byWidgetPredicate(
@@ -422,7 +418,7 @@ void main() {
         fullScreen = true;
         await event(tester, 'enter-full-screen');
       } else {
-        profile.value = AppVisualProfile.quietLibrary;
+        chromeEnabled.value = false;
       }
       await tester.pumpAndSettle();
       expect(close.focusNode!.hasFocus, isFalse);
@@ -446,9 +442,9 @@ void main() {
     tester.view.physicalSize = const Size(800, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final profile = ValueNotifier(AppVisualProfile.moonHiddenSea);
-    addTearDown(profile.dispose);
-    await tester.pumpWidget(app(profile, GlobalKey<NavigatorState>()));
+    final chromeEnabled = ValueNotifier(true);
+    addTearDown(chromeEnabled.dispose);
+    await tester.pumpWidget(app(chromeEnabled, GlobalKey<NavigatorState>()));
     await tester.pumpAndSettle();
     IconButton close() => tester.widget<IconButton>(
       find.byWidgetPredicate(
@@ -472,7 +468,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.any((c) => c.method == 'close'), isFalse);
 
-    profile.value = AppVisualProfile.quietLibrary;
+    chromeEnabled.value = false;
     await tester.pumpAndSettle();
     expect(calls.any((c) => c.method == 'setTitleBarStyle'), isFalse);
     fullScreen = false;
@@ -488,7 +484,7 @@ void main() {
     tester.view.physicalSize = const Size(800, 721);
     await tester.pumpAndSettle();
     expect(calls.where((c) => c.method == 'setTitleBarStyle'), hasLength(1));
-    profile.value = AppVisualProfile.moonHiddenSea;
+    chromeEnabled.value = true;
     await tester.pumpAndSettle();
     expect(close().focusNode!.canRequestFocus, isTrue);
     expect(find.byTooltip('关闭窗口'), findsOneWidget);

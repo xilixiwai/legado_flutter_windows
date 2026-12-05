@@ -169,9 +169,6 @@ void main() {
     tester.view.devicePixelRatio = dpr;
     tester.view.physicalSize = size * dpr;
     addTearDown(tester.view.reset);
-    final profile = moon
-        ? AppVisualProfile.moonHiddenSea
-        : AppVisualProfile.quietLibrary;
     await tester.pumpWidget(
       ChangeNotifierProvider<TtsProvider>.value(
         value: tts,
@@ -179,9 +176,11 @@ void main() {
           key: _render,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: dark
-                ? AppTheme.dark(profile: profile)
-                : AppTheme.light(profile: profile),
+            theme: moon
+                ? (dark ? AppTheme.dark() : AppTheme.light())
+                : ThemeData(
+                    brightness: dark ? Brightness.dark : Brightness.light,
+                  ),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(
                 context,
@@ -540,7 +539,7 @@ void main() {
     expect(find.text('zh-Hans-CN'), findsOneWidget);
   });
 
-  testWidgets('外部点击可关闭Moon弹层，旧主题仍为原生底部设置', (tester) async {
+  testWidgets('外部点击关闭Moon弹层，独立Material嵌入使用底部设置', (tester) async {
     await pumpSettings(tester);
     await tester.tapAt(const Offset(8, 400));
     await tester.pumpAndSettle();

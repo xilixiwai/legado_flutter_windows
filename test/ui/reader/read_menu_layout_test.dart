@@ -196,7 +196,7 @@ void main() {
 
   Future<void> pumpReader(
     WidgetTester tester, {
-    AppVisualProfile profile = AppVisualProfile.quietLibrary,
+    AppVisualProfile profile = AppVisualProfile.moonHiddenSea,
     TtsProvider Function(AppDatabase)? ttsFactory,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -225,6 +225,15 @@ void main() {
     final config = ReadConfigProvider();
     await tester.runAsync(config.load);
     await config.setAppVisualProfile(profile);
+    await config.updateGlobalConfig(
+      config.globalConfig.copyWith(
+        backgroundColor: Colors.transparent,
+        backgroundImagePath: config.appBackgroundCatalog
+            .background('moon_lake')
+            .asset,
+        useThemeBackground: true,
+      ),
+    );
     addTearDown(() {
       activeShelf?.dispose();
       activeShelf = null;
@@ -342,10 +351,7 @@ void main() {
     await closeReader(tester);
   });
 
-  for (final profile in [
-    AppVisualProfile.moonHiddenSea,
-    AppVisualProfile.quietLibrary,
-  ]) {
+  for (final profile in [AppVisualProfile.moonHiddenSea]) {
     for (final singleBook in [false, true]) {
       testWidgets('正文日夜菜单仅换色：${profile.name}／${singleBook ? '单书滚动' : '全局'}', (
         tester,
@@ -789,7 +795,7 @@ void main() {
     await closeReader(tester);
   });
 
-  testWidgets('切入Moon默认清亮纸面，设置缩略图可用且主动选图独立调整', (tester) async {
+  testWidgets('应用主题不改正文，已选山海背景缩略图与主动选图独立可用', (tester) async {
     await pumpReader(tester);
     final config = tester
         .element(find.byType(ReadPage))
@@ -803,7 +809,9 @@ void main() {
     final original = tester.widget<ReadView>(find.byType(ReadView));
     final originalState = tester.state(find.byType(ReadView));
     final originalSize = tester.getSize(find.byType(ReadView));
+    final savedReader = config.globalConfig;
     await config.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+    expect(config.globalConfig, same(savedReader));
     await waitFor(
       tester,
       () =>
@@ -812,7 +820,7 @@ void main() {
               .config
               .backgroundColor ==
           const Color(0xFFF7FAFC),
-      '切换主题默认日间为洁净纸面',
+      '已选阅读配置的日间显示为洁净纸面',
     );
     final moon = tester.widget<ReadView>(find.byType(ReadView));
     final sceneAsset = config.appBackgroundCatalog
@@ -974,10 +982,7 @@ void main() {
     await closeReader(tester);
   });
 
-  for (final profile in [
-    AppVisualProfile.quietLibrary,
-    AppVisualProfile.moonHiddenSea,
-  ]) {
+  for (final profile in [AppVisualProfile.moonHiddenSea]) {
     testWidgets('${profile.name} 朗读控制条不遮挡底部菜单', (tester) async {
       await pumpReader(tester, profile: profile);
 

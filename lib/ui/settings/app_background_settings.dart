@@ -23,24 +23,6 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
   double? _pendingDim;
   bool _saving = false;
 
-  Future<void> _useMoonTheme() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-    try {
-      await context.read<ReadConfigProvider>().setAppVisualProfile(
-        AppVisualProfile.moonHiddenSea,
-      );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('外观设置未能保存，请重试')));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
   Future<void> _save(AppBackgroundConfig config) async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -96,21 +78,16 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
     final provider = context.watch<ReadConfigProvider>();
     final config = provider.appBackground;
     final catalog = provider.appBackgroundCatalog;
-    final moon = provider.appVisualProfile == AppVisualProfile.moonHiddenSea;
     final preview = config.copyWith(dim: _pendingDim ?? config.dim);
     final colors = Theme.of(context).colorScheme;
-    final moonColors = MoonThemeTokens.maybeOf(context);
     final layout = AppTheme.layoutOf(context);
     // The shared scene includes the window caption, not just this page's body.
     final windowAspect = MediaQuery.sizeOf(context).aspectRatio;
-    Widget panel(Widget child) => moon
-        ? MoonGlassPanel(padding: const EdgeInsets.all(20), child: child)
-        : Card(
-            child: Padding(padding: const EdgeInsets.all(20), child: child),
-          );
+    Widget panel(Widget child) =>
+        MoonGlassPanel(padding: const EdgeInsets.all(20), child: child);
 
     return Scaffold(
-      backgroundColor: moonColors == null ? null : Colors.transparent,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('应用背景')),
       body: Center(
         child: ConstrainedBox(
@@ -124,23 +101,11 @@ class _AppBackgroundSettingsPageState extends State<AppBackgroundSettingsPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                '切入「月隐山海」时，会把当前图片带入全局阅读背景；之后两处可分别调整。'
+                '应用外壳使用统一的山海背景，正文背景可独立调整。'
                 '已有单书设置和正文夜间模式保留。自选图片保留在原位置；'
                 '应用背景图片失效时显示默认山水背景。',
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
-              if (!moon) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Expanded(child: Text('背景设置在「月隐山海」主题下生效。')),
-                    TextButton(
-                      onPressed: _saving ? null : _useMoonTheme,
-                      child: const Text('使用月隐山海'),
-                    ),
-                  ],
-                ),
-              ],
               const SizedBox(height: 20),
               panel(
                 Column(

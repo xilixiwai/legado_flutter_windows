@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../../providers/read_config_provider.dart';
 import 'app_background_config.dart';
-import 'app_theme.dart';
 import 'moon_theme.dart';
 import 'moon_reader_window_scope.dart';
 
@@ -16,32 +15,24 @@ class AppThemeBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (enabled, config, catalog) = context
+    final (config, catalog) = context
         .select<
           ReadConfigProvider,
-          (bool, AppBackgroundConfig, AppBackgroundCatalog)
-        >(
-          (value) => (
-            value.appVisualProfile == AppVisualProfile.moonHiddenSea,
-            value.appBackground,
-            value.appBackgroundCatalog,
-          ),
-        );
+          (AppBackgroundConfig, AppBackgroundCatalog)
+        >((value) => (value.appBackground, value.appBackgroundCatalog));
     Widget scene(bool daylight) => Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
-          child: enabled
-              ? IgnorePointer(
-                  child: RepaintBoundary(
-                    child: AppBackgroundImage(
-                      config: config,
-                      catalog: catalog,
-                      daylight: daylight,
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: AppBackgroundImage(
+                config: config,
+                catalog: catalog,
+                daylight: daylight,
+              ),
+            ),
+          ),
         ),
         child,
       ],

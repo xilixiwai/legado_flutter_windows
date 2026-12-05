@@ -1,5 +1,5 @@
 import 'dart:io';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:dio/dio.dart';
@@ -34,7 +34,6 @@ import '../reader/video_player_page.dart';
 import '../search/search_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../theme/business_visual.dart';
 import '../widgets/source_decoded_image.dart';
 import 'chapter_list_page.dart';
 
@@ -672,17 +671,10 @@ class _BookInfoPageState extends State<_BookInfoBody> {
     AppLayoutTokens layout,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
-    final optical = OpticalBusiness.active(context);
-    final colors = optical ? LiquidStudyColors.of(context) : null;
-    final hasCover = book.coverUrl?.isNotEmpty == true;
     final expandedHeight = layout.dense ? 252.0 : 300.0;
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final collapsed =
-            constraints.scrollOffset >= expandedHeight - kToolbarHeight;
-        final foreground = optical && (!hasCover || collapsed)
-            ? colors!.ink
-            : Colors.white;
+        const foreground = Colors.white;
         return SliverAppBar(
           expandedHeight: expandedHeight,
           pinned: true,
@@ -752,19 +744,18 @@ class _BookInfoPageState extends State<_BookInfoBody> {
                   )
                 else
                   _buildPlaceholderCover(context),
-                if (!optical || hasCover)
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          colorScheme.scrim.withValues(alpha: 0.7),
-                        ],
-                      ),
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        colorScheme.scrim.withValues(alpha: 0.7),
+                      ],
                     ),
                   ),
+                ),
                 Positioned(
                   bottom: 16,
                   left: 16,
@@ -785,12 +776,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
                       _buildOnlineSearchLink(
                         keyword: book.author,
                         tooltip: '点击按作者在线搜索',
-                        style: TextStyle(
-                          color: optical && !hasCover
-                              ? colors!.muted
-                              : Colors.white70,
-                          fontSize: 16,
-                        ),
+                        style: TextStyle(color: Colors.white70, fontSize: 16),
                       ),
                     ],
                   ),
@@ -839,10 +825,9 @@ class _BookInfoPageState extends State<_BookInfoBody> {
   Widget _buildPlaceholderCover(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(
-      color: OpticalBusiness.active(context)
-          ? Colors.transparent
-          : (BusinessVisual.moon(context)?.fallback ??
-                colorScheme.surfaceContainerHighest),
+      color:
+          BusinessVisual.moon(context)?.fallback ??
+          colorScheme.surfaceContainerHighest,
       child: Icon(
         AppIcons.book,
         size: 80,

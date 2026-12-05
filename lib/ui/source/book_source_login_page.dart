@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 import '../theme/moon_theme.dart';
 import 'package:webview_windows/webview_windows.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -331,7 +331,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
             Icon(
               Icons.error_outline,
               size: 64,
-              color: OpticalBusiness.muted(context, Colors.grey),
+              color: BusinessVisual.muted(context, Colors.grey),
             ),
             const SizedBox(height: 16),
             Text(_errorMessage, textAlign: TextAlign.center),
@@ -371,13 +371,13 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
         // URL 显示栏
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          color: OpticalBusiness.wash(context, Colors.grey[100]!),
+          color: BusinessVisual.wash(context, Colors.grey[100]!),
           child: Row(
             children: [
               Icon(
                 Icons.link,
                 size: 16,
-                color: OpticalBusiness.muted(context, Colors.grey),
+                color: BusinessVisual.muted(context, Colors.grey),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -387,7 +387,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                       : (_webViewEntryUrl ?? ''),
                   style: TextStyle(
                     fontSize: 12,
-                    color: OpticalBusiness.muted(context, Colors.grey[600]!),
+                    color: BusinessVisual.muted(context, Colors.grey[600]!),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -413,7 +413,8 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
                         right: 12,
                         bottom: 12,
                         child: Material(
-                          color: MoonThemeTokens.maybeOf(context)?.panel ??
+                          color:
+                              MoonThemeTokens.maybeOf(context)?.panel ??
                               Colors.orange[50],
                           borderRadius: BorderRadius.circular(8),
                           child: Padding(
@@ -498,7 +499,7 @@ class _BookSourceLoginPageState extends State<BookSourceLoginPage> {
 
   Widget _buildLoginUiPanel() {
     return Material(
-      color: OpticalBusiness.wash(context, Colors.grey[50]!),
+      color: BusinessVisual.wash(context, Colors.grey[50]!),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.45,

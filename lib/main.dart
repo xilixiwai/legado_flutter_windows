@@ -49,10 +49,6 @@ import 'ui/privacy/privacy_mode_dialog.dart';
 import 'ui/theme/app_icons.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/theme/native_window_theme.dart';
-import 'ui/theme/liquid_backdrop.dart';
-import 'ui/theme/liquid_study_backdrop.dart';
-import 'ui/theme/optical_chrome.dart';
-import 'ui/theme/optical_business.dart';
 import 'ui/theme/moon_chrome.dart';
 import 'ui/theme/moon_window_chrome.dart';
 import 'ui/theme/moon_shelf_search.dart';
@@ -160,14 +156,10 @@ void main() async {
   await LogConfig.init();
   await CloseDiagnostics.initialize();
 
-  // 首帧前预读外观快照，避免持久化了非默认外观（如 Liquid）时按默认
-  // 外壳渲染一帧再跳变；等待页与切库后的新 Provider 作用域共用该快照。
+  // 首帧前预读外观快照，等待页与切库后的新 Provider 作用域共用明暗与背景配置。
   await ReadConfigProvider.preloadAppearance();
   if (WindowUtils.isDesktop()) {
-    await WindowUtils.initWindow(
-      customTitleBar:
-          ReadConfigProvider.preloadedProfile == AppVisualProfile.moonHiddenSea,
-    );
+    await WindowUtils.initWindow(customTitleBar: true);
   }
 
   final privacyMode = PrivacyModeProvider();
@@ -438,22 +430,17 @@ class _DatabaseSwitchingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 该等待页没有 ReadConfigProvider 作用域，用启动预载的外观快照渲染，
-    // 避免切库/失败界面突然回到默认外观；未预载时回退静水书房。
-    final profile =
-        ReadConfigProvider.preloadedProfile ?? AppTheme.defaultProfile;
+    // 该等待页没有 ReadConfigProvider 作用域，用启动预载的明暗设置，保持统一主题。
+    final dark = ReadConfigProvider.preloadedIsAppDarkMode ?? false;
     return NativeWindowTheme(
-      profile: profile,
-      dark: ReadConfigProvider.preloadedIsAppDarkMode ?? false,
+      dark: dark,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(profile: profile),
-        darkTheme: AppTheme.dark(profile: profile),
-        themeMode: (ReadConfigProvider.preloadedIsAppDarkMode ?? false)
-            ? ThemeMode.dark
-            : ThemeMode.light,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         builder: (context, child) => MoonWindowChrome(
-          enabled: profile == AppVisualProfile.moonHiddenSea,
+          enabled: true,
           child: child ?? const SizedBox.shrink(),
         ),
         home: Scaffold(
@@ -532,7 +519,6 @@ class _LegadoAppState extends State<LegadoApp> {
     return Consumer<ReadConfigProvider>(
       builder: (context, configProvider, _) {
         return NativeWindowTheme(
-          profile: configProvider.appVisualProfile,
           dark: configProvider.isAppDarkMode,
           child: DesktopBookDrop(
             importFiles: context.read<BookshelfProvider>().batchImportFiles,
@@ -551,10 +537,8 @@ class _LegadoAppState extends State<LegadoApp> {
                 GlobalCupertinoLocalizations.delegate,
                 GlobalWidgetsLocalizations.delegate,
               ],
-              theme: AppTheme.light(profile: configProvider.appVisualProfile),
-              darkTheme: AppTheme.dark(
-                profile: configProvider.appVisualProfile,
-              ),
+              theme: AppTheme.light(),
+              darkTheme: AppTheme.dark(),
               themeMode: configProvider.isAppDarkMode
                   ? ThemeMode.dark
                   : ThemeMode.light,
@@ -564,9 +548,7 @@ class _LegadoAppState extends State<LegadoApp> {
                     configProvider.appBackground.userImagePath != null ||
                     configProvider.appBackground.dim < 0,
                 child: MoonWindowChrome(
-                  enabled:
-                      configProvider.appVisualProfile ==
-                      AppVisualProfile.moonHiddenSea,
+                  enabled: true,
                   shelfSearch: _moonSearch,
                   showShelfSearch: _rootOnTop && _shelfSelected,
                   backdropBuilder: (content) =>
@@ -601,7 +583,6 @@ class _MainPageState extends State<MainPage> {
   int _currentIndex = 0;
   final _indexedPagesKey = GlobalKey();
   final _bookshelfKey = GlobalKey();
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _ownSearchController = TextEditingController();
   TextEditingController get _searchController =>
       MoonShelfSearchScope.maybeOf(context)?.search.controller ??
@@ -616,7 +597,6 @@ class _MainPageState extends State<MainPage> {
   /// 记录代替 _pageCache 判断存活。
   final Set<int> _visitedPages = <int>{0};
 
-  bool? _cachedShowMainMenuButton;
   bool _moonMainMenuOpen = false;
   final _moonMainMenuFocus = FocusNode(debugLabel: 'moon-main-menu');
 
@@ -630,352 +610,53 @@ class _MainPageState extends State<MainPage> {
   @override
   Widget build(BuildContext context) {
     final isPrivateMode = context.watch<PrivacyModeProvider>().isPrivateMode;
-    // Liquid 外观：外壳接入静态水雾背景，外壳底色让位为透明；
-    // 其他外观保持原有不透明画布。
-    final isLiquid = context.select<ReadConfigProvider, bool>(
-      (config) => config.appVisualProfile == AppVisualProfile.liquid,
+    final pages = IndexedStack(
+      key: _indexedPagesKey,
+      index: _currentIndex,
+      children: _buildIndexedPages(isPrivateMode: isPrivateMode),
     );
-
-    final isOptical = Theme.of(context).extension<LiquidStudyColors>() != null;
-    final isMoon = MoonThemeTokens.maybeOf(context) != null;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final useNavigationRail =
-            isMoon ||
-            isOptical ||
-            constraints.maxWidth >= AppTheme.navigationRailBreakpoint;
-        final layout = AppTheme.layoutOf(context);
-        final extendNavigationRail =
-            constraints.maxWidth >= AppTheme.extendedNavigationRailBreakpoint &&
-            !layout.dense;
-        final pages = IndexedStack(
-          key: _indexedPagesKey,
-          index: _currentIndex,
-          children: _buildIndexedPages(
-            useNavigationRail: useNavigationRail,
-            isPrivateMode: isPrivateMode,
-          ),
-        );
-        final mainBody = isMoon
-            ? CallbackShortcuts(
-                bindings: _moonMainMenuOpen
-                    ? <ShortcutActivator, VoidCallback>{
-                        const SingleActivator(LogicalKeyboardKey.escape):
-                            _closeMoonMainMenu,
-                      }
-                    : const <ShortcutActivator, VoidCallback>{},
-                child: MoonFrame(
-                  selectedIndex: _currentIndex,
-                  onSelected: _selectMainPage,
-                  onOpenMenu: _openMainMenu,
-                  onSettings: _openMoonSettings,
-                  onStats: () => Navigator.of(
-                    context,
-                  ).push(ReadingStatsPage.buildRoute(context)),
-                  onImport: _showImportDialog,
-                  privateMode: isPrivateMode,
-                  mainMenu: _moonMainMenuOpen
-                      ? TapRegion(
-                          onTapOutside: (_) => _closeMoonMainMenu(),
-                          child: Focus(
-                            focusNode: _moonMainMenuFocus,
-                            child: MoonMainMenu(
-                              privateMode: isPrivateMode,
-                              onAction: _handleMoonMainMenuAction,
-                            ),
-                          ),
-                        )
-                      : null,
-                  child: pages,
+    final mainBody = CallbackShortcuts(
+      bindings: _moonMainMenuOpen
+          ? <ShortcutActivator, VoidCallback>{
+              const SingleActivator(LogicalKeyboardKey.escape):
+                  _closeMoonMainMenu,
+            }
+          : const <ShortcutActivator, VoidCallback>{},
+      child: MoonFrame(
+        selectedIndex: _currentIndex,
+        onSelected: _selectMainPage,
+        onOpenMenu: _openMainMenu,
+        onSettings: _openMoonSettings,
+        onStats: () =>
+            Navigator.of(context).push(ReadingStatsPage.buildRoute(context)),
+        onImport: _showImportDialog,
+        privateMode: isPrivateMode,
+        mainMenu: _moonMainMenuOpen
+            ? TapRegion(
+                onTapOutside: (_) => _closeMoonMainMenu(),
+                child: Focus(
+                  focusNode: _moonMainMenuFocus,
+                  child: MoonMainMenu(
+                    privateMode: isPrivateMode,
+                    onAction: _handleMoonMainMenuAction,
+                  ),
                 ),
-              )
-            : isOptical
-            ? OpticalFrame(
-                navigation: OpticalNavigation(
-                  compact: constraints.maxWidth < 1100,
-                  selectedIndex: _currentIndex,
-                  onDestinationSelected: _selectMainPage,
-                  onOpenMenu: _openMainMenu,
-                  onImport: _showImportDialog,
-                  footerLabel: isPrivateMode ? '主菜单 · 隐私模式' : '主菜单',
-                ),
-                child: pages,
-              )
-            : useNavigationRail
-            ? Row(
-                children: [
-                  NavigationRail(
-                    selectedIndex: _currentIndex,
-                    extended: extendNavigationRail,
-                    minExtendedWidth: layout.navigationWidth,
-                    leading: _buildMainMenuLeading(
-                      extended: extendNavigationRail,
-                      layout: layout,
-                    ),
-                    onDestinationSelected: _selectMainPage,
-                    destinations: const [
-                      NavigationRailDestination(
-                        icon: Icon(AppIcons.library),
-                        label: Text('书架'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(AppIcons.discover),
-                        label: Text('发现'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(AppIcons.sources),
-                        label: Text('书源'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(AppIcons.subscriptions),
-                        label: Text('订阅'),
-                      ),
-                    ],
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(child: pages),
-                ],
-              )
-            : pages;
-        return CustomPaint(
-          painter: isOptical
-              ? LiquidStudyBackdropPainter(LiquidStudyColors.of(context))
-              : isLiquid
-              ? LiquidBackdropPainter(Theme.of(context).brightness)
-              : null,
-          child: Scaffold(
-            backgroundColor: isLiquid || isOptical || isMoon
-                ? Colors.transparent
-                : null,
-            key: _scaffoldKey,
-            body: mainBody,
-            bottomNavigationBar: useNavigationRail
-                ? null
-                : NavigationBar(
-                    selectedIndex: _currentIndex,
-                    onDestinationSelected: _selectMainPage,
-                    // 标签常驻显示，悬停不再叠加黑色 Tooltip 遮挡书架内容。
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(AppIcons.library),
-                        label: '书架',
-                        tooltip: '',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(AppIcons.discover),
-                        label: '发现',
-                        tooltip: '',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(AppIcons.sources),
-                        label: '书源',
-                        tooltip: '',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(AppIcons.subscriptions),
-                        label: '订阅',
-                        tooltip: '',
-                      ),
-                    ],
-                  ),
-            // 抽屉抽成独立 Widget：Scaffold 关着抽屉时不会挂载它的 Element，
-            // 但只要 build 方法里现场拼装，那 20 多个 ListTile 的 Widget 对象
-            // 每次 MainPage 重建（搜索框输入、隐私模式通知、切页）都要重新分配。
-            drawer: isMoon
-                ? null
-                : _MainDrawer(
-                    currentIndex: _currentIndex,
-                    onSelectPage: _selectMainPage,
-                    onShowAbout: _showAboutDialog,
-                    onOpenPrivacyMode: _openPrivacyMode,
-                  ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildMainMenuLeading({
-    required bool extended,
-    required AppLayoutTokens layout,
-  }) {
-    if (!extended) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 6),
-        child: IconButton(
-          icon: const Icon(AppIcons.menu),
-          tooltip: '主菜单',
-          onPressed: _openMainMenu,
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-      child: SizedBox(
-        width: layout.navigationWidth - 16,
-        height: 48,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-          ),
-          onPressed: _openMainMenu,
-          icon: const Icon(AppIcons.menu),
-          label: const Text('主菜单'),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBookshelfShell({
-    required Widget child,
-    required bool useNavigationRail,
-    required bool isPrivateMode,
-  }) {
-    if (MoonThemeTokens.maybeOf(context) != null) return child;
-    if (Theme.of(context).extension<LiquidStudyColors>() != null) return child;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leading: useNavigationRail
-            ? null
-            : IconButton(
-                icon: const Icon(AppIcons.menu),
-                tooltip: '主菜单',
-                onPressed: _openMainMenu,
-              ),
-        title: const Text('书架'),
-        actions: _buildAppBarActions(isPrivateMode),
-      ),
-      body: Column(
-        children: [
-          _buildBookshelfSearchBar(),
-          Expanded(child: child),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBookshelfSearchBar() {
-    final layout = AppTheme.layoutOf(context);
-    final theme = Theme.of(context);
-    // Liquid 外观下搜索框为「水凹」玻璃井：冷色半透明底 + 顶内影 + 底受光唇；
-    // 尺寸、位置与输入行为不变。其他外观走主题默认 InputDecoration。
-    final liquid = theme.extension<AppLiquidTokens>();
-    final wellRadius = BorderRadius.circular(layout.controlRadius);
-    Widget field = TextField(
-      controller: _searchController,
-      decoration: InputDecoration(
-        hintText: '搜索书架...',
-        hintStyle: liquid == null
-            ? null
-            : theme.textTheme.bodyMedium?.copyWith(color: liquid.searchHint),
-        prefixIcon: liquid == null
-            ? const Icon(AppIcons.search)
-            : Icon(AppIcons.search, color: theme.colorScheme.primary),
-        suffixIcon: _searchController.text.isNotEmpty
-            ? IconButton(
-                icon: const Icon(AppIcons.close),
-                tooltip: '清空搜索',
-                onPressed: () {
-                  _searchController.clear();
-                  context.read<BookshelfProvider>().setSearchKeyword('');
-                  setState(() {});
-                },
               )
             : null,
-        filled: liquid == null ? null : true,
-        fillColor: liquid?.searchWellFill,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(layout.controlRadius),
-        ),
-        enabledBorder: liquid == null
-            ? null
-            : OutlineInputBorder(
-                borderRadius: wellRadius,
-                borderSide: BorderSide(color: liquid.searchWellBorder),
-              ),
-        focusedBorder: liquid == null
-            ? null
-            : OutlineInputBorder(
-                borderRadius: wellRadius,
-                borderSide: BorderSide(
-                  color: theme.colorScheme.primary,
-                  width: 2,
-                ),
-              ),
+        child: pages,
       ),
-      onChanged: (value) {
-        context.read<BookshelfProvider>().setSearchKeyword(value.trim());
-        setState(() {});
-      },
     );
-    if (liquid != null) {
-      // 顶内影 + 底受光唇：按输入框圆角裁剪，避免方角渗色；不拦截指针。
-      field = Stack(
-        children: [
-          field,
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ClipRRect(
-                borderRadius: wellRadius,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0, .22],
-                      colors: [
-                        liquid.searchWellInnerShadow,
-                        liquid.searchWellInnerShadow.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 1,
-            left: 1,
-            right: 1,
-            child: IgnorePointer(
-              child: ClipRRect(
-                borderRadius: wellRadius,
-                child: Container(height: 1, color: liquid.searchWellLip),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: layout.pagePadding,
-        vertical: 8,
-      ),
-      child: field,
-    );
+    return Scaffold(backgroundColor: Colors.transparent, body: mainBody);
   }
 
   Widget _buildMainSectionShell({
     required String title,
     required Widget child,
-    required bool useNavigationRail,
     required bool isPrivateMode,
   }) {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: useNavigationRail
-            ? null
-            : IconButton(
-                icon: const Icon(AppIcons.menu),
-                tooltip: '主菜单',
-                onPressed: _openMainMenu,
-              ),
         title: Text(title),
         actions: _buildAppBarActions(isPrivateMode),
       ),
@@ -998,8 +679,6 @@ class _MainPageState extends State<MainPage> {
         context,
         builder: (routeContext) {
           const settings = SettingsPage();
-          if (MoonThemeTokens.maybeOf(routeContext) == null) return settings;
-
           return MoonFrame(
             selectedIndex: _currentIndex,
             settingsSelected: true,
@@ -1027,16 +706,12 @@ class _MainPageState extends State<MainPage> {
   }
 
   void _openMainMenu() {
-    if (MoonThemeTokens.maybeOf(context) != null) {
-      if (!_moonMainMenuOpen) {
-        setState(() => _moonMainMenuOpen = true);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _moonMainMenuOpen) _moonMainMenuFocus.requestFocus();
-        });
-      }
-      return;
+    if (!_moonMainMenuOpen) {
+      setState(() => _moonMainMenuOpen = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _moonMainMenuOpen) _moonMainMenuFocus.requestFocus();
+      });
     }
-    _scaffoldKey.currentState?.openDrawer();
   }
 
   void _closeMoonMainMenu() {
@@ -1072,63 +747,30 @@ class _MainPageState extends State<MainPage> {
     }
   }
 
-  /// 从主菜单进入隐私模式。
-  ///
-  /// 抽屉是独立路由，关闭后 `_MainDrawer` 的 Element 会被卸载，它的
-  /// BuildContext 随之失效。而解锁流程要在对话框里等用户输入密码之后才继续，
-  /// 必须用页面级（State 的）context，否则密码校验与资料库切换都不会执行。
+  /// 从月隐山海主菜单进入隐私模式。
   void _openPrivacyMode() {
-    if (MoonThemeTokens.maybeOf(context) != null) {
-      _closeMoonMainMenu();
-    } else {
-      Navigator.pop(context);
-    }
+    _closeMoonMainMenu();
     PrivacyModeDialog.show(context);
   }
 
-  List<Widget> _buildIndexedPages({
-    required bool useNavigationRail,
-    required bool isPrivateMode,
-  }) {
+  List<Widget> _buildIndexedPages({required bool isPrivateMode}) {
     return List<Widget>.generate(4, (index) {
       final shouldBuild = _visitedPages.contains(index);
       final rawPage = shouldBuild
-          ? _pageForIndex(index, showMainMenuButton: !useNavigationRail)
+          ? _pageForIndex(index)
           : const SizedBox.shrink();
-      final page = switch (index) {
-        0 => _buildBookshelfShell(
-          child: rawPage,
-          useNavigationRail: useNavigationRail,
-          isPrivateMode: isPrivateMode,
-        ),
-        1 => _buildMainSectionShell(
-          title: '发现',
-          child: rawPage,
-          useNavigationRail: useNavigationRail,
-          isPrivateMode: isPrivateMode,
-        ),
-        _ => rawPage,
-      };
-      return TickerMode(
-        enabled: index == _currentIndex,
-        child: index == 0 ? page : OpticalBusinessPage(child: page),
-      );
+      final page = index == 1
+          ? _buildMainSectionShell(
+              title: '发现',
+              child: rawPage,
+              isPrivateMode: isPrivateMode,
+            )
+          : rawPage;
+      return TickerMode(enabled: index == _currentIndex, child: page);
     });
   }
 
-  Widget _pageForIndex(int index, {required bool showMainMenuButton}) {
-    // 缓存的是 Widget 实例本身，不只是为了省一次构造。IndexedStack 的孩子如果
-    // 拿到与上一帧相同的实例，Flutter 会直接跳过整棵子树的重建；每次现场 new
-    // 一个则会让书源页、订阅页在 MainPage 的任何一次 setState（搜索框输入、
-    // 切页、隐私模式通知）里全量重建。
-    // showMainMenuButton 只随窗口跨越导航断点变化。只有书源页和订阅页读它，
-    // 所以换值时只丢这两个，书架页和发现页的 State 不受影响。
-    if (showMainMenuButton != _cachedShowMainMenuButton) {
-      _cachedShowMainMenuButton = showMainMenuButton;
-      _pageCache[2] = null;
-      _pageCache[3] = null;
-    }
-
+  Widget _pageForIndex(int index) {
     final cached = _pageCache[index];
     if (cached != null) return cached;
 
@@ -1137,12 +779,12 @@ class _MainPageState extends State<MainPage> {
       2 => BookSourcePage(
         key: const ValueKey('book-source-page'),
         onOpenMainMenu: _openMainMenu,
-        showMainMenuButton: showMainMenuButton,
+        showMainMenuButton: false,
       ),
       3 => SubscriptionPage(
         key: const ValueKey('subscription-page'),
         onOpenMainMenu: _openMainMenu,
-        showMainMenuButton: showMainMenuButton,
+        showMainMenuButton: false,
       ),
       _ => BookshelfPage(
         key: _bookshelfKey,
@@ -1378,241 +1020,6 @@ class _MainPageState extends State<MainPage> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 主菜单抽屉。
-///
-/// 独立成类而不是 `_MainPageState` 的一个 build 方法，是为了让它的重建条件
-/// 只有「当前页下标」和「隐私模式」，而不是 MainPage 的任何一次 setState。
-class _MainDrawer extends StatelessWidget {
-  const _MainDrawer({
-    required this.currentIndex,
-    required this.onSelectPage,
-    required this.onShowAbout,
-    required this.onOpenPrivacyMode,
-  });
-
-  final int currentIndex;
-  final ValueChanged<int> onSelectPage;
-  final VoidCallback onShowAbout;
-
-  /// 隐私模式入口。不能在这里直接 `PrivacyModeDialog.show(context)`：抽屉关闭
-  /// 后本 Widget 的 context 会失效，对话框返回时 `context.mounted` 已是 false，
-  /// 解锁流程会被直接中断（见 `_openPrivacyMode`）。
-  final VoidCallback onOpenPrivacyMode;
-
-  @override
-  Widget build(BuildContext context) {
-    final privacyMode = context.watch<PrivacyModeProvider>();
-    final colorScheme = Theme.of(context).colorScheme;
-    return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          Container(
-            height: 112,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerLow,
-              border: Border(
-                bottom: BorderSide(color: colorScheme.outlineVariant),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(AppIcons.book, color: colorScheme.primary),
-                const SizedBox(width: 12),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Legado 阅读',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Windows 桌面版',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (MoonThemeTokens.maybeOf(context) == null)
-            _buildDrawerSection(
-              icon: AppIcons.dashboard,
-              title: '主要',
-              initiallyExpanded: true,
-              children: [
-                _buildDrawerTabItem(context, AppIcons.library, '书架', 0),
-                _buildDrawerTabItem(context, AppIcons.discover, '发现', 1),
-                _buildDrawerTabItem(context, AppIcons.sources, '书源', 2),
-                _buildDrawerTabItem(context, AppIcons.subscriptions, '订阅', 3),
-              ],
-            ),
-          _buildDrawerSection(
-            icon: AppIcons.tools,
-            title: '书源与规则',
-            children: [
-              _buildDrawerPageItem(
-                context,
-                AppIcons.changeSource,
-                '批量换源',
-                const BatchSourceChangePage(),
-              ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.manageGroups,
-                '分组管理',
-                const GroupManagementPage(),
-              ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.subscriptions,
-                '书源订阅',
-                const RuleSubPage(),
-              ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.replaceRules,
-                '替换规则',
-                const ReplaceRulePage(),
-              ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.chapterRules,
-                '章节规则',
-                const TxtTocRuleSettingsPage(),
-              ),
-            ],
-          ),
-          _buildDrawerSection(
-            icon: AppIcons.readingTools,
-            title: '阅读工具',
-            children: [
-              _buildDrawerPageItem(
-                context,
-                AppIcons.rssReader,
-                'RSS 阅读',
-                const RssPage(),
-              ),
-              if (MoonThemeTokens.maybeOf(context) == null)
-                _buildDrawerPageItem(
-                  context,
-                  AppIcons.readingStats,
-                  '阅读统计',
-                  const ReadingStatsPage(),
-                ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.tts,
-                'TTS 书源',
-                const TtsEnginePage(),
-              ),
-            ],
-          ),
-          _buildDrawerSection(
-            icon: AppIcons.settings,
-            title: '系统',
-            children: [
-              ListTile(
-                leading: Icon(
-                  privacyMode.isPrivateMode ? AppIcons.unlock : AppIcons.lock,
-                ),
-                title: Text(privacyMode.isPrivateMode ? '退出隐私模式' : '隐私模式'),
-                subtitle: Text(privacyMode.isPrivateMode ? '已开启' : '未开启'),
-                onTap: onOpenPrivacyMode,
-              ),
-              if (MoonThemeTokens.maybeOf(context) == null)
-                _buildDrawerPageItem(
-                  context,
-                  AppIcons.settings,
-                  '设置',
-                  const SettingsPage(),
-                ),
-              _buildDrawerPageItem(
-                context,
-                AppIcons.logs,
-                '日志查看',
-                const LogViewerPage(),
-              ),
-              ListTile(
-                leading: const Icon(AppIcons.info),
-                title: const Text('关于'),
-                onTap: () {
-                  Navigator.pop(context);
-                  onShowAbout();
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDrawerSection({
-    required IconData icon,
-    required String title,
-    required List<Widget> children,
-    bool initiallyExpanded = false,
-  }) {
-    return ExpansionTile(
-      leading: Icon(icon),
-      title: Text(title),
-      initiallyExpanded: initiallyExpanded,
-      childrenPadding: const EdgeInsets.only(left: 8, bottom: 4),
-      children: children,
-    );
-  }
-
-  Widget _buildDrawerTabItem(
-    BuildContext context,
-    IconData icon,
-    String title,
-    int index,
-  ) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isSelected = currentIndex == index;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        selected: isSelected,
-        selectedTileColor: colorScheme.secondaryContainer,
-        selectedColor: colorScheme.onSecondaryContainer,
-        shape: const StadiumBorder(),
-        onTap: () {
-          Navigator.pop(context);
-          onSelectPage(index);
-        },
-      ),
-    );
-  }
-
-  Widget _buildDrawerPageItem(
-    BuildContext context,
-    IconData icon,
-    String title,
-    Widget page,
-  ) {
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      onTap: () {
-        Navigator.pop(context);
-        Navigator.push(
-          context,
-          buildMoonPageRoute<void>(context, builder: (_) => page),
-        );
-      },
     );
   }
 }

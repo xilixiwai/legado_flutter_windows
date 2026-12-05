@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
@@ -278,7 +278,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: OpticalBusiness.danger(context, Colors.red[700]!),
+          backgroundColor: BusinessVisual.danger(context, Colors.red[700]!),
           duration: const Duration(seconds: 3),
         ),
       );
@@ -328,14 +328,11 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
             child: ElevatedButton(
               onPressed: _save,
               style: ElevatedButton.styleFrom(
-                backgroundColor: OpticalBusiness.accent(
+                backgroundColor: BusinessVisual.accent(
                   context,
                   Colors.blue[700]!,
                 ),
-                foregroundColor: OpticalBusiness.onAccent(
-                  context,
-                  Colors.white,
-                ),
+                foregroundColor: BusinessVisual.onAccent(context, Colors.white),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
                   vertical: 8,
@@ -1006,9 +1003,9 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
         const SizedBox(height: 16),
         DropdownButtonFormField<int>(
           initialValue: _bookSourceType,
-          dropdownColor: OpticalBusiness.dropdownColor(context),
-          borderRadius: OpticalBusiness.dropdownRadius(context),
-          elevation: OpticalBusiness.dropdownElevation(context),
+          dropdownColor: BusinessVisual.dropdownColor(context),
+          borderRadius: BusinessVisual.dropdownRadius(context),
+          elevation: BusinessVisual.dropdownElevation(context),
           decoration: const InputDecoration(
             labelText: '书源类型',
             border: OutlineInputBorder(),
@@ -1074,7 +1071,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                   '输入HTML和规则，测试解析效果',
                   style: TextStyle(
                     fontSize: 12,
-                    color: OpticalBusiness.muted(context, Colors.grey),
+                    color: BusinessVisual.muted(context, Colors.grey),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1122,13 +1119,13 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: _testResult.startsWith('❌')
-                          ? OpticalBusiness.dangerWash(context, Colors.red[50]!)
-                          : OpticalBusiness.wash(context, Colors.green[50]!),
+                          ? BusinessVisual.dangerWash(context, Colors.red[50]!)
+                          : BusinessVisual.wash(context, Colors.green[50]!),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: _testResult.startsWith('❌')
-                            ? OpticalBusiness.danger(context, Colors.red[200]!)
-                            : OpticalBusiness.edge(context, Colors.green[200]!),
+                            ? BusinessVisual.danger(context, Colors.red[200]!)
+                            : BusinessVisual.edge(context, Colors.green[200]!),
                       ),
                     ),
                     child: Text(
@@ -1311,10 +1308,10 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                 : (rule.isUrl ? Icons.error : Icons.info_outline),
             size: 18,
             color: hasValue
-                ? OpticalBusiness.accent(context, Colors.green)
+                ? BusinessVisual.accent(context, Colors.green)
                 : (rule.isUrl
-                      ? OpticalBusiness.danger(context, Colors.red)
-                      : OpticalBusiness.warning(context, Colors.orange)),
+                      ? BusinessVisual.danger(context, Colors.red)
+                      : BusinessVisual.warning(context, Colors.orange)),
           ),
           const SizedBox(width: 8),
           SizedBox(
@@ -1334,8 +1331,8 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
               style: TextStyle(
                 fontSize: 12,
                 color: hasValue
-                    ? OpticalBusiness.muted(context, Colors.grey[700]!)
-                    : OpticalBusiness.muted(context, Colors.grey[400]!),
+                    ? BusinessVisual.muted(context, Colors.grey[700]!)
+                    : BusinessVisual.muted(context, Colors.grey[400]!),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1878,10 +1875,10 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                       constraints: const BoxConstraints(maxHeight: 400),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: OpticalBusiness.wash(context, Colors.grey[100]!),
+                        color: BusinessVisual.wash(context, Colors.grey[100]!),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: OpticalBusiness.edge(
+                          color: BusinessVisual.edge(
                             context,
                             Colors.grey[300]!,
                           ),
@@ -1900,7 +1897,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                           ? Text(
                               '点击"开始测试"查看结果',
                               style: TextStyle(
-                                color: OpticalBusiness.muted(
+                                color: BusinessVisual.muted(
                                   context,
                                   Colors.grey,
                                 ),
@@ -2028,8 +2025,8 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
                     style: TextStyle(
                       fontSize: 13,
                       color: (result ?? '').startsWith('测试失败')
-                          ? OpticalBusiness.danger(context, Colors.red)
-                          : OpticalBusiness.muted(context, Colors.grey[800]!),
+                          ? BusinessVisual.danger(context, Colors.red)
+                          : BusinessVisual.muted(context, Colors.grey[800]!),
                     ),
                   ),
             actions: [

@@ -60,7 +60,7 @@ void main() {
     }
   });
 
-  test('应用外观默认使用安静书房', () async {
+  test('应用外观始终为月隐山海', () async {
     final provider = ReadConfigProvider();
     addTearDown(provider.dispose);
 
@@ -69,16 +69,16 @@ void main() {
     expect(provider.appVisualProfile, AppTheme.defaultProfile);
   });
 
-  test('应用外观选择会持久化并在重启后恢复', () async {
+  test('唯一应用主题 ID 会持久化并在重启后恢复', () async {
     final provider = ReadConfigProvider();
     await provider.load();
 
-    await provider.setAppVisualProfile(AppVisualProfile.precisionLibrary);
+    await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
 
     final preferences = await SharedPreferences.getInstance();
     expect(
       preferences.getString('app_visual_profile'),
-      AppVisualProfile.precisionLibrary.name,
+      AppVisualProfile.moonHiddenSea.name,
     );
 
     final restoredProvider = ReadConfigProvider();
@@ -86,10 +86,7 @@ void main() {
     addTearDown(provider.dispose);
     addTearDown(restoredProvider.dispose);
 
-    expect(
-      restoredProvider.appVisualProfile,
-      AppVisualProfile.precisionLibrary,
-    );
+    expect(restoredProvider.appVisualProfile, AppVisualProfile.moonHiddenSea);
   });
 
   test('无法识别的外观配置安全回退到默认方案', () async {
@@ -104,23 +101,48 @@ void main() {
     expect(provider.appVisualProfile, AppTheme.defaultProfile);
   });
 
-  test('选择 Liquid 流光主题会持久化并在重启后恢复', () async {
+  test('历史主题 ID 在预载与完整读取时静默回退到月隐山海', () async {
+    for (final legacyId in [
+      'quietLibrary',
+      'precisionLibrary',
+      'modernEditorial',
+      'liquid',
+      'optical',
+      'unknown-profile',
+    ]) {
+      SharedPreferences.setMockInitialValues({'app_visual_profile': legacyId});
+      ReadConfigProvider.clearAppearancePreload();
+      await ReadConfigProvider.preloadAppearance();
+      expect(
+        ReadConfigProvider.preloadedProfile,
+        AppVisualProfile.moonHiddenSea,
+      );
+
+      final provider = ReadConfigProvider();
+      await provider.load();
+      expect(provider.appVisualProfile, AppVisualProfile.moonHiddenSea);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('app_visual_profile'),
+        AppVisualProfile.moonHiddenSea.name,
+      );
+      provider.dispose();
+    }
+  });
+
+  test('旧主题对象传入兼容接口时仍只保存月隐山海ID', () async {
     final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
     await provider.load();
 
     await provider.setAppVisualProfile(AppVisualProfile.liquid);
 
-    final preferences = await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
+    expect(provider.appVisualProfile, AppVisualProfile.moonHiddenSea);
     expect(
-      preferences.getString('app_visual_profile'),
-      AppVisualProfile.liquid.name,
+      prefs.getString('app_visual_profile'),
+      AppVisualProfile.moonHiddenSea.name,
     );
-
-    final restoredProvider = ReadConfigProvider();
-    addTearDown(provider.dispose);
-    addTearDown(restoredProvider.dispose);
-    await restoredProvider.load();
-    expect(restoredProvider.appVisualProfile, AppVisualProfile.liquid);
   });
 
   test('切换外观主题不改变明暗模式、正文夜间与全局正文配置', () async {
@@ -135,7 +157,7 @@ void main() {
     await provider.load();
 
     final configBefore = provider.globalConfig;
-    await provider.setAppVisualProfile(AppVisualProfile.liquid);
+    await provider.setAppVisualProfile(AppVisualProfile.moonHiddenSea);
 
     expect(provider.isAppDarkMode, isTrue, reason: '明暗模式与主题类型分离共享');
     expect(provider.isNightMode, isTrue, reason: '正文夜间开关不受主题切换影响');
@@ -150,7 +172,7 @@ void main() {
 
   test('预载快照让构造器立即持有持久化外观，首帧不再按默认渲染', () async {
     SharedPreferences.setMockInitialValues({
-      'app_visual_profile': 'liquid',
+      'app_visual_profile': 'optical',
       'app_dark_mode': true,
     });
     await ReadConfigProvider.preloadAppearance();
@@ -158,12 +180,12 @@ void main() {
     // 未等待 load()：构造器即持有持久化外观与明暗。
     final provider = ReadConfigProvider();
     addTearDown(provider.dispose);
-    expect(provider.appVisualProfile, AppVisualProfile.liquid);
+    expect(provider.appVisualProfile, AppVisualProfile.moonHiddenSea);
     expect(provider.isAppDarkMode, isTrue);
 
     // load() 之后仍以完整读取结果为准。
     await provider.load();
-    expect(provider.appVisualProfile, AppVisualProfile.liquid);
+    expect(provider.appVisualProfile, AppVisualProfile.moonHiddenSea);
     expect(provider.isAppDarkMode, isTrue);
   });
 
@@ -183,7 +205,7 @@ void main() {
     expect(withoutPreload.appVisualProfile, AppTheme.defaultProfile);
 
     await ReadConfigProvider.preloadAppearance();
-    expect(ReadConfigProvider.preloadedProfile, AppVisualProfile.liquid);
+    expect(ReadConfigProvider.preloadedProfile, AppVisualProfile.moonHiddenSea);
   });
 
   for (final legacyNight in [false, true]) {

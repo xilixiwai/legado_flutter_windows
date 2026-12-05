@@ -1,57 +1,55 @@
 import 'package:flutter/material.dart';
 
 import 'moon_theme.dart';
-import 'optical_business.dart';
 
-/// Shared visual adapters for existing discovery and detail flows.
-///
-/// Optical keeps its established V1 treatment. Moon uses the same production
-/// routes with local glass surfaces over the single app background. Every
-/// other profile receives the existing widget and color unchanged.
+/// Shared visual adapters for business pages using the single Moon theme.
 abstract final class BusinessVisual {
   static MoonThemeTokens? moon(BuildContext context) =>
       MoonThemeTokens.maybeOf(context);
 
-  static bool active(BuildContext context) =>
-      moon(context) != null || OpticalBusiness.active(context);
-
   static Color muted(BuildContext context, Color fallback) =>
-      moon(context)?.muted ?? OpticalBusiness.muted(context, fallback);
+      moon(context)?.muted ?? fallback;
 
   static Color accent(BuildContext context, Color fallback) =>
-      moon(context)?.accent ?? OpticalBusiness.accent(context, fallback);
+      moon(context)?.accent ?? fallback;
 
   static Color wash(BuildContext context, Color fallback) {
     final tokens = moon(context);
-    if (tokens == null) return OpticalBusiness.wash(context, fallback);
+    if (tokens == null) return fallback;
     return MoonSceneScope.needsTextBackingOf(context)
         ? tokens.textScrim
         : tokens.panel;
   }
 
   static Color edge(BuildContext context, Color fallback) =>
-      moon(context)?.edge ?? OpticalBusiness.edge(context, fallback);
+      moon(context)?.edge ?? fallback;
 
   static Color warning(BuildContext context, Color fallback) =>
-      moon(context) != null
-      ? Theme.of(context).colorScheme.tertiary
-      : OpticalBusiness.warning(context, fallback);
+      moon(context) == null ? fallback : Theme.of(context).colorScheme.tertiary;
 
   static Color danger(BuildContext context, Color fallback) =>
-      moon(context) == null
-      ? OpticalBusiness.danger(context, fallback)
-      : Theme.of(context).colorScheme.error;
+      moon(context) == null ? fallback : Theme.of(context).colorScheme.error;
 
   static Color dangerWash(BuildContext context, Color fallback) =>
       moon(context) == null
-      ? OpticalBusiness.dangerWash(context, fallback)
+      ? fallback
       : Theme.of(context).colorScheme.errorContainer;
+
+  static Color onAccent(BuildContext context, Color fallback) =>
+      moon(context)?.onAccent ?? fallback;
+
+  static Color? dropdownColor(BuildContext context) =>
+      moon(context)?.menuSurface;
+
+  // Moon's form fields use the Material default dropdown shape and elevation.
+  static BorderRadius? dropdownRadius(BuildContext context) => null;
+  static int dropdownElevation(BuildContext context) => 8;
 
   static Widget page({
     required Widget child,
     bool backdrop = false,
     Key? key,
-  }) => _BusinessVisualPage(backdrop: backdrop, key: key, child: child);
+  }) => child;
 
   static Widget card({
     required Widget child,
@@ -72,26 +70,6 @@ abstract final class BusinessVisual {
   }) => _BusinessVisualPanel(margin: margin, key: key, child: child);
 }
 
-class _BusinessVisualPage extends StatelessWidget {
-  const _BusinessVisualPage({
-    required this.child,
-    required this.backdrop,
-    super.key,
-  });
-
-  final Widget child;
-  final bool backdrop;
-
-  @override
-  Widget build(BuildContext context) {
-    if (BusinessVisual.moon(context) != null ||
-        OpticalBusiness.active(context)) {
-      return child;
-    }
-    return OpticalBusinessPage(backdrop: backdrop, child: child);
-  }
-}
-
 class _BusinessVisualCard extends StatelessWidget {
   const _BusinessVisualCard({
     required this.child,
@@ -108,11 +86,7 @@ class _BusinessVisualCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = BusinessVisual.moon(context);
     if (tokens == null) {
-      return OpticalBusinessCard(
-        margin: margin,
-        clipBehavior: clipBehavior,
-        child: child,
-      );
+      return Card(margin: margin, clipBehavior: clipBehavior, child: child);
     }
 
     final radius = MoonThemeTokens.panelRadius;

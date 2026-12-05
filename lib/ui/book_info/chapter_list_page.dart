@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/moon_theme.dart';
-import '../theme/optical_business.dart';
-import '../theme/app_theme.dart';
+import '../theme/business_visual.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../providers/chapter_provider.dart';
@@ -26,7 +25,7 @@ class ChapterListPage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => OpticalBusinessPage(
+  Widget build(BuildContext context) => BusinessVisual.page(
     backdrop: true,
     child: _ChapterListBody(
       book: book,
@@ -50,9 +49,6 @@ class _ChapterListBody extends StatefulWidget {
 }
 
 class _ChapterListPageState extends State<_ChapterListBody> {
-  LiquidStudyColors? get _optical =>
-      OpticalBusiness.active(context) ? LiquidStudyColors.of(context) : null;
-
   /// 章节列表项固定高度（用于滚动定位计算）
   static const double _chapterTileHeight = ListItemHeight.chapter;
 
@@ -273,7 +269,7 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                   Icon(
                     Icons.error_outline,
                     size: 64,
-                    color: OpticalBusiness.danger(context, Colors.red),
+                    color: BusinessVisual.danger(context, Colors.red),
                   ),
                   const SizedBox(height: 16),
                   Text(TextSanitizer.displayText(provider.errorMessage)),
@@ -296,9 +292,7 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                     Icons.menu_book,
                     size: 64,
                     color:
-                        MoonThemeTokens.maybeOf(context)?.muted ??
-                        _optical?.muted ??
-                        Colors.grey,
+                        MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey,
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -306,7 +300,6 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                     style: TextStyle(
                       color:
                           MoonThemeTokens.maybeOf(context)?.muted ??
-                          _optical?.muted ??
                           Colors.grey,
                     ),
                   ),
@@ -376,16 +369,10 @@ class _ChapterListPageState extends State<_ChapterListBody> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color:
-            MoonThemeTokens.maybeOf(context)?.panel ??
-            _optical?.information ??
-            Colors.grey[100],
+        color: MoonThemeTokens.maybeOf(context)?.panel ?? Colors.grey[100],
         border: Border(
           bottom: BorderSide(
-            color:
-                MoonThemeTokens.maybeOf(context)?.edge ??
-                _optical?.track ??
-                Colors.grey[300]!,
+            color: MoonThemeTokens.maybeOf(context)?.edge ?? Colors.grey[300]!,
           ),
         ),
       ),
@@ -404,10 +391,7 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                   '${provider.newChapterCount} 章未读',
                   style: TextStyle(
                     fontSize: 14,
-                    color: OpticalBusiness.warning(
-                      context,
-                      Colors.orange[700]!,
-                    ),
+                    color: BusinessVisual.warning(context, Colors.orange[700]!),
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -423,7 +407,6 @@ class _ChapterListPageState extends State<_ChapterListBody> {
                   fontSize: 12,
                   color:
                       MoonThemeTokens.maybeOf(context)?.muted ??
-                      _optical?.muted ??
                       Colors.grey[600],
                 ),
                 maxLines: 1,
@@ -446,10 +429,7 @@ class _ChapterListPageState extends State<_ChapterListBody> {
     // 卷标题：加粗，灰色背景，无缩进
     if (chapter.isVolume) {
       return Container(
-        color:
-            MoonThemeTokens.maybeOf(context)?.panel ??
-            _optical?.information ??
-            Colors.grey[100],
+        color: MoonThemeTokens.maybeOf(context)?.panel ?? Colors.grey[100],
         child: Material(
           color: Colors.transparent,
           child: ListTile(
@@ -459,10 +439,7 @@ class _ChapterListPageState extends State<_ChapterListBody> {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
-                color:
-                    MoonThemeTokens.maybeOf(context)?.ink ??
-                    _optical?.ink ??
-                    Colors.black87,
+                color: MoonThemeTokens.maybeOf(context)?.ink ?? Colors.black87,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -476,8 +453,7 @@ class _ChapterListPageState extends State<_ChapterListBody> {
     // 章标题：缩进显示
     return Container(
       color: isCurrent
-          ? (_optical?.selected ??
-                Theme.of(context).primaryColor.withValues(alpha: 0.08))
+          ? Theme.of(context).primaryColor.withValues(alpha: 0.08)
           : null,
       child: Material(
         color: Colors.transparent,
@@ -490,10 +466,8 @@ class _ChapterListPageState extends State<_ChapterListBody> {
               style: TextStyle(
                 fontSize: 12,
                 color: isCurrent
-                    ? (_optical?.accent ?? Theme.of(context).primaryColor)
-                    : (MoonThemeTokens.maybeOf(context)?.muted ??
-                          _optical?.muted ??
-                          Colors.grey),
+                    ? Theme.of(context).primaryColor
+                    : (MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey),
                 fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
               ),
               textAlign: TextAlign.center,
@@ -504,9 +478,7 @@ class _ChapterListPageState extends State<_ChapterListBody> {
             style: TextStyle(
               fontSize: 15,
               fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-              color: isCurrent
-                  ? (_optical?.accent ?? Theme.of(context).primaryColor)
-                  : null,
+              color: isCurrent ? Theme.of(context).primaryColor : null,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -549,29 +521,15 @@ class _ChapterListPageState extends State<_ChapterListBody> {
         if (chapter.isVip)
           Container(
             padding: _vipPadding,
-            decoration: _optical == null
-                ? _vipDecoration
-                : _vipDecoration.copyWith(color: _optical!.information),
-            child: Text(
-              'VIP',
-              style: _vipTextStyle.copyWith(color: _optical?.accent),
-            ),
+            decoration: _vipDecoration,
+            child: Text('VIP', style: _vipTextStyle),
           ),
         if (chapter.isPay)
           Container(
             padding: _vipPadding,
-            decoration: _optical == null
-                ? _payDecoration
-                : _payDecoration.copyWith(color: _optical!.information),
+            decoration: _payDecoration,
             margin: const EdgeInsets.only(left: 4),
-            child: Text(
-              '付费',
-              style: _payTextStyle.copyWith(
-                color: _optical == null
-                    ? null
-                    : Theme.of(context).colorScheme.error,
-              ),
-            ),
+            child: Text('付费', style: _payTextStyle),
           ),
         if (isCached == false)
           Padding(
@@ -579,16 +537,13 @@ class _ChapterListPageState extends State<_ChapterListBody> {
             child: Icon(
               Icons.cloud_outlined,
               size: 16,
-              color:
-                  MoonThemeTokens.maybeOf(context)?.muted ??
-                  _optical?.muted ??
-                  Colors.grey,
+              color: MoonThemeTokens.maybeOf(context)?.muted ?? Colors.grey,
             ),
           ),
         if (isCurrent)
           Icon(
             Icons.play_circle_filled,
-            color: _optical?.accent ?? Theme.of(context).primaryColor,
+            color: Theme.of(context).primaryColor,
             size: 20,
           ),
       ],

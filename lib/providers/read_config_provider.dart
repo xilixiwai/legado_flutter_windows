@@ -18,10 +18,7 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyAppBackground = 'app_background_preferences_v1';
   static const _keyUiAppearance = 'app_ui_appearance_v1';
 
-  // 外观快照预载。Provider 由首帧 build 创建，而 load() 是异步的：
-  // 不预载的话，持久化了非默认外观（如 Liquid）的启动和切库首帧
-  // 会先按默认外观渲染一次再跳变。快照只在 main() 里同步预读一次，
-  // 构造器取它作为初始值；load() 仍是唯一完整读取入口，二者读取同一份键。
+  // 外观快照预载：首帧与完整读取共用同一主题回退结果。
   static bool? _preloadedNightMode;
   static bool? _preloadedAppDarkMode;
   static AppVisualProfile? _preloadedProfile;
@@ -38,9 +35,7 @@ class ReadConfigProvider extends ChangeNotifier {
       _preloadedNightMode = prefs.getBool(_keyNightMode);
       _preloadedAppDarkMode =
           prefs.getBool(_keyAppDarkMode) ?? _preloadedNightMode;
-      _preloadedProfile = parseAppVisualProfile(
-        prefs.getString(_keyAppVisualProfile),
-      );
+      _preloadedProfile = await _readStoredAppVisualProfile(prefs);
       _preloadedBackgroundCatalog = await AppBackgroundCatalog.loadBundled();
       _preloadedBackground = _readAppBackground(
         prefs,
@@ -202,9 +197,7 @@ class ReadConfigProvider extends ChangeNotifier {
       _isNightMode = prefs.getBool(_keyNightMode) ?? false;
       // 旧用户保留原外壳显示；只读加载不迁移、也不覆盖已有正文偏好。
       _isAppDarkMode = prefs.getBool(_keyAppDarkMode) ?? _isNightMode;
-      _appVisualProfile = _parseAppVisualProfile(
-        prefs.getString(_keyAppVisualProfile),
-      );
+      _appVisualProfile = await _readStoredAppVisualProfile(prefs);
       _appBackgroundCatalog = await AppBackgroundCatalog.loadBundled();
       _appBackground = _readAppBackground(prefs, _appBackgroundCatalog);
       _uiAppearance = _readUiAppearance(prefs);
@@ -364,12 +357,7 @@ class ReadConfigProvider extends ChangeNotifier {
     }
   }
 
-  AppVisualProfile _parseAppVisualProfile(String? value) {
-    return parseAppVisualProfile(value);
-  }
-
-  /// 解析持久化的外观名；无法识别（含 null、空值、旧包删除的外观）一律
-  /// 回退默认方案「静水书房 B」，不抛错、不写入。
+  /// 解析持久化的外观名；已下线的旧值及未知值都静默回退到唯一主题。
   static AppVisualProfile parseAppVisualProfile(String? value) {
     for (final profile in AppVisualProfile.values) {
       if (profile.name == value) return profile;
@@ -377,77 +365,33 @@ class ReadConfigProvider extends ChangeNotifier {
     return AppTheme.defaultProfile;
   }
 
-  Future<void> setAppVisualProfile(AppVisualProfile profile) {
-    // Capture the picture the user sees when making this selection. Reader
-    // cover/opacity remain independent of application fit and dim settings.
-    final picture =
-        _appBackground.userImagePath ??
-        _appBackgroundCatalog.background(_appBackground.backgroundId).asset;
-    // Enqueue at the time of the request, including consecutive selections,
-    // so a later reader adjustment always follows the theme's initial copy.
-    return _serializeReaderWrite(() async {
-      if (_appVisualProfile == profile) return;
-      final prefs = await SharedPreferences.getInstance();
-      final updates = <String, Object>{
-        _keyAppVisualProfile: profile.name,
-        if (profile == AppVisualProfile.moonHiddenSea) ...{
-          _keyBackgroundImagePath: picture,
-          _keyBackgroundImageOpacity: 1.0,
-          _keyBackgroundColor: 0x00000000,
-          _keyUseThemeBackground: true,
-        },
-      };
-      final previous = {for (final key in updates.keys) key: prefs.get(key)};
-      final attempted = <String>[];
-      Future<void> write(String key, Object? value) async {
-        final bool saved;
-        if (value == null) {
-          saved = await prefs.remove(key);
-        } else if (value is String) {
-          saved = await prefs.setString(key, value);
-        } else if (value is double) {
-          saved = await prefs.setDouble(key, value);
-        } else if (value is bool) {
-          saved = await prefs.setBool(key, value);
-        } else {
-          saved = await prefs.setInt(key, value as int);
-        }
-        if (!saved) throw StateError('保存应用外观或阅读背景失败：$key');
-      }
-
+  static Future<AppVisualProfile> _readStoredAppVisualProfile(
+    SharedPreferences prefs,
+  ) async {
+    final stored = prefs.getString(_keyAppVisualProfile);
+    final profile = parseAppVisualProfile(stored);
+    if (stored != profile.name) {
+      // Persist the canonical id when possible; an unavailable write must not
+      // prevent startup because the in-memory fallback is already valid.
       try {
-        for (final entry in updates.entries) {
-          attempted.add(entry.key);
-          await write(entry.key, entry.value);
-        }
-      } catch (error, stack) {
-        Object? rollbackError;
-        for (final key in attempted.reversed) {
-          try {
-            await write(key, previous[key]);
-          } catch (failure) {
-            rollbackError ??= failure;
-          }
-        }
-        if (rollbackError != null) {
-          throw StateError('外观保存失败，恢复原设置也失败：$rollbackError');
-        }
-        Error.throwWithStackTrace(error, stack);
-      }
-      if (profile == AppVisualProfile.moonHiddenSea) {
-        _globalConfig = _globalConfig.copyWith(
-          backgroundImagePath: picture,
-          backgroundImageOpacity: 1,
-          backgroundColor: const Color(0x00000000),
-          useThemeBackground: true,
-        );
-      }
-      _appVisualProfile = profile;
+        await prefs.setString(_keyAppVisualProfile, profile.name);
+      } catch (_) {}
+    }
+    return profile;
+  }
+
+  Future<void> setAppVisualProfile(AppVisualProfile requestedProfile) async {
+    final profile = parseAppVisualProfile(requestedProfile.name);
+    final prefs = await SharedPreferences.getInstance();
+    final saved = await prefs.setString(_keyAppVisualProfile, profile.name);
+    if (!saved) throw StateError('保存应用主题失败');
+    if (_appVisualProfile == profile) {
       _preloadedProfile = profile;
-      _preloadedAppDarkMode = _isAppDarkMode;
-      _preloadedNightMode = _isNightMode;
-      if (!_isDisposed) notifyListeners();
-    });
+      return;
+    }
+    _appVisualProfile = profile;
+    _preloadedProfile = profile;
+    if (!_isDisposed) notifyListeners();
   }
 
   static AppBackgroundConfig _readAppBackground(

@@ -21,8 +21,6 @@ import 'package:legado_windows/providers/read_config_provider.dart';
 import 'package:legado_windows/providers/search_provider.dart';
 import 'package:legado_windows/providers/subscription_provider.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
-import 'package:legado_windows/ui/theme/moon_chrome.dart';
-import 'package:legado_windows/ui/theme/optical_chrome.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -234,27 +232,8 @@ Future<void> settleBusiness(WidgetTester tester) async {
 }
 
 Future<void> navigateBusiness(WidgetTester tester, int index) async {
-  final moon = find.byType(MoonFrame);
-  if (moon.evaluate().isNotEmpty) {
-    final labels = const ['书架', '发现', '书源', '订阅'];
-    await tester.tap(find.text(labels[index]).last);
-  } else {
-    final optical = find.byType(OpticalNavigationItem);
-    if (optical.evaluate().isNotEmpty) {
-      await tester.tap(optical.at(index));
-    } else {
-      final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-      final icon = rail.destinations[index].icon as Icon;
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(NavigationRail),
-              matching: find.byIcon(icon.icon!),
-            )
-            .first,
-      );
-    }
-  }
+  const labels = ['书架', '发现', '书源', '订阅'];
+  await tester.tap(find.text(labels[index]).last);
   await settleBusiness(tester);
   FocusManager.instance.primaryFocus?.unfocus();
   await tester.pump(const Duration(milliseconds: 200));

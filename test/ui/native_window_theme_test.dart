@@ -27,7 +27,7 @@ void main() {
       return null;
     });
     f = BusinessFixture();
-    await f.initialize(AppVisualProfile.optical, false);
+    await f.initialize(AppVisualProfile.moonHiddenSea, false);
     await f.sources.loadSources();
     await f.subscriptions.loadSources();
   });
@@ -52,7 +52,7 @@ void main() {
   );
 
   testWidgets(
-    'actual app sends native colors for startup, profile and app darkness without frame spam',
+    'actual app sends native colors for startup and app darkness without frame spam',
     (tester) async {
       Future<void> settle() async {
         for (var i = 0; i < 8; i++) {
@@ -76,18 +76,18 @@ void main() {
       expect(calls.last.arguments['caption'], isNot(initial));
       await f.config.setAppVisualProfile(AppVisualProfile.quietLibrary);
       await settle();
-      expect(calls, hasLength(3));
-      final quiet = AppTheme.dark(profile: AppVisualProfile.quietLibrary);
+      expect(calls, hasLength(2));
+      final colors = AppTheme.windowFrameColors(true);
       expect(
         calls.last.arguments['caption'],
-        quiet.scaffoldBackgroundColor.toARGB32() & 0xffffff,
+        colors.caption.toARGB32() & 0xffffff,
       );
       await tester.pumpWidget(app());
       await settle();
-      expect(calls, hasLength(3));
+      expect(calls, hasLength(2));
       await f.config.setNightMode(!f.config.isNightMode);
       await settle();
-      expect(calls, hasLength(3));
+      expect(calls, hasLength(2));
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

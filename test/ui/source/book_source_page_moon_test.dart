@@ -432,13 +432,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('other themes retain the existing management page', (
+  testWidgets('legacy profile falls back to the Moon management page', (
     tester,
   ) async {
     await pumpPage(tester, profile: AppVisualProfile.quietLibrary);
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.text('管理您的书源，添加或整理可用的阅读来源'), findsNothing);
-    expect(find.byType(ListTile), findsWidgets);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('管理您的书源，添加或整理可用的阅读来源'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

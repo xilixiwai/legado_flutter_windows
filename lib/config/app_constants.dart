@@ -135,25 +135,6 @@ class BookSourceManagerLayout {
   double get actionColumnWidth => 112;
 }
 
-/// 光汐 V1 样板与正式可选主题共享几何；不改变其他主题和阅读器令牌。
-abstract final class LiquidStudyLayout {
-  static const double outerInset = 20;
-  static const double navigationWidth = 176;
-  static const double compactNavigationWidth = 68;
-  static const double panelRadius = 24;
-  static const double cardRadius = 18;
-  static const double coverRadius = 11;
-  static const double cardInset = 7;
-  static const double cardGap = 16;
-  static const double cardAspectRatio = .61;
-  static const double informationHeight = 82;
-  static const double minCardWidth = 128;
-  static const double controlRadius = 14;
-  static const double controlHeight = 44;
-  static const double sectionControlHeight = 36;
-  static const double reviewBarHeight = 38;
-}
-
 /// Moon 阅读工具栏的紧凑贴边几何，单位为 Flutter 逻辑像素。
 /// 只控制覆盖工具栏，不参与正文视口、分页或阅读配置。
 @immutable

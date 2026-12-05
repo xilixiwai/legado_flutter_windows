@@ -466,29 +466,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('其他主题继续使用原设置布局和全部阅读入口', (tester) async {
+  testWidgets('历史主题回退当前设置且没有旧主题选择按钮', (tester) async {
     await tester.runAsync(
       () => read.setAppVisualProfile(AppVisualProfile.quietLibrary),
     );
     await mount(tester);
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.byType(MoonGlassPanel), findsNothing);
-    expect(find.text('更多阅读设置'), findsNothing);
-    expect(find.text('段落间距'), findsOneWidget);
-    expect(find.widgetWithText(SwitchListTile, '深色模式'), findsOneWidget);
+    expect(read.appVisualProfile, AppVisualProfile.moonHiddenSea);
+    expect(find.text('应用外观'), findsNothing);
+    expect(find.text('应用主题'), findsOneWidget);
+    expect(find.text('月隐山海'), findsOneWidget);
+    final themeInfo = tester.widget<ListTile>(
+      find.ancestor(of: find.text('应用主题'), matching: find.byType(ListTile)),
+    );
+    expect(themeInfo.onTap, isNull);
+    expect(themeInfo.trailing, isNull);
     final route = buildMoonPageRoute<void>(
       tester.element(find.byType(SettingsPage)),
       builder: (_) => const SettingsPage(),
     );
-    expect(route, isA<MaterialPageRoute<void>>());
-    final navigator = Navigator.of(tester.element(find.byType(SettingsPage)));
-    navigator.push(route);
-    await tester.pump();
-    expect(route.transitionDuration, greaterThan(Duration.zero));
-    expect(route.animation!.status, isNot(AnimationStatus.completed));
-    await tester.pumpAndSettle();
-    navigator.pop();
-    await tester.pumpAndSettle();
+    expect(route.transitionDuration, Duration.zero);
+    await reveal(tester, find.text('更多阅读设置'));
+    expect(find.text('更多阅读设置').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,7 @@ import 'package:legado_windows/providers/privacy_mode_provider.dart';
 import 'package:legado_windows/ui/source/book_source_page.dart';
 import 'package:legado_windows/ui/subscription/subscription_page.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/moon_chrome.dart';
 
 /// 主导航的重建开销回归。
 ///
@@ -44,9 +46,7 @@ void main() {
   }
 
   void selectPage(WidgetTester tester, int index) {
-    tester
-        .widget<NavigationRail>(find.byType(NavigationRail))
-        .onDestinationSelected!(index);
+    tester.widget<MoonFrame>(find.byType(MoonFrame)).onSelected(index);
   }
 
   testWidgets('切走再切回书源页不重建 State', (tester) async {
@@ -112,58 +112,23 @@ void main() {
     expect(pageWidget<SubscriptionPage>(), same(subscriptionBefore));
   });
 
-  testWidgets('窗口跨越导航断点后书源页重新读取主菜单按钮开关', (tester) async {
-    await pumpMainPage(tester, size: const Size(1400, 900));
-
+  testWidgets('窄窗口开关主菜单保留当前书源页State', (tester) async {
+    await pumpMainPage(tester, size: const Size(800, 600));
     selectPage(tester, 2);
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<BookSourcePage>(find.byType(BookSourcePage))
-          .showMainMenuButton,
-      isFalse,
-    );
-
-    await tester.binding.setSurfaceSize(const Size(800, 600));
-    await tester.pumpAndSettle();
-
-    expect(
-      tester
-          .widget<BookSourcePage>(find.byType(BookSourcePage))
-          .showMainMenuButton,
-      isTrue,
-      reason: '缓存页面实例不能让窄窗口丢掉标题栏里的主菜单入口',
-    );
-    expect(find.byTooltip('主菜单'), findsOneWidget);
-  });
-
-  testWidgets('抽屉里点标签页会关抽屉并切页', (tester) async {
-    await pumpMainPage(tester, size: const Size(800, 600));
-
+    final sourceState = tester.state(find.byType(BookSourcePage));
     await tester.tap(find.byTooltip('主菜单'));
     await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
-
-    await tester.tap(
-      find.descendant(of: find.byType(Drawer), matching: find.text('书源')),
-    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-
-    expect(find.byType(Drawer), findsNothing);
     expect(find.text('书源管理'), findsOneWidget);
+    expect(tester.state(find.byType(BookSourcePage)), same(sourceState));
+    expect(tester.takeException(), isNull);
   });
 
   test('同一外观的主题只构建一次', () {
     expect(AppTheme.light(), same(AppTheme.light()));
     expect(AppTheme.dark(), same(AppTheme.dark()));
-    expect(
-      AppTheme.light(profile: AppVisualProfile.precisionLibrary),
-      same(AppTheme.light(profile: AppVisualProfile.precisionLibrary)),
-    );
-    expect(
-      AppTheme.light(),
-      isNot(same(AppTheme.light(profile: AppVisualProfile.precisionLibrary))),
-    );
     expect(AppTheme.light(), isNot(same(AppTheme.dark())));
   });
 }

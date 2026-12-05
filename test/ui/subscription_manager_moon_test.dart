@@ -251,10 +251,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('其他主题保留原列表和浮动按钮', (tester) async {
+  testWidgets('历史主题回退当前订阅管理页', (tester) async {
     await pump(tester, profile: AppVisualProfile.quietLibrary);
-    expect(find.byType(MoonSubscriptionManager), findsNothing);
-    expect(find.byType(FloatingActionButton), findsNWidgets(2));
+    expect(find.byType(MoonSubscriptionManager), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.text('山海随笔'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

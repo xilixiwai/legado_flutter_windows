@@ -2,6 +2,11 @@ part of 'read_page.dart';
 
 /// Moon-only presentation; configuration, preview and saving stay in the panel.
 extension _MoonThemeSettings on _SettingsPanelState {
+  String _fileLabel(String path) {
+    final segments = Uri.file(path).pathSegments;
+    return segments.isEmpty ? '图片' : segments.last;
+  }
+
   Widget _buildMoonSettings() => LayoutBuilder(
     builder: (context, constraints) {
       final layout = ReaderThemeSettingsLayout(
@@ -203,8 +208,8 @@ extension _MoonThemeSettings on _SettingsPanelState {
                                       animation: tabs,
                                       builder: (_, _) => switch (tabs.index) {
                                         0 => _buildMoonThemeTab(layout, colors),
-                                        1 => _buildTypographyTab(),
-                                        _ => _buildBehaviorTab(context),
+                                        1 => _buildMoonTypographyTab(),
+                                        _ => _buildMoonBehaviorTab(context),
                                       },
                                     ),
                                   ),

@@ -105,14 +105,10 @@ extension _MoonAppSettings on _SettingsPageState {
                     title: '界面与外观',
                     icon: AppIcons.appearance,
                     children: [
-                      _MoonSettingsRow(
-                        label: '应用外观',
-                        value: read.appVisualProfile.displayName,
-                        thumbnail: _moonSettingsThumbnail(
-                          read,
-                          followTheme: true,
-                        ),
-                        onTap: () => _showAppAppearancePicker(this.context),
+                      ListTile(
+                        leading: const Icon(AppIcons.appearance),
+                        title: const Text('应用主题'),
+                        subtitle: const Text('月隐山海'),
                       ),
                       _MoonSettingsRow(
                         label: '应用背景',
@@ -125,7 +121,8 @@ extension _MoonAppSettings on _SettingsPageState {
                         ),
                       ),
                       _MoonSettingsRow(
-                        label: '深色模式',
+                        label: '应用外壳深色模式',
+                        value: '只改变应用外壳，不影响正文夜间模式',
                         control: _MoonSettingsSwitch(
                           value: read.isAppDarkMode,
                           onChanged: (value) => _saveAppAppearance(
@@ -510,6 +507,29 @@ class _MoonSettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = MoonAppSettingsColors.of(context);
+    final title = Text(
+      label,
+      style: TextStyle(
+        fontSize: AppSettingsLayout.labelSize,
+        color: colors.ink,
+      ),
+    );
+    final titleContent = control != null && value != null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              title,
+              const SizedBox(height: 3),
+              Text(
+                value!,
+                style: TextStyle(
+                  color: colors.secondary,
+                  fontSize: AppSettingsLayout.noteSize,
+                ),
+              ),
+            ],
+          )
+        : title;
     final action =
         control ??
         Semantics(
@@ -539,13 +559,6 @@ class _MoonSettingsRow extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final title = Text(
-            label,
-            style: TextStyle(
-              fontSize: AppSettingsLayout.labelSize,
-              color: colors.ink,
-            ),
-          );
           final stacked =
               constraints.maxWidth < 340 ||
               constraints.maxWidth < 520 &&
@@ -556,14 +569,14 @@ class _MoonSettingsRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      title,
+                      titleContent,
                       Align(alignment: Alignment.centerRight, child: action),
                     ],
                   ),
                 )
               : Row(
                   children: [
-                    Expanded(child: title),
+                    Expanded(child: titleContent),
                     const SizedBox(width: 20),
                     Flexible(child: action),
                   ],

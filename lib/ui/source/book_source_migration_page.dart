@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/optical_business.dart';
+import '../theme/business_visual.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart';
@@ -10,7 +10,8 @@ class BookSourceMigrationPage extends StatefulWidget {
   const BookSourceMigrationPage({super.key});
 
   @override
-  State<BookSourceMigrationPage> createState() => _BookSourceMigrationPageState();
+  State<BookSourceMigrationPage> createState() =>
+      _BookSourceMigrationPageState();
 }
 
 class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
@@ -183,7 +184,9 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
               child: Text(
                 _statusMessage!,
                 style: TextStyle(
-                  color: _isSuccess ? Colors.green.shade700 : Colors.red.shade700,
+                  color: _isSuccess
+                      ? Colors.green.shade700
+                      : Colors.red.shade700,
                 ),
               ),
             ),
@@ -215,7 +218,7 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
               '清理书源中的空字符串配置（header、loginUrl 等）',
               style: TextStyle(
                 fontSize: 12,
-                color: OpticalBusiness.muted(context, Colors.grey),
+                color: BusinessVisual.muted(context, Colors.grey),
               ),
             ),
             const SizedBox(height: 16),
@@ -229,7 +232,7 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
               '修复书源和书籍中的 NULL 值字段',
               style: TextStyle(
                 fontSize: 12,
-                color: OpticalBusiness.muted(context, Colors.grey),
+                color: BusinessVisual.muted(context, Colors.grey),
               ),
             ),
           ],
@@ -275,8 +278,14 @@ class _BookSourceMigrationPageState extends State<BookSourceMigrationPage> {
           children: [
             const Text('即将执行书源 URL 迁移：'),
             const SizedBox(height: 12),
-            Text('旧 URL: $oldUrl', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('新 URL: $newUrl', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              '旧 URL: $oldUrl',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(
+              '新 URL: $newUrl',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 12),
             const Text(
               '此操作将更新数据库中所有相关的记录，包括书籍、章节、搜索记录等。',

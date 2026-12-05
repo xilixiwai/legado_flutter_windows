@@ -24,6 +24,7 @@ import 'package:legado_windows/ui/bookshelf/bookshelf_page.dart';
 import 'package:legado_windows/ui/bookshelf/moon_book_card.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_chrome.dart';
+import 'package:legado_windows/ui/main_menu/moon_main_menu.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:legado_windows/ui/theme/moon_window_chrome.dart';
 import 'package:legado_windows/ui/theme/app_background.dart';
@@ -476,7 +477,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
       expect(focus.hasFocus, isTrue);
-      final appearance = find.byTooltip('切换明暗外观');
+      final appearance = find.byTooltip('切换应用深浅模式');
       Focus.of(
         tester.element(
           find.descendant(of: appearance, matching: find.byType(Icon)),
@@ -1120,7 +1121,7 @@ void main() {
       scroll.jumpTo(220);
       await tester.pump();
 
-      await config(tester).setAppVisualProfile(AppVisualProfile.quietLibrary);
+      await config(tester).setAppDarkMode(true);
       await settle(tester);
       expect(
         identical(originalState, tester.state(find.byType(BookshelfPage))),
@@ -1128,7 +1129,7 @@ void main() {
       );
       expect(shelf(tester).searchKeyword, '书籍');
       expect(scroll.offset, 220);
-      await config(tester).setAppVisualProfile(AppVisualProfile.moonHiddenSea);
+      await config(tester).setAppDarkMode(false);
       await settle(tester);
       expect(
         identical(originalState, tester.state(find.byType(BookshelfPage))),
@@ -1251,14 +1252,14 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('主菜单').first);
     await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
-    closeOverlay(tester);
+    expect(find.byType(MoonMainMenu), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'moon drawer keeps only supplementary tools at wide and compact widths',
+    'moon main menu keeps supplementary tools at wide and compact widths',
     (tester) async {
       await mount(tester);
       for (final width in [1280.0, 640.0]) {
@@ -1267,14 +1268,12 @@ void main() {
         final menu = width < 1060 ? find.byTooltip('主菜单') : find.text('主菜单');
         await tester.tap(menu.first);
         await tester.pumpAndSettle();
-        final drawer = find.byType(Drawer);
+        final drawer = find.byType(MoonMainMenu);
         Finder inside(String value) =>
             find.descendant(of: drawer, matching: find.text(value));
         expect(inside('主要'), findsNothing);
         for (final section in ['书源与规则', '阅读工具', '系统']) {
-          await tester.ensureVisible(inside(section));
-          await tester.tap(inside(section));
-          await tester.pumpAndSettle();
+          expect(inside(section), findsOneWidget);
         }
         for (final duplicate in ['书架', '发现', '书源', '订阅', '阅读统计', '设置']) {
           expect(inside(duplicate), findsNothing);

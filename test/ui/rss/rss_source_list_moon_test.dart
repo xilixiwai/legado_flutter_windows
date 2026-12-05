@@ -339,14 +339,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('深色场景使用亮前景，其他主题继续旧源列表', (tester) async {
+  testWidgets('深色场景使用亮前景，历史主题回退当前源列表', (tester) async {
     await pumpPage(tester, dark: true, lightScene: true);
     expect(tester.widget<Text>(find.text('RSS订阅')).style!.color, Colors.white);
     await pumpPage(tester, profile: AppVisualProfile.quietLibrary);
-    expect(find.byType(MoonRssSourceList), findsNothing);
-    expect(find.text('RSS 订阅'), findsOneWidget);
+    expect(find.byType(MoonRssSourceList), findsOneWidget);
+    expect(find.text('RSS订阅'), findsOneWidget);
     expect(find.text('山海随笔'), findsOneWidget);
-    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

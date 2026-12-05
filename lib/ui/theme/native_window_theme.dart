@@ -8,16 +8,9 @@ import '../../utils/logger.dart';
 import 'app_theme.dart';
 
 /// Outside AnimatedTheme: one native update per appearance change, not per
-/// animation frame or reading progress notification. Moon uses a custom caption;
-/// other profiles retain the system caption and native resize borders.
+/// animation frame or reading progress notification.
 class NativeWindowTheme extends StatefulWidget {
-  const NativeWindowTheme({
-    required this.profile,
-    required this.dark,
-    required this.child,
-    super.key,
-  });
-  final AppVisualProfile profile;
+  const NativeWindowTheme({required this.dark, required this.child, super.key});
   final bool dark;
   final Widget child;
   @override
@@ -43,10 +36,7 @@ class _NativeWindowThemeState extends State<NativeWindowTheme>
   @override
   void didUpdateWidget(covariant NativeWindowTheme oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.profile != widget.profile || oldWidget.dark != widget.dark) {
-      unawaited(_sync());
-    }
-    if (oldWidget.profile != widget.profile) _syncTitleBar();
+    if (oldWidget.dark != widget.dark) unawaited(_sync());
   }
 
   @override
@@ -69,11 +59,7 @@ class _NativeWindowThemeState extends State<NativeWindowTheme>
         // setTitleBarStyle can cause another metrics notification. A metrics-only
         // check must write only on the actual fullscreen-to-window transition.
         if (fullScreen || (onlyAfterFullScreen && !leftFullScreen)) return;
-        await windowManager.setTitleBarStyle(
-          widget.profile == AppVisualProfile.moonHiddenSea
-              ? TitleBarStyle.hidden
-              : TitleBarStyle.normal,
-        );
+        await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
       } on MissingPluginException {
         // Tests and secondary embedders have no main native window.
       } catch (error) {
@@ -93,14 +79,14 @@ class _NativeWindowThemeState extends State<NativeWindowTheme>
 
   Future<void> _sync() async {
     if (!Platform.isWindows) return;
-    final colors = AppTheme.windowFrameColors(widget.profile, widget.dark);
+    final colors = AppTheme.windowFrameColors(widget.dark);
     try {
       await _channel.invokeMethod<void>('setTheme', {
         'dark': widget.dark,
         'caption': colors.caption.toARGB32() & 0xffffff,
         'text': colors.text.toARGB32() & 0xffffff,
         'border': colors.border.toARGB32() & 0xffffff,
-        'rounded': widget.profile == AppVisualProfile.moonHiddenSea,
+        'rounded': true,
       });
     } on MissingPluginException {
       // Widget tests and secondary embedders have no main native window.

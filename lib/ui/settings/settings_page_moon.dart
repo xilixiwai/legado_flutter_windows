@@ -133,6 +133,18 @@ extension _MoonAppSettings on _SettingsPageState {
                           ),
                         ),
                       ),
+                      const Divider(height: 1),
+                      _MoonTransparencySettings(
+                        value: read.uiAppearance,
+                        onChanged:
+                            ({double? panelOpacity, bool reset = false}) =>
+                                _saveAppAppearance(
+                                  () => read.setUiAppearance(
+                                    panelOpacity: panelOpacity,
+                                    reset: reset,
+                                  ),
+                                ),
+                      ),
                     ],
                   ),
                   _MoonSettingsSection(
@@ -557,6 +569,184 @@ class _MoonSettingsRow extends StatelessWidget {
                   ],
                 );
         },
+      ),
+    );
+  }
+}
+
+class _MoonTransparencySettings extends StatefulWidget {
+  const _MoonTransparencySettings({
+    required this.value,
+    required this.onChanged,
+  });
+  final UiAppearance value;
+  final void Function({double? panelOpacity, bool reset}) onChanged;
+
+  @override
+  State<_MoonTransparencySettings> createState() =>
+      _MoonTransparencySettingsState();
+}
+
+class _MoonTransparencySettingsState extends State<_MoonTransparencySettings> {
+  late double _previewOpacity = widget.value.panelOpacity;
+
+  @override
+  void didUpdateWidget(_MoonTransparencySettings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A queued preference write must not roll the local drag preview backwards.
+    if (_previewOpacity == oldWidget.value.panelOpacity) {
+      _previewOpacity = widget.value.panelOpacity;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MoonAppSettingsColors.of(context);
+    Widget slider(
+      String label,
+      String key,
+      double current,
+      double min,
+      double max,
+      int divisions,
+      ValueChanged<double> change,
+    ) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 12,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: colors.ink,
+                fontSize: AppSettingsLayout.labelSize,
+              ),
+            ),
+            Text(
+              '${(current * 100).round()}%',
+              style: TextStyle(color: colors.secondary),
+            ),
+          ],
+        ),
+        Slider(
+          key: ValueKey(key),
+          value: current.clamp(min, max),
+          min: min,
+          max: max,
+          divisions: divisions,
+          label: '${(current * 100).round()}%',
+          semanticFormatterCallback: (value) =>
+              '$label ${(value * 100).round()}%',
+          onChanged: change,
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 12, 0, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MoonGlassTransparencyPreview(panelOpacity: _previewOpacity),
+          const SizedBox(height: 12),
+          slider(
+            'UI 玻璃面板透明度',
+            'ui-glass-transparency-slider',
+            1 - _previewOpacity,
+            1 - UiAppearance.maxPanelOpacity,
+            1 - UiAppearance.minPanelOpacity,
+            28,
+            (value) {
+              setState(() => _previewOpacity = 1 - value);
+              widget.onChanged(panelOpacity: _previewOpacity);
+            },
+          ),
+          Text(
+            '仅调节菜单、目录、工具栏和弹窗的玻璃通透度。正文背景请在阅读设置中调整。',
+            softWrap: true,
+            style: TextStyle(
+              color: colors.secondary,
+              fontSize: AppSettingsLayout.noteSize,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const ValueKey('restore-ui-transparency'),
+              onPressed: () {
+                setState(
+                  () => _previewOpacity = UiAppearance.defaultPanelOpacity,
+                );
+                widget.onChanged(reset: true);
+              },
+              child: const Text('恢复默认'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoonGlassTransparencyPreview extends StatelessWidget {
+  const _MoonGlassTransparencyPreview({required this.panelOpacity});
+  final double panelOpacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final read = context.read<ReadConfigProvider>();
+    final colors = MoonReaderSettingsColors(
+      lightScene: MoonSceneScope.needsTextBackingOf(context),
+      panelOpacity: panelOpacity,
+    );
+    return Semantics(
+      label: '玻璃面板实时预览',
+      child: ClipRRect(
+        key: const ValueKey('ui-glass-transparency-preview'),
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AppBackgroundImage(
+                config: read.appBackground,
+                catalog: read.appBackgroundCatalog,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: MoonGlassPanel(
+                radius: 12,
+                shadow: false,
+                frosted: true,
+                gradient: LinearGradient(colors: colors.surface),
+                borderColor: colors.edge,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Icon(AppIcons.appearance, color: colors.ink, size: 24),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '玻璃面板实时预览\n清晰文字 · 菜单与工具栏',
+                        style: TextStyle(
+                          color: colors.ink,
+                          fontSize: 14,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

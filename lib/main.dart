@@ -559,6 +559,7 @@ class _LegadoAppState extends State<LegadoApp> {
                   ? ThemeMode.dark
                   : ThemeMode.light,
               builder: (context, child) => MoonSceneScope(
+                panelOpacity: configProvider.uiAppearance.panelOpacity,
                 needsTextBacking:
                     configProvider.appBackground.userImagePath != null ||
                     configProvider.appBackground.dim < 0,

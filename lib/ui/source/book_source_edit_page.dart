@@ -667,7 +667,7 @@ class _BookSourceEditPageState extends State<BookSourceEditPage>
           '书源类型',
           DropdownButtonFormField<int>(
             initialValue: _bookSourceType,
-            dropdownColor: MoonReaderSettingsColors.menuSurface,
+            dropdownColor: MoonThemeTokens.of(context).menuSurface,
             borderRadius: BorderRadius.circular(12),
             elevation: 0,
             decoration: const InputDecoration(border: OutlineInputBorder()),

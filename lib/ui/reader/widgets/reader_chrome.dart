@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import '../../theme/moon_theme.dart';
 
@@ -5,7 +7,7 @@ import '../../../config/app_constants.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 
-/// 按已确认 HTML 绘制的覆盖控件，只接收既有业务回调。
+/// 阅读页覆盖控件，只接收既有业务回调，不参与正文排版。
 ReaderChromeLayout readerChromeLayout(BuildContext context) {
   final media = MediaQuery.of(context);
   // 大字号提前切换到较紧凑布局，不压缩用户的文字缩放。
@@ -13,23 +15,37 @@ ReaderChromeLayout readerChromeLayout(BuildContext context) {
 }
 
 class _ChromeSurface extends StatelessWidget {
-  const _ChromeSurface({required this.child, required this.surfaceKey});
+  const _ChromeSurface({
+    required this.child,
+    required this.surfaceKey,
+    this.top = false,
+  });
   final Widget child;
   final Key surfaceKey;
+  final bool top;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    key: surfaceKey,
-    decoration: BoxDecoration(
-      gradient: MoonReaderSettingsColors.of(context).gradient,
-      borderRadius: BorderRadius.circular(ReaderChromeLayout.panelRadius),
-      border: Border.all(color: ReaderChromeColors.edge),
-    ),
-    child: Material(
-      type: MaterialType.transparency,
-      borderRadius: BorderRadius.circular(ReaderChromeLayout.panelRadius),
-      clipBehavior: Clip.antiAlias,
-      child: child,
+  Widget build(BuildContext context) => ClipRect(
+    child: BackdropFilter(
+      filter: ImageFilter.blur(
+        sigmaX: MoonReaderToolbarColors.blurSigma,
+        sigmaY: MoonReaderToolbarColors.blurSigma,
+      ),
+      child: DecoratedBox(
+        key: surfaceKey,
+        decoration: BoxDecoration(
+          gradient: MoonReaderToolbarColors.gradient(context),
+          border: Border(
+            top: top
+                ? BorderSide.none
+                : const BorderSide(color: ReaderChromeColors.edge),
+            bottom: top
+                ? const BorderSide(color: ReaderChromeColors.edge)
+                : BorderSide.none,
+          ),
+        ),
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
     ),
   );
 }
@@ -137,8 +153,7 @@ class _ChromeButton extends StatelessWidget {
               children: [
                 if (icon != null && !trailingIcon)
                   Icon(icon, size: layout.iconSize),
-                if (icon != null && showLabel)
-                  SizedBox(width: layout.compact ? 8 : 12),
+                if (icon != null && showLabel) const SizedBox(width: 8),
                 if (showLabel) Text(label, maxLines: 1),
                 if (icon != null && trailingIcon)
                   Icon(icon, size: layout.iconSize),
@@ -149,7 +164,7 @@ class _ChromeButton extends StatelessWidget {
   }
 }
 
-Widget _separator({double height = 34}) => SizedBox(
+Widget _separator({double height = 24}) => SizedBox(
   width: 1,
   height: height,
   child: const ColoredBox(color: ReaderChromeColors.edge),
@@ -210,49 +225,17 @@ class ReaderTopToolbar extends StatelessWidget {
       height: layout.topHeight,
       child: _ChromeSurface(
         surfaceKey: const ValueKey('reader-top-toolbar-surface'),
+        top: true,
         child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: layout.narrow ? 12 : (layout.compact ? 16 : 24),
-          ),
+          padding: EdgeInsets.symmetric(horizontal: layout.narrow ? 8 : 12),
           child: Row(
             spacing: layout.gap,
             children: [
               _ChromeButton(
                 label: '返回书架',
+                icon: AppIcons.read,
                 onPressed: onBack,
-                padding: const EdgeInsets.only(right: 14),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: layout.bookSize,
-                      height: layout.bookSize,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            ReaderChromeColors.bookTop,
-                            ReaderChromeColors.bookBottom,
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          ReaderChromeLayout.buttonRadius,
-                        ),
-                        border: Border.all(color: ReaderChromeColors.edge),
-                      ),
-                      child: Icon(
-                        AppIcons.read,
-                        color: MoonReaderSettingsColors.of(context).ink,
-                        size: layout.compact ? 30 : 36,
-                      ),
-                    ),
-                    if (!layout.narrow) ...[
-                      const SizedBox(width: 12),
-                      const Text('返回书架'),
-                    ],
-                  ],
-                ),
+                showLabel: !layout.narrow,
               ),
               if (!layout.wrapActions) _separator(),
               Expanded(
@@ -375,9 +358,9 @@ class ReaderBottomToolbar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  width: layout.narrow ? 46 : (layout.compact ? 54 : 66),
-                  height: layout.narrow ? 28 : (layout.compact ? 32 : 36),
-                  padding: EdgeInsets.all(layout.narrow ? 3 : 4),
+                  width: layout.compact ? 40 : 44,
+                  height: 24,
+                  padding: const EdgeInsets.all(3),
                   alignment: controlBarVisible
                       ? Alignment.centerRight
                       : Alignment.centerLeft,
@@ -391,15 +374,15 @@ class ReaderBottomToolbar extends StatelessWidget {
                     border: Border.all(color: ReaderChromeColors.edge),
                   ),
                   child: Container(
-                    width: layout.narrow ? 20 : (layout.compact ? 22 : 26),
-                    height: layout.narrow ? 20 : (layout.compact ? 22 : 26),
+                    width: 18,
+                    height: 18,
                     decoration: BoxDecoration(
-                      color: MoonReaderSettingsColors.of(context).ink,
+                      color: ReaderChromeColors.ink,
                       shape: BoxShape.circle,
                     ),
                   ),
                 ),
-                SizedBox(width: layout.compact ? 8 : 12),
+                const SizedBox(width: 8),
                 const Text('控制条'),
               ],
             ),
@@ -418,16 +401,16 @@ class ReaderBottomToolbar extends StatelessWidget {
         surfaceKey: const ValueKey('reader-bottom-toolbar-surface'),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            layout.compact ? 20 : 24,
+            layout.compact ? 12 : 16,
             layout.bottomPadding,
-            layout.compact ? 20 : 24,
-            layout.compact ? 14 : 16,
+            layout.compact ? 12 : 16,
+            layout.bottomPadding,
           ),
           child: Column(
             spacing: layout.rowGap,
             children: [
               SizedBox(
-                height: 40,
+                height: layout.compact ? 28 : 32,
                 child: Row(
                   children: [
                     SizedBox(
@@ -448,16 +431,20 @@ class ReaderBottomToolbar extends StatelessWidget {
                     Expanded(
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
-                          trackHeight: 8,
+                          trackHeight: 4,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           thumbShape: const _ReaderThumb(),
                           overlayShape: SliderComponentShape.noOverlay,
                         ),
                         child: Slider(
                           value: totalPages == 0 ? 0 : safePage / totalPages,
-                          activeColor: ReaderChromeColors.progress,
-                          inactiveColor: ReaderChromeColors.track,
-                          thumbColor: MoonReaderSettingsColors.of(context).ink,
+                          activeColor: MoonReaderSettingsColors.of(
+                            context,
+                          ).progress,
+                          inactiveColor: MoonReaderSettingsColors.of(
+                            context,
+                          ).track,
+                          thumbColor: ReaderChromeColors.ink,
                           onChanged: totalPages == 0 ? null : onProgress,
                           semanticFormatterCallback: (_) =>
                               '$safePage / $totalPages',
@@ -487,7 +474,7 @@ class ReaderBottomToolbar extends StatelessWidget {
                     width: layout.wrapActions ? 110 : layout.chapterButtonWidth,
                     child: _ChromeButton(
                       label: '上一章',
-                      height: layout.compact ? 48 : 54,
+                      height: layout.buttonHeight,
                       icon: AppIcons.readerPrevious,
                       pill: true,
                       onPressed: totalPages == 0 ? null : onPrevious,
@@ -513,7 +500,7 @@ class ReaderBottomToolbar extends StatelessWidget {
                     width: layout.wrapActions ? 110 : layout.chapterButtonWidth,
                     child: _ChromeButton(
                       label: '下一章',
-                      height: layout.compact ? 48 : 54,
+                      height: layout.buttonHeight,
                       icon: AppIcons.forward,
                       trailingIcon: true,
                       pill: true,
@@ -523,7 +510,7 @@ class ReaderBottomToolbar extends StatelessWidget {
                 ],
               ),
               Container(
-                padding: EdgeInsets.only(top: layout.compact ? 10 : 12),
+                padding: const EdgeInsets.only(top: 8),
                 decoration: const BoxDecoration(
                   border: Border(
                     top: BorderSide(color: ReaderChromeColors.pillEdge),
@@ -567,7 +554,7 @@ class ReaderBottomToolbar extends StatelessWidget {
 class _ReaderThumb extends SliderComponentShape {
   const _ReaderThumb();
   @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(28, 28);
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(20, 20);
   @override
   void paint(
     PaintingContext context,
@@ -585,12 +572,12 @@ class _ReaderThumb extends SliderComponentShape {
   }) {
     context.canvas.drawCircle(
       center,
-      14,
+      10,
       Paint()..color = ReaderChromeColors.thumbRing,
     );
     context.canvas.drawCircle(
       center,
-      7,
+      5,
       Paint()..color = ReaderChromeColors.ink,
     );
   }
@@ -607,11 +594,9 @@ class ReaderSideEntry extends StatelessWidget {
       height: layout.sideHeight,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: MoonReaderSettingsColors.of(context).gradient,
-          border: Border.all(color: ReaderChromeColors.edge),
-          borderRadius: const BorderRadius.horizontal(
-            left: Radius.circular(10),
-            right: Radius.circular(18),
+          gradient: MoonReaderToolbarColors.gradient(context),
+          border: const Border(
+            right: BorderSide(color: ReaderChromeColors.edge),
           ),
         ),
         child: Material(
@@ -620,6 +605,8 @@ class ReaderSideEntry extends StatelessWidget {
             label: '打开目录',
             icon: AppIcons.chapters,
             showLabel: false,
+            padding: EdgeInsets.zero,
+            height: layout.sideHeight,
             onPressed: onPressed,
           ),
         ),
@@ -661,7 +648,7 @@ Future<void> showReaderOverflowMenu(
       0,
     ),
     constraints: BoxConstraints.tightFor(width: width),
-    color: ReaderChromeColors.menu,
+    color: MoonThemeTokens.of(context).menuSurface,
     surfaceTintColor: Colors.transparent,
     shadowColor: Colors.transparent,
     elevation: 0,

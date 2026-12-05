@@ -20,7 +20,7 @@ abstract final class SubscriptionDialogStyle {
       ? MoonSubscriptionColors.of(context).idle
       : OpticalBusiness.wash(context, fallback);
   static Color? dropdownColor(BuildContext context) => _moon(context)
-      ? MoonReaderSettingsColors.menuSurface
+      ? MoonThemeTokens.of(context).menuSurface
       : OpticalBusiness.dropdownColor(context);
   static BorderRadius? dropdownRadius(BuildContext context) => _moon(context)
       ? BorderRadius.circular(12)

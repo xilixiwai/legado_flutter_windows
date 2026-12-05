@@ -5,7 +5,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
   Widget _buildMoonSettings() => LayoutBuilder(
     builder: (context, constraints) {
       final layout = ReaderThemeSettingsLayout(
-        MediaQuery.sizeOf(context).width,
+        constraints.maxWidth.clamp(0, ReaderThemeSettingsLayout.maxWidth),
       );
       final colors = MoonReaderSettingsColors.of(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -23,9 +23,16 @@ extension _MoonThemeSettings on _SettingsPanelState {
             alignment: Alignment.bottomCenter,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: (constraints.maxHeight - layout.heightReserve).clamp(
-                  100,
-                  double.infinity,
+                maxWidth: (constraints.maxWidth * .82).clamp(
+                  0,
+                  ReaderThemeSettingsLayout.maxWidth,
+                ),
+                maxHeight: math.min(
+                  constraints.maxHeight * .72,
+                  (constraints.maxHeight - layout.heightReserve).clamp(
+                    100,
+                    ReaderThemeSettingsLayout.maxHeight,
+                  ),
                 ),
               ),
               child: _MoonSettingsGeometry(
@@ -72,23 +79,15 @@ extension _MoonThemeSettings on _SettingsPanelState {
                                     child: Padding(
                                       padding: layout.narrow
                                           ? const EdgeInsets.fromLTRB(
-                                              18,
-                                              10,
+                                              14,
+                                              2,
                                               12,
-                                              4,
+                                              2,
                                             )
-                                          : EdgeInsets.fromLTRB(
-                                              layout.compact ? 22 : 28,
-                                              12,
-                                              22,
-                                              6,
-                                            ),
+                                          : EdgeInsets.fromLTRB(16, 6, 12, 4),
                                       child: Row(
                                         children: [
-                                          Icon(
-                                            AppIcons.readingTools,
-                                            size: layout.narrow ? 26 : 30,
-                                          ),
+                                          Icon(AppIcons.readingTools, size: 24),
                                           SizedBox(
                                             width: layout.narrow ? 10 : 14,
                                           ),
@@ -162,7 +161,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
                                         fontWeight: FontWeight.w400,
                                       ),
                                       labelPadding: EdgeInsets.symmetric(
-                                        horizontal: layout.narrow ? 10 : 20,
+                                        horizontal: layout.narrow ? 10 : 16,
                                       ),
                                       tabs: [
                                         for (final item in [
@@ -178,18 +177,13 @@ extension _MoonThemeSettings on _SettingsPanelState {
                                                     : (layout.compact
                                                           ? 100
                                                           : 120),
-                                                minHeight: 56,
+                                                minHeight: 44,
                                               ),
                                               child: Row(
                                                 mainAxisAlignment:
                                                     MainAxisAlignment.center,
                                                 children: [
-                                                  Icon(
-                                                    item.$1,
-                                                    size: layout.narrow
-                                                        ? 22
-                                                        : 25,
-                                                  ),
+                                                  Icon(item.$1, size: 21),
                                                   SizedBox(
                                                     width: layout.narrow
                                                         ? 7
@@ -236,10 +230,10 @@ extension _MoonThemeSettings on _SettingsPanelState {
     IconData icon,
     ReaderThemeSettingsLayout layout,
   ) => Padding(
-    padding: EdgeInsets.only(bottom: layout.compact ? 12 : 14),
+    padding: const EdgeInsets.only(bottom: 6),
     child: Row(
       children: [
-        Icon(icon, size: 25),
+        Icon(icon, size: 22),
         const SizedBox(width: 10),
         Text(
           title,
@@ -957,7 +951,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
           isExpanded: true,
           isDense: true,
           iconEnabledColor: colors.ink,
-          dropdownColor: MoonReaderSettingsColors.menuSurface,
+          dropdownColor: MoonThemeTokens.of(context).menuSurface,
           borderRadius: BorderRadius.circular(11),
           style: TextStyle(
             color: colors.ink,
@@ -1038,14 +1032,28 @@ extension _MoonThemeSettings on _SettingsPanelState {
     MoonReaderSettingsColors colors,
   ) {
     final provider = context.watch<ReadConfigProvider>();
-    final imagePaths = <String>{
+    final sceneImage =
+        provider.appBackground.userImagePath ??
+        provider.appBackgroundCatalog
+            .background(provider.appBackground.backgroundId)
+            .asset;
+    final preview = moonReaderDisplayConfig(
+      _buildConfig(),
+      sceneImage: sceneImage,
+      lightScene: MoonSceneScope.needsTextBackingOf(context),
+    );
+    final imageCandidates = <String>{
       if (_backgroundImagePath case final String path
           when path.trim().isNotEmpty)
         path,
       ...provider.backgroundImagePresets,
     }.toList();
+    if (!listEquals(_moonImageCandidates, imageCandidates)) {
+      _moonImageCandidates = imageCandidates;
+      _moonImagesFuture = _availableMoonImages(imageCandidates);
+    }
     final presets = _MoonSettingsStrip(
-      gap: 24,
+      gap: 8,
       children: [
         for (final preset in ReadThemePreset.presets)
           _MoonChoiceData(
@@ -1060,7 +1068,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
             fill: preset.backgroundColor,
             onTap: () => _applyThemePreset(preset),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 36, 14),
+              padding: const EdgeInsets.fromLTRB(10, 6, 24, 6),
               child: Row(
                 children: [
                   Expanded(
@@ -1068,7 +1076,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
                       '阅读主题',
                       style: TextStyle(
                         color: preset.textColor,
-                        fontSize: 26,
+                        fontSize: 18,
                         fontFamily: 'KaiTi',
                         height: 1.3,
                       ),
@@ -1141,7 +1149,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
                           ? const Icon(AppIcons.readerNoBackground, size: 24)
                           : null,
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 4),
                     Text(
                       entry.value,
                       style: TextStyle(
@@ -1157,75 +1165,86 @@ extension _MoonThemeSettings on _SettingsPanelState {
         ),
       ],
     );
-    final images = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _moonSectionTitle('背景图片', AppIcons.imageBook, layout),
-        _MoonSettingsStrip(
-          gap: 18,
+    final images = FutureBuilder<List<String>>(
+      future: _moonImagesFuture,
+      builder: (context, snapshot) {
+        final imagePaths = snapshot.data ?? const <String>[];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _moonImageChoice(
-              '无图',
-              null,
-              () {
-                _setThemeState(() => _setBackgroundImagePath(null));
-                _notifyPreview();
-              },
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(AppIcons.readerNoBackground, size: 27),
-                  SizedBox(height: 4),
-                  Text('无图', style: TextStyle(fontSize: 16)),
-                ],
-              ),
-            ),
-            for (final path in imagePaths)
-              _moonImageChoice(
-                _fileLabel(path),
-                path,
-                () async {
-                  await context
-                      .read<ReadConfigProvider>()
-                      .addBackgroundImagePreset(path);
-                  if (!mounted) return;
-                  _setThemeState(() => _setBackgroundImagePath(path));
-                  _notifyPreview();
-                },
-                child: _MoonImageSample(path: path, label: _fileLabel(path)),
-              ),
-            _MoonChoiceData(
-              key: const ValueKey('moon-reader-image-add'),
-              label: '添加背景图片',
-              dashed: true,
-              selected: false,
-              width: ReaderThemeSettingsLayout.imageWidth,
-              minHeight: ReaderThemeSettingsLayout.imageHeight,
-              radius: ReaderThemeSettingsLayout.imageRadius,
-              onTap: _pickBackgroundImage,
-              child: const Padding(
-                padding: EdgeInsets.all(8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(AppIcons.add, size: 30),
-                    SizedBox(height: 4),
-                    Text('添加', style: TextStyle(fontSize: 16)),
-                  ],
+            _moonSectionTitle('背景图片', AppIcons.imageBook, layout),
+            _MoonSettingsStrip(
+              gap: 8,
+              children: [
+                _moonImageChoice(
+                  '无图',
+                  null,
+                  () {
+                    _setThemeState(() => _setBackgroundImagePath(null));
+                    _notifyPreview();
+                  },
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(AppIcons.readerNoBackground, size: 27),
+                      SizedBox(height: 4),
+                      Text('无图', style: TextStyle(fontSize: 16)),
+                    ],
+                  ),
                 ),
-              ),
+                for (final path in imagePaths)
+                  _moonImageChoice(
+                    _fileLabel(path),
+                    path,
+                    () async {
+                      await context
+                          .read<ReadConfigProvider>()
+                          .addBackgroundImagePreset(path);
+                      if (!mounted) return;
+                      _setThemeState(() => _setBackgroundImagePath(path));
+                      _notifyPreview();
+                    },
+                    child: _MoonImageSample(
+                      path: path,
+                      label: _fileLabel(path),
+                    ),
+                  ),
+                _MoonChoiceData(
+                  key: const ValueKey('moon-reader-image-add'),
+                  label: '添加背景图片',
+                  dashed: true,
+                  selected: false,
+                  width: ReaderThemeSettingsLayout.imageWidth,
+                  minHeight: ReaderThemeSettingsLayout.imageHeight,
+                  radius: ReaderThemeSettingsLayout.imageRadius,
+                  onTap: _pickBackgroundImage,
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(AppIcons.add, size: 24),
+                        SizedBox(height: 3),
+                        Text('添加', style: TextStyle(fontSize: 14)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (imagePaths.isEmpty)
+              Text(
+                '可保存多个图片预设',
+                style: TextStyle(color: colors.secondary, fontSize: 14),
+              ),
           ],
-        ),
-        if (imagePaths.isEmpty)
-          Text(
-            '可保存多个图片预设',
-            style: TextStyle(color: colors.secondary, fontSize: 14),
-          ),
-      ],
+        );
+      },
     );
     return SingleChildScrollView(
       key: const ValueKey('moon-reader-theme-scroll'),
+      controller: _moonThemeScrollController,
+      primary: false,
       padding: layout.contentPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1240,7 +1259,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
             ),
             layout,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           _moonGroup(
             layout.compact
                 ? Column(
@@ -1248,7 +1267,7 @@ extension _MoonThemeSettings on _SettingsPanelState {
                     children: [
                       colorSection,
                       const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
+                        padding: EdgeInsets.symmetric(vertical: 8),
                         child: Divider(
                           height: 1,
                           color: MoonReaderSettingsColors.line,
@@ -1279,20 +1298,77 @@ extension _MoonThemeSettings on _SettingsPanelState {
                   ),
             layout,
           ),
-          if (_backgroundImagePath != null) ...[
+          const SizedBox(height: 8),
+          _moonBackgroundPreview(preview),
+          if (_backgroundImagePath != null || preview.useAppBackground) ...[
             const SizedBox(height: 8),
             _MoonOpacityRow(
               value: _backgroundImageOpacity,
-              max: _backgroundColor == Colors.transparent
-                  ? 1
-                  : ReaderDefaults.backgroundImageMaxReadableOpacity,
+              max: ReaderDefaults.backgroundImageMaxOpacity,
               layout: layout,
               onChanged: (v) {
-                _setThemeState(() => _backgroundImageOpacity = v);
+                _setThemeState(() {
+                  _useThemeBackground = false;
+                  if (preview.useAppBackground) {
+                    _backgroundColor = Colors.transparent;
+                    _backgroundImagePath = sceneImage;
+                  }
+                  _backgroundImageOpacity = v;
+                });
                 _notifyPreview();
               },
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _moonBackgroundPreview(ReadConfig display) {
+    final shared = display.useAppBackground;
+    final path = display.backgroundImagePath;
+    final provider = context.read<ReadConfigProvider>();
+    return ClipRRect(
+      key: const ValueKey('moon-reader-background-preview'),
+      borderRadius: BorderRadius.circular(10),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: shared
+                ? AppBackgroundImage(
+                    config: provider.appBackground,
+                    catalog: provider.appBackgroundCatalog,
+                    daylight: true,
+                  )
+                : ColoredBox(
+                    color: display.effectiveBackgroundColor,
+                    child: path == null
+                        ? null
+                        : Opacity(
+                            opacity: display.effectiveBackgroundImageOpacity,
+                            child: Image(
+                              image: readerBackgroundImageProvider(path),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
+                  ),
+          ),
+          if (shared)
+            Positioned.fill(child: ColoredBox(color: display.backgroundColor)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Text(
+              '${widget.config.showNightModeColors ? '夜间' : '日间'}效果预览\n月映山海，翻页之间皆是清光。',
+              style: TextStyle(
+                color: display.effectiveTextColor,
+                fontSize: 14,
+                height: 1.5,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1313,6 +1389,27 @@ extension _MoonThemeSettings on _SettingsPanelState {
     onTap: onTap,
     child: child,
   );
+
+  Future<List<String>> _availableMoonImages(List<String> paths) async {
+    final assets = paths.any(isBundledReaderBackground)
+        ? (await AssetManifest.loadFromAssetBundle(
+            rootBundle,
+          )).listAssets().toSet()
+        : const <String>{};
+    final available = <String>[];
+    for (final path in paths) {
+      if (isBundledReaderBackground(path)) {
+        if (assets.contains(path)) available.add(path);
+      } else {
+        try {
+          if (await File(path).exists()) available.add(path);
+        } on FileSystemException {
+          // Hide inaccessible presets here without deleting user preferences.
+        }
+      }
+    }
+    return available;
+  }
 }
 
 class _MoonMoreSwitchRow extends StatelessWidget {
@@ -1897,7 +1994,17 @@ class _MoonSettingsChoiceState extends State<_MoonSettingsChoice> {
               onHover: (value) => setState(() => hovered = value),
               onFocusChange: (value) {
                 setState(() => focused = value);
-                if (value) Scrollable.ensureVisible(context, alignment: .5);
+                if (value) {
+                  // Keep focus visible inside this horizontal strip without
+                  // scrolling the settings page past its initial preset title.
+                  Scrollable.maybeOf(
+                    context,
+                    axis: Axis.horizontal,
+                  )?.position.ensureVisible(
+                    context.findRenderObject()!,
+                    alignment: .5,
+                  );
+                }
               },
               onTap: d.onTap,
               child: ConstrainedBox(
@@ -2012,11 +2119,11 @@ class _MoonImageSample extends StatelessWidget {
         ),
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => const Padding(
-          padding: EdgeInsets.fromLTRB(4, 25, 4, 4),
+          padding: EdgeInsets.all(4),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(AppIcons.readerImageFailure, size: 27),
+              Icon(AppIcons.readerImageFailure, size: 20),
               SizedBox(height: 4),
               Text('图片加载失败', style: TextStyle(fontSize: 12, height: 1.2)),
             ],
@@ -2220,7 +2327,7 @@ class _MoonOpacityRowState extends State<_MoonOpacityRow> {
                 : 166,
           ),
           child: Text(
-            widget.max == 1 ? '无背景色：25%–100%' : '有背景色：25%–72%',
+            '25%–100% · 数值越大，越接近原图；上方预览与正文同步。',
             style: TextStyle(fontSize: 12, color: colors.secondary),
           ),
         ),

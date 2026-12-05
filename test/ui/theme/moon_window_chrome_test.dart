@@ -5,6 +5,10 @@ import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_window_chrome.dart';
 import 'package:legado_windows/ui/theme/native_window_theme.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:legado_windows/ui/theme/moon_reader_window_scope.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
+import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
+import 'package:legado_windows/config/ui_appearance.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +40,146 @@ void main() {
     });
   });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test('透明度边界保持菜单白字与默认日间纸面黑字可读', () {
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return x > y ? (x + .05) / (y + .05) : (y + .05) / (x + .05);
+    }
+
+    for (final opacity in [
+      UiAppearance.minPanelOpacity,
+      UiAppearance.defaultPanelOpacity,
+      UiAppearance.maxPanelOpacity,
+    ]) {
+      final tokens = MoonThemeTokens(dark: false, panelOpacity: opacity);
+      for (final color in [
+        tokens.menuSurface,
+        tokens.menuMaterial(MoonReaderSettingsColors.menuBottom),
+      ]) {
+        expect(
+          contrast(Colors.white, Color.alphaBlend(color, Colors.white)),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    }
+    const config = ReadConfig(
+      backgroundColor: Colors.transparent,
+      backgroundImagePath: 'asset:moon.png',
+      useThemeBackground: true,
+    );
+    for (final clarity in [.25, 1.0]) {
+      final display = moonReaderDisplayConfig(
+        config.copyWith(backgroundImageOpacity: clarity),
+      );
+      final paper = Color.alphaBlend(
+        Colors.black.withValues(alpha: display.backgroundImageOpacity),
+        display.backgroundColor,
+      );
+      expect(
+        contrast(display.effectiveTextColor, paper),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
+
+  test('默认日间使用洁净纸面，夜间透共享场景，主动选图保留', () {
+    const source = ReadConfig(
+      backgroundImagePath:
+          'assets/themes/moon_hidden_sea/backgrounds/moon_lake.png',
+      backgroundColor: Colors.transparent,
+    );
+    final display = moonReaderDisplayConfig(source);
+    expect(display.backgroundColor, const Color(0xFFF7FAFC));
+    expect(display.backgroundImageOpacity, 0);
+    expect(display.backgroundImagePath, isNull);
+    final darkest = Color.alphaBlend(
+      Colors.black.withValues(alpha: display.backgroundImageOpacity),
+      display.backgroundColor,
+    );
+    expect(darkest.computeLuminance(), greaterThan(.5));
+    expect(source.backgroundColor, Colors.transparent);
+    final night = source.copyWith(showNightModeColors: true);
+    final nightDisplay = moonReaderDisplayConfig(night);
+    expect(nightDisplay.useAppBackground, isTrue);
+    expect(nightDisplay.showNightModeColors, isFalse);
+    expect(nightDisplay.backgroundColor.a, closeTo(.1008, .005));
+    expect(nightDisplay.effectiveTextColor, night.effectiveTextColor);
+    final selected = source.copyWith(
+      useThemeBackground: false,
+      backgroundImageOpacity: .6,
+    );
+    final selectedDisplay = moonReaderDisplayConfig(selected);
+    expect(selectedDisplay.useAppBackground, isTrue);
+    expect(selectedDisplay.backgroundImagePath, isNull);
+    expect(selectedDisplay.backgroundColor.a, closeTo(.064, .001));
+    for (final origin in <bool?>[null, false, true]) {
+      final legacy = source.copyWith(
+        useThemeBackground: origin,
+        backgroundImageOpacity: .25,
+        showNightModeColors: true,
+      );
+      final clearNight = moonReaderDisplayConfig(legacy);
+      expect(legacy.effectiveBackgroundImageOpacity, .25);
+      expect(clearNight.useAppBackground, isTrue);
+      expect(clearNight.backgroundImagePath, isNull);
+      expect(clearNight.backgroundColor.a, closeTo(.18, .005));
+      expect(clearNight.backgroundColor.computeLuminance(), 0);
+      expect(clearNight.effectiveTextColor, legacy.effectiveTextColor);
+    }
+    final custom = source.copyWith(backgroundColor: Colors.amber);
+    expect(moonReaderDisplayConfig(custom), same(custom));
+    final customNight = source.copyWith(
+      backgroundImagePath: 'D:/books/custom.png',
+      backgroundImageOpacity: .25,
+      showNightModeColors: true,
+      useThemeBackground: false,
+    );
+    final customNightDisplay = moonReaderDisplayConfig(customNight);
+    expect(customNightDisplay.effectiveBackgroundImageOpacity, .25);
+    expect(
+      customNightDisplay.effectiveTextColor,
+      customNight.effectiveTextColor,
+    );
+  });
+
+  testWidgets('阅读标题栏透明且文本无装饰，返回恢复玻璃并保留正文State', (tester) async {
+    final showReader = ValueNotifier(true);
+    addTearDown(showReader.dispose);
+    final pageKey = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+        builder: (_, child) => MoonWindowChrome(enabled: true, child: child!),
+        home: ValueListenableBuilder(
+          valueListenable: showReader,
+          builder: (_, reader, _) => MoonReaderWindowBinding(
+            style: reader ? (ink: Colors.black, rawScene: true) : null,
+            child: TextField(key: pageKey),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const ValueKey('moon-window-caption'))).height,
+      52,
+    );
+    final surface = tester.widget<Material>(
+      find.byKey(const ValueKey('moon-reader-caption-surface')),
+    );
+    expect(surface.type, MaterialType.transparency);
+    final title = tester.widget<Text>(find.text('Legado 阅读'));
+    expect(title.style!.inherit, isFalse);
+    expect(title.style!.decoration, TextDecoration.none);
+    expect(find.byType(MoonGlassPanel), findsNothing);
+    final state = tester.state(find.byKey(pageKey));
+    showReader.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byType(MoonGlassPanel), findsOneWidget);
+    expect(tester.state(find.byKey(pageKey)), same(state));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   Future<void> event(WidgetTester tester, String name) async {
     expect(manager.hasListeners, isTrue);

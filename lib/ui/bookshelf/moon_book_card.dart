@@ -56,7 +56,7 @@ class _MoonBookCardState extends State<MoonBookCard> {
             shadow: false,
             fill: widget.selected
                 ? c.glassSelected
-                : c.panel.withValues(alpha: .12),
+                : c.material(const Color(0x1F5B7CB1)),
             child: InkWell(
               onTap: widget.onTap,
               onLongPress: widget.onLongPress,

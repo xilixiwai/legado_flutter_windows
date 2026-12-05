@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_constants.dart';
+import '../config/ui_appearance.dart';
 import '../ui/reader/page_entities/read_config.dart';
 import '../ui/reader/page_entities/page_flip_style.dart';
 import '../ui/theme/app_theme.dart';
@@ -15,6 +16,7 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyAppDarkMode = 'app_dark_mode';
   static const _keyAppVisualProfile = 'app_visual_profile';
   static const _keyAppBackground = 'app_background_preferences_v1';
+  static const _keyUiAppearance = 'app_ui_appearance_v1';
 
   // 外观快照预载。Provider 由首帧 build 创建，而 load() 是异步的：
   // 不预载的话，持久化了非默认外观（如 Liquid）的启动和切库首帧
@@ -24,6 +26,7 @@ class ReadConfigProvider extends ChangeNotifier {
   static bool? _preloadedAppDarkMode;
   static AppVisualProfile? _preloadedProfile;
   static AppBackgroundConfig? _preloadedBackground;
+  static UiAppearance _preloadedUiAppearance = const UiAppearance();
   static AppBackgroundCatalog _preloadedBackgroundCatalog =
       AppBackgroundCatalog.fallback;
 
@@ -31,6 +34,7 @@ class ReadConfigProvider extends ChangeNotifier {
   static Future<void> preloadAppearance() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      _preloadedUiAppearance = _readUiAppearance(prefs);
       _preloadedNightMode = prefs.getBool(_keyNightMode);
       _preloadedAppDarkMode =
           prefs.getBool(_keyAppDarkMode) ?? _preloadedNightMode;
@@ -50,6 +54,7 @@ class ReadConfigProvider extends ChangeNotifier {
   /// 已预载的外观快照；仅供无 Provider 作用域的等待页复用，null 表示未预载。
   static AppVisualProfile? get preloadedProfile => _preloadedProfile;
   static bool? get preloadedIsAppDarkMode => _preloadedAppDarkMode;
+  static UiAppearance get preloadedUiAppearance => _preloadedUiAppearance;
 
   /// 清空预载快照，仅供测试隔离使用。
   static void clearAppearancePreload() {
@@ -57,6 +62,7 @@ class ReadConfigProvider extends ChangeNotifier {
     _preloadedAppDarkMode = null;
     _preloadedProfile = null;
     _preloadedBackground = null;
+    _preloadedUiAppearance = const UiAppearance();
     _preloadedBackgroundCatalog = AppBackgroundCatalog.fallback;
   }
 
@@ -74,6 +80,7 @@ class ReadConfigProvider extends ChangeNotifier {
   static const _keyPaddingV = 'config_padding_v';
   static const _keyBackgroundImagePath = 'config_bg_image_path';
   static const _keyBackgroundImageOpacity = 'config_bg_image_opacity';
+  static const _keyUseThemeBackground = 'config_use_theme_background';
   static const _keyBackgroundImagePresets = 'config_bg_image_presets';
   static const _keyFlipStyle = 'config_flip_style';
   static const _keyProgressDisplay = 'config_progress_display';
@@ -94,6 +101,8 @@ class ReadConfigProvider extends ChangeNotifier {
   Future<void> _appBackgroundWrite = Future<void>.value();
   Future<void>? _appDarkWrite;
   Future<void>? _readerConfigWrite;
+  UiAppearance _uiAppearance = const UiAppearance();
+  Future<void> _uiAppearanceWrite = Future<void>.value();
 
   ReadConfigProvider() {
     // 构造时若有预载快照，先按持久化值呈现，消除启动/切库首帧的主题闪变。
@@ -105,6 +114,7 @@ class ReadConfigProvider extends ChangeNotifier {
     }
     _appBackgroundCatalog = _preloadedBackgroundCatalog;
     _appBackground = _preloadedBackground ?? _appBackgroundCatalog.defaults;
+    _uiAppearance = _preloadedUiAppearance;
   }
 
   bool _useGlobalConfig = true;
@@ -121,6 +131,7 @@ class ReadConfigProvider extends ChangeNotifier {
   AppVisualProfile get appVisualProfile => _appVisualProfile;
   AppBackgroundCatalog get appBackgroundCatalog => _appBackgroundCatalog;
   AppBackgroundConfig get appBackground => _appBackground;
+  UiAppearance get uiAppearance => _uiAppearance;
   bool get useGlobalConfig => _useGlobalConfig;
   ReadConfig get globalConfig => _globalConfig;
   List<String> get backgroundImagePresets =>
@@ -196,6 +207,7 @@ class ReadConfigProvider extends ChangeNotifier {
       );
       _appBackgroundCatalog = await AppBackgroundCatalog.loadBundled();
       _appBackground = _readAppBackground(prefs, _appBackgroundCatalog);
+      _uiAppearance = _readUiAppearance(prefs);
       _useGlobalConfig = prefs.getBool(_keyUseGlobalConfig) ?? true;
       _backgroundImagePresets = _normalizeImagePresets(
         prefs.getStringList(_keyBackgroundImagePresets),
@@ -239,6 +251,7 @@ class ReadConfigProvider extends ChangeNotifier {
         backgroundImageOpacity:
             prefs.getDouble(_keyBackgroundImageOpacity) ??
             ReaderDefaults.backgroundImageOpacity,
+        useThemeBackground: prefs.getBool(_keyUseThemeBackground),
         flipStyle:
             PageFlipStyle.values[(prefs.getInt(_keyFlipStyle) ?? 0).clamp(
               0,
@@ -327,8 +340,12 @@ class ReadConfigProvider extends ChangeNotifier {
       );
       await prefs.setDouble(
         _keyBackgroundImageOpacity,
-        _globalConfig.backgroundImageOpacity,
+        _globalConfig.effectiveBackgroundImageOpacity,
       );
+      final useThemeBackground = _globalConfig.useThemeBackground;
+      if (useThemeBackground != null) {
+        await prefs.setBool(_keyUseThemeBackground, useThemeBackground);
+      }
       await _saveBackgroundImagePresets(prefs);
       await prefs.setInt(_keyFlipStyle, _globalConfig.flipStyle.index);
       await prefs.setInt(
@@ -377,6 +394,7 @@ class ReadConfigProvider extends ChangeNotifier {
           _keyBackgroundImagePath: picture,
           _keyBackgroundImageOpacity: 1.0,
           _keyBackgroundColor: 0x00000000,
+          _keyUseThemeBackground: true,
         },
       };
       final previous = {for (final key in updates.keys) key: prefs.get(key)};
@@ -389,6 +407,8 @@ class ReadConfigProvider extends ChangeNotifier {
           saved = await prefs.setString(key, value);
         } else if (value is double) {
           saved = await prefs.setDouble(key, value);
+        } else if (value is bool) {
+          saved = await prefs.setBool(key, value);
         } else {
           saved = await prefs.setInt(key, value as int);
         }
@@ -419,6 +439,7 @@ class ReadConfigProvider extends ChangeNotifier {
           backgroundImagePath: picture,
           backgroundImageOpacity: 1,
           backgroundColor: const Color(0x00000000),
+          useThemeBackground: true,
         );
       }
       _appVisualProfile = profile;
@@ -438,6 +459,38 @@ class ReadConfigProvider extends ChangeNotifier {
     } catch (_) {
       return catalog.defaults;
     }
+  }
+
+  static UiAppearance _readUiAppearance(SharedPreferences prefs) {
+    try {
+      final raw = prefs.get(_keyUiAppearance);
+      final value = jsonDecode(raw is String ? raw : '{}');
+      return value is Map<String, dynamic>
+          ? UiAppearance.fromJson(value)
+          : const UiAppearance();
+    } on FormatException {
+      return const UiAppearance();
+    }
+  }
+
+  /// Serialize independent slider updates against the latest saved values.
+  Future<void> setUiAppearance({double? panelOpacity, bool reset = false}) {
+    final write = _uiAppearanceWrite.then((_) async {
+      final next = reset
+          ? const UiAppearance()
+          : _uiAppearance.copyWith(panelOpacity: panelOpacity);
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setString(_keyUiAppearance, jsonEncode(next.toJson()))) {
+        throw StateError('保存界面透明度失败');
+      }
+      _uiAppearance = next;
+      _preloadedUiAppearance = next;
+      if (!_isDisposed) notifyListeners();
+    });
+    _uiAppearanceWrite = write.catchError((Object error, StackTrace stack) {
+      LogHelper.error('[配置] 保存界面透明度失败', error: error, stackTrace: stack);
+    });
+    return write;
   }
 
   /// Writes only application decoration. It never rewrites reader/book settings.
@@ -507,12 +560,27 @@ class ReadConfigProvider extends ChangeNotifier {
   /// 更新全局默认配置
   Future<void> updateGlobalConfig(ReadConfig config) {
     final previous = _globalConfig;
+    final backgroundEdited =
+        config.backgroundColor != previous.backgroundColor ||
+        config.backgroundImagePath != previous.backgroundImagePath ||
+        config.backgroundImageOpacity != previous.backgroundImageOpacity;
+    final useThemeBackground = backgroundEdited
+        ? false
+        : config.useThemeBackground;
     // Keep the existing synchronous copyWith editing contract. A queued theme
     // may still be saving, so only replay the reader fields actually edited
     // here; a font-only adjustment must not restore a stale background.
-    _globalConfig = config.copyWith(showNightModeColors: _isNightMode);
+    _globalConfig = config.copyWith(
+      showNightModeColors: _isNightMode,
+      useThemeBackground: useThemeBackground,
+    );
     return _serializeReaderWrite(() async {
       _globalConfig = _globalConfig.copyWith(
+        useThemeBackground:
+            backgroundEdited ||
+                useThemeBackground != previous.useThemeBackground
+            ? useThemeBackground
+            : null,
         backgroundColor: config.backgroundColor != previous.backgroundColor
             ? config.backgroundColor
             : null,
@@ -549,12 +617,16 @@ class ReadConfigProvider extends ChangeNotifier {
   Future<void> setBackgroundImagePath(String? path) {
     final normalizedPath = path == null || path.trim().isEmpty ? null : path;
     _mergeBackgroundImagePreset(normalizedPath);
-    _globalConfig = _globalConfig.copyWith(backgroundImagePath: normalizedPath);
+    _globalConfig = _globalConfig.copyWith(
+      backgroundImagePath: normalizedPath,
+      useThemeBackground: false,
+    );
     return _serializeReaderWrite(() async {
       // This explicit choice includes clearing an already-empty path while a
       // theme selection is pending, so it must replay even when unchanged.
       _globalConfig = _globalConfig.copyWith(
         backgroundImagePath: normalizedPath,
+        useThemeBackground: false,
       );
       await _saveCurrentConfig();
       if (!_isDisposed) notifyListeners();
@@ -666,6 +738,7 @@ class ReadConfigProvider extends ChangeNotifier {
         backgroundImageOpacity:
             prefs.getDouble('${p}bgImageOpacity') ??
             ReaderDefaults.backgroundImageOpacity,
+        useThemeBackground: prefs.getBool('${p}useThemeBackground'),
         flipStyle:
             PageFlipStyle.values[(prefs.getInt('${p}flipStyle') ?? 0).clamp(
               0,
@@ -722,8 +795,14 @@ class ReadConfigProvider extends ChangeNotifier {
       _mergeBackgroundImagePreset(config.backgroundImagePath);
       await prefs.setDouble(
         '${p}bgImageOpacity',
-        config.backgroundImageOpacity,
+        config.effectiveBackgroundImageOpacity,
       );
+      if (config.useThemeBackground != null) {
+        await prefs.setBool(
+          '${p}useThemeBackground',
+          config.useThemeBackground!,
+        );
+      }
       await _saveBackgroundImagePresets(prefs);
       await prefs.setInt('${p}flipStyle', config.flipStyle.index);
       await prefs.setInt('${p}progressDisplay', config.progressDisplay.index);

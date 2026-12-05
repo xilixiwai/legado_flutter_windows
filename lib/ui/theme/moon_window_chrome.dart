@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../utils/logger.dart';
+import '../../config/app_constants.dart';
 import 'app_icons.dart';
 import 'moon_chrome.dart';
 import 'moon_theme.dart';
 import 'moon_shelf_search.dart';
+import 'moon_reader_window_scope.dart';
 
 /// One window frame above the Navigator, including pushed and switching pages.
 /// Keep the child in the same slot when switching themes or fullscreen so routes
@@ -40,6 +42,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
   bool _fullScreen = false;
   bool _keepCaptionSearchInFullScreen = false;
   bool _sidebarVisible = true;
+  final _readerStyle = MoonReaderWindowController();
   final _minimizeFocus = FocusNode(debugLabel: 'moon-window-minimize');
   final _maximizeFocus = FocusNode(debugLabel: 'moon-window-maximize');
   final _closeFocus = FocusNode(debugLabel: 'moon-window-close');
@@ -47,11 +50,16 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
   @override
   void initState() {
     super.initState();
+    _readerStyle.addListener(_readerStyleChanged);
     if (Platform.isWindows) {
       WidgetsBinding.instance.addObserver(this);
       windowManager.addListener(this);
       unawaited(_refreshWindowState());
     }
+  }
+
+  void _readerStyleChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -139,6 +147,8 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
     _minimizeFocus.dispose();
     _maximizeFocus.dispose();
     _closeFocus.dispose();
+    _readerStyle.removeListener(_readerStyleChanged);
+    _readerStyle.dispose();
     super.dispose();
   }
 
@@ -146,6 +156,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
   Widget build(BuildContext context) {
     final enabled = widget.enabled && Platform.isWindows;
     final c = MoonThemeTokens.of(context);
+    final reader = _readerStyle.value;
     final framed = enabled && !_fullScreen;
     final rounded = framed && !_maximized;
     final radius = BorderRadius.circular(rounded ? 24 : 0);
@@ -182,20 +193,19 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
                         excluding: !framed,
                         child: Offstage(
                           offstage: !framed,
-                          child: MoonGlassPanel(
-                            radius: 0,
-                            shadow: false,
-                            showBorder: false,
-                            frosted: true,
-                            fill: c.shellGlass(context),
-                            child: SizedBox(
+                          child: _captionSurface(
+                            context,
+                            c,
+                            reader,
+                            SizedBox(
                               key: const ValueKey('moon-window-caption'),
-                              height: 68,
+                              height: MoonWindowLayout.captionHeight,
                               child: _captionContent(
                                 context,
                                 c,
                                 constraints.maxWidth,
                                 inCaption,
+                                reader?.ink,
                               ),
                             ),
                           ),
@@ -251,16 +261,51 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
           : const {},
       child: resizable,
     );
-    return MoonSidebarScope(
-      visible: _sidebarVisible,
-      onToggle: _toggleSidebar,
-      child: search == null
-          ? caption
-          : MoonShelfSearchScope(
-              search: search,
-              inCaption: ownsSearch,
-              child: caption,
-            ),
+    return MoonReaderWindowScope(
+      style: _readerStyle,
+      child: MoonSidebarScope(
+        visible: _sidebarVisible,
+        onToggle: _toggleSidebar,
+        child: search == null
+            ? caption
+            : MoonShelfSearchScope(
+                search: search,
+                inCaption: ownsSearch,
+                child: caption,
+              ),
+      ),
+    );
+  }
+
+  Widget _captionSurface(
+    BuildContext context,
+    MoonThemeTokens c,
+    MoonReaderWindowStyle? reader,
+    Widget child,
+  ) {
+    if (reader != null) {
+      return Material(
+        key: const ValueKey('moon-reader-caption-surface'),
+        type: MaterialType.transparency,
+        child: DefaultTextStyle(
+          style: TextStyle(
+            inherit: false,
+            color: reader.ink,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            decoration: TextDecoration.none,
+          ),
+          child: child,
+        ),
+      );
+    }
+    return MoonGlassPanel(
+      radius: 0,
+      shadow: false,
+      showBorder: false,
+      frosted: true,
+      fill: c.shellGlass(context),
+      child: child,
     );
   }
 
@@ -271,8 +316,10 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
     MoonThemeTokens c,
     double width,
     bool inCaption,
+    Color? readerInk,
   ) {
-    final wide = width >= 1060;
+    final wide = width >= 1060 || readerInk != null;
+    final ink = readerInk ?? c.ink;
     // Equal reserved sides keep the field centred on the whole window while
     // leaving room for both branding and trailing actions in narrow windows.
     final searchWidth = (width - 500).clamp(0.0, 440.0);
@@ -298,7 +345,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
                   padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 15),
                   child: Row(
                     children: [
-                      Icon(AppIcons.library, color: c.ink, size: 25),
+                      Icon(AppIcons.library, color: ink, size: 22),
                       if (wide) ...[
                         const SizedBox(width: 12),
                         Expanded(
@@ -307,9 +354,11 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: c.ink,
+                              inherit: false,
+                              color: ink,
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.none,
                             ),
                           ),
                         ),
@@ -332,14 +381,14 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
               '最小化',
               AppIcons.minimizeWindow,
               () => _perform(windowManager.minimize),
-              c,
+              ink,
               focusNode: _minimizeFocus,
             ),
             _button(
               _maximized ? '还原窗口' : '最大化',
               _maximized ? AppIcons.restoreWindow : AppIcons.maximizeWindow,
               _toggleMaximize,
-              c,
+              ink,
               focusNode: _maximizeFocus,
             ),
             // close() keeps the existing progress-saving close handler.
@@ -347,7 +396,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
               '关闭窗口',
               AppIcons.close,
               () => _perform(windowManager.close),
-              c,
+              ink,
               focusNode: _closeFocus,
             ),
             const SizedBox(width: 6),
@@ -371,7 +420,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
     String label,
     IconData icon,
     VoidCallback onPressed,
-    MoonThemeTokens c, {
+    Color ink, {
     required FocusNode focusNode,
   }) => IconButton(
     tooltip: label,
@@ -380,7 +429,7 @@ class _MoonWindowChromeState extends State<MoonWindowChrome>
     focusNode: focusNode,
     style:
         IconButton.styleFrom(
-          foregroundColor: c.ink,
+          foregroundColor: ink,
           minimumSize: const Size(44, 44),
           maximumSize: const Size(44, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,

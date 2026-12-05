@@ -22,10 +22,13 @@ import 'package:legado_windows/providers/replace_rule_provider.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/reader/read_page.dart';
 import 'package:legado_windows/ui/reader/read_view.dart';
+import 'package:legado_windows/ui/reader/page_entities/page_flip_style.dart';
+import 'package:legado_windows/ui/reader/widgets/reader_chrome.dart';
 import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/ui/reader/tts_control_bar.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/app_background.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 
 class _MenuBookshelfProvider extends BookshelfProvider {
@@ -175,10 +178,14 @@ void main() {
     final database = activeDatabase;
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    // The production page queues a one-second temporary-progress debounce
-    // during dispose. This helper is test teardown, so cancel that timer
-    // after the page has been removed; no assertion depends on this scratch
-    // file surviving between cases.
+    // 翻到非首屏后防抖写入可能已经打开 .tmp 文件；先等待真正的持久化完成，
+    // 再重置测试状态，避免 Windows 删除目录时遇到仍在写入的文件句柄。
+    // 已在 FakeAsync 中启动的写入仍需 pump 微任务；不能在 runAsync 中
+    // 阻塞等待它，否则两个调度区相互等待。沿用有界 waitFor 交替推进。
+    var persisted = false;
+    final persistence = progress.persistNow().then((_) => persisted = true);
+    await waitFor(tester, () => persisted, '测试临时进度必须写完再删除目录');
+    await persistence;
     progress.resetForTesting();
     await tester.runAsync(
       () => ReadingSessionDao.waitForPendingWrites(database!),
@@ -246,7 +253,13 @@ void main() {
               themeMode: config.isAppDarkMode
                   ? ThemeMode.dark
                   : ThemeMode.light,
-              builder: (_, child) => AppThemeBackdrop(child: child!),
+              builder: (_, child) => MoonSceneScope(
+                needsTextBacking:
+                    config.appBackground.userImagePath != null ||
+                    config.appBackground.dim < 0,
+                panelOpacity: config.uiAppearance.panelOpacity,
+                child: AppThemeBackdrop(child: child!),
+              ),
               home: ReadPage(book: book, useIsolate: false),
             ),
           ),
@@ -259,17 +272,19 @@ void main() {
       () => find.byType(ReadView).evaluate().isNotEmpty,
       '菜单断言前必须完成真实本地书加载与分页',
     );
+    await waitFor(
+      tester,
+      () =>
+          find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+          find.byType(ReadView).evaluate().isNotEmpty,
+      '真实阅读页取证前章节规则处理必须结束',
+    );
     for (var i = 0; i < 10; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump(const Duration(milliseconds: 50));
     }
-    await waitFor(
-      tester,
-      () => find.text('请稍候，正在重新解析章节').evaluate().isEmpty,
-      '真实阅读页取证前章节规则处理必须结束',
-    );
   }
 
   testWidgets('朗读与悬浮窗开关位于底部菜单，不在顶栏', (tester) async {
@@ -327,6 +342,212 @@ void main() {
     await closeReader(tester);
   });
 
+  for (final profile in [
+    AppVisualProfile.moonHiddenSea,
+    AppVisualProfile.quietLibrary,
+  ]) {
+    for (final singleBook in [false, true]) {
+      testWidgets('正文日夜菜单仅换色：${profile.name}／${singleBook ? '单书滚动' : '全局'}', (
+        tester,
+      ) async {
+        await tester.runAsync(
+          () => bookFile.writeAsString(
+            List.generate(
+              3,
+              (chapter) =>
+                  '第${chapter + 1}章 模式切换回归\n\n${List.generate(32, (i) => '第$i段，山海间云影流动，少年继续向前。' * 8).join('\n\n')}',
+            ).join('\n\n'),
+          ),
+        );
+        await pumpReader(tester, profile: profile);
+        final provider = tester
+            .element(find.byType(ReadPage))
+            .read<ReadConfigProvider>();
+        final custom = provider.globalConfig.copyWith(
+          fontSize: 24,
+          lineHeight: 1.75,
+          paragraphSpacing: 13,
+          letterSpacing: .4,
+          fontFamily: 'serif',
+          fontBold: true,
+          fontItalic: true,
+          pagePaddingHorizontal: 33,
+          pagePaddingVertical: 27,
+          backgroundColor: const Color(0xFFF6ECD5),
+          textColor: const Color(0xFF34291E),
+          backgroundImagePath: null,
+          flipStyle: singleBook ? PageFlipStyle.scroll : PageFlipStyle.none,
+        );
+        if (singleBook) {
+          await provider.updateBookConfig(bookFile.path, custom);
+          await provider.toggleUseGlobalConfig();
+        } else {
+          await provider.updateGlobalConfig(custom);
+        }
+        await tester.pump(const Duration(milliseconds: 500));
+        await waitFor(
+          tester,
+          () => tester.widget<ReadView>(find.byType(ReadView)).config.fontBold,
+          '自定义排版应已应用',
+        );
+        await tester.widget<ReadView>(find.byType(ReadView)).onNextPage!();
+        await tester.pump(const Duration(milliseconds: 500));
+        final before = tester.widget<ReadView>(find.byType(ReadView));
+        final state = tester.state(find.byType(ReadView));
+        final rect = tester.getRect(find.byType(ReadView));
+        expect(before.page.startOffset, greaterThan(0), reason: '覆盖非首屏阅读锚点');
+        final shellDark = provider.isAppDarkMode;
+        final config = before.config;
+
+        for (final night in [true, false]) {
+          if (find.byTooltip('更多').evaluate().isEmpty) {
+            await tester.tapAt(const Offset(600, 450));
+            await tester.pump(const Duration(milliseconds: 500));
+          }
+          await tester.tap(find.byTooltip('更多'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(night ? '正文夜间模式' : '正文日间模式'));
+          await tester.pump();
+          expect(
+            find.byType(ReadView),
+            findsOneWidget,
+            reason: '切换期间不得进入章节加载态',
+          );
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)),
+          );
+          await tester.pump(const Duration(milliseconds: 500));
+          final after = tester.widget<ReadView>(find.byType(ReadView));
+          expect(after.page, same(before.page));
+          expect(after.previousPage, same(before.previousPage));
+          expect(after.nextPage, same(before.nextPage));
+          expect(after.pageStartOffset, before.pageStartOffset);
+          expect(tester.state(find.byType(ReadView)), same(state));
+          expect(tester.getRect(find.byType(ReadView)), rect);
+          expect(after.config.showNightModeColors, night);
+          expect(provider.isAppDarkMode, shellDark);
+          expect(after.config.fontFamily, config.fontFamily);
+          expect(after.config.fontSize, config.fontSize);
+          expect(after.config.fontBold, config.fontBold);
+          expect(after.config.fontItalic, config.fontItalic);
+          expect(after.config.lineHeight, config.lineHeight);
+          expect(after.config.paragraphSpacing, config.paragraphSpacing);
+          expect(after.config.letterSpacing, config.letterSpacing);
+          expect(
+            after.config.pagePaddingHorizontal,
+            config.pagePaddingHorizontal,
+          );
+          expect(after.config.pagePaddingVertical, config.pagePaddingVertical);
+          expect(after.config.enableJustify, config.enableJustify);
+          expect(after.config.enableIndent, config.enableIndent);
+          expect(after.config.enableTextStyles, config.enableTextStyles);
+          expect(after.config.indentSource, config.indentSource);
+          expect(after.config.lineHeightSource, config.lineHeightSource);
+          expect(
+            after.config.paragraphSpacingSource,
+            config.paragraphSpacingSource,
+          );
+          expect(after.config.flipStyle, config.flipStyle);
+          expect(after.config.textColor, config.textColor);
+          expect(after.config.backgroundColor, config.backgroundColor);
+          expect(after.config.backgroundImagePath, config.backgroundImagePath);
+          expect(
+            after.config.backgroundImageOpacity,
+            config.backgroundImageOpacity,
+          );
+          expect(after.config.effectiveTextColor == config.textColor, !night);
+          expect(tester.takeException(), isNull);
+        }
+        await closeReader(tester);
+      });
+    }
+  }
+
+  testWidgets('Moon工具栏无框贴边且仅排除覆盖区绘制，开合保留正文', (tester) async {
+    await pumpReader(tester, profile: AppVisualProfile.moonHiddenSea);
+    final before = tester.widget<ReadView>(find.byType(ReadView));
+    final state = tester.state(find.byType(ReadView));
+    final rect = tester.getRect(find.byType(ReadView));
+    await tester.tapAt(const Offset(600, 450));
+    await tester.pump(const Duration(milliseconds: 500));
+    final top = tester.getRect(find.byType(ReaderTopToolbar));
+    final bottom = tester.getRect(find.byType(ReaderBottomToolbar));
+    final side = tester.getRect(find.byType(ReaderSideEntry));
+    expect(top.left, rect.left);
+    expect(top.right, rect.right);
+    expect(top.top, rect.top);
+    expect(top.height, 56);
+    expect(bottom.left, rect.left);
+    expect(bottom.right, rect.right);
+    expect(bottom.bottom, rect.bottom);
+    expect(bottom.height, 164);
+    expect(side.left, rect.left);
+    expect(side.size, const Size(36, 48));
+    for (final isTop in [true, false]) {
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.byKey(
+                      ValueKey(
+                        'reader-${isTop ? 'top' : 'bottom'}-toolbar-surface',
+                      ),
+                    ),
+                  )
+                  .decoration
+              as BoxDecoration;
+      final border = decoration.border! as Border;
+      expect(decoration.borderRadius, isNull);
+      expect(border.left.style, BorderStyle.none);
+      expect(border.right.style, BorderStyle.none);
+      expect((isTop ? border.top : border.bottom).style, BorderStyle.none);
+      expect((isTop ? border.bottom : border.top).width, 1);
+      for (final color in (decoration.gradient! as LinearGradient).colors) {
+        expect(color.a, inExclusiveRange(0, 1));
+        final onWhite = Color.alphaBlend(color, Colors.white);
+        expect(
+          1.05 / (onWhite.computeLuminance() + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    }
+    expect(
+      find.descendant(
+        of: find.byType(ReadView),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(find.byType(BackdropFilter), findsNWidgets(2));
+    Path paperClip() => tester
+        .widget<ClipPath>(
+          find.byKey(const ValueKey('reader-toolbar-paper-clip')),
+        )
+        .clipper!
+        .getClip(rect.size);
+    expect(paperClip().contains(const Offset(1, 1)), isFalse);
+    expect(paperClip().contains(Offset(1, rect.height - 1)), isFalse);
+    expect(paperClip().contains(side.center - rect.topLeft), isFalse);
+    expect(paperClip().contains(rect.size.center(Offset.zero)), isTrue);
+    expect(tester.getRect(find.byType(ReadView)), rect);
+    expect(tester.state(find.byType(ReadView)), same(state));
+    expect(
+      tester.widget<ReadView>(find.byType(ReadView)).page,
+      same(before.page),
+    );
+    await tester.tapAt(const Offset(600, 450));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(ReaderTopToolbar), findsNothing);
+    expect(paperClip().contains(const Offset(1, 1)), isTrue);
+    expect(paperClip().contains(Offset(1, rect.height - 1)), isTrue);
+    expect(tester.state(find.byType(ReadView)), same(state));
+    expect(
+      tester.widget<ReadView>(find.byType(ReadView)).page,
+      same(before.page),
+    );
+    expect(tester.takeException(), isNull);
+    await closeReader(tester);
+  });
+
   testWidgets('上一章下一章移到进度条行，与图标行分开', (tester) async {
     await pumpReader(tester);
 
@@ -345,6 +566,91 @@ void main() {
       expect(y, greaterThan(sliderY), reason: '$label 在进度条下方');
       expect(y, lessThan(catalogY), reason: '$label 应在图标行上方的章节行，不再挤在图标行里');
     }
+    await closeReader(tester);
+  });
+
+  testWidgets('Moon覆盖控件不改变露出正文的背景像素、纸色合成和阅读状态', (tester) async {
+    await pumpReader(tester, profile: AppVisualProfile.moonHiddenSea);
+    final config = tester
+        .element(find.byType(ReadPage))
+        .read<ReadConfigProvider>();
+
+    final initialView = tester.widget<ReadView>(find.byType(ReadView));
+    await tester.runAsync(() => config.setUiAppearance(panelOpacity: .18));
+    await tester.pumpAndSettle();
+    final softened = tester.widget<ReadView>(find.byType(ReadView));
+    expect(softened.page, same(initialView.page));
+    expect(
+      softened.config.backgroundImageOpacity,
+      initialView.config.backgroundImageOpacity,
+    );
+    expect(softened.config.backgroundColor, initialView.config.backgroundColor);
+    expect(config.globalConfig.backgroundColor, Colors.transparent);
+    await tester.runAsync(() => config.setUiAppearance(reset: true));
+    await tester.pumpAndSettle();
+    Future<List<int>> exposedPixels() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(renderKey),
+      );
+      final image = (await tester.runAsync(
+        () => boundary.toImage(pixelRatio: 1),
+      ))!;
+      final data = (await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      ))!;
+      final pixels = <int>[];
+      for (var y = 400; y < 408; y++) {
+        pixels.addAll(
+          data.buffer.asUint8List((y * image.width + 1100) * 4, 32),
+        );
+      }
+      image.dispose();
+      return pixels;
+    }
+
+    for (final paper in [Colors.transparent, const Color(0x803F5872)]) {
+      await config.updateGlobalConfig(
+        config.globalConfig.copyWith(
+          backgroundColor: paper,
+          backgroundImageOpacity: .65,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      final before = tester.widget<ReadView>(find.byType(ReadView));
+      final state = tester.state(find.byType(ReadView));
+      final rect = tester.getRect(find.byType(ReadView));
+      // 无覆盖物时沿用 bb5729e 的底色／图片合成，作为本次像素对照。
+      final baseline = await exposedPixels();
+      await tester.tapAt(const Offset(600, 450));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(await exposedPixels(), orderedEquals(baseline));
+      await tester.tap(find.text('目录'));
+      await tester.pumpAndSettle();
+      final overlay = tester.widget<Container>(
+        find.byKey(const ValueKey('reader-navigation-overlay')),
+      );
+      expect(overlay.color, Colors.transparent);
+      final panel = tester.getRect(
+        find.byKey(const ValueKey('moon-reader-drawer-panel')),
+      );
+      expect(panel, Rect.fromLTWH(rect.left, rect.top, 264, rect.height));
+      expect(await exposedPixels(), orderedEquals(baseline));
+      expect(tester.state(find.byType(ReadView)), same(state));
+      expect(tester.getRect(find.byType(ReadView)), rect);
+      expect(
+        tester.widget<ReadView>(find.byType(ReadView)).page,
+        same(before.page),
+      );
+      expect(
+        tester.widget<ReadView>(find.byType(ReadView)).config,
+        same(before.config),
+      );
+      await tester.tapAt(const Offset(1100, 450));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderDrawer), findsNothing);
+      expect(await exposedPixels(), orderedEquals(baseline));
+    }
+    expect(tester.takeException(), isNull);
     await closeReader(tester);
   });
 
@@ -378,12 +684,10 @@ void main() {
       expect(after.page, same(before.page));
       expect(after.config.effectiveBackgroundColor, Colors.white);
       expect(after.config.showNightModeColors, isFalse);
-      final back = tester.widget<Icon>(
-        find
-            .descendant(of: find.byTooltip('返回书架'), matching: find.byType(Icon))
-            .first,
-      );
-      expect(back.color, ReaderChromeColors.ink);
+      final back = find
+          .descendant(of: find.byTooltip('返回书架'), matching: find.byType(Icon))
+          .first;
+      expect(IconTheme.of(tester.element(back)).color, ReaderChromeColors.ink);
       final slider = tester.widget<Slider>(find.byType(Slider));
       expect(slider.activeColor, ReaderChromeColors.progress);
       expect(find.text('目录'), findsOneWidget);
@@ -447,7 +751,7 @@ void main() {
         of: find.byType(ReaderDrawer),
         matching: find.byType(BackdropFilter),
       ),
-      findsNothing,
+      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
     await tester.tap(
@@ -485,7 +789,7 @@ void main() {
     await closeReader(tester);
   });
 
-  testWidgets('切入Moon同图真实加载，设置缩略图可用且阅读背景仍可独立调整', (tester) async {
+  testWidgets('切入Moon默认清亮纸面，设置缩略图可用且主动选图独立调整', (tester) async {
     await pumpReader(tester);
     final config = tester
         .element(find.byType(ReadPage))
@@ -503,19 +807,27 @@ void main() {
     await waitFor(
       tester,
       () =>
-          tester.widget<ReadView>(find.byType(ReadView)).backgroundImage !=
-          null,
-      '切换主题必须真实解码并绘制内置山海，不仅保存asset字符串',
+          tester
+              .widget<ReadView>(find.byType(ReadView))
+              .config
+              .backgroundColor ==
+          const Color(0xFFF7FAFC),
+      '切换主题默认日间为洁净纸面',
     );
     final moon = tester.widget<ReadView>(find.byType(ReadView));
+    final sceneAsset = config.appBackgroundCatalog
+        .background('moon_lake')
+        .asset;
+    expect(config.globalConfig.backgroundImagePath, sceneAsset);
+    expect(moon.backgroundImage, isNull);
+    expect(moon.config.backgroundImagePath, isNull);
+    expect(moon.config.backgroundColor, const Color(0xFFF7FAFC));
+    expect(moon.config.effectiveBackgroundImageOpacity, 0);
     expect(
-      moon.config.backgroundImagePath,
-      config.appBackgroundCatalog.background('moon_lake').asset,
+      config.globalConfig.backgroundColor,
+      Colors.transparent,
+      reason: '柔白显示配置不覆盖保存的纸色',
     );
-    expect(moon.backgroundImage!.width, 1600);
-    expect(moon.backgroundImage!.height, 900);
-    expect(moon.config.backgroundColor, Colors.transparent);
-    expect(moon.config.effectiveBackgroundImageOpacity, 1);
     expect(moon.config.textColor, const Color(0xFF333333));
     expect(moon.page, same(original.page));
     expect(tester.state(find.byType(ReadView)), same(originalState));
@@ -531,9 +843,9 @@ void main() {
       final resized = widget.image as ResizeImage;
       if (resized.width != 256) return false;
       final provider = resized.imageProvider;
-      return provider is AssetImage &&
-          provider.assetName == moon.config.backgroundImagePath;
+      return provider is AssetImage && provider.assetName == sceneAsset;
     });
+    await waitFor(tester, () => thumbnail.evaluate().isNotEmpty, '有效内置预设显示');
     expect(thumbnail, findsOneWidget, reason: '阅读设置缩略图也必须支持内置asset');
     await tester.ensureVisible(thumbnail);
     await tester.pump(const Duration(milliseconds: 500));
@@ -550,7 +862,7 @@ void main() {
     await tester.tap(find.byTooltip('关闭'));
     await tester.pump(const Duration(milliseconds: 500));
 
-    final data = await rootBundle.load(moon.config.backgroundImagePath!);
+    final data = await rootBundle.load(sceneAsset);
     final file = File('${tempDir.path}/custom-reader.png');
     await tester.runAsync(() => file.writeAsBytes(data.buffer.asUint8List()));
     await config.setBackgroundImagePath(file.path);
@@ -558,9 +870,8 @@ void main() {
       final image = tester
           .widget<ReadView>(find.byType(ReadView))
           .backgroundImage;
-      return image != null && !identical(image, moon.backgroundImage);
+      return image != null;
     }, '原有文件背景读取仍可替换内置asset');
-    expect(moon.backgroundImage!.debugDisposed, isTrue);
     final customImage = tester
         .widget<ReadView>(find.byType(ReadView))
         .backgroundImage!;
@@ -579,8 +890,8 @@ void main() {
     await tester.pump();
     expect(
       tester.widget<ReadView>(find.byType(ReadView)).config.backgroundColor,
-      const Color(0xFF19365D),
-      reason: '缺图时默认白字具有稳定深色兜底',
+      const Color(0xFFF7FAFC),
+      reason: '日间黑字缺图时保留高明度柔白兜底',
     );
     expect(
       config.globalConfig.backgroundColor,
@@ -791,7 +1102,7 @@ void main() {
       final panel = find.byKey(const ValueKey('moon-reader-settings-panel'));
       final clip = find
           .ancestor(of: find.byType(ReadView), matching: find.byType(ClipPath))
-          .first;
+          .last; // 外层负责设置弹层，内层仅负责工具栏。
       final scene = find.descendant(
         of: find.byType(AppBackgroundImage),
         matching: find.byType(Image),

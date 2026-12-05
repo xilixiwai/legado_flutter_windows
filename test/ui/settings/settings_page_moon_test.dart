@@ -21,6 +21,7 @@ import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:legado_windows/utils/logger.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:legado_windows/config/ui_appearance.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -87,7 +88,11 @@ void main() {
               data: MediaQuery.of(
                 context,
               ).copyWith(textScaler: TextScaler.linear(scale)),
-              child: MoonSceneScope(needsTextBacking: light, child: child!),
+              child: MoonSceneScope(
+                needsTextBacking: light,
+                panelOpacity: value.uiAppearance.panelOpacity,
+                child: child!,
+              ),
             ),
             home: const SettingsPage(),
           ),
@@ -160,6 +165,53 @@ void main() {
       findsOneWidget,
     );
   }
+
+  testWidgets('透明度滑块统一更新表面并独立保存、恢复默认', (tester) async {
+    await mount(tester);
+    final paper = read.globalConfig;
+    Future<void> change(VoidCallback action) async {
+      await tester.runAsync(() async {
+        final saved = Completer<void>();
+        void listener() => saved.complete();
+        read.addListener(listener);
+        try {
+          action();
+          await saved.future.timeout(const Duration(seconds: 5));
+        } finally {
+          read.removeListener(listener);
+        }
+      });
+      await tester.pumpAndSettle();
+    }
+
+    final glass = find.byKey(const ValueKey('ui-glass-transparency-slider'));
+    final softness = find.byKey(
+      const ValueKey('reader-background-softness-slider'),
+    );
+    await change(() => tester.widget<Slider>(glass).onChanged!(.82));
+    expect(read.uiAppearance.panelOpacity, closeTo(.18, .001));
+    final theme = Theme.of(tester.element(glass));
+    expect(
+      theme.extension<MoonThemeTokens>()!.panelOpacity,
+      closeTo(.18, .001),
+    );
+    expect(theme.cardTheme.color!.a, lessThan(.2));
+    expect(softness, findsNothing);
+    expect(
+      find.byKey(const ValueKey('ui-glass-transparency-preview')),
+      findsOneWidget,
+    );
+    expect(read.globalConfig, same(paper));
+    final reset = find.byKey(const ValueKey('restore-ui-transparency'));
+    await tester.ensureVisible(reset);
+    await tester.runAsync(() async {
+      await tester.tap(reset);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    });
+    await tester.pumpAndSettle();
+    expect(read.uiAppearance.toJson(), const UiAppearance().toJson());
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     '真实应用入口首帧显示设置，侧栏与返回可用',
@@ -291,7 +343,14 @@ void main() {
     await mount(tester);
     await tester.tap(buttonFor('${read.globalConfig.fontSize.toInt()} 号'));
     await tester.pumpAndSettle();
-    tester.widget<Slider>(find.byType(Slider)).onChanged!(28);
+    tester
+        .widget<Slider>(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Slider),
+          ),
+        )
+        .onChanged!(28);
     await tester.pump();
     await confirmReaderSetting(tester);
     expect(read.globalConfig.fontSize, 28);
@@ -301,7 +360,14 @@ void main() {
       buttonFor('${read.globalConfig.lineHeight.toStringAsFixed(1)} 倍'),
     );
     await tester.pumpAndSettle();
-    tester.widget<Slider>(find.byType(Slider)).onChanged!(2.2);
+    tester
+        .widget<Slider>(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Slider),
+          ),
+        )
+        .onChanged!(2.2);
     await tester.pump();
     await confirmReaderSetting(tester);
     expect(read.globalConfig.lineHeight, 2.2);

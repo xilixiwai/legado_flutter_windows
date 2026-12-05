@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import '../theme/optical_business.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_icons.dart';
@@ -381,7 +382,8 @@ class _ReaderDrawerState extends State<ReaderDrawer>
 
   MoonReaderDrawerColors get _drawerColors => MoonReaderDrawerColors(
     dark: _moon!.dark,
-    darkInk: MoonSceneScope.needsTextBackingOf(context),
+    darkInk: MoonReaderSettingsColors.of(context).lightScene,
+    panelOpacity: _moon!.panelOpacity,
   );
 
   LiquidStudyColors? get _optical =>
@@ -389,84 +391,79 @@ class _ReaderDrawerState extends State<ReaderDrawer>
 
   Widget _buildMoonSurface() {
     final c = _drawerColors;
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: DecoratedBox(
-        key: const ValueKey('moon-reader-drawer-panel'),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(MoonThemeTokens.panelRadius),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [c.top, c.bottom],
-          ),
-          border: Border.all(color: c.edge, width: .8),
-          boxShadow: [
-            BoxShadow(
-              color: c.shadow,
-              blurRadius: AppSpacing.lg,
-              offset: const Offset(0, AppSpacing.xs),
-            ),
-          ],
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(
+          sigmaX: MoonReaderDrawerColors.blurSigma,
+          sigmaY: MoonReaderDrawerColors.blurSigma,
         ),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(MoonThemeTokens.panelRadius),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              _buildMoonTabs(),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildChapterSummary(),
-                        if (widget.isScanningChapters)
+        child: DecoratedBox(
+          key: const ValueKey('moon-reader-drawer-panel'),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [c.top, c.bottom],
+            ),
+            border: Border(right: BorderSide(color: _moon!.edge)),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                _buildMoonTabs(),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildChapterSummary(),
+                          if (widget.isScanningChapters)
+                            Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox.square(
+                                    dimension: AppIconSize.small,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: c.marker,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Text(
+                                    '正在扫描目录…',
+                                    style: TextStyle(
+                                      color: c.muted,
+                                      fontSize: AppFontSize.bodySmall,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          Expanded(child: _buildChapterList()),
                           Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox.square(
-                                  dimension: AppIconSize.small,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: c.marker,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Text(
-                                  '正在扫描目录…',
-                                  style: TextStyle(
-                                    color: c.muted,
-                                    fontSize: AppFontSize.bodySmall,
-                                  ),
-                                ),
-                              ],
+                            padding: const EdgeInsets.all(AppSpacing.sm),
+                            child: _moonButton(
+                              label: '回到当前章节',
+                              icon: AppIcons.reset,
+                              onPressed: widget.chapters.isEmpty
+                                  ? null
+                                  : _scrollToCurrentChapter,
                             ),
                           ),
-                        Expanded(child: _buildChapterList()),
-                        Padding(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          child: _moonButton(
-                            label: '回到当前章节',
-                            icon: AppIcons.reset,
-                            onPressed: widget.chapters.isEmpty
-                                ? null
-                                : _scrollToCurrentChapter,
-                          ),
-                        ),
-                      ],
-                    ),
-                    _buildBookmarkList(),
-                    _buildSearchTab(),
-                  ],
+                        ],
+                      ),
+                      _buildBookmarkList(),
+                      _buildSearchTab(),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -479,7 +476,10 @@ class _ReaderDrawerState extends State<ReaderDrawer>
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.line)),
       ),
-      padding: const EdgeInsets.all(AppSpacing.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final stacked =
@@ -488,7 +488,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                   18;
           Widget tab(IconData icon, String label) {
             final children = [
-              Icon(icon, size: AppIconSize.standard),
+              Icon(icon, size: AppIconSize.small),
               SizedBox(
                 width: stacked
                     ? 0
@@ -499,7 +499,9 @@ class _ReaderDrawerState extends State<ReaderDrawer>
               Text(label, maxLines: 1),
             ];
             return Tab(
-              height: stacked ? 64 : LiquidStudyLayout.controlHeight,
+              height: stacked
+                  ? ReaderNavigationLayout.stackedTabHeight
+                  : ReaderNavigationLayout.tabHeight,
               child: stacked
                   ? Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -530,6 +532,7 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                     fontSize: AppFontSize.bodySmall,
                   ),
                   dividerHeight: 0,
+                  indicatorWeight: 0,
                   indicatorSize: TabBarIndicatorSize.tab,
                   indicator: BoxDecoration(
                     borderRadius: BorderRadius.circular(
@@ -559,7 +562,15 @@ class _ReaderDrawerState extends State<ReaderDrawer>
                 icon: Icon(
                   AppIcons.close,
                   color: c.ink,
-                  size: AppIconSize.medium,
+                  size: AppIconSize.small,
+                ),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: ReaderNavigationLayout.controlHeight,
+                  height: ReaderNavigationLayout.controlHeight,
+                ),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
             ],
@@ -585,7 +596,12 @@ class _ReaderDrawerState extends State<ReaderDrawer>
         onPressed: onPressed,
         style: TextButton.styleFrom(
           foregroundColor: c.ink,
-          minimumSize: const Size(0, LiquidStudyLayout.controlHeight),
+          minimumSize: const Size(0, ReaderNavigationLayout.controlHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: AppSpacing.xs,
+          ),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
@@ -595,8 +611,8 @@ class _ReaderDrawerState extends State<ReaderDrawer>
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: AppIconSize.standard),
-              const SizedBox(width: AppSpacing.sm),
+              Icon(icon, size: AppIconSize.small),
+              const SizedBox(width: AppSpacing.xs),
             ],
             Flexible(
               child: Text(

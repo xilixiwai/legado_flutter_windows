@@ -7,6 +7,7 @@ import '../../providers/read_config_provider.dart';
 import 'app_background_config.dart';
 import 'app_theme.dart';
 import 'moon_theme.dart';
+import 'moon_reader_window_scope.dart';
 
 /// A single shared application background. Reader paper is painted above it.
 class AppThemeBackdrop extends StatelessWidget {
@@ -26,14 +27,18 @@ class AppThemeBackdrop extends StatelessWidget {
             value.appBackgroundCatalog,
           ),
         );
-    return Stack(
+    Widget scene(bool daylight) => Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
           child: enabled
               ? IgnorePointer(
                   child: RepaintBoundary(
-                    child: AppBackgroundImage(config: config, catalog: catalog),
+                    child: AppBackgroundImage(
+                      config: config,
+                      catalog: catalog,
+                      daylight: daylight,
+                    ),
                   ),
                 )
               : const SizedBox.shrink(),
@@ -41,6 +46,13 @@ class AppThemeBackdrop extends StatelessWidget {
         child,
       ],
     );
+    final readerStyle = MoonReaderWindowScope.maybeOf(context);
+    return readerStyle == null
+        ? scene(false)
+        : ValueListenableBuilder(
+            valueListenable: readerStyle,
+            builder: (_, style, _) => scene(style?.rawScene ?? false),
+          );
   }
 }
 
@@ -51,11 +63,13 @@ class AppBackgroundImage extends StatelessWidget {
     required this.config,
     required this.catalog,
     this.showFallbackNotice = false,
+    this.daylight = false,
   });
 
   final AppBackgroundConfig config;
   final AppBackgroundCatalog catalog;
   final bool showFallbackNotice;
+  final bool daylight;
 
   static const fallbackGradient = LinearGradient(
     begin: Alignment.topLeft,
@@ -142,13 +156,14 @@ class AppBackgroundImage extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             image,
-            if (moon?.dark ?? false) const ColoredBox(color: Color(0x14203761)),
-            if (config.dim != 0)
+            if (!daylight && (moon?.dark ?? false))
+              const ColoredBox(color: Color(0x14203761)),
+            if (!daylight && config.dim != 0)
               ColoredBox(
                 color: (config.dim > 0 ? Colors.black : Colors.white)
                     .withValues(alpha: config.dim.abs().clamp(0.0, .7)),
               ),
-            if (moon?.dark ?? false)
+            if (!daylight && (moon?.dark ?? false))
               // Appearance follows the user's own image/dim adjustment without
               // rewriting preferences. The settings preview shares this layer.
               DecoratedBox(

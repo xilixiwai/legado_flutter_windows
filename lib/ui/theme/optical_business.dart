@@ -256,7 +256,7 @@ abstract final class OpticalBusiness {
       active(context) && Theme.of(context).brightness == Brightness.light;
   static Color? dropdownColor(BuildContext context) =>
       MoonThemeTokens.maybeOf(context) != null
-      ? MoonReaderSettingsColors.menuSurface
+      ? MoonThemeTokens.of(context).menuSurface
       : (_lightMenu(context) ? Theme.of(context).popupMenuTheme.color : null);
   static BorderRadius? dropdownRadius(BuildContext context) =>
       _lightMenu(context)

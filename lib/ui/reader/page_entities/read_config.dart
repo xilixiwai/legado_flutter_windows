@@ -37,6 +37,12 @@ class ReadConfig {
   final bool showNightModeColors;
   final String? backgroundImagePath;
   final double backgroundImageOpacity;
+
+  /// null preserves legacy choices; false records an explicit background edit.
+  final bool? useThemeBackground;
+
+  /// Render-only: the full-window scene supplies the paper instead of a page.
+  final bool useAppBackground;
   final PageFlipStyle flipStyle;
   final ProgressDisplay progressDisplay;
   final bool enableTextStyles;
@@ -63,6 +69,8 @@ class ReadConfig {
     this.showNightModeColors = false,
     this.backgroundImagePath,
     this.backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity,
+    this.useThemeBackground,
+    this.useAppBackground = false,
     this.flipStyle = PageFlipStyle.none,
     this.progressDisplay = ProgressDisplay.pageNumber,
     this.enableTextStyles = true,
@@ -76,14 +84,10 @@ class ReadConfig {
   Color get effectiveTextColor =>
       showNightModeColors ? ReaderColors.nightText : textColor;
 
-  double get effectiveBackgroundImageOpacity => backgroundImagePath == null
-      ? backgroundImageOpacity.clamp(0.0, 1.0)
-      : backgroundColor == const Color(0x00000000)
-      ? backgroundImageOpacity.clamp(0.0, 1.0)
-      : backgroundImageOpacity.clamp(
-          0.0,
-          ReaderDefaults.backgroundImageMaxReadableOpacity,
-        );
+  double get effectiveBackgroundImageOpacity => backgroundImageOpacity.clamp(
+    backgroundImagePath == null ? 0.0 : .25,
+    ReaderDefaults.backgroundImageMaxOpacity,
+  );
 
   double get actualLineHeight => fontSize * lineHeight;
 
@@ -106,6 +110,8 @@ class ReadConfig {
     bool? showNightModeColors,
     Object? backgroundImagePath = _readConfigUnset,
     double? backgroundImageOpacity,
+    bool? useThemeBackground,
+    bool? useAppBackground,
     PageFlipStyle? flipStyle,
     ProgressDisplay? progressDisplay,
     bool? enableTextStyles,
@@ -137,6 +143,8 @@ class ReadConfig {
           : backgroundImagePath as String?,
       backgroundImageOpacity:
           backgroundImageOpacity ?? this.backgroundImageOpacity,
+      useThemeBackground: useThemeBackground ?? this.useThemeBackground,
+      useAppBackground: useAppBackground ?? this.useAppBackground,
       flipStyle: flipStyle ?? this.flipStyle,
       progressDisplay: progressDisplay ?? this.progressDisplay,
       enableTextStyles: enableTextStyles ?? this.enableTextStyles,
@@ -188,6 +196,7 @@ class ReadThemePreset {
       letterSpacing: letterSpacing,
       textColor: textColor,
       backgroundColor: backgroundColor,
+      useThemeBackground: false,
       pagePaddingHorizontal: pagePaddingHorizontal,
       pagePaddingVertical: pagePaddingVertical,
       fontBold: fontBold,

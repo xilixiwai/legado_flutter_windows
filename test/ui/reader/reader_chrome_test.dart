@@ -163,8 +163,8 @@ void main() {
                           ),
                         ),
                         Positioned(
-                          left: 8,
-                          top: size.height * .467 - 36,
+                          left: 0,
+                          top: size.height * .467 - layout.sideHeight / 2,
                           child: ReaderSideEntry(
                             onPressed: () => action('directory'),
                           ),
@@ -192,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('已确认三个视口的工具栏位置尺寸、关键状态和文字命中区', (tester) async {
+  testWidgets('三个视口的紧凑贴边尺寸、关键状态和文字命中区', (tester) async {
     for (final size in [
       const Size(1440, 1024),
       const Size(1280, 800),
@@ -202,11 +202,12 @@ void main() {
       final compact = size.width <= 1280;
       final top = tester.getRect(find.byType(ReaderTopToolbar));
       final bottom = tester.getRect(find.byType(ReaderBottomToolbar));
-      expect(top.left, compact ? 20 : 24);
-      expect(top.top, compact ? 24 : 40);
-      expect(top.height, compact ? 76 : 88);
-      expect(bottom.height, compact ? 210 : 232);
-      expect(size.height - bottom.bottom, compact ? 24 : 40);
+      expect(top.left, 0);
+      expect(top.right, size.width);
+      expect(top.top, 0);
+      expect(top.height, compact ? 56 : 60);
+      expect(bottom.height, compact ? 164 : 180);
+      expect(size.height - bottom.bottom, 0);
       expect(find.text('12 / 324'), findsOneWidget);
       expect(find.text('共 324 页'), findsOneWidget);
       expect(find.text('控制条'), findsOneWidget);
@@ -218,7 +219,7 @@ void main() {
         final rect = tester.getRect(find.byWidget(element.widget));
         expect(rect.left, greaterThanOrEqualTo(bottom.left));
         expect(rect.right, lessThanOrEqualTo(bottom.right));
-        expect(rect.height, greaterThanOrEqualTo(44));
+        expect(rect.height, greaterThanOrEqualTo(40));
       }
       expect(tester.takeException(), isNull, reason: '$size 无布局溢出');
       await capture(tester, 'toolbar-${size.width.toInt()}-default');
@@ -316,7 +317,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('深浅密集文字下实底不透字，无模糊，悬停和大字号有界回退', (tester) async {
+  testWidgets('深浅背景使用半透明承托与有界模糊，悬停和大字号有界回退', (tester) async {
     for (final dark in [false, true]) {
       await pumpChrome(
         tester,
@@ -329,8 +330,17 @@ void main() {
       final colors =
           ((surface.decoration as BoxDecoration).gradient as LinearGradient)
               .colors;
-      expect(colors.every((color) => color.a == 1), isTrue);
-      expect(find.byType(BackdropFilter), findsNothing);
+      expect(colors.every((color) => color.a > .1 && color.a < .35), isTrue);
+      expect(find.byType(BackdropFilter), findsNWidgets(2));
+      for (final filter in find.byType(BackdropFilter).evaluate()) {
+        expect(
+          find.ancestor(
+            of: find.byWidget(filter.widget),
+            matching: find.byType(ClipRect),
+          ),
+          findsWidgets,
+        );
+      }
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer();
       await mouse.moveTo(tester.getCenter(find.byTooltip('添加书签')));

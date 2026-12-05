@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../config/app_constants.dart';
+import '../../config/ui_appearance.dart';
 
 /// Moon pages share the scene behind the Navigator. The Windows Material zoom
 /// transition paints a surface over it, so switch these pages in one frame.
@@ -51,20 +52,37 @@ class MoonAppSettingsColors {
 /// The reader excludes covered foreground; this surface never paints a scene.
 @immutable
 class MoonReaderSettingsColors {
-  const MoonReaderSettingsColors({required this.lightScene});
+  const MoonReaderSettingsColors({
+    required this.lightScene,
+    this.panelOpacity = UiAppearance.defaultPanelOpacity,
+  });
   factory MoonReaderSettingsColors.of(BuildContext context) =>
       MoonReaderSettingsColors(
-        lightScene:
-            !MoonThemeTokens.of(context).dark &&
-            MoonSceneScope.needsTextBackingOf(context),
+        lightScene: MoonSceneScope.needsTextBackingOf(context),
+        panelOpacity: MoonThemeTokens.of(context).panelOpacity,
       );
   final bool lightScene;
+  final double panelOpacity;
+  Color get menu =>
+      MoonThemeTokens(dark: false, panelOpacity: panelOpacity).menuSurface;
+  Color menuMaterial(Color color) => MoonThemeTokens(
+    dark: false,
+    panelOpacity: panelOpacity,
+  ).menuMaterial(color);
   Color get ink => lightScene ? const Color(0xFF19365D) : Colors.white;
   Color get secondary =>
       lightScene ? const Color(0xFF29496F) : const Color(0xFFEDF2FF);
-  List<Color> get surface => lightScene
-      ? const [Color(0x4D93B2E0), Color(0x2E85A7D6)]
-      : const [Color(0x425B7CB1), Color(0x245775A6)];
+  List<Color> get surface =>
+      (lightScene
+              ? const [Color(0x4D93B2E0), Color(0x2E85A7D6)]
+              : const [Color(0x425B7CB1), Color(0x245775A6)])
+          .map(
+            (color) => MoonThemeTokens(
+              dark: false,
+              panelOpacity: panelOpacity,
+            ).material(color),
+          )
+          .toList();
   Color get edge =>
       lightScene ? const Color(0x8C5073A5) : const Color(0xA1DCE8FF);
   Color get selectedEdge =>
@@ -99,13 +117,25 @@ class MoonReaderSettingsColors {
   );
 }
 
+/// Shared silver-blue material; frost stays inside visible panel bounds.
+abstract final class MoonReaderToolbarColors {
+  static LinearGradient gradient(BuildContext context) =>
+      MoonReaderSettingsColors.of(context).gradient;
+  static const double blurSigma = 10;
+}
+
 /// Main-menu foreground and interactions over the shared window scene.
 @immutable
 class MoonMainMenuColors {
-  const MoonMainMenuColors();
+  const MoonMainMenuColors({this.lightScene = false});
+  factory MoonMainMenuColors.of(BuildContext context) => MoonMainMenuColors(
+    lightScene: MoonReaderSettingsColors.of(context).lightScene,
+  );
+  final bool lightScene;
 
-  Color get ink => Colors.white;
-  Color get secondary => const Color(0xFFF2F6FF);
+  Color get ink => lightScene ? const Color(0xFF19365D) : Colors.white;
+  Color get secondary =>
+      lightScene ? const Color(0xFF29496F) : const Color(0xFFF2F6FF);
   Color get divider => const Color(0x14FFFFFF);
   Color get rowHover => const Color(0x3393B5FF);
   Color get rowBorder => const Color(0x47DCE8FF);
@@ -153,9 +183,9 @@ class MoonBookSourceManagerColors {
   Color get header =>
       lightScene ? const Color(0x29FFFFFF) : const Color(0x1A142641);
   Color get separator => const Color(0x2EDCE8FF);
-  Color get menuSurface => MoonReaderSettingsColors.menuSurface;
+  Color get menuSurface => readerPalette.menu;
   // Match the approved compact dropdown in the reader's paragraph settings.
-  Color get dropdownSurface => MoonReaderSettingsColors.menuSurface;
+  Color get dropdownSurface => readerPalette.menu;
   Color get dropdownEdge => MoonReaderSettingsColors.menuEdge;
   Color get danger => const Color(0xFFFFB4BD);
   Color get focus => MoonReaderSettingsColors.focus;
@@ -253,7 +283,10 @@ class MoonSubscriptionColors {
   Color get icon => const Color(0xFF19A5EA);
   Color get disabledIcon => const Color(0xFF9BA7B9);
   Color get menuEdge => const Color(0xA1DCE8FF);
-  List<Color> get menu => const [Color(0xD1233959), Color(0xB3314C74)];
+  List<Color> get menu => [
+    palette.menuMaterial(MoonReaderSettingsColors.menuTop),
+    palette.menuMaterial(MoonReaderSettingsColors.menuBottom),
+  ];
 }
 
 /// Approved RSS source list and dialogs; the shared scene is painted by shell.
@@ -281,7 +314,10 @@ class MoonRssColors {
   Color get sourceIcon => const Color(0xFFF47735);
   Color get disabledIcon => const Color(0xFF9BA7B9);
   Color get success => const Color(0xFF43BD91);
-  List<Color> get notice => const [Color(0xC23F5C92), Color(0xAD35507F)];
+  List<Color> get notice => [
+    palette.menuMaterial(const Color(0xC23F5C92)),
+    palette.menuMaterial(const Color(0xAD35507F)),
+  ];
 }
 
 /// Moon RSS article surfaces and status treatments from the article preview.
@@ -313,7 +349,10 @@ class MoonRssArticleColors extends MoonRssColors {
   Color get menuInk => Colors.white;
   Color get menuEdge => const Color(0xA1DCE8FF);
   Color get menuHover => MoonReaderSettingsColors.hover;
-  List<Color> get menu => const [Color(0xD1233959), Color(0xB3314C74)];
+  List<Color> get menu => [
+    palette.menuMaterial(MoonReaderSettingsColors.menuTop),
+    palette.menuMaterial(MoonReaderSettingsColors.menuBottom),
+  ];
   static const confirmInk = Color(0xFF19365D);
   static const confirmSurface = [Color(0xFFF4F7FF), Color(0xFFE6EFFE)];
   static const confirmCancel = Color(0xFFE8F0FE);
@@ -326,10 +365,15 @@ class MoonRssArticleColors extends MoonRssColors {
 /// 月隐山海的共享材质。背景由应用背景层加载，正文仍使用独立阅读配置。
 @immutable
 class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
-  const MoonThemeTokens({required this.dark, this.lightScene = false});
+  const MoonThemeTokens({
+    required this.dark,
+    this.lightScene = false,
+    this.panelOpacity = UiAppearance.defaultPanelOpacity,
+  });
 
   final bool dark;
   final bool lightScene;
+  final double panelOpacity;
   bool get darkInk => !dark && lightScene;
 
   static MoonThemeTokens? maybeOf(BuildContext context) =>
@@ -347,11 +391,22 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   Color get accent =>
       darkInk ? const Color(0xFF436FC5) : const Color(0xFFA7C2FF);
   Color get onAccent => darkInk ? Colors.white : const Color(0xFF203D67);
+  Color material(Color color) => color.withValues(
+    alpha: (color.a * panelOpacity / UiAppearance.defaultPanelOpacity).clamp(
+      .06,
+      .64,
+    ),
+  );
+  Color menuMaterial(Color color) => color.withValues(
+    alpha: (color.a + (panelOpacity - UiAppearance.defaultPanelOpacity) * .4)
+            .clamp(.76, .88),
+  );
+  Color get menuSurface => menuMaterial(MoonReaderSettingsColors.menuSurface);
   Color get surface =>
-      darkInk ? const Color(0x4D93B2E0) : const Color(0x425B7CB1);
+      material(darkInk ? const Color(0x4D93B2E0) : const Color(0x425B7CB1));
   Color get glass => surface;
-  Color get glassSelected => MoonReaderSettingsColors.selected;
-  Color get glassField => const Color(0x472C4C7B);
+  Color get glassSelected => material(MoonReaderSettingsColors.selected);
+  Color get glassField => material(const Color(0x472C4C7B));
   Color searchInk(BuildContext context) =>
       !dark && MoonSceneScope.needsTextBackingOf(context)
       ? const Color(0xFF19365D)
@@ -367,14 +422,14 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
       MoonSceneScope.needsTextBackingOf(context) ? textScrim : glass;
   Color searchGlass(BuildContext context) => field;
   Color get panel => surface;
-  Color get statsPanelTop => const Color(0x425B7CB1);
-  Color get statsPanelBottom => const Color(0x245775A6);
+  Color get statsPanelTop => material(const Color(0x425B7CB1));
+  Color get statsPanelBottom => material(const Color(0x245775A6));
   Color get statsPanelBorder => const Color(0xA1DCE8FF);
-  Color get statsLightPanelTop => const Color(0x4D93B2E0);
-  Color get statsLightPanelBottom => const Color(0x2E85A7D6);
+  Color get statsLightPanelTop => material(const Color(0x4D93B2E0));
+  Color get statsLightPanelBottom => material(const Color(0x2E85A7D6));
   Color get statsLightPanelBorder => const Color(0x8C5073A5);
-  Color get statsDialogTop => const Color(0xC23F5C92);
-  Color get statsDialogBottom => const Color(0xAD35507F);
+  Color get statsDialogTop => menuMaterial(const Color(0xC23F5C92));
+  Color get statsDialogBottom => menuMaterial(const Color(0xAD35507F));
   Color get statsDialogBorder => const Color(0xA1DCE8FF);
   Color get statsButton => const Color(0x1F93B5FF);
   Color get statsBook => const Color(0x3393B5FF);
@@ -382,8 +437,9 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   Color get statsLine => const Color(0x52DCE8FF);
   Color get statsSelected => const Color(0x616E9DF5);
   Color get statsSelectedEdge => const Color(0xD6DEEDFF);
-  Color get statsMenuTop => const Color(0xD1233959);
-  Color get statsMenuBottom => const Color(0xB3314C74);
+  Color get statsMenuTop => menuSurface;
+  Color get statsMenuBottom =>
+      menuMaterial(MoonReaderSettingsColors.menuBottom);
   Color get statsMenuHover => const Color(0x4D93B5FF);
   List<Color> get statsBar => const [Color(0xC7BED3FF), Color(0x80779EE0)];
   List<Color> get statsBarToday => const [Color(0xEBCDDFFF), Color(0xAD759EEB)];
@@ -404,7 +460,7 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
       darkInk ? const Color(0x8C5073A5) : MoonReaderSettingsColors.menuEdge;
   Color get shadow => _tone(0x4D102848, 0x66070F20);
   Color get selected => MoonReaderSettingsColors.selected;
-  Color get field => const Color(0x472C4C7B);
+  Color get field => glassField;
   Color get hover => MoonReaderSettingsColors.hover;
   Color get fallback => _tone(0xFF2C486D, 0xFF182C47);
   Color get highlight => _tone(0x5CF4F8FF, 0x35D6E5FF);
@@ -414,9 +470,14 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   static const double navigationWidth = 192;
 
   @override
-  MoonThemeTokens copyWith({bool? dark, bool? lightScene}) => MoonThemeTokens(
+  MoonThemeTokens copyWith({
+    bool? dark,
+    bool? lightScene,
+    double? panelOpacity,
+  }) => MoonThemeTokens(
     dark: dark ?? this.dark,
     lightScene: lightScene ?? this.lightScene,
+    panelOpacity: panelOpacity ?? this.panelOpacity,
   );
 
   @override
@@ -430,11 +491,13 @@ class MoonSceneScope extends StatelessWidget {
   const MoonSceneScope({
     required this.needsTextBacking,
     required this.child,
+    this.panelOpacity,
     super.key,
   });
 
   final bool needsTextBacking;
   final Widget child;
+  final double? panelOpacity;
 
   static bool needsTextBackingOf(BuildContext context) =>
       context
@@ -452,10 +515,14 @@ class MoonSceneScope extends StatelessWidget {
           : buildMoonTheme(
               base.brightness,
               lightScene: needsTextBacking,
+              panelOpacity: panelOpacity ?? moon.panelOpacity,
             ).copyWith(
               extensions: [
                 ...base.extensions.values.where((e) => e is! MoonThemeTokens),
-                moon.copyWith(lightScene: needsTextBacking),
+                moon.copyWith(
+                  lightScene: needsTextBacking,
+                  panelOpacity: panelOpacity,
+                ),
               ],
             ),
       child: child,
@@ -720,10 +787,15 @@ class MoonPageSurface extends StatelessWidget {
 
 /// MHS-GLASS-1 defaults. Page/form foreground follows the shared scene;
 /// expanded menus have their own deeper translucent surface and white ink.
-ThemeData buildMoonTheme(Brightness brightness, {bool lightScene = false}) {
+ThemeData buildMoonTheme(
+  Brightness brightness, {
+  bool lightScene = false,
+  double panelOpacity = UiAppearance.defaultPanelOpacity,
+}) {
   final c = MoonThemeTokens(
     dark: brightness == Brightness.dark,
     lightScene: lightScene,
+    panelOpacity: panelOpacity,
   );
   final scheme =
       ColorScheme.fromSeed(
@@ -745,7 +817,7 @@ ThemeData buildMoonTheme(Brightness brightness, {bool lightScene = false}) {
         surface: c.surface,
         surfaceDim: c.surface,
         surfaceBright: c.surface,
-        inverseSurface: MoonReaderSettingsColors.menuSurface,
+        inverseSurface: c.menuSurface,
         onInverseSurface: Colors.white,
         onSurface: c.ink,
         onSurfaceVariant: c.muted,
@@ -835,7 +907,7 @@ ThemeData buildMoonTheme(Brightness brightness, {bool lightScene = false}) {
     extensions: <ThemeExtension<dynamic>>[c],
     scaffoldBackgroundColor: Colors.transparent,
     primaryColor: c.accent,
-    canvasColor: MoonReaderSettingsColors.menuSurface,
+    canvasColor: c.menuSurface,
     cardColor: c.panel,
     dividerColor: c.edge.withValues(alpha: .28),
     disabledColor: c.muted.withValues(alpha: .48),
@@ -934,7 +1006,7 @@ ThemeData buildMoonTheme(Brightness brightness, {bool lightScene = false}) {
       shape: panelShape,
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: MoonReaderSettingsColors.menuSurface,
+      color: c.menuSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shadowColor: c.shadow,
@@ -946,9 +1018,7 @@ ThemeData buildMoonTheme(Brightness brightness, {bool lightScene = false}) {
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(
-          MoonReaderSettingsColors.menuSurface,
-        ),
+        backgroundColor: WidgetStatePropertyAll(c.menuSurface),
         elevation: const WidgetStatePropertyAll(0),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         shape: WidgetStatePropertyAll(menuShape),
@@ -957,9 +1027,7 @@ ThemeData buildMoonTheme(Brightness brightness, {bool lightScene = false}) {
     dropdownMenuTheme: DropdownMenuThemeData(
       textStyle: text.bodyMedium,
       menuStyle: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(
-          MoonReaderSettingsColors.menuSurface,
-        ),
+        backgroundColor: WidgetStatePropertyAll(c.menuSurface),
         elevation: const WidgetStatePropertyAll(0),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         shape: WidgetStatePropertyAll(menuShape),
@@ -1073,14 +1141,14 @@ ThemeData buildMoonTheme(Brightness brightness, {bool lightScene = false}) {
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 600),
       decoration: BoxDecoration(
-        color: MoonReaderSettingsColors.menuSurface,
+        color: c.menuSurface,
         borderRadius: BorderRadius.circular(MoonThemeTokens.controlRadius),
         border: Border.all(color: c.edge, width: .8),
       ),
       textStyle: text.bodySmall!.copyWith(color: Colors.white),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: MoonReaderSettingsColors.menuSurface,
+      backgroundColor: c.menuSurface,
       contentTextStyle: text.bodyMedium!.copyWith(color: Colors.white),
       actionTextColor: const Color(0xFFA7C2FF),
       behavior: SnackBarBehavior.floating,

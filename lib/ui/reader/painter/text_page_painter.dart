@@ -114,6 +114,7 @@ class TextPagePainter extends CustomPainter {
   }
 
   void _drawBackground(Canvas canvas, Size size) {
+    if (config.useAppBackground) return;
     final backgroundColor =
         config.effectiveBackgroundColor == Colors.transparent &&
             backgroundImage == null

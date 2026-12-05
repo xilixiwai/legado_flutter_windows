@@ -30,10 +30,10 @@ class MoonMainMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const colors = MoonMainMenuColors();
+    final colors = MoonMainMenuColors.of(context);
 
     return Material(
-      type: MaterialType.transparency,
+      color: MoonThemeTokens.of(context).surface,
       child: ListView(
         padding: EdgeInsets.zero,
         children: [

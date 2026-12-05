@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/config/app_constants.dart';
 import 'package:legado_windows/data/dao/cache_dao.dart';
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_chapter.dart';
@@ -113,7 +114,7 @@ void main() {
     bool moon = true,
     Color paper = Colors.white,
     Widget? backdrop,
-    double width = 420,
+    double width = 264,
     double textScale = 1.25,
     int currentIndex = 1,
     int initialTab = 0,
@@ -232,7 +233,7 @@ void main() {
   }
 
   testWidgets(
-    'Moon drawer transmits its actual paper while keeping foreground contrast',
+    'Moon drawer keeps its frosted backing within a flush panel and readable foreground',
     (tester) async {
       for (final dark in [false, true]) {
         final samples = <Color>[];
@@ -250,13 +251,28 @@ void main() {
             tokens.top,
             tokens.bottom,
           ]);
+          expect(decoration.borderRadius, isNull);
+          expect(decoration.boxShadow, isNull);
+          final border = decoration.border! as Border;
+          expect(border.top.style, BorderStyle.none);
+          expect(border.left.style, BorderStyle.none);
+          expect(border.bottom.style, BorderStyle.none);
+          expect(border.right.width, 1);
           expect(
-            decoration.borderRadius,
-            BorderRadius.circular(MoonThemeTokens.panelRadius),
+            border.right.color,
+            MoonThemeTokens.of(tester.element(find.byType(ReaderDrawer))).edge,
           );
-          expect(find.byType(BackdropFilter), findsNothing);
-          expect(tokens.top.a, lessThan(.3));
-          expect(tokens.bottom.a, lessThan(.3));
+          final filter = find.byType(BackdropFilter);
+          expect(filter, findsOneWidget);
+          final clip = find
+              .ancestor(of: filter, matching: find.byType(ClipRect))
+              .first;
+          expect(
+            tester.getRect(clip),
+            tester.getRect(find.byType(ReaderDrawer)),
+          );
+          expect(tokens.top.a, inExclusiveRange(.1, .35));
+          expect(tokens.bottom.a, inExclusiveRange(.1, .35));
           final boundary = tester.renderObject<RenderRepaintBoundary>(
             find.byKey(_renderKey),
           );
@@ -266,7 +282,7 @@ void main() {
           final pixels = (await tester.runAsync(
             () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
           ))!;
-          final offset = (600 * image.width + 400) * 4;
+          final offset = (600 * image.width + 4) * 4;
           samples.add(
             Color.fromARGB(
               255,
@@ -280,13 +296,22 @@ void main() {
             find.byKey(const ValueKey('moon-chapter-1')),
           );
           expect(selected.color, tokens.selected);
-          final surface = Color.alphaBlend(tokens.top, paper);
-          expect(_contrast(tokens.ink, surface), greaterThanOrEqualTo(4.5));
-          expect(_contrast(tokens.muted, surface), greaterThanOrEqualTo(4.5));
-          expect(
-            _contrast(tokens.ink, Color.alphaBlend(tokens.selected, surface)),
-            greaterThanOrEqualTo(4.5),
-          );
+          for (final stop in [tokens.top, tokens.bottom]) {
+            final surface = Color.alphaBlend(stop, paper);
+            for (final foreground in [tokens.ink, tokens.muted]) {
+              expect(_contrast(foreground, surface), greaterThanOrEqualTo(4.5));
+              for (final state in [
+                tokens.selected,
+                tokens.pillTop,
+                tokens.pillBottom,
+              ]) {
+                expect(
+                  _contrast(foreground, Color.alphaBlend(state, surface)),
+                  greaterThanOrEqualTo(4.5),
+                );
+              }
+            }
+          }
           expect(tester.takeException(), isNull);
           if (paper == Colors.white) {
             await _capture(
@@ -297,12 +322,49 @@ void main() {
         }
         expect(
           (samples[0].r - samples[1].r) * 255,
-          greaterThan(140),
+          greaterThan(100),
           reason: 'The same interior pixel must transmit the changed backdrop.',
         );
       }
     },
   );
+
+  testWidgets('Moon目录按窗口比例收窄，紧凑页签与底部操作在高字号下可用', (tester) async {
+    for (final (viewport, expected) in [
+      (800.0, 240.0),
+      (1200.0, 264.0),
+      (1920.0, 280.0),
+    ]) {
+      final width = ReaderNavigationLayout.widthForViewport(viewport);
+      expect(width, expected);
+      for (final scale in [1.0, 1.25, 2.0]) {
+        await pumpDrawer(tester, width: width, textScale: scale);
+        final panel = tester.getRect(
+          find.byKey(const ValueKey('moon-reader-drawer-panel')),
+        );
+        expect(panel.left, 0);
+        expect(panel.top, 0);
+        expect(panel.width, width);
+        expect(panel.bottom, 720);
+        expect(
+          tester.getSize(find.byType(TabBar)).height,
+          scale == 2
+              ? ReaderNavigationLayout.stackedTabHeight
+              : ReaderNavigationLayout.tabHeight,
+        );
+        final button = find.widgetWithText(TextButton, '回到当前章节');
+        expect(tester.getSize(button).height, lessThanOrEqualTo(40));
+        await tester.tap(find.text('书签'));
+        await tester.pumpAndSettle();
+        expect(find.text(_bookmark.chapterName).hitTestable(), findsOneWidget);
+        await tester.tap(find.widgetWithText(Tab, '搜索'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
+    expect(ReaderNavigationLayout.widthForViewport(200), 200);
+  });
 
   testWidgets(
     'Moon chapter bookmark delete and search callbacks retain exact identities',
@@ -406,7 +468,7 @@ void main() {
           );
           await tester.pump();
         }
-        expect(find.byType(BackdropFilter), findsNothing);
+        expect(find.byType(BackdropFilter), findsOneWidget);
         await _capture(tester, 'glass-component-$name-420-125.png');
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();

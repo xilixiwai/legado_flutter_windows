@@ -1221,7 +1221,7 @@ class _ReadViewState extends State<ReadView>
           borderRadius: BorderRadius.circular(8),
           color: moon == null
               ? Colors.grey[800]
-              : MoonReaderSettingsColors.menuSurface,
+              : MoonThemeTokens.of(context).menuSurface,
           surfaceTintColor: moon == null ? null : Colors.transparent,
           child: Row(
             mainAxisSize: MainAxisSize.min,

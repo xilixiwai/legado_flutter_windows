@@ -216,16 +216,16 @@ void main() {
       await tester.pump();
       expect(preview!.backgroundImageOpacity, .70);
       await select(tester, 'moon-reader-color-米黄');
-      expect(preview!.backgroundImageOpacity, .70);
+      expect(preview!.backgroundImageOpacity, .58);
       slider = tester.widget<Slider>(find.byType(Slider));
-      expect(slider.max, .72);
+      expect(slider.max, 1);
       await tester.enterText(
         find.byKey(const ValueKey('backgroundImageOpacityInput')),
         '99',
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
-      expect(preview!.backgroundImageOpacity, .72);
+      expect(preview!.backgroundImageOpacity, .99);
       await select(tester, 'moon-reader-color-无色');
       expect(preview!.backgroundImageOpacity, 1);
       await select(tester, 'moon-reader-color-深色');

@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+abstract final class MoonWindowLayout {
+  static const double captionHeight = 52;
+  static const double searchHeight = 36;
+}
+
 /// Approved application-settings HTML, in logical pixels before text scaling.
 abstract final class AppSettingsLayout {
   static const double inset = 36;
@@ -57,45 +62,47 @@ abstract final class RssArticleListLayout {
   static const int pageSize = 5;
 }
 
-/// Approved reader-theme.html; CSS px = Flutter logical px, before text scaling.
+/// Compact reader settings; values are logical pixels before text scaling.
 @immutable
 class ReaderThemeSettingsLayout {
   const ReaderThemeSettingsLayout(this.width);
   final double width;
+  static const double maxWidth = 660;
+  static const double maxHeight = 440;
   static const double radius = 24;
   static const double groupRadius = 18;
   static const double presetRadius = 15;
   static const double imageRadius = 14;
   static const double closeSize = 44;
-  static const double swatchSize = 44;
-  static const double swatchSlot = 48;
-  static const double imageWidth = 128;
-  static const double imageHeight = 84;
-  static const double presetHeight = 82;
+  static const double swatchSize = 30;
+  static const double swatchSlot = 36;
+  static const double imageWidth = 94;
+  static const double imageHeight = 56;
+  static const double presetHeight = 48;
   static const double trackHeight = 8;
   static const double thumbSize = 22;
   static const double thumbRing = 5;
   bool get compact => width <= 1000;
   bool get narrow => width <= 680;
-  double get inset => compact ? 16 : 24;
-  double get bottom => compact ? 24 : 32;
-  double get heightReserve => compact ? 112 : 176;
-  double get headerHeight => compact ? 66 : 72;
-  double get titleSize => narrow ? 24 : (compact ? 26 : 28);
-  double get tabSize => narrow ? 18 : (compact ? 20 : 22);
-  double get sectionSize => compact ? 18 : 21;
-  double get presetWidth => compact ? 210 : 230;
-  double get colorGap => compact ? 16 : 12;
+  double get inset => 12;
+  double get bottom => 12;
+  double get heightReserve => 72;
+  double get headerHeight => 48;
+  double get titleSize => 19;
+  double get tabSize => 15;
+  double get sectionSize => 15;
+  double get presetWidth => 160;
+  double get colorGap => 5;
   EdgeInsets get contentPadding => narrow
-      ? const EdgeInsets.all(12)
+      ? const EdgeInsets.all(8)
       : compact
-      ? const EdgeInsets.fromLTRB(16, 12, 16, 16)
-      : const EdgeInsets.fromLTRB(24, 16, 24, 20);
+      ? const EdgeInsets.fromLTRB(12, 10, 12, 12)
+      : const EdgeInsets.fromLTRB(16, 10, 16, 14);
   EdgeInsets get groupPadding => narrow
-      ? const EdgeInsets.all(14)
+      ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
       : compact
-      ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
-      : const EdgeInsets.symmetric(horizontal: 20, vertical: 15);
+      ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+      : const EdgeInsets.symmetric(horizontal: 14, vertical: 10);
 }
 
 /// Approved book-source-manager preview geometry; CSS px map to Flutter
@@ -147,7 +154,7 @@ abstract final class LiquidStudyLayout {
   static const double reviewBarHeight = 38;
 }
 
-/// 用户确认的 reader-toolbar.html 几何；CSS px 对应 Flutter 逻辑像素。
+/// Moon 阅读工具栏的紧凑贴边几何，单位为 Flutter 逻辑像素。
 /// 只控制覆盖工具栏，不参与正文视口、分页或阅读配置。
 @immutable
 class ReaderChromeLayout {
@@ -157,40 +164,54 @@ class ReaderChromeLayout {
   bool get compact => width <= 1280;
   bool get narrow => width <= 960;
   bool get wrapActions => width < 760;
-  double get inset => compact ? 20 : 24;
-  double get verticalInset => compact ? 24 : 40;
-  double get topHeight => compact ? 76 : 88;
-  double get bottomHeight => (compact ? 210 : 232) + (wrapActions ? 60 : 0);
-  double get fontSize => narrow ? 16 : (compact ? 18 : 24);
-  double get titleFontSize => compact ? 17 : 22;
-  double get chapterFontSize => narrow ? 19 : (compact ? 21 : 25);
-  double get progressFontSize => compact ? 19 : 24;
-  double get iconSize => compact ? 25 : 30;
-  double get gap => narrow ? 9 : (compact ? 12 : 20);
-  double get actionGap => narrow ? 8 : (compact ? 10 : 14);
-  double get buttonHeight => compact ? 50 : 56;
-  double get chapterButtonWidth => narrow ? 174 : (compact ? 210 : 252);
-  double get bookSize => compact ? 46 : 54;
-  double get sideWidth => narrow ? 48 : 60;
-  double get sideHeight => narrow ? 62 : 72;
-  double get progressLabelWidth => compact ? 120 : 154;
-  double get totalLabelWidth => compact ? 112 : 142;
-  double get bottomPadding => compact ? 14 : 18;
-  double get rowGap => compact ? 10 : 12;
+  double get inset => 0;
+  double get verticalInset => 0;
+  double get topHeight => compact ? 56 : 60;
+  double get bottomHeight => (compact ? 164 : 180) + (wrapActions ? 48 : 0);
+  double get fontSize => narrow ? 13 : (compact ? 14 : 15);
+  double get titleFontSize => compact ? 14 : 16;
+  double get chapterFontSize => compact ? 15 : 16;
+  double get progressFontSize => compact ? 14 : 15;
+  double get iconSize => compact ? 18 : 20;
+  double get gap => narrow ? 6 : 8;
+  double get actionGap => narrow ? 6 : 8;
+  double get buttonHeight => compact ? 40 : 44;
+  double get chapterButtonWidth => narrow ? 110 : (compact ? 136 : 156);
+  double get sideWidth => narrow ? 32 : 36;
+  double get sideHeight => narrow ? 44 : 48;
+  double get progressLabelWidth => compact ? 92 : 104;
+  double get totalLabelWidth => compact ? 88 : 100;
+  double get bottomPadding => compact ? 10 : 12;
+  double get rowGap => 8;
 
   static const double panelRadius = 24;
-  static const double buttonRadius = 14;
-  static const double pillRadius = 30;
+  static const double buttonRadius = 8;
+  static const double pillRadius = 20;
   static const double menuRadius = 18;
   static const double menuWidth = 316;
   static const double menuFontSize = 18;
   static const double menuRowHeight = 48;
   static const double menuIconSize = 22;
-  static const double sideLeft = 8;
+  static const double sideLeft = 0;
   static const double sideCenterFraction = .467;
   static const double switchWidth = 66;
   static const double switchHeight = 36;
   static const double switchThumb = 26;
+}
+
+/// Moon 阅读目录覆盖栏的贴边几何，不参与正文布局。
+abstract final class ReaderNavigationLayout {
+  static const double minWidth = 240;
+  static const double maxWidth = 280;
+  static const double widthFraction = .22;
+  static const double controlHeight = 32;
+  static const double tabHeight = 32;
+  static const double stackedTabHeight = 56;
+
+  static double widthForViewport(double width) => (width * widthFraction)
+      .clamp(minWidth, maxWidth)
+      .clamp(0.0, width)
+      .toDouble();
 }
 
 /// 已确认 reader-tts.html 的几何；仅用于 Moon 页内朗读条。
@@ -408,7 +429,7 @@ class ReaderDefaults {
   static const double pagePaddingH = 20.0;
   static const double pagePaddingV = 40.0;
   static const double backgroundImageOpacity = 0.58;
-  static const double backgroundImageMaxReadableOpacity = 0.72;
+  static const double backgroundImageMaxOpacity = 1.0;
   static const int preloadCount = 3;
 }
 

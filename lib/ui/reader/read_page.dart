@@ -2,6 +2,7 @@ import '../../utils/close_diagnostics.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -69,6 +70,8 @@ import '../theme/optical_business.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_icons.dart';
 import '../theme/moon_theme.dart';
+import '../theme/moon_reader_window_scope.dart';
+import '../theme/app_background.dart';
 
 part 'reader_settings_moon.dart';
 
@@ -300,6 +303,33 @@ class ReadPage extends StatefulWidget {
 
 class _ReadPageState extends State<ReadPage> {
   late ReadConfig _config;
+  ReadConfig? _displaySource, _displayConfig;
+  bool? _displayLightScene;
+  String? _displaySceneImage;
+
+  ReadConfig _moonDisplayConfig() {
+    final lightScene = MoonSceneScope.needsTextBackingOf(context);
+    final background = _readConfigProvider.appBackground;
+    final sceneImage =
+        background.userImagePath ??
+        _readConfigProvider.appBackgroundCatalog
+            .background(background.backgroundId)
+            .asset;
+    if (!identical(_displaySource, _config) ||
+        _displayLightScene != lightScene ||
+        _displaySceneImage != sceneImage) {
+      _displaySource = _config;
+      _displayLightScene = lightScene;
+      _displaySceneImage = sceneImage;
+      _displayConfig = moonReaderDisplayConfig(
+        _config,
+        sceneImage: sceneImage,
+        lightScene: lightScene,
+      );
+    }
+    return _displayConfig!;
+  }
+
   late page.PageProvider _pageProvider;
   late LocalBookReaderService _readerService;
   late AppDatabase _db; // 保存引用，dispose 中不能用 context.read
@@ -3536,54 +3566,101 @@ class _ReadPageState extends State<ReadPage> {
 
   @override
   Widget build(BuildContext context) {
-    final revealNavigationScene =
-        _showNavigationPanel && MoonThemeTokens.maybeOf(context) != null;
+    final moon = MoonThemeTokens.maybeOf(context) != null;
+    final displayConfig = moon ? _moonDisplayConfig() : _config;
+    final revealNavigationScene = _showNavigationPanel && moon;
     final revealSettingsScene = _settingsOverlayKey != null;
-    return Focus(
-      focusNode: _focusNode,
-      onKeyEvent: _handleKeyEvent,
-      autofocus: true,
-      child: Scaffold(
-        backgroundColor: revealNavigationScene || revealSettingsScene
-            ? Colors.transparent
-            : _config.effectiveBackgroundColor,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final overlayKey = _settingsOverlayKey;
-            if (overlayKey != null) {
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => _syncSettingsClip(overlayKey),
+    final chromeLayout = moon && _showMenu ? readerChromeLayout(context) : null;
+    final revealOverlayScene =
+        revealNavigationScene || revealSettingsScene || chromeLayout != null;
+    return MoonReaderWindowBinding(
+      style: moon
+          ? (
+              ink:
+                  _displaySceneImage?.endsWith('/moon_lake.png') != true &&
+                      MoonSceneScope.needsTextBackingOf(context)
+                  ? ReaderColors.defaultText
+                  : Colors.white,
+              rawScene: true,
+            )
+          : null,
+      child: Focus(
+        focusNode: _focusNode,
+        onKeyEvent: _handleKeyEvent,
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: revealOverlayScene || displayConfig.useAppBackground
+              ? Colors.transparent
+              : displayConfig.effectiveBackgroundColor,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final overlayKey = _settingsOverlayKey;
+              if (overlayKey != null) {
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => _syncSettingsClip(overlayKey),
+                );
+              }
+              // 确保布局完成后再渲染内容
+              if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
+                return const SizedBox.shrink();
+              }
+              _scheduleReflow(
+                Size(constraints.maxWidth, constraints.maxHeight),
               );
-            }
-            // 确保布局完成后再渲染内容
-            if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
-              return const SizedBox.shrink();
-            }
-            _scheduleReflow(Size(constraints.maxWidth, constraints.maxHeight));
-            return GestureDetector(
-              onTap: _toggleMenu,
-              behavior: HitTestBehavior.translucent,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Reveal the existing application scene only beneath the
-                  // Moon drawer. Keep the paper's layout and ReadView mounted.
-                  ClipPath(
-                    key: _readerForegroundKey,
-                    clipper: _ReaderForegroundClipper(
-                      left: revealNavigationScene
-                          ? _navigationDrawerWidth(
-                              MediaQuery.sizeOf(context).width,
-                            )
-                          : 0,
-                      settings: _settingsOverlayRect,
-                    ),
-                    child: ColoredBox(
-                      color: _config.effectiveBackgroundColor,
+              return GestureDetector(
+                onTap: _toggleMenu,
+                behavior: HitTestBehavior.translucent,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Reveal the shared scene beneath Moon overlays. Only paint
+                    // is excluded: the full-sized ReadView stays mounted.
+                    ClipPath(
+                      key: _readerForegroundKey,
+                      clipper: _ReaderForegroundClipper(
+                        left: revealNavigationScene
+                            ? _navigationDrawerWidth(
+                                MediaQuery.sizeOf(context).width,
+                              )
+                            : 0,
+                        settings: _settingsOverlayRect,
+                      ),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          _buildReadView(),
+                          ClipPath(
+                            key: const ValueKey('reader-toolbar-paper-clip'),
+                            clipper: _ReaderForegroundClipper(
+                              left: 0,
+                              top: chromeLayout?.topHeight ?? 0,
+                              bottom: chromeLayout?.bottomHeight ?? 0,
+                              side:
+                                  chromeLayout != null && !_showNavigationPanel
+                                  ? Rect.fromLTWH(
+                                      0,
+                                      MediaQuery.sizeOf(context).height *
+                                              ReaderChromeLayout
+                                                  .sideCenterFraction -
+                                          chromeLayout.sideHeight / 2,
+                                      chromeLayout.sideWidth,
+                                      chromeLayout.sideHeight,
+                                    )
+                                  : null,
+                            ),
+                            child: ColoredBox(
+                              color: displayConfig.effectiveBackgroundColor,
+                              // 透明 Scaffold 只用于露出控件下的共享场景。
+                              // 正文保留 bb5729e 的 Scaffold 底色合成，尤其是半透明纸色。
+                              child: ColoredBox(
+                                color:
+                                    revealOverlayScene &&
+                                        !displayConfig.useAppBackground
+                                    ? displayConfig.effectiveBackgroundColor
+                                    : Colors.transparent,
+                                child: _buildReadView(displayConfig),
+                              ),
+                            ),
+                          ),
                           if (_showMenu) _buildTopBar(),
                           if (_showMenu && !_showNavigationPanel)
                             _buildLeftNavButton(),
@@ -3594,22 +3671,22 @@ class _ReadPageState extends State<ReadPage> {
                         ],
                       ),
                     ),
-                  ),
-                  // 导航面板覆盖层（从左侧滑出）
-                  if (_showNavigationPanel) _buildNavigationOverlay(),
-                  // 搜索模式浮层
-                  if (_currentSearchKeyword.isNotEmpty)
-                    ClipPath(
-                      clipper: _ReaderForegroundClipper(
-                        left: 0,
-                        settings: _settingsOverlayRect,
+                    // 导航面板覆盖层（从左侧滑出）
+                    if (_showNavigationPanel) _buildNavigationOverlay(),
+                    // 搜索模式浮层
+                    if (_currentSearchKeyword.isNotEmpty)
+                      ClipPath(
+                        clipper: _ReaderForegroundClipper(
+                          left: 0,
+                          settings: _settingsOverlayRect,
+                        ),
+                        child: Stack(children: [_buildSearchModeBar()]),
                       ),
-                      child: Stack(children: [_buildSearchModeBar()]),
-                    ),
-                ],
-              ),
-            );
-          },
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -3652,7 +3729,7 @@ class _ReadPageState extends State<ReadPage> {
     );
   }
 
-  Widget _buildReadView() {
+  Widget _buildReadView(ReadConfig displayConfig) {
     if (_isLoading) {
       return Center(
         child: Column(
@@ -3787,10 +3864,16 @@ class _ReadPageState extends State<ReadPage> {
       config:
           _bgImage == null &&
               _config.backgroundColor == Colors.transparent &&
-              isBundledReaderBackground(_config.backgroundImagePath)
-          ? _config.copyWith(backgroundColor: const Color(0xFF19365D))
-          : _config,
-      backgroundImage: _bgImage,
+              displayConfig.backgroundImagePath != null
+          ? displayConfig.copyWith(
+              backgroundColor: _config.showNightModeColors
+                  ? const Color(0xFF19365D)
+                  : const Color(0xFFF7FAFC),
+            )
+          : displayConfig,
+      backgroundImage: displayConfig.backgroundImagePath == null
+          ? null
+          : _bgImage,
       inlineImages: _epubInlineImages,
       onNextPage: _nextPage,
       onPreviousPage: _previousPage,
@@ -3995,11 +4078,10 @@ class _ReadPageState extends State<ReadPage> {
 
   Widget _buildTopBar() {
     if (MoonThemeTokens.maybeOf(context) != null) {
-      final layout = readerChromeLayout(context);
       return Positioned(
-        top: MediaQuery.paddingOf(context).top + layout.verticalInset,
-        left: layout.inset,
-        right: layout.inset,
+        top: 0,
+        left: 0,
+        right: 0,
         child: ReaderTopToolbar(
           bookName: widget.book.name,
           chapterTitle: _chapterCount > 0
@@ -4102,19 +4184,24 @@ class _ReadPageState extends State<ReadPage> {
       final layout = readerChromeLayout(context);
       return Positioned(
         key: const ValueKey('reader-bottom-area'),
-        bottom: layout.verticalInset + MediaQuery.paddingOf(context).bottom,
-        left: layout.inset,
-        right: layout.inset,
+        bottom: _showMenu ? 0 : (layout.compact ? 24 : 40),
+        left: 0,
+        right: 0,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_showTtsControlBar) ...[
-              TtsControlBar(
-                onHide: () {
-                  if (mounted) setState(() => _showTtsControlBar = false);
-                },
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: layout.compact ? 20 : 24,
+                ),
+                child: TtsControlBar(
+                  onHide: () {
+                    if (mounted) setState(() => _showTtsControlBar = false);
+                  },
+                ),
               ),
-              if (_showMenu) SizedBox(height: layout.rowGap),
+              if (_showMenu) SizedBox(height: layout.compact ? 10 : 12),
             ],
             if (_showMenu)
               Consumer<TtsProvider>(
@@ -4338,7 +4425,7 @@ class _ReadPageState extends State<ReadPage> {
         top:
             MediaQuery.sizeOf(context).height *
                 ReaderChromeLayout.sideCenterFraction -
-            (layout.narrow ? 36 : layout.sideHeight / 2),
+            layout.sideHeight / 2,
         child: ReaderSideEntry(onPressed: _openNavigationPanel),
       );
     }
@@ -4369,18 +4456,24 @@ class _ReadPageState extends State<ReadPage> {
     );
   }
 
-  /// 左侧导航面板覆盖层（半透明背景 + ReaderDrawer）
-  double _navigationDrawerWidth(double screenWidth) => (screenWidth * .82)
-      .clamp(280.0, 420.0)
-      .clamp(0.0, screenWidth)
-      .toDouble();
+  /// 左侧导航覆盖层；Moon 只在目录面板内承托，不压暗露出的正文。
+  double _navigationDrawerWidth(double screenWidth) =>
+      MoonThemeTokens.maybeOf(context) != null
+      ? ReaderNavigationLayout.widthForViewport(screenWidth)
+      : (screenWidth * .82)
+            .clamp(280.0, 420.0)
+            .clamp(0.0, screenWidth)
+            .toDouble();
 
   Widget _buildNavigationOverlay() {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final drawerWidth = _navigationDrawerWidth(screenWidth);
 
     return Container(
-      color: Colors.black26,
+      key: const ValueKey('reader-navigation-overlay'),
+      color: MoonThemeTokens.maybeOf(context) != null
+          ? Colors.transparent
+          : Colors.black26,
       child: Row(
         children: [
           SizedBox(
@@ -5327,6 +5420,14 @@ class _ReadPageState extends State<ReadPage> {
     );
   }
 
+  /// 日夜切换只更新绘制色彩。不得重载章节或重建分页／恢复阅读位置。
+  void _toggleReaderNightMode() {
+    final provider = _readConfigProvider;
+    final newValue = !provider.isNightMode;
+    unawaited(provider.setNightMode(newValue));
+    _applyReaderConfig(_config.copyWith(showNightModeColors: newValue));
+  }
+
   void _showMoreMenu() {
     if (MoonThemeTokens.maybeOf(context) != null) {
       unawaited(
@@ -5353,15 +5454,7 @@ class _ReadPageState extends State<ReadPage> {
                 ? '正文日间模式'
                 : '正文夜间模式',
             AppIcons.darkMode,
-            () {
-              final provider = context.read<ReadConfigProvider>();
-              final newValue = !provider.isNightMode;
-              provider.setNightMode(newValue);
-              setState(() {
-                _config = _config.copyWith(showNightModeColors: newValue);
-              });
-              _loadChapterContent();
-            },
+            _toggleReaderNightMode,
           ),
           ReaderOverflowAction('书签列表', AppIcons.bookmark, () {
             _openNavigationPanel();
@@ -5441,13 +5534,7 @@ class _ReadPageState extends State<ReadPage> {
                 ),
                 onTap: () {
                   Navigator.pop(context);
-                  final provider = context.read<ReadConfigProvider>();
-                  final newValue = !provider.isNightMode;
-                  provider.setNightMode(newValue);
-                  setState(() {
-                    _config = _config.copyWith(showNightModeColors: newValue);
-                  });
-                  _loadChapterContent();
+                  _toggleReaderNightMode();
                 },
               ),
               ListTile(
@@ -6394,14 +6481,27 @@ Widget readerSettingsPanelForTest({
 /// Only the covered paint region changes; pagination and hit testing on the
 /// exposed paper keep the full original viewport.
 class _ReaderForegroundClipper extends CustomClipper<Path> {
-  const _ReaderForegroundClipper({required this.left, this.settings});
-  final double left;
-  final Rect? settings;
+  const _ReaderForegroundClipper({
+    required this.left,
+    this.settings,
+    this.top = 0,
+    this.bottom = 0,
+    this.side,
+  });
+  final double left, top, bottom;
+  final Rect? settings, side;
 
   @override
   Path getClip(Size size) {
-    final paper = Path()
-      ..addRect(Rect.fromLTRB(left, 0, size.width, size.height));
+    var paper = Path()
+      ..addRect(Rect.fromLTRB(left, top, size.width, size.height - bottom));
+    if (side != null) {
+      paper = Path.combine(
+        PathOperation.difference,
+        paper,
+        Path()..addRect(side!),
+      );
+    }
     if (settings == null) return paper;
     return Path.combine(
       PathOperation.difference,
@@ -6417,7 +6517,11 @@ class _ReaderForegroundClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_ReaderForegroundClipper oldClipper) =>
-      left != oldClipper.left || settings != oldClipper.settings;
+      left != oldClipper.left ||
+      settings != oldClipper.settings ||
+      top != oldClipper.top ||
+      bottom != oldClipper.bottom ||
+      side != oldClipper.side;
 }
 
 class _SettingsPanel extends StatelessWidget {
@@ -6497,6 +6601,7 @@ class _SettingsPanelState extends State<_SettingsBody> {
   late Color _textColor;
   late String? _backgroundImagePath;
   late double _backgroundImageOpacity;
+  bool? _useThemeBackground;
   late PageFlipStyle _flipStyle;
   late ProgressDisplay _progressDisplay;
   late bool _enableTextStyles;
@@ -6506,6 +6611,9 @@ class _SettingsPanelState extends State<_SettingsBody> {
   Timer? _previewDebounceTimer;
   ReadConfig? _pendingPreviewConfig;
   bool _didSyncInitialImagePreset = false;
+  List<String>? _moonImageCandidates;
+  Future<List<String>>? _moonImagesFuture;
+  final _moonThemeScrollController = ScrollController(keepScrollOffset: false);
 
   static const Duration _previewDebounceDuration = Duration(milliseconds: 140);
 
@@ -6528,6 +6636,7 @@ class _SettingsPanelState extends State<_SettingsBody> {
     _textColor = widget.config.textColor;
     _backgroundImagePath = widget.config.backgroundImagePath;
     _backgroundImageOpacity = widget.config.effectiveBackgroundImageOpacity;
+    _useThemeBackground = widget.config.useThemeBackground;
     _flipStyle = widget.config.flipStyle;
     _progressDisplay = widget.config.progressDisplay;
     _enableTextStyles = widget.config.enableTextStyles;
@@ -6552,6 +6661,7 @@ class _SettingsPanelState extends State<_SettingsBody> {
 
   @override
   void dispose() {
+    _moonThemeScrollController.dispose();
     _previewDebounceTimer?.cancel();
     _previewDebounceTimer = null;
     _pendingPreviewConfig = null;
@@ -6578,6 +6688,7 @@ class _SettingsPanelState extends State<_SettingsBody> {
       textColor: _textColor,
       backgroundImagePath: _backgroundImagePath,
       backgroundImageOpacity: _normalizedBackgroundImageOpacity(),
+      useThemeBackground: _useThemeBackground,
       pagePaddingHorizontal: _pagePaddingHorizontal,
       pagePaddingVertical: _pagePaddingVertical,
       rememberPosition: _rememberPosition,
@@ -6591,33 +6702,28 @@ class _SettingsPanelState extends State<_SettingsBody> {
   }
 
   double _normalizedBackgroundImageOpacity() {
-    final max = _backgroundImagePath == null
-        ? 1.0
-        : _backgroundColor == Colors.transparent
-        ? 1.0
-        : ReaderDefaults.backgroundImageMaxReadableOpacity;
-    return _backgroundImageOpacity.clamp(0.0, max).toDouble();
+    return _backgroundImageOpacity.clamp(
+      _backgroundImagePath == null ? 0.0 : .25,
+      1.0,
+    );
   }
 
   void _setBackgroundColor(Color color) {
+    _useThemeBackground = false;
+    final wasColorless = _backgroundColor.a == 0;
     _backgroundColor = color;
     if (color == Colors.transparent && _backgroundImagePath != null) {
       _backgroundImageOpacity = 1.0;
-    } else if (_backgroundImagePath != null &&
-        _backgroundImageOpacity >
-            ReaderDefaults.backgroundImageMaxReadableOpacity) {
+    } else if (_backgroundImagePath != null && wasColorless) {
       _backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity;
     }
   }
 
   void _setBackgroundImagePath(String? path) {
+    _useThemeBackground = false;
     _backgroundImagePath = path;
     if (path != null && _backgroundColor == Colors.transparent) {
       _backgroundImageOpacity = 1.0;
-    } else if (path != null &&
-        _backgroundImageOpacity >
-            ReaderDefaults.backgroundImageMaxReadableOpacity) {
-      _backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity;
     }
   }
 
@@ -6645,6 +6751,7 @@ class _SettingsPanelState extends State<_SettingsBody> {
   void _applyThemePreset(ReadThemePreset preset) {
     final themed = preset.applyTo(_buildConfig());
     setState(() {
+      _useThemeBackground = false;
       _fontSize = themed.fontSize;
       _indentSource = themed.indentSource;
       _lineHeightSource = themed.lineHeightSource;
@@ -6660,9 +6767,7 @@ class _SettingsPanelState extends State<_SettingsBody> {
       _enableIndent = themed.enableIndent;
       _fontBold = themed.fontBold;
       _fontItalic = themed.fontItalic;
-      if (_backgroundImagePath != null &&
-          _backgroundImageOpacity >
-              ReaderDefaults.backgroundImageMaxReadableOpacity) {
+      if (_backgroundImagePath != null) {
         _backgroundImageOpacity = ReaderDefaults.backgroundImageOpacity;
       }
     });
@@ -7145,12 +7250,13 @@ class _SettingsPanelState extends State<_SettingsBody> {
               label: '图片透明',
               value: _backgroundImageOpacity,
               min: 0.25,
-              max: _backgroundColor == Colors.transparent
-                  ? 1.0
-                  : ReaderDefaults.backgroundImageMaxReadableOpacity,
+              max: ReaderDefaults.backgroundImageMaxOpacity,
               inputKey: const ValueKey('backgroundImageOpacityInput'),
               onChanged: (value) {
-                setState(() => _backgroundImageOpacity = value);
+                setState(() {
+                  _useThemeBackground = false;
+                  _backgroundImageOpacity = value;
+                });
                 _notifyPreview(debounce: false);
               },
             ),

@@ -434,7 +434,7 @@ void main() {
     'caption search keeps one field, selection Escape and route focus',
     (tester) async {
       await mount(tester);
-      expect(tester.getRect(shelfSearch()).bottom, lessThanOrEqualTo(68));
+      expect(tester.getRect(shelfSearch()).bottom, lessThanOrEqualTo(52));
       expect(
         tester.getRect(find.byTooltip('关闭窗口')).right,
         greaterThan(tester.view.physicalSize.width - 16),
@@ -593,7 +593,7 @@ void main() {
       fullscreen = false;
       tester.view.physicalSize = const Size(1280, 800);
       await settle(tester);
-      expect(tester.getRect(shelfSearch()).bottom, lessThanOrEqualTo(68));
+      expect(tester.getRect(shelfSearch()).bottom, lessThanOrEqualTo(52));
       expect(shelf(tester).searchKeyword, '作者 17');
       expect(tester.takeException(), isNull);
     },
@@ -948,7 +948,7 @@ void main() {
       final sizes = tester
           .renderObjectList<RenderBox>(filters)
           .map((box) => box.size);
-      expect(sizes, contains(const Size(1280, 68)));
+      expect(sizes, contains(const Size(1280, 52)));
       expect(sizes, isNot(contains(const Size(183, 732))));
       expect(
         find.descendant(of: find.byType(MoonFrame), matching: filters),

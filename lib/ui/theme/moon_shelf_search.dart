@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/bookshelf_provider.dart';
 import '../../providers/read_config_provider.dart';
+import '../../config/app_constants.dart';
 import 'app_icons.dart';
 import 'moon_theme.dart';
 
@@ -75,43 +76,67 @@ class MoonShelfSearch extends StatelessWidget {
           radius: 24,
           shadow: false,
           fill: c.searchGlass(context),
-          child: TextField(
-            controller: search.controller,
-            focusNode: search.focus,
-            style: TextStyle(color: c.searchInk(context)),
-            cursorColor: c.searchInk(context),
-            decoration: InputDecoration(
-              hintText: '搜索书名或作者…',
-              hintStyle: TextStyle(color: c.searchMuted(context)),
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(24),
-                borderSide: BorderSide(color: c.accent, width: 1.6),
+          child: SizedBox(
+            height: MoonWindowLayout.searchHeight,
+            child: TextField(
+              controller: search.controller,
+              focusNode: search.focus,
+              textAlignVertical: TextAlignVertical.center,
+              maxLines: 1,
+              style: TextStyle(
+                color: c.searchInk(context),
+                fontSize: 14,
+                height: 1.2,
               ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 10,
-              ),
-              prefixIcon: Icon(
-                AppIcons.search,
-                size: 21,
-                color: c.searchMuted(context),
-              ),
-              suffixIcon: value.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: '清空搜索',
-                      icon: Icon(
-                        AppIcons.close,
-                        size: 18,
-                        color: c.searchInk(context),
+              cursorColor: c.searchInk(context),
+              decoration: InputDecoration(
+                hintText: '搜索书名或作者…',
+                hintStyle: TextStyle(
+                  color: c.searchMuted(context),
+                  fontSize: 14,
+                  height: 1.2,
+                ),
+                filled: false,
+                isDense: true,
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 38,
+                  minHeight: MoonWindowLayout.searchHeight,
+                  maxHeight: MoonWindowLayout.searchHeight,
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 32,
+                  minHeight: MoonWindowLayout.searchHeight,
+                  maxHeight: MoonWindowLayout.searchHeight,
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: BorderSide(color: c.accent, width: 1.6),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 0,
+                ),
+                prefixIcon: Icon(
+                  AppIcons.search,
+                  size: 21,
+                  color: c.searchMuted(context),
+                ),
+                suffixIcon: value.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清空搜索',
+                        icon: Icon(
+                          AppIcons.close,
+                          size: 18,
+                          color: c.searchInk(context),
+                        ),
+                        onPressed: clear,
                       ),
-                      onPressed: clear,
-                    ),
+              ),
+              onChanged: change,
             ),
-            onChanged: change,
           ),
         ),
       ),

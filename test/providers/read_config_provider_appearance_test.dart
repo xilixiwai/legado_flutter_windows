@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:legado_windows/providers/read_config_provider.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:legado_windows/config/ui_appearance.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +13,52 @@ void main() {
     ReadConfigProvider.clearAppearancePreload();
   });
   tearDown(ReadConfigProvider.clearAppearancePreload);
+
+  test('玻璃透明度独立保存、安全限幅、预载及恢复默认', () async {
+    final provider = ReadConfigProvider();
+    addTearDown(provider.dispose);
+    await provider.load();
+    final original = provider.globalConfig;
+    await Future.wait([
+      provider.setUiAppearance(panelOpacity: .38),
+      provider.setUiAppearance(panelOpacity: .32),
+    ]);
+    expect(provider.uiAppearance.panelOpacity, .32);
+    expect(provider.globalConfig, same(original));
+    await ReadConfigProvider.preloadAppearance();
+    final restored = ReadConfigProvider();
+    addTearDown(restored.dispose);
+    expect(restored.uiAppearance.panelOpacity, .32);
+    await restored.load();
+    await restored.setUiAppearance(panelOpacity: 1);
+    expect(restored.uiAppearance.panelOpacity, UiAppearance.maxPanelOpacity);
+    await restored.setUiAppearance(reset: true);
+    final reloaded = ReadConfigProvider();
+    addTearDown(reloaded.dispose);
+    await reloaded.load();
+    expect(reloaded.uiAppearance.toJson(), const UiAppearance().toJson());
+  });
+
+  test('损坏、非数字和越界透明度配置安全回退', () async {
+    for (final raw in [
+      'invalid',
+      '[]',
+      '{"panelOpacity":"bad","readerSoftness":99}',
+    ]) {
+      SharedPreferences.setMockInitialValues({'app_ui_appearance_v1': raw});
+      final provider = ReadConfigProvider();
+      await provider.load();
+      expect(
+        provider.uiAppearance.panelOpacity,
+        UiAppearance.defaultPanelOpacity,
+      );
+      expect(
+        provider.uiAppearance.toJson().containsKey('readerSoftness'),
+        isFalse,
+      );
+      provider.dispose();
+    }
+  });
 
   test('应用外观默认使用安静书房', () async {
     final provider = ReadConfigProvider();
@@ -92,8 +139,11 @@ void main() {
 
     expect(provider.isAppDarkMode, isTrue, reason: '明暗模式与主题类型分离共享');
     expect(provider.isNightMode, isTrue, reason: '正文夜间开关不受主题切换影响');
-    expect(identical(provider.globalConfig, configBefore), isTrue,
-        reason: '正文配置对象不被主题切换重建');
+    expect(
+      identical(provider.globalConfig, configBefore),
+      isTrue,
+      reason: '正文配置对象不被主题切换重建',
+    );
     expect(provider.globalConfig.fontSize, 21);
     expect(provider.globalConfig.backgroundColor, const Color(0xFFF6ECD5));
   });

@@ -2,27 +2,39 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import '../../config/app_constants.dart';
+import '../../config/ui_appearance.dart';
 import 'moon_theme.dart';
 
 /// 用户目录参考图的局部银蓝材质，仅用于阅读器的目录/书签/搜索浮层。
 /// 表面透出共享场景，前景按场景适配，不改变其他 Moon 页面的材质。
 @immutable
 class MoonReaderDrawerColors {
-  const MoonReaderDrawerColors({required this.dark, this.darkInk = false});
+  const MoonReaderDrawerColors({
+    required this.dark,
+    this.darkInk = false,
+    this.panelOpacity = UiAppearance.defaultPanelOpacity,
+  });
   final bool dark;
   final bool darkInk;
+  final double panelOpacity;
   Color _tone(int light, int night) => Color(dark ? night : light);
 
-  Color get top => _tone(0x425B7CB1, 0x423C5C8A);
-  Color get bottom => _tone(0x245775A6, 0x24314C74);
+  // 只用于目录面板的局部底托，禁止用于正文或整页遮罩。
+  List<Color> get _surface => MoonReaderSettingsColors(
+    lightScene: darkInk,
+    panelOpacity: panelOpacity,
+  ).surface;
+  Color get top => _surface.first;
+  Color get bottom => _surface.last;
+  static const double blurSigma = MoonReaderToolbarColors.blurSigma;
   Color get ink => darkInk ? const Color(0xFF19365D) : const Color(0xFFF8FAFF);
   Color get muted =>
-      darkInk ? const Color(0xFF29496F) : const Color(0xFFEDF2FF);
+      darkInk ? const Color(0xFF29496F) : const Color(0xFFF2F6FF);
   Color get edge => _tone(0xA1DCE8FF, 0x7CAFC8EC);
   Color get line => const Color(0x38D4E3FC);
-  Color get selected => _tone(0x627AA5F2, 0x624F7BC8);
-  Color get pillTop => _tone(0x9493B5FF, 0x946087D1);
-  Color get pillBottom => _tone(0x525D8CE5, 0x524E75BD);
+  Color get selected => const Color(0x623C609B);
+  Color get pillTop => const Color(0x704367A5);
+  Color get pillBottom => const Color(0x52416399);
   Color get field => const Color(0x246F9CDA);
   Color get marker =>
       darkInk ? const Color(0xFF436FC5) : _tone(0xFFAAC8FF, 0xFF9ABBF5);

@@ -21,17 +21,14 @@ void main() {
       expect(changed.backgroundImageOpacity, 0.55);
     });
 
-    test(
-      'effective image opacity keeps text readable with background image',
-      () {
-        const config = ReadConfig(
-          backgroundImagePath: 'D:\\books\\paper.png',
-          backgroundImageOpacity: 0.86,
-        );
+    test('effective image opacity preserves clarity through 100 percent', () {
+      const config = ReadConfig(
+        backgroundImagePath: 'D:\\books\\paper.png',
+        backgroundImageOpacity: 0.86,
+      );
 
-        expect(config.effectiveBackgroundImageOpacity, 0.72);
-      },
-    );
+      expect(config.effectiveBackgroundImageOpacity, 0.86);
+    });
 
     test('transparent background allows pure image background', () {
       const config = ReadConfig(

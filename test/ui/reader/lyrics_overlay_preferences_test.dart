@@ -14,8 +14,8 @@ void main() {
     final loaded = await LyricsOverlayPreferences.loadTextStyle();
     expect(LyricsOverlayTextStyle.defaults.hideTextBackground, isFalse);
     expect(loaded.hideTextBackground, isFalse);
-    expect(loaded.opacity, 0.77);
-    expect(loaded.contentOpacity, 0.92);
+    expect(loaded.opacity, 0.62);
+    expect(loaded.contentOpacity, 1.0);
     expect(loaded.backgroundOpacity, 0.62);
     expect(loaded.fontFamily, 'Microsoft YaHei UI');
   });
@@ -25,7 +25,7 @@ void main() {
 
     final loaded = await LyricsOverlayPreferences.loadTextStyle();
 
-    expect(loaded.contentOpacity, 0.92);
+    expect(loaded.contentOpacity, 1.0);
     expect(loaded.backgroundOpacity, 0.62);
   });
 
@@ -39,7 +39,7 @@ void main() {
     });
     final style = await LyricsOverlayPreferences.loadTextStyle();
     expect(style.hideTextBackground, isFalse);
-    expect(style.contentOpacity, 0.82);
+    expect(style.contentOpacity, 1.0);
     expect(style.backgroundOpacity, 0.58);
     expect(style.fontSize, 42);
     expect(style.isBold, isTrue);
@@ -122,13 +122,13 @@ void main() {
     expect(actual.alwaysOnTop, isFalse);
   });
 
-  test('旧版整体透明度会迁移为相同的内容和背景透明度', () async {
+  test('旧版透明度只迁移背景而不降低正文透明度', () async {
     SharedPreferences.setMockInitialValues({'lyrics_overlay_opacity': 0.64});
 
     final actual = await LyricsOverlayPreferences.loadTextStyle();
 
     expect(actual.opacity, 0.64);
-    expect(actual.contentOpacity, 0.64);
+    expect(actual.contentOpacity, 1.0);
     expect(actual.backgroundOpacity, 0.64);
   });
 
@@ -161,12 +161,12 @@ void main() {
 
     final actual = await LyricsOverlayPreferences.loadTextStyle();
 
-    expect(actual.opacity, 0.4);
-    expect(actual.contentOpacity, 0.8);
+    expect(actual.opacity, 0.0);
+    expect(actual.contentOpacity, 1.0);
     expect(actual.backgroundOpacity, 0.0);
   });
 
-  test('整体透明度更新会重新联动内容和背景', () {
+  test('旧透明度别名更新只改变背景', () {
     const style = LyricsOverlayTextStyle(
       opacity: 0.7,
       contentOpacity: 0.8,
@@ -179,10 +179,63 @@ void main() {
       alwaysOnTop: true,
     );
 
-    final linked = style.copyWith(opacity: 0.48);
+    final updated = style.copyWith(opacity: 0.48);
 
-    expect(linked.opacity, 0.48);
-    expect(linked.contentOpacity, 0.48);
-    expect(linked.backgroundOpacity, 0.48);
+    expect(updated.opacity, 0.48);
+    expect(updated.contentOpacity, 1.0);
+    expect(updated.backgroundOpacity, 0.48);
+    expect(
+      style.copyWith(opacity: 1, backgroundOpacity: 0).backgroundOpacity,
+      0,
+    );
+  });
+
+  test('旧版零背景配置保留完全透明且正文采用清晰默认值', () async {
+    SharedPreferences.setMockInitialValues({'lyrics_overlay_opacity': 0.0});
+
+    final actual = await LyricsOverlayPreferences.loadTextStyle();
+
+    expect(actual.backgroundOpacity, 0);
+    expect(actual.contentOpacity, 1.0);
+    expect(actual.copyWith(contentOpacity: 0.7).backgroundOpacity, 0);
+  });
+
+  for (final background in [0.0, 0.01, 0.29, 0.62, 1.0]) {
+    test('背景透明度 $background 保存与重载完全独立于正文', () async {
+      final style = LyricsOverlayTextStyle.defaults.copyWith(
+        contentOpacity: 0.86,
+        backgroundOpacity: background,
+      );
+      await LyricsOverlayPreferences.saveTextStyle(style);
+      final prefs = await SharedPreferences.getInstance();
+      final stored = {for (final key in prefs.getKeys()) key: prefs.get(key)!};
+      SharedPreferences.setMockInitialValues(stored);
+
+      final restored = await LyricsOverlayPreferences.loadTextStyle();
+
+      expect(restored.backgroundOpacity, background);
+      expect(restored.opacity, background);
+      expect(restored.contentOpacity, 1.0);
+      expect(
+        restored.copyWith(contentOpacity: 0.3).backgroundOpacity,
+        background,
+      );
+      expect(restored.copyWith(contentOpacity: 0.3).contentOpacity, 1.0);
+    });
+  }
+
+  test('旧正文低透明度偏好失效且下次保存规范为100%', () async {
+    SharedPreferences.setMockInitialValues({
+      'lyrics_overlay_content_opacity': 0.3,
+      'lyrics_overlay_background_opacity': 0.0,
+    });
+
+    final restored = await LyricsOverlayPreferences.loadTextStyle();
+    await LyricsOverlayPreferences.saveTextStyle(restored);
+    final prefs = await SharedPreferences.getInstance();
+
+    expect(restored.contentOpacity, 1.0);
+    expect(prefs.getDouble('lyrics_overlay_content_opacity'), 1.0);
+    expect(prefs.getDouble('lyrics_overlay_background_opacity'), 0.0);
   });
 }

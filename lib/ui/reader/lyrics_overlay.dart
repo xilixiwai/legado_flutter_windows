@@ -46,27 +46,17 @@ abstract final class LyricsOverlayPreferences {
 
   static Future<LyricsOverlayTextStyle> loadTextStyle() async {
     final prefs = await SharedPreferences.getInstance();
-    final hasLegacyOpacity = prefs.containsKey(_opacityKey);
-    final legacyOpacity = _readDouble(prefs, _opacityKey, 0.92, 0.3, 1.0);
-    final contentOpacity = _readDouble(
-      prefs,
-      _contentOpacityKey,
-      legacyOpacity,
-      0.3,
-      1.0,
-    );
+    // Legacy opacity is a background-only alias. Reading text is always opaque,
+    // including when old preferences contain a reduced content opacity.
+    final legacyOpacity = _readDouble(prefs, _opacityKey, 0.62, 0.0, 1.0);
     final backgroundOpacity = _readDouble(
       prefs,
       _backgroundOpacityKey,
-      hasLegacyOpacity ? legacyOpacity : 0.62,
+      legacyOpacity,
       0.0,
       1.0,
     );
     return LyricsOverlayTextStyle(
-      opacity: ((contentOpacity + backgroundOpacity) / 2)
-          .clamp(0.3, 1.0)
-          .toDouble(),
-      contentOpacity: contentOpacity,
       backgroundOpacity: backgroundOpacity,
       hideTextBackground: prefs.getBool(_hideTextBackgroundKey) ?? false,
       fontSize: _readDouble(prefs, _fontSizeKey, 16.0, 12.0, 48.0),
@@ -124,7 +114,7 @@ abstract final class LyricsOverlayPreferences {
 
 class LyricsOverlayTextStyle {
   const LyricsOverlayTextStyle({
-    required this.opacity,
+    double? opacity,
     double? contentOpacity,
     double? backgroundOpacity,
     this.hideTextBackground = false,
@@ -136,12 +126,13 @@ class LyricsOverlayTextStyle {
     required this.textAlign,
     this.textColorMode = 0,
     required this.alwaysOnTop,
-  }) : contentOpacity = contentOpacity ?? opacity,
-       backgroundOpacity = backgroundOpacity ?? opacity;
+  }) : backgroundOpacity = backgroundOpacity ?? opacity ?? 0.62;
 
-  /// 折叠状态下“整体透明度”滑杆的值。
-  final double opacity;
-  final double contentOpacity;
+  /// 旧偏好／协议字段的兼容别名；只代表背景，不再联动正文。
+  double get opacity => backgroundOpacity;
+
+  /// 兼容旧调用／协议；正文始终实心，不再接受旧透明度值。
+  double get contentOpacity => 1.0;
   final double backgroundOpacity;
   final bool hideTextBackground;
   final double fontSize;
@@ -169,16 +160,9 @@ class LyricsOverlayTextStyle {
     int? textColorMode,
     bool? alwaysOnTop,
   }) {
-    final nextContentOpacity = contentOpacity ?? opacity ?? this.contentOpacity;
     final nextBackgroundOpacity =
         backgroundOpacity ?? opacity ?? this.backgroundOpacity;
     return LyricsOverlayTextStyle(
-      opacity:
-          opacity ??
-          ((nextContentOpacity + nextBackgroundOpacity) / 2)
-              .clamp(0.3, 1.0)
-              .toDouble(),
-      contentOpacity: nextContentOpacity,
       backgroundOpacity: nextBackgroundOpacity,
       hideTextBackground: hideTextBackground ?? this.hideTextBackground,
       fontSize: fontSize ?? this.fontSize,
@@ -195,8 +179,6 @@ class LyricsOverlayTextStyle {
   }
 
   static const defaults = LyricsOverlayTextStyle(
-    opacity: 0.77,
-    contentOpacity: 0.92,
     backgroundOpacity: 0.62,
     fontSize: 16.0,
     fontFamily: 'Microsoft YaHei UI',
@@ -682,8 +664,6 @@ class LyricsOverlayService {
   static LyricsOverlayTextStyle? _decodeNativeStyle(Object? value) {
     if (value is! Map) return null;
     final opacity = (value['opacity'] as num?)?.toDouble();
-    final contentOpacity =
-        (value['contentOpacity'] as num?)?.toDouble() ?? opacity;
     final backgroundOpacity =
         (value['backgroundOpacity'] as num?)?.toDouble() ?? opacity;
     final fontSize = (value['fontSize'] as num?)?.toDouble();
@@ -695,10 +675,7 @@ class LyricsOverlayService {
     final textColorMode = (value['textColorMode'] as num?)?.toInt() ?? 0;
     final alwaysOnTop = value['alwaysOnTop'];
     final hideTextBackground = value['hideTextBackground'] ?? false;
-    if (opacity == null ||
-        !opacity.isFinite ||
-        contentOpacity == null ||
-        !contentOpacity.isFinite ||
+    if ((opacity != null && !opacity.isFinite) ||
         backgroundOpacity == null ||
         !backgroundOpacity.isFinite ||
         fontSize == null ||
@@ -713,10 +690,6 @@ class LyricsOverlayService {
       return null;
     }
     return LyricsOverlayTextStyle(
-      opacity: ((contentOpacity + backgroundOpacity) / 2)
-          .clamp(0.3, 1.0)
-          .toDouble(),
-      contentOpacity: contentOpacity.clamp(0.3, 1.0).toDouble(),
       backgroundOpacity: backgroundOpacity.clamp(0.0, 1.0).toDouble(),
       hideTextBackground: hideTextBackground,
       fontSize: fontSize.clamp(12.0, 48.0).toDouble(),

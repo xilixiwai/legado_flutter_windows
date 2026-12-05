@@ -88,9 +88,42 @@ void main() {
       final style = await LyricsOverlayPreferences.loadTextStyle();
       expect(style.hideTextBackground, flag ?? false);
       expect(style.backgroundOpacity, 0.58);
-      expect(style.contentOpacity, 0.82);
+      expect(style.contentOpacity, 1.0);
       expect(style.isBold, isTrue);
       expect(style.isItalic, isTrue);
+    });
+  }
+
+  for (final opacityFields in <Map<String, double>>[
+    {'opacity': 0.0},
+    {'contentOpacity': 0.86, 'backgroundOpacity': 0.0},
+    {'opacity': 1.0, 'contentOpacity': 0.86, 'backgroundOpacity': 0.0},
+  ]) {
+    test('原生零背景事件 $opacityFields 不会降低正文透明度', () async {
+      SharedPreferences.setMockInitialValues({});
+      LyricsOverlayService.handleNativeProcessLineForTest(
+        jsonEncode({
+          'type': 'styleChanged',
+          'style': {
+            ...opacityFields,
+            'fontSize': 24,
+            'lineHeight': 1.5,
+            'bold': false,
+            'italic': false,
+            'textAlign': 1,
+            'alwaysOnTop': true,
+          },
+        }),
+      );
+      await LyricsOverlayService.hide();
+      await waitForSavedStyle(false, fontSize: 24);
+
+      final restored = await LyricsOverlayPreferences.loadTextStyle();
+
+      expect(restored.backgroundOpacity, 0);
+      expect(restored.opacity, 0);
+      expect(restored.contentOpacity, 1.0);
+      expect(restored.hideTextBackground, isFalse);
     });
   }
   test(
@@ -136,15 +169,61 @@ void main() {
     expect(styleEvents, isNotEmpty);
     expect(
       styleEvents.length,
-      lessThanOrEqualTo(6),
+      8,
       reason:
-          'slider drag should emit style changes on release, not every move',
+          '3 background releases and 5 style clicks; text opacity is read-only',
     );
+    final sliderStyles = styleEvents
+        .take(3)
+        .map((event) => event['style'] as Map<String, dynamic>)
+        .toList();
+    expect(sliderStyles.map((style) => style['backgroundOpacity']), [
+      1.0,
+      0.0,
+      1.0,
+    ]);
+    expect(sliderStyles.map((style) => style['contentOpacity']), [
+      1.0,
+      1.0,
+      1.0,
+    ]);
     final lastStyle = styleEvents.last['style'] as Map<String, dynamic>;
     expect(lastStyle['opacity'], closeTo(1.0, 0.01));
     expect(lastStyle['contentOpacity'], closeTo(1.0, 0.01));
     expect(lastStyle['backgroundOpacity'], closeTo(1.0, 0.01));
     expect(lastStyle['textColorMode'], 3);
+  });
+
+  test('0%背景时窗口与全部正文Alpha恒为255且文字像素不随背景变化', () async {
+    final executable = Platform.environment['LEGADO_NATIVE_OVERLAY_EXE'];
+    if (!Platform.isWindows || executable == null || executable.isEmpty) {
+      markTestSkipped('需要构建后的 Windows 原生伴生程序');
+      return;
+    }
+    final result = await Process.run(executable, const [
+      '--self-test-text-alpha',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final metrics = const LineSplitter()
+        .convert(result.stdout.toString())
+        .map((line) => jsonDecode(line) as Map<String, dynamic>)
+        .where((event) => event['type'] == 'textAlphaSelfTest')
+        .toList();
+    expect(metrics, hasLength(16));
+    for (final metric in metrics) {
+      expect(metric['windowAlpha'], 255);
+      expect(metric['textAlpha'], 255);
+      expect(
+        metric['backgroundAlpha'],
+        ((metric['background'] as num) * 255).toInt(),
+      );
+      expect(metric['solidTextPixels'], greaterThan(100));
+      expect(metric['glyphPixels'], greaterThan(100));
+      expect(metric['outlinePixels'], greaterThan(50));
+      expect(metric['glyphPixelsOpaque'], isTrue);
+      expect(metric['pixelsStable'], isTrue);
+      expect(metric['passed'], isTrue);
+    }
   });
 
   test(

@@ -36,7 +36,7 @@ Flutter runtime diagnostics are written to `logs/legado-runtime.log` beside the 
 
 The companion starts a current-user-only duplex named pipe at `\\.\pipe\legado_overlay_poc_v1`. It uses UTF-8 JSON Lines and validates protocol version `1`, `requestId`, and supported message types.
 
-Supported inbound messages are `hello`, `show`, `hide`, `lyrics`, `style`, `playback`, and `shutdown`. The managed overlay applies lyric context plus font size, linked or separate opacity, line height, bold/italic, alignment, text-color mode, and always-on-top state. Native actions and style changes are returned through stdout JSON Lines while the command pipe remains write-only for the Flutter client.
+Supported inbound messages are `hello`, `show`, `hide`, `lyrics`, `style`, `playback`, and `shutdown`. The managed overlay applies lyric context plus font size, background opacity (0–100%), line height, bold/italic, alignment, text-color mode, and always-on-top state. The legacy `opacity` field is a background-only alias; explicit `backgroundOpacity` takes precedence. Reading text and window alpha are fixed at 255; legacy `contentOpacity` is ignored and reported as 1.0. Glyph outlines and hover controls remain readable at 0% background. Native actions and style changes are returned through stdout JSON Lines while the command pipe remains write-only for the Flutter client.
 
 Use this PowerShell sample after starting `legado_overlay_poc.exe`:
 

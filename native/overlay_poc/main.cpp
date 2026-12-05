@@ -24,7 +24,11 @@ constexpr int kToolbarHeight = 34;
 constexpr int kControlButtonCount = 7;
 constexpr int kResizeGrip = 14;
 constexpr int kSettingsHeight = 500;
-constexpr int kSettingsExpandedHeight = 114;
+constexpr int kSettingsExpandedHeight = 76;
+constexpr BYTE kReadingTextAlpha = 255;
+constexpr BYTE kWindowAlpha = 255;
+static_assert(kReadingTextAlpha == 255 && kWindowAlpha == 255,
+              "Background opacity must never attenuate reading text or the window");
 constexpr int kCompactContentHeight = 140;
 constexpr int kMinimumContentHeight = 110;
 constexpr int kSettingsHeaderHeight = 46;
@@ -165,8 +169,8 @@ struct OverlayState {
   // Keep it integral because OverlayHitTarget is declared below this state type.
   int active_slider = 0;
   int content_height_before_settings = 0;
-  double opacity = 0.77;
-  double content_opacity = 0.92;
+  // Protocol compatibility only: reading glyphs are always fully opaque.
+  const double content_opacity = 1.0;
   double background_opacity = 0.62;
   bool hide_text_background = false;
   bool opacity_details_expanded = false;
@@ -307,7 +311,7 @@ void EmitControlAction(const wchar_t* action) {
 void EmitStyleChanged(const OverlayState& state) {
   EmitProcessEvent(
       std::string("{\"type\":\"styleChanged\",\"style\":{") +
-      "\"opacity\":" + std::to_string(state.opacity) +
+      "\"opacity\":" + std::to_string(state.background_opacity) +
       ",\"contentOpacity\":" + std::to_string(state.content_opacity) +
       ",\"backgroundOpacity\":" + std::to_string(state.background_opacity) +
       ",\"hideTextBackground\":" + (state.hide_text_background ? "true" : "false") +
@@ -408,11 +412,12 @@ void FillRoundedRect(uint32_t* pixels, int width, int height, int radius, uint32
 }
 
 HFONT CreateOverlayFont(HWND window, int points, int weight, bool italic = false,
-                        const wchar_t* face = L"Microsoft YaHei UI") {
+                        const wchar_t* face = L"Microsoft YaHei UI",
+                        DWORD quality = CLEARTYPE_QUALITY) {
   const UINT dpi = GetDpiForWindow(window);
   const int logical_height = -MulDiv(points, static_cast<int>(dpi), 72);
   return CreateFontW(logical_height, 0, 0, 0, weight, italic ? TRUE : FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                     OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                     OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, quality,
                      DEFAULT_PITCH | FF_DONTCARE, face);
 }
 
@@ -443,7 +448,7 @@ static_assert(BlendTextPixel(PremultipliedColor(234, 245, 255, 255), {24, 61, 87
 
 void DrawTextLine(uint32_t* pixels, int canvas_width, int canvas_height,
                   const std::wstring& text, RECT bounds, HFONT font, Rgb color,
-                  UINT format, BYTE opacity = 255) {
+                  UINT format, BYTE opacity = 255, int outline_width = 0) {
   const int left = std::clamp(static_cast<int>(bounds.left), 0, canvas_width);
   const int top = std::clamp(static_cast<int>(bounds.top), 0, canvas_height);
   const int right = std::clamp(static_cast<int>(bounds.right), 0, canvas_width);
@@ -481,24 +486,52 @@ void DrawTextLine(uint32_t* pixels, int canvas_width, int canvas_height,
   SetBkMode(mask_context, OPAQUE);
   RECT mask_bounds{0, 0, text_width, text_height};
   DrawTextW(mask_context, text.c_str(), static_cast<int>(text.size()), &mask_bounds, format);
+  GdiFlush();
   SelectObject(mask_context, previous_font);
 
+  const auto glyph_coverage_at = [&](int x, int y) -> BYTE {
+    if (x < 0 || x >= text_width || y < 0 || y >= text_height) return 0;
+    const uint32_t glyph = mask_pixels[static_cast<size_t>(y) * text_width + x];
+    return static_cast<BYTE>(((glyph >> 16U & 0xffU) +
+                              (glyph >> 8U & 0xffU) + (glyph & 0xffU)) / 3U);
+  };
+  const bool light_text = color.red * 299 + color.green * 587 + color.blue * 114 >= 140000;
+  const Rgb outline_color = light_text ? Rgb{12, 20, 32} : Rgb{245, 249, 255};
+  if (outline_width > 0) {
+    // The outline is glyph-shaped, never a text-box backing. Its outer edge
+    // keeps grayscale antialiasing; every actual glyph pixel gets an opaque
+    // underpaint so desktop text cannot bleed through thin strokes either.
+    for (int y = -outline_width; y < text_height + outline_width; ++y) {
+      for (int x = -outline_width; x < text_width + outline_width; ++x) {
+        const int target_x = left + x;
+        const int target_y = top + y;
+        if (target_x < 0 || target_x >= canvas_width ||
+            target_y < 0 || target_y >= canvas_height) continue;
+        BYTE coverage = 0;
+        for (int dy = -outline_width; dy <= outline_width; ++dy) {
+          for (int dx = -outline_width; dx <= outline_width; ++dx) {
+            coverage = std::max(coverage, glyph_coverage_at(x + dx, y + dy));
+          }
+        }
+        if (coverage == 0) continue;
+        auto& target = pixels[static_cast<size_t>(target_y) * canvas_width + target_x];
+        target = BlendTextPixel(target, outline_color, coverage);
+      }
+    }
+  }
   for (int y = 0; y < text_height; ++y) {
     for (int x = 0; x < text_width; ++x) {
-      const uint32_t glyph = mask_pixels[static_cast<size_t>(y) * static_cast<size_t>(text_width) +
-                                         static_cast<size_t>(x)];
-      const BYTE blue = static_cast<BYTE>(glyph & 0xffU);
-      const BYTE green = static_cast<BYTE>((glyph >> 8U) & 0xffU);
-      const BYTE red = static_cast<BYTE>((glyph >> 16U) & 0xffU);
-      const BYTE glyph_coverage =
-          static_cast<BYTE>((static_cast<uint32_t>(red) + green + blue) / 3U);
+      const BYTE glyph_coverage = glyph_coverage_at(x, y);
       const BYTE coverage = static_cast<BYTE>(
           (static_cast<uint32_t>(glyph_coverage) * opacity) / 255U);
       if (coverage == 0) continue;
       const size_t target_index = static_cast<size_t>(top + y) *
                                   static_cast<size_t>(canvas_width) +
                                   static_cast<size_t>(left + x);
-      pixels[target_index] = BlendTextPixel(pixels[target_index], color, coverage);
+      const uint32_t underpaint = outline_width > 0
+          ? PremultipliedColor(outline_color.red, outline_color.green, outline_color.blue, 255)
+          : pixels[target_index];
+      pixels[target_index] = BlendTextPixel(underpaint, color, coverage);
     }
   }
   SelectObject(mask_context, previous_bitmap);
@@ -609,7 +642,8 @@ void FillRoundedPixelRect(uint32_t* pixels, int width, int height, int left, int
                           int right, int bottom, int radius, uint32_t color);
 
 void DrawAudioBadge(uint32_t* pixels, int width, int height, int center_x,
-                    int center_y, UINT dpi, const OverlayThemePalette& palette) {
+                    int center_y, UINT dpi, const OverlayThemePalette& palette,
+                    BYTE background_alpha) {
   const int glow_radius = MulDiv(22, static_cast<int>(dpi), 96);
   const int circle_radius = MulDiv(17, static_cast<int>(dpi), 96);
   for (int y = center_y - glow_radius; y <= center_y + glow_radius; ++y) {
@@ -622,14 +656,16 @@ void DrawAudioBadge(uint32_t* pixels, int width, int height, int center_x,
                                        static_cast<double>(glow_radius);
         const BYTE alpha = static_cast<BYTE>(std::clamp(
             static_cast<int>(falloff * falloff * 48.0), 0, 48));
-        BlendPixel(pixels, width, height, x, y, palette.accent, alpha);
+        BlendPixel(pixels, width, height, x, y, palette.accent,
+                   static_cast<BYTE>(alpha * background_alpha / 255));
       }
     }
   }
   FillCircle(pixels, width, height, center_x, center_y, circle_radius,
-             palette.accent, 110);
+             palette.accent, static_cast<BYTE>(110 * background_alpha / 255));
   DrawCircleOutline(pixels, width, height, center_x, center_y, circle_radius,
-                    palette.border, 235, MulDiv(1, static_cast<int>(dpi), 96));
+                    palette.border, static_cast<BYTE>(235 * background_alpha / 255),
+                    MulDiv(1, static_cast<int>(dpi), 96));
   const int bar_width = std::max(2, MulDiv(2, static_cast<int>(dpi), 96));
   const int gap = std::max(2, MulDiv(4, static_cast<int>(dpi), 96));
   const int heights[] = {5, 10, 14, 8, 12};
@@ -641,12 +677,12 @@ void DrawAudioBadge(uint32_t* pixels, int width, int height, int center_x,
     const int bar_height = MulDiv(heights[index], static_cast<int>(dpi), 96);
     FillRoundedPixelRect(pixels, width, height, x, base_y - bar_height / 2,
                          x + bar_width, base_y + bar_height / 2 + 1,
-                         bar_width / 2, PremultipliedColor(255, 255, 255, 255));
+                         bar_width / 2, PremultipliedColor(255, 255, 255, background_alpha));
   }
 }
 
 void DrawPanelBorder(uint32_t* pixels, int width, int height,
-                     const OverlayThemePalette& palette) {
+                     const OverlayThemePalette& palette, BYTE background_alpha = 255) {
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       const size_t index = static_cast<size_t>(y) * static_cast<size_t>(width) +
@@ -656,7 +692,8 @@ void DrawPanelBorder(uint32_t* pixels, int width, int height,
           (x == 0 || y == 0 || x == width - 1 || y == height - 1 ||
            pixels[index - 1] == 0 || pixels[index + 1] == 0 ||
            pixels[index - width] == 0 || pixels[index + width] == 0);
-      if (edge) BlendPixel(pixels, width, height, x, y, palette.border, 190);
+      if (edge) BlendPixel(pixels, width, height, x, y, palette.border,
+                          static_cast<BYTE>(190 * background_alpha / 255));
     }
   }
 }
@@ -695,13 +732,14 @@ void DrawRoundedOutline(uint32_t* pixels, int width, int height, RECT bounds,
 }
 
 void DrawMountainLineArt(uint32_t* pixels, int width, int height, UINT dpi,
-                         const OverlayThemePalette& palette) {
+                         const OverlayThemePalette& palette, BYTE background_alpha = 255) {
   const int scale = static_cast<int>(dpi);
   const int right = width - MulDiv(14, scale, 96);
   const int bottom = height - MulDiv(8, scale, 96);
   const int span = MulDiv(190, scale, 96);
   const int rise = MulDiv(45, scale, 96);
-  const BYTE alpha = 54;
+  const BYTE alpha = static_cast<BYTE>(54 * background_alpha / 255);
+  const BYTE detail_alpha = static_cast<BYTE>(39 * background_alpha / 255);
   const POINT ridge[] = {
       {right - span, bottom}, {right - MulDiv(166, scale, 96), bottom - MulDiv(14, scale, 96)},
       {right - MulDiv(150, scale, 96), bottom - MulDiv(8, scale, 96)},
@@ -717,10 +755,10 @@ void DrawMountainLineArt(uint32_t* pixels, int width, int height, UINT dpi,
   }
   DrawLine(pixels, width, height, right - MulDiv(118, scale, 96), bottom - rise,
            right - MulDiv(126, scale, 96), bottom - MulDiv(24, scale, 96),
-           palette.mountain, 39, 1);
+           palette.mountain, detail_alpha, 1);
   DrawLine(pixels, width, height, right - MulDiv(104, scale, 96), bottom - MulDiv(26, scale, 96),
            right - MulDiv(98, scale, 96), bottom - MulDiv(16, scale, 96),
-           palette.mountain, 39, 1);
+           palette.mountain, detail_alpha, 1);
 }
 
 void FillRoundedPixelRect(uint32_t* pixels, int width, int height, int left, int top,
@@ -812,7 +850,15 @@ void SetOverlayClickThrough(HWND window, bool enabled) {
 
 // One bounded poll also covers the transparent body, where WM_MOUSELEAVE is
 // not reliable. Never wait for a second mouse move after re-enabling hit tests.
-void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels = nullptr);
+struct OverlayRenderProbe {
+  BYTE background_alpha = 0;
+  BYTE minimum_text_alpha = 255;
+  BYTE window_alpha = 0;
+  bool window_updated = false;
+};
+
+void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels = nullptr,
+                   OverlayRenderProbe* probe = nullptr);
 void SetControlsVisible(HWND window, bool visible);
 int OverlayHoverHeight(UINT dpi);
 
@@ -841,43 +887,43 @@ void ClearControlsHover(HWND window) {
 }
 
 int OverlayOpacityDetailRows(const OverlayState& state) {
-  return state.opacity_details_expanded ? 3 : 0;
+  return state.opacity_details_expanded ? 2 : 0;
 }
 
 int OverlayFontRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 4 : 1;
+  return 1 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayLineHeightRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 5 : 2;
+  return 2 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayFontFamilyRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 6 : 3;
+  return 3 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayThemeRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 7 : 4;
+  return 4 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayTextColorRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 8 : 5;
+  return 5 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayBoldRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 9 : 6;
+  return 6 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayItalicRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 10 : 7;
+  return 7 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayAlignmentRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 11 : 8;
+  return 8 + OverlayOpacityDetailRows(state);
 }
 
 int OverlayHideBackgroundRow(const OverlayState& state) {
-  return state.opacity_details_expanded ? 12 : 9;
+  return 9 + OverlayOpacityDetailRows(state);
 }
 
 int OverlaySettingsRowGap(UINT dpi) {
@@ -1162,7 +1208,8 @@ void DrawOverlayIcon(uint32_t* pixels, int width, int height, HFONT icon_font,
                icon_font, color, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 }
 
-void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
+void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels,
+                   OverlayRenderProbe* probe) {
   DiagnosticStageScope diagnostic_stage(20);
   OverlayState* state = StateFor(window);
   if (state == nullptr) {
@@ -1229,13 +1276,17 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
       ? 0
       : std::clamp(state->active_line - before, 0, line_count - visible_lines);
 
-  // Reading text and background can be adjusted independently. Toolbar and
-  // settings controls stay opaque so low values never make the UI unusable.
-  const BYTE content_alpha = static_cast<BYTE>(
-      std::clamp(state->content_opacity, 0.3, 1.0) * 255.0);
+  // Background opacity has no effect on glyphs, including context lines.
+  // Ignore legacy text-opacity preferences and keep the source alpha at 255.
+  const BYTE content_alpha = kReadingTextAlpha;
+  const int text_outline_width = std::max(1, MulDiv(1, static_cast<int>(dpi), 96));
   const BYTE background_alpha = static_cast<BYTE>(
       std::clamp(state->background_opacity, 0.0, 1.0) * 255.0);
   const bool show_glass = !state->hide_text_background && background_alpha > 0;
+  if (probe != nullptr) {
+    probe->background_alpha = show_glass ? background_alpha : 0;
+    probe->minimum_text_alpha = content_alpha;
+  }
   if (state->show_settings) {
     FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
                     PremultipliedColor(palette.settings_background.red,
@@ -1247,9 +1298,9 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
     if (state->opacity_details_expanded) {
       const int details_y = OverlayOpacityRowY(height - settings_height, dpi) +
           OverlaySettingsRowGap(dpi);
-      const int background_y = OverlaySettingsRowY(height - settings_height, 3, dpi);
+      const int content_y = OverlaySettingsRowY(height - settings_height, 2, dpi);
       RECT group_bounds{padding, details_y - MulDiv(17, static_cast<int>(dpi), 96),
-                        width - padding, background_y + MulDiv(17, static_cast<int>(dpi), 96)};
+                         width - padding, content_y + MulDiv(17, static_cast<int>(dpi), 96)};
       FillRoundedPixelRect(pixels, width, height, group_bounds.left, group_bounds.top,
                            group_bounds.right, group_bounds.bottom,
                            MulDiv(12, static_cast<int>(dpi), 96),
@@ -1263,8 +1314,8 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
     FillRoundedRect(pixels, width, height, MulDiv(18, static_cast<int>(dpi), 96),
                   PremultipliedColor(palette.background.red, palette.background.green,
                                      palette.background.blue, background_alpha));
-    DrawPanelBorder(pixels, width, height, palette);
-    DrawMountainLineArt(pixels, width, height, dpi, palette);
+    DrawPanelBorder(pixels, width, height, palette, background_alpha);
+    DrawMountainLineArt(pixels, width, height, dpi, palette, background_alpha);
   }
 
   HFONT toolbar_font = CreateOverlayFont(window, 12, FW_SEMIBOLD);
@@ -1272,20 +1323,22 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
   HFONT normal_font = CreateOverlayFont(window, body_font_size,
                                         state->is_bold ? FW_BOLD : FW_NORMAL,
                                         state->is_italic,
-                                        FontFamilyName(state->font_family));
+                                        FontFamilyName(state->font_family), ANTIALIASED_QUALITY);
   HFONT active_font = CreateOverlayFont(window, body_font_size + 1, FW_BOLD,
                                         state->is_italic,
-                                        FontFamilyName(state->font_family));
+                                        FontFamilyName(state->font_family), ANTIALIASED_QUALITY);
 
   if (line_count == 0 && !state->show_settings) {
     const int center_y = content_top + available_height / 2;
-    DrawAudioBadge(pixels, width, height, padding + MulDiv(24, static_cast<int>(dpi), 96),
-                   center_y, dpi, palette);
+    if (show_glass) {
+      DrawAudioBadge(pixels, width, height, padding + MulDiv(24, static_cast<int>(dpi), 96),
+                     center_y, dpi, palette, background_alpha);
+    }
     RECT empty_bounds{padding + MulDiv(52, static_cast<int>(dpi), 96), content_top,
                       width - padding, content_bottom};
     DrawTextLine(pixels, width, height, L"\u7b49\u5f85\u6717\u8bfb\u5185\u5bb9\u2026", empty_bounds,
                  normal_font, ContentTextColor(state->text_color_mode, palette, false),
-                 DT_LEFT | DT_VCENTER | DT_SINGLELINE, content_alpha);
+                 DT_LEFT | DT_VCENTER | DT_SINGLELINE, content_alpha, text_outline_width);
   }
 
   const int centered_rows_top = content_top +
@@ -1294,10 +1347,10 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
   const int badge_center_y = visible_lines <= 1
       ? content_top + available_height / 2
       : centered_rows_top + active_slot * line_box_height + line_box_height / 2;
-  if (line_count > 0 && !state->show_settings) {
+  if (line_count > 0 && !state->show_settings && show_glass) {
     DrawAudioBadge(pixels, width, height,
                    padding + MulDiv(24, static_cast<int>(dpi), 96),
-                   badge_center_y, dpi, palette);
+                   badge_center_y, dpi, palette, background_alpha);
   }
   for (int slot = 0; slot < visible_lines && !state->show_settings; ++slot) {
     const int line_index = first_line + slot;
@@ -1308,15 +1361,25 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
     const int format = OverlayTextFormat(state->text_align) |
         (visible_lines <= 1 ? DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
                             : DT_TOP | DT_WORDBREAK);
-    const BYTE line_opacity = active ? content_alpha
-        : static_cast<BYTE>((static_cast<unsigned int>(content_alpha) * 190U) / 255U);
+    const BYTE line_opacity = kReadingTextAlpha;
+    if (probe != nullptr) {
+      probe->minimum_text_alpha = std::min(probe->minimum_text_alpha, line_opacity);
+    }
     DrawTextLine(pixels, width, height, state->lines[static_cast<size_t>(line_index)], text_bounds,
                  active ? active_font : normal_font,
                  ContentTextColor(state->text_color_mode, palette, active), format,
-                 line_opacity);
+                 line_opacity, text_outline_width);
   }
 
   if (toolbar_visible) {
+    // Hover controls need their own readable backing even at 0% reading
+    // background. It disappears with the controls, never with the body text.
+    FillRoundedPixelRect(pixels, width, height, controls.left, controls.top,
+                         controls.right, controls.bottom,
+                         MulDiv(12, static_cast<int>(dpi), 96),
+                         PremultipliedColor(palette.settings_background.red,
+                                            palette.settings_background.green,
+                                            palette.settings_background.blue, 245));
     const int button_width = OverlayToolbarButtonWidth(dpi);
     const wchar_t toolbar_glyphs[] = {
         static_cast<wchar_t>(0xe892),
@@ -1370,11 +1433,11 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
              width - padding, panel_top + MulDiv(kSettingsHeaderHeight, static_cast<int>(dpi), 96),
              palette.border, 85, 1);
     const int opacity_y = OverlayOpacityRowY(panel_top, dpi);
-    DrawSlider(pixels, width, height, toolbar_font, palette, L"\u900f\u660e\u5ea6",
-               state->opacity, 0.3, 1.0, opacity_y, dpi);
+    DrawSlider(pixels, width, height, toolbar_font, palette, L"\u80cc\u666f\u900f\u660e\u5ea6",
+               state->background_opacity, 0.0, 1.0, opacity_y, dpi);
     if (state->opacity_details_expanded) {
       const int details_y = opacity_y + row_gap;
-      DrawTextLine(pixels, width, height, L"\u9ad8\u7ea7\u900f\u660e\u5ea6\u8bbe\u7f6e",
+      DrawTextLine(pixels, width, height, L"\u6587\u5b57\u6e05\u6670\u5ea6",
                    RECT{padding, details_y - MulDiv(13, static_cast<int>(dpi), 96),
                         width - padding, details_y + MulDiv(13, static_cast<int>(dpi), 96)},
                    toolbar_font, kSettingsText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1383,12 +1446,11 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
                            details_y - MulDiv(10, static_cast<int>(dpi), 96),
                            width - padding, details_y + MulDiv(10, static_cast<int>(dpi), 96)},
                       static_cast<wchar_t>(0xe70e), kSettingsText);
-      DrawSlider(pixels, width, height, toolbar_font, palette, L"\u5185\u5bb9\u900f\u660e\u5ea6",
-                 state->content_opacity, 0.3, 1.0,
-                 OverlaySettingsRowY(panel_top, 2, dpi), dpi);
-      DrawSlider(pixels, width, height, toolbar_font, palette, L"\u80cc\u666f\u900f\u660e\u5ea6",
-                 state->background_opacity, 0.0, 1.0,
-                 OverlaySettingsRowY(panel_top, 3, dpi), dpi);
+      const int text_y = OverlaySettingsRowY(panel_top, 2, dpi);
+      DrawTextLine(pixels, width, height, L"\u6b63\u6587\u59cb\u7ec8\u4e0d\u900f\u660e 100%",
+                   RECT{padding, text_y - MulDiv(14, static_cast<int>(dpi), 96),
+                        width - padding, text_y + MulDiv(14, static_cast<int>(dpi), 96)},
+                   toolbar_font, kSettingsText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
     DrawDropdown(pixels, width, height, toolbar_font, icon_font, palette,
                  L"\u5b57\u53f7", std::to_wstring(state->font_size) + L"pt",
@@ -1457,7 +1519,7 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
   DeleteObject(normal_font);
   DeleteObject(active_font);
 
-  if (state->hide_text_background && !state->show_settings) {
+  if (!show_glass && !state->show_settings) {
     // Zero-alpha pixels cannot receive mouse input on a layered window. Keep
     // the existing hover/drag strip and resize edges hit-testable (1/255 alpha),
     // without painting a reading background or changing any text pixels.
@@ -1483,9 +1545,13 @@ void RenderOverlay(HWND window, std::vector<uint32_t>* rendered_pixels) {
   POINT destination{frame.left, frame.top};
   POINT source{0, 0};
   SIZE size{width, height};
-  BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-  UpdateLayeredWindow(window, screen, &destination, &size, memory, &source, 0, &blend,
-                      ULW_ALPHA);
+  BLENDFUNCTION blend{AC_SRC_OVER, 0, kWindowAlpha, AC_SRC_ALPHA};
+  const BOOL updated = UpdateLayeredWindow(
+      window, screen, &destination, &size, memory, &source, 0, &blend, ULW_ALPHA);
+  if (probe != nullptr) {
+    probe->window_alpha = blend.SourceConstantAlpha;
+    probe->window_updated = updated != FALSE;
+  }
 
   SelectObject(memory, previous_bitmap);
   DeleteObject(bitmap);
@@ -1513,8 +1579,6 @@ enum class OverlayHitTarget {
   settings,
   close,
   opacity_toggle,
-  opacity,
-  content_opacity,
   background_opacity,
   font_size,
   line_height,
@@ -1574,18 +1638,12 @@ OverlayHitTarget HitTestOverlay(HWND window, POINT point) {
       std::abs(point.y - opacity_y) <= MulDiv(12, static_cast<int>(dpi), 96)) {
     if (!state->opacity_details_expanded) return OverlayHitTarget::opacity_toggle;
   }
-  if (slider_hit(opacity_y)) return OverlayHitTarget::opacity;
+  if (slider_hit(opacity_y)) return OverlayHitTarget::background_opacity;
   if (state->opacity_details_expanded) {
     const int details_y = opacity_y + row_gap;
     if (point.x >= padding && point.x < slider_left - 12 &&
         std::abs(point.y - details_y) <= MulDiv(12, static_cast<int>(dpi), 96)) {
       return OverlayHitTarget::opacity_toggle;
-    }
-    if (slider_hit(OverlaySettingsRowY(panel_top, 2, dpi))) {
-      return OverlayHitTarget::content_opacity;
-    }
-    if (slider_hit(OverlaySettingsRowY(panel_top, 3, dpi))) {
-      return OverlayHitTarget::background_opacity;
     }
   }
   const RECT font_size_bounds = OverlayDropdownBounds(
@@ -1662,7 +1720,7 @@ void SendCurrentStyle(HWND window) {
   EmitStyleChanged(*state);
   if (state->pipe != nullptr) {
     state->pipe->SendStyleChanged(
-        state->opacity, state->content_opacity, state->background_opacity,
+        state->background_opacity, state->content_opacity, state->background_opacity,
         state->font_size, state->line_height, state->is_bold, state->is_italic,
         state->text_align, state->text_color_mode, state->always_on_top,
         state->hide_text_background);
@@ -1731,20 +1789,8 @@ void ApplySliderValue(HWND window, OverlayHitTarget target, POINT point,
       ? 0.0
       : std::clamp(static_cast<double>(point.x - left) / static_cast<double>(right - left), 0.0, 1.0);
   switch (target) {
-    case OverlayHitTarget::opacity:
-      state->opacity = 0.3 + ratio * 0.7;
-      state->content_opacity = state->opacity;
-      state->background_opacity = state->opacity;
-      break;
-    case OverlayHitTarget::content_opacity:
-      state->content_opacity = 0.3 + ratio * 0.7;
-      state->opacity = std::clamp(
-          (state->content_opacity + state->background_opacity) / 2.0, 0.3, 1.0);
-      break;
     case OverlayHitTarget::background_opacity:
       state->background_opacity = ratio;
-      state->opacity = std::clamp(
-          (state->content_opacity + state->background_opacity) / 2.0, 0.3, 1.0);
       break;
     default: return;
   }
@@ -1803,9 +1849,9 @@ void HandleOverlayClick(HWND window, POINT point) {
       RenderOverlay(window);
       break;
     }
-    case OverlayHitTarget::opacity:
-    case OverlayHitTarget::content_opacity:
     case OverlayHitTarget::background_opacity:
+      ApplySliderValue(window, target, point);
+      break;
     case OverlayHitTarget::font_size:
       state->font_size = NextFontSize(state->font_size);
       ResizeForCurrentStyle(window);
@@ -1880,8 +1926,6 @@ void HandleOverlayClick(HWND window, POINT point) {
       RenderOverlay(window);
       break;
     case OverlayHitTarget::reset:
-      state->opacity = 0.77;
-      state->content_opacity = 0.92;
       state->background_opacity = 0.62;
       state->hide_text_background = false;
       state->font_size = 16;
@@ -2044,9 +2088,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
       OverlayState* state = StateFor(window);
       POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
       const OverlayHitTarget target = HitTestOverlay(window, point);
-      if (state != nullptr && (target == OverlayHitTarget::opacity ||
-                               target == OverlayHitTarget::content_opacity ||
-                               target == OverlayHitTarget::background_opacity)) {
+      if (state != nullptr && target == OverlayHitTarget::background_opacity) {
         state->active_slider = static_cast<int>(target);
         SetCapture(window);
         ApplySliderValue(window, target, point, false);
@@ -2130,30 +2172,18 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             state->always_on_top = command->always_on_top;
             ApplyTopmost(window);
           }
-          if (command->has_opacity) {
-            state->opacity = std::clamp(command->opacity, 0.3, 1.0);
-            if (!command->has_content_opacity) {
-              state->content_opacity = state->opacity;
-            }
-            if (!command->has_background_opacity) {
-              state->background_opacity = state->opacity;
-            }
+          if (command->has_opacity && !command->has_background_opacity) {
+            // Legacy field is a background-only alias, including exact zero.
+            state->background_opacity = std::clamp(command->opacity, 0.0, 1.0);
           }
-          if (command->has_content_opacity) {
-            state->content_opacity =
-                std::clamp(command->content_opacity, 0.3, 1.0);
-          }
+          // Old senders may still include contentOpacity; it is deliberately
+          // ignored. OverlayState's compatibility value is a constant 1.0.
           if (command->has_background_opacity) {
             state->background_opacity =
                 std::clamp(command->background_opacity, 0.0, 1.0);
           }
           if (command->has_hide_text_background) {
             state->hide_text_background = command->hide_text_background;
-          }
-          if (command->has_content_opacity || command->has_background_opacity) {
-            state->opacity = std::clamp(
-                (state->content_opacity + state->background_opacity) / 2.0,
-                0.3, 1.0);
           }
           if (command->has_line_height) {
             state->line_height = std::clamp(command->line_height, 1.15, 2.2);
@@ -2286,6 +2316,103 @@ bool SaveRenderTestBitmap(const std::vector<uint32_t>& pixels, int width, int he
   return saved;
 }
 
+bool ReadingTextAlphaSelfTest(HWND window) {
+  OverlayState* state = StateFor(window);
+  if (state == nullptr) return false;
+  KillTimer(window, kDemoTimer);
+  const UINT dpi = GetDpiForWindow(window);
+  const int width = MulDiv(680, static_cast<int>(dpi), 96);
+  const int height = MulDiv(560, static_cast<int>(dpi), 96);
+  SetWindowPos(window, nullptr, 0, 0, width, height,
+               SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+  state->show_settings = false;
+  state->controls_visible = false;
+  state->hide_text_background = false;
+  state->lines = {L"\u4e0a\u6587 Opaque context", L"\u6b63\u6587\u4e0d\u900f\u660e Opaque text",
+                  L"\u4e0b\u6587 Opaque context"};
+  state->active_line = 1;
+  bool passed = true;
+  for (const int size : {16, 48}) {
+    state->font_size = size;
+    for (const int mode : {1, 2}) {
+      state->text_color_mode = mode;
+      const Rgb color = ContentTextColor(mode, ThemePalette(state->theme), true);
+      const uint32_t solid_text = PremultipliedColor(color.red, color.green, color.blue, 255);
+      const int mask_width = MulDiv(420, static_cast<int>(dpi), 96);
+      const int mask_height = MulDiv(100, static_cast<int>(dpi), 96);
+      const int outline_width = std::max(1, MulDiv(1, static_cast<int>(dpi), 96));
+      HFONT font = CreateOverlayFont(window, size, FW_NORMAL, false,
+                                     FontFamilyName(state->font_family), ANTIALIASED_QUALITY);
+      std::vector<uint32_t> glyph_mask(static_cast<size_t>(mask_width) * mask_height, 0);
+      std::vector<uint32_t> outlined = glyph_mask;
+      const RECT mask_bounds{outline_width, outline_width,
+                             mask_width - outline_width, mask_height - outline_width};
+      const std::wstring sample_text = L"\u5b9e\u5fc3\u5b57\u5f62 Opaque";
+      DrawTextLine(glyph_mask.data(), mask_width, mask_height, sample_text, mask_bounds,
+                   font, color, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+      DrawTextLine(outlined.data(), mask_width, mask_height, sample_text, mask_bounds,
+                   font, color, DT_LEFT | DT_VCENTER | DT_SINGLELINE, 255, outline_width);
+      DeleteObject(font);
+      size_t glyph_pixels = 0, outline_pixels = 0;
+      bool glyph_pixels_opaque = true;
+      for (size_t index = 0; index < glyph_mask.size(); ++index) {
+        if ((glyph_mask[index] >> 24U) != 0) {
+          ++glyph_pixels;
+          glyph_pixels_opaque = glyph_pixels_opaque && (outlined[index] >> 24U) == 255U;
+        } else if ((outlined[index] >> 24U) != 0) {
+          ++outline_pixels;
+        }
+      }
+      std::vector<uint32_t> zero_background;
+      std::vector<size_t> solid_positions;
+      for (const double background : {0.0, 0.01, 0.62, 1.0}) {
+        state->background_opacity = background;
+        OverlayRenderProbe probe;
+        std::vector<uint32_t> pixels;
+        RenderOverlay(window, &pixels, &probe);
+        size_t solid_pixels = 0;
+        for (size_t index = 0; index < pixels.size(); ++index) {
+          if (pixels[index] == solid_text) {
+            ++solid_pixels;
+            if (background == 0.0) solid_positions.push_back(index);
+          }
+        }
+        bool pixels_stable = true;
+        if (background == 0.0) {
+          zero_background = pixels;
+          const int sample_x = MulDiv(22, static_cast<int>(dpi), 96);
+          const size_t sample = static_cast<size_t>(height / 2) * width + sample_x;
+          passed = passed && probe.background_alpha == 0 && pixels[sample] == 0;
+          if (size == 16 && mode == 2) {
+            passed = SaveRenderTestBitmap(pixels, width, height, L"text-zero-white.bmp") && passed;
+          }
+        } else {
+          for (const size_t index : solid_positions) {
+            pixels_stable = pixels_stable && pixels[index] == zero_background[index];
+          }
+        }
+        const bool scenario_passed = probe.window_updated && probe.window_alpha == 255 &&
+            probe.minimum_text_alpha == 255 && solid_pixels > 100 && pixels_stable &&
+            glyph_pixels > 100 && outline_pixels > 50 && glyph_pixels_opaque;
+        passed = scenario_passed && passed;
+        EmitProcessEvent("{\"type\":\"textAlphaSelfTest\",\"fontSize\":" + std::to_string(size) +
+            ",\"textColorMode\":" + std::to_string(mode) +
+            ",\"background\":" + std::to_string(background) +
+            ",\"backgroundAlpha\":" + std::to_string(probe.background_alpha) +
+            ",\"windowAlpha\":" + std::to_string(probe.window_alpha) +
+            ",\"textAlpha\":" + std::to_string(probe.minimum_text_alpha) +
+            ",\"solidTextPixels\":" + std::to_string(solid_pixels) +
+            ",\"glyphPixels\":" + std::to_string(glyph_pixels) +
+            ",\"outlinePixels\":" + std::to_string(outline_pixels) +
+            ",\"glyphPixelsOpaque\":" + (glyph_pixels_opaque ? "true" : "false") +
+            ",\"pixelsStable\":" + (pixels_stable ? "true" : "false") +
+            ",\"passed\":" + (scenario_passed ? "true" : "false") + "}");
+      }
+    }
+  }
+  return passed;
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int show_command) {
@@ -2321,6 +2448,11 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
   InterlockedExchange(&g_diagnostic_stage, 10);
 
   const bool managed_mode = command_line != nullptr && wcsstr(command_line, L"--managed") != nullptr;
+  if (command_line != nullptr && wcsstr(command_line, L"--self-test-text-alpha") != nullptr) {
+    const bool passed = ReadingTextAlphaSelfTest(window);
+    DestroyWindow(window);
+    return passed ? 0 : 8;
+  }
   const bool action_self_test = command_line != nullptr &&
       wcsstr(command_line, L"--self-test-actions") != nullptr;
   const bool stress_self_test = command_line != nullptr &&
@@ -2395,7 +2527,13 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         state.theme = theme;
         state.font_size = font_size;
         state.text_align = theme;
-        state.content_opacity = theme == 0 ? 0.3 : 0.82;
+        auto* old_text_style = new OverlayPipeCommand{};
+        old_text_style->type = OverlayPipeCommand::Type::style;
+        old_text_style->has_content_opacity = true;
+        old_text_style->content_opacity = theme == 0 ? 0.3 : 0.82;
+        WindowProc(window, kOverlayPipeCommandMessage, 0,
+                   reinterpret_cast<LPARAM>(old_text_style));
+        passed = passed && state.content_opacity == 1.0;
         state.is_bold = theme == 1;
         state.is_italic = theme == 2;
         ResizeForCurrentStyle(window);
@@ -2422,11 +2560,11 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         size_t text_pixels = 0, transparent_pixels = 0, interaction_pixels = 0;
         passed = passed && hidden.size() == transparent.size() && hidden != original;
         for (size_t index = 0; index < hidden.size(); ++index) {
-          if (transparent[index] != 0) {
+          if (transparent[index] == 0x01000000 && hidden[index] == 0x01000000) {
+            ++interaction_pixels;
+          } else if (transparent[index] != 0) {
             ++text_pixels;
             passed = passed && hidden[index] == transparent[index];
-          } else if (hidden[index] == 0x01000000) {
-            ++interaction_pixels;
           } else {
             ++transparent_pixels;
             passed = passed && hidden[index] == 0;
@@ -2434,11 +2572,50 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         }
         passed = passed && text_pixels > 50 && transparent_pixels > 100 &&
             interaction_pixels > 100;
+        // At zero background the hover controls still have an independent,
+        // readable surface and the same targets; leaving restores text-only pixels.
+        state.controls_visible = true;
+        std::vector<uint32_t> hovered, left_hover;
+        RenderOverlay(window, &hovered);
+        RECT client{};
+        GetClientRect(window, &client);
+        const RECT controls = OverlayControlBounds(client.right, dpi);
+        const POINT button{controls.left + OverlayToolbarButtonWidth(dpi) / 2,
+                           (controls.top + controls.bottom) / 2};
+        const size_t sample = static_cast<size_t>(button.y) * client.right + button.x;
+        passed = passed && sample < hovered.size() &&
+            (hovered[sample] >> 24U) >= 245U &&
+            HitTestOverlay(window, button) == OverlayHitTarget::previous &&
+            state.background_opacity == 0.0 &&
+            state.content_opacity == 1.0;
+        state.controls_visible = false;
+        RenderOverlay(window, &left_hover);
+        passed = passed && left_hover == transparent;
         state.background_opacity = 0.58;
         RenderOverlay(window, &restored);
         passed = passed && restored == original;
       }
     }
+    // A legacy IPC opacity-only command changes only background, even at zero.
+    const double saved_content_opacity = state.content_opacity;
+    auto* legacy_style = new OverlayPipeCommand{};
+    legacy_style->type = OverlayPipeCommand::Type::style;
+    legacy_style->has_opacity = true;
+    legacy_style->opacity = 0.0;
+    WindowProc(window, kOverlayPipeCommandMessage, 0,
+               reinterpret_cast<LPARAM>(legacy_style));
+    passed = passed && state.background_opacity == 0.0 &&
+        state.content_opacity == saved_content_opacity;
+    auto* explicit_style = new OverlayPipeCommand{};
+    explicit_style->type = OverlayPipeCommand::Type::style;
+    explicit_style->has_opacity = true;
+    explicit_style->opacity = 1.0;
+    explicit_style->has_background_opacity = true;
+    explicit_style->background_opacity = 0.58;
+    WindowProc(window, kOverlayPipeCommandMessage, 0,
+               reinterpret_cast<LPARAM>(explicit_style));
+    passed = passed && state.background_opacity == 0.58 &&
+        state.content_opacity == saved_content_opacity;
     // Real setting hit-testing, toggle, reset and toolbar remain available.
     SetSettingsVisible(window, true);
     RECT client{};
@@ -2457,8 +2634,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     HandleOverlayClick(window, POINT{(reset.left + reset.right) / 2,
                                      (reset.top + reset.bottom) / 2});
     passed = passed && !state.hide_text_background &&
-        state.content_opacity == 0.92 && state.background_opacity == 0.62 &&
-        state.opacity == 0.77;
+        state.content_opacity == 1.0 && state.background_opacity == 0.62;
     state.background_opacity = 0.0;
     state.hide_text_background = true;
     std::vector<uint32_t> settings_surface;
@@ -2496,7 +2672,6 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     const UINT dpi = GetDpiForWindow(window);
     // Exercise the real settings renderer with transparent reading preferences.
     // Every interior pixel must still occlude both light and dark desktop text.
-    state.content_opacity = 0.3;
     state.background_opacity = 0.0;
     state.hide_text_background = true;
     for (const int logical_width : {360, 453}) {
@@ -2636,9 +2811,14 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
     const int opacity_y = OverlayOpacityRowY(panel_top, dpi);
     // Drive the actual pointer-message path: a setting must update before the
     // mouse button is released, and capture must be cleared on release.
+    const double content_before_background_drag = state.content_opacity;
     WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(slider_left, opacity_y));
+    const bool collapsed_zero_background = state.background_opacity == 0.0 &&
+        state.content_opacity == content_before_background_drag;
     WindowProc(window, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(slider_right, opacity_y));
-    const bool slider_live_updates = state.opacity > 0.99 && state.active_slider != 0;
+    const bool slider_live_updates = collapsed_zero_background &&
+        state.background_opacity > 0.99 && state.active_slider != 0 &&
+        state.content_opacity == content_before_background_drag;
     WindowProc(window, WM_LBUTTONUP, 0, MAKELPARAM(slider_right, opacity_y));
     const bool slider_release_clears_capture = state.active_slider == 0;
     const POINT opacity_toggle_point{padding + MulDiv(20, static_cast<int>(dpi), 96),
@@ -2652,25 +2832,16 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         client.bottom == expanded_settings_height &&
         expanded_settings_height > settings_height;
     const int expanded_panel_top = client.bottom - expanded_settings_height;
-    const int content_opacity_y =
+    const int text_info_y =
         OverlaySettingsRowY(expanded_panel_top, 2, dpi);
-    WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON,
-               MAKELPARAM(slider_right, content_opacity_y));
-    WindowProc(window, WM_MOUSEMOVE, MK_LBUTTON,
-               MAKELPARAM(slider_left, content_opacity_y));
-    const bool separate_content_updates = state.content_opacity < 0.31 &&
-        state.background_opacity > 0.99 && state.active_slider != 0;
-    WindowProc(window, WM_LBUTTONUP, 0,
-               MAKELPARAM(slider_left, content_opacity_y));
-    // Restore the content opacity so the final emitted style remains fully opaque.
-    WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON,
-               MAKELPARAM(slider_left, content_opacity_y));
-    WindowProc(window, WM_MOUSEMOVE, MK_LBUTTON,
-               MAKELPARAM(slider_right, content_opacity_y));
-    WindowProc(window, WM_LBUTTONUP, 0,
-               MAKELPARAM(slider_right, content_opacity_y));
+    const bool text_opacity_is_read_only =
+        HitTestOverlay(window, POINT{slider_right, text_info_y}) == OverlayHitTarget::none;
+    WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(slider_right, text_info_y));
+    WindowProc(window, WM_LBUTTONUP, 0, MAKELPARAM(slider_right, text_info_y));
+    const bool text_opacity_stays_solid = state.content_opacity == 1.0 &&
+        state.background_opacity > 0.99 && state.active_slider == 0;
     const int background_opacity_y =
-        OverlaySettingsRowY(expanded_panel_top, 3, dpi);
+        OverlayOpacityRowY(expanded_panel_top, dpi);
     WindowProc(window, WM_LBUTTONDOWN, MK_LBUTTON,
                MAKELPARAM(slider_right, background_opacity_y));
     WindowProc(window, WM_MOUSEMOVE, MK_LBUTTON,
@@ -2789,7 +2960,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int sho
         font_family_dropdown_hit && font_family_dropdown_applied &&
         font_family_right_edge_hit && font_family_right_edge_applied &&
         back_hit && slider_live_updates && slider_release_clears_capture &&
-        opacity_toggle_hit && opacity_details_expanded && separate_content_updates &&
+        opacity_toggle_hit && opacity_details_expanded && text_opacity_is_read_only &&
+        text_opacity_stays_solid &&
         zero_background_updates && compact_height_applied && settings_height_applied &&
         minimum_width_applied && narrow_options_hit && compact_height_restored &&
         hover_row_stays_client && reading_body_is_click_through &&

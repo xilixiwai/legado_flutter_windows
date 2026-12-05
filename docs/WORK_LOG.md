@@ -28,6 +28,16 @@
 
 ## 进行中
 
+**本地提交收口｜阶段成果三笔保存与过渡树只读盘点（2026-12-05，无版本号）**：用户明确授权在integrate/moon-unified／4e0671e上按9／5／2路径分组本地提交；前两笔为b9e1f71（阅读页入口／紧凑朗读设置）与58fec66（原生正文恒255／像素自测），第三笔为本条所在提交（发现页测试及本日志）。本轮未编辑源码或测试；本条覆盖下方各轮当时的“未提交”状态，不改变其历史测试／实窗验收边界。129份未跟踪文件已记录SHA-256／大小／修改时间；master、backup/liquid-v4-wip及feat/liquid-v4-waterline指针冻结，不推送。build/codex-liquid-study全树仅只读，盘点完整结果及最终保护复核见build/task-tmp/stage-local-audit-20261205/inventory-report.md与final-verification.json；这些本机证据不纳入Git。残留处置PENDING_USER，禁止根据盘点自行删除、迁移或改写数据；负责人/root。
+
+**PENDING_USER｜测试宿主与断言同步修复（2026-12-05，无版本号）**：/root；基线 integrate/moon-unified／4e0671e。仅改指定3份测试及本日志；朗读条外层20／24边距、24／40底距与共显10／12间距镜像生产装配，硬性断言保留；发现空态按所属面板读取场景令牌；菜单前景／白底对比度同场景；主题来源true从模拟已保存配置独立加载，主动选图false另验。3文件严格静态分析获工具批准在沙盒外执行，退出0；格式零变更、编码及diff检查通过。Flutter启动30秒无输出即请求终止，沙盒终止被拒后已获批结束仅本轮测试进程树，匹配残留0；三文件动态测试UNVERIFIED，交用户本机执行，不重试。336份生产文件、129份原未跟踪文件、其他原有修改及Git索引／HEAD／分支指纹与开工一致，diff名单仅新增search_page_test.dart；不改版本／CHANGELOG、不执行Git写入。证据与4份before见build/task-tmp/test-host-assertion-sync-20261205/，本轮停止扩展，待用户全绿后另行授权提交。规范实际加载2.6.0-rc.3候选修订版／2026-11-30，来源E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md。
+
+**PENDING_USER｜悬浮窗正文固定不透明回归（2026-12-05）**：/root；修前像素自测退出8：背景0／窗口255／正文174，实心字色像素0。原因是遗留正文0.92／旧低值及上下文190/255衰减，背景降低后透底显露。现正文／窗口Alpha恒255，Dart和原生忽略旧正文低值；旧内容滑块改100%说明，字形不透明底绘＋独立对比描边，灰度抗锯齿。隔离原生编译、5类原生自测（含16组Alpha／薄笔画像素断言）、32项局测及3文件严格分析均退出0；36项保护指纹、编码及diff检查通过。6份before与证据build/task-tmp/overlay-text-solid-20261205/保留；根目录4e0671e、1.1.13+273、CHANGELOG／嵌套树／朗读设置保持，不提交推送。等待用户完整重启重建后验收亮色密文／游戏上的字形和描边；未宣称实窗已通过。
+
+**PENDING_USER｜悬浮窗背景0%与内容透明度解耦（2026-12-05）**：/root；默认背景滑块0–100%，正文独立，高级项不再重复背景；边框／山形／音频装饰跟随背景Alpha，0%仅保留文字及既有1/255透明命中条，悬停控件独立底托。3份Dart严格分析退出0；隔离原生编译、4项原生自测及4项原生→Dart连接断言PASS，两份局测退出0（未启用正式实窗启动和压力分支）。33项保护指纹一致，上一轮朗读设置660×440／避让12像素／正文排除保持。根目录integrate/moon-unified／4e0671e、1.1.13+273，不改CHANGELOG／嵌套树／运行包，不提交推送。证据build/task-tmp/overlay-opacity-zero-20261205/；等待用户重新构建实窗验收0%纯字、游戏穿透和朗读设置。
+
+**PENDING_USER｜根目录悬浮窗入口与朗读设置局部修复（2026-12-05）**：/root；integrate/moon-unified／4e0671e的未提交增量，仅5份展示层Dart、4份相关测试及本日志。悬浮窗原藏于“更多”，现底部“设置”前显式显示并复用既有启停／状态；窄窗播放态补足第三行。朗读设置最大660×440，按实际朗读条上沿保留12像素间隔；缩紧参数／引擎／语音列表，复用阅读设置覆盖区前景排除及有界sigma10模糊，全局透明度保持。9文件严格分析PASS／退出0，编码和diff检查通过；Flutter测试启动前遭SDK lockfile权限拒绝（退出1），立即停止、无重试，局测UNVERIFIED，实窗交用户复验。27项版本／CHANGELOG／原生／服务保护指纹一致，内层master／aa19615保留，不清理未跟踪文件，不提交／推送；恢复基线及证据见build/task-tmp/reader-overlay-tts-20261205/。
+
 **PENDING_USER｜根目录月隐山海精准集成（2026-12-05）**：/root；backup/liquid-v4-wip／d084328保存25项原已跟踪改动，130份原未跟踪文件指纹保持。根目录integrate/moon-unified以aa19615为父节点，仅集成4份发现页toggle/select源码／测试及3份规范／交接文档；保留书源上下文、库加载及月隐山海包装，旧Liquid草稿不回流。字体下拉完整矩形命中／右缘断言、登录SID命名管道ACL及拒绝远程客户端均已在aa19615（由bb5729e引入）；原生及runner未新增修改，等待用户确认保留该底座。四文件最终严格分析PASS／退出0，编码及diff空白通过；Flutter局测因SDK lockfile权限启动前失败，停止且交本机执行。版本仍1.1.13+273，CHANGELOG、运行包未改，不推送，内层master／aa19615保留。证据build/task-tmp/moon-root-integration-20261205/（含native-review.patch）；根目录实窗与局测尚未验收。
 
 **COMPLETE｜旧应用主题下线收口（2026-12-05）**：/root；用户确认本机局部测试全部通过、实窗验收通过。目录／阅读设置断链及相关断言已收口，旧主题渲染入口下线；右上角月亮按钮仅切应用深浅，设置页“应用主题”为信息行，“应用背景”保留真实图片设置。Agent此前51份Dart严格分析退出0，2,796条本地导入缺失0；沙盒局测启动超时已停止，用户本机结果另记。开发树master，父提交22023d4，本条所在提交按78路径白名单本地保底；logs/与ignored证据不提交，不推送。版本仍1.1.13+273，CHANGELOG未改；本轮仅补验收记录，不再改产品代码或运行产物。证据／定向恢复副本保留于build/task-tmp/theme-retirement-closeout-20261205/。
@@ -1596,6 +1606,43 @@ void dispose() {
 ---
 
 ## 交付记录
+
+### 2026-12-05 — 阶段成果本地提交与过渡工作树只读盘点（无版本号，用户授权）
+
+- **目标与验收**：指定16路径按9／5／2分为三笔本地提交；每笔提交前核对暂存路径与diff空白；完成后确认已跟踪未暂存／暂存差异为空。129份未跟踪文件完整保留，三个受保护分支指针不动，过渡树仅只读；各项最终PASS／未验证边界见本轮final-verification.json及inventory-report.md。
+- **实际完成／未完成**：第一笔b9e1f71、第二笔58fec66已保存；第三笔为本条所在提交，完整hash及各笔git show --stat以Git和本轮交付回复为准。仅保存阶段成果，不新增功能修改、不构建或启动应用；残留数据未删除或迁移。
+- **修改范围**：源码及测试只暂存既有字节；唯一新增已跟踪文字为本日志。显式清单外文件、版本、CHANGELOG、运行包及真实数据均不写入；临时证据仅写根树build/task-tmp/stage-local-audit-20261205/，不写build/codex-liquid-study/。
+- **证据与验证**：开工分支integrate/moon-unified、HEAD 4e0671e；opening.json保存1057份已跟踪文件及129份未跟踪文件指纹、三个冻结分支指针及分组清单，WORK_LOG.before.md为本轮日志增量恢复依据。git diff --check及前两笔暂存差异检查退出0；沙盒首次git add因index.lock权限退出128，复核索引为空后通过工具权限完成，未绕过检查。
+- **未验证与风险**：本轮不重复运行Flutter测试／静态分析，不将历史UNVERIFIED／PENDING_USER结论升级；数据新旧判断仅限只读取得的文件和库内证据。ignored运行数据不因三笔源码提交而获得Git备份保护，发现疑似有用数据也只报告。
+- **当前状态与负责人**：本地阶段成果由三笔提交锁定；只读盘点最终状态由上述本机报告记录，处置仍PENDING_USER，负责人/root。129份未跟踪文件与1056份非日志已跟踪文件均须完成结束指纹复核。
+- **下一步或停止条件**：第三笔提交后只执行只读残留盘点及结束复核，结果写入上述ignored证据并在回复中汇报；完成本轮任务即停止。未经用户另行确认不得移除过渡工作树或其任何内容，不推送、不移动master／backup/liquid-v4-wip／feat/liquid-v4-waterline，不追加第四笔提交。
+- **规范版本与来源**：实际读取E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，版本2.6.0-rc.3、候选修订版、更新2026-11-30，与项目声明一致；本轮显式16路径、禁止源码／测试编辑及数据全量保留边界优先，不扩展版本或发布步骤。
+
+### 2026-12-05 — 测试宿主与断言同步修复（PENDING_USER，无版本号）
+
+- **目标与验收**：测试宿主／场景一致性修复已落地，20／24边距、10间距、对比度≥4.5及0xFFF7FAFC门槛保留，静态检查及保护边界PASS；三文件动态测试UNVERIFIED，整体PENDING_USER。
+- **实际完成／未完成**：发现空态由文案定位所属MoonGlassPanel并核对dark=false／lightScene=true／fill=textScrim；朗读条宿主按生产补水平Padding、独显24／40底距及共显10／12间距；菜单检查IconTheme解析色，白底压力场景同时设置lightScene与白底并用实际前景计算对比度；默认主题配置从模拟已保存偏好加载true来源后断言洁净纸面，主动选图false保留独立验证。未完成本机动态绿测。
+- **修改范围**：test/ui/search/search_page_test.dart、test/ui/reader/tts_control_bar_moon_test.dart、test/ui/reader/read_menu_layout_test.dart及本日志；其他文件只读核对。按用户红线不改lib／native、共享ReaderChromeLayout、版本／CHANGELOG，不执行Git写入。
+- **证据与验证**：基线integrate/moon-unified／4e0671e；build/task-tmp/test-host-assertion-sync-20261205/保存opening.json、4份before、开工差异、局部增量及验证记录。Dart严格分析沙盒内因子进程拒绝访问退出1，获工具批准后同范围沙盒外分析退出0／No issues found；最终格式校验3文件零变更、编码扫描3文件、git diff --check均退出0。336份生产文件、129份受保护未跟踪文件及非目标原有修改哈希保持，Git索引／HEAD／分支保持；git diff --name-only由15项变16项，仅多search_page_test.dart。
+- **未验证与风险**：Flutter三文件命令启动30秒无输出，按约立即请求中止；沙盒taskkill拒绝访问，随后获工具批准终止本轮专属cmd进程树PID45232，匹配启动进程残留0；没有测试执行或通过证据，不扩大验证范围。首次format完成格式化后因遥测文件权限退出1，最终使用--suppress-analytics格式只读校验退出0。
+- **当前状态与负责人**：PENDING_USER，负责人/root；测试修改及静态检查完成，用户本机全绿及后续提交未完成。
+- **下一步或停止条件**：用户本机执行flutter --no-version-check test --no-pub --concurrency=1 --reporter expanded test/ui/search/search_page_test.dart test/ui/reader/tts_control_bar_moon_test.dart test/ui/reader/read_menu_layout_test.dart；本轮已停止重试与扩展，待用户本机全绿后另行授权提交。before副本保留至验收，仅按本轮局部增量恢复，不能覆盖原有修改。
+- **规范版本与来源**：实际读取E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.3、候选修订版、2026-11-30，与项目声明一致；用户本轮严格文件与Git边界优先。
+
+### 2026-12-05｜悬浮窗文字实心与0%背景透字回归修复（版本保持1.1.13+273）
+
+- **完成／原因**：上一轮只验证透明度数值独立，遗漏正文仍0.92及上下文190/255的实际透底。窗口无LWA_ALPHA调用且合成恒255；本轮固定正文255，Dart旧偏好／输入及原生旧contentOpacity低值不再生效，设置改正文100%说明。正文改灰度字形、不透明底绘及独立对比描边；背景／悬停／穿透仍沿既有链路。仅main.cpp、lyrics_overlay.dart、两份相关测试、README一句及本日志；其他业务和朗读设置不动。
+- **验证／交接**：先补同一生产渲染回归，修前退出8／背景0、窗口255、正文174、实心字色像素0；修后16组均为背景独立、文字／窗口255且全部字形笔画像素不透明，背景0–100%实心文字像素不变。沿CMake严格选项编译链接退出0，5类隐藏原生自测及32项局测全过，3份Dart严格分析No issues found／退出0；一次不支持的Flutter筛选参数在启动前退出64，改用已支持的--name后完成，无锁／超时重试。36项保护／版本／CHANGELOG／内层HEAD保持，编码及diff检查通过。证据build/task-tmp/overlay-text-solid-20261205/含before、修前后日志及原生像素合成亮暗密文QA（非桌面实窗）；负责人/root，整体PENDING_USER。完整退出旧程序后根目录flutter --no-version-check run -d windows --no-pub重建验收；未替换日常包、未暂存提交推送、不清理资料。规范实际复核外部唯一权威2.6.0-rc.3候选修订版，与入口一致。
+
+### 2026-12-05｜悬浮窗0%背景恢复与正文透明度解耦（版本保持1.1.13+273）
+
+- **完成／范围**：历史0ffa1d8的独立背景0%仍在，问题是默认30%起的旧整体滑块联动正文及装饰固定Alpha。main.cpp改为默认背景0–100%／高级独立正文，Dart偏好与旧opacity协议字段仅兼容背景；0%隐藏底托及装饰，悬停栏单独245/255底托，原拖动／缩放命中条和正文穿透保留。仅1份C++、1份Dart、2份相关测试、原生README一句及本日志；ipc_pipe、runner和上一轮朗读设置均未改。
+- **验证／交接**：3份Dart最终严格分析退出0／No issues found；沿CMake的C++17、W4/WX/wd4100编译链接退出0，background/actions/hover/render四项隐藏原生自测及对应四项Dart连接断言全过。两份Flutter局测退出0，未运行正式实窗启动及压力分支；本轮无锁／超时重试。33项保护指纹一致、编码与git diff --check通过；根目录与内层HEAD保持4e0671e／aa19615，未暂存提交推送，未清理未跟踪资料。证据／before副本见build/task-tmp/overlay-opacity-zero-20261205/，保留至用户实窗验收；需根目录flutter --no-version-check run -d windows --no-pub重新构建原生伴生程序，实测0%纯字／悬停／游戏穿透与朗读设置。整体PENDING_USER；规范实际读取外部唯一来源2.6.0-rc.3候选修订版，来源与入口一致。
+
+### 2026-12-05｜根目录悬浮窗入口恢复与朗读设置收紧（版本保持1.1.13+273）
+
+- **完成／边界**：底部阅读栏“设置”前新增“悬浮窗”，沿用_toggleLyricsOverlay→LyricsOverlayService和可见状态，原“更多”入口保留。朗读弹窗最大660×440／窗口82%宽、72%高，并避让实际朗读条12像素；内部控件收紧、溢出滚动，下拉限制在页脚上方。覆盖区复用阅读设置前景排除，保留银蓝渐变／全局透明度，局部sigma10模糊；正文State／分页链路及原生IPC未改。
+- **验证／交接**：9份Dart最终严格分析退出0／No issues found，10份文本编码及diff空白检查通过；4个局测文件启动前被D:/flutter/bin/cache/lockfile权限拒绝（退出1），不再重试，无测试通过数。27项保护指纹一致；根目录integrate/moon-unified／4e0671e增量未暂存／提交／推送，内层master／aa19615及未跟踪资料保留。证据见build/task-tmp/reader-overlay-tts-20261205/；用户在根目录运行4份阅读栏／朗读局测及flutter --no-version-check run -d windows --no-pub，复验入口、12像素避让和正文防叠字，整体PENDING_USER。权威规范实际读取外部唯一来源2.6.0-rc.3候选修订版，与入口一致；不改版本、CHANGELOG或运行包。
 
 ### 2026-12-05｜根目录保护备份与月隐山海精准集成（无版本号，原生待确认）
 

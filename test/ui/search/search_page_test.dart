@@ -89,15 +89,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
 
     expect(find.text('暂无发现内容'), findsOneWidget);
-    final panels = tester.widgetList<MoonGlassPanel>(
-      find.byType(MoonGlassPanel),
-    );
-    expect(
-      panels.any(
-        (panel) => panel.fill == MoonThemeTokens(dark: false).textScrim,
-      ),
-      isTrue,
-    );
+    final panelFinder = find
+        .ancestor(
+          of: find.text('暂无发现内容'),
+          matching: find.byType(MoonGlassPanel),
+        )
+        .first;
+    final panel = tester.widget<MoonGlassPanel>(panelFinder);
+    final tokens = MoonThemeTokens.of(tester.element(panelFinder));
+    expect(tokens.dark, isFalse);
+    expect(tokens.lightScene, isTrue);
+    expect(panel.fill, tokens.textScrim);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

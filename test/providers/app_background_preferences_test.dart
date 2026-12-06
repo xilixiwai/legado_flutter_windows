@@ -221,6 +221,7 @@ void main() {
     final provider = ReadConfigProvider();
     addTearDown(provider.dispose);
     await provider.load();
+    final globalBackgroundColor = provider.globalConfig.backgroundColor;
     expect(provider.useGlobalConfig, isFalse);
     expect(provider.isNightMode, isTrue);
     expect(
@@ -239,7 +240,10 @@ void main() {
     final path = provider.globalConfig.backgroundImagePath;
     await provider.setNightMode(false);
     expect(provider.globalConfig.backgroundImagePath, path);
-    expect(provider.globalConfig.effectiveBackgroundColor, Colors.transparent);
+    expect(
+      provider.globalConfig.effectiveBackgroundColor,
+      globalBackgroundColor,
+    );
   });
 
   test('自选图片、显示模式和明暗重启恢复且在首帧前可读', () async {
@@ -283,7 +287,7 @@ void main() {
     await provider.setAppDarkMode(false);
     final after = await preferences();
     expect(after.remove('app_dark_mode'), isFalse);
-    expect(after, before);
+    expect(after, {...before, 'app_visual_profile': 'moonHiddenSea'});
     expect(provider.isNightMode, isTrue);
     expect(provider.globalConfig, same(reader));
     final immediate = ReadConfigProvider();
@@ -335,6 +339,8 @@ void main() {
             blockedWriteCount: 0,
             failedWrites: throws ? {} : {0},
             throwingWrites: throws ? {0} : {},
+            // Keep startup migration from consuming the injected save failure.
+            data: {'flutter.app_visual_profile': 'moonHiddenSea'},
           );
           SharedPreferencesStorePlatform.instance = store;
           final provider = ReadConfigProvider();
@@ -442,7 +448,10 @@ void main() {
       await provider.load();
       expect(provider.appBackground, provider.appBackgroundCatalog.defaults);
       expect(provider.globalConfig.backgroundImagePath, 'keep-reader.png');
-      expect(await preferences(), before, reason: '只读加载不得迁移或清理任何偏好');
+      expect(await preferences(), {
+        ...before,
+        'app_visual_profile': 'moonHiddenSea',
+      }, reason: '加载仅归一化主题键，不得改写或清理原有偏好');
     });
   }
 

@@ -1,5 +1,18 @@
 # 开发交接日志
 
+## 本批交付记录｜T3 两份 Provider 测试同步（2026-12-06，无版本号）
+
+**2026-12-06 提交接续（优先于下方前轮状态）**：用户已确认 T3 本机复测全绿，授权在 `master` 将两份 T3 测试与本日志按 3 个显式路径暂存、本地提交，提交信息为「同步 T3 应用主题迁移与段落来源偏好测试」。接续基线 `13e7eaa5aa1246222024d44a8c32bc1511f7be62`；实际 diff 仅含该三文件、暂存区为空，完整差异与 `git diff --check` 已复核。本轮不重跑 Flutter 测试、不改测试内容、版本或 CHANGELOG，不推送。开工只读哈希记录覆盖 333 个生产文件、124 个非忽略未跟踪文件及单列 `build/flutter_full_test.log`，共 458 项；后续复核保护状态。提交后进入用户指定 T4 十份测试／16 条失败的按需只读诊断，先一次批量提取日志失败摘要与精确断点，再局部核对测试、直接实现和批准依据；不修改 T4 源码／测试，不运行 `flutter test`，诊断阶段不再写本日志或其他文件，结论交付于最终回复。负责人 `/root`，T4 诊断状态 `ACTIVE`；验收为 16 条逐项分类、证据及不降门槛的修复建议，遇证据不足保留 `UNVERIFIED`，不因候选问题扩大实施范围。
+
+- **目标与验收**：`PASS`｜外壳明暗及四种缺失／损坏背景输入严格核对原偏好与唯一规范主题增量；`PASS`｜关闭正文夜间后恢复加载时全局默认底色，单书背景／字体及夜间独立性不变；`PASS`｜主题保存的返回 false／抛异常两场景保留 `throwsStateError`、失败状态不变、重试与重启持久化；`PASS`｜三种段落旧输入保持三项 `legacyUnknown`，完整原始键值仅增加规范主题键；`PASS`｜两文件严格分析 0 issue、目标自动测试及 diff 检查。用户本机复测为 `PENDING_USER`。
+- **实际完成／未完成**：背景偏好 map 精确比较 `{...before, 'app_visual_profile': 'moonHiddenSea'}`，外壳明暗继续逐项断言 `app_dark_mode == false`；段落测试由仅比键集合增强为完整 map 比较，空输入精确仅含规范主题键。正文底色捕获 `load()` 后 `globalConfig.backgroundColor` 并在关闭夜间后核对。故障 store 预置 `flutter.app_visual_profile: 'moonHiddenSea'`，不让启动迁移消耗 attempt 0；原异常、首帧状态、重试及持久化断言全部保留。无过滤额外未知键、无正常完成替代异常断言。未暂存、提交或推送。
+- **修改范围**：仅 `test/providers/app_background_preferences_test.dart`、`test/providers/read_config_paragraph_source_test.dart` 及本日志，共 3 个已跟踪文件。开工无已跟踪修改；`master`／HEAD `13e7eaa5aa1246222024d44a8c32bc1511f7be62` 保持不变，暂存区为空。不改 `lib/`、`native/`、版本／CHANGELOG 或原有未跟踪资产。
+- **证据与验证**：`dart --suppress-analytics format` 加上述两文件退出 0、0 文件变化；隔离副本执行 `dart --suppress-analytics analyze --fatal-infos test/providers/app_background_preferences_test.dart test/providers/read_config_paragraph_source_test.dart` 退出 0，`No issues found!`。同目录执行 `flutter --no-version-check --suppress-analytics test --no-pub --reporter expanded --concurrency=1 --fail-fast` 加上述两路径，退出 0，**24 项全部通过**（背景 18／段落 6），总耗时 4.022 秒，连续 30 秒无输出 watchdog 未触发。首次加载因副本缺少现有测试宿主要求的 `windows/runner/sqlite3.dll` 退出 1，尚未执行断言；只读复制已跟踪 DLL 并校验后唯一一次环境修正重试通过，未改测试宿主或生产代码。`git diff --check` 退出 0；三份修改文件编码扫描退出 0。`/root/review_t3_contracts` 独立只读 brief 判定契约 `PASS`，无未采纳建议。证据目录为 `build/task-tmp/t3-provider-sync-20261206-wtc4y7bm/`，包含 `baseline.json`、`source-manifest.json`、`windows-runtime-input.json`、两次运行日志及结果、`protection-verification.json`；验证工作目录为其 `validation/`，694 项输入与主工作区 SHA-256 一致。沙盒读写任务目录及 SDK 遥测受限后，经工具提权并禁用本次遥测完成验证，不将受限启动尝试记为分析／测试通过。
+- **未验证与风险**：本轮证据为静态分析和隔离自动测试，用户主工作区本机复测仍待完成。保护复核 333 个生产路径、124 个原有非忽略未跟踪文件及单列 `build/flutter_full_test.log` 共 458 项，SHA-256、大小、修改时间均未变，原非忽略未跟踪路径清单不变；不将该结论扩大为所有忽略缓存的全盘审计。原全文日志 SHA-256 为 `7ae14be9877854124e71e3ff7109999efba3aba999608c33c689339b71e0787e`。新建隔离验证产物保留供复核，不清理原有文件；本轮不构建、不操作实窗。
+- **当前状态与负责人**：修复、严格契约独立复核、严格分析及 24 项目标自动测试 `PASS`；整体 `PENDING_USER`，负责人 `/root`。
+- **下一步或停止条件**：本批停止扩展，用户在主工作区运行两份完整测试并确认全绿后，再决定提交。本轮不执行 `git add`／`git commit`／`git push`；连续 30 秒无输出即终止测试的既定停止条件未触发，不通过放宽断言处理新失败。
+- **规范版本与来源**：实际读取 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`、候选修订版、2026-11-30；项目依据为 `AGENTS.md`、`docs/DEVELOPMENT_LOOP.md` 和本日志。本轮用户禁改生产代码与限范围约束优先，不执行版本／CHANGELOG 更新。
+
 ## 本批交付记录｜T2 五份阅读器测试定位器与等待同步（2026-12-06，无版本号）
 
 **2026-12-06 提交接续（优先于下方前轮状态）**：用户已明确确认 T2 本机复测全绿，并授权在 `master` 按上述五份测试及本日志共 6 个显式路径执行本地提交。接续基线为 `552395dd52063fe678d53bf099627adddcf82e6d`；已核对差异白名单、空暂存区及完整 diff，本轮不重跑 Flutter 测试，不改测试内容或版本／CHANGELOG，不推送。原有 124 个非忽略未跟踪文件及单列 `build/flutter_full_test.log` 的 SHA-256、大小和修改时间已只读记录，后续复核保护状态。T2 收口后进入用户指定的 T3 两份 Provider 测试／11 条失败只读诊断；按本轮只读红线，诊断阶段不再修改本日志或任何源码／测试，归因与建议交付于当轮最终报告。

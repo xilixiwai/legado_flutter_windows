@@ -38,9 +38,10 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(sources(p.globalConfig), [unknown, unknown, unknown]);
       expect(
-        prefs.getKeys(),
-        old.keys.toSet(),
-        reason: 'Load must not upgrade/write preferences',
+        {for (final key in prefs.getKeys()) key: prefs.get(key)},
+        {...old, 'app_visual_profile': 'moonHiddenSea'},
+        reason:
+            'Load only canonicalizes the theme; legacy values stay unchanged',
       );
       await p.toggleNightMode();
       await p.setNightMode(false);

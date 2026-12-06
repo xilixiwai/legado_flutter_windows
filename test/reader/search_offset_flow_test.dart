@@ -320,7 +320,10 @@ void main() {
     expect(tile, findsOneWidget, reason: '实际输入应生成固定UTF16坐标结果');
     if (resultTitle != null) {
       expect(
-        find.descendant(of: tile, matching: find.text(resultTitle)),
+        find.descendant(
+          of: tile,
+          matching: find.text(resultTitle, findRichText: true),
+        ),
         findsOneWidget,
       );
     }

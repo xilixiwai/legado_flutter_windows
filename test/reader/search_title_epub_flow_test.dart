@@ -296,7 +296,10 @@ void main() {
       );
       expect(tile, findsOneWidget, reason: '搜索应保留raw标题、两个换行和块标记占用的UTF16位置43');
       expect(
-        find.descendant(of: tile, matching: find.text('合成章节$target')),
+        find.descendant(
+          of: tile,
+          matching: find.text('合成章节$target', findRichText: true),
+        ),
         findsOneWidget,
       );
       await tester.ensureVisible(tile);

@@ -1,5 +1,18 @@
 # 开发交接日志
 
+## 本批交付记录｜T2 五份阅读器测试定位器与等待同步（2026-12-06，无版本号）
+
+**2026-12-06 提交接续（优先于下方前轮状态）**：用户已明确确认 T2 本机复测全绿，并授权在 `master` 按上述五份测试及本日志共 6 个显式路径执行本地提交。接续基线为 `552395dd52063fe678d53bf099627adddcf82e6d`；已核对差异白名单、空暂存区及完整 diff，本轮不重跑 Flutter 测试，不改测试内容或版本／CHANGELOG，不推送。原有 124 个非忽略未跟踪文件及单列 `build/flutter_full_test.log` 的 SHA-256、大小和修改时间已只读记录，后续复核保护状态。T2 收口后进入用户指定的 T3 两份 Provider 测试／11 条失败只读诊断；按本轮只读红线，诊断阶段不再修改本日志或任何源码／测试，归因与建议交付于当轮最终报告。
+
+- **目标与验收**：`PASS`｜摘要精确匹配、目录态先存在后验证非目录态隐藏、扫描中有界等待及结束后稳定等待、六组几何与无异常校验；`PASS`｜搜索原稳定 Key／原始章节标题及全部 UTF-16、真实点击、高亮和分页断言；`PASS`｜书签唯一摘录与最近可点击 InkWell 定位、真实点击及身份／SQL 失败／编码切换进度／重开断言；`PASS`｜五文件严格分析与 diff 检查；用户本机复测为 `PENDING_USER`。
+- **实际完成／未完成**：摘要普通计数同步为 `共 N 项`／`共 N 项（V 卷）`，补充“目录概况”正向及页签隐藏断言；空目录、临时目录和扫描文案不变。扫描 helper 和扫描中拖动后的等待均使用 `pump(400ms)`，`scanning: false` 后继续 `pumpAndSettle`。搜索结果仅增加 `findRichText: true`；原 `Chapter 0/1`、`合成章节1/2` 和 `${chapter}_$start`／`${target}_43` Key 保留。书签在 ReaderDrawer 内先确认唯一摘录，再取 `InkWell && onTap != null` 的最近祖先，保留 `ensureVisible` 和 `tester.tap`；删除按钮为摘录的兄弟分支。没有删减或放宽业务断言，未发现新的测试失败；未暂存、提交或推送。
+- **修改范围**：仅 `test/ui/reader/reader_drawer_summary_test.dart`、`test/reader/search_offset_flow_test.dart`、`test/reader/search_title_epub_flow_test.dart`、`test/reader/bookmark_identity_flow_test.dart`、`test/reader/txt_encoding_switch_flow_test.dart` 及本日志，共 6 个已跟踪文件。按本轮用户红线不改 `lib/`、`native/`、版本文件、CHANGELOG 或既有未跟踪资产。`master`／HEAD `552395dd52063fe678d53bf099627adddcf82e6d` 保持不变。
+- **证据与验证**：当前 5 份测试 `dart format` 退出 0、0 文件变化；隔离副本执行 `dart analyze --fatal-infos test/ui/reader/reader_drawer_summary_test.dart test/reader/search_offset_flow_test.dart test/reader/search_title_epub_flow_test.dart test/reader/bookmark_identity_flow_test.dart test/reader/txt_encoding_switch_flow_test.dart` 退出 0，`No issues found!`。同目录执行 `flutter --no-version-check test --no-pub --reporter expanded --concurrency=1 --fail-fast` 加上述五路径，退出 0，**73 项通过**（摘要 13／搜索偏移 36／EPUB 2／书签身份 10／编码切换 12）；命令总耗时 85.589 秒，runner 显示 58 秒，30 秒无输出 watchdog 未触发。`git diff --check` 退出 0。`/root/review_t2_assertions` 的只读独立复核 `PASS`，确认业务断言原样保留及祖先 Finder 由近到远。证据目录 `build/task-tmp/t2-test-sync-20261206-wmkev9ab/` 内含 `baseline.json`、`source-manifest.json`、`test-result.json` 和新建 `flutter-t2-targets.log`；638 项验证输入与主工作区 SHA-256 一致，验证目录为其 `validation/`，未复制或覆盖原未跟踪日志。沙盒最初拒绝快照读写及测试进程启动，获得工具提权后在上述隔离目录完成；不将失败的启动尝试计为测试执行。
+- **未验证与风险**：本轮证据为静态分析和隔离自动测试，不能替代用户在主工作区的本机复测。保护快照复核 333 个已跟踪生产文件、124 个原有非忽略未跟踪文件和单列忽略文件 `build/flutter_full_test.log` 共 458 项，SHA-256、大小、修改时间均未变，原非忽略未跟踪路径清单不变；此哈希结论不扩大为所有忽略缓存的全盘审计。旧全文日志 SHA-256 为 `7ae14be9877854124e71e3ff7109999efba3aba999608c33c689339b71e0787e`。本轮未构建或操作 Windows 实窗，隔离生成物保留供复核，不做清理。
+- **当前状态与负责人**：修复、独立差异复核、严格分析及 73 项目标自动测试 `PASS`；整体 `PENDING_USER`，负责人 `/root`。开工无已跟踪修改，最终仅上述六文件待提交，暂存区为空。
+- **下一步或停止条件**：本批停止扩展，待用户本机重跑这五份完整测试并确认全绿后，再另行决定提交；本轮不执行 `git add`／`git commit`／`git push`。既定运行停止条件为首个新失败或连续 30 秒无输出即停止，不通过删改断言处理后续业务问题；本次两条件均未触发。
+- **规范版本与来源**：已实际读取 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`、候选修订版、2026-11-30；项目依据为 `AGENTS.md`、`docs/DEVELOPMENT_LOOP.md`、本日志及本轮用户约束。用户生产代码禁改及限范围要求优先，本次仅测试同步不更新版本／CHANGELOG。
+
 ## 本批交付记录｜T1 窄窗口、可读性与测试同步（2026-12-06，1.1.14+274）
 
 - **目标与验收**：/root；基线 `integrate/moon-unified`／`a60370d70aa4a313fba4fbaade32c331f78029fe`。修复书源管理空态在生产最小窗口 `800×600 DIP` 下的 82px 底部溢出；书架分组 Chip 与阅读目录选中行次级文字保留 `>=4.5` 对比度门槛；同步指定测试宿主和行为断言。不得放宽尺寸／对比度门槛、不得提交或推送。

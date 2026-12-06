@@ -379,10 +379,19 @@ void main() {
     await tester.tap(find.widgetWithText(Tab, '书签'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    final tile = find.ancestor(
-      of: find.text(preview),
-      matching: find.byType(ListTile),
+    final excerpt = find.descendant(
+      of: find.byType(ReaderDrawer),
+      matching: find.text(preview),
     );
+    expect(excerpt, findsOneWidget);
+    final tile = find
+        .ancestor(
+          of: excerpt,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is InkWell && widget.onTap != null,
+          ),
+        )
+        .first;
     expect(tile, findsOneWidget);
     await tester.ensureVisible(tile);
     await tester.tap(tile);

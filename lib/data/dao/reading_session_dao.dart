@@ -99,7 +99,17 @@ class ReadingSessionDao {
   /// 阅读页在 dispose 中不能 await 统计写入；资料库切换前通过这个入口
   /// 收尾，避免旧 SQLite 已关闭时仍有会话写入。
   static Future<void> waitForPendingWrites(AppDatabase database) async {
-    await (_pendingWrites[database] ?? Future<void>.value());
+    while (true) {
+      final pending = _pendingWrites[database];
+      if (pending == null) return;
+      try {
+        await pending;
+      } catch (_) {
+        // 收尾失败可能已同步排入一次重试，先等最新队尾再决定结果。
+        if (identical(pending, _pendingWrites[database])) rethrow;
+      }
+      if (identical(pending, _pendingWrites[database])) return;
+    }
   }
 
   Future<void> insertSession({

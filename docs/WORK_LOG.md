@@ -1,5 +1,37 @@
 # 开发交接日志
 
+## 本批交付记录｜阅读统计页面与计时计字逻辑修复（2026-12-06，1.1.16+276）
+
+- **目标与验收**：`PASS`｜U1 页头脱离滚动区，在保留52DIP标题栏的宿主中测试800×600／100%与640×900／150%，滚动中段、底部四个页头元素坐标固定，返回按钮真实点击成功；`PASS`｜0／1／59999／60000／3600000／3660000ms文案与毫秒级Tooltip；`PASS`｜统计页先等待在途flush、DAO原清空／可见语义及版本一致性；`PASS`｜会话范围去重、有效驻留与TTS例外、短时退出、写入失败保留及多段退出重试的16项单测；`PASS`｜真实EPUB TOC worker在补全门控前已计首屏，正式补全同页不重计，以及既有冷开／搜索回归；`UNVERIFIED`｜新增综合流程文件中的TXT快速首屏、无目录EPUB、跨章精确字数、同页滑块、重排、缩进切换、窗口事件与后台同页TTS入口，已完成实现／断言但未取得该文件完整通过的动态证据；Windows实窗及用户主工作区复测为`PENDING_USER`。
+- **实际完成／未完成**：统计页改为固定页头＋Expanded滚动区，保留原共享底图、卡片backing／gradient／border／动态配色。正时长不足一分钟显示“不足1分钟”。阅读器统一post-frame采集最终显示页，补齐正常加载、TXT快首屏、EPUB预览／回退、跨章边界、搜索和TTS跟页，避免将跨章搜索中间默认首屏计入。以章身份＋UTF-16正文范围去重，合成标题单独标识，生成缩进不占正文坐标；保留原中文字集。监听生命周期与Windows焦点／最小化，前台或活跃TTS计时，活动恢复时也补采当前页。提交同步预留、成功后扣减，失败保留且记录；退出时每个失败提交段最多精确重试一次，end等待已有在途链，DAO等待最新队尾。没有迁移或改写历史数据。版本两处及CHANGELOG同步为`1.1.16+276`。未构建、未操作Windows实窗，未暂存、提交或推送。
+- **修改范围**：13个文件（12个已跟踪修改＋本轮新建1个测试）。生产5个：`lib/ui/reader/read_page.dart`、`reading_session_controller.dart`、`reading_stats_page.dart`、`reading_stats_moon.dart`及`lib/data/dao/reading_session_dao.dart`（仅waitForPendingWrites）；测试4个：`test/reader/reading_session_controller_test.dart`、`test/reader/reading_session_flow_test.dart`（新建）、`test/reader/epub_cold_open_preview_test.dart`、`test/ui/reader/reading_stats_moon_test.dart`；版本／记录4个：`pubspec.yaml`、`lib/config/app_version.dart`、`CHANGELOG.md`及本日志。不改依赖、schema、无关页面或原有未跟踪资产。
+- **证据与验证**：全部Dart／Flutter运行位于仓库外`C:\Users\yao\.codex\visualizations\2026\12\06\01a24b05-455b-7ee0-bf44-b6cc64fe34dd\reading-stats-qa\validation`，运行profile／AppData／TEMP也隔离。最终`dart analyze --fatal-infos lib`退出0／No issues found（19.368秒，`analyze-lib-delivery-result.json`）；四份修改／新增测试的`dart analyze --fatal-infos`退出0／No issues found（14.263秒，`analyze-tests-delivery-fixed-result.json`）。`flutter test --no-pub --reporter expanded --concurrency=1 --fail-fast`分三组共**84项通过**：统计页22＋DAO3＋版本1＝26（12.945秒，`stats-ui-tests-result.json`）；会话16＋EPUB冷开4＝20（17.457秒，`controller-and-epub-final-result.json`）；现有搜索偏移36＋EPUB标题搜索2＝38（27.688秒，`reader-search-regressions-result.json`）。`git diff --check`通过。最终验证输入697项与主工作区／副本哈希一致；132项原保护记录SHA-256、大小、mtime均未变，未跟踪新增仅本轮流程测试，无原路径删除。证据JSON及同名log均在上述QA根目录。独立复核发现并修复后台同页TTS漏入口、多笔在途失败共用一次重试和end不等既有在途三项问题；最后两项已有新增故障注入测试通过。
+- **未验证与风险**：新综合流程夹具先后暴露FakeAsync中的文件IO／加载态定位／Drawer延迟计时器；依据报错逐项修正。最后一次`flow-tests-final`首项退出保存后连续30秒无输出，watchdog在35.376秒终止（内部退出124），本轮停止运行该文件。独立只读复核发现外层tearDown裸等FakeAsync队尾及未等字数预载的风险，已在测试体内用finish/drain排空并等待可观察后台完成，外层不再裸等旧队尾；调整后的动态结果仍`UNVERIFIED`，严格分析通过。不能将84项通过扩大为该8项新流程或全量测试已通过。未做Windows构建／真实DPI、输入与材质验收。持续写库拒绝时增量保留在内存且每段退出只重试一次；本轮不提供进程强杀／持续磁盘故障的跨进程恢复保证。保护快照不代表对所有忽略缓存进行全盘审计。
+- **当前状态与负责人**：代码、版本、独立复核、必跑严格分析与84项目标自动测试`PASS`；新综合流程动态验证`UNVERIFIED`；整体`PENDING_USER`，负责人`/root`。基线／当前均为`master`／`6bdc5324b1ce54988dd07fa00f482a009f947f0a`，暂存区为空，开工版本`1.1.15+275`；当前仅源码版本更新，既有运行产物未更新。主负责人整合阅读器／会话／版本／验证，统计页分工与落盘时序独立复核均已收口。
+- **下一步或停止条件**：本轮停止扩展与流程测试重试。用户本机按下列完整PowerShell命令复测，并在真实窗口确认滚动后固定返回入口、冷开／跳转／回看计字和失焦／最小化／后台TTS计时。全部通过并由用户明确接受实窗效果后，再另行决定提交；本轮不执行git add／commit／push。
+
+  ```powershell
+  Set-Location -LiteralPath 'E:\AI\AiCoding\legado_windows'
+  $changedTests = @(
+    'test/reader/reading_session_controller_test.dart'
+    'test/reader/reading_session_flow_test.dart'
+    'test/reader/epub_cold_open_preview_test.dart'
+    'test/ui/reader/reading_stats_moon_test.dart'
+  )
+  $regressions = @(
+    'test/model/reading_session_dao_test.dart'
+    'test/config/app_version_test.dart'
+    'test/reader/search_offset_flow_test.dart'
+    'test/reader/search_title_epub_flow_test.dart'
+  )
+  dart analyze --fatal-infos lib
+  dart analyze --fatal-infos @changedTests
+  flutter test --no-pub --reporter expanded --concurrency=1 @changedTests @regressions
+  git diff --check
+  ```
+
+- **规范版本与来源**：已实际读取`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`、候选修订版、2026-11-30；项目依据为`AGENTS.md`、`docs/DEVELOPMENT_LOOP.md`、`docs/VERSIONING.md`、`docs/themes/MOON_HIDDEN_SEA.md`及本日志。用户本轮保留卡片配色、禁止写原build／data／logs与既有未跟踪文件、暂不提交／推送的约束优先。
+
 ## 本批交付记录｜T4 共享暗图可读性与十份测试同步（2026-12-06，1.1.15+275）
 
 - **目标与验收**：`PASS`｜共享自选明暗图与浅／深外壳、dim 组合的文字可读性修复；`PASS`｜用户列明的 10 份 T4 测试同步，全部真实合成对比度门槛仍为 `>=4.5`，原业务、尺寸、透明度与无异常断言保留；`PASS`｜T1 三份关联测试及版本测试。Windows 实窗与用户目检为 `PENDING_USER`。基线 `master`／HEAD `9ebd1de6f564eae9e0aafe42b6ec88f37cf0bd29`，开工已跟踪修改和暂存区为空。

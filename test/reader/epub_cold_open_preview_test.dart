@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/config/app_constants.dart';
 import 'package:legado_windows/data/dao/book_dao.dart';
+import 'package:legado_windows/data/dao/reading_session_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
@@ -24,6 +25,7 @@ import 'package:legado_windows/providers/tts_provider.dart';
 import 'package:legado_windows/ui/reader/read_page.dart';
 import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/ui/reader/read_view.dart';
+import 'package:legado_windows/ui/reader/reading_session_controller.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
@@ -292,6 +294,7 @@ void main() {
   Future<void> openReader(
     WidgetTester tester, {
     Future<void> Function()? beforeEpubPreviewCompletionForTesting,
+    ReadingSessionController? sessionForTesting,
   }) async {
     final config = ReadConfigProvider();
     await tester.runAsync(config.load);
@@ -312,6 +315,7 @@ void main() {
             useIsolate: false,
             beforeEpubPreviewCompletionForTesting:
                 beforeEpubPreviewCompletionForTesting,
+            sessionForTesting: sessionForTesting,
           ),
         ),
       ),
@@ -322,6 +326,53 @@ void main() {
       '真实EPUB worker应先呈现目标章预览',
     );
   }
+
+  testWidgets('TOC worker预览已计首屏，正式补全同页不重复计字', (tester) async {
+    final session = ReadingSessionController(elapsedMilliseconds: () => 0);
+    final completionStarted = Completer<void>();
+    final release = Completer<void>();
+    try {
+      await openReader(
+        tester,
+        sessionForTesting: session,
+        beforeEpubPreviewCompletionForTesting: () {
+          if (!completionStarted.isCompleted) completionStarted.complete();
+          return release.future;
+        },
+      );
+      await tester.pump();
+      expect(session.isActive, isTrue);
+      final previewPage = view(tester).page;
+      // This fixture contains these CJK glyphs, plus excluded digits/emoji.
+      final expected = previewPage.pageText.runes
+          .where((rune) => '目标正文。第章'.runes.contains(rune))
+          .length;
+      expect(expected, greaterThan(0));
+      expect(session.pendingWords, expected);
+      await waitForBuild(tester);
+      await drain(tester, () => completionStarted.isCompleted, '补全必须仍在门控中');
+      expect(session.pendingWords, expected);
+      release.complete();
+      await drain(
+        tester,
+        () => !identical(view(tester).page, previewPage),
+        '正式分页应替换预览分页',
+      );
+      expect(session.pendingWords, expected);
+    } finally {
+      if (!release.isCompleted) release.complete();
+      await finishBackgroundReads(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 500));
+      await flushProgress(tester);
+      var flushed = false;
+      final flush = ReadingSessionDao.waitForPendingWrites(
+        database,
+      ).then((_) => flushed = true);
+      await drain(tester, () => flushed, '退出统计应完成写入');
+      await flush;
+    }
+  });
 
   testWidgets('EPUB冷开恢复页码，窗口重排后整书完成补全目标章尾部', (tester) async {
     final completionStarted = Completer<void>();

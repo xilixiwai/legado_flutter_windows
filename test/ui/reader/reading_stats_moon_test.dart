@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/config/app_constants.dart';
 import 'package:legado_windows/data/dao/reading_session_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
@@ -130,6 +132,195 @@ void main() {
     image!.dispose();
     return color;
   }
+
+  for (final viewport in [
+    (const Size(800, 600), 1.0),
+    (const Size(640, 900), 1.5),
+  ]) {
+    testWidgets(
+      'U1 keeps the header fixed and back clickable after scrolling at $viewport',
+      (tester) async {
+        final denseVisible = ValueNotifier(false);
+        addTearDown(denseVisible.dispose);
+        await tester.runAsync(() async {
+          final dao = ReadingSessionDao(database);
+          for (var index = 0; index < 16; index++) {
+            await dao.insertSession(
+              bookUrl: 'fixture:fixed-header-$index',
+              bookName: '固定页头样本 $index',
+              durationMs: 60000 - index,
+              wordsRead: 100,
+            );
+          }
+        });
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = viewport.$1;
+        addTearDown(() async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          tester.view.reset();
+        });
+        // Reserve the production chrome's 52 logical pixels above the page.
+        await tester.pumpWidget(
+          Padding(
+            padding: const EdgeInsets.only(top: MoonWindowLayout.captionHeight),
+            child: _app(
+              database: database,
+              privacy: privacy,
+              profile: AppVisualProfile.moonHiddenSea,
+              dark: false,
+              bright: true,
+              textScale: viewport.$2,
+              denseVisible: denseVisible,
+            ),
+          ),
+        );
+        await tester.tap(find.text('打开统计'));
+        await tester.pump();
+        await _waitForLoaded(tester);
+        final back = find.widgetWithText(TextButton, '返回');
+        final title = find.text('阅读统计');
+        final scope = find.textContaining('公共资料库 · 独立统计');
+        final manage = find.widgetWithText(OutlinedButton, '统计管理');
+        final fixed = [back, title, scope, manage];
+        final rects = fixed.map(tester.getRect).toList();
+        expect(
+          rects.first.top,
+          greaterThanOrEqualTo(MoonWindowLayout.captionHeight),
+        );
+        final list = find.byKey(const ValueKey('moon-stats-scroll'));
+        expect(
+          find.descendant(of: list, matching: back),
+          findsNothing,
+          reason: 'The back control belongs to the fixed header, not the list.',
+        );
+        await tester.drag(list, const Offset(0, -420));
+        await tester.pumpAndSettle();
+        for (var index = 0; index < fixed.length; index++) {
+          expect(tester.getRect(fixed[index]), rects[index]);
+        }
+        await tester.ensureVisible(find.text('固定页头样本 15'));
+        await tester.pumpAndSettle();
+        final scrollable = tester.state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        );
+        expect(scrollable.position.pixels, greaterThan(0));
+        for (var index = 0; index < fixed.length; index++) {
+          expect(tester.getRect(fixed[index]), rects[index]);
+        }
+        expect(back.hitTestable(), findsOneWidget);
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        expect(find.byType(ReadingStatsPage), findsNothing);
+        expect(find.text('打开统计'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final duration in [
+    (0, '0 分钟', '0 小时 0 分钟 0.000 秒'),
+    (1, '不足1分钟', '0 小时 0 分钟 0.001 秒'),
+    (59999, '不足1分钟', '0 小时 0 分钟 59.999 秒'),
+    (60000, '1 分钟', '0 小时 1 分钟 0.000 秒'),
+    (3600000, '1 小时 0 分钟', '1 小时 0 分钟 0.000 秒'),
+    (3661999, '1 小时 1 分钟', '1 小时 1 分钟 1.999 秒'),
+  ]) {
+    testWidgets(
+      'duration ${duration.$1}ms has the correct label and precise hover tooltip',
+      (tester) async {
+        await tester.runAsync(
+          () => ReadingSessionDao(database).insertSession(
+            bookUrl: 'fixture:duration',
+            bookName: '时长边界样本',
+            durationMs: duration.$1,
+            wordsRead: 1,
+          ),
+        );
+        await mount(tester, bright: true);
+        final metric = find.byKey(const ValueKey('moon-stats-metric-2'));
+        expect(
+          find.descendant(
+            of: metric,
+            matching: find.text(duration.$2, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        final exact = find.descendant(
+          of: metric,
+          matching: find.byTooltip(duration.$3),
+        );
+        expect(exact, findsOneWidget);
+        final mouse = await tester.createGesture(
+          kind: ui.PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(exact));
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(find.text(duration.$3), findsOneWidget);
+        await mouse.removePointer();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('statistics loading waits for an already pending session flush', (
+    tester,
+  ) async {
+    final delayed = (await tester.runAsync(
+      () async => _DelayedSessionDatabase(),
+    ))!;
+    await tester.runAsync(database.close);
+    database = delayed;
+    Future<void>? write;
+    addTearDown(() async {
+      if (!delayed.releaseInsert.isCompleted) delayed.releaseInsert.complete();
+      await tester.runAsync(() async {
+        await write;
+      });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+    await tester.runAsync(() async {
+      final dao = ReadingSessionDao(database);
+      await dao.ensureReady();
+      write = dao.insertSession(
+        bookUrl: 'fixture:pending-session',
+        bookName: '等待落盘样本',
+        durationMs: const Duration(minutes: 12).inMilliseconds,
+        wordsRead: 120,
+      );
+      await delayed.insertStarted.future;
+    });
+    await tester.pumpWidget(
+      _app(
+        database: database,
+        privacy: privacy,
+        profile: AppVisualProfile.moonHiddenSea,
+        dark: false,
+        bright: true,
+        textScale: 1,
+      ),
+    );
+    // The delayed insert has not reached SQLite, so an unguarded DAO query
+    // would finish with zero totals. Loading must instead wait for that write.
+    for (var attempt = 0; attempt < 8; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('0 分钟', findRichText: true), findsNothing);
+    await tester.runAsync(() async {
+      delayed.releaseInsert.complete();
+      await write;
+    });
+    await _waitForLoaded(tester);
+    expect(find.text('12 分钟', findRichText: true), findsWidgets);
+    expect(find.text('等待落盘样本'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Moon reading statistics opens without a dark route scrim', (
     tester,
@@ -854,6 +1045,22 @@ void main() {
         },
       );
     }
+  }
+}
+
+class _DelayedSessionDatabase extends AppDatabase {
+  _DelayedSessionDatabase() : super.forTesting(NativeDatabase.memory());
+
+  final insertStarted = Completer<void>();
+  final releaseInsert = Completer<void>();
+
+  @override
+  Future<void> customStatement(String statement, [List<Object?>? args]) async {
+    if (statement.startsWith('INSERT INTO reading_sessions')) {
+      insertStarted.complete();
+      await releaseInsert.future;
+    }
+    await super.customStatement(statement, args);
   }
 }
 

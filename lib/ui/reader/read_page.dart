@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:window_manager/window_manager.dart';
 import '../../data/entities/book.dart';
 import '../../data/entities/book_source.dart';
 import '../../data/entities/book_chapter.dart';
@@ -285,6 +286,8 @@ class ReadPage extends StatefulWidget {
   final bool useIsolate;
   @visibleForTesting
   final Future<void> Function()? beforeEpubPreviewCompletionForTesting;
+  @visibleForTesting
+  final ReadingSessionController? sessionForTesting;
 
   const ReadPage({
     super.key,
@@ -293,13 +296,15 @@ class ReadPage extends StatefulWidget {
     this.initialChapterIndex = 0,
     this.useIsolate = true,
     this.beforeEpubPreviewCompletionForTesting,
+    this.sessionForTesting,
   });
 
   @override
   State<ReadPage> createState() => _ReadPageState();
 }
 
-class _ReadPageState extends State<ReadPage> {
+class _ReadPageState extends State<ReadPage>
+    with WidgetsBindingObserver, WindowListener {
   late ReadConfig _config;
   ReadConfig? _displaySource, _displayConfig;
   bool? _displayLightScene;
@@ -605,7 +610,15 @@ class _ReadPageState extends State<ReadPage> {
   int _epubImageLoadGeneration = 0;
 
   // 阅读会话追踪，见 reading_session_controller.dart
-  final ReadingSessionController _session = ReadingSessionController();
+  late final ReadingSessionController _session;
+  bool _sessionPageScheduled = false;
+  bool _appResumed = true;
+  bool _windowFocused = true;
+  bool _windowMinimized = false;
+  bool _sessionEffectiveActive = false;
+  int _windowActivityRevision = 0;
+  String? _statsContentSource;
+  String _statsDisplayText = '';
   int _chapterLoadGeneration = 0;
 
   // 规则切换状态
@@ -618,6 +631,7 @@ class _ReadPageState extends State<ReadPage> {
   @override
   void initState() {
     super.initState();
+    _session = widget.sessionForTesting ?? ReadingSessionController();
     _config = const ReadConfig();
     _wordCounts = ChapterWordCountController(
       onUpdated: () {
@@ -639,6 +653,15 @@ class _ReadPageState extends State<ReadPage> {
     _readerService = LocalBookReaderService(_db);
     _bookshelfProvider = context.read<BookshelfProvider>();
     _ttsProvider = context.read<TtsProvider>();
+    WidgetsBinding.instance.addObserver(this);
+    _appResumed =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (Platform.isWindows) {
+      windowManager.addListener(this);
+      unawaited(_readInitialWindowActivity());
+    }
+    _updateSessionActivity();
     _readConfigProvider = context.read<ReadConfigProvider>();
     _pageProvider = page.PageProvider(
       config: _config,
@@ -675,6 +698,71 @@ class _ReadPageState extends State<ReadPage> {
       // 注册悬浮窗控制命令处理器
       LyricsOverlayService.setActionHandler(_onNativeOverlayAction);
     });
+  }
+
+  Future<void> _readInitialWindowActivity() async {
+    final revision = _windowActivityRevision;
+    try {
+      final states = await Future.wait([
+        windowManager.isFocused(),
+        windowManager.isMinimized(),
+      ]);
+      if (!mounted || revision != _windowActivityRevision) return;
+      _windowFocused = states[0];
+      _windowMinimized = states[1];
+      _updateSessionActivity();
+    } catch (error) {
+      // 非 Windows 测试宿主可能没有原生插件，生命周期事件仍然有效。
+      LogHelper.debug('[ReadingSession] 无法读取初始窗口状态: $error');
+    }
+  }
+
+  void _updateSessionActivity() {
+    final foreground = _appResumed && _windowFocused && !_windowMinimized;
+    final ttsPlaying = _ttsProvider.isPlaying;
+    final effectiveActive = foreground || ttsPlaying;
+    final resumed = effectiveActive && !_sessionEffectiveActive;
+    _sessionEffectiveActive = effectiveActive;
+    _session.setActivity(foreground: foreground, ttsPlaying: ttsPlaying);
+    // 后台加载的首屏可能尚未计字；TTS在同页开始时也应补采集。
+    if (resumed) _countPageWords();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    _updateSessionActivity();
+    if (_appResumed) _countPageWords();
+  }
+
+  @override
+  void onWindowBlur() {
+    _windowActivityRevision++;
+    _windowFocused = false;
+    _updateSessionActivity();
+  }
+
+  @override
+  void onWindowFocus() {
+    _windowActivityRevision++;
+    _windowFocused = true;
+    _updateSessionActivity();
+    _countPageWords();
+  }
+
+  @override
+  void onWindowMinimize() {
+    _windowActivityRevision++;
+    _windowMinimized = true;
+    _updateSessionActivity();
+  }
+
+  @override
+  void onWindowRestore() {
+    _windowActivityRevision++;
+    _windowMinimized = false;
+    _updateSessionActivity();
+    _countPageWords();
   }
 
   Future<void> _onNativeOverlayAction(String action) async {
@@ -724,6 +812,8 @@ class _ReadPageState extends State<ReadPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (Platform.isWindows) windowManager.removeListener(this);
     _epubLinkRequest++;
     _epubLinkHighlightTimer?.cancel();
     _epubLinkHighlight.dispose();
@@ -737,7 +827,7 @@ class _ReadPageState extends State<ReadPage> {
     _chapterLoadGeneration++;
     _cancelPendingReflow();
     _preloadStartTimer?.cancel();
-    _session.end();
+    unawaited(_session.end());
     // 不管走哪条路退出（Esc / 返回 / 关窗 / 被替换），窗口都要还原。
     _fullScreen.close();
 
@@ -1140,19 +1230,27 @@ class _ReadPageState extends State<ReadPage> {
           pageWidth: size.width,
           pageHeight: size.height,
         );
-        await _loadEpubInlineImages(result.content);
+        final quickContent = _prepareChapterContent(
+          result.content,
+          _chapters[0].title,
+        );
+        await _loadEpubInlineImages(quickContent);
         if (!mounted) return;
         final pages = _pageProvider.paginate(
-          content: result.content,
+          content: quickContent,
           chapterIndex: 0,
           chapterTitle: _chapters[0].title,
         );
         if (mounted) {
           setState(() {
+            _currentChapterIndex = 0;
+            _currentPageIndex = 0;
+            _currentContent = quickContent;
             _pages = pages;
             _isLoading = false;
           });
         }
+        _countPageWords();
 
         if (_needsBackgroundScan) {
           _backgroundScanChapters();
@@ -1340,6 +1438,7 @@ class _ReadPageState extends State<ReadPage> {
       '[Reader] EPUB 首屏就绪: 章节=$targetIndex, '
       '整书后台构建中 (${_chapters.length} 章)',
     );
+    _countPageWords();
     if (_completedEpubBuildGeneration == previewState.buildGeneration) {
       unawaited(_completeEpubPreview(previewState));
     }
@@ -2207,6 +2306,7 @@ class _ReadPageState extends State<ReadPage> {
           );
           _isLoading = false;
         });
+        _countPageWords();
       }
     } catch (e) {
       LogHelper.error('[Reader] 重新解析失败', error: e);
@@ -2420,11 +2520,7 @@ class _ReadPageState extends State<ReadPage> {
         });
       }
 
-      _session.start(
-        db: _db,
-        bookUrl: widget.book.bookUrl,
-        bookName: widget.book.name,
-      );
+      _countPageWords();
 
       // 预加载后续章节（仅在线书源生效）
       _triggerPreload();
@@ -3446,6 +3542,7 @@ class _ReadPageState extends State<ReadPage> {
           _updateBookmarkState();
         });
         _triggerPreload();
+        _countPageWords();
         return;
       }
 
@@ -3490,6 +3587,7 @@ class _ReadPageState extends State<ReadPage> {
           _updateBookmarkState();
         });
         _triggerPreload();
+        _countPageWords();
         return;
       }
 
@@ -4644,13 +4742,79 @@ class _ReadPageState extends State<ReadPage> {
     );
   }
 
-  /// 把当前页的文本推给会话追踪。翻页后调用。
-  ///
-  /// 会话不认识页面状态，方向是页面往外推，见 ReadingSessionController。
+  /// 在渲染帧结束后采集最终显示页，避免搜索／上一章末页的中间落点被计入。
   void _countPageWords() {
-    if (!_session.isActive || _currentPageIndex >= _pages.length) return;
-    final p = _pages[_currentPageIndex];
-    _session.addPageText(p.lines.map((l) => l.plainText).join(''));
+    if (_sessionPageScheduled) return;
+    _sessionPageScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _sessionPageScheduled = false;
+      if (!mounted ||
+          _isLoading ||
+          _currentContent.trim().isEmpty ||
+          _currentPageIndex < 0 ||
+          _currentPageIndex >= _pages.length) {
+        return;
+      }
+      final currentPage = _pages[_currentPageIndex];
+      if (currentPage.chapterIndex != _currentChapterIndex ||
+          currentPage.isEmpty) {
+        return;
+      }
+      _updateSessionActivity();
+      _session.start(
+        db: _db,
+        bookUrl: widget.book.bookUrl,
+        bookName: widget.book.name,
+      );
+      if (_statsContentSource != _currentContent) {
+        _statsContentSource = _currentContent;
+        _statsDisplayText = page.displayTextForSearch(_currentContent);
+      }
+      final Object chapterKey;
+      if (_onlineChapters != null) {
+        chapterKey = ('online', _onlineChapters![_currentChapterIndex].url);
+      } else if (_isLocalEpubBook) {
+        // EPUB worker占位偏移随后会改变，目录顺序保持稳定。
+        chapterKey = ('epub', _currentChapterIndex);
+      } else {
+        // TXT补全目录可能前插章节，源起点比章索引稳定。
+        chapterKey = ('txt', _chapters[_currentChapterIndex].startByte);
+      }
+      var titleOffset = 0;
+      for (final sourcePage in _pages.take(_currentPageIndex + 1)) {
+        for (final line in sourcePage.lines) {
+          if (line.isTitle && !line.isEpubStyled) {
+            if (identical(sourcePage, currentPage)) {
+              _session.addPageText(
+                line.plainText,
+                chapterKey: (chapterKey, 'title'),
+                startOffset: titleOffset,
+              );
+            }
+            titleOffset += line.plainText.length;
+            continue;
+          }
+          if (!identical(sourcePage, currentPage) || line.isImage) continue;
+          final start = line.startOffset.clamp(0, _statsDisplayText.length);
+          var length = line.chars.fold(
+            0,
+            (sum, char) => sum + char.char.length,
+          );
+          // 自动缩进是排版生成的两个全角空格，不占源正文坐标。
+          if (line.plainText.startsWith('　　') &&
+              !_statsDisplayText.startsWith('　　', start)) {
+            length -= 2;
+          }
+          final end = (start + length).clamp(start, _statsDisplayText.length);
+          _session.addPageText(
+            _statsDisplayText.substring(start, end),
+            chapterKey: chapterKey,
+            startOffset: start,
+          );
+        }
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Widget _buildBottomButton({
@@ -4917,6 +5081,7 @@ class _ReadPageState extends State<ReadPage> {
   /// TTS 状态变化回调：自然完成时自动切换到下一章 + 同步悬浮窗
   void _onTtsStateChanged() {
     if (!mounted) return;
+    _updateSessionActivity();
     final tts = _ttsProvider;
     final overlayVisible = LyricsOverlayService.isVisible;
 
@@ -5015,6 +5180,7 @@ class _ReadPageState extends State<ReadPage> {
       _currentPageIndex = targetPage;
       _updateBookmarkState();
     });
+    _countPageWords();
     unawaited(_saveCurrentPosition());
   }
 
@@ -6135,6 +6301,7 @@ class _ReadPageState extends State<ReadPage> {
     setState(() {
       _currentPageIndex = targetPage;
     });
+    _countPageWords();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showSearchHighlight();
     });

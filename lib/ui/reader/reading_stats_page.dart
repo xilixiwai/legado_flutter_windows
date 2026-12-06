@@ -98,6 +98,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
     setState(() => _loading = true);
     try {
       final db = context.read<AppDatabase>();
+      await ReadingSessionDao.waitForPendingWrites(db);
       final dao = ReadingSessionDao(db);
       _total = await dao.getTotalStats();
       _today = await dao.getTodayStats();
@@ -488,8 +489,16 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
 
   String _fmtDur(int ms) {
     if (ms <= 0) return '0 分钟';
+    if (ms < Duration.millisecondsPerMinute) return '不足1分钟';
     final h = ms ~/ 3600000, m = (ms % 3600000) ~/ 60000;
     return h > 0 ? '$h 小时 $m 分钟' : '$m 分钟';
+  }
+
+  String _fmtDurExact(int ms) {
+    final duration = Duration(milliseconds: math.max(0, ms));
+    final minutes = duration.inMinutes % Duration.minutesPerHour;
+    final seconds = (duration.inMilliseconds % 60000 / 1000).toStringAsFixed(3);
+    return '${duration.inHours} 小时 $minutes 分钟 $seconds 秒';
   }
 
   String _fmtWds(int w) {
@@ -708,26 +717,27 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                             tooltip: '管理记录',
                             onSelected: (action) =>
                                 _handleBookAction(action, b),
-                            itemBuilder: (context) => appPopupMenuEntries(const [
-                              PopupMenuItem(
-                                value: 'clear_book_time',
-                                child: ListTile(
-                                  leading: Icon(Icons.timer_off),
-                                  title: Text('清空本书时间'),
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'delete_book',
-                                child: ListTile(
-                                  leading: Icon(Icons.delete_outline),
-                                  title: Text('删除本书记录'),
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                            ]),
+                            itemBuilder: (context) =>
+                                appPopupMenuEntries(const [
+                                  PopupMenuItem(
+                                    value: 'clear_book_time',
+                                    child: ListTile(
+                                      leading: Icon(Icons.timer_off),
+                                      title: Text('清空本书时间'),
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete_book',
+                                    child: ListTile(
+                                      leading: Icon(Icons.delete_outline),
+                                      title: Text('删除本书记录'),
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                  ),
+                                ]),
                           ),
                         ),
                       ),

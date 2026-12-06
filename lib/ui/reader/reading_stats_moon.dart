@@ -27,55 +27,72 @@ extension _MoonStatsLayout on _ReadingStatsPageState {
             final inset = narrow
                 ? 16.0
                 : (compact ? 24.0 : (wide ? 40.0 : 32.0));
-            return RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                key: const ValueKey('moon-stats-scroll'),
-                padding: EdgeInsets.fromLTRB(
-                  inset,
-                  narrow ? 14 : 20,
-                  inset,
-                  30,
-                ),
-                children: [
-                  Center(
+            return Column(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    inset,
+                    narrow ? 14 : 20,
+                    inset,
+                    compact ? 18 : 20,
+                  ),
+                  child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
                         maxWidth: MoonStatsLayout.maxWidth,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _moonHeader(
-                            databaseLabel,
-                            moon,
-                            narrow: narrow,
-                            wide: wide,
-                          ),
-                          SizedBox(height: compact ? 18 : 20),
-                          if (_loading)
-                            const Padding(
-                              padding: EdgeInsets.all(32),
-                              child: Center(child: CircularProgressIndicator()),
-                            )
-                          else ...[
-                            _moonMetrics(
-                              moon,
-                              narrow: narrow,
-                              compact: compact,
-                              wide: wide,
-                            ),
-                            const SizedBox(height: 16),
-                            _moonTrend(moon, narrow: narrow, wide: wide),
-                            const SizedBox(height: 16),
-                            _moonRecords(moon, narrow: narrow),
-                          ],
-                        ],
+                      child: _moonHeader(
+                        databaseLabel,
+                        moon,
+                        narrow: narrow,
+                        wide: wide,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _load,
+                    child: ListView(
+                      key: const ValueKey('moon-stats-scroll'),
+                      padding: EdgeInsets.fromLTRB(inset, 0, inset, 30),
+                      children: [
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: MoonStatsLayout.maxWidth,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_loading)
+                                  const Padding(
+                                    padding: EdgeInsets.all(32),
+                                    child: Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  )
+                                else ...[
+                                  _moonMetrics(
+                                    moon,
+                                    narrow: narrow,
+                                    compact: compact,
+                                    wide: wide,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  _moonTrend(moon, narrow: narrow, wide: wide),
+                                  const SizedBox(height: 16),
+                                  _moonRecords(moon, narrow: narrow),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -250,12 +267,26 @@ extension _MoonStatsLayout on _ReadingStatsPageState {
                                       ),
                                     ),
                                     const SizedBox(height: 5),
-                                    _MoonMetricValue(
-                                      value: metrics[row * columns + col].$2,
-                                      size: valueSize,
-                                      unitSize: narrow ? 11 : 13,
-                                      ink: moon.statsInk(context),
-                                      muted: moon.statsMuted(context),
+                                    Tooltip(
+                                      message: switch (row * columns + col) {
+                                        2 => _fmtDurExact(
+                                          _total['durationMs'] ?? 0,
+                                        ),
+                                        4 => _fmtDurExact(
+                                          _today['durationMs'] ?? 0,
+                                        ),
+                                        5 => _fmtDurExact(
+                                          _weekly['durationMs'] ?? 0,
+                                        ),
+                                        _ => '',
+                                      },
+                                      child: _MoonMetricValue(
+                                        value: metrics[row * columns + col].$2,
+                                        size: valueSize,
+                                        unitSize: narrow ? 11 : 13,
+                                        ink: moon.statsInk(context),
+                                        muted: moon.statsMuted(context),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -583,7 +614,10 @@ extension _MoonStatsLayout on _ReadingStatsPageState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  text(_fmtDur(book!['durationMs'] as int)),
+                  Tooltip(
+                    message: _fmtDurExact(book!['durationMs'] as int),
+                    child: text(_fmtDur(book['durationMs'] as int)),
+                  ),
                   const SizedBox(height: 3),
                   text(_fmtWds(book['wordsRead'] as int)),
                 ],
@@ -593,7 +627,10 @@ extension _MoonStatsLayout on _ReadingStatsPageState {
             Expanded(
               child: header
                   ? text('阅读时间')
-                  : text(_fmtDur(book!['durationMs'] as int)),
+                  : Tooltip(
+                      message: _fmtDurExact(book!['durationMs'] as int),
+                      child: text(_fmtDur(book['durationMs'] as int)),
+                    ),
             ),
             const SizedBox(width: 12),
             Expanded(

@@ -1,5 +1,78 @@
 # 开发交接日志
 
+## 本批交付记录｜第2批验收确认与本地提交（2026-12-06，无版本变更）
+
+- **目标与验收**：用户本轮明确确认第2批书架进度P1已通过本机单测和实窗验收，并授权在`master`按24个显式路径完成本地提交；不推送。目录进度、缓存回填和详情防清零沿用`1.1.17+277`，不新增产品修改。
+- **实际完成／未完成**：开工核对17个tracked修改＋7个指定新增文件，暂存区为空，与下方第2批清单一致；用户当前验收与提交授权覆盖下方两条历史记录中的待复测、禁止提交状态。提交结果以包含本记录的Git提交及本轮最终回复为准，远端同步未执行。
+- **修改范围**：仅将本次验收与Git收尾交接补入已有本日志，仍为原24文件；其余23文件保留开工内容。历史受保护未跟踪资产、`build/`、`data/`、`logs/`不读取或修改，不新增第25个文件。
+- **证据与验证**：基线`master`／`0a91d92e6fd7fd25a7ffce6c1f3830704772ea80`；17＋7路径及三处版本核对通过，`git diff --check`退出0。独立只读复核Scope为本批清单、版本及diff，Finding为范围一致且未见无关业务，Unresolved为最终暂存／提交结果，Recommendation为按白名单提交。沙盒捕获Git输出的本地管道访问被拒后，经工具权限流程在沙盒外完成只读核验；未执行测试或构建。提交前须核对`git diff --cached --stat`、`git diff --cached --check`及完整24路径。
+- **未验证与风险**：本轮不重跑既有测试、不重新构建或操作实窗；单测及实窗通过依据为用户本轮确认。未推送，不代表远端已同步；未读取资产不作哈希不变承诺。
+- **当前状态与负责人**：第2批用户验收`PASS`，本地提交由`/root`负责；本条随第2批提交保存，Git对象是实际提交终态依据，远端为`UNPUSHED`。
+- **下一步或停止条件**：本地提交并核验后进入第2步，仅按需只读分析`read_page.dart`、`moon_reader_window_scope.dart`及直接相关阅读组件；不修改任何文件、不运行Flutter测试或构建，诊断结果仅在回复汇报，不在第2步回写本日志。修复须等待用户后续确认。
+- **规范版本与来源**：实际读取`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与项目入口一致；依据AGENTS、DEVELOPMENT_LOOP及本日志，用户本轮限范围与只读红线优先。
+
+## 本批交付记录｜书架目录进度测试时间戳抖动（2026-12-06，无版本变更）
+
+- **目标与验收**：`PASS`｜根因与目录更新路径只读核对、确定性完整JSON断言、单文件严格分析及`git diff --check`；`UNVERIFIED`｜目标测试文件动态结果，启动后连续30秒无输出，按用户条件停止，不重试。
+- **实际完成／未完成**：偏差不是测试直接调用两次`DateTime.now()`，而是`_replaceBookProgressInMemory`分别为`_allBooks`与`_books`调用`_bookWithProgress`，各取一次当前时间。`_onChapterTotals`仅`copyWith(totalChapterNum: total)`，DAO只写总数，未发现目录同步误刷时间戳。目标用例新增可见对象的更新前快照`beforeVisible`，各内存对象严格比较自身完整JSON，数据库仍严格比较原记录仅总数变化；不放宽时间容差，不改生产逻辑。
+- **修改范围**：仅`test/providers/bookshelf_chapter_progress_test.dart`（新增注释、快照，共2行，并替换1处期望）与本日志；保留开工已有17项tracked修改和未跟踪资产。不改版本、CHANGELOG、依赖或schema，不暂存／提交／推送。
+- **证据与验证**：主工作区`E:\AI\AiCoding\legado_windows`执行`dart analyze --fatal-infos test/providers/bookshelf_chapter_progress_test.dart`退出0／`No issues found!`，`git diff --check`退出0。尝试`flutter test --no-pub --reporter expanded --concurrency=1 test/providers/bookshelf_chapter_progress_test.dart`，30秒无输出watchdog触发；沙盒内taskkill被拒，包装器随后等待10秒超时退出1，不代表测试断言失败。经权限检查后对已定位的本轮独占`cmd.exe` PID 24696执行`taskkill /PID 24696 /T /F`成功，未重跑测试。修前两文件备份、空测试输出日志及本轮核验记录位于`C:\Users\yao\.codex\visualizations\2026\12\06\01a24b58-c2e6-7a10-9d05-a93387c60dca\bookshelf-timestamp-qa\`，用于差异与恢复核对，随本轮验收结束可清理。独立只读复核brief：Scope为目标用例及Provider／DAO相关方法；Finding与上述根因一致；Evidence为Provider405、418–434、230–234及DAO48；Unresolved为动态结果；Recommendation为各自捕获并精确比较，已采纳。
+- **未验证与风险**：未取得目标测试通过证据，需用户本机运行；未做全量测试、构建或实窗，此次仅测试断言修复。
+- **当前状态与负责人**：源码修复与静态核验`PASS`，整体`PENDING_USER`（动态复测）；负责人`/root`。基线`master`／`0a91d92e6fd7fd25a7ffce6c1f3830704772ea80`，本轮不提交／推送。
+- **下一步或停止条件**：本轮停止测试尝试及扩展；用户本机运行上述单文件Flutter命令确认结果后再决定后续，不将历史测试通过数计入本轮。
+- **规范版本与来源**：实际读取`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与项目声明一致；项目依据为AGENTS、DEVELOPMENT_LOOP及本日志，用户本轮限范围要求优先。
+
+## 本批交付记录｜书架阅读进度 P1、缓存目录回填与协同约定（2026-12-06，1.1.17+277）
+
+- **目标与验收**：`PASS`｜本地导入／扫描、在线及Web Service目录保存／加载同步剔除卷标题后的有效总数N；`PASS`｜书架异步仅读本库缓存目录、幂等回填及内存刷新；`PASS`｜详情默认0不覆盖可靠总数；`PASS`｜小说、漫画、音视频实际坐标映射及`<1%`／99%封顶／N<=0隐藏；`PASS`｜协同约定、版本、严格分析与126项目标／关联自动测试。用户主工作区复测、Windows实窗与真实存量书回填为`PENDING_USER`。
+- **实际完成／未完成**：第1批先核对12个tracked修改＋1个新增流程测试，共13个显式路径，暂存检查后提交为`0a91d92e6fd7fd25a7ffce6c1f3830704772ea80`，提交信息「修复阅读统计固定页头、不足1分钟展示与S2计时计字及落盘可靠性，升级至1.1.16+276」；stat为13 files、1627 insertions、250 deletions，未推送。用户本轮已确认其本机及实窗通过，优先于下方第1批历史待验收状态。第2批以局部DAO写入N并合并书架内存，不覆盖未落盘进度；先展示书架，再在SQL事务内读取缓存与回填N。同N目录变动通过按数据库隔离的失效信号刷新映射，新增订阅在dispose时取消。普通toc优先遗留chapters，兼容Web Service快照；坏／过期／本地index缺口目录不获得可靠分母资格，保留原容错阅读。在线分页未完整结束时保留旧可靠目录；总数元数据更新失败不阻断缓存目录读取。详情默认0在upsert中省略字段，避免覆盖较新N。版本为`1.1.17+277`。第2批未暂存／提交／推送，未构建或操作实窗。
+- **修改范围**：共24文件（17个tracked修改＋7个新增）。目录／状态：`lib/data/dao/book_dao.dart`、`lib/model/book_reading_progress.dart`（新增）、`lib/model/book_chapter_list.dart`、`lib/model/web_service_reader_service.dart`、`lib/model/local_book/{local_book_import_service,local_book_reader_service,epub_parser}.dart`、`lib/providers/{bookshelf_provider,chapter_provider,book_detail_provider}.dart`；卡片：`lib/ui/bookshelf/{bookshelf_page,moon_book_card}.dart`；测试7份：`test/model/{book_reading_progress,chapter_total_sync}_test.dart`、`test/ui/bookshelf/moon_book_card_progress_test.dart`、`test/local_book/{local_catalog_progress,epub_parent_content}_test.dart`、`test/providers/{bookshelf_chapter_progress,book_detail_chapter_total}_test.dart`（仅EPUB测试为已有文件，其余6份新增）；版本／文档：`pubspec.yaml`、`lib/config/app_version.dart`、`CHANGELOG.md`、`AGENTS.md`、本日志。不新增依赖、不改schema、正文分页或第1批统计逻辑。
+- **证据与验证**：仓库外验证根目录为`C:\Users\yao\.codex\visualizations\2026\12\06\01a24b31-9641-7060-87d6-b4da1c698a24\p1-qa`，工作目录`validation/`，profile／AppData／TEMP也隔离。最终`dart analyze --fatal-infos lib`退出0／No issues found（18.783秒，`p1-analyze-lib-delivery-result.json`）；上述7份测试`dart analyze --fatal-infos`退出0／No issues found（10.708秒，`p1-analyze-tests-delivery-result.json`）。最终`flutter test --no-pub --reporter expanded --concurrency=1 --fail-fast`执行7份变更测试＋版本测试＋6份回归，退出0，**126项全部通过**（目标及版本73＋回归53，总30.184秒，`p1-delivery-tests-result.json`）；连续30秒无输出watchdog未触发。回归6份为`test/providers/bookshelf_provider_test.dart`、`test/model/{chapter_cache_scope,book_chapter_list_service,web_service_reader_service,book_info_can_rename_rule}_test.dart`、`test/local_book/local_book_import_service_test.dart`。702项验证输入与主工作区／隔离副本SHA-256一致（`input-verification.json`）。本批24文件编码扫描、`git diff --check`与最终Git范围／空暂存核对结果见同目录`delivery-checks.json`。以上均为静态检查或隔离自动测试，不代表实窗或真实书籍验收。
+
+  已确认产品真值表及最终口径：
+
+  | 场景 | 可观察行为 |
+  | --- | --- |
+  | 本地／在线小说、音频 | 剔卷N；原目录位置映射有效项下标r；不要求正文全缓存 |
+  | 漫画 | 沿用ChapterService过滤非法URL后的坐标，再剔卷映射r／N |
+  | 有目录集的视频 | 沿用播放器已剔卷的有效集坐标，不能重复扣卷 |
+  | N<=0 | 隐藏进度条与百分比 |
+  | r=0；0<r/N<1% | 分别显示0%、`<1%` |
+  | 其余／陈旧越界位置 | 按r／N显示，条与文字最高99%；未证明末章末尾完成时不显示100% |
+  | 缓存缺失／损坏／过期／纯结构、本地index缺口 | 不填部分目录分母，不清零旧可靠N，保留原容错读取 |
+
+- **未验证与风险**：未读取或迁移《凡人修仙传》《不科学御兽》《帝师是个坑》的实际数据库；运行本批源码后才会应用兼容回填。未构建Windows产物、运行全量测试或进行实窗／DPI／输入验收；源码版本不代表日常产物已更新。本轮不读BAT或原build，未重新确认旧产物版本。现有字段没有末章末尾完成信号，本批P1保守不显示100%。最初详情测试的书名预期与既有canReName规则不符，仅给测试夹具显式开启该规则，最终包含原规则回归，未改产品重命名行为。SQLite写失败警告来自合成库故障注入；双库用例使用独立内存库。初次lib分析的一处if大括号info已修复。未读写原build／data及历史受保护未跟踪资产，不对未读取资产作哈希审计结论。
+- **当前状态与负责人**：第1批已验收并本地提交、未推送；第2批源码、版本、自动测试、严格分析与独立静态复核`PASS`，整体`PENDING_USER`；负责人`/root`。当前`master`／HEAD仍为上述第1批commit，暂存区为空，第2批留在工作区。AGENTS已补录验收后允许显式路径commit及普通推送origin master、禁止force／no-verify、网络失败标UNPUSHED；不改变本轮第2批禁止提交／推送。分工brief：local_catalog完成本地入口与回填测试，online_catalog完成在线／详情／快照入口，card_progress完成模型／卡片并独立复核其他实现的缓存优先级、实际坐标与兼容边界，root整合DAO／书架状态并验证；已处理审查建议，无新增直接阻断。最后统一本地读取与重复导入的连续index校验，新增旧N=0／7两例，最终126项包含该修正。
+- **下一步或停止条件**：停止扩展。用户本机按下列命令复测，再以本批源码对应的实际窗口检查三本存量书无网络回填、卷标题位置、刷新后返回书架、漫画／音视频及百分比边界。明确验收通过后另行提交与同步。本轮不读写原build／data或受保护资产，不暂存／提交／推送第2批。测试连续30秒无有效输出应中止并保留日志。
+
+  ```powershell
+  Set-Location -LiteralPath 'E:\AI\AiCoding\legado_windows'
+  $changedTests = @(
+    'test/model/book_reading_progress_test.dart'
+    'test/ui/bookshelf/moon_book_card_progress_test.dart'
+    'test/local_book/local_catalog_progress_test.dart'
+    'test/local_book/epub_parent_content_test.dart'
+    'test/providers/bookshelf_chapter_progress_test.dart'
+    'test/model/chapter_total_sync_test.dart'
+    'test/providers/book_detail_chapter_total_test.dart'
+  )
+  $regressions = @(
+    'test/config/app_version_test.dart'
+    'test/providers/bookshelf_provider_test.dart'
+    'test/model/chapter_cache_scope_test.dart'
+    'test/model/book_chapter_list_service_test.dart'
+    'test/model/web_service_reader_service_test.dart'
+    'test/local_book/local_book_import_service_test.dart'
+    'test/model/book_info_can_rename_rule_test.dart'
+  )
+  dart analyze --fatal-infos lib
+  dart analyze --fatal-infos @changedTests
+  flutter test --no-pub --reporter expanded --concurrency=1 --fail-fast @changedTests @regressions
+  git diff --check
+  ```
+
+- **规范版本与来源**：已实际读取`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与项目入口一致；项目依据为AGENTS、DEVELOPMENT_LOOP、VERSIONING及本日志。用户当前授权及保护边界优先，不复制或修改通用规范。
+
 ## 本批交付记录｜阅读统计页面与计时计字逻辑修复（2026-12-06，1.1.16+276）
 
 - **目标与验收**：`PASS`｜U1 页头脱离滚动区，在保留52DIP标题栏的宿主中测试800×600／100%与640×900／150%，滚动中段、底部四个页头元素坐标固定，返回按钮真实点击成功；`PASS`｜0／1／59999／60000／3600000／3660000ms文案与毫秒级Tooltip；`PASS`｜统计页先等待在途flush、DAO原清空／可见语义及版本一致性；`PASS`｜会话范围去重、有效驻留与TTS例外、短时退出、写入失败保留及多段退出重试的16项单测；`PASS`｜真实EPUB TOC worker在补全门控前已计首屏，正式补全同页不重计，以及既有冷开／搜索回归；`UNVERIFIED`｜新增综合流程文件中的TXT快速首屏、无目录EPUB、跨章精确字数、同页滑块、重排、缩进切换、窗口事件与后台同页TTS入口，已完成实现／断言但未取得该文件完整通过的动态证据；Windows实窗及用户主工作区复测为`PENDING_USER`。

@@ -4,9 +4,11 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../data/dao/cache_dao.dart';
+import '../data/dao/book_dao.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_chapter.dart';
 import '../utils/logger.dart';
+import 'book_chapter_list.dart';
 import 'book_url_migration_service.dart';
 import 'web_service_import_service.dart';
 
@@ -34,6 +36,26 @@ class WebServiceReaderService {
 
   static String _chapterSnapshotKey(String bookUrl) =>
       '$_chapterSnapshotPrefix${md5.convert(utf8.encode(bookUrl)).toString()}';
+
+  /// Existing snapshot key, also used by cache-only bookshelf backfill.
+  static String chapterSnapshotCacheKey(String bookUrl) =>
+      _chapterSnapshotKey(bookUrl);
+
+  static Future<void> _syncChapterTotal(
+    CacheDao cacheDao,
+    String bookUrl,
+    List<BookChapter> chapters,
+  ) async {
+    final total = chapters.where((chapter) => !chapter.isVolume).length;
+    if (total <= 0) return;
+    try {
+      await BookDao(
+        cacheDao.attachedDatabase,
+      ).updateTotalChapterNum(bookUrl, total);
+    } catch (error) {
+      LogHelper.warning('[WebService] 同步目录有效总章数失败', error: error);
+    }
+  }
 
   static Future<void> bindBook(
     CacheDao cacheDao, {
@@ -141,6 +163,14 @@ class WebServiceReaderService {
       bookUrl: bookUrl,
       kind: 'chapterSnapshot',
     );
+    await _syncChapterTotal(
+      cacheDao,
+      bookUrl,
+      BookChapterListService.cachedChapterListFromJson(
+        encoded,
+        bookUrl: bookUrl,
+      ),
+    );
   }
 
   /// 读取最后一次成功获取的 Web Service 目录快照。
@@ -156,7 +186,7 @@ class WebServiceReaderService {
     try {
       final values = jsonDecode(cached);
       if (values is! List) return const [];
-      return values
+      final chapters = values
           .whereType<Map>()
           .map(
             (value) => BookChapter.fromJson(
@@ -165,6 +195,17 @@ class WebServiceReaderService {
           )
           .where((chapter) => chapter.url.isNotEmpty)
           .toList();
+      // Keep the old offline read tolerance. Only a whole, reliable snapshot
+      // may publish a denominator; skipped malformed entries cannot shrink N.
+      await _syncChapterTotal(
+        cacheDao,
+        bookUrl,
+        BookChapterListService.cachedChapterListFromJson(
+          cached,
+          bookUrl: bookUrl,
+        ),
+      );
+      return chapters;
     } catch (e) {
       LogHelper.warning('[WebService] 本机目录快照解析失败', error: e);
       return const [];

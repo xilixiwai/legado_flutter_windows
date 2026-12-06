@@ -36,18 +36,24 @@ class BookDetailProvider extends ChangeNotifier {
   /// 设置书籍数据（用于从数据库读取的书籍，包含阅读进度）
   /// 如果已有书籍数据且 bookUrl 相同，保留阅读进度
   void setBook(Book book) {
-    if (_book != null && _book!.bookUrl == book.bookUrl) {
-      // 保留阅读进度信息（避免被网络数据覆盖）
-      _book = book.copyWith(
-        durChapterIndex: _book!.durChapterIndex,
-        durChapterPos: _book!.durChapterPos,
-        durChapterTitle: _book!.durChapterTitle,
-        durChapterTime: _book!.durChapterTime,
-      );
-    } else {
-      _book = book;
-    }
+    _book = _preserveLocalState(book);
     notifyListeners();
+  }
+
+  Book _preserveLocalState(Book book) {
+    final previous = _book;
+    if (previous != null && previous.bookUrl == book.bookUrl) {
+      return book.copyWith(
+        totalChapterNum: book.totalChapterNum > 0
+            ? book.totalChapterNum
+            : previous.totalChapterNum,
+        durChapterIndex: previous.durChapterIndex,
+        durChapterPos: previous.durChapterPos,
+        durChapterTitle: previous.durChapterTitle,
+        durChapterTime: previous.durChapterTime,
+      );
+    }
+    return book;
   }
 
   Future<void> loadBookInfo({
@@ -67,19 +73,10 @@ class BookDetailProvider extends ChangeNotifier {
       );
 
       if (book != null) {
-        // 如果当前已有从数据库读取的书籍（包含阅读进度），则保留阅读进度
-        if (_book != null && _book!.bookUrl == book.bookUrl) {
-          // 保留阅读进度信息
-          _book = book.copyWith(
-            durChapterIndex: _book!.durChapterIndex,
-            durChapterPos: _book!.durChapterPos,
-            durChapterTitle: _book!.durChapterTitle,
-            durChapterTime: _book!.durChapterTime,
-          );
-        } else {
-          _book = book;
-        }
-        await _checkIsInBookshelf();
+        _book = _preserveLocalState(book);
+        await _checkIsInBookshelf(
+          preferStoredChapterTotal: book.totalChapterNum <= 0,
+        );
       } else if (source?.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
         _book = null;
         _isInBookshelf = false;
@@ -110,12 +107,14 @@ class BookDetailProvider extends ChangeNotifier {
         onSourceVariablesStored: _persistSourceVariables,
       );
 
-      _book = book;
+      _book = book == null ? null : _preserveLocalState(book);
       if (book == null &&
           source.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
         _errorMessage = '文件型书源没有返回下载链接，请检查详情规则';
       }
-      await _checkIsInBookshelf();
+      await _checkIsInBookshelf(
+        preferStoredChapterTotal: book == null || book.totalChapterNum <= 0,
+      );
     } catch (e) {
       _errorMessage = '加载书籍信息失败: $e';
       LogHelper.error('从URL加载书籍信息失败', error: e);
@@ -125,12 +124,19 @@ class BookDetailProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _checkIsInBookshelf() async {
+  Future<void> _checkIsInBookshelf({
+    bool preferStoredChapterTotal = false,
+  }) async {
     if (_book == null) return;
 
     try {
       final existing = await _bookDao.getBookByUrl(_book!.bookUrl);
       _isInBookshelf = existing != null;
+      if ((preferStoredChapterTotal || _book!.totalChapterNum <= 0) &&
+          existing != null &&
+          existing.totalChapterNum > 0) {
+        _book = _book!.copyWith(totalChapterNum: existing.totalChapterNum);
+      }
     } catch (e) {
       _isInBookshelf = false;
     }
@@ -230,12 +236,9 @@ class BookDetailProvider extends ChangeNotifier {
       );
 
       if (newBook != null) {
-        // 保留阅读进度
-        _book = newBook.copyWith(
-          durChapterIndex: oldBook.durChapterIndex,
-          durChapterPos: oldBook.durChapterPos,
-          durChapterTitle: oldBook.durChapterTitle,
-          durChapterTime: oldBook.durChapterTime,
+        _book = _preserveLocalState(newBook);
+        await _checkIsInBookshelf(
+          preferStoredChapterTotal: newBook.totalChapterNum <= 0,
         );
 
         // 记录变更
@@ -256,7 +259,12 @@ class BookDetailProvider extends ChangeNotifier {
 
         // 更新数据库（如果已在书架）
         if (_isInBookshelf) {
-          await _bookDao.insertOrUpdateBook(_bookToCompanion(_book!));
+          await _bookDao.insertOrUpdateBook(
+            _bookToCompanion(
+              _book!,
+              includeChapterTotal: newBook.totalChapterNum > 0,
+            ),
+          );
           LogHelper.info('[BookInfo] 数据库已更新');
         }
 
@@ -303,7 +311,10 @@ class BookDetailProvider extends ChangeNotifier {
     }
   }
 
-  BooksCompanion _bookToCompanion(Book book) {
+  BooksCompanion _bookToCompanion(
+    Book book, {
+    bool includeChapterTotal = true,
+  }) {
     return BooksCompanion.insert(
       bookUrl: Value(book.bookUrl),
       tocUrl: Value(book.tocUrl),
@@ -324,7 +335,11 @@ class BookDetailProvider extends ChangeNotifier {
       latestChapterTime: Value(book.latestChapterTime),
       lastCheckTime: Value(book.lastCheckTime),
       lastCheckCount: Value(book.lastCheckCount),
-      totalChapterNum: Value(book.totalChapterNum),
+      // Detail rules often omit TOC size. Absence preserves a reliable total
+      // already written by the directory pipeline during an upsert.
+      totalChapterNum: includeChapterTotal && book.totalChapterNum > 0
+          ? Value(book.totalChapterNum)
+          : const Value.absent(),
       durChapterTitle: Value(book.durChapterTitle),
       durChapterIndex: Value(book.durChapterIndex),
       durChapterPos: Value(book.durChapterPos),

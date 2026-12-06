@@ -8,6 +8,7 @@ import '../utils/url_utils.dart';
 import '../data/entities/book_source.dart';
 import '../data/entities/rule/toc_rule.dart';
 import '../data/dao/cache_dao.dart';
+import '../data/dao/book_dao.dart';
 import '../analyzer/analyze_rule.dart';
 import '../analyzer/js_object_parser.dart';
 import '../analyzer/js_runtime.dart' show SourceJsLibraryException;
@@ -43,6 +44,67 @@ class BookChapterListService {
 
   /// 目录持久化缓存键，供 URL 迁移时保留已有目录使用。
   static String tocCacheKey(String bookUrl) => _cacheKey(bookUrl);
+
+  /// Decode a whole stored TOC. A damaged entry must not turn a partial list
+  /// into a seemingly reliable chapter total during compatibility backfill.
+  static List<BookChapter> cachedChapterListFromJson(
+    String value, {
+    required String bookUrl,
+  }) {
+    try {
+      final decoded = json.decode(value);
+      if (decoded is! List || decoded.isEmpty) return const [];
+      final chapters = <BookChapter>[];
+      final indices = <int>{};
+      for (final item in decoded) {
+        if (item is! Map) return const [];
+        final chapter = BookChapter.fromJson(Map<String, dynamic>.from(item));
+        if (item['index'] is! int ||
+            chapter.index < 0 ||
+            !indices.add(chapter.index) ||
+            (!chapter.isVolume &&
+                (chapter.url.isEmpty || chapter.url.contains('/null')))) {
+          return const [];
+        }
+        chapters.add(chapter.copyWith(bookUrl: bookUrl));
+      }
+      return chapters;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Publish a denominator only from a whole reliable cached directory. The
+  /// readable list may be a tolerated partial list from an older dirty cache.
+  static Future<void> syncChapterTotal(
+    Book book,
+    List<BookChapter> chapters,
+    CacheDao? cacheDao,
+  ) async {
+    if (cacheDao == null) return;
+    try {
+      final persisted = await cacheDao.getCacheByKey(_cacheKey(book.bookUrl));
+      if (persisted != null &&
+          persisted.deadline > 0 &&
+          persisted.deadline < DateTime.now().millisecondsSinceEpoch) {
+        return;
+      }
+      final reliable = cachedChapterListFromJson(
+        persisted != null
+            ? persisted.value ?? ''
+            : json.encode(chapters.map((chapter) => chapter.toJson()).toList()),
+        bookUrl: book.bookUrl,
+      );
+      final total = reliable.where((chapter) => !chapter.isVolume).length;
+      if (total <= 0) return;
+      await BookDao(
+        cacheDao.attachedDatabase,
+      ).updateTotalChapterNum(book.bookUrl, total);
+    } catch (error) {
+      // Reading remains available when only the metadata write fails.
+      LogHelper.warning('[目录] 同步有效总章数失败', error: error);
+    }
+  }
 
   /// 清除指定书籍的缓存
   static void clearCache(String bookUrl, {required CacheDao? cacheDao}) {
@@ -86,6 +148,7 @@ class BookChapterListService {
       LogHelper.info(
         '[目录缓存] 离线命中内存缓存: ${book.name} (${memCache.chapters.length} 章)',
       );
+      await syncChapterTotal(book, memCache.chapters, cacheDao);
       return memCache.chapters;
     }
 
@@ -94,9 +157,11 @@ class BookChapterListService {
     if (cached == null || cached.isEmpty) return const [];
 
     try {
-      final jsonList = json.decode(cached);
-      if (jsonList is! List) return const [];
-      final chapters = jsonList
+      final values = json.decode(cached);
+      if (values is! List) return const [];
+      // Preserve existing offline read tolerance. Reliability is checked
+      // separately before synchronizing the chapter total.
+      final chapters = values
           .whereType<Map>()
           .map(
             (value) => BookChapter.fromJson(
@@ -109,6 +174,7 @@ class BookChapterListService {
       _evictIfNeeded(memoryCache!);
       memoryCache[cacheKey] = _MemoryCache(chapters, DateTime.now());
       LogHelper.info('[目录缓存] 离线命中持久化缓存: ${book.name} (${chapters.length} 章)');
+      await syncChapterTotal(book, chapters, cacheDao);
       return chapters;
     } catch (e) {
       LogHelper.warning('[目录缓存] 离线缓存解析失败', error: e);
@@ -229,6 +295,7 @@ class BookChapterListService {
             ),
           );
     var pageCount = 0;
+    var directoryComplete = false;
     // 记录访问过的全部目录页地址，对应上游的 nextUrlList。只比对上一个地址
     // 挡不住 A→B→A 这类环。
     final visitedUrls = <String>{currentUrl};
@@ -314,7 +381,8 @@ class BookChapterListService {
           LogHelper.debug('存在下一页目录: $nextUrl');
           currentUrl = nextUrl;
         } else {
-          LogHelper.debug('没有更多目录页');
+          directoryComplete = nextUrl.isEmpty;
+          LogHelper.debug(directoryComplete ? '没有更多目录页' : '目录分页形成循环');
           break;
         }
       } on SourceJsLibraryException {
@@ -327,6 +395,13 @@ class BookChapterListService {
         );
         break;
       }
+    }
+
+    if (!directoryComplete) {
+      // A failed continuation is not a new reliable denominator. Keep the
+      // previous complete snapshot instead of publishing/caching half a TOC.
+      LogHelper.warning('[目录] 分页未完整结束，保留原缓存目录与总章数');
+      return getStoredChapterList(book: book, cacheDao: cacheDao);
     }
 
     // 去重后再编号，与上游 BookChapterList 的顺序一致。
@@ -390,6 +465,7 @@ class BookChapterListService {
       LogHelper.debug(
         '[目录缓存] 已写入持久化缓存: ${book.name} (${chapters.length} 章, 永不过期)',
       );
+      await syncChapterTotal(book, chapters, cacheDao);
     }
 
     return chapters;

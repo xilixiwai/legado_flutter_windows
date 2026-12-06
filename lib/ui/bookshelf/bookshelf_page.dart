@@ -772,6 +772,9 @@ class _BookshelfPageState extends State<BookshelfPage> {
   Widget _buildBookGridItem(Book book) => MoonBookCard(
     key: ValueKey('shelf-card-${book.bookUrl}'),
     book: book,
+    effectiveChapterIndex: context
+        .read<BookshelfProvider>()
+        .effectiveChapterIndexFor(book),
     cover: _buildBookCover(
       book,
       width: double.infinity,

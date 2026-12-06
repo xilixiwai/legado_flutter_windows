@@ -128,6 +128,11 @@ ${entries.map(item).join()}
 Future<_Checked> _checkParseAndSession(File file, List<_Shape> expected) async {
   final bookUrl = 'local://${file.path}';
   final parsed = await EpubParser().parse(file);
+  expect(
+    parsed.book.totalChapterNum,
+    expected.where((chapter) => !chapter.volume).length,
+    reason: '书架总章数仅含可读正文，纯结构父目录不计入',
+  );
   final cache = File(PathUtils.getEpubCachePath(bookUrl));
   final originalBytes = await cache.readAsBytes();
   final originalText = utf8.decode(originalBytes);

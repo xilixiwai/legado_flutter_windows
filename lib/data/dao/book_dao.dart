@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import '../database/app_database.dart';
 import '../database/tables/books_table.dart';
@@ -10,6 +12,15 @@ part 'book_dao.g.dart';
 class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   BookDao(super.db);
 
+  // A catalog can move volume headings while keeping the same readable total.
+  // This scoped invalidation carries no metadata; consumers re-read this DB.
+  static final _catalogChanges = Expando<StreamController<String>>();
+
+  Stream<String> watchCatalogChanges() =>
+      (_catalogChanges[attachedDatabase] ??=
+              StreamController<String>.broadcast())
+          .stream;
+
   Future<List<Book>> getAllBooks() => select(books).get();
 
   Stream<List<Book>> watchAllBooks() => select(books).watch();
@@ -17,6 +28,40 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   Future<Book?> getBookByUrl(String bookUrl) => (select(
     books,
   )..where((t) => t.bookUrl.equals(bookUrl))).getSingleOrNull();
+
+  Future<entity.Book?> getBookEntityByUrl(String bookUrl) async {
+    final book = await getBookByUrl(bookUrl);
+    return book == null ? null : _fromDbModel(book);
+  }
+
+  /// Only the catalog total changes; a stale Book must not replace reading progress.
+  Future<void> updateTotalChapterNum(
+    String bookUrl,
+    int totalChapterNum,
+  ) async {
+    if (totalChapterNum <= 0) return;
+    await (update(books)..where(
+          (t) =>
+              t.bookUrl.equals(bookUrl) &
+              t.totalChapterNum.equals(totalChapterNum).not(),
+        ))
+        .write(BooksCompanion(totalChapterNum: Value(totalChapterNum)));
+    _catalogChanges[attachedDatabase]?.add(bookUrl);
+  }
+
+  Stream<List<({String bookUrl, int totalChapterNum})>> watchChapterTotals() {
+    final query = selectOnly(books)
+      ..addColumns([books.bookUrl, books.totalChapterNum]);
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          (
+            bookUrl: row.read(books.bookUrl)!,
+            totalChapterNum: row.read(books.totalChapterNum)!,
+          ),
+      ],
+    );
+  }
 
   Future<int> insertBook(BooksCompanion book) => into(books).insert(book);
 

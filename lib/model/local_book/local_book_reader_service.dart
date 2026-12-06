@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book;
+import '../../data/dao/book_dao.dart';
 import '../../data/dao/book_chapter_dao.dart';
 import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
@@ -165,6 +166,16 @@ class LocalBookReaderService {
   Future<List<ChapterInfo>> getChaptersFromDb(Book book) async {
     final dbChapters = await _chapterDao.getChaptersByBookUrl(book.bookUrl);
     if (dbChapters.isNotEmpty) {
+      try {
+        if (dbChapters.indexed.every((entry) => entry.$2.index == entry.$1)) {
+          await BookDao(_db).updateTotalChapterNum(
+            book.bookUrl,
+            dbChapters.where((c) => !c.isVolume).length,
+          );
+        }
+      } catch (error) {
+        LogHelper.warning('[本地目录] 同步有效总章数失败，继续读取已有目录', error: error);
+      }
       return dbChapters
           .map(
             (c) => ChapterInfo(
@@ -625,6 +636,10 @@ class LocalBookReaderService {
       }).toList();
 
       await _chapterDao.importChapters(companions);
+      await BookDao(_db).updateTotalChapterNum(
+        bookUrl,
+        chapters.where((c) => !c.isVolume).length,
+      );
       return moved;
     });
     if (moved > 0) {

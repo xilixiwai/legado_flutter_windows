@@ -7,14 +7,22 @@ import '../data/database/app_database.dart' hide Book, BookGroup;
 import '../data/dao/book_dao.dart';
 import '../data/dao/book_chapter_dao.dart';
 import '../data/dao/book_group_dao.dart';
+import '../data/dao/book_source_dao.dart';
+import '../data/dao/cache_dao.dart';
 import '../data/entities/book.dart';
 import '../data/entities/book_group.dart';
+import '../data/entities/book_source.dart' as source_entity;
+import '../model/book_chapter_list.dart';
+import '../model/book_reading_progress.dart';
 import '../model/local_book/local_book_import_service.dart';
 import '../model/local_book/local_book_result.dart';
 import '../model/progress_write_queue.dart';
 import '../model/temp_progress_manager.dart';
+import '../model/web_service_reader_service.dart';
 import '../utils/logger.dart';
 import '../utils/path_utils.dart';
+import '../utils/source_type_utils.dart';
+import '../utils/source_url_utils.dart';
 
 enum BookshelfSort { manual, lastRead, lastAdded, name }
 
@@ -48,6 +56,13 @@ class BookshelfProvider extends ChangeNotifier {
   bool _reloadAfterCurrentLoad = false;
   bool _isBookshelfVisible = false; // 书架页面是否可见
   bool _sortWasExplicitlySet = false;
+  final Map<String, ChapterProgress> _chapterProgress = {};
+  StreamSubscription<List<({String bookUrl, int totalChapterNum})>>?
+  _chapterTotalsSubscription;
+  StreamSubscription<String>? _catalogChangesSubscription;
+  Future<void>? _chapterProgressTask;
+  bool _reloadChapterProgress = false;
+  bool _disposed = false;
 
   BookshelfProvider(this._database, {TempProgressManager? tempProgress})
     : tempProgress = tempProgress ?? TempProgressManager() {
@@ -55,6 +70,19 @@ class BookshelfProvider extends ChangeNotifier {
     _chapterDao = BookChapterDao(_database);
     _groupDao = BookGroupDao(_database);
     _importService = LocalBookImportService(_database);
+    _chapterTotalsSubscription = _bookDao.watchChapterTotals().listen(
+      _onChapterTotals,
+      onError: (Object error) {
+        LogHelper.warning('[Bookshelf] 目录总数同步失败', error: error);
+      },
+    );
+    _catalogChangesSubscription = _bookDao.watchCatalogChanges().listen((
+      bookUrl,
+    ) {
+      if (!_disposed && hasBook(bookUrl)) {
+        unawaited(refreshCachedChapterProgress());
+      }
+    });
     loadBooks();
     loadGroups();
     _loadSettings();
@@ -110,9 +138,20 @@ class BookshelfProvider extends ChangeNotifier {
 
     try {
       final dbBooks = await _bookDao.getAllBooks();
+      if (_disposed) return;
       _allBooks = dbBooks.map((db) => _fromDbModel(db)).toList();
+      final existingUrls = _allBooks.map((book) => book.bookUrl).toSet();
+      _chapterProgress.removeWhere((url, _) => !existingUrls.contains(url));
       await _applyGroupFilter();
+      if (_disposed) return;
       _hasLoadedBooks = true;
+      // Publish the shelf before reading cached catalogs. No network or source
+      // parser is involved in this compatibility pass.
+      _isLoading = false;
+      _isRefreshing = false;
+      notifyListeners();
+      await refreshCachedChapterProgress();
+      if (_disposed) return;
       if (refreshRevision == _refreshRevision) {
         _needsRefresh = false;
       }
@@ -121,7 +160,7 @@ class BookshelfProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       _isRefreshing = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -167,6 +206,177 @@ class BookshelfProvider extends ChangeNotifier {
     _rebuildBooksList();
     // 同步刷新分组计数
     loadGroups();
+    unawaited(refreshCachedChapterProgress());
+  }
+
+  /// The reader keeps its original directory coordinate. Only the card uses
+  /// this mapped position, including the existing filtered media coordinates.
+  int effectiveChapterIndexFor(Book book) =>
+      _chapterProgress[book.bookUrl]?.effectiveIndexFor(book.durChapterIndex) ??
+      book.durChapterIndex;
+
+  void _onChapterTotals(List<({String bookUrl, int totalChapterNum})> totals) {
+    if (_disposed) return;
+    final byUrl = {
+      for (final total in totals) total.bookUrl: total.totalChapterNum,
+    };
+    var changed = false;
+    Book merge(Book book) {
+      final total = byUrl[book.bookUrl];
+      if (total == null || total <= 0 || total == book.totalChapterNum) {
+        return book;
+      }
+      changed = true;
+      return book.copyWith(totalChapterNum: total);
+    }
+
+    _allBooks = _allBooks.map(merge).toList();
+    _books = _books.map(merge).toList();
+    if (changed) {
+      notifyListeners();
+      unawaited(refreshCachedChapterProgress());
+    }
+  }
+
+  /// Read only this database's saved catalogs; do not touch cache access times,
+  /// expired rows, book files, or the network. Concurrent requests coalesce.
+  Future<void> refreshCachedChapterProgress() {
+    if (_disposed) return Future<void>.value();
+    _reloadChapterProgress = true;
+    return _chapterProgressTask ??= _refreshCachedChapterProgress()
+        .whenComplete(() => _chapterProgressTask = null);
+  }
+
+  Future<void> _refreshCachedChapterProgress() async {
+    try {
+      do {
+        _reloadChapterProgress = false;
+        final sources = [
+          for (final source in await BookSourceDao(
+            _database,
+          ).getAllBookSources())
+            source_entity.BookSource.fromJson(source.toJson()),
+        ];
+        for (final book in List<Book>.of(_allBooks)) {
+          if (_disposed) return;
+          try {
+            // Keep the cached directory and its count in one SQL snapshot so a
+            // concurrent catalog refresh cannot be overwritten by an old count.
+            final progress = await _database.transaction(() async {
+              final progress = await _readCachedChapterProgress(book, sources);
+              if (progress != null && progress.total > 0) {
+                final latest = await _bookDao.getBookByUrl(book.bookUrl);
+                if (latest != null &&
+                    latest.totalChapterNum != progress.total) {
+                  await _bookDao.updateTotalChapterNum(
+                    book.bookUrl,
+                    progress.total,
+                  );
+                }
+              }
+              return progress;
+            });
+            if (_disposed) return;
+            if (progress != null && progress.total > 0) {
+              _chapterProgress[book.bookUrl] = progress;
+              _onChapterTotals([
+                (bookUrl: book.bookUrl, totalChapterNum: progress.total),
+              ]);
+            } else {
+              _chapterProgress.remove(book.bookUrl);
+            }
+          } catch (error) {
+            LogHelper.warning(
+              '[Bookshelf] 缓存目录回填失败: ${book.bookUrl}',
+              error: error,
+            );
+          }
+        }
+        if (!_disposed) notifyListeners();
+      } while (_reloadChapterProgress && !_disposed);
+    } catch (error) {
+      LogHelper.warning('[Bookshelf] 缓存目录读取失败', error: error);
+    }
+  }
+
+  Future<ChapterProgress?> _readCachedChapterProgress(
+    Book book,
+    List<source_entity.BookSource> sources,
+  ) async {
+    final local = book.bookUrl.startsWith(AppConstants.localScheme);
+    // Online readers consume the TOC cache. A legacy chapters table must not
+    // replace a newer online snapshot or repeatedly shrink its synchronized N.
+    List<({String url, bool isVolume})>? entries;
+    var foundOnlineCache = false;
+    if (!local) {
+      for (final key in [
+        BookChapterListService.tocCacheKey(book.bookUrl),
+        WebServiceReaderService.chapterSnapshotCacheKey(book.bookUrl),
+      ]) {
+        final cached = await CacheDao(_database).getCacheByKey(key);
+        if (cached == null) continue;
+        foundOnlineCache = true;
+        if (cached.value == null ||
+            (cached.deadline > 0 &&
+                cached.deadline < DateTime.now().millisecondsSinceEpoch)) {
+          continue;
+        }
+        final chapters = BookChapterListService.cachedChapterListFromJson(
+          cached.value!,
+          bookUrl: book.bookUrl,
+        );
+        if (chapters.isEmpty) continue;
+        entries = [
+          for (final chapter in chapters)
+            (url: chapter.url, isVolume: chapter.isVolume),
+        ];
+        break;
+      }
+    }
+    if (entries == null) {
+      if (foundOnlineCache) return null;
+      final stored = await _chapterDao.getChaptersByBookUrl(book.bookUrl);
+      if (stored.isEmpty) return null;
+      // A gap or duplicate is a partial/ambiguous directory, not a denominator.
+      for (var i = 0; i < stored.length; i++) {
+        if (stored[i].index != i) return null;
+      }
+      entries = [
+        for (final chapter in stored)
+          (url: chapter.url, isVolume: chapter.isVolume),
+      ];
+    }
+
+    final source = SourceUrlUtils.findByOrigin(
+      sources,
+      book.origin,
+      (source) => source.bookSourceUrl,
+    );
+    if (SourceTypeUtils.isMangaBook(book, source)) {
+      // MangaReaderPage saves positions in ChapterService's URL-filtered list.
+      entries = entries
+          .where(
+            (entry) => entry.url.isNotEmpty && !entry.url.contains('/null'),
+          )
+          .toList();
+    } else if (SourceTypeUtils.isVideoBook(book: book, source: source)) {
+      // VideoPlayerPage already saves a readable episode index, without volumes.
+      entries = entries
+          .where((entry) => !entry.isVolume && entry.url.isNotEmpty)
+          .toList();
+    }
+    return ChapterProgress.fromEntries([
+      for (final (index, chapter) in entries.indexed)
+        (index: index, isVolume: chapter.isVolume),
+    ]);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_chapterTotalsSubscription?.cancel());
+    unawaited(_catalogChangesSubscription?.cancel());
+    super.dispose();
   }
 
   /// 检查书籍是否在书架中
@@ -247,14 +457,11 @@ class BookshelfProvider extends ChangeNotifier {
     } else {
       // 不在书架中，保存到临时进度
       unawaited(
-        tempProgress.saveProgress(
-          bookUrl,
-          chapterIndex,
-          chapterPos,
-          chapterTitle,
-        ).catchError((Object error) {
-          LogHelper.warning('[Bookshelf] 临时进度更新失败', error: error);
-        }),
+        tempProgress
+            .saveProgress(bookUrl, chapterIndex, chapterPos, chapterTitle)
+            .catchError((Object error) {
+              LogHelper.warning('[Bookshelf] 临时进度更新失败', error: error);
+            }),
       );
     }
   }
@@ -327,14 +534,11 @@ class BookshelfProvider extends ChangeNotifier {
       } else {
         // 不在书架中，保存到临时进度
         unawaited(
-          tempProgress.saveProgress(
-            bookUrl,
-            chapterIndex,
-            chapterPos,
-            chapterTitle,
-          ).catchError((Object error) {
-            LogHelper.warning('[Bookshelf] 临时进度更新失败', error: error);
-          }),
+          tempProgress
+              .saveProgress(bookUrl, chapterIndex, chapterPos, chapterTitle)
+              .catchError((Object error) {
+                LogHelper.warning('[Bookshelf] 临时进度更新失败', error: error);
+              }),
         );
         LogHelper.info('[Bookshelf] 临时保存进度: $bookUrl, 章节=$chapterIndex');
       }
@@ -671,6 +875,7 @@ class BookshelfProvider extends ChangeNotifier {
         );
       });
       _allBooks.removeWhere((b) => b.bookUrl == bookUrl);
+      _chapterProgress.remove(bookUrl);
       _books.removeWhere((b) => b.bookUrl == bookUrl);
       notifyListeners();
       await loadGroups(); // 刷新分组计数

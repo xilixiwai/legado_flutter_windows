@@ -352,7 +352,9 @@ class EpubParser extends BookFileParser {
       origin: AppConstants.localOrigin,
       originName: p.basename(file.path),
       charset: 'utf-8',
-      totalChapterNum: localChapters.length,
+      totalChapterNum: localChapters
+          .where((chapter) => !chapter.isVolume)
+          .length,
       latestChapterTitle: localChapters.last.title,
       latestChapterTime: stat.modified.millisecondsSinceEpoch,
     );

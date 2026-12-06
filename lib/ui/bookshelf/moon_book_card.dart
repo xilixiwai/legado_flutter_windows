@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/entities/book.dart';
+import '../../model/book_reading_progress.dart';
 import '../theme/app_icons.dart';
 import '../theme/moon_theme.dart';
 
@@ -17,10 +18,12 @@ class MoonBookCard extends StatefulWidget {
     required this.onLongPress,
     required this.onSecondaryTap,
     required this.onSelect,
+    this.effectiveChapterIndex,
     super.key,
   });
 
   final Book book;
+  final int? effectiveChapterIndex;
   final Widget cover;
   final bool selected, selectionMode, online, manga;
   final VoidCallback onTap, onLongPress, onSecondaryTap, onSelect;
@@ -36,9 +39,10 @@ class _MoonBookCardState extends State<MoonBookCard> {
   Widget build(BuildContext context) {
     final c = MoonThemeTokens.of(context);
     final book = widget.book;
-    final progress = book.totalChapterNum > 0
-        ? (book.durChapterIndex / book.totalChapterNum).clamp(0.0, 1.0)
-        : null;
+    final progress = BookReadingProgress.calculate(
+      chapterIndex: widget.effectiveChapterIndex ?? book.durChapterIndex,
+      totalChapters: book.totalChapterNum,
+    );
     return Semantics(
       button: true,
       selected: widget.selected,
@@ -94,7 +98,7 @@ class _MoonBookCardState extends State<MoonBookCard> {
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(5),
                                         child: LinearProgressIndicator(
-                                          value: progress,
+                                          value: progress.value,
                                           minHeight: 5,
                                           color: c.accent,
                                           backgroundColor: c.ink.withValues(
@@ -105,7 +109,7 @@ class _MoonBookCardState extends State<MoonBookCard> {
                                     ),
                                     const SizedBox(width: 7),
                                     Text(
-                                      '${(progress * 100).round()}%',
+                                      progress.label,
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 10,

@@ -8,6 +8,7 @@ import '../data/dao/cache_dao.dart';
 import '../data/dao/book_source_dao.dart';
 import '../data/database/app_database.dart' hide Book, BookSource;
 import '../model/chapter_service.dart';
+import '../model/book_chapter_list.dart';
 import '../model/memory_store.dart';
 import '../utils/logger.dart';
 import '../utils/source_url_utils.dart';
@@ -175,6 +176,7 @@ class ChapterProvider extends ChangeNotifier {
       final cached = MemoryStore.get(_database, bookUrl);
       if (cached != null && cached.isNotEmpty) {
         _cache[bookUrl] = ChapterStateModel.success(cached);
+        await _syncChapterTotal(book, cached);
         LogHelper.debug('[ChapterProvider] 内存命中: ${cached.length}章');
         notifyListeners();
         return;
@@ -204,6 +206,7 @@ class ChapterProvider extends ChangeNotifier {
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
       _isDescending = false;
+      await _syncChapterTotal(book, chapters);
 
       // 变更日志
       final newCount = chapters.length;
@@ -256,6 +259,7 @@ class ChapterProvider extends ChangeNotifier {
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
       _isDescending = false;
+      await _syncChapterTotal(book, chapters);
       LogHelper.debug('[ChapterProvider] 重试成功: ${chapters.length}章');
     } catch (e) {
       _cache[bookUrl] = ChapterStateModel.failed(e.toString(), retryCount);
@@ -272,6 +276,13 @@ class ChapterProvider extends ChangeNotifier {
   Future<void> refreshChapters({required Book book, BookSource? source}) async {
     await loadChapters(book: book, source: source, forceRefresh: true);
   }
+
+  Future<void> _syncChapterTotal(Book book, List<BookChapter> chapters) =>
+      BookChapterListService.syncChapterTotal(
+        book,
+        chapters,
+        CacheDao(_database),
+      );
 
   // ============================================================
   // 排序切换

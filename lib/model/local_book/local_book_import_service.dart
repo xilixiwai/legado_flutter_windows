@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../../config/app_constants.dart';
 import '../../data/database/app_database.dart' hide Book;
 import '../../data/dao/book_dao.dart';
+import '../../data/dao/book_chapter_dao.dart';
 import '../../data/entities/book.dart';
 import '../../utils/logger.dart';
 
@@ -133,18 +134,33 @@ class LocalBookImportService {
     );
 
     // 5. 检查是否已添加
-    final existing = await _bookDao.getBookByUrl(bookUrl);
+    final existing = await _bookDao.getBookEntityByUrl(bookUrl);
     if (existing != null) {
       LogHelper.warning('书籍已添加: $bookName');
-      return book;
+      final saved = await _withCachedChapterTotal(existing);
+      await _bookDao.updateTotalChapterNum(bookUrl, saved.totalChapterNum);
+      return saved;
     }
 
     // 6. 保存书籍信息（只保存基本信息，不解析章节）
-    final companion = _bookToCompanion(book);
+    final saved = await _withCachedChapterTotal(book);
+    final companion = _bookToCompanion(saved);
     await _bookDao.insertBook(companion);
     LogHelper.info('书籍添加成功: $bookName');
 
-    return book;
+    return saved;
+  }
+
+  /// 只复用数据库中已有的完整目录，不为导入发起解析或正文读取。
+  Future<Book> _withCachedChapterTotal(Book book) async {
+    final chapters = await BookChapterDao(
+      _db,
+    ).getChaptersByBookUrl(book.bookUrl);
+    if (!chapters.indexed.every((entry) => entry.$2.index == entry.$1)) {
+      return book;
+    }
+    final total = chapters.where((chapter) => !chapter.isVolume).length;
+    return total > 0 ? book.copyWith(totalChapterNum: total) : book;
   }
 
   String _extractBookNameFromFileName(String fileName) {

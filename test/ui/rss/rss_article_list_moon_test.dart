@@ -147,6 +147,26 @@ void main() {
     await flush(tester);
   }
 
+  Future<void> openReadRecordMenu(WidgetTester tester) async {
+    final label = find
+        .descendant(of: find.byType(TextButton), matching: find.text('已读记录管理'))
+        .hitTestable();
+    expect(label, findsOneWidget);
+    final button = find
+        .ancestor(
+          of: label,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is TextButton && widget.onPressed != null,
+          ),
+        )
+        .first;
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('真实列表按发布时间分页，统计包含所有页，能刷新和返回源列表', (tester) async {
     await pumpPage(tester);
     expect(find.byType(MoonRssArticleList), findsOneWidget);
@@ -222,8 +242,7 @@ void main() {
     await pumpPage(tester);
 
     Future<void> open(String action) async {
-      await tester.tap(find.text('已读记录管理'));
-      await tester.pumpAndSettle();
+      await openReadRecordMenu(tester);
       await tester.runAsync(() => tester.tap(find.text(action)));
       await tester.pumpAndSettle();
       expect(find.text(action), findsOneWidget);
@@ -269,8 +288,7 @@ void main() {
     expect(find.text('标记未读'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('已读记录管理'));
-    await tester.pumpAndSettle();
+    await openReadRecordMenu(tester);
     await tester.tap(find.text('清空本源已读记录'));
     await tester.pumpAndSettle();
     expect(find.text('确定').hitTestable(), findsOneWidget);
@@ -282,7 +300,10 @@ void main() {
     await pumpPage(tester, profile: AppVisualProfile.quietLibrary);
     expect(find.byType(MoonRssArticleList), findsOneWidget);
     expect(find.text('测试文章 1'), findsOneWidget);
-    expect(find.byTooltip('已读记录管理'), findsOneWidget);
+    expect(
+      find.widgetWithText(TextButton, '已读记录管理').hitTestable(),
+      findsOneWidget,
+    );
     await unmount(tester);
   });
 

@@ -125,18 +125,19 @@ class _MoonSubscriptionManagerState extends State<MoonSubscriptionManager> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            if (widget.onOpenMainMenu != null) ...[
-                              IconButton(
-                                tooltip: '主菜单',
-                                onPressed: widget.onOpenMainMenu,
-                                icon: Icon(AppIcons.menu, color: colors.ink),
-                              ),
-                              const SizedBox(width: 12),
-                            ],
-                            Expanded(
-                              child: Text(
+                        MoonSceneTextBacking(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.onOpenMainMenu != null) ...[
+                                IconButton(
+                                  tooltip: '主菜单',
+                                  onPressed: widget.onOpenMainMenu,
+                                  icon: Icon(AppIcons.menu, color: colors.ink),
+                                ),
+                                const SizedBox(width: 12),
+                              ],
+                              Text(
                                 '订阅源',
                                 style: TextStyle(
                                   fontSize: 42,
@@ -146,16 +147,18 @@ class _MoonSubscriptionManagerState extends State<MoonSubscriptionManager> {
                                   color: colors.ink,
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          '添加和管理你的内容订阅源，获取更多优质内容。',
-                          style: TextStyle(
-                            fontSize: 20,
-                            height: 1.6,
-                            color: colors.secondary,
+                        MoonSceneTextBacking(
+                          child: Text(
+                            '添加和管理你的内容订阅源，获取更多优质内容。',
+                            style: TextStyle(
+                              fontSize: 20,
+                              height: 1.6,
+                              color: colors.secondary,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 50),
@@ -234,99 +237,110 @@ class _MoonSubscriptionManagerState extends State<MoonSubscriptionManager> {
     IconData icon,
     VoidCallback? onPressed, {
     bool primary = false,
-  }) => TextButton.icon(
-    onPressed: onPressed,
-    style: ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, 54)),
-      padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-      ),
-      textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 20)),
-      foregroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? c.secondary.withValues(alpha: .65)
-            : c.ink,
-      ),
-      backgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? c.list
-            : primary
-            ? c.selected
-            : c.idle,
-      ),
-      overlayColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.hovered) ? c.hover : null,
-      ),
-      side: WidgetStateProperty.resolveWith(
-        (states) => BorderSide(
-          color: states.contains(WidgetState.focused)
-              ? c.focus
+  }) => MoonSceneTextBacking(
+    palette: c.palette,
+    padding: EdgeInsets.zero,
+    radius: 14,
+    child: TextButton.icon(
+      onPressed: onPressed,
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(0, 54)),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+        ),
+        textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 20)),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? c.secondary.withValues(alpha: .65)
+              : c.ink,
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? c.list
               : primary
-              ? c.selectedEdge
-              : c.edge,
-          width: states.contains(WidgetState.focused) ? 2 : 1,
+              ? c.selected
+              : c.idle,
+        ),
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.hovered) ? c.hover : null,
+        ),
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.focused)
+                ? c.focus
+                : primary
+                ? c.selectedEdge
+                : c.edge,
+            width: states.contains(WidgetState.focused) ? 2 : 1,
+          ),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
+      icon: Icon(icon, size: 25),
+      label: Text(text),
     ),
-    icon: Icon(icon, size: 25),
-    label: Text(text),
   );
 
   Widget _panel(MoonSubscriptionColors c, bool narrow, double rowHeight) =>
-      DecoratedBox(
-        key: const ValueKey('subscription-moon-table'),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: c.surface,
+      MoonSceneTextBacking(
+        palette: c.palette,
+        padding: EdgeInsets.zero,
+        radius: 20,
+        align: false,
+        child: DecoratedBox(
+          key: const ValueKey('subscription-moon-table'),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: c.surface,
+            ),
+            border: Border.all(color: c.edge),
+            borderRadius: BorderRadius.circular(20),
           ),
-          border: Border.all(color: c.edge),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Column(
-            children: [
-              if (!narrow)
-                Container(
-                  height: 62,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: c.line)),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Column(
+              children: [
+                if (!narrow)
+                  Container(
+                    height: 62,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: c.line)),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 288, child: _header('名称', c)),
+                        Expanded(child: _header('地址', c)),
+                        SizedBox(width: 244, child: _header('最近更新时间', c)),
+                        const SizedBox(width: 58),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      SizedBox(width: 288, child: _header('名称', c)),
-                      Expanded(child: _header('地址', c)),
-                      SizedBox(width: 244, child: _header('最近更新时间', c)),
-                      const SizedBox(width: 58),
-                    ],
+                if (widget.loading && widget.sources.isNotEmpty)
+                  LinearProgressIndicator(
+                    color: c.ink,
+                    backgroundColor: c.idle,
+                    minHeight: 2,
                   ),
-                ),
-              if (widget.loading && widget.sources.isNotEmpty)
-                LinearProgressIndicator(
-                  color: c.ink,
-                  backgroundColor: c.idle,
-                  minHeight: 2,
-                ),
-              Expanded(
-                child: widget.sources.isEmpty
-                    ? _empty(c)
-                    : Material(
-                        type: MaterialType.transparency,
-                        child: ListView.builder(
-                          itemCount: widget.sources.length,
-                          itemExtent: rowHeight,
-                          itemBuilder: (context, index) =>
-                              _row(widget.sources[index], index, c, narrow),
+                Expanded(
+                  child: widget.sources.isEmpty
+                      ? _empty(c)
+                      : Material(
+                          type: MaterialType.transparency,
+                          child: ListView.builder(
+                            itemCount: widget.sources.length,
+                            itemExtent: rowHeight,
+                            itemBuilder: (context, index) =>
+                                _row(widget.sources[index], index, c, narrow),
+                          ),
                         ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       );

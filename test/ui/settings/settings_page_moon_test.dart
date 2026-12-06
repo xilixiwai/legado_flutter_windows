@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/main.dart';
@@ -11,6 +13,7 @@ import 'package:legado_windows/providers/bookshelf_provider.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
 import 'package:legado_windows/providers/read_config_provider.dart';
 import 'package:legado_windows/providers/tts_provider.dart';
+import 'package:legado_windows/ui/main_menu/moon_main_menu.dart';
 import 'package:legado_windows/ui/rss/rss_page.dart';
 import 'package:legado_windows/ui/search/search_page.dart';
 import 'package:legado_windows/ui/settings/app_background_settings.dart';
@@ -22,6 +25,8 @@ import 'package:legado_windows/utils/logger.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:legado_windows/config/ui_appearance.dart';
+
+const _settingsSceneKey = ValueKey('settings-scene-render');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -66,6 +71,7 @@ void main() {
     Size size = const Size(1440, 960),
     double scale = 1,
     bool light = false,
+    Color? sceneBackground,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -91,7 +97,17 @@ void main() {
               child: MoonSceneScope(
                 needsTextBacking: light,
                 panelOpacity: value.uiAppearance.panelOpacity,
-                child: child!,
+                child: RepaintBoundary(
+                  key: _settingsSceneKey,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (sceneBackground != null)
+                        ColoredBox(color: sceneBackground),
+                      child!,
+                    ],
+                  ),
+                ),
               ),
             ),
             home: const SettingsPage(),
@@ -118,6 +134,47 @@ void main() {
       await tester.ensureVisible(target);
     }
     await tester.pumpAndSettle();
+  }
+
+  Future<void> expectRenderedContrast(
+    WidgetTester tester,
+    Finder text, {
+    required String reason,
+  }) async {
+    final element = tester.element(text);
+    final widget = tester.widget<Text>(text);
+    final foreground =
+        widget.style?.color ?? DefaultTextStyle.of(element).style.color!;
+    final rect = tester.getRect(text);
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(_settingsSceneKey),
+    );
+    // The gap immediately before the glyphs has the same local panel and
+    // backing as the text, without sampling an antialiased glyph edge.
+    final point = boundary.globalToLocal(Offset(rect.left - 3, rect.center.dy));
+    final image = (await tester.runAsync(
+      () => boundary.toImage(pixelRatio: 1),
+    ))!;
+    try {
+      final bytes = (await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      ))!;
+      final offset = (point.dy.floor() * image.width + point.dx.floor()) * 4;
+      final background = Color.fromARGB(
+        bytes.getUint8(offset + 3),
+        bytes.getUint8(offset),
+        bytes.getUint8(offset + 1),
+        bytes.getUint8(offset + 2),
+      );
+      expect(background.a, 1, reason: reason);
+      final renderedForeground = Color.alphaBlend(foreground, background);
+      final a = renderedForeground.computeLuminance();
+      final b = background.computeLuminance();
+      final contrast = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+      expect(contrast, greaterThanOrEqualTo(4.5), reason: reason);
+    } finally {
+      image.dispose();
+    }
   }
 
   Future<void> confirmReaderSetting(WidgetTester tester) async {
@@ -185,6 +242,15 @@ void main() {
     }
 
     final glass = find.byKey(const ValueKey('ui-glass-transparency-slider'));
+    final previewPanel = find.descendant(
+      of: find.byKey(const ValueKey('ui-glass-transparency-preview')),
+      matching: find.byType(MoonGlassPanel),
+    );
+    expect(previewPanel, findsOneWidget);
+    final originalPreview = tester
+        .widget<MoonGlassPanel>(previewPanel)
+        .gradient!
+        .colors;
     final softness = find.byKey(
       const ValueKey('reader-background-softness-slider'),
     );
@@ -196,6 +262,14 @@ void main() {
       closeTo(.18, .001),
     );
     expect(theme.cardTheme.color!.a, lessThan(.2));
+    final changedPreview = tester
+        .widget<MoonGlassPanel>(previewPanel)
+        .gradient!
+        .colors;
+    expect(changedPreview.length, originalPreview.length);
+    for (var i = 0; i < changedPreview.length; i++) {
+      expect(changedPreview[i].a, lessThan(originalPreview[i].a));
+    }
     expect(softness, findsNothing);
     expect(
       find.byKey(const ValueKey('ui-glass-transparency-preview')),
@@ -210,6 +284,10 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(read.uiAppearance.toJson(), const UiAppearance().toJson());
+    expect(
+      tester.widget<MoonGlassPanel>(previewPanel).gradient!.colors,
+      originalPreview,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -253,12 +331,13 @@ void main() {
       await mountApp(tester);
       await tester.tap(find.widgetWithText(InkWell, '主菜单'));
       await tester.pumpAndSettle();
-      final readingTools = find.widgetWithText(ExpansionTile, '阅读工具');
-      await tester.ensureVisible(readingTools);
-      await tester.tap(readingTools);
-      await tester.pumpAndSettle();
-      final rss = find.widgetWithText(ListTile, 'RSS 阅读');
+      final rss = find.descendant(
+        of: find.byType(MoonMainMenu),
+        matching: find.widgetWithText(TextButton, 'RSS 阅读'),
+      );
       await tester.ensureVisible(rss);
+      await tester.pumpAndSettle();
+      expect(rss.hitTestable(), findsOneWidget);
       await tester.tap(rss);
       await tester.pump();
       expectSceneRouteReady(tester, find.byType(RssPage));
@@ -267,12 +346,9 @@ void main() {
       expect(find.byType(RssPage), findsNothing);
       await tester.tap(find.widgetWithText(InkWell, '主菜单'));
       await tester.pumpAndSettle();
-      if (rss.hitTestable().evaluate().isEmpty) {
-        await tester.ensureVisible(readingTools);
-        await tester.tap(readingTools);
-        await tester.pumpAndSettle();
-      }
       await tester.ensureVisible(rss);
+      await tester.pumpAndSettle();
+      expect(rss.hitTestable(), findsOneWidget);
       await tester.tap(rss);
       await tester.pump();
       expectSceneRouteReady(tester, find.byType(RssPage));
@@ -327,8 +403,17 @@ void main() {
     expect(find.text('6 列'), findsOneWidget);
     expect(find.text('自定义规则'), findsOneWidget);
     expect(find.byType(AppBackgroundImage), findsNWidgets(2));
-    final glass = tester.widgetList<MoonGlassPanel>(
-      find.byType(MoonGlassPanel),
+    final preview = find.byKey(const ValueKey('ui-glass-transparency-preview'));
+    final previewPanels = find.descendant(
+      of: preview,
+      matching: find.byType(MoonGlassPanel),
+    );
+    final groupPanels = find
+        .byType(MoonGlassPanel)
+        .evaluate()
+        .where((element) => !previewPanels.evaluate().contains(element));
+    final glass = groupPanels.map(
+      (element) => element.widget as MoonGlassPanel,
     );
     expect(glass, isNotEmpty);
     for (final panel in glass) {
@@ -336,6 +421,22 @@ void main() {
       expect(panel.frosted, isFalse);
       expect(panel.gradient!.colors.every((color) => color.a < .31), isTrue);
     }
+    expect(preview, findsOneWidget);
+    expect(tester.widget<ClipRRect>(preview).clipBehavior, isNot(Clip.none));
+    expect(previewPanels, findsOneWidget);
+    final previewPanel = tester.widget<MoonGlassPanel>(previewPanels);
+    expect(previewPanel.shadow, isFalse);
+    expect(previewPanel.frosted, isTrue);
+    final localFrost = find.descendant(
+      of: preview,
+      matching: find.byType(BackdropFilter),
+    );
+    expect(localFrost, findsOneWidget);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(
+      find.ancestor(of: localFrost, matching: find.byType(ClipRRect)),
+      findsWidgets,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -449,21 +550,72 @@ void main() {
   });
 
   testWidgets('640宽150%文字与浅深前景，操作可滚动到达', (tester) async {
-    await mount(tester, size: const Size(640, 900), scale: 1.5, light: true);
-    final heading = tester.widget<Text>(find.text('界面与外观'));
-    expect(heading.style!.color, const Color(0xFF19365D));
-    await reveal(tester, find.text('清空数据'));
-    expect(find.text('清空数据').hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.runAsync(() => read.setAppDarkMode(true));
-    await tester.pumpAndSettle();
-    tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position
-        .jumpTo(0);
-    await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.text('界面与外观')).style!.color, Colors.white);
-    expect(tester.takeException(), isNull);
+    for (final dark in [false, true]) {
+      await tester.runAsync(() => read.setAppDarkMode(dark));
+      for (final scene in [
+        (
+          name: '默认暗场景',
+          background: const Color(0xFF122C49),
+          backing: false,
+          opacity: .26,
+        ),
+        (name: '纯白自选图', background: Colors.white, backing: true, opacity: .26),
+        (
+          name: '纯黑自选图 dim=0',
+          background: Colors.black,
+          backing: true,
+          opacity: .26,
+        ),
+        (
+          name: '纯黑自选图 dim=0 16%面板',
+          background: Colors.black,
+          backing: true,
+          opacity: .16,
+        ),
+        (
+          name: '纯黑自选图 dim=0 44%面板',
+          background: Colors.black,
+          backing: true,
+          opacity: .44,
+        ),
+      ]) {
+        final reason = 'dark=$dark ${scene.name}';
+        await tester.runAsync(
+          () => read.setUiAppearance(panelOpacity: scene.opacity),
+        );
+        await mount(
+          tester,
+          size: const Size(640, 900),
+          scale: 1.5,
+          light: scene.backing,
+          sceneBackground: scene.background,
+        );
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .jumpTo(0);
+        await tester.pumpAndSettle();
+        final heading = tester.widget<Text>(find.text('界面与外观'));
+        expect(
+          heading.style!.color,
+          scene.backing ? const Color(0xFF19365D) : Colors.white,
+          reason: reason,
+        );
+        await expectRenderedContrast(
+          tester,
+          find.text('界面与外观'),
+          reason: '$reason 主文字',
+        );
+        await expectRenderedContrast(
+          tester,
+          find.text('月隐山海'),
+          reason: '$reason 次文字',
+        );
+        await reveal(tester, find.text('清空数据'));
+        expect(find.text('清空数据').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
   });
 
   testWidgets('历史主题回退当前设置且没有旧主题选择按钮', (tester) async {

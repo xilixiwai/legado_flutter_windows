@@ -2114,7 +2114,12 @@ class _MoonImageSample extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(ReaderThemeSettingsLayout.imageRadius),
     child: SizedBox(
-      height: ReaderThemeSettingsLayout.imageHeight,
+      height:
+          ReaderThemeSettingsLayout.imageHeight *
+          (MediaQuery.textScalerOf(context).scale(12) / 12).clamp(
+            1.0,
+            double.infinity,
+          ),
       width: double.infinity,
       child: Image(
         image: ResizeImage(

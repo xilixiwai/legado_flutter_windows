@@ -78,26 +78,29 @@ extension _MoonAppSettings on _SettingsPageState {
                       constraints: const BoxConstraints(
                         minHeight: AppSettingsLayout.titleHeight,
                       ),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(AppIcons.back),
-                            tooltip: '返回',
-                            color: colors.ink,
-                            onPressed: () => Navigator.maybePop(context),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '设置',
-                            style: TextStyle(
-                              fontSize: narrow
-                                  ? 26
-                                  : AppSettingsLayout.titleSize,
-                              fontWeight: FontWeight.w600,
+                      child: MoonSceneTextBacking(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(AppIcons.back),
+                              tooltip: '返回',
                               color: colors.ink,
+                              onPressed: () => Navigator.maybePop(context),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Text(
+                              '设置',
+                              style: TextStyle(
+                                fontSize: narrow
+                                    ? 26
+                                    : AppSettingsLayout.titleSize,
+                                fontWeight: FontWeight.w600,
+                                color: colors.ink,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -370,6 +373,7 @@ class _MoonSettingsSurface extends StatelessWidget {
     final colors = MoonAppSettingsColors.of(context);
     return MoonGlassPanel(
       radius: AppSettingsLayout.panelRadius,
+      backing: colors.textBacking,
       shadow: false,
       borderWidth: 1,
       borderColor: colors.edge,
@@ -732,6 +736,7 @@ class _MoonGlassTransparencyPreview extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: MoonGlassPanel(
                 radius: 12,
+                backing: colors.textBacking,
                 shadow: false,
                 frosted: true,
                 gradient: LinearGradient(colors: colors.surface),

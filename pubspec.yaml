@@ -1,7 +1,7 @@
 name: legado_windows
 description: "Legado 阅读3.0 Windows 桌面版"
 publish_to: 'none'
-version: 1.1.14+274
+version: 1.1.15+275
 
 environment:
   sdk: ^3.12.0

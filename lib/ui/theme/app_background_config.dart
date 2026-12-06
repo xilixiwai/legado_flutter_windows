@@ -53,6 +53,10 @@ class AppBackgroundConfig {
   /// Positive values darken; negative values add soft light.
   final double dim;
 
+  /// Arbitrary images may contain both light and dark pixels. This requests
+  /// local copy backing; it is not a measurement of the image's brightness.
+  bool get requiresTextBacking => userImagePath != null || dim < 0;
+
   AppBackgroundConfig copyWith({
     String? backgroundId,
     Object? userImagePath = _unsetImagePath,

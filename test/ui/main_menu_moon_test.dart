@@ -156,7 +156,13 @@ void main() {
   }
 
   Future<void> openMenu(WidgetTester tester, {bool compact = false}) async {
-    await tester.tap(compact ? find.byTooltip('主菜单') : find.text('主菜单'));
+    final entry = compact ? find.byTooltip('主菜单') : find.text('主菜单');
+    expect(entry, findsOneWidget);
+    expect(entry.hitTestable(), findsOneWidget);
+    if (compact) {
+      expect(tester.view.physicalSize.width, lessThan(1060));
+    }
+    await tester.tap(entry);
     await tester.pumpAndSettle();
   }
 
@@ -631,6 +637,15 @@ void main() {
 
   testWidgets('历史主题调用回退月隐山海并使用当前主菜单', (tester) async {
     await mount(tester, profile: AppVisualProfile.precisionLibrary);
+    await openMenu(tester);
+    expect(readConfig.appVisualProfile, AppVisualProfile.moonHiddenSea);
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(MoonMainMenu), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(MoonMainMenu), findsNothing);
+    tester.view.physicalSize = const Size(960, 900);
+    await tester.pumpAndSettle();
     await openMenu(tester, compact: true);
     expect(readConfig.appVisualProfile, AppVisualProfile.moonHiddenSea);
     expect(find.byType(Drawer), findsNothing);

@@ -152,18 +152,14 @@ void main() {
         final brightPanels = tester.widgetList<MoonGlassPanel>(
           find.byType(MoonGlassPanel),
         );
+        const brightTokens = MoonThemeTokens(dark: false, lightScene: true);
         expect(
-          brightPanels.every(
-            (panel) => panel.fill == MoonThemeTokens(dark: false).textScrim,
-          ),
+          brightPanels.every((panel) => panel.fill == brightTokens.textScrim),
           isTrue,
         );
         final brightAppBar = tester.widget<AppBar>(find.byType(AppBar));
-        expect(
-          brightAppBar.backgroundColor,
-          MoonThemeTokens(dark: false).textScrim,
-        );
-        expect(brightAppBar.foregroundColor, MoonThemeTokens(dark: false).ink);
+        expect(brightAppBar.backgroundColor, brightTokens.textScrim);
+        expect(brightAppBar.foregroundColor, brightTokens.ink);
         await _capture(tester, 'explore-bright-narrow-large-125.png');
 
         await tester.tap(find.byTooltip('列表显示'));
@@ -197,7 +193,7 @@ void main() {
   testWidgets(
     'bright custom background gives empty state a local text backing',
     (tester) async {
-      final tokens = MoonThemeTokens(dark: false);
+      const tokens = MoonThemeTokens(dark: false, lightScene: true);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),

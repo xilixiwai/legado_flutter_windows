@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:legado_windows/ui/theme/app_background.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
 
@@ -33,7 +34,10 @@ void main() {
       expect(theme.useMaterial3, isTrue);
       expect(theme.scaffoldBackgroundColor, Colors.transparent);
       expect(theme.dialogTheme.backgroundColor, colors.surface);
-      expect(theme.popupMenuTheme.color, colors.surface);
+      expect(theme.popupMenuTheme.color, colors.menuSurface);
+      expect(theme.canvasColor, colors.menuSurface);
+      expect(colors.menuSurface, const Color(0xD1233959));
+      expect(colors.menuSurface, isNot(colors.surface));
       expect(layout.navigationWidth, greaterThan(0));
       expect(layout.pagePadding, greaterThan(0));
       expect(layout.dense, isFalse);
@@ -44,8 +48,30 @@ void main() {
         return x > y ? (x + .05) / (y + .05) : (y + .05) / (x + .05);
       }
 
-      expect(contrast(colors.ink, colors.surface), greaterThanOrEqualTo(4.5));
-      expect(contrast(colors.muted, colors.surface), greaterThanOrEqualTo(4.5));
+      for (final background in AppBackgroundImage.fallbackGradient.colors) {
+        final surface = Color.alphaBlend(colors.surface, background);
+        expect(
+          contrast(Color.alphaBlend(colors.ink, surface), surface),
+          greaterThanOrEqualTo(4.5),
+          reason: 'dark=$dark actual fallback=$background 主文字',
+        );
+        expect(
+          contrast(Color.alphaBlend(colors.muted, surface), surface),
+          greaterThanOrEqualTo(4.5),
+          reason: 'dark=$dark actual fallback=$background 次文字',
+        );
+      }
+      for (final background in [Colors.black, Colors.white]) {
+        final menuSurface = Color.alphaBlend(colors.menuSurface, background);
+        expect(
+          contrast(
+            Color.alphaBlend(MoonReaderSettingsColors.menuInk, menuSurface),
+            menuSurface,
+          ),
+          greaterThanOrEqualTo(4.5),
+          reason: 'dark=$dark expanded menu over $background',
+        );
+      }
       expect(
         contrast(colors.onAccent, colors.accent),
         greaterThanOrEqualTo(4.5),

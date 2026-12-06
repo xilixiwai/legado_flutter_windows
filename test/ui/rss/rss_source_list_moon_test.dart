@@ -1,14 +1,19 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/database/app_database.dart';
 import 'package:legado_windows/providers/rss_provider.dart';
 import 'package:legado_windows/ui/rss/rss_page.dart';
 import 'package:legado_windows/ui/rss/rss_source_list_moon.dart';
+import 'package:legado_windows/ui/theme/app_background.dart';
+import 'package:legado_windows/ui/theme/app_background_config.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:provider/provider.dart';
@@ -60,6 +65,7 @@ void main() {
   late _Rss provider;
   const firstUrl = 'https://fixture.invalid/feed';
   const secondUrl = 'https://fixture.invalid/paused';
+  const sceneRender = ValueKey('rss-source-scene-render');
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -106,6 +112,8 @@ void main() {
     bool lightScene = false,
     bool dark = false,
     bool waitForLoad = true,
+    double panelOpacity = .26,
+    AppBackgroundConfig? background,
     AppVisualProfile profile = AppVisualProfile.moonHiddenSea,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -115,23 +123,100 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<RssProvider>.value(
         value: provider,
-        child: MaterialApp(
-          theme: dark
-              ? AppTheme.dark(profile: profile)
-              : AppTheme.light(profile: profile),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(scale)),
-            child: MoonSceneScope(needsTextBacking: lightScene, child: child!),
+        child: RepaintBoundary(
+          key: sceneRender,
+          child: MaterialApp(
+            theme: dark
+                ? AppTheme.dark(profile: profile)
+                : AppTheme.light(profile: profile),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: MoonSceneScope(
+                needsTextBacking: background?.requiresTextBacking ?? lightScene,
+                panelOpacity: panelOpacity,
+                child: background == null
+                    ? child!
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AppBackgroundImage(
+                            config: background,
+                            catalog: AppBackgroundCatalog.fallback,
+                          ),
+                          child!,
+                        ],
+                      ),
+              ),
+            ),
+            home: const RssPage(),
           ),
-          home: const RssPage(),
         ),
       ),
     );
     if (waitForLoad) await tester.runAsync(() => provider.pendingLoad);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> expectSceneContrast(
+    WidgetTester tester,
+    List<String> labels, {
+    required String reason,
+    String? captureName,
+  }) async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(sceneRender),
+    );
+    final rendered = (await tester.runAsync(
+      () => boundary.toImage(pixelRatio: 1),
+    ))!;
+    try {
+      final pixels = (await tester.runAsync(
+        () => rendered.toByteData(format: ui.ImageByteFormat.rawRgba),
+      ))!;
+      for (final label in labels) {
+        final text = find.text(label);
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        final point = boundary.globalToLocal(
+          tester.getRect(text).centerLeft - const Offset(2, 0),
+        );
+        final offset =
+            (point.dy.floor() * rendered.width + point.dx.floor()) * 4;
+        final background = Color.fromARGB(
+          pixels.getUint8(offset + 3),
+          pixels.getUint8(offset),
+          pixels.getUint8(offset + 1),
+          pixels.getUint8(offset + 2),
+        );
+        expect(background.a, 1);
+        final foreground = Color.alphaBlend(
+          paragraph.text.style!.color!,
+          background,
+        );
+        final a = foreground.computeLuminance(),
+            b = background.computeLuminance();
+        expect(
+          a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05),
+          greaterThanOrEqualTo(4.5),
+          reason: '$label $reason',
+        );
+      }
+      const evidence = String.fromEnvironment('T4_VISUAL_EVIDENCE');
+      if (evidence.isNotEmpty && captureName != null) {
+        final png = (await tester.runAsync(
+          () => rendered.toByteData(format: ui.ImageByteFormat.png),
+        ))!;
+        await tester.runAsync(
+          () => File(
+            '$evidence/$captureName.png',
+          ).writeAsBytes(png.buffer.asUint8List()),
+        );
+      }
+    } finally {
+      rendered.dispose();
+    }
   }
 
   testWidgets('真实源、启用源刷新及原文章导航与返回', (tester) async {
@@ -340,7 +425,7 @@ void main() {
   });
 
   testWidgets('深色场景使用亮前景，历史主题回退当前源列表', (tester) async {
-    await pumpPage(tester, dark: true, lightScene: true);
+    await pumpPage(tester, dark: true, lightScene: false);
     expect(tester.widget<Text>(find.text('RSS订阅')).style!.color, Colors.white);
     await pumpPage(tester, profile: AppVisualProfile.quietLibrary);
     expect(find.byType(MoonRssSourceList), findsOneWidget);
@@ -348,5 +433,113 @@ void main() {
     expect(find.text('山海随笔'), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('外壳与明暗自选图独立，标题和列表真实合成对比度至少4.5', (tester) async {
+    final directory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('rss-source-contrast-'),
+    ))!;
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(() => directory.delete(recursive: true));
+    });
+    for (final source in [Colors.white, Colors.black]) {
+      // Unmount before changing the file so gaplessPlayback cannot retain the
+      // previous 16x16 fixture while satisfying the decode check below.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(source, BlendMode.src);
+      final picture = recorder.endRecording();
+      final fixture = (await tester.runAsync(() => picture.toImage(16, 16)))!;
+      final png = (await tester.runAsync(
+        () => fixture.toByteData(format: ui.ImageByteFormat.png),
+      ))!;
+      final file = File('${directory.path}/${source.toARGB32()}.png');
+      await tester.runAsync(() => file.writeAsBytes(png.buffer.asUint8List()));
+      fixture.dispose();
+      picture.dispose();
+      for (final dark in [false, true]) {
+        for (final appearance in [
+          (dim: 0.0, opacity: .26),
+          (dim: .3, opacity: .26),
+          (dim: -.2, opacity: .26),
+          (dim: 0.0, opacity: .16),
+          (dim: 0.0, opacity: .44),
+        ]) {
+          final dim = appearance.dim;
+          await pumpPage(
+            tester,
+            dark: dark,
+            lightScene: true,
+            panelOpacity: appearance.opacity,
+            background: AppBackgroundConfig(userImagePath: file.path, dim: dim),
+          );
+          for (var attempt = 0; attempt < 100; attempt++) {
+            if (tester
+                .widgetList<RawImage>(find.byType(RawImage))
+                .any(
+                  (widget) =>
+                      widget.image?.width == 16 && widget.image?.height == 16,
+                )) {
+              break;
+            }
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 5)),
+            );
+            await tester.pump();
+          }
+          expect(
+            tester
+                .widgetList<RawImage>(find.byType(RawImage))
+                .any(
+                  (widget) =>
+                      widget.image?.width == 16 && widget.image?.height == 16,
+                ),
+            isTrue,
+          );
+          final context = tester.element(find.byType(MoonRssSourceList));
+          if (appearance.opacity == .26) {
+            expect(
+              MoonRssColors.of(context).surface.every((color) => color.a < .31),
+              isTrue,
+            );
+          }
+          final reason =
+              'dark=$dark source=$source dim=$dim opacity=${appearance.opacity}';
+          await expectSceneContrast(
+            tester,
+            ['RSS订阅', '订阅你喜爱的内容源，及时获取最新文章', 'RSS源列表', '山海随笔', firstUrl],
+            reason: reason,
+            captureName:
+                dark &&
+                    source == Colors.black &&
+                    dim == 0 &&
+                    appearance.opacity == .26
+                ? 'rss-dark-black-dim0'
+                : null,
+          );
+          if (dark &&
+              source == Colors.black &&
+              dim == 0 &&
+              appearance.opacity == .44) {
+            await tester.tap(find.text('添加RSS源'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('确定'));
+            await tester.pumpAndSettle();
+            await expectSceneContrast(
+              tester,
+              ['留空使用网站名称', '请输入有效的 HTTP 或 HTTPS 地址'],
+              reason: '$reason 输入提示与错误字',
+              captureName: 'rss-dark-black-form-44',
+            );
+            await tester.tap(find.text('取消'));
+            await tester.pumpAndSettle();
+          }
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
   });
 }

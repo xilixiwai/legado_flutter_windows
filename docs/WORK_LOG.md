@@ -1,5 +1,30 @@
 # 开发交接日志
 
+## 本批交付记录｜T4 共享暗图可读性与十份测试同步（2026-12-06，1.1.15+275）
+
+- **目标与验收**：`PASS`｜共享自选明暗图与浅／深外壳、dim 组合的文字可读性修复；`PASS`｜用户列明的 10 份 T4 测试同步，全部真实合成对比度门槛仍为 `>=4.5`，原业务、尺寸、透明度与无异常断言保留；`PASS`｜T1 三份关联测试及版本测试。Windows 实窗与用户目检为 `PENDING_USER`。基线 `master`／HEAD `9ebd1de6f564eae9e0aafe42b6ec88f37cf0bd29`，开工已跟踪修改和暂存区为空。
+- **实际完成／未完成**：共享派生源收口到 `AppBackgroundConfig.requiresTextBacking`（自选路径非空或 dim<0），含义是任意／加亮图片需要局部承托，不将路径或外壳误作图片亮度测量。RSS／订阅标题、按钮、列表与应用设置低 Alpha 面板，在需要承托时使用深蓝前景＋`#F8FAFF` 独立不透明底托＋原半透明材质；默认山海 dim>=0 返回原路径。承托与渐变使用不同绘制层，避免 Flutter `BoxDecoration.color` 在存在 gradient 时被忽略；标题／按钮按内容收紧，弹窗按钮保持横排。RSS 输入框提示／错误色按自己的局部 palette 配对；删除提示继续使用自己的暗色角色。损坏图片测试暴露125%字号下固定56DIP缩略图的12DIP溢出，已让高度随文字缩放，100%保持原尺寸。没有改原共享背景叠层、T1 Chip／目录选中令牌、偏好键、正文、业务或数据库。版本、界面版本与 CHANGELOG 同步为 `1.1.15+275`。未构建／操作 Windows 实窗；本轮未暂存、提交或推送。
+
+  开工真值表及最终行为如下，正 dim 为暗化；合法负 dim 为加亮，另列以避免遗漏：
+
+  | 外壳 | 背景来源 | dim=0 | dim>0 |
+  | --- | --- | --- | --- |
+  | 浅 | 默认山海 | 原白字／玻璃 | 原白字／玻璃 |
+  | 深 | 默认山海 | 原白字／玻璃 | 原白字／玻璃 |
+  | 浅 | 亮色自选图 | 深蓝字＋局部承托 | 深蓝字＋局部承托 |
+  | 深 | 亮色自选图 | 深蓝字＋局部承托 | 深蓝字＋局部承托 |
+  | 浅 | 纯黑／暗色自选图 | 深蓝字＋局部承托 | 深蓝字＋局部承托 |
+  | 深 | 纯黑／暗色自选图 | 深蓝字＋局部承托 | 深蓝字＋局部承托 |
+
+  浅／深外壳 × 三类背景 × dim<0 均对本批受影响文字采用同一局部承托。外壳和背景设置仍各有原有唯一控制源，没有增加入口或滑块。自选图承托区域成为稳定实底，其外继续显示原背景；原渐变 Alpha 值保留，不将此表述为承托区域仍能透出自选图。
+
+- **修改范围**：共21个已跟踪文件。生产8个：`lib/main.dart`、`lib/ui/theme/app_background_config.dart`、`lib/ui/theme/moon_theme.dart`、`lib/ui/settings/settings_page_moon.dart`、`lib/ui/rss/rss_source_list_moon.dart`、`lib/ui/subscription/subscription_manager_moon.dart`、`lib/ui/reader/reader_settings_moon.dart`、`lib/config/app_version.dart`；版本／记录3个：`pubspec.yaml`、`CHANGELOG.md`、本日志；T4测试10个：`test/ui/reader/reader_theme_settings_moon_test.dart`、`test/ui/settings/settings_page_moon_test.dart`、`test/ui/search/explore_page_moon_visual_test.dart`、`test/ui/search/search_result_page_test.dart`、`test/ui/rss/rss_article_list_moon_test.dart`、`test/ui/rss/rss_source_list_moon_test.dart`、`test/ui/subscription_manager_moon_test.dart`、`test/ui/reader/reader_more_settings_moon_test.dart`、`test/ui/theme/app_theme_test.dart`、`test/ui/main_menu_moon_test.dart`。阅读器图片缺失／损坏分测并保留三组视口和偏好；下拉、滑块及选项真实可见命中后操作；设置菜单按 Moon 内可点击文字定位、普通面板与唯一磨砂预览分域验证；搜索采用精确亮场景令牌；RSS管理入口按可见TextButton定位；RSS／订阅覆盖外壳与场景组合；展开菜单 `#D1233959` 与普通表面分离，表面对比度先按真实底色合成；1280文字入口和960紧凑Tooltip分别验证。
+- **证据与验证**：最终隔离副本执行 `dart analyze --fatal-infos lib`，退出0／`No issues found!`（7.225秒）；对上述十份T4测试执行 `dart analyze --fatal-infos`，退出0／0 issue（4.463秒）。最终执行十份T4＋`test/ui/theme/app_background_test.dart`、`test/ui/theme/moon_shelf_integration_test.dart`、`test/ui/search/search_page_test.dart`＋`test/config/app_version_test.dart`，使用 `flutter test --no-pub --reporter expanded --concurrency=1`，退出0，**99项全部通过**（76.353秒）。RSS包括纯黑／纯白图×外壳×dim=0／.3／-.2及16%／44%透明度边界共20个真实渲染状态；订阅12个真实图像组合，设置含640宽／150%文字、滚动和透明度边界，均采实际渲染底色再合成前景计算 `>=4.5`。原30秒连续无输出watchdog保留，最终未触发。初版发现的损坏图溢出、下拉滚动后滑块未命中及RSS历史入口旧Tooltip断言均已按证据修正，最终结果覆盖修正后源码。`git diff --check`与21文件UTF-8／乱码扫描通过。证据根目录 `build/task-tmp/t4-readability-20261206-1il3ouxi/`，最终结果见 `analyze-lib-2-result.json`、`analyze-tests-2-result.json`、`tests-4-result.json`及同名log；`input-verification.json`核对三次最终验证的696项输入与主工作区及隔离目录哈希全部一致。`/root/t4_rss_subscription_tests` 独立只读复核当前绘制分层、局部palette和两张刷新后的代表图，确认按钮横排、范围／裁剪与默认路径，未发现新的生产阻断；Ahem测试字形边界保留。
+- **未验证与风险**：未运行全量Flutter测试、Windows构建或真实窗口；隔离测试使用Ahem字体，不能替代真实中文字形、系统DPI、输入行为与材质接受。局部实底的视觉取舍待用户实窗确认。`protection-verification.json`核对原124个非忽略未跟踪文件及单列 `build/flutter_full_test.log` 共125项，SHA-256／大小／修改时间均未变，原非忽略未跟踪路径清单不变；全文日志SHA-256仍为 `7ae14be9877854124e71e3ff7109999efba3aba999608c33c689339b71e0787e`。此结论不扩大为所有忽略缓存的全盘审计。新建任务隔离产物保留；未触碰既有未跟踪资产。
+- **当前状态与负责人**：生产修复、十份测试同步、独立复核、严格分析和99项目标自动测试 `PASS`；整体 `PENDING_USER`，负责人 `/root`。`git-verification.json`确认 `master`和HEAD与开工一致，暂存区为空，修改路径恰为上述21个。本批主负责人负责生产／版本／集成；三组子任务分别修改互不重叠的测试，最终测试由主负责人统一执行。
+- **下一步或停止条件**：本批停止扩展。用户在主工作区重跑上述十份T4、三份T1及版本测试与严格分析，并在Windows实窗检查默认山海、纯白／纯黑自选图、浅／深外壳及dim边界；确认全绿且目检通过后另行决定提交。本轮不执行 `git add`／`git commit`／`git push`；不因其余候选问题扩大本批。
+- **规范版本与来源**：已实际读取 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`、候选修订版、2026-11-30；项目依据为 `AGENTS.md`、`docs/DEVELOPMENT_LOOP.md`、`docs/VERSIONING.md`、`docs/themes/MOON_HIDDEN_SEA.md`及本日志。用户未跟踪文件保护、保留门槛及本轮不提交／推送约束优先。
+
 ## 本批交付记录｜T3 两份 Provider 测试同步（2026-12-06，无版本号）
 
 **2026-12-06 提交接续（优先于下方前轮状态）**：用户已确认 T3 本机复测全绿，授权在 `master` 将两份 T3 测试与本日志按 3 个显式路径暂存、本地提交，提交信息为「同步 T3 应用主题迁移与段落来源偏好测试」。接续基线 `13e7eaa5aa1246222024d44a8c32bc1511f7be62`；实际 diff 仅含该三文件、暂存区为空，完整差异与 `git diff --check` 已复核。本轮不重跑 Flutter 测试、不改测试内容、版本或 CHANGELOG，不推送。开工只读哈希记录覆盖 333 个生产文件、124 个非忽略未跟踪文件及单列 `build/flutter_full_test.log`，共 458 项；后续复核保护状态。提交后进入用户指定 T4 十份测试／16 条失败的按需只读诊断，先一次批量提取日志失败摘要与精确断点，再局部核对测试、直接实现和批准依据；不修改 T4 源码／测试，不运行 `flutter test`，诊断阶段不再写本日志或其他文件，结论交付于最终回复。负责人 `/root`，T4 诊断状态 `ACTIVE`；验收为 16 条逐项分类、证据及不降门槛的修复建议，遇证据不足保留 `UNVERIFIED`，不因候选问题扩大实施范围。

@@ -192,15 +192,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 180));
       expect(preview!.preloadCount, 8);
 
-      await tester.tap(
-        find.byKey(const ValueKey('reader-more-option-progress-percentage')),
+      final percentage = find.byKey(
+        const ValueKey('reader-more-option-progress-percentage'),
       );
+      await tester.ensureVisible(percentage);
+      await tester.pumpAndSettle();
+      expect(percentage.hitTestable(), findsOneWidget);
+      await tester.tap(percentage);
       await tester.pumpAndSettle();
       expect(preview!.progressDisplay, ProgressDisplay.percentage);
 
-      await tester.tap(
-        find.byKey(const ValueKey('reader-more-option-flip-scroll')),
+      final scroll = find.byKey(
+        const ValueKey('reader-more-option-flip-scroll'),
       );
+      await tester.ensureVisible(scroll);
+      await tester.pumpAndSettle();
+      expect(scroll.hitTestable(), findsOneWidget);
+      await tester.tap(scroll);
       await tester.pumpAndSettle();
       expect(preview!.flipStyle, PageFlipStyle.scroll);
       expect(preview!.fontSize, initial.fontSize);

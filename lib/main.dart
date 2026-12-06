@@ -545,8 +545,7 @@ class _LegadoAppState extends State<LegadoApp> {
               builder: (context, child) => MoonSceneScope(
                 panelOpacity: configProvider.uiAppearance.panelOpacity,
                 needsTextBacking:
-                    configProvider.appBackground.userImagePath != null ||
-                    configProvider.appBackground.dim < 0,
+                    configProvider.appBackground.requiresTextBacking,
                 child: MoonWindowChrome(
                   enabled: true,
                   shelfSearch: _moonSearch,

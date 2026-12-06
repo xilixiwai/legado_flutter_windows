@@ -1,6 +1,10 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/database/app_database.dart';
@@ -8,6 +12,8 @@ import 'package:legado_windows/providers/subscription_provider.dart';
 import 'package:legado_windows/model/subscription/subscription_parser.dart';
 import 'package:legado_windows/ui/subscription/subscription_manager_moon.dart';
 import 'package:legado_windows/ui/subscription/subscription_page.dart';
+import 'package:legado_windows/ui/theme/app_background.dart';
+import 'package:legado_windows/ui/theme/app_background_config.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:provider/provider.dart';
@@ -50,6 +56,7 @@ void main() {
   late AppDatabase db;
   late _Subscriptions sources;
   const firstUrl = 'https://fixture.invalid/feed';
+  const sceneRender = ValueKey('subscription-scene-render');
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
@@ -90,6 +97,7 @@ void main() {
     double scale = 1,
     bool lightScene = false,
     bool dark = false,
+    AppBackgroundConfig? background,
     AppVisualProfile profile = AppVisualProfile.moonHiddenSea,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -99,17 +107,34 @@ void main() {
     await tester.pumpWidget(
       ChangeNotifierProvider<SubscriptionProvider>.value(
         value: sources,
-        child: MaterialApp(
-          theme: dark
-              ? AppTheme.dark(profile: profile)
-              : AppTheme.light(profile: profile),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(scale)),
-            child: MoonSceneScope(needsTextBacking: lightScene, child: child!),
+        child: RepaintBoundary(
+          key: sceneRender,
+          child: MaterialApp(
+            theme: dark
+                ? AppTheme.dark(profile: profile)
+                : AppTheme.light(profile: profile),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: MoonSceneScope(
+                needsTextBacking: background?.requiresTextBacking ?? lightScene,
+                child: background == null
+                    ? child!
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AppBackgroundImage(
+                            config: background,
+                            catalog: AppBackgroundCatalog.fallback,
+                          ),
+                          child!,
+                        ],
+                      ),
+              ),
+            ),
+            home: const SubscriptionPage(showMainMenuButton: false),
           ),
-          home: const SubscriptionPage(showMainMenuButton: false),
         ),
       ),
     );
@@ -225,14 +250,128 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('浅场景深字与深主题亮字，透明表面保持alpha', (tester) async {
+  testWidgets('外壳与场景配色独立，透明表面保持alpha', (tester) async {
     for (final dark in [false, true]) {
-      await pump(tester, lightScene: true, dark: dark);
-      final context = tester.element(find.byType(MoonSubscriptionManager));
-      final colors = MoonSubscriptionColors.of(context);
-      expect(colors.ink, dark ? Colors.white : const Color(0xFF19365D));
-      expect(colors.surface.every((color) => color.a < .31), isTrue);
-      expect(tester.takeException(), isNull);
+      for (final lightScene in [false, true]) {
+        await pump(tester, lightScene: lightScene, dark: dark);
+        final context = tester.element(find.byType(MoonSubscriptionManager));
+        final colors = MoonSubscriptionColors.of(context);
+        expect(colors.ink, lightScene ? const Color(0xFF19365D) : Colors.white);
+        expect(colors.surface.every((color) => color.a < .31), isTrue);
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  testWidgets('外壳与明暗自选图四态均有真实标题和列表对比度至少4.5', (tester) async {
+    final directory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('subscription-contrast-'),
+    ))!;
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(() => directory.delete(recursive: true));
+    });
+    for (final source in [Colors.white, Colors.black]) {
+      // Start a new image subtree: a retained frame from the previous file
+      // must not satisfy the 16x16 fixture decode check.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(source, BlendMode.src);
+      final picture = recorder.endRecording();
+      final fixture = (await tester.runAsync(() => picture.toImage(16, 16)))!;
+      final png = (await tester.runAsync(
+        () => fixture.toByteData(format: ui.ImageByteFormat.png),
+      ))!;
+      final file = File('${directory.path}/${source.toARGB32()}.png');
+      await tester.runAsync(() => file.writeAsBytes(png.buffer.asUint8List()));
+      fixture.dispose();
+      picture.dispose();
+      for (final dark in [false, true]) {
+        for (final dim in [0.0, .3, -.2]) {
+          await pump(
+            tester,
+            dark: dark,
+            lightScene: true,
+            background: AppBackgroundConfig(userImagePath: file.path, dim: dim),
+          );
+          for (var attempt = 0; attempt < 100; attempt++) {
+            if (tester
+                .widgetList<RawImage>(find.byType(RawImage))
+                .any(
+                  (widget) =>
+                      widget.image?.width == 16 && widget.image?.height == 16,
+                )) {
+              break;
+            }
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 5)),
+            );
+            await tester.pump();
+          }
+          expect(
+            tester
+                .widgetList<RawImage>(find.byType(RawImage))
+                .any(
+                  (widget) =>
+                      widget.image?.width == 16 && widget.image?.height == 16,
+                ),
+            isTrue,
+          );
+          final context = tester.element(find.byType(MoonSubscriptionManager));
+          expect(
+            MoonSubscriptionColors.of(
+              context,
+            ).surface.every((color) => color.a < .31),
+            isTrue,
+          );
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(sceneRender),
+          );
+          final rendered = (await tester.runAsync(
+            () => boundary.toImage(pixelRatio: 1),
+          ))!;
+          final pixels = (await tester.runAsync(
+            () => rendered.toByteData(format: ui.ImageByteFormat.rawRgba),
+          ))!;
+          for (final label in [
+            '订阅源',
+            '添加和管理你的内容订阅源，获取更多优质内容。',
+            '名称',
+            '山海随笔',
+            firstUrl,
+            '2026-12-02 10:25',
+          ]) {
+            final text = find.text(label);
+            final paragraph = tester.renderObject<RenderParagraph>(text);
+            final point = tester.getRect(text).centerLeft - const Offset(2, 0);
+            final offset =
+                (point.dy.floor() * rendered.width + point.dx.floor()) * 4;
+            final background = Color.fromARGB(
+              pixels.getUint8(offset + 3),
+              pixels.getUint8(offset),
+              pixels.getUint8(offset + 1),
+              pixels.getUint8(offset + 2),
+            );
+            expect(background.a, 1);
+            final foreground = Color.alphaBlend(
+              paragraph.text.style!.color!,
+              background,
+            );
+            final a = foreground.computeLuminance();
+            final b = background.computeLuminance();
+            final ratio = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+            expect(
+              ratio,
+              greaterThanOrEqualTo(4.5),
+              reason: '$label dark=$dark source=$source dim=$dim',
+            );
+          }
+          rendered.dispose();
+          expect(tester.takeException(), isNull);
+        }
+      }
     }
   });
 

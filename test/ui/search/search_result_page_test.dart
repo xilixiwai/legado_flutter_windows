@@ -75,7 +75,10 @@ void main() {
 
     expect(find.text('未找到匹配书籍'), findsOneWidget);
     final panel = tester.widget<MoonGlassPanel>(find.byType(MoonGlassPanel));
-    expect(panel.fill, MoonThemeTokens(dark: false).textScrim);
+    expect(
+      panel.fill,
+      const MoonThemeTokens(dark: false, lightScene: true).textScrim,
+    );
     expect(tester.takeException(), isNull);
   });
 }

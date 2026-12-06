@@ -33,6 +33,7 @@ class MoonAppSettingsColors {
   Color get ink => palette.ink;
   Color get secondary => palette.secondary;
   List<Color> get surface => palette.surface;
+  Color? get textBacking => palette.textBacking;
   Color get edge => palette.edge;
   Color get line =>
       palette.lightScene ? const Color(0x385073A5) : const Color(0x38DCE8FF);
@@ -72,6 +73,10 @@ class MoonReaderSettingsColors {
   Color get ink => lightScene ? const Color(0xFF19365D) : Colors.white;
   Color get secondary =>
       lightScene ? const Color(0xFF29496F) : const Color(0xFFEDF2FF);
+  // The scene flag requests backing for arbitrary images, including black
+  // images at dim=0. Keep the light local foreground paired with a stable
+  // substrate rather than inferring brightness from a file path or shell.
+  Color? get textBacking => lightScene ? const Color(0xFFF8FAFF) : null;
   List<Color> get surface =>
       (lightScene
               ? const [Color(0x4D93B2E0), Color(0x2E85A7D6)]
@@ -270,6 +275,7 @@ class MoonSubscriptionColors {
   final MoonReaderSettingsColors palette;
   Color get ink => palette.ink;
   Color get secondary => palette.secondary;
+  Color? get textBacking => palette.textBacking;
   Color get edge => palette.edge;
   Color get selectedEdge => palette.selectedEdge;
   List<Color> get surface => palette.surface;
@@ -298,6 +304,7 @@ class MoonRssColors {
   final MoonReaderSettingsColors palette;
   Color get ink => palette.ink;
   Color get secondary => palette.secondary;
+  Color? get textBacking => palette.textBacking;
   Color get edge => palette.edge;
   Color get selectedEdge => palette.selectedEdge;
   List<Color> get surface => palette.surface;
@@ -306,8 +313,10 @@ class MoonRssColors {
   Color get selected => MoonReaderSettingsColors.selected;
   Color get selectedHover => MoonReaderSettingsColors.selectedHover;
   Color get focus => MoonReaderSettingsColors.focus;
-  Color get field => const Color(0x472C4C7B);
-  Color get fieldHover => const Color(0x595B85C8);
+  Color get field =>
+      palette.lightScene ? const Color(0x2E85A7D6) : const Color(0x472C4C7B);
+  Color get fieldHover =>
+      palette.lightScene ? const Color(0x4585A7D6) : const Color(0x595B85C8);
   Color get line =>
       palette.lightScene ? const Color(0x3D5073A5) : const Color(0x3DDCE8FF);
   Color get list => const Color(0x1A142641);
@@ -636,6 +645,7 @@ class MoonGlassPanel extends StatelessWidget {
     this.shadow = true,
     this.fill,
     this.gradient,
+    this.backing,
     this.borderColor,
     this.borderWidth,
     this.frosted = false,
@@ -651,6 +661,9 @@ class MoonGlassPanel extends StatelessWidget {
   final bool shadow;
   final Color? fill;
   final LinearGradient? gradient;
+
+  /// Optional stable substrate beneath the original translucent material.
+  final Color? backing;
   final Color? borderColor;
   final double? borderWidth;
   final bool frosted;
@@ -667,7 +680,7 @@ class MoonGlassPanel extends StatelessWidget {
       ),
       base,
     );
-    final surface = DecoratedBox(
+    final tint = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: rounding,
         gradient:
@@ -701,6 +714,14 @@ class MoonGlassPanel extends StatelessWidget {
         child: Padding(padding: padding, child: child),
       ),
     );
+    // BoxDecoration ignores color when gradient is present. Paint the stable
+    // substrate separately so a translucent gradient really composites on it.
+    final surface = backing == null
+        ? tint
+        : DecoratedBox(
+            decoration: BoxDecoration(color: backing, borderRadius: rounding),
+            child: tint,
+          );
     if (!frosted) return surface;
     // This region has its own clip; the outer window clip would filter too much.
     return ClipRRect(
@@ -713,6 +734,46 @@ class MoonGlassPanel extends StatelessWidget {
         child: surface,
       ),
     );
+  }
+}
+
+/// Local copy support for arbitrary or brightened scenes. Default mountain
+/// scenes retain their original geometry and material, without a new layer.
+class MoonSceneTextBacking extends StatelessWidget {
+  const MoonSceneTextBacking({
+    required this.child,
+    this.padding = const EdgeInsets.all(6),
+    this.radius = MoonThemeTokens.controlRadius,
+    this.palette,
+    this.align = true,
+    super.key,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+  final MoonReaderSettingsColors? palette;
+  final bool align;
+
+  @override
+  Widget build(BuildContext context) {
+    final backing = (palette ?? MoonReaderSettingsColors.of(context)).textBacking;
+    if (backing == null) return child;
+    final supported = DecoratedBox(
+      decoration: BoxDecoration(
+        color: backing,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+    return align
+        ? Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: supported,
+          )
+        : supported;
   }
 }
 

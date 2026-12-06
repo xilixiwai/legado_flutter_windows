@@ -85,54 +85,64 @@ class MoonRssSourceList extends StatelessWidget {
                 SliverPadding(
                   padding: EdgeInsets.symmetric(horizontal: inset),
                   sliver: DecoratedSliver(
-                    decoration: _surface(c),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 62),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 22,
-                              vertical: 15,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border(bottom: BorderSide(color: c.line)),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  AppIcons.subscriptions,
-                                  color: c.ink,
-                                  size: 24,
+                    decoration: BoxDecoration(
+                      color: c.textBacking,
+                      borderRadius: BorderRadius.circular(
+                        RssSourceListLayout.panelRadius,
+                      ),
+                    ),
+                    sliver: DecoratedSliver(
+                      decoration: _surface(c),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 62),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: 15,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: c.line),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    'RSS源列表',
-                                    style: TextStyle(
-                                      color: c.ink,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w600,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    AppIcons.subscriptions,
+                                    color: c.ink,
+                                    size: 24,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      'RSS源列表',
+                                      style: TextStyle(
+                                        color: c.ink,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        SliverList.builder(
-                          itemCount: sources.length,
-                          itemBuilder: (context, index) => _sourceRow(
-                            c,
-                            sources[index],
-                            compactRow,
-                            narrow,
-                            index == sources.length - 1,
+                          SliverList.builder(
+                            itemCount: sources.length,
+                            itemBuilder: (context, index) => _sourceRow(
+                              c,
+                              sources[index],
+                              compactRow,
+                              narrow,
+                              index == sources.length - 1,
+                            ),
                           ),
-                        ),
-                        if (sources.isEmpty && !loading && error == null)
-                          SliverToBoxAdapter(child: _empty(c)),
-                      ],
+                          if (sources.isEmpty && !loading && error == null)
+                            SliverToBoxAdapter(child: _empty(c)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -229,28 +239,30 @@ class MoonRssSourceList extends StatelessWidget {
   }
 
   Widget _heading(MoonRssColors c, bool stacked, bool narrow) {
-    final title = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'RSS订阅',
-          style: TextStyle(
-            color: c.ink,
-            fontSize: narrow ? 29 : 36,
-            height: 1.3,
-            fontWeight: FontWeight.w600,
+    final title = MoonSceneTextBacking(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'RSS订阅',
+            style: TextStyle(
+              color: c.ink,
+              fontSize: narrow ? 29 : 36,
+              height: 1.3,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '订阅你喜爱的内容源，及时获取最新文章',
-          style: TextStyle(
-            color: c.secondary,
-            fontSize: narrow ? 16 : 18,
-            height: 1.6,
+          const SizedBox(height: 8),
+          Text(
+            '订阅你喜爱的内容源，及时获取最新文章',
+            style: TextStyle(
+              color: c.secondary,
+              fontSize: narrow ? 16 : 18,
+              height: 1.6,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
     final actions = Wrap(
       spacing: 12,
@@ -442,19 +454,25 @@ class MoonRssSourceList extends StatelessWidget {
     required String label,
     required Widget leading,
     Widget? action,
-  }) => Container(
-    constraints: const BoxConstraints(minHeight: 72),
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-    decoration: _surface(c),
-    child: Row(
-      children: [
-        leading,
-        const SizedBox(width: 18),
-        Expanded(
-          child: Text(label, style: TextStyle(color: c.ink, fontSize: 17)),
-        ),
-        if (action != null) ...[const SizedBox(width: 12), action],
-      ],
+  }) => MoonSceneTextBacking(
+    palette: c.palette,
+    padding: EdgeInsets.zero,
+    radius: RssSourceListLayout.panelRadius,
+    align: false,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 72),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: _surface(c),
+      child: Row(
+        children: [
+          leading,
+          const SizedBox(width: 18),
+          Expanded(
+            child: Text(label, style: TextStyle(color: c.ink, fontSize: 17)),
+          ),
+          if (action != null) ...[const SizedBox(width: 12), action],
+        ],
+      ),
     ),
   );
 }
@@ -545,7 +563,13 @@ class _RssButton extends StatelessWidget {
             icon: Icon(icon, size: small ? 18 : 22),
             label: Text(label),
           );
-    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+    final backed = MoonSceneTextBacking(
+      padding: EdgeInsets.zero,
+      radius: dialog ? 14 : 23,
+      palette: c.palette,
+      child: button,
+    );
+    return tooltip == null ? backed : Tooltip(message: tooltip!, child: backed);
   }
 }
 
@@ -662,6 +686,9 @@ class _MoonRssAddDialogState extends State<MoonRssAddDialog> {
                           ],
                         );
                   InputDecoration decoration(String? hint) {
+                    final error = c.palette.lightScene
+                        ? const Color(0xFFA62543)
+                        : const Color(0xFFFFB9C4);
                     final border = OutlineInputBorder(
                       borderRadius: BorderRadius.circular(
                         RssSourceListLayout.fieldRadius,
@@ -671,6 +698,7 @@ class _MoonRssAddDialogState extends State<MoonRssAddDialog> {
                     return InputDecoration(
                       hintText: hint,
                       hintStyle: TextStyle(color: c.secondary),
+                      errorStyle: TextStyle(color: error),
                       filled: true,
                       fillColor: c.field,
                       hoverColor: c.fieldHover,
@@ -683,6 +711,12 @@ class _MoonRssAddDialogState extends State<MoonRssAddDialog> {
                       enabledBorder: border,
                       focusedBorder: border.copyWith(
                         borderSide: BorderSide(color: c.focus, width: 2),
+                      ),
+                      errorBorder: border.copyWith(
+                        borderSide: BorderSide(color: error),
+                      ),
+                      focusedErrorBorder: border.copyWith(
+                        borderSide: BorderSide(color: error, width: 2),
                       ),
                     );
                   }
@@ -890,20 +924,28 @@ class _MoonRssDialogFrameState extends State<MoonRssDialogFrame> {
                 );
               }
             });
-            return DecoratedBox(
-              key: _panel,
-              decoration: _surface(
-                c,
-                radius: RssSourceListLayout.dialogRadius,
-                notice: widget.notice,
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                borderRadius: BorderRadius.circular(
-                  RssSourceListLayout.dialogRadius,
+            return MoonSceneTextBacking(
+              palette: widget.notice
+                  ? const MoonReaderSettingsColors(lightScene: false)
+                  : c.palette,
+              padding: EdgeInsets.zero,
+              radius: RssSourceListLayout.dialogRadius,
+              align: false,
+              child: DecoratedBox(
+                key: _panel,
+                decoration: _surface(
+                  c,
+                  radius: RssSourceListLayout.dialogRadius,
+                  notice: widget.notice,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: widget.child,
+                child: Material(
+                  type: MaterialType.transparency,
+                  borderRadius: BorderRadius.circular(
+                    RssSourceListLayout.dialogRadius,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: widget.child,
+                ),
               ),
             );
           },

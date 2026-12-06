@@ -12,6 +12,7 @@ import 'package:legado_windows/ui/reader/read_page.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/app_icons.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -276,17 +277,31 @@ void main() {
     (const Size(960, 720), 1.25, false),
     (const Size(640, 800), 1.5, true),
   ]) {
-    testWidgets('bounded panel and image failure at ${size.width}/$scale', (
+    testWidgets('missing image stays saved but hidden at ${size.width}/$scale', (
       tester,
     ) async {
+      final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('legado-reader-missing-'),
+      ))!;
+      addTearDown(directory.delete);
+      final path = '${directory.path}/missing.png';
+      expect(File(path).existsSync(), isFalse);
+      await provider.addBackgroundImagePreset(path);
+      final preferences = await SharedPreferences.getInstance();
+      final before = preferences.getStringList('config_bg_image_presets');
+      expect(before, [path]);
       await mount(
         tester,
         size: size,
         scale: scale,
         bright: bright,
-        config: const ReadConfig(backgroundImagePath: 'missing.png'),
+        config: ReadConfig(backgroundImagePath: path),
       );
-      expect(find.byIcon(AppIcons.readerImageFailure), findsOneWidget);
+      expect(find.byKey(ValueKey('moon-reader-image-$path')), findsNothing);
+      expect(find.byIcon(LucideIcons.imageOff), findsNothing);
+      expect(find.text('图片加载失败'), findsNothing);
+      expect(provider.backgroundImagePresets, contains(path));
+      expect(preferences.getStringList('config_bg_image_presets'), before);
       final panel = tester.getRect(
         find.byKey(const ValueKey('moon-reader-settings-panel')),
       );
@@ -297,7 +312,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await capture(
         tester,
-        'theme-${size.width.round()}-${(scale * 100).round()}-top',
+        'theme-missing-${size.width.round()}-${(scale * 100).round()}-top',
       );
       await tester.ensureVisible(
         find.byKey(const ValueKey('backgroundImageOpacityInput')),
@@ -310,7 +325,59 @@ void main() {
       expect(tester.takeException(), isNull);
       await capture(
         tester,
-        'theme-${size.width.round()}-${(scale * 100).round()}-opacity',
+        'theme-missing-${size.width.round()}-${(scale * 100).round()}-opacity',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(saved!.backgroundImagePath, path);
+      expect(preferences.getStringList('config_bg_image_presets'), before);
+    });
+    testWidgets('corrupt image has one failure at ${size.width}/$scale', (
+      tester,
+    ) async {
+      final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('legado-reader-corrupt-'),
+      ))!;
+      final image = File('${directory.path}/corrupt.png');
+      await tester.runAsync(() => image.writeAsString('not a valid image'));
+      addTearDown(() async {
+        await image.delete();
+        await directory.delete();
+      });
+      expect(image.existsSync(), isTrue);
+      await mount(
+        tester,
+        size: size,
+        scale: scale,
+        bright: bright,
+        config: ReadConfig(backgroundImagePath: image.path),
+      );
+      expect(
+        find.byKey(ValueKey('moon-reader-image-${image.path}')),
+        findsOneWidget,
+      );
+      expect(find.byIcon(LucideIcons.imageOff), findsOneWidget);
+      expect(find.text('图片加载失败'), findsOneWidget);
+      final panel = tester.getRect(
+        find.byKey(const ValueKey('moon-reader-settings-panel')),
+      );
+      expect(panel.left, greaterThanOrEqualTo(16));
+      expect(panel.right, lessThanOrEqualTo(size.width - 16));
+      expect(panel.bottom, lessThan(size.height));
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(tester.takeException(), isNull);
+      await capture(
+        tester,
+        'theme-corrupt-${size.width.round()}-${(scale * 100).round()}-top',
+      );
+      final opacity = find.byKey(const ValueKey('backgroundImageOpacityInput'));
+      await tester.ensureVisible(opacity);
+      await tester.pumpAndSettle();
+      expect(opacity.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await capture(
+        tester,
+        'theme-corrupt-${size.width.round()}-${(scale * 100).round()}-opacity',
       );
     });
   }
@@ -391,6 +458,9 @@ void main() {
       isNull,
     );
     expect(find.text('分别设置'), findsOneWidget);
+    await tester.ensureVisible(spacingSource);
+    await tester.pumpAndSettle();
+    expect(spacingSource.hitTestable(), findsOneWidget);
     await tester.tap(spacingSource);
     await tester.pumpAndSettle();
     await tester.tap(find.text('使用原书段落样式').last);
@@ -399,18 +469,25 @@ void main() {
     expect(preview!.paragraphSpacingSource, ParagraphStyleSource.automatic);
     expect(preview!.indentSource, ParagraphStyleSource.user);
 
-    await tester.drag(
-      find.byKey(const ValueKey('reader-typography-control-line-height')),
-      const Offset(55, 0),
+    final lineHeight = find.byKey(
+      const ValueKey('reader-typography-control-line-height'),
     );
+    await Scrollable.ensureVisible(tester.element(lineHeight), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(lineHeight.hitTestable(), findsOneWidget);
+    await tester.drag(lineHeight, const Offset(55, 0));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(preview!.lineHeightSource, ParagraphStyleSource.user);
     expect(preview!.paragraphSpacingSource, ParagraphStyleSource.automatic);
 
-    await tester.tap(
-      find.byKey(const ValueKey('reader-typography-control-justify')),
+    final justify = find.byKey(
+      const ValueKey('reader-typography-control-justify'),
     );
+    await Scrollable.ensureVisible(tester.element(justify), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(justify.hitTestable(), findsOneWidget);
+    await tester.tap(justify);
     await tester.pumpAndSettle();
     expect(preview!.enableJustify, isFalse);
     await tester.ensureVisible(
@@ -424,6 +501,7 @@ void main() {
     await tester.pump();
     expect(saved!.lineHeightSource, ParagraphStyleSource.user);
     expect(saved!.paragraphSpacingSource, ParagraphStyleSource.automatic);
+    expect(saved!.indentSource, ParagraphStyleSource.user);
     expect(saved!.lineHeight, isNot(1.6));
     expect(saved!.enableJustify, isFalse);
   });

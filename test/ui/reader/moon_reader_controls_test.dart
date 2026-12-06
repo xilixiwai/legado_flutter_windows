@@ -674,8 +674,23 @@ void main() {
 
   testWidgets('目录始终使用月隐山海并保留当前章节选中状态', (tester) async {
     await pumpDrawer(tester);
-    expect(find.byType(MoonGlassPanel), findsWidgets);
     expect(find.byType(ReaderDrawer), findsOneWidget);
+    final panel = tester.getRect(
+      find.byKey(const ValueKey('moon-reader-drawer-panel')),
+    );
+    expect(panel.left, 0);
+    expect(panel.top, 0);
+    expect(panel.right, 264);
+    expect(panel.width, 264);
+    expect(panel.bottom, 720);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    final currentChapter = tester.widget<Material>(
+      find.byKey(const ValueKey('moon-chapter-1')),
+    );
+    expect(
+      currentChapter.color,
+      const MoonReaderDrawerColors(dark: false).selected,
+    );
     expect(tester.takeException(), isNull);
   });
 }

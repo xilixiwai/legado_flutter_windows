@@ -13,6 +13,7 @@ import 'package:legado_windows/ui/settings/app_background_settings.dart';
 import 'package:legado_windows/ui/theme/app_background.dart';
 import 'package:legado_windows/ui/theme/app_background_config.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
+import 'package:legado_windows/ui/theme/moon_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -308,7 +309,16 @@ void main() {
           key: render,
           child: MaterialApp(
             theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
-            builder: (_, child) => AppThemeBackdrop(child: child!),
+            builder: (context, child) {
+              final appearance = context.watch<ReadConfigProvider>();
+              return MoonSceneScope(
+                needsTextBacking:
+                    appearance.appBackground.userImagePath != null ||
+                    appearance.appBackground.dim < 0,
+                panelOpacity: appearance.uiAppearance.panelOpacity,
+                child: AppThemeBackdrop(child: child!),
+              );
+            },
             home: const AppBackgroundSettingsPage(),
           ),
         ),
@@ -403,9 +413,17 @@ void main() {
       final background = pixel(
         tester.getRect(text).centerLeft - const Offset(2, 0),
       );
+      final foregroundLuminance = foreground.computeLuminance();
+      final backgroundLuminance = background.computeLuminance();
       expect(
-        (foreground.computeLuminance() + .05) /
-            (background.computeLuminance() + .05),
+        ((foregroundLuminance > backgroundLuminance
+                    ? foregroundLuminance
+                    : backgroundLuminance) +
+                .05) /
+            ((foregroundLuminance < backgroundLuminance
+                    ? foregroundLuminance
+                    : backgroundLuminance) +
+                .05),
         greaterThanOrEqualTo(4.5),
         reason: label,
       );

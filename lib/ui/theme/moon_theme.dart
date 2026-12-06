@@ -405,6 +405,8 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   Color get surface =>
       material(darkInk ? const Color(0x4D93B2E0) : const Color(0x425B7CB1));
   Color get glass => surface;
+  Color get copyTextBacking =>
+      dark ? const Color(0xFF142641) : const Color(0xFFF8FAFF);
   Color get glassSelected => material(MoonReaderSettingsColors.selected);
   Color get glassField => material(const Color(0x472C4C7B));
   Color searchInk(BuildContext context) =>
@@ -420,7 +422,8 @@ class MoonThemeTokens extends ThemeExtension<MoonThemeTokens> {
   Color get textScrim => surface;
   Color shellGlass(BuildContext context) =>
       MoonSceneScope.needsTextBackingOf(context) ? textScrim : glass;
-  Color searchGlass(BuildContext context) => field;
+  Color searchGlass(BuildContext context) =>
+      MoonSceneScope.needsTextBackingOf(context) ? copyTextBacking : field;
   Color get panel => surface;
   Color get statsPanelTop => material(const Color(0x425B7CB1));
   Color get statsPanelBottom => material(const Color(0x245775A6));
@@ -720,12 +723,14 @@ class MoonCopyScrim extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.enabled = true,
     this.fadeToScene = true,
+    this.solidBacking,
     super.key,
   });
   final Widget child;
   final EdgeInsetsGeometry padding;
   final bool enabled;
   final bool fadeToScene;
+  final Color? solidBacking;
 
   @override
   Widget build(BuildContext context) {
@@ -747,17 +752,14 @@ class MoonCopyScrim extends StatelessWidget {
         ),
       );
     }
+    final backing = solidBacking ?? c.textScrim;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(MoonThemeTokens.panelRadius),
-        color: fadeToScene ? null : c.textScrim,
+        color: fadeToScene ? null : backing,
         gradient: fadeToScene
             ? LinearGradient(
-                colors: [
-                  c.textScrim,
-                  c.textScrim,
-                  c.textScrim.withValues(alpha: 0),
-                ],
+                colors: [backing, backing, backing.withValues(alpha: 0)],
                 stops: const [0, .62, 1],
               )
             : null,

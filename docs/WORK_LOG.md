@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## 本批交付记录｜T1 窄窗口、可读性与测试同步（2026-12-06，1.1.14+274）
+
+- **目标与验收**：/root；基线 `integrate/moon-unified`／`a60370d70aa4a313fba4fbaade32c331f78029fe`。修复书源管理空态在生产最小窗口 `800×600 DIP` 下的 82px 底部溢出；书架分组 Chip 与阅读目录选中行次级文字保留 `>=4.5` 对比度门槛；同步指定测试宿主和行为断言。不得放宽尺寸／对比度门槛、不得提交或推送。
+- **实际完成／未完成**：空态仅在可用高度不足时垂直滚动，内容足够时保持居中；导入／清除筛选操作随空态内容可达。诊断复现精确定位 `MoonBookSourceManagerPage._buildEmptyState` 的内层 `Column`：面板仅 39px 高、内容高 121px，底部溢出 82px。Chip 配置局部颜色与选中表面，不改全局菜单 `canvasColor`。目录辅助文字调整为 `#1E3A5B`，与选中／pill 半透明表面配对。亮色自定义背景下的书架标题、搜索、卡片及深色导航选中态使用局部明暗文字底托，避免共享场景下对比度不足。测试同步标题栏透明宿主与 hidden 预期、段落来源合并 key／来源语义／800×600 DIP @ DPR 1.5、背景设置 `MoonSceneScope` 与对称对比度、设置页实际“应用背景”按钮、贴边阅读目录面板 key 和几何断言。
+- **修改范围**：生产文件 `lib/ui/source/book_source_manager_moon.dart`、`lib/ui/bookshelf/bookshelf_page.dart`、`lib/ui/bookshelf/moon_book_card.dart`、`lib/ui/theme/app_theme.dart`、`lib/ui/theme/moon_theme.dart`、`lib/ui/theme/moon_chrome.dart`；同步 `test/ui/theme/moon_window_chrome_test.dart`、`test/reader/paragraph_source_settings_test.dart`、`test/ui/theme/app_background_test.dart`、`test/ui/theme/moon_shelf_integration_test.dart`、`test/ui/reader/moon_reader_controls_test.dart`。`test/ui/main_page_navigation_test.dart` 与 `test/ui/main_page_perf_test.dart` 的 800×600 零溢出断言原样保留。按代码交付规则同步 `pubspec.yaml`、`lib/config/app_version.dart`、`CHANGELOG.md` 至 `1.1.14+274`；本日志记录本批证据和状态。
+- **证据与验证**：`dart analyze --fatal-infos lib` 退出 0，`No issues found!`。最终命令 `flutter test --no-pub test/config/app_version_test.dart test/ui/main_page_navigation_test.dart test/ui/main_page_perf_test.dart test/ui/theme/moon_window_chrome_test.dart test/reader/paragraph_source_settings_test.dart test/ui/theme/app_background_test.dart test/ui/theme/moon_shelf_integration_test.dart test/ui/reader/moon_reader_controls_test.dart` 退出 0，50 项通过，包含两个 `800×600` 主页面零溢出断言及全部七份目标测试；其余 12 个相关 Dart 文件格式检查无差异，`moon_theme.dart` 与 `moon_chrome.dart` 保留原有格式以避免格式器改写未涉及行；`git diff --check` 通过。证据对应当前工作区源码 `1.1.14+274`，属于静态分析／自动测试，不代表 Windows 实窗或用户目检。
+- **未验证与风险**：Windows 实窗下 `800×600` 操作可达性、实际 DPI、浅／深色文字观感及用户最终目检为 `UNVERIFIED`／`PENDING_USER`。`build/flutter_full_test.log` 未触碰；未改其他无关模块或既有未跟踪资产。
+- **当前状态与负责人**：源码、目标自动测试、严格静态分析 `PASS`；T1 整体 `PENDING_USER`；负责人 `/root`。工作区仍含开工前已有未跟踪资产，均保留。
+- **下一步或停止条件**：用户本机重跑七份目标测试、执行 `dart analyze --fatal-infos lib` 并实窗目检；全部确认通过后再由用户另行决定提交。本轮不运行全量测试、不构建 Windows Release、不执行 `git add`／`git commit`／`git push`。
+- **规范版本与来源**：实际读取 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3` 候选修订版（2026-11-30）；项目依据为本仓库 `AGENTS.md`、`docs/DEVELOPMENT_LOOP.md`、`docs/VERSIONING.md` 与本日志。
+
 本文件用于**多个 AI 模型之间交接开发状态**。`CHANGELOG.md` 记录面向用户的已发布变更，本文件记录**过程信息**：当前基线、正在进行的工作、已做的技术决策及其理由、以及明确不要动的地方。
 
 ## 给接手模型的使用说明

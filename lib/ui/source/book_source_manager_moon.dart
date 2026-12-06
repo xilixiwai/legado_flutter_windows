@@ -511,36 +511,43 @@ class MoonBookSourceManagerPage extends StatelessWidget {
     BookSourceProvider provider,
   ) {
     final hasSources = provider.allSources.isNotEmpty;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              hasSources ? AppIcons.search : AppIcons.sources,
-              size: 34,
-              color: colors.secondary,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              hasSources ? '没有找到符合条件的书源' : '暂无书源',
-              style: TextStyle(
-                color: colors.secondary,
-                fontSize: layout.narrow ? 15 : 17,
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    hasSources ? AppIcons.search : AppIcons.sources,
+                    size: 34,
+                    color: colors.secondary,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    hasSources ? '没有找到符合条件的书源' : '暂无书源',
+                    style: TextStyle(
+                      color: colors.secondary,
+                      fontSize: layout.narrow ? 15 : 17,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _actionButton(
+                    colors,
+                    label: hasSources ? '清除筛选' : '导入书源',
+                    icon: hasSources ? AppIcons.close : AppIcons.fileImport,
+                    primary: true,
+                    onPressed: hasSources
+                        ? onClearFilters
+                        : () => onMenuAction('import'),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            _actionButton(
-              colors,
-              label: hasSources ? '清除筛选' : '导入书源',
-              icon: hasSources ? AppIcons.close : AppIcons.fileImport,
-              primary: true,
-              onPressed: hasSources
-                  ? onClearFilters
-                  : () => onMenuAction('import'),
-            ),
-          ],
+          ),
         ),
       ),
     );

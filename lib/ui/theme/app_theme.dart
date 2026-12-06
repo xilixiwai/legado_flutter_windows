@@ -28,7 +28,7 @@ class MoonReaderDrawerColors {
   static const double blurSigma = MoonReaderToolbarColors.blurSigma;
   Color get ink => darkInk ? const Color(0xFF19365D) : const Color(0xFFF8FAFF);
   Color get muted =>
-      darkInk ? const Color(0xFF29496F) : const Color(0xFFF2F6FF);
+      darkInk ? const Color(0xFF1E3A5B) : const Color(0xFFF2F6FF);
   Color get edge => _tone(0xA1DCE8FF, 0x7CAFC8EC);
   Color get line => const Color(0x38D4E3FC);
   Color get selected => const Color(0x623C609B);

@@ -212,6 +212,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
                           child: MoonCopyScrim(
                             key: const ValueKey('moon-hero-copy'),
                             enabled: copyBacking,
+                            solidBacking: c.copyTextBacking,
                             padding: const EdgeInsets.all(14),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -270,6 +271,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
                             key: const ValueKey('moon-shelf-heading'),
                             enabled: copyBacking,
                             fadeToScene: false,
+                            solidBacking: c.copyTextBacking,
                             padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
                             child: Row(
                               children: [
@@ -421,6 +423,11 @@ class _BookshelfPageState extends State<BookshelfPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final layout = AppTheme.layoutOf(context);
+    final lightScene = MoonSceneScope.needsTextBackingOf(context);
+    final groupInk = lightScene ? const Color(0xFF19365D) : Colors.white;
+    final selectedGroupSurface = lightScene
+        ? const Color(0xFFE7EEF9)
+        : const Color(0xFF29466E);
     return Container(
       height: 48,
       decoration: BoxDecoration(
@@ -437,22 +444,36 @@ class _BookshelfPageState extends State<BookshelfPage> {
         itemBuilder: (context, index) {
           final group = groups[index];
           final isSelected = selectedId == group.groupId;
-          return ChoiceChip(
-            label: Text(group.groupName, style: const TextStyle(fontSize: 13)),
-            selected: isSelected,
-            onSelected: (selected) {
-              if (!isSelected) {
-                provider.selectGroup(group.groupId);
-              }
-            },
-            avatar: Icon(_getGroupIcon(group), size: 16),
-            visualDensity: VisualDensity.compact,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-            backgroundColor: null,
-            selectedColor: null,
-            side: null,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(layout.controlRadius),
+          return Theme(
+            // Group selection gets a local, opaque surface so it stays legible
+            // over the shared scene without changing menu canvas colors.
+            data: theme.copyWith(
+              chipTheme: theme.chipTheme.copyWith(
+                labelStyle: TextStyle(color: groupInk),
+                selectedColor: selectedGroupSurface,
+                checkmarkColor: groupInk,
+              ),
+            ),
+            child: ChoiceChip(
+              label: Text(
+                group.groupName,
+                style: TextStyle(fontSize: 13, color: groupInk),
+              ),
+              selected: isSelected,
+              selectedColor: selectedGroupSurface,
+              onSelected: (selected) {
+                if (!isSelected) {
+                  provider.selectGroup(group.groupId);
+                }
+              },
+              avatar: Icon(_getGroupIcon(group), size: 16, color: groupInk),
+              visualDensity: VisualDensity.compact,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+              backgroundColor: null,
+              side: null,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(layout.controlRadius),
+              ),
             ),
           );
         },

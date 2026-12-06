@@ -155,7 +155,13 @@ void main() {
           valueListenable: showReader,
           builder: (_, reader, _) => MoonReaderWindowBinding(
             style: reader ? (ink: Colors.black, rawScene: true) : null,
-            child: TextField(key: pageKey),
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Material(
+                color: Colors.transparent,
+                child: TextField(key: pageKey),
+              ),
+            ),
           ),
         ),
       ),
@@ -358,7 +364,7 @@ void main() {
         if (calls.any(
           (c) =>
               c.method == 'setTitleBarStyle' &&
-              c.arguments['titleBarStyle'] == 'normal',
+              c.arguments['titleBarStyle'] == 'hidden',
         )) {
           break;
         }
@@ -368,7 +374,7 @@ void main() {
             .where((c) => c.method == 'setTitleBarStyle')
             .last
             .arguments['titleBarStyle'],
-        'normal',
+        'hidden',
         reason: calls
             .map((call) => '${call.method}:${call.arguments}')
             .join(', '),
@@ -478,7 +484,7 @@ void main() {
       calls
           .where((c) => c.method == 'setTitleBarStyle')
           .map((c) => c.arguments['titleBarStyle']),
-      ['normal'],
+      ['hidden'],
     );
     // A title-style write can itself generate metrics. It must not write again.
     tester.view.physicalSize = const Size(800, 721);

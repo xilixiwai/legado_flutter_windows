@@ -31,13 +31,14 @@ void main() {
       await tester.tap(find.text('排版'));
       await tester.pumpAndSettle();
       expect(preview, isNull);
-      final source = find.byKey(const ValueKey('paragraph-source-行距'));
+      final source = find.byKey(const ValueKey('paragraph-source-spacing'));
       await tester.ensureVisible(source);
       await tester.tap(source);
       await tester.pumpAndSettle();
       await tester.tap(find.text('使用原书段落样式').last);
       await tester.pumpAndSettle();
       expect(preview!.lineHeightSource, ParagraphStyleSource.automatic);
+      expect(preview!.paragraphSpacingSource, ParagraphStyleSource.automatic);
       expect(preview!.indentSource, ParagraphStyleSource.legacyUnknown);
       final slider = find.byWidgetPredicate(
         (w) => w is Slider && w.min == 1 && w.max == 3,
@@ -45,28 +46,18 @@ void main() {
       await tester.ensureVisible(slider);
       await tester.pumpAndSettle();
       final bounds = tester.getRect(slider);
-      // Tap the current default-valued thumb; the value need not change.
-      await tester.tapAt(
+      // Drag the line-height slider; paragraph spacing keeps its source choice.
+      await tester.dragFrom(
         Offset(bounds.left + 24 + (bounds.width - 48) * .4, bounds.center.dy),
+        const Offset(24, 0),
       );
       await tester.pumpAndSettle();
       expect(preview!.lineHeightSource, ParagraphStyleSource.user);
-      // Explicitly selecting user settings with the numeric value unchanged
-      // must still establish provenance, even at the historical default.
-      await tester.ensureVisible(source);
-      await tester.tap(source);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('使用用户阅读设置').last);
-      await tester.pumpAndSettle();
-      expect(preview!.lineHeight, const ReadConfig().lineHeight);
-      expect(preview!.lineHeightSource, ParagraphStyleSource.user);
-      expect(
-        preview!.paragraphSpacingSource,
-        ParagraphStyleSource.legacyUnknown,
-      );
+      expect(preview!.paragraphSpacingSource, ParagraphStyleSource.automatic);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(saved!.lineHeightSource, ParagraphStyleSource.user);
+      expect(saved!.paragraphSpacingSource, ParagraphStyleSource.automatic);
       expect(saved!.indentSource, ParagraphStyleSource.legacyUnknown);
       expect(tester.takeException(), isNull);
     },
@@ -77,7 +68,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final provider = ReadConfigProvider();
       addTearDown(provider.dispose);
-      tester.view.physicalSize = const Size(360, 900);
+      tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.5;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);

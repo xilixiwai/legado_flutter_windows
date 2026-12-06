@@ -229,9 +229,13 @@ class _MoonNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = MoonThemeTokens.of(context);
+    final needsTextBacking = MoonSceneScope.needsTextBackingOf(context);
     final idleInk = MoonSceneScope.needsTextBackingOf(context)
         ? const Color(0xFF19365D)
         : c.ink;
+    final selectedSurface = c.dark && needsTextBacking
+        ? const Color(0xFF142641)
+        : c.navigationGlass(context);
     final item = Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: DecoratedBox(
@@ -244,9 +248,9 @@ class _MoonNavItem extends StatelessWidget {
                   colors: [
                     Color.alphaBlend(
                       Colors.white.withValues(alpha: c.dark ? .10 : .03),
-                      c.navigationGlass(context),
+                      selectedSurface,
                     ),
-                    c.navigationGlass(context),
+                    selectedSurface,
                   ],
                 )
               : null,

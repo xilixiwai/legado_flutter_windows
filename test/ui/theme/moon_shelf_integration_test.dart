@@ -33,6 +33,7 @@ import 'package:legado_windows/ui/reader/read_page.dart';
 import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/ui/reader/reading_stats_page.dart';
 import 'package:legado_windows/ui/settings/app_background_settings.dart';
+import 'package:legado_windows/ui/settings/settings_page.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -145,6 +146,13 @@ void main() {
     (widget) =>
         widget is TextField && widget.decoration?.hintText == '搜索书名或作者…',
   );
+
+  Finder appBackgroundButton() {
+    final action = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == '应用背景',
+    );
+    return find.descendant(of: action, matching: find.byType(OutlinedButton));
+  }
 
   Future<void> mount(WidgetTester tester, {bool reader = false}) async {
     tester.view.devicePixelRatio = 1;
@@ -670,7 +678,10 @@ void main() {
       final saved = preferences.getString('app_background_preferences_v1');
       await tester.tap(find.text('设置').first);
       await settle(tester);
-      await tester.tap(find.text('应用背景').first);
+      final backgroundButton = appBackgroundButton();
+      await tester.ensureVisible(backgroundButton);
+      await settle(tester);
+      await tester.tap(backgroundButton);
       await settle(tester);
       tester.platformDispatcher.textScaleFactorTestValue = 1.25;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -780,7 +791,10 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.tap(find.byTooltip('设置').first);
       await settle(tester);
-      await tester.tap(find.text('应用背景').first);
+      final backgroundButton = appBackgroundButton();
+      await tester.ensureVisible(backgroundButton);
+      await settle(tester);
+      await tester.tap(backgroundButton);
       await save('settings-contain-long-125');
       debugDisableShadows = true;
     });
@@ -1235,14 +1249,17 @@ void main() {
 
     await tester.tap(find.text('设置').first);
     await settle(tester);
-    await tester.tap(find.text('应用背景').first);
+    final backgroundButton = appBackgroundButton();
+    await tester.ensureVisible(backgroundButton);
+    await settle(tester);
+    await tester.tap(backgroundButton);
     await settle(tester);
     expect(find.byType(AppBackgroundSettingsPage), findsOneWidget);
     expect(find.byTooltip('关闭窗口'), findsOneWidget);
     await tester.tap(find.byTooltip('返回'));
     await settle(tester);
-    await tester.tap(find.byTooltip('返回'));
-    await settle(tester);
+    expect(find.byType(AppBackgroundSettingsPage), findsNothing);
+    expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.byType(MoonFrame), findsOneWidget);
     await tester.tap(find.text('统计').first);
     await settle(tester);

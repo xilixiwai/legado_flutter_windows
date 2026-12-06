@@ -171,7 +171,7 @@ class _MoonBookCardState extends State<MoonBookCard> {
                       // Stronger local backing is only needed for arbitrary or
                       // brightened scenes; default mountain details stay visible.
                       color: MoonSceneScope.needsTextBackingOf(context)
-                          ? c.textScrim
+                          ? c.copyTextBacking
                           : Colors.transparent,
                       borderRadius: const BorderRadius.vertical(
                         bottom: Radius.circular(14),

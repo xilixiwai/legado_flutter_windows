@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:charset/charset.dart';
 import '../../config/app_constants.dart';
@@ -741,56 +742,15 @@ class TxtParser extends BookFileParser {
     var offsets = <ChapterOffset>[];
     var filePosition = 0;
     var lineStartByte = 0;
-    var remainderBytes = <int>[];
+    // 保留块切片而不反复复制未完成行；只在 LF / EOF 处组装并解码一次。
+    final lineBytes = BytesBuilder(copy: false);
     String? currentVolumeUrl;
     var hasLeadingText = false;
 
-    while (filePosition < fileSize) {
-      final readSize = min(65536, fileSize - filePosition);
-      final buffer = await raf.read(readSize);
-      filePosition += readSize;
-
-      final combined = remainderBytes.isEmpty
-          ? buffer
-          : [...remainderBytes, ...buffer];
-      remainderBytes = [];
-
-      var lineDataStart = 0;
-      for (var i = 0; i < combined.length; i++) {
-        if (combined[i] == 0x0A) {
-          final lineBytes = i > lineDataStart
-              ? combined.sublist(lineDataStart, i)
-              : <int>[];
-          final lineAbsoluteStart = lineStartByte;
-          lineStartByte += lineBytes.length + 1;
-          lineDataStart = i + 1;
-
-          if (lineBytes.isNotEmpty) {
-            final line = encoding.decode(lineBytes);
-            hasLeadingText = _consumeScannedLine(
-              line: line,
-              lineStartByte: lineAbsoluteStart,
-              filePath: filePath,
-              fileSize: fileSize,
-              extraPatterns: extraPatterns,
-              offsets: offsets,
-              currentVolumeUrlRef: (url) => currentVolumeUrl = url,
-              currentVolumeUrl: currentVolumeUrl,
-              hasLeadingText: hasLeadingText,
-            );
-          }
-        }
-      }
-
-      if (lineDataStart < combined.length) {
-        remainderBytes = combined.sublist(lineDataStart);
-      }
-    }
-
-    if (remainderBytes.isNotEmpty) {
-      final line = encoding.decode(remainderBytes);
+    void consumeLine() {
+      if (lineBytes.isEmpty) return;
       hasLeadingText = _consumeScannedLine(
-        line: line,
+        line: encoding.decode(lineBytes.takeBytes()),
         lineStartByte: lineStartByte,
         filePath: filePath,
         fileSize: fileSize,
@@ -801,6 +761,32 @@ class TxtParser extends BookFileParser {
         hasLeadingText: hasLeadingText,
       );
     }
+
+    while (filePosition < fileSize) {
+      final readSize = min(65536, fileSize - filePosition);
+      final buffer = await raf.read(readSize);
+      if (buffer.isEmpty) break;
+      final bufferStart = filePosition;
+      filePosition += buffer.length;
+
+      var lineDataStart = 0;
+      for (var i = 0; i < buffer.length; i++) {
+        if (buffer[i] != 0x0A) continue;
+        if (i > lineDataStart) {
+          lineBytes.add(Uint8List.sublistView(buffer, lineDataStart, i));
+        }
+        consumeLine();
+        // CR 仍属于原始行内容，即使 CR / LF 分处两个块也不提前丢弃。
+        lineStartByte = bufferStart + i + 1;
+        lineDataStart = i + 1;
+      }
+
+      if (lineDataStart < buffer.length) {
+        lineBytes.add(Uint8List.sublistView(buffer, lineDataStart));
+      }
+    }
+
+    consumeLine();
 
     return offsets;
   }
@@ -821,46 +807,21 @@ class TxtParser extends BookFileParser {
     var offsets = <ChapterOffset>[];
     var filePosition = 0;
     var lineStartByte = 0;
-    var remainderBytes = <int>[];
+    final lineBytes = BytesBuilder(copy: false);
+    // 短读可能留下半个码元。它不进入扫描／行缓冲，直到与下一块配对。
+    int? pendingByte;
     String? currentVolumeUrl;
     var hasLeadingText = false;
     final littleEndian = encoding == TextEncodingType.utf16le;
 
-    while (filePosition < fileSize) {
-      final readSize = min(65536, fileSize - filePosition);
-      final buffer = await raf.read(readSize);
-      if (buffer.isEmpty) break;
-      filePosition += buffer.length;
+    bool isNewline(int first, int second) => littleEndian
+        ? first == 0x0A && second == 0
+        : first == 0 && second == 0x0A;
 
-      final combined = remainderBytes.isEmpty
-          ? buffer
-          : [...remainderBytes, ...buffer];
-      var lineDataStart = 0;
-      for (var i = 0; i + 1 < combined.length; i += 2) {
-        final isNewline = littleEndian
-            ? combined[i] == 0x0A && combined[i + 1] == 0
-            : combined[i] == 0 && combined[i + 1] == 0x0A;
-        if (!isNewline) continue;
-        hasLeadingText = _consumeScannedLine(
-          line: encoding.decode(combined.sublist(lineDataStart, i)),
-          lineStartByte: lineStartByte,
-          filePath: filePath,
-          fileSize: fileSize,
-          extraPatterns: extraPatterns,
-          offsets: offsets,
-          currentVolumeUrlRef: (url) => currentVolumeUrl = url,
-          currentVolumeUrl: currentVolumeUrl,
-          hasLeadingText: hasLeadingText,
-        );
-        lineStartByte += i + 2 - lineDataStart;
-        lineDataStart = i + 2;
-      }
-      remainderBytes = combined.sublist(lineDataStart);
-    }
-
-    if (remainderBytes.isNotEmpty) {
+    void consumeLine() {
+      if (lineBytes.isEmpty) return;
       hasLeadingText = _consumeScannedLine(
-        line: encoding.decode(remainderBytes),
+        line: encoding.decode(lineBytes.takeBytes()),
         lineStartByte: lineStartByte,
         filePath: filePath,
         fileSize: fileSize,
@@ -871,6 +832,45 @@ class TxtParser extends BookFileParser {
         hasLeadingText: hasLeadingText,
       );
     }
+
+    while (filePosition < fileSize) {
+      final readSize = min(65536, fileSize - filePosition);
+      final buffer = await raf.read(readSize);
+      if (buffer.isEmpty) break;
+      final bufferStart = filePosition;
+      filePosition += buffer.length;
+
+      var i = 0;
+      if (pendingByte != null) {
+        if (isNewline(pendingByte, buffer[0])) {
+          consumeLine();
+          lineStartByte = bufferStart + 1;
+        } else {
+          lineBytes.add(Uint8List.fromList([pendingByte, buffer[0]]));
+        }
+        pendingByte = null;
+        i = 1;
+      }
+
+      var lineDataStart = i;
+      for (; i + 1 < buffer.length; i += 2) {
+        if (!isNewline(buffer[i], buffer[i + 1])) continue;
+        if (i > lineDataStart) {
+          lineBytes.add(Uint8List.sublistView(buffer, lineDataStart, i));
+        }
+        consumeLine();
+        lineStartByte = bufferStart + i + 2;
+        lineDataStart = i + 2;
+      }
+      if (i > lineDataStart) {
+        lineBytes.add(Uint8List.sublistView(buffer, lineDataStart, i));
+      }
+      if (i < buffer.length) pendingByte = buffer[i];
+    }
+
+    // 保持旧解码器忽略奇数尾字节的语义，目录 endByte 仍由原始文件长度决定。
+    if (pendingByte != null) lineBytes.add(Uint8List.fromList([pendingByte]));
+    consumeLine();
 
     return offsets;
   }

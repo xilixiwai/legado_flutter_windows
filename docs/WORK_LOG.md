@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## TXT 超长行增量扫描（2026-12-07，无版本变更）
+
+- **目标与验收**：两条扫描路径消除重复拼接／重扫 `PASS`；64组普通／超长行、64KiB CRLF、UTF-8／GBK跨字符、UTF-16双端序／BOM／奇数短读／EOF及巨章拆分，目录全部字段、原始范围、完整解码正文修前修后一致 `PASS`；固定与随机短读对照 `PASS`。lib、新增测试严格分析与diff检查 `PASS`；含全部既有相关测试的严格分析 `BLOCKED`（未修改的旧测试2条info，见下）。
+- **实际完成／未完成**：用 `BytesBuilder(copy:false)` 保存块切片，只扫描新块，在LF／EOF组装一次。CR保留在行内；UTF-16以pendingByte配对跨块码元，按端序识别LF，EOF奇数尾字节仍交给原解码器；坐标按实际读取字节推进。完整行解码、输出类型、近距合并、巨章／兜底拆分不改。扫描及拼装总量O(N)，内存仍按当前未完成行增长，不缓存全文。旧字节路径按请求长度推进改为实际返回长度，新增短读验证不要求复现旧路径漏读，而是对照旧正常64KiB读取结果。
+- **修改范围**：生产仅 `lib/model/local_book/txt_parser.dart` 两个方法及 `dart:typed_data` 导入；新增 `test/local_book/txt_line_scan_test.dart`（64例）与 `txt_line_scan_benchmark_test.dart`（2例，默认跳过、环境变量显式启用）；另仅更新本条日志。基线 `master / 84beff1`，开工受跟踪文件／暂存区干净，恢复依据为HEAD及任务目录修前副本。既存未跟踪资产不读写，无暂存／提交／推送，无版本、依赖、EPUB、阅读页、真实数据或运行产物改动。
+- **证据与验证**：证据根 `build/task-tmp/txt-line-scan-20261207/`。`before-correctness-result.json`：旧实现64例通过；`before-benchmark-result.json`：分编码2例通过；`after-result.json`：新实现64例含随机短读＋2基准全部通过（退出0，11.043秒）；`related-tests-result.json`：既有11份TXT测试235项通过（退出0，35.145秒）。命令均为 `flutter test --no-pub --reporter expanded --concurrency=1` 的SDK直接等价调用，具体文件清单在result.json。`comparison.json`确认修前／后JSON共64组、12,809,070字节逐字节相等，SHA256=`48390d003e679d98248a779285e589138953c51589f5e7c118de999cb2751481`（parentId仅归一化临时文件路径，卷偏移保留）。三次采样中位数：256／512／1024／2048／4096KiB，UTF8修前37.017／85.235／244.873／870.085／3205.298ms，修后23.241／43.873／83.869／161.818／328.829ms；UTF16LE修前37.749／85.881／253.919／814.844／2556.104ms，修后13.997／26.497／54.914／103.747／204.689ms。4MiB分别提速9.75／12.49倍；新路径翻倍约1.9–2.1倍，旧路径大档约3.1–3.7倍。负载为卷标题＋无换行ASCII正文，排除夹具写入／生成，避免后续巨章拆分，计时包含IO、解码及既有识别。`analyze-lib-permitted-result.json`：`dart analyze --fatal-infos lib`退出0；`analyze-new-tests-result.json`：新增两份严格分析退出0；`analyze-tests-permitted-result.json`：新增＋既有13份严格分析退出1，仅 `chapter_detection_boundary_test.dart:104:29/39` 两条原有 `unnecessary_string_escapes`。格式化完成，生产diff外部区域及最终Git检查见 `delivery-verification.json`。
+- **未验证与风险**：相关测试整体严格分析未全绿；不为消除旧测试提示修改额外路径。未跑全仓测试、Windows构建或真实书籍／实窗验收，合成边界与吞吐证据不代替本机业务验收。首轮合并基准因同一个test累计超过框架默认30秒超时（持续有输出），拆成每编码独立test后通过；无连续30秒静默中断，未放宽watchdog。首次分析器受沙盒子进程权限阻断，临时wrapper又遇到终端编码异常；修正wrapper输出编码并按权限流程执行后取得上述真实结果，不计为源码失败。未对未读取资产承诺逐字节哈希保护。
+- **当前状态与负责人**：实现、新增／既有定向动态验证及lib／新增严格分析 `PASS`；旧测试2条info使完整相关严格分析未通过，整体 `PENDING_USER`，owner=`/root`。所有修改保留为未提交源码差异；用户本机验收及是否发版未作决定。
+- **下一步或停止条件**：停止本轮扩展。用户可运行 `flutter test --no-pub --reporter expanded --concurrency=1 test/local_book/txt_line_scan_test.dart`；基准先设 `$env:TXT_SCAN_BENCHMARK='1'` 后运行对应benchmark文件，完成后移除该环境变量。旧info不自动扩成清理任务，无待补跑的静默超时命令。任务临时目录只存本轮合成证据／隔离TEMP／工具配置，保留至用户验收后按确切路径处理，不清理既存资产。初估25–40分钟；语义／基线、实施／基准、回归／交付三个检查点均已报告。
+- **规范版本与来源**：实际加载 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3` 候选修订版（2026-11-30），与入口一致；依据AGENTS及DEVELOPMENT_LOOP，本轮用户要求不递增版本、不执行Git写操作优先。
+
 ## 本批交付记录｜278提交、Gitee同步与日常Release（2026-12-07，收尾文档无版本号）
 
 - **目标与验收**：按用户本轮明确授权，依次完成当前278批次本地提交、常规推送Gitee `origin/master`、编译BAT指向的日常Windows Release；提交／推送／构建与产物核验分别登记结果，真实窗口与功能验收单独记录，不冒充已完成。

@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## 规则切分器确定性属性测试（2026-12-07，无版本变更）
+
+- **目标与验收**：既有语法范围的保护区域、独立构造段／首个外层连接符精确匹配及无损重建`PASS`；畸形／截断输入安全返回或既有FormatException、reset／trim成功及拒绝结果与新实例一致、隔离worker有界终止`PASS`；lib及新增测试严格分析、13份相关测试、diff检查`PASS`。请求中的通用顶层转义／独立花括号保护与既有语义冲突，完整不变量`BLOCKED`；私有游标逐步单调性`UNVERIFIED`（实现会有意回退扫描位置，不增加生产测试钩子）。测试批次低于2秒`PASS`，包括Flutter启动／编译的独立命令低于2秒`BLOCKED`，实测3.743秒。
+- **实际完成／未完成**：新增固定种子`0x5eed108`、240轮共5,616个样本；生成时独立保存parts／joins，不复制生产游标算法，按首个外层连接符形成预期（其他逻辑符保留在段内）。覆盖两种code模式、单／多连接符、空串／空段／连续连接符、单／双引号、连续反斜杠、code分组内转义引号／闭括号、混合嵌套及32／256／1024层、任意token与24组合法式的所有截断前缀；花括号在实际split屏障内部及innerRule插值路径验证。所有生产调用在同一个可kill的worker中执行，父isolate持2秒期限、超时定位最后样本；失败打印种子／序号／原串／同失败类别贪心缩减反例，不宣称全局最小。测试发现真实RangeError：`[&&\`（`(&&\`同形），两模式平衡扫描末尾转义使pos越过length；生产只将两处`pos == length`改为`>=`，保持既有FormatException降级，不扩展语法。
+- **修改范围**：仅新增`test/analyzer/rule_analyzer_property_test.dart`、生产`lib/analyzer/rule_analyzer.dart`两处结束边界及说明、本日志。基线`master / 32d80b2a56e456e6a70c224ccfadd1fd5f58a072`，开工受跟踪文件与暂存区干净；既存未跟踪资产仅核对Git路径，不读取或修改，不作未读取文件逐字节哈希保护承诺。无Git暂存／提交／推送，无版本／依赖／schema／业务规则／日常运行产物修改。恢复依据为原HEAD；新增文件为本轮所有。
+- **证据与验证**：本轮证据仅`build/task-tmp/rule-properties-20261207-5eed108/`，预计<1MiB，保留至用户复核；不读取其他既存build资产。`before.log`为修前退出1，明确RangeError和同类缩减反例`[&&\`；`after-first.log`为最小修复后首轮5,600例通过；复核补强后的`property-final.log`为5,616例、worker128ms／含worker启动消息处理133ms，`property-final-result.json`退出0、完整命令3,743ms。最终13文件组合见`related-tests-result.json`及`related-tests.log`，命令`flutter test --no-pub --reporter expanded --concurrency=2`，288项通过、自然退出0，其中属性批次worker131ms／parent136ms。命令均由SDK dart.exe直接运行flutter_tools.snapshot，等价于上述Flutter命令。`analyze-lib.log`：`dart analyze --fatal-infos lib`退出0；`analyze-property-final.log`：新增文件同参数严格分析退出0。格式化完成；最终diff、输入哈希、完整命令清单与Git只读核验写入`delivery-verification.json`。首次SDK锁／分析器子进程／遥测写入被沙盒拒绝，经工具权限流程取得上述结果；首次新增分析有3条info，均已修正，最终无问题。
+- **未验证与风险**：未将现有语法限制伪装成新保证：`splitRule`只将`[]`／`()`视作屏障，独立`{a&&b}`会切分，顶层引号查找不解释转义；新增明确兼容断言。code分组内转义保护不代表顶层通用转义保护。测试仅对标准非空连接符显式调用；空连接符及首次无参数splitRule的零步长风险仅静态发现，非四后端实际调用域，本轮不扩展修复或动态挂起验证。合成样本／深度有界，不能证明任意无限规模输入或私有游标逐步单调。未跑全仓、构建或实窗，本轮不涉及UI／真实书源资产或数据验收。
+- **当前状态与负责人**：已授权的测试加固、真实越界最小修复及全部定向验证`PASS`；完整通用保护语义和整条命令2秒目标存在上述限制，整体`PENDING_USER`，owner=`/root`。修改均未提交。独立只读brief：Scope为状态机／新增测试／本轮修前证据；Finding确认生产两处边界安全，并提出固定用例统一worker、reset拒绝结果比较、稳定缩减分类及准确措辞、连接符成员断言；Evidence对应最终代码与before.log；四项已全部采纳，最终静态复核无新增必修问题；Unresolved为未独立动态复跑（主流程已取得动态证据），Recommendation为停止扩大语法范围。
+- **下一步或停止条件**：停止本轮扩展，不执行git add／commit／push。若仍要求独立花括号及顶层通用转义绝不误切分，需要先明确这将改变既有规则语义及兼容迁移范围；本轮授权只允许真实崩溃的最小修复，故不继续改语法。预计20–35分钟，语法／首跑反例、最小修复／属性耗时、定向回归／交付三个检查点均已报告。无待继续运行作业。
+- **规范版本与来源**：实际加载`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与入口一致；依据AGENTS、DEVELOPMENT_LOOP，用户本轮测试范围与Git禁令优先于一般版本／发布流程。
+
 ## TXT 超长行增量扫描（2026-12-07，无版本变更）
 
 - **目标与验收**：两条扫描路径消除重复拼接／重扫 `PASS`；64组普通／超长行、64KiB CRLF、UTF-8／GBK跨字符、UTF-16双端序／BOM／奇数短读／EOF及巨章拆分，目录全部字段、原始范围、完整解码正文修前修后一致 `PASS`；固定与随机短读对照 `PASS`。lib、新增测试严格分析与diff检查 `PASS`；含全部既有相关测试的严格分析 `BLOCKED`（未修改的旧测试2条info，见下）。

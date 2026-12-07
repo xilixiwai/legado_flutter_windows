@@ -113,7 +113,8 @@ class RuleAnalyzer {
     var inDoubleQuote = false;
 
     do {
-      if (pos == _queue.length) break;
+      // A trailing escape may advance one position past the end.
+      if (pos >= _queue.length) break;
       final c = _queue[pos++];
       if (c != '\\') {
         if (c == "'" && !inDoubleQuote) {
@@ -150,7 +151,7 @@ class RuleAnalyzer {
     var inDoubleQuote = false;
 
     do {
-      if (pos == _queue.length) break;
+      if (pos >= _queue.length) break;
       final c = _queue[pos++];
       if (c == "'" && !inDoubleQuote) {
         inSingleQuote = !inSingleQuote;

@@ -35,6 +35,7 @@ import 'provider/chapter_provider.dart' as page;
 import 'page_entities/text_page.dart';
 import 'page_entities/read_config.dart';
 import 'page_entities/page_flip_style.dart';
+import 'painter/text_page_painter.dart';
 import 'read_view.dart';
 import 'reader_background_image.dart';
 import 'book_toc_rule_page.dart';
@@ -279,6 +280,24 @@ Future<_QuickInitResult> _quickInitInIsolate(List<Object?> args) async {
   );
 }
 
+/// The last committed presentation owns its identity and image references while
+/// loading. Exit saves its displayed position rather than the pending target.
+class _ReaderDisplaySnapshot {
+  final List<TextPage> pages;
+  final int chapterIndex;
+  final int pageIndex;
+  final ReadConfig displayConfig;
+  final ReadView view;
+
+  const _ReaderDisplaySnapshot({
+    required this.pages,
+    required this.chapterIndex,
+    required this.pageIndex,
+    required this.displayConfig,
+    required this.view,
+  });
+}
+
 class ReadPage extends StatefulWidget {
   final Book book;
   final BookSource? source;
@@ -288,6 +307,9 @@ class ReadPage extends StatefulWidget {
   final Future<void> Function()? beforeEpubPreviewCompletionForTesting;
   @visibleForTesting
   final ReadingSessionController? sessionForTesting;
+  @visibleForTesting
+  final Future<void> Function(int chapterIndex)?
+  beforeChapterContentLoadForTesting;
 
   const ReadPage({
     super.key,
@@ -297,6 +319,7 @@ class ReadPage extends StatefulWidget {
     this.useIsolate = true,
     this.beforeEpubPreviewCompletionForTesting,
     this.sessionForTesting,
+    this.beforeChapterContentLoadForTesting,
   });
 
   @override
@@ -606,6 +629,15 @@ class _ReadPageState extends State<ReadPage>
   int _shownTtsFailureSerial = 0;
   ui.Image? _bgImage;
   int _backgroundImageLoadGeneration = 0;
+  String? _loadedBackgroundImagePath;
+  String? _loadingBackgroundImagePath;
+  Future<void>? _backgroundImageLoadTask;
+  _ReaderDisplaySnapshot? _chapterDisplaySnapshot;
+  String? _chapterLoadError;
+  int _chapterNavigationGeneration = 0;
+  final Set<ui.Image> _retiredReaderImages = Set<ui.Image>.identity();
+  bool _readerImageReleaseScheduled = false;
+  bool _readerImagesDisposed = false;
   final Map<String, ui.Image> _epubInlineImages = {};
   int _epubImageLoadGeneration = 0;
 
@@ -858,9 +890,7 @@ class _ReadPageState extends State<ReadPage>
       stopTts: shouldStopTts,
       hideOverlay: shouldHideOverlay,
     );
-    _disposeEpubInlineImages();
-    _bgImage?.dispose();
-    _bgImage = null;
+    _disposeReaderImages();
     _focusNode.dispose();
     super.dispose();
     LogHelper.debug('[Reader] dispose 完成');
@@ -901,31 +931,40 @@ class _ReadPageState extends State<ReadPage>
 
   /// 同步保存进度（用于 dispose 中，确保保存完成）
   void _saveProgressSync() {
+    // A queued async save must not overwrite the exit snapshot during the
+    // route's closing animation, when this State can still be mounted.
+    _progressSaveEpoch++;
     try {
       // COMMIT完成前仍是旧页；不能让退出队列在新目录之后回写旧坐标。
-      if (_encodingCommitInFlight || _pages.isEmpty) return;
-      _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
+      final snapshot = _chapterDisplaySnapshot;
+      if (_encodingCommitInFlight ||
+          (snapshot == null && !_hasReadyReaderPage)) {
+        return;
+      }
+      final chapterIndex = snapshot?.chapterIndex ?? _currentChapterIndex;
+      final pageIndex = snapshot?.pageIndex ?? _currentPageIndex;
+      final pages = snapshot?.pages ?? _pages;
+      if (pageIndex < 0 || pageIndex >= pages.length) return;
+      _chapterPagePositions[chapterIndex] = pageIndex;
 
       // 获取章节标题
       String? title;
-      if (_onlineChapters != null &&
-          _currentChapterIndex < _onlineChapters!.length) {
-        title = _onlineChapters![_currentChapterIndex].title;
-      } else if (_chapters.isNotEmpty &&
-          _currentChapterIndex < _chapters.length) {
-        title = _chapters[_currentChapterIndex].title;
+      if (_onlineChapters != null && chapterIndex < _onlineChapters!.length) {
+        title = _onlineChapters![chapterIndex].title;
+      } else if (_chapters.isNotEmpty && chapterIndex < _chapters.length) {
+        title = _chapters[chapterIndex].title;
       }
 
       // 同步更新数据库
       _bookshelfProvider.updateBookProgressSync(
         widget.book.bookUrl,
-        _currentChapterIndex,
-        _currentPageIndex,
+        chapterIndex,
+        pageIndex,
         title,
       );
 
       LogHelper.info(
-        '[Reader] 退出时同步保存进度: 章节=$_currentChapterIndex, 页=$_currentPageIndex, 标题=$title',
+        '[Reader] 退出时同步保存进度: 章节=$chapterIndex, 页=$pageIndex, 标题=$title',
       );
     } catch (e) {
       LogHelper.error('[Reader] 退出时同步保存进度失败', error: e);
@@ -2321,46 +2360,60 @@ class _ReadPageState extends State<ReadPage>
   Future<void> _loadChapterContent({
     bool forceRefresh = false,
     bool fromSearch = false,
+    bool goToLastPage = false,
     VoidCallback? onLoaded,
   }) async {
     // 在首个await前撤销冷开预览归属，避免迟到worker在正文加载
     // generation递增前重新分页并抢回当前页面。
     _invalidateEpubPreview();
+    // Reserve ownership before yielding: an older queued load must not become
+    // the latest request merely because its first await completed later.
+    final loadGeneration = ++_chapterLoadGeneration;
+    final chapterIndex = _currentChapterIndex;
+    bool isLoadActive() =>
+        mounted &&
+        loadGeneration == _chapterLoadGeneration &&
+        chapterIndex == _currentChapterIndex;
+    _freezeReaderDisplay();
     // 确保在下一帧执行，避免布局冲突
     await Future.delayed(Duration.zero);
-    if (!mounted) return;
-    final loadGeneration = ++_chapterLoadGeneration;
+    if (!isLoadActive()) return;
     _preloader.cancelPendingPreloads();
     _preloadStartTimer?.cancel();
-    bool isLoadActive() => mounted && loadGeneration == _chapterLoadGeneration;
 
-    final chapterTitle = _currentChapterIndex < _chapterCount
+    final chapterTitle = chapterIndex >= 0 && chapterIndex < _chapterCount
         ? (_onlineChapters != null
-              ? _onlineChapters![_currentChapterIndex].title
-              : _chapters[_currentChapterIndex].title)
+              ? _onlineChapters![chapterIndex].title
+              : _chapters[chapterIndex].title)
         : '越界';
     Logger.info(
       '[ReaderOpen] chapterIndex=$_currentChapterIndex title="$chapterTitle" fromSearch=$fromSearch forceRefresh=$forceRefresh',
       tag: 'Reader',
     );
 
-    if (_currentChapterIndex < 0 || _currentChapterIndex >= _chapterCount) {
+    if (chapterIndex < 0 || chapterIndex >= _chapterCount) {
       Logger.warning('章节索引越界: $_currentChapterIndex', tag: 'Reader');
       setState(() {
         _isLoading = false;
+        _pages = [];
+        _currentPageIndex = 0;
+        _clearReaderDisplaySnapshot();
       });
       return;
     }
 
     setState(() {
       _isLoading = true;
+      _chapterLoadError = null;
       _loadingMessage = '正在加载第 ${_currentChapterIndex + 1} 章...';
     });
 
     try {
       _cancelPendingReflow();
       _currentContent = '';
-      final chapterTitle = _chapterTitle(_currentChapterIndex);
+      await widget.beforeChapterContentLoadForTesting?.call(chapterIndex);
+      if (!mounted || !isLoadActive()) return;
+      final chapterTitle = _chapterTitle(chapterIndex);
       final encoding = _encodingFromCharset(_currentCharset);
 
       final size = MediaQuery.of(context).size;
@@ -2374,18 +2427,18 @@ class _ReadPageState extends State<ReadPage>
       }
       // 单书配置在 initState 已加载，此处无需重复加载
 
-      _pageProvider = page.PageProvider(
+      final pageProvider = page.PageProvider(
         config: _config,
         pageWidth: size.width,
         pageHeight: size.height,
       );
+      _pageProvider = pageProvider;
 
       // 当前章
       String content;
-      if (_onlineChapters != null &&
-          _currentChapterIndex < _onlineChapters!.length) {
+      if (_onlineChapters != null && chapterIndex < _onlineChapters!.length) {
         // 在线书源：优先使用预加载缓存（forceRefresh 时跳过）
-        final onlineChapter = _onlineChapters![_currentChapterIndex];
+        final onlineChapter = _onlineChapters![chapterIndex];
         String? cached;
         if (!forceRefresh) {
           cached = _preloader.getCachedContent(onlineChapter);
@@ -2396,7 +2449,7 @@ class _ReadPageState extends State<ReadPage>
           content =
               await _loadWebServiceChapterContent(
                 chapter: onlineChapter,
-                chapterIndex: _currentChapterIndex,
+                chapterIndex: chapterIndex,
                 forceRefresh: forceRefresh,
               ) ??
               '';
@@ -2412,7 +2465,7 @@ class _ReadPageState extends State<ReadPage>
                     chapter: onlineChapter,
                     cacheDao: _cacheDao,
                     forceRefresh: forceRefresh,
-                    nextChapterUrl: _onlineNextChapterUrl(_currentChapterIndex),
+                    nextChapterUrl: _onlineNextChapterUrl(chapterIndex),
                     onChapterUpdated: _applyOnlineChapterUpdate,
                     onSourceVariablesStored: _persistSourceVariables,
                   ) ??
@@ -2428,21 +2481,22 @@ class _ReadPageState extends State<ReadPage>
         }
       } else {
         // 本地书籍：使用 LocalBookReaderService
-        if (_currentChapterIndex < _chapters.length) {
+        if (chapterIndex < _chapters.length) {
+          final chapter = _chapters[chapterIndex];
           // EPUB 阶段化构建期间，正式缓存尚未提交：优先向 worker 按需
           // 请求章文本；构建已结束或请求失败时回退常规读取路径。
           if (_isLocalEpubBook) {
             content =
-                await _requestEpubBuildChapter(_currentChapterIndex) ??
+                await _requestEpubBuildChapter(chapterIndex) ??
                 await _readerService.readChapterContent(
                   widget.book,
-                  _chapters[_currentChapterIndex],
+                  chapter,
                   encoding: encoding,
                 );
           } else {
             content = await _readerService.readChapterContent(
               widget.book,
-              _chapters[_currentChapterIndex],
+              chapter,
               encoding: encoding,
             );
           }
@@ -2455,12 +2509,12 @@ class _ReadPageState extends State<ReadPage>
 
       _currentContent = cleanedContent;
 
-      await _loadEpubInlineImages(cleanedContent);
+      await _loadEpubInlineImages(cleanedContent, isActive: isLoadActive);
       if (!isLoadActive()) return;
 
       // 计算并缓存章节字数
       _wordCounts.record(
-        _currentChapterIndex,
+        chapterIndex,
         ChapterWordCountController.countWords(
           cleanedContent,
           isEpub: _isLocalEpubBook,
@@ -2468,7 +2522,8 @@ class _ReadPageState extends State<ReadPage>
       );
 
       // 加载背景图片
-      _loadBackgroundImage();
+      await _loadBackgroundImage(forceRefresh: forceRefresh);
+      if (!isLoadActive()) return;
 
       // 首次加载时获取书签
       if (!_bookmarkCtl.hasLoaded) {
@@ -2488,19 +2543,24 @@ class _ReadPageState extends State<ReadPage>
         // 不修改 _currentChapterIndex，不递归调用，直接显示空内容
       }
 
-      final pages = _pageProvider.paginate(
+      final pages = pageProvider.paginate(
         content: cleanedContent,
-        chapterIndex: _currentChapterIndex,
+        chapterIndex: chapterIndex,
         chapterTitle: chapterTitle,
       );
 
       if (isLoadActive()) {
         setState(() {
+          _currentChapterIndex = chapterIndex;
           _pages = pages;
           // 优先处理书签跳转：Controller 只交还落点，页码仍由这里写
           final hadPendingJump = _bookmarkCtl.hasPendingJump;
           final jumpTarget = _bookmarkCtl.takeJumpTarget(_currentChapterIndex);
-          if (jumpTarget != null) {
+          if (pages.isEmpty) {
+            _currentPageIndex = 0;
+          } else if (goToLastPage) {
+            _currentPageIndex = pages.length - 1;
+          } else if (jumpTarget != null) {
             if (jumpTarget.offset != null) {
               _currentPageIndex = _pageIndexForOffset(jumpTarget.offset, pages);
             } else {
@@ -2516,6 +2576,7 @@ class _ReadPageState extends State<ReadPage>
             );
           }
           _isLoading = false;
+          _clearReaderDisplaySnapshot();
           _updateBookmarkState();
         });
       }
@@ -2543,7 +2604,12 @@ class _ReadPageState extends State<ReadPage>
       LogHelper.error('[Reader] 加载内容失败', error: e);
       if (isLoadActive()) {
         setState(() {
+          _chapterLoadError = '章节加载失败';
+          _currentContent = '';
+          _pages = [];
+          _currentPageIndex = 0;
           _isLoading = false;
+          _clearReaderDisplaySnapshot();
         });
       }
     }
@@ -2996,7 +3062,9 @@ class _ReadPageState extends State<ReadPage>
         ],
     };
     for (final path in _epubInlineImages.keys.toList()) {
-      if (!paths.contains(path)) _epubInlineImages.remove(path)?.dispose();
+      if (!paths.contains(path)) {
+        _retireReaderImage(_epubInlineImages.remove(path));
+      }
     }
   }
 
@@ -3010,32 +3078,47 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<TextPage?> _resolveNextBoundaryPage() async {
+    if (!_hasReadyReaderPage) return null;
+    final generation = _chapterLoadGeneration;
     if (_currentPageIndex < _pages.length - 1) {
       return _pages[_currentPageIndex + 1];
     }
     final targetIndex = _nextChapterTargetIndex();
     if (targetIndex == null) return null;
     final pages = await _loadBoundaryPreviewPages(targetIndex);
+    if (!_hasReadyReaderPage || generation != _chapterLoadGeneration) {
+      return null;
+    }
     return pages.isEmpty ? null : pages.first;
   }
 
   Future<TextPage?> _resolvePreviousBoundaryPage() async {
+    if (!_hasReadyReaderPage) return null;
+    final generation = _chapterLoadGeneration;
     if (_currentPageIndex > 0) {
       return _pages[_currentPageIndex - 1];
     }
     final targetIndex = _findPreviousChapterIndex(_currentChapterIndex);
     if (targetIndex == null) return null;
     final pages = await _loadBoundaryPreviewPages(targetIndex);
+    if (!_hasReadyReaderPage || generation != _chapterLoadGeneration) {
+      return null;
+    }
     return pages.isEmpty ? null : pages.last;
   }
 
   Future<TextPage?> _resolveNextSecondaryBoundaryPage() async {
+    if (!_hasReadyReaderPage) return null;
+    final generation = _chapterLoadGeneration;
     if (_currentPageIndex < _pages.length - 2) {
       return _pages[_currentPageIndex + 2];
     }
     final nextIndex = _nextChapterTargetIndex();
     if (nextIndex == null) return null;
     final nextPages = await _loadBoundaryPreviewPages(nextIndex);
+    if (!_hasReadyReaderPage || generation != _chapterLoadGeneration) {
+      return null;
+    }
     if (_currentPageIndex == _pages.length - 2) {
       return nextPages.isEmpty ? null : nextPages.first;
     }
@@ -3043,16 +3126,24 @@ class _ReadPageState extends State<ReadPage>
     final afterNextIndex = _findNextChapterIndex(nextIndex);
     if (afterNextIndex == null) return null;
     final afterNextPages = await _loadBoundaryPreviewPages(afterNextIndex);
+    if (!_hasReadyReaderPage || generation != _chapterLoadGeneration) {
+      return null;
+    }
     return afterNextPages.isEmpty ? null : afterNextPages.first;
   }
 
   Future<TextPage?> _resolvePreviousSecondaryBoundaryPage() async {
+    if (!_hasReadyReaderPage) return null;
+    final generation = _chapterLoadGeneration;
     if (_currentPageIndex > 1) {
       return _pages[_currentPageIndex - 2];
     }
     final previousIndex = _findPreviousChapterIndex(_currentChapterIndex);
     if (previousIndex == null) return null;
     final previousPages = await _loadBoundaryPreviewPages(previousIndex);
+    if (!_hasReadyReaderPage || generation != _chapterLoadGeneration) {
+      return null;
+    }
     if (_currentPageIndex == 1) {
       return previousPages.isEmpty ? null : previousPages.last;
     }
@@ -3064,6 +3155,9 @@ class _ReadPageState extends State<ReadPage>
     final beforePreviousPages = await _loadBoundaryPreviewPages(
       beforePreviousIndex,
     );
+    if (!_hasReadyReaderPage || generation != _chapterLoadGeneration) {
+      return null;
+    }
     return beforePreviousPages.isEmpty ? null : beforePreviousPages.last;
   }
 
@@ -3173,6 +3267,7 @@ class _ReadPageState extends State<ReadPage>
 
   /// 轻量分页：仅用当前内容重新排版（不读磁盘），用于设置预览
   void _repaginateForPreview() {
+    if (_readerLoadBlocksInput) return;
     if (_currentContent.isEmpty || _chapterCount == 0) return;
     if (_currentChapterIndex >= _chapterCount) return;
 
@@ -3204,7 +3299,7 @@ class _ReadPageState extends State<ReadPage>
 
   /// 窗口缩放时延迟重新排版，避免拖动期间反复执行同步分页。
   void _scheduleReflow(Size size) {
-    if (_isLoading ||
+    if (_readerLoadBlocksInput ||
         _currentContent.isEmpty ||
         _pages.isEmpty ||
         size.width <= 0 ||
@@ -3245,7 +3340,8 @@ class _ReadPageState extends State<ReadPage>
   /// 窗口缩放结束后重新排版当前章节，保持阅读进度。
   void _reflowPages(Size size) {
     try {
-      if (_currentContent.isEmpty ||
+      if (_readerLoadBlocksInput ||
+          _currentContent.isEmpty ||
           _chapterCount == 0 ||
           _currentChapterIndex >= _chapterCount) {
         return;
@@ -3285,18 +3381,25 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<void>? _pendingSave; // 用于串行化进度保存
+  int _progressSaveEpoch = 0;
 
   /// 保存当前页码到会话记录和数据库（串行化，避免并发写入竞态）
   Future<void> _saveCurrentPosition() async {
-    if (_isEncodingTocScanning || _pages.isEmpty) return;
+    if (_isEncodingTocScanning || !_hasReadyReaderPage) return;
+    final saveEpoch = _progressSaveEpoch;
+    final chapterIndex = _currentChapterIndex;
+    final pageIndex = _currentPageIndex;
+    final title = _onlineChapters != null
+        ? _onlineChapters![chapterIndex].title
+        : _chapters[chapterIndex].title;
     final preview = _activeEpubPreview;
     if (preview?.chapterIndex == _currentChapterIndex) {
       preview!.requestedOffset = null;
     }
-    _chapterPagePositions[_currentChapterIndex] = _currentPageIndex;
+    _chapterPagePositions[chapterIndex] = pageIndex;
     final startOffset = _currentPageStartOffset();
     if (startOffset != null) {
-      _chapterStartOffsets[_currentChapterIndex] = startOffset;
+      _chapterStartOffsets[chapterIndex] = startOffset;
     }
 
     // 等待上一次保存完成后再执行，确保写入顺序与调用顺序一致
@@ -3306,34 +3409,26 @@ class _ReadPageState extends State<ReadPage>
     if (previous != null) await previous;
 
     // 在 dispose 中调用时 context 可能已失效
-    if (!mounted) {
+    if (!mounted || saveEpoch != _progressSaveEpoch) {
       completer.complete();
       return;
     }
 
     try {
       final bookDao = BookDao(_db);
-      // 优先使用在线书源章节标题
-      String? title;
-      if (_onlineChapters != null &&
-          _currentChapterIndex < _onlineChapters!.length) {
-        title = _onlineChapters![_currentChapterIndex].title;
-      } else if (_chapters.isNotEmpty &&
-          _currentChapterIndex < _chapters.length) {
-        title = _chapters[_currentChapterIndex].title;
-      }
       await bookDao.updateBookProgress(
         widget.book.bookUrl,
-        _currentChapterIndex,
-        _currentPageIndex,
+        chapterIndex,
+        pageIndex,
         title,
       );
+      if (!mounted || saveEpoch != _progressSaveEpoch) return;
       // 同步更新书架 Provider 中的内存 Book 对象，确保返回时位置正确
       try {
         _bookshelfProvider.updateBookProgress(
           widget.book.bookUrl,
-          _currentChapterIndex,
-          _currentPageIndex,
+          chapterIndex,
+          pageIndex,
           title,
         );
       } catch (e) {
@@ -3375,6 +3470,7 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<void> _nextPage() async {
+    if (!_hasReadyReaderPage) return;
     if (_showMenu) {
       _hideMenu();
       return;
@@ -3396,6 +3492,7 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<void> _previousPage() async {
+    if (!_hasReadyReaderPage) return;
     if (_showMenu) {
       _hideMenu();
       return;
@@ -3418,6 +3515,7 @@ class _ReadPageState extends State<ReadPage>
   }
 
   void _jumpToPageByProgress(double value) {
+    if (!_hasReadyReaderPage) return;
     if (_pages.isEmpty) return;
     final pageIndex = ((value * _pages.length).ceil() - 1).clamp(
       0,
@@ -3511,7 +3609,7 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<void> _nextChapter({bool useBoundaryPreview = false}) async {
-    if (_isChapterTransitioning) return;
+    if (_isChapterTransitioning || _readerLoadBlocksInput) return;
     LogHelper.debug(
       '[Reader] 下一章: 当前=$_currentChapterIndex, 总数=$_chapterCount',
     );
@@ -3519,6 +3617,14 @@ class _ReadPageState extends State<ReadPage>
     if (targetIndex == null) return;
 
     _invalidateEpubPreview();
+    final navigationGeneration = ++_chapterNavigationGeneration;
+    final sourceChapter = _currentChapterIndex;
+    final sourceLoadGeneration = _chapterLoadGeneration;
+    bool isNavigationActive() =>
+        mounted &&
+        navigationGeneration == _chapterNavigationGeneration &&
+        sourceChapter == _currentChapterIndex &&
+        sourceLoadGeneration == _chapterLoadGeneration;
     _isChapterTransitioning = true;
     try {
       _BoundaryPreview? preview;
@@ -3526,12 +3632,14 @@ class _ReadPageState extends State<ReadPage>
         preview = _cachedBoundaryPreview(targetIndex);
         if (preview == null) {
           await _loadBoundaryPreviewPages(targetIndex);
+          if (!isNavigationActive()) return;
           preview = _cachedBoundaryPreview(targetIndex);
         }
       }
-      if (!mounted) return;
+      if (!isNavigationActive()) return;
 
       await _saveCurrentPosition();
+      if (!isNavigationActive()) return;
       if (preview != null) {
         setState(() {
           _currentChapterIndex = targetIndex;
@@ -3547,11 +3655,15 @@ class _ReadPageState extends State<ReadPage>
       }
 
       setState(() {
+        _freezeReaderDisplay();
         _currentChapterIndex = targetIndex;
+        _isLoading = true;
       });
       await _loadChapterContent();
     } finally {
-      _isChapterTransitioning = false;
+      if (navigationGeneration == _chapterNavigationGeneration) {
+        _isChapterTransitioning = false;
+      }
     }
   }
 
@@ -3559,11 +3671,19 @@ class _ReadPageState extends State<ReadPage>
     bool goToLastPage = false,
     bool useBoundaryPreview = false,
   }) async {
-    if (_isChapterTransitioning) return;
+    if (_isChapterTransitioning || _readerLoadBlocksInput) return;
     final prevIdx = _findPreviousChapterIndex(_currentChapterIndex);
     if (prevIdx == null) return;
 
     _invalidateEpubPreview();
+    final navigationGeneration = ++_chapterNavigationGeneration;
+    final sourceChapter = _currentChapterIndex;
+    final sourceLoadGeneration = _chapterLoadGeneration;
+    bool isNavigationActive() =>
+        mounted &&
+        navigationGeneration == _chapterNavigationGeneration &&
+        sourceChapter == _currentChapterIndex &&
+        sourceLoadGeneration == _chapterLoadGeneration;
     _isChapterTransitioning = true;
     try {
       _BoundaryPreview? preview;
@@ -3571,12 +3691,14 @@ class _ReadPageState extends State<ReadPage>
         preview = _cachedBoundaryPreview(prevIdx);
         if (preview == null) {
           await _loadBoundaryPreviewPages(prevIdx);
+          if (!isNavigationActive()) return;
           preview = _cachedBoundaryPreview(prevIdx);
         }
       }
-      if (!mounted) return;
+      if (!isNavigationActive()) return;
 
       await _saveCurrentPosition();
+      if (!isNavigationActive()) return;
       if (preview != null) {
         setState(() {
           _currentChapterIndex = prevIdx;
@@ -3592,20 +3714,20 @@ class _ReadPageState extends State<ReadPage>
       }
 
       setState(() {
+        _freezeReaderDisplay();
         _currentChapterIndex = prevIdx;
+        _isLoading = true;
       });
-      await _loadChapterContent();
-      if (goToLastPage && mounted && _pages.isNotEmpty) {
-        setState(() {
-          _currentPageIndex = _pages.length - 1;
-        });
-      }
+      await _loadChapterContent(goToLastPage: goToLastPage);
     } finally {
-      _isChapterTransitioning = false;
+      if (navigationGeneration == _chapterNavigationGeneration) {
+        _isChapterTransitioning = false;
+      }
     }
   }
 
   void _toggleMenu() {
+    if (_readerLoadBlocksInput) return;
     setState(() {
       _showMenu = !_showMenu;
     });
@@ -3663,7 +3785,9 @@ class _ReadPageState extends State<ReadPage>
   @override
   Widget build(BuildContext context) {
     final moon = MoonThemeTokens.maybeOf(context) != null;
-    final displayConfig = moon ? _moonDisplayConfig() : _config;
+    final displayConfig =
+        _chapterDisplaySnapshot?.displayConfig ??
+        (moon ? _moonDisplayConfig() : _config);
     final revealNavigationScene = _showNavigationPanel && moon;
     final revealSettingsScene = _settingsOverlayKey != null;
     final chromeLayout = moon && _showMenu ? readerChromeLayout(context) : null;
@@ -3703,88 +3827,93 @@ class _ReadPageState extends State<ReadPage>
               _scheduleReflow(
                 Size(constraints.maxWidth, constraints.maxHeight),
               );
-              return GestureDetector(
-                onTap: _toggleMenu,
-                behavior: HitTestBehavior.translucent,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Reveal the shared scene beneath Moon overlays. Only paint
-                    // is excluded: the full-sized ReadView stays mounted.
-                    ClipPath(
-                      key: _readerForegroundKey,
-                      clipper: _ReaderForegroundClipper(
-                        left: revealNavigationScene
-                            ? _navigationDrawerWidth(
-                                MediaQuery.sizeOf(context).width,
-                              )
-                            : 0,
-                        settings: _settingsOverlayRect,
-                      ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ClipPath(
-                            key: const ValueKey('reader-toolbar-paper-clip'),
-                            clipper: _ReaderForegroundClipper(
-                              left: 0,
-                              top: chromeLayout?.topHeight ?? 0,
-                              bottom:
-                                  chromeLayout?.bottomHeightFor(
-                                    playing:
-                                        _ttsProvider.isPlaying ||
-                                        _ttsProvider.isPaused,
-                                  ) ??
-                                  0,
-                              side:
-                                  chromeLayout != null && !_showNavigationPanel
-                                  ? Rect.fromLTWH(
-                                      0,
-                                      MediaQuery.sizeOf(context).height *
-                                              ReaderChromeLayout
-                                                  .sideCenterFraction -
-                                          chromeLayout.sideHeight / 2,
-                                      chromeLayout.sideWidth,
-                                      chromeLayout.sideHeight,
-                                    )
-                                  : null,
-                            ),
-                            child: ColoredBox(
-                              color: displayConfig.effectiveBackgroundColor,
-                              // 透明 Scaffold 只用于露出控件下的共享场景。
-                              // 正文保留 bb5729e 的 Scaffold 底色合成，尤其是半透明纸色。
-                              child: ColoredBox(
-                                color:
-                                    revealOverlayScene &&
-                                        !displayConfig.useAppBackground
-                                    ? displayConfig.effectiveBackgroundColor
-                                    : Colors.transparent,
-                                child: _buildReadView(displayConfig),
-                              ),
-                            ),
-                          ),
-                          if (_showMenu) _buildTopBar(),
-                          if (_showMenu && !_showNavigationPanel)
-                            _buildLeftNavButton(),
-                          if (_isProcessingRules) _buildProcessingOverlay(),
-                          _buildBottomArea(),
-                          if (_pages.isNotEmpty && !_isLoading)
-                            _buildProgressText(),
-                        ],
-                      ),
-                    ),
-                    // 导航面板覆盖层（从左侧滑出）
-                    if (_showNavigationPanel) _buildNavigationOverlay(),
-                    // 搜索模式浮层
-                    if (_currentSearchKeyword.isNotEmpty)
+              return AbsorbPointer(
+                key: const ValueKey('reader-chapter-loading-input-blocker'),
+                absorbing: _readerLoadBlocksInput,
+                child: GestureDetector(
+                  onTap: _toggleMenu,
+                  behavior: HitTestBehavior.translucent,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Reveal the shared scene beneath Moon overlays. Only paint
+                      // is excluded: the full-sized ReadView stays mounted.
                       ClipPath(
+                        key: _readerForegroundKey,
                         clipper: _ReaderForegroundClipper(
-                          left: 0,
+                          left: revealNavigationScene
+                              ? _navigationDrawerWidth(
+                                  MediaQuery.sizeOf(context).width,
+                                )
+                              : 0,
                           settings: _settingsOverlayRect,
                         ),
-                        child: Stack(children: [_buildSearchModeBar()]),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClipPath(
+                              key: const ValueKey('reader-toolbar-paper-clip'),
+                              clipper: _ReaderForegroundClipper(
+                                left: 0,
+                                top: chromeLayout?.topHeight ?? 0,
+                                bottom:
+                                    chromeLayout?.bottomHeightFor(
+                                      playing:
+                                          _ttsProvider.isPlaying ||
+                                          _ttsProvider.isPaused,
+                                    ) ??
+                                    0,
+                                side:
+                                    chromeLayout != null &&
+                                        !_showNavigationPanel
+                                    ? Rect.fromLTWH(
+                                        0,
+                                        MediaQuery.sizeOf(context).height *
+                                                ReaderChromeLayout
+                                                    .sideCenterFraction -
+                                            chromeLayout.sideHeight / 2,
+                                        chromeLayout.sideWidth,
+                                        chromeLayout.sideHeight,
+                                      )
+                                    : null,
+                              ),
+                              child: ColoredBox(
+                                color: displayConfig.effectiveBackgroundColor,
+                                // 透明 Scaffold 只用于露出控件下的共享场景。
+                                // 正文保留 bb5729e 的 Scaffold 底色合成，尤其是半透明纸色。
+                                child: ColoredBox(
+                                  color:
+                                      revealOverlayScene &&
+                                          !displayConfig.useAppBackground
+                                      ? displayConfig.effectiveBackgroundColor
+                                      : Colors.transparent,
+                                  child: _buildReadView(displayConfig),
+                                ),
+                              ),
+                            ),
+                            if (_showMenu) _buildTopBar(),
+                            if (_showMenu && !_showNavigationPanel)
+                              _buildLeftNavButton(),
+                            if (_isProcessingRules) _buildProcessingOverlay(),
+                            _buildBottomArea(),
+                            if (_pages.isNotEmpty && !_isLoading)
+                              _buildProgressText(),
+                          ],
+                        ),
                       ),
-                  ],
+                      // 导航面板覆盖层（从左侧滑出）
+                      if (_showNavigationPanel) _buildNavigationOverlay(),
+                      // 搜索模式浮层
+                      if (_currentSearchKeyword.isNotEmpty)
+                        ClipPath(
+                          clipper: _ReaderForegroundClipper(
+                            left: 0,
+                            settings: _settingsOverlayRect,
+                          ),
+                          child: Stack(children: [_buildSearchModeBar()]),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -3831,20 +3960,96 @@ class _ReadPageState extends State<ReadPage>
     );
   }
 
-  Widget _buildReadView(ReadConfig displayConfig) {
-    if (_isLoading) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 16),
-            Text(_loadingMessage),
-          ],
-        ),
-      );
-    }
+  bool get _readerLoadBlocksInput =>
+      _isLoading || _chapterDisplaySnapshot != null;
 
+  bool get _hasReadyReaderPage =>
+      !_readerLoadBlocksInput &&
+      _currentChapterIndex >= 0 &&
+      _currentChapterIndex < _chapterCount &&
+      _currentPageIndex >= 0 &&
+      _currentPageIndex < _pages.length &&
+      _pages[_currentPageIndex].chapterIndex == _currentChapterIndex;
+
+  void _freezeReaderDisplay() {
+    if (!_hasReadyReaderPage) return;
+    final displayConfig = MoonThemeTokens.maybeOf(context) != null
+        ? _moonDisplayConfig()
+        : _config;
+    _chapterDisplaySnapshot = _ReaderDisplaySnapshot(
+      pages: List.unmodifiable(_pages),
+      chapterIndex: _currentChapterIndex,
+      pageIndex: _currentPageIndex,
+      displayConfig: displayConfig,
+      view: _createReadView(
+        displayConfig,
+        inlineImages: Map.unmodifiable(_epubInlineImages),
+      ),
+    );
+  }
+
+  void _clearReaderDisplaySnapshot() {
+    _chapterDisplaySnapshot = null;
+    _scheduleReaderImageRelease();
+  }
+
+  ReadConfig _readViewDisplayConfig(ReadConfig displayConfig) =>
+      _bgImage == null &&
+          _config.backgroundColor == Colors.transparent &&
+          displayConfig.backgroundImagePath != null
+      ? displayConfig.copyWith(
+          backgroundColor: _config.showNightModeColors
+              ? const Color(0xFF19365D)
+              : const Color(0xFFF7FAFC),
+        )
+      : displayConfig;
+
+  Widget _buildReadView(ReadConfig displayConfig) {
+    final snapshot = _chapterDisplaySnapshot;
+    final waiting = _readerLoadBlocksInput;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (snapshot != null)
+          snapshot.view
+        else if (!_isLoading && _pages.isNotEmpty)
+          _createReadView(displayConfig)
+        else
+          CustomPaint(
+            // Use the exact same background painter and resolved config as a
+            // normal page; placeholders introduce no second palette or blend.
+            painter: TextPagePainter(
+              page: const TextPage(lines: [], pageIndex: 0, chapterIndex: 0),
+              config: _readViewDisplayConfig(displayConfig),
+              backgroundImage: displayConfig.backgroundImagePath == null
+                  ? null
+                  : _bgImage,
+              drawContent: false,
+            ),
+            child: _isLoading
+                ? const SizedBox.expand()
+                : _buildReaderPlaceholder(),
+          ),
+        if (waiting)
+          Center(
+            key: const ValueKey('reader-chapter-loading'),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                Text(
+                  _loadingMessage,
+                  style: TextStyle(color: displayConfig.effectiveTextColor),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildReaderPlaceholder() {
     if (_chapterCount == 0) {
       final isOnline =
           widget.book.origin != AppConstants.localOrigin &&
@@ -3902,7 +4107,10 @@ class _ReadPageState extends State<ReadPage>
             const SizedBox(height: 16),
             Text(_chapterTitle(_currentChapterIndex)),
             const SizedBox(height: 8),
-            const Text('章节内容为空', style: TextStyle(color: Colors.grey)),
+            Text(
+              _chapterLoadError ?? '章节内容为空',
+              style: const TextStyle(color: Colors.grey),
+            ),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -3934,6 +4142,13 @@ class _ReadPageState extends State<ReadPage>
       );
     }
 
+    return const SizedBox.shrink();
+  }
+
+  ReadView _createReadView(
+    ReadConfig displayConfig, {
+    Map<String, ui.Image>? inlineImages,
+  }) {
     final activeSearchHit = _searchSession?.activeHit;
     final activeSearchDisplayStart = activeSearchHit == null
         ? null
@@ -3963,20 +4178,11 @@ class _ReadPageState extends State<ReadPage>
       resolvePreviousSecondaryBoundaryPage:
           _resolvePreviousSecondaryBoundaryPage,
       flipStyle: _config.flipStyle,
-      config:
-          _bgImage == null &&
-              _config.backgroundColor == Colors.transparent &&
-              displayConfig.backgroundImagePath != null
-          ? displayConfig.copyWith(
-              backgroundColor: _config.showNightModeColors
-                  ? const Color(0xFF19365D)
-                  : const Color(0xFFF7FAFC),
-            )
-          : displayConfig,
+      config: _readViewDisplayConfig(displayConfig),
       backgroundImage: displayConfig.backgroundImagePath == null
           ? null
           : _bgImage,
-      inlineImages: _epubInlineImages,
+      inlineImages: inlineImages ?? _epubInlineImages,
       onNextPage: _nextPage,
       onPreviousPage: _previousPage,
       onToggleMenu: _toggleMenu,
@@ -3993,6 +4199,7 @@ class _ReadPageState extends State<ReadPage>
           ? _pages[_currentPageIndex].startOffset
           : 0,
       onSearch: (text) {
+        if (_readerLoadBlocksInput) return;
         setState(() {
           _showNavigationPanel = true;
           _navInitialTab = 2;
@@ -4020,7 +4227,7 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<void> _handleEpubLinkTap(String target) async {
-    if (_isLoading || _pages.isEmpty || !_isLocalEpubBook) return;
+    if (!_hasReadyReaderPage || !_isLocalEpubBook) return;
     final request = ++_epubLinkRequest;
     final sourceChapter = _currentChapterIndex;
     final sourcePage = _currentPageIndex;
@@ -4084,7 +4291,10 @@ class _ReadPageState extends State<ReadPage>
       await _saveCurrentPosition();
       if (!isSourceActive()) return;
       setState(() {
+        _freezeReaderDisplay();
         _currentChapterIndex = targetChapterIndex;
+        _currentPageIndex = 0;
+        _isLoading = true;
       });
       await _loadChapterContent();
       if (!mounted ||
@@ -4134,9 +4344,16 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<void> _jumpToEpubAnchorPage(int pageIndex, String target) async {
-    if (!mounted || pageIndex < 0 || pageIndex >= _pages.length) return;
+    if (!mounted ||
+        !_hasReadyReaderPage ||
+        pageIndex < 0 ||
+        pageIndex >= _pages.length) {
+      return;
+    }
     final pages = _pages;
     final request = _epubLinkRequest;
+    final sourceChapter = _currentChapterIndex;
+    final sourceLoadGeneration = _chapterLoadGeneration;
     final sourcePage = _currentPageIndex;
     final lineIndex = pages[pageIndex].anchorLineForTarget(target);
     String? listItemId;
@@ -4152,6 +4369,9 @@ class _ReadPageState extends State<ReadPage>
       }
     }
     if (!mounted ||
+        !_hasReadyReaderPage ||
+        sourceChapter != _currentChapterIndex ||
+        sourceLoadGeneration != _chapterLoadGeneration ||
         request != _epubLinkRequest ||
         !identical(_pages, pages) ||
         sourcePage != _currentPageIndex) {
@@ -4619,6 +4839,7 @@ class _ReadPageState extends State<ReadPage>
               }),
               onChapterTap: (index) {
                 _saveCurrentPosition();
+                final navigationGeneration = ++_chapterNavigationGeneration;
                 // 如果是卷标题，自动跳到该卷下的第一章
                 int targetIndex = index;
                 if (_onlineChapters != null) {
@@ -4645,11 +4866,17 @@ class _ReadPageState extends State<ReadPage>
                 }
                 // 延迟到下一帧执行，确保布局完成
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
+                  if (!mounted ||
+                      navigationGeneration != _chapterNavigationGeneration) {
+                    return;
+                  }
                   setState(() {
+                    _freezeReaderDisplay();
                     _showNavigationPanel = false;
                     _currentChapterIndex = targetIndex;
                     _currentPageIndex = 0;
+                    _isLoading = true;
+                    _isChapterTransitioning = false;
                   });
                   _loadChapterContent();
                 });
@@ -4952,6 +5179,7 @@ class _ReadPageState extends State<ReadPage>
 
   /// 从书签跳转到对应章节和位置
   void _jumpToBookmark(Bookmark bookmark) {
+    if (_readerLoadBlocksInput) return;
     final chapterIndex = _bookmarkLookup.resolve(bookmark);
     if (chapterIndex == null) {
       ScaffoldMessenger.of(
@@ -4967,7 +5195,9 @@ class _ReadPageState extends State<ReadPage>
 
     _saveCurrentPosition();
     setState(() {
+      _freezeReaderDisplay();
       _currentChapterIndex = chapterIndex;
+      _isLoading = true;
       _bookmarkCtl.requestJump(chapterIndex: chapterIndex, bookmark: bookmark);
     });
     _loadChapterContent();
@@ -4975,6 +5205,7 @@ class _ReadPageState extends State<ReadPage>
 
   /// 显示导航面板（同时隐藏菜单）
   void _openNavigationPanel() {
+    if (_readerLoadBlocksInput) return;
     _hideMenu();
     _navInitialTab = 0; // 默认打开目录 Tab
     setState(() {
@@ -4998,7 +5229,7 @@ class _ReadPageState extends State<ReadPage>
 
   /// 朗读从当前页到本章末尾
   void _startTts() {
-    if (_isEncodingTocScanning) return;
+    if (_isEncodingTocScanning || !_hasReadyReaderPage) return;
     LogHelper.info(
       '[Reader][TTS] start button pressed: chapter=$_currentChapterIndex, page=$_currentPageIndex, pages=${_pages.length}',
     );
@@ -5009,7 +5240,9 @@ class _ReadPageState extends State<ReadPage>
   }
 
   Future<void> _startTtsSafely() async {
-    if (!mounted || _isEncodingTocScanning) return;
+    if (!mounted || _isEncodingTocScanning || !_hasReadyReaderPage) return;
+    final loadGeneration = _chapterLoadGeneration;
+    final chapterIndex = _currentChapterIndex;
     final directory = _chapters;
     final charset = _currentCharset;
     LogHelper.info('[Reader][TTS] start task entered');
@@ -5056,6 +5289,9 @@ class _ReadPageState extends State<ReadPage>
       }
       if (!mounted ||
           _isEncodingTocScanning ||
+          !_hasReadyReaderPage ||
+          loadGeneration != _chapterLoadGeneration ||
+          chapterIndex != _currentChapterIndex ||
           !identical(_chapters, directory) ||
           _currentCharset != charset) {
         return;
@@ -5119,9 +5355,18 @@ class _ReadPageState extends State<ReadPage>
       LyricsOverlayService.setPlaying(false);
     }
 
-    if (tts.state == TtsState.stopped && tts.ttsCompletedNaturally) {
+    if (tts.state == TtsState.stopped &&
+        tts.ttsCompletedNaturally &&
+        _hasReadyReaderPage) {
+      final loadGeneration = _chapterLoadGeneration;
+      final chapterIndex = _currentChapterIndex;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted ||
+            !_hasReadyReaderPage ||
+            loadGeneration != _chapterLoadGeneration ||
+            chapterIndex != _currentChapterIndex) {
+          return;
+        }
         final nextIndex = _findNextChapterIndex(_currentChapterIndex);
         if (nextIndex != null) {
           _ttsTracker.requestAutoStartAfterChapterLoad();
@@ -5163,6 +5408,7 @@ class _ReadPageState extends State<ReadPage>
   /// 换算交给 [TtsPageTracker]，写 `_currentPageIndex` 留在这里——那个字段归
   /// 阅读页所有，Controller 只返回目标页码。
   void _syncReaderPageWithTts(TtsProvider tts) {
+    if (!_hasReadyReaderPage) return;
     final sentenceIndex = tts.currentSentenceIndex;
     final targetPage = _ttsTracker.pageForCurrentSentence(
       pages: _pages,
@@ -5239,18 +5485,48 @@ class _ReadPageState extends State<ReadPage>
     }
   }
 
-  /// 加载背景图片
-  Future<void> _loadBackgroundImage() async {
-    final generation = ++_backgroundImageLoadGeneration;
+  /// 同一路径复用已解码图片或在途任务；显式刷新仍可重新读取文件。
+  Future<void> _loadBackgroundImage({bool forceRefresh = false}) {
     final path = _config.backgroundImagePath;
     if (path == null || path.isEmpty) {
+      _backgroundImageLoadGeneration++;
+      _loadedBackgroundImagePath = null;
+      _loadingBackgroundImagePath = null;
+      _backgroundImageLoadTask = null;
       _replaceBackgroundImage(null);
-      return;
+      return Future.value();
     }
+    if (!forceRefresh) {
+      if (_loadingBackgroundImagePath == path &&
+          _backgroundImageLoadTask != null) {
+        return _backgroundImageLoadTask!;
+      }
+      if (_loadedBackgroundImagePath == path && _bgImage != null) {
+        // A path change may still have an older decode in flight.
+        _backgroundImageLoadGeneration++;
+        _loadingBackgroundImagePath = null;
+        _backgroundImageLoadTask = null;
+        return Future.value();
+      }
+    }
+    final generation = ++_backgroundImageLoadGeneration;
+    _loadingBackgroundImagePath = path;
+    final task = _decodeBackgroundImage(path, generation).whenComplete(() {
+      if (generation == _backgroundImageLoadGeneration) {
+        _loadingBackgroundImagePath = null;
+        _backgroundImageLoadTask = null;
+      }
+    });
+    _backgroundImageLoadTask = task;
+    return task;
+  }
+
+  Future<void> _decodeBackgroundImage(String path, int generation) async {
     try {
       final bytes = await readReaderBackgroundBytes(path);
       if (!mounted || generation != _backgroundImageLoadGeneration) return;
       if (bytes == null) {
+        _loadedBackgroundImagePath = null;
         _replaceBackgroundImage(null);
         return;
       }
@@ -5268,24 +5544,83 @@ class _ReadPageState extends State<ReadPage>
         image.dispose();
         return;
       }
+      _loadedBackgroundImagePath = path;
       _replaceBackgroundImage(image);
     } catch (e) {
       LogHelper.warning('[Reader] 加载背景失败', error: e);
       if (mounted && generation == _backgroundImageLoadGeneration) {
+        _loadedBackgroundImagePath = null;
         _replaceBackgroundImage(null);
       }
     }
   }
 
   void _replaceBackgroundImage(ui.Image? image) {
-    if (!mounted) {
+    if (!mounted || _readerImagesDisposed) {
       image?.dispose();
       return;
     }
     final previous = _bgImage;
     if (identical(previous, image)) return;
     setState(() => _bgImage = image);
-    previous?.dispose();
+    _retireReaderImage(previous);
+  }
+
+  void _retireReaderImage(ui.Image? image) {
+    if (image == null) return;
+    _retiredReaderImages.add(image);
+    _scheduleReaderImageRelease();
+  }
+
+  /// Old painters can still hold the outgoing image until the replacement
+  /// frame is painted. A frozen chapter additionally owns its copied image map.
+  void _scheduleReaderImageRelease() {
+    if (_readerImagesDisposed ||
+        _readerImageReleaseScheduled ||
+        _retiredReaderImages.isEmpty) {
+      return;
+    }
+    _readerImageReleaseScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _readerImageReleaseScheduled = false;
+      if (!mounted || _readerImagesDisposed) return;
+      final snapshot = _chapterDisplaySnapshot;
+      final retained = Set<ui.Image>.identity()
+        ..addAll(_epubInlineImages.values)
+        ..addAll(snapshot?.view.inlineImages.values ?? const []);
+      final background = _bgImage;
+      final frozenBackground = snapshot?.view.backgroundImage;
+      if (background != null) retained.add(background);
+      if (frozenBackground != null) retained.add(frozenBackground);
+      for (final image in _retiredReaderImages.toList()) {
+        if (!retained.contains(image)) {
+          _retiredReaderImages.remove(image);
+          image.dispose();
+        }
+      }
+    });
+  }
+
+  void _disposeReaderImages() {
+    _readerImagesDisposed = true;
+    _backgroundImageLoadGeneration++;
+    _epubImageLoadGeneration++;
+    final snapshot = _chapterDisplaySnapshot;
+    final images = Set<ui.Image>.identity()
+      ..addAll(_retiredReaderImages)
+      ..addAll(_epubInlineImages.values)
+      ..addAll(snapshot?.view.inlineImages.values ?? const []);
+    final background = _bgImage;
+    final frozenBackground = snapshot?.view.backgroundImage;
+    if (background != null) images.add(background);
+    if (frozenBackground != null) images.add(frozenBackground);
+    _chapterDisplaySnapshot = null;
+    _bgImage = null;
+    _epubInlineImages.clear();
+    _retiredReaderImages.clear();
+    for (final image in images) {
+      image.dispose();
+    }
   }
 
   bool get _isLocalEpubBook {
@@ -5363,7 +5698,7 @@ class _ReadPageState extends State<ReadPage>
           .where((path) => !requiredPaths.contains(path))
           .toList();
       for (final path in stalePaths) {
-        _epubInlineImages.remove(path)?.dispose();
+        _retireReaderImage(_epubInlineImages.remove(path));
       }
     }
     for (final entry in loaded.entries) {
@@ -5392,7 +5727,7 @@ class _ReadPageState extends State<ReadPage>
   void _disposeEpubInlineImages() {
     _epubImageLoadGeneration++;
     for (final image in _epubInlineImages.values) {
-      image.dispose();
+      _retireReaderImage(image);
     }
     _epubInlineImages.clear();
   }
@@ -6260,7 +6595,10 @@ class _ReadPageState extends State<ReadPage>
         _saveCurrentPosition();
       }
       setState(() {
+        _freezeReaderDisplay();
         _currentChapterIndex = hit.chapterIndex;
+        _currentPageIndex = 0;
+        _isLoading = true;
       });
       _loadChapterContent(fromSearch: true, onLoaded: navigateIfCurrent);
     } else {

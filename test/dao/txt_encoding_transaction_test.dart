@@ -119,10 +119,12 @@ void main() {
 
   test('目录编码和保守章锚页0一起保存，仅失效本书整数后缀字数键', () async {
     final before = await db.select(db.books).getSingle();
+    expect(before.totalChapterNum, 2);
     expect(await commit(), 1);
     final saved = await db.select(db.books).getSingle();
     expect(saved.toJson(), {
       ...before.toJson(),
+      'totalChapterNum': 3,
       'charset': 'UTF-8',
       'durChapterIndex': 1,
       'durChapterPos': 0,

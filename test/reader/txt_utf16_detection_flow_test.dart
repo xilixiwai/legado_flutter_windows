@@ -29,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fixtures/utf16_stream_fixture.dart';
 import '../fixtures/gb18030_fixture.dart';
+import '../helpers/reader_lifecycle.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,8 +39,10 @@ void main() {
   late AppDatabase db;
   late TempProgressManager progress;
   BookshelfProvider? shelf;
+  var databaseClosed = false;
 
   setUp(() async {
+    databaseClosed = false;
     expect(ProgressWriteQueue.pendingCount, 0);
     // Each widget test owns a different fake-async zone. Do not retain the
     // completed queue tail from the previous test's now-closed zone.
@@ -71,7 +74,9 @@ void main() {
   tearDown(() async {
     progress.resetForTesting();
     expect(ProgressWriteQueue.pendingCount, 0);
-    await db.close();
+    if (!databaseClosed) {
+      await db.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -155,9 +160,11 @@ void main() {
         }
         await driveFuture(tester, progress.persistNow());
         expect(progress.diagnosticState['dirty'], isFalse);
+        await flushReaderTestSession(tester, db);
       } finally {
         shelf?.dispose();
         shelf = null;
+        await tester.pump(Duration.zero);
       }
     }
   }
@@ -175,8 +182,15 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(600, 500));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       addTearDown(() async {
-        if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
-          await close(tester);
+        try {
+          if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
+            await close(tester);
+          }
+        } finally {
+          if (!databaseClosed) {
+            await closeReaderTestDatabase(tester, db);
+            databaseClosed = true;
+          }
         }
       });
 
@@ -221,10 +235,10 @@ void main() {
       );
       final activeShelf = (await tester.runAsync(() async {
         final value = BookshelfProvider(db, tempProgress: progress);
+        shelf = value;
         await value.loadBooks();
         return value;
       }))!;
-      shelf = activeShelf;
       final config = ReadConfigProvider();
       await tester.runAsync(config.load);
       await tester.pumpWidget(

@@ -1,4 +1,5 @@
-// Actual search input/result/toolbar actions with delayed real cache reads.
+// Actual search input/results with delayed real cache reads. During loading,
+// input is blocked; component callbacks model already-dispatched actions.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -18,6 +19,7 @@ import 'package:legado_windows/model/book_chapter_list.dart';
 import 'package:legado_windows/model/book_content.dart';
 import 'package:legado_windows/model/progress_write_queue.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
+import 'package:legado_windows/model/text_search_service.dart';
 import 'package:legado_windows/providers/bookmark_provider.dart';
 import 'package:legado_windows/providers/bookshelf_provider.dart';
 import 'package:legado_windows/providers/read_config_provider.dart';
@@ -30,6 +32,8 @@ import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/reader_lifecycle.dart';
 
 // Pause only one completed SELECT's return, outside SQLite execution. Search
 // and later loads keep using the real cache DAO, parser and pagination path.
@@ -69,6 +73,8 @@ class _ReadGate extends QueryInterceptor {
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  const loadingKey = ValueKey('reader-chapter-loading');
+  const blockerKey = ValueKey('reader-chapter-loading-input-blocker');
   const book = Book(
     bookUrl: 'https://ownership.invalid/book247',
     origin: 'https://ownership.invalid',
@@ -81,8 +87,10 @@ void main() {
   late _ReadGate gate;
   late TempProgressManager progress;
   BookshelfProvider? shelf;
+  var databaseClosed = false;
 
   setUp(() async {
+    databaseClosed = false;
     expect(ProgressWriteQueue.pendingCount, 0);
     ProgressWriteQueue.resetForTesting();
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -117,7 +125,9 @@ void main() {
     expect(ProgressWriteQueue.pendingCount, 0);
     shelf?.dispose();
     shelf = null;
-    await db.close();
+    if (!databaseClosed) {
+      await db.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -129,6 +139,9 @@ void main() {
 
   ReadView view(WidgetTester tester) =>
       tester.widget<ReadView>(find.byType(ReadView));
+
+  bool blocksInput(WidgetTester tester) =>
+      tester.widget<AbsorbPointer>(find.byKey(blockerKey)).absorbing;
 
   Future<void> drain(
     WidgetTester tester,
@@ -163,23 +176,31 @@ void main() {
 
   Future<void> close(WidgetTester tester) async {
     gate.unblock();
-    if (gate.reached?.isCompleted == true) {
-      await drain(tester, () => gate.returned!.isCompleted, '门控读取必须释放');
+    try {
+      if (gate.reached?.isCompleted == true) {
+        await drain(tester, () => gate.returned!.isCompleted, '门控读取必须释放');
+      }
+    } finally {
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+        // A reopened drawer schedules one 100ms initial scroll even if disposed.
+        await tester.pump(const Duration(milliseconds: 200));
+        await finish(tester, ProgressWriteQueue.flush());
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        await finish(tester, progress.persistNow());
+        expect(progress.diagnosticState['dirty'], isFalse);
+        await flushReaderTestSession(tester, db);
+      } finally {
+        shelf?.dispose();
+        shelf = null;
+        await tester.pump(Duration.zero);
+      }
     }
-    await tester.pumpWidget(const SizedBox.shrink());
-    // A reopened drawer schedules one 100ms initial scroll even if disposed.
-    await tester.pump(const Duration(milliseconds: 200));
-    await finish(tester, ProgressWriteQueue.flush());
-    for (var i = 0; i < 10; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
-    await finish(tester, progress.persistNow());
-    expect(progress.diagnosticState['dirty'], isFalse);
-    shelf?.dispose();
-    shelf = null;
   }
 
   Future<void> open(WidgetTester tester, {bool sameTarget = false}) async {
@@ -190,7 +211,16 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(600, 500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() async {
-      if (shelf != null) await close(tester);
+      try {
+        if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
+          await close(tester);
+        }
+      } finally {
+        if (!databaseClosed) {
+          await closeReaderTestDatabase(tester, db);
+          databaseClosed = true;
+        }
+      }
     });
     final bodies = [
       'Opening chapter without a search match.\n',
@@ -237,10 +267,10 @@ void main() {
     });
     final activeShelf = (await tester.runAsync(() async {
       final value = BookshelfProvider(db, tempProgress: progress);
+      shelf = value;
       await value.loadBooks();
       return value;
     }))!;
-    shelf = activeShelf;
     final config = ReadConfigProvider();
     await tester.runAsync(config.load);
     await tester.pumpWidget(
@@ -309,8 +339,10 @@ void main() {
       tester,
       () =>
           find.byType(ReadView).evaluate().isNotEmpty &&
-          view(tester).page.chapterIndex == chapter,
-      '目标章正文应实际完成加载',
+          view(tester).page.chapterIndex == chapter &&
+          find.byKey(loadingKey).evaluate().isEmpty &&
+          !blocksInput(tester),
+      '目标章正文应完成加载、清除快照并恢复交互',
     );
     await tester.pump();
   }
@@ -328,6 +360,8 @@ void main() {
       final sameTarget = action == 'sameChapter';
       await open(tester, sameTarget: sameTarget);
       await search(tester, 'NEEDLE', 2);
+      final before = view(tester);
+      final drawer = tester.widget<ReaderDrawer>(find.byType(ReaderDrawer));
       gate.arm(
         BookContentService.contentCacheKey(book.bookUrl, '${book.bookUrl}/1'),
       );
@@ -341,15 +375,51 @@ void main() {
       await tester.tap(tile);
       await tester.pump();
       await drain(tester, () => gate.reached!.isCompleted, '跳章真实缓存读取应暂停');
-      expect(find.byType(ReadView), findsNothing);
+      // 278 keeps the last committed canvas until the current load publishes.
+      expect(find.byType(ReadView), findsOneWidget);
+      expect(find.byKey(loadingKey), findsOneWidget);
+      expect(blocksInput(tester), isTrue);
+      expect(view(tester).page, same(before.page));
+      expect(view(tester).key, before.key);
+      expect(view(tester).config, same(before.config));
+      expect(view(tester).page.chapterIndex, 0);
+      expect(view(tester).page.pageText, isNot(contains('NEEDLE')));
+
+      // Real pointer input must not change search ownership or open a menu.
+      // Invoke component callbacks to model already-dispatched competing actions,
+      // independently of the pointer gate, as in the chapter-transition tests.
+      await tester.tap(
+        find.byIcon(Icons.keyboard_arrow_down),
+        warnIfMissed: false,
+      );
+      await tester.tap(find.text('退出'), warnIfMissed: false);
+      await tester.tapAt(const Offset(550, 100));
+      await tester.pump();
+      expect(find.text('"NEEDLE"  1/2'), findsOneWidget);
+      expect(find.byType(ReaderDrawer), findsNothing);
+      expect(view(tester).page, same(before.page));
+      expect(find.byKey(loadingKey), findsOneWidget);
+      expect(blocksInput(tester), isTrue);
+
+      VoidCallback queuedTap(Finder child) => tester
+          .widget<GestureDetector>(
+            find
+                .ancestor(of: child, matching: find.byType(GestureDetector))
+                .first,
+          )
+          .onTap!;
 
       if (action == 'dispose') {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
         await releaseOld(tester);
+        expect(find.byType(ReadPage), findsNothing);
+        expect(find.byType(ReadView), findsNothing);
+        expect(find.byKey(loadingKey), findsNothing);
+        expect(find.byKey(blockerKey), findsNothing);
         expect(tester.takeException(), isNull);
       } else if (action == 'nextChapter' || sameTarget) {
-        await tester.tap(find.byIcon(Icons.keyboard_arrow_down));
+        queuedTap(find.byIcon(Icons.keyboard_arrow_down))();
         await tester.pump();
         final target = sameTarget ? 1 : 2;
         final offset = sameTarget ? 1813 : 6; // 6 + NEEDLE\n (7) + 300 * 6.
@@ -376,25 +446,36 @@ void main() {
         expect(current.page.pageIndex, sameTarget ? greaterThan(0) : 0);
       } else {
         if (action == 'exit') {
-          await tester.tap(find.text('退出'));
+          queuedTap(find.text('退出'))();
           await tester.pump();
-        } else if (action == 'catalog' || action == 'newQuery') {
-          await tester.tapAt(const Offset(550, 100));
+          expect(find.text('退出'), findsNothing);
+        } else if (action == 'catalog') {
+          drawer.onChapterTap(2);
           await tester.pump();
-          await tester.tap(find.text(action == 'catalog' ? '目录' : '搜索'));
+          await waitChapter(tester, 2);
+        } else if (action == 'newQuery') {
+          final results = <SearchHit>[];
+          var done = false;
+          final query = drawer.onSearchIncremental!(
+            'OTHER',
+            results.addAll,
+            () {
+              done = true;
+              drawer.onSearchResultsChanged!(results, true, 'OTHER');
+            },
+            () => false,
+          );
+          await drain(tester, () => done, '排队的新查询应通过真实缓存和解析完成');
+          await query;
+          expect(results, hasLength(1));
+          expect(results.single.chapterIndex, 2);
           await tester.pump();
-          if (action == 'catalog') {
-            final chapter = find.descendant(
-              of: find.byType(ReaderDrawer),
-              matching: find.text('Chapter 2'),
-            );
-            await tester.ensureVisible(chapter);
-            await tester.tap(chapter);
-            await tester.pump();
-            await waitChapter(tester, 2);
-          } else {
-            await search(tester, 'OTHER', 1);
-          }
+        }
+        if (action != 'catalog') {
+          // Cancelling search positioning keeps the in-flight body load valid.
+          expect(find.byKey(loadingKey), findsOneWidget);
+          expect(blocksInput(tester), isTrue);
+          expect(view(tester).page, same(before.page));
         }
         await releaseOld(tester);
         await waitChapter(tester, action == 'catalog' ? 2 : 1);
@@ -412,6 +493,7 @@ void main() {
           expect(view(tester).searchHitStartOffset, 1802);
         }
       }
+      expect(tester.takeException(), isNull);
       await close(tester);
     });
   }

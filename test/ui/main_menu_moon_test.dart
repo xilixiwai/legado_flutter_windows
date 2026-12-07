@@ -31,12 +31,16 @@ import 'package:legado_windows/ui/theme/moon_shelf_search.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/reader_lifecycle.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late AppDatabase database;
   late PrivacyModeProvider privacyMode;
   late ReadConfigProvider readConfig;
   late List<String> windowCalls;
+  var databaseClosed = false;
+  Future<void> Function()? closeCurrentApp;
 
   setUp(() async {
     windowCalls = [];
@@ -52,6 +56,7 @@ void main() {
         });
     SharedPreferences.setMockInitialValues({});
     database = AppDatabase.forTesting(NativeDatabase.memory());
+    databaseClosed = false;
     privacyMode = PrivacyModeProvider(
       preferences: await SharedPreferences.getInstance(),
       pbkdf2Iterations: 1,
@@ -64,10 +69,23 @@ void main() {
   tearDown(() async {
     privacyMode.dispose();
     readConfig.dispose();
-    await database.close();
+    if (!databaseClosed) {
+      await database.close().timeout(const Duration(seconds: 5));
+    }
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('window_manager'), null);
   });
+
+  void testMainWidgets(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      closeCurrentApp = null;
+      try {
+        await callback(tester);
+      } finally {
+        await closeCurrentApp?.call();
+      }
+    });
+  }
 
   Future<void> mount(
     WidgetTester tester, {
@@ -84,13 +102,25 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    final captionSearch = withCaption ? MoonShelfSearchState() : null;
-    if (captionSearch != null) {
-      addTearDown(() async {
+    var captionSearch = withCaption ? MoonShelfSearchState() : null;
+    Future<void> closeApp() async {
+      if (databaseClosed) return;
+      try {
         await tester.pumpWidget(const SizedBox.shrink());
-        captionSearch.dispose();
-      });
+      } finally {
+        try {
+          await closeReaderTestDatabase(tester, database);
+          databaseClosed = true;
+        } finally {
+          final ownedSearch = captionSearch;
+          captionSearch = null;
+          ownedSearch?.dispose();
+        }
+      }
     }
+
+    closeCurrentApp = closeApp;
+    addTearDown(closeApp);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -166,7 +196,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('月隐山海主菜单使用玻璃侧栏，移除重复品牌区且Esc可关闭', (tester) async {
+  testMainWidgets('月隐山海主菜单使用玻璃侧栏，移除重复品牌区且Esc可关闭', (tester) async {
     await mount(tester);
     expect(find.byType(MoonFrame), findsOneWidget);
 
@@ -212,7 +242,7 @@ void main() {
   });
 
   for (final dark in [false, true]) {
-    testWidgets('主菜单透明贴边并沿用默认侧栏单右线（dark=$dark）', (tester) async {
+    testMainWidgets('主菜单透明贴边并沿用默认侧栏单右线（dark=$dark）', (tester) async {
       await mount(tester, size: const Size(1440, 1000), dark: dark);
       final boundary = find.byKey(const ValueKey('moon-sidebar-boundary'));
       final navDecoration = tester.widget<DecoratedBox>(boundary).decoration;
@@ -246,7 +276,7 @@ void main() {
     });
   }
 
-  testWidgets('菜单按20%和210至240限宽，普通高度显示系统且小窗大字可滚动', (tester) async {
+  testMainWidgets('菜单按20%和210至240限宽，普通高度显示系统且小窗大字可滚动', (tester) async {
     // 800x640 window minus the existing 68px caption leaves 572px for the menu.
     await mount(tester, size: const Size(800, 572));
     await openMenu(tester, compact: true);
@@ -285,7 +315,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('分界线中点收起，左窗边中点展开，保留书架搜索及菜单关闭行为', (tester) async {
+  testMainWidgets('分界线中点收起，左窗边中点展开，保留书架搜索及菜单关闭行为', (tester) async {
     await mount(tester, withCaption: true);
     final shelf = find.byType(BookshelfPage);
     final shelfState = tester.state(shelf);
@@ -389,7 +419,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('顶栏搜索始终相对窗口居中，窄窗大字不挤品牌和窗口控件', (tester) async {
+  testMainWidgets('顶栏搜索始终相对窗口居中，窄窗大字不挤品牌和窗口控件', (tester) async {
     await mount(tester, size: const Size(1440, 900), withCaption: true);
     final search = find.byType(MoonShelfSearch);
     for (final width in [1440.0, 1150.0, 1060.0, 1059.0, 960.0, 800.0, 640.0]) {
@@ -440,7 +470,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('主菜单从书源分组开始，隐私状态同行并保留点击外侧关闭', (tester) async {
+  testMainWidgets('主菜单从书源分组开始，隐私状态同行并保留点击外侧关闭', (tester) async {
     await mount(
       tester,
       size: const Size(800, 640),
@@ -476,7 +506,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('主菜单与完整书架并排，共用背景且开关不重建书架或丢失搜索', (tester) async {
+  testMainWidgets('主菜单与完整书架并排，共用背景且开关不重建书架或丢失搜索', (tester) async {
     await database
         .into(database.books)
         .insert(
@@ -548,7 +578,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('菜单外侧点击关闭，RSS操作关闭菜单并沿用现有页面', (tester) async {
+  testMainWidgets('菜单外侧点击关闭，RSS操作关闭菜单并沿用现有页面', (tester) async {
     await mount(tester);
     await openMenu(tester);
 
@@ -571,7 +601,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('月隐山海隐私入口先关闭菜单再打开原对话框', (tester) async {
+  testMainWidgets('月隐山海隐私入口先关闭菜单再打开原对话框', (tester) async {
     await mount(tester);
     await openMenu(tester);
     await tester.tap(
@@ -588,7 +618,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('窄窗与150%文字缩放可滚动访问系统菜单项', (tester) async {
+  testMainWidgets('窄窗与150%文字缩放可滚动访问系统菜单项', (tester) async {
     await mount(tester, size: const Size(800, 640), textScale: 1.5);
     await openMenu(tester, compact: true);
 
@@ -612,7 +642,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('右上角月亮按钮保存应用深浅模式且不改变正文', (tester) async {
+  testMainWidgets('右上角月亮按钮保存应用深浅模式且不改变正文', (tester) async {
     await mount(tester, withCaption: true);
     final reader = readConfig.globalConfig;
     final night = readConfig.isNightMode;
@@ -635,7 +665,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('历史主题调用回退月隐山海并使用当前主菜单', (tester) async {
+  testMainWidgets('历史主题调用回退月隐山海并使用当前主菜单', (tester) async {
     await mount(tester, profile: AppVisualProfile.precisionLibrary);
     await openMenu(tester);
     expect(readConfig.appVisualProfile, AppVisualProfile.moonHiddenSea);

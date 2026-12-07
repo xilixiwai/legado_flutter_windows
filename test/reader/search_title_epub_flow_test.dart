@@ -25,6 +25,7 @@ import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/reader_lifecycle.dart';
 import '../local_book/epub_html_link_compatibility_test.dart' show makeEpub;
 
 void main() {
@@ -37,8 +38,10 @@ void main() {
   late ReplaceRuleProvider rules;
   late ReadConfigProvider config;
   BookshelfProvider? shelf;
+  var databaseClosed = false;
 
   setUp(() async {
+    databaseClosed = false;
     expect(ProgressWriteQueue.pendingCount, 0);
     ProgressWriteQueue.resetForTesting();
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -84,7 +87,9 @@ void main() {
     shelf = null;
     rules.dispose();
     config.dispose();
-    await db.close();
+    if (!databaseClosed) {
+      await db.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -168,19 +173,24 @@ void main() {
         expect(persisted, isTrue, reason: '末章完整字数应落库后再释放夹具');
       }
     } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      await finish(tester, ProgressWriteQueue.flush());
-      for (var i = 0; i < 10; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
+        await finish(tester, ProgressWriteQueue.flush());
+        for (var i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        await finish(tester, progress.persistNow());
+        expect(progress.diagnosticState['dirty'], isFalse);
+        await flushReaderTestSession(tester, db);
+      } finally {
+        shelf?.dispose();
+        shelf = null;
+        await tester.pump(Duration.zero);
       }
-      await finish(tester, progress.persistNow());
-      expect(progress.diagnosticState['dirty'], isFalse);
-      shelf?.dispose();
-      shelf = null;
     }
   }
 
@@ -192,8 +202,15 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(600, 500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() async {
-      if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
-        await close(tester);
+      try {
+        if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
+          await close(tester);
+        }
+      } finally {
+        if (!databaseClosed) {
+          await closeReaderTestDatabase(tester, db);
+          databaseClosed = true;
+        }
       }
     });
     final book = (await tester.runAsync(() async {
@@ -240,10 +257,10 @@ void main() {
     }))!;
     final activeShelf = (await tester.runAsync(() async {
       final value = BookshelfProvider(db, tempProgress: progress);
+      shelf = value;
       await value.loadBooks();
       return value;
     }))!;
-    shelf = activeShelf;
     expect(rules.allEnabledRules.single.scopeContent, isFalse);
     await tester.pumpWidget(
       MultiProvider(

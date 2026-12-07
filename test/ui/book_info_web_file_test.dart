@@ -21,6 +21,8 @@ import 'package:legado_windows/ui/book_info/book_info_page.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 
+import '../helpers/reader_lifecycle.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
@@ -32,6 +34,8 @@ void main() {
   late FilePickerPlatform originalPicker;
   final requests = <String>[];
   var fixtureIndex = 0;
+  var databaseClosed = false;
+  Future<void> Function()? closeCurrentDetail;
   final bytes = utf8.encode('第一章 文件源回归\n这是下载后在本地书架中的正文。');
   final epubBytes = ZipEncoder().encode(
     Archive()
@@ -61,6 +65,7 @@ void main() {
     directory = await Directory.systemTemp.createTemp('legado-file-source-');
     PathUtils.init(projectRoot: directory.path);
     database = AppDatabase.forTesting(NativeDatabase.memory());
+    databaseClosed = false;
     sources = BookSourceProvider(database);
     await sources.loadSources();
     originalPicker = FilePickerPlatform.instance;
@@ -106,14 +111,41 @@ void main() {
     FilePickerPlatform.instance = originalPicker;
     await server.close(force: true);
     sources.dispose();
-    await database.close();
+    if (!databaseClosed) {
+      await database.close().timeout(const Duration(seconds: 5));
+    }
     PathUtils.init();
     await directory.delete(recursive: true);
   });
 
+  void testFileWidgets(String description, WidgetTesterCallback callback) {
+    testNetworkWidgets(description, (tester) async {
+      closeCurrentDetail = null;
+      try {
+        await callback(tester);
+      } finally {
+        // Finish before Flutter verifies that the widget test has no timers.
+        await closeCurrentDetail?.call();
+      }
+    });
+  }
+
   Future<void> pumpDetail(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> closeDetail() async {
+      if (databaseClosed) return;
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        // Provider disposal cancels the last Drift listener in FakeAsync.
+        await closeReaderTestDatabase(tester, database);
+        databaseClosed = true;
+      }
+    }
+
+    closeCurrentDetail = closeDetail;
+    addTearDown(closeDetail);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -141,7 +173,7 @@ void main() {
     expect(requests, ['/detail'], reason: '文件源不应预加载目录');
   }
 
-  testNetworkWidgets(
+  testFileWidgets(
     'detail choice downloads bytes, saves TXT and imports local shelf',
     (tester) async {
       await pumpDetail(tester);
@@ -162,40 +194,27 @@ void main() {
       );
       expect(picker.savedBytes, bytes);
       expect(requests, ['/detail', '/book.txt']);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      });
     },
   );
 
-  testNetworkWidgets(
-    'unsupported extension is saved without a bookshelf record',
-    (tester) async {
-      await pumpDetail(tester);
-      await tester.tap(find.text('选择文件下载（3）'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('archive.zip'));
-      await waitFor(
-        tester,
-        () => find.text('文件已保存：archive.zip').evaluate().isNotEmpty,
-      );
-      final books = await tester.runAsync(
-        () => BookDao(database).getAllBooks(),
-      );
-      expect(books, isEmpty);
-      expect(picker.savedBytes, bytes);
-      expect(requests, ['/detail', '/archive.zip']);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      });
-    },
-  );
-
-  testNetworkWidgets('canceling save leaves the bookshelf empty', (
+  testFileWidgets('unsupported extension is saved without a bookshelf record', (
     tester,
   ) async {
+    await pumpDetail(tester);
+    await tester.tap(find.text('选择文件下载（3）'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('archive.zip'));
+    await waitFor(
+      tester,
+      () => find.text('文件已保存：archive.zip').evaluate().isNotEmpty,
+    );
+    final books = await tester.runAsync(() => BookDao(database).getAllBooks());
+    expect(books, isEmpty);
+    expect(picker.savedBytes, bytes);
+    expect(requests, ['/detail', '/archive.zip']);
+  });
+
+  testFileWidgets('canceling save leaves the bookshelf empty', (tester) async {
     picker.cancel = true;
     await pumpDetail(tester);
     await tester.tap(find.text('选择文件下载（3）'));
@@ -204,13 +223,9 @@ void main() {
     await waitFor(tester, () => picker.calls == 1);
     final books = await tester.runAsync(() => BookDao(database).getAllBooks());
     expect(books, isEmpty);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    });
   });
 
-  testNetworkWidgets(
+  testFileWidgets(
     'EPUB selection saves original ZIP bytes and imports locally',
     (tester) async {
       await pumpDetail(tester);
@@ -237,10 +252,6 @@ void main() {
         'application/epub+zip',
       );
       expect(requests, ['/detail', '/book.epub']);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
     },
   );
 }

@@ -10,6 +10,7 @@ import 'package:legado_windows/config/app_constants.dart';
 import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
+import 'package:legado_windows/model/progress_write_queue.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
 import 'package:legado_windows/providers/bookmark_provider.dart';
 import 'package:legado_windows/providers/bookshelf_provider.dart';
@@ -24,6 +25,8 @@ import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/reader_lifecycle.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -42,8 +45,10 @@ void main() {
   late Book book;
   late int firstTitleByte;
   late int secondTitleByte;
+  var databaseClosed = false;
 
   setUp(() async {
+    databaseClosed = false;
     SharedPreferences.setMockInitialValues({
       'config_font_size': 20.0,
       'config_padding_h': 20.0,
@@ -109,7 +114,9 @@ void main() {
   tearDown(() async {
     progress.resetForTesting();
     config.dispose();
-    await database.close();
+    if (!databaseClosed) {
+      await database.close().timeout(const Duration(seconds: 5));
+    }
     PathUtils.init(projectRoot: originalRoot);
     PathUtils.usePrivateStorage(originalPrivateStorage);
     await dir.delete(recursive: true);
@@ -218,17 +225,17 @@ void main() {
   Future<void> waitForWordCounts(WidgetTester tester, int finalIndex) async {
     var preloaded = false;
     for (var i = 0; i < 200 && !preloaded; i++) {
-      preloaded =
-          await tester.runAsync(() async {
-            final rows =
-                await (database.select(database.caches)..where(
-                      (c) =>
-                          c.key.equals('wordcount_${book.bookUrl}_$finalIndex'),
-                    ))
-                    .get();
-            return rows.isNotEmpty;
-          }) ??
-          false;
+      await pumpReaderTestTask(
+        tester,
+        (database.select(database.caches)..where(
+              (c) => c.key.equals('wordcount_${book.bookUrl}_$finalIndex'),
+            ))
+            .get()
+            .then((rows) {
+              preloaded = rows.isNotEmpty;
+            }),
+        'TXT字数观察必须与后台数据库事务一起完成',
+      );
       if (!preloaded) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -241,14 +248,10 @@ void main() {
 
   Future<void> close(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    for (var i = 0; i < 10; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
-    await tester.runAsync(progress.persistNow);
+    await tester.pump(Duration.zero);
+    await pumpReaderTestTask(tester, ProgressWriteQueue.flush(), '退出进度队列必须排空');
+    await flushReaderTestSession(tester, database);
+    await pumpReaderTestTask(tester, progress.persistNow(), '临时进度必须完成落盘');
     expect(progress.diagnosticState['dirty'], isFalse);
     progress.resetForTesting();
   }
@@ -294,7 +297,11 @@ void main() {
       tester,
       () =>
           find.byType(BookTocRuleSettingsPage).evaluate().isEmpty &&
-          find.byType(ReadView).evaluate().isNotEmpty,
+          find.byType(ReadView).evaluate().isNotEmpty &&
+          find
+              .byKey(const ValueKey('reader-chapter-loading'))
+              .evaluate()
+              .isEmpty,
       reason: '规则返回应重新加载可观察正文',
     );
     await drawer(tester);
@@ -314,16 +321,28 @@ void main() {
     }
   }
 
-  testWidgets('TXT旧目录主动补入前言后保留当前页及其他章节页首记忆', (tester) async {
+  void testReaderWidgets(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      try {
+        await callback(tester);
+      } finally {
+        try {
+          await close(tester);
+        } finally {
+          await closeReaderTestDatabase(tester, database);
+          databaseClosed = true;
+        }
+      }
+    });
+  }
+
+  testReaderWidgets('TXT旧目录主动补入前言后保留当前页及其他章节页首记忆', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(600, 500);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.binding.setSurfaceSize(const Size(600, 500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    addTearDown(() async {
-      if (find.byType(ReadPage).evaluate().isNotEmpty) await close(tester);
-    });
     final oldDirectory = (await tester.runAsync(
       () => reader.getChaptersFromDb(book),
     ))!;

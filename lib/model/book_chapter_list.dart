@@ -299,6 +299,9 @@ class BookChapterListService {
     // 记录访问过的全部目录页地址，对应上游的 nextUrlList。只比对上一个地址
     // 挡不住 A→B→A 这类环。
     final visitedUrls = <String>{currentUrl};
+    // Only successfully parsed pages can prove a duplicate continuation is a
+    // normal end. A requested URL alone must not make a failed page reliable.
+    final parsedPageUrls = <String>{};
 
     while (currentUrl.isNotEmpty && pageCount < _maxPages) {
       pageCount++;
@@ -331,9 +334,6 @@ class BookChapterListService {
           break;
         }
         final responseUrl = analyzeUrl.responseUrl;
-        if (responseUrl != requestUrl && visitedUrls.contains(responseUrl)) {
-          break;
-        }
         visitedUrls.add(responseUrl);
 
         if (SourceLoginCheckEvaluator.isLoginRequiredHttpResponse(
@@ -342,6 +342,10 @@ class BookChapterListService {
           body: response,
           cookie: _cookieFromHeaders(analyzeUrl.headers),
         )) {
+          break;
+        }
+        if (parsedPageUrls.contains(responseUrl)) {
+          directoryComplete = true;
           break;
         }
 
@@ -365,6 +369,7 @@ class BookChapterListService {
         }
 
         chapters.addAll(pageChapters);
+        parsedPageUrls.addAll([currentUrl, requestUrl, responseUrl]);
 
         // 检查是否有下一页
         final nextUrl = _getNextTocUrl(
@@ -381,8 +386,9 @@ class BookChapterListService {
           LogHelper.debug('存在下一页目录: $nextUrl');
           currentUrl = nextUrl;
         } else {
-          directoryComplete = nextUrl.isEmpty;
-          LogHelper.debug(directoryComplete ? '没有更多目录页' : '目录分页形成循环');
+          directoryComplete =
+              nextUrl.isEmpty || parsedPageUrls.contains(nextUrl);
+          LogHelper.debug(nextUrl.isEmpty ? '没有更多目录页' : '目录分页形成循环');
           break;
         }
       } on SourceJsLibraryException {

@@ -1,5 +1,226 @@
 # 开发交接日志
 
+## 本批执行记录｜278提交、Gitee同步与日常Release（2026-12-07，无新版本变更）
+
+- **目标与验收**：按用户本轮明确授权，依次完成当前278批次本地提交、常规推送Gitee `origin/master`、编译BAT指向的日常Windows Release；提交／推送／构建与产物核验分别登记结果，真实窗口与功能验收单独记录，不冒充已完成。
+- **实际完成／未完成**：开工已核对37份已暂存文件、无未暂存tracked差异；版本两处及CHANGELOG为`1.1.18+278`，暂存diff检查通过；远端master与本地HEAD均为`4c1f56dfb9b6896f7e5353dd93e10bae84120f79`。pre-push钩子已安装，正常执行严格lib分析和全量测试。上轮cold_open修后与全仓动态证据仍未补齐，本轮不将历史状态改写成通过。
+- **修改范围**：沿用开工37路径，新增持久修改仅本条日志；不实施只读体检提出的优化，不纳入既有未跟踪资产，不改BAT、依赖、schema或版本。提交前路径白名单及逐文件哈希见任务证据目录。
+- **证据与验证**：`build/task-tmp/git-gitee-release-20261207/`保存`staged-paths.txt`、`source-before.json`、`staged-before.patch`、`WORK_LOG.before.md`及`runtime-before.json`。该目录为本轮日志／manifest临时证据，预计几十MiB以内（回滚运行文件另计）；保留至本轮收尾与产物确认，后续按明确路径治理。BAT SHA256=`21980429C6786C2799DD14C88E0ACC7553FCDFA97285904AFEB33909D3BDCE90`；开工EXE标记278，EXE／app.so哈希见JSON。Gitee只读查询退出0，未发现阅读器或overlay进程，E盘约835GiB可用。
+- **未验证与风险**：当前提交、推送、构建尚未执行；全量测试可能继续暴露历史未验证边界，钩子失败不得绕过。旧日常Release须在构建前按实际文件清单复制校验，真实数据不作故障注入；正式dist不在授权范围。
+- **当前状态与负责人**：`ACTIVE`，owner=`/root`，scope=开工37文件Git收尾与日常Release；baseline=`master / 4c1f56d`。预计15–25分钟，首个检查点（暂存范围、远端与运行占用）已完成；后续以钩子结果和构建结果为检查点。
+- **下一步或停止条件**：先完成本地提交，再正常push并保留钩子；成功后保护旧Release、构建并核对版本／哈希。常规推送失败不反复重试；检查失败或挂起保留首错与日志，不绕过检查、不扩展业务修复。用户本轮授权覆盖前批“不提交／不推送／不构建”的历史任务限制。
+- **规范版本与来源**：已实际加载`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，版本`2.6.0-rc.3`候选修订版（2026-11-30），与入口一致；同时依据AGENTS、DEVELOPMENT_LOOP、VERSIONING及开工WORK_LOG。
+
+## 本批交付记录｜全仓最后1卡死与11失败修复（2026-12-06，无版本变更）
+
+- **目标与验收**：用户1–3的字段／回归／并发归因及修复`PASS`；5–12原功能场景与清理修复`PASS`；4的修前卡死复现、跨zone等待修复及静态复核`PASS`，修后动态`UNVERIFIED`。全test中34份BookshelfProvider＋AppDatabase生命周期审计、必要补漏、lib及16份修改测试严格分析、原工作区保护`PASS`；P1／278回归`PASS`。用户本机cold_open及全仓复测为`PENDING_USER`，没有本轮全仓全绿证据。
+- **实际完成／未完成**：已核对`git log -n 4 --stat`、0a91d92、4c1f56d及原read_page工作区差异。生产仅修TOC完成判定；未发现需改S2统计或278冻结ReadView的生产缺陷。Reader测试保留预览计字去重、前言全文／Unicode偏移、搜索、页首记忆、重开及迟到结果归属断言；UI原交互／状态／几何断言保留。逐项结论如下。
+
+  | 用户编号／测试 | 根因与最终处理 | 本轮结果 |
+  | --- | --- | --- |
+  | 1 txt_encoding_transaction | 4c1f56d使目录事务同步有效总章数，2章替换为3章后完整Book Map唯一预期差异为totalChapterNum 2→3；旧期望过时。新增旧值2断言，期望仅再加新值3，其余字段继续完整比较。 | 完整文件通过 |
+  | 2 url_list_consumer | 4c1f56d新增directoryComplete把正常A→B→A分页环当成不完整；无cacheDao回退为[]。单跑、并发都复现，非仅资源／端口竞争。 | 原用例及完整文件通过，测试本身未改 |
+  | 3 source_redirect_chain | 同一生产回归：新alias重定向到已成功解析的最终URL，原visited判重退出但未置完成。现仅成功登录检查且非空解析后的URL可证明正常去重终止。新增cycle／alias完整保存N且不改其他Book字段，以及alias返回登录失败时保留旧目录和N的3个真实链路回归。 | 完整文件及新增3例通过 |
+  | 4 epub_cold_open_preview | 修前准确停在用户首屏日志。waitForBuild把getChaptersFromDb放runAsync裸等；4c1f56d新增await总数UPDATE，可能等待fake-zone worker保存目录事务，而等待本身不再pump。finishBackgroundReads裸等SELECT同形。两处现于widget zone发起并由公共helper有界交替IO／pump；completion gate和失败路径finally关闭。shelf原在普通setUp创建、外层取消，不能直接归成末尾Drift零Timer。 | 修前连续30秒静默即终止；修后动态UNVERIFIED，未重跑 |
+  | 5 txt_preface_flow | create-owned shelf卸载取消watchChapterTotals后仅pump()，不推进Drift Timer.run；runAsync(persistNow)也可能裸等fake队尾。改callback finally、有界进度／session／落盘与零时钟推进，中途close保留DB供重开；后台字数观察同样有界驱动。 | 原完整场景通过 |
+  | 6 txt_preface_rescan | 同5的清理／等待缺口；规则返回仅看ReadView存在，会将278冻结旧页当成ready。新增loading消失谓词（与输入blocker同源），保持生产防闪屏。 | 原完整场景通过 |
+  | 7 book_info_web_file | 四例原仅真实delay／卸载，不能推进fake-zone末尾取消查询监听产生的零Timer。统一callback finally中卸载、pump零时钟及有界关DB，fallback幂等。 | 完整文件4项通过 |
+  | 8 main_menu_moon | 多数依赖测试框架自动卸载，caption例仅addTearDown；资源释放晚于widget Timer不变量检查。改callback finally收口。 | 完整文件13项通过 |
+  | 9 main_page_navigation | AppDataScope隐式create-owned shelf，原仅给DB登记addTearDown；未在callback结束前卸载／消化取消Timer。改幂等finally先卸载再公共close。 | 完整文件5项通过 |
+  | 10 main_page_perf | 同9，切页保留State断言正常，失败位置属于资源释放顺序。 | 完整文件5项通过 |
+  | 11 privacy_drawer_entry | 同9，抽屉关闭后解锁业务断言保留，统一finally清理。 | 完整文件2项通过 |
+  | 12 moon_shelf_integration | 原卸载只有pump()，另session收尾裸等；统一有界清理后又暴露静态ProgressWriteQueue已完成_tail属于上例FakeAsync，下一例flush监听仍调度进旧zone。setUp先断言pendingCount=0再resetForTesting，tearDown继续断言pending=0，不吞在途写入。 | 最终完整文件16项通过，两种fullscreen均通过 |
+
+  第5–12项与4c1f56d新增watchChapterTotals暴露的测试生命周期遗漏相符；未逐份恢复旧代码制造修前动态证据。全test审计为13份已有helper／等价清理、8份普通zone owner（含4的独立裸等问题）、8份用户create-owned风险、额外3Reader、1份manga逆序释放、1份普通bookshelf漏dispose，共34份；明细见证据根`lifecycle-audit.md`。额外3Reader补callback finally、零时钟、queue／session／persist与公共DB close；preview末章查询改有界驱动。manga改先卸载／dispose shelf再关DB，失败路径仍释放ChapterProvider／JS配置；普通bookshelf的5个Provider立即登记dispose，其中2个同步进度用例先5秒有界flush、真实零延迟事件再dispose，避免延迟通知访问已释放对象。
+- **修改范围**：相对开工仅18路径产生新增差异：生产`lib/model/book_chapter_list.dart`；16份测试`test/dao/txt_encoding_transaction_test.dart`、`test/model/source_redirect_chain_test.dart`、`test/providers/bookshelf_provider_test.dart`、`test/reader/epub_cold_open_preview_test.dart`、`test/reader/epub_link_feedback_test.dart`、`test/reader/epub_preview_lifecycle_test.dart`、`test/reader/epub_search_snapshot_test.dart`、`test/reader/txt_preface_flow_test.dart`、`test/reader/txt_preface_rescan_test.dart`、`test/ui/book_info_web_file_test.dart`、`test/ui/main_menu_moon_test.dart`、`test/ui/main_page_navigation_test.dart`、`test/ui/main_page_perf_test.dart`、`test/ui/privacy_drawer_entry_test.dart`、`test/ui/reader/manga_js_library_test.dart`、`test/ui/theme/moon_shelf_integration_test.dart`；及本日志。复用开工已有未跟踪`test/helpers/reader_lifecycle.dart`，未改helper。未新增依赖／schema／产品配置／版本，未改原read_page及278版本批次，不构建、不操作实窗／真实数据，不暂存／提交／推送。
+- **证据与验证**：证据根`C:/Users/yao/.codex/visualizations/2026/12/06/01a24c0d-ac3d-77e2-8f03-7ce52b74908c/last-suite-qa/`，全部动态及分析在`validation/`隔离副本，profile／AppData／TEMP独立；实际SDK dart.exe运行flutter_tools.snapshot，等价命令完整记入各result.json。输入与主树SHA-256最终核对见`delivery-verification.json`；初始367项manifest及后续定向补充均保留。
+
+  | 验证命令／范围 | 结果与证据 |
+  | --- | --- |
+  | 修前A2单跑、A3单跑及A1–A3并发2对照 | 原3失败分别复现；A1唯一差异2→3，A2／A3均[]；`a2-before-single-permitted`、`a3-before-single-permitted`、`a-before-concurrent-filter-fixed`日志 |
+  | dart analyze --fatal-infos lib | No issues found／退出0，23.915秒；`analyze-lib-permitted-result.json`，对应最终生产登录判断顺序 |
+  | dart analyze --fatal-infos：最终16份修改测试＋公共helper | No issues found／退出0，17.867秒；`analyze-tests-delivery-result.json` |
+  | flutter test --no-pub --reporter expanded --concurrency=2：A1／A2／A3＋chapter_total_sync | 最终86项通过／退出0／自然结束，23.290秒；`a-delivery-result.json`，包含最终登录alias保护 |
+  | flutter test --no-pub --reporter expanded --concurrency=1：前5UI文件（7–11） | 完整5文件29项通过；`b-ui-targets.log:2–71`，该组合随后moon失败，整个组合退出1，不能写成六文件退出0 |
+  | 同参数：moon_shelf_integration完整文件 | 最终16项通过／退出0／自然结束，29.391秒；`moon-final-result.json` |
+  | 同参数：TXT前言两份＋额外3Reader＋manga＋普通bookshelf | 19项通过／退出0／自然结束，42.178秒；`readers-and-supplemental-result.json`。其中bookshelf最后2处清理补丁随后由下一组重验 |
+  | 同参数：bookshelf_provider＋bookshelf_chapter_progress＋read_chapter_transition＋app_version | 最终37项通过／退出0／自然结束，20.578秒；`p1-transition-delivery-result.json`，含278的22项切章及P1的10项进度用例 |
+  | 修前cold_open --name 'TOC worker' | 首屏日志后连续30秒无输出，watchdog于总37.917秒精确终止独占进程树，kill退出0；`epub-before-single-result.json`。不再运行该文件 |
+
+  首次UI组合中moon的flush旧zone问题已取得有界失败并终止PID39948防止继续级联；修后单文件16项通过。Reader批次有测试环境缺原生TTS插件的已捕获日志；其普通bookshelf还暴露延迟通知warning，已按上述最小清理补丁修复，最终37项日志无disposed warning。P1的双数据库隔离用例产生Drift多实例提示，属其预期构造，不是共享executor证据。首次A拨多plain-name形成交集而无匹配，改用单一name后才取得修前证据，不将无测试运行记为通过。沙盒无法创建分析／测试子进程，按工具权限流程完成隔离验证；一次dart.bat格式化启动挂起精确终止本轮PID13208，改直接SDK完成格式化。17份Dart格式化成功，最终bookshelf格式0 changes；文本编码、git diff --check、空暂存及保护核对见最终JSON。
+- **未验证与风险**：4修后动态仍UNVERIFIED；静态发现跨zone互等链并修复，不等于已动态证明最终卡死彻底消除。未跑全量测试、Windows构建或实窗；第5–12项未逐份取得旧代码修前动态堆栈，结论依据实际资源归属、Drift／Dart实现及修后原功能通过。上述不同批次含重复文件，不相加冒充独立总量或全仓全绿。无新外观／交互功能变化，不改P1订阅、S2计字或278生产门禁。
+- **当前状态与负责人**：实现、指定可运行验证及独立只读复核PASS；cold_open修后及用户全仓复测PENDING_USER，owner=`/root`；基线与当前均`master / 4c1f56dfb9b6896f7e5353dd93e10bae84120f79`。开工18份tracked修改＋未跟踪helper及切章测试共20份有字节备份、baseline.patch／状态／SHA-256；除本日志增补外19份逐字节未动，原WORK_LOG历史正文完整保留。本轮17份Dart原文件在开工均为干净tracked，恢复依据为基线HEAD，其中额外3Reader、manga及普通bookshelf另有现场before备份；暂存区为空。未读写无关未跟踪资产，不对未读取资产作全量哈希承诺。
+- **下一步或停止条件**：本轮停止扩展，不再重跑已触发30秒静默的cold_open，不做任何Git写操作。用户本机先单跑cold_open确认原计字／完整文件自然结束，再按下列组复测，最后全仓；若再连续30秒静默，保留最后输出及teardown堆栈后停止。
+
+  ```powershell
+  Set-Location -LiteralPath 'E:\AI\AiCoding\legado_windows'
+  $nonUiTests = @(
+    'test/dao/txt_encoding_transaction_test.dart'
+    'test/model/url_list_consumer_test.dart'
+    'test/model/source_redirect_chain_test.dart'
+    'test/model/chapter_total_sync_test.dart'
+  )
+  $lifecycleTests = @(
+    'test/reader/txt_preface_flow_test.dart'
+    'test/reader/txt_preface_rescan_test.dart'
+    'test/reader/epub_link_feedback_test.dart'
+    'test/reader/epub_search_snapshot_test.dart'
+    'test/reader/epub_preview_lifecycle_test.dart'
+    'test/ui/book_info_web_file_test.dart'
+    'test/ui/main_menu_moon_test.dart'
+    'test/ui/main_page_navigation_test.dart'
+    'test/ui/main_page_perf_test.dart'
+    'test/ui/privacy_drawer_entry_test.dart'
+    'test/ui/theme/moon_shelf_integration_test.dart'
+    'test/ui/reader/manga_js_library_test.dart'
+  )
+  $protectionTests = @(
+    'test/providers/bookshelf_provider_test.dart'
+    'test/providers/bookshelf_chapter_progress_test.dart'
+    'test/ui/reader/read_chapter_transition_test.dart'
+    'test/config/app_version_test.dart'
+  )
+  dart analyze --fatal-infos lib
+  dart analyze --fatal-infos test/helpers/reader_lifecycle.dart test/reader/epub_cold_open_preview_test.dart @nonUiTests @lifecycleTests @protectionTests
+  flutter test --no-pub --reporter expanded --concurrency=1 test/reader/epub_cold_open_preview_test.dart
+  flutter test --no-pub --reporter expanded --concurrency=2 @nonUiTests
+  flutter test --no-pub --reporter expanded --concurrency=1 @lifecycleTests
+  flutter test --no-pub --reporter expanded --concurrency=1 @protectionTests
+  flutter test --no-pub --reporter expanded
+  git diff --check
+  ```
+
+- **规范版本与来源**：实际加载唯一权威`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与入口一致；项目依据AGENTS、DEVELOPMENT_LOOP、VERSIONING与开工WORK_LOG。用户保护所有既有改动、严禁git add／commit／push及30秒静默停止条件优先。沿用278未提交批次的限范围修复方式，无新发版。
+
+## 本批交付记录｜搜索延迟跳章归属与278冻结契约适配（2026-12-06，无版本变更）
+
+- **目标与验收**：`PASS`｜通读目标测试、逐一核查七场景生产归属与冻结退出、精确更新过时断言；`PASS`｜目标8项、切章22项及菜单16项全部通过并自然退出；`PASS`｜lib与相关测试严格静态分析、原改动保护、独立只读复核。用户本机复跑待确认，整体 `PENDING_USER`；本轮源码修复及指定隔离验证已完成。
+- **实际完成／未完成**：未发现需给 `read_page.dart` 补丁的冻结态退出边界缺陷。旧367行位于真实Chapter1缓存SELECT已完成但返回被gate暂停、用户取消／替代动作尚未执行的阶段。278有意保留Chapter0冻结ReadView；原 `findsNothing` 以及后续“loading期间可实际点击菜单／搜索条”的前提均已过时。保持生产门禁，测试明确分为真实指针被阻断与显式注入真实组件回调模拟已派发竞争动作；不把回调注入称为loading期间可操作UI。catalog／nextChapter／sameChapter由新加载generation接管，旧正文及旧offset不得夺回页面；dispose使generation失效并清快照／图像引用，迟到结果无异常；exit是退出搜索模式（不是退出阅读器），keyword门禁拒绝旧offset；newQuery经真实onSearchIncremental、DAO及解析得到OTHER单命中并切换session，request／session门禁拒绝旧offset。后两者仍允许在途Chapter1正文发布到page0并清快照，这一既有契约未改。unchanged正常定位旧命中。当前加载成功／失败及卸载均有快照退出路径。
+- **修改范围**：相对开工仅 `test/reader/search_navigation_ownership_test.dart` 与本日志两份文件有新增差异。等待态新增loading覆盖层、blocker=true、旧page identity／key／config／章号及正文断言，真实点击下一命中／退出／正文不改变归属；保留全部原offset／page／keyword／高亮断言。waitChapter同时要求目标章、loading消失且blocker=false；dispose要求ReadPage／ReadView／loading／blocker均卸载且迟到无异常。原close/open及Drift清理段逐字符相同；read_page、278版本／CHANGELOG、切章测试、菜单测试及其他开工改动逐字节相同。未暂存／提交／推送；不构建、不操作实窗或真实数据，无版本变更。
+- **证据与验证**：证据根 `C:/Users/yao/.codex/visualizations/2026/12/06/01a24be9-da24-7830-9da8-e74a8b0799ee/search-ownership-qa/`，验证工作目录 `validation/`；399项受控源码／本地依赖源码／主题资源／测试配置与主树SHA-256一致，profile／AppData／TEMP隔离。`dart analyze --fatal-infos lib`退出0／No issues found（19.971秒，`analyze-lib-permitted-result.json`）；目标、切章、菜单及公共reader_lifecycle四份严格分析退出0／No issues found（14.853秒，`analyze-tests-permitted-result.json`）；目标格式检查退出0／0 changes。`flutter test --no-pub --reporter expanded --concurrency=1 test/reader/search_navigation_ownership_test.dart` 8项通过、退出0、自然结束（25.384秒含启动编译，`target-permitted-result.json`）；相同参数切章＋菜单38项通过、退出0、自然结束（41.334秒，`regressions-permitted-result.json`）。实际通过当前SDK dart.exe执行flutter_tools.snapshot，等价Flutter命令完整记于结果JSON。全程30秒无输出watchdog未触发，未出现Pending Timer／清理超时；回归中的受控正文失败与不存在背景资源日志来自原有故障注入用例，非测试失败。沙盒拒绝Dart分析器子进程后按权限流程完成验证；首次直接格式化已完成但telemetry写个人AppData被拒，隔离环境格式检查随后成功，均非源码错误。文本编码与git diff --check通过。独立 `/root/review_search_ownership` 完成静态矩阵及最终增量复核，无必修意见；其回调模型措辞建议已采纳。
+- **未验证与风险**：本轮未重跑用户已在本机于01:57完成的12份清理批次（用户报告+107/-7、无卡死或Pending Timer）；不得将本轮46项与该批次相加冒充新全批次结果。未运行全量测试、Windows构建、真实窗口或真实书籍验收；本轮仅测试契约适配，不产生新产品行为。显式回调注入用于归属竞争验证，不证明loading期间允许点击；实际点击被阻断已另测。原先7项失败依据用户本机结果及上轮记录，本轮未重跑旧断言制造重复修前证据。
+- **当前状态与负责人**：源码适配、指定隔离验证及独立复核 `PASS`；用户本机复跑 `PENDING_USER`；owner=`/root`，baseline仍为 `master / 4c1f56dfb9b6896f7e5353dd93e10bae84120f79`，暂存区为空。开工差异及重叠文件字节备份见 `baseline.patch`、`before/`、`baseline-sha256.json`；最终保护结论见 `delivery-verification.json`。未读写无关未跟踪资产，不对这些资产作全量哈希承诺。
+- **下一步或停止条件**：已完成本轮指定范围，停止扩展修复。用户本机执行下列命令复跑目标及38项回归；完整12份清理批次如需再确认可沿用上一交付记录命令。本轮严格禁止git add／commit／push，不做Git收尾。
+
+  ```powershell
+  Set-Location -LiteralPath 'E:\AI\AiCoding\legado_windows'
+  dart analyze --fatal-infos lib
+  dart analyze --fatal-infos test/reader/search_navigation_ownership_test.dart test/ui/reader/read_chapter_transition_test.dart test/ui/reader/read_menu_layout_test.dart test/helpers/reader_lifecycle.dart
+  flutter test --no-pub --reporter expanded --concurrency=1 test/reader/search_navigation_ownership_test.dart
+  flutter test --no-pub --reporter expanded --concurrency=1 test/ui/reader/read_chapter_transition_test.dart test/ui/reader/read_menu_layout_test.dart
+  git diff --check
+  ```
+
+- **规范版本与来源**：实际加载唯一权威 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与项目入口一致；项目依据为AGENTS、DEVELOPMENT_LOOP、VERSIONING与当前WORK_LOG。沿用本轮278测试适配、无产品版本／发版变更的限范围方式；用户保护未提交改动、禁止暂存／提交／推送及30秒静默终止要求优先。
+
+
+
+## 本批交付记录｜朗读菜单测试修复与11份Drift清理helper治理（2026-12-06，无版本变更）
+
+- **目标与验收**：`PASS`｜原1080附近缺“目录”的来源定位、真实TTS Provider场景及菜单／控制条几何断言、完整菜单16项＋切章22项；`PASS`｜11份helper逐项审计和清理时序补齐、额外close_diagnostics的widget清理、lib及最终修改测试严格分析、原278及上轮closeReader保护。`UNVERIFIED`｜11份完整动态验收、编码commit-exit最终补丁、progress_store_recovery动态结果及P1回归；搜索导航7个原断言仍失败。整体`PENDING_USER`，不得表述为全部回归通过。
+- **实际完成／未完成**：菜单失败由原`flutter_tts`测试桩对`speak`立即返回1引起：真实Provider设置`awaitSpeakCompletion(true)`并逐句await，于是测试瞬间播完整章，自然结束后自动进入第2章，对应用户`chapterIndex=1`日志；278加载／冻结期间正确阻断正文点击，测试此时唤不起菜单。单例也复现，排除依赖前一用例closeReader／prefs残留的解释；`6bdc532..HEAD`未改该菜单测试及TtsProvider，缺陷是旧测试桩完成语义与新加载门禁相遇，未发现需改生产门禁的回归。现以Completer维持native speak在播放中，stop释放；有界等待pending speech、isPlaying及实际TtsControlBar构建后再唤起菜单并断言“目录”，保留原几何门槛，finally在卸载前完成stop。上轮closeReader整段字节不变。11份helper均真实命中“FakeAsync末尾取消Drift监听，无时间推进即交外层关DB”风险，无一份可判为安全而不改；这沿用4c1f56d新增目录订阅暴露的测试清理缺口，不改已验收P1订阅实现。
+- **修改范围**：本轮增量为13份已有测试（菜单＋下表11份＋close_diagnostics）、新增`test/helpers/reader_lifecycle.dart`及本日志，共15个文件。统一卸载／排空进度及ReadingSession写入→finally dispose shelf→`pump(Duration.zero)`消化Drift Timer.run→最终widget owner有界关DB；中途close仍保留DB供查询／重开，外层普通tearDown仅留5秒超时fallback。Provider构造后先登记归属再await加载，断言／初始化失败也能回收；公共helper在drain失败时仍尝试关DB，保留原错误堆栈及双重错误诊断。progress_store_recovery的`persist:false`及`disposeShelf:false`语义保留，不替故障用例补写原本应失败的JSON；visible_word_count的详情页create-owned shelf卸载也推进零Timer。close_diagnostics另以有界驱动等待构造已发起的loadBooks，避免runAsync裸等FakeAsync共享Future。未修改任何生产、版本、CHANGELOG、依赖、schema或原业务断言；未构建、未操作实窗或真实数据。
+
+  | 上轮11份helper（均已修改） | 本轮动态证据 |
+  | --- | --- |
+  | `test/reader/bookmark_identity_flow_test.dart` | 10项通过，文件完成 |
+  | `test/reader/epub_parent_content_flow_test.dart` | 5项通过，文件完成 |
+  | `test/reader/search_title_epub_flow_test.dart` | 2项通过，文件完成 |
+  | `test/reader/txt_persisted_charset_flow_test.dart` | 11项通过，文件完成 |
+  | `test/reader/txt_utf16_detection_flow_test.dart` | 3项通过，文件完成 |
+  | `test/reader/txt_utf16_stream_flow_test.dart` | 2项通过，文件完成 |
+  | `test/reader/visible_word_count_flow_test.dart` | 9项通过，文件完成 |
+  | `test/reader/search_offset_flow_test.dart` | 36项通过，文件完成 |
+  | `test/reader/search_navigation_ownership_test.dart` | 1项通过、7项原业务断言失败；失败后清理继续进入下一例 |
+  | `test/reader/txt_encoding_switch_flow_test.dart` | 前7项通过；commit-exit静默终止；最终等待补丁仅静态验证 |
+  | `test/reader/progress_store_recovery_test.dart` | 批次终止前尚未进入，动态UNVERIFIED |
+
+  额外修改`test/utils/close_diagnostics_test.dart`：8项全部通过，包括设置页widget用例。11份中“确认安全无需改动”数量为0。额外只读复核的切章测试、reading_session相关helper采用外部real teardown取消订阅再关DB，未改；`manga_js_library_test.dart`为先关DB后dispose的不同顺序问题，`bookshelf_provider_test.dart`为普通test遗漏dispose，均不属于本轮11份FakeAsync末尾零Timer机制，不将它们称作完全安全，也不扩大修改。
+
+- **证据与验证**：证据根目录`C:\Users\yao\.codex\visualizations\2026\12\06\01a24ba2-ea76-7391-9916-c69169923c44\reader-followup-qa\`，实际验证在`validation/`，profile／AppData／TEMP隔离；365项受控输入与主工作区副本SHA-256一致，最终编码补丁单独同步并登记。`dart analyze --fatal-infos lib`退出0／No issues found（18.947秒，`analyze-lib-permitted-result.json`）；14份修改Dart＋切章测试共15份严格分析退出0／No issues found（14.644秒，`analyze-final-tests-permitted-result.json`）；随后最终编码session-drain补丁与helper再次严格分析退出0（13.809秒，`analyze-encoding-final-permitted-result.json`）。14份Dart格式校验0 changes，15份文本编码检查及`git diff --check`通过。原失败单例最终通过并自然退出（5.564秒，`menu-tts-ready-permitted-result.json`）；完整菜单＋切章`flutter test --no-pub --reporter expanded --concurrency=1`共38项通过、退出0、自然结束（41.271秒，`menu-and-transition-final-permitted-result.json`）。11份＋close_diagnostics批次取得94通过／7失败，进入commit-exit后连续30秒静默，watchdog在总133.633秒终止专属进程树，退出1，kill退出0（`cleanup-helpers-final-permitted-result.json`、`WATCHDOG_STOP.json`）；已完成用例未出现Pending Timer、DB关闭超时或清理异常。不能将预期故障注入日志算作额外失败。独立只读复核已完成生命周期矩阵、菜单原因、日志逐文件计数及最终编码等待顺序；未有未采纳的必修建议。
+- **未验证与风险**：搜索导航7例在各自后续动作分支前均失败于`search_navigation_ownership_test.dart:367`原断言`expect(find.byType(ReadView), findsNothing)`（原344行）；278在`read_page.dart:2377`冻结、3979–3987保存旧view、4013–4014保留渲染，符合防闪屏设计而与旧断言冲突。断言及前置操作与开工备份一致，本轮按用户要求不改业务断言，也不移除生产冻结展示。编码commit-exit日志没有阶段标记，精确卡点尚未动态证明：发现两处`runAsync(activeShelf.refreshBooks)`可能裸等共享FakeAsync刷新／事务，已改为有界driveFuture；退出后首个SQL前补齐ReadingSession写入排空，因为`ProgressWriteQueue.flush`不涵盖`unawaited(_session.end())`。这些最终补丁严格分析／独立复核通过，但30秒停止条件触发后未重跑，不能声称卡死已彻底消除。progress_store_recovery尚未进入，P1三份未运行；未执行全量测试、Windows构建、实窗或真实书籍验收。分析器子进程曾被沙盒拒绝，按工具权限流程完成，不记作代码失败。未读取资产不作全盘哈希承诺。
+- **当前状态与负责人**：菜单修复及完整菜单／切章38项`PASS`；11份风险治理实施、最终严格静态分析及独立复核`PASS`，完整动态验收`UNVERIFIED`，整体`PENDING_USER`，owner=`/root`。基线／当前均为`master`／`4c1f56dfb9b6896f7e5353dd93e10bae84120f79`，暂存区为空；未执行git add／commit／push／reset／stash。`delivery-verification.json`确认原278五份文件逐字节不变、上轮closeReader字节不变、原WORK_LOG历史正文逐字节保留、受控输入365项一致及修改白名单匹配。原有未跟踪资产不读写，本轮唯一新增源码为公共helper。
+- **下一步或停止条件**：30秒无输出停止条件已触发，本轮停止所有动态尝试和扩展修复。用户本机优先单跑commit-exit确认自然结束，再跑完整菜单／切章、11份＋diagnostics及P1。下列命令中的清理批次仍会暴露已说明的7个旧断言冲突，结果不应被称作预期全绿；保留首错及清理日志供后续明确授权处理278断言适配。本轮只交付未提交差异。
+
+  ```powershell
+  Set-Location -LiteralPath 'E:\AI\AiCoding\legado_windows'
+  $cleanupTests = @(
+    'test/reader/bookmark_identity_flow_test.dart'
+    'test/reader/epub_parent_content_flow_test.dart'
+    'test/reader/search_title_epub_flow_test.dart'
+    'test/reader/txt_persisted_charset_flow_test.dart'
+    'test/reader/txt_utf16_detection_flow_test.dart'
+    'test/reader/txt_utf16_stream_flow_test.dart'
+    'test/reader/visible_word_count_flow_test.dart'
+    'test/reader/search_offset_flow_test.dart'
+    'test/reader/search_navigation_ownership_test.dart'
+    'test/reader/txt_encoding_switch_flow_test.dart'
+    'test/reader/progress_store_recovery_test.dart'
+    'test/utils/close_diagnostics_test.dart'
+  )
+  dart analyze --fatal-infos lib
+  dart analyze --fatal-infos test/helpers/reader_lifecycle.dart test/ui/reader/read_menu_layout_test.dart test/ui/reader/read_chapter_transition_test.dart @cleanupTests
+  flutter test --no-pub --reporter expanded test/reader/txt_encoding_switch_flow_test.dart --plain-name '真实编码选择器：commit-exit'
+  flutter test --no-pub --reporter expanded --concurrency=1 test/ui/reader/read_menu_layout_test.dart test/ui/reader/read_chapter_transition_test.dart
+  flutter test --no-pub --reporter expanded --concurrency=1 @cleanupTests
+  flutter test --no-pub --reporter expanded --concurrency=1 test/providers/bookshelf_provider_test.dart test/providers/bookshelf_chapter_progress_test.dart test/model/chapter_total_sync_test.dart
+  git diff --check
+  ```
+
+- **规范版本与来源**：已实际读取外部唯一权威`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与项目入口一致；项目依据为AGENTS、DEVELOPMENT_LOOP及本日志。用户保留现有278及菜单清理、限范围、不改业务断言、禁止暂存／提交／推送及30秒静默停止要求优先。
+
+## 本批交付记录｜阅读菜单测试 Pending Timer 与挂起修复（2026-12-06，无版本变更）
+
+- **目标与验收**：`PASS`｜提交／工作区／锁定依赖源码归因、后续用例只读核查、全test同类模式审计、原改动保护、严格静态分析与独立复核；`UNVERIFIED`｜修后完整菜单测试自行结束、P1与切章动态回归。目标为原场景不遗留Timer且DB关闭有界，不放宽菜单、分页、几何或像素断言；整体`PENDING_USER`。
+- **实际完成／未完成**：`4c1f56d`新增`watchChapterTotals`及dispose取消，是此次基线回归的新增触发条件；测试原有清理时序遗漏才是应修位置。原`closeReader`在FakeAsync末尾取消最后一个Drift查询监听，Drift 2.34.3 `stream_queries.dart:133–168`同步创建`Timer.run`并登记`_pendingTimers`；没有带duration的pump，先触发Flutter Timer不变量。随后外部`addTearDown(database.close)`停在Drift `close():191–192`等待该Timer的Completer，旧Fake时钟无人推进，后续用例尚未开始；executor.close尚未执行。本例为`NativeDatabase.memory()`同步executor，没有后台DB Isolate。未将静态证据称作旧HEAD动态对照。修后统一为：卸载并推进页面零Timer → 有界交替推进真实IO／Fake微任务以排空临时进度、ReadingSession写入 → dispose shelf → `pump(Duration.zero)`消化新建Drift Timer → 同样有界等待DB.close。异常保留原stack并抛出，finally释放资源；初始化构造后立即登记shelf，初始化／断言失败走同一幂等fallback。另消除`runAsync(waitForPendingWrites)`潜在跨区互等；它不是此次首例已走到dispose后的实际阻塞点。后续所有用例已只读检查，无证据支持改写其pumpAndSettle或图片断言。
+- **修改范围**：本轮仅`test/ui/reader/read_menu_layout_test.dart`与本日志。Provider／DAO／DB／阅读页／版本／CHANGELOG不改；保留`1.1.17+277`订阅与进度行为，原`1.1.18+278`的阅读页、版本、CHANGELOG及新增切章测试5份文件按开工SHA-256核对，本日志原有交付记录完整保留。无关未跟踪资产、真实数据、日常产物不读写；不执行git add／commit／push／reset／stash。
+- **证据与验证**：仓库外证据根目录`C:\Users\yao\.codex\visualizations\2026\12\06\01a24ba2-ea76-7391-9916-c69169923c44\reader-menu-qa\`，验证工作目录`validation/`，profile／AppData／TEMP隔离，356项编译／分析输入逐字节核对（`input-manifest.json`；最终目标测试单独同步校验）。`git show 4c1f56d -- lib/providers/bookshelf_provider.dart`核对新增订阅，当前Provider无工作区差异；Flutter binding与test_api本地源码证实不变量检查先于teardown、用户fallback先于postTest且仍可推进旧Fake时间。Dart SDK直接执行`analyze --fatal-infos lib`退出0／No issues found（21.558秒，`analyze-lib-permitted-result.json`）；最终菜单、切章、bookshelf_provider、bookshelf_chapter_progress、chapter_total_sync五份测试严格分析退出0／No issues found（16.978秒，`analyze-final-targets-result.json`）；目标`dart format --output=none --set-exit-if-changed`退出0／0 changes。分析器／Flutter子进程首次被沙盒拒绝，按工具权限流程后执行，不计为代码失败。生命周期探针启动后仅输出Flutter资源提示，进入测试前连续30秒静默，watchdog在30.792秒成功终止PID40524及专属进程树、退出1（`probe-current-permitted-result.json`）；没有探针或目标断言结果，此后不再尝试任何动态测试。独立brief：`review_drift_lifecycle`证实等待链及修法，提出初始化登记／扩大try范围两项已全部采纳，最终无新增建议；`audit_cleanup_patterns`完成31份直接引用测试的只读审计。最终diff／编码／保护核对见`delivery-verification.json`。
+- **未验证与风险**：完整菜单测试、旧Provider动态对照、P1／切章及其他关联回归均未取得本轮通过证据；未构建、未进行实窗验收。全test检索只有目标文件名为closeReader，另11份`test/reader/`测试存在相同“helper末尾FakeAsync dispose shelf、无后续时间推进、外部关DB”静态风险，尚未逐一动态复现，本轮仅登记不批量修改：`bookmark_identity_flow_test.dart:235`、`epub_parent_content_flow_test.dart:272`、`search_title_epub_flow_test.dart:182`、`txt_persisted_charset_flow_test.dart:159`、`txt_utf16_detection_flow_test.dart:159`、`txt_utf16_stream_flow_test.dart:157`、`visible_word_count_flow_test.dart:257`、`search_offset_flow_test.dart:151`、`search_navigation_ownership_test.dart:181`、`txt_encoding_switch_flow_test.dart:173`、`progress_store_recovery_test.dart:191`。另`test/utils/close_diagnostics_test.dart:211–214`为dispose后直接runAsync(DB.close)的同类风险；`test/ui/reader/manga_js_library_test.dart:153–158`先close DB再dispose属次级顺序问题；`test/providers/bookshelf_provider_test.dart`4个普通test创建5个Provider未dispose，属真实资源清理遗漏但非Fake Timer机制。相对安全：未提交切章测试与reading_session等在外部real teardown取消shelf后关DB；epub_preview_lifecycle正常路径卸载后pump(3s)。不对未读取资产作哈希承诺。
+- **当前状态与负责人**：源码清理修复、静态分析、独立只读复核`PASS`，动态验收`UNVERIFIED`，整体`PENDING_USER`，owner=`/root`；`master`／HEAD仍为`4c1f56dfb9b6896f7e5353dd93e10bae84120f79`，暂存区为空，所有改动仍未提交。
+- **下一步或停止条件**：30秒静默停止条件已触发，停止动态尝试和扩展修复。用户本机先运行完整菜单测试，确认全部用例及runner自然退出，再跑切章／P1／关联回归。若失败，保留首个错误及teardown输出；11份同类风险未经修复，不应视为回归全绿。暂存／提交／推送需后续另行授权。
+
+  ```powershell
+  Set-Location -LiteralPath 'E:\AI\AiCoding\legado_windows'
+  dart analyze --fatal-infos lib
+  dart analyze --fatal-infos test/ui/reader/read_menu_layout_test.dart test/ui/reader/read_chapter_transition_test.dart test/providers/bookshelf_provider_test.dart test/providers/bookshelf_chapter_progress_test.dart test/model/chapter_total_sync_test.dart
+  flutter test --no-pub --reporter expanded test/ui/reader/read_menu_layout_test.dart
+  flutter test --no-pub --reporter expanded test/ui/reader/read_chapter_transition_test.dart
+  flutter test --no-pub --reporter expanded --concurrency=1 test/providers/bookshelf_provider_test.dart test/providers/bookshelf_chapter_progress_test.dart test/model/chapter_total_sync_test.dart
+  flutter test --no-pub --reporter expanded --concurrency=1 test/ui/reader/read_view_gesture_test.dart test/ui/reader/reader_background_image_test.dart test/ui/reader/tts_page_sync_test.dart test/reader/reading_session_flow_test.dart test/reader/epub_preview_lifecycle_test.dart test/reader/epub_link_feedback_test.dart
+  git diff --check
+  ```
+
+- **规范版本与来源**：已实际读取外部唯一权威`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与项目入口一致；项目依据为AGENTS、DEVELOPMENT_LOOP及本日志，用户本轮限范围／保护原改动／禁止Git写操作与30秒静默停止要求优先。
+
+## 本批交付记录｜阅读页切章与目录跳章防闪屏（2026-12-06，1.1.18+278）
+
+- **目标与验收**：下一章／上一章／目录跳章在目标坐标变化前冻结完整展示；等待帧保持旧正文、背景、章页与Key，透明叠加提示并阻断脏交互，成功后同次setState原子发布。三入口×自定义图片米色底／日间洁净纸面／共享山海／夜间的12组Widget与真实背景像素比较`PASS`；真实Windows切章无闪屏仍为`PENDING_USER`。
+- **实际完成／未完成**：快照复制分页引用和EPUB图片map，持有原ReadView及displayConfig；首开／空／失败复用既有TextPagePainter背景算法，失败退出快照并展示“章节加载失败”。generation在首个await前占用，加载全程使用捕获的目标索引与分页器，上一章末页在成功发布中选定；目录同帧连点与迟到请求仅最新发布。旧页鼠标、键盘、翻页／进度、TTS、边界预览及EPUB锚点迟到回调受ready／身份门禁约束；退出保存冻结展示坐标，并以save epoch阻断更早的异步Provider回写。背景按已加载／在途路径复用，失败可重试、显式forceRefresh仍重读。旧背景／EPUB图片进入identity退休集合，在新帧绘制后且无live／snapshot持有时释放，退出统一去重释放。实现与定向测试完成；额外回归未完成，实窗未执行。
+- **修改范围**：仅6个文件：`lib/ui/reader/read_page.dart`、新增`test/ui/reader/read_chapter_transition_test.dart`（22例）、`pubspec.yaml`、`lib/config/app_version.dart`、`CHANGELOG.md`和本日志。版本同步为`1.1.18+278`／Stable；不改MoonReaderWindowScope、全局主题、分页算法、数据库、依赖或无关业务页，不引入第二套配色／夜间／透明度规则。原`build/`、`data/`、`logs/`及历史受保护未跟踪资产不读写；测试仅使用跟踪源码／主题资源、跟踪的`windows/runner/sqlite3.dll`和合成TXT／EPUB／PNG。
+- **证据与验证**：主工作区`dart analyze --fatal-infos lib`退出0／No issues found；新增测试与`test/config/app_version_test.dart`严格分析退出0／No issues found；`git diff --check`退出0。仓库外验证根目录`C:\Users\yao\.codex\visualizations\2026\12\06\01a24b66-fe0f-7f70-927b-9748955fb61f\reader-transition-qa\`，704份输入SHA-256核对一致（`input-verification.json`），profile／AppData／TEMP／测试产物均隔离。Dart SDK直接调用Flutter tool执行`test --no-pub --reporter expanded --concurrency=1 --fail-fast`，22项新增＋1项版本测试全部通过（`transition-tests-3-result.json`，退出0，17.049秒，watchdog=false）。定向覆盖Key／State／page／config／背景像素、慢加载、冷开、失败恢复、空章、脏交互／进度、两种连续目录请求、EPUB存活／释放／退出及背景路径变换／复用／失败恢复。独立只读复核已收口，导航所有权、退出旧保存、EPUB迟到锚点三项发现均已处理。
+- **未验证与风险**：额外7份回归在`read_menu_layout_test.dart`首例清理阶段报Drift `StreamQueryStore.markAsClosed → BookshelfProvider.dispose → closeReader:193`遗留零时长Timer；其后30秒无输出，watchdog成功终止本轮专属进程树（`reader-regressions-2-result.json`，退出1，35.496秒，watchdog=true），不再重试，其余回归无通过结论。该测试及Provider本轮未改，未做旧HEAD对照，不能断言为基线问题。未执行全量测试、Windows构建、实窗或真实书籍验收；显式forceRefresh解码仅静态核对，未单独从在线刷新入口动态覆盖。隔离准备曾缺package_graph和SQLite DLL，补齐后才取得23项通过；一次回归包装器控制台编码异常已修复并清理其遗留测试进程，均不作产品断言失败或通过证据。最初dart.bat格式化启动挂起，已定位并终止专属进程；Dart SDK直接格式化完成，SDK遥测目录权限经工具批准处理。未读取资产不作哈希不变承诺。
+- **当前状态与负责人**：源码／版本／新增测试／严格分析／定向23项自动测试／独立静态复核`PASS`，额外回归`UNVERIFIED`，整体`PENDING_USER`，owner=`/root`。基线与当前HEAD均为`master`／`4c1f56dfb9b6896f7e5353dd93e10bae84120f79`；暂存区为空，本轮未暂存／commit／push，日常运行产物版本未更新。
+- **下一步或停止条件**：遵守30秒静默停止条件，本轮不继续动态测试或扩展修复；用户本机先运行下列命令，再在四类背景下验证下一章／上一章／目录、慢加载／失败恢复、EPUB图片与快速连跳。确认对应源码实窗无闪屏及回归结果后再另行授权提交；本轮停止在可复核工作区差异。
+- **规范版本与来源**：实际读取外部唯一权威`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.3`候选修订版（2026-11-30），与入口一致；依据AGENTS、DEVELOPMENT_LOOP、VERSIONING及本日志，用户最新限范围与禁止提交／推送要求优先。
+
+  ```powershell
+  Set-Location -LiteralPath 'E:\AI\AiCoding\legado_windows'
+  dart analyze --fatal-infos lib
+  dart analyze --fatal-infos test/ui/reader/read_chapter_transition_test.dart test/config/app_version_test.dart
+  flutter test --no-pub --reporter expanded --concurrency=1 test/ui/reader/read_chapter_transition_test.dart test/config/app_version_test.dart
+  $readerRegressions = @(
+    'test/ui/reader/read_menu_layout_test.dart'
+    'test/ui/reader/read_view_gesture_test.dart'
+    'test/ui/reader/reader_background_image_test.dart'
+    'test/ui/reader/tts_page_sync_test.dart'
+    'test/reader/reading_session_flow_test.dart'
+    'test/reader/epub_preview_lifecycle_test.dart'
+    'test/reader/epub_link_feedback_test.dart'
+  )
+  flutter test --no-pub --reporter expanded --concurrency=1 @readerRegressions
+  git diff --check
+  ```
+
 ## 本批交付记录｜第2批验收确认与本地提交（2026-12-06，无版本变更）
 
 - **目标与验收**：用户本轮明确确认第2批书架进度P1已通过本机单测和实窗验收，并授权在`master`按24个显式路径完成本地提交；不推送。目录进度、缓存回填和详情防清零沿用`1.1.17+277`，不新增产品修改。

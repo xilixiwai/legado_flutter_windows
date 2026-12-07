@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/model/local_book/epub_parser.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
+import 'package:legado_windows/model/progress_write_queue.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
 import 'package:legado_windows/providers/bookmark_provider.dart';
 import 'package:legado_windows/providers/bookshelf_provider.dart';
@@ -21,8 +22,13 @@ import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/ui/reader/page_entities/page_flip_style.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import '../local_book/epub_html_link_compatibility_test.dart' show makeEpub;
+import '../helpers/reader_lifecycle.dart';
 
 void main() {
+  setUp(() {
+    expect(ProgressWriteQueue.pendingCount, 0);
+    ProgressWriteQueue.resetForTesting();
+  });
   for (final privateStorage in [false, true]) {
     testWidgets(
       'scroll previews retain and release images in private=$privateStorage storage',
@@ -112,6 +118,12 @@ void main() {
           parsed: parsed,
           publicCache: publicCache,
         ) = setup!;
+        var databaseClosed = false;
+        addTearDown(() async {
+          if (!databaseClosed) {
+            await database.close().timeout(const Duration(seconds: 5));
+          }
+        });
         ReadView view() => tester.widget<ReadView>(find.byType(ReadView));
         Future<void> drain(bool Function() ready) async {
           for (var i = 0; i < 150 && !ready(); i++) {
@@ -127,18 +139,20 @@ void main() {
           var persisted = false;
           final last = parsed.chapters.length - 1;
           for (var i = 0; i < 400 && !persisted; i++) {
-            persisted =
-                await tester.runAsync(() async {
-                  final rows =
-                      await (database.select(database.caches)..where(
-                            (c) => c.key.equals(
-                              'wordcount_${parsed.book.bookUrl}_$last',
-                            ),
-                          ))
-                          .get();
-                  return rows.isNotEmpty;
-                }) ??
-                false;
+            // A real-zone query can wait on a transaction whose continuation
+            // belongs to FakeAsync. Keep pumping while observing its result.
+            await pumpReaderTestTask(
+              tester,
+              (database.select(database.caches)..where(
+                    (c) =>
+                        c.key.equals('wordcount_${parsed.book.bookUrl}_$last'),
+                  ))
+                  .get()
+                  .then<void>((rows) {
+                    persisted = rows.isNotEmpty;
+                  }),
+              '末章字数查询应完成',
+            );
             if (!persisted) {
               await tester.runAsync(
                 () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -241,19 +255,32 @@ void main() {
           await tester.pump(const Duration(seconds: 3));
           expect(tester.takeException(), isNull);
         } finally {
-          await tester.pumpWidget(const SizedBox.shrink());
-          for (var i = 0; i < 10; i++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          try {
+            await tester.pumpWidget(const SizedBox.shrink());
+            // Unmount also disposes the create-owned shelf. Advance Drift's
+            // newly scheduled Timer.run even when an earlier assertion failed.
+            await tester.pump(Duration.zero);
+            await pumpReaderTestTask(
+              tester,
+              ProgressWriteQueue.flush(),
+              '退出进度写入应在清理夹具前完成',
             );
-            await tester.pump();
+            await flushReaderTestSession(tester, database);
+            await pumpReaderTestTask(
+              tester,
+              progress.persistNow(),
+              '临时进度应在删除夹具前落盘',
+            );
+          } finally {
+            try {
+              await closeReaderTestDatabase(tester, database);
+              databaseClosed = true;
+            } finally {
+              PathUtils.usePrivateStorage(false);
+              progress.resetForTesting();
+            }
+            await tester.runAsync(() => dir.delete(recursive: true));
           }
-          await tester.runAsync(() async {
-            PathUtils.usePrivateStorage(false);
-            progress.resetForTesting();
-            await database.close();
-            await dir.delete(recursive: true);
-          });
         }
       },
     );

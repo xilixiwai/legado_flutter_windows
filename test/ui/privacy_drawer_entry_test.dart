@@ -9,6 +9,8 @@ import 'package:legado_windows/main.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
 import 'package:legado_windows/ui/main_menu/moon_main_menu.dart';
 
+import '../helpers/reader_lifecycle.dart';
+
 /// 回归用例：隐私模式入口在抽屉里。
 ///
 /// `3d1038bb` 把内联抽屉抽成独立 `_MainDrawer` 后，入口拿到的 BuildContext
@@ -20,6 +22,18 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
+  Future<void> Function()? closeCurrentApp;
+  void testPrivacyWidgets(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      closeCurrentApp = null;
+      try {
+        await callback(tester);
+      } finally {
+        await closeCurrentApp?.call();
+      }
+    });
+  }
 
   /// PBKDF2 走真实后台 isolate，fake async 推不动，需要 runAsync 配合 pump。
   Future<void> driveRealAsync(WidgetTester tester) async {
@@ -38,7 +52,26 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final database = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(database.close);
+    PrivacyModeProvider? ownedPrivacy;
+    var databaseClosed = false;
+    Future<void> closeApp() async {
+      if (databaseClosed) return;
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        try {
+          await closeReaderTestDatabase(tester, database);
+          databaseClosed = true;
+        } finally {
+          final privacy = ownedPrivacy;
+          ownedPrivacy = null;
+          privacy?.dispose();
+        }
+      }
+    }
+
+    closeCurrentApp = closeApp;
+    addTearDown(closeApp);
 
     late PrivacyModeProvider privacyMode;
     await tester.runAsync(() async {
@@ -46,11 +79,11 @@ void main() {
         preferences: await SharedPreferences.getInstance(),
         pbkdf2Iterations: 1,
       );
+      ownedPrivacy = privacyMode;
       await privacyMode.initialize();
       await privacyMode.setPasswordAndUnlock('secret123');
       privacyMode.lock();
     });
-    addTearDown(privacyMode.dispose);
 
     await tester.pumpWidget(
       ChangeNotifierProvider<PrivacyModeProvider>.value(
@@ -81,7 +114,7 @@ void main() {
     matching: find.byType(TextField),
   );
 
-  testWidgets('抽屉关闭后仍能完成隐私解锁', (tester) async {
+  testPrivacyWidgets('抽屉关闭后仍能完成隐私解锁', (tester) async {
     final privacyMode = await pumpAppWithPassword(tester);
     await openPrivacyDialogFromDrawer(tester);
 
@@ -98,7 +131,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('抽屉入口输错密码时给出提示且保持公共资料库', (tester) async {
+  testPrivacyWidgets('抽屉入口输错密码时给出提示且保持公共资料库', (tester) async {
     final privacyMode = await pumpAppWithPassword(tester);
     await openPrivacyDialogFromDrawer(tester);
 

@@ -13,6 +13,8 @@ import 'package:legado_windows/ui/subscription/subscription_page.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_chrome.dart';
 
+import '../helpers/reader_lifecycle.dart';
+
 /// 主导航的重建开销回归。
 ///
 /// 这些用例都不测时间，只测「同一个东西有没有被重复创建」——切页时页面 State
@@ -23,18 +25,49 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  Future<void> Function()? closeCurrentApp;
+  void testMainWidgets(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      closeCurrentApp = null;
+      try {
+        await callback(tester);
+      } finally {
+        await closeCurrentApp?.call();
+      }
+    });
+  }
+
   Future<void> pumpMainPage(WidgetTester tester, {required Size size}) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final database = AppDatabase.forTesting(NativeDatabase.memory());
+    PrivacyModeProvider? ownedPrivacy;
+    var databaseClosed = false;
+    Future<void> closeApp() async {
+      if (databaseClosed) return;
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        try {
+          await closeReaderTestDatabase(tester, database);
+          databaseClosed = true;
+        } finally {
+          final privacy = ownedPrivacy;
+          ownedPrivacy = null;
+          privacy?.dispose();
+        }
+      }
+    }
+
+    closeCurrentApp = closeApp;
+    addTearDown(closeApp);
     final privacyMode = PrivacyModeProvider(
       preferences: await SharedPreferences.getInstance(),
       pbkdf2Iterations: 1,
     );
+    ownedPrivacy = privacyMode;
     await privacyMode.initialize();
-    addTearDown(database.close);
-    addTearDown(privacyMode.dispose);
 
     await tester.pumpWidget(
       ChangeNotifierProvider<PrivacyModeProvider>.value(
@@ -49,7 +82,7 @@ void main() {
     tester.widget<MoonFrame>(find.byType(MoonFrame)).onSelected(index);
   }
 
-  testWidgets('切走再切回书源页不重建 State', (tester) async {
+  testMainWidgets('切走再切回书源页不重建 State', (tester) async {
     await pumpMainPage(tester, size: const Size(1400, 900));
 
     selectPage(tester, 2);
@@ -68,7 +101,7 @@ void main() {
     );
   });
 
-  testWidgets('切走再切回订阅页不重建 State', (tester) async {
+  testMainWidgets('切走再切回订阅页不重建 State', (tester) async {
     await pumpMainPage(tester, size: const Size(1400, 900));
 
     selectPage(tester, 3);
@@ -87,7 +120,7 @@ void main() {
     );
   });
 
-  testWidgets('书架搜索框输入不换掉其它页面的 Widget 实例', (tester) async {
+  testMainWidgets('书架搜索框输入不换掉其它页面的 Widget 实例', (tester) async {
     await pumpMainPage(tester, size: const Size(1400, 900));
 
     // 先让书源页和订阅页进入树。
@@ -112,7 +145,7 @@ void main() {
     expect(pageWidget<SubscriptionPage>(), same(subscriptionBefore));
   });
 
-  testWidgets('窄窗口开关主菜单保留当前书源页State', (tester) async {
+  testMainWidgets('窄窗口开关主菜单保留当前书源页State', (tester) async {
     await pumpMainPage(tester, size: const Size(800, 600));
     selectPage(tester, 2);
     await tester.pumpAndSettle();

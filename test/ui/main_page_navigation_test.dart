@@ -15,6 +15,8 @@ import 'package:legado_windows/ui/search/search_page.dart';
 import 'package:legado_windows/ui/theme/moon_chrome.dart';
 import 'package:legado_windows/ui/main_menu/moon_main_menu.dart';
 
+import '../helpers/reader_lifecycle.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -24,17 +26,48 @@ void main() {
   });
   tearDown(ReadConfigProvider.clearAppearancePreload);
 
+  Future<void> Function()? closeCurrentApp;
+  void testMainWidgets(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      closeCurrentApp = null;
+      try {
+        await callback(tester);
+      } finally {
+        await closeCurrentApp?.call();
+      }
+    });
+  }
+
   Future<void> mount(WidgetTester tester, Size size) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final database = AppDatabase.forTesting(NativeDatabase.memory());
+    PrivacyModeProvider? ownedPrivacy;
+    var databaseClosed = false;
+    Future<void> closeApp() async {
+      if (databaseClosed) return;
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        try {
+          await closeReaderTestDatabase(tester, database);
+          databaseClosed = true;
+        } finally {
+          final privacy = ownedPrivacy;
+          ownedPrivacy = null;
+          privacy?.dispose();
+        }
+      }
+    }
+
+    closeCurrentApp = closeApp;
+    addTearDown(closeApp);
     final privacy = PrivacyModeProvider(
       preferences: await SharedPreferences.getInstance(),
       pbkdf2Iterations: 1,
     );
+    ownedPrivacy = privacy;
     await privacy.initialize();
-    addTearDown(database.close);
-    addTearDown(privacy.dispose);
     await tester.pumpWidget(
       ChangeNotifierProvider<PrivacyModeProvider>.value(
         value: privacy,
@@ -45,7 +78,7 @@ void main() {
   }
 
   for (final size in [const Size(1200, 800), const Size(800, 600)]) {
-    testWidgets('${size.width}宽首帧使用月隐山海侧栏且主菜单可用', (tester) async {
+    testMainWidgets('${size.width}宽首帧使用月隐山海侧栏且主菜单可用', (tester) async {
       await mount(tester, size);
       expect(find.byType(MoonFrame), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
@@ -62,7 +95,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('${size.width}宽发现书源订阅沿当前侧栏切换', (tester) async {
+    testMainWidgets('${size.width}宽发现书源订阅沿当前侧栏切换', (tester) async {
       await mount(tester, size);
       for (final entry in [
         (1, SearchPage),
@@ -85,7 +118,7 @@ void main() {
     });
   }
 
-  testWidgets('历史主题启动后归一到月隐山海且不再使用旧导航', (tester) async {
+  testMainWidgets('历史主题启动后归一到月隐山海且不再使用旧导航', (tester) async {
     SharedPreferences.setMockInitialValues({
       'app_visual_profile': 'precisionLibrary',
     });

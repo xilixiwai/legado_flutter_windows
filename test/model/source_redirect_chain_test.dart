@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/analyzer/js_runtime.dart';
+import 'package:legado_windows/data/dao/book_dao.dart';
 import 'package:legado_windows/data/dao/cache_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart'
     hide Book, BookSource;
@@ -487,6 +488,144 @@ JSON.stringify(books);
         ]);
       },
     );
+
+    for (final alias in [false, true]) {
+      test(
+        '${alias ? 'redirect alias' : 'URL cycle'} saves a complete TOC and total without moving progress',
+        () async {
+          final book = _book(baseUrl).copyWith(
+            bookUrl: '$baseUrl/book/${alias ? 'alias' : 'cycle'}',
+            tocUrl: '$baseUrl/${alias ? 'alias/toc-one' : 'cycle/toc-a'}',
+            totalChapterNum: 3,
+            durChapterIndex: 2,
+            durChapterPos: 7,
+            durChapterTitle: 'Previous chapter',
+            durChapterTime: 123456,
+          );
+          final bookDao = BookDao(database);
+          final cacheDao = CacheDao(database);
+          await bookDao.insertOrUpdateEntity(book);
+          final before = (await bookDao.getBookByUrl(book.bookUrl))!;
+          final cacheKey = BookChapterListService.tocCacheKey(book.bookUrl);
+          await cacheDao.saveCache(
+            cacheKey,
+            jsonEncode([
+              for (var index = 0; index < 3; index++)
+                BookChapter(
+                  url: '$baseUrl/old/$index',
+                  title: 'Old chapter $index',
+                  baseUrl: baseUrl,
+                  bookUrl: book.bookUrl,
+                  index: index,
+                ).toJson(),
+            ]),
+            0,
+            bookUrl: book.bookUrl,
+            kind: 'toc',
+          );
+
+          final chapters = await BookChapterListService.getChapterList(
+            source: _source(baseUrl),
+            book: book,
+            cacheDao: cacheDao,
+            forceRefresh: true,
+          );
+
+          expect(chapters.map((chapter) => chapter.title), [
+            if (alias) 'Only chapter' else ...['Cycle one', 'Cycle two'],
+          ]);
+          expect(chapters.map((chapter) => chapter.index), [
+            for (var index = 0; index < (alias ? 1 : 2); index++) index,
+          ]);
+          expect((await bookDao.getBookByUrl(book.bookUrl))!.toJson(), {
+            ...before.toJson(),
+            'totalChapterNum': alias ? 1 : 2,
+          });
+          final stored = BookChapterListService.cachedChapterListFromJson(
+            (await cacheDao.getCacheByKey(cacheKey))!.value!,
+            bookUrl: book.bookUrl,
+          );
+          expect(
+            stored.map((chapter) => chapter.toJson()),
+            chapters.map((chapter) => chapter.toJson()),
+            reason: '正常环与重定向别名结束后保存新目录，不回退旧目录',
+          );
+          expect(requests.map((request) => request.path), [
+            if (alias) ...[
+              '/alias/toc-one',
+              '/final/alias/toc.html',
+              '/alias/toc-two',
+              '/final/alias/toc.html',
+            ] else ...[
+              '/cycle/toc-a',
+              '/cycle/toc-b',
+            ],
+          ]);
+        },
+      );
+    }
+
+    test(
+      'login response at a previously parsed alias preserves the old complete TOC and total',
+      () async {
+        final book = _book(baseUrl).copyWith(
+          tocUrl: '$baseUrl/login-alias/toc-one',
+          totalChapterNum: 3,
+          durChapterIndex: 2,
+          durChapterPos: 7,
+          durChapterTitle: 'Previous chapter',
+          durChapterTime: 123456,
+        );
+        final bookDao = BookDao(database);
+        final cacheDao = CacheDao(database);
+        await bookDao.insertOrUpdateEntity(book);
+        final before = (await bookDao.getBookByUrl(book.bookUrl))!.toJson();
+        final cacheKey = BookChapterListService.tocCacheKey(book.bookUrl);
+        final oldChapters = [
+          for (var index = 0; index < 3; index++)
+            BookChapter(
+              url: '$baseUrl/old/$index',
+              title: 'Old chapter $index',
+              baseUrl: baseUrl,
+              bookUrl: book.bookUrl,
+              index: index,
+            ),
+        ];
+        final oldCache = jsonEncode(
+          oldChapters.map((chapter) => chapter.toJson()).toList(),
+        );
+        await cacheDao.saveCache(
+          cacheKey,
+          oldCache,
+          0,
+          bookUrl: book.bookUrl,
+          kind: 'toc',
+        );
+
+        final chapters = await BookChapterListService.getChapterList(
+          source: _source(baseUrl).copyWith(
+            loginCheckJs: 'return result.body.indexOf("LOGIN_REQUIRED") < 0;',
+          ),
+          book: book,
+          cacheDao: cacheDao,
+          forceRefresh: true,
+        );
+
+        expect(
+          chapters.map((chapter) => chapter.toJson()),
+          oldChapters.map((chapter) => chapter.toJson()),
+        );
+        expect((await bookDao.getBookByUrl(book.bookUrl))!.toJson(), before);
+        expect((await cacheDao.getCacheByKey(cacheKey))!.value, oldCache);
+        expect(requests.map((request) => request.path), [
+          '/login-alias/toc-one',
+          '/final/login-alias/toc.html',
+          '/login-alias/toc-two',
+          '/final/login-alias/toc.html',
+        ]);
+      },
+      skip: !hasJsRuntime ? 'Native JavaScript runtime unavailable' : false,
+    );
   });
 }
 
@@ -553,6 +692,7 @@ bool _canRunJsRuntime() {
 }
 
 Future<void> _serve(HttpServer server, List<_RequestProbe> requests) async {
+  var loginAliasResponses = 0;
   await for (final request in server) {
     requests.add(
       _RequestProbe(
@@ -672,6 +812,32 @@ Future<void> _serve(HttpServer server, List<_RequestProbe> requests) async {
 <ul><li class="chapter"><a href="chapter.html">Only chapter</a></li></ul>
 <a class="next" href="/alias/toc-two">Next contents page</a>
 ''');
+        break;
+      case '/cycle/toc-a':
+        request.response.write('''
+<ul><li class="chapter"><a href="one.html">Cycle one</a></li></ul>
+<a class="next" href="toc-b">Next contents page</a>
+''');
+        break;
+      case '/cycle/toc-b':
+        request.response.write('''
+<ul><li class="chapter"><a href="two.html">Cycle two</a></li></ul>
+<a class="next" href="toc-a">Cycle back to first page</a>
+''');
+        break;
+      case '/login-alias/toc-one':
+      case '/login-alias/toc-two':
+        _redirect(request.response, '/final/login-alias/toc.html');
+        break;
+      case '/final/login-alias/toc.html':
+        if (loginAliasResponses++ == 0) {
+          request.response.write('''
+<ul><li class="chapter"><a href="one.html">Partial new chapter</a></li></ul>
+<a class="next" href="/login-alias/toc-two">Next contents page</a>
+''');
+        } else {
+          request.response.write('<div>LOGIN_REQUIRED</div>');
+        }
         break;
       case '/alias/body-one':
       case '/alias/body-two':

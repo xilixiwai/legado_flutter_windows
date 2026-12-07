@@ -18,6 +18,7 @@ import 'package:legado_windows/utils/window_utils.dart';
 import 'package:legado_windows/model/progress_write_queue.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../helpers/reader_lifecycle.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -169,11 +170,9 @@ void main() {
       final shelf = BookshelfProvider(db);
       final privacy = PrivacyModeProvider();
       final config = ReadConfigProvider();
-      await tester.runAsync(() async {
-        await shelf.loadBooks();
-        await shelf.loadGroups();
-      });
       try {
+        await pumpReaderTestTask(tester, shelf.loadBooks(), '书架初始化应完成');
+        await pumpReaderTestTask(tester, shelf.loadGroups(), '书架分组初始化应完成');
         await tester.pumpWidget(
           MultiProvider(
             providers: [
@@ -207,11 +206,16 @@ void main() {
         );
         expect(tester.takeException(), isNull);
       } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        shelf.dispose();
-        privacy.dispose();
-        config.dispose();
-        await tester.runAsync(db.close);
+        try {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(Duration.zero);
+          await flushReaderTestSession(tester, db);
+        } finally {
+          shelf.dispose();
+          privacy.dispose();
+          config.dispose();
+          await closeReaderTestDatabase(tester, db);
+        }
       }
     },
   );

@@ -34,6 +34,7 @@ import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../helpers/reader_lifecycle.dart';
 
 // Hold only the shelf's completed all-books SELECT, outside SQLite execution.
 // The reader's single-book SELECT and real chapter/cache queries can proceed.
@@ -89,6 +90,7 @@ void main() {
   late TempProgressManager progress;
   late File progressFile;
   BookshelfProvider? shelf;
+  var databaseClosed = false;
 
   AppDatabase openDatabase() => AppDatabase.forTesting(
     NativeDatabase(File('${dir.path}/library.sqlite')).interceptWith(gate),
@@ -119,13 +121,16 @@ void main() {
     PathUtils.init(projectRoot: dir.path);
     gate = _ShelfGate();
     db = openDatabase();
+    databaseClosed = false;
   });
 
   tearDown(() async {
     gate.unblock();
     TempProgressManager.resetAllForTesting();
     expect(ProgressWriteQueue.pendingCount, 0);
-    await db.close();
+    if (!databaseClosed) {
+      await db.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -175,21 +180,28 @@ void main() {
     bool disposeShelf = true,
   }) async {
     gate.unblock();
-    if (shelf != null) await finish(tester, shelf!.loadBooks());
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 200));
-    await finish(tester, ProgressWriteQueue.flush());
-    await finish(tester, ReadingSessionDao.waitForPendingWrites(db));
-    for (var i = 0; i < 10; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
-    if (persist) await finish(tester, progress.persistNow());
-    if (disposeShelf) {
-      shelf?.dispose();
-      shelf = null;
+    try {
+      try {
+        if (shelf != null) await finish(tester, shelf!.loadBooks());
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      await finish(tester, ProgressWriteQueue.flush());
+      await finish(tester, ReadingSessionDao.waitForPendingWrites(db));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      if (persist) await finish(tester, progress.persistNow());
+    } finally {
+      if (disposeShelf) {
+        shelf?.dispose();
+        shelf = null;
+        await tester.pump(Duration.zero);
+      }
     }
   }
 
@@ -201,7 +213,13 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(600, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() async {
-      if (shelf != null) await unmount(tester);
+      if (databaseClosed) return;
+      try {
+        if (shelf != null) await unmount(tester);
+      } finally {
+        await closeReaderTestDatabase(tester, db);
+        databaseClosed = true;
+      }
     });
     PathUtils.usePrivateStorage(private);
     progress = TempProgressManager(isPrivate: private);
@@ -391,10 +409,12 @@ void main() {
       // Do not retry persistNow while unloading: the old disk JSON is the
       // essential fault state. Drop all manager memory and reopen SQLite too.
       await unmount(tester);
-      await tester.runAsync(db.close);
+      await closeReaderTestDatabase(tester, db);
+      databaseClosed = true;
       TempProgressManager.resetAllForTesting();
       gate = _ShelfGate();
       db = openDatabase();
+      databaseClosed = false;
       progress = TempProgressManager(isPrivate: private);
       await tester.runAsync(progress.ensureLoaded);
       expect(progress.getChapterPos(book.bookUrl), 5);

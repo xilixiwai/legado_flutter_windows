@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -9,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../helpers/reader_lifecycle.dart';
 
 import 'package:legado_windows/data/dao/reading_session_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart' hide Book;
@@ -117,17 +119,32 @@ void main() {
   late bool originalPrivate;
   BookshelfProvider? activeShelf;
   AppDatabase? activeDatabase;
+  Completer<int>? pendingSpeech;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('flutter_tts'),
-          (call) async =>
-              call.method == 'getLanguages' || call.method == 'getVoices'
-              ? <dynamic>[]
-              : 1,
-        );
+        .setMockMethodCallHandler(const MethodChannel('flutter_tts'), (
+          call,
+        ) async {
+          if (call.method == 'getLanguages' || call.method == 'getVoices') {
+            return <dynamic>[];
+          }
+          if (call.method == 'speak') {
+            // awaitSpeakCompletion(true) makes this Future represent actual
+            // playback. Completing every sentence immediately auto-advances
+            // the chapter while this test is trying to reopen the menu.
+            final speech = Completer<int>();
+            pendingSpeech = speech;
+            return speech.future;
+          }
+          if (call.method == 'stop') {
+            final speech = pendingSpeech;
+            pendingSpeech = null;
+            if (speech != null && !speech.isCompleted) speech.complete(0);
+          }
+          return 1;
+        });
     tempDir = await Directory.systemTemp.createTemp('read_menu_test');
     originalRoot = PathUtils.projectRoot;
     originalPrivate = PathUtils.isUsingPrivateStorage;
@@ -149,6 +166,9 @@ void main() {
   });
 
   tearDown(() async {
+    final speech = pendingSpeech;
+    pendingSpeech = null;
+    if (speech != null && !speech.isCompleted) speech.complete(0);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('flutter_tts'), null);
     progress.resetForTesting();
@@ -174,24 +194,50 @@ void main() {
   }
 
   Future<void> closeReader(WidgetTester tester) async {
-    final shelf = activeShelf;
     final database = activeDatabase;
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    // 翻到非首屏后防抖写入可能已经打开 .tmp 文件；先等待真正的持久化完成，
-    // 再重置测试状态，避免 Windows 删除目录时遇到仍在写入的文件句柄。
-    // 已在 FakeAsync 中启动的写入仍需 pump 微任务；不能在 runAsync 中
-    // 阻塞等待它，否则两个调度区相互等待。沿用有界 waitFor 交替推进。
-    var persisted = false;
-    final persistence = progress.persistNow().then((_) => persisted = true);
-    await waitFor(tester, () => persisted, '测试临时进度必须写完再删除目录');
-    await persistence;
-    progress.resetForTesting();
-    await tester.runAsync(
-      () => ReadingSessionDao.waitForPendingWrites(database!),
-    );
-    shelf?.dispose();
-    activeShelf = null;
+    if (database == null) return;
+
+    Future<void> drain(Future<void> pending, String reason) async {
+      var completed = false;
+      Object? failure;
+      StackTrace? failureStack;
+      // Future 可能同时依赖真实文件 IO 和 FakeAsync 微任务；不能只在
+      // runAsync 中 await，否则后者无人推进。错误仍在收尾后原样抛出。
+      final completion = pending.then<void>(
+        (_) => completed = true,
+        onError: (Object error, StackTrace stack) {
+          failure = error;
+          failureStack = stack;
+          completed = true;
+        },
+      );
+      await waitFor(tester, () => completed, reason);
+      await completion;
+      if (failure != null) {
+        Error.throwWithStackTrace(failure!, failureStack!);
+      }
+    }
+
+    try {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(Duration.zero);
+      // 防抖写入可能已打开 .tmp 文件，删除目录前必须完成真实落盘。
+      await drain(progress.persistNow(), '测试临时进度必须写完再删除目录');
+      await drain(
+        ReadingSessionDao.waitForPendingWrites(database),
+        '阅读会话写入必须在关闭数据库前完成',
+      );
+    } finally {
+      progress.resetForTesting();
+      final shelf = activeShelf;
+      activeShelf = null;
+      shelf?.dispose();
+      // 取消最后一个 Drift 查询订阅会新建 Timer.run。必须推进其所属
+      // FakeAsync，再等待 DB.close；留到外部 teardown 会互相等待。
+      await tester.pump(Duration.zero);
+      await drain(database.close(), '测试数据库必须完成流收尾并关闭');
+      activeDatabase = null;
+    }
   }
 
   Future<void> pumpReader(
@@ -207,7 +253,8 @@ void main() {
 
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     activeDatabase = database;
-    addTearDown(database.close);
+    // 断言或初始化失败也走同一有界清理；正常 closeReader 后此回调幂等。
+    addTearDown(() => closeReader(tester));
     final book = Book(
       bookUrl: bookFile.path,
       name: '测试书籍',
@@ -220,10 +267,10 @@ void main() {
     await tester.runAsync(progress.ensureLoaded);
     final shelf = (await tester.runAsync(() async {
       final value = _MenuBookshelfProvider(database, tempProgress: progress);
+      activeShelf = value;
       await value.loadBooks();
       return value;
     }))!;
-    activeShelf = shelf;
     if (loadSavedThemeBackground) {
       // 直接加载已保存的主题来源，避免背景编辑 API 将其标成主动选图。
       SharedPreferences.setMockInitialValues({
@@ -248,11 +295,6 @@ void main() {
         ),
       );
     }
-    addTearDown(() {
-      activeShelf?.dispose();
-      activeShelf = null;
-    });
-
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -1025,43 +1067,53 @@ void main() {
   for (final profile in [AppVisualProfile.moonHiddenSea]) {
     testWidgets('${profile.name} 朗读控制条不遮挡底部菜单', (tester) async {
       await pumpReader(tester, profile: profile);
-
-      await tester.tapAt(const Offset(600, 450));
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-
-      // 点「朗读」会同步把控制条打开（TTS 本身在测试环境里起不来，不影响这里）。
-      await tester.tap(find.text('朗读'));
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-
-      final controlBar = find.byType(TtsControlBar);
-      if (controlBar.evaluate().isEmpty) {
-        // 测试环境拿不到 TTS 引擎时控制条可能不出现，跳过而不是假装通过。
-        await closeReader(tester);
-        markTestSkipped('测试环境未能打开朗读控制条');
-        return;
-      }
-
-      // 开始朗读会先收起菜单；重新唤出菜单后再比较实际同时可见的区域。
-      if (find.text('目录').evaluate().isEmpty) {
+      final tts = tester.element(find.byType(ReadPage)).read<TtsProvider>();
+      try {
         await tester.tapAt(const Offset(600, 450));
-        for (var i = 0; i < 10; i++) {
+        for (var i = 0; i < 20; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
-      }
 
-      // 控制条与底部菜单必须纵向分开：控制条整体位于图标行上方。
-      final controlBarRect = tester.getRect(controlBar);
-      final catalogRect = tester.getRect(find.text('目录'));
-      expect(
-        controlBarRect.bottom,
-        lessThanOrEqualTo(catalogRect.top),
-        reason: '控制条压住了底部按钮行，收起它的开关会点不到',
-      );
-      await closeReader(tester);
+        // Use the real provider with a pending native playback, not an instantly
+        // completed chapter. Waiting alternates real IO and widget fake time.
+        await tester.tap(find.text('朗读'));
+        final controlBar = find.byType(TtsControlBar);
+        await waitFor(
+          tester,
+          () =>
+              pendingSpeech != null &&
+              tts.isPlaying &&
+              controlBar.evaluate().isNotEmpty,
+          '朗读必须已经开始且控制条已显示，再比较菜单与控制条',
+        );
+
+        expect(controlBar, findsOneWidget);
+
+        // 开始朗读会先收起菜单；重新唤出菜单后再比较实际同时可见的区域。
+        if (find.text('目录').evaluate().isEmpty) {
+          await tester.tapAt(const Offset(600, 450));
+          for (var i = 0; i < 10; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+        }
+        expect(find.text('目录'), findsOneWidget, reason: '朗读中重新唤出底部菜单');
+
+        // 控制条与底部菜单必须纵向分开：控制条整体位于图标行上方。
+        final controlBarRect = tester.getRect(controlBar);
+        final catalogRect = tester.getRect(find.text('目录'));
+        expect(
+          controlBarRect.bottom,
+          lessThanOrEqualTo(catalogRect.top),
+          reason: '控制条压住了底部按钮行，收起它的开关会点不到',
+        );
+      } finally {
+        // Finish native stop while the provider is still mounted and alive.
+        try {
+          await pumpReaderTestTask(tester, tts.stop(), '朗读应在卸载阅读页前停止');
+        } finally {
+          await closeReader(tester);
+        }
+      }
     });
   }
 

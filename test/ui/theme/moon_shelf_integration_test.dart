@@ -9,13 +9,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/dao/book_dao.dart';
-import 'package:legado_windows/data/dao/reading_session_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart'
     hide Book, BookGroup;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/data/entities/book_group.dart';
 import 'package:legado_windows/main.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
+import 'package:legado_windows/model/progress_write_queue.dart';
 import 'package:legado_windows/providers/bookshelf_provider.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
 import 'package:legado_windows/providers/read_config_provider.dart';
@@ -38,6 +38,8 @@ import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/reader_lifecycle.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const bookCount = 80;
@@ -45,6 +47,8 @@ void main() {
   late PrivacyModeProvider privacy;
   late TempProgressManager tempProgress;
   var scope = 0;
+  var databaseClosed = false;
+  Future<void> Function()? closeCurrentApp;
   const renderKey = ValueKey('moon-test-render');
   const transparencyOutput = String.fromEnvironment(
     'MOON_TRANSPARENT_EVIDENCE',
@@ -80,6 +84,10 @@ void main() {
   });
 
   setUp(() async {
+    expect(ProgressWriteQueue.pendingCount, 0);
+    // A completed static tail still belongs to the previous FakeAsync zone.
+    // Reset only after proving that the previous owner left no pending write.
+    ProgressWriteQueue.resetForTesting();
     SharedPreferences.setMockInitialValues({
       'app_visual_profile': 'moonHiddenSea',
       'app_dark_mode': false,
@@ -88,6 +96,7 @@ void main() {
     });
     ReadConfigProvider.clearAppearancePreload();
     database = AppDatabase.forTesting(NativeDatabase.memory());
+    databaseClosed = false;
     await BookDao(database).insertOrUpdateEntities(
       List.generate(
         bookCount,
@@ -120,11 +129,25 @@ void main() {
   });
 
   tearDown(() async {
+    expect(ProgressWriteQueue.pendingCount, 0);
     ReadConfigProvider.clearAppearancePreload();
     tempProgress.resetForTesting();
     privacy.dispose();
-    await database.close();
+    if (!databaseClosed) {
+      await database.close().timeout(const Duration(seconds: 5));
+    }
   });
+
+  void shelfWidget(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      closeCurrentApp = null;
+      try {
+        await callback(tester);
+      } finally {
+        await closeCurrentApp?.call();
+      }
+    });
+  }
 
   Future<void> settle(WidgetTester tester) async {
     // Real SQLite/asset futures need event-loop time outside fake async.
@@ -158,6 +181,24 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 800);
     addTearDown(tester.view.reset);
+    Future<void> closeApp() async {
+      if (databaseClosed) return;
+      try {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(Duration.zero);
+        await pumpReaderTestTask(
+          tester,
+          ProgressWriteQueue.flush(),
+          '阅读器退出进度必须在关闭数据库前完成',
+        );
+      } finally {
+        await closeReaderTestDatabase(tester, database);
+        databaseClosed = true;
+      }
+    }
+
+    closeCurrentApp = closeApp;
+    addTearDown(closeApp);
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -184,17 +225,13 @@ void main() {
     }
     expect(shelf(tester).isLoading, isFalse);
     expect(shelfSearch(), findsOneWidget);
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    });
   }
 
   void closeOverlay(WidgetTester tester) {
     Navigator.of(tester.element(find.byType(MainPage))).pop();
   }
 
-  testWidgets('light background preserves the source scene without a wash', (
+  shelfWidget('light background preserves the source scene without a wash', (
     tester,
   ) async {
     final directory = (await tester.runAsync(
@@ -264,7 +301,7 @@ void main() {
   });
 
   for (final leaveFullscreen in [false, true]) {
-    testWidgets(
+    shelfWidget(
       'real reader return keeps shelf chrome stable fullscreen=$leaveFullscreen',
       (tester) async {
         final directory = (await tester.runAsync(
@@ -309,9 +346,6 @@ void main() {
           },
         );
         addTearDown(() async {
-          await tester.runAsync(
-            () => ReadingSessionDao.waitForPendingWrites(database),
-          );
           messenger.setMockMethodCallHandler(
             const MethodChannel('flutter_tts'),
             null,
@@ -439,7 +473,7 @@ void main() {
     );
   }
 
-  testWidgets(
+  shelfWidget(
     'caption search keeps one field, selection Escape and route focus',
     (tester) async {
       await mount(tester);
@@ -522,7 +556,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  shelfWidget(
     'caption blank beside search drags without stealing text gestures',
     (tester) async {
       const channel = MethodChannel('window_manager');
@@ -566,7 +600,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  shelfWidget(
     'fullscreen moves the single shelf field without losing its query',
     (tester) async {
       var fullscreen = false;
@@ -608,7 +642,7 @@ void main() {
     },
   );
 
-  testWidgets('default scene keeps selected navigation readable with shadows', (
+  shelfWidget('default scene keeps selected navigation readable with shadows', (
     tester,
   ) async {
     await mount(tester);
@@ -661,7 +695,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
+  shelfWidget(
     'responsive background preview follows the real window and preserves preferences',
     (tester) async {
       await mount(tester);
@@ -720,7 +754,7 @@ void main() {
   );
 
   if (visualOutput.isNotEmpty && transparencyOutput.isEmpty) {
-    testWidgets('render responsive background samples', (tester) async {
+    shelfWidget('render responsive background samples', (tester) async {
       await mount(tester);
       const baseline = bool.fromEnvironment('MOON_RESPONSIVE_BASELINE');
       debugDisableShadows = false;
@@ -799,7 +833,7 @@ void main() {
       debugDisableShadows = true;
     });
 
-    testWidgets('render current real-font shell samples', (tester) async {
+    shelfWidget('render current real-font shell samples', (tester) async {
       await mount(tester);
       debugDisableShadows = false;
       addTearDown(() => debugDisableShadows = true);
@@ -835,7 +869,7 @@ void main() {
     });
   }
 
-  testWidgets(
+  shelfWidget(
     'navigation transmits its scene without a wash even for custom images',
     (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -910,7 +944,7 @@ void main() {
   );
 
   if (transparencyOutput.isNotEmpty) {
-    testWidgets('render transparent navigation on the actual home page', (
+    shelfWidget('render transparent navigation on the actual home page', (
       tester,
     ) async {
       await mount(tester);
@@ -949,7 +983,7 @@ void main() {
     });
   }
 
-  testWidgets(
+  shelfWidget(
     'night presentation preserves background and only the title uses frost',
     (tester) async {
       await mount(tester);
@@ -1011,7 +1045,7 @@ void main() {
     },
   );
 
-  testWidgets('moon shelf keeps real filters, sort, list and batch actions', (
+  shelfWidget('moon shelf keeps real filters, sort, list and batch actions', (
     tester,
   ) async {
     await mount(tester);
@@ -1111,7 +1145,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
+  shelfWidget(
     'moon query, selection, state and scroll survive theme and tabs',
     (tester) async {
       await mount(tester);
@@ -1169,7 +1203,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  shelfWidget(
     'moon shelf stays lazy and fits 640 logical pixels at 125 percent',
     (tester) async {
       await mount(tester);
@@ -1213,7 +1247,7 @@ void main() {
     },
   );
 
-  testWidgets('moon navigation hit targets, keyboard focus and return routes', (
+  shelfWidget('moon navigation hit targets, keyboard focus and return routes', (
     tester,
   ) async {
     await mount(tester);
@@ -1275,7 +1309,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
+  shelfWidget(
     'moon main menu keeps supplementary tools at wide and compact widths',
     (tester) async {
       await mount(tester);
@@ -1333,7 +1367,7 @@ void main() {
     },
   );
 
-  testWidgets('moon text stays readable over a bright custom background', (
+  shelfWidget('moon text stays readable over a bright custom background', (
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('moon-ui-white-');

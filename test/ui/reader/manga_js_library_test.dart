@@ -23,6 +23,8 @@ import 'package:legado_windows/utils/source_cookie_store.dart';
 import 'package:legado_windows/utils/source_login_header_store.dart';
 import 'package:legado_windows/utils/source_variable_store.dart';
 
+import '../../helpers/reader_lifecycle.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   JsRuntime.configureForTesting(enableFetchPolyfill: false);
@@ -47,6 +49,7 @@ void main() {
       final bookshelf = _NoProgressBookshelf(database);
       final config = ReadConfigProvider();
       final http = _RealHttpOverrides();
+      ChapterProvider? activeChapters;
       HttpServer? server;
       final requests = <String>[];
 
@@ -80,6 +83,7 @@ void main() {
               imageUrls: [imageUrl],
             ),
           ]);
+          activeChapters = chapters;
           final source = BookSource(
             bookSourceUrl: book.origin,
             bookSourceName: 'Manga library',
@@ -141,22 +145,32 @@ function decodeManga(bytes) {
 
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump();
-          chapters.dispose();
         }, http);
       } finally {
         // Dio owns a client local to the production request. Track and close
         // those clients here so native keep-alive timers cannot outlive this
         // test's FakeAsync zone and interfere with the next widget test.
         http.close();
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        await tester.runAsync(() async {
-          await server?.close(force: true);
-          await database.close();
-        });
-        bookshelf.dispose();
-        config.dispose();
-        SourceJsLibraryLoader.shared.resetForTesting();
+        try {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(Duration.zero);
+        } finally {
+          activeChapters?.dispose();
+          bookshelf.dispose();
+          config.dispose();
+          try {
+            await tester.pump(Duration.zero);
+            await tester.runAsync(() async {
+              await server?.close(force: true);
+            });
+          } finally {
+            try {
+              await closeReaderTestDatabase(tester, database);
+            } finally {
+              SourceJsLibraryLoader.shared.resetForTesting();
+            }
+          }
+        }
       }
     }
   }, skip: !hasJsRuntime);

@@ -10,6 +10,7 @@ import 'package:legado_windows/config/app_constants.dart';
 import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
+import 'package:legado_windows/model/progress_write_queue.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
 import 'package:legado_windows/model/text_search_service.dart';
 import 'package:legado_windows/providers/bookmark_provider.dart';
@@ -24,6 +25,8 @@ import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/reader_lifecycle.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,8 +48,10 @@ void main() {
   late String sourceText;
   late int firstTitleByte;
   late int secondTitleByte;
+  var databaseClosed = false;
 
   setUp(() async {
+    databaseClosed = false;
     SharedPreferences.setMockInitialValues({
       'config_font_size': 20.0,
       'config_padding_h': 20.0,
@@ -92,7 +97,9 @@ void main() {
 
   tearDown(() async {
     progress.resetForTesting();
-    await database.close();
+    if (!databaseClosed) {
+      await database.close().timeout(const Duration(seconds: 5));
+    }
     PathUtils.init(projectRoot: originalRoot);
     PathUtils.usePrivateStorage(originalPrivateStorage);
     await dir.delete(recursive: true);
@@ -168,14 +175,16 @@ void main() {
     // completion barrier for background tasks in the second reader session.
     var preloaded = false;
     for (var i = 0; i < 100 && !preloaded; i++) {
-      preloaded =
-          await tester.runAsync(() async {
-            final rows = await (database.select(
-              database.caches,
-            )..where((c) => c.key.equals('wordcount_${book.bookUrl}_2'))).get();
-            return rows.isNotEmpty;
-          }) ??
-          false;
+      await pumpReaderTestTask(
+        tester,
+        (database.select(database.caches)
+              ..where((c) => c.key.equals('wordcount_${book.bookUrl}_2')))
+            .get()
+            .then((rows) {
+              preloaded = rows.isNotEmpty;
+            }),
+        'TXT字数观察必须与后台数据库事务一起完成',
+      );
       if (!preloaded) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -191,14 +200,10 @@ void main() {
     String? expectedChapterTitle,
   }) async {
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    for (var i = 0; i < 10; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
-    }
-    await tester.runAsync(progress.persistNow);
+    await tester.pump(Duration.zero);
+    await pumpReaderTestTask(tester, ProgressWriteQueue.flush(), '退出进度队列必须排空');
+    await flushReaderTestSession(tester, database);
+    await pumpReaderTestTask(tester, progress.persistNow(), '临时进度必须完成落盘');
     expect(progress.diagnosticState['dirty'], isFalse);
     if (expectedChapterTitle != null) {
       final persisted = progress.getProgress(book.bookUrl);
@@ -209,12 +214,24 @@ void main() {
     progress.resetForTesting();
   }
 
-  testWidgets('TXT未命名开篇在首开、全扫、搜索、目录跳转和重开后完整保留', (tester) async {
+  void testReaderWidgets(String description, WidgetTesterCallback callback) {
+    testWidgets(description, (tester) async {
+      try {
+        await callback(tester);
+      } finally {
+        try {
+          await close(tester);
+        } finally {
+          await closeReaderTestDatabase(tester, database);
+          databaseClosed = true;
+        }
+      }
+    });
+  }
+
+  testReaderWidgets('TXT未命名开篇在首开、全扫、搜索、目录跳转和重开后完整保留', (tester) async {
     await tester.binding.setSurfaceSize(const Size(600, 500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    addTearDown(() async {
-      if (find.byType(ReadPage).evaluate().isNotEmpty) await close(tester);
-    });
     expect(
       (await tester.runAsync(() => reader.getChaptersFromDb(book)))!,
       isEmpty,

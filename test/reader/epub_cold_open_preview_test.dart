@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/config/app_constants.dart';
 import 'package:legado_windows/data/dao/book_dao.dart';
-import 'package:legado_windows/data/dao/reading_session_dao.dart';
 import 'package:legado_windows/data/database/app_database.dart' hide Book;
 import 'package:legado_windows/data/entities/book.dart';
 import 'package:legado_windows/model/local_book/local_book_reader_service.dart';
@@ -30,6 +29,8 @@ import 'package:legado_windows/utils/path_utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers/reader_lifecycle.dart';
 
 const _targetIndex = 1;
 const _savedPageIndex = 2;
@@ -125,8 +126,12 @@ void main() {
   late TempProgressManager progress;
   late BookshelfProvider shelf;
   late Book book;
+  var shelfDisposed = false;
+  var databaseClosed = false;
 
   setUp(() async {
+    shelfDisposed = false;
+    databaseClosed = false;
     expect(ProgressWriteQueue.pendingCount, 0);
     ProgressWriteQueue.resetForTesting();
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -179,8 +184,10 @@ void main() {
   tearDown(() async {
     progress.resetForTesting();
     reader.releaseEpubSession();
-    shelf.dispose();
-    await database.close();
+    if (!shelfDisposed) shelf.dispose();
+    if (!databaseClosed) {
+      await database.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -224,13 +231,18 @@ void main() {
   Future<void> waitForBuild(WidgetTester tester) async {
     var complete = false;
     for (var i = 0; i < 500 && !complete; i++) {
-      complete =
-          await tester.runAsync(() async {
-            final rows = await reader.getChaptersFromDb(book);
-            return rows.length == _chapterCount &&
-                rows.every((chapter) => chapter.startByte >= 0);
-          }) ??
-          false;
+      // The worker saves its catalog in the widget zone. A real-zone await
+      // here can wait on that transaction while preventing its clock from
+      // advancing, especially now that this read also synchronizes the total.
+      await pumpReaderTestTask(
+        tester,
+        reader.getChaptersFromDb(book).then((rows) {
+          complete =
+              rows.length == _chapterCount &&
+              rows.every((chapter) => chapter.startByte >= 0);
+        }),
+        '整书目录观察必须与worker事务一起完成',
+      );
       if (!complete) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -269,18 +281,19 @@ void main() {
     // racing the fixture's cache validation or deletion.
     var ready = false;
     for (var i = 0; i < 500 && !ready; i++) {
-      ready =
-          await tester.runAsync(() async {
-            final rows =
-                await (database.select(database.caches)..where(
-                      (row) => row.key.equals(
-                        'wordcount_${book.bookUrl}_${_chapterCount - 1}',
-                      ),
-                    ))
-                    .get();
-            return rows.isNotEmpty;
-          }) ??
-          false;
+      await pumpReaderTestTask(
+        tester,
+        (database.select(database.caches)..where(
+              (row) => row.key.equals(
+                'wordcount_${book.bookUrl}_${_chapterCount - 1}',
+              ),
+            ))
+            .get()
+            .then((rows) {
+              ready = rows.isNotEmpty;
+            }),
+        '末章字数观察必须与后台写入一起完成',
+      );
       if (!ready) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -289,6 +302,23 @@ void main() {
       }
     }
     expect(ready, isTrue, reason: '关闭夹具前应完成末章字数读取');
+  }
+
+  Future<void> closeReader(WidgetTester tester) async {
+    if (databaseClosed) return;
+    try {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(Duration.zero);
+      await flushProgress(tester);
+      await flushReaderTestSession(tester, database);
+    } finally {
+      if (!shelfDisposed) {
+        shelfDisposed = true;
+        shelf.dispose();
+      }
+      await closeReaderTestDatabase(tester, database);
+      databaseClosed = true;
+    }
   }
 
   Future<void> openReader(
@@ -361,16 +391,11 @@ void main() {
       expect(session.pendingWords, expected);
     } finally {
       if (!release.isCompleted) release.complete();
-      await finishBackgroundReads(tester);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 500));
-      await flushProgress(tester);
-      var flushed = false;
-      final flush = ReadingSessionDao.waitForPendingWrites(
-        database,
-      ).then((_) => flushed = true);
-      await drain(tester, () => flushed, '退出统计应完成写入');
-      await flush;
+      try {
+        await finishBackgroundReads(tester);
+      } finally {
+        await closeReader(tester);
+      }
     }
   });
 
@@ -486,14 +511,10 @@ void main() {
       expect(view(tester).page.pageText, contains(_tailSentinel));
     } finally {
       if (!releaseCompletion.isCompleted) releaseCompletion.complete();
-      if (readerOpened) {
-        await finishBackgroundReads(tester);
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        await flushProgress(tester);
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)),
-        );
+      try {
+        if (readerOpened) await finishBackgroundReads(tester);
+      } finally {
+        await closeReader(tester);
       }
     }
   });
@@ -559,14 +580,10 @@ void main() {
       expect(view(tester).searchHitEndOffset, tailHit.endOffset);
     } finally {
       if (!releaseCompletion.isCompleted) releaseCompletion.complete();
-      if (readerOpened) {
-        await finishBackgroundReads(tester);
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        await flushProgress(tester);
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)),
-        );
+      try {
+        if (readerOpened) await finishBackgroundReads(tester);
+      } finally {
+        await closeReader(tester);
       }
     }
   });
@@ -616,14 +633,10 @@ void main() {
       );
     } finally {
       if (!releaseCompletion.isCompleted) releaseCompletion.complete();
-      if (readerOpened) {
-        await finishBackgroundReads(tester);
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        await flushProgress(tester);
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 300)),
-        );
+      try {
+        if (readerOpened) await finishBackgroundReads(tester);
+      } finally {
+        await closeReader(tester);
       }
     }
   });

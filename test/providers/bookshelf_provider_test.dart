@@ -50,6 +50,7 @@ void main() {
     );
 
     final provider = BookshelfProvider(database);
+    addTearDown(provider.dispose);
     await provider.loadBooks();
     expect(provider.sortBy, BookshelfSort.lastRead);
     expect(provider.books.map((book) => book.name), ['最近阅读', '新书', '旧书']);
@@ -60,10 +61,12 @@ void main() {
 
   test('排序方式会持久化，重新创建 Provider 后不丢失', () async {
     final provider = BookshelfProvider(database);
+    addTearDown(provider.dispose);
     await provider.loadBooks();
     await provider.setSortBy(BookshelfSort.name);
 
     final recreated = BookshelfProvider(database);
+    addTearDown(recreated.dispose);
     await recreated.loadBooks();
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
@@ -77,6 +80,15 @@ void main() {
     );
 
     final provider = BookshelfProvider(database);
+    addTearDown(() async {
+      try {
+        await ProgressWriteQueue.flush().timeout(const Duration(seconds: 5));
+      } finally {
+        // SQL can finish in microtasks before the deferred progress notification.
+        await Future<void>.delayed(Duration.zero);
+        provider.dispose();
+      }
+    });
     await provider.loadBooks();
 
     // 模拟连续快速翻页：10 次不等待的进度更新
@@ -104,6 +116,15 @@ void main() {
     );
 
     final provider = BookshelfProvider(database);
+    addTearDown(() async {
+      try {
+        await ProgressWriteQueue.flush().timeout(const Duration(seconds: 5));
+      } finally {
+        // Keep the provider alive until its queued zero-delay notifications run.
+        await Future<void>.delayed(Duration.zero);
+        provider.dispose();
+      }
+    });
     await provider.loadBooks();
 
     for (var i = 1; i <= 5; i++) {

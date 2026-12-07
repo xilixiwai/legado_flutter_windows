@@ -28,6 +28,7 @@ import 'package:legado_windows/ui/reader/reader_drawer.dart';
 import 'package:legado_windows/utils/path_utils.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../helpers/reader_lifecycle.dart';
 
 // Delay the return from the real outer COMMIT, after SQLite has committed.
 // This reproduces disposal before the service Future resumes in ReadPage.
@@ -70,6 +71,7 @@ void main() {
   late _CommitGate gate;
   late TempProgressManager progress;
   BookshelfProvider? shelf;
+  var databaseClosed = false;
 
   setUp(() async {
     expect(ProgressWriteQueue.pendingCount, 0);
@@ -97,6 +99,7 @@ void main() {
     PathUtils.usePrivateStorage(false);
     gate = _CommitGate();
     db = AppDatabase.forTesting(NativeDatabase.memory().interceptWith(gate));
+    databaseClosed = false;
     progress = TempProgressManager.forTesting('${dir.path}/progress.json');
     await progress.ensureLoaded();
   });
@@ -104,7 +107,9 @@ void main() {
   tearDown(() async {
     progress.resetForTesting();
     expect(ProgressWriteQueue.pendingCount, 0);
-    await db.close();
+    if (!databaseClosed) {
+      await db.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -169,9 +174,11 @@ void main() {
       }
       await driveFuture(tester, progress.persistNow());
       expect(progress.diagnosticState['dirty'], isFalse);
+      await flushReaderTestSession(tester, db);
     } finally {
       shelf?.dispose();
       shelf = null;
+      await tester.pump(Duration.zero);
     }
   }
 
@@ -185,11 +192,17 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() async {
+      if (databaseClosed) return;
       if (gate.release != null && !gate.release!.isCompleted) {
         gate.release!.complete();
       }
-      if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
-        await close(tester);
+      try {
+        if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
+          await close(tester);
+        }
+      } finally {
+        await closeReaderTestDatabase(tester, db);
+        databaseClosed = true;
       }
     });
     final preface = '这是前言。\n';
@@ -265,10 +278,10 @@ void main() {
     });
     final activeShelf = (await tester.runAsync(() async {
       final value = BookshelfProvider(db, tempProgress: progress);
+      shelf = value;
       await value.loadBooks();
       return value;
     }))!;
-    shelf = activeShelf;
     var config = ReadConfigProvider();
     await tester.runAsync(config.load);
     Future<void> mount() => tester.pumpWidget(
@@ -393,6 +406,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(failure, isNull, reason: '选择器应处理错误并恢复旧会话');
+    if (scenario == 'exit' || scenario == 'commit-exit') {
+      // ReadPage.dispose starts session.end without awaiting its DB writes.
+      // Drain them before runAsync queries can wait on a fake-zone transaction.
+      await flushReaderTestSession(tester, db);
+    }
     final saved = (await tester.runAsync(
       () => BookDao(db).getBookByUrl(book.bookUrl),
     ))!;
@@ -440,7 +458,9 @@ void main() {
           (1, 0),
           reason: 'COMMIT尾部退出不能回写旧0章第2页',
         );
-        await tester.runAsync(activeShelf.refreshBooks);
+        // Catalog notifications may have started a cached refresh in FakeAsync.
+        // Keep that zone moving while the reopened shelf reads the real DB.
+        await driveFuture(tester, activeShelf.refreshBooks());
         config = ReadConfigProvider();
         await tester.runAsync(config.load);
         await mount();
@@ -513,10 +533,10 @@ void main() {
         // close disposed the old shelf; a fresh shelf and config own reopening.
         final reopened = (await tester.runAsync(() async {
           final value = BookshelfProvider(db, tempProgress: progress);
+          shelf = value;
           await value.loadBooks();
           return value;
         }))!;
-        shelf = reopened;
         config = ReadConfigProvider();
         await tester.runAsync(config.load);
         await tester.pumpWidget(
@@ -584,7 +604,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       await driveFuture(tester, ProgressWriteQueue.flush());
-      await tester.runAsync(activeShelf.refreshBooks);
+      await driveFuture(tester, activeShelf.refreshBooks());
       config = ReadConfigProvider();
       await tester.runAsync(config.load);
       await mount();

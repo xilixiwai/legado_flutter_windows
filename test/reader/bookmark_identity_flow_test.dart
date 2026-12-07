@@ -32,6 +32,7 @@ import 'package:legado_windows/utils/path_utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../helpers/reader_lifecycle.dart';
 
 const _titles = ['序章', '同名章节', '中间章', '同名章节', '尾声'];
 String _token(int i) => 'BODY_${i}_239𠀀😀';
@@ -50,6 +51,7 @@ void main() {
   var online = false;
   var wordCountTarget = 5;
   BookshelfProvider? activeShelf;
+  var databaseClosed = false;
 
   setUp(() async {
     expect(ProgressWriteQueue.pendingCount, 0);
@@ -79,6 +81,7 @@ void main() {
     await Directory(PathUtils.logDir).create(recursive: true);
     await Directory(PathUtils.cacheDir).create(recursive: true);
     database = db.AppDatabase.forTesting(NativeDatabase.memory());
+    databaseClosed = false;
     reader = LocalBookReaderService(database);
     progress = TempProgressManager.forTesting(
       p.join(root.path, 'progress.json'),
@@ -123,7 +126,9 @@ void main() {
     expect(ProgressWriteQueue.pendingCount, 0);
     activeShelf?.dispose();
     activeShelf = null;
-    await database.close();
+    if (!databaseClosed) {
+      await database.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -209,6 +214,7 @@ void main() {
     }
     await driveFuture(tester, progress.persistNow(), '临时进度持久化应实际完成');
     expect(progress.diagnosticState['dirty'], isFalse);
+    await flushReaderTestSession(tester, database);
     // Keep the shelf alive until its deferred progress notification and SQL
     // have finished. The .value provider below deliberately does not own it.
   }
@@ -234,6 +240,7 @@ void main() {
       } finally {
         activeShelf?.dispose();
         activeShelf = null;
+        await tester.pump(Duration.zero);
       }
     }
   }
@@ -246,8 +253,15 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(600, 500));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() async {
-      if (find.byType(ReadPage).evaluate().isNotEmpty || activeShelf != null) {
-        await close(tester);
+      if (databaseClosed) return;
+      try {
+        if (find.byType(ReadPage).evaluate().isNotEmpty ||
+            activeShelf != null) {
+          await close(tester);
+        }
+      } finally {
+        await closeReaderTestDatabase(tester, database);
+        databaseClosed = true;
       }
     });
   }
@@ -292,10 +306,10 @@ void main() {
   Future<void> open(WidgetTester tester) async {
     final shelf = (await tester.runAsync(() async {
       final shelf = BookshelfProvider(database, tempProgress: progress);
+      activeShelf = shelf;
       await shelf.loadBooks();
       return shelf;
     }))!;
-    activeShelf = shelf;
     final config = ReadConfigProvider();
     await tester.runAsync(config.load);
     await tester.pumpWidget(

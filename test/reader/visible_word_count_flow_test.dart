@@ -34,6 +34,7 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../fixtures/gb18030_fixture.dart';
+import '../helpers/reader_lifecycle.dart';
 
 // Expected counts come from the fixture's visible words, never the production
 // counter, marker stripper or pagination text. Keep the existing UTF-16 unit.
@@ -51,6 +52,7 @@ void main() {
   late ReplaceRuleProvider rules;
   late Book book;
   BookshelfProvider? shelf;
+  var databaseClosed = false;
 
   setUp(() async {
     expect(ProgressWriteQueue.pendingCount, 0);
@@ -75,6 +77,7 @@ void main() {
     PathUtils.usePrivateStorage(false);
     await Directory(PathUtils.cacheDir).create(recursive: true);
     db = AppDatabase.forTesting(NativeDatabase.memory());
+    databaseClosed = false;
     reader = LocalBookReaderService(db);
     progress = TempProgressManager.forTesting(
       p.join(root.path, 'progress.json'),
@@ -91,7 +94,9 @@ void main() {
     shelf?.dispose();
     shelf = null;
     rules.dispose();
-    await db.close();
+    if (!databaseClosed) {
+      await db.close().timeout(const Duration(seconds: 5));
+    }
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('flutter_tts'),
       null,
@@ -244,23 +249,29 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
   }
 
   Future<void> close(WidgetTester tester) async {
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 500));
-    await drive(tester, ProgressWriteQueue.flush());
-    for (var i = 0; i < 10; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
+    try {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 500));
+      await drive(tester, ProgressWriteQueue.flush());
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await drive(tester, progress.persistNow());
+      await flushReaderTestSession(tester, db);
+    } finally {
+      shelf?.dispose();
+      shelf = null;
+      await tester.pump(Duration.zero);
     }
-    await drive(tester, progress.persistNow());
-    shelf?.dispose();
-    shelf = null;
   }
 
   Future<void> open(WidgetTester tester) async {
     shelf = (await tester.runAsync(() async {
       final value = BookshelfProvider(db, tempProgress: progress);
+      shelf = value;
       await value.loadBooks();
       return value;
     }))!;
@@ -307,8 +318,13 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
     await tester.binding.setSurfaceSize(const Size(900, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(() async {
-      if (find.byType(ReadPage).evaluate().isNotEmpty || shelf != null) {
+      if (databaseClosed) return;
+      try {
+        // This also unmounts details pages with a create-owned shelf.
         await close(tester);
+      } finally {
+        await closeReaderTestDatabase(tester, db);
+        databaseClosed = true;
       }
     });
   }
@@ -428,7 +444,7 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
     );
     expect(find.text('约${expected * 2}字'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(Duration.zero);
   });
 
   testWidgets('详情拒绝全覆盖的旧数字字数，不标为准确统计', (tester) async {
@@ -447,7 +463,7 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
       reason: '旧算法数字即使覆盖所有章，也不能宣称为新口径准确字数',
     );
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(Duration.zero);
   });
 
   testWidgets('252之前的完整scope暖缓存也须重算未打开章，保留其他缓存', (tester) async {
@@ -502,7 +518,7 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
       reason: '变化后不能继续把旧全覆盖缓存标成准确字数',
     );
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(Duration.zero);
     await open(tester);
     expect(drawer(tester).chapterWordCounts, {
       0: _txtBody.length - 3,
@@ -515,7 +531,7 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
       () => find.text('${(_txtBody.length - 3) * 2}字').evaluate().isNotEmpty,
     );
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(Duration.zero);
   });
 
   testWidgets('保存编码改变后，暖缓存未读章按新编码重算并供详情使用', (tester) async {
@@ -539,7 +555,7 @@ OLD abc123𠀀</p><p>图前<img src="pixel.png" width="1" height="1"/>图后</p>
       () => find.text('${expected * 2}字').evaluate().isNotEmpty,
     );
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
+    await tester.pump(Duration.zero);
   });
 
   testWidgets('GB18030旧decoder暖缓存按当前正文重算且不重扫已有目录', (tester) async {

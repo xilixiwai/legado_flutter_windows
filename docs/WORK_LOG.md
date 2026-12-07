@@ -1,14 +1,14 @@
 # 开发交接日志
 
-## 本批执行记录｜278提交、Gitee同步与日常Release（2026-12-07，无新版本变更）
+## 本批交付记录｜278提交、Gitee同步与日常Release（2026-12-07，收尾文档无版本号）
 
 - **目标与验收**：按用户本轮明确授权，依次完成当前278批次本地提交、常规推送Gitee `origin/master`、编译BAT指向的日常Windows Release；提交／推送／构建与产物核验分别登记结果，真实窗口与功能验收单独记录，不冒充已完成。
-- **实际完成／未完成**：开工已核对37份已暂存文件、无未暂存tracked差异；版本两处及CHANGELOG为`1.1.18+278`，暂存diff检查通过；远端master与本地HEAD均为`4c1f56dfb9b6896f7e5353dd93e10bae84120f79`。pre-push钩子已安装，正常执行严格lib分析和全量测试。上轮cold_open修后与全仓动态证据仍未补齐，本轮不将历史状态改写成通过。
+- **实际完成／未完成**：37份已暂存文件已提交为`8bbbcaba213f4d94e21867faf125ebb9aa5dde82`，中文提交信息为“修复阅读器切章防闪屏、目录分页完成判定与测试生命周期，升级至1.1.18+278”；Gitee `origin/master`已只读核对与该提交一致。正常pre-push严格lib分析通过，全量测试`2864 passed / 23 skipped`并自然结束，补齐此前缺少的本批全仓自动测试证据。日常Windows Release构建退出0，EXE文件／产品版本均为`1.1.18+278`。原BAT启动已确认真实书架首屏、进程路径和根目录数据库路径；窗口内版本、正常退出／重启及真实阅读功能未完成验收。
 - **修改范围**：沿用开工37路径，新增持久修改仅本条日志；不实施只读体检提出的优化，不纳入既有未跟踪资产，不改BAT、依赖、schema或版本。提交前路径白名单及逐文件哈希见任务证据目录。
-- **证据与验证**：`build/task-tmp/git-gitee-release-20261207/`保存`staged-paths.txt`、`source-before.json`、`staged-before.patch`、`WORK_LOG.before.md`及`runtime-before.json`。该目录为本轮日志／manifest临时证据，预计几十MiB以内（回滚运行文件另计）；保留至本轮收尾与产物确认，后续按明确路径治理。BAT SHA256=`21980429C6786C2799DD14C88E0ACC7553FCDFA97285904AFEB33909D3BDCE90`；开工EXE标记278，EXE／app.so哈希见JSON。Gitee只读查询退出0，未发现阅读器或overlay进程，E盘约835GiB可用。
-- **未验证与风险**：当前提交、推送、构建尚未执行；全量测试可能继续暴露历史未验证边界，钩子失败不得绕过。旧日常Release须在构建前按实际文件清单复制校验，真实数据不作故障注入；正式dist不在授权范围。
-- **当前状态与负责人**：`ACTIVE`，owner=`/root`，scope=开工37文件Git收尾与日常Release；baseline=`master / 4c1f56d`。预计15–25分钟，首个检查点（暂存范围、远端与运行占用）已完成；后续以钩子结果和构建结果为检查点。
-- **下一步或停止条件**：先完成本地提交，再正常push并保留钩子；成功后保护旧Release、构建并核对版本／哈希。常规推送失败不反复重试；检查失败或挂起保留首错与日志，不绕过检查、不扩展业务修复。用户本轮授权覆盖前批“不提交／不推送／不构建”的历史任务限制。
+- **证据与验证**：证据根`build/task-tmp/git-gitee-release-20261207/`保存暂存白名单、源码保护哈希／patch、运行文件前后manifest和命令结果。首次push钩子通过后SSH连接关闭（退出141，远端未变）；核对原因后仅一次为本次命令设置`ServerAliveInterval=15 / ServerAliveCountMax=4`重试，退出0、149.941秒；未改持久Git配置、不强推、不跳钩子。`push_keepalive-result.json`及`hook-tmp.EZVXCRPDSX.log`记录严格lib分析和`2864 / 23`全量结果。等价命令`flutter build windows --release --no-pub`退出0、41.314秒，见`build-result.json`及`build.log`。增量构建前后EXE／app.so哈希相同，仅`native_assets.json`变化，不声称全量重编；EXE SHA256=`1411F1934205621E664A8761AA8FA76F3DFE07F7E4DD5CCD4CFE844002D1D0E8`，app.so=`653FA020CCBAE8DED65AEBF5ED52F51234F7C7E9F4C19FBD9688C5E428635524`。原BAT SHA256=`21980429C6786C2799DD14C88E0ACC7553FCDFA97285904AFEB33909D3BDCE90`不变。空间门禁退出0：1.273616GB、2479文件、0读取错误。构建前34份运行文件共57,406,821字节已复制至`release-rollback/`并逐文件校验；启动前5份数据库／进度／偏好保护见`data-before-smoke.json`及`data-before-smoke/`。测试TEMP残留、证据与上述回滚按具体路径保留至产物确认，不清理既有资产。
+- **未验证与风险**：桌面自动化首屏后出现截图内容与目标窗口不符，停止点击并重新选择窗口恢复一次仍报`failed to activate captured window`；未继续复用旧索引／坐标，未强杀或重新启动覆盖现场。启动PID26184仍在运行，最近只读检查Responding=true、MainWindowHandle=0，正常退出未核实，需用户手动确认进程并正常退出。未打开书籍或改设置，未验证切章防闪屏等真实阅读行为；EXE内嵌版本核对不能替代窗口内版本。测试及正常启动产生运行日志／可能的偏好写入，不声称真实数据逐字节未动；未恢复覆盖真实数据。正式dist未改，未建tag、未创建Gitee Release分发。
+- **当前状态与负责人**：源码提交、Gitee同步、严格分析／全量测试和日常Release构建`PASS`；实际BAT首屏／路径核对`PASS`，窗口内版本、正常退出重启及真实功能`UNVERIFIED`，整体运行验收`PENDING_USER`；owner=`/root`。开工baseline=`master / 4c1f56d`，产品提交=`8bbbcab`；本条仅无版本号文档收尾，最终文档提交和远端一致性以Git及任务证据核验为准。既有未跟踪资产均未纳入提交。
+- **下一步或停止条件**：仅提交本条收尾文档并常规推齐Gitee，保留现有pre-push钩子；随后停止本轮代码／Git／构建扩展。用户确认后台阅读器可正常退出后，再按原BAT核对窗口版本、退出重启和真实阅读表现；本轮不因自动化失败修业务或工具、不重新开启窗口、不恢复覆盖真实数据。用户本轮授权覆盖前批“不提交／不推送／不构建”的历史任务限制。
 - **规范版本与来源**：已实际加载`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，版本`2.6.0-rc.3`候选修订版（2026-11-30），与入口一致；同时依据AGENTS、DEVELOPMENT_LOOP、VERSIONING及开工WORK_LOG。
 
 ## 本批交付记录｜全仓最后1卡死与11失败修复（2026-12-06，无版本变更）

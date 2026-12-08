@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## EPUB A1／A2 局部平方扫描优化（2026-12-08，无版本变更）
+
+- **目标与验收**：A1文档位置反查平方扫描消除`PASS`；A2结构伪类重复兄弟扫描消除`PASS`；合成样本完整解析／样式新旧等价`PASS`；500／1000／2000／4000档基准及A1扩大规模复核`PASS`；lib与新增测试严格分析、全部既有EPUB相关回归、编码及diff检查`PASS`。仅两处局部算法，不扩展finishBuild、read_page、版本或其他业务。
+- **实际完成／未完成**：原轮开工代码干净；续接核对仍为同一HEAD，保留两份生产修改并完成两份新增测试。A1用文档顺序HashMap.identity索引替代item／ancestor list的indexOf，id／groups／ordinal／depth／first／manual／label精确保持；续项仍保留label、由first控制展示。A2按parent缓存元素兄弟位置与数量，root直接判断、empty保留旧谓词并缓存。新增5项普通测试／3项默认跳过性能测试；128组兄弟ol/ul覆盖384 li／256 lists／640标记。两份完整正文与章节坐标、四组55元素computed style新旧快照逐字节一致。所有已授权源码验收完成；真实书、构建与实窗不属本轮执行范围。
+- **修改范围**：仅`epub_parser.dart`列表编号准备、`epub_style_resolver.dart`结构伪类、直接相关EPUB测试和本日志。续接owner=`/root`负责测试隔离、统一运行和集成；`/root/a1_tests`仅编辑列表测试；`/root/a2_review`独立审查A2并补结构测试；`/root/test_inventory`只读核对测试范围／副作用。禁止修改finishBuild、read_page、版本、依赖及其他业务；禁止读取／触碰data／book_cache等受保护资产；禁止git add／commit／push。
+- **证据与验证**：基线`master / 8e2030126123217f7c12faa0d1f62d4f7cf4db50`；证据`build/task-tmp/epub-local-scans-20261208/resume/`，完整汇总`performance-summary.md`／`performance-results.json`，输入SHA256及命令／退出码见各manifest和`*-result.json`。`targeted-before-final`／`targeted-after-final`各5通过／3基准跳过、退出0，`equivalence-results.json`六组一致。`epub-regression-final`为41份EPUB命名文件+2份直接相关集成，290通过／4跳过、退出0、134502ms，七个合成root开启、真实样本变量清空。`dart analyze --fatal-infos lib`及两份新增测试各自严格分析均退出0；最终5文件编码检查和diff检查退出0。SDK dart.exe直接运行flutter_tools.snapshot等价执行`flutter test --no-pub --reporter expanded --concurrency=1`，wrapper仅设cwd并调用原测试main。A2 children 500／1000／2000／4000中位ms：修前36.065／91.920／343.870／1447.699，修后18.194／17.170／14.577／25.516；root-empty为11.677／42.892／146.875／573.972→2.325／5.079／9.422／21.519。A1实际准备块（临时源码可逆秒表，2次暖机+5样本中位）2000／4000／8000／16000项：单ol修前3.995／10.025／33.474／89.874→2.360／6.911／16.548／37.393；多兄弟嵌套列表9.138／28.149／66.216／216.303→6.667／20.645／30.711／74.791。原500–4000全转换基准和分段诊断亦保留，不择优替换原记录；所有基准退出0。旧版从HEAD提取，临时副本仅重定位imports／可还原秒表，未替换工作区生产源码。恢复依据HEAD及原文件副本；证据保留至用户复核，不清理既存build资产。
+- **未验证与风险**：合成局部性能不代表真实书端到端提速；真实书、Windows实窗及Release未运行。A1索引构造O(N)、反查均摊O(1)，现有祖先遍历／groups仍受Σdepth影响，不承诺任意深链总准备严格O(N)；小规模整章计时受其他工作／JIT噪声影响。A2依赖既有不可变DOM契约，额外缓存空间O(N)，`:empty`首次O(children)、缓存命中均摊O(1)，仅root判定严格O(1)。既有测试默认cwd风险由wrapper动态检查缓存位于任务runtime或自建systemTemp控制；真实样本变量清空。一次格式化无输出已中止，管道权限拒绝后经工具权限运行SDK直接入口；首轮新断言误解label／未声明emphasis，已按旧契约修正且新旧共同通过。child枚举诊断没有支持额外平方假设，故未改生产循环。未读取／触碰根data／book_cache等受保护资产。
+- **当前状态与负责人**：`DONE`（本轮约定的源码优化与验证），owner=`/root`，更新日2026-12-08；全部独占作业自然结束，无待继续测试。修改未暂存／未提交／未推送。独立brief映射：`a2_review`确认五类伪类、不可变DOM／fragment／detached语义，混合标签建议已采纳并动态验证；`a1_tests`补精确标记和基准，Σdepth及端到端边界已纳入结论；`test_inventory`发现默认cwd写缓存和合成路径默认skip，wrapper与七root均采纳，43份隔离证明全部通过。无未决必修项，未采用额外children遍历替换（枚举证据不支持）。
+- **下一步或停止条件**：指定源码验收已全部通过，停止扩展。仅源码交付，不构建／启动日常程序、不操作真实数据，不执行git add／commit／push，不改版本。证据保留供用户复核；无待完成授权内收尾。
+- **规范版本与来源**：实际读取`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.4`候选修订版（2026-12-08），与入口一致；本轮用户范围／版本／Git禁令优先于一般交付流程。
+
 ## 规则切分器确定性属性测试（2026-12-07，无版本变更）
 
 - **目标与验收**：既有语法范围的保护区域、独立构造段／首个外层连接符精确匹配及无损重建`PASS`；畸形／截断输入安全返回或既有FormatException、reset／trim成功及拒绝结果与新实例一致、隔离worker有界终止`PASS`；lib及新增测试严格分析、13份相关测试、diff检查`PASS`。请求中的通用顶层转义／独立花括号保护与既有语义冲突，完整不变量`BLOCKED`；私有游标逐步单调性`UNVERIFIED`（实现会有意回退扫描位置，不增加生产测试钩子）。测试批次低于2秒`PASS`，包括Flutter启动／编译的独立命令低于2秒`BLOCKED`，实测3.743秒。

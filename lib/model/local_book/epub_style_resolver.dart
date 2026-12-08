@@ -128,6 +128,7 @@ class EpubStyleResolver {
   final List<String> loadedSources = [];
   final List<_Rule> _rules = [];
   final Map<dom.Element, EpubComputedStyle> _computed = HashMap.identity();
+  final _StructuralMatchCache _structuralMatchCache = _StructuralMatchCache();
   final Map<String, List<ArchiveFile>> _resources;
   int _order = 0;
   int _sourceCount = 0;
@@ -605,7 +606,7 @@ class EpubStyleResolver {
       for (final rule in _rules) {
         List<int>? weight;
         for (final selector in rule.selectors) {
-          if (selector.matches(element) &&
+          if (selector.matches(element, _structuralMatchCache) &&
               (weight == null || _compare(selector.specificity, weight) > 0)) {
             weight = selector.specificity;
           }
@@ -1070,6 +1071,39 @@ class _Rule {
   const _Rule(this.selectors, this.declarations);
 }
 
+/// Structural selector state is scoped to one immutable document and resolver.
+/// Parent indexes are built once on first use; identity maps avoid relying on
+/// DOM equality implementations when the same tag appears repeatedly.
+class _StructuralMatchCache {
+  final Map<dom.Node, _ElementSiblingIndex> _parents = HashMap.identity();
+  final Map<dom.Element, bool> _empty = HashMap.identity();
+
+  _ElementSiblingIndex forParent(dom.Node parent) =>
+      _parents.putIfAbsent(parent, () {
+        final elements = parent.nodes.whereType<dom.Element>().toList();
+        final indexes = HashMap<dom.Element, int>.identity();
+        for (var i = 0; i < elements.length; i++) {
+          indexes[elements[i]] = i;
+        }
+        return _ElementSiblingIndex(count: elements.length, indexes: indexes);
+      });
+
+  bool isEmpty(dom.Element element) => _empty.putIfAbsent(element, () {
+    // Preserve the existing definition exactly: element children and non-empty
+    // text make an element non-empty; comments and empty text do not.
+    return !element.nodes.any(
+      (node) => node is dom.Element || node is dom.Text && node.text.isNotEmpty,
+    );
+  });
+}
+
+class _ElementSiblingIndex {
+  final int count;
+  final Map<dom.Element, int> indexes;
+
+  const _ElementSiblingIndex({required this.count, required this.indexes});
+}
+
 class _Selector {
   final List<List<ast.SimpleSelector>> compounds;
   final List<bool> childRelations;
@@ -1134,9 +1168,11 @@ class _Selector {
     return _Selector(compounds, children, weight);
   }
 
-  bool matches(dom.Element element) {
+  bool matches(dom.Element element, _StructuralMatchCache structuralCache) {
     bool matchAt(dom.Element node, int index) {
-      if (!compounds[index].every((simple) => _simpleMatches(simple, node))) {
+      if (!compounds[index].every(
+        (simple) => _simpleMatches(simple, node, structuralCache),
+      )) {
         return false;
       }
       if (index == 0) return true;
@@ -1157,7 +1193,11 @@ class _Selector {
     return matchAt(element, compounds.length - 1);
   }
 
-  static bool _simpleMatches(ast.SimpleSelector simple, dom.Element element) {
+  static bool _simpleMatches(
+    ast.SimpleSelector simple,
+    dom.Element element,
+    _StructuralMatchCache structuralCache,
+  ) {
     if (simple is ast.ElementSelector) {
       return simple.isWildcard ||
           element.localName?.toLowerCase() == simple.name.toLowerCase();
@@ -1187,19 +1227,22 @@ class _Selector {
         _ => false,
       };
     }
-    final siblings =
-        element.parentNode?.nodes.whereType<dom.Element>().toList() ?? [];
     return switch (simple.name.toLowerCase()) {
       'root' => element.parentNode is dom.Document,
       'first-child' =>
-        siblings.isNotEmpty && identical(siblings.first, element),
-      'last-child' => siblings.isNotEmpty && identical(siblings.last, element),
+        element.parentNode != null &&
+            structuralCache.forParent(element.parentNode!).indexes[element] ==
+                0,
+      'last-child' =>
+        element.parentNode != null &&
+            structuralCache.forParent(element.parentNode!).indexes[element] ==
+                structuralCache.forParent(element.parentNode!).count - 1,
       'only-child' =>
-        siblings.length == 1 && identical(siblings.single, element),
-      'empty' => !element.nodes.any(
-        (node) =>
-            node is dom.Element || node is dom.Text && node.text.isNotEmpty,
-      ),
+        element.parentNode != null &&
+            structuralCache.forParent(element.parentNode!).count == 1 &&
+            structuralCache.forParent(element.parentNode!).indexes[element] ==
+                0,
+      'empty' => structuralCache.isEmpty(element),
       _ => false,
     };
   }

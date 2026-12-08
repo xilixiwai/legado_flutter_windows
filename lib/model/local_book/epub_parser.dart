@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1003,6 +1004,17 @@ class EpubParser extends BookFileParser {
       final listItems = <dom.Element, EpubListItem>{};
       final listNodes = doc.querySelectorAll('ul, ol');
       final itemNodes = doc.querySelectorAll('li');
+      // querySelectorAll returns document order. Keep identity keyed positions
+      // so nested-list marker preparation does not rescan the full document
+      // for every item or ancestor list.
+      final listPositions = HashMap<dom.Element, int>.identity();
+      for (var i = 0; i < listNodes.length; i++) {
+        listPositions[listNodes[i]] = i;
+      }
+      final itemPositions = HashMap<dom.Element, int>.identity();
+      for (var i = 0; i < itemNodes.length; i++) {
+        itemPositions[itemNodes[i]] = i;
+      }
       String ownText(dom.Node node) {
         if (node is dom.Element &&
             (node.localName == 'ul' ||
@@ -1028,9 +1040,9 @@ class EpubParser extends BookFileParser {
             ordinal = int.tryParse(item.attributes['value'] ?? '') ?? ordinal;
           }
           listItems[item] = EpubListItem(
-            id: '$documentPath#li${itemNodes.indexOf(item)}',
+            id: '$documentPath#li${itemPositions[item]!}',
             groups: parents
-                .map((p) => '$documentPath#list${listNodes.indexOf(p)}')
+                .map((p) => '$documentPath#list${listPositions[p]!}')
                 .toList(),
             type: documentStyles.computedStyleFor(item).listStyleType,
             ordinal: ordinal++,

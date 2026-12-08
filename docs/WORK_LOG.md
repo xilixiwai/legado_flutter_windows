@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## 搜索／发现 bookUrl 单值语义修复（2026-12-08，无版本变更）
+
+- **目标与验收**：悠久小说四链接条目的search／explore均取首条单行bookUrl、绝对／相对／协议相对地址、空地址不回退基址 `PASS`；同条目name／author／intro换行与封面JS多值链 `PASS`；WebBook／规则定向回归、严格分析及格式／编码／diff检查 `PASS`。均为隔离离线验收。
+- **实际完成／未完成**：已核对自有安卓 BookList.kt：bookUrl 使用 isUrl=true，coverUrl 不使用；仅为共享提取 helper 的 bookUrl 启用该标志，保留 AnalyzeRule 普通多值换行契约。恢复原聊天后接管既有测试和日志修改，新增10项回归未放宽断言。
+- **修改范围**：基线 ce331df；仅 lib/model/web_book.dart、test/model/android_rule_chain_parity_test.dart、本日志；不改其他生产模块、版本、依赖、schema、其他文档或既存未跟踪资产；不执行 git add／commit／push，不写 data/legado.db。
+- **证据与验证**：证据根 `build/task-tmp/web-book-url-20261208/`；`before-multi-link-permitted-result.json`记录修前10项：8项地址断言按预期失败、2项空地址通过，退出1，失败为原样换行／编码为%0A的多链接污染。`targeted-final-result.json`记录7文件84项通过／无跳过／退出0，含新增10项及3份web_book、chain、inventory、url_list_consumer、android_rule_flow_parity；37.307秒自然结束。`analyze-permitted-result.json`：`dart analyze --fatal-infos lib test/model/android_rule_chain_parity_test.dart`退出0／No issues found，24.054秒。SDK dart.exe直接运行flutter_tools.snapshot，等价 `flutter test --no-pub --reporter expanded --concurrency=1`加manifest中的wrapper；config先加载既有DLL，再切任务runtime并注册原测试，HTTP仅回环。首轮Flutter因SDK lockfile、分析因子进程权限被沙盒拒绝，均按工具权限完成；所有检查有30秒静默watchdog且未触发。两份Dart格式0变化；最终命令、哈希、编码／diff及范围核对见 `delivery-verification.json`。
+- **未验证与风险**：仅源码与自动回归交付；未构建／更新日常Release，未执行真实书源或实窗验收。isUrl首值语义仅限CSS阶段，不宣称清理所有JS／XPath多行结果。已保存的污染URL及目录请求失败状态传播属于原诊断后续候选，本轮不处理；不写真实资料库。
+- **当前状态与负责人**：本轮指定最小源码修复及自动验收 `DONE`，owner=/root；url_semantics_review与test_runtime_review仅只读，前者确认bookUrl／coverUrl边界及既有JS／正则链回归充分，后者确认隔离wrapper和watchdog可复用。两份brief建议均已映射到最终验证，无必修遗留；主负责人统一修改与运行，独占检查均已自然结束。
+- **下一步或停止条件**：停止扩展，保留三路径未暂存结果；未执行git add／commit／push，版本／CHANGELOG未动。已验证源码不等于日常BAT程序更新；真实站点及日常程序集成按用户后续安排。本任务证据仅位于上述临时目录，沿用前轮既有DLL和wrapper，不清理既存资产。
+- **规范版本与来源**：已加载 E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md，2.6.0-rc.4 候选修订版；本轮用户严格修改边界优先。
+
 ## PENDING_USER｜发现内容页无框状态提示（2026-12-08，无版本变更）
 
 - **目标与验收**：点击书源后的空内容无框居中 `PASS`；首次加载同槽位无框 `PASS`；失败／重试分支移除玻璃并复用同一布局 `PASS（源码）`，错误与长错误／重试动态 `UNVERIFIED`。800×600／1280×800、深浅外壳×是否需要文字承托、125%文字组合的空／加载无溢出及整组居中 `PASS（Widget）`；Windows 150% DPI隔离实窗代表状态 `PASS`；用户最终视觉接受 `PENDING_USER`。

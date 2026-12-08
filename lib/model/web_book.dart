@@ -963,7 +963,7 @@ class WebBook {
     if (ruleStr == null || ruleStr.isEmpty) return '';
 
     try {
-      final result = rule.getString(ruleStr);
+      final result = rule.getString(ruleStr, isUrl: fieldName == 'bookUrl');
       return result;
     } catch (_) {
       return '';

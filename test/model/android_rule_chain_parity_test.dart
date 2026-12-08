@@ -7,6 +7,93 @@ import 'package:legado_windows/data/entities/rule/search_rule.dart';
 import 'package:legado_windows/model/web_book.dart';
 
 void main() {
+  group('multi-link book entries', () {
+    for (final entry in ['search', 'explore']) {
+      for (final address in const {
+        'https://books.example/book/26/': 'https://books.example/book/26/',
+        '../book/26/': 'https://rules.example/book/26/',
+        '/book/26/': 'https://rules.example/book/26/',
+        '//books.example/book/26/': 'https://books.example/book/26/',
+      }.entries) {
+        test('$entry selects only the first book URL (${address.key})', () {
+          // 悠久小说 uses a@href on a .bookbox with four links. An empty
+          // explore rule inherits these same fields from the search rule.
+          final source = BookSource(
+            bookSourceUrl: 'https://rules.example/list/',
+            ruleSearch: jsonEncode({
+              'bookList': '.bookbox',
+              'bookUrl': 'a@href',
+              'name': '.name@text',
+              'author': '.author@text',
+              'intro': '.intro@text',
+              // Cover rules retain multi-values for a subsequent JS stage.
+              'coverUrl': r'img@src<js>result.split("\n")[1]</js>',
+            }),
+            ruleExplore: '{}',
+          );
+          final content =
+              '''
+<div class="bookbox">
+  <a href="${address.key}"><span class="name">书名上</span></a>
+  <a href="/book/27/"><span class="name">书名下</span></a>
+  <a href="/author/one"><span class="author">作者上</span></a>
+  <a href="/read/26/last.html"><span class="author">作者下</span></a>
+  <p class="intro">简介上</p><p class="intro">简介下</p>
+  <img src="/covers/first.jpg"><img src="/covers/selected.jpg">
+</div>
+''';
+          final books = entry == 'search'
+              ? WebBook.parseSearchBooksForTest(
+                  content: content,
+                  source: source,
+                  searchRule: source.searchRule!,
+                )
+              : WebBook.parseExploreBooksForTest(
+                  content: content,
+                  source: source,
+                  exploreRule: source.effectiveExploreRule!,
+                );
+
+          expect(books, hasLength(1));
+          final book = books.single;
+          expect(book.bookUrl, address.value);
+          expect(book.bookUrl, isNot(contains('\n')));
+          expect(Uri.parse(book.bookUrl).isAbsolute, isTrue);
+          expect(book.name, '书名上\n书名下');
+          expect(book.author, '作者上\n作者下');
+          expect(book.intro, '简介上\n简介下');
+          expect(book.coverUrl, 'https://rules.example/covers/selected.jpg');
+        });
+      }
+
+      test('$entry does not turn a missing book URL into the base URL', () {
+        final source = BookSource(
+          bookSourceUrl: 'https://rules.example/list/',
+          ruleSearch: jsonEncode({
+            'bookList': '.bookbox',
+            'bookUrl': 'a@href',
+            'name': '.name@text',
+          }),
+          ruleExplore: '{}',
+        );
+        const content = '<div class="bookbox"><p class="name">书名</p></div>';
+        final books = entry == 'search'
+            ? WebBook.parseSearchBooksForTest(
+                content: content,
+                source: source,
+                searchRule: source.searchRule!,
+              )
+            : WebBook.parseExploreBooksForTest(
+                content: content,
+                source: source,
+                exploreRule: source.effectiveExploreRule!,
+              );
+
+        expect(books, isEmpty);
+      });
+    }
+  });
+
   test('search and explore preserve logical AND in whole JS list rules', () {
     const source = BookSource(bookSourceUrl: 'https://rules.example');
     const content = '{"books":[{"name":"A","url":"/a"}]}';

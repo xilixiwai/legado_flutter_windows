@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +12,7 @@ import 'package:legado_windows/main.dart';
 import 'package:legado_windows/model/temp_progress_manager.dart';
 import 'package:legado_windows/providers/privacy_mode_provider.dart';
 import 'package:legado_windows/utils/path_utils.dart';
+import 'package:legado_windows/utils/source_cookie_store.dart';
 
 class TestPrivacyMode extends PrivacyModeProvider {
   bool private = false;
@@ -54,13 +55,15 @@ void main() {
         .setMockMethodCallHandler(const MethodChannel('flutter_tts'), (
           call,
         ) async {
-          if (call.method == 'getLanguages' || call.method == 'getVoices')
+          if (call.method == 'getLanguages' || call.method == 'getVoices') {
             return [];
+          }
           return 1;
         });
   });
 
   tearDown(() async {
+    SourceCookieStore.reset();
     TempProgressManager.resetAllForTesting();
     privacy.dispose();
     PathUtils.usePrivateStorage(false);
@@ -96,8 +99,9 @@ void main() {
         databaseFactoryForTesting: (isPrivate) => isPrivate
             ? AppDatabase.forTesting(
                 LazyDatabase(() async {
-                  if (failPrivateOpen)
+                  if (failPrivateOpen) {
                     throw StateError('injected database open failure');
+                  }
                   return NativeDatabase.memory();
                 }),
               )
@@ -113,7 +117,10 @@ void main() {
     );
     await tick(tester);
     if (waitForReady) {
-      await waitFor(tester, () => find.text('PUBLIC READY').evaluate().isNotEmpty);
+      await waitFor(
+        tester,
+        () => find.text('PUBLIC READY').evaluate().isNotEmpty,
+      );
     }
   }
 
@@ -128,7 +135,10 @@ void main() {
     await start(tester, waitForReady: false);
     expect(shown, isEmpty);
     release.complete();
-    await waitFor(tester, () => find.text('PUBLIC READY').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.text('PUBLIC READY').evaluate().isNotEmpty,
+    );
     expect(find.text('PUBLIC READY'), findsOneWidget);
     await stop(tester);
   });
@@ -190,7 +200,15 @@ void main() {
 
   testWidgets('目录准备尚未完成就取消切换时保持公共作用域', (tester) async {
     await start(tester);
+    final publicCookies = SourceCookieStore.activate(owner: publicDb)
+      ..save('scope.example.test', 'session=public', persist: false);
     privacy.change(true);
+    // The first directory await must already have revoked the old owner.
+    expect(publicCookies.isActive, isFalse);
+    expect(
+      SourceCookieStore.cookieForUrl('https://scope.example.test'),
+      isNull,
+    );
     // 两次通知之间没有帧或 await，覆盖首次异步目录准备之前的窗口。
     privacy.change(false);
     await tick(tester, 25);
@@ -198,7 +216,11 @@ void main() {
     expect(PathUtils.isUsingPrivateStorage, isFalse);
     expect(find.text('PUBLIC READY'), findsOneWidget);
     expect(shown.any((scope) => identical(scope, private)), isFalse);
+    final resumedCookies = SourceCookieStore.activate(owner: publicDb);
+    publicCookies.save('scope.example.test', 'session=late');
+    expect(resumedCookies.cookieForUrl('https://scope.example.test'), isNull);
     await stop(tester);
+    expect(resumedCookies.isActive, isFalse);
   });
 
   testWidgets('旧写入阻塞时切换等待，失败保留内存并回退公共页面', (tester) async {

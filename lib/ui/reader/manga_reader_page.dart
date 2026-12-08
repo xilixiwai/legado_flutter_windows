@@ -19,6 +19,7 @@ import '../../providers/bookshelf_provider.dart';
 import '../../providers/chapter_provider.dart';
 import '../../providers/read_config_provider.dart';
 import '../../utils/logger.dart';
+import '../../utils/source_cookie_store.dart';
 import '../../utils/text_sanitizer.dart';
 import 'full_screen_session.dart';
 
@@ -109,6 +110,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   late ReadConfigProvider _readConfig;
   late BookshelfProvider _bookshelfProvider;
   CacheDao? _cacheDao;
+  late final CookieAccess _cookieAccess;
   Timer? _progressSaveTimer;
 
   // 章节加载代数（用于取消过期的预加载请求）
@@ -124,6 +126,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     _readConfig = context.read<ReadConfigProvider>();
     _bookshelfProvider = context.read<BookshelfProvider>();
     _cacheDao = CacheDao(context.read<AppDatabase>());
+    _cookieAccess = SourceCookieStore.capture();
     _loadConfigFromProvider();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1695,7 +1698,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           action: () => _fetchDecodedImage(encodedUrl),
         );
       }
-      final dio = DioHelper.create();
+      final dio = DioHelper.create(cookieAccess: _cookieAccess);
       final response = await dio.get<List<int>>(
         encodedUrl,
         options: Options(

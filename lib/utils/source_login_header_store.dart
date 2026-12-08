@@ -19,11 +19,15 @@ class SourceLoginHeaderStore {
 
   static Future<Map<String, String>> load(
     CacheDao cacheDao,
-    String sourceUrl,
-  ) async {
+    String sourceUrl, {
+    CookieAccess? cookieAccess,
+  }) async {
+    final access = cookieAccess ?? SourceCookieStore.capture();
     final raw = await cacheDao.getCacheValue(cacheKey(sourceUrl));
     final headers = parseHeaders(raw);
-    saveInMemory(sourceUrl, headers);
+    if (access.isActive) {
+      saveInMemory(sourceUrl, headers, cookieAccess: access);
+    }
     return headers;
   }
 
@@ -46,20 +50,26 @@ class SourceLoginHeaderStore {
     await cacheDao.deleteCache(cacheKey(sourceUrl));
   }
 
-  static void saveInMemory(String sourceUrl, Map<String, String> headers) {
+  static void saveInMemory(
+    String sourceUrl,
+    Map<String, String> headers, {
+    CookieAccess? cookieAccess,
+  }) {
+    final access = cookieAccess ?? SourceCookieStore.capture();
+    if (!access.isActive) return;
     final clean = _cleanHeaders(headers);
     final cleanSourceUrl = sourceUrl.trim();
     final host = _normalizeHost(sourceUrl);
     if (clean.isEmpty) {
       _headersBySourceUrl.remove(cleanSourceUrl);
       if (host.isNotEmpty) _headersByHost.remove(host);
-      SourceCookieStore.remove(sourceUrl);
+      access.remove(sourceUrl);
       return;
     }
 
     _headersBySourceUrl[cleanSourceUrl] = clean;
     if (host.isNotEmpty) _headersByHost[host] = clean;
-    _syncCookie(sourceUrl, clean);
+    _syncCookie(sourceUrl, clean, access);
   }
 
   static Map<String, String> headersForSourceUrl(String sourceUrl) {
@@ -152,10 +162,14 @@ class SourceLoginHeaderStore {
     return clean;
   }
 
-  static void _syncCookie(String sourceUrl, Map<String, String> headers) {
+  static void _syncCookie(
+    String sourceUrl,
+    Map<String, String> headers,
+    CookieAccess cookieAccess,
+  ) {
     for (final entry in headers.entries) {
       if (entry.key.toLowerCase() == 'cookie') {
-        SourceCookieStore.save(sourceUrl, entry.value);
+        cookieAccess.save(sourceUrl, entry.value);
         return;
       }
     }

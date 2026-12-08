@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## S 专项：资料库 Cookie 异步归属加固（2026-12-08，无版本变更）
+
+- **目标与验收**：迟到 HTTP 成功／403／最后 Cookie 删除跨库时，B 内存及完整持久化映射保持不变 `PASS`；A 真实 SQL Cookie 初始化迟到不能覆盖 B `PASS`；登录 Header 含 Cookie／空 Header 迟到、旧 DAO 保存／删除／全清、A→B→A 代次及旧 Provider dispose `PASS`；单作用域读写／合并／持久化／清理、共享 Dio 新请求、显式会话及异步拦截前切库、既有切库回归 `PASS`；lib 与本轮两份测试严格分析 `PASS`。格式／编码／diff 最终证据见下述汇总。
+- **实际完成／未完成**：`CookieAccess` 持有独立内存表、固定保存／删除回调及可撤销代次；激活新 owner 永不复活旧 handle，撤销后旧读写／合并／初始化均丢弃。Dio 在 `fetch` 进入 Future 拦截链前同步捕获请求 owner，重试保留原归属；默认共享客户端每个新请求重新捕获，漫画页面在 initState 捕获会话并传给图片请求。限流等待后读取登录 Header 也检查 owner。Provider 同步激活、异步结果向自身 handle 发布，dispose 只撤销自身。CookieDao 构造时绑定匹配 handle，SQL 固定原库；已开始的旧库持久化可排空到旧库，不回写新表。Header.load 在 await 前捕获、发布前门禁。main 首次切库 await 前 reset、根退出 revoke；scope key 含 switchRevision，快速失败无中间帧也重建已撤销 Provider。
+- **修改范围**：基线 `master / 468abe01f8b0d2376b0bb605bafb28fc5e584582`；开工受跟踪工作区／暂存区干净，lib／test 无未跟踪源码。生产仅 `lib/utils/source_cookie_store.dart`、`lib/model/dio_helper.dart`、`lib/providers/book_source_provider.dart`、`lib/data/dao/cookie_dao.dart`、`lib/utils/source_login_header_store.dart`、`lib/main.dart`、`lib/ui/reader/manga_reader_page.dart`；新增 `test/model/source_cookie_scope_test.dart`、修改 `test/ui/privacy_session_progress_test.dart` 及本日志，共10路径。不改正文渲染、书架 UI、版本、依赖或 schema；不读写／枚举根 data／book_cache 等受保护资产。恢复依据为基线 HEAD；新文件属本轮，未暂存／未提交／未推送。
+- **证据与验证**：证据根 `build/task-tmp/s-cookie-owner-20261208/`，`test-manifest.json` 记录12份原测试与隔离 cwd／wrapper，native DLL 仅复制既有 Pub 依赖到任务 runtime。`targeted-tests` 8文件48项、`regressions` 4文件23项均通过／退出0，共71项、无跳过；补强登录 Header 旁路后的 `targeted-final` 重跑13项并通过2条修后对照、共15项／退出0。HEAD 六个直接相关模块仅提取到任务 before 目录并重定位 imports，未替换生产文件：`baseline-before-final` 两条原场景均预期失败，HTTP 使 B 内存／库均变 A-late，初始化使 B 内存变 A；相同测试修后 B 两者均保持 B。`analyze-final-2` 为 `dart analyze --fatal-infos lib test/model/source_cookie_scope_test.dart test/ui/privacy_session_progress_test.dart`，退出0／No issues found。Flutter 通过 SDK dart.exe 直接运行 flutter_tools.snapshot，等价 `flutter test --no-pub --reporter expanded --concurrency=1`；完整命令、退出码及最终源码哈希见 `delivery-verification.json`。全部命令均有30秒静默 watchdog，无触发，独占作业均已自然结束。
+- **未验证与风险**：仅源码与合成数据验收，未启动／构建日常程序、未操作真实资料库或实窗。revision key 在目录准备快速失败且无中间帧时强制重建的分支为静态核验；既有根部切库测试使用展示替身，不能声称该分支已真实 UI 动态验证。未扩展非 Cookie 的 SourceArgs／InfoMap／Variable 生命周期。首轮分析器子进程被沙盒拒绝后依工具权限完成；初轮 lint／matcher 冲突均已修正。基线副本首次 logger 相对导入装配失败已修正并取得真正两条失败证据，不以编译失败冒充修前复现。无未决代码／测试失败。
+- **当前状态与负责人**：本轮指定源码加固及自动验收 `DONE`，owner=`/root`。`cookie_test_inventory` 先只读核查后仅新增测试，主负责人接管后统一补 Header 旁路断言、分析与运行；`cookie_owner_review` 独立只读确认请求同步捕获、静态 Dio 兼容、Header／DAO 门禁及 main 代次补偿，无必修遗留。两份 brief 的必要建议均已采纳；未追加完整真实 UI 装配，仅明确上述静态证据边界。
+- **下一步或停止条件**：停止扩展；本轮严禁 git add／commit／push，提供10个显式路径及中文提交命令供用户本机执行。无必须补跑命令；可复用 test-manifest 中的12份隔离 wrapper复核。任务证据与合成 runtime 仅位于上述路径（含单份依赖 DLL，预计小于20MiB），保留至用户复核，不清理既存产物；不更新日常 Release。最终工作区与暂存区只读核对、格式／编码／diff及源码哈希写入 delivery-verification.json。
+- **规范版本与来源**：已实际读取 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.4` 候选修订版（2026-12-08），与入口一致；本轮用户的文件／Git／数据／版本与 30 秒边界优先。
+
 ## B2 书架目录进度增量回填（2026-12-08，无版本变更）
 
 - **目标与验收**：仅优化特定书籍目录事件后的回填。单书／多书事件仅查询脏书目录、稳定书源快照复用 `PASS`；执行中新增不同／相同 URL、全量／增量共存及书源查询失败期间追加请求不丢失 `PASS`；同 N 卷标题移动与未落盘新进度保持 `PASS`；冷加载／全量同步／手动全刷仍全量 `PASS`；dispose／FakeAsync 清理及 P1／Moon 回归、严格分析／格式／编码／diff `PASS`。

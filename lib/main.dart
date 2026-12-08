@@ -231,6 +231,7 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     CloseDiagnostics.event('root_dispose', phase: 'begin');
     CloseDiagnostics.disposeHeartbeat();
     widget.privacyMode.removeListener(_handlePrivacyModeChanged);
+    SourceCookieStore.capture().revoke();
     _ttsProvider.dispose();
     final databases = <AppDatabase>{?_publicDatabase, ?_privateDatabase};
     for (final database in databases) {
@@ -257,6 +258,9 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
         _isSwitchingDatabase = true;
         _switchError = null;
       });
+      // Revoke before directory preparation yields: old requests and Cookie
+      // initialization must not publish while a new scope is being prepared.
+      SourceCookieStore.reset();
       if (usePrivateDatabase) {
         await PathUtils.ensurePrivateDirectories();
       }
@@ -361,8 +365,6 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
     SourceInfoMapStore.replaceAll({});
     SourceLoginHeaderStore.replaceAll({});
     SourceVariableStore.replaceAll({});
-    SourceCookieStore.replaceAll({});
-    SourceCookieStore.clearPersistence();
   }
 
   void _scheduleCacheCleanup(AppDatabase database) {
@@ -414,7 +416,9 @@ class _PrivacySessionRootState extends State<PrivacySessionRoot> {
                     _tempProgress,
                   ) ??
                   AppDataScope(
-                    key: ValueKey('database-private-$_usingPrivateDatabase'),
+                    key: ValueKey(
+                      'database-private-$_usingPrivateDatabase-$_switchRevision',
+                    ),
                     database: _database,
                     tempProgress: _tempProgress,
                   ),

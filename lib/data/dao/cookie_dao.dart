@@ -7,7 +7,9 @@ part 'cookie_dao.g.dart';
 
 @DriftAccessor(tables: [Cookies])
 class CookieDao extends DatabaseAccessor<AppDatabase> with _$CookieDaoMixin {
-  CookieDao(super.db);
+  CookieDao(super.db) : _cookieAccess = SourceCookieStore.forOwner(db);
+
+  final CookieAccess? _cookieAccess;
 
   Future<List<Cooky>> getAllCookies() => select(cookies).get();
 
@@ -23,12 +25,12 @@ class CookieDao extends DatabaseAccessor<AppDatabase> with _$CookieDaoMixin {
       update(cookies).replace(cookie);
 
   Future<int> deleteCookie(String host) {
-    SourceCookieStore.remove(host, persist: false);
+    _cookieAccess?.remove(host, persist: false);
     return (delete(cookies)..where((t) => t.host.equals(host))).go();
   }
 
   Future<void> saveCookie(String host, String cookieStr) async {
-    SourceCookieStore.save(host, cookieStr, persist: false);
+    _cookieAccess?.save(host, cookieStr, persist: false);
     final existing = await getCookieByHost(host);
     if (existing != null) {
       await (update(cookies)..where((t) => t.host.equals(host))).write(
@@ -42,7 +44,7 @@ class CookieDao extends DatabaseAccessor<AppDatabase> with _$CookieDaoMixin {
   }
 
   Future<void> deleteAllCookies() {
-    SourceCookieStore.replaceAll({});
+    _cookieAccess?.replaceAll({});
     return delete(cookies).go();
   }
 

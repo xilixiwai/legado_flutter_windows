@@ -23,6 +23,7 @@ enum BookSourceSort { name, url, group, updateTime, custom }
 class BookSourceProvider extends ChangeNotifier {
   final AppDatabase _database;
   late final BookSourceDao _dao;
+  late final CookieAccess _cookieAccess;
 
   List<BookSource> _sources = [];
   List<BookSource> _filteredSources = [];
@@ -34,21 +35,28 @@ class BookSourceProvider extends ChangeNotifier {
 
   BookSourceProvider(this._database) {
     _dao = BookSourceDao(_database);
-    _syncSavedCookies();
+    final cookieDao = CookieDao(_database);
+    _cookieAccess = SourceCookieStore.activate(
+      owner: _database,
+      save: cookieDao.saveCookie,
+      delete: (host) async {
+        await cookieDao.deleteCookie(host);
+      },
+    );
+    _syncSavedCookies(cookieDao);
     loadSources();
   }
 
-  Future<void> _syncSavedCookies() async {
+  @override
+  void dispose() {
+    _cookieAccess.revoke();
+    super.dispose();
+  }
+
+  Future<void> _syncSavedCookies(CookieDao cookieDao) async {
     try {
-      final cookieDao = CookieDao(_database);
-      SourceCookieStore.attachPersistence(
-        save: cookieDao.saveCookie,
-        delete: (host) async {
-          await cookieDao.deleteCookie(host);
-        },
-      );
       final cookies = await cookieDao.getAllCookies();
-      SourceCookieStore.replaceAll({
+      _cookieAccess.replaceAll({
         for (final cookie in cookies) cookie.host: cookie.cookie,
       });
     } catch (e) {
@@ -83,10 +91,16 @@ class BookSourceProvider extends ChangeNotifier {
 
   Future<void> _syncSavedSourceState(List<BookSource> sources) async {
     try {
+      if (!_cookieAccess.isActive) return;
       final cacheDao = CacheDao(_database);
       SourceVariableStore.attachDao(_dao);
       for (final source in sources) {
-        await SourceLoginHeaderStore.load(cacheDao, source.bookSourceUrl);
+        await SourceLoginHeaderStore.load(
+          cacheDao,
+          source.bookSourceUrl,
+          cookieAccess: _cookieAccess,
+        );
+        if (!_cookieAccess.isActive) return;
         await SourceArgsStore.load(cacheDao, source.bookSourceUrl);
         await SourceInfoMapStore.load(cacheDao, source.bookSourceUrl);
         SourceVariableStore.saveInMemory(

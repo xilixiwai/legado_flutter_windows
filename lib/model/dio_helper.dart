@@ -7,6 +7,7 @@ import '../utils/source_login_header_store.dart';
 
 /// 统一的 Dio 工厂，提供默认超时配置、Cookie 支持和请求频率控制
 class DioHelper {
+  static const _cookieAccessKey = 'legado.cookieAccess';
   static const Duration defaultConnectTimeout = Duration(seconds: 10);
   static const Duration defaultReceiveTimeout = Duration(seconds: 30);
   static const Duration defaultSendTimeout = Duration(seconds: 10);
@@ -37,13 +38,15 @@ class DioHelper {
     Duration? receiveTimeout,
     Duration? sendTimeout,
     String? proxy,
+    CookieAccess? cookieAccess,
   }) {
-    final dio = Dio(
+    final dio = _CookieScopedDio(
       BaseOptions(
         connectTimeout: connectTimeout ?? defaultConnectTimeout,
         receiveTimeout: receiveTimeout ?? defaultReceiveTimeout,
         sendTimeout: sendTimeout ?? defaultSendTimeout,
       ),
+      cookieAccess,
     );
 
     final proxyConfig = _proxyConfig(proxy);
@@ -61,12 +64,13 @@ class DioHelper {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          final cookies = options.extra[_cookieAccessKey] as CookieAccess;
           await _waitForInterval(options.uri.host);
           final enabledCookieJar =
               options.extra['enabledCookieJar'] as bool? ?? true;
-          final loginHeaders = SourceLoginHeaderStore.headersForUrl(
-            options.uri.toString(),
-          );
+          final loginHeaders = cookies.isActive
+              ? SourceLoginHeaderStore.headersForUrl(options.uri.toString())
+              : const <String, String>{};
           for (final entry in loginHeaders.entries) {
             if (!enabledCookieJar && entry.key.toLowerCase() == 'cookie') {
               continue;
@@ -82,9 +86,7 @@ class DioHelper {
             (key) => key.toLowerCase() == 'cookie',
           );
           if (enabledCookieJar && !hasCookieHeader) {
-            final cookie = SourceCookieStore.cookieForUrl(
-              options.uri.toString(),
-            );
+            final cookie = cookies.cookieForUrl(options.uri.toString());
             if (cookie != null && cookie.isNotEmpty) {
               options.headers['Cookie'] = cookie;
             }
@@ -130,12 +132,15 @@ class DioHelper {
   }
 
   static void _saveResponseCookies(Response response) {
+    final access =
+        response.requestOptions.extra[_cookieAccessKey] as CookieAccess;
+    if (!access.isActive) return;
     final setCookies = response.headers['set-cookie'];
     if (setCookies == null || setCookies.isEmpty) return;
 
     final uri = responseUri(response);
     final url = uri.toString();
-    final cookies = _parseCookieHeader(SourceCookieStore.cookieForUrl(url));
+    final cookies = _parseCookieHeader(access.cookieForUrl(url));
     var removedCookie = false;
     for (final header in setCookies) {
       final cookie = _parseSetCookie(header);
@@ -153,11 +158,11 @@ class DioHelper {
         .map((entry) => '${entry.key.trim()}=${entry.value.trim()}')
         .join('; ');
     if (cookieString.isNotEmpty) {
-      SourceCookieStore.save(uri.host, cookieString);
+      access.save(uri.host, cookieString);
     } else if (removedCookie) {
       // A response containing only an expired cookie must remove the stored
       // host entry as well; otherwise the old value is sent on the next call.
-      SourceCookieStore.remove(uri.host);
+      access.remove(uri.host);
     }
   }
 
@@ -207,5 +212,22 @@ class DioHelper {
     });
     _hostGates[host] = gate;
     return gate;
+  }
+}
+
+/// Bind before Dio schedules its interceptor Future chain. Shared clients may
+/// serve a new owner on a new request; retries retain the original request owner.
+class _CookieScopedDio extends DioForNative {
+  _CookieScopedDio(super.options, this._sessionCookies);
+
+  final CookieAccess? _sessionCookies;
+
+  @override
+  Future<Response<T>> fetch<T>(RequestOptions requestOptions) {
+    requestOptions.extra.putIfAbsent(
+      DioHelper._cookieAccessKey,
+      () => _sessionCookies ?? SourceCookieStore.capture(),
+    );
+    return super.fetch<T>(requestOptions);
   }
 }

@@ -83,6 +83,8 @@ class ChapterProvider extends ChangeNotifier {
 
   // ---- 缓存状态（云图标） ----
   final Map<String, bool> _cacheStatus = {};
+  int _cacheStatusGeneration = 0;
+  bool _disposed = false;
 
   // ============================================================
   // 公共读接口
@@ -393,16 +395,27 @@ class ChapterProvider extends ChangeNotifier {
     final chapterList = getState(bookUrl).chapters;
     if (chapterList == null || chapterList.isEmpty) return;
 
+    final generation = ++_cacheStatusGeneration;
+    bool isCancelled() =>
+        _disposed ||
+        generation != _cacheStatusGeneration ||
+        !identical(getState(bookUrl).chapters, chapterList);
     _cacheStatus.clear();
 
-    for (var chapter in chapterList) {
-      try {
-        final key = _contentCacheKey(bookUrl, chapter.url);
-        final cached = await cacheDao.getCacheValue(key);
-        _cacheStatus[chapter.url] = cached != null && cached.isNotEmpty;
-      } catch (_) {
-        _cacheStatus[chapter.url] = false;
-      }
+    var cached = <String, int>{};
+    try {
+      cached = await cacheDao.getValidCacheMetadata(
+        chapterList.map((chapter) => _contentCacheKey(bookUrl, chapter.url)),
+        isCancelled: isCancelled,
+      );
+    } catch (_) {
+      // 查询失败仍按未缓存展示，保持目录可用。
+    }
+    if (isCancelled()) return;
+    for (final chapter in chapterList) {
+      _cacheStatus[chapter.url] = cached.containsKey(
+        _contentCacheKey(bookUrl, chapter.url),
+      );
     }
     notifyListeners();
   }
@@ -419,6 +432,13 @@ class ChapterProvider extends ChangeNotifier {
   // ============================================================
   // 清理
   // ============================================================
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cacheStatusGeneration++;
+    super.dispose();
+  }
 
   void clearBook(String bookUrl) {
     _cache.remove(bookUrl);

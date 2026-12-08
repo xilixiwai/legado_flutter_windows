@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## A3 章节缓存存在性批量检查（2026-12-08，无版本变更）
+
+- **目标与验收**：两处存在性检查不读取正文／逐章UPDATE、SQL分块／去重、过期／空值／纯空白／NUL及未入架保留期契约、目录状态／排序与批量取消、Widget／Drift生命周期、新增及既有定向测试、严格分析／格式／diff检查均`PASS`。2500章优化后SQL计数`PASS`；旧路径次数仅据原循环推导，修前修后实际耗时对照`UNVERIFIED`，未伪造性能数字。
+- **实际完成／未完成**：新增`CacheDao.getValidCacheMetadata`，每块最多500唯一键，仅投影key／deadline及SQL布尔元数据，同事务删除过期行并一次UPDATE所有未过期行（含NULL／空串），await完成，无脱离调用链的touch队列。目录Provider与实际独立入口`ChapterPreloader.batchCache`均接入；后者按窗口检查，保留卷项／进度／加载器／generation，重复miss落库与等待中到期会重查，重复有效命中复用。Provider增加本次扫描代次／目录identity／dispose保护。未完成项仅耗时基准：启动连续30秒无输出后CtrlC＋Y结束（退出1），遵用户边界不再沙盒重试。
+- **修改范围**：基线`master / b39f34ce1a1d25c09c354dcbee4313fca1fc0328`，开工受跟踪工作区／暂存区干净；最终lib／test未跟踪源码仅本轮5份新增测试／helper。生产仅`cache_dao.dart`、`chapter_provider.dart`、`chapter_preloader.dart`；新增`cache_presence_test.dart`、`chapter_provider_cache_status_test.dart`、`chapter_batch_cache_presence_test.dart`、`cache_sql_probe.dart`、默认跳过的`cache_presence_benchmark_test.dart`及本日志。不改页面／样式／版本／依赖／schema，不执行git add／commit／push，不读取／触碰受保护根data／book_cache等资产；恢复依据HEAD，新文件属本轮。
+- **证据与验证**：`build/task-tmp/a3-cache-metadata-20261208/`中`test-manifest.json`记录隔离cwd及原测试导入；`targeted-final.jsonl`新增19项通过、退出0；`regression.jsonl`中其余7份既有测试67项通过，目录文件修复测试装配后`toc-regression-native-final.jsonl`17项通过／退出0，合计11份测试103项通过、无最终跳过。初轮80通过／3跳过／1失败不抹除；缺QuickJS DLL→绑定未初始化→测试注册前HTTP替身依赖Zone三个环境原因分别取证后，仅临时wrapper补现有Pub依赖DLL、binding和真实IO client，旧测试／生产JS不修改，最终17项全执行。`dart analyze --fatal-infos lib`退出0；最终lib＋5份新增测试/helper组合严格分析退出0；8份Dart格式检查0变化、diff／编码检查退出0（详见delivery-verification.json）。2500独立有效章节和2500重复有效URL各实测5 SELECT／5 UPDATE；1201章3／3；部分命中1207键3 SELECT／3 UPDATE／3 DELETE，最大503绑定值，无value正文返回列。旧2500章全命中循环按代码推导2500 SELECT／2500 UPDATE；没有旧／新耗时实测。默认跳过基准为1250／2500章、8KiB正文、background文件库、双路径暖机＋各3样本，保留本机入口`run_benchmark.ps1`；未产出benchmark-results.json。
+- **未验证与风险**：精确旧判定是`deadline > 0 && deadline < now`（等于now／0／负值有效）；两处均`value != null && value.isNotEmpty`，纯空白／首字符NUL有效，故SQL用默认BINARY的`IS NOT NULL AND NOT(value = '')`，不使用TRIM或TEXT LENGTH；已动态对照旧读法。清理以last_access_at而非创建时间为基准，所有未过期行均续期，touch失败仍不隐藏命中。时间在各块事务取样，窗口可能提前touch稍后才处理的章节；取消最多排空当前500键事务。DB异常时Provider按整次扫描未缓存展示，旧实现逐章捕获，错误隔离粒度有差异；正常展示已回归。性能计时、真实书／实窗／Release未运行，合成计数不代表端到端提速。沙盒锁文件拒绝及两次审批服务超时后已用现有授权的直接CLI取得分析／测试结果；无性能挂起重试。
+- **当前状态与负责人**：源码及功能／生命周期／SQL计数验证`PASS`，整体`PENDING_USER`（缺本机耗时对照）；owner=`/root`，修改均未暂存／未提交。`a3_semantics_review`仅独立只读：两处真实入口、空白／NUL／touch契约建议已映射到测试；重复命中N+1与首次await跨deadline两项必修均已采纳并通过，最终brief无新增必修。错误路径粒度限制如上保留；不扩展无关功能。所有本轮独占命令已结束。
+- **下一步或停止条件**：停止扩展与沙盒基准重试；用户本机运行任务证据目录`run_benchmark.ps1`取得`benchmark-results.json`后补充中位耗时，方可将性能验收及整体标DONE。仅源码交付，不启动真实程序／访问生产数据，不构建／Git写操作。证据及临时wrapper／单份依赖DLL预计<20MiB，保留至复核；本机基准自建TEMP文件库瞬时预计<100MiB，校验位于TEMP后自行清理，不清理既存资产。
+- **规范版本与来源**：实际读取`E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.4`候选修订版（2026-12-08），与入口一致；本轮用户范围／版本／Git与30秒静默停止约束优先于一般交付流程。
+
 ## EPUB A1／A2 局部平方扫描优化（2026-12-08，无版本变更）
 
 - **目标与验收**：A1文档位置反查平方扫描消除`PASS`；A2结构伪类重复兄弟扫描消除`PASS`；合成样本完整解析／样式新旧等价`PASS`；500／1000／2000／4000档基准及A1扩大规模复核`PASS`；lib与新增测试严格分析、全部既有EPUB相关回归、编码及diff检查`PASS`。仅两处局部算法，不扩展finishBuild、read_page、版本或其他业务。

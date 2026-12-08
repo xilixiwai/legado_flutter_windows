@@ -492,6 +492,26 @@ class ChapterPreloader {
 
     Logger.info('批量缓存开始: chapters[$start-$end], total=$total', tag: 'Cache');
 
+    var checkedThrough = start - 1;
+    var cached = <String, int>{};
+    final checkedKeys = <String>{};
+
+    Future<void> checkWindow(int from) async {
+      final windowEnd = from + CacheDao.presenceBatchSize - 1;
+      checkedThrough = windowEnd < end ? windowEnd : end;
+      cached = await cacheDao.getValidCacheMetadata([
+        for (var j = from; j <= checkedThrough; j++)
+          if (!chapters[j].isVolume)
+            BookContentService.contentCacheKey(_book!.bookUrl, chapters[j].url),
+      ], isCancelled: isCancelled);
+      checkedKeys.clear();
+    }
+
+    bool hasExpired(int? deadline) =>
+        deadline != null &&
+        deadline > 0 &&
+        deadline < DateTime.now().millisecondsSinceEpoch;
+
     for (var i = start; i <= end; i++) {
       if (isCancelled()) {
         return finish(cancelled: true);
@@ -505,16 +525,31 @@ class ChapterPreloader {
         continue;
       }
 
-      // 检查持久化缓存是否已存在
+      // 按窗口检查持久化缓存，不把已缓存章节的完整正文读回 Dart。
       final cacheKey = BookContentService.contentCacheKey(
         _book!.bookUrl,
         chapter.url,
       );
-      final existing = await cacheDao.getCacheValue(cacheKey);
+      final deadline = cached[cacheKey];
+      if (i > checkedThrough ||
+          (checkedKeys.contains(cacheKey) && !cached.containsKey(cacheKey)) ||
+          hasExpired(deadline)) {
+        // 重复 URL 或等待下载时到期的键重新查询，避免全书快照漏掉
+        // 前一次下载的落库结果，或跳过已经过期的正文。
+        await checkWindow(i);
+      }
       if (isCancelled()) {
         return finish(cancelled: true);
       }
-      if (existing != null && existing.isNotEmpty) {
+      // 首次窗口的事务或等待本身也可能跨过 deadline。
+      if (hasExpired(cached[cacheKey])) {
+        await checkWindow(i);
+      }
+      if (isCancelled()) {
+        return finish(cancelled: true);
+      }
+      checkedKeys.add(cacheKey);
+      if (cached.containsKey(cacheKey) && !hasExpired(cached[cacheKey])) {
         skipped++;
         processed++;
         onProgress?.call(i - start + 1, total, skipped, downloaded, failed);

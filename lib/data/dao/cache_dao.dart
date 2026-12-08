@@ -106,6 +106,75 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
     return null;
   }
 
+  /// Keep each query/update below SQLite's conservative 999-variable limit.
+  static const int presenceBatchSize = 500;
+
+  /// Return only non-empty, unexpired keys and their deadlines, never bodies.
+  ///
+  /// This has the same retention side effects as [getCacheValue]: expired
+  /// rows are deleted and every unexpired row is touched, even NULL/empty
+  /// values. Whitespace and embedded NULs are non-empty; SQL text LENGTH and
+  /// TRIM would change that contract. A binary comparison with '' does not.
+  /// Each bounded transaction finishes its writes before returning; no touch
+  /// futures are left queued after the scan. Cancellation stops the next block.
+  Future<Map<String, int>> getValidCacheMetadata(
+    Iterable<String> keys, {
+    bool Function()? isCancelled,
+  }) async {
+    final uniqueKeys = keys.toSet().toList();
+    final result = <String, int>{};
+    for (
+      var offset = 0;
+      offset < uniqueKeys.length;
+      offset += presenceBatchSize
+    ) {
+      if (isCancelled?.call() ?? false) break;
+      final end = offset + presenceBatchSize;
+      final chunk = uniqueKeys.sublist(
+        offset,
+        end < uniqueKeys.length ? end : uniqueKeys.length,
+      );
+      await transaction(() async {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final expired =
+            caches.deadline.isBiggerThanValue(0) &
+            caches.deadline.isSmallerThanValue(now);
+        final nonEmpty =
+            caches.value.isNotNull() & caches.value.equals('').not();
+        final query = selectOnly(caches)
+          ..addColumns([caches.key, caches.deadline, expired, nonEmpty])
+          ..where(caches.key.isIn(chunk));
+        final rows = await query.get();
+        final expiredKeys = <String>[];
+        final touchedKeys = <String>[];
+        for (final row in rows) {
+          final key = row.read(caches.key)!;
+          if (row.read(expired)!) {
+            expiredKeys.add(key);
+          } else {
+            touchedKeys.add(key);
+            if (row.read(nonEmpty)!) {
+              result[key] = row.read(caches.deadline)!;
+            }
+          }
+        }
+        if (expiredKeys.isNotEmpty) {
+          await (delete(caches)..where((t) => t.key.isIn(expiredKeys))).go();
+        }
+        if (touchedKeys.isNotEmpty) {
+          try {
+            await (update(caches)..where((t) => t.key.isIn(touchedKeys))).write(
+              CachesCompanion(lastAccessAt: Value(now)),
+            );
+          } catch (_) {
+            // As with _touch, a retention write failure must not hide a hit.
+          }
+        }
+      });
+    }
+    return result;
+  }
+
   Future<void> _touch(String key) async {
     try {
       await (update(caches)..where((t) => t.key.equals(key))).write(

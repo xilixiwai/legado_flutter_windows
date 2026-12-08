@@ -155,55 +155,23 @@ class _ExplorePageState extends State<ExplorePage> {
 
   Widget _buildBody() {
     if (_isLoading && _books.isEmpty) {
-      return Center(
-        child: BusinessVisual.panel(
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('加载中...'),
-            ],
-          ),
-        ),
-      );
+      return _buildCenteredStatus([
+        const CircularProgressIndicator(),
+        const SizedBox(height: 16),
+        _buildStatusText('加载中...'),
+      ]);
     }
 
     if (_hasError && _books.isEmpty) {
-      return Center(
-        child: BusinessVisual.panel(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.error_outline,
-                size: 64,
-                color: BusinessVisual.muted(context, Colors.grey),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '加载失败',
-                style: TextStyle(
-                  color: BusinessVisual.muted(context, Colors.grey[600]!),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                TextSanitizer.displayText(_errorMsg),
-                style: TextStyle(
-                  color: BusinessVisual.muted(context, Colors.grey[500]!),
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: _retryFailedPage,
-                child: const Text('重试'),
-              ),
-            ],
-          ),
-        ),
-      );
+      return _buildCenteredStatus([
+        Icon(Icons.error_outline, size: 64, color: _statusInk),
+        const SizedBox(height: 16),
+        _buildStatusText('加载失败'),
+        const SizedBox(height: 8),
+        _buildStatusText(TextSanitizer.displayText(_errorMsg), fontSize: 12),
+        const SizedBox(height: 16),
+        ElevatedButton(onPressed: _retryFailedPage, child: const Text('重试')),
+      ]);
     }
 
     if (_books.isEmpty) {
@@ -216,64 +184,56 @@ class _ExplorePageState extends State<ExplorePage> {
         missingItems.add('发现规则');
       }
 
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: BusinessVisual.panel(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.explore_off,
-                  size: 64,
-                  color: BusinessVisual.muted(context, Colors.grey),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  '暂无发现内容',
-                  style: TextStyle(
-                    color: BusinessVisual.muted(context, Colors.grey[600]!),
-                    fontSize: 16,
-                  ),
-                ),
-                if (missingItems.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '书源缺少以下配置：',
-                    style: TextStyle(
-                      color: BusinessVisual.warning(
-                        context,
-                        Colors.orange[700]!,
-                      ),
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final item in missingItems)
-                    Text(
-                      '• $item',
-                      style: TextStyle(
-                        color: BusinessVisual.muted(context, Colors.grey[500]!),
-                        fontSize: 12,
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '请编辑书源补充发现URL和发现规则',
-                    style: TextStyle(
-                      color: BusinessVisual.muted(context, Colors.grey[400]!),
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
+      return _buildCenteredStatus([
+        Icon(Icons.explore_off, size: 64, color: _statusInk),
+        const SizedBox(height: 16),
+        _buildStatusText('暂无发现内容', fontSize: 16),
+        if (missingItems.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildStatusText('书源缺少以下配置：', fontSize: 13),
+          const SizedBox(height: 4),
+          for (final item in missingItems)
+            _buildStatusText('• $item', fontSize: 12),
+          const SizedBox(height: 8),
+          _buildStatusText('请编辑书源补充发现URL和发现规则', fontSize: 11),
+        ],
+      ]);
     }
 
     return _isLargeCoverView ? _buildLargeCoverView() : _buildListView();
+  }
+
+  Color get _statusInk => BusinessVisual.moon(context) == null
+      ? Colors.grey[600]!
+      : MoonReaderSettingsColors.of(context).secondary;
+
+  Widget _buildStatusText(String text, {double? fontSize}) {
+    final label = Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyle(color: _statusInk, fontSize: fontSize),
+    );
+    return BusinessVisual.moon(context) == null
+        ? label
+        : MoonSceneTextBacking(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: label,
+          );
+  }
+
+  Widget _buildCenteredStatus(List<Widget> children) {
+    final content = Column(mainAxisSize: MainAxisSize.min, children: children);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: BusinessVisual.moon(context) == null
+              ? content
+              : MoonCopyScrim(enabled: false, child: content),
+        ),
+      ),
+    );
   }
 
   Widget _buildListView() {

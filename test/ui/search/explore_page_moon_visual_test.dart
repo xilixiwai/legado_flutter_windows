@@ -53,6 +53,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     addTearDown(tester.view.reset);
     final overrides = _LoopbackHttpOverrides();
+    final releaseFirstResponse = Completer<void>();
     HttpServer? server;
     try {
       await HttpOverrides.runWithHttpOverrides(() async {
@@ -64,6 +65,7 @@ void main() {
         unawaited(() async {
           await for (final request in server!) {
             requests++;
+            await releaseFirstResponse.future;
             request.response.headers.contentType = ContentType.html;
             request.response.write(
               List.generate(
@@ -107,6 +109,39 @@ void main() {
           ),
         );
 
+        for (final dark in [false, true]) {
+          for (final needsTextBacking in [false, true]) {
+            for (final size in [const Size(800, 600), const Size(1280, 800)]) {
+              tester.view.physicalSize = size;
+              await tester.pumpWidget(
+                _exploreApp(
+                  source: source,
+                  theme: dark
+                      ? AppTheme.dark(profile: AppVisualProfile.moonHiddenSea)
+                      : AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+                  background: needsTextBacking
+                      ? const ColoredBox(color: Colors.white)
+                      : _defaultMoonBackground(),
+                  needsTextBacking: needsTextBacking,
+                  textScaler: const TextScaler.linear(1.25),
+                ),
+              );
+              await tester.pump();
+              _expectFramelessCenteredStatus(tester, '加载中...');
+              expect(find.byType(CircularProgressIndicator), findsOneWidget);
+            }
+          }
+        }
+        tester.view.physicalSize = const Size(1280, 800);
+        await tester.pumpWidget(
+          _exploreApp(
+            source: source,
+            theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+            background: _defaultMoonBackground(),
+            needsTextBacking: false,
+          ),
+        );
+        releaseFirstResponse.complete();
         await _waitFor(tester, () => find.text('山海之间 1').evaluate().isNotEmpty);
         await _waitFor(
           tester,
@@ -182,6 +217,7 @@ void main() {
         await _capture(tester, 'explore-dark-wide-list.png');
       }, overrides);
     } finally {
+      if (!releaseFirstResponse.isCompleted) releaseFirstResponse.complete();
       if (server != null) {
         await tester.runAsync(() => server!.close(force: true));
       }
@@ -190,39 +226,114 @@ void main() {
     }
   });
 
-  testWidgets(
-    'bright custom background gives empty state a local text backing',
-    (tester) async {
-      const tokens = MoonThemeTokens(dark: false, lightScene: true);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
-          home: MoonSceneScope(
-            needsTextBacking: true,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: Colors.white),
-                ExplorePage(
-                  source: const BookSource(
-                    bookSourceUrl: 'https://fixture.invalid/source',
-                  ),
-                ),
-              ],
+  for (final dark in [false, true]) {
+    for (final needsTextBacking in [false, true]) {
+      for (final size in [const Size(800, 600), const Size(1280, 800)]) {
+        testWidgets('empty discovery is frameless and centered: '
+            'dark=$dark backing=$needsTextBacking size=$size', (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = size;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            _exploreApp(
+              source: const BookSource(
+                bookSourceUrl: 'https://fixture.invalid/source',
+              ),
+              theme: dark
+                  ? AppTheme.dark(profile: AppVisualProfile.moonHiddenSea)
+                  : AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+              background: needsTextBacking
+                  ? const ColoredBox(color: Colors.white)
+                  : _defaultMoonBackground(),
+              needsTextBacking: needsTextBacking,
+              textScaler: const TextScaler.linear(1.25),
             ),
-          ),
-        ),
-      );
-      await _waitFor(tester, () => find.text('暂无发现内容').evaluate().isNotEmpty);
+          );
+          await _waitFor(
+            tester,
+            () => find.text('暂无发现内容').evaluate().isNotEmpty,
+          );
 
-      expect(find.text('暂无发现内容'), findsOneWidget);
-      expect(find.text('• 发现URL'), findsOneWidget);
-      final panel = tester.widget<MoonGlassPanel>(find.byType(MoonGlassPanel));
-      expect(panel.fill, tokens.textScrim);
-      expect(find.byType(BackdropFilter), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
+          _expectFramelessCenteredStatus(tester, '暂无发现内容');
+          expect(find.text('• 发现URL'), findsOneWidget);
+          expect(find.text('• 发现规则'), findsOneWidget);
+          final label = tester.widget<Text>(find.text('暂无发现内容'));
+          final palette = MoonReaderSettingsColors(
+            lightScene: needsTextBacking,
+          );
+          expect(label.style?.color, palette.secondary);
+          expect(label.textAlign, TextAlign.center);
+          final backing = find.ancestor(
+            of: find.text('暂无发现内容'),
+            matching: find.byType(MoonSceneTextBacking),
+          );
+          final decoration = find.descendant(
+            of: backing,
+            matching: find.byType(DecoratedBox),
+          );
+          if (needsTextBacking) {
+            final box = tester.widget<DecoratedBox>(decoration);
+            final paint = box.decoration as BoxDecoration;
+            expect(paint.color, palette.textBacking);
+            expect(paint.border, isNull);
+            expect(tester.getSize(decoration).height, lessThan(40));
+            final foreground = palette.secondary.computeLuminance();
+            final background = palette.textBacking!.computeLuminance();
+            expect((background + .05) / (foreground + .05), greaterThan(4.5));
+          } else {
+            expect(decoration, findsNothing);
+          }
+          if (!needsTextBacking && size.width == (dark ? 1280 : 800)) {
+            await _capture(
+              tester,
+              'explore-empty-${dark ? 'dark' : 'light'}.png',
+            );
+          }
+        });
+      }
+    }
+  }
+
+  testWidgets('configured source with no results shows only the empty hint', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _exploreApp(
+        source: const BookSource(
+          bookSourceUrl: 'https://fixture.invalid/source',
+          exploreUrl: '[]',
+          ruleExplore: '{"bookList":".book","name":"h2@text"}',
+        ),
+        theme: AppTheme.light(profile: AppVisualProfile.moonHiddenSea),
+        background: _defaultMoonBackground(),
+        needsTextBacking: false,
+      ),
+    );
+    await _waitFor(tester, () => find.text('暂无发现内容').evaluate().isNotEmpty);
+    _expectFramelessCenteredStatus(tester, '暂无发现内容');
+    expect(find.textContaining('书源缺少'), findsNothing);
+  });
+}
+
+void _expectFramelessCenteredStatus(WidgetTester tester, String label) {
+  expect(find.text(label), findsOneWidget);
+  expect(find.byType(MoonGlassPanel), findsNothing);
+  expect(find.byType(Card), findsNothing);
+  expect(find.byType(BackdropFilter), findsNothing);
+  final column = find.descendant(
+    of: find.byType(SingleChildScrollView),
+    matching: find.byType(Column),
   );
+  final body = tester.widget<Scaffold>(find.byType(Scaffold)).body!;
+  final statusCenter = tester.getCenter(column);
+  final bodyCenter = tester.getCenter(find.byWidget(body));
+  expect(statusCenter.dx, closeTo(bodyCenter.dx, 1));
+  expect(statusCenter.dy, closeTo(bodyCenter.dy, 1));
+  expect(
+    tester.getSize(column).height,
+    lessThan(tester.getSize(find.byWidget(body)).height),
+  );
+  expect(tester.takeException(), isNull);
 }
 
 Widget _exploreApp({

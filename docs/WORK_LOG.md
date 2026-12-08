@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## PENDING_USER｜发现内容页无框状态提示（2026-12-08，无版本变更）
+
+- **目标与验收**：点击书源后的空内容无框居中 `PASS`；首次加载同槽位无框 `PASS`；失败／重试分支移除玻璃并复用同一布局 `PASS（源码）`，错误与长错误／重试动态 `UNVERIFIED`。800×600／1280×800、深浅外壳×是否需要文字承托、125%文字组合的空／加载无溢出及整组居中 `PASS（Widget）`；Windows 150% DPI隔离实窗代表状态 `PASS`；用户最终视觉接受 `PENDING_USER`。
+- **实际完成／未完成**：移除三个首次状态的 BusinessVisual.panel；Column按内容收缩、最大宽560、四周32、短内容整体居中，长内容可换行滚动。默认背景不绘制底框，沿用 MoonCopyScrim 的轻阴影；需承托场景按每段文字使用 MoonSceneTextBacking 的6×2内边距无边框小底，并配 MoonReaderSettingsColors.secondary，深色外壳配亮图也保持深字／浅底。保留原图标、配置缺失说明、重试按钮与回调。没有改变业务请求／分页、列表或大图。
+- **修改范围**：基线 `master / 8bdb4eb6b91e3fc3de3edb901c628b0e961c7f1e`，开工受跟踪工作区／暂存区干净；仅 `lib/ui/search/explore_page.dart`、`test/ui/search/explore_page_moon_visual_test.dart`、本日志。搜索页无书源状态及其面板断言保留；不改共享主题实现、版本、依赖、schema、日常Release／BAT／dist或真实资料库。原未跟踪资料保留，恢复依据HEAD；未执行git add／commit／push。
+- **证据与验证**：证据根 `build/task-tmp/explore-frameless-20261208/`。`dart analyze --fatal-infos lib` 与六份发现相关测试严格分析均退出0／No issues found，最终格式检查0变化。六份测试合计37个独立用例通过／无跳过：`tests-final`中五份既有回归27项通过，最终UI10项由`ui-tests-pass`退出0覆盖。使用SDK dart.exe运行flutter_tools.snapshot，等价flutter test --no-pub --reporter expanded --concurrency=1；wrapper仅绑定任务runtime、所需测试binding／真实HTTP，既有QuickJS DLL复制至runtime。初轮新用例复用已关闭静态Dio、临时wrapper触发HTTP400，以及空规则夹具均已按证据修正，原回归断言未放宽。所有检查有30秒静默watchdog，均未触发。UTF-8扫描及git diff --check退出0，最终命令、源码哈希、清单见delivery-verification.json。
+- **未验证与风险**：WebBook.exploreBooks既有catch将请求异常转为空列表，普通HTTP故障无法触发页面独立错误分支；该分支只读确认同一无框布局，未改业务契约或添加生产测试钩子。隔离实窗直接加载当前ExplorePage及真实AppTheme／默认背景；外窗800×600／1280×800在150% DPI下Flutter客户区约785.33×562.67／1265.33×762.67 DIP，无框空状态和加载态已目检，未记录Flutter布局异常。此证据不等于从日常BAT经完整发现导航验收，日常Release未更新，真实资料库未接入。用户审美接受及独立错误／重试动态仍待验。
+- **当前状态与负责人**：整体 `PENDING_USER`，owner=`/root`；源码和已覆盖自动验证完成，所有独占检查自然结束，隔离窗口已Alt+F4正常关闭并确认进程／窗口均退出，控制权已交还。`explore_review`独立只读brief确认布局／前景配对、旧列表大图断言和gate／server清理均无必修项；建议已映射到居中／配色／尺寸测试，错误动态限制保留。
+- **下一步或停止条件**：停止扩展，保持工作区供用户实窗截图验收；可手动打开任务`window-host/legado_windows.exe`复验当前页面：D切换深浅、B切换亮背景承托、S／W切换800×600／1280×800、L／E切换受控加载／空态（先切英文输入）。运行只写任务runtime，源码未修改时可复用；日常完整程序集成验收另按用户安排。任务证据、Dart调试资源及既有运行库副本约199.3MiB，仅在上述目录，保留至用户复核后按显式路径处理；不清理既有build产物。无版本／Git写入收尾。
+- **规范版本与来源**：已实际读取 `E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，版本 `2.6.0-rc.4`、候选修订版、2026-12-08，与入口一致；本轮用户的Git／版本禁止和30秒静默停止边界优先。开工估时15–25分钟，源码／测试差异为首个检查点，实际实窗准备与检查超出原估时，期间已报告剩余5–10分钟；最终按证据收口。
+
 ## S 专项：资料库 Cookie 异步归属加固（2026-12-08，无版本变更）
 
 - **目标与验收**：迟到 HTTP 成功／403／最后 Cookie 删除跨库时，B 内存及完整持久化映射保持不变 `PASS`；A 真实 SQL Cookie 初始化迟到不能覆盖 B `PASS`；登录 Header 含 Cookie／空 Header 迟到、旧 DAO 保存／删除／全清、A→B→A 代次及旧 Provider dispose `PASS`；单作用域读写／合并／持久化／清理、共享 Dio 新请求、显式会话及异步拦截前切库、既有切库回归 `PASS`；lib 与本轮两份测试严格分析 `PASS`。格式／编码／diff 最终证据见下述汇总。

@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## B2 书架目录进度增量回填（2026-12-08，无版本变更）
+
+- **目标与验收**：仅优化特定书籍目录事件后的回填。单书／多书事件仅查询脏书目录、稳定书源快照复用 `PASS`；执行中新增不同／相同 URL、全量／增量共存及书源查询失败期间追加请求不丢失 `PASS`；同 N 卷标题移动与未落盘新进度保持 `PASS`；冷加载／全量同步／手动全刷仍全量 `PASS`；dispose／FakeAsync 清理及 P1／Moon 回归、严格分析／格式／编码／diff `PASS`。
+- **实际完成／未完成**：Provider 增加 `_dirtyBookUrls` 与独立全量标志，每轮首个 await 前同步取走 pending；事件只排队 URL，默认无参仍全刷，空集合仅排空当前任务。microtask 先登记 task、drain 内 finally 清除，避免结束窗口丢请求。回填仅合并 N、不覆盖新进度，也不为自身合并重复排队；同 N 目录信号和轮末通知均保留。书源快照沿 Provider 复用，Drift 表变更失效；源查询／目录事务返回后检查 revision，变化则本轮目标重排，不发布旧映射。单轮错误仍处理期间新 pending，不自动无限重试失败快照。新增订阅在 dispose 取消，测试正常／失败路径均清理。
+- **修改范围**：基线 `master / ee7d1d0a045a69a8dde851f32ccd2ad8ffd41542`，开工受跟踪工作区／暂存区干净，lib／test 无未跟踪源码。仅 `lib/providers/bookshelf_provider.dart`、新增 `test/providers/bookshelf_incremental_progress_test.dart` 和本日志三个提交路径；不改 UI、统计、版本、依赖、schema、BookChapterListService／DAO 的同 N 通知契约。根 data／book_cache 等受保护资产不读写／哈希／枚举内容，既存未跟踪设计资料仅核对 Git 路径且保留。恢复依据为基线 HEAD。
+- **证据与验证**：`build/task-tmp/b2-shelf-progress-20261208/delivery-verification.json` 记录最终源码哈希、原始工具结果标识、命令／退出码与查询计数，test-manifest 记录隔离 cwd／导入原测试／现有依赖 DLL。最终 `dart analyze --fatal-infos lib test/providers/bookshelf_incremental_progress_test.dart` 退出 0、无问题；新增 12 项、P1 全套 13 文件 125 项、Moon 集成 16 项、旧／新计数 8 项均通过／退出 0，共 161 项，无跳过或 30 秒静默中止。回归命令为 `flutter test --no-pub --reporter expanded --concurrency=1` 加清单中的隔离 wrapper，最终 P1／Moon reporter 53 秒自然退出。HEAD 旧 Provider 只提取到任务目录并重定位 import，不替换生产源码；1／32／128／512 本书架同一真实 DAO 事件，旧目录查询分别 1／32／128／512 次，新均 1 次；旧全书源读取每次 1 次，新稳定状态均 0 次。两份 Dart 最终格式检查 0 变化，三文件编码和 diff 检查均退出 0。
+- **未验证与风险**：未构建／启动日常程序，未读取真实书架或实窗验收；仅源码交付。合成内存库计数不等于端到端耗时结论，仍保留全书架内存筛选及部分列表扫描，不宣称整个单书事件严格 O(1)。失败的原快照只记录警告；期间新排队请求仍会执行，后续显式请求可重试。首次 wrapper 权限申请两次审批服务超时未启动，沙盒分析器子进程拒绝访问后用既有授权直接 CLI 完成；首次分析的一处可空类型已修正，所有最终检查通过，无未决失败。
+- **当前状态与负责人**：源码及自动验收 `PASS`，整体 `PENDING_USER`（仅本地 commit 因工具权限未完成）；owner=`/root`。`b2_tests` 仅编辑新增测试，主负责人接管后补失败清理／故障注入并统一验证；`b2_review` 独立只读提出的源 revision 竞态、错误期间 pending、失败清理均已采纳，最终 brief 无剩余必修项。用户已授权自动本地提交，但显式三路径 `git add` 的两次提权申请均因自动审批服务超时未启动，随后沙盒执行报无法创建 `.git/index.lock`／Permission denied；没有成功暂存、没有 commit hash，不推送。
+- **下一步或停止条件**：停止扩展及相同权限重试；由用户本机按上述三个显式路径执行 `git add`，再 `git commit -m "优化书架目录事件按脏书增量回填并保留并发与进度契约"`，或待工具 Git 写权限恢复后继续既定收尾。本轮全部最终验证已通过，无 Release／实窗／版本／推送任务；所有独占作业已结束。任务证据及隔离运行数据仅位于上述 build/task-tmp 路径，保留至复核，不清理既存产物，不开新优化任务。
+- **规范版本与来源**：实际读取 `E:\AI\AiCoding\ai_standards\AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.4` 候选修订版（2026-12-08），与入口一致；本轮明确的版本／Git／受保护资产与 30 秒停止边界优先。
+
 ## A3 章节缓存存在性批量检查（2026-12-08，无版本变更）
 
 - **目标与验收**：两处存在性检查不读取正文／逐章UPDATE、SQL分块／去重、过期／空值／纯空白／NUL及未入架保留期契约、目录状态／排序与批量取消、Widget／Drift生命周期、新增及既有定向测试、严格分析／格式／diff检查均`PASS`。2500章优化后SQL计数`PASS`；旧路径次数仅据原循环推导，修前修后实际耗时对照`UNVERIFIED`，未伪造性能数字。

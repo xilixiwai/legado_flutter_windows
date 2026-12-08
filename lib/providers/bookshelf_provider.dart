@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:drift/drift.dart' show TableUpdate, TableUpdateQuery;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_constants.dart';
@@ -60,8 +61,12 @@ class BookshelfProvider extends ChangeNotifier {
   StreamSubscription<List<({String bookUrl, int totalChapterNum})>>?
   _chapterTotalsSubscription;
   StreamSubscription<String>? _catalogChangesSubscription;
+  StreamSubscription<Set<TableUpdate>>? _chapterSourcesSubscription;
+  List<source_entity.BookSource>? _chapterSources;
+  int _chapterSourcesRevision = 0;
   Future<void>? _chapterProgressTask;
-  bool _reloadChapterProgress = false;
+  final Set<String> _dirtyBookUrls = {};
+  bool _reloadAllChapterProgress = false;
   bool _disposed = false;
 
   BookshelfProvider(this._database, {TempProgressManager? tempProgress})
@@ -80,9 +85,15 @@ class BookshelfProvider extends ChangeNotifier {
       bookUrl,
     ) {
       if (!_disposed && hasBook(bookUrl)) {
-        unawaited(refreshCachedChapterProgress());
+        unawaited(refreshCachedChapterProgress(bookUrls: [bookUrl]));
       }
     });
+    _chapterSourcesSubscription = _database
+        .tableUpdates(TableUpdateQuery.onTable(_database.bookSources))
+        .listen((_) {
+          _chapterSourcesRevision++;
+          _chapterSources = null;
+        });
     loadBooks();
     loadGroups();
     _loadSettings();
@@ -206,7 +217,7 @@ class BookshelfProvider extends ChangeNotifier {
     _rebuildBooksList();
     // 同步刷新分组计数
     loadGroups();
-    unawaited(refreshCachedChapterProgress());
+    unawaited(refreshCachedChapterProgress(bookUrls: [book.bookUrl]));
   }
 
   /// The reader keeps its original directory coordinate. Only the card uses
@@ -215,87 +226,143 @@ class BookshelfProvider extends ChangeNotifier {
       _chapterProgress[book.bookUrl]?.effectiveIndexFor(book.durChapterIndex) ??
       book.durChapterIndex;
 
-  void _onChapterTotals(List<({String bookUrl, int totalChapterNum})> totals) {
+  void _onChapterTotals(
+    List<({String bookUrl, int totalChapterNum})> totals, {
+    bool refreshProgress = true,
+  }) {
     if (_disposed) return;
     final byUrl = {
       for (final total in totals) total.bookUrl: total.totalChapterNum,
     };
-    var changed = false;
+    final changedUrls = <String>{};
     Book merge(Book book) {
       final total = byUrl[book.bookUrl];
       if (total == null || total <= 0 || total == book.totalChapterNum) {
         return book;
       }
-      changed = true;
+      changedUrls.add(book.bookUrl);
       return book.copyWith(totalChapterNum: total);
     }
 
     _allBooks = _allBooks.map(merge).toList();
     _books = _books.map(merge).toList();
-    if (changed) {
+    if (changedUrls.isNotEmpty) {
       notifyListeners();
-      unawaited(refreshCachedChapterProgress());
+      if (refreshProgress) {
+        unawaited(refreshCachedChapterProgress(bookUrls: changedUrls));
+      }
     }
   }
 
   /// Read only this database's saved catalogs; do not touch cache access times,
-  /// expired rows, book files, or the network. Concurrent requests coalesce.
-  Future<void> refreshCachedChapterProgress() {
+  /// expired rows, book files, or the network. Omitting [bookUrls] requests a
+  /// full pass; an empty collection only waits for an already running pass.
+  /// Concurrent requests coalesce without losing full passes or new dirty URLs.
+  Future<void> refreshCachedChapterProgress({Iterable<String>? bookUrls}) {
     if (_disposed) return Future<void>.value();
-    _reloadChapterProgress = true;
-    return _chapterProgressTask ??= _refreshCachedChapterProgress()
-        .whenComplete(() => _chapterProgressTask = null);
+    if (bookUrls == null) {
+      _reloadAllChapterProgress = true;
+    } else {
+      _dirtyBookUrls.addAll(bookUrls);
+    }
+    if (!_reloadAllChapterProgress && _dirtyBookUrls.isEmpty) {
+      return _chapterProgressTask ?? Future<void>.value();
+    }
+    // Assign the task before the drain can finish, even for an empty shelf.
+    return _chapterProgressTask ??= Future<void>.microtask(
+      _refreshCachedChapterProgress,
+    );
   }
 
   Future<void> _refreshCachedChapterProgress() async {
     try {
       do {
-        _reloadChapterProgress = false;
-        final sources = [
-          for (final source in await BookSourceDao(
-            _database,
-          ).getAllBookSources())
-            source_entity.BookSource.fromJson(source.toJson()),
-        ];
-        for (final book in List<Book>.of(_allBooks)) {
-          if (_disposed) return;
-          try {
-            // Keep the cached directory and its count in one SQL snapshot so a
-            // concurrent catalog refresh cannot be overwritten by an old count.
-            final progress = await _database.transaction(() async {
-              final progress = await _readCachedChapterProgress(book, sources);
-              if (progress != null && progress.total > 0) {
-                final latest = await _bookDao.getBookByUrl(book.bookUrl);
-                if (latest != null &&
-                    latest.totalChapterNum != progress.total) {
-                  await _bookDao.updateTotalChapterNum(
-                    book.bookUrl,
-                    progress.total,
-                  );
-                }
-              }
-              return progress;
-            });
-            if (_disposed) return;
-            if (progress != null && progress.total > 0) {
-              _chapterProgress[book.bookUrl] = progress;
-              _onChapterTotals([
-                (bookUrl: book.bookUrl, totalChapterNum: progress.total),
-              ]);
-            } else {
-              _chapterProgress.remove(book.bookUrl);
+        try {
+          // Take pending work before the first await. Events received during this
+          // snapshot belong to the next round, including the same URL again.
+          final reloadAll = _reloadAllChapterProgress;
+          final dirtyUrls = Set<String>.of(_dirtyBookUrls);
+          _reloadAllChapterProgress = false;
+          _dirtyBookUrls.clear();
+          final books = [
+            for (final book in _allBooks)
+              if (reloadAll || dirtyUrls.contains(book.bookUrl)) book,
+          ];
+          if (books.isEmpty) continue;
+          final sourceRevision = _chapterSourcesRevision;
+          final cachedSources = _chapterSources;
+          final List<source_entity.BookSource> sources;
+          if (cachedSources != null) {
+            sources = cachedSources;
+          } else {
+            sources = [
+              for (final source in await BookSourceDao(
+                _database,
+              ).getAllBookSources())
+                source_entity.BookSource.fromJson(source.toJson()),
+            ];
+            if (!_disposed && sourceRevision == _chapterSourcesRevision) {
+              _chapterSources = sources;
             }
-          } catch (error) {
-            LogHelper.warning(
-              '[Bookshelf] 缓存目录回填失败: ${book.bookUrl}',
-              error: error,
-            );
           }
+          if (sourceRevision != _chapterSourcesRevision) {
+            _dirtyBookUrls.addAll(books.map((book) => book.bookUrl));
+            continue;
+          }
+          for (final book in books) {
+            if (_disposed) return;
+            try {
+              // Keep the cached directory and its count in one SQL snapshot so a
+              // concurrent catalog refresh cannot be overwritten by an old count.
+              final progress = await _database.transaction(() async {
+                final progress = await _readCachedChapterProgress(
+                  book,
+                  sources,
+                );
+                if (progress != null && progress.total > 0) {
+                  final latest = await _bookDao.getBookByUrl(book.bookUrl);
+                  if (latest != null &&
+                      latest.totalChapterNum != progress.total) {
+                    await _bookDao.updateTotalChapterNum(
+                      book.bookUrl,
+                      progress.total,
+                    );
+                  }
+                }
+                return progress;
+              });
+              if (_disposed) return;
+              if (sourceRevision != _chapterSourcesRevision) {
+                _dirtyBookUrls.addAll(books.map((book) => book.bookUrl));
+                break;
+              }
+              if (!hasBook(book.bookUrl)) continue;
+              if (progress != null && progress.total > 0) {
+                _chapterProgress[book.bookUrl] = progress;
+                _onChapterTotals([
+                  (bookUrl: book.bookUrl, totalChapterNum: progress.total),
+                ], refreshProgress: false);
+              } else {
+                _chapterProgress.remove(book.bookUrl);
+              }
+            } catch (error) {
+              LogHelper.warning(
+                '[Bookshelf] 缓存目录回填失败: ${book.bookUrl}',
+                error: error,
+              );
+            }
+          }
+          if (!_disposed) notifyListeners();
+        } catch (error) {
+          // A failed round must not swallow work queued during its awaits.
+          LogHelper.warning('[Bookshelf] 缓存目录读取失败', error: error);
         }
-        if (!_disposed) notifyListeners();
-      } while (_reloadChapterProgress && !_disposed);
-    } catch (error) {
-      LogHelper.warning('[Bookshelf] 缓存目录读取失败', error: error);
+      } while ((_reloadAllChapterProgress || _dirtyBookUrls.isNotEmpty) &&
+          !_disposed);
+    } finally {
+      // Clear while still in the drain so a request cannot attach to a
+      // completed task between the last pending-work check and completion.
+      _chapterProgressTask = null;
     }
   }
 
@@ -376,6 +443,9 @@ class BookshelfProvider extends ChangeNotifier {
     _disposed = true;
     unawaited(_chapterTotalsSubscription?.cancel());
     unawaited(_catalogChangesSubscription?.cancel());
+    unawaited(_chapterSourcesSubscription?.cancel());
+    _chapterSources = null;
+    _dirtyBookUrls.clear();
     super.dispose();
   }
 

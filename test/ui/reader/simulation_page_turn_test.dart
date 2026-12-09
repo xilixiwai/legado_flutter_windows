@@ -26,10 +26,12 @@ import 'package:legado_windows/ui/reader/page_entities/read_config.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_char.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_line.dart';
 import 'package:legado_windows/ui/reader/page_entities/text_page.dart';
+import 'package:legado_windows/ui/reader/painter/text_page_painter.dart';
 import 'package:legado_windows/ui/reader/read_page.dart';
 import 'package:legado_windows/ui/reader/read_view.dart';
 import 'package:legado_windows/ui/reader/reading_session_controller.dart';
 import 'package:legado_windows/ui/reader/simulation/simulation_curl_geometry.dart';
+import 'package:legado_windows/ui/reader/simulation/simulation_page_painter.dart';
 import 'package:legado_windows/ui/reader/widgets/reader_chrome.dart';
 import 'package:legado_windows/ui/theme/app_theme.dart';
 import 'package:legado_windows/ui/theme/moon_theme.dart';
@@ -511,6 +513,54 @@ class _ReaderHarness {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final manager = windowManager;
+
+  test('折痕阴影与高光不得污染纸卷外的下一页', () async {
+    final geometry = SimulationCurlGeometry.compute(
+      size: _viewSize,
+      touch: const Offset(320, 360),
+      corner: SimulationCorner.bottomRight,
+    );
+    final painter = TextPagePainter(
+      page: _page(0, lineCount: 0),
+      config: _config.copyWith(backgroundColor: Colors.white),
+    );
+    final recorder = ui.PictureRecorder();
+    SimulationPagePainter(
+      geometry: geometry,
+      fromPainter: painter,
+      toPainter: painter,
+    ).paint(Canvas(recorder), _viewSize);
+    final picture = recorder.endRecording();
+    try {
+      final image = await picture.toImage(800, 600);
+      try {
+        final bytes = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        // e-h crosses g=(560,480) inside the destination reveal, about 67 DIP
+        // away from the actual d-i paper edge; crease strokes must stay off it.
+        const sample = Offset(560.5, 480.5);
+        const offset = (480 * 800 + 560) * 4;
+        expect(
+          {
+            'revealed': geometry.nextRevealPath.contains(sample),
+            'paperBack': geometry.curledBackPath.contains(sample),
+            'rgba': bytes.buffer.asUint8List(bytes.offsetInBytes + offset, 4),
+          },
+          {
+            'revealed': true,
+            'paperBack': false,
+            'rgba': [255, 255, 255, 255],
+          },
+          reason: '纸卷外的目标页必须保持原色，不能被 e-h 阴影／高光覆盖',
+        );
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      picture.dispose();
+    }
+  });
 
   for (final scenario in [
     (

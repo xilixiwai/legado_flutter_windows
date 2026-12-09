@@ -135,6 +135,8 @@ final class SimulationPagePainter {
 
     canvas.save();
     canvas.clipRect(pageRect);
+    // The e-h reflection axis can cross the reveal outside the curled paper.
+    canvas.clipPath(geometry.curledBackPath);
     final shadow = Paint()
       ..color = Colors.black.withValues(alpha: .22)
       ..style = PaintingStyle.stroke
@@ -142,8 +144,7 @@ final class SimulationPagePainter {
       ..strokeWidth = width;
     canvas.drawLine(geometry.creaseStart, geometry.creaseEnd, shadow);
 
-    // A narrow offset highlight follows the same e-h crease. Keeping both
-    // strokes local avoids the former full-height grey strip.
+    // Keep the offset highlight within the same paper-back clip.
     final highlightOffset = geometry.creaseNormal * (width * .22);
     final highlight = Paint()
       ..color = Colors.white.withValues(alpha: .22)

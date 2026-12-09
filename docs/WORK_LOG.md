@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## 仿真翻页悬空双灰线最小修复（2026-12-10，无版本变更）
+
+- **目标与验收**：卷页中间帧的纸卷外下一页不受折痕污染：修前失败、修后通过的像素断言 `PASS`；指定严格分析、五份定向回归、格式／编码／diff `PASS`；Windows 实窗效果 `UNVERIFIED`。
+- **实际完成／未完成**：painter:77 在三个区域裁剪恢复后调用 `_paintCrease`；原函数仅 clipRect，黑影／偏移白高光沿 geometry:418–419 定义的 e-h 反射轴绘制，而真实纸卷由 geometry:275 起的 d-i 分割路径包围。仅在 painter:139 加 `clipPath(geometry.curledBackPath)`，去除悬空双带；不调整纸背色、背景透明度、镜像文字、手势或选字。
+- **修改范围**：基线 `master / 4196e2a5ff506063c33e75e8ed4026e564d9185d`，开工受跟踪工作区／暂存区干净；仅 `lib/ui/reader/simulation/simulation_page_painter.dart`、`test/ui/reader/simulation_page_turn_test.dart`、本日志。geometry 仅只读；read_view/read_page、版本／CHANGELOG／Release 未动；既存未跟踪资产保留，未执行 git add／commit／push，不写真实 data/legado.db。
+- **证据与验证**：证据根 `build/task-tmp/simulation-crease-20261210/`。`before-regression-permitted-result.json`：新断言退出1，卷外采样实际 `[199,199,199,255]`、预期白；修后相同断言通过。`analyze-permitted-result.json`：用户指定 `dart analyze --fatal-infos lib` 加两份仿真测试退出0／No issues found，23.923秒。`targeted-final-result.json`：指定五份测试103项全通过／无跳过／退出0，50.947秒；SDK dart.exe 运行 flutter_tools.snapshot，等价 `flutter test --no-pub --reporter expanded --concurrency=1` 加 manifest 中原测试导入 wrapper。runtime/cwd、TEMP、APPDATA 隔离在任务目录，数据库仅内存。格式0变化、三路径编码通过、git diff --check退出0；初次SDK lockfile／分析器子进程受限后按工具权限完成，所有命令30秒静默watchdog均未触发。
+- **未验证与风险**：未构建／启动日常程序，未做 Windows 实窗、DPI 或真实输入复验；像素回归为800×600等价最小复现，不能替代用户原截图环境。纯白采样直接检出灰影；高光与黑影共用新增纸卷裁剪，边界由源码复核确认。
+- **当前状态与负责人**：owner=`/root`；指定源码修复及自动验收 `DONE`，实窗 `UNVERIFIED`。`crease_boundary_review` 独立只读确认根因、单行裁剪与唯一像素断言，无必修项；采纳其最小裁剪建议，不扩大测试或改动范围。所有独占检查已自然退出，无新增测试窗口。
+- **下一步或停止条件**：停止扩展，保留三路径未暂存结果及任务日志供本机复验；不更新日常程序或执行 Git 写操作。临时产物为日志／wrapper／既有DLL副本（约18.3MiB），保留至用户复核；不清理既存资产。
+- **规范版本与来源**：实际加载 `E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.4` 候选修订版（2026-12-08），与入口一致；本轮用户严格范围与禁令优先。
+
 ## 安卓 Web Service 进度同步第 2 步接力收口（2026-12-09，无版本变更）
 
 - **目标与验收**：选项 A 采用较新手机进度、原始章节索引映射、UTF-16 字符分页定位、成功显示后提示与 CAS 消费 pending `PASS`；短探测超时／离线降级、本地较新进度保护、导入 pending 离线恢复 `PASS`；初始恢复与尺寸重排不反向回写 `PASS`；翻页／边界预览／切章／目录／搜索／书签／异步 TTS 上报 remoteChapterIndex、页首字符偏移、标题和时间 `PASS`；加载中退出冻结旧页、2 秒有界 flush、拒绝迟到加载及本地落盘 `PASS`。缺正文时保留 pending、不提示成功、不更新本地进度时间，退出重开仍能恢复 `PASS`。指定自动验证、格式／编码／diff `PASS`；真实设备／实窗／长期运行 `UNVERIFIED`，不属于本轮隔离源码验收。
